@@ -225,7 +225,8 @@ export const inventoryCommands = sqliteTable("inventory_commands", {
  * level and the SKU's `stock`, so buyers cannot buy units in transit);
  * receiving books them at the destination (`transfer_in`), partially if
  * need be; cancelling returns whatever is still in transit to the origin
- * (`transfer_in` there). Every step keeps sum(levels) = stock.
+ * (`transfer_in` there) or, when it was lost, writes it off (`transfer_lost`,
+ * which changes no counter). Every step keeps sum(levels) = stock.
  */
 export const INVENTORY_TRANSFER_STATUSES = [
     "draft",
@@ -323,8 +324,8 @@ export const inventoryTransferLines = sqliteTable("inventory_transfer_lines", {
     check("inventory_transfer_lines_position_nonnegative", sql`${table.position} >= 0`),
 ]);
 
-/** Which ledger movement each transfer step wrote, per line. Immutable (triggers). */
-export const INVENTORY_TRANSFER_MOVEMENT_KINDS = ["ship", "receive", "return"] as const;
+/** Which ledger movement each transfer step wrote, per line. Immutable (triggers). `lose`: units that never arrived, at the cost they had. */
+export const INVENTORY_TRANSFER_MOVEMENT_KINDS = ["ship", "receive", "return", "lose"] as const;
 export type InventoryTransferMovementKind = (typeof INVENTORY_TRANSFER_MOVEMENT_KINDS)[number];
 
 export const inventoryTransferMovements = sqliteTable("inventory_transfer_movements", {
@@ -349,6 +350,8 @@ export const inventoryTransferMovements = sqliteTable("inventory_transfer_moveme
         .references(() => inventoryMovements.id, { onDelete: "restrict" }),
     kind: text("kind", { enum: INVENTORY_TRANSFER_MOVEMENT_KINDS }).notNull(),
     quantity: integer("quantity").notNull(),
+    /** What each lost unit had cost when it was written off; null on every other step, and for a SKU without a cost. */
+    unitCostMinor: integer("unit_cost_minor"),
     createdBy: text("created_by"),
     createdAt: integer("created_at", { mode: "timestamp" })
         .notNull()
@@ -359,7 +362,8 @@ export const inventoryTransferMovements = sqliteTable("inventory_transfer_moveme
     // Foreign keys a SKU delete and a draft transfer's line replacement check.
     index("inventory_transfer_movements_variant_idx").on(table.variantId),
     index("inventory_transfer_movements_line_idx").on(table.transferLineId),
-    check("inventory_transfer_movements_kind_check", sql`${table.kind} IN ('ship', 'receive', 'return')`),
+    check("inventory_transfer_movements_kind_check", sql`${table.kind} IN ('ship', 'receive', 'return', 'lose')`),
+    check("inventory_transfer_movements_cost_of_a_loss", sql`${table.unitCostMinor} IS NULL OR (${table.unitCostMinor} >= 0 AND ${table.kind} = 'lose')`),
     check("inventory_transfer_movements_quantity_positive", sql`${table.quantity} >= 1`),
 ]);
 

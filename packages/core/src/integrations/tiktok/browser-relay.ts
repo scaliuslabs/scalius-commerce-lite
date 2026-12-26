@@ -5,7 +5,7 @@
 
 import type { Database } from "@scalius/database/client";
 import { tiktokEventsDocument, tiktokServerEnabled } from "../tracking/settings";
-import { sendTikTokPayload, tiktokMatchSignals, tiktokUser, type TikTokStandardEvent } from "./events-api";
+import { sendTikTokPayload, tiktokItems, tiktokMatchSignals, tiktokUser, type TikTokStandardEvent } from "./events-api";
 
 /** Meta's browser event names and TikTok's standard ones. */
 const TIKTOK_EVENT_FOR_META: Record<string, TikTokStandardEvent> = {
@@ -63,11 +63,8 @@ function properties(customData: Record<string, unknown> | undefined): Record<str
   const props: Record<string, unknown> = {};
   if (typeof customData.currency === "string") props.currency = customData.currency;
   if (typeof customData.value === "number") props.value = customData.value;
-  if (typeof customData.search_string === "string") props.query = customData.search_string.slice(0, 200);
-  if (contents?.length) {
-    props.contents = contents;
-    props.content_type = customData.content_type === "product" ? "product" : "product_group";
-  }
+  if (typeof customData.search_string === "string") props.search_string = customData.search_string.slice(0, 200);
+  if (contents?.length) Object.assign(props, tiktokItems(contents), customData.content_type === "product" ? { content_type: "product" } : {});
   return Object.keys(props).length > 0 ? props : undefined;
 }
 

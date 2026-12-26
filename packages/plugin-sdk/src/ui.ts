@@ -117,7 +117,7 @@ export const ui = {
   dateField: (name: string, label: string, options: Options<"date-field", "name" | "label"> = {}): PluginUiNode => ({ type: "date-field", name, label, ...options }),
   /**
    * A file staff choose (admin), e.g. a CSV to import: the form sends its
-   * upload id under `name`; hand it to a job and read it with `ctx.uploads.read`.
+   * upload id under `name`; hand it to a job and read it with `ctx.files.read`.
    */
   fileField: (name: string, label: string, options: Options<"file-field", "name" | "label"> = {}): PluginUiNode => ({ type: "file-field", name, label, ...options }),
   /** Several of `options` (admin); sends the chosen values in the options' order. */
@@ -203,10 +203,10 @@ export const ui = {
   },
 };
 
-/** What a dashboard request is about: the card's or action's resource, the selected ids, a table cursor, form values. */
+/** What a dashboard request is about: the card's or action's target, the selected ids, a table cursor, form values. */
 export interface PluginAdminContext {
-  /** `order`, `product`, … for a card or an action; null for pages and widgets. */
-  resource: string | null;
+  /** The `target` its card or action names in the manifest (`order`, `product`, …); null for pages and widgets. */
+  target: string | null;
   /** The resource a card is shown for, or the one resource of a detail-page action. */
   id: string | null;
   /** Every resource an action runs on (one for a detail page, many for a bulk action). */
@@ -242,14 +242,14 @@ export function adminNumber(value: number, locale: PluginAdminLocale): string {
   return formatNumber(value, locale === "bn" ? "bn-BD" : "en-US");
 }
 
-/** Reads the dashboard's request: GET carries `resource`, `id` and `cursor` in the query; actions send `{ resource, ids, action, values }`. */
+/** Reads the dashboard's request: GET carries `target`, `id` and `cursor` in the query; actions send `{ target, ids, action, values }`. */
 export function adminContext(request: PluginRouteRequest): PluginAdminContext {
   const body = (typeof request.body === "object" && request.body !== null ? request.body : {}) as Partial<PluginAdminActionBody> & Record<string, unknown>;
   const ids = Array.isArray(body.ids) ? body.ids.filter((id): id is string => typeof id === "string").slice(0, 250) : [];
-  const resource = typeof body.resource === "string" ? body.resource : request.query.resource ?? null;
+  const target = typeof body.target === "string" ? body.target : request.query.target ?? null;
   const id = request.query.id ?? (ids.length === 1 ? ids[0]! : null);
   return {
-    resource,
+    target,
     id,
     ids: ids.length > 0 ? ids : id ? [id] : [],
     action: typeof body.action === "string" ? body.action : null,

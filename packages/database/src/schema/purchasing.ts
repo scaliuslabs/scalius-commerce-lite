@@ -119,7 +119,7 @@ export const purchaseOrders = sqliteTable("purchase_orders", {
     ),
 ]);
 
-/** One SKU on a purchase order. Open (incoming) = quantity − received while the PO is ordered or partially received. */
+/** One SKU on a purchase order. Open (incoming) = quantity − received while the PO is ordered or partially received; `extraQuantity` counts apart, so open is never below 0. */
 export const purchaseOrderLines = sqliteTable("purchase_order_lines", {
     id: text("id").primaryKey(),
     purchaseOrderId: text("purchase_order_id")
@@ -131,6 +131,8 @@ export const purchaseOrderLines = sqliteTable("purchase_order_lines", {
     position: integer("position").notNull().default(0),
     quantity: integer("quantity").notNull(),
     receivedQuantity: integer("received_quantity").notNull().default(0),
+    /** Units that arrived beyond the ordered quantity and were taken all the same. */
+    extraQuantity: integer("extra_quantity").notNull().default(0),
     unitCostMinor: integer("unit_cost_minor").notNull(),
     createdAt: integer("created_at", { mode: "timestamp" })
         .notNull()
@@ -145,6 +147,7 @@ export const purchaseOrderLines = sqliteTable("purchase_order_lines", {
         "purchase_order_lines_quantities",
         sql`${table.quantity} >= 1 AND ${table.receivedQuantity} >= 0 AND ${table.receivedQuantity} <= ${table.quantity}`,
     ),
+    check("purchase_order_lines_extra_nonnegative", sql`${table.extraQuantity} >= 0`),
     check("purchase_order_lines_unit_cost_nonnegative", sql`${table.unitCostMinor} >= 0`),
     check("purchase_order_lines_position_nonnegative", sql`${table.position} >= 0`),
 ]);

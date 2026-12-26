@@ -147,7 +147,6 @@ type ReservationMovementClaim = {
   quantity: number;
   previousStock: number;
   newStock: number;
-  notes: string;
 } & InventoryLedgerV2EdgeFields;
 
 type ReservationMovementIdentity = Pick<ReservationMovementClaim,
@@ -436,7 +435,6 @@ function reservationClaimRows(
     o: claim.orderId ?? null,
     q: claim.quantity,
     g: claim.reservationGeneration,
-    n: claim.notes,
     ver: variants.get(claim.variantId)!.stockVersion,
     ps: claim.previousStock,
     ns: claim.newStock,
@@ -643,7 +641,6 @@ function buildReservationMovementClaims(
 
     return {
       ...entry,
-      notes: `Reserved ${entry.quantity} units (batch)${entry.orderId ? ` for order ${entry.orderId}` : ""}`,
       ...edge,
     };
   });
@@ -671,7 +668,7 @@ function buildReservationMovementInsert(
         ${claimInteger("q")},
         ${claimInteger("ps")},
         ${claimInteger("ns")},
-        ${claimText("n")},
+        NULL,
         NULL,
         2,
         ${pool},
@@ -727,7 +724,7 @@ function buildFreshReservationMovementInsert(
         ${quantity},
         ${variant.stock},
         ${variant.stock},
-        ${claimText("n")},
+        NULL,
         NULL,
         2,
         ${pool},

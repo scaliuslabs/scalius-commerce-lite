@@ -1109,7 +1109,7 @@ const LINE_AMENDMENTS_BEFORE_0263: readonly EventAmendmentSpec[] = EVENT_AMENDME
   .map((spec) => ({ ...spec, topics: ["order.fulfilled", ...spec.topics], resourceIds: [NEW("order_id"), ...spec.resourceIds] }));
 
 /** `payment.updated` also says that the provider told its fee after the payment landed; the guard before it. */
-export const PAYMENT_FEE_MIGRATION = "0288_payment_settlement_fee";
+export const PAYMENT_FEE_MIGRATION = "0291_payment_settlement_fee";
 const EVENT_WHEN_BEFORE_PAYMENT_FEE: Readonly<Record<string, EventCondition>> = { payments_update: changed("status") };
 
 const current = (spec: EventTriggerSpec): RenderedSpec => ({ ...spec, resourceType: EVENT_TOPIC_RESOURCE[spec.topic] });

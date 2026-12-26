@@ -25,6 +25,8 @@ import { buildBatchGuard, isBatchGuardError, safeBatch, D1_ID_CHUNK_SIZE, isData
 import {
   inventoryCommands,
   inventoryMovements,
+  inventoryTransferLines,
+  inventoryTransfers,
   productVariants,
   type InventoryCommandType,
 } from "@scalius/database/schema";
@@ -66,9 +68,10 @@ export interface StockCommandSkuState {
 export interface StockCommandLine {
   variantId: string;
   location: InventoryLocationRef;
-  type: Extract<StockMovementClaimType, "received" | "transfer_out" | "transfer_in" | "adjusted">;
+  type: Extract<StockMovementClaimType, "received" | "transfer_out" | "transfer_in" | "transfer_lost" | "adjusted">;
   /**
-   * Units moved; the type gives the sign (transfer_out removes). An
+   * Units moved; the type gives the sign (transfer_out removes, and
+   * transfer_lost changes no counter: its units left when they shipped). An
    * `adjusted` line (a counted quantity set by a bulk stock run) carries its
    * own sign: a non-zero delta at its location.
    */
@@ -208,15 +211,18 @@ export async function movementIdFor(operationKey: string, variantId: string): Pr
  * the cost it had plus the received units at their unit cost and the charges
  * they bring (an amount for all of them), rounded once, half up, to a whole
  * minor unit. Without a known cost, or with nothing on hand, the receipt alone
- * sets the new cost. Exact integer arithmetic.
+ * sets the new cost; but units that came free say nothing of what the units of
+ * unknown cost beside them did, so the cost stays unknown (null). Exact integer
+ * arithmetic.
  */
 export function weightedAverageCostMinor(input: {
+  /** Units the store owns: on hand, and shipped on a transfer still under way. */
   onHand: number;
   currentCostMinor: number | null;
   receivedQuantity: number;
   unitCostMinor: number;
   chargesMinor?: number;
-}): number {
+}): number | null {
   const { onHand, currentCostMinor, receivedQuantity, unitCostMinor, chargesMinor = 0 } = input;
   if (!Number.isSafeInteger(receivedQuantity) || receivedQuantity < 1) {
     throw new ValidationError("A receipt moves at least one unit");
@@ -224,6 +230,7 @@ export function weightedAverageCostMinor(input: {
   if (![unitCostMinor, chargesMinor].every((amount) => Number.isSafeInteger(amount) && amount >= 0)) {
     throw new ValidationError("A unit cost is a whole, non-negative number of minor units");
   }
+  if (currentCostMinor === null && onHand > 0 && unitCostMinor === 0 && chargesMinor === 0) return null;
   const kept = currentCostMinor === null || onHand <= 0 ? { units: 0n, total: 0n } : { units: BigInt(onHand), total: BigInt(onHand) * BigInt(currentCostMinor) };
   const units = kept.units + BigInt(receivedQuantity);
   const total = kept.total + BigInt(receivedQuantity) * BigInt(unitCostMinor) + BigInt(chargesMinor);
@@ -386,13 +393,31 @@ function assertLinesMovable(lines: readonly StockCommandLine[], skus: Map<string
 
 /** The signed change a line makes to the SKU's stock. */
 function lineDelta(line: StockCommandLine): number {
+  if (line.type === "transfer_lost") return 0;
   return line.type === "transfer_out" ? -line.quantity : line.quantity;
+}
+
+/** Units of these SKUs on the road between two locations: out of stock, still the store's at the SKU's cost. */
+async function readUnitsInTransit(db: Database, variantIds: readonly string[]): Promise<Map<string, number>> {
+  if (variantIds.length === 0) return new Map();
+  const rows = await db.select({
+    variantId: inventoryTransferLines.variantId,
+    units: sql<number>`SUM(${inventoryTransferLines.shippedQuantity} - ${inventoryTransferLines.receivedQuantity} - ${inventoryTransferLines.returnedQuantity})`.mapWith(Number),
+  }).from(inventoryTransferLines)
+    .innerJoin(inventoryTransfers, eq(inventoryTransfers.id, inventoryTransferLines.transferId))
+    .where(and(
+      sql`${inventoryTransferLines.variantId} IN (${idsFromJsonSql(variantIds)})`,
+      inArray(inventoryTransfers.status, ["in_transit", "partially_received"]),
+    ))
+    .groupBy(inventoryTransferLines.variantId);
+  return new Map(rows.map((row) => [row.variantId, row.units]));
 }
 
 async function planEdges(
   operationKey: string,
   lines: readonly StockCommandLine[],
   skus: Map<string, StockCommandSkuState>,
+  inTransit: ReadonlyMap<string, number>,
 ): Promise<StockCommandEdge[]> {
   return Promise.all(lines.map(async (line) => {
     const before = skus.get(line.variantId)!;
@@ -400,7 +425,7 @@ async function planEdges(
     const costAfterMinor = line.averageCostAt === undefined
       ? before.costMinor
       : weightedAverageCostMinor({
-        onHand: before.stock,
+        onHand: before.stock + (inTransit.get(line.variantId) ?? 0),
         currentCostMinor: before.costMinor,
         receivedQuantity: line.quantity,
         ...line.averageCostAt,
@@ -447,7 +472,9 @@ export async function executeStockCommand<R>(db: Database, input: StockCommandIn
     const skus = await readStockCommandSkus(db, plan.lines.map((line) => line.variantId));
     assertLinesMovable(plan.lines, skus);
     if (attempt === 0) await assertLocationsCover(db, plan.lines);
-    const edges = await planEdges(operationKey, plan.lines, skus);
+    // Read after the SKUs: a transfer's every step moves their stock version, so a step in between loses this edge's CAS.
+    const inTransit = await readUnitsInTransit(db, plan.lines.filter((line) => line.averageCostAt !== undefined).map((line) => line.variantId));
+    const edges = await planEdges(operationKey, plan.lines, skus, inTransit);
     const result = plan.result(edges);
     const statements: BatchItem<"sqlite">[] = [
       buildBatchGuard(db, plan.subjectGuard, SUBJECT_MARKER),
@@ -456,7 +483,7 @@ export async function executeStockCommand<R>(db: Database, input: StockCommandIn
           movementId: edge.movementId,
           variantId: edge.before.id,
           pool: "regular",
-          quantity: edge.stockAfter - edge.before.stock,
+          quantity: edge.line.type === "transfer_lost" ? -edge.line.quantity : edge.stockAfter - edge.before.stock,
           before: edge.before,
           after: {
             stock: edge.stockAfter,

@@ -11,13 +11,14 @@ import { typedActor } from "~/lib/actor";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { Progress } from "~/components/ui/progress";
+import { useCurrency } from "~/hooks/use-currency";
 import { useCatalogActionPermissions } from "~/hooks/use-catalog-action-permissions";
 import { formatNumber, useMessages } from "~/i18n";
 import { purchasingMessages } from "~/i18n/purchasing";
 import { useTransferCommand, type Transfer } from "~/lib/api-query-options/purchasing";
 import { formatDay, formatMoment, lineName } from "./purchasing-format";
 import { isOpenTransfer, TransferStatusBadge } from "./purchasing-status";
-import { Fact, LineProduct, useUnitsText } from "./purchasing-ui";
+import { Fact, LineProduct, usePurchaseMoney, useUnitsText } from "./purchasing-ui";
 import { DocumentColumns, DocumentLines, NotesCard, useDocumentProblem, type LineColumn } from "./stock-document";
 import { Page } from "~/components/admin/resource/Page";
 import { CommandKeyNotice } from "~/components/admin/shared/CommandKeyNotice";
@@ -26,34 +27,36 @@ type TransferLine = Transfer["lines"][number];
 
 /**
  * A transfer once shipped (or a draft for staff who can't edit): what left,
- * what arrived and what is still on the road, with its activity. Receive and
- * Cancel act on it; cancelling sends what is in transit back to the origin.
+ * what arrived and what is still on the road, with its activity. Receive acts
+ * on it, and two ways end it: cancelling sends what is in transit back to the
+ * origin, marking it as lost writes it off.
  */
 export function TransferDetail({ transfer, onReload }: { transfer: Transfer; onReload: () => Promise<void> }) {
   const t = useMessages(purchasingMessages);
   const { inventory: { canManageOperations: canEdit } } = useCatalogActionPermissions();
   const unitsText = useUnitsText();
   const command = useTransferCommand();
-  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [ending, setEnding] = useState<"cancel" | "writeOff" | null>(null);
   const { clear, fail, banner } = useDocumentProblem("transfer", onReload);
   const problem = banner(t("cancelFailed"));
   const open = isOpenTransfer(transfer.status);
   const shipped = transfer.lines.reduce((sum, line) => sum + line.shippedQuantity, 0);
   const progress = shipped > 0 ? Math.round((transfer.receivedQuantity / shipped) * 100) : 0;
 
-  const cancel = () => {
-    command.mutate({ id: transfer.id, revision: transfer.revision, action: "cancel" }, {
+  const end = (action: "cancel" | "writeOff") => {
+    command.mutate({ id: transfer.id, revision: transfer.revision, action }, {
       onSuccess: () => {
-        setConfirmCancel(false);
+        setEnding(null);
         clear();
-        toast.success(t("transferCancelled"));
+        toast.success(t(action === "writeOff" ? "writtenOff" : "transferCancelled"));
       },
       onError: (error) => {
-        setConfirmCancel(false);
+        setEnding(null);
         fail(error);
       },
     });
   };
+  const closeConfirm = command.guardClose((next) => { if (!next) setEnding(null); });
 
   return (
     <Page data-presence-root={presenceKey("transfer", transfer.id)} width="detail">
@@ -64,7 +67,10 @@ export function TransferDetail({ transfer, onReload }: { transfer: Transfer; onR
         status={<TransferStatusBadge status={transfer.status} />}
         actions={canEdit && open ? (
           <>
-            <Button type="button" variant="outline" disabled={command.isPending} onClick={() => setConfirmCancel(true)}>
+            <Button type="button" variant="outline" disabled={command.isPending} onClick={() => setEnding("writeOff")}>
+              {t("writeOff")}
+            </Button>
+            <Button type="button" variant="outline" disabled={command.isPending} onClick={() => setEnding("cancel")}>
               {t("cancelTransfer")}
             </Button>
             <Button asChild>
@@ -135,8 +141,8 @@ export function TransferDetail({ transfer, onReload }: { transfer: Transfer; onR
       />
 
       <ConfirmDialog
-        open={confirmCancel && canEdit}
-        onOpenChange={command.guardClose((next) => { if (!next) setConfirmCancel(false); })}
+        open={ending === "cancel" && canEdit}
+        onOpenChange={closeConfirm}
         title={t("cancelTransferTitle", { number: transfer.displayNumber })}
         description={transfer.status === "draft"
           ? t("cancelDraftBody")
@@ -148,24 +154,34 @@ export function TransferDetail({ transfer, onReload }: { transfer: Transfer; onR
         confirmLabel={t("cancelTransfer")}
         cancelLabel={t("keepTransfer")}
         isLoading={command.isPending}
-        onConfirm={cancel}
+        onConfirm={() => end("cancel")}
+      />
+      <ConfirmDialog
+        open={ending === "writeOff" && canEdit}
+        onOpenChange={closeConfirm}
+        title={t("writeOffTitle", { number: transfer.displayNumber })}
+        description={t("writeOffBody", { units: unitsText(transfer.inTransitQuantity) })}
+        confirmLabel={t("writeOff")}
+        cancelLabel={t("keepTransfer")}
+        isLoading={command.isPending}
+        onConfirm={() => end("writeOff")}
       />
     </Page>
   );
 }
 
-/** Per line: ordered, shipped, received, in transit (and returned once any came back). */
+/** Per line: ordered, shipped, received, in transit (and returned or lost once any was). */
 function TransferLines({ transfer }: { transfer: Transfer }) {
   const t = useMessages(purchasingMessages);
-  const returned = transfer.returnedQuantity > 0 ? "colReturned" : null;
-  const quantity = (key: "colQuantity" | "colShipped" | "colReceived" | "colInTransit" | "colReturned", of: (line: TransferLine) => number): LineColumn<TransferLine> =>
+  const quantity = (key: "colQuantity" | "colShipped" | "colReceived" | "colInTransit" | "colReturned" | "colLost", of: (line: TransferLine) => number): LineColumn<TransferLine> =>
     ({ key, head: t(key), numeric: true, cell: (line) => formatNumber(of(line)) });
   const quantities = [
     quantity("colQuantity", (line) => line.quantity),
     quantity("colShipped", (line) => line.shippedQuantity),
     quantity("colReceived", (line) => line.receivedQuantity),
     quantity("colInTransit", (line) => line.inTransitQuantity),
-    ...(returned ? [quantity(returned, (line) => line.returnedQuantity)] : []),
+    ...(transfer.returnedQuantity > 0 ? [quantity("colReturned", (line) => line.returnedQuantity)] : []),
+    ...(transfer.lostQuantity > 0 ? [quantity("colLost", (line) => line.lostQuantity)] : []),
   ];
   return (
     <DocumentLines
@@ -188,10 +204,11 @@ function TransferLines({ transfer }: { transfer: Transfer }) {
   );
 }
 
-/** Ship, receive and return events, newest first. */
+/** Ship, receive, return and loss events, newest first. */
 function ActivityCard({ transfer }: { transfer: Transfer }) {
   const t = useMessages(purchasingMessages);
   const unitsText = useUnitsText();
+  const money = usePurchaseMoney(useCurrency().code);
   const lines = new Map(transfer.lines.map((line) => [line.id, line]));
   const locationName = (id: string) =>
     id === transfer.origin.id ? transfer.origin.name : id === transfer.destination.id ? transfer.destination.name : "";
@@ -209,11 +226,14 @@ function ActivityCard({ transfer }: { transfer: Transfer }) {
           {activity.map((event) => {
             const units = event.lines.reduce((sum, line) => sum + line.quantity, 0);
             const location = locationName(event.lines[0]?.locationId ?? "");
+            // What the loss cost, unless a unit's cost is unknown or this reader may not see costs.
+            const loss = event.kind === "lose" && event.lines.every((line) => typeof line.unitCostMinor === "number")
+              ? event.lines.reduce((sum, line) => sum + line.quantity * line.unitCostMinor!, 0) : null;
             return (
               <li key={`${event.kind}:${event.operationKey}`} className="space-y-1 px-4 py-3">
                 <p className="flex flex-wrap items-baseline justify-between gap-x-4 text-body">
                   <span className="font-medium">{t(`activity_${event.kind}`, { location })}</span>
-                  <span className="tabular-nums text-muted-foreground">{unitsText(units)}</span>
+                  <span className="tabular-nums text-muted-foreground">{unitsText(units)}{loss === null ? null : ` · ${t("lossAtCost", { amount: money(loss) })}`}</span>
                 </p>
                 <p className="text-body text-muted-foreground">
                   {t("receiptBy", { date: formatMoment(event.createdAt) ?? "—", name: actorText(typedActor(event)) })}

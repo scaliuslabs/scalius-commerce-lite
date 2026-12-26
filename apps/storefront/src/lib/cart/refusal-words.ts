@@ -9,7 +9,7 @@ import { storeRegion } from "@/lib/store-time-zone";
 import { numberLocale } from "@scalius/shared/locale-format";
 import { formatList } from "@scalius/shared/locale-words";
 
-export { cartLineStockText } from "@/lib/cart-line-stock-copy";
+export { cartLineStockText, heldInOwnOrder } from "@/lib/cart-line-stock-copy";
 
 /**
  * What can pay for this cart, in words that name the lines and what to do

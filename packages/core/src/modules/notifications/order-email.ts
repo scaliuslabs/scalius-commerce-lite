@@ -19,6 +19,7 @@ import { addOnDocumentRows } from "@scalius/shared/add-on-document";
 import { buyerOrderAddOnTotals } from "@scalius/shared/add-on-folding";
 import { currentStoreTimeZone } from "../../utils/store-time-zone";
 import { formatOrderNumberIn } from "@scalius/shared/order-utils";
+import { storeAddressLine } from "@scalius/shared/store-address";
 import { formatBdMobile } from "@scalius/shared/phone-input";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { MESSAGE_COPY, requestCopy, type MessageLanguage } from "./message-copy";
@@ -498,6 +499,7 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
         pickup_hours: order.pickupHours?.trim() ?? "",
         pending_downloads: pendingDownloadNames(bought),
         items: partItemsText(partItems, lang, format),
+        return_address: storeAddressLine(store.business),
         // What the buyer paid, said only with a refund still to come.
         paid_amount: money && refundOwed ? money(order.paidAmountMinor + refundOwed.refundedMinor) : "",
       },

@@ -52,7 +52,7 @@ import {
     isCheckoutAttemptCommitConflictError,
     type AtomicCheckoutAttempt,
 } from "./attempts";
-import { appObjectCommitStatements, isAppObjectCommitConflict } from "../objects";
+import { appObjectCommitStatements, isAppObjectCommitConflict, refreshAppObjectCommits } from "../objects";
 import { readCheckoutCopy } from "./store-copy";
 import type { StorefrontOrderCommitReads, SQLiteBatchItem } from "./reads";
 import {
@@ -545,6 +545,7 @@ export async function commitStorefrontOrderPayload(
             };
         },
         stockUnavailable: (reservation) => cartStockError(payload, reservation),
+        refresh: (error) => refreshAppObjectCommits(db, payload.appObjectCommits ?? [], error),
         async mapError(error) {
             // Checked first: its marker is specific; the others' fallbacks are not.
             if (isAppObjectCommitConflict(error)) {

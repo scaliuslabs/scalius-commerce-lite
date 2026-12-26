@@ -796,6 +796,8 @@ export interface OrderReceiptSupportRequest {
   label: string;
   actionLabel: string;
   reason: string;
+  /** An accepted return whose goods have not all come back. */
+  goodsAwaited?: boolean;
   submittedAt: string | null;
   resolvedAt: string | null;
   createdAt: string | null;

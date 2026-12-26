@@ -352,7 +352,7 @@ export async function createManualOrder(
             },
         } = await priceManualOrder(db, data, paymentMethod, options);
         // The apps' holds (a delivery slot's place) commit with the order, as at checkout.
-        const appCommitStatements = appObjectCommits.length > 0 && options.apps?.commitStatements
+        const appCommitStatements = () => appObjectCommits.length > 0 && options.apps?.commitStatements
             ? options.apps.commitStatements(appObjectCommits, orderId) as SQLiteBatchItem[]
             : [];
         if (data.expectedTotalMinor !== undefined && data.expectedTotalMinor !== taxQuote.totalMinor) {
@@ -497,7 +497,7 @@ export async function createManualOrder(
                         }, sql`1`) as unknown as SQLiteBatchItem] : []),
                         // A sale's counter covers its units, every other reservation there included.
                         ...(saleLocation && order.inventoryAction === "reserved" ? [buildPointOfSaleStockGuard(db, orderId, saleLocation.id)] : []),
-                        ...appCommitStatements,
+                        ...appCommitStatements(),
                         buildAdminOrderCreateAttemptCommit(db, attempt, response),
                     ],
                 };
@@ -505,9 +505,10 @@ export async function createManualOrder(
             stockUnavailable: (reservation) => new ValidationError(
                 reservation.error ?? "Insufficient stock for one or more items",
             ),
+            refresh: async (error) => await options.apps?.refreshCommits?.(appObjectCommits, error) ?? false,
             async mapError(error) {
                 // A hold another order took since the quote: the app's refusal, as at checkout.
-                const held = appCommitStatements.length > 0 ? await options.apps?.commitConflict?.(error) : null;
+                const held = appObjectCommits.length > 0 ? await options.apps?.commitConflict?.(error) : null;
                 if (held) return held;
                 const short = saleLocation ? pointOfSaleStockShortfall(error, saleLocation) : null;
                 if (short) return short;

@@ -52,6 +52,9 @@ gateway the kernel suites run against.
   without calling the app. A success return always goes through
   `verifyReturn`.
   Callback fields are expectations, never authority.
+- A provider whose hosted page opens only once declares `pageOpensOnce` (bKash):
+  each time the buyer chooses to pay, a new session opens and the one before
+  takes no more money.
 - A provider fact reached through a webhook and a buyer return yields the same
   `eventType` + `eventId`, so `webhook_events` claims it once.
 - `refund()` validates inputs before any network call (a `ValidationError` is a
@@ -106,7 +109,7 @@ locked rate. Without a report, and for COD, same-currency gift-card tenders,
 refunds and imported refunds, a row settles as presented
 (`presentedSettlement()`: same currency and amount, rate "1"). Refunds stay in
 the presentment currency. No built-in adapter reports settlement yet.
-`settlement_fee_minor` (0288) is what the provider said it kept, in the settlement currency; null when
+`settlement_fee_minor` (0291) is what the provider said it kept, in the settlement currency; null when
 it has not said. A later `confirmed` event of a payment already counted may bring it, once
 (`recordLateFee`). `order_margins.list` reads it.
 

@@ -10,8 +10,9 @@ import { pageLanguage } from "./store-time-zone";
 export interface CartLineCopy {
   updateQuantity: (count: string) => string;
   updateQuantityFor: (count: string, line: string) => string;
-  refreshPrice: string;
-  refreshPriceFor: (line: string) => string;
+  /** The line still shows the old price: the repair names the new one. */
+  refreshPrice: (price: string) => string;
+  refreshPriceFor: (price: string, line: string) => string;
   editDetails: string;
   editDetailsFor: (line: string) => string;
   chooseOption: string;
@@ -40,8 +41,8 @@ export interface CartLineCopy {
 const EN: CartLineCopy = {
   updateQuantity: (count) => `Update quantity to ${count}`,
   updateQuantityFor: (count, line) => `Update quantity to ${count} for ${line}`,
-  refreshPrice: "Refresh price",
-  refreshPriceFor: (line) => `Refresh price for ${line}`,
+  refreshPrice: (price) => `Update price to ${price}`,
+  refreshPriceFor: (price, line) => `Update price to ${price} for ${line}`,
   editDetails: "Edit details",
   editDetailsFor: (line) => `Edit details for ${line}`,
   chooseOption: "Choose option",
@@ -50,7 +51,7 @@ const EN: CartLineCopy = {
   removeFor: (line) => `Remove ${line} from cart`,
   removeUnavailable: (count) => `Remove unavailable (${count})`,
   updateQuantities: (count) => `Update quantities (${count})`,
-  refreshPrices: (count) => `Refresh prices (${count})`,
+  refreshPrices: (count) => `Update prices (${count})`,
   freeLine: (price) => `Free, was ${price}`,
   each: "each",
   digital: "Digital item, no delivery needed",
@@ -64,8 +65,8 @@ const EN: CartLineCopy = {
 const BN: CartLineCopy = {
   updateQuantity: (count) => `পরিমাণ ${count} করুন`,
   updateQuantityFor: (count, line) => `${line}-এর পরিমাণ ${count} করুন`,
-  refreshPrice: "দাম হালনাগাদ করুন",
-  refreshPriceFor: (line) => `${line}-এর দাম হালনাগাদ করুন`,
+  refreshPrice: (price) => `দাম ${price} করুন`,
+  refreshPriceFor: (price, line) => `${line}-এর দাম ${price} করুন`,
   editDetails: "বিবরণ বদলান",
   editDetailsFor: (line) => `${line}-এর বিবরণ বদলান`,
   chooseOption: "অপশন বেছে নিন",

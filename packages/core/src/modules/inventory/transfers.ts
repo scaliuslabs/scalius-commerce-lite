@@ -5,8 +5,11 @@
 // movements). Units in transit are out of the origin level AND out of the
 // SKU's stock, so buyer availability (stock − reserved) never counts them
 // and sum(levels) = stock holds throughout. Receiving books them at the
-// destination (`transfer_in`), in parts if need be; cancelling returns
-// whatever is still in transit to the origin (`transfer_in` there). A
+// destination (`transfer_in`), in parts if need be. Cancelling ends it: what
+// is still in transit goes back to the origin (`transfer_in` there), or, when
+// it was lost, is written off (`transfer_lost`: no counter changes, the cost
+// each unit had is kept). A line keeps no lost count of its own: units of an
+// ended transfer that neither arrived nor came back are the lost ones. A
 // shipment that would take units the origin does not hold, or units
 // committed to orders, is refused before anything is written. Every write
 // advances `revision` exactly once (one event each).
@@ -42,6 +45,7 @@ import {
   type InventoryTransferCommand,
 } from "@scalius/shared/record-lifecycles";
 import { QUANTITY_EXCEEDS_OPEN } from "./purchase-orders";
+import { readStoreCurrency } from "../markets";
 import { digitalStockError, isDigitalKind, variantOptionLabelSql } from "../products";
 import { inventoryOperationKeySchema } from "./inventory.validation";
 import { documentNumberFromQuery } from "./document-number-query";
@@ -112,6 +116,8 @@ export type ReceiveTransferInput = z.input<typeof receiveTransferSchema>;
 export const cancelTransferSchema = z.object({
   operationKey: inventoryOperationKeySchema,
   expectedRevision: z.number().int().min(1),
+  /** What is still in transit never arrived and is not coming back: write it off instead of returning it to the origin. */
+  lost: z.boolean().optional().default(false),
 });
 export type CancelTransferInput = z.input<typeof cancelTransferSchema>;
 
@@ -144,6 +150,8 @@ export interface TransferSummary {
   quantity: number;
   receivedQuantity: number;
   returnedQuantity: number;
+  /** Written off: shipped, and neither received nor returned when the transfer ended. */
+  lostQuantity: number;
   /** Shipped but not yet received or returned. */
   inTransitQuantity: number;
   revision: number;
@@ -169,7 +177,15 @@ export interface TransferLineView {
   shippedQuantity: number;
   receivedQuantity: number;
   returnedQuantity: number;
+  lostQuantity: number;
   inTransitQuantity: number;
+}
+
+/** Where a line's (or a whole transfer's) shipped units are that neither arrived nor came back: on the road, or, once the transfer ended, lost. */
+export function transferRemainder(status: InventoryTransferStatus, units: { shippedQuantity: number; receivedQuantity: number; returnedQuantity: number }) {
+  const rest = units.shippedQuantity - units.receivedQuantity - units.returnedQuantity;
+  const ended = status === "received" || status === "cancelled";
+  return { inTransitQuantity: ended ? 0 : rest, lostQuantity: ended ? rest : 0 };
 }
 
 export interface TransferActivityView {
@@ -179,7 +195,9 @@ export interface TransferActivityView {
   actorName: string;
   /** Which kind of actor `actorName` names (an app's is its id). */
   actorType: CommandActorType;
-  lines: Array<{ lineId: string; variantId: string; sku: string; quantity: number; locationId: string }>;
+  /** `lose` only: the store currency its lines' costs are in. */
+  currency?: string;
+  lines: Array<{ lineId: string; variantId: string; sku: string; quantity: number; locationId: string; /** `lose` only. */ unitCostMinor?: number | null }>;
 }
 
 export interface TransferDetail extends TransferSummary {
@@ -257,6 +275,7 @@ function summaryFrom(row: HeaderRow): TransferSummary {
   const shipped = Number(row.shippedQuantity);
   const received = Number(row.receivedQuantity);
   const returned = Number(row.returnedQuantity);
+  const remainder = transferRemainder(row.status, { shippedQuantity: shipped, receivedQuantity: received, returnedQuantity: returned });
   return {
     id: row.id,
     number: row.number,
@@ -269,7 +288,7 @@ function summaryFrom(row: HeaderRow): TransferSummary {
     quantity: Number(row.quantity),
     receivedQuantity: received,
     returnedQuantity: returned,
-    inTransitQuantity: shipped - received - returned,
+    ...remainder,
     revision: row.revision,
     shippedAt: row.shippedAt,
     receivedAt: row.receivedAt,
@@ -280,7 +299,7 @@ function summaryFrom(row: HeaderRow): TransferSummary {
       status: row.status,
       lineCount: Number(row.lineCount),
       linesShort: Number(row.linesShort),
-      inTransitQuantity: shipped - received - returned,
+      inTransitQuantity: remainder.inTransitQuantity,
       originActive: (row.originStatus ?? "active") === "active",
       destinationActive: (row.destinationStatus ?? "active") === "active",
     }),
@@ -370,6 +389,7 @@ export async function getTransfer(db: Database, id: string): Promise<TransferDet
       sku: productVariants.sku,
       quantity: inventoryTransferMovements.quantity,
       locationId: inventoryTransferMovements.locationId,
+      unitCostMinor: inventoryTransferMovements.unitCostMinor,
       createdAt: inventoryCommands.createdAt,
       createdBy: inventoryCommands.createdBy,
       actorName: adminUsers.name,
@@ -385,6 +405,7 @@ export async function getTransfer(db: Database, id: string): Promise<TransferDet
   const header = headers[0];
   if (!header) throw new NotFoundError("Transfer not found");
   const activity: TransferActivityView[] = [];
+  const currency = activityRows.some((row) => row.kind === "lose") ? (await readStoreCurrency(db)).code : undefined;
   for (const row of activityRows) {
     let entry = activity.find((candidate) => candidate.operationKey === row.operationKey);
     if (!entry) {
@@ -394,11 +415,12 @@ export async function getTransfer(db: Database, id: string): Promise<TransferDet
         createdAt: row.createdAt,
         actorName: commandActorName(row.createdBy, row.actorName),
         actorType: commandActorType(row.createdBy, row.actorName),
+        ...(row.kind === "lose" ? { currency } : {}),
         lines: [],
       };
       activity.push(entry);
     }
-    entry.lines.push({ lineId: row.lineId, variantId: row.variantId, sku: row.sku, quantity: row.quantity, locationId: row.locationId });
+    entry.lines.push({ lineId: row.lineId, variantId: row.variantId, sku: row.sku, quantity: row.quantity, locationId: row.locationId, ...(row.kind === "lose" ? { unitCostMinor: row.unitCostMinor } : {}) });
   }
   return {
     ...summaryFrom(header as HeaderRow),
@@ -411,7 +433,7 @@ export async function getTransfer(db: Database, id: string): Promise<TransferDet
     lines: lineRows.map(({ deletedAt, ...line }) => ({
       ...line,
       retired: deletedAt !== null,
-      inTransitQuantity: line.shippedQuantity - line.receivedQuantity - line.returnedQuantity,
+      ...transferRemainder(header.status, line),
     })),
     activity,
   };
@@ -666,10 +688,11 @@ function linkInserts(
     movementId: input.edge.movementId,
     kind: input.kind,
     quantity: input.quantity,
+    unitCostMinor: input.kind === "lose" ? input.edge.before.costMinor : null,
     createdBy: input.createdBy,
     createdAt: sql`unixepoch()`,
   }));
-  return chunkRowsForD1(rows, 11).map((chunk) => db.insert(inventoryTransferMovements).values(chunk) as unknown as BatchItem<"sqlite">);
+  return chunkRowsForD1(rows, 12).map((chunk) => db.insert(inventoryTransferMovements).values(chunk) as unknown as BatchItem<"sqlite">);
 }
 
 function commandResult(
@@ -827,8 +850,9 @@ export async function receiveTransfer(db: Database, id: string, input: ReceiveTr
 }
 
 /**
- * Cancels a transfer. A draft just closes; one in transit returns whatever
- * is still on the road to the origin (`transfer_in` there) in one batch.
+ * Cancels a transfer. A draft just closes; one in transit ends in one batch:
+ * whatever is still on the road returns to the origin (`transfer_in` there),
+ * or is written off as `lost` (`transfer_lost`: it goes back on sale nowhere).
  */
 export async function cancelTransfer(db: Database, id: string, input: CancelTransferInput, actorId?: string | null): Promise<TransferCommandResult> {
   const data = parseInventoryInput(cancelTransferSchema, input, "Invalid transfer");
@@ -862,41 +886,45 @@ export async function cancelTransfer(db: Database, id: string, input: CancelTran
     operationKey,
     commandType: "transfer_cancel",
     subjectId: id,
-    request: { expectedRevision: data.expectedRevision },
+    request: { expectedRevision: data.expectedRevision, ...(data.lost ? { lost: true } : {}) },
     createdBy: actorId ?? null,
     plan: async () => {
       const { header: current, lines: all } = await readForCommand(db, id);
       assertCommand(current, "cancel", "cancelled");
       assertRevision(current, data.expectedRevision);
-      const origin = await resolveActiveInventoryLocation(db, current.originLocationId);
+      const label = formatTransferNumber(current.number);
+      // Lost units go to no shelf, so an archived origin does not hold the write-off up; its activity names where they were going.
+      const location = data.lost
+        ? { id: current.destinationLocationId, name: label }
+        : await resolveActiveInventoryLocation(db, current.originLocationId);
+      const kind = data.lost ? "lose" : "return";
       const lines = all
         .map((line) => ({ line, quantity: line.shippedQuantity - line.receivedQuantity - line.returnedQuantity }))
         .filter((entry) => entry.quantity > 0);
-      if (lines.length === 0) throw transferState("Nothing is left in transit to return.");
+      if (lines.length === 0) throw transferState("Nothing is left in transit.");
       const lineByVariant = new Map(lines.map((entry) => [entry.line.variantId, entry]));
-      const label = formatTransferNumber(current.number);
       return {
         lines: lines.map((entry) => ({
           variantId: entry.line.variantId,
-          location: origin,
-          type: "transfer_in" as const,
+          location,
+          type: data.lost ? "transfer_lost" as const : "transfer_in" as const,
           quantity: entry.quantity,
-          notes: `Returned to origin: transfer ${label} cancelled`,
+          notes: data.lost ? `Lost on transfer ${label}: ${entry.quantity}` : `Returned to origin: transfer ${label} cancelled`,
           allowRetired: true,
         })),
         subjectGuard: subjectCondition(id, current.revision, INVENTORY_TRANSFER_MACHINE.moves.receive_part.from),
         subjectRevisionAfter: current.revision + 1,
         documentStatements: (edges) => [
-          db.update(inventoryTransferLines).set({
+          ...(data.lost ? [] : [db.update(inventoryTransferLines).set({
             returnedQuantity: sql`${inventoryTransferLines.returnedQuantity} + ${addedQuantitySql(
               lines.map((entry) => ({ id: entry.line.id, quantity: entry.quantity })),
               "inventory_transfer_lines",
             )}`,
             updatedAt: sql`unixepoch()`,
-          }).where(sql`${inventoryTransferLines.id} IN (${idsFromJsonSql(lines.map((entry) => entry.line.id))})`) as unknown as BatchItem<"sqlite">,
+          }).where(sql`${inventoryTransferLines.id} IN (${idsFromJsonSql(lines.map((entry) => entry.line.id))})`) as unknown as BatchItem<"sqlite">]),
           ...linkInserts(db, edges.map((edge) => {
             const entry = lineByVariant.get(edge.before.id)!;
-            return { operationKey, transferId: id, lineId: entry.line.id, edge, kind: "return" as const, quantity: entry.quantity, createdBy: actorId ?? null };
+            return { operationKey, transferId: id, lineId: entry.line.id, edge, kind, quantity: entry.quantity, createdBy: actorId ?? null };
           })),
           db.update(inventoryTransfers).set({
             status: "cancelled",
@@ -905,7 +933,7 @@ export async function cancelTransfer(db: Database, id: string, input: CancelTran
             updatedAt: sql`unixepoch()`,
           }).where(and(eq(inventoryTransfers.id, id), eq(inventoryTransfers.revision, current.revision))) as unknown as BatchItem<"sqlite">,
         ],
-        result: (edges) => commandResult(current, "return", "cancelled", origin, edges, lineByVariant),
+        result: (edges) => commandResult(current, kind, "cancelled", location, edges, lineByVariant),
       };
     },
   });

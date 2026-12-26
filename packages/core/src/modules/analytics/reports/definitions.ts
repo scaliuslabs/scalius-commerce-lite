@@ -508,7 +508,7 @@ const VARIANT_UNITS_CTE = sql.raw(`vs as (
         )`);
 
 /**
- * Tracked SKUs at or under their alert level (or sold out), with the net
+ * Tracked SKUs of products on sale at or under their alert level (or sold out), as the low-stock tab lists them, with the net
  * units sold in the last 30 days (counted as sell-through counts them) and how
  * many days the available stock lasts at that pace.
  */
@@ -531,7 +531,7 @@ const inventoryLowStock: SqlReport = {
           from product_variants
           join products p on p.id = product_variants.product_id
           left join vs on vs.variant_id = product_variants.id
-          where ${LIVE_VARIANT} and product_variants.track_inventory = 1
+          where ${LIVE_VARIANT} and p.is_active = 1 and product_variants.track_inventory = 1
             and ${operationalSkuRowPredicate()} and ${buildNeedsRestockCondition()}
         ) x`,
     };

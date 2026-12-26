@@ -389,7 +389,8 @@ What every handler but a checkout function gets:
   - `notification_templates.list`, `.get` (`read_settings`) and `.update` (Sensitive `write_notification_templates`): each customer email's and SMS's wording per message and language.
 - `http.fetch(url, init)`: https only, to `allowedHosts`, never localhost or an IP address: answer an outside service in your tests with the harness's `fetch`, or use its public sandbox. Each redirect hop (at most 5) is checked again. Request and response are at most 1 MiB. `timeoutMs` is 1-30,000 (default 10,000). Its requests a minute are in [Limits](#limits). `Set-Cookie` is dropped.
 - `customFields` (`get`, `set`): values of the app's own declared fields on one resource. The approved grant must cover the owner type. One lane per owner: your fields go through `ctx.customFields`, the merchant's (`custom` namespace) through `ctx.api.call("custom_fields.get_<owner>_values")` and `set_<owner>_values`, which never show an app another app's fields.
-- `messaging`: `email`, `sms`, `push` and `notifyStaff` ([Messaging](#messaging)).
+- `messaging`: `email`, `sms`, `push`, `chat` (not yet) and `notifyStaff` ([Messaging](#messaging)).
+- `files`: the files staff gave your forms ([Files](#files)).
 - `timeline.add`, `orders`: a line on an order's timeline; its buyer's history, your risk advice and a hold ([Order timeline and risk](#order-timeline-and-risk)).
 - `customers.roles`: roles your app gives customers ([Customer roles](#customer-roles)).
 - `jobs`: `start(name, { input?, key?, at? })`, `get(id)`, `list({ name?, limit? })`, `cancel(id)` ([Background jobs](#background-jobs)).
@@ -412,10 +413,10 @@ Small things most apps that talk to a service need, exported by the SDK root:
 
 ### Objects
 
-`ctx.objects.<type>` holds typed records of your declared object types (`<app id>.<type>`). Methods: `get`, `getVersion`, `getByHandle`, `put`, `update`, `increment`, `delete`, `query`, `count`. The type name `batch` is reserved.
+`ctx.objects.<type>` holds typed records of your declared object types (`<app id>.<type>`). Methods: `get`, `getVersion`, `getByHandle`, `put`, `update`, `increment`, `delete`, `query`, `count`, `totals`. The type name `batch` is reserved.
 
 - A type declares up to 40 fields, up to 4 `indexes` and up to 2 `unique` sets. A record is at most 64 KiB; its id is 1 to 128 printable characters.
-- An index entry is one field or a list of 1 to 4 fields. `json` and `list.*` fields cannot be indexed. A query uses equality on the leading fields of one index and orders by its next field. A `unique` set also answers an exact lookup on all its fields. `limit` is at most 100 (default 50).
+- An index entry is one field or a list of 1 to 4 fields. `json` and `list.*` fields cannot be indexed. A query gives values for the leading fields of one index, then a range or the order on its next field. A `unique` set also answers an exact lookup on all its fields. `limit` is at most 100 (default 50).
 - Every write advances the record's revision. A conditional write passes `expectedRevision` (`null` means "must not exist"). A conflict throws `object_conflict` and changes nothing.
 - `update` merges top-level fields and, without a pinned revision, retries the merge so no update is lost. `increment` adds to a whole-number field within optional `min`/`max` bounds (`object_out_of_range`).
 - `ctx.objects.batch([...])` writes up to 25 `put`, `delete` and `check` operations across types, all or nothing.
@@ -432,15 +433,17 @@ await ctx.objects.balances.put(customerId, next, { expectedRevision: current?.re
 // A write landed since (or the record exists when null was expected): `object_conflict`, nothing changed.
 ```
 
+Any write may answer `object_conflict` when many reach one type at the same moment: nothing was written, so read and try again.
+
 ### Ranges and totals
 
-> Not yet in this version. `validate` and every store refuse a type with `totals`, or a money field whose `min` is below zero; a range in `where` and a call of `totals` fail with `object_unindexed_query`. Until then, order by an index and stop where you need to, and keep a sum in a record of its own.
-
-A `where` takes values for an index's leading fields and then at most one range, on its next field: `gte`, `gt`, `lte`, `lt`. A record without a value there never matches. December, for the index `["account", "day"]`:
+A `where` takes values for an index's leading fields and then at most one range, on its next field: `gte`, `gt`, `lte`, `lt`. The page is then in that field's order. A record without a value there never matches, and a bound is checked as a value of the field is: end a month with `lt` the first of the next. December, for the index `["account", "day"]`:
 
 ```ts fragment
 await ctx.objects.expenses.query({ where: { account: "rent", day: { gte: "2026-12-01", lt: "2027-01-01" } } });
 ```
+
+A cursor holds a place in the order, not a copy of the list: a record whose place changes while you page can be skipped or come twice.
 
 A total is a count and sums the store keeps with the records, in the same write, so reading a year costs the same as reading a day. Declare what you group `by` (1 to 4 fields, the one you will give a value for first) and what you `sum` (up to 4 integer or money fields):
 
@@ -453,9 +456,19 @@ const { rows } = await ctx.objects.expenses.totals("by_month", { where: { month:
 // [{ key: { account: "rent" }, count: 1, sums: { amount: { amountMinor: 4500000, currency: "BDT" } } }, …]
 ```
 
-- Without `groupBy` there is always exactly one row, of zeros when nothing matches.
+- `where` follows `by` as it follows an index: values for its first fields, then at most one range, on the next. For a span of days by account declare `by: ["day", "account"]`, not the other way round.
+- Without `groupBy` there is always exactly one row, of zeros when nothing matches. With it the rows come in the order of the key.
+- Writing the same record again changes no sum, so a handler that hears an event twice counts it once. A deleted record, one erased with its customer too, leaves the sum.
+- One call adds up at most 10,000 kept rows (days × accounts) and answers at most 500 groups; past either, or with a sum past 9,007,199,254,740,991, it fails with `object_totals_too_wide`. Nothing is ever cut or rounded.
 - `by` takes no contact field, no `json` and no `list.*`. A type a `cart.validate` or `checkout.discounts` function reads by key has no totals: every buyer would wait for the same row.
 - A money field takes amounts below zero when its declaration says so: `validations: { min: -9000000000000 }`.
+
+An update may add an index, a unique set or a total to a type that has records. The store builds it in the background: a few hundred records at once, the rest within minutes (a store at small capacity spends at most 24,000 written rows a day on it, about 8,000 records). Until it is built, a read through it fails with `object_index_building`, whose message (and `error.details.percent` of `ctx.api.call`) says how much is done; everything else goes on, and writes fill it at once. While a build lasts, the log on your app's page says once a day how far it is, and when it ended: show your users the same, not an error.
+
+- The store knows an index by its fields and a total by what it adds up, never by its place: order them as you like. An index an update drops keeps its records while a place is free, so undoing the update finds it ready.
+- An update of a running app whose checkout functions or buyer pages list records through a new index starts when that index is built. Until then the update is refused with `object_index_building`, the version before goes on, and the store builds the index beside its own. An index the running version lists by at checkout keeps its place beside the new version's, so that an update can be undone: four in all, or the update is refused (`installation_incompatible`). Stop listing by one a release before you drop it for a fourth new one. A feature whose function lists records turns on once its index is built.
+- While both versions run, a write of either fills what the other needs. A value the installed version cannot index or add up is refused.
+- Records that already share a value of a new unique set, or hold more than 256 bytes in a text to be indexed (about 85 letters of Bangla), stop the update with the reason.
 
 ### Another app's records
 
@@ -529,7 +542,7 @@ await ctx.objects.wallets!.put(customerId, { balance: { amountMinor: 125000, cur
 const wallet = await ctx.objects.wallets!.get(customerId); // { balance: { amountMinor: 125000, currency: "BDT" } }
 ```
 
-A write refuses (`object_invalid`) a decimal, a bare number, another currency, a negative or fractional `amountMinor`, and an amount off the store's price increment. Validation bounds (`min`, `max`) on a money field are integer minor units of the store currency. A `where` filter on a money field takes the `PluginMoney` you read or its `amountMinor`; on the HTTP API, `where[price]=125000`. The storefront contract (sections, components, skins and islands) adds the store's text: `StorefrontMoney` is `{ amountMinor, currency, formatted }`, and `formatMoney(context, money)` takes either shape.
+A write refuses (`object_invalid`) a decimal, a bare number, another currency and a fractional `amountMinor`; a negative one too, unless the record field's `min` is below zero. Records hold any minor unit: a cost, a commission or a ledger entry of 12.34 taka is fine. The step a store prices in (whole taka in a new BDT store) holds what a buyer pays: checkout keeps it for every price, add-on and discount your app answers, and `ctx.customFields.set` refuses an amount off it (`custom_fields_invalid`), in the test harness too. Validation bounds (`min`, `max`) on a money field are integer minor units of the store currency. A `where` filter on a money field takes the `PluginMoney` you read or its `amountMinor`; on the HTTP API, `where[price]=125000`. The storefront contract (sections, components, skins and islands) adds the store's text: `StorefrontMoney` is `{ amountMinor, currency, formatted }`, and `formatMoney(context, money)` takes either shape.
 
 ### Key/value cache
 
@@ -609,7 +622,8 @@ if (answer.status === 200) save((await answer.json()).token);
 Admin pages, cards, actions and widgets are drawn by the dashboard from a declarative UI tree your admin route answers. No app code runs in the dashboard's own page: no HTML, style or JavaScript of yours. Work a page of blocks cannot do is a [full screen](#full-screens).
 
 - **Pages** (10) appear under the navigation group their `placement` names (`apps` (default), `orders`, `products`, `customers`, `marketing`, `content`, `analytics`, `settings`), optionally with 2 to 8 tabs, each its own route.
-- **Cards** (20) and **actions** (20) appear on a resource's detail page: `product`, `variant`, `order`, `customer`, `category`, `collection`, `brand`, `page` or `return`. An action may be `bulk` (up to 250 ids) or `destructive`.
+- **Cards** (20) and **actions** (20) appear on the detail page their `target` names: `product`, `variant`, `order`, `customer`, `category`, `collection`, `brand`, `page` or `return` (`cards: [{ id: "points", target: "order", title: "Points", route: "order-points" }]`). Their route reads the same word: `adminContext(request)` answers `target` and `id`. An action may be `bulk` (up to 250 ids) or `destructive`.
+- **`target` is the one word** for where a part of your app attaches, in the dashboard and on the storefront: cards, actions, list columns, buyer extensions, skins and (as `targets`) components.
 - **Widgets** (5) appear on the dashboard home.
 - **The dashboard's language.** `adminLocale(request)` is `en` or `bn`; write your words for both, and numbers in your text with `adminNumber(value, locale)` ("1,250", "১,২৫০"), never `Intl` directly. Money and date cells of a `ui.table` are formatted by the dashboard.
 - Answer pages, cards and widgets with `ui.page(...)` or `ui.view(...)`, and buttons and forms with `ui.result(...)`. The builder covers layout (`stack`, `columns`, `section`, `card`, `divider`), text (`heading`, `text`, `badge`, `banner`, `richText`; `ui.text([{ text: "Synced. " }, { text: "Open the log", to: ui.to.page("log") }])` draws a link inside a sentence, underlined), data (`keyValue`, `stat`, `table`, `chart`, `progress`, `empty`, `image`, `link`), and forms (`form`, `textField`, `textarea`, `numberField`, `moneyField`, `select`, `multiSelect`, `checkbox`, `dateField`, `colorField`, `resourcePicker`, `fileField`, `button`). `adminContext(request)` reads the request, including the dashboard language.
@@ -618,7 +632,7 @@ Admin pages, cards, actions and widgets are drawn by the dashboard from a declar
 
 ### List columns
 
-`admin.listColumns: [{ id, resource, title, type, filterable?, source }]` adds columns to the orders, products or customers list. `type` is `text`, `number`, `money` (store integer minor units; the list shows the amount), `date` or `boolean`. `source` is `{ kind: "object", object, field }` (the record whose id is the row's id) or `{ kind: "customField", key }` (your field on that resource). `filterable` needs a declared index that starts with the field. Merchants pick the columns; a list shows at most 5.
+`admin.listColumns: [{ id, target, title, type, filterable?, source }]` adds columns to the list its `target` names: `order`, `product` or `customer`. `type` is `text`, `number`, `money` (store integer minor units; the list shows the amount), `date` or `boolean`. `source` is `{ kind: "object", object, field }` (the record whose id is the row's id) or `{ kind: "customField", key }` (your field on what the list holds). `filterable` needs a declared index that starts with the field. Merchants pick the columns; a list shows at most 5.
 
 ### Charts, rich text and tables
 
@@ -634,9 +648,17 @@ Admin pages, cards, actions and widgets are drawn by the dashboard from a declar
 - `ui.moneyField(name, label, { currency?, value?, min?, max? })`: typed and shown as the dashboard types money (the currency's symbol and decimals, the store's whole-unit rule for its own currency). `value`, `min` (default 0) and `max` are integer minor units of `currency` (default: the store's). Sends `{ amountMinor, currency }` or null.
 - `ui.colorField(name, label, { value? })`: a swatch that opens the system colour picker beside a `#rrggbb` field. Sends `#rrggbb` in lower case, or null.
 - `ui.resourcePicker(name, label, resource, { multiple?, max?, value?, placeholder? })`: products, variants (SKUs), customers, collections, categories or orders found through the dashboard's own search and named by the dashboard, never by your app. Sends the id or null; with `multiple: true` a list of up to `max` ids (at most 50). Staff who may not see that resource see the field read-only.
-- `ui.fileField(name, label, { accept?, maxBytes? })`: the dashboard uploads the file first and the form sends its upload id; read it with `ctx.uploads.read`.
+- `ui.fileField(name, label, { accept?, maxBytes? })`: the dashboard uploads the file first and the form sends its upload id; read it with `ctx.files.read`.
 - **`visibleWhen`.** Any input, and a `ui.section` inside a form, takes `visibleWhen: ui.when(field).equals(value)` (also `.notEquals(value)`, `.in([values])`, `.truthy()` and `.truthy(false)`), naming an input before it in the same form. While it does not hold, the input (or every input in the section) is not drawn, not checked and **not sent**: its key is absent from `values`, so your route never sees a stale answer staff could not see, and must not require it. Conditions compare the value the form would send: a list equals a value it holds and is `in` a list it shares one with, money compares its `amountMinor`, and a hidden input reads as null, so a chain of conditions hides together.
 - **Test it.** `adminUi(harness, route)` from `@scalius/plugin-sdk/testing` runs an admin route and checks its answer as the dashboard does (throwing with the issues staff would see); `nodes("chart")` finds blocks. `submitForm(harness, document, answers, { form?, resource? })` fills in a form, applies `visibleWhen` and the dashboard's checks, and sends exactly the body the dashboard would (or reports `problems` and sends nothing). `pressAction(harness, document, "Delete")` presses a button the same way.
+
+### Files
+
+`ctx.files` holds your app's own files, private to it: `get`, `read` and `delete` take an id. Today they are the files staff give your forms (`ui.fileField`), kept 72 hours.
+
+> Not yet in this version: `ctx.files.create` and `append`, which make a file, and `screen.download`. They throw `files_unavailable`; answer data as JSON until then.
+
+`create` will take text or bytes (`data`), or a request to one of your `allowedHosts` (`from`), so a PDF your service answers is fetched and kept by the store without passing through your code. A long export is written by a job, one `append` a step.
 
 ### Full screens
 
@@ -664,7 +686,7 @@ export default defineScreen(async (screen) => {
 - `screen.call(route, { method?, subpath?, query?, body?, id? })` calls one of your own `routes.admin` as the signed-in person, within their permissions. `subpath` is plain parts such as `orders/17` (letters, digits, `.`, `_`, `~`, `-`, none starting with a dot); anything else is refused. It resolves with `{ status, ok, body }`, your route's answer whatever its status, and rejects with an error whose `code` says why when your app did not answer: `offline`, `not_declared`, `app_timeout`.
 - `screen.queue.add(route, options)` is for work that must not be lost. The call is written to the device before the promise resolves, survives a closed browser, and is sent in order while a screen of your app is open, again under the same id until your app answers. Your route reads the id as `request.headers["idempotency-key"]`: do the work once per id. Answer 2xx when it is done; 429 or 503 makes it wait; any other 4xx, or your fifth 5xx, sets it aside as `refused` (`queue.list()`), to `retry(id)` or `remove(id)`; the dashboard's bar offers to try again too. While your app is off, crashes or does not answer, calls wait and none is set aside, except one that keeps crashing it while others get through. `remove` ends a call for good: one on its way may still reach your route, and is not sent again. `screen.on("answered", …)` hears each outcome. Queued work belongs to the person who queued it, and stays on the device when they sign out.
 - `screen.storage` keeps 100 values of 1 MiB on the device for this person, until they sign out: a catalogue to go on selling from. `screen.online()` and `screen.on("connection", …)` tell you about the line.
-- `screen.print(html)` prints a page of yours: styles and pictures, no scripts. `screen.scan()` opens the dashboard's camera and resolves with `{ code }`, or null when the person closes it; a barcode reader that types works without it. `screen.close()` leaves.
+- `screen.print(html)` prints a page of yours: styles and pictures, no scripts. `screen.scan()` opens the dashboard's camera and resolves with `{ code }`, or null when the person closes it; a barcode reader that types works without it. `screen.download(fileId)` is not yet in this version ([Files](#files)). `screen.close()` leaves.
 - An open screen goes on working without a connection. Opening or reloading one needs a connection.
 - Test it with `createScreenTestHarness(app, "till", screenModule, { root })` from `@scalius/plugin-sdk/testing`, in a DOM test environment: its calls run your routes in the plugin harness, `offline()` and `online()` cut and restore the line, `queued()`, `prints` and `scan(code)` do what they say. The [`pos` example](../examples/pos) is a complete till.
 
@@ -748,6 +770,10 @@ A service message or a push reaches everybody the store has dealt with: who ever
 
 Write each text (`subject`, `html`, `text`, `title`, `body`) as `{ en: "…", bn: "…" }`, or as one string for everyone. The reader's language goes out, else English: that of the order for `{ order }`, of their latest order for `{ customer }`, the store's for `{ address }` and where there is no order. Every language is held to the limits. `html` is finished markup: escape what a buyer typed before you put it in.
 
+> Not yet in this version: `ctx.messaging.chat`, a message your app starts on WhatsApp, Messenger or Instagram, throws `messaging_unavailable`. Until then use `sms` or `email`, and answer a thread the buyer opened with `conversations.create_message`.
+
+A chat takes free words only for 24 hours after the buyer last wrote there. After that WhatsApp takes a template the merchant had approved in their own account, and the other channels take nothing. So `chat` takes `text`, a `template` or both, and the store sends the one that may go.
+
 A recipient field is a `single_line_text` field of your own object that leads an index or is unique alone, holding the address exactly as sent. Limits: subject 200 characters, HTML 100 KiB, text 50 KiB, SMS 1,000 characters.
 
 `email` and `sms` answer a `status`:
@@ -823,7 +849,7 @@ await ctx.jobs.cancel({ name: "payment_reminder", key: `payment-reminder:${order
 - While its time has not come and its step has not run, a job is `waiting` (`dueAt` says until when) and does not count as running. An app may have [so many jobs](#limits) waiting and running together; one more is refused with `jobs_limit`, whose message names the limit.
 - Several of your jobs may run at the same moment, two reminders of one buyer included: a step must not assume it is the only one.
 - While the app is off, stopped or failed, its timed jobs wait; those whose time has passed run when it is back. When it is on but the store cannot run it, they wait too, staff are told, and they run within minutes of it working again. Uninstalling it ends them.
-- One job per buyer or order suits a message about that order. For many at once ("everyone who has not bought for 30 days"), use a cron job over an indexed `ctx.objects.query`, many buyers a step.
+- **Not one job for every order.** A waiting job counts against the [limit](#limits) until its time comes: 300 orders a day, each with a job two weeks ahead, are 4,200 waiting, and small capacity holds 1,000. A job of its own suits what few orders need (an unpaid invoice, a parcel that came back). For something every order gets ("ask for a review after two weeks"), keep a record with its due day and an index on it, and let a cron job work through those that are due, many a step.
 
 ## Cron
 
@@ -848,6 +874,7 @@ An order is read as it stands now, never as it was bought. Build for these from 
 - **`order.paid` can come again for one order**, with another `event.id`: an order that owes again is paid again. What may happen once per order or line (send a key, write a warranty, earn points) is keyed by the order's or the line's id, never by `event.id`. A line without its key is one still to deliver.
 - **Only a placed order is an order.** Drafts and quotes are not: `orders.get` and `orders.list` never return one, and no `order.*` event is sent for one (`orders.quote` answers a price and keeps nothing). A checkout still waiting for its online payment is an order at `status: "incomplete"`: the reads return it, and `order.created` is sent when it leaves that stage (never for one cancelled there).
 - **A location belongs to a fulfilment.** The units of one order may leave from several places, in several parcels: read `locationId` and `lines` on each of `fulfillments.list`, or on the `fulfillment.created` event. The order names no location of its own; an in-person sale names its counter in `pointOfSale`.
+- **`totalMinor` is what the order costs.** Read it, and never work it out from the subtotal, delivery, tax and discounts: a later version may put more between them, such as a charge for cash on delivery. What is still owed is `balanceDueMinor`.
 - **`paymentTerms.dueAt` is the final date**, when everything still owed is due. Part of it may be due earlier; what is owed is `balanceDueMinor`.
 
 ### Abandoned checkouts

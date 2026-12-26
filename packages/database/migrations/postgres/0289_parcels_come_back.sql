@@ -1,4 +1,4 @@
--- See ../0286_parcels_come_back.sql.
+-- See ../0289_parcels_come_back.sql.
 ALTER TABLE "delivery_shipments" ADD COLUMN "picked_up_at" bigint;
 --> statement-breakpoint
 ALTER TABLE "delivery_shipments" ADD COLUMN "returning_at" bigint;
@@ -77,4 +77,4 @@ CREATE TRIGGER "delivery_shipments_gone_moves_order"
 AFTER DELETE ON "delivery_shipments"
 FOR EACH ROW EXECUTE FUNCTION scalius_compat."delivery_shipments_gone_moves_order_fn"();
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (286, '0286_parcels_come_back', 'b3084104cfc4691c43fe65fd643ff3f6e466bccb198ba6615d8c071e1f530235');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (289, '0289_parcels_come_back', 'b3084104cfc4691c43fe65fd643ff3f6e466bccb198ba6615d8c071e1f530235');

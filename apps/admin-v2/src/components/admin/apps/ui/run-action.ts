@@ -83,7 +83,7 @@ export function showActionToast(result: PluginUiActionResult, ok: boolean): void
 export type Navigate = (options: { to: string; search?: Record<string, string> }) => unknown;
 
 /**
- * Runs an app's manifest action on records (`{ resource, ids, action }` to
+ * Runs an app's manifest action on records (`{ target, ids, action }` to
  * its declared route) and applies the answer: a toast, a refresh, a page to
  * open, or a tree for `showAnswer`. True when the app answered 2xx.
  */
@@ -96,7 +96,7 @@ export async function runManifestAction(
   let outcome: AppActionOutcome;
   try {
     outcome = await runAppRoute(entry.app, { route: entry.action.route, method: "POST" }, {
-      resource: target,
+      target,
       ids: [...ids],
       action: entry.action.id,
     });

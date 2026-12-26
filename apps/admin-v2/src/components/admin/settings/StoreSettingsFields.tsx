@@ -486,7 +486,7 @@ export function CurrencyFields() {
     <>
       <SettingsField
         id="currency-code"
-        label={t("currencyRow")}
+        label={t("currencyTitle")}
         help={values.currencyCodeLocked ? t("currencyLocked") : t("currencyLockWarning")}
       >
         <SearchableSelect

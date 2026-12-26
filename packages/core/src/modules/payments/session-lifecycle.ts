@@ -34,7 +34,7 @@
 //   `paid` or `failed` in the batch that applies it.
 // - Money a session still takes for a closed order is recorded and refunded
 //   automatically (late-payment.ts).
-import { SESSION_STATUSES, type SessionStatus } from "@scalius/shared/payment-session-state";
+import { SESSION_STATUSES, sessionReason, type SessionStatus } from "@scalius/shared/payment-session-state";
 import { and, asc, eq, inArray, isNotNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { safeBatch, type Database } from "@scalius/database/client";
 import { orderPayments, orders, paymentSessionAttempts } from "@scalius/database/schema";
@@ -538,7 +538,7 @@ export async function closeSession(db: Database, deps: SessionCloseDeps, command
                     ? "The provider says this session was paid; its payment could not be read yet."
                     : `The provider is completing a payment on this session (${answer.reason}).`;
                 if ((answer.status === "not_cancellable" || lastTry) && withinProcessingBound(command)) {
-                    await finishCancel(db, command, "close_in_flight", { lastError: note });
+                    await finishCancel(db, command, "close_in_flight", { lastError: sessionReason("closing", note) });
                     return outcome;
                 }
             }
@@ -549,14 +549,15 @@ export async function closeSession(db: Database, deps: SessionCloseDeps, command
     }
     if (lastTry) {
         return await finishCancel(db, command, "close_given_up", {
-            lastError: `${note} Given up on; money it still takes for the closed order is refunded.`,
+            // What it still takes is late money: refunded, on a closed order and on a paid one alike.
+            lastError: sessionReason("given_up", note),
             attempts: 0,
             claimExpiresAt: sql`unixepoch() + ${SESSION_LAST_ASK_SECONDS}`,
         }) ? "closed" : "open";
     }
     await db.update(paymentSessionAttempts).set({
         attempts: sql`${paymentSessionAttempts.attempts} + 1`,
-        lastError: note.slice(0, MAX_ERROR_LENGTH),
+        lastError: sessionReason("closing", note).slice(0, MAX_ERROR_LENGTH),
         updatedAt: sql`unixepoch()`,
     }).where(and(eq(paymentSessionAttempts.id, command.id), eq(paymentSessionAttempts.status, "cancelling")));
     return outcome;

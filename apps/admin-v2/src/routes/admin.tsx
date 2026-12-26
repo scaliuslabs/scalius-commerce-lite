@@ -27,7 +27,7 @@ import { isCameraDocumentPath } from "@scalius/shared/scanner-auth";
 import { storefrontUrlQueryOptions } from "~/lib/api-query-options/storefront-url";
 import { storeDefaultsQueryOptions } from "~/lib/api-query-options/store-defaults";
 import { useWarmEverydayRouteCode } from "~/lib/use-warm-route-code";
-import { useStoreReach, withoutUnusedPages } from "~/lib/store-reach";
+import { useSeveralLanguages, withoutUnusedPages } from "~/lib/store-reach";
 import { lazy, lazyQuiet } from "~/lib/lazy";
 
 // Asks the API what the store uses once the first page is up.
@@ -93,8 +93,8 @@ function AdminLayout() {
   const nav = useMemo(() => visibleNav(canOpen, appPages), [canOpen, appPages]);
   // Search finds every page; the sidebar lists the advanced ones (Price lists,
   // Translate & adapt) once the store uses them.
-  const reach = useStoreReach();
-  const sidebarNav = useMemo(() => withoutUnusedPages(nav, reach), [nav, reach]);
+  const severalLanguages = useSeveralLanguages();
+  const sidebarNav = useMemo(() => withoutUnusedPages(nav, severalLanguages), [nav, severalLanguages]);
   useWarmEverydayRouteCode(canOpen);
   // Back closing overlays, and the staff member's own language: started after the first render.
   useEffect(() => void import("@/components/admin/layout/shell-after-paint").then(({ startAfterPaint }) => startAfterPaint(router.history)), [router.history]);
@@ -142,7 +142,7 @@ function AdminLayout() {
         </a>
         <GlobalSearch nav={nav} canOpen={canOpen} />
         <Suspense fallback={null}>
-          <StoreReachProbe languages={canOpen("/admin/settings/languages")} priceLists={canOpen("/admin/price-lists")} />
+          <StoreReachProbe enabled={canOpen("/admin/settings/languages")} />
         </Suspense>
         {/* Shopify's frame: the near-black navigation and top bar, and the
             page on a rounded canvas inset from them (square-cornered edge to

@@ -236,6 +236,28 @@ function riderNote(input: CourierShipmentInput): string | undefined {
   return [input.orderNumber ? `Order #${input.orderNumber}` : null, input.note].filter(Boolean).join(". ") || undefined;
 }
 
+const TOO_LONG = {
+  name: {
+    en: "{courier} takes a name of at most {max} characters, and this one has {length}. Shorten the name in the order's delivery address, then book again.",
+    bn: "{courier} নামে সর্বোচ্চ {max} অক্ষর নেয়, আর এটিতে আছে {length}। অর্ডারের ডেলিভারি ঠিকানায় নামটি ছোট করে আবার বুক করুন।",
+  },
+  address: {
+    en: "{courier} takes an address of at most {max} characters, and this one has {length}. Shorten the address on the order, then book again.",
+    bn: "{courier} ঠিকানায় সর্বোচ্চ {max} অক্ষর নেয়, আর এটিতে আছে {length}। অর্ডারের ঠিকানাটি ছোট করে আবার বুক করুন।",
+  },
+  /** Steadfast has no field for the area and city: they stand in the address. */
+  fullAddress: {
+    en: "{courier} takes an address of at most {max} characters, and this one has {length} with its area and city. Shorten the address on the order, then book again.",
+    bn: "{courier} ঠিকানায় সর্বোচ্চ {max} অক্ষর নেয়, আর এলাকা ও শহরসহ এটিতে আছে {length}। অর্ডারের ঠিকানাটি ছোট করে আবার বুক করুন।",
+  },
+} as const;
+
+/** Refuses, before anything is sent, what the courier's document says it does not take. Never cut: the end of an address is where the parcel goes. */
+function refuseLonger(courier: string, what: keyof typeof TOO_LONG, value: string, max: number): void {
+  const { length } = [...value];
+  if (length > max) throw new ProviderError("declined", { words: TOO_LONG[what], values: { courier, max, length } }, { code: "courier_text_too_long" });
+}
+
 /** Pathao quotes its fee in taka: minor units, or null when it is not a usable amount. */
 function feeMinor(fee: unknown, decimalPlaces: number): number | null {
   if (typeof fee !== "number" || !Number.isFinite(fee) || fee < 0) return null;
@@ -350,6 +372,10 @@ const pathao = defineCourierProvider({
     if (!ids?.city || !ids.zone) {
       throw new ProviderError("declined", "Pathao requires precisely mapped numeric location IDs. Missing mapping for: city, zone. Please configure these in the Delivery Locations settings.", { code: "pathao_locations" });
     }
+    // Its "Create an Order": a name to 100 characters, an address to 220.
+    const address = [input.recipient.line1, input.recipient.line2].filter(Boolean).join(", ");
+    refuseLonger("Pathao", "name", input.recipient.name, 100);
+    refuseLonger("Pathao", "address", address, 220);
     let pathao: ReturnType<typeof pathaoClient>;
     let body: Record<string, unknown>;
     try {
@@ -364,7 +390,7 @@ const pathao = defineCourierProvider({
         merchant_order_id: input.orderId,
         recipient_name: input.recipient.name,
         recipient_phone: toLocalPhone(input.recipient.phone),
-        recipient_address: [input.recipient.line1, input.recipient.line2].filter(Boolean).join(", ") || undefined,
+        recipient_address: address || undefined,
         recipient_city: Number(ids.city),
         recipient_zone: Number(ids.zone),
         recipient_area: ids.area ? Number(ids.area) : undefined,
@@ -399,8 +425,9 @@ const pathao = defineCourierProvider({
       throw new ProviderError("retryable", PATHAO_UNKNOWN, { uncertain: true, code: "pathao_outcome_unknown" });
     }
     const data = pathaoData(ok, answer);
-    if (typeof data?.consignment_id === "string" && data.consignment_id.trim() && typeof data.order_status === "string") {
-      const said = pathaoWord(data.order_status || "pending", data);
+    // The id is the booking: without a status word the parcel is booked and its status unknown.
+    if (typeof data?.consignment_id === "string" && data.consignment_id.trim()) {
+      const said = pathaoWord(typeof data.order_status === "string" ? data.order_status : "", data);
       return {
         externalId: data.consignment_id,
         trackingId: data.consignment_id,
@@ -535,16 +562,20 @@ const steadfast = defineCourierProvider({
   },
 
   async createShipment(input, ctx) {
+    const { recipient } = input;
+    // Its "Placing an order": a name to 100 characters, an address to 250.
+    const address = [recipient.line1, recipient.line2, recipient.placeNames.area, recipient.placeNames.zone, recipient.placeNames.city].filter(Boolean).join(", ");
+    refuseLonger("Steadfast", "name", recipient.name, 100);
+    refuseLonger("Steadfast", "fullAddress", address, 250);
     let request: { baseUrl: string; headers: Record<string, string>; body: string };
     try {
-      const { recipient } = input;
       request = {
         ...steadfastHeaders(ctx),
         body: JSON.stringify({
           invoice: input.orderId,
           recipient_name: recipient.name,
           recipient_phone: toLocalPhone(recipient.phone),
-          recipient_address: [recipient.line1, recipient.line2, recipient.placeNames.area, recipient.placeNames.zone, recipient.placeNames.city].filter(Boolean).join(", "),
+          recipient_address: address,
           cod_amount: codMajor(input),
           note: riderNote(input),
         }),
@@ -570,12 +601,13 @@ const steadfast = defineCourierProvider({
     }
     const consignment = isObject(answer.consignment) ? answer.consignment : null;
     const consignmentId = consignment?.consignment_id;
-    if (ok && answer.status === 200 && Number.isSafeInteger(consignmentId) && Number(consignmentId) > 0 && typeof consignment?.status === "string") {
+    if (ok && answer.status === 200 && Number.isSafeInteger(consignmentId) && Number(consignmentId) > 0) {
+      const said = typeof consignment?.status === "string" ? consignment.status : "";
       return {
         externalId: String(consignmentId),
-        trackingId: typeof consignment.tracking_code === "string" && consignment.tracking_code ? consignment.tracking_code : null,
-        status: mapSteadfastStatus(consignment.status),
-        rawStatus: clip(consignment.status || "pending", 100),
+        trackingId: typeof consignment?.tracking_code === "string" && consignment.tracking_code ? consignment.tracking_code : null,
+        status: mapSteadfastStatus(said),
+        rawStatus: clip(said, 100),
         chargeMinor: null,
         label: null,
         // The booking's facts, without the recipient's contact data.

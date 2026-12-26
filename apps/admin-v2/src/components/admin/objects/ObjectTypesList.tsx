@@ -60,7 +60,7 @@ export function ObjectTypesList() {
     {
       id: "entries",
       header: t("columnEntries"),
-      meta: { numeric: true, priority: 70, minWidth: 110 },
+      meta: { numeric: true, named: true, priority: 70, minWidth: 110 },
       cell: ({ row }) => t("recordCount", { count: row.original.recordCount }),
     },
     {

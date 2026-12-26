@@ -364,7 +364,7 @@ const listRoute = createRoute({
             page: z.coerce.number().int().min(1).default(1).openapi({ description: "Page number" }),
             limit: z.coerce.number().int().min(1).max(100).default(50).openapi({ description: "Items per page" }),
             alertStatus: z.enum(["active", "acknowledged", "resolved", "all"]).optional().openapi({ description: "Alert status filter" }),
-            movementType: z.enum(["all", "reserved", "deducted", "released", "adjusted", "restored", "preorder_reserved", "preorder_deducted", "received", "transfer_out", "transfer_in"]).optional().default("all").openapi({ description: "Movement type filter" }),
+            movementType: z.enum(["all", "reserved", "deducted", "released", "adjusted", "restored", "preorder_reserved", "preorder_deducted", "received", "transfer_out", "transfer_in", "transfer_lost"]).optional().default("all").openapi({ description: "Movement type filter" }),
             movementOrderId: z.string().trim().max(100).optional().openapi({ description: "Exact order ID filter for movements" }),
             movementLocationId: z.string().trim().min(1).max(100).optional().openapi({ description: "Movements at this inventory location only" }),
             movementStartDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().openapi({ description: "Movement start date (YYYY-MM-DD, Bangladesh calendar day)" }),
@@ -420,7 +420,7 @@ app.openapi(listRoute, async (c) => {
 
 const movementExportBodySchema = z.object({
     search: z.string().trim().max(120).optional().default(""),
-    movementType: z.enum(["all", "reserved", "deducted", "released", "adjusted", "restored", "preorder_reserved", "preorder_deducted", "received", "transfer_out", "transfer_in"]).optional().default("all"),
+    movementType: z.enum(["all", "reserved", "deducted", "released", "adjusted", "restored", "preorder_reserved", "preorder_deducted", "received", "transfer_out", "transfer_in", "transfer_lost"]).optional().default("all"),
     movementOrderId: z.string().trim().max(100).optional(),
     movementLocationId: z.string().trim().min(1).max(100).optional(),
     movementStartDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),

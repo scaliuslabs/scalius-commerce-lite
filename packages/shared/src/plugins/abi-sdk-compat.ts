@@ -772,6 +772,7 @@ const ERRORS = "packages/shared/src/plugins/app-errors.d.ts";
 const STOREFRONT = "packages/shared/src/plugins/storefront-protocol.d.ts";
 const PROVIDERS = "packages/shared/src/plugins/providers.d.ts";
 const BUYER_EVENTS = "packages/shared/src/plugins/buyer-events.d.ts";
+const MANIFEST = "packages/shared/src/plugins/manifest.d.ts";
 
 /** A declaration's root in a path: its declaration file and its name, so an entry binds that one declaration, never a namesake elsewhere. */
 const rootOf = (source: ts.SourceFile, name: string) => `${source.fileName}#${name}`;
@@ -786,6 +787,7 @@ export const SDK_CONSTANT_GROWTH: readonly ConstantGrowth[] = [
   { path: [`${PROVIDERS}#Ports`], kind: "keys", why: "The provider ports' wire schemas by port: a new port. Apps read it by key (ProviderOperationInput); which operations an app implements comes from PROVIDER_OPERATIONS." },
   { path: [`${PROVIDERS}#Ports`, "*"], kind: "keys", why: "A port's wire schemas by operation: a new optional operation's input and output." },
   { path: [`${BUYER_EVENTS}#BuyerEventData`], kind: "keys", why: "Each buyer event's data by its name: a new event. A pixel reads one event's data by its name; each kept event's data grows as data." },
+  { path: [`${MANIFEST}#PluginGrantRequest`], kind: "keys", why: "What an app asks a merchant for, one key for each kind of access: a new kind. The store makes it (pluginGrantRequest); an app's test reads it by key. Without this no kind of access could ever be added." },
 ];
 
 const pathMatches = (pattern: readonly string[], path: readonly string[]) =>

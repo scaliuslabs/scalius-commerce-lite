@@ -19,7 +19,6 @@ export const manifest = defineManifest({
   author: { name: "Scalius" },
   icon: "assets/icon.svg",
   categories: ["store-design"],
-  documentationUrl: `${SOURCE}/tree/mono-repo/plugins/noor#readme`,
   changelogUrl: `${SOURCE}/commits/mono-repo/plugins/noor`,
   support: { url: `${SOURCE}/issues` },
   translations: {

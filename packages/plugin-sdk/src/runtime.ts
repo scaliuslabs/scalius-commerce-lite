@@ -103,6 +103,8 @@ export interface PluginRuntimeBridge {
   messagingSms(input: unknown): Promise<PluginMessageResult>;
   messagingNotifyStaff(input: unknown): Promise<void>;
   /** Optional on older hosts: a clear refusal. */
+  messagingChat?(input: unknown): Promise<PluginMessageResult>;
+  /** Optional on older hosts: a clear refusal. */
   messagingPush?(input: unknown): Promise<{ delivered: boolean }>;
   /** Optional on older hosts: an app built for this SDK on an older platform gets a clear refusal. */
   timelineAdd?(input: unknown): Promise<{ id: string }>;
@@ -120,10 +122,12 @@ export interface PluginRuntimeBridge {
   jobsGet?(id: unknown): Promise<unknown>;
   jobsList?(options?: unknown): Promise<unknown>;
   jobsCancel?(id: unknown): Promise<unknown>;
-  /** Optional on older hosts (`ctx.uploads`): a clear refusal. */
-  uploadsGet?(id: unknown): Promise<unknown>;
-  uploadsRead?(id: unknown, options?: unknown): Promise<unknown>;
-  uploadsDelete?(id: unknown): Promise<boolean>;
+  /** Optional on older hosts (`ctx.files`): a clear refusal. */
+  filesCreate?(file: unknown): Promise<unknown>;
+  filesAppend?(id: unknown, data: unknown): Promise<unknown>;
+  filesGet?(id: unknown): Promise<unknown>;
+  filesRead?(id: unknown, options?: unknown): Promise<unknown>;
+  filesDelete?(id: unknown): Promise<boolean>;
 }
 
 const MAX_LOGS = 100;
@@ -316,6 +320,10 @@ function createContext(seed: PluginContextSeed, bridge: PluginRuntimeBridge, log
     messaging: Object.freeze({
       email: (input: unknown) => send(() => bridge.messagingEmail(input)),
       sms: (input: unknown) => send(() => bridge.messagingSms(input)),
+      chat: (input: unknown) => send(() => {
+        if (!bridge.messagingChat) throw new Error("[messaging_unavailable] This platform does not start chat messages for apps yet: use sms or email for now.");
+        return bridge.messagingChat(input);
+      }),
       notifyStaff: (input: unknown) => send(() => bridge.messagingNotifyStaff(input)),
       push,
       // Its name in apps built before 2.0.0.
@@ -380,18 +388,26 @@ function createContext(seed: PluginContextSeed, bridge: PluginRuntimeBridge, log
         return bridge.jobsCancel(id);
       }),
     }),
-    uploads: Object.freeze({
+    files: Object.freeze({
+      create: (file: unknown) => send(() => {
+        if (!bridge.filesCreate) throw new Error("[files_unavailable] This platform does not keep files an app makes yet: answer the data as JSON for now.");
+        return bridge.filesCreate(file);
+      }),
+      append: (id: unknown, data: unknown) => call(() => {
+        if (!bridge.filesAppend) throw new Error("[files_unavailable] This platform does not keep files an app makes yet: answer the data as JSON for now.");
+        return bridge.filesAppend(id, data);
+      }),
       get: (id: unknown) => call(() => {
-        if (!bridge.uploadsGet) throw new Error("[uploads_unavailable] This platform does not keep app uploads yet.");
-        return bridge.uploadsGet(id);
+        if (!bridge.filesGet) throw new Error("[files_unavailable] This platform does not keep an app's files yet.");
+        return bridge.filesGet(id);
       }),
       read: (id: unknown, options?: unknown) => call(() => {
-        if (!bridge.uploadsRead) throw new Error("[uploads_unavailable] This platform does not keep app uploads yet.");
-        return bridge.uploadsRead(id, options ?? {});
+        if (!bridge.filesRead) throw new Error("[files_unavailable] This platform does not keep an app's files yet.");
+        return bridge.filesRead(id, options ?? {});
       }),
       delete: (id: unknown) => call(() => {
-        if (!bridge.uploadsDelete) throw new Error("[uploads_unavailable] This platform does not keep app uploads yet.");
-        return bridge.uploadsDelete(id);
+        if (!bridge.filesDelete) throw new Error("[files_unavailable] This platform does not keep an app's files yet.");
+        return bridge.filesDelete(id);
       }),
     }),
     log: Object.freeze({ debug: log("debug"), info: log("info"), warn: log("warn"), error: log("error") }),

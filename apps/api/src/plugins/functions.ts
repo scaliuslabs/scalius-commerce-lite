@@ -485,6 +485,12 @@ export async function runPluginFunctions<P extends PluginRunPoint>(
       const read: AppFunctionReadResult = readsCache && wantsReads
         ? await readsCache.get(requests, readContext, installation.pluginId, point)
         : NO_APP_FUNCTION_READS;
+      if (!read.ok && read.waits) {
+        // The store's own work, never counted against the app. Checkout goes on without it, unless staff approved it as blocking.
+        fail();
+        settle(host.incident(installation, pluginRunSource(point, scopedInput), `${read.reason} ${blocking ? "It is approved as blocking, so checkout was refused." : "Checkout went on without the app."}`));
+        continue;
+      }
       if (!read.ok) {
         await host.incident(installation, pluginRunSource(point, scopedInput), `${read.reason} The function did not run.`);
         failed("call_refused");

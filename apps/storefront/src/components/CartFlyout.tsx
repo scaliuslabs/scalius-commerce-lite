@@ -476,7 +476,8 @@ export default function CartFlyout({ onReady }: Props) {
     if (left >= 1 && line.quantity > left) updateCartItemByKey(addedKey, { quantity: left });
     setAddedOutcome({ key: addedKey, left });
   }, [addedKey, issues, cart.items]);
-  const outcome = addedOutcome && addedOutcome.key === addedKey ? addedOutcome : null;
+  // "Added 3 (all that's left)" is about the number in the line: once the buyer lowers it, it no longer holds.
+  const outcome = addedOutcome && addedOutcome.key === addedKey && (addedItem?.quantity ?? 0) >= addedOutcome.left ? addedOutcome : null;
   const addedText = !outcome
     ? copy.added
     : outcome.left > 0

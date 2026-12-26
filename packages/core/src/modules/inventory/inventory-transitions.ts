@@ -154,7 +154,6 @@ type InventoryTransitionMovementClaim = {
     orderId: string;
     type: "reserved" | "preorder_reserved" | "deducted" | "preorder_deducted" | "released" | "restored";
     quantity: number;
-    notes: string;
     createdBy: string | null;
     /** Deducts and restores name where units moved; reserves and releases move none. */
     locationId: string | null;
@@ -1203,7 +1202,7 @@ export async function prepareRestock(
     for (const { key, variantId, quantity } of entries) {
         const entry = { variantId, quantity, pool };
         const [identity] = await transitionIdentities([], order, "restore", [entry], pool, null, `${options.claimKey}:${key}`);
-        const claim = transitionClaim(order, "restore", entry, variants.get(variantId)!, pool, identity!, contexts.get(variantId)!.reservationGeneration, locations.get(variantId) ?? null, options.createdBy);
+        const claim = transitionClaim("restore", entry, variants.get(variantId)!, pool, identity!, contexts.get(variantId)!.reservationGeneration, locations.get(variantId) ?? null, options.createdBy);
         claims.push(claim);
         moved.set(key, { movementId: claim.id, locationId: claim.locationId });
         variants.set(variantId, getTransitionCounterStateAfter("restore", quantity, variants.get(variantId)!, pool));
@@ -1514,14 +1513,13 @@ async function buildTransitionMovementClaims(
             if (open < entry.quantity) throw reservationNotOpen(order.id, entry.variantId, open, entry.quantity, operation);
             consumed.set(entry.variantId, (consumed.get(entry.variantId) ?? 0) + entry.quantity);
         }
-        claims.push(transitionClaim(order, operation, entry, variant, pool, identities[claims.length]!, reservationGeneration, locationIdByVariant.get(entry.variantId) ?? null, createdBy));
+        claims.push(transitionClaim(operation, entry, variant, pool, identities[claims.length]!, reservationGeneration, locationIdByVariant.get(entry.variantId) ?? null, createdBy));
     }
     return claims;
 }
 
 /** One movement: its identity, and the counters of its SKU before and after it. */
 function transitionClaim(
-    order: InventoryTransitionOrder,
     operation: InventoryTransitionOperation,
     entry: ReservationEntry,
     variant: InventoryVariantState,
@@ -1533,7 +1531,6 @@ function transitionClaim(
 ): InventoryTransitionMovementClaim {
     return {
         ...identity,
-        notes: getTransitionMovementNotes(order.id, operation, entry.quantity),
         createdBy,
         locationId,
         ...buildInventoryLedgerV2Edge({
@@ -1640,7 +1637,7 @@ function transitionWrites(
         base.set(claim.variantId, seen ? { ...seen, units: seen.units + units, moves: seen.moves + 1 } : { version: claim.stockVersionBefore, units, moves: 1 });
     }
     const movements = JSON.stringify(claims.map((claim) => ({
-        m: claim.id, v: claim.variantId, o: claim.orderId, t: claim.type, q: claim.quantity, n: claim.notes, by: claim.createdBy, l: claim.locationId,
+        m: claim.id, v: claim.variantId, o: claim.orderId, t: claim.type, q: claim.quantity, by: claim.createdBy, l: claim.locationId,
         g: claim.reservationGeneration, ver: base.get(claim.variantId)!.version, all: base.get(claim.variantId)!.units,
         ps: claim.previousStock, ns: claim.newStock, svb: claim.stockVersionBefore, sva: claim.stockVersionAfter, sd: claim.stockDelta,
         prs: claim.previousReservedStock, nrs: claim.newReservedStock, rsd: claim.reservedStockDelta,
@@ -1661,7 +1658,7 @@ function transitionWrites(
                 ${claimInteger("q")},
                 ${claimInteger("ps")},
                 ${claimInteger("ns")},
-                ${claimText("n")},
+                NULL,
                 ${claimText("by")},
                 2,
                 ${pool},
@@ -1911,23 +1908,6 @@ function getTransitionMovementType(
     if (operation === "release") return "released";
     if (operation === "reserve") return pool === "preorder" ? "preorder_reserved" : "reserved";
     return "restored";
-}
-
-function getTransitionMovementNotes(
-    orderId: string,
-    operation: InventoryTransitionOperation,
-    quantity: number,
-): string {
-    if (operation === "deduct") {
-        return `Stock deducted on order status transition for order ${orderId}`;
-    }
-    if (operation === "release") {
-        return `Released ${quantity} reserved units on order status transition for order ${orderId}`;
-    }
-    if (operation === "restore") {
-        return `Restored ${quantity} deducted units on order status transition for order ${orderId}`;
-    }
-    return `Reserved ${quantity} units on order status transition for order ${orderId}`;
 }
 
 async function createTransitionMovementId(input: {

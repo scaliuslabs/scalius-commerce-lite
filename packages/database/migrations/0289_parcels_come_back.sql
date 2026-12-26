@@ -65,4 +65,4 @@ BEGIN
   UPDATE `orders` SET `updated_at` = unixepoch() WHERE `id` = OLD.`order_id` AND `updated_at` < unixepoch();
 END;
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (286, '0286_parcels_come_back', 'b3084104cfc4691c43fe65fd643ff3f6e466bccb198ba6615d8c071e1f530235');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (289, '0289_parcels_come_back', 'b3084104cfc4691c43fe65fd643ff3f6e466bccb198ba6615d8c071e1f530235');

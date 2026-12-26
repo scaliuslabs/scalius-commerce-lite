@@ -3,6 +3,7 @@ import type { CartValidationIssue } from "../api/orders";
 import { pagePath } from "@/lib/presence-url";
 import { formatCount } from "@/lib/store-time-zone";
 import { cartLineCopy } from "@/lib/cart-line-copy";
+import { cartCurrencyCode, formatMoney } from "./money";
 import { cartLineName } from "./item-options";
 import { escapeHtml } from "@scalius/shared/html-escape";
 
@@ -29,7 +30,8 @@ export function renderCartIssueAction(
     return `<button type="button" class="${LINK} sm:min-h-6"${label(copy.updateQuantityFor(count, lineName))} ${cartCallAttributes("reduceCartIssueItem", cartKey)}>${escapeHtml(copy.updateQuantity(count))}</button>`;
   }
   if (issue.action === "refresh_item" && typeof issue.currentPrice === "number") {
-    return `<button type="button" class="${LINK} sm:min-h-6"${label(copy.refreshPriceFor(lineName))} ${cartCallAttributes("refreshCartIssueItem", cartKey)}>${escapeHtml(copy.refreshPrice)}</button>`;
+    const price = formatMoney(issue.currentPrice, { code: cartCurrencyCode() });
+    return `<button type="button" class="${LINK} sm:min-h-6"${label(copy.refreshPriceFor(price, lineName))} ${cartCallAttributes("refreshCartIssueItem", cartKey)}>${escapeHtml(copy.refreshPrice(price))}</button>`;
   }
   // An app choice to agree to again, or to make: the line's own control answers it (the product
   // page never offers a choice that needs agreement), so no action is drawn beside the message.

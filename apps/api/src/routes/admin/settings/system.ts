@@ -26,6 +26,7 @@ import { requestPaymentProviders } from "../../../plugins/providers/payment";
 import { assertAppProviderInstalled, requestAppProviders } from "../../../plugins/providers/app-providers";
 import { assertMessagingProviderCarries } from "../../../plugins/providers/channels";
 import { resolveAppProvider } from "@scalius/core/integrations/provider-port";
+import { messagingTemplateSchema } from "@scalius/shared/plugins/providers";
 import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
 import {
     CUSTOMER_AUTH_OTP_CHANNELS,
@@ -440,6 +441,7 @@ const authSettingsResponseSchema = z.object({
     whatsappAccessToken: z.string().max(MASKED.length),
     whatsappPhoneNumberId: z.string().max(WHATSAPP_PHONE_NUMBER_ID_MAX_LENGTH),
     whatsappTemplateName: z.string().max(WHATSAPP_TEMPLATE_NAME_MAX_LENGTH),
+    whatsappTemplateLanguage: z.string().openapi({ description: "The language Meta approved the sign-in code template in, such as `en_US` or `bn`." }),
     whatsappProvider: z.string().max(WHATSAPP_PROVIDER_MAX_LENGTH).openapi({
         description: "Who sends WhatsApp messages: an empty string for the built-in Meta WhatsApp Cloud API, or an installed app's messaging provider that carries WhatsApp (`<plugin id>:<provider id>`).",
     }),
@@ -472,6 +474,7 @@ app.openapi(getAuthRoute, async (c) => {
         whatsappAccessToken: whatsapp.accessTokenConfigured ? MASKED : "",
         whatsappPhoneNumberId: (whatsapp.phoneNumberId || "").slice(0, WHATSAPP_PHONE_NUMBER_ID_MAX_LENGTH),
         whatsappTemplateName: (whatsapp.authTemplateName || "").slice(0, WHATSAPP_TEMPLATE_NAME_MAX_LENGTH),
+        whatsappTemplateLanguage: whatsapp.authTemplateLanguage,
         whatsappProvider: (whatsapp.provider || "").slice(0, WHATSAPP_PROVIDER_MAX_LENGTH),
     });
 });
@@ -490,6 +493,7 @@ const saveAuthSchema = z.object({
         .max(WHATSAPP_TEMPLATE_NAME_MAX_LENGTH)
         .nullable()
         .optional(),
+    whatsappTemplateLanguage: messagingTemplateSchema.shape.language.optional(),
     /** "" sends through the built-in Meta Cloud API; else an installed app's messaging provider that carries WhatsApp. */
     whatsappProvider: z
         .string()
@@ -537,6 +541,7 @@ app.openapi(saveAuthRoute, async (c) => {
         accessToken: incomingWhatsAppAccessToken,
         phoneNumberId: body.whatsappPhoneNumberId === undefined ? undefined : body.whatsappPhoneNumberId ?? "",
         authTemplateName: body.whatsappTemplateName === undefined ? undefined : body.whatsappTemplateName ?? "",
+        authTemplateLanguage: body.whatsappTemplateLanguage,
         provider: body.whatsappProvider,
     };
     const whatsappProviderTouched = Object.values(whatsappPatch).some((value) => value !== undefined);

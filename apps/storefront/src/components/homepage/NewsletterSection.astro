@@ -10,6 +10,7 @@ import type { StorefrontSectionOf } from "@scalius/shared/storefront-theme";
 import NewsletterForm from "@/components/newsletter/NewsletterForm.astro";
 import type { NewsletterLanguage } from "@/lib/newsletter-copy";
 import { newsletterFormModel } from "@/lib/newsletter-form";
+import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import Container from "@/components/ui/Container.astro";
 import SectionWords from "./SectionWords.astro";
 
@@ -21,7 +22,8 @@ interface Props {
 }
 
 const { section, language, photo, aboveFold = false } = Astro.props;
-const model = newsletterFormModel(section.settings, language);
+const { sendsSms } = await currentRequestTheme(Astro.locals);
+const model = newsletterFormModel(section.settings, language, sendsSms);
 const headingId = `home-${section.id}-title`;
 ---
 

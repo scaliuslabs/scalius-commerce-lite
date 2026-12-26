@@ -26,7 +26,7 @@ import {
 import { and, eq, inArray, sql, type AnyColumn, type SQL } from "drizzle-orm";
 import { ValidationError } from "@scalius/core/errors";
 import { toPluginInstallation, type PluginInstallation } from "./installations";
-import { planObjectRecordQuery } from "@scalius/core/modules/objects";
+import { indexBuilding, objectTypeState, planCondition, planQuery, slotsOfIndex } from "@scalius/core/modules/objects";
 import { objectTypeId } from "@scalius/shared/plugins/objects";
 
 /** One app column, as the dashboard shows it. */
@@ -54,13 +54,13 @@ export function appListColumnsOf(installations: Iterable<PluginInstallation>, re
     if (installation.status !== "active" || !installation.grant) continue;
     const titles = installation.manifest.translations?.bn?.listColumns ?? {};
     for (const column of installation.manifest.admin.listColumns) {
-      if (resource && column.resource !== resource) continue;
+      if (resource && column.target !== resource) continue;
       columns.push({
         key: `${installation.pluginId}/${column.id}`,
         pluginId: installation.pluginId,
         appName: installation.manifest.name,
         id: column.id,
-        resource: column.resource,
+        resource: column.target,
         title: column.title,
         titleBn: titles[column.id] ?? null,
         type: column.type,
@@ -139,28 +139,31 @@ function filterScalar(value: string): string | number | boolean {
 
 /**
  * The list condition of app filters: each an indexed match on the app's
- * records whose id is the row's id (`id IN (… WHERE idxN = …)`).
+ * records whose id is the row's id (`id IN (… WHERE idxN = …)`). An index an
+ * update of the app is still building is refused.
  */
-export function appListFilterCondition(
+export async function appListFilterCondition(
+  db: Database,
   idColumn: AnyColumn,
   filters: ReadonlyArray<{ column: AppListColumn; value: string }>,
   installations: ReadonlyMap<string, PluginInstallation>,
-): SQL | undefined {
-  const conditions = filters.map(({ column, value }) => {
+): Promise<SQL | undefined> {
+  const conditions = await Promise.all(filters.map(async ({ column, value }) => {
     if (column.source.kind !== "object") throw new ValidationError("Only object-backed app columns filter a list.");
     const declaration = installations.get(column.pluginId)?.manifest.objects[column.source.object];
     if (!declaration) throw new ValidationError(`${column.key} reads an object type its app no longer declares.`);
-    let plan: ReturnType<typeof planObjectRecordQuery>;
+    let plan: ReturnType<typeof planQuery>;
     try {
-      plan = planObjectRecordQuery(declaration, { where: { [column.source.field]: filterScalar(value) } });
+      plan = planQuery(declaration, { [column.source.field]: filterScalar(value) });
     } catch (error) {
       throw new ValidationError(`${column.key} cannot filter by this value: ${error instanceof Error ? error.message.slice(0, 200) : "invalid"}`);
     }
-    return inArray(idColumn, sql`(SELECT ${objectRecords.id} FROM ${objectRecords} WHERE ${and(
-      eq(objectRecords.typeId, objectTypeId(column.pluginId, column.source.object)),
-      plan.condition,
-    )})`);
-  });
+    const typeId = objectTypeId(column.pluginId, column.source.object);
+    const [state] = await objectTypeState(db, typeId);
+    const slot = state && slotsOfIndex(state, plan.index!, plan.unique)[0];
+    if (state && !slot) throw indexBuilding(state);
+    return inArray(idColumn, sql`(SELECT ${objectRecords.id} FROM ${objectRecords} WHERE ${and(eq(objectRecords.typeId, typeId), slot ? planCondition(plan, objectRecords[slot]) : sql`1 = 0`)})`);
+  }));
   return conditions.length === 0 ? undefined : and(...conditions);
 }
 
