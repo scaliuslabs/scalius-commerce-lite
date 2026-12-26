@@ -9,8 +9,12 @@ export function isMediaReferenceDeletingGuardError(error: unknown): boolean {
   return isBatchGuardError(error, "MEDIA_REFERENCE_DELETING");
 }
 
+/** A write's texts as one value to search; a line break is in no object key, and a database refuses a NUL. */
+const searched = (texts: ReadonlyArray<string | null | undefined>) => texts.filter(Boolean).join("\n");
+
 /** Reject a URL-bearing write once its referenced media object is being deleted. */
-export function noDeletingMediaReferences(value: string): SQL | undefined {
+export function noDeletingMediaReferences(...texts: Array<string | null | undefined>): SQL | undefined {
+  const value = searched(texts);
   // Media object keys are generated under this namespace.
   if (!value.includes("media/")) return undefined;
   return sql`NOT EXISTS (
@@ -22,8 +26,9 @@ export function noDeletingMediaReferences(value: string): SQL | undefined {
 
 export async function hasDeletingMediaReference(
   db: Database,
-  value: string,
+  ...texts: Array<string | null | undefined>
 ): Promise<boolean> {
+  const value = searched(texts);
   if (!value.includes("media/")) return false;
   const row = await db
     .select({ id: media.id })
