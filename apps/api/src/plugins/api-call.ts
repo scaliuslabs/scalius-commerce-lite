@@ -24,7 +24,7 @@ import {
 } from "../agent-access/dispatch";
 import { writeAgentAuditEvent } from "../agent-access/audit";
 import type { PluginPrincipal } from "../agent-access/types";
-import { authorizePluginOperation, pluginWithinRate, resolvePluginPrincipal } from "./authority";
+import { authorizePluginOperation, lentRightsMetadata, pluginWithinRate, principalForOperation, resolvePluginPrincipal } from "./authority";
 import { projectOperationResponse } from "./protected-response";
 import { MAX_PROJECTION_DEPTH, SchemaProjectionDepthError } from "@scalius/shared/schema-projection";
 import { IDEMPOTENCY_KEY_PATTERN } from "../routes/admin/idempotency";
@@ -108,7 +108,7 @@ function normalizePluginApiInput(input: unknown): AgentOperationInput | string {
 function createPluginDispatchAuthority(db: Database): OperationDispatchAuthority<PluginPrincipal> {
   return {
     refresh: async (principal) => {
-      const fresh = await resolvePluginPrincipal(db, principal.pluginId, principal.operator);
+      const fresh = await resolvePluginPrincipal(db, principal.pluginId, principal.operator, principal.lent?.used);
       return fresh && fresh.version === principal.version ? fresh : null;
     },
     authorize: async (principal, operation) => authorizePluginOperation(principal, operation),
@@ -123,6 +123,7 @@ function createPluginDispatchAuthority(db: Database): OperationDispatchAuthority
       resource: "dashboard",
       pluginId: principal.pluginId,
     }),
+    auditMetadata: lentRightsMetadata,
     writeAudit: (event) => writeAgentAuditEvent(db, event),
   };
 }
@@ -235,7 +236,7 @@ export async function callPluginOperation(options: {
     if (result.ok) await recordAppCreatedResources(options.db, options.pluginId, name, result.data);
     // Only the declared keys; buyer contact fields the grant does not reveal
     // read as null (H5), and another app's buyer answers never reach this one (H13).
-    const body = result.ok ? projectOperationResponse(operation, result.data, principal.protectedData, options.pluginId, options.undeclared) : result.data;
+    const body = result.ok ? projectOperationResponse(operation, result.data, principalForOperation(principal, operation).protectedData, options.pluginId, options.undeclared) : result.data;
     return unwrap(result.status, result.ok, body);
   } catch (error) {
     if (error instanceof AgentDispatchError) {

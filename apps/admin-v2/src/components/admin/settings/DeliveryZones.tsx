@@ -1084,7 +1084,7 @@ export function LocalPickupCard() {
       title={t("pickupTitle")}
       description={description}
       rows={
-        <SettingsDialog title={t("editPickup")} description={description} trigger={
+        <SettingsDialog title={t("pickupTitle")} description={description} trigger={
           <SettingsRow
             disabled={!canEdit}
             label={t("pickupTitle")}

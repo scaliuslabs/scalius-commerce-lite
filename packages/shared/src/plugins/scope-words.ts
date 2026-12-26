@@ -1,10 +1,11 @@
-import type { PluginScope } from "@scalius/shared/plugins/scopes";
-import { defineMessages } from "./index";
+import type { PluginScope } from "./scopes";
 
 /**
- * The consent screen's words for each app access scope (`PLUGIN_SCOPES`): a
+ * What the merchant reads for each app access scope (`PLUGIN_SCOPES`): a
  * short name and what it lets the app do. Every scope has both, in every
- * language (checked by the type below).
+ * language of the dashboard (checked by the type below). The API sends the few
+ * an app names, in the reader's language (apps/api/src/plugins/scope-rows.ts),
+ * so no page carries all of them.
  */
 type ScopeCopy = Record<`scope_${PluginScope}` | `scope_${PluginScope}_help`, string>;
 
@@ -214,4 +215,8 @@ const bn = {
   scope_write_notification_templates_help: "আপনার স্টোর কাস্টমারদের যে ইমেইল ও SMS পাঠায় তার লেখা, আপনার প্রতিটি ভাষায়। মেসেজ কীভাবে যায়, কোনগুলো যায় বা স্টাফ অ্যালার্ট বদলাতে পারে না। কাস্টমাররা নতুন লেখা আপনার স্টোরের নিজের ঠিকানা থেকে পান।",
 } satisfies ScopeCopy;
 
-export const appScopeMessages = defineMessages({ en, bn });
+/** A scope's name and explanation for a reader of this language (Bangla, else English). */
+export function scopeWords(scope: PluginScope, language: string | null): { label: string; help: string } {
+  const words = language?.toLowerCase().split("-")[0] === "bn" ? bn : en;
+  return { label: words[`scope_${scope}`], help: words[`scope_${scope}_help`] };
+}

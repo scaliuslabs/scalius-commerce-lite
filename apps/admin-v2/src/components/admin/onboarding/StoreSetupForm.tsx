@@ -32,9 +32,9 @@ import type { StoreSetupStatus } from "~/lib/api-query-options/store-defaults";
 import { appsQueryOptions } from "~/lib/api-query-options/apps";
 import { appsOfCountry, CountryAppsStep } from "./CountryAppsStep";
 import { SampleCatalogStep } from "./SampleCatalogStep";
+import { useOffersSamples } from "./sample-access";
 import { usePermissions } from "~/contexts/PermissionContext";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
-import { SAMPLE_CATALOG_CURRENCY } from "@scalius/shared/store-transfer/sample-limits";
 
 interface Draft {
   storeName: string;
@@ -69,9 +69,20 @@ function initialDraft(status: StoreSetupStatus): Draft {
   };
 }
 
+/** Ends the setup: Home, with what it changed read again. */
+export function useLeaveSetup() {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  return async () => {
+    await queryClient.invalidateQueries({ queryKey: queryKeys.settings.all });
+    await queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.setupGuide() });
+    await navigate({ to: "/admin" });
+  };
+}
+
 export function StoreSetupForm({ status, email }: { status: StoreSetupStatus; email: string }) {
   const t = useMessages(storeSetupMessages);
-  const navigate = useNavigate();
+  const finish = useLeaveSetup();
   const queryClient = useQueryClient();
   const formRef = useRef<HTMLFormElement>(null);
   const [draft, setDraft] = useState<Draft>(() => initialDraft(status));
@@ -82,9 +93,7 @@ export function StoreSetupForm({ status, email }: { status: StoreSetupStatus; em
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState<"form" | "apps" | "sample">("form");
   const { hasPermission } = usePermissions();
-  // The sample is priced in taka and written through the product import (its permissions; samples hold no stock).
-  const canAddSamples = [ADMIN_PERMISSIONS.PRODUCTS_CREATE, ADMIN_PERMISSIONS.PRODUCTS_EDIT, ADMIN_PERMISSIONS.MEDIA_UPLOAD, ADMIN_PERMISSIONS.CATEGORIES_CREATE]
-    .every((permission) => hasPermission(permission));
+  const offersSamples = useOffersSamples();
 
   const countries = useMemo(
     () => getCountries()
@@ -117,14 +126,8 @@ export function StoreSetupForm({ status, email }: { status: StoreSetupStatus; em
     }));
   }
 
-  async function finish() {
-    await queryClient.invalidateQueries({ queryKey: queryKeys.settings.all });
-    await queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.setupGuide() });
-    await navigate({ to: "/admin" });
-  }
 
   /** After the store's details (and its country's apps): sample products for a taka store, else Home. */
-  const offersSamples = (currencyCode: string) => currencyCode === SAMPLE_CATALOG_CURRENCY && canAddSamples;
   async function next(currencyCode: string) {
     if (offersSamples(currencyCode)) {
       setStep("sample");

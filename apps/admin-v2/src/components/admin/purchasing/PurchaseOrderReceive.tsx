@@ -12,17 +12,18 @@ import { ReceiveDocument } from "./ReceiveDocument";
 
 /**
  * Receive a purchase order (Shopify's "Receive inventory"): count what
- * arrived, optionally move each SKU's cost per item to the average, then book
- * it at the destination in one write.
+ * arrived and book it at the destination in one write. Each SKU's cost per item
+ * moves to the average unless the tick is taken off: a cost left behind makes
+ * every later margin wrong, and nobody is told.
  */
 export function PurchaseOrderReceive({ order, onReload }: { order: PurchaseOrder; onReload: () => Promise<void> }) {
   const t = useMessages(purchasingMessages);
   const receive = useReceivePurchaseOrder();
   // Moving costs to the average writes them: only for staff who can see costs.
   const { inventory: { canViewCosts } } = useCatalogActionPermissions();
-  const [costChoice, setUpdateCost] = useState(false);
+  const [costChoice, setUpdateCost] = useState(true);
   const updateCost = canViewCosts && costChoice;
-  const lines = order.lines.map((line) => ({ ...line, open: line.quantity - line.receivedQuantity, received: line.receivedQuantity, total: line.quantity }));
+  const lines = order.lines.map((line) => ({ ...line, open: line.openQuantity, received: line.receivedQuantity, total: line.quantity }));
   return (
     <ReceiveDocument
       kind="purchase-order"

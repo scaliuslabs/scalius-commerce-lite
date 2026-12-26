@@ -30,6 +30,7 @@ import {
     parseCookie,
 } from "@scalius/shared/scanner-auth";
 import { readScannerSession } from "@scalius/core/auth/scanner-token-claims";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import { scannerPermissions } from "@scalius/core/auth/rbac/scanner-access";
 import { renewStaffSession } from "@scalius/core/auth/staff-session";
 import { withAgentAttribution } from "@scalius/core/utils/agent-attribution";
@@ -569,7 +570,9 @@ export const adminAuthMiddleware: MiddlewareHandler = async (c, next) => {
                 "Scanner sessions can only access scanner inventory endpoints",
             );
         }
-        userPerms = scannerPermissions(await getUserPermissions(db, scannerStaffId));
+        const staffPermissions = await getUserPermissions(db, scannerStaffId);
+        userPerms = scannerPermissions(staffPermissions);
+        c.set("scannerMovesCosts", staffPermissions.has(PERMISSIONS.PRODUCTS_VIEW_COSTS));
     } else {
         if (session) {
             c.set("session", session);

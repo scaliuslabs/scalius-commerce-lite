@@ -73,4 +73,4 @@ BEGIN
   INSERT INTO `event_outbox` (`id`, `topic`, `resource_type`, `resource_id`, `data`) VALUES ('evt_' || CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER) || lower(hex(randomblob(6))), 'variant.sellable_changed', 'variant', NEW.`variant_id`, json_object('variantId', NEW.`variant_id`, 'productId', NEW.`product_id`, 'sellable', NEW.`sellable`));
 END;
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (289, '0289_what_rules_start_from', '6d0b466a1f439530e8c2361f9a705ae6acbba7c282f9eceb7a4f190ff0fd698a');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (292, '0292_what_rules_start_from', '6d0b466a1f439530e8c2361f9a705ae6acbba7c282f9eceb7a4f190ff0fd698a');

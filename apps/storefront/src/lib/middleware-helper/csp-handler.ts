@@ -38,7 +38,7 @@ import type { StoreScriptSources } from "@/lib/analytics-csp";
  * The page draws an image from any other host as the store's placeholder,
  * decided from the same list (`privateImageOrigins`), so nothing breaks.
  *
- * Hosted payment pages (SSLCommerz, bKash, Nagad: app providers) need no
+ * Hosted payment pages (SSLCommerz, bKash: app providers) need no
  * source here: checkout sends the buyer there with a top-level navigation,
  * which CSP does not govern, and nothing on the storefront loads, frames or
  * posts a form to them. Their hosts are each app's `allowedHosts`, for its

@@ -10,6 +10,7 @@ import { PLUGIN_UI_LIMITS } from "./ui";
 import { BUYER_UI_BLOCKS_MAX, BUYER_UI_LINES_MAX_BYTES, BUYER_UI_RESPONSE_MAX_BYTES, CHECKOUT_ATTRIBUTES_MAX_BYTES } from "./buyer-ui";
 import { PLUGIN_PAGE_PROPS_MAX_BYTES } from "./storefront";
 import { FUNCTION_READ_BYTES_MAX, FUNCTION_READ_KEYS_PER_READ_MAX, FUNCTION_READS_MAX } from "./function-reads";
+import { OBJECT_TOTALS_GROUPS_MAX, OBJECT_TOTALS_ROWS_MAX } from "./app-storage";
 import { OBJECT_OPERATION_RESPONSE_MAX_BYTES, OBJECT_RECORD_MAX_BYTES } from "./objects";
 import { PLUGIN_JOB_AHEAD_MAX_DAYS, PLUGIN_JOB_INPUT_MAX_BYTES, PLUGIN_JOB_STATE_MAX_BYTES } from "./jobs";
 import { PLUGIN_MESSAGE_LIMITS } from "./messaging";
@@ -108,6 +109,8 @@ export function appSealedLimits(): Record<string, SealedLimit> {
     "storefront.htmlClassTokens": up(STOREFRONT_SKIN_HTML_BOUNDS.classTokens),
     "objects.recordBytes": up(OBJECT_RECORD_MAX_BYTES),
     "objects.responseBytes": up(OBJECT_OPERATION_RESPONSE_MAX_BYTES),
+    "objects.totalsRows": up(OBJECT_TOTALS_ROWS_MAX),
+    "objects.totalsGroups": up(OBJECT_TOTALS_GROUPS_MAX),
     "jobs.inputBytes": up(PLUGIN_JOB_INPUT_MAX_BYTES),
     "jobs.stateBytes": up(PLUGIN_JOB_STATE_MAX_BYTES),
     "jobs.aheadDays": up(PLUGIN_JOB_AHEAD_MAX_DAYS),

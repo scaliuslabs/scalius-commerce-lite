@@ -47,6 +47,7 @@ import {
   policiesDocument,
   securityDocument,
   seoDocument,
+  smsDocument,
 } from "../settings";
 import { getPublicPageBySlug, planPublicStorePolicies } from "../pages";
 import { planStorefrontObjects, type PublicObjectBindings, type StorefrontObjectRequest, type StorefrontObjectLoader } from "../objects";
@@ -575,6 +576,7 @@ const LAYOUT_DOCUMENTS = [
   businessDocument,
   securityDocument,
   policiesDocument,
+  smsDocument,
   // The consent banner and the server tracking destinations (audit spec S4).
   ...TRACKING_SETTINGS_DOCUMENTS,
 ];
@@ -726,7 +728,7 @@ export async function getLayoutData(
   const rows = documentRows as SettingsDocumentRow[];
   const activeApps = activePluginInstallationsFromRows(activePluginRows as PluginInstallationRow[]);
   const ctx = { encryptionKey: options.credentialEncryptionKey };
-  const [currency, media, browserEventsEnabled, seo, business, security, policies] = await Promise.all([
+  const [currency, media, browserEventsEnabled, seo, business, security, policies, sms] = await Promise.all([
     currencyDocument.fromRows(rows, ctx),
     mediaDocument.fromRows(rows, ctx),
     metaCapiBrowserEventsEnabled(rows, ctx),
@@ -734,6 +736,7 @@ export async function getLayoutData(
     businessDocument.fromRows(rows, ctx),
     securityDocument.fromRows(rows, ctx),
     policiesDocument.fromRows(rows, ctx),
+    smsDocument.fromRows(rows, ctx),
   ]);
 
   // Navigation is independently versioned presentation. A corrupt placement
@@ -897,6 +900,8 @@ export async function getLayoutData(
     metaCapi,
     tracking,
     business: publicBusiness,
+    // The gateway is an app's: chosen, and the app still on.
+    messaging: { sms: activeApps.has(sms.value.activeProvider.split(":")[0]!) },
     seo: {
       discovery: seo.value.discovery,
       returnPolicy: seo.value.returnPolicy,

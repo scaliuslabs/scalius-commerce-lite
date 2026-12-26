@@ -23,9 +23,12 @@ import {
   pluginInstallations,
   webhookSubscriptions,
   bulkRuns,
+  permissions,
   pluginMigrations,
   pluginRegistrations,
+  rolePermissions,
   salesChannels,
+  userPermissions,
   type PluginInstallationRow,
   type PluginInstallationSource,
   type PluginInstallationStatus,
@@ -63,7 +66,9 @@ import {
   type PluginSettingValue,
   type PluginSettingValues,
 } from "@scalius/shared/plugins";
-import { and, asc, eq, inArray, ne, notInArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, notExists, notInArray, sql } from "drizzle-orm";
+import { accessMoved } from "../../auth/rbac/access-step";
+import { appPermission } from "../../auth/rbac/app-rights";
 import { appSalesChannelId } from "@scalius/shared/sales-channels";
 import { PluginError } from "./errors";
 import { openAppJobsCondition, releaseTimedAppJobsStatement } from "./app-jobs";
@@ -86,7 +91,7 @@ import {
 } from "./settings-crypto";
 import { pluginGrantApproving, pluginGrantWithin, pluginManifestWithinGrant } from "@scalius/shared/plugins/grant-within";
 import { pluginLogStatements } from "./logs";
-import { syncAppObjectTypes } from "../objects";
+import { isObjectTypeMoved, listIndexConflict, planAppObjectTypes, prepareAppListIndexes, syncAppObjectTypes } from "../objects";
 import { captureEventStartExclusions } from "../events";
 
 /** One function point the store let checkout continue past, who did it and when (unix seconds). */
@@ -622,6 +627,42 @@ function salesChannelStatusStatements(db: Database, pluginId: string, manifest: 
     ))];
 }
 
+/**
+ * What a role may hold of an approved app: "use this app", and each of its
+ * rights, as rows of `permissions` (auth/rbac/app-rights.ts). Written with
+ * every grant and manifest, so a right the release drops goes in the same
+ * write and takes its grants to roles and people with it, as an uninstall
+ * does with all of them: another release, or another developer's app under
+ * this id, never finds them again. A personal denial stays, with the row it
+ * hangs on, and holds again when the right comes back: a denial that went
+ * would let its person in through a role ticked anew. Counted as a change of
+ * staff access, because what a right lends decides who may give it.
+ */
+function staffPermissionStatements(db: Database, pluginId: string, manifest: Pick<PluginManifest, "name" | "rights"> | null) {
+  const rows = manifest ? [
+    { name: appPermission(pluginId), displayName: manifest.name, description: null, action: "use" },
+    ...(manifest.rights ?? []).map((right) => ({
+      name: appPermission(pluginId, right.id), displayName: right.name, description: right.description ?? null, action: right.id,
+    })),
+  ].map((row) => ({ ...row, id: crypto.randomUUID(), resource: appPermission(pluginId), category: "Apps" })) : [];
+  const gone = and(
+    eq(permissions.resource, appPermission(pluginId)),
+    rows.length > 0 ? notInArray(permissions.name, rows.map((row) => row.name)) : undefined,
+  );
+  const goneIds = db.select({ id: permissions.id }).from(permissions).where(gone);
+  return [
+    accessMoved(db),
+    db.delete(rolePermissions).where(inArray(rolePermissions.permissionId, goneIds)),
+    db.delete(userPermissions).where(and(eq(userPermissions.granted, true), inArray(userPermissions.permissionId, goneIds))),
+    db.delete(permissions).where(and(gone, notExists(db.select({ id: userPermissions.id }).from(userPermissions).where(eq(userPermissions.permissionId, permissions.id))))),
+    ...chunkInsertRowsForD1(rows, (row) => db.insert(permissions).values(row)).map((chunk) =>
+      db.insert(permissions).values(chunk).onConflictDoUpdate({
+        target: permissions.name,
+        set: { displayName: sql`excluded.display_name`, description: sql`excluded.description`, updatedAt: sql`unixepoch()` },
+      })),
+  ];
+}
+
 /** Chunk registrations by their compiled row, including bound circuit defaults. */
 function registrationInserts(db: Database, pluginId: string, declared: PluginManifest, features: readonly string[], grant: PluginGrantRequest | null) {
   const rows = registrationRows(pluginId, runningPluginManifest(declared, features, grant));
@@ -784,6 +825,7 @@ export async function activatePlugin(
       currentRevision: installation.revision,
     });
   }
+  await prepareAppListIndexes(db, pluginId, installation.manifest);
   try {
     await safeBatch(db, [
       revisionGuard(db, pluginId, options.expectedRevision),
@@ -804,6 +846,7 @@ export async function activatePlugin(
       }).where(eq(pluginInstallations.pluginId, pluginId)),
       db.delete(pluginRegistrations).where(eq(pluginRegistrations.pluginId, pluginId)),
       ...registrationInserts(db, pluginId, installation.declaredManifest, features, grant),
+      ...staffPermissionStatements(db, pluginId, installation.declaredManifest),
       // Its sales channels are on while it runs.
       ...salesChannelStatusStatements(db, pluginId, installation.manifest, true),
       // The events kept while it was off become due.
@@ -869,6 +912,7 @@ export async function setPluginFeature(
       currentRevision: installation.revision,
     });
   }
+  if (options.enabled) await prepareAppListIndexes(db, pluginId, pluginManifestWithFeatures(declared, features), "The feature stays off until it is built. Turn it on then.");
   // On approves the feature's own claims and keeps what was granted; anything
   // still waiting (an update's new permissions, a blocking turned off) stays
   // out. Off only ever narrows.
@@ -940,13 +984,19 @@ export async function markPluginFailed(db: Database, pluginId: string, reason: s
   ] as never);
 }
 
+const objectProblems = (manifest: PluginManifest, problems: readonly string[]) => `${manifest.name}'s object types could not be saved: ${problems.join("; ")}`;
+async function failInstallationObjects(db: Database, pluginId: string, manifest: PluginManifest, problems: readonly string[]): Promise<never> {
+  const reason = objectProblems(manifest, problems);
+  await markPluginFailed(db, pluginId, reason);
+  throw new PluginError("installation_objects_invalid", reason);
+}
 /** An app cannot run against an object schema its release could not apply. */
 async function syncInstallationObjects(db: Database, pluginId: string, manifest: PluginManifest): Promise<void> {
   let reason: string;
   try {
     const problems = await syncAppObjectTypes(db, pluginId, manifest.objects);
     if (problems.length === 0) return;
-    reason = `${manifest.name}'s object types could not be saved: ${problems.join("; ")}`;
+    reason = objectProblems(manifest, problems);
   } catch (error) {
     console.warn(`[plugins] ${pluginId} object types could not be synced (${error instanceof Error ? error.name : "error"})`);
     reason = `${manifest.name}'s object types could not be saved.`;
@@ -1099,6 +1149,15 @@ export async function updatePluginInstallation(
   const settings = migrateStoredSettings(current.storedSettings, manifest.settings);
   // The release this replaces stays the base of its templates the store's theme uses (template-bases.ts).
   const templateBases = await themeTemplateBasesBeforeUpdate(db, pluginId, current);
+  // The running version goes on until the indexes the new one reads at checkout are built. A deploy took a bundled app's old code along.
+  const release = pluginManifestWithFeatures(manifest, features);
+  if (status === "active" && input.source !== "bundled") {
+    const conflict = current.status === "active" && current.manifest ? listIndexConflict(current.manifest, release) : null;
+    if (conflict) throw new PluginError("installation_incompatible", conflict, { reason: "list_index" });
+    await prepareAppListIndexes(db, pluginId, release);
+  }
+  // The types change in the write that changes the manifest: no request that ends between leaves one beside the other's.
+  const types = await planAppObjectTypes(db, pluginId, manifest.objects, current.manifest);
 
   try {
     await safeBatch(db, [
@@ -1118,18 +1177,23 @@ export async function updatePluginInstallation(
       }).where(eq(pluginInstallations.pluginId, pluginId)),
       db.delete(pluginRegistrations).where(eq(pluginRegistrations.pluginId, pluginId)),
       ...registrationInserts(db, pluginId, manifest, features, grant),
+      // An app nobody approved gives nobody anything to hold.
+      ...(grant ? staffPermissionStatements(db, pluginId, manifest) : []),
       ...salesChannelStatements(db, pluginId, manifest.salesChannels, status === "active", (current.manifest?.salesChannels.length ?? 1) > 0),
       // A failed app the update resumes receives the events kept while it was off.
       ...(status === "active" ? [releaseHeldPluginDeliveriesStatement(db, pluginId), releaseTimedAppJobsStatement(db, pluginId)] : []),
       ...templateBases,
       ...goneLogStatements(db, manifest),
+      ...types.statements,
     ] as never);
   } catch (error) {
     if (isBatchGuardError(error, REVISION_GUARD)) await requireRevision(db, pluginId, input.expectedRevision, []);
+    if (isObjectTypeMoved(error)) throw new PluginError("installation_revision_conflict", `${manifest.name}'s records changed shape meanwhile; reload and try again.`, { currentRevision: input.expectedRevision });
     throw error;
   }
 
-  await syncInstallationObjects(db, pluginId, manifest);
+  if (types.problems.length) await failInstallationObjects(db, pluginId, manifest, types.problems);
+  await types.build();
   return requirePluginInstallation(db, pluginId);
 }
 
@@ -1190,6 +1254,7 @@ export async function restorePluginRelease(
         }).where(eq(pluginInstallations.pluginId, pluginId)),
         db.delete(pluginRegistrations).where(eq(pluginRegistrations.pluginId, pluginId)),
         ...registrationInserts(db, pluginId, declared, features, previous.grant && withoutContinued(previous.grant, current.checkoutContinues)),
+        ...(previous.grant ? staffPermissionStatements(db, pluginId, declared) : []),
         ...salesChannelStatements(db, pluginId, declared.salesChannels, status === "active", current.manifest.salesChannels.length > 0),
         ...(status === "active" ? [releaseHeldPluginDeliveriesStatement(db, pluginId), releaseTimedAppJobsStatement(db, pluginId)] : []),
       ] as never);
@@ -1247,6 +1312,8 @@ export async function uninstallPlugin(
       db.delete(pluginInstallations).where(eq(pluginInstallations.pluginId, pluginId)),
       // Its own webhook endpoints go with it, kept data or not (their deliveries cascade).
       db.delete(webhookSubscriptions).where(eq(webhookSubscriptions.pluginId, pluginId)),
+      // So does what roles and people hold of it.
+      ...staffPermissionStatements(db, pluginId, null),
       // Its channels go (or, when orders name them, stay switched off).
       ...salesChannelStatements(db, pluginId, [], false, hadChannels),
       // Its waiting and running jobs stop with it (kept or deleted below).

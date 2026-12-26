@@ -11,4 +11,4 @@ BEGIN
   INSERT INTO `event_outbox` (`id`, `topic`, `resource_type`, `resource_id`, `data`) VALUES ('evt_' || CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER) || lower(hex(randomblob(6))), 'payment.updated', 'payment', NEW.`id`, json_object('paymentId', NEW.`id`, 'orderId', NEW.`order_id`, 'provider', NEW.`payment_method`, 'previousStatus', OLD.`status`, 'status', NEW.`status`));
 END;
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (288, '0288_payment_settlement_fee', '0c250b5c2da445960e3aae2f74d28e180a262db610620ae0c77c7d00c30af83e');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (291, '0291_payment_settlement_fee', '0c250b5c2da445960e3aae2f74d28e180a262db610620ae0c77c7d00c30af83e');

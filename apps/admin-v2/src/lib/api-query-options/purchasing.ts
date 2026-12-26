@@ -258,15 +258,15 @@ export function useDeleteTransfer() {
   });
 }
 
-/** Ship or cancel: a stock command at the revision the merchant saw, under its operation key. */
+/** Ship, cancel (the rest goes back to the origin) or write off (the rest was lost): a stock command at the revision the merchant saw, under its operation key. */
 export function useTransferCommand() {
   const queryClient = useQueryClient();
   return useCommand({
-    mutationFn: async (input: { id: string; revision: number; action: "ship" | "cancel" }, operationKey: string) => {
+    mutationFn: async (input: { id: string; revision: number; action: "ship" | "cancel" | "writeOff" }, operationKey: string) => {
       const options = { path: { id: input.id }, headers: { "idempotency-key": operationKey }, body: { expectedRevision: input.revision } };
       return (await apiData(input.action === "ship"
         ? postApiV1AdminResourcesInventoryTransfersByIdShip(options)
-        : postApiV1AdminResourcesInventoryTransfersByIdCancel(options))).transfer;
+        : postApiV1AdminResourcesInventoryTransfersByIdCancel(input.action === "writeOff" ? { ...options, body: { ...options.body, lost: true } } : options))).transfer;
     },
     onSuccess: (transfer) => showTransfer(queryClient, transfer),
     onSettled: () => refreshLists(queryClient, "transfers", true),

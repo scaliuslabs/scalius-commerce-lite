@@ -275,7 +275,7 @@ export function ImageDeliveryCard() {
       title={t("imagesTitle")}
       rows={
         <SettingsDialog
-          title={t("imagesTitle")}
+          title={t("imagesRow")}
           trigger={<SettingsRow label={t("imagesRow")} value={data.canonicalCdnUrl || t("imagesDefault")} disabled={!canEdit} />}
         >
           <ImageDeliveryFields />

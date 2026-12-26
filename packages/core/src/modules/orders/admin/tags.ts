@@ -1,4 +1,4 @@
-// An order's tags (0289): staff's and apps' labels, written as a customer's are
+// An order's tags (0292): staff's and apps' labels, written as a customer's are
 // (`normalizeCustomerTag`), at most 50 an order. Every id and tag is bound in
 // one JSON value, so a request is a fixed number of statements whatever its
 // size. A tag put on or taken off is `order.tags_changed`, one event a tag, by

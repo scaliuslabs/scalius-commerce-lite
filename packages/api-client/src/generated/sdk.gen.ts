@@ -3727,7 +3727,7 @@ export const patchApiV1AdminObjectsTypesByType = <ThrowOnError extends boolean =
 /**
  * List object records using indexed filters and a cursor
  *
- * where accepts a JSON scalar object or bracket parameters such as where[customer]=cus_123; a money field matches its integer minor units of the store currency (where[price]=1250). Only index-leading fields may filter or sort.
+ * where accepts a JSON object or bracket parameters such as where[customer]=cus_123; a money field matches its integer minor units of the store currency (where[price]=1250). In the JSON object the field after the given values may take a range, {"day": {"gte": "2026-12-01", "lt": "2027-01-01"}} (gte, gt, lte, lt), which also orders the page. Only index-leading fields may filter or sort; an index a change of the type just added answers 409 object_index_building until it is built.
  */
 export const getApiV1AdminObjectsByType = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminObjectsByTypeData, ThrowOnError>): RequestResult<GetApiV1AdminObjectsByTypeResponses, GetApiV1AdminObjectsByTypeErrors, ThrowOnError> => (options.client ?? client).get<GetApiV1AdminObjectsByTypeResponses, GetApiV1AdminObjectsByTypeErrors, ThrowOnError>({ url: '/api/v1/admin/objects/{type}', ...options });
 
@@ -4720,7 +4720,7 @@ export const postApiV1AdminResourcesPurchaseOrdersByIdMarkOrdered = <ThrowOnErro
 /**
  * Receive stock on a purchase order
  *
- * Books some or all of the open quantities at the destination in one atomic write: a ledger `received` movement per SKU with its stock version, the receipt's unit costs and the new status. `updateCost` moves each SKU's unit cost to the weighted average of its on-hand units and the received ones, which bring their share of the order's shipping and other costs (spread by line value; not its tax). One Idempotency-Key receives once: a repeat returns the first result and moves nothing.
+ * Books what arrived at the destination in one atomic write: a ledger `received` movement per SKU with its stock version, the receipt's unit costs and the new status. `updateCost` moves each SKU's unit cost to the weighted average of its on-hand units and the received ones, which bring their share of the order's shipping and other costs (spread by line value; not its tax). One Idempotency-Key receives once: a repeat returns the first result and moves nothing.
  */
 export const postApiV1AdminResourcesPurchaseOrdersByIdReceive = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminResourcesPurchaseOrdersByIdReceiveData, ThrowOnError>): RequestResult<PostApiV1AdminResourcesPurchaseOrdersByIdReceiveResponses, PostApiV1AdminResourcesPurchaseOrdersByIdReceiveErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminResourcesPurchaseOrdersByIdReceiveResponses, PostApiV1AdminResourcesPurchaseOrdersByIdReceiveErrors, ThrowOnError>({
     url: '/api/v1/admin/resources/purchase-orders/{id}/receive',
@@ -4818,7 +4818,7 @@ export const postApiV1AdminResourcesInventoryTransfersByIdReceive = <ThrowOnErro
 /**
  * Cancel a stock transfer
  *
- * A draft just closes. One in transit returns every unit still on the road to the origin (ledger `transfer_in` there) in one atomic write.
+ * A draft just closes. One in transit ends in one atomic write: every unit still on the road returns to the origin (ledger `transfer_in` there), or with `lost` is written off at its cost and goes back on sale nowhere (ledger `transfer_lost`).
  */
 export const postApiV1AdminResourcesInventoryTransfersByIdCancel = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminResourcesInventoryTransfersByIdCancelData, ThrowOnError>): RequestResult<PostApiV1AdminResourcesInventoryTransfersByIdCancelResponses, PostApiV1AdminResourcesInventoryTransfersByIdCancelErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminResourcesInventoryTransfersByIdCancelResponses, PostApiV1AdminResourcesInventoryTransfersByIdCancelErrors, ThrowOnError>({
     url: '/api/v1/admin/resources/inventory-transfers/{id}/cancel',
@@ -6154,6 +6154,8 @@ export const postApiV1AdminRbacUserPermissions = <ThrowOnError extends boolean =
 
 /**
  * List all available permissions
+ *
+ * The platform's own by area, and under `apps` what each approved app adds: its use, and its own rights with the access each lends inside that app alone.
  */
 export const getApiV1AdminRbacPermissions = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminRbacPermissionsData, ThrowOnError>): RequestResult<GetApiV1AdminRbacPermissionsResponses, GetApiV1AdminRbacPermissionsErrors, ThrowOnError> => (options?.client ?? client).get<GetApiV1AdminRbacPermissionsResponses, GetApiV1AdminRbacPermissionsErrors, ThrowOnError>({ url: '/api/v1/admin/rbac/permissions', ...options });
 
@@ -9062,7 +9064,7 @@ export const getApiV1AdminAppsByIdAssetsByAsset = <ThrowOnError extends boolean 
 /**
  * List what active apps add to the dashboard
  *
- * Pages (navigation entries, with their tabs), full screens, resource cards, actions, home widgets and providers of every active app, from their manifests. Their content comes from each app's own admin routes.
+ * Pages (navigation entries, with their tabs), full screens, resource cards, actions, home widgets and providers of every active app, from their manifests, as far as the caller may open them. Their content comes from each app's own admin routes.
  */
 export const getApiV1AdminAppsSurfaces = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminAppsSurfacesData, ThrowOnError>): RequestResult<GetApiV1AdminAppsSurfacesResponses, GetApiV1AdminAppsSurfacesErrors, ThrowOnError> => (options?.client ?? client).get<GetApiV1AdminAppsSurfacesResponses, GetApiV1AdminAppsSurfacesErrors, ThrowOnError>({ url: '/api/v1/admin/apps/surfaces', ...options });
 
@@ -9222,7 +9224,7 @@ export const putApiV1AdminAppsFunctionOrder = <ThrowOnError extends boolean = fa
 /**
  * Upload a file for one of an app's admin forms
  *
- * Multipart form: `file` and `route`, the admin route the form posts to (one the app declares for POST, PUT or PATCH). Needs apps.use and, for a scope-gated route, the route's scope. The type is read from the bytes (CSV: UTF-8 text); the file stays private to the app, which reads it with ctx.uploads. Files the app does not delete are deleted after 72 hours.
+ * Multipart form: `file` and `route`, the admin route the form posts to (one the app declares for POST, PUT or PATCH). Needs what the form's route needs of staff: apps.use, or a right of the app that opens it, and the route's scope when it names one. The type is read from the bytes (CSV: UTF-8 text); the file stays private to the app, which reads it with ctx.files. Files the app does not delete are deleted after 72 hours.
  */
 export const postApiV1AdminAppsByIdUploads = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminAppsByIdUploadsData, ThrowOnError>): RequestResult<PostApiV1AdminAppsByIdUploadsResponses, PostApiV1AdminAppsByIdUploadsErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminAppsByIdUploadsResponses, PostApiV1AdminAppsByIdUploadsErrors, ThrowOnError>({
     ...formDataBodySerializer,
@@ -9237,7 +9239,7 @@ export const postApiV1AdminAppsByIdUploads = <ThrowOnError extends boolean = fal
 /**
  * Read the document of an app's full screen
  *
- * The app's own script and stylesheet in a page of the store, whose policy gives it an opaque origin and no network. Needs apps.view and, for a scope-gated screen, the scope's staff permission.
+ * The app's own script and stylesheet in a page of the store, whose policy gives it an opaque origin and no network. Needs apps.view, or a right of the app that opens the screen, and the scope's staff permission when the screen names one.
  */
 export const getApiV1AdminAppsByIdScreensByScreen = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminAppsByIdScreensByScreenData, ThrowOnError>): RequestResult<GetApiV1AdminAppsByIdScreensByScreenResponses, GetApiV1AdminAppsByIdScreensByScreenErrors, ThrowOnError> => (options.client ?? client).get<GetApiV1AdminAppsByIdScreensByScreenResponses, GetApiV1AdminAppsByIdScreensByScreenErrors, ThrowOnError>({ url: '/api/v1/admin/apps/{id}/screens/{screen}', ...options });
 

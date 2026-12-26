@@ -350,12 +350,14 @@ export const PurchaseOrderDetailResource = EVENT_REPRESENTATION_SCHEMAS.purchase
   destination: documentLocation,
   notes: documentNotes,
   quantity: z.number().int().openapi({ description: "Units ordered, every line." }),
-  receivedQuantity: z.number().int(),
+  receivedQuantity: z.number().int().openapi({ description: "Units that arrived, those beyond the ordered quantity included." }),
+  openQuantity: z.number().int().openapi({ description: "Units still to come, summed by line." }),
   subtotalMinor: cost("Every line's quantity at its unit cost"),
   totalMinor: cost("The subtotal with shipping, other costs and tax"),
   createdBy: z.string().nullable(),
   lines: z.array(poRepresentation.lines.element.extend({
     ...documentLineNames,
+    openQuantity: z.number().int(),
     currentCostMinor: cost("The SKU's unit cost now").nullable(),
   })),
   receipts: z.array(z.object({
@@ -530,13 +532,14 @@ app.openapi(createRoute({
   path: "/purchase-orders/{id}/receive",
   tags: [TAG],
   summary: "Receive stock on a purchase order",
-  description: "Books some or all of the open quantities at the destination in one atomic write: a ledger `received` movement per SKU with its stock version, the receipt's unit costs and the new status. `updateCost` moves each SKU's unit cost to the weighted average of its on-hand units and the received ones, which bring their share of the order's shipping and other costs (spread by line value; not its tax). One Idempotency-Key receives once: a repeat returns the first result and moves nothing.",
+  description: "Books what arrived at the destination in one atomic write: a ledger `received` movement per SKU with its stock version, the receipt's unit costs and the new status. `updateCost` moves each SKU's unit cost to the weighted average of its on-hand units and the received ones, which bring their share of the order's shipping and other costs (spread by line value; not its tax). One Idempotency-Key receives once: a repeat returns the first result and moves nothing.",
   request: {
     params: idParam,
     headers: stockCommandHeaders,
     body: jsonBody(z.object({
       lines: receiptLines(PURCHASE_ORDER_MAX_LINES),
       updateCost: z.boolean().default(false),
+      acceptExtra: z.boolean().optional().openapi({ description: "Take units beyond the ordered quantity too. Ask the person first: without it a receipt of more than is still to come is refused (409 `quantity_exceeds_open`)." }),
       expectedRevision: countedRevision,
     }).strict()),
   },
@@ -546,7 +549,9 @@ app.openapi(createRoute({
   const db = c.get("db");
   const id = c.req.valid("param").id;
   const operationKey = await scopedRequestKey(c, "dashboard.resources.purchase_orders.receive", c.req.valid("header")["idempotency-key"]);
-  await receivePurchaseOrder(db, id, { ...c.req.valid("json"), operationKey }, actorId(c));
+  const body = c.req.valid("json");
+  // A scanner reads no costs, so it can't ask: its receipt moves them when its staff member may see them.
+  await receivePurchaseOrder(db, id, { ...body, updateCost: body.updateCost || c.get("scannerMovesCosts") === true, operationKey }, actorId(c));
   return ok(c, purchaseOrderAnswer(c, await getPurchaseOrder(db, id)));
 });
 
@@ -579,19 +584,21 @@ export const InventoryTransferDetailResource = EVENT_REPRESENTATION_SCHEMAS.inve
   quantity: z.number().int().openapi({ description: "Units on the transfer, every line." }),
   receivedQuantity: z.number().int(),
   returnedQuantity: z.number().int(),
+  lostQuantity: z.number().int().openapi({ description: "Shipped, never arrived, and written off when the transfer was cancelled." }),
   inTransitQuantity: z.number().int().openapi({ description: "Shipped, not yet received or returned: out of both locations and of stock." }),
   createdBy: z.string().nullable(),
   lines: z.array(EVENT_REPRESENTATION_SCHEMAS.inventory_transfer.shape.lines.element.extend({ ...documentLineNames, inTransitQuantity: z.number().int() })),
   activity: z.array(z.object({
     ...documentStep,
     kind: z.enum(INVENTORY_TRANSFER_MOVEMENT_KINDS),
-    lines: z.array(z.object({ lineId: z.string(), variantId: z.string(), sku: z.string(), quantity: z.number().int(), locationId: z.string() })),
-  })).openapi({ description: "Each shipment, receipt and return, the first one first." }),
+    currency: z.string().optional().openapi({ description: "`lose` only: the store currency its lines' costs are in." }),
+    lines: z.array(z.object({ lineId: z.string(), variantId: z.string(), sku: z.string(), quantity: z.number().int(), locationId: z.string(), unitCostMinor: z.number().int().nullable().optional().openapi({ description: "`lose` only: what each unit had cost. Left out for a caller who may not see costs." }) })),
+  })).openapi({ description: "Each shipment, receipt, return and loss, the first one first." }),
   actions: inventoryTransferActionsSchema,
 }).openapi("InventoryTransferDetailResource");
 
 const transferEnvelope = successEnvelope(z.object({ transfer: InventoryTransferDetailResource }));
-const transferAnswer = async (c: Context, id: string) => ({ transfer: await getTransfer(c.get("db"), id) });
+const transferAnswer = async (c: Context, id: string) => ({ transfer: presentCosts(c, await getTransfer(c.get("db"), id)) });
 
 const transferLineInput = z.object({
   variantId: z.string().trim().min(1).max(128),
@@ -764,13 +771,17 @@ app.openapi(createRoute({
   operationId: "dashboard.resources.inventory_transfers.cancel",
   permission: INVENTORY_MANAGE,
   agent: { confirmation: "required", idempotency: "required", revision: "required" },
-  when: "Use when cancelling a stock transfer; units still in transit go back to the origin.",
+  when: "Use when cancelling a stock transfer: units in transit go back to the origin, or are written off as lost.",
   method: "post",
   path: "/inventory-transfers/{id}/cancel",
   tags: [TAG],
   summary: "Cancel a stock transfer",
-  description: "A draft just closes. One in transit returns every unit still on the road to the origin (ledger `transfer_in` there) in one atomic write.",
-  request: { params: idParam, headers: stockCommandHeaders, body: jsonBody(revisionBody) },
+  description: "A draft just closes. One in transit ends in one atomic write: every unit still on the road returns to the origin (ledger `transfer_in` there), or with `lost` is written off at its cost and goes back on sale nowhere (ledger `transfer_lost`).",
+  request: {
+    params: idParam,
+    headers: stockCommandHeaders,
+    body: jsonBody(revisionBody.extend({ lost: z.boolean().optional().openapi({ description: "The units still in transit are gone: write them off instead of returning them to the origin." }) })),
+  },
   responses: { 200: jsonResponse("The transfer", transferEnvelope) },
   errors: [409],
 }), async (c) => {

@@ -5702,6 +5702,10 @@ export type OrderMarginResource = {
      */
     taxMinor: number;
     /**
+     * All the order brought in, without tax: goods, delivery and any charge of its own, after discounts, returned goods and money given back. Work out a profit from this, never from its parts: a later version may add to them. 0 for an order that is not `counted`.
+     */
+    revenueMinor: number;
+    /**
      * What the kept units cost, as each item's cost stood when it was sold: only the units with a known cost (`unitsCosted`).
      */
     costMinor: number;
@@ -7231,6 +7235,12 @@ export type ObjectType = {
     admin: 'none' | 'read' | 'edit';
     events: boolean;
     handleEnabled: boolean;
+    totals?: {
+        [key: string]: {
+            by: Array<string>;
+            sum?: Array<string>;
+        };
+    };
     owner: 'merchant' | 'app';
     recordCount: number;
     revision: number;
@@ -7761,6 +7771,7 @@ export type PurchaseOrderDetailResource = {
          * The SKU was removed from its product.
          */
         retired: boolean;
+        openQuantity: number;
         /**
          * The SKU's unit cost now, in minor units.
          */
@@ -7797,7 +7808,14 @@ export type PurchaseOrderDetailResource = {
      * Units ordered, every line.
      */
     quantity: number;
+    /**
+     * Units that arrived, those beyond the ordered quantity included.
+     */
     receivedQuantity: number;
+    /**
+     * Units still to come, summed by line.
+     */
+    openQuantity: number;
     /**
      * Every line's quantity at its unit cost, in minor units.
      */
@@ -7876,6 +7894,7 @@ export type InventoryTransferResource = {
         receivedQuantity: number;
         shippedQuantity: number;
         returnedQuantity: number;
+        lostQuantity: number;
     }>;
     shippedAt: string | null;
     receivedAt: string | null;
@@ -7900,6 +7919,7 @@ export type InventoryTransferDetailResource = {
         receivedQuantity: number;
         shippedQuantity: number;
         returnedQuantity: number;
+        lostQuantity: number;
         productId: string;
         productName: string | null;
         sku: string;
@@ -7946,12 +7966,16 @@ export type InventoryTransferDetailResource = {
     receivedQuantity: number;
     returnedQuantity: number;
     /**
+     * Shipped, never arrived, and written off when the transfer was cancelled.
+     */
+    lostQuantity: number;
+    /**
      * Shipped, not yet received or returned: out of both locations and of stock.
      */
     inTransitQuantity: number;
     createdBy: string | null;
     /**
-     * Each shipment, receipt and return, the first one first.
+     * Each shipment, receipt, return and loss, the first one first.
      */
     activity: Array<{
         operationKey: string;
@@ -7961,13 +7985,21 @@ export type InventoryTransferDetailResource = {
          */
         actorName: string;
         actorType: 'system' | 'admin' | 'former_admin' | 'app';
-        kind: 'ship' | 'receive' | 'return';
+        kind: 'ship' | 'receive' | 'return' | 'lose';
+        /**
+         * `lose` only: the store currency its lines' costs are in.
+         */
+        currency?: string;
         lines: Array<{
             lineId: string;
             variantId: string;
             sku: string;
             quantity: number;
             locationId: string;
+            /**
+             * `lose` only: what each unit had cost. Left out for a caller who may not see costs.
+             */
+            unitCostMinor?: number | null;
         }>;
     }>;
     actions: InventoryTransferActions;
@@ -9492,7 +9524,7 @@ export type AppSummary = {
 };
 
 /**
- * Name, tagline, description, surface titles, objects, custom fields, jobs and checkout words by BCP 47 language tag (null: English only).
+ * Name, tagline, description, surface titles, objects, custom fields, jobs, rights and checkout words by BCP 47 language tag (null: English only).
  */
 export type AppTranslations = {
     [key: string]: {
@@ -9605,6 +9637,12 @@ export type AppTranslations = {
         jobs?: {
             [key: string]: string;
         };
+        rights?: {
+            [key: string]: {
+                name?: string;
+                description?: string;
+            };
+        };
     };
 } | null;
 
@@ -9690,6 +9728,10 @@ export type AppAdminSurfaces = {
         route: string;
     }>;
     /**
+     * The app's own rights the caller has, by id: what its full screens show them. Each route asks again.
+     */
+    rights: Array<string>;
+    /**
      * Full screens (the app's own code in a sealed frame) the caller may open, each at /app-screen/<app id>/<screen id> of the dashboard.
      */
     screens: Array<{
@@ -9703,7 +9745,7 @@ export type AppAdminSurfaces = {
          */
         key: string;
         id: string;
-        resource: 'product' | 'order' | 'customer';
+        target: 'product' | 'order' | 'customer';
         title: string;
         type: 'text' | 'number' | 'money' | 'date' | 'boolean';
         filterable: boolean;
@@ -9837,6 +9879,17 @@ export type AppDetail = AppSummary & {
      */
     peopleAtMessageLimit: number;
     /**
+     * The app's own rights a role may hold (dashboard.team.permissions.list has each with what it lends); `request.lentScopes` names them by id.
+     */
+    rights: Array<{
+        id: string;
+        name: string;
+        /**
+         * How many people hold it by name now: what it is approved to lend comes to them at once.
+         */
+        holders: number;
+    }>;
+    /**
      * The questions of `request.requiredQuestions` with the words buyers see.
      */
     requiredQuestions: Array<{
@@ -9858,6 +9911,14 @@ export type AppDetail = AppSummary & {
      */
     scopes: Array<{
         name: 'read_products' | 'write_products' | 'read_inventory' | 'write_inventory' | 'read_orders' | 'write_orders' | 'write_payments' | 'write_payment_methods' | 'write_refunds' | 'write_fulfillments' | 'write_digital_access' | 'write_warranties' | 'read_customers' | 'write_customers' | 'write_marketing' | 'send_messages_any' | 'read_customer_names' | 'read_customer_emails' | 'read_customer_phones' | 'read_customer_addresses' | 'read_discounts' | 'write_discounts' | 'read_content' | 'write_content' | 'read_objects' | 'write_objects' | 'read_files' | 'write_files' | 'read_gift_cards' | 'write_gift_cards' | 'write_webhooks' | 'read_settings' | 'write_taxes' | 'write_markets' | 'write_themes' | 'write_navigation' | 'write_places' | 'write_shipping' | 'read_product_costs' | 'read_conversations' | 'write_conversations' | 'write_payouts' | 'read_staff' | 'read_reviews' | 'write_reviews' | 'read_analytics' | 'read_translations' | 'write_translations' | 'write_seo' | 'write_notification_templates';
+        /**
+         * Its short name, in the reader's language (Accept-Language).
+         */
+        label: string;
+        /**
+         * What it lets the app do, in the reader's language.
+         */
+        help: string;
         /**
          * The highest risk among the operations the scope lets this app call.
          */
@@ -10274,6 +10335,14 @@ export type AppFeature = {
         scopes: Array<{
             name: 'read_products' | 'write_products' | 'read_inventory' | 'write_inventory' | 'read_orders' | 'write_orders' | 'write_payments' | 'write_payment_methods' | 'write_refunds' | 'write_fulfillments' | 'write_digital_access' | 'write_warranties' | 'read_customers' | 'write_customers' | 'write_marketing' | 'send_messages_any' | 'read_customer_names' | 'read_customer_emails' | 'read_customer_phones' | 'read_customer_addresses' | 'read_discounts' | 'write_discounts' | 'read_content' | 'write_content' | 'read_objects' | 'write_objects' | 'read_files' | 'write_files' | 'read_gift_cards' | 'write_gift_cards' | 'write_webhooks' | 'read_settings' | 'write_taxes' | 'write_markets' | 'write_themes' | 'write_navigation' | 'write_places' | 'write_shipping' | 'read_product_costs' | 'read_conversations' | 'write_conversations' | 'write_payouts' | 'read_staff' | 'read_reviews' | 'write_reviews' | 'read_analytics' | 'read_translations' | 'write_translations' | 'write_seo' | 'write_notification_templates';
             /**
+             * Its short name, in the reader's language (Accept-Language).
+             */
+            label: string;
+            /**
+             * What it lets the app do, in the reader's language.
+             */
+            help: string;
+            /**
              * The highest risk among the operations the scope lets this app call.
              */
             risk: 'read' | 'write' | 'destructive' | 'financial';
@@ -10281,6 +10350,20 @@ export type AppFeature = {
              * The scope reaches sensitive data or settings.
              */
             sensitive: boolean;
+        }>;
+        /**
+         * Scopes of this feature that rights of the app lend, approved with it.
+         */
+        lentScopes: Array<{
+            right: {
+                id: string;
+                name: string;
+                /**
+                 * How many people hold it by name now: what it is approved to lend comes to them at once.
+                 */
+                holders: number;
+            };
+            scope: 'read_products' | 'write_products' | 'read_inventory' | 'write_inventory' | 'read_orders' | 'write_orders' | 'write_payments' | 'write_payment_methods' | 'write_refunds' | 'write_fulfillments' | 'write_digital_access' | 'write_warranties' | 'read_customers' | 'write_customers' | 'write_marketing' | 'send_messages_any' | 'read_customer_names' | 'read_customer_emails' | 'read_customer_phones' | 'read_customer_addresses' | 'read_discounts' | 'write_discounts' | 'read_content' | 'write_content' | 'read_objects' | 'write_objects' | 'read_files' | 'write_files' | 'read_gift_cards' | 'write_gift_cards' | 'write_webhooks' | 'read_settings' | 'write_taxes' | 'write_markets' | 'write_themes' | 'write_navigation' | 'write_places' | 'write_shipping' | 'read_product_costs' | 'read_conversations' | 'write_conversations' | 'write_payouts' | 'read_staff' | 'read_reviews' | 'write_reviews' | 'read_analytics' | 'read_translations' | 'write_translations' | 'write_seo' | 'write_notification_templates';
         }>;
         /**
          * Outside services this feature talks to.
@@ -13669,6 +13752,9 @@ export type GetApiV1StorefrontLayoutResponses = {
                     url: string;
                     iconUrl?: string;
                 }>;
+            };
+            messaging: {
+                sms: boolean;
             };
             seo: {
                 discovery: {
@@ -19465,6 +19551,7 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                 label: string;
                 actionLabel: string;
                 reason: string;
+                goodsAwaited: boolean;
                 submittedAt: NullableTimestamp;
                 resolvedAt: NullableTimestamp;
                 createdAt: NullableTimestamp;
@@ -19676,6 +19763,7 @@ export type PostApiV1CustomerAuthOrdersByIdSupportRequestsResponses = {
                 label: string;
                 actionLabel: string;
                 reason: string;
+                goodsAwaited: boolean;
                 submittedAt: NullableTimestamp;
                 resolvedAt: NullableTimestamp;
                 createdAt: NullableTimestamp;
@@ -19692,6 +19780,7 @@ export type PostApiV1CustomerAuthOrdersByIdSupportRequestsResponses = {
                 label: string;
                 actionLabel: string;
                 reason: string;
+                goodsAwaited: boolean;
                 submittedAt: NullableTimestamp;
                 resolvedAt: NullableTimestamp;
                 createdAt: NullableTimestamp;
@@ -23709,7 +23798,7 @@ export type PostApiV1AbandonedCheckoutsRecoverResponse = PostApiV1AbandonedCheck
 
 export type PostApiV1MarketingSubscribeData = {
     body: {
-        phone: string;
+        phone?: string;
         email?: string;
         channels: Array<'email' | 'sms' | 'whatsapp'>;
         language?: string;
@@ -28771,6 +28860,10 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                     label: string;
                     actionLabel: string;
                     reason: string;
+                    /**
+                     * An accepted return whose goods have not all come back: the page says where to send them.
+                     */
+                    goodsAwaited: boolean;
                     submittedAt: string | null;
                     resolvedAt: string | null;
                     createdAt: string | null;
@@ -28940,6 +29033,10 @@ export type PostApiV1OrdersReceiptByIdSupportRequestsResponses = {
                 label: string;
                 actionLabel: string;
                 reason: string;
+                /**
+                 * An accepted return whose goods have not all come back: the page says where to send them.
+                 */
+                goodsAwaited: boolean;
                 submittedAt: string | null;
                 resolvedAt: string | null;
                 createdAt: string | null;
@@ -28956,6 +29053,10 @@ export type PostApiV1OrdersReceiptByIdSupportRequestsResponses = {
                 label: string;
                 actionLabel: string;
                 reason: string;
+                /**
+                 * An accepted return whose goods have not all come back: the page says where to send them.
+                 */
+                goodsAwaited: boolean;
                 submittedAt: string | null;
                 resolvedAt: string | null;
                 createdAt: string | null;
@@ -45775,6 +45876,10 @@ export type GetApiV1AdminObjectsByTypeErrors = {
      */
     404: ErrorResponse;
     /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
      * Rate limit exceeded
      */
     429: ErrorResponse;
@@ -54431,6 +54536,10 @@ export type PostApiV1AdminResourcesPurchaseOrdersByIdReceiveData = {
         }>;
         updateCost?: boolean;
         /**
+         * Take units beyond the ordered quantity too. Ask the person first: without it a receipt of more than is still to come is refused (409 `quantity_exceeds_open`).
+         */
+        acceptExtra?: boolean;
+        /**
          * The revision the units were counted against: a receipt booked since is refused with 409. Left out, the receipt is booked whatever happened since.
          */
         expectedRevision?: number;
@@ -55063,6 +55172,10 @@ export type PostApiV1AdminResourcesInventoryTransfersByIdCancelData = {
          * The `revision` you read: a write to a record that changed since is refused with 409 and changes nothing.
          */
         expectedRevision: number;
+        /**
+         * The units still in transit are gone: write them off instead of returning them to the origin.
+         */
+        lost?: boolean;
     };
     headers?: {
         /**
@@ -56589,7 +56702,14 @@ export type GetApiV1AdminInventoryPurchaseOrdersResponses = {
                  * Units ordered, every line.
                  */
                 quantity: number;
+                /**
+                 * Units that arrived, those beyond the ordered quantity included.
+                 */
                 receivedQuantity: number;
+                /**
+                 * Units still to come, summed by line.
+                 */
+                openQuantity: number;
                 /**
                  * Every line's quantity at its unit cost, in minor units.
                  */
@@ -56729,6 +56849,10 @@ export type GetApiV1AdminInventoryTransfersResponses = {
                 receivedQuantity: number;
                 returnedQuantity: number;
                 /**
+                 * Shipped, never arrived, and written off when the transfer was cancelled.
+                 */
+                lostQuantity: number;
+                /**
                  * Shipped, not yet received or returned: out of both locations and of stock.
                  */
                 inTransitQuantity: number;
@@ -56830,7 +56954,7 @@ export type GetApiV1AdminInventoryData = {
         /**
          * Movement type filter
          */
-        movementType?: 'all' | 'reserved' | 'deducted' | 'released' | 'adjusted' | 'restored' | 'preorder_reserved' | 'preorder_deducted' | 'received' | 'transfer_out' | 'transfer_in';
+        movementType?: 'all' | 'reserved' | 'deducted' | 'released' | 'adjusted' | 'restored' | 'preorder_reserved' | 'preorder_deducted' | 'received' | 'transfer_out' | 'transfer_in' | 'transfer_lost';
         /**
          * Exact order ID filter for movements
          */
@@ -57025,7 +57149,7 @@ export type GetApiV1AdminInventoryResponse = GetApiV1AdminInventoryResponses[key
 export type PostApiV1AdminInventoryMovementsExportData = {
     body: {
         search?: string;
-        movementType?: 'all' | 'reserved' | 'deducted' | 'released' | 'adjusted' | 'restored' | 'preorder_reserved' | 'preorder_deducted' | 'received' | 'transfer_out' | 'transfer_in';
+        movementType?: 'all' | 'reserved' | 'deducted' | 'released' | 'adjusted' | 'restored' | 'preorder_reserved' | 'preorder_deducted' | 'received' | 'transfer_out' | 'transfer_in' | 'transfer_lost';
         movementOrderId?: string;
         movementLocationId?: string;
         movementStartDate?: string;
@@ -57340,7 +57464,6 @@ export type PostApiV1AdminInventoryByVariantIdAdjustData = {
         delta: number;
         reason: 'received' | 'correction' | 'damage' | 'theft' | 'return' | 'other';
         notes?: string;
-        pool?: 'stock' | 'preorderStock';
         locationId?: string;
         /**
          * The SKU's stockVersion you read. Any stock change since is refused with 409 `stock_version_conflict` and nothing changes. Omit it to act on the stock as it is.
@@ -65696,6 +65819,61 @@ export type GetApiV1AdminRbacPermissionsResponses = {
                     isSensitive: boolean;
                 }>;
             };
+            /**
+             * Approved apps in the reader's language, paused ones included (what a person holds of them waits with the app).
+             */
+            apps: Array<{
+                id: string;
+                name: string;
+                /**
+                 * The use of this app: every page of it that asks for no right.
+                 */
+                use: {
+                    permission: string;
+                    mayGive: boolean;
+                    mayTake: boolean;
+                };
+                rights: Array<{
+                    id: string;
+                    permission: string;
+                    name: string;
+                    description: string | null;
+                    /**
+                     * Access the app may use for a person given this right, in the app only, also where that person may not in the dashboard: all that its release declares.
+                     */
+                    lends: Array<{
+                        name: 'read_products' | 'write_products' | 'read_inventory' | 'write_inventory' | 'read_orders' | 'write_orders' | 'write_payments' | 'write_payment_methods' | 'write_refunds' | 'write_fulfillments' | 'write_digital_access' | 'write_warranties' | 'read_customers' | 'write_customers' | 'write_marketing' | 'send_messages_any' | 'read_customer_names' | 'read_customer_emails' | 'read_customer_phones' | 'read_customer_addresses' | 'read_discounts' | 'write_discounts' | 'read_content' | 'write_content' | 'read_objects' | 'write_objects' | 'read_files' | 'write_files' | 'read_gift_cards' | 'write_gift_cards' | 'write_webhooks' | 'read_settings' | 'write_taxes' | 'write_markets' | 'write_themes' | 'write_navigation' | 'write_places' | 'write_shipping' | 'read_product_costs' | 'read_conversations' | 'write_conversations' | 'write_payouts' | 'read_staff' | 'read_reviews' | 'write_reviews' | 'read_analytics' | 'read_translations' | 'write_translations' | 'write_seo' | 'write_notification_templates';
+                        /**
+                         * Its short name, in the reader's language (Accept-Language).
+                         */
+                        label: string;
+                        /**
+                         * What it lets the app do, in the reader's language.
+                         */
+                        help: string;
+                        /**
+                         * The highest risk among the operations the scope lets this app call.
+                         */
+                        risk: 'read' | 'write' | 'destructive' | 'financial';
+                        /**
+                         * The scope reaches sensitive data or settings.
+                         */
+                        sensitive: boolean;
+                        /**
+                         * Not lent yet: it waits for the store owner to approve an update or turn a feature on, and then comes to whoever holds the right.
+                         */
+                        waits: boolean;
+                    }>;
+                    /**
+                     * Whether you may give it: you hold it, or use every app and hold all it lends, what waits included.
+                     */
+                    mayGive: boolean;
+                    /**
+                     * Whether you may take it away: as giving it, by what it lends now.
+                     */
+                    mayTake: boolean;
+                }>;
+            }>;
         };
     };
 };
@@ -67147,14 +67325,14 @@ export type GetApiV1AdminSettingsSeoFeedDiagnosticsResponses = {
                 skippedRows: number;
             };
             reasons: Array<{
-                reason: 'feed_disabled' | 'storefront_url_unavailable' | 'product_feed_excluded' | 'inactive_deleted_unpublished' | 'non_physical_excluded' | 'inconsistent_option_axes' | 'no_buyer_sku' | 'non_positive_price' | 'missing_image' | 'unavailable_excluded';
+                reason: 'feed_disabled' | 'storefront_url_unavailable' | 'product_feed_excluded' | 'inactive_deleted_unpublished' | 'non_physical_excluded' | 'inconsistent_option_axes' | 'no_buyer_sku' | 'non_positive_price' | 'missing_image' | 'unavailable_excluded' | 'image_too_small';
                 products: number;
                 rows: number;
                 samples: Array<{
                     id: string;
                     name: string;
                     slug: string;
-                    reason: 'feed_disabled' | 'storefront_url_unavailable' | 'product_feed_excluded' | 'inactive_deleted_unpublished' | 'non_physical_excluded' | 'inconsistent_option_axes' | 'no_buyer_sku' | 'non_positive_price' | 'missing_image' | 'unavailable_excluded';
+                    reason: 'feed_disabled' | 'storefront_url_unavailable' | 'product_feed_excluded' | 'inactive_deleted_unpublished' | 'non_physical_excluded' | 'inconsistent_option_axes' | 'no_buyer_sku' | 'non_positive_price' | 'missing_image' | 'unavailable_excluded' | 'image_too_small';
                 }>;
             }>;
             /**
@@ -69427,6 +69605,10 @@ export type GetApiV1AdminSettingsAuthResponses = {
             whatsappPhoneNumberId: string;
             whatsappTemplateName: string;
             /**
+             * The language Meta approved the sign-in code template in, such as `en_US` or `bn`.
+             */
+            whatsappTemplateLanguage: string;
+            /**
              * Who sends WhatsApp messages: an empty string for the built-in Meta WhatsApp Cloud API, or an installed app's messaging provider that carries WhatsApp (`<plugin id>:<provider id>`).
              */
             whatsappProvider: string;
@@ -69454,6 +69636,7 @@ export type PostApiV1AdminSettingsAuthData = {
         whatsappAccessToken?: string;
         whatsappPhoneNumberId?: string | null;
         whatsappTemplateName?: string | null;
+        whatsappTemplateLanguage?: string;
         whatsappProvider?: string;
     };
     path?: never;
@@ -81208,9 +81391,6 @@ export type GetApiV1AdminOrdersByIdResponses = {
              * Of it, a failed refund.
              */
             failedRefund?: number;
-            /**
-             * The order's tags, in alphabetical order.
-             */
             tags?: Array<string>;
             /**
              * Worth of items back unpaid for.

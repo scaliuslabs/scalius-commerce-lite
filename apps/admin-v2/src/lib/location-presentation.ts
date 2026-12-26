@@ -1,3 +1,5 @@
+import { addressPlaces } from "@scalius/shared/address";
+
 /**
  * Builds one compact location string without repeating structured city/zone
  * values already present in a merchant-entered street address.
@@ -39,18 +41,14 @@ const isBangladesh = (countryCode: string | null | undefined) => !countryCode ||
 
 /**
  * An address as lines for a card: the street lines, then the places
- * (Bangladesh: area, thana, city, as it always read; elsewhere: district,
- * city, region and postal code), then the country outside Bangladesh.
+ * (Bangladesh: area, thana, city, as it always read; elsewhere the country's
+ * own order, `addressPlaces`), then the country outside Bangladesh.
  */
 export function formatAddressLines(address: PresentedAddress, countryName: (code: string) => string): string[] {
   const street = formatLocationParts(address.line1, address.line2);
   const places = isBangladesh(address.countryCode)
     ? formatLocationParts(address.areaName, address.zoneName, address.cityName ?? address.locality, address.postalCode)
-    : formatLocationParts(
-      address.dependentLocality,
-      address.locality,
-      [address.adminArea, address.postalCode].filter(Boolean).join(" "),
-    );
+    : formatLocationParts(...addressPlaces(address));
   const country = isBangladesh(address.countryCode) ? "" : countryName(address.countryCode!);
   return [street, places, country].filter(Boolean);
 }

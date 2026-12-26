@@ -1,6 +1,7 @@
 import type { ProductVariant, ShippingMethod, SocialLink } from "@/lib/api/types";
 import { productFulfilment, splitDeliveryRates } from "@/lib/delivery-facts";
 import { serializeJsonForInlineScript } from "@/lib/safe-json";
+import { barcodeGtin } from "@scalius/shared/barcode-identity";
 import { htmlToPlainText } from "@scalius/shared/html-sanitize";
 
 export interface StorefrontBusinessInfo {
@@ -473,8 +474,9 @@ function gtinPropertyForBarcodeType(type: VariantBarcodeType): string | null {
       return "gtin13";
     case "upc":
       return "gtin12";
+    // An ISBN-13 is a GTIN-13; Google takes `isbn` only on a `Book`.
     case "isbn":
-      return "isbn";
+      return "gtin13";
     case "gtin":
       return "gtin";
     default:
@@ -486,7 +488,7 @@ export function gtinJsonLdForVariant(
   barcode: string | null | undefined,
   barcodeType: VariantBarcodeType,
 ): Record<string, string> {
-  const value = cleanString(barcode);
+  const value = barcodeGtin(barcode, barcodeType);
   const property = gtinPropertyForBarcodeType(barcodeType);
   return value && property ? { [property]: value } : {};
 }

@@ -1,5 +1,6 @@
 import { getDb } from "@scalius/database/client";
 import { sellableChanges } from "@scalius/database/schema";
+import { gt } from "drizzle-orm";
 import { runCountingDatabaseCalls, runWithReadObserver, type DatabaseCalls } from "@scalius/database/read-observer";
 import { createEventWriteObserver } from "./middleware/event-dispatch";
 import { publishRealtime, tableChanges } from "./realtime/publish";
@@ -29,6 +30,7 @@ import {
 import { dueHoldReleases, dueIdleSessionProbes, dueSessionCancelProbes, reconcileDueRefundAttempts, reconcileExternalRefundWebhooks } from "@scalius/core/modules/payments";
 import { clearExpiredRows } from "@scalius/core/utils/expired-rows";
 import { fitsInRun, limitCost, storeLimits } from "@scalius/shared/capacity";
+import { OBJECT_MERCHANT_NAMESPACE, OBJECT_TYPE_ID_PREFIX, parseObjectTypeHandle } from "@scalius/shared/plugins/objects";
 import { getCredentialEncryptionKey } from "./utils/encryption-key";
 import { appPaymentProvidersLoader } from "./plugins/providers/payment";
 import { sendOrderNotificationsForStatus, sendOrderRefundNotification } from "./utils/order-notifications";
@@ -836,11 +838,17 @@ export const BACKGROUND_DRAINS: ReadonlyArray<BackgroundDrain> = [
     },
   },
   {
+    // SKUs whose sellable units moved (0292) become events; the drain after this one sends them. The probe walks the key.
+    name: "sellable_changes_drain",
+    cost: { own: 2 },
+    due: (db) => [db.select({ id: sellableChanges.variantId }).from(sellableChanges).where(gt(sellableChanges.variantId, "")).limit(1)],
+    run: async ({ db }) => (await import("@scalius/core/modules/products")).tellSellableChanges(db, storeLimits().background.eventsPerDrain),
+  },
+  {
     name: "event_drain",
-    cost: { own: 10, limits: ["background.deliveriesPerDrain", "background.isolatedEventsPerDrain"] },
-    // Due events, webhook deliveries and app event deliveries, and SKUs whose sellable units moved (0289).
+    cost: { own: 8, limits: ["background.deliveriesPerDrain", "background.isolatedEventsPerDrain"] },
+    // Due events, webhook deliveries and app event deliveries.
     due: async (db) => [
-      db.select({ id: sellableChanges.variantId }).from(sellableChanges).limit(1),
       ...eventOutboxDueProbes(),
       ...webhookDeliveryDueProbes(db),
       ...(await import("@scalius/core/modules/plugins")).pluginEventDeliveryDueProbes(db),
@@ -922,6 +930,34 @@ export const BACKGROUND_DRAINS: ReadonlyArray<BackgroundDrain> = [
     name: "cache_dep_compaction",
     cost: { own: 3 },
     run: ({ db }) => compactCacheDeps(db),
+  },
+  {
+    // Indexes and totals an app's update (or a merchant's change of a type) added, built over the records there
+    // were (core modules/objects/build.ts), within the day's ceiling on index writes.
+    name: "object_build",
+    cost: { own: 9, limits: ["background.objectBuildPagesPerDrain"] },
+    last: { everyMinutes: () => 1 },
+    due: async (db) => (await import("@scalius/core/modules/objects")).objectBuildDueProbes(db),
+    async run({ db, runContext, share }) {
+      const [{ buildObjectTypes }, { indexWritesDay, readIndexWriteBudget }] = await Promise.all([import("@scalius/core/modules/objects"), import("@scalius/core/search")]);
+      const budget = await readIndexWriteBudget(db, runContext.scheduledAt ?? runContext.startedAt, storeLimits().background.indexWritesPerDay);
+      const at = runContext.scheduledAt ?? runContext.startedAt;
+      const result = await buildObjectTypes(db, { pages: share.of("background.objectBuildPagesPerDrain"), writes: budget.remaining, day: indexWritesDay(at) });
+      await budget.charge(result.rowsWritten);
+      // The app's page shows its log: a build that lasts says there how far it is, each day.
+      const told = [
+        ...result.progress.map(({ typeId, percent }) => ({ typeId, level: "info" as const, says: percent === 100 ? "is indexed for the app's update: what it added answers now." : `is being indexed for the app's update: ${percent}% is done. Until then what the update added answers object_index_building; everything else works.` })),
+        ...result.blocked.map(({ typeId, message }) => ({ typeId, level: "error" as const, says: `is not indexed yet. ${message}` })),
+      ];
+      const lines = new Map<string, Array<{ level: "info" | "error"; source: string; message: string }>>();
+      for (const { typeId, level, says } of told) {
+        const type = parseObjectTypeHandle(typeId.slice(OBJECT_TYPE_ID_PREFIX.length));
+        if (type && type.namespace !== OBJECT_MERCHANT_NAMESPACE) lines.set(type.namespace, [...lines.get(type.namespace) ?? [], { level, source: "host", message: `${type.type} ${says}` }]);
+      }
+      for (const [pluginId, entries] of lines) await (await import("@scalius/core/modules/plugins")).writePluginLogs(db, pluginId, entries);
+      console.log(`[scheduled] App records indexed: records=${result.records}, more=${result.more}`);
+      return result;
+    },
   },
   {
     // Search text of rows written before 0219 or by SQL outside the write path: a bounded

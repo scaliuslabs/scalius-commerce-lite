@@ -634,6 +634,8 @@ export interface OperationDispatchAuthority<P extends OperationPrincipal> {
   withinRateLimit(principal: P, env: Env): Promise<boolean>;
   inactive: { code: string; message: string };
   auditActor(principal: P): Pick<AgentAuditInput, "grantId" | "credentialId" | "ownerUserId" | "resource" | "pluginId">;
+  /** More of who the call acted for, beside `auditActor` (an app: the rights that lent it access). */
+  auditMetadata?(principal: P): Record<string, string>;
   writeAudit(event: AgentAuditInput, env: Env): Promise<void>;
   /**
    * A write's attribution for its audit row (an agent's connection, client
@@ -953,6 +955,7 @@ export async function dispatchOperationAs<P extends OperationPrincipal>(
           ...(w3cTraceId ? { w3cTraceId } : {}),
           ...(attribution ?? {}),
           ...(change ?? {}),
+          ...(authority.auditMetadata?.(principal) ?? {}),
         },
       }, env), traceLabel);
     } catch {

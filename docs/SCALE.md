@@ -90,7 +90,7 @@ small capacity. The table is generated from `apps/api/src/testing/capacity-budge
 | `admin-purchase-order-create` | 11 | 15 | 23 | 47 | 0 | - |
 | `admin-purchase-order-save` | 7 | 14 | 41 | 46 | 0 | - |
 | `admin-purchase-order-order` | 8 | 12 | 1 | 28 | 0 | - |
-| `admin-purchase-order-receive` | 12 | 64 | 104 | 152 | 2 | - |
+| `admin-purchase-order-receive` | 13 | 65 | 104 | 152 | 2 | - |
 | `admin-purchase-order-cancel` | 6 | 9 | 1 | 25 | 0 | - |
 | `admin-transfers-list` | 2 | 3 | 0 | 11 | 2 | - |
 | `admin-transfer-open` | 2 | 4 | 0 | 42 | 0 | - |

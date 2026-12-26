@@ -7,7 +7,7 @@ import { Skeleton } from "../skeleton";
 import { TiptapToolbarSkeleton } from "./TiptapToolbarSkeleton";
 import { useMessages } from "~/i18n";
 import { resourceMessages } from "~/i18n/resource";
-import { richTextMessages } from "~/i18n/rich-text";
+import { richTextLoadingMessages } from "~/i18n/rich-text-loading";
 import { lazy } from "~/lib/lazy";
 
 let tiptapEditorModulePromise: Promise<{
@@ -60,7 +60,7 @@ function EditorLoadingShell({
   failed?: boolean;
   onRetry?: () => void;
 }) {
-  const t = useMessages(richTextMessages);
+  const t = useMessages(richTextLoadingMessages);
   return (
     <div
       aria-busy={failed ? undefined : "true"}
@@ -106,7 +106,7 @@ export function DeferredTiptapEditor({
 }: DeferredTiptapEditorProps) {
   // Defaults follow the dashboard language.
   const r = useMessages(resourceMessages);
-  const t = useMessages(richTextMessages);
+  const t = useMessages(richTextLoadingMessages);
   const placeholder = placeholderProp ?? r("writeSomething");
   const ariaLabel = ariaLabelProp ?? r("richText");
   const isAliveRef = useRef(true);

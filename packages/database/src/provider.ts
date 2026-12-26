@@ -62,6 +62,21 @@ export function registeredDatabaseProvider(database: object): DatabaseProvider {
   return "d1";
 }
 
+const snapshotWriters = new WeakSet<object>();
+
+/** Record a client whose write batches run under snapshot isolation (Turso's `write_mode=concurrent`): the engine refuses two batches that write one row, not one that read what the other wrote. */
+export function registerSnapshotWrites<T extends object>(database: T, snapshot = true): T {
+  if (snapshot) snapshotWriters.add(database);
+  return database;
+}
+
+export function registeredSnapshotWrites(database: object): boolean {
+  for (let current: object | null = database; current; current = Object.getPrototypeOf(current) as object | null) {
+    if (snapshotWriters.has(current)) return true;
+  }
+  return false;
+}
+
 export interface DatabaseEnvironment extends Record<string, unknown> {
   DB?: D1Database;
   HYPERDRIVE?: { connectionString: string };

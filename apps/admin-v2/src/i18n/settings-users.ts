@@ -53,7 +53,7 @@ export const usersMessages = defineMessages({
     restoreAccess: "Restore access",
     restored: "Access restored",
     emailTaken: "Someone already uses this email. Nothing changed.",
-    noAuthority: "You can only give access you have. Nothing changed.",
+    noAuthority: "This needs access you don't have yourself. Nothing changed.",
     actionFailed: "Couldn't do that. Nothing changed. Try again.",
 
     rolesTitle: "Roles",
@@ -145,7 +145,7 @@ export const usersMessages = defineMessages({
     restoreAccess: "অ্যাক্সেস ফিরিয়ে দিন",
     restored: "অ্যাক্সেস ফিরেছে",
     emailTaken: "এই ইমেইল আগে থেকেই ব্যবহার হচ্ছে। কিছু বদলায়নি।",
-    noAuthority: "আপনার নিজের যে অ্যাক্সেস আছে, শুধু সেটাই দিতে পারবেন। কিছু বদলায়নি।",
+    noAuthority: "এর জন্য যে অ্যাক্সেস লাগে, তা আপনার নিজের নেই। কিছু বদলায়নি।",
     actionFailed: "করা যায়নি। কিছু বদলায়নি। আবার চেষ্টা করুন।",
 
     rolesTitle: "রোল",

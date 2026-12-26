@@ -31,7 +31,7 @@ export interface ParcelPaper {
   objectKey: string | null;
   missing: ShipmentDocumentFault;
   pdf: Uint8Array<ArrayBuffer> | null;
-  courier: Pick<Courier, "id" | "files" | "reportPaper">;
+  courier: Pick<Courier, "id" | "files">;
 }
 
 /** The label a courier answered: its own link, for the shipment, or a paper to keep. Writes nothing. */
@@ -61,13 +61,12 @@ export function paperRow(db: Database, shipmentId: string, { position, kind, nam
     .returning({ objectKey: shipmentDocuments.objectKey });
 }
 
-/** Stores the file its written row waits for, and tells the app's author of a paper nobody could use. Never throws: the booking stands. */
-export async function storePaper(db: Database, shipmentId: string, { position, objectKey, missing, pdf, courier }: ParcelPaper): Promise<void> {
+/** Stores the file its written row waits for. Never throws: the booking stands. */
+export async function storePaper(db: Database, shipmentId: string, { position, objectKey, pdf, courier }: ParcelPaper): Promise<void> {
   const { files } = courier;
   const failed = (error: unknown) => {
     console.error("[delivery] a parcel's paper was not kept", { shipmentId, courier: courier.id, error: error instanceof Error ? error.name : typeof error });
   };
-  if (missing !== "not_stored") return courier.reportPaper?.(missing).catch(failed);
   if (!pdf || !objectKey || !files) return;
   const stored = files.put(objectKey, pdf, { httpMetadata: { contentType: "application/pdf" } }).then(async () => {
     const waiting = await db.update(shipmentDocuments).set({ missing: null })

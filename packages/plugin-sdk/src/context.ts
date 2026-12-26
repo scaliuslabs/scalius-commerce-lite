@@ -10,14 +10,16 @@ import type { PluginCustomerRole, PluginCustomerRoleGrant } from "@scalius/share
 import type { PluginJob } from "@scalius/shared/plugins/jobs";
 import type { Buyer, Person, PluginMessageHtml, PluginMessageResult } from "@scalius/shared/plugins/messaging";
 import type { AppText } from "@scalius/shared/plugins/reader-text";
-import type { PluginUpload, PluginUploadSlice } from "@scalius/shared/plugins/uploads";
+import type { MessagingChannel } from "@scalius/shared/plugins/providers/channels";
+import type { PluginFile, PluginFileSlice, PluginFileType } from "@scalius/shared/plugins/uploads";
 import type { StableOperations } from "./operations.gen";
 
 export type { StableInputSchemas, StableOperations, StableSchemas } from "./operations.gen";
 export type { PluginCustomerRole, PluginCustomerRoleGrant } from "@scalius/shared/plugins/customer-roles";
 export type { PluginJob, PluginJobStatus, PluginJobStepInput, PluginJobStepResult } from "@scalius/shared/plugins/jobs";
 export type { Buyer, Person, PluginMessageHtml, PluginMessageLater, PluginMessageRefusal, PluginMessageRefused, PluginMessageResult, PluginMessageSent } from "@scalius/shared/plugins/messaging";
-export type { PluginUpload, PluginUploadSlice } from "@scalius/shared/plugins/uploads";
+export type { MessagingChannel } from "@scalius/shared/plugins/providers/channels";
+export type { PluginFile, PluginFileSlice, PluginFileType } from "@scalius/shared/plugins/uploads";
 
 /** Store facts every handler may read. */
 export interface PluginStoreInfo {
@@ -104,8 +106,8 @@ export type PluginIndexValue = string | number | boolean | null | PluginMoney;
 
 /**
  * Everything between two values of one field, or from one on: `{ gte: "2026-12-01", lt: "2027-01-01" }`
- * is December. It never matches a record that has no value there. Not yet in this version: `where`
- * takes values only.
+ * is December. It never matches a record that has no value there. Each bound is read as a value of
+ * the field: `lte: "2026-02-30"` is refused, so write the end as `lt` the next month.
  */
 export interface PluginRange {
   gte?: string | number | PluginMoney;
@@ -189,7 +191,8 @@ export interface PluginObjectCollection<T extends Record<string, unknown> = Reco
    * store keeps with every write: a month's sums cost the same however many
    * records there are. Without `groupBy` there is always one row, of zeros
    * when nothing matches; with it, a row for each group that has records, in
-   * the order of its key. Not yet in this version.
+   * the order of its key. A total an update just added is built over the
+   * records there were first (`object_index_building`: try again later).
    */
   totals<Name extends keyof Totals & string>(name: Name, query?: PluginTotalsQuery): Promise<{ rows: Array<Totals[Name]> }>;
 }
@@ -294,6 +297,26 @@ export interface PluginMessaging {
    * the key. Derive it from what the message is about (`pickup-ready-${orderId}`).
    */
   sms(input: { to: Person; text: AppText; marketing?: boolean; idempotencyKey?: string }): Promise<PluginMessageResult>;
+  /**
+   * A message in a chat (WhatsApp, Messenger, Instagram) through the store's own sender for that
+   * channel. Not yet in this version.
+   *
+   * The channels take free words (`text`) only for 24 hours after the buyer last wrote there. After
+   * that, or when they never wrote, WhatsApp takes a `template` the merchant had approved in their own
+   * account, and the others take nothing. Give both and the store sends the one that may go; give
+   * `text` alone and a closed window is `refused` with `window_closed`. `channel` left out is the one
+   * the buyer last wrote on, else WhatsApp at their phone. `marketing: true` goes to people subscribed
+   * on WhatsApp, with the store's quiet hours and weekly limit, as for `sms`.
+   */
+  chat(input: {
+    to: Buyer;
+    text?: AppText;
+    /** Its name and language as the merchant's WhatsApp account lists them, and its values in order. */
+    template?: { name: string; language: string; parameters?: string[] };
+    channel?: MessagingChannel;
+    marketing?: boolean;
+    idempotencyKey?: string;
+  }): Promise<PluginMessageResult>;
   /** A dashboard notification for staff. */
   notifyStaff(input: { title: string; body?: string; url?: string }): Promise<void>;
   /**
@@ -437,29 +460,45 @@ export interface PluginJobs {
   cancel(job: { name: string; key: string }): Promise<PluginJob | null>;
 }
 
+/** Where the store fetches a file for the app: a request to one of the manifest's `allowedHosts`, as `ctx.http.fetch` makes it. */
+export interface PluginFileSource {
+  url: string;
+  method?: "GET" | "POST";
+  headers?: Record<string, string>;
+  body?: string;
+}
+
 /**
- * Files staff gave the app's admin forms (a `ui.fileField`, e.g. a CSV
- * import). The form sends the upload id (`bup_…`) as the field's value; the
- * platform typed the file from its bytes (`text/csv`: UTF-8 text without
- * control characters or markup) and keeps it privately for this app alone.
- * Hand the id to a job (`ctx.jobs.start("import", { input: { uploadId } })`,
- * the input stays small) and read one slice per step. An upload lives until
- * the app deletes it or 72 hours after it was sent. Another app's id, a
- * deleted or expired one read as not found (`uploads_not_found`).
+ * The app's own files, private to it: those staff gave its admin forms (a
+ * `ui.fileField`, whose value is the file's id) and those it makes (a CSV for
+ * the accountant, a payslip, a product feed). Hand an id to a job
+ * (`ctx.jobs.start("import", { input: { fileId } })`), so its input stays
+ * small. Another app's id, a deleted or expired one read as not found
+ * (`files_not_found`).
  */
-export interface PluginUploads {
-  /** One of the app's uploads (its name, type, size and admin route), or null. */
-  get(id: string): Promise<PluginUpload | null>;
+export interface PluginFiles {
   /**
-   * One slice of the upload as text: at most `length` bytes (default and
+   * Makes a file from `data` (text, or bytes), or from what one of your
+   * `allowedHosts` answers (`from`): the store fetches it, bytes and all, so
+   * a label or an invoice your service serves as a PDF never passes through
+   * your code. It lives `ttlSeconds` (left out: 72 hours). Not yet in this
+   * version.
+   */
+  create(file: { name: string; mediaType: PluginFileType; ttlSeconds?: number } & ({ data: string | Uint8Array; from?: undefined } | { from: PluginFileSource; data?: undefined })): Promise<PluginFile>;
+  /** Adds to the end of a file the app made: a long export is written by a job, a piece each step. Not yet in this version. */
+  append(id: string, data: string | Uint8Array): Promise<PluginFile>;
+  /** One of the app's files (its name, type and size), or null. */
+  get(id: string): Promise<PluginFile | null>;
+  /**
+   * One slice of a file of text: at most `length` bytes (default and
    * most 256 KiB, least 4) from `offset` (default 0), ending after its last
    * line break unless it reaches the end of the file, so each slice holds
    * whole lines (a quoted CSV field spanning lines is yours to carry over).
    * Pass `nextOffset` as the next read's `offset` until `done`. One platform
    * call; keep `nextOffset` in the job's state.
    */
-  read(id: string, options?: { offset?: number; length?: number }): Promise<PluginUploadSlice>;
-  /** Deletes the upload once the app is done with it (true when there was one). */
+  read(id: string, options?: { offset?: number; length?: number }): Promise<PluginFileSlice>;
+  /** Deletes the file once the app is done with it (true when there was one). A file staff gave goes by itself after 72 hours. */
   delete(id: string): Promise<boolean>;
 }
 
@@ -491,7 +530,7 @@ export interface PluginContext {
   orders: PluginOrders;
   customers: PluginCustomers;
   jobs: PluginJobs;
-  uploads: PluginUploads;
+  files: PluginFiles;
   log: PluginLogger;
 }
 

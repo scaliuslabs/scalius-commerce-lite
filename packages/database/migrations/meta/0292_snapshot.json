@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "1ee21a5d-5143-4a54-ac92-a89572521e98",
-  "prevId": "323e6afb-8ef3-4d00-b187-a9b6632cc9b4",
+  "id": "69467555-59e2-4b35-9938-9ee58e2606c5",
+  "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "account": {
       "name": "account",
@@ -19097,6 +19097,13 @@
           "notNull": true,
           "autoincrement": false
         },
+        "unit_cost_minor": {
+          "name": "unit_cost_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "created_by": {
           "name": "created_by",
           "type": "text",
@@ -19229,7 +19236,11 @@
       "checkConstraints": {
         "inventory_transfer_movements_kind_check": {
           "name": "inventory_transfer_movements_kind_check",
-          "value": "\"inventory_transfer_movements\".\"kind\" IN ('ship', 'receive', 'return')"
+          "value": "\"inventory_transfer_movements\".\"kind\" IN ('ship', 'receive', 'return', 'lose')"
+        },
+        "inventory_transfer_movements_cost_of_a_loss": {
+          "name": "inventory_transfer_movements_cost_of_a_loss",
+          "value": "\"inventory_transfer_movements\".\"unit_cost_minor\" IS NULL OR (\"inventory_transfer_movements\".\"unit_cost_minor\" >= 0 AND \"inventory_transfer_movements\".\"kind\" = 'lose')"
         },
         "inventory_transfer_movements_quantity_positive": {
           "name": "inventory_transfer_movements_quantity_positive",
@@ -19661,6 +19672,14 @@
           "autoincrement": false,
           "default": 0
         },
+        "extra_quantity": {
+          "name": "extra_quantity",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
         "unit_cost_minor": {
           "name": "unit_cost_minor",
           "type": "integer",
@@ -19737,6 +19756,10 @@
         "purchase_order_lines_quantities": {
           "name": "purchase_order_lines_quantities",
           "value": "\"purchase_order_lines\".\"quantity\" >= 1 AND \"purchase_order_lines\".\"received_quantity\" >= 0 AND \"purchase_order_lines\".\"received_quantity\" <= \"purchase_order_lines\".\"quantity\""
+        },
+        "purchase_order_lines_extra_nonnegative": {
+          "name": "purchase_order_lines_extra_nonnegative",
+          "value": "\"purchase_order_lines\".\"extra_quantity\" >= 0"
         },
         "purchase_order_lines_unit_cost_nonnegative": {
           "name": "purchase_order_lines_unit_cost_nonnegative",
@@ -35068,6 +35091,13 @@
           "notNull": true,
           "autoincrement": false,
           "default": "(cast(strftime('%s','now') as int))"
+        },
+        "totals_json": {
+          "name": "totals_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {
@@ -35229,6 +35259,119 @@
         }
       }
     },
+    "object_totals": {
+      "name": "object_totals",
+      "columns": {
+        "type_id": {
+          "name": "type_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "total": {
+          "name": "total",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "by_json": {
+          "name": "by_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "n": {
+          "name": "n",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "s1": {
+          "name": "s1",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "s2": {
+          "name": "s2",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "s3": {
+          "name": "s3",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "s4": {
+          "name": "s4",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "object_totals_type_id_object_types_id_fk": {
+          "name": "object_totals_type_id_object_types_id_fk",
+          "tableFrom": "object_totals",
+          "tableTo": "object_types",
+          "columnsFrom": [
+            "type_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "object_totals_type_id_total_key_pk": {
+          "columns": [
+            "type_id",
+            "total",
+            "key"
+          ],
+          "name": "object_totals_type_id_total_key_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "object_totals_s1_exact": {
+          "name": "object_totals_s1_exact",
+          "value": "\"object_totals\".\"s1\" BETWEEN -9000000000000000000 AND 9000000000000000000"
+        },
+        "object_totals_s2_exact": {
+          "name": "object_totals_s2_exact",
+          "value": "\"object_totals\".\"s2\" BETWEEN -9000000000000000000 AND 9000000000000000000"
+        },
+        "object_totals_s3_exact": {
+          "name": "object_totals_s3_exact",
+          "value": "\"object_totals\".\"s3\" BETWEEN -9000000000000000000 AND 9000000000000000000"
+        },
+        "object_totals_s4_exact": {
+          "name": "object_totals_s4_exact",
+          "value": "\"object_totals\".\"s4\" BETWEEN -9000000000000000000 AND 9000000000000000000"
+        }
+      }
+    },
     "object_types": {
       "name": "object_types",
       "columns": {
@@ -35352,9 +35495,39 @@
           "notNull": true,
           "autoincrement": false,
           "default": "(cast(strftime('%s','now') as int))"
+        },
+        "slots_json": {
+          "name": "slots_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'{}'"
+        },
+        "totals_json": {
+          "name": "totals_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "build_json": {
+          "name": "build_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {
+        "object_types_building": {
+          "name": "object_types_building",
+          "columns": [
+            "id"
+          ],
+          "isUnique": false,
+          "where": "\"object_types\".\"build_json\" IS NOT NULL"
+        },
         "object_types_namespace_type_unique": {
           "name": "object_types_namespace_type_unique",
           "columns": [

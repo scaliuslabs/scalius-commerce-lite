@@ -248,11 +248,11 @@ export function StoreDefaultsCard() {
   const countries = useQuery(countriesQuery);
   const defaults = useQuery(storeDefaultsQuery);
   if (currency.isError) {
-    return <SettingsLoadFailure title={t("loadCurrency")} onRetry={currency.refetch} />;
+    return <SettingsLoadFailure title={t("currencyTitle")} onRetry={currency.refetch} />;
   }
   if (!currency.data) return <SettingsCardLoading />;
   if (countries.isError) {
-    return <SettingsLoadFailure title={t("loadCountries")} onRetry={countries.refetch} />;
+    return <SettingsLoadFailure title={t("countriesTitle")} onRetry={countries.refetch} />;
   }
   if (!countries.data) return <SettingsCardLoading />;
   if (defaults.isError) {
@@ -271,7 +271,7 @@ export function StoreDefaultsCard() {
             title={t("currencyTitle")}
             trigger={
               <SettingsRow
-                label={t("currencyRow")}
+                label={t("currencyTitle")}
                 disabled={!canEdit}
                 value={`${currencyName(code)} (${code} ${currency.data.currencySymbol})`}
               />
@@ -285,7 +285,7 @@ export function StoreDefaultsCard() {
             title={t("unitsTitle")}
             trigger={
               <SettingsRow
-                label={t("unitSystemRow")}
+                label={t("unitsTitle")}
                 disabled={!canEdit}
                 value={`${t(unitSystem)} · ${t(`unit_${weightUnit}`)}`}
               />
@@ -297,7 +297,7 @@ export function StoreDefaultsCard() {
             title={t("timeZoneTitle")}
             trigger={
               <SettingsRow
-                label={t("timeZoneRow")}
+                label={t("timeZoneTitle")}
                 disabled={!canEdit}
                 value={timeZoneLabel(timeZone)}
               />
@@ -309,7 +309,7 @@ export function StoreDefaultsCard() {
             title={t("countriesTitle")}
             trigger={
               <SettingsRow
-                label={t("countriesRow")}
+                label={t("countriesTitle")}
                 disabled={!canEdit}
                 value={
                   allowedCountries.length === 0

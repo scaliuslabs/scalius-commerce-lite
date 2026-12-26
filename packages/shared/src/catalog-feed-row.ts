@@ -1,5 +1,6 @@
 import type { BuyerAvailabilityBand } from "./buyer-availability";
 import { resolveBuyerAvailabilityBand } from "./buyer-availability";
+import { barcodeGtin } from "./barcode-identity";
 import { resolveCatalogDiscoveryImageUrl } from "./catalog-discovery-media";
 import {
   calculateCatalogFeedDiscountedAmount,
@@ -201,45 +202,49 @@ interface CatalogFeedTaxonomy {
   facebookCategory: string;
 }
 
+/**
+ * Each path is one of the platform's own list: Google's
+ * (google.com/basepages/producttype/taxonomy-with-ids.en-US.txt) and Meta's
+ * (facebook.com/products/categories/en_US.txt). A path outside it is refused.
+ */
 const CATALOG_FEED_TAXONOMY_BY_CATEGORY_SLUG: Readonly<
   Record<string, CatalogFeedTaxonomy>
 > = {
   medicine: {
     googleCategory: "Health & Beauty > Health Care",
-    facebookCategory: "Health & Beauty > Health Care",
+    facebookCategory: "Health & Beauty > Health",
   },
   "vitamins-supplements": {
-    googleCategory: "Health & Beauty > Health Care > Vitamins & Supplements",
-    facebookCategory: "Health & Beauty > Vitamins & Supplements",
+    googleCategory: "Health & Beauty > Health Care > Fitness & Nutrition > Vitamins & Supplements",
+    facebookCategory: "Health & Beauty > Health",
   },
   "personal-care": {
     googleCategory: "Health & Beauty > Personal Care",
-    facebookCategory: "Health & Beauty > Personal Care",
+    facebookCategory: "Health & Beauty",
   },
   "skin-care": {
     googleCategory: "Health & Beauty > Personal Care > Cosmetics > Skin Care",
-    facebookCategory: "Health & Beauty > Skin Care",
+    facebookCategory: "Health & Beauty > Beauty > Skin Care",
   },
   "hair-care": {
     googleCategory: "Health & Beauty > Personal Care > Hair Care",
-    facebookCategory: "Health & Beauty > Hair Care",
+    facebookCategory: "Health & Beauty > Beauty > Hair Care & Styling",
   },
   "baby-care": {
     googleCategory: "Baby & Toddler > Baby Health",
-    facebookCategory: "Baby Products",
+    facebookCategory: "Baby Products > Baby Health & Safety > Baby Health",
   },
   "first-aid": {
     googleCategory: "Health & Beauty > Health Care > First Aid",
-    facebookCategory: "Health & Beauty > Health Care",
+    facebookCategory: "Health & Beauty > Health > First Aid",
   },
   "medical-supplies": {
-    googleCategory: "Health & Beauty > Health Care > Medical Supplies",
-    facebookCategory: "Health & Beauty > Health Care",
+    googleCategory: "Business & Industrial > Medical > Medical Supplies",
+    facebookCategory: "Health & Beauty > Health",
   },
   nutrition: {
-    googleCategory:
-      "Food, Beverages & Tobacco > Food Items > Nutrition Bars & Drinks",
-    facebookCategory: "Health & Beauty > Vitamins & Supplements",
+    googleCategory: "Health & Beauty > Health Care > Fitness & Nutrition",
+    facebookCategory: "Health & Beauty > Health",
   },
   "beauty-products": {
     googleCategory: "Health & Beauty > Personal Care > Cosmetics",
@@ -247,11 +252,11 @@ const CATALOG_FEED_TAXONOMY_BY_CATEGORY_SLUG: Readonly<
   },
   electronics: {
     googleCategory: "Electronics",
-    facebookCategory: "Electronics & Accessories",
+    facebookCategory: "Electronics",
   },
   "fitness-equipment": {
     googleCategory: "Sporting Goods > Exercise & Fitness",
-    facebookCategory: "Sporting Goods > Fitness & Exercise",
+    facebookCategory: "Sporting Goods > Exercise & Fitness",
   },
 };
 
@@ -429,26 +434,33 @@ function pricingForRow(
   };
 }
 
-function supportedVariantGtin(
-  variant: CatalogFeedVariantInput | undefined,
-): string | null {
-  const barcode = normalizedText(variant?.barcode);
-  if (!barcode) return null;
-  return ["ean13", "upc", "isbn", "gtin"].includes(variant?.barcodeType ?? "")
-    ? barcode
-    : null;
-}
-
 function gtinForRow(
   product: CatalogFeedProductInput,
   variant: CatalogFeedVariantInput | null,
 ): string | null {
-  if (variant) return supportedVariantGtin(variant);
+  if (variant) return barcodeGtin(variant.barcode, variant.barcodeType);
   const resolution = resolveBuyerVariants(product.variants ?? []);
   return resolution.mode === "simple"
-    ? supportedVariantGtin(resolution.variants[0])
+    ? barcodeGtin(resolution.variants[0]?.barcode, resolution.variants[0]?.barcodeType)
     : null;
 }
+
+/** The longest values both Google and Meta take; Google refuses a longer id. */
+const FEED_ID_MAX = 50;
+const FEED_TITLE_MAX = 150;
+const FEED_DESCRIPTION_MAX = 5000;
+
+const cut = (text: string, max: number): string => text.length <= max ? text : [...text].slice(0, max).join("").trimEnd();
+
+/** A SKU too long for a feed gives way to the row's own id. */
+const feedId = (sku: string | null | undefined, id: string): string => {
+  const value = normalizedText(sku);
+  return value && value.length <= FEED_ID_MAX ? value : id;
+};
+
+/** The only values both feeds know; a merchant's "Men" is one of them, "Everyone" is not and stays out. */
+const GENDERS: Record<string, string> = { male: "male", men: "male", female: "female", women: "female", unisex: "unisex" };
+const AGE_GROUPS = new Set(["newborn", "infant", "toddler", "kids", "adult"]);
 
 function titleForRow(
   product: CatalogFeedProductInput,
@@ -508,9 +520,11 @@ function standardAttributesForRow(
     } else if (name === "material") {
       standardAttributes.push({ name: "material", value: attribute.value });
     } else if (name === "gender") {
-      standardAttributes.push({ name: "gender", value: attribute.value });
+      const value = GENDERS[attribute.value.trim().toLowerCase()];
+      if (value) standardAttributes.push({ name: "gender", value });
     } else if (name === "age_group" || name === "age group") {
-      standardAttributes.push({ name: "age_group", value: attribute.value });
+      const value = attribute.value.trim().toLowerCase();
+      if (AGE_GROUPS.has(value)) standardAttributes.push({ name: "age_group", value });
     } else if (name === "pattern") {
       standardAttributes.push({ name: "pattern", value: attribute.value });
     }
@@ -546,11 +560,9 @@ function buildRow(
     productId: product.id,
     shippingProfileId: product.shippingProfileId ?? null,
     variantId: variant?.id ?? null,
-    id: variant
-      ? normalizedText(variant.sku) ?? variant.id
-      : product.id,
-    title: titleForRow(product, variant),
-    description: htmlToPlainText(product.description) || product.name,
+    id: variant ? feedId(variant.sku, variant.id) : product.id,
+    title: cut(titleForRow(product, variant), FEED_TITLE_MAX),
+    description: cut(htmlToPlainText(product.description) || product.name, FEED_DESCRIPTION_MAX),
     link: linkForRow(product, variant, input.storefrontBaseUrl, input.presence),
     imageLink: image,
     availability: rowAvailability(availability),
@@ -562,7 +574,7 @@ function buildRow(
     identifierExists: null,
     itemGroupId,
     itemGroupTitle: variant
-      ? product.name.trim().slice(0, 150) || product.name
+      ? cut(product.name.trim(), FEED_TITLE_MAX) || product.name
       : null,
     variantOptions: variant
       ? (variant.selectedOptions ?? []).map((option) => ({
@@ -698,10 +710,7 @@ export function projectCatalogFeedRows(
     } else {
       // A simple product sells its one default SKU: the feed id is that SKU,
       // the same identifier the product page's Product JSON-LD emits.
-      const defaultSku = resolution.mode === "simple"
-        ? normalizedText(resolution.variants[0]?.sku)
-        : null;
-      rows.push(defaultSku ? { ...row, id: defaultSku } : row);
+      rows.push(resolution.mode === "simple" ? { ...row, id: feedId(resolution.variants[0]?.sku, row.id) } : row);
     }
   }
 

@@ -1,8 +1,8 @@
 import { replaceEmailAddresses, type ProviderErrorCategory } from "@scalius/plugin-sdk";
 
-// What an SMS gateway's refusal means and what of it may be kept. These
-// gateways explain a refusal only in words, so this is the one place that
-// reads them: it knows the gateways, and the platform reads the category.
+// What an SMS gateway's refusal means and what of it may be kept. BDBulkSMS
+// and MIM SMS document no codes for it, only words, so this is the one place
+// that reads them: it knows the gateways, and the platform reads the category.
 
 /** Ends this one message: its number, its text, or no balance left for it. */
 const MESSAGE_WORDS = [
@@ -17,8 +17,10 @@ const ACCOUNT_WORDS = [
   /auth(?:orization|entication)?\s+(?:required|failed|error)/i,
   /unauthori[sz]ed/i,
   /forbidden/i,
-  /invalid\s+(?:api\s*)?(?:key|token|credential)/i,
-  /api\s*(?:key|token)\s+(?:invalid|expired|missing)/i,
+  /\b(?:invalid|missing|expired|no)\s+(?:api\s*)?(?:key|token|credential)/i,
+  /(?:key|token)\s+(?:is\s+)?(?:invalid|expired|missing|empty|required)/i,
+  // MIM SMS takes calls only from the addresses its panel lists.
+  /white-?list/i,
   /permission/i,
   /sender/i,
   /account\s+(?:expired|suspended|inactive|disabled)/i,

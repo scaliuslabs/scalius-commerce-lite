@@ -7,6 +7,7 @@ import type {
   OrderReceiptSupportRequestType,
 } from "@/lib/api/types";
 import {
+  getOrderReceiptReturnAddressText,
   getOrderReceiptSupportActionLabel,
   getOrderReceiptSupportRequestLabel,
   getOrderReceiptSupportStatusMessage,
@@ -35,6 +36,8 @@ type OrderSuccessButtonsProps = {
   statusView?: boolean;
   /** Business settings phone / WhatsApp / email, shown when a request is declined or settled. */
   storeContact?: StoreContactLink[];
+  /** The store's own address, where an accepted return goes. */
+  storeAddress?: string;
   copy: CheckoutLanguageData;
 };
 
@@ -86,6 +89,7 @@ export default function OrderSuccessButtons({
   supportRequestActions: initialSupportRequestActions = EMPTY_SUPPORT_REQUEST_ACTIONS,
   statusView = false,
   storeContact,
+  storeAddress,
   copy,
 }: OrderSuccessButtonsProps) {
   const [accountCard, setAccountCard] = useState<AccountCardState>("checking");
@@ -194,6 +198,7 @@ export default function OrderSuccessButtons({
     [supportRequests],
   );
   const latestSupportRequest = supportRequests[0] ?? null;
+  const returnAddressText = latestSupportRequest && getOrderReceiptReturnAddressText(latestSupportRequest, storeAddress, copy);
   const availableSupportActions = useMemo(
     () => supportRequestActions.filter((action) => action.eligible),
     [supportRequestActions],
@@ -391,7 +396,8 @@ export default function OrderSuccessButtons({
             <p className="mt-1 text-xs opacity-80">
               {getOrderReceiptSupportStatusMessage(latestSupportRequest, copy)}
             </p>
-            {orderReceiptSupportRequestNeedsStoreContact(latestSupportRequest) ? (
+            {returnAddressText ? <p className="mt-1 text-sm text-foreground">{returnAddressText}</p> : null}
+            {orderReceiptSupportRequestNeedsStoreContact(latestSupportRequest, storeAddress) ? (
               <StoreContactLine links={storeContact} label={copy.storeContactLabelText} className="mt-1 text-xs text-foreground" />
             ) : null}
           </div>

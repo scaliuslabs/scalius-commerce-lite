@@ -119,13 +119,15 @@ export const STRUCTURAL_OP_GAPS: Readonly<Record<string, string>> = {
  * written instead. `recommendation_order_products` is private: kept by
  * triggers on orders and order_items and read only by the background
  * recommendation refresh, never by a public read, so the generator leaves
- * it to those triggers as well.
+ * it to those triggers as well. So is `object_totals`, what an app's records
+ * add up to: only `ctx.objects.<type>.totals` reads it.
  */
 export const TRIGGER_OWNED_TABLES: ReadonlySet<string> = new Set([
   "category_closure",
   "product_facet_public_counts",
   "product_facet_scope_counts",
   "recommendation_order_products",
+  "object_totals",
 ]);
 const TRIGGER_OWNED_COLUMNS: ReadonlySet<string> = new Set([
   // A facet row's SKU and product are its owner's, written together by the catalogue's own projection
@@ -300,24 +302,33 @@ export class RowMutator {
   private updateVariantOptionValue(): Mutation | null {
     const table = this.model.get("product_variant_option_values")!;
     const rows = this.rng.sample(this.rows("product_variant_option_values"), 12);
-    for (const row of rows) {
+    // Earlier writes may have moved every axis with a sibling to another product, and then no assignment is
+    // valid: the second round puts the axis back under the SKU's own product first, in one transaction.
+    for (const restore of [false, true]) for (const row of rows) {
       const siblings = this.sqlite.prepare(
         "SELECT id FROM product_option_values WHERE option_definition_id = ? AND id != ? ORDER BY id",
       ).all(row.option_definition_id as string, row.option_value_id as string) as Array<{ id: string }>;
       for (const sibling of this.rng.sample(siblings, siblings.length)) {
         const where = this.pkWhere(table, row);
+        this.sqlite.exec("SAVEPOINT dvc_assign");
         try {
+          if (restore) {
+            this.run("UPDATE product_option_definitions SET product_id = (SELECT product_id FROM product_variants WHERE id = ?) WHERE id = ?", [row.variant_id, row.option_definition_id] as SQLInputValue[]);
+          }
           const changes = this.run(`UPDATE "product_variant_option_values" SET "option_value_id" = ? WHERE ${where.sql}`, [sibling.id, ...where.values]);
-          if (changes === 0) continue;
+          if (changes === 0) throw new Error("row vanished");
+          this.sqlite.exec("RELEASE dvc_assign");
           const mutation: Mutation = {
             kind: "update",
             table: "product_variant_option_values",
             columns: ["option_value_id"],
-            description: `UPDATE product_variant_option_values SET option_value_id=${preview(sibling.id)} WHERE ${describeRow(table, row)}`,
+            description: `UPDATE product_variant_option_values SET option_value_id=${preview(sibling.id)} WHERE ${describeRow(table, row)}${restore ? ", its axis put back under its product" : ""}`,
+            ...(restore ? { statements: 2 } : {}),
           };
           this.coverage.record(mutation);
           return mutation;
         } catch (error) {
+          this.sqlite.exec("ROLLBACK TO dvc_assign; RELEASE dvc_assign");
           this.coverage.refused("product_variant_option_values", errorText(error));
         }
       }
@@ -609,6 +620,10 @@ export class RowMutator {
       let next = colour();
       while (next === current) next = colour();
       return next;
+    }
+    // What a record adds to its type's totals: the triggers read it, so any other text is refused and the column would go untested.
+    if (table.name === "object_records" && column.name === "totals_json") {
+      return JSON.stringify([{ t: "kind:amount", k: `05${this.rng.pick(["61", "62"])}0001`, by: ["a"], s1: this.rng.int(1, 99_999), s2: 0, s3: 0, s4: 0 }]);
     }
     const peers = rows.map((row) => row[column.name]).filter((value) => value !== null && value !== current) as SQLInputValue[];
     if (column.shape === "boolean") return current === null ? 1 : Number(current) === 0 ? 1 : 0;

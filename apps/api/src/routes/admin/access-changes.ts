@@ -21,7 +21,7 @@ import {
 } from "@scalius/core/auth/rbac/helpers";
 import type { Database } from "@scalius/database/client";
 import { rolePermissions, roles, user, userRoles } from "@scalius/database/schema";
-import { assertMayChangeStaff, assertPermissionSubset, callerPermissionsNow, delegatingUser } from "./delegation";
+import { assertAppPermissionsDeclared, assertMayChangeStaff, assertPermissionSubset, callerPermissionsNow, delegatingUser, withAppPermissions, type AccessDirection } from "./delegation";
 
 interface PermissionRow { id: string; name: string }
 
@@ -44,22 +44,52 @@ const REFUSED: Record<AccessChange["kind"], string> = {
     override: "You cannot grant or restore permissions you do not have",
 };
 
-/** The permissions the change names itself: those of the role before and after it, or the one overridden. */
-async function namedPermissions(db: Database, change: AccessChange): Promise<string[]> {
-    if (change.kind === "override") return [change.permission];
-    if (change.kind === "create_role") return change.permissions.map((row) => row.name);
-    const now = await getRolePermissions(db, change.roleId);
-    return change.kind === "edit_role" && change.permissions ? [...now, ...change.permissions.map((row) => row.name)] : now;
+/** What somebody may do by the roles and the grants and denials of `access`. */
+function rightsOf(access: StoredAccess, userId: string): Set<string> {
+    const person = access.people.get(userId);
+    if (!person) return new Set();
+    return effectivePermissions([...person.roleIds].flatMap((roleId) => access.rolePermissions.get(roleId) ?? []), person.overrides);
 }
 
-/** The access after the change; `named` holds a given role's permissions, which nobody read yet. */
-function changed(access: StoredAccess, change: AccessChange, named: readonly string[]): StoredAccess {
+/**
+ * The permissions the change names itself, by what it does with them. A role's
+ * edit gives what it adds: the rest is only needed to touch the role. A role
+ * gives what the person cannot do yet, so that somebody can be moved to a
+ * smaller role which keeps a part of what they had.
+ */
+function namedPermissions(change: AccessChange, role: readonly string[], before: StoredAccess | null): Record<AccessDirection, string[]> {
+    const split = (names: readonly string[], given: (name: string) => boolean) => ({ give: names.filter(given), take: names.filter((name) => !given(name)) });
+    switch (change.kind) {
+        case "create_role":
+            return { give: change.permissions.map((row) => row.name), take: [] };
+        case "edit_role":
+            return split([...role, ...(change.permissions ?? []).map((row) => row.name)], (name) => !role.includes(name));
+        case "give_role": {
+            const has = rightsOf(before!, change.userId);
+            return split(role, (name) => !has.has(name));
+        }
+        case "override":
+            // Lifting a denial gives back what it held off, now or with a role given later.
+            return split([change.permission], () => change.granted ?? before!.people.get(change.userId)?.overrides.get(change.permission) === false);
+        default:
+            return { give: [], take: [...role] };
+    }
+}
+
+/** The permissions the change gives, whoever makes it. */
+function givenPermissions(change: AccessChange): string[] {
+    if (change.kind === "override") return change.granted ? [change.permission] : [];
+    return "permissions" in change ? (change.permissions ?? []).map((row) => row.name) : [];
+}
+
+/** The access after the change; `role` holds a given role's permissions. */
+function changed(access: StoredAccess, change: AccessChange, role: readonly string[]): StoredAccess {
     const people = new Map([...access.people].map(([id, person]) => [id, { roleIds: new Set(person.roleIds), overrides: new Map(person.overrides) }]));
     const rolesAfter = new Map(access.rolePermissions);
     if (change.kind === "edit_role" && change.permissions) rolesAfter.set(change.roleId, change.permissions.map((row) => row.name));
     if (change.kind === "give_role") {
         people.get(change.userId)?.roleIds.add(change.roleId);
-        rolesAfter.set(change.roleId, [...named]);
+        rolesAfter.set(change.roleId, [...role]);
     }
     if (change.kind === "take_role") people.get(change.userId)?.roleIds.delete(change.roleId);
     if (change.kind === "override") {
@@ -70,17 +100,13 @@ function changed(access: StoredAccess, change: AccessChange, named: readonly str
     return { people, rolePermissions: rolesAfter };
 }
 
-/** Every right somebody gains or loses between the two. */
-function movedPermissions(before: StoredAccess, after: StoredAccess): Set<string> {
-    const moved = new Set<string>();
-    const rightsOf = (access: StoredAccess, id: string) => {
-        const person = access.people.get(id)!;
-        return effectivePermissions([...person.roleIds].flatMap((roleId) => access.rolePermissions.get(roleId) ?? []), person.overrides);
-    };
+/** Every right somebody gains (`give`) or loses (`take`) between the two. */
+function movedPermissions(before: StoredAccess, after: StoredAccess): Record<AccessDirection, Set<string>> {
+    const moved = { give: new Set<string>(), take: new Set<string>() };
     for (const id of before.people.keys()) {
         const [had, has] = [rightsOf(before, id), rightsOf(after, id)];
-        for (const name of had) if (!has.has(name)) moved.add(name);
-        for (const name of has) if (!had.has(name)) moved.add(name);
+        for (const name of had) if (!has.has(name)) moved.take.add(name);
+        for (const name of has) if (!had.has(name)) moved.give.add(name);
     }
     return moved;
 }
@@ -89,17 +115,17 @@ async function assertMayChange(c: Context, db: Database, change: AccessChange): 
     const delegator = delegatingUser(c);
     if (delegator.isSuperAdmin) return;
     const held = await callerPermissionsNow(c);
-    const named = await namedPermissions(db, change);
-    assertPermissionSubset(delegator, held, named, REFUSED[change.kind]);
-    // Nobody holds a role that is new or about to go.
-    if (change.kind === "create_role" || change.kind === "delete_role" || (change.kind === "edit_role" && !change.permissions)) return;
-    const before = await readStoredAccess(db, change.kind === "edit_role" ? { roleId: change.roleId } : { userId: change.userId });
-    assertPermissionSubset(
-        delegator,
-        held,
-        movedPermissions(before, changed(before, change, named)),
-        "This would also give or take away permissions you do not have",
-    );
+    const assertMay = async (asked: Record<AccessDirection, Iterable<string>>, message: string) => {
+        for (const direction of ["give", "take"] as const) {
+            assertPermissionSubset(delegator, await withAppPermissions(db, held, asked[direction], direction), asked[direction], message);
+        }
+    };
+    const role = "roleId" in change ? await getRolePermissions(db, change.roleId) : [];
+    // Nobody holds a role that is new or about to go, and a new name moves nothing.
+    const moves = change.kind !== "create_role" && change.kind !== "delete_role" && (change.kind !== "edit_role" || change.permissions !== undefined);
+    const before = moves ? await readStoredAccess(db, change.kind === "edit_role" ? { roleId: change.roleId } : { userId: change.userId }) : null;
+    await assertMay(namedPermissions(change, role, before), REFUSED[change.kind]);
+    if (before) await assertMay(movedPermissions(before, changed(before, change, role)), "This would also give or take away permissions you do not have");
 }
 
 const permissionInserts = (db: Database, roleId: string, rows: readonly PermissionRow[]) => rows.map((row) =>
@@ -116,14 +142,15 @@ export async function changeAccess(
     await inAccessStep(db, async (step) => {
         await settled();
         await assertMayChange(c, db, change);
+        await assertAppPermissionsDeclared(db, givenPermissions(change));
         await writeChange(db, change, step);
     });
 }
 
-/** Suspends, restores or removes someone, or cancels their invite: `write` runs its one batch, opened by `step`. */
-export async function changeStaff<T>(c: Context, userId: string, write: (step: AccessStep) => Promise<T>): Promise<T> {
+/** Suspends or removes someone or cancels their invite (`take`), or restores them (`give`): `write` runs its one batch, opened by `step`. */
+export async function changeStaff<T>(c: Context, userId: string, direction: AccessDirection, write: (step: AccessStep) => Promise<T>): Promise<T> {
     return await inAccessStep(c.get("db") as Database, async (step) => {
-        await assertMayChangeStaff(c, userId);
+        await assertMayChangeStaff(c, userId, direction);
         return await write(step);
     });
 }
@@ -134,7 +161,8 @@ export async function inviteWithRole<T>(c: Context, roleId: string, write: (step
     return await inAccessStep(db, async (step) => {
         const delegator = delegatingUser(c);
         if (!delegator.isSuperAdmin) {
-            assertPermissionSubset(delegator, await callerPermissionsNow(c), await getRolePermissions(db, roleId), "You cannot assign a role with permissions you do not have");
+            const brought = await getRolePermissions(db, roleId);
+            assertPermissionSubset(delegator, await withAppPermissions(db, await callerPermissionsNow(c), brought, "give"), brought, "You cannot assign a role with permissions you do not have");
         }
         return await write(step);
     });

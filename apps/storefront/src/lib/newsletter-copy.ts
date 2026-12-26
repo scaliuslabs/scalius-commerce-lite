@@ -66,12 +66,8 @@ export interface NewsletterCopy {
   emailLabel: string;
   emailOptionalLabel: string;
   emailPlaceholder: string;
-  /** The WhatsApp box (its own consent, for the same number). */
-  whatsappLabel: string;
   button: string;
   sending: string;
-  /** The consent line under the form: the channels the form subscribes. */
-  consent: (channels: { email: boolean }) => string;
   status: Record<NewsletterStatus, NewsletterStatusCopy>;
   /** `rate_limited`'s text when the store named its wait (`{time}`, "11:10"). */
   rateLimitedWait: string;
@@ -108,16 +104,14 @@ export interface NewsletterCopy {
 
 const ENGLISH: NewsletterCopy = {
   heading: "Get news and offers",
-  text: "New arrivals, sales and offers, sent to your phone first.",
+  text: "New arrivals, sales and offers, sent to you first.",
   phoneLabel: "Phone number",
   phonePlaceholder: "01XXXXXXXXX",
   emailLabel: "Email",
   emailOptionalLabel: "Email (optional)",
   emailPlaceholder: "you@example.com",
-  whatsappLabel: "Also send offers to this number on WhatsApp",
   button: "Subscribe",
   sending: "Subscribing…",
-  consent: ({ email }) => `Get news and offers by ${email ? "SMS and email" : "SMS"}. Unsubscribe anytime.`,
   status: {
     subscribed: {
       title: "You're subscribed",
@@ -129,7 +123,7 @@ const ENGLISH: NewsletterCopy = {
     },
     invalid: {
       title: "Check your details",
-      text: "Choose at least one channel and enter a valid phone number. Email offers also need an email address.",
+      text: "Choose at least one channel, and enter a valid phone number or email address for it.",
     },
     rate_limited: {
       title: "Too many tries",
@@ -185,16 +179,14 @@ const ENGLISH: NewsletterCopy = {
 
 const BANGLA: NewsletterCopy = {
   heading: "নতুন খবর ও অফার পান",
-  text: "নতুন পণ্য, সেল আর অফারের খবর সবার আগে আপনার মোবাইলে।",
+  text: "নতুন পণ্য, সেল আর অফারের খবর সবার আগে আপনার কাছে।",
   phoneLabel: "মোবাইল নম্বর",
   phonePlaceholder: "01XXXXXXXXX",
   emailLabel: "ইমেইল",
   emailOptionalLabel: "ইমেইল (ঐচ্ছিক)",
   emailPlaceholder: "you@example.com",
-  whatsappLabel: "এই নম্বরে হোয়াটসঅ্যাপেও অফার পাঠান",
   button: "সাবস্ক্রাইব করুন",
   sending: "সাবস্ক্রাইব হচ্ছে…",
-  consent: ({ email }) => `${email ? "এসএমএস ও ইমেইলে" : "এসএমএসে"} নতুন খবর ও অফার পাবেন। যেকোনো সময় আনসাবস্ক্রাইব করতে পারবেন।`,
   status: {
     subscribed: {
       title: "সাবস্ক্রাইব হয়েছে",
@@ -206,7 +198,7 @@ const BANGLA: NewsletterCopy = {
     },
     invalid: {
       title: "তথ্য আবার দেখুন",
-      text: "অন্তত একটি মাধ্যম বাছুন ও সঠিক মোবাইল নম্বর দিন। ইমেইলে অফার পেতে ইমেইল ঠিকানা দিন।",
+      text: "অন্তত একটি মাধ্যম বাছুন, আর তার জন্য সঠিক মোবাইল নম্বর বা ইমেইল ঠিকানা দিন।",
     },
     rate_limited: {
       title: "অনেকবার চেষ্টা করা হয়েছে",

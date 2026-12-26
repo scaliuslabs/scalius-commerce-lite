@@ -8,6 +8,8 @@ import { Suspense, useState, type CSSProperties, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { postApiV1AdminDashboardSetupGuideDismiss, postApiV1AdminSettingsStoreSetupSampleCatalogTrash } from "@scalius/api-client/sdk";
+import { useCurrency } from "~/hooks/use-currency";
+import { useOffersSamples } from "./sample-access";
 import { useShowSetupGuide } from "./use-show-setup-guide";
 import { Button } from "~/components/ui/button";
 import { Card, CardDescription, CardHeader, CardTitle } from "~/components/ui/card";
@@ -134,6 +136,9 @@ export default function SetupGuide({ guide, canOpen }: { guide: SetupGuideData; 
   const [open, setOpen] = useState(() => steps.find((step) => !step.done)?.key ?? "");
 
   const { hasPermission } = usePermissions();
+  // Leaving store setup by a link or a reload skipped its offer of samples: it waits here until there is a product.
+  const { code: currencyCode } = useCurrency();
+  const offersSamples = useOffersSamples()(currencyCode) && guide.sampleProducts === 0 && guide.drafts.count === 0 && !guide.steps.product && canOpen("/admin/welcome");
   const canRemoveSamples = hasPermission(ADMIN_PERMISSIONS.PRODUCTS_BULK_OPERATIONS);
   const removeSamples = useCommand({
     // One slice per call, each settling every sample it reads; the server says how many remain.
@@ -268,6 +273,11 @@ export default function SetupGuide({ guide, canOpen }: { guide: SetupGuideData; 
                         <Link to={step.to} params={step.params as never} search={step.search as never}>{t(step.action ?? `${step.key}Action`)}</Link>
                       )}
                     </Button>
+                    {step.key === "product" && offersSamples ? (
+                      <Button variant="outline" size="sm" asChild>
+                        <Link to="/admin/welcome" search={{ samples: true }}>{t("samplesAdd")}</Link>
+                      </Button>
+                    ) : null}
                   </div>
                 ) : null}
               </li>

@@ -103,6 +103,9 @@ export interface AccountCopy {
     help: string;
     /** Over the order's requests, unless the store wrote its own (Settings → Customer requests). */
     helpIntro: string;
+    returnRequestHelp: string;
+    refundRequestHelp: string;
+    requestUnavailable: string;
     reason: string;
     note: string;
     close: string;
@@ -332,6 +335,9 @@ const EN: AccountCopy = {
     paymentMethod: "Payment method",
     help: "Order help",
     helpIntro: "Send a request. The store reads it before anything about your order changes.",
+    returnRequestHelp: "Ask the store to take back items you received.",
+    refundRequestHelp: "Ask the store to give your money back.",
+    requestUnavailable: "Not possible for this order right now.",
     reason: "Reason",
     note: "Note (required for Other)",
     close: "Close",
@@ -563,6 +569,9 @@ const BN: AccountCopy = {
     paymentMethod: "পেমেন্টের মাধ্যম",
     help: "অর্ডার নিয়ে সাহায্য",
     helpIntro: "অনুরোধ পাঠান। অর্ডারে কোনো পরিবর্তনের আগে স্টোর তা দেখে নেবে।",
+    returnRequestHelp: "পাওয়া পণ্য ফেরত নিতে স্টোরকে অনুরোধ করুন।",
+    refundRequestHelp: "টাকা ফেরত দিতে স্টোরকে অনুরোধ করুন।",
+    requestUnavailable: "এই অর্ডারের জন্য এখন এটি করা যাবে না।",
     reason: "কারণ",
     note: "নোট (অন্য কারণ হলে লিখতে হবে)",
     close: "বন্ধ করুন",

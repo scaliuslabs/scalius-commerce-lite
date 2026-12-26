@@ -139,7 +139,7 @@ export function CreatePriceListDialog({ open, onOpenChange, marketId: fixedMarke
                       <span className="flex h-lh items-center"><RadioGroupItem value={option} disabled={needsMarket && option !== "segment"} /></span>
                       <span>
                         <span className="block font-medium">{t(KIND_LABEL[option])}</span>
-                        <span className="block text-muted-foreground">{needsMarket && option !== "segment" ? t("kindNeedsMarket") : t(KIND_HELP[option])}</span>
+                        <span className="block text-muted-foreground">{t(!needsMarket || option === "segment" ? KIND_HELP[option] : option === "sale" ? "kindSaleNeedsMarket" : "kindNeedsMarket")}</span>
                       </span>
                     </label>
                   ))}

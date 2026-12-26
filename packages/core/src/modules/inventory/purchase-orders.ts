@@ -116,6 +116,8 @@ export const receivePurchaseOrderSchema = z.object({
   })).min(1).max(PURCHASE_ORDER_MAX_LINES),
   /** Move each received SKU's cost to the weighted average of its on-hand units and these, shipping and other costs included. */
   updateCost: z.boolean().optional().default(false),
+  /** Take units beyond the ordered quantity too; without it they refuse the receipt (409 `quantity_exceeds_open`). */
+  acceptExtra: z.boolean().optional().default(false),
   /** The revision the units were counted against: another receipt since refuses (409), so two people never book one delivery twice. */
   expectedRevision: z.number().int().min(1).optional(),
 });
@@ -146,7 +148,10 @@ export interface PurchaseOrderSummary {
   reference: string | null;
   currency: string;
   quantity: number;
+  /** Every unit that arrived, extra ones included: take what is still to come from `openQuantity`. */
   receivedQuantity: number;
+  /** Units still to come, summed by line: extra units of one product hide none of another. */
+  openQuantity: number;
   /** Every line's quantity at its unit cost. */
   subtotalMinor: number;
   /** The subtotal with shipping, other costs and tax. */
@@ -172,7 +177,10 @@ export interface PurchaseOrderLineView {
   /** The SKU was removed from its product (it cannot be received until restored). */
   retired: boolean;
   quantity: number;
+  /** Every unit that arrived, those beyond the ordered quantity included. */
   receivedQuantity: number;
+  /** Units still to come. */
+  openQuantity: number;
   unitCostMinor: number;
   /** The SKU's unit cost now (null when it has none). */
   currentCostMinor: number | null;
@@ -214,6 +222,9 @@ export function formatPurchaseOrderNumber(number: number): string {
   return `PO${number}`;
 }
 
+/** Every unit of a line that arrived: those the order waited for and those beyond it. */
+export const arrivedQuantitySql = sql<number>`${purchaseOrderLines.receivedQuantity} + ${purchaseOrderLines.extraQuantity}`.mapWith(Number);
+
 // Correlated on the outer purchase order, qualified explicitly: drizzle
 // renders a single-table select's columns without their table name.
 const OUTER_PO_ID = sql.raw('"purchase_orders"."id"');
@@ -222,7 +233,8 @@ const lineAggregate = (expression: string) =>
 const lineTotalsSql = {
   lineCount: lineAggregate("count(*)"),
   quantity: lineAggregate("SUM(po_line.quantity)"),
-  receivedQuantity: lineAggregate("SUM(po_line.received_quantity)"),
+  receivedQuantity: lineAggregate("SUM(po_line.received_quantity + po_line.extra_quantity)"),
+  openQuantity: lineAggregate("SUM(po_line.quantity - po_line.received_quantity)"),
   subtotalMinor: lineAggregate("SUM(po_line.quantity * po_line.unit_cost_minor)"),
   // Open lines whose SKU is still live: a receipt refuses a retired SKU's line.
   openLiveLines: sql<number>`(SELECT count(*) FROM ${purchaseOrderLines} AS live_line
@@ -263,7 +275,7 @@ type HeaderRow = {
   destinationId: string; destinationName: string | null; supplierStatus: string | null; destinationStatus: string | null;
   expectedOn: string | null; reference: string | null; currencyCode: string; shippingMinor: number; otherCostsMinor: number; taxMinor: number; revision: number;
   orderedAt: Date | null; receivedAt: Date | null; cancelledAt: Date | null; createdAt: Date; updatedAt: Date;
-  lineCount: number; quantity: number; receivedQuantity: number; subtotalMinor: number; openLiveLines: number;
+  lineCount: number; quantity: number; receivedQuantity: number; openQuantity: number; subtotalMinor: number; openLiveLines: number;
 };
 
 function summaryFrom(row: HeaderRow): PurchaseOrderSummary {
@@ -280,6 +292,7 @@ function summaryFrom(row: HeaderRow): PurchaseOrderSummary {
     currency: row.currencyCode,
     quantity: Number(row.quantity),
     receivedQuantity: Number(row.receivedQuantity),
+    openQuantity: Number(row.openQuantity),
     subtotalMinor,
     totalMinor: subtotalMinor + row.shippingMinor + row.otherCostsMinor + row.taxMinor,
     revision: row.revision,
@@ -361,7 +374,8 @@ export async function getPurchaseOrder(db: Database, id: string): Promise<Purcha
       id: purchaseOrderLines.id,
       variantId: purchaseOrderLines.variantId,
       quantity: purchaseOrderLines.quantity,
-      receivedQuantity: purchaseOrderLines.receivedQuantity,
+      receivedQuantity: arrivedQuantitySql.as("po_line_arrived"),
+      openQuantity: sql<number>`${purchaseOrderLines.quantity} - ${purchaseOrderLines.receivedQuantity}`.mapWith(Number).as("po_line_open"),
       unitCostMinor: purchaseOrderLines.unitCostMinor,
       productId: productVariants.productId,
       productName: products.name,
@@ -505,11 +519,13 @@ function lineInserts(db: Database, purchaseOrderId: string, lines: readonly Plan
     position,
     quantity: line.quantity,
     receivedQuantity: 0,
+    extraQuantity: 0,
     unitCostMinor: line.unitCostMinor,
     createdAt: sql`unixepoch()`,
     updatedAt: sql`unixepoch()`,
   }));
-  return chunkRowsForD1(rows, 9).map((chunk) => db.insert(purchaseOrderLines).values(chunk) as unknown as BatchItem<"sqlite">);
+  // Eight bound values a row: the two times are SQL.
+  return chunkRowsForD1(rows, 8).map((chunk) => db.insert(purchaseOrderLines).values(chunk) as unknown as BatchItem<"sqlite">);
 }
 
 function subjectGuard(db: Database, id: string, revision: number, statuses: readonly PurchaseOrderStatus[]): BatchItem<"sqlite"> {
@@ -817,6 +833,7 @@ export async function receivePurchaseOrder(
   const request = {
     lines: [...data.lines].sort((left, right) => left.lineId.localeCompare(right.lineId)),
     updateCost: data.updateCost,
+    ...(data.acceptExtra ? { acceptExtra: true } : {}),
   };
   return executeStockCommand<PurchaseOrderReceiptResult>(db, {
     operationKey: data.operationKey,
@@ -847,14 +864,16 @@ export async function receivePurchaseOrder(
         const line = byId.get(requested.lineId);
         if (!line) throw new NotFoundError("A line in this receipt is not on the purchase order.");
         const open = line.quantity - line.receivedQuantity;
-        if (requested.quantity > open) {
+        if (requested.quantity > open && !data.acceptExtra) {
           throw new AppError(409, QUANTITY_EXCEEDS_OPEN, open === 0
             ? "A line in this receipt is already fully received."
             : `Only ${open} of a line are still to receive.`);
         }
-        return { line, quantity: requested.quantity };
+        const extra = Math.max(0, requested.quantity - open);
+        return { line, quantity: requested.quantity, extra };
       });
-      const receivedNow = new Map(planned.map((entry) => [entry.line.id, entry.quantity]));
+      // What the order still waited for: its status and its share of the charges go by this, never by the extra units.
+      const receivedNow = new Map(planned.map((entry) => [entry.line.id, entry.quantity - entry.extra]));
       const fullyReceived = lines.every((line) => line.receivedQuantity + (receivedNow.get(line.id) ?? 0) === line.quantity);
       const move = PURCHASE_ORDER_MACHINE.moves[fullyReceived ? "receive_all" : "receive_part"];
       const status: PurchaseOrderStatus = move.to;
@@ -881,9 +900,15 @@ export async function receivePurchaseOrder(
           // inserts: a 100-line receipt stays near two statements per SKU.
           db.update(purchaseOrderLines).set({
             receivedQuantity: sql`${purchaseOrderLines.receivedQuantity} + ${addedQuantitySql(
-              planned.map((entry) => ({ id: entry.line.id, quantity: entry.quantity })),
+              planned.map((entry) => ({ id: entry.line.id, quantity: entry.quantity - entry.extra })),
               "purchase_order_lines",
             )}`,
+            ...(planned.some((entry) => entry.extra > 0) ? {
+              extraQuantity: sql`${purchaseOrderLines.extraQuantity} + ${addedQuantitySql(
+                planned.map((entry) => ({ id: entry.line.id, quantity: entry.extra })),
+                "purchase_order_lines",
+              )}`,
+            } : {}),
             updatedAt: sql`unixepoch()`,
           }).where(sql`${purchaseOrderLines.id} IN (${idsFromJsonSql(planned.map((entry) => entry.line.id))})`) as unknown as BatchItem<"sqlite">,
           ...chunkRowsForD1(edges.map((edge) => {
@@ -960,7 +985,7 @@ export async function buildPurchaseOrderCsv(db: Database, id: string) {
     ["SKU", "Product", "Variant", "Barcode", "Quantity", "Received", "Open", "Unit cost", "Line total"],
     ...order.lines.map((line) => [
       line.sku, line.productName, line.optionLabel, line.barcode, line.quantity,
-      line.receivedQuantity, line.quantity - line.receivedQuantity, money(line.unitCostMinor), money(line.quantity * line.unitCostMinor),
+      line.receivedQuantity, line.openQuantity, money(line.unitCostMinor), money(line.quantity * line.unitCostMinor),
     ]),
     [],
     ["Subtotal", money(order.subtotalMinor)],

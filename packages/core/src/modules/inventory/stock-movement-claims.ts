@@ -16,7 +16,7 @@ import { defaultInventoryLocationIdSql } from "./locations";
 export const INVENTORY_MOVEMENT_ID_UNIQUE = ["inventory_movements_pkey", "inventory_movements.id"] as const;
 
 /** Ledger-v2 movement types written outside the order transition engine. */
-export type StockMovementClaimType = "adjusted" | "received" | "transfer_out" | "transfer_in";
+export type StockMovementClaimType = "adjusted" | "received" | "transfer_out" | "transfer_in" | "transfer_lost";
 
 /**
  * One guarded ledger-v2 movement (`adjusted` unless another physical type is

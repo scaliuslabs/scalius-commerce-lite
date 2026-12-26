@@ -165,6 +165,14 @@ function ThemeOverview({ workspace, refetch }: {
   const builtIn = draft.apps?.template ? null : selectedTemplate(draft);
   const selected = appTemplate?.key ?? builtIn;
   const templateName = useTemplateName(workspace.apps);
+  /** The theme by name. An app's keeps the app's name while the app is off: it is still that theme, and comes back with it. */
+  const currentName = () => {
+    if (selected) return templateName(selected);
+    const appKey = draft.apps?.template;
+    if (!appKey) return t("templateCustomBasedOn", { name: option(`template_${draft.template}`) });
+    const off = workspace.stoppedApps.find((app) => app.id === appKey.slice(0, appKey.indexOf("/")));
+    return off ? t("templateAppOff", { name: off.name }) : t("templateAppGone");
+  };
   const sectionName = useSectionName(useMemo(() => appSectionsByKey(workspace.apps), [workspace.apps]));
   const changed = workspace.draftDiffersFromLive;
   const pendingApp = fromApps.find((each) => each.template.key === pendingTemplate)?.template;
@@ -242,7 +250,7 @@ function ThemeOverview({ workspace, refetch }: {
           <div className="min-w-0 flex-1 space-y-3">
             <div className="space-y-1">
               <p className="flex flex-wrap items-center gap-2 text-heading-md">
-                {selected ? templateName(selected) : t("templateCustomBasedOn", { name: option(`template_${draft.template}`) })}
+                {currentName()}
                 <StatusBadge status={changed ? "draft" : "active"}>{changed ? editor("notPublished") : editor("live")}</StatusBadge>
               </p>
               <p className="text-body text-muted-foreground">

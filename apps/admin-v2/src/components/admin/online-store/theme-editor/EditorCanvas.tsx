@@ -5,7 +5,8 @@
  * name; the selection is a solid outline with its name and a toolbar (move
  * up and down, duplicate, hide, remove) inside its top edge, so they never
  * cover the part above it (the store's header), and "+" on its top and
- * bottom edges. When the part's top is scrolled out of view, the name and
+ * bottom edges. On a part too narrow for both side by side the toolbar sits
+ * below the top "+". When the part's top is scrolled out of view, the name and
  * toolbar stay at the top of the part's visible area.
  * Nothing here ever changes the frame's box: only the canvas size, the
  * device, the width and the zoom do. Notices overlay the top of the canvas
@@ -60,7 +61,7 @@ function Outline({ box, rect, tone, dashed, label, children }: {
       } as CSSProperties}
       data-outline={dashed ? "hover" : "selected"}
       className={cn(
-        "pointer-events-none absolute left-(--ox) top-(--oy) h-(--oh) w-(--ow) rounded-xs border-2",
+        "@container pointer-events-none absolute left-(--ox) top-(--oy) h-(--oh) w-(--ow) rounded-xs border-2",
         tone === "shared" ? "border-success" : "border-ring",
         dashed && "border-dashed",
       )}
@@ -123,7 +124,10 @@ function CanvasVisuals({ visuals, inspector, hovered: treeHovered, selected, nam
                 <div
                   role="toolbar"
                   aria-label={t("selectionToolbar", { name: actions.name })}
-                  className="pointer-events-auto absolute end-1 top-[calc(var(--ct)+0.25rem)] flex items-center gap-0.5 rounded-lg bg-card p-0.5 shadow-popover"
+                  className={cn(
+                    "pointer-events-auto absolute end-1 top-[calc(var(--ct)+0.25rem)] flex items-center gap-0.5 rounded-lg bg-card p-0.5 shadow-popover",
+                    actions.onAddAbove && "@max-2xl:top-[calc(var(--ct)+2.25rem)]",
+                  )}
                 >
                   {actions.onEditText ? (
                     <Button type="button" data-canvas-edit-text variant="ghost" size="icon-sm" className="min-h-11 min-w-11" aria-label={t("canvasTextEdit")} onClick={actions.onEditText}><Pencil aria-hidden="true" /></Button>

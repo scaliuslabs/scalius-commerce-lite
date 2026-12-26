@@ -18,7 +18,7 @@
 
 import type { Database } from "@scalius/database/client";
 import { user } from "@scalius/database/schema";
-import { getFreshUserPermissionsFromD1, liveStaffSql } from "@scalius/core/auth/rbac/helpers";
+import { getLiveUserPermissions } from "@scalius/core/auth/rbac/helpers";
 import {
   effectivePluginPermissions,
   getActivePluginInstallation,
@@ -27,10 +27,12 @@ import {
 import { grantedProtectedData } from "@scalius/shared/plugins/protected-data";
 import { PLUGIN_MESSAGE_ANY_SCOPE } from "@scalius/shared/plugins/messaging";
 import { pluginMessageRecipientKey } from "@scalius/shared/plugins/manifest";
-import { and, eq } from "drizzle-orm";
+import { PLUGIN_SCOPES } from "@scalius/shared/plugins/scopes";
+import { eq } from "drizzle-orm";
 import { AGENT_OPERATION_POLICIES } from "../generated/agent-operation-policies.gen";
 import type { AgentOperationPolicy, AgentOperationRbac } from "../openapi/agent-operation-manifest";
 import { isAgentRiskAllowed, type AgentRisk, type PluginPrincipal } from "../agent-access/types";
+import { staffInApp } from "./staff-in-app";
 import { isWithinRateLimit } from "../utils/rate-limit";
 
 const RISK_ORDER: readonly AgentRisk[] = ["read", "write", "destructive", "financial", "security"];
@@ -98,12 +100,42 @@ export function authorizePluginOperation(principal: PluginPrincipal, operation: 
 }
 
 /**
+ * A run's permissions that remember which rights lent it one it asked for:
+ * routes and their handlers ask with `has`, so the audit row names the right
+ * whichever of them asked.
+ */
+class LendingPermissions extends Set<string> {
+  constructor(permissions: Iterable<string>, private readonly lent: NonNullable<PluginPrincipal["lent"]>) {
+    super(permissions);
+  }
+  override has(permission: string): boolean {
+    for (const right of this.lent?.permissions.get(permission) ?? []) this.lent.used.add(right);
+    return super.has(permission);
+  }
+}
+
+/** The rights whose lending a call leaned on, for its audit row. */
+export function lentRightsMetadata({ lent }: PluginPrincipal): Record<string, string> {
+  return lent?.used.size ? { appRights: [...lent.used].sort().join(",") } : {};
+}
+
+/**
+ * The principal as it answers this operation. One the operator may call
+ * themselves reads buyer contact as the grant says; one that only lending
+ * opens reads the contact that is lent too, or that they may see anyway.
+ */
+export function principalForOperation(principal: PluginPrincipal, operation: AgentOperationPolicy): PluginPrincipal {
+  const { lent } = principal;
+  if (!lent || pluginRbacSatisfied(operation.rbac, new Set([...principal.permissions].filter((permission) => !lent.permissions.has(permission))))) return principal;
+  return { ...principal, protectedData: lent.protectedData };
+}
+
+/**
  * What a staff member may do right now: their fresh RBAC permissions, none
  * when they no longer exist or are suspended.
  */
 export async function operatorPermissions(db: Database, userId: string): Promise<Set<string>> {
-  const live = await db.select({ id: user.id }).from(user).where(and(eq(user.id, userId), liveStaffSql(user.id))).get();
-  return live ? getFreshUserPermissionsFromD1(db, live.id) : new Set();
+  return getLiveUserPermissions(db, userId);
 }
 
 /**
@@ -126,31 +158,46 @@ export async function readLiveApproval(db: Database, pluginId: string) {
  * The live principal of an app, or null (`readLiveApproval`).
  *
  * With an operator (the staff member whose admin-route request runs the app)
- * the principal can never exceed that person: its permissions are the grant's
- * ∩ the operator's current ones, and its writes are recorded as theirs.
+ * the principal can never exceed that person and what the app's rights they
+ * hold by name lend them: its permissions are the grant's ∩ (the operator's
+ * current ones ∪ the lent ones), and its writes are recorded as theirs.
+ * `used` collects the rights whose lending is leaned on (the caller's set
+ * when the call is authorized again on its way).
  */
-export async function resolvePluginPrincipal(db: Database, pluginId: string, operator?: { userId: string }): Promise<PluginPrincipal | null> {
-  const live = await readLiveApproval(db, pluginId);
+export async function resolvePluginPrincipal(
+  db: Database,
+  pluginId: string,
+  operator?: { userId: string },
+  used: Set<string> = new Set(),
+): Promise<PluginPrincipal | null> {
+  const [live, held] = await Promise.all([readLiveApproval(db, pluginId), operator ? operatorPermissions(db, operator.userId) : null]);
   if (!live) return null;
   const { installation, grant, actorUserId } = live;
-  const granted = effectivePluginPermissions(grant);
-  const staff = operator ? await operatorPermissions(db, operator.userId) : null;
-  const permissions = staff ? new Set([...granted].filter((permission) => staff.has(permission))) : granted;
+  const staff = held ? staffInApp(installation, held) : null;
+  const permissions = staff ? staff.permissions : effectivePluginPermissions(grant);
+  const lent = staff?.lent ? { ...staff.lent, used } : null;
   return {
     kind: "plugin",
     pluginId: installation.pluginId,
     version: installation.version,
     pluginName: installation.manifest.name,
     actorUserId,
-    permissions,
+    permissions: lent ? new LendingPermissions(permissions, lent) : permissions,
     protectedData: grantedProtectedData(grant.scopes),
     riskCeiling: derivePluginRiskCeiling(permissions),
     messaging: {
-      anyAddress: grant.scopes.includes(PLUGIN_MESSAGE_ANY_SCOPE),
+      // For a person, the scope is theirs or lent, as every other; asked only for an address that needs it, so the audit names the right then.
+      get anyAddress() {
+        if (!staff) return grant.scopes.includes(PLUGIN_MESSAGE_ANY_SCOPE);
+        if (!staff.holdsScope(PLUGIN_MESSAGE_ANY_SCOPE)) return false;
+        if (!held!.has(PLUGIN_SCOPES[PLUGIN_MESSAGE_ANY_SCOPE].staff)) for (const right of lent?.scopes.get(PLUGIN_MESSAGE_ANY_SCOPE) ?? []) used.add(right);
+        return true;
+      },
       recipients: installation.manifest.messaging.recipients
         .filter((recipient) => grant.messageRecipients.includes(pluginMessageRecipientKey(recipient))),
     },
-    ...(operator ? { operator: { userId: operator.userId } } : {}),
+    ...(operator ? { operator: { userId: operator.userId, inApp: staff!.inApp } } : {}),
+    ...(lent ? { lent } : {}),
   };
 }
 

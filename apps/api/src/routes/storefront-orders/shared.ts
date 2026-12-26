@@ -34,6 +34,7 @@ export const receiptSupportRequestSchema = z.object({
   label: z.string(),
   actionLabel: z.string(),
   reason: z.string(),
+  goodsAwaited: z.boolean().openapi({ description: "An accepted return whose goods have not all come back: the page says where to send them." }),
   submittedAt: z.string().nullable(),
   resolvedAt: z.string().nullable(),
   createdAt: z.string().nullable(),

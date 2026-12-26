@@ -136,6 +136,7 @@ const RERUN_SAFE_POSTS: ReadonlySet<string> = new Set([
   "dashboard.resources.app_content.delete",
   "dashboard.resources.conversations.messages_create",
   "dashboard.resources.customers.bulk_tag",
+  "dashboard.resources.orders.bulk_tag",
   // One entitlement per order line and item, and a revoke sets a target state.
   "dashboard.resources.digital_access.grant",
   "dashboard.resources.digital_access.revoke",

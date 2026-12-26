@@ -1138,12 +1138,12 @@ const LINE_AMENDMENTS_BEFORE_0263: readonly EventAmendmentSpec[] = EVENT_AMENDME
   .map((spec) => ({ ...spec, topics: ["order.fulfilled", ...spec.topics], resourceIds: [NEW("order_id"), ...spec.resourceIds] }));
 
 /** `payment.updated` also says that the provider told its fee after the payment landed; the guard before it. */
-export const PAYMENT_FEE_MIGRATION = "0288_payment_settlement_fee";
+export const PAYMENT_FEE_MIGRATION = "0291_payment_settlement_fee";
 const EVENT_WHEN_BEFORE_PAYMENT_FEE: Readonly<Record<string, EventCondition>> = { payments_update: changed("status") };
 
-/** 0289 installed what rules start from (no earlier form exists). */
-const RULE_START_MIGRATION = "0289_what_rules_start_from";
-const INSTALLED_IN_0289: ReadonlySet<string> = new Set(RULE_START_EVENT_TRIGGER_SPECS.map((spec) => spec.name));
+/** 0292 installed what rules start from (no earlier form exists). */
+const RULE_START_MIGRATION = "0292_what_rules_start_from";
+const INSTALLED_IN_0292: ReadonlySet<string> = new Set(RULE_START_EVENT_TRIGGER_SPECS.map((spec) => spec.name));
 
 const current = (spec: EventTriggerSpec): RenderedSpec => ({ ...spec, resourceType: EVENT_TOPIC_RESOURCE[spec.topic] });
 const earlierWhen = (name: string) => EVENT_WHEN_BEFORE_0179[name] ?? EVENT_WHEN_BEFORE_0254[name] ?? EVENT_WHEN_BEFORE_PAYMENT_FEE[name];
@@ -1169,7 +1169,7 @@ export const EVENT_TRIGGER_MIGRATIONS: Readonly<Record<string, string>> = Object
 
 /** The migration file name (without `.sql`) that installs the current trigger. */
 export function eventTriggerMigration(spec: Pick<EventTriggerSpec, "name">): string {
-  if (INSTALLED_IN_0289.has(spec.name)) return RULE_START_MIGRATION;
+  if (INSTALLED_IN_0292.has(spec.name)) return RULE_START_MIGRATION;
   if (EVENT_WHEN_BEFORE_PAYMENT_FEE[spec.name]) return PAYMENT_FEE_MIGRATION;
   if (INSTALLED_IN_0263.has(spec.name)) return ONE_HANDOVER_EVENT_MIGRATION;
   if (INSTALLED_IN_0255.has(spec.name)) return ORDER_EXPIRED_MIGRATION;

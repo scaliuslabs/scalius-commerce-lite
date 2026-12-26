@@ -542,6 +542,7 @@ function WhatsAppFields() {
           whatsappAccessToken: draft.whatsappAccessToken,
           whatsappPhoneNumberId: draft.whatsappPhoneNumberId.trim(),
           whatsappTemplateName: draft.whatsappTemplateName.trim() || "auth_otp",
+          whatsappTemplateLanguage: draft.whatsappTemplateLanguage.trim() || "en_US",
         },
       })),
     invalidateQueryKeys: [customerRulesQuery.queryKey],
@@ -589,16 +590,26 @@ function WhatsAppFields() {
           onChange={(event) => auth.setValue("whatsappPhoneNumberId", toLatinDigits(event.target.value))}
         />
       </SettingsField>
-      <SettingsField id="wa-otp-template" label={t("waOtpTemplate")}>
-        <Input
-          id="wa-otp-template"
-          value={auth.values.whatsappTemplateName}
-          placeholder="auth_otp"
-          onChange={(event) => auth.setValue("whatsappTemplateName", event.target.value)}
-        />
-      </SettingsField>
       <FieldRow>
-        <SettingsField id="wa-order-template" label={t("waOrderTemplate")}>
+        <SettingsField id="wa-otp-template" label={t("waOtpTemplate")} help={t("waOtpHelp")}>
+          <Input
+            id="wa-otp-template"
+            value={auth.values.whatsappTemplateName}
+            placeholder="auth_otp"
+            onChange={(event) => auth.setValue("whatsappTemplateName", event.target.value)}
+          />
+        </SettingsField>
+        <SettingsField id="wa-otp-language" label={t("waOtpLanguage")} help={t("waLanguageHelp")}>
+          <Input
+            id="wa-otp-language"
+            value={auth.values.whatsappTemplateLanguage}
+            placeholder="en_US"
+            onChange={(event) => auth.setValue("whatsappTemplateLanguage", event.target.value)}
+          />
+        </SettingsField>
+      </FieldRow>
+      <FieldRow>
+        <SettingsField id="wa-order-template" label={t("waOrderTemplate")} help={t("waOrderHelp")}>
           <Input
             id="wa-order-template"
             value={template.templateName}
@@ -606,7 +617,7 @@ function WhatsAppFields() {
             onChange={(event) => setTemplate("templateName", event.target.value)}
           />
         </SettingsField>
-        <SettingsField id="wa-language" label={t("waLanguage")}>
+        <SettingsField id="wa-language" label={t("waOrderLanguage")}>
           <Input
             id="wa-language"
             value={template.languageCode}

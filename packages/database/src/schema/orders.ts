@@ -1526,7 +1526,7 @@ export type OrderItem = InferSelectModel<typeof orderItems>;
 export type InvoiceSequence = InferSelectModel<typeof invoiceSequences>;
 export type OrderInvoice = InferSelectModel<typeof orderInvoices>;
 /**
- * An order's tags (0289), written as a customer's are (`normalizeCustomerTag`).
+ * An order's tags (0292), written as a customer's are (`normalizeCustomerTag`).
  * `(tag, order_id)` serves "orders with tag X".
  */
 export const orderTagLinks = sqliteTable("order_tag_links", {

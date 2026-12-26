@@ -54,6 +54,7 @@ const BRIDGE_METHODS = [
   "messagingEmail",
   "messagingSms",
   "messagingNotifyStaff",
+  "messagingChat",
   "messagingPush",
   "timelineAdd",
   "ordersHold",
@@ -67,9 +68,11 @@ const BRIDGE_METHODS = [
   "jobsGet",
   "jobsList",
   "jobsCancel",
-  "uploadsGet",
-  "uploadsRead",
-  "uploadsDelete",
+  "filesCreate",
+  "filesAppend",
+  "filesGet",
+  "filesRead",
+  "filesDelete",
 ] as const satisfies ReadonlyArray<keyof PluginBridgeApi>;
 
 /** The app whose code is running in this async context; null in host code. */

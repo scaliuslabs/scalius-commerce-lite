@@ -484,7 +484,7 @@ export const themeEditorMessages = defineMessages({
     module_policies: "স্টোরের নীতিমালা",
     module_related: "সম্পর্কিত পণ্য",
     module_recently_viewed: "সম্প্রতি দেখা",
-    moduleHelp_key_attributes: "যে বৈশিষ্ট্যগুলো প্রধান হিসেবে চিহ্নিত করেছেন, ছোট টেবিলে।",
+    moduleHelp_key_attributes: "যে বৈশিষ্ট্যগুলো প্রধান বলে বেছে নিয়েছেন, ছোট টেবিলে।",
     moduleHelp_about_bullets: "পণ্যের বৈশিষ্ট্যের বুলেট তালিকা।",
     moduleHelp_spec_table: "পণ্যের সব বিস্তারিত তথ্য, টেবিলে।",
     moduleHelp_description: "পণ্যের বিবরণ।",

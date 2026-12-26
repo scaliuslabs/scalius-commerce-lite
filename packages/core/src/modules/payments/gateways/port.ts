@@ -126,6 +126,8 @@ export interface PaymentGateway<S extends GatewaySettings = GatewaySettings> ext
   /** Per-currency wire forms (`encodeProviderAmount`); absent: ISO minor units as they are. */
   readonly amountCodecs?: ProviderAmountCodecs;
   readonly supportsRefund: boolean;
+  /** Its hosted page opens only once: a buyer who chooses to pay again gets a new session, never the same page. */
+  readonly pageOpensOnce?: boolean;
   /**
    * `vault` (keeps methods, charges them off-session: `chargeSavedMethod`,
    * `deleteSavedMethod`), `manualCapture` (`capture`, `void`) and `disputes`

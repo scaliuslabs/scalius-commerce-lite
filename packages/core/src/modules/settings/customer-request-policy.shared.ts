@@ -81,7 +81,7 @@ export const CUSTOMER_REQUEST_ACTION_COPY: Record<CustomerRequestType, {
 
 export const CUSTOMER_REQUEST_STATE_REASONS = {
   cancellationUnavailable: "Cancellation requests are available before shipment starts.",
-  returnUnavailable: "Return requests are available after the order ships.",
+  returnUnavailable: "Return requests are available once the order is delivered.",
   refundUnavailable: "Refund requests are available for paid orders after fulfillment starts.",
 } as const;
 

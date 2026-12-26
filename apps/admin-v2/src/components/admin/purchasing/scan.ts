@@ -1,12 +1,12 @@
 // Counting arrivals with a keyboard-wedge barcode scanner: the scanner types
 // the code and Enter. Each scan of a line's SKU or barcode adds one unit to
-// that line, never past what is still to come.
+// that line, never past the most it takes.
 
 export interface ScanLine {
   id: string;
   sku: string;
   barcode: string | null;
-  /** Units still to come on this line (the most it can take). */
+  /** The most this line can take. */
   max: number;
 }
 

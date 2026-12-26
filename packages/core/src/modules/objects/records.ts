@@ -12,24 +12,34 @@
 // (`writeObjectRecords`). The SDK builds `update` and `increment` as
 // read-check-write loops over this compare-and-set, in the plugin's own
 // runtime, so both loaders behave the same.
+//
+// A write fills the columns the stored type names (its indexes, unique sets
+// and totals), and commits only while the type still names them: a run of the
+// version before an update never leaves a record out of an index or a total.
+// A read holds only through an index the type has and has built (build.ts).
 
 import type { Database } from "@scalius/database/client";
-import { base64UrlToText, textToBase64Url } from "@scalius/shared/base64url";
-import { buildBatchGuard, isBatchGuardError, safeBatch } from "@scalius/database/client";
+import { batchGuardedInteger, buildBatchGuard, isBatchGuardError, isDatabaseError, safeBatch } from "@scalius/database/client";
 import { objectRecords, objectTypes } from "@scalius/database/schema";
-import { and, asc, desc, eq, gt, gte, lt, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, lt, sql, type SQL } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
+import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import type { AppObjectCommit } from "@scalius/shared/checkout-app-facts";
 import { ObjectError } from "./errors";
 import { objectTypeId, prepareObjectData, objectDataWire, OBJECT_HANDLE_PATTERN, type ObjectTypeDeclaration, type ObjectStatus, type ObjectField } from "@scalius/shared/plugins/objects";
 import { objectRecordStatuses } from "@scalius/shared/plugins/object-status";
-import { customFieldMoney, isCustomFieldMoney, type CustomFieldCodecContext } from "@scalius/shared/custom-fields";
+import type { CustomFieldCodecContext } from "@scalius/shared/custom-fields";
 import { readStoreCurrency } from "../markets";
 import { storeCurrencyCodeSql, storeCurrencyFromCode, storeDecimalPlacesFromCode } from "../settings";
-import { OBJECT_BATCH_MAX_OPS, OBJECT_INDEX_COLUMNS, OBJECT_UNIQUE_COLUMNS } from "@scalius/shared/plugins/app-storage";
-import { encodeIndexTuple, indexedValue, indexPrefixUpperBound, recordIndexColumns, requireNoRange, requireRecord, requireRecordId, type IndexScalar } from "./index-encoding";
+import { OBJECT_BATCH_MAX_OPS, OBJECT_INDEX_COLUMNS, type ObjectQueryPlan, type ObjectWhere } from "@scalius/shared/plugins/app-storage";
+import { decodeCursor, encodeCursor, planQuery, requireRecord, requireRecordId, storedWhere } from "./index-encoding";
+import {
+  fillSlots, guessObjectType, holdTypes, indexBuilding, installedSlots, isStoredType, objectTypeState, ownSlots, parseBuild, reopenSlots, sawObjectType, SLOT_COLUMNS, slotSql, totalSlot,
+  type ObjectSlots, type ObjectTypeState, type SlotColumn, type StoredObjectType,
+} from "./slots";
 
-/** Filters by field, as the caller gave them: equality on a value; a money field matches `{ amountMinor, currency }` or its integer minor units. */
-export type ObjectWhere = Record<string, unknown>;
+/** Filters by field, as the caller gave them (`storedWhere`). */
+export type { ObjectWhere };
 
 export interface ObjectQueryInput {
   where?: ObjectWhere;
@@ -46,19 +56,25 @@ export interface ObjectQueryResult {
 
 export const OBJECT_DEFAULT_LIMIT = 50;
 export const OBJECT_MAX_LIMIT = 100;
-const REINDEX_PAGE = 50;
-type IndexColumn = (typeof OBJECT_INDEX_COLUMNS)[number];
 
-const fieldsOf = (entry: string | readonly string[]): string[] => (typeof entry === "string" ? [entry] : [...entry]);
+/** Reads a type's totals row beside its kept sums: built, or refused. */
+export async function readTotal<T>(db: Database, typeId: string, id: string, statement: PromiseLike<T[]>): Promise<{ rows: T[]; state: ObjectTypeState | undefined }> {
+  const [states, rows] = await safeBatch(db, [objectTypeState(db, typeId, true), statement as unknown as BatchItem<"sqlite">]);
+  const [state] = states as ObjectTypeState[];
+  if (state && (!(JSON.parse(state.slotsJson) as ObjectSlots).t?.includes(id) || parseBuild(state.buildJson)?.slots.includes(totalSlot(id)))) throw indexBuilding(state);
+  return { rows: rows as T[], state };
+}
 
-function uniqueViolation(error: unknown, declaration: ObjectTypeDeclaration): ObjectError | null {
+/** Other writes were in the way until the adapter gave up (adapter retries: `retryTursoConflicts`): nothing was written. */
+const crowded = () => new ObjectError("object_conflict", "Other writes of these records were in the way, and nothing was written: try again.");
+
+function uniqueViolation(error: unknown, type: StoredObjectType): ObjectError | null {
   for (let current: unknown = error, hops = 0; current && hops < 5; hops += 1) {
     const message = current instanceof Error ? current.message : String(current);
     const match = /object_records[._](u[12])/i.exec(message);
     if (/object_records[._]handle|object_records\.type_id, object_records\.handle/i.test(message)) return new ObjectError("object_unique_violation", "Another record has this handle.");
     if (match) {
-      const slot = match[1]!.toLowerCase() === "u1" ? 0 : 1;
-      const fields = fieldsOf(declaration.unique[slot] ?? []);
+      const fields = (JSON.parse(type.slotsJson) as ObjectSlots)[match[1]!.toLowerCase() as "u1" | "u2"]?.split("+") ?? [];
       return new ObjectError("object_unique_violation", `Another record already has this ${fields.join(" + ")}.`, { fields });
     }
     current = current instanceof Error ? (current as Error & { cause?: unknown }).cause : undefined;
@@ -151,7 +167,10 @@ export type ObjectOperation =
   | { op: "delete"; object: string; id: string; expectedRevision?: number | null }
   | { op: "check"; object: string; id: string; expectedRevision: number | null };
 
+/** An update of the type is one write; more than two while one batch is planned is none we wait for. */
+const SHAPE_ATTEMPTS = 3;
 const CONFLICT_MARKER = "object_conflict";
+const SHAPE_MARKER = "object_type_changed";
 
 function requireExpectedRevision(value: unknown, required: boolean): ObjectExpectedRevision {
   if (value === undefined && !required) return undefined;
@@ -165,6 +184,8 @@ interface PlannedWrite {
   writes: unknown[];
   /** Index in `writes` of each operation's write (null: none). */
   writeIndex: Array<number | null>;
+  /** By type: slots of another version of the app a record cannot fill. */
+  unfilled: Map<string, string[]>;
 }
 
 function planRecordWrites(
@@ -173,9 +194,11 @@ function planRecordWrites(
   objects: (name: string) => ObjectTypeDeclaration,
   operations: readonly ObjectOperation[],
   context: CustomFieldCodecContext,
+  stored: (name: string) => StoredObjectType,
+  installed: ReadonlyMap<string, ReadonlySet<string>>,
 ): PlannedWrite {
   const seen = new Set<string>();
-  const planned: PlannedWrite = { guards: [], writes: [], writeIndex: [] };
+  const planned: PlannedWrite = { guards: [], writes: [], writeIndex: [], unfilled: new Map() };
   operations.forEach((operation, index) => {
     if (typeof operation !== "object" || operation === null || !["put", "delete", "check"].includes(operation.op)) {
       throw new ObjectError("object_invalid_batch", "Each operation is { op: \"put\" | \"delete\" | \"check\", object, id, … }.");
@@ -213,6 +236,8 @@ function planRecordWrites(
     const { data, json } = requireRecord(checked.data);
     if (!statuses.includes(status)) throw new ObjectError("object_invalid", "Only storefront objects have draft or published status.");
     if (operation.handle !== undefined && (!declaration.handle || (operation.handle !== null && !OBJECT_HANDLE_PATTERN.test(operation.handle)))) throw new ObjectError("object_invalid", "This object does not accept that handle.");
+    const { columns, unfilled } = fillSlots(stored(operation.object), data, new Set([...ownSlots(declaration), ...installed.get(operation.object) ?? []]));
+    if (unfilled.length) planned.unfilled.set(operation.object, [...planned.unfilled.get(operation.object) ?? [], ...unfilled]);
     // A write advances the record's revision and (cdep trigger, 0110) the
     // object's storefront key.
     planned.writes.push(db.insert(objectRecords).values({
@@ -225,7 +250,7 @@ function planRecordWrites(
       ev: declaration.events,
       position: operation.position ?? 0,
       revision: 1,
-      ...recordIndexColumns(declaration, data),
+      ...columns,
       createdAt: sql`unixepoch()`,
       updatedAt: sql`unixepoch()`,
     }).onConflictDoUpdate({
@@ -243,10 +268,18 @@ function planRecordWrites(
         k4: sql`excluded.k4`,
         u1: sql`excluded.u1`,
         u2: sql`excluded.u2`,
+        totalsJson: sql`excluded.totals_json`,
         updatedAt: sql`excluded.updated_at`,
       },
     }).returning({ revision: objectRecords.revision }));
   });
+  const written = [...new Set(operations.flatMap((operation) => operation.op === "put" ? [operation.object] : []))];
+  if (written.length) {
+    const typeIds = written.map((name) => objectTypeId(namespace, name));
+    // Read together with the revisions: what a slot left unfilled reopens is built on what the type builds now.
+    planned.guards.push(buildBatchGuard(db, and(...written.map((name, at) => isStoredType(typeIds[at]!, { ...stored(name), ...(planned.unfilled.has(name) ? {} : { buildJson: undefined }) })))!, SHAPE_MARKER));
+    planned.writes.push(...holdTypes(db, typeIds), ...[...planned.unfilled].map(([name, slots]) => reopenSlots(db, objectTypeId(namespace, name), stored(name).buildJson ?? null, slots)));
+  }
   return planned;
 }
 
@@ -300,17 +333,46 @@ export async function writeObjectRecords(
     });
   }
   const needsCurrency = operations.some((operation) => operation.op === "put" && objects(operation.object).fields.some((field) => field.type === "money" || field.type === "list.money"));
-  const context = needsCurrency ? await readStoreCurrency(db).then((value) => ({ currencyCode: value.code, decimalPlaces: value.decimalPlaces, priceIncrementMinor: value.priceIncrementMinor })) : { currencyCode: "USD", decimalPlaces: 2 };
-  const planned = planRecordWrites(db, namespace, objects, operations, context);
-  let results: unknown[];
-  try {
+  const context = needsCurrency ? await readStoreCurrency(db).then((value) => ({ currencyCode: value.code, decimalPlaces: value.decimalPlaces })) : { currencyCode: "USD", decimalPlaces: 2 };
+  const types = new Map<string, StoredObjectType>();
+  const installed = new Map<string, ReadonlySet<string>>();
+  const stored = (name: string) => {
+    const known = types.get(name) ?? guessObjectType(objectTypeId(namespace, name), objects(name));
+    types.set(name, known);
+    return known;
+  };
+  const readTypes = async (names: Iterable<string>) => {
+    for (const name of names) {
+      const typeId = objectTypeId(namespace, name);
+      const [state] = await objectTypeState(db, typeId);
+      if (!state) throw new ObjectError("object_undeclared_type", `The store has no object type "${name}" of this app.`);
+      types.set(name, sawObjectType(typeId, state));
+      installed.set(name, installedSlots(state));
+    }
+  };
+  const put = new Set(operations.flatMap((operation) => operation.op === "put" ? [operation.object] : []));
+  let planned: PlannedWrite;
+  let results: unknown[] | undefined;
+  for (let attempt = 1; ; attempt += 1) try {
+    planned = planRecordWrites(db, namespace, objects, operations, context, stored, installed);
+    // A slot is reopened on what the type builds now, which only a read of it tells.
+    const unread = [...planned.unfilled.keys()].filter((name) => stored(name).buildJson === undefined);
+    if (unread.length) {
+      await readTypes(unread);
+      planned = planRecordWrites(db, namespace, objects, operations, context, stored, installed);
+    }
     results = await safeBatch(db, [...planned.guards, ...planned.writes] as never) as unknown[];
+    break;
   } catch (error) {
+    if (isBatchGuardError(error, SHAPE_MARKER) && attempt < SHAPE_ATTEMPTS) {
+      await readTypes(put);
+      continue;
+    }
+    if (isBatchGuardError(error, SHAPE_MARKER)) throw new ObjectError("object_conflict", "The object type was being updated: try again.");
+    if (isDatabaseError(error, "write_conflict")) throw crowded();
     const index = conflictIndex(error, operations.length);
     if (index !== null) throw conflictError(index, operations);
-    const unique = operations.map((operation) => operation.op === "put" ? objects(operation.object) : null)
-      .map((declaration) => declaration ? uniqueViolation(error, declaration) : null)
-      .find((violation) => violation !== null);
+    const unique = [...put].map((name) => uniqueViolation(error, stored(name))).find((violation) => violation !== null);
     throw unique ?? error;
   }
   const written = results.slice(planned.guards.length);
@@ -354,9 +416,17 @@ export async function deleteObjectRecord(
   }
   const deleted = await db.delete(objectRecords)
     .where(and(owned(namespace, object), eq(objectRecords.id, recordId)))
-    .returning({ id: objectRecords.id });
+    .returning({ id: objectRecords.id })
+    .catch((error: unknown) => { throw isDatabaseError(error, "write_conflict") ? crowded() : error; });
   return deleted.length > 0;
 }
+
+/** The type's storefront visibility moves every record at once (OBJECT_RECORD_MACHINE's storefront_on / storefront_off), in the write that changes the type. */
+export const restateRecords = (db: Database, typeId: string, type: Pick<ObjectTypeDeclaration, "storefront" | "events" | "handle">) => db.update(objectRecords).set({
+  status: type.storefront ? sql`CASE WHEN ${objectRecords.status} = 'active' THEN 'draft' ELSE ${objectRecords.status} END` : "active",
+  pub: type.storefront ? sql`CASE WHEN ${objectRecords.status} = 'published' THEN 1 ELSE 0 END` : false, ev: type.events,
+  ...(!type.handle ? { handle: null } : {}),
+}).where(eq(objectRecords.typeId, typeId));
 
 // ── Commits with an order ────────────────────────────────────────────────
 
@@ -390,11 +460,30 @@ export function prepareAppObjectCommit(input: {
     id: input.id === null ? null : requireRecordId(input.id),
     expectedRevision: input.expectedRevision,
     dataJson: json,
-    columns: recordIndexColumns(input.declaration, data),
+    own: [...ownSlots(input.declaration)],
+    ...fillCommit(guessObjectType(objectTypeId(input.pluginId, input.object), input.declaration), json, ownSlots(input.declaration)),
   };
 }
 
 const APP_OBJECT_COMMIT_CONFLICT = "app_object_commit_conflict";
+const APP_OBJECT_TYPE_CHANGED = "app_object_type_changed";
+const fillCommit = (type: StoredObjectType, dataJson: string, own: ReadonlySet<string>) => ({ type, ...fillSlots(type, JSON.parse(dataJson) as Record<string, unknown>, own) });
+
+/**
+ * Whether a failed order commit may run again: the types of its app records changed since the commits were prepared (an
+ * update of the app), or were not as this process last saw them, and the commits now fill what they are. An app's update
+ * costs no order.
+ */
+export async function refreshAppObjectCommits(db: Database, commits: readonly AppObjectCommit[], error: unknown): Promise<boolean> {
+  if (!isBatchGuardError(error, APP_OBJECT_TYPE_CHANGED)) return false;
+  for (const commit of commits) {
+    const typeId = objectTypeId(commit.pluginId, commit.object);
+    const [state] = await objectTypeState(db, typeId);
+    if (!state) return false;
+    Object.assign(commit, fillCommit(sawObjectType(typeId, state), commit.dataJson, new Set(commit.own)));
+  }
+  return true;
+}
 
 /**
  * The statements of app record commits for a caller's own atomic batch
@@ -410,13 +499,15 @@ export function appObjectCommitStatements(db: Database, commits: readonly AppObj
     const id = commit.id ?? orderId;
     const target = and(owned(commit.pluginId, commit.object), eq(objectRecords.id, id));
     const matching = sql`SELECT 1 FROM ${objectRecords} WHERE ${target}`;
-    guards.push(buildBatchGuard(
-      db,
-      commit.expectedRevision === null
-        ? sql`NOT EXISTS (${matching})`
-        : sql`EXISTS (${matching} AND ${objectRecords.revision} = ${commit.expectedRevision})`,
-      APP_OBJECT_COMMIT_CONFLICT,
-    ));
+    const unmoved = commit.expectedRevision === null
+      ? sql`NOT EXISTS (${matching})`
+      : sql`EXISTS (${matching} AND ${objectRecords.revision} = ${commit.expectedRevision})`;
+    const typeId = objectTypeId(commit.pluginId, commit.object);
+    const unchanged = commit.unfilled.length ? commit.type : { ...commit.type, buildJson: undefined };
+    // A slot of another version it cannot fill is reopened on what the type builds now: unread, the type is read first (`refreshAppObjectCommits`).
+    const known = commit.unfilled.length && commit.type.buildJson === undefined ? sql`1 = 0` : isStoredType(typeId, unchanged);
+    guards.push(db.select({ batchGuard: batchGuardedInteger(unmoved, batchGuardedInteger(known, sql`1`, APP_OBJECT_TYPE_CHANGED), APP_OBJECT_COMMIT_CONFLICT) }).from(sql`(SELECT 1) AS batch_guard_source`));
+    writes.push(...holdTypes(db, [typeId]), ...(commit.unfilled.length ? [reopenSlots(db, typeId, commit.type.buildJson ?? null, commit.unfilled)] : []));
     const columns = commit.columns;
     writes.push(db.insert(objectRecords).values({
       typeId: objectTypeId(commit.pluginId, commit.object),
@@ -431,6 +522,7 @@ export function appObjectCommitStatements(db: Database, commits: readonly AppObj
       k4: columns.k4 ?? null,
       u1: columns.u1 ?? null,
       u2: columns.u2 ?? null,
+      totalsJson: columns.totalsJson ?? null,
       createdAt: sql`unixepoch()`,
       updatedAt: sql`unixepoch()`,
     }).onConflictDoUpdate({
@@ -445,6 +537,7 @@ export function appObjectCommitStatements(db: Database, commits: readonly AppObj
         k4: sql`excluded.k4`,
         u1: sql`excluded.u1`,
         u2: sql`excluded.u2`,
+        totalsJson: sql`excluded.totals_json`,
         updatedAt: sql`excluded.updated_at`,
       },
     }));
@@ -452,9 +545,9 @@ export function appObjectCommitStatements(db: Database, commits: readonly AppObj
   return { guards, writes };
 }
 
-/** An app record commit lost its race (its record changed) or broke the object's unique index. */
+/** An app record commit lost its race (its record changed, its type is gone) or broke the object's unique index. */
 export function isAppObjectCommitConflict(error: unknown): boolean {
-  if (isBatchGuardError(error, APP_OBJECT_COMMIT_CONFLICT)) return true;
+  if (isBatchGuardError(error, APP_OBJECT_COMMIT_CONFLICT) || isBatchGuardError(error, APP_OBJECT_TYPE_CHANGED)) return true;
   // A unique index of the object (`u1`, `u2`) another record took meanwhile.
   for (let current: unknown = error, hops = 0; current && hops < 5; hops += 1) {
     const message = current instanceof Error ? current.message : String(current);
@@ -466,128 +559,75 @@ export function isAppObjectCommitConflict(error: unknown): boolean {
 
 // ── Queries ──────────────────────────────────────────────────────────────
 
-interface QueryPlan {
-  /** Null orders and pages by record id alone. */
-  column: IndexColumn | null;
-  condition: SQL | undefined;
-  /** Whether the index column orders the page (else record id). */
-  orderByIndex: boolean;
-  fingerprint: string;
+/** One record as a read through an index gives it; `slot` null where no column holds the index for every record. */
+export interface IndexedRow {
+  slot: SlotColumn | null; id: string | null; dataJson: string; sort: string | null; revision: number; handle: string | null; status: ObjectStatus; currencyCode: string | null;
 }
+export interface IndexedRead { status?: ObjectStatus | undefined; descending?: boolean; cursor?: { id: string; sort: string } | undefined; limit: number }
 
-function fnv1a(value: string): string {
-  let hash = 0x811c9dc5;
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return (hash >>> 0).toString(16).padStart(8, "0");
+/** What a plan says of the column it goes through. */
+export function planCondition(plan: ObjectQueryPlan, column: SQL | SQLiteColumn, read: Pick<IndexedRead, "cursor" | "descending"> = {}): SQL {
+  if (plan.equals !== null) return sql`${column} = ${plan.equals}`;
+  // The cursor takes the place of the bound it is past, as one pair, so a page deep in a range reads its own rows only.
+  return !read.cursor || !plan.ordered ? sql`${column} >= ${plan.range!.gte} AND ${column} < ${plan.range!.lt}`
+    : read.descending ? sql`(${column}, found.id) < (${read.cursor.sort}, ${read.cursor.id}) AND ${column} >= ${plan.range!.gte}`
+      : sql`(${column}, found.id) > (${read.cursor.sort}, ${read.cursor.id}) AND ${column} < ${plan.range!.lt}`;
 }
-
-function sameFields(left: readonly string[], right: readonly string[]): boolean {
-  return left.length === right.length && left.every((field) => right.includes(field));
-}
-
-function scalarOf(where: ObjectWhere, field: string, declaration: ObjectTypeDeclaration): IndexScalar {
-  return indexedValue(declaration, field, where[field]);
-}
+/** The columns an index may stand in: a unique set also in its own, for an exact lookup. */
+const columnsOf = (plan: ObjectQueryPlan): readonly SlotColumn[] => (plan.unique ? SLOT_COLUMNS : OBJECT_INDEX_COLUMNS);
 
 /**
- * The declared index a query uses: the where fields must be exactly the
- * leading fields of one index (equality), and an orderBy field must be the
- * next field of that same index. A unique field set also answers an exact
- * lookup on all of its fields with values (its `u` column, no index slot of
- * its own). Anything else is refused, never scanned.
+ * A plan's records in one statement, whichever column holds its index: a part for each, of which the database runs the
+ * one the type names (`slotSql`). At least one row says that slot; one without an `id` is no record.
  */
-export function planObjectRecordQuery(
-  declaration: ObjectTypeDeclaration,
-  input: Pick<ObjectQueryInput, "where" | "orderBy">,
-): QueryPlan {
-  const where = input.where ?? {};
-  const whereFields = Object.keys(where);
-  const orderField = input.orderBy?.field;
-  if (whereFields.length === 0 && (orderField === undefined || orderField === "id")) {
-    return { column: null, condition: undefined, orderByIndex: false, fingerprint: "id" };
-  }
-  for (const [slot, entry] of declaration.indexes.entries()) {
-    const fields = fieldsOf(entry);
-    const fixed = fields.slice(0, whereFields.length);
-    if (whereFields.length > fields.length || !sameFields(fixed, whereFields)) continue;
-    const exact = whereFields.length === fields.length;
-    if (orderField !== undefined && orderField !== "id") {
-      if (exact ? !fields.includes(orderField) : fields[whereFields.length] !== orderField) continue;
-    }
-    const column = OBJECT_INDEX_COLUMNS[slot]!;
-    const target = objectRecords[column];
-    if (whereFields.length === 0) return { column, condition: undefined, orderByIndex: true, fingerprint: `${column}::${orderField ?? ""}` };
-    const encoded = encodeIndexTuple(fixed.map((field) => scalarOf(where, field, declaration)), fixed);
-    // A cursor belongs to one query: the index, the values and the order field.
-    const fingerprint = `${column}:${fnv1a(encoded)}:${orderField ?? ""}`;
-    if (exact) return { column, condition: eq(target, encoded), orderByIndex: false, fingerprint };
-    return {
-      column,
-      condition: and(gte(target, encoded), lt(target, indexPrefixUpperBound(encoded))),
-      orderByIndex: orderField !== undefined && orderField !== "id",
-      fingerprint,
-    };
-  }
-  // A unique set leaves out records missing any of its fields, so it answers
-  // only an exact lookup with every value given.
-  for (const [slot, entry] of declaration.unique.entries()) {
-    const fields = fieldsOf(entry);
-    if (!sameFields(fields, whereFields) || fields.some((field) => where[field] === null || where[field] === undefined)) continue;
-    if (orderField !== undefined && orderField !== "id" && !fields.includes(orderField)) continue;
-    const column = OBJECT_UNIQUE_COLUMNS[slot]!;
-    const encoded = encodeIndexTuple(fields.map((field) => scalarOf(where, field, declaration)), fields);
-    return { column: null, condition: eq(objectRecords[column], encoded), orderByIndex: false, fingerprint: `${column}:${fnv1a(encoded)}:${orderField ?? ""}` };
-  }
-  const declared = [
-    ...declaration.indexes.map((entry) => fieldsOf(entry).join("+")),
-    ...declaration.unique.map((entry) => `unique ${fieldsOf(entry).join("+")}`),
-  ].join(", ") || "none";
-  throw new ObjectError(
-    "object_unindexed_query",
-    `Query by the leading fields of a declared index and order by its next field (declared indexes: ${declared}).`,
-  );
+export function indexedRecords(db: Database, typeId: string, plan: ObjectQueryPlan, read: IndexedRead) {
+  const slot = slotSql(typeId, plan.index!, plan.unique);
+  const direction = sql.raw(read.descending ? "DESC" : "ASC");
+  const parts = columnsOf(plan).map((name) => {
+    const column = sql.raw(`found.${name}`);
+    return sql`SELECT * FROM (SELECT ${sql.raw(`'${name}'`)} AS slot, found.id AS id, found.data_json AS "dataJson", ${plan.ordered ? column : sql`NULL`} AS sort, found.revision AS revision, found.handle AS handle, found.status AS status, ${storeCurrencyCodeSql()} AS "currencyCode"
+      FROM object_records AS found WHERE found.type_id = ${typeId} AND ${sql.raw(`'${name}'`)} = ${slot} AND ${planCondition(plan, column, read)}
+        ${read.cursor && !plan.ordered ? sql`AND found.id ${sql.raw(read.descending ? "<" : ">")} ${read.cursor.id}` : sql``} ${read.status ? sql`AND found.status = ${read.status}` : sql``}
+      ORDER BY ${plan.ordered ? sql`${column} ${direction}, ` : sql``}found.id ${direction} LIMIT ${read.limit}) AS ${sql.raw(`by_${name}`)}`;
+  });
+  // The slot's own row first, then the one part that runs, in its order: nothing is gathered or sorted again. D1 takes at most five parts in one union.
+  const union = (each: SQL[]) => sql.join(each, sql` UNION ALL `);
+  const answered = union([
+    sql`SELECT ${slot} AS slot, NULL AS id, NULL AS "dataJson", NULL AS sort, NULL AS revision, NULL AS handle, NULL AS status, NULL AS "currencyCode"`,
+    ...parts.slice(0, 3), ...(parts.length <= 4 ? parts.slice(3) : [sql`SELECT * FROM (${union(parts.slice(3))}) AS uniques`]),
+  ]);
+  const value = <T>(name: keyof IndexedRow) => sql<T>`${sql.raw(`indexed."${name}"`)}`.as(name);
+  return db.select({
+    slot: value<IndexedRow["slot"]>("slot"), id: value<string | null>("id"), dataJson: value<string>("dataJson"), sort: value<string | null>("sort"), revision: value<number>("revision"),
+    handle: value<string | null>("handle"), status: value<ObjectStatus>("status"), currencyCode: value<string | null>("currencyCode"),
+  }).from(sql`(${answered}) AS indexed`);
 }
 
-interface Cursor { f: string; s: string | null; i: string }
-
-const encodeCursor = (cursor: Cursor): string => textToBase64Url(JSON.stringify(cursor));
-
-function decodeCursor(value: string, fingerprint: string): Cursor {
-  try {
-    const parsed = JSON.parse(base64UrlToText(value)) as Partial<Cursor>;
-    if (parsed.f === fingerprint && typeof parsed.i === "string" && (parsed.s === null || typeof parsed.s === "string")) {
-      return parsed as Cursor;
-    }
-  } catch {
-    // Fall through to the refusal.
-  }
-  throw new ObjectError("object_invalid_cursor", "The cursor does not belong to this query.");
+/** The records a plan finds through its index, or a refusal while it is built. */
+async function recordsThrough(db: Database, typeId: string, plan: ObjectQueryPlan, read: IndexedRead): Promise<Array<IndexedRow & { id: string }>> {
+  const rows = await indexedRecords(db, typeId, plan, read);
+  if (!rows[0]?.slot) await requireIndex(db, typeId);
+  return rows.filter((row): row is IndexedRow & { id: string } => row.id !== null);
 }
 
-async function storedWhere(db: Database, declaration: ObjectTypeDeclaration, where: ObjectWhere | undefined): Promise<ObjectWhere | undefined> {
-  if (!where) return where;
-  requireNoRange(where);
-  const money = declaration.fields.filter((field) => field.type === "money" && where[field.key] !== undefined && where[field.key] !== null);
-  if (!money.length) return where;
-  const currency = await readStoreCurrency(db);
-  const context = { currencyCode: currency.code, decimalPlaces: currency.decimalPlaces, priceIncrementMinor: currency.priceIncrementMinor };
-  // A bare whole number (a query-string filter) is minor units of the store currency.
-  const asMoney = (value: unknown) => isCustomFieldMoney(value) ? value
-    : typeof value === "number" || (typeof value === "string" && /^\d{1,16}$/.test(value)) ? customFieldMoney(Number(value), context) : value;
-  const checked = prepareObjectData({ fields: money.map((field) => ({ ...field, required: false })) }, Object.fromEntries(money.map((field) => [field.key, asMoney(where[field.key])])), context);
-  if (!checked.ok) throw new ObjectError("object_invalid", "Check the object filter.", checked.issues);
-  return { ...where, ...checked.data } as ObjectWhere;
+/** No column held the index: it is being built, unless the store has no such type, and so no record. */
+async function requireIndex(db: Database, typeId: string): Promise<void> {
+  const [state] = await objectTypeState(db, typeId);
+  if (state) throw indexBuilding(state);
+}
+
+/** `where` as the index compares it. Only a filter on money reads the store's currency. */
+export async function readWhere(db: Database, declaration: Pick<ObjectTypeDeclaration, "fields">, where: ObjectWhere | undefined): Promise<ObjectWhere> {
+  const money = where && declaration.fields.some((field) => field.type === "money" && where[field.key] !== undefined && where[field.key] !== null);
+  const currency = money ? await readStoreCurrency(db) : { code: "USD", decimalPlaces: 2 };
+  return storedWhere(declaration, where ?? {}, { currencyCode: currency.code, decimalPlaces: currency.decimalPlaces });
 }
 
 /** Continue after a byte-bounded admin page without skipping its remaining rows. */
 export async function objectCursorAfter(db: Database, declaration: ObjectTypeDeclaration, input: ObjectQueryInput,
   row: { id: string; k1: string | null; k2: string | null; k3: string | null; k4: string | null }): Promise<string> {
-  const plan = planObjectRecordQuery(declaration, { ...input, where: await storedWhere(db, declaration, input.where) });
-  return encodeCursor({ f: `${plan.fingerprint}:${input.orderBy?.direction === "desc" ? "desc" : "asc"}`,
-    s: plan.orderByIndex && plan.column ? row[plan.column] : null, i: row.id });
+  const plan = planQuery(declaration, await readWhere(db, declaration, input.where), input.orderBy);
+  return encodeCursor(plan, input.orderBy?.direction, { id: row.id, sort: plan.ordered ? row[plan.column as "k1"] : null });
 }
 
 export async function queryObjectRecords(
@@ -597,32 +637,24 @@ export async function queryObjectRecords(
   declaration: ObjectTypeDeclaration,
   input: ObjectQueryInput = {},
 ): Promise<ObjectQueryResult> {
-  const plan = planObjectRecordQuery(declaration, { ...input, where: await storedWhere(db, declaration, input.where) });
-  const fingerprint = `${plan.fingerprint}:${input.orderBy?.direction === "desc" ? "desc" : "asc"}`;
+  const plan = planQuery(declaration, await readWhere(db, declaration, input.where), input.orderBy);
   const limit = Math.min(Math.max(1, Math.floor(input.limit ?? OBJECT_DEFAULT_LIMIT)), OBJECT_MAX_LIMIT);
   if (!Number.isFinite(limit)) throw new ObjectError("object_invalid_cursor", "The limit must be a number.");
   const descending = input.orderBy?.direction === "desc";
-  const sortColumn = plan.orderByIndex && plan.column ? objectRecords[plan.column] : null;
-  const after = descending ? lt : gt;
-  let keyset: SQL | undefined;
-  if (input.cursor) {
-    const cursor = decodeCursor(input.cursor, fingerprint);
-    keyset = sortColumn
-      ? or(after(sortColumn, cursor.s ?? ""), and(eq(sortColumn, cursor.s ?? ""), after(objectRecords.id, cursor.i)))
-      : after(objectRecords.id, cursor.i);
+  const cursor = input.cursor ? decodeCursor(plan, input.orderBy?.direction, input.cursor) : undefined;
+  const typeId = objectTypeId(namespace, object);
+  let rows: Array<Omit<IndexedRow, "slot" | "id"> & { id: string }>;
+  if (plan.index === null) {
+    const direction = descending ? desc : asc;
+    rows = await db.select({
+      id: objectRecords.id, dataJson: objectRecords.dataJson, sort: sql<null>`NULL`.as("sort"), currencyCode: storeCurrencyCodeSql(),
+      revision: objectRecords.revision, handle: objectRecords.handle, status: objectRecords.status,
+    }).from(objectRecords)
+      .where(and(owned(namespace, object), cursor && (descending ? lt(objectRecords.id, cursor.id) : gt(objectRecords.id, cursor.id)), input.status ? eq(objectRecords.status, input.status) : undefined))
+      .orderBy(direction(objectRecords.id)).limit(limit + 1).all();
+  } else {
+    rows = await recordsThrough(db, typeId, plan, { status: input.status, descending, cursor, limit: limit + 1 });
   }
-  const direction = descending ? desc : asc;
-  const rows = await db.select({
-    id: objectRecords.id,
-    dataJson: objectRecords.dataJson,
-    sort: sortColumn ?? objectRecords.id,
-    currencyCode: storeCurrencyCodeSql(),
-    revision: objectRecords.revision, handle: objectRecords.handle, status: objectRecords.status,
-  }).from(objectRecords)
-    .where(and(owned(namespace, object), plan.condition, keyset, input.status ? eq(objectRecords.status, input.status) : undefined))
-    .orderBy(...(sortColumn ? [direction(sortColumn), direction(objectRecords.id)] : [direction(objectRecords.id)]))
-    .limit(limit + 1)
-    .all();
   const page = rows.slice(0, limit);
   const last = page.at(-1);
   const records = page.map((row) => ({ id: row.id, revision: row.revision, handle: row.handle, status: row.status, data: objectDataWire(declaration, JSON.parse(row.dataJson) as Record<string, unknown>, currencyContext(row.currencyCode)) }));
@@ -630,7 +662,7 @@ export async function queryObjectRecords(
   return {
     records,
     nextCursor: rows.length > limit && last
-      ? encodeCursor({ f: fingerprint, s: sortColumn ? String(last.sort ?? "") : null, i: last.id })
+      ? encodeCursor(plan, input.orderBy?.direction, last)
       : null,
   };
 }
@@ -643,10 +675,10 @@ export async function objectRecordExists(
   declaration: ObjectTypeDeclaration,
   where: ObjectWhere,
 ): Promise<boolean> {
-  const plan = planObjectRecordQuery(declaration, { where: await storedWhere(db, declaration, where) });
-  const row = await db.select({ id: objectRecords.id }).from(objectRecords)
-    .where(and(owned(namespace, object), plan.condition)).limit(1).get();
-  return row !== undefined;
+  const plan = planQuery(declaration, await readWhere(db, declaration, where));
+  const typeId = objectTypeId(namespace, object);
+  if (plan.index === null) return (await db.select({ id: objectRecords.id }).from(objectRecords).where(eq(objectRecords.typeId, typeId)).limit(1).get()) !== undefined;
+  return (await recordsThrough(db, typeId, plan, { limit: 1 })).length > 0;
 }
 
 export async function countObjectRecords(
@@ -657,73 +689,15 @@ export async function countObjectRecords(
   where: ObjectWhere = {},
   status?: ObjectStatus,
 ): Promise<number> {
-  const plan = planObjectRecordQuery(declaration, { where: await storedWhere(db, declaration, where) });
-  const row = await db.select({ count: sql<number>`count(*)` }).from(objectRecords)
-    .where(and(owned(namespace, object), plan.condition, status ? eq(objectRecords.status, status) : undefined)).get();
-  return Number(row?.count ?? 0);
-}
-
-/** Rebuild index slots and type metadata atomically; stale record reads abort the batch. */
-export async function reindexObjectType(
-  db: Database,
-  namespace: string,
-  object: string,
-  declaration: ObjectTypeDeclaration,
-  before: unknown[] = [],
-): Promise<number> {
-  let afterId: string | null = null;
-  const prepared: Array<{ id: string; revision: number; k1: string | null; k2: string | null; k3: string | null; k4: string | null; u1: string | null; u2: string | null }> = [];
-  const unique = [new Set<string>(), new Set<string>()];
-  for (;;) {
-    const rows: Array<{ id: string; dataJson: string; revision: number }> = await db.select({ id: objectRecords.id, dataJson: objectRecords.dataJson, revision: objectRecords.revision })
-      .from(objectRecords).where(and(owned(namespace, object), afterId === null ? undefined : gt(objectRecords.id, afterId)))
-      .orderBy(asc(objectRecords.id)).limit(REINDEX_PAGE).all();
-    if (!rows.length) break;
-    for (const row of rows) {
-      const columns = recordIndexColumns(declaration, JSON.parse(row.dataJson) as Record<string, unknown>);
-      for (const [slot, key] of OBJECT_UNIQUE_COLUMNS.entries()) {
-        const value = columns[key];
-        if (value !== null && value !== undefined) {
-          if (unique[slot]!.has(value)) throw new ObjectError("object_unique_violation", "Existing records share a value required to be unique.");
-          unique[slot]!.add(value);
-        }
-      }
-      prepared.push({ id: row.id, revision: row.revision, k1: columns.k1 ?? null, k2: columns.k2 ?? null, k3: columns.k3 ?? null, k4: columns.k4 ?? null, u1: columns.u1 ?? null, u2: columns.u2 ?? null });
-    }
-    afterId = rows.at(-1)!.id;
-  }
+  const plan = planQuery(declaration, await readWhere(db, declaration, where));
   const typeId = objectTypeId(namespace, object);
-  const versions = JSON.stringify(prepared.map(({ id, revision }) => ({ id, revision })));
-  const guard = buildBatchGuard(db, sql`(SELECT count(*) FROM ${objectRecords} WHERE ${objectRecords.typeId} = ${typeId}) = ${prepared.length}
-    AND NOT EXISTS (SELECT 1 FROM json_each(${versions}) AS expected WHERE NOT EXISTS (SELECT 1 FROM ${objectRecords}
-      WHERE ${objectRecords.typeId} = ${typeId} AND ${objectRecords.id} = json_extract(expected.value, '$.id') AND ${objectRecords.revision} = CAST(json_extract(expected.value, '$.revision') AS INTEGER)))`, "object_reindex_conflict");
-  const writes: unknown[] = [guard, ...before];
-  if (prepared.length) {
-    // Clear only inside the same transaction: new unique fields may swap the old slot values.
-    writes.push(db.update(objectRecords).set({ u1: null, u2: null }).where(eq(objectRecords.typeId, typeId)));
-    for (let offset = 0; offset < prepared.length; offset += 90) {
-      const page = JSON.stringify(prepared.slice(offset, offset + 90));
-      const changed = db.$with("changed").as(db.select({
-        id: sql<string>`json_extract(value, '$.id')`.as("id"),
-        k1: sql<string | null>`json_extract(value, '$.k1')`.as("k1"),
-        k2: sql<string | null>`json_extract(value, '$.k2')`.as("k2"),
-        k3: sql<string | null>`json_extract(value, '$.k3')`.as("k3"),
-        k4: sql<string | null>`json_extract(value, '$.k4')`.as("k4"),
-        u1: sql<string | null>`json_extract(value, '$.u1')`.as("u1"),
-        u2: sql<string | null>`json_extract(value, '$.u2')`.as("u2"),
-      }).from(sql`json_each(${page})`));
-      const value = (column: string) => sql`(SELECT ${sql.raw(column)} FROM changed WHERE changed.id = ${objectRecords.id})`;
-      writes.push(db.with(changed).update(objectRecords).set({ k1: value("k1"), k2: value("k2"), k3: value("k3"), k4: value("k4"), u1: value("u1"), u2: value("u2") })
-        .where(and(eq(objectRecords.typeId, typeId), sql`${objectRecords.id} IN (SELECT id FROM changed)`)));
-    }
-    // The type's storefront visibility moves every record at once (OBJECT_RECORD_MACHINE's storefront_on / storefront_off).
-    writes.push(db.update(objectRecords).set({
-      status: declaration.storefront ? sql`CASE WHEN ${objectRecords.status} = 'active' THEN 'draft' ELSE ${objectRecords.status} END` : "active",
-      pub: declaration.storefront ? sql`CASE WHEN ${objectRecords.status} = 'published' THEN 1 ELSE 0 END` : false, ev: declaration.events,
-      ...(!declaration.handle ? { handle: null } : {}),
-    }).where(eq(objectRecords.typeId, typeId)));
+  if (plan.index === null) {
+    const row = await db.select({ count: sql<number>`count(*)` }).from(objectRecords).where(and(eq(objectRecords.typeId, typeId), status ? eq(objectRecords.status, status) : undefined)).get();
+    return Number(row?.count ?? 0);
   }
-  try { await safeBatch(db, writes as never); }
-  catch (error) { if (isBatchGuardError(error, "object_reindex_conflict")) throw new ObjectError("object_conflict", "Records changed while updating the type. Retry the update."); throw uniqueViolation(error, declaration) ?? error; }
-  return prepared.length;
+  const counts = columnsOf(plan).map((name) => sql`WHEN ${sql.raw(`'${name}'`)} THEN (SELECT count(*) FROM object_records AS found
+    WHERE found.type_id = ${typeId} AND ${planCondition(plan, sql.raw(`found.${name}`))} ${status ? sql`AND found.status = ${status}` : sql``})`);
+  const [row] = await db.all<{ count: number | null }>(sql`SELECT CASE held.slot ${sql.join(counts, sql` `)} END AS "count" FROM (SELECT ${slotSql(typeId, plan.index, plan.unique)} AS slot) AS held`);
+  if (row?.count === null || row?.count === undefined) await requireIndex(db, typeId);
+  return Number(row?.count ?? 0);
 }

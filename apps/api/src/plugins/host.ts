@@ -56,6 +56,7 @@ import {
   type ProviderAnswer,
   type ProviderConnection,
 } from "@scalius/shared/plugins/providers";
+import { salvageProviderAnswer } from "@scalius/shared/plugins/providers/salvage";
 import { appTextIn, mapAppText, type AppText } from "@scalius/shared/plugins/reader-text";
 import { PROVIDER_PROTECTED_DATA, grantedProtectedData, projectProviderInput } from "@scalius/shared/plugins/protected-data";
 import { checkPluginJobStep, type PluginJobStepInput } from "@scalius/shared/plugins/jobs";
@@ -122,13 +123,12 @@ export interface PluginHostOptions {
  * within the manifest, and within the staff member's permissions when one
  * runs it (an admin route).
  */
-export function pluginBridgeAuthority(installation: PluginInstallation, staffPermissions?: ReadonlySet<string>): PluginBridgeAuthority {
+export function pluginBridgeAuthority(installation: PluginInstallation): PluginBridgeAuthority {
   const grant = installation.grant;
   const manifest = installation.manifest;
   const grantedHosts = new Set(grant?.allowedHosts ?? []);
   const grantedOwners = new Set(grant?.customFieldOwners ?? []);
   return {
-    permissions: [...effectivePluginPermissions(grant)].filter((permission) => !staffPermissions || staffPermissions.has(permission)).sort(),
     allowedHosts: manifest.allowedHosts.filter((host) => grantedHosts.has(host)),
     objects: manifest.objects,
     customFields: manifest.customFields
@@ -296,6 +296,12 @@ export class PluginHost {
     if (!outcome.ok) throw providerFailure(outcome, declaration.name, this.language);
     const parsed = schemas.output.safeParse(outcome.value);
     if (!parsed.success) {
+      const salvaged = salvageProviderAnswer(kind, operation, outcome.value);
+      if (salvaged) {
+        // The courier has acted: what can be read of its answer counts, and the author hears once what could not.
+        this.notice(installation, source, [`The ${operation} answer does not fit at ${salvaged.fields.join(", ")}: the store goes on without it.`]);
+        return answerFor(salvaged.answer, this.language) as HostAnswer<K, M>;
+      }
       const issue = parsed.error.issues[0];
       // The path only: an invalid answer can hold provider payloads or buyer data.
       const rule = issue?.message === SEND_ANSWER_RULE ? `: ${SEND_ANSWER_RULE}` : "";
@@ -325,15 +331,14 @@ export class PluginHost {
     } = {},
   ): Promise<PluginInvocationOutcome<{ status: number; headers: Record<string, string>; body: unknown }>> {
     const source = `route:${surface}/${name}`;
-    // Staff running an admin route lend the app no more than they may do themselves.
+    // The person an admin route runs for: each call of the run asks what they may do now (bridge.ts, api-call.ts).
     const operator = surface === "admin" ? options.operator : undefined;
-    const { operatorPermissions } = await import("./authority");
     const outcome = await this.run(
       installation,
       { kind: "route", surface, name, request },
       source,
       installation.manifest.limits.wallMs,
-      operator ? { operator, staffPermissions: await operatorPermissions(this.db, operator.userId) } : {},
+      operator ? { operator } : {},
     );
     if (!outcome.ok) return failed(outcome);
     const response = validatePluginRouteResponse(outcome.value);
@@ -439,7 +444,7 @@ export class PluginHost {
     return {
       pluginId: installation.pluginId,
       version: installation.version,
-      authority: pluginBridgeAuthority(installation, mode.staffPermissions),
+      authority: pluginBridgeAuthority(installation),
       limits: {
         subrequests: caps.subrequests,
         storageFull: installation.storageBytes >= caps.storageBytes,
@@ -787,8 +792,8 @@ export function writePluginNotices(input: {
   })().catch(() => console.warn(`[plugins] ${input.pluginId} notice write failed`)));
 }
 
-/** Additional authority for provider operations and staff-invoked routes, and the operator's permissions that bound them. */
-type BridgeMode = Pick<PluginBridgeProps, "provider" | "operator"> & { staffPermissions?: ReadonlySet<string> };
+/** What a provider operation or a staff-invoked route is run as. */
+type BridgeMode = Pick<PluginBridgeProps, "provider" | "operator">;
 
 /** A `ProviderError` an operation raised, as it crossed the loader (message already masked). */
 interface RunProviderError {

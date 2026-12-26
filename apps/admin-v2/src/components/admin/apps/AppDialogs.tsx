@@ -129,7 +129,7 @@ export function ActivateAppDialog({ app, open, onOpenChange }: DialogProps) {
       <DialogContent className="sm:max-w-160">
         <DialogHeader>
           <DialogTitle>{t(update ? "approveTitle" : "activateTitle", { name: app.name })}</DialogTitle>
-          <DialogDescription>{t(update ? "approveIntro" : "activateIntro", { name: app.name })}</DialogDescription>
+          <DialogDescription>{t(update ? "approveIntro" : app.features.length > 0 ? "activateFeaturesIntro" : "activateIntro", { name: app.name })}</DialogDescription>
         </DialogHeader>
         <ActivationConsent app={app} />
         {missing.length > 0 ? (

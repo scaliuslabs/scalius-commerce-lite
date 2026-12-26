@@ -1,4 +1,4 @@
--- See ../0289_what_rules_start_from.sql.
+-- See ../0292_what_rules_start_from.sql.
 CREATE TABLE "sellable_changes" (
 	"variant_id" text COLLATE "C" PRIMARY KEY NOT NULL,
 	"product_id" text COLLATE "C" NOT NULL,
@@ -165,4 +165,4 @@ FOR EACH ROW
 WHEN ((NEW."state" = 'told' AND OLD."state" <> 'told'))
 EXECUTE FUNCTION scalius_compat."evt_sellable_changes_told_fn"();
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (289, '0289_what_rules_start_from', '6d0b466a1f439530e8c2361f9a705ae6acbba7c282f9eceb7a4f190ff0fd698a');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (292, '0292_what_rules_start_from', '6d0b466a1f439530e8c2361f9a705ae6acbba7c282f9eceb7a4f190ff0fd698a');

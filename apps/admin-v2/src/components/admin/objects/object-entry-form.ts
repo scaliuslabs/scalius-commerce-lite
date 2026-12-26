@@ -2,7 +2,7 @@
 // type (the custom-field drafts, so every type reads and writes exactly as
 // the Custom data card does), converted to the API's typed values and
 // checked with the shared codec. Pure; no React.
-import { OBJECT_HANDLE_PATTERN, type ObjectStatus, type ObjectField } from "@scalius/shared/plugins/objects";
+import { OBJECT_HANDLE_PATTERN, objectFieldContext, type ObjectStatus, type ObjectField } from "@scalius/shared/plugins/objects";
 import type { CustomFieldCodecContext, CustomFieldType, CustomFieldWireValue } from "@scalius/shared/custom-fields";
 import {
   checkDraft,
@@ -69,6 +69,10 @@ export interface EntryProblems {
   fields: Record<string, EntryProblem>;
 }
 
+/** A field whose minimum is below zero takes such amounts, as the API does. */
+const fieldContext = (field: ObjectType["fields"][number], context: CustomFieldCodecContext) =>
+  objectFieldContext({ type: field.type, validations: field.validations ?? {} }, context);
+
 /** What is wrong with the form for the API: unreadable values, and (to publish) empty required fields. */
 export function entryProblems(definition: ObjectType, form: EntryForm, context: CustomFieldCodecContext): EntryProblems {
   const problems: EntryProblems = { fields: {} };
@@ -79,7 +83,7 @@ export function entryProblems(definition: ObjectType, form: EntryForm, context: 
       if (field.required && form.status !== "draft") problems.fields[field.key] = { kind: "required" };
       continue;
     }
-    const problem = checkDraft({ type: objectFieldInputType(field.type), validations: field.validations ?? {} }, draft, context);
+    const problem = checkDraft({ type: objectFieldInputType(field.type), validations: field.validations ?? {} }, draft, fieldContext(field, context));
     if (problem) problems.fields[field.key] = { kind: "value", problem };
   }
   return problems;
@@ -97,7 +101,7 @@ function valueOf(type: CustomFieldType, draft: CustomFieldDraft, context: Custom
 export function createEntryBody(definition: ObjectType, form: EntryForm, context: CustomFieldCodecContext): CreateObjectRecordBody {
   const data: Record<string, unknown> = {};
   for (const field of definition.fields) {
-    const value = valueOf(objectFieldInputType(field.type), form.fields[field.key] ?? "", context);
+    const value = valueOf(objectFieldInputType(field.type), form.fields[field.key] ?? "", fieldContext(field, context));
     if (value !== null) data[field.key] = value;
   }
   return { data, expectedRevision: null, status: form.status, ...(definition.handleEnabled && form.handle.trim() ? { handle: form.handle.trim() } : {}) };

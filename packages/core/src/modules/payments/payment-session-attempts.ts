@@ -5,6 +5,7 @@ import { AppError, ConflictError, ServiceUnavailableError } from "@scalius/core/
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { fromMinor } from "@scalius/shared/money";
 import type { PaymentType } from "./types";
+import { sessionReason } from "@scalius/shared/payment-session-state";
 import { sha256Hex } from "@scalius/shared/hash";
 import { openSessionValues, sessionTransition } from "./session-lifecycle";
 
@@ -147,7 +148,8 @@ export async function buildPaymentSessionAttemptIdentity(
  * The attempt identity a link opens now. A link's identity is its slot: the
  * slot's latest session is replayed or retried while it can be, and once it
  * is closed (cancelled, being cancelled, paid, or failed with a provider
- * session the buyer could still pay) the slot opens its next generation, a
+ * session the buyer could still pay; or handed out once, for a provider whose
+ * page opens only once) the slot opens its next generation, a
  * new session under a new provider idempotency key and merchant reference. A
  * closed session is never reused, so a provider reference is never
  * overwritten, and a buyer can always pay from any link, any number of times.
@@ -155,6 +157,7 @@ export async function buildPaymentSessionAttemptIdentity(
 export async function currentPaymentSessionSlot(
   db: Database,
   identity: PaymentSessionAttemptIdentity,
+  { pageOpensOnce = false }: { pageOpensOnce?: boolean } = {},
 ): Promise<PaymentSessionAttemptIdentity> {
   const generationPrefix = `${identity.attemptKey}:g`;
   const rows = await db.select({
@@ -173,7 +176,8 @@ export async function currentPaymentSessionSlot(
     !best || generationOf(row.attemptKey) > generationOf(best.attemptKey) ? row : best, null);
   if (!latest) return identity;
   const closed = latest.status === "cancelled" || latest.status === "cancelling" || latest.status === "paid"
-    || (latest.status === "failed" && latest.providerSessionId !== null);
+    || (latest.status === "failed" && latest.providerSessionId !== null)
+    || (latest.status === "created" && pageOpensOnce);
   return withGeneration(identity, generationOf(latest.attemptKey) + (closed ? 1 : 0));
 }
 
@@ -238,7 +242,7 @@ async function claimInBatch(
         eq(paymentSessionAttempts.orderId, input.orderId),
         ne(paymentSessionAttempts.attemptKey, input.attemptKey),
         LAPSED_CLAIM,
-      ), { lastError: "Its setup never finished; a newer payment of the order was started." }),
+      ), { lastError: sessionReason("superseded") }),
       claim,
     ] as const) as unknown as [unknown, unknown, ClaimedPaymentSessionAttempt[]];
     return rows[0] ?? null;

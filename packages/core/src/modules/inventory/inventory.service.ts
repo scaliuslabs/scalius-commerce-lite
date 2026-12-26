@@ -33,6 +33,7 @@ const ALLOWED_MOVEMENT_TYPES: ReadonlySet<string> = new Set([
     "received",
     "transfer_out",
     "transfer_in",
+    "transfer_lost",
 ]);
 const MAX_MOVEMENT_CURSOR_LENGTH = 512;
 export const INVENTORY_LABEL_VARIANT_LIMIT = 150;
@@ -462,7 +463,6 @@ export async function adjustInventory(db: Database, variantId: string, payload: 
     delta: number;
     reason: string;
     notes?: string;
-    pool?: string;
     locationId?: string;
     /** The SKU's stockVersion the caller read; a change since refuses (409). */
     expectedStockVersion?: number;
@@ -473,13 +473,13 @@ export async function adjustInventory(db: Database, variantId: string, payload: 
             parsedPayload.error.issues[0]?.message ?? "Invalid stock adjustment",
         );
     }
-    const { operationKey, pool, delta, reason, notes, locationId } = parsedPayload.data;
+    const { operationKey, delta, reason, notes, locationId } = parsedPayload.data;
     return executeInventoryOperation(db, {
         operationKey,
         ...(payload.expectedStockVersion !== undefined ? { expectedStockVersion: payload.expectedStockVersion } : {}),
         operationType: "manual_adjustment",
         variantId,
-        pool,
+        pool: "stock",
         mode: "relative",
         delta,
         reason,

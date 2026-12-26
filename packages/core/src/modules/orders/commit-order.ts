@@ -154,9 +154,14 @@ export interface OrderCommitChannel {
     variantStates?: readonly ReservationVariantState[];
     /** The order cannot hold its stock: the channel's error. */
     stockUnavailable(reservation: PreparedStockReservationBatch): Error;
+    /** Whether the channel brought what it prepared up to date after this failure, so that the batch runs again (an app updated meanwhile). */
+    refresh?(error: unknown): Promise<boolean>;
     /** The channel's reading of a failed batch (its own guards), before the kernel's own retries. */
     mapError?(error: unknown): Error | null | Promise<Error | null>;
 }
+
+/** An app's update is one write: more than a few while one order commits is none to wait for. */
+const CHANNEL_REFRESHES_MAX = 3;
 
 export interface OrderCommitResult {
     orderId: string;
@@ -189,6 +194,7 @@ export async function commitOrder(
     let customerRaceRetried = false;
     let customerRetiredRetried = false;
     let inventoryConflicts = 0;
+    let refreshes = 0;
 
     while (true) {
         const [preludeResult, reservationResult] = await Promise.allSettled([
@@ -228,6 +234,10 @@ export async function commitOrder(
             }
             // An upload another order took, or the sweep removed, since the check.
             await refuseRacedBuyerUploads(db, error, uploadClaims);
+            if (refreshes < CHANNEL_REFRESHES_MAX && await channel.refresh?.(error)) {
+                refreshes += 1;
+                continue;
+            }
             const mapped = await channel.mapError?.(error);
             if (mapped) throw mapped;
             if (isBatchGuardError(error, ORDER_CUSTOMER_ACCOUNT_INACTIVE)) {
