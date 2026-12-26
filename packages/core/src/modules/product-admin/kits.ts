@@ -18,6 +18,7 @@ import {
     kitComponentProblem,
     kitPrice,
     kitRefusal,
+    noteSellable,
     parseVariantOptionValues,
     productPublishedToChannelSql,
     productVariantBarcodeIdentityEquals,
@@ -156,6 +157,7 @@ export async function buildProductKitReplaceStatements(
         statements.push(db.update(productVariants).set({ trackInventory: false, updatedAt: sql`unixepoch()` })
             .where(and(eq(productVariants.id, input.variantId), eq(productVariants.trackInventory, true))));
     }
+    statements.push(noteSellable(db, eq(productVariants.id, input.variantId)) as unknown as SQLiteBatchItem);
     return statements;
 }
 

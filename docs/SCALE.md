@@ -104,7 +104,7 @@ small capacity. The table is generated from `apps/api/src/testing/capacity-budge
 | `admin-order-list-gift-cards` | 3 | 7 | 0 | 53 | 0 | - |
 | `admin-sku-picker` | 4 | 4 | 0 | 23 | 0 | - |
 | `admin-sku-picker-search` | 4 | 4 | 0 | 212 | 2 | - |
-| `admin-bulk-edit-20` | 15 | 51 | 335 | 429 | 12 | - |
+| `admin-bulk-edit-20` | 15 | 51 | 335 | 441 | 12 | - |
 | `admin-product-save` | 14 | 33 | 30 | 249 | 4 | - |
 | `order-status-change` | 15 | 30 | 8 | 27 | 0 | - |
 | `bulk-confirm` | 9 | 76 | 83 | 49 | 0 | - |
@@ -141,10 +141,10 @@ small capacity. The table is generated from `apps/api/src/testing/capacity-budge
 | `order-3-line-commit-app-subscriber` | 22 | 73 | 61 | 62 | 19 | - |
 | `order-cancel-stock-subscribers-0` | 20 | 51 | 22 | 45 | 5 | - |
 | `order-full-refund-cancel-subscribers-0` | 25 | 61 | 32 | 46 | 4 | - |
-| `order-cancel-stock-subscribers-1` | 32 | 70 | 36 | 65 | 5 | - |
-| `order-full-refund-cancel-subscribers-1` | 37 | 80 | 66 | 81 | 4 | - |
-| `order-cancel-stock-subscribers-3` | 31 | 68 | 40 | 69 | 5 | - |
-| `order-full-refund-cancel-subscribers-3` | 36 | 77 | 80 | 102 | 4 | - |
+| `order-cancel-stock-subscribers-1` | 32 | 70 | 39 | 65 | 5 | - |
+| `order-full-refund-cancel-subscribers-1` | 37 | 80 | 69 | 81 | 4 | - |
+| `order-cancel-stock-subscribers-3` | 31 | 68 | 43 | 69 | 5 | - |
+| `order-full-refund-cancel-subscribers-3` | 36 | 77 | 83 | 102 | 4 | - |
 
 <!-- capacity-budgets:end -->
 

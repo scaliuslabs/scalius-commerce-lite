@@ -379,7 +379,7 @@ export const variantComponents = sqliteTable("variant_components", {
  * SKUs whose sellable units moved since an app was last told (0298): one row
  * a SKU, however many orders moved it, and only while somebody listens to
  * `variant.sellable_changed`. `beforeUnits` is what could be sold when the row
- * was written: -1 without a limit, -2 when it is not known (a kit). The drain
+ * was written: -1 without a limit, -2 when it is not known (a kit, a download, one channel's). The drain
  * (products/sellable-changes.ts) reads the number and takes the row away.
  */
 export const sellableChanges = sqliteTable("sellable_changes", {

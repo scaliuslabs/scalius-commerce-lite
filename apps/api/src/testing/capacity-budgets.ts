@@ -150,7 +150,9 @@
  *
  * What rules start from (2026-12-26): the three subscribers of order-3-line-commit hear every topic, so an
  * order notes each of its three SKUs once (`sellable_changes`, +3 rows written). A store where nobody listens
- * writes what it wrote: order-3-line-commit-subscribers-0 is unchanged.
+ * writes what it wrote: order-3-line-commit-subscribers-0 is unchanged. An order that finds the note writes it again,
+ * so that the database sees it meet the drain: +3 rows written by a 3-line cancel or refund with subscribers. A
+ * counted unit asks whether anybody listens where it lies too: admin-bulk-edit-20 +12 rows read.
  *
  * Set-based checkout writes (2026-12-14): a commit's reservation is three statements over one JSON row set
  * of its claims (the movement insert, the counter update, the final guard), and its lines and their tax
@@ -611,7 +613,7 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     // The SKU picker (2026-11-23): a page walks the products' name index (no scan); a search reads its matches and scans the option values (no text index).
     "admin-sku-picker": { d1Calls: 4, d1Statements: 4, externalFetches: 0, rowsWritten: 0, rowsRead: 23, fullScans: 0 },
     "admin-sku-picker-search": { d1Calls: 4, d1Statements: 4, externalFetches: 0, rowsWritten: 0, rowsRead: 212, fullScans: 2 },
-    "admin-bulk-edit-20": { d1Calls: 15, d1Statements: 51, externalFetches: 0, rowsWritten: 335, rowsRead: 429, fullScans: 12 },
+    "admin-bulk-edit-20": { d1Calls: 15, d1Statements: 51, externalFetches: 0, rowsWritten: 335, rowsRead: 441, fullScans: 12 },
     "admin-product-save": { d1Calls: 14, d1Statements: 33, externalFetches: 0, rowsWritten: 30, rowsRead: 249, fullScans: 4 },
     "order-status-change": { d1Calls: 15, d1Statements: 30, externalFetches: 0, rowsWritten: 8, rowsRead: 27, fullScans: 0 },
     "bulk-confirm": { d1Calls: 9, d1Statements: 76, externalFetches: 0, rowsWritten: 83, rowsRead: 49, fullScans: 0 },
@@ -648,10 +650,10 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "order-3-line-commit-app-subscriber": { d1Calls: 22, d1Statements: 73, externalFetches: 0, rowsWritten: 61, rowsRead: 62, fullScans: 19 },
     "order-cancel-stock-subscribers-0": { d1Calls: 20, d1Statements: 51, externalFetches: 0, rowsWritten: 22, rowsRead: 45, fullScans: 5 },
     "order-full-refund-cancel-subscribers-0": { d1Calls: 25, d1Statements: 61, externalFetches: 0, rowsWritten: 32, rowsRead: 46, fullScans: 4 },
-    "order-cancel-stock-subscribers-1": { d1Calls: 32, d1Statements: 70, externalFetches: 2, rowsWritten: 36, rowsRead: 65, fullScans: 5 },
-    "order-full-refund-cancel-subscribers-1": { d1Calls: 37, d1Statements: 80, externalFetches: 2, rowsWritten: 66, rowsRead: 81, fullScans: 4 },
-    "order-cancel-stock-subscribers-3": { d1Calls: 31, d1Statements: 68, externalFetches: 2, rowsWritten: 40, rowsRead: 69, fullScans: 5 },
-    "order-full-refund-cancel-subscribers-3": { d1Calls: 36, d1Statements: 77, externalFetches: 2, rowsWritten: 80, rowsRead: 102, fullScans: 4 },
+    "order-cancel-stock-subscribers-1": { d1Calls: 32, d1Statements: 70, externalFetches: 2, rowsWritten: 39, rowsRead: 65, fullScans: 5 },
+    "order-full-refund-cancel-subscribers-1": { d1Calls: 37, d1Statements: 80, externalFetches: 2, rowsWritten: 69, rowsRead: 81, fullScans: 4 },
+    "order-cancel-stock-subscribers-3": { d1Calls: 31, d1Statements: 68, externalFetches: 2, rowsWritten: 43, rowsRead: 69, fullScans: 5 },
+    "order-full-refund-cancel-subscribers-3": { d1Calls: 36, d1Statements: 77, externalFetches: 2, rowsWritten: 83, rowsRead: 102, fullScans: 4 },
   },
   standard: {
     // Cart check, 20 lines, one bundled app drawing under each line (2026-11-23): one run of the app for the
@@ -752,7 +754,7 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     // The SKU picker (2026-11-23): a page walks the products' name index (no scan); a search reads its matches and scans the option values (no text index).
     "admin-sku-picker": { d1Calls: 4, d1Statements: 4, externalFetches: 0, rowsWritten: 0, rowsRead: 23, fullScans: 0 },
     "admin-sku-picker-search": { d1Calls: 4, d1Statements: 4, externalFetches: 0, rowsWritten: 0, rowsRead: 212, fullScans: 2 },
-    "admin-bulk-edit-20": { d1Calls: 15, d1Statements: 96, externalFetches: 0, rowsWritten: 815, rowsRead: 489, fullScans: 12 },
+    "admin-bulk-edit-20": { d1Calls: 15, d1Statements: 96, externalFetches: 0, rowsWritten: 815, rowsRead: 501, fullScans: 12 },
     "admin-product-save": { d1Calls: 14, d1Statements: 33, externalFetches: 0, rowsWritten: 30, rowsRead: 249, fullScans: 4 },
     "order-status-change": { d1Calls: 15, d1Statements: 30, externalFetches: 0, rowsWritten: 8, rowsRead: 27, fullScans: 0 },
     "bulk-confirm": { d1Calls: 87, d1Statements: 438, externalFetches: 0, rowsWritten: 420, rowsRead: 265, fullScans: 0 },
@@ -789,10 +791,10 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "order-3-line-commit-app-subscriber": { d1Calls: 22, d1Statements: 73, externalFetches: 0, rowsWritten: 61, rowsRead: 62, fullScans: 19 },
     "order-cancel-stock-subscribers-0": { d1Calls: 20, d1Statements: 51, externalFetches: 0, rowsWritten: 22, rowsRead: 45, fullScans: 5 },
     "order-full-refund-cancel-subscribers-0": { d1Calls: 25, d1Statements: 61, externalFetches: 0, rowsWritten: 32, rowsRead: 46, fullScans: 4 },
-    "order-cancel-stock-subscribers-1": { d1Calls: 32, d1Statements: 70, externalFetches: 2, rowsWritten: 36, rowsRead: 65, fullScans: 5 },
-    "order-full-refund-cancel-subscribers-1": { d1Calls: 58, d1Statements: 116, externalFetches: 7, rowsWritten: 81, rowsRead: 113, fullScans: 4 },
-    "order-cancel-stock-subscribers-3": { d1Calls: 45, d1Statements: 91, externalFetches: 6, rowsWritten: 52, rowsRead: 91, fullScans: 5 },
-    "order-full-refund-cancel-subscribers-3": { d1Calls: 100, d1Statements: 186, externalFetches: 21, rowsWritten: 137, rowsRead: 197, fullScans: 4 },
+    "order-cancel-stock-subscribers-1": { d1Calls: 32, d1Statements: 70, externalFetches: 2, rowsWritten: 39, rowsRead: 65, fullScans: 5 },
+    "order-full-refund-cancel-subscribers-1": { d1Calls: 58, d1Statements: 116, externalFetches: 7, rowsWritten: 84, rowsRead: 113, fullScans: 4 },
+    "order-cancel-stock-subscribers-3": { d1Calls: 45, d1Statements: 91, externalFetches: 6, rowsWritten: 55, rowsRead: 91, fullScans: 5 },
+    "order-full-refund-cancel-subscribers-3": { d1Calls: 100, d1Statements: 186, externalFetches: 21, rowsWritten: 140, rowsRead: 197, fullScans: 4 },
   },
 };
 

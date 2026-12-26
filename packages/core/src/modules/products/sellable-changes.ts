@@ -1,15 +1,19 @@
 // Apps are told that what can still be sold of a SKU moved
 // (`variant.sellable_changed`): once, with the number as it is when it is
-// told, however many orders moved it. A trigger (0298) notes the SKU with what
-// could be sold before, only while somebody listens; a kit is noted by the
-// refresh its items queue (kit-refresh-queue.ts). The event drain reads the
-// numbers here before it takes the events: writing one is the event.
+// told, however many orders moved it. The SKU is noted in `sellable_changes`,
+// only while somebody listens: by triggers (0298) when its stock, promises,
+// tracking, kind or deletion move, when its product goes on or off sale, and
+// when units move at a place some channel does not sell from; by the write
+// itself (`noteSellable`) when a kit's items, what a digital SKU delivers or a
+// channel's places change. A kit moves with its items: the drain notes it. The
+// event drain reads the numbers here before it takes the events: writing one
+// is the event.
 import { type Database, safeBatch } from "@scalius/database/client";
-import { eventDemand, productVariants, sellableChanges } from "@scalius/database/schema";
-import { and, asc, eq, exists, gt, inArray, ne, sql, type SQL } from "drizzle-orm";
-import { isKitSql, sellableUnitsSql } from "./kits";
+import { eventDemand, productVariants, sellableChanges, variantComponents } from "@scalius/database/schema";
+import { and, asc, eq, exists, gt, inArray, isNull, ne, sql, type SQL } from "drizzle-orm";
+import { sellableUnitsSql } from "./kits";
 
-/** A kit's number before is not kept: it is told whenever an item of it moved. */
+/** The number before is not known (a kit's, a digital SKU's, one channel's): it is told whatever it is now. */
 const BEFORE_UNKNOWN = -2;
 
 const column = (name: string) => sql`${productVariants}.${sql.identifier(name)}`;
@@ -17,28 +21,17 @@ const column = (name: string) => sql`${productVariants}.${sql.identifier(name)}`
 /**
  * The units of a `product_variants` row a buyer could order now, -1 without a
  * limit: in the whole store, or at the places one channel sells from. A
- * retired SKU has none.
+ * retired SKU has none, nor has one whose product is a draft or archived.
  */
 export function sellableNowSql(channelId: string | null = null): SQL<number> {
-    return sql<number>`CASE WHEN ${column("deleted_at")} IS NOT NULL THEN 0 ELSE ${sellableUnitsSql({
+    return sql<number>`CASE WHEN ${column("deleted_at")} IS NOT NULL
+        OR NOT EXISTS (SELECT 1 FROM products AS sold_product WHERE sold_product.id = ${column("product_id")} AND sold_product.is_active = 1 AND sold_product.deleted_at IS NULL) THEN 0 ELSE ${sellableUnitsSql({
         id: column("id"), stock: column("stock"), reservedStock: column("reserved_stock"), track: column("track_inventory"), fulfillmentKind: column("fulfillment_kind"),
     }, channelId)} END`;
 }
 
-/** Tells up to `limit` SKUs whose number moved; one that came back to what it was is told to nobody. */
-export async function tellSellableChanges(db: Database, limit: number): Promise<void> {
-    const now = db.select({ units: sellableNowSql() }).from(productVariants).where(eq(productVariants.id, sql`"sellable_changes"."variant_id"`));
-    await safeBatch(db, [
-        db.update(sellableChanges).set({ units: sql`COALESCE(${now}, 0)`, state: "read" })
-            .where(inArray(sellableChanges.variantId, db.select({ id: sellableChanges.variantId }).from(sellableChanges).where(gt(sellableChanges.variantId, "")).orderBy(asc(sellableChanges.variantId)).limit(limit))),
-        db.update(sellableChanges).set({ sellable: sql`NULLIF(${sellableChanges.units}, -1)`, state: "told" })
-            .where(and(eq(sellableChanges.state, "read"), ne(sellableChanges.units, sellableChanges.beforeUnits))),
-        db.delete(sellableChanges).where(ne(sellableChanges.state, "waiting")),
-    ] as never);
-}
-
-/** Notes the kits among these products, for the batch that refreshes them; nothing while nobody listens. */
-export function noteKitsSellable(db: Database, productIds: readonly string[]) {
+/** Notes the SKUs of `which` (a condition on `product_variants`) for the batch of a write that changes what they sell; nothing while nobody listens. */
+export function noteSellable(db: Database, which: SQL) {
     return db.insert(sellableChanges).select(db.select({
         variantId: productVariants.id,
         productId: productVariants.productId,
@@ -47,8 +40,24 @@ export function noteKitsSellable(db: Database, productIds: readonly string[]) {
         sellable: sql<number | null>`NULL`.as("sellable"),
         state: sql<"waiting">`'waiting'`.as("state"),
     }).from(productVariants).where(and(
-        sql`${productVariants.productId} IN (SELECT value FROM json_each(${JSON.stringify(productIds)}))`,
-        sql`${isKitSql(sql`${productVariants.id}`)}`,
+        which,
+        isNull(productVariants.deletedAt),
         exists(db.select({ one: sql`1` }).from(eventDemand).where(inArray(eventDemand.filter, ["*", "variant.*", "variant.sellable_changed"]))),
-    ))).onConflictDoNothing();
+    ))).onConflictDoUpdate({ target: sellableChanges.variantId, set: { beforeUnits: BEFORE_UNKNOWN } });
+}
+
+/** Tells up to `limit` SKUs whose number moved, and the kits they are in; one that came back to what it was is told to nobody. */
+export async function tellSellableChanges(db: Database, limit: number): Promise<void> {
+    const now = db.select({ units: sellableNowSql() }).from(productVariants).where(eq(productVariants.id, sql`"sellable_changes"."variant_id"`));
+    const moved = and(eq(sellableChanges.state, "read"), ne(sellableChanges.units, sellableChanges.beforeUnits))!;
+    const readNext = () => db.update(sellableChanges).set({ units: sql`COALESCE(${now}, 0)`, state: "read" }).where(inArray(sellableChanges.variantId, db.select({ id: sellableChanges.variantId }).from(sellableChanges)
+        .where(and(gt(sellableChanges.variantId, ""), eq(sellableChanges.state, "waiting"))).orderBy(asc(sellableChanges.variantId)).limit(limit)));
+    await safeBatch(db, [
+        readNext(),
+        // The kits of an item that moved, read in the same batch: both are told by one drain.
+        noteSellable(db, sql`${productVariants.id} IN (SELECT ${variantComponents.kitVariantId} FROM ${variantComponents} WHERE ${variantComponents.componentVariantId} IN (${db.select({ id: sellableChanges.variantId }).from(sellableChanges).where(moved)}))`),
+        readNext(),
+        db.update(sellableChanges).set({ sellable: sql`NULLIF(${sellableChanges.units}, -1)`, state: "told" }).where(moved),
+        db.delete(sellableChanges).where(ne(sellableChanges.state, "waiting")),
+    ] as never);
 }

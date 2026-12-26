@@ -961,7 +961,7 @@ app.openapi(createRoute({
   path: "/variants/{id}",
   tags: ["App API - Products"],
   summary: "Get a SKU's stock",
-  description: "The SKU's units on hand, in total and per location, and `sellable`: the units a buyer could order now, null when nothing limits it. With `salesChannelId`, `sellable` counts only the units at the places that channel sells from, less every promise; whether the product is published there is not looked at.",
+  description: "The SKU's units on hand, in total and per location, and `sellable`: the units a buyer could order now, null when nothing limits it and 0 while the product is a draft or archived. With `salesChannelId`, `sellable` counts only the units at the places that channel sells from, less every promise; whether the product is published there is not looked at.",
   request: { params: idParam, query: z.object({ salesChannelId: salesChannelIdSchema.optional().openapi({ description: "Count `sellable` for this sales channel." }) }) },
   responses: { 200: jsonResponse("The SKU", successEnvelope(z.object({ variant: VariantResource }))) },
 }), async (c) => {

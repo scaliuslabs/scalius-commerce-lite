@@ -24,18 +24,75 @@ RETURNS trigger
 LANGUAGE plpgsql
 AS $trigger_function$
 BEGIN
-  IF NOT coalesce(((CASE WHEN OLD."deleted_at" IS NOT NULL THEN 0 WHEN OLD."track_inventory" = 0 THEN -1 WHEN OLD."stock" > OLD."reserved_stock" THEN OLD."stock" - OLD."reserved_stock" ELSE 0 END) <> (CASE WHEN NEW."deleted_at" IS NOT NULL THEN 0 WHEN NEW."track_inventory" = 0 THEN -1 WHEN NEW."stock" > NEW."reserved_stock" THEN NEW."stock" - NEW."reserved_stock" ELSE 0 END)
+  IF NOT coalesce((((CASE WHEN OLD."deleted_at" IS NOT NULL THEN 0 WHEN OLD."track_inventory" = 0 THEN -1 WHEN OLD."stock" > OLD."reserved_stock" THEN OLD."stock" - OLD."reserved_stock" ELSE 0 END) <> (CASE WHEN NEW."deleted_at" IS NOT NULL THEN 0 WHEN NEW."track_inventory" = 0 THEN -1 WHEN NEW."stock" > NEW."reserved_stock" THEN NEW."stock" - NEW."reserved_stock" ELSE 0 END) OR OLD."fulfillment_kind" <> NEW."fulfillment_kind")
   AND EXISTS (SELECT 1 FROM event_demand WHERE filter IN ('*', 'variant.*', 'variant.sellable_changed'))), false) THEN
     RETURN NEW;
   END IF;
-  INSERT INTO "sellable_changes" ("variant_id", "product_id", "before_units") VALUES (NEW."id", NEW."product_id", (CASE WHEN OLD."deleted_at" IS NOT NULL THEN 0 WHEN OLD."track_inventory" = 0 THEN -1 WHEN OLD."stock" > OLD."reserved_stock" THEN OLD."stock" - OLD."reserved_stock" ELSE 0 END))
-  ON CONFLICT ("variant_id") DO NOTHING;
+  INSERT INTO "sellable_changes" ("variant_id", "product_id", "before_units") VALUES (NEW."id", NEW."product_id", CASE WHEN 'digital' IN (OLD."fulfillment_kind", NEW."fulfillment_kind") THEN -2 ELSE (CASE WHEN OLD."deleted_at" IS NOT NULL THEN 0 WHEN OLD."track_inventory" = 0 THEN -1 WHEN OLD."stock" > OLD."reserved_stock" THEN OLD."stock" - OLD."reserved_stock" ELSE 0 END) END)
+  ON CONFLICT ("variant_id") DO UPDATE SET "product_id" = excluded."product_id";
   RETURN NEW;
 END
 $trigger_function$;
 CREATE TRIGGER "product_variants_sellable_moved"
-AFTER UPDATE OF "stock", "reserved_stock", "track_inventory", "deleted_at" ON "product_variants"
+AFTER UPDATE OF "stock", "reserved_stock", "track_inventory", "fulfillment_kind", "deleted_at" ON "product_variants"
 FOR EACH ROW EXECUTE FUNCTION scalius_compat."product_variants_sellable_moved_fn"();
+--> statement-breakpoint
+CREATE OR REPLACE FUNCTION scalius_compat."products_sellable_moved_fn"()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $trigger_function$
+BEGIN
+  IF NOT coalesce(((OLD."is_active" IS DISTINCT FROM NEW."is_active" OR (OLD."deleted_at" IS NULL) <> (NEW."deleted_at" IS NULL) OR OLD."is_gift_card" IS DISTINCT FROM NEW."is_gift_card")
+  AND EXISTS (SELECT 1 FROM event_demand WHERE filter IN ('*', 'variant.*', 'variant.sellable_changed'))), false) THEN
+    RETURN NEW;
+  END IF;
+  INSERT INTO "sellable_changes" ("variant_id", "product_id", "before_units")
+  SELECT "id", "product_id", -2 FROM "product_variants" WHERE "product_id" = NEW."id" AND "deleted_at" IS NULL
+  ON CONFLICT ("variant_id") DO UPDATE SET "before_units" = -2;
+  RETURN NEW;
+END
+$trigger_function$;
+CREATE TRIGGER "products_sellable_moved"
+AFTER UPDATE OF "is_active", "deleted_at", "is_gift_card" ON "products"
+FOR EACH ROW EXECUTE FUNCTION scalius_compat."products_sellable_moved_fn"();
+--> statement-breakpoint
+CREATE OR REPLACE FUNCTION scalius_compat."inventory_levels_sellable_added_fn"()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $trigger_function$
+BEGIN
+  IF NOT coalesce((NEW."on_hand" <> 0 AND EXISTS (SELECT 1 FROM event_demand WHERE filter IN ('*', 'variant.*', 'variant.sellable_changed'))
+  AND EXISTS (SELECT 1 FROM sales_channels AS unlinked_channel WHERE NOT EXISTS (SELECT 1 FROM sales_channel_locations AS unlinked_link WHERE unlinked_link.channel_id = unlinked_channel.id AND unlinked_link.location_id = NEW.location_id))), false) THEN
+    RETURN NEW;
+  END IF;
+  INSERT INTO "sellable_changes" ("variant_id", "product_id", "before_units")
+  SELECT "id", "product_id", -2 FROM "product_variants" WHERE "id" = NEW."variant_id"
+  ON CONFLICT ("variant_id") DO UPDATE SET "before_units" = -2;
+  RETURN NEW;
+END
+$trigger_function$;
+CREATE TRIGGER "inventory_levels_sellable_added"
+AFTER INSERT ON "inventory_levels"
+FOR EACH ROW EXECUTE FUNCTION scalius_compat."inventory_levels_sellable_added_fn"();
+--> statement-breakpoint
+CREATE OR REPLACE FUNCTION scalius_compat."inventory_levels_sellable_moved_fn"()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $trigger_function$
+BEGIN
+  IF NOT coalesce((OLD."on_hand" <> NEW."on_hand" AND EXISTS (SELECT 1 FROM event_demand WHERE filter IN ('*', 'variant.*', 'variant.sellable_changed'))
+  AND EXISTS (SELECT 1 FROM sales_channels AS unlinked_channel WHERE NOT EXISTS (SELECT 1 FROM sales_channel_locations AS unlinked_link WHERE unlinked_link.channel_id = unlinked_channel.id AND unlinked_link.location_id = NEW.location_id))), false) THEN
+    RETURN NEW;
+  END IF;
+  INSERT INTO "sellable_changes" ("variant_id", "product_id", "before_units")
+  SELECT "id", "product_id", -2 FROM "product_variants" WHERE "id" = NEW."variant_id"
+  ON CONFLICT ("variant_id") DO UPDATE SET "before_units" = -2;
+  RETURN NEW;
+END
+$trigger_function$;
+CREATE TRIGGER "inventory_levels_sellable_moved"
+AFTER UPDATE OF "on_hand" ON "inventory_levels"
+FOR EACH ROW EXECUTE FUNCTION scalius_compat."inventory_levels_sellable_moved_fn"();
 --> statement-breakpoint
 CREATE OR REPLACE FUNCTION scalius_compat."evt_orders_delivered_fn"()
 RETURNS trigger
@@ -165,4 +222,4 @@ FOR EACH ROW
 WHEN ((NEW."state" = 'told' AND OLD."state" <> 'told'))
 EXECUTE FUNCTION scalius_compat."evt_sellable_changes_told_fn"();
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (298, '0298_what_rules_start_from', 'c150fef50ba973ad9599d5977e78b1a964526b490ee06332d6168edea312033f');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (298, '0298_what_rules_start_from', '450224898742faad2c74ac90145f7e9ee6460cd47f4d9ee1ce13ff069d1275f1');

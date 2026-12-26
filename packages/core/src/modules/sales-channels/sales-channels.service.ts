@@ -13,9 +13,11 @@ import type { BatchItem } from "drizzle-orm/batch";
 import { chunkInsertRowsForD1, safeBatch, isBatchGuardError, type Database } from "@scalius/database/client";
 import { inJsonArray } from "../../utils/in-json-array";
 import {
+    inventoryLevels,
     inventoryLocations,
     productChannelPublications,
     products,
+    productVariants,
     salesChannelLocations,
     SALES_CHANNEL_LOCATION_REQUIRED,
     salesChannels,
@@ -32,6 +34,7 @@ import {
 import { AppError, NotFoundError, ValidationError } from "@scalius/core/errors";
 import {
     catalogProjectionRefreshStatements,
+    noteSellable,
     publicationsMoveProductsStatement,
     publishProductsStatement,
     setProductChannelsStatements,
@@ -167,6 +170,8 @@ export async function updateSalesChannel(
                     inJsonArray(salesChannelLocations.locationId, removed),
                 )) as unknown as SQLiteBatchItem);
             }
+            // What the channel sells of each SKU kept there moved, though the store's own number did not.
+            writes.push(noteSellable(db, sql`${productVariants.id} IN (SELECT ${inventoryLevels.variantId} FROM ${inventoryLevels} WHERE ${inventoryLevels.onHand} <> 0 AND ${inJsonArray(inventoryLevels.locationId, [...added, ...removed])})`) as unknown as SQLiteBatchItem);
         }
     }
     if (writes.length > 0) {

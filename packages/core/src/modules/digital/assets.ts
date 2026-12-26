@@ -30,7 +30,7 @@ import { and, asc, eq, inArray, isNull, ne, sql, type SQL } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { nanoid } from "nanoid";
 import { cacheDep } from "@scalius/shared/cache-deps";
-import { catalogProjectionRefreshStatements } from "../products";
+import { catalogProjectionRefreshStatements, noteSellable } from "../products";
 
 export type DigitalAssetStatus = "draft" | "ready" | "archived";
 
@@ -40,7 +40,8 @@ const KEY_POOL_TRACKING_MARKER = "KEY_POOL_TRACKING";
 /**
  * What a product can deliver decides whether it can be sold (`digitalDeliverableSql`),
  * so a write that changes it also refreshes the stored card state of the product and
- * of the kits its variants are in, and advances their cached pages, in its own batch.
+ * of the kits its variants are in, advances their cached pages, and notes its SKUs for
+ * the apps that hear what can be sold, in its own batch.
  */
 async function saleStateStatements(db: Database, productId: string): Promise<BatchItem<"sqlite">[]> {
     const kits = await db.selectDistinct({ productId: sql<string>`kit_sku.product_id`.as("kit_product_id") })
@@ -52,6 +53,7 @@ async function saleStateStatements(db: Database, productId: string): Promise<Bat
     return [
         ...catalogProjectionRefreshStatements(db, ids, { facets: false }),
         advanceCacheDeps(db, ids.map((id) => cacheDep.product(id))) as unknown as BatchItem<"sqlite">,
+        noteSellable(db, eq(productVariants.productId, productId)) as unknown as BatchItem<"sqlite">,
     ];
 }
 

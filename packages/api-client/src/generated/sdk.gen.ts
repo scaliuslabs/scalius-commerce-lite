@@ -2178,7 +2178,7 @@ export const patchApiV1AdminResourcesProductsById = <ThrowOnError extends boolea
 /**
  * Get a SKU's stock
  *
- * The SKU's units on hand, in total and per location, and `sellable`: the units a buyer could order now, null when nothing limits it. With `salesChannelId`, `sellable` counts only the units at the places that channel sells from, less every promise; whether the product is published there is not looked at.
+ * The SKU's units on hand, in total and per location, and `sellable`: the units a buyer could order now, null when nothing limits it and 0 while the product is a draft or archived. With `salesChannelId`, `sellable` counts only the units at the places that channel sells from, less every promise; whether the product is published there is not looked at.
  */
 export const getApiV1AdminResourcesVariantsById = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminResourcesVariantsByIdData, ThrowOnError>): RequestResult<GetApiV1AdminResourcesVariantsByIdResponses, GetApiV1AdminResourcesVariantsByIdErrors, ThrowOnError> => (options.client ?? client).get<GetApiV1AdminResourcesVariantsByIdResponses, GetApiV1AdminResourcesVariantsByIdErrors, ThrowOnError>({ url: '/api/v1/admin/resources/variants/{id}', ...options });
 
