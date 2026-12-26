@@ -36,7 +36,12 @@ export interface StaffInApp {
   opens(entry: { rights?: readonly string[] | undefined; scope?: PluginScope | undefined }, method: string): boolean;
   /** Whether they may open anything of the app at all: without it a run for them reaches nobody outside itself. */
   inApp: boolean;
-  /** Whether a scope of the app is theirs too: its staff permission, or lent. */
+  /**
+   * Whether a scope of the app is theirs too: its staff permission is their
+   * own, it is lent, or all it confers is (`write_orders` lends what
+   * `read_orders` would). One that confers no permission (`send_messages_any`,
+   * the buyer's contact) is never brought along by another.
+   */
   holdsScope(scope: PluginScope): boolean;
   /** What a run for them may do: grant ∩ (own ∪ lent). */
   permissions: Set<string>;
@@ -61,8 +66,10 @@ export function staffInApp(app: AppAsRun, held: ReadonlySet<string> = new Set())
   for (const right of named) for (const scope of right.lends ?? []) lentScopes.set(scope, [...(lentScopes.get(scope) ?? []), right.id]);
   const permissions = new Set([...own, ...lentBy.keys()]);
   const holdsScope = (scope: PluginScope) => {
-    const staff = PLUGIN_SCOPES[scope].staff;
-    return app.grant?.scopes.includes(scope) === true && (held.has(staff) || permissions.has(staff) || lentScopes.has(scope));
+    if (!app.grant?.scopes.includes(scope)) return false;
+    if (held.has(PLUGIN_SCOPES[scope].staff) || lentScopes.has(scope)) return true;
+    const confers = [...effectivePluginPermissions({ scopes: [scope] })];
+    return confers.length > 0 && confers.every((permission) => permissions.has(permission));
   };
 
   return {
