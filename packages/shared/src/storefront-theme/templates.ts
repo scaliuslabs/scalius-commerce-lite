@@ -177,7 +177,7 @@ const DEPARTMENT: Look = {
 };
 
 /**
- * Boutique: one brand (clothes, sarees, jewellery, beauty). Tall photos edge
+ * Boutique: one brand (clothes, sarees, jewellery, beauty). Large photos edge
  * to edge, one large face used only large, colour dots, white space, no
  * button on a card.
  */
