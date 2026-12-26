@@ -30,11 +30,6 @@ BEGIN
   END IF;
   INSERT INTO "sellable_changes" ("variant_id", "product_id", "before_units") VALUES (NEW."id", NEW."product_id", (CASE WHEN OLD."deleted_at" IS NOT NULL THEN 0 WHEN OLD."track_inventory" = 0 THEN -1 WHEN OLD."stock" > OLD."reserved_stock" THEN OLD."stock" - OLD."reserved_stock" ELSE 0 END))
   ON CONFLICT ("variant_id") DO NOTHING;
-  -- A drain may be taking that row away with the number from before this write. DO NOTHING reads nothing SERIALIZABLE
-  -- can see; this read makes the two meet, so one of them runs again and the last number is told.
-  IF NOT FOUND THEN
-    PERFORM 1 FROM "sellable_changes" WHERE "variant_id" = NEW."id";
-  END IF;
   RETURN NEW;
 END
 $trigger_function$;
