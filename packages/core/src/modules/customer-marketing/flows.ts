@@ -76,9 +76,10 @@ export async function subscribeToNewsletter(
         throw new ValidationError(channelIssue ? "Choose at least one contact channel." : "Enter a valid phone number.", { field: channelIssue ? "channel" : "phone" });
     }
     const input = parsed.data;
-    let phone: string;
+    if (!input.phone && input.channels.some((channel) => channel !== "email")) throw new ValidationError("Enter a valid phone number.", { field: "phone" });
+    let phone: string | null = null;
     try {
-        phone = await readTypedPhone(db, input.phone);
+        if (input.phone) phone = await readTypedPhone(db, input.phone);
     } catch (error) {
         const reason = error instanceof ValidationError && (error.details as { reason?: string } | undefined)?.reason === "country_missing" ? "country_missing" : undefined;
         throw new ValidationError(reason ? (error as ValidationError).message : "Enter a valid phone number.", { field: "phone", ...(reason && { reason }) });
@@ -86,7 +87,7 @@ export async function subscribeToNewsletter(
     const email = normalizeEmail(input.email);
     await enforceNewsletterSignupRateLimits(db, {
         ip: runtime.ip,
-        contacts: [phone, ...(email ? [email] : [])],
+        contacts: [phone, email].filter((contact) => contact !== null),
         hashKey: runtime.rateLimitKey,
     });
     const settings = await readMarketingConsentSettings(db);
@@ -95,8 +96,8 @@ export async function subscribeToNewsletter(
     const consentText: ConsentText = { text: consentTextValue, version: await marketingConsentTextVersion("newsletter", consentTextValue) };
     const author = { source: "newsletter" as const, actor: "buyer" as const };
     const changes: ConsentChange[] = [
-        ...(input.channels.includes("sms") ? [{ ...author, channel: "sms" as const, action: "subscribe" as const, contact: phone, consentText }] : []),
-        ...(input.channels.includes("whatsapp") ? [{ ...author, channel: "whatsapp" as const, action: "subscribe" as const, contact: phone, consentText }] : []),
+        ...(input.channels.includes("sms") ? [{ ...author, channel: "sms" as const, action: "subscribe" as const, contact: phone!, consentText }] : []),
+        ...(input.channels.includes("whatsapp") ? [{ ...author, channel: "whatsapp" as const, action: "subscribe" as const, contact: phone!, consentText }] : []),
         ...(email && input.channels.includes("email") ? [{
             ...author,
             channel: "email" as const,

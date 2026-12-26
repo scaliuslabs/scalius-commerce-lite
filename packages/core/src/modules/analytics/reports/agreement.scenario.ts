@@ -148,7 +148,7 @@ function expectedReport(recount: Recount, ctx: AnalyticsContext, id: AnalyticsRe
       }));
     }
     case "inventory_by_location": case "inventory_on_hand": return new Map();
-    case "inventory_low_stock": return new Map(liveVariants.flatMap((variant) => {
+    case "inventory_low_stock": return new Map(liveVariants.filter((variant) => rows.products.some((entry) => entry.id === variant.product_id && num(entry.is_active) === 1)).flatMap((variant) => {
       const available = num(variant.stock) - num(variant.reserved_stock);
       // At or under its alert level; without one, sold out.
       if (available > num(variant.low_stock_threshold)) return [];

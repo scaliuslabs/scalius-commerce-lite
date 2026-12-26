@@ -15,9 +15,10 @@ import { resourceMessages } from "~/i18n/resource";
 import { cn } from "@scalius/shared/utils";
 import { lineName } from "./purchasing-format";
 import { LineProduct } from "./purchasing-ui";
+import { PURCHASING_MAX_QUANTITY } from "~/lib/api-query-options/purchasing";
 import { applyScan, type ScanOutcome } from "./scan";
 
-/** A line that can take units now: a purchase order's open quantity, a transfer's in transit. */
+/** A line that can take units now: a purchase order's open quantity (or more), a transfer's in transit. */
 export interface ReceivableLine {
   id: string;
   productId: string;
@@ -25,7 +26,7 @@ export interface ReceivableLine {
   optionLabel: string | null;
   sku: string;
   barcode: string | null;
-  /** The most this receipt can take for the line. */
+  /** Units still to come: the most a receipt takes, unless the document `takesExtra`. */
   open: number;
   received: number;
   total: number;
@@ -38,25 +39,30 @@ export type ReceiveQuantities = Record<string, number | null>;
 /** Rows shown at once: a long receipt pages instead of mounting every line. */
 const RECEIVE_PAGE_SIZE = 50;
 
+const mostOf = (line: ReceivableLine, takesExtra: boolean) => (takesExtra ? PURCHASING_MAX_QUANTITY : line.open);
+
 /**
  * The receipt the quantities describe: the lines with units, and the lines
- * whose number can't be sent (not whole, below 0, more than still to come,
- * or a removed SKU).
+ * whose number can't be sent (not whole, below 0, more than still to come
+ * where the document takes no extra units, or a removed SKU). `extra`: the lines
+ * that would take more than was ordered, which a person confirms first.
  */
-export function readReceipt(lines: readonly ReceivableLine[], quantities: ReceiveQuantities) {
+export function readReceipt(lines: readonly ReceivableLine[], quantities: ReceiveQuantities, takesExtra = false) {
   const invalid = new Set<string>();
   const receipt: Array<{ lineId: string; quantity: number }> = [];
+  const extra: Array<{ line: ReceivableLine; quantity: number }> = [];
   for (const line of lines) {
     const quantity = quantities[line.id] ?? 0;
     if (quantity === null || quantity === 0) continue;
-    const max = line.retired ? 0 : line.open;
+    const max = line.retired ? 0 : mostOf(line, takesExtra);
     if (!Number.isSafeInteger(quantity) || quantity < 0 || quantity > max) {
       invalid.add(line.id);
       continue;
     }
     receipt.push({ lineId: line.id, quantity });
+    if (quantity > line.open) extra.push({ line, quantity: quantity - line.open });
   }
-  return { lines: receipt, invalid, units: receipt.reduce((sum, line) => sum + line.quantity, 0) };
+  return { lines: receipt, invalid, extra, units: receipt.reduce((sum, line) => sum + line.quantity, 0) };
 }
 
 /** Every receivable line at its open quantity. */
@@ -74,6 +80,7 @@ export function ReceiveLines({
   quantities,
   onChange,
   notOnDocument,
+  takesExtra = false,
   disabled = false,
 }: {
   lines: readonly ReceivableLine[];
@@ -81,6 +88,8 @@ export function ReceiveLines({
   onChange: (next: ReceiveQuantities) => void;
   /** "Not on this purchase order: {code}". */
   notOnDocument: (code: string) => string;
+  /** More may arrive than was ordered (a purchase order); a transfer holds only what was shipped. */
+  takesExtra?: boolean;
   disabled?: boolean;
 }) {
   const t = useMessages(purchasingMessages);
@@ -96,8 +105,8 @@ export function ReceiveLines({
   // Row inputs unmount when paging/filtering or switching layouts. Keep their
   // unfinished text here; only parsed numbers belong to the receipt payload.
   const [raw, setRaw] = useState<Record<string, string>>({});
-  const { invalid } = readReceipt(lines, quantities);
-  const receivable = lines.filter((line) => !line.retired && line.open > 0);
+  const { invalid } = readReceipt(lines, quantities, takesExtra);
+  const receivable = lines.filter((line) => !line.retired && mostOf(line, takesExtra) > 0);
   const byId = new Map(lines.map((line) => [line.id, line]));
   const retainedRaw = Object.fromEntries(Object.entries(raw).filter(([id, text]) =>
     byId.has(id) && Object.is(parseLocaleNumber(text), quantities[id] ?? null)));
@@ -141,7 +150,7 @@ export function ReceiveLines({
   const { scan } = useScanInput((scanned) => {
     if (disabled || !scanned.trim()) return;
     const result = applyScan(
-      receivable.map((line) => ({ id: line.id, sku: line.sku, barcode: line.barcode, max: line.open })),
+      receivable.map((line) => ({ id: line.id, sku: line.sku, barcode: line.barcode, max: mostOf(line, takesExtra) })),
       quantities,
       scanned,
     );
@@ -175,8 +184,9 @@ export function ReceiveLines({
   const quantityField = (line: ReceivableLine) => {
     const name = lineName(line, t("unknownProduct"));
     const lineInvalid = invalid.has(line.id);
-    const closed = line.retired || line.open === 0;
+    const closed = line.retired || mostOf(line, takesExtra) === 0;
     const quantity = quantities[line.id] ?? null;
+    const extra = lineInvalid ? 0 : Math.max(0, (quantity ?? 0) - line.open);
     const text = retainedRaw[line.id] ?? (quantity === null || Number.isNaN(quantity) ? "" : String(quantity));
     return (
       <div className="space-y-1 tabular-nums">
@@ -205,7 +215,7 @@ export function ReceiveLines({
             type="button"
             variant="outline"
             size="sm"
-            disabled={disabled || closed}
+            disabled={disabled || closed || line.open === 0}
             aria-label={t("allFor", { name })}
             onClick={() => { clearRaw(line.id); setQuantity(line.id, line.open); }}
           >
@@ -214,10 +224,12 @@ export function ReceiveLines({
         </div>
         {lineInvalid ? (
           <p id={`receive-${line.id}-error`} className="text-end text-body text-destructive">
-            {line.retired ? t("retiredLine") : t("receiveInvalid", { max: line.open })}
+            {line.retired ? t("retiredLine") : t("receiveInvalid", { max: mostOf(line, takesExtra) })}
           </p>
         ) : line.retired ? (
           <p className="text-end text-body text-muted-foreground">{t("retiredLine")}</p>
+        ) : extra > 0 ? (
+          <p className="text-end text-body text-warning">{t("extraUnits", { count: extra })}</p>
         ) : null}
       </div>
     );

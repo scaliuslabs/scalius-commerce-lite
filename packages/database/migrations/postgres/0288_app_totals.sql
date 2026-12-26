@@ -136,4 +136,4 @@ FOR EACH ROW
 WHEN ((OLD."id" IS DISTINCT FROM NEW."id" OR OLD."namespace" IS DISTINCT FROM NEW."namespace" OR OLD."type" IS DISTINCT FROM NEW."type" OR OLD."name" IS DISTINCT FROM NEW."name" OR OLD."description" IS DISTINCT FROM NEW."description" OR OLD."fields_json" IS DISTINCT FROM NEW."fields_json" OR OLD."indexes_json" IS DISTINCT FROM NEW."indexes_json" OR OLD."display_field" IS DISTINCT FROM NEW."display_field" OR OLD."storefront" IS DISTINCT FROM NEW."storefront" OR OLD."handle" IS DISTINCT FROM NEW."handle" OR OLD."slots_json" IS DISTINCT FROM NEW."slots_json" OR OLD."build_json" IS DISTINCT FROM NEW."build_json") AND NEW."storefront" = 1)
 EXECUTE FUNCTION scalius_compat."cdep_object_types_upd_fn"();
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (286, '0286_app_totals', '87f854b8396b152d83c04bee37565b2c5f43738329c1222f9afae93fd0cb26e8');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (288, '0288_app_totals', '87f854b8396b152d83c04bee37565b2c5f43738329c1222f9afae93fd0cb26e8');

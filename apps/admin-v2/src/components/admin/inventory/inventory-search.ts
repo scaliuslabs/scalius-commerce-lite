@@ -17,6 +17,7 @@ export const MOVEMENT_TYPES = [
   "received",
   "transfer_out",
   "transfer_in",
+  "transfer_lost",
 ] as const;
 const MOVEMENT_FILTERS = ["all", ...MOVEMENT_TYPES] as const;
 

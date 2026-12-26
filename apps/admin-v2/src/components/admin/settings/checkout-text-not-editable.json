@@ -321,6 +321,7 @@
  "orderReceiptRequestSubmittedText",
  "orderReceiptRequestUnderReviewText",
  "orderReceiptRequestWithdrawnText",
+ "orderReceiptReturnAddressText",
  "orderReceiptRetryPaymentText",
  "orderReceiptRetryText",
  "orderReceiptReturnItemsText",

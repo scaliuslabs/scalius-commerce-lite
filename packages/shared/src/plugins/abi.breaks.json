@@ -5215,6 +5215,13 @@
   "type": "break"
  },
  {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/shared/src/events-representations.d.ts#variable:EVENT_REPRESENTATION_SCHEMAS: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (units lost in a transfer, Dec 26, 2026): each line of a stock transfer gains `lostQuantity`, always sent: units written off when the transfer was cancelled, which went back to no location. A receiver that reads the rest of a cancelled transfer as returned reads `returnedQuantity` instead; a test that writes a transfer by hand adds the field.",
+  "type": "break"
+ },
+ {
   "snapshot": "./abi.manifest.snapshot.json",
   "from": "fc0359917f50afff",
   "change": "manifest admin.listColumns[].resource: the field is no longer accepted.",

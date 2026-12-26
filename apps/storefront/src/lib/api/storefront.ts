@@ -189,6 +189,8 @@ export interface LayoutData {
   /** The footer menus (Online store -> Navigation), in order. */
   footerMenus?: FooterMenu[];
   currency?: CurrencyData;
+  /** What the store can send by. */
+  messaging?: { sms: boolean };
   /**
    * Buyer services active apps provide: the search app predictive search
    * passes to /search, the address autocomplete app at checkout, and the

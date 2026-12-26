@@ -63,7 +63,7 @@ import { payCopy } from "@/lib/pay-copy";
 import { pagePath } from "@/lib/presence-url";
 import { longAnswerHtml, longAnswerWords } from "@/lib/long-answer";
 import type { MoneySummaryRow } from "@/lib/money-summary-order";
-import { getOrderReceiptSupportActionLabel } from "@/lib/order-success-localization";
+import { getOrderReceiptReturnAddressText, getOrderReceiptSupportActionLabel } from "@/lib/order-success-localization";
 import { renderBuyerUiWhenNeeded } from "@/lib/buyer-ui/lazy";
 import { buyerOrderStatusText } from "@/lib/buyer-order-words";
 
@@ -225,10 +225,14 @@ function renderSupport(detail: AccountOrderDetail): void {
   }
   const requests = byId("orderSupportRequests");
   if (requests) {
+    const returnAddress = (request: { goodsAwaited?: boolean }) => {
+      const text = getOrderReceiptReturnAddressText(request, requests.dataset.storeAddress, copy);
+      return text ? `<p class="mt-1 text-foreground">${escapeHtml(text)}</p>` : "";
+    };
     requests.innerHTML = detail.supportRequests.map((request) => `
       <article class="rounded-lg border border-border p-4 text-sm">
         <h3 class="font-medium text-foreground">${escapeHtml(requestLabel(request.type, request.status))}</h3>
-        <p class="mt-1 text-muted-foreground">${escapeHtml(requestReason(request.reason))}</p>
+        <p class="mt-1 text-muted-foreground">${escapeHtml(requestReason(request.reason))}</p>${returnAddress(request)}
         <time class="mt-1 block text-muted-foreground" datetime="${escapeHtml(request.submittedAt || request.createdAt || "")}">${escapeHtml(formatAccountDate(request.submittedAt || request.createdAt))}</time>
       </article>`).join("");
   }

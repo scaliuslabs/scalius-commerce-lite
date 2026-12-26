@@ -55,6 +55,8 @@ export interface RequestTheme {
   previewEnded: boolean;
   /** The store's language for the storefront's own words (lib/storefront-copy.ts). */
   language: StorefrontLanguage;
+  /** The store can send SMS (the layout's `messaging`). */
+  sendsSms: boolean;
   bindingContext: SettingBindingContext;
   shape: StoreShape;
   /** The page renders the default in place of an unreadable document: never shared-cached. */
@@ -258,7 +260,7 @@ function readSkinMedia(value: unknown, theme: StorefrontThemeDocument): Readonly
 export function requestThemeFor(
   theme: StorefrontThemeDocument,
   shape: StoreShape = EMPTY_STORE_SHAPE,
-  options: { previewToken?: string | null; preview?: ThemePreviewData | null; previewEnded?: boolean; brand?: unknown; skinMedia?: unknown; languageCode?: unknown; bindings?: SettingBindingContext; degraded?: boolean; appExtensions?: unknown } = {},
+  options: { previewToken?: string | null; preview?: ThemePreviewData | null; previewEnded?: boolean; brand?: unknown; skinMedia?: unknown; languageCode?: unknown; bindings?: SettingBindingContext; degraded?: boolean; appExtensions?: unknown; sendsSms?: boolean } = {},
 ): RequestTheme {
   const bindingContext = { language: storefrontLanguage(options.languageCode), ...options.bindings };
   theme = boundTheme(theme, bindingContext);
@@ -273,6 +275,7 @@ export function requestThemeFor(
     preview: options.preview ?? null,
     previewEnded: options.previewEnded ?? false,
     language: storefrontLanguage(options.languageCode),
+    sendsSms: options.sendsSms ?? false,
     bindingContext,
     shape,
     degraded: options.degraded ?? false,
@@ -282,7 +285,7 @@ export function requestThemeFor(
 
 export function resolveRequestTheme(
   astro: { request: Request; locals: object },
-  layoutData: { theme?: unknown; storeShape?: unknown; brand?: unknown; skinMedia?: unknown; storefrontCopy?: { languageCode?: unknown } | null; appExtensions?: unknown } | null | undefined,
+  layoutData: { theme?: unknown; storeShape?: unknown; brand?: unknown; skinMedia?: unknown; storefrontCopy?: { languageCode?: unknown } | null; appExtensions?: unknown; messaging?: { sms?: unknown } } | null | undefined,
   bindings?: SettingBindingContext,
 ): Promise<RequestTheme> {
   const locals = astro.locals as ThemeLocals;
@@ -311,6 +314,7 @@ export function resolveRequestTheme(
         languageCode: layoutData?.storefrontCopy?.languageCode,
         bindings,
         appExtensions: layoutData?.appExtensions,
+        sendsSms: layoutData?.messaging?.sms === true,
       },
     );
   })();

@@ -157,6 +157,7 @@ const customerOrderSupportRequestSchema = z.object({
   label: z.string(),
   actionLabel: z.string(),
   reason: z.string(),
+  goodsAwaited: z.boolean(),
   submittedAt: nullableTimestampSchema,
   resolvedAt: nullableTimestampSchema,
   createdAt: nullableTimestampSchema,

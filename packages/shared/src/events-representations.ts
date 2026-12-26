@@ -517,7 +517,7 @@ export const inventoryTransferRepresentationSchema = z.object({
   reference: text.nullable(),
   expectedOn: text.nullable(),
   revision: z.number().int(),
-  lines: z.array(stockDocumentLine.extend({ shippedQuantity: z.number().int(), returnedQuantity: z.number().int() })),
+  lines: z.array(stockDocumentLine.extend({ shippedQuantity: z.number().int(), returnedQuantity: z.number().int(), lostQuantity: z.number().int() })),
   shippedAt: iso.nullable(),
   receivedAt: iso.nullable(),
   cancelledAt: iso.nullable(),

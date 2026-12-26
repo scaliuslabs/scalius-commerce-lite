@@ -158,23 +158,23 @@ function failure(answer: ApiAnswer | null, refused: NewsletterStatus): Newslette
 
 /**
  * A signup: the honeypot answers like a success and calls nothing; an empty
- * phone is refused here, and so is one the form's page cannot read (never sent
+ * phone is refused here when a chosen channel needs it, and so is one the form's page cannot read (never sent
  * on bare, `readPagePhone`); the rest goes to the API with only the fields it
  * accepts and the consent text the form showed.
  */
 export async function subscribeToNewsletter(request: Request, signup: NewsletterSignup): Promise<NewsletterOutcome> {
   if (signup.honeypot) return { status: "subscribed" };
-  if (!signup.phone) return { status: "invalid", field: "phone" };
   if (!signup.channels.length) return { status: "invalid", field: "channel" };
+  if (!signup.phone && signup.channels.some((channel) => channel !== "email")) return { status: "invalid", field: "phone" };
   let { phone } = signup;
-  if (signup.phoneCountry !== undefined && !phoneNamesItsCountry(phone)) {
+  if (phone && signup.phoneCountry !== undefined && !phoneNamesItsCountry(phone)) {
     if (signup.phoneCountry === null) return { status: "country_missing", field: "phone" };
     const read = readPagePhone(phone, signup.phoneCountry);
     if (!read) return { status: "invalid", field: "phone" };
     phone = read;
   }
   const answer = await postMarketingApi(request, "/marketing/subscribe", {
-    phone,
+    ...(phone ? { phone } : {}),
     ...(signup.email ? { email: signup.email } : {}),
     channels: signup.channels,
     language: signup.language,

@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "bcddbe8a-c66f-4d8f-8d90-b0d9aa2e4d96",
+  "id": "14420eeb-43dd-429e-b63b-62c257a9e063",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "account": {
@@ -18961,6 +18961,13 @@
           "notNull": true,
           "autoincrement": false
         },
+        "unit_cost_minor": {
+          "name": "unit_cost_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "created_by": {
           "name": "created_by",
           "type": "text",
@@ -19093,7 +19100,11 @@
       "checkConstraints": {
         "inventory_transfer_movements_kind_check": {
           "name": "inventory_transfer_movements_kind_check",
-          "value": "\"inventory_transfer_movements\".\"kind\" IN ('ship', 'receive', 'return')"
+          "value": "\"inventory_transfer_movements\".\"kind\" IN ('ship', 'receive', 'return', 'lose')"
+        },
+        "inventory_transfer_movements_cost_of_a_loss": {
+          "name": "inventory_transfer_movements_cost_of_a_loss",
+          "value": "\"inventory_transfer_movements\".\"unit_cost_minor\" IS NULL OR (\"inventory_transfer_movements\".\"unit_cost_minor\" >= 0 AND \"inventory_transfer_movements\".\"kind\" = 'lose')"
         },
         "inventory_transfer_movements_quantity_positive": {
           "name": "inventory_transfer_movements_quantity_positive",
@@ -19525,6 +19536,14 @@
           "autoincrement": false,
           "default": 0
         },
+        "extra_quantity": {
+          "name": "extra_quantity",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
         "unit_cost_minor": {
           "name": "unit_cost_minor",
           "type": "integer",
@@ -19601,6 +19620,10 @@
         "purchase_order_lines_quantities": {
           "name": "purchase_order_lines_quantities",
           "value": "\"purchase_order_lines\".\"quantity\" >= 1 AND \"purchase_order_lines\".\"received_quantity\" >= 0 AND \"purchase_order_lines\".\"received_quantity\" <= \"purchase_order_lines\".\"quantity\""
+        },
+        "purchase_order_lines_extra_nonnegative": {
+          "name": "purchase_order_lines_extra_nonnegative",
+          "value": "\"purchase_order_lines\".\"extra_quantity\" >= 0"
         },
         "purchase_order_lines_unit_cost_nonnegative": {
           "name": "purchase_order_lines_unit_cost_nonnegative",

@@ -39,6 +39,8 @@ export const NOTIFICATION_VARIABLES = [
   "pending_downloads",
   // What part of the order this message is about; empty when it is about all of it.
   "items",
+  // Where a return goes: the store's own address; empty while it has none.
+  "return_address",
   "paid_amount",
   // Resolved at send time by the API layer (Wave B §10); never persisted.
   "download_names",
@@ -106,7 +108,7 @@ export function variablesForEvent(event: TemplatedNotificationType): readonly No
   if (event === "order_shipped") return [...ORDER_VARIABLES, "items", "tracking_id", "courier_name", "tracking_url"];
   if (event === "order_ready_for_pickup") return [...ORDER_VARIABLES, "pickup_address", "pickup_hours"];
   if (event === "order_returned") return [...ORDER_VARIABLES, "paid_amount"];
-  if (event === "return_approved") return [...ORDER_VARIABLES, "items"];
+  if (event === "return_approved") return [...ORDER_VARIABLES, "items", "return_address"];
   if (event === "return_received") return [...ORDER_VARIABLES, "items", "paid_amount"];
   if (event === "order_delivered") return [...ORDER_VARIABLES, "pending_downloads"];
   if (event === "order_refunded" || event === "order_partially_refunded" || event === "refund_processing" || event === "refund_failed") {
@@ -607,6 +609,7 @@ export function sampleVariables(storeName: string, language: MessageLanguage, re
     cod_amount: money(1250),
     store_name: storeName,
     items: "1 × Cotton panjabi (L)",
+    return_address: "12 Mirpur Road, Dhaka 1205",
     paid_amount: money(1250),
     tracking_id: "SF12345678",
     courier_name: "Steadfast",
