@@ -2,9 +2,9 @@
 // the order, written in its commit. The tax quote that priced the order is
 // their one source, so the rows and the order's total cannot differ. A total
 // is never added up from them: `orders.total_amount_minor` already holds them.
-import { asc, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { asc, eq, inArray, sql } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
-import { orderCharges, orderEvents, orders } from "@scalius/database/schema";
+import { orderCharges, orderEvents } from "@scalius/database/schema";
 import type { AppliedOrderCharge } from "@scalius/shared/checkout-app-facts";
 import type { OrderCharge } from "@scalius/shared/order-charges";
 import { qualifiedColumn } from "../../utils/qualified-column";
@@ -58,10 +58,6 @@ const orderChargesOf = (rows: readonly SelectedOrderCharge[], orderId: string, p
 export function orderChargesMinor(order: { totalAmountMinor: number; subtotalAmountMinor: number; shippingAmountMinor: number; discountAmountMinor: number; taxAmountMinor: number; pricesIncludeTax: boolean }): number {
   return Math.max(0, order.totalAmountMinor - order.subtotalAmountMinor - order.shippingAmountMinor + order.discountAmountMinor - (order.pricesIncludeTax ? 0 : order.taxAmountMinor));
 }
-
-/** The same in SQL, of the outer select's `orders` row. */
-export const orderChargesMinorSql = (): SQL<number> => sql<number>`(${qualifiedColumn(orders.totalAmountMinor)} - ${qualifiedColumn(orders.subtotalAmountMinor)} - ${qualifiedColumn(orders.shippingAmountMinor)}
-  + ${qualifiedColumn(orders.discountAmountMinor)} - CASE WHEN ${qualifiedColumn(orders.pricesIncludeTax)} = 1 THEN 0 ELSE ${qualifiedColumn(orders.taxAmountMinor)} END)`.mapWith(Number);
 
 // ── The method an order was priced for ───────────────────────────────────
 
