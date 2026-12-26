@@ -116,7 +116,7 @@
 .noor-pdp-buy [data-action="buy-now"]:not(:disabled):hover { border-color: var(--n-ink); }
 
 /* What the store promises, in as many quiet lines. */
-.noor-pdp-buy [data-product-facts] { margin-block-start: 1.25rem; }
+.noor-pdp-buy [data-product-facts] { margin-block-start: 0.75rem; }
 .noor-pdp-buy [data-product-facts] ul { display: grid; gap: 0.25rem; border: 0; background: none; font-size: var(--n-14); line-height: 1.5; }
 .noor-pdp-buy [data-product-facts] :is(li, li > *) { padding: 0; border: 0; }
 .noor-pdp-buy [data-fact-part="icon"] { display: none; }
