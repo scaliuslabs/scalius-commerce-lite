@@ -1,9 +1,15 @@
+import { createSwipe } from "@/lib/swipe";
+
 /**
  * Zoom and move in the large photo: two fingers or a double tap, and the keys
- * + and - with the arrows. product-media-controller.ts opens and closes the
- * view and loads this on its first opening.
+ * + and - with the arrows. A photo at its own size turns instead (`turn`: -1
+ * to the one before, 1 to the next): a sideways swipe, or the left and right
+ * keys. product-media-controller.ts opens and closes the view and loads this
+ * on its first opening.
  */
-export function bindPhotoGestures(modal: HTMLElement, container: HTMLElement, image: HTMLImageElement, signal: AbortSignal): { reset(): void } {
+export function bindPhotoGestures(modal: HTMLElement, container: HTMLElement, image: HTMLImageElement, signal: AbortSignal, turn: (by: number) => void = () => undefined): { reset(): void } {
+  const swipe = createSwipe();
+  let swiping = false;
   let scale = 1;
   let pointX = 0;
   let pointY = 0;
@@ -29,6 +35,7 @@ export function bindPhotoGestures(modal: HTMLElement, container: HTMLElement, im
     (event) => {
       const zoom = /[+=]/.test(event.key) ? 1.5 : event.key === "-" ? 1 / 1.5 : 0;
       const arrow = scale > 1 ? ["ArrowLeft", "ArrowUp", "ArrowRight", "ArrowDown"].indexOf(event.key) : -1;
+      if (scale === 1 && /^Arrow(?:Left|Right)$/.test(event.key)) turn(event.key === "ArrowLeft" ? -1 : 1);
       if (!zoom && arrow < 0) return;
       event.preventDefault();
       if (zoom) scale = Math.min(4, scale * zoom);
@@ -43,6 +50,8 @@ export function bindPhotoGestures(modal: HTMLElement, container: HTMLElement, im
   container.addEventListener(
     "touchstart",
     (event) => {
+      swiping = event.touches.length === 1 && scale === 1;
+      if (swiping) swipe.start(event.touches[0]!.clientX);
       if (event.touches.length === 2) {
         event.preventDefault();
         initialPinchDistance = Math.hypot(
@@ -61,6 +70,7 @@ export function bindPhotoGestures(modal: HTMLElement, container: HTMLElement, im
   container.addEventListener(
     "touchmove",
     (event) => {
+      if (swiping) swipe.move(event.touches[0]!.clientX);
       if (event.touches.length === 2 && initialPinchDistance > 0) {
         event.preventDefault();
         const distance = Math.hypot(
@@ -85,7 +95,10 @@ export function bindPhotoGestures(modal: HTMLElement, container: HTMLElement, im
     "touchend",
     () => {
       dragging = false;
+      const by = swiping ? swipe.turn() : 0;
+      swiping = false;
       if (scale < 1.1) reset();
+      if (by) turn(by);
     },
     { signal },
   );

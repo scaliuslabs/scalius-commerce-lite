@@ -3,6 +3,8 @@
 // after every choice. The choice notes its control and the page it opens
 // focuses it there.
 
+import { showListingWait } from "./listing-wait";
+
 const KEY = "listing-focus";
 /** A page that never opened (offline, another link) must not move the focus of a later visit. */
 const GOOD_FOR_MS = 60_000;
@@ -27,6 +29,7 @@ function selectorOf(control: HTMLElement): string | null {
 
 /** Right before a listing control opens the listing again. */
 export function noteListingFocus(): void {
+  showListingWait();
   const control = document.activeElement;
   if (!(control instanceof HTMLElement) || control === document.body) return;
   const note: Note = { path: location.pathname, at: Date.now(), control: selectorOf(control), keyboard: control.matches(":focus-visible") };

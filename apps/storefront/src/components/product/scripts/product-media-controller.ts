@@ -779,6 +779,39 @@ function bindMobileZoom(root: HTMLElement, signal: AbortSignal): void {
 
   /** The fingers' and the keys' zoom, loaded when a photo is first opened: a buyer who opens none downloads none of it. */
   let gestures: Promise<{ reset(): void }> | undefined;
+  /** Every photo of the gallery, in the thumbnails' order. */
+  const photos = Array.from(root.querySelectorAll<HTMLElement>('[data-thumbnail-rail="mobile"] [data-gallery-thumbnail][data-media-kind="image"]'), (thumbnail) => ({
+    url: galleryZoomUrl(thumbnail.dataset.mediaUrl ?? ""),
+    alt: thumbnail.dataset.altText?.trim() || root.dataset.fallbackAlt || "",
+  }));
+  const steps = Array.from(modal.querySelectorAll<HTMLButtonElement>("[data-zoom-step]"));
+  let at = -1;
+  const show = (url: string, alt: string | undefined) => {
+    image.src = url;
+    // The words the page wrote in its language (ProductGallery.astro).
+    image.alt = alt
+      ? (image.dataset.zoomedView || "{name} — zoomed view").replace("{name}", alt)
+      : image.dataset.zoomedImage || "Zoomed product image";
+    at = photos.findIndex((photo) => sameDocumentUrl(photo.url, url));
+    const bar = modal.querySelector<HTMLElement>("[data-zoom-steps]");
+    if (!bar) return;
+    // A choice's own photo outside the gallery stands alone.
+    bar.hidden = at < 0;
+    const [position, total] = [formatCount(at + 1), formatCount(photos.length)];
+    bar.querySelector("[data-zoom-count]")!.textContent = `${position} / ${total}`;
+    const place = bar.querySelector<HTMLElement>("[data-zoom-place]")!;
+    place.textContent = (place.dataset.template ?? "").replace("{position}", position).replace("{total}", total);
+    for (const step of steps) step.disabled = !photos[at + Number(step.dataset.zoomStep)];
+    // The one the button just left behind would lose the keyboard.
+    if (document.activeElement instanceof HTMLButtonElement && document.activeElement.disabled) close.focus();
+  };
+  const turn = (by: number) => {
+    const next = at < 0 ? undefined : photos[at + by];
+    if (!next) return;
+    show(next.url, next.alt);
+    gestures?.then((bound) => bound.reset(), () => undefined);
+  };
+  for (const step of steps) step.addEventListener("click", () => turn(Number(step.dataset.zoomStep)), { signal });
   const closeModal = () => {
     closeMobileZoom(root);
     opener?.focus();
@@ -798,12 +831,8 @@ function bindMobileZoom(root: HTMLElement, signal: AbortSignal): void {
       ownUrl || root.dataset.activeMediaZoomUrl || current?.currentSrc || current?.src;
     if (!detailUrl) return;
     const alt = ownUrl ? clicked?.dataset.zoomAlt : current?.alt;
-    image.src = detailUrl;
-    // The words the page wrote in its language (ProductGallery.astro).
-    image.alt = alt
-      ? (image.dataset.zoomedView || "{name} — zoomed view").replace("{name}", alt)
-      : image.dataset.zoomedImage || "Zoomed product image";
-    gestures ??= import("./product-photo-gestures").then(({ bindPhotoGestures }) => bindPhotoGestures(modal, container, image, signal));
+    show(detailUrl, alt);
+    gestures ??= import("./product-photo-gestures").then(({ bindPhotoGestures }) => bindPhotoGestures(modal, container, image, signal, turn));
     // Without it (no connection) the photo still opens, at its own size; the next opening asks again.
     gestures.then((bound) => bound.reset(), () => { gestures = undefined; });
     bodyOverflowBeforeMobileZoom = document.body.style.overflow;
@@ -824,7 +853,9 @@ function bindMobileZoom(root: HTMLElement, signal: AbortSignal): void {
       if (event.key === "Escape") closeModal();
       if (event.key === "Tab") {
         event.preventDefault();
-        close.focus();
+        const stops = [close, ...steps.filter((step) => !step.disabled && !step.closest("[hidden]"))];
+        const now = stops.indexOf(document.activeElement as HTMLButtonElement);
+        stops[(now + (event.shiftKey ? -1 : 1) + stops.length) % stops.length]!.focus();
       }
     },
     { signal },

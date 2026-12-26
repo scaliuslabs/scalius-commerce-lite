@@ -620,10 +620,19 @@ const listHidden = Math.max(0, listMedia.length - LIST_VISIBLE);
         class="max-h-full max-w-full origin-center object-contain transition-transform will-change-transform motion-reduce:transition-none"
       />
     </div>
-    <div
-      class="pointer-events-none absolute inset-e-0 bottom-8 inset-s-0 text-center text-xs text-white/50"
-    >
-      {words.zoomHint}
+    <div class="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex flex-col items-center gap-2 text-xs text-white/70">
+      {galleryImages.length > 1 && (
+        <div class="pointer-events-auto flex items-center gap-4" data-zoom-steps>
+          {([-1, 1] as const).map((step) => (
+            <button type="button" data-zoom-step={step} class:list={["grid h-11 w-11 place-items-center rounded-full bg-white/15 text-white backdrop-blur-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-35", step > 0 && "order-3"]} aria-label={step < 0 ? stepLabels.previous : stepLabels.next}>
+              <Icon name={step < 0 ? "chevron-left" : "chevron-right"} class="h-5 w-5" />
+            </button>
+          ))}
+          <span data-zoom-count class="order-2 min-w-12 text-center text-sm font-medium tabular-nums text-white" aria-hidden="true"></span>
+          <span data-zoom-place data-template={positionLabel("{position}", "{total}")} class="sr-only" role="status"></span>
+        </div>
+      )}
+      <span>{words.zoomHint}</span>
     </div>
   </div>
 </div>

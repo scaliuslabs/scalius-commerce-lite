@@ -18,6 +18,7 @@ import CatalogBandTools from "./CatalogBandTools.astro";
 import CatalogBreadcrumb from "./CatalogBreadcrumb.astro";
 import CatalogChipLinks from "./CatalogChipLinks.astro";
 import CatalogFilters from "./CatalogFilters.astro";
+import ListingWait from "./ListingWait.astro";
 import CatalogPaging from "./CatalogPaging.astro";
 import CatalogResults from "./CatalogResults.astro";
 import CatalogShelves from "./CatalogShelves.astro";
@@ -463,6 +464,8 @@ const bandTools = {
   </div>
 </div>
 
+<ListingWait />
+
 {showFilters && (
   <noscript>
     <style>
@@ -479,6 +482,7 @@ const bandTools = {
   import { setupCatalogFilters } from "@/lib/catalog-filters";
   import { setupCatalogSorts } from "@/lib/catalog-sort";
   import { returnListingFocus } from "@/lib/listing-focus";
+  import { watchListingLinks } from "@/lib/listing-wait";
   import { setupCatalogPaging, setupCatalogViewToggle } from "@/lib/catalog-paging";
 
   const setupCatalog = () => {
@@ -488,6 +492,7 @@ const bandTools = {
     setupCatalogPaging();
     setupCatalogViewToggle();
     returnListingFocus();
+    watchListingLinks();
   };
   document.addEventListener("DOMContentLoaded", setupCatalog);
   document.addEventListener("astro:page-load", setupCatalog);
