@@ -2,9 +2,9 @@
 // the order, written in its commit. The tax quote that priced the order is
 // their one source, so the rows and the order's total cannot differ. A total
 // is never added up from them: `orders.total_amount_minor` already holds them.
-import { asc, eq, inArray, sql } from "drizzle-orm";
+import { asc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
-import { orderCharges, orderEvents } from "@scalius/database/schema";
+import { orderCharges, orderEvents, orderRefundCharges, orderRefunds, PaymentRecordStatus } from "@scalius/database/schema";
 import type { AppliedOrderCharge } from "@scalius/shared/checkout-app-facts";
 import type { OrderCharge } from "@scalius/shared/order-charges";
 import { orderEventData } from "../../utils/agent-attribution";
@@ -20,20 +20,24 @@ export function orderChargeInserts(db: Database, orderId: string, charges: Reado
   const text = (field: string) => sql`CAST(json_extract(charge.value, ${sql.raw(`'$.${field}'`)}) AS TEXT)`;
   const integer = (field: string) => sql`CAST(json_extract(charge.value, ${sql.raw(`'$.${field}'`)}) AS INTEGER)`;
   return [db.insert(orderCharges).select(sql`SELECT ${sql`${orderId}`} AS order_id, ${integer("p")} AS position, ${text("a")} AS app_id, ${text("k")} AS key, ${text("t")} AS title,
-    ${integer("m")} AS amount_minor, ${integer("x")} AS tax_minor, ${integer("y")} AS taxable, NULL AS refund_id FROM json_each(${rows}) AS charge WHERE 1 = 1`)];
+    ${integer("m")} AS amount_minor, ${integer("x")} AS tax_minor, ${integer("y")} AS taxable FROM json_each(${rows}) AS charge WHERE 1 = 1`)];
 }
 
 const chargeColumns = {
   orderId: orderCharges.orderId,
+  position: orderCharges.position,
   appId: orderCharges.appId,
   key: orderCharges.key,
   title: orderCharges.title,
   amountMinor: orderCharges.amountMinor,
   taxMinor: orderCharges.taxMinor,
   taxable: orderCharges.taxable,
-  /** A refund gives it back: one whose money went, or is on its way. One that failed, or of which a part did, leaves it to be named again. */
-  refunded: sql<number>`(CASE WHEN ${orderCharges.refundId} IS NOT NULL AND EXISTS (SELECT 1 FROM order_refunds AS named
-    WHERE named.id = ${qualifiedColumn(orderCharges.refundId)} AND named.status IN ('pending', 'refunded')) THEN 1 ELSE 0 END)`.mapWith(Number),
+  /** The refunds that were to give it back: their id, this charge's part, all they were to give, and what of that went or is on its way. */
+  refunds: sql<string>`(SELECT json_group_array(json_array(gave.refund_id, gave.amount_minor, refund.amount_minor, COALESCE((
+      SELECT SUM(sent.amount_minor) FROM refund_attempts AS part INNER JOIN order_payments AS sent ON sent.id = part.refund_payment_id
+      WHERE part.refund_group_id = gave.refund_id AND sent.status IN (${PaymentRecordStatus.PENDING}, ${PaymentRecordStatus.REFUNDED})), 0)))
+    FROM ${orderRefundCharges} AS gave INNER JOIN ${orderRefunds} AS refund ON refund.id = gave.refund_id
+    WHERE gave.order_id = ${qualifiedColumn(orderCharges.orderId)} AND gave.position = ${qualifiedColumn(orderCharges.position)})`,
 };
 
 /** The charges of orders, in the order the buyer read them (one statement; batchable). */
@@ -44,16 +48,65 @@ export function selectOrderCharges(db: Database, orderIds: readonly string[]) {
 }
 export type SelectedOrderCharge = Awaited<ReturnType<typeof selectOrderCharges>>[number];
 
-/** A charge as readers show it: what the buyer pays for it is its amount and, where prices exclude tax, its tax. */
-export function presentOrderCharge(row: SelectedOrderCharge, pricesIncludeTax: boolean): OrderCharge {
-  return {
-    appId: row.appId, key: row.key, title: row.title, amountMinor: row.amountMinor, taxMinor: row.taxMinor,
-    totalMinor: row.amountMinor + (pricesIncludeTax ? 0 : row.taxMinor), taxable: Boolean(row.taxable), refunded: Boolean(row.refunded),
-  };
+/**
+ * What a refund gave back of the charges it names, together: what did not go
+ * of its money is theirs first, for goods, delivery and charges go back in
+ * that order. A refund that went whole gave them back whole. In SQL:
+ * `chargedMinorSql` (return-owed.ts).
+ */
+export const chargesPartOf = (refund: { chargesMinor: number; amountMinor: number; sentMinor: number }): number => {
+  const missing = refund.amountMinor - refund.sentMinor;
+  return missing <= 0 ? refund.chargesMinor : Math.max(0, Math.min(refund.chargesMinor - missing, refund.sentMinor));
+};
+
+/** What the charges a refund was to give back come to, minor units. Correlated to the outer select's `order_refunds` row. */
+export const refundsChargesMinorSql = (): SQL<number> => sql<number>`COALESCE((
+    SELECT CAST(SUM(gave.amount_minor) AS BIGINT) FROM ${orderRefundCharges} AS gave WHERE gave.refund_id = ${qualifiedColumn(orderRefunds.id)}), 0)`.mapWith(Number);
+
+/** What went back, or is on its way, of each of one order's charges, by position. */
+function givenBackOf(rows: readonly SelectedOrderCharge[]): Map<number, number> {
+  const refunds = new Map<string, { amountMinor: number; sentMinor: number; parts: Array<{ position: number; minor: number }> }>();
+  for (const row of rows) {
+    for (const [id, minor, amountMinor, sentMinor] of JSON.parse(String(row.refunds)) as Array<[string, number, number, number]>) {
+      const refund = refunds.get(id) ?? { amountMinor: Number(amountMinor), sentMinor: Number(sentMinor), parts: [] };
+      refund.parts.push({ position: row.position, minor: Number(minor) });
+      refunds.set(id, refund);
+    }
+  }
+  const given = new Map<number, number>();
+  for (const { parts, ...refund } of refunds.values()) {
+    let left = chargesPartOf({ ...refund, chargesMinor: parts.reduce((sum, part) => sum + part.minor, 0) });
+    for (const part of parts) {
+      const minor = Math.min(left, part.minor);
+      left -= minor;
+      given.set(part.position, (given.get(part.position) ?? 0) + minor);
+    }
+  }
+  return given;
 }
 
+/** An order's charges as readers show them: what the buyer pays for one is its amount and, where prices exclude tax, its tax. */
+const presentCharges = (rows: readonly SelectedOrderCharge[], pricesIncludeTax: boolean): Array<OrderCharge & { position: number }> => {
+  const given = givenBackOf(rows);
+  return rows.map((row) => {
+    const totalMinor = row.amountMinor + (pricesIncludeTax ? 0 : row.taxMinor);
+    const refundedMinor = Math.min(totalMinor, given.get(row.position) ?? 0);
+    return {
+      position: row.position, appId: row.appId, key: row.key, title: row.title, amountMinor: row.amountMinor, taxMinor: row.taxMinor,
+      totalMinor, taxable: Boolean(row.taxable), refunded: refundedMinor >= totalMinor, refundedMinor,
+    };
+  });
+};
+
 const orderChargesOf = (rows: readonly SelectedOrderCharge[], orderId: string, pricesIncludeTax: boolean): OrderCharge[] =>
-  rows.filter((row) => row.orderId === orderId).map((row) => presentOrderCharge(row, pricesIncludeTax));
+  presentCharges(rows.filter((row) => row.orderId === orderId), pricesIncludeTax).map(({ position: _position, ...charge }) => charge);
+
+/** What is left to give back of one order's charges, those with nothing left out; `minor` with its tax. */
+export async function readChargesLeft(db: Database, order: ChargedOrder): Promise<Array<{ position: number; appId: string; key: string; title: string; minor: number; refundedMinor: number }>> {
+  if (orderChargesMinor({ ...order, subtotalAmountMinor: order.subtotalAmountMinor ?? 0 }) <= 0) return [];
+  return presentCharges(await selectOrderCharges(db, [order.id]).all(), order.pricesIncludeTax)
+    .map(({ position, appId, key, title, totalMinor, refundedMinor }) => ({ position, appId, key, title, minor: totalMinor - refundedMinor, refundedMinor }));
+}
 
 /** What an order's total holds for charges, from its row alone (their tax is in `tax_amount_minor`): no read for the order that has none. */
 export function orderChargesMinor(order: { totalAmountMinor: number; subtotalAmountMinor: number; shippingAmountMinor: number; discountAmountMinor: number; taxAmountMinor: number; pricesIncludeTax: boolean }): number {

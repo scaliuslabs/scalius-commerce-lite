@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "1faf669f-b758-41c7-9eb7-1fe0d7159a28",
-  "prevId": "07d5b7c1-786b-4304-91ba-a7354f40f812",
+  "id": "125e879d-035f-41fb-96e8-dad15ebe8e09",
+  "prevId": "1faf669f-b758-41c7-9eb7-1fe0d7159a28",
   "tables": {
     "account": {
       "name": "account",
@@ -9878,13 +9878,6 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
-        },
-        "refund_id": {
-          "name": "refund_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
         }
       },
       "indexes": {
@@ -11303,6 +11296,93 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {}
+    },
+    "order_refund_charges": {
+      "name": "order_refund_charges",
+      "columns": {
+        "refund_id": {
+          "name": "refund_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "order_id": {
+          "name": "order_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "amount_minor": {
+          "name": "amount_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "order_refund_charges_order_idx": {
+          "name": "order_refund_charges_order_idx",
+          "columns": [
+            "order_id",
+            "position"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "order_refund_charges_refund_id_order_refunds_id_fk": {
+          "name": "order_refund_charges_refund_id_order_refunds_id_fk",
+          "tableFrom": "order_refund_charges",
+          "tableTo": "order_refunds",
+          "columnsFrom": [
+            "refund_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "order_refund_charges_order_id_orders_id_fk": {
+          "name": "order_refund_charges_order_id_orders_id_fk",
+          "tableFrom": "order_refund_charges",
+          "tableTo": "orders",
+          "columnsFrom": [
+            "order_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "order_refund_charges_refund_id_position_pk": {
+          "columns": [
+            "refund_id",
+            "position"
+          ],
+          "name": "order_refund_charges_refund_id_position_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "order_refund_charges_amount_positive": {
+          "name": "order_refund_charges_amount_positive",
+          "value": "\"order_refund_charges\".\"amount_minor\" > 0"
+        }
+      }
     },
     "order_refund_lines": {
       "name": "order_refund_lines",

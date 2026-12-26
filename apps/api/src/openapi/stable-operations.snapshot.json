@@ -23785,7 +23785,7 @@
           },
           "minItems": 1,
           "maxItems": 50,
-          "description": "Which of the order's charges (a cash on delivery fee, a gift box) go back, as the order's `charges` name them: each whole and once. They set no amount: `amountMinor` holds their `totalMinor` beside what the lines cost, and with charges alone is exactly theirs. Goods refunded without naming a charge leave it with the store; refunding everything paid gives every charge back unnamed. Not together with `goodwill`."
+          "description": "Which of the order's charges (a cash on delivery fee, a gift box) go back, as the order's `charges` name them: all that is left of each (`totalMinor - refundedMinor`). They set no amount: `amountMinor` holds that beside what the lines cost, and with charges alone is exactly theirs. Goods refunded without naming a charge leave it with the store; refunding everything paid gives every charge back unnamed. Not together with `goodwill`."
          },
          "reason": {
           "type": "string",
@@ -40635,6 +40635,9 @@
        },
        "refunded": {
         "type": "boolean"
+       },
+       "refundedMinor": {
+        "type": "integer"
        }
       },
       "required": [
@@ -40645,7 +40648,8 @@
        "taxMinor",
        "totalMinor",
        "taxable",
-       "refunded"
+       "refunded",
+       "refundedMinor"
       ]
      }
     },

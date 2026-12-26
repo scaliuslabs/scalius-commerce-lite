@@ -83,12 +83,12 @@ const goodwillSchema = z.boolean().optional().openapi({
   description: "True for money given for no item (a late delivery): items that come back later are still owed in full. Without it, a refund settles what the order owes for returned goods, now or later. Not together with lines.",
 });
 
-/** The order's charges a refund gives back (`charges` of the order), each whole and once. */
+/** The order's charges a refund gives back (`charges` of the order), all that is left of each. */
 const refundChargesSchema = z.array(z.object({
   appId: z.string().min(1).max(128),
   key: z.string().min(1).max(40),
 }).strict()).min(1).max(50).openapi({
-  description: "Which of the order's charges (a cash on delivery fee, a gift box) go back, as the order's `charges` name them: each whole and once. They set no amount: `amountMinor` holds their `totalMinor` beside what the lines cost, and with charges alone is exactly theirs. Goods refunded without naming a charge leave it with the store; refunding everything paid gives every charge back unnamed. Not together with `goodwill`.",
+  description: "Which of the order's charges (a cash on delivery fee, a gift box) go back, as the order's `charges` name them: all that is left of each (`totalMinor - refundedMinor`). They set no amount: `amountMinor` holds that beside what the lines cost, and with charges alone is exactly theirs. Goods refunded without naming a charge leave it with the store; refunding everything paid gives every charge back unnamed. Not together with `goodwill`.",
 });
 
 const refundOrderBodySchema = z.object({

@@ -5,18 +5,19 @@
 // The store: one tea at ৳500, delivery ৳60, whole taka. The totals below were
 // worked out by hand; amounts are poisha.
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { activatePlugin, installPlugin, listActiveCheckoutRegistrations, listPluginLogs, writePluginSettings } from "@scalius/core/modules/plugins";
 import { createCheckoutAppFunctions } from "./checkout-functions";
 import { createManualOrderAppFunctions } from "@scalius/core/modules/checkout";
 import { confirmManualOrderAmendment, createManualOrder, getOrderDetails, getInvoiceDocument, loadOrderExportDetails, renderPrintableInvoice, updateOrderStatus, previewManualOrderAmendment, quoteManualOrderPlacement } from "@scalius/core/modules/orders";
 import { buildGiftCardIssueStatements, deriveGiftCardKeys, sealGiftCardApplyHandle } from "@scalius/core/modules/gift-cards";
-import { processPaymentConfirmed, processRefund, recordOrderPayment } from "@scalius/core/modules/payments";
+import { deriveOrderPaymentState, paymentLedgerTotalsSql, processPaymentConfirmed, processRefund, recordOrderPayment } from "@scalius/core/modules/payments";
 import { giveOrderItsLifeBack, processCodAction, recordOrderFulfilment } from "@scalius/core/modules/fulfilment";
 import { findOrderMessageContext } from "@scalius/core/modules/notifications";
 import { checkoutDocument } from "@scalius/core/modules/settings";
 import { analyticsFactsDriftSql, factTotalSalesSql } from "@scalius/database/analytics-rollup";
 import { safeBatch } from "@scalius/database/client";
+import { orders } from "@scalius/database/schema";
 import { readOrderRepresentations } from "../events/representations";
 import { openShop, type UnpaidCodeStore } from "../routes/storefront-orders/unpaid-code.scenario";
 import { storefrontBrowser, storefrontCheckoutApp } from "../testing/storefront-checkout";
@@ -290,8 +291,8 @@ export function orderChargeTests(open: () => Promise<UnpaidCodeStore> | UnpaidCo
     const { data } = await receipt.json() as { data: { order: { charges: unknown; totalAmountMinor: number } } };
     // 500 + 60 + 20 + 100, and 15% of each: 102.
     const rows = [
-      { appId: "acme.charges", key: "cash_fee", title: "Cash on delivery fee", amountMinor: 2_000, taxMinor: 300, totalMinor: 2_300, taxable: true, refunded: false },
-      { appId: "acme.charges", key: "gift_box", title: "Gift box", amountMinor: 10_000, taxMinor: 1_500, totalMinor: 11_500, taxable: true, refunded: false },
+      { appId: "acme.charges", key: "cash_fee", title: "Cash on delivery fee", amountMinor: 2_000, taxMinor: 300, totalMinor: 2_300, taxable: true, refunded: false, refundedMinor: 0 },
+      { appId: "acme.charges", key: "gift_box", title: "Gift box", amountMinor: 10_000, taxMinor: 1_500, totalMinor: 11_500, taxable: true, refunded: false, refundedMinor: 0 },
     ];
     expect([data.order.totalAmountMinor, data.order.charges]).toEqual([78_200, rows]);
     expect((await getOrderDetails(shop.db, placed.orderId))!.charges).toEqual(rows);
@@ -441,6 +442,41 @@ export function orderChargeTests(open: () => Promise<UnpaidCodeStore> | UnpaidCo
     expect((await shop.charges(orderId))[0]!.refunded).toBe(false);
     expect(await shop.refund(orderId, 10_000, { charges: BOX })).toMatchObject({ success: true });
     expect([(await shop.charges(orderId))[0]!.refunded, (await shop.order(orderId)).paid_amount_minor]).toEqual([true, 26_000]);
+  });
+
+  it("gives back only what is left of a charge of whose refund a part failed, however often it is asked", async () => {
+    const shop = await shopWith({ rows: [GIFT, TIP], tax: { bps: 1_500 } });
+    // 500 + 60 + 100 and 15% of each, and a tip of 30: 789. ৳729 on the gift card, ৳60 on the bank card.
+    const { placed: { orderId } } = await buy(shop, "stripe", await shop.giftCard(72_900));
+    await processPaymentConfirmed(shop.db, { orderId, provider: "stripe", amountMinor: 6_000, currency: "BDT", providerRef: "pi_1", secondaryRef: "ch_1" });
+    const [box, tip] = [BOX, [{ appId: "acme.charges", key: "tip" }]];
+    const read = async () => (await shop.charges(orderId)).map((charge) => [charge.refundedMinor, charge.refunded]);
+    // The bank card is asked first and refuses its ৳60; the other ৳85 of box and tip go back: the box's, for the tip is the last.
+    stripe.refund = "failed";
+    await expect(shop.refund(orderId, 14_500, { charges: [...box, ...tip] })).rejects.toThrow("85");
+    expect(await read()).toEqual([[8_500, false], [0, false]]);
+    // Again, by the sum it cost: refused, and what is left is named.
+    await expect(shop.refund(orderId, 11_500, { charges: box })).rejects.toMatchObject({ details: { reason: "charge_amount_mismatch", chargesMinor: 3_000 } });
+    // Its rest and the tip, and the bank card refuses once more: 60 asked of it, nothing went.
+    await expect(shop.refund(orderId, 6_000, { charges: [...box, ...tip] })).rejects.toThrow();
+    expect(await read()).toEqual([[8_500, false], [0, false]]);
+    stripe.refund = "succeeded";
+    await shop.refund(orderId, 6_000, { charges: [...box, ...tip] });
+    expect(await read()).toEqual([[11_500, true], [3_000, true]]);
+    await expect(shop.refund(orderId, 3_000, { charges: box })).rejects.toMatchObject({ details: { reason: "charge_already_refunded" } });
+    expect(await shop.order(orderId)).toMatchObject({ paid_amount_minor: 78_900 - 14_500 });
+  });
+
+  it.each([[60_000], [57_000], [62_000]])("stores as due what the payments say, tea and box refunded for %i while cash is still to come", async (amount) => {
+    const shop = await shopWith({ rows: [GIFT] });
+    // 1,500 + 60 + 100, ৳900 of it on a gift card.
+    const { placed: { orderId } } = await buy(shop, "cod", { items: [{ cartKey: "line:0", productId: "p_tea", variantId: "v_tea", quantity: 3, price: 500 }], ...await shop.giftCard(90_000) });
+    await updateOrderStatus(shop.db, orderId, "confirmed");
+    await recordOrderFulfilment(shop.db, orderId, { kind: "ship", requestKey: "charges-due" }, { type: "admin", id: null });
+    await backAgain(shop, orderId, 1);
+    await shop.refund(orderId, amount, { lines: [{ orderItemId: await shop.line(orderId), quantity: 1 }], charges: BOX });
+    const { total, ...ledger } = (await shop.db.select({ total: orders.totalAmountMinor, ...paymentLedgerTotalsSql(orderId) }).from(orders).where(eq(orders.id, orderId)).get())!;
+    expect((await shop.order(orderId)).balance_due_minor).toBe(deriveOrderPaymentState({ totalAmountMinor: total, deferred: false, ledger }).balanceDueMinor);
   });
 
   it("asks a charge again with the order of a buyer who has his parcel after all, and gives it back again", async () => {

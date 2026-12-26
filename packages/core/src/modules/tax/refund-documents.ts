@@ -1,5 +1,5 @@
 import type { Database } from "@scalius/database/client";
-import { orderCharges, orderItems, orderPayments, orderRefundLines, orderRefunds, orders, orderTaxSnapshots, taxDocumentCommands, type TaxDocumentCommand } from "@scalius/database/schema";
+import { orderCharges, orderItems, orderPayments, orderRefundCharges, orderRefundLines, orderRefunds, orders, orderTaxSnapshots, taxDocumentCommands, type TaxDocumentCommand } from "@scalius/database/schema";
 import { and, asc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { ProviderError } from "@scalius/shared/plugins/providers";
 import { allocateMinorAmount } from "./money";
@@ -70,10 +70,11 @@ export async function allocateTaxDocumentRefund(db: Database, row: TaxDocumentCo
     }));
     // The apps' charges, each taxed on its own: read only when the total holds some.
     const hasCharges = sale.totalMinor > sale.subtotalMinor + sale.shippingMinor - sale.discountMinor + (sale.pricesIncludeTax ? 0 : sale.taxMinor);
-    const [charges, refunds] = hasCharges ? await db.batch([
-        db.select().from(orderCharges).where(eq(orderCharges.orderId, row.orderId)),
+    const [charges, givenBack, refunds] = hasCharges ? await db.batch([
+        db.select().from(orderCharges).where(eq(orderCharges.orderId, row.orderId)).orderBy(asc(orderCharges.position)),
+        db.select().from(orderRefundCharges).where(eq(orderRefundCharges.orderId, row.orderId)),
         db.select({ id: orderRefunds.id, amountMinor: orderRefunds.amountMinor }).from(orderRefunds).where(eq(orderRefunds.orderId, row.orderId)),
-    ]) : [[], []];
+    ]) : [[], [], []];
     const chargeKey = (charge: { appId: string; key: string }) => `charge:${charge.appId}:${charge.key}`;
     const costOf = (charge: { amountMinor: number; taxMinor: number }) => charge.amountMinor + (sale.pricesIncludeTax ? 0 : charge.taxMinor);
     buckets.push(...charges.map((charge) => ({ key: chargeKey(charge), quantity: 1, amountMinor: costOf(charge), taxMinor: charge.taxMinor })));
@@ -81,8 +82,9 @@ export async function allocateTaxDocumentRefund(db: Database, row: TaxDocumentCo
     const namedBy = (groupId: string | null) => {
         if (groupId === null) return [];
         const named = lines.filter((line) => line.refundId === groupId);
-        const given = charges.filter((charge) => charge.refundId === groupId);
-        const alone = given.length > 0 && refunds.find((refund) => refund.id === groupId)?.amountMinor === given.reduce((sum, charge) => sum + costOf(charge), 0);
+        const rows = givenBack.filter((one) => one.refundId === groupId);
+        const given = charges.filter((charge) => rows.some((one) => one.position === charge.position));
+        const alone = given.length > 0 && refunds.find((refund) => refund.id === groupId)?.amountMinor === rows.reduce((sum, one) => sum + one.amountMinor, 0);
         return named.length > 0 || alone ? [...named, ...given.map((charge) => ({ orderItemId: chargeKey(charge), quantity: 1 }))] : [];
     };
     // Shipping (or an old order without line snapshots) is the difference

@@ -82,8 +82,9 @@ export function suggestedRefundAmount(
   return minor > 0 ? minor / 10 ** decimalPlaces : null;
 }
 
-/** The charges a refund can still give back. */
-export const refundableCharges = (order: Pick<Order, "charges">): OrderCharge[] => (order.charges ?? []).filter((charge) => !charge.refunded);
+/** The charges a refund can still give back, each with what is left of it. */
+export const refundableCharges = (order: Pick<Order, "charges">): Array<OrderCharge & { leftMinor: number }> =>
+  (order.charges ?? []).map((charge) => ({ ...charge, leftMinor: charge.totalMinor - charge.refundedMinor })).filter((charge) => charge.leftMinor > 0);
 
 /** Whether the named units not sent yet are still sent after a refund of `amountMinor`, as the server decides it; null when none is named. */
 export function unsentAfterRefund(

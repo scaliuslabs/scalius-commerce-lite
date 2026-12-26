@@ -3622,9 +3622,13 @@ export type OrderCharge = {
     totalMinor: number;
     taxable: boolean;
     /**
-     * A refund gave it back.
+     * All of it was given back.
      */
     refunded: boolean;
+    /**
+     * What of `totalMinor` was given back, or is on its way. Between 0 and all of it when a part of its refund failed: a refund that names it again gives back the rest.
+     */
+    refundedMinor: number;
 };
 
 export type BuyerPaymentRecovery = {
@@ -5487,6 +5491,7 @@ export type OrderResource = {
         totalMinor: number;
         taxable: boolean;
         refunded: boolean;
+        refundedMinor: number;
     }>;
     pointOfSale: {
         locationId: string;
@@ -36482,7 +36487,7 @@ export type PostApiV1AdminResourcesOrdersByIdRefundsData = {
          */
         goodwill?: boolean;
         /**
-         * Which of the order's charges (a cash on delivery fee, a gift box) go back, as the order's `charges` name them: each whole and once. They set no amount: `amountMinor` holds their `totalMinor` beside what the lines cost, and with charges alone is exactly theirs. Goods refunded without naming a charge leave it with the store; refunding everything paid gives every charge back unnamed. Not together with `goodwill`.
+         * Which of the order's charges (a cash on delivery fee, a gift box) go back, as the order's `charges` name them: all that is left of each (`totalMinor - refundedMinor`). They set no amount: `amountMinor` holds that beside what the lines cost, and with charges alone is exactly theirs. Goods refunded without naming a charge leave it with the store; refunding everything paid gives every charge back unnamed. Not together with `goodwill`.
          */
         charges?: Array<{
             appId: string;
@@ -77274,7 +77279,7 @@ export type PostApiV1AdminOrdersByIdRefundData = {
          */
         goodwill?: boolean;
         /**
-         * Which of the order's charges (a cash on delivery fee, a gift box) go back, as the order's `charges` name them: each whole and once. They set no amount: `amountMinor` holds their `totalMinor` beside what the lines cost, and with charges alone is exactly theirs. Goods refunded without naming a charge leave it with the store; refunding everything paid gives every charge back unnamed. Not together with `goodwill`.
+         * Which of the order's charges (a cash on delivery fee, a gift box) go back, as the order's `charges` name them: all that is left of each (`totalMinor - refundedMinor`). They set no amount: `amountMinor` holds that beside what the lines cost, and with charges alone is exactly theirs. Goods refunded without naming a charge leave it with the store; refunding everything paid gives every charge back unnamed. Not together with `goodwill`.
          */
         charges?: Array<{
             appId: string;

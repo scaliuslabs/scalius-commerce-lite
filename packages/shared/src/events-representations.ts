@@ -312,7 +312,8 @@ export const orderRepresentationSchema = z.object({
    * delivery fee, a gift box, a tip), in `totalMinor` already: read the
    * total, never add it up. `amountMinor` is as charged (with its tax where
    * prices include tax); `totalMinor` what the buyer pays for it, which a
-   * refund naming it (`refunds.create`) gives back; `refunded` once one did.
+   * refund naming it (`refunds.create`) gives back; `refundedMinor` what
+   * went back of it, `refunded` once that is all.
    */
   charges: z.array(z.object({
     appId: id,
@@ -323,6 +324,7 @@ export const orderRepresentationSchema = z.object({
     totalMinor: minor,
     taxable: z.boolean(),
     refunded: z.boolean(),
+    refundedMinor: minor,
   })),
   /**
    * An in-person sale's receipt facts (`channel: "pos"`): the location the

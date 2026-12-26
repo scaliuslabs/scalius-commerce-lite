@@ -5165,6 +5165,7 @@ export declare const EVENT_REPRESENTATION_SCHEMAS: {
             totalMinor: z.ZodNumber;
             taxable: z.ZodBoolean;
             refunded: z.ZodBoolean;
+            refundedMinor: z.ZodNumber;
         }, z.core.$strip>>;
         pointOfSale: z.ZodNullable<z.ZodObject<{
             locationId: z.ZodString;

@@ -1341,8 +1341,6 @@ export const orderCharges = sqliteTable("order_charges", {
     amountMinor: integer("amount_minor").notNull(),
     taxMinor: integer("tax_minor").notNull().default(0),
     taxable: integer("taxable", { mode: "boolean" }).notNull(),
-    /** The refund that named it (`order_refunds`): given back once, unless that refund failed. */
-    refundId: text("refund_id"),
 }, (table) => [
     primaryKey({ columns: [table.orderId, table.position] }),
     uniqueIndex("order_charges_key_unique").on(table.orderId, table.appId, table.key),
@@ -1351,6 +1349,23 @@ export const orderCharges = sqliteTable("order_charges", {
     check("order_charges_title_present", sql`length(trim(${table.title})) BETWEEN 1 AND 80`),
 ]);
 export type OrderChargeRow = typeof orderCharges.$inferSelect;
+
+/**
+ * What a refund was to give back of a charge (its `position`): all that was
+ * left of it, with its tax. What went back is a sum over these rows and what
+ * became of each refund's money (`chargesGivenBack`), never a mark: a refund
+ * of which a part failed gives back a part of it, and the next one the rest.
+ */
+export const orderRefundCharges = sqliteTable("order_refund_charges", {
+    refundId: text("refund_id").notNull().references(() => orderRefunds.id, { onDelete: "cascade" }),
+    orderId: text("order_id").notNull().references(() => orders.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    amountMinor: integer("amount_minor").notNull(),
+}, (table) => [
+    primaryKey({ columns: [table.refundId, table.position] }),
+    index("order_refund_charges_order_idx").on(table.orderId, table.position),
+    check("order_refund_charges_amount_positive", sql`${table.amountMinor} > 0`),
+]);
 
 export const orderPhoneDoubts = sqliteTable("order_phone_doubts", {
     orderId: text("order_id").primaryKey().references(() => orders.id, { onDelete: "cascade" }),

@@ -1,13 +1,13 @@
-// A refund that names charges of the order (a cash fee, a gift box): each goes
-// back once, whole, and settles no returned goods. An order given back in full
+// A refund that names charges of the order (a cash fee, a gift box) gives back
+// all that is left of each and settles no returned goods. When a part of it
+// failed, that part is what is left of them. An order given back in full
 // gives all of them back without naming any.
-import { and, eq, isNotNull, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
-import { orderCharges } from "@scalius/database/schema";
-import type { OrderCharge } from "@scalius/shared/order-charges";
+import { orderCharges, orderRefundCharges } from "@scalius/database/schema";
 import { ValidationError } from "../../errors";
 import { inJsonArray } from "../../utils/in-json-array";
-import { readOrderCharges } from "../order-kernel";
+import { readChargesLeft } from "../order-kernel";
 
 /** A charge of the order a refund is for, by the app that added it and its name for it. */
 export interface RefundChargeInput {
@@ -32,46 +32,55 @@ export function normalizeRefundCharges(charges: readonly RefundChargeInput[] | u
 export const isForChargesAlone = (request: { lines?: readonly unknown[]; charges?: readonly unknown[] }): boolean =>
     Boolean(request.charges?.length) && !request.lines?.length;
 
+/** What a refund gives back of a charge: all that is left of it, with its tax. */
+export interface RefundedCharge { position: number; minor: number }
+
 /**
- * The named charges, checked against the order: each is the order's, no
- * earlier refund gave it back, and the refund's amount covers them. Naming
- * charges alone, the amount is exactly what they cost.
+ * What the refund gives back of the order's charges: of the named ones all
+ * that is left, checked against its amount; naming charges alone, the amount
+ * is exactly that. One that closes the order gives back what is left of every
+ * charge, named or not. An order without charges costs no read.
  */
-export async function readNamedCharges(
+export async function planRefundCharges(
     db: Database,
-    order: Parameters<typeof readOrderCharges>[1],
-    refund: { charges: readonly RefundChargeInput[]; amountMinor: number; namesLines: boolean },
-): Promise<{ named: OrderCharge[]; totalMinor: number }> {
-    if (refund.charges.length === 0) return { named: [], totalMinor: 0 };
-    const held = new Map((await readOrderCharges(db, order)).map((charge) => [nameOf(charge), charge]));
+    order: Parameters<typeof readChargesLeft>[1],
+    refund: { charges: readonly RefundChargeInput[]; amountMinor: number; namesLines: boolean; everything: boolean },
+): Promise<{ gives: RefundedCharge[]; namedMinor: number }> {
+    if (refund.charges.length === 0 && !refund.everything) return { gives: [], namedMinor: 0 };
+    const all = await readChargesLeft(db, order);
+    const held = new Map(all.map((charge) => [nameOf(charge), charge]));
     const named = refund.charges.map((asked) => {
         const charge = held.get(nameOf(asked));
         if (!charge) throw new ValidationError(`This order has no charge ${asked.key} of ${asked.appId}: the order's \`charges\` names the ones it has.`, { reason: "charge_not_found" });
-        if (charge.refunded) throw new ValidationError(`${charge.title} was already given back.`, { reason: "charge_already_refunded" });
+        if (charge.minor <= 0) throw new ValidationError(`${charge.title} was already given back.`, { reason: "charge_already_refunded" });
         return charge;
     });
-    const totalMinor = named.reduce((sum, charge) => sum + charge.totalMinor, 0);
-    if (refund.amountMinor < totalMinor) {
-        throw new ValidationError("The refund is less than the charges it names. A charge goes back whole.", { reason: "charge_amount_short", chargesMinor: totalMinor });
+    const namedMinor = named.reduce((sum, charge) => sum + charge.minor, 0);
+    if (refund.amountMinor < namedMinor) {
+        throw new ValidationError("The refund is less than what is left of the charges it names. All that is left of a charge goes back at once.", { reason: "charge_amount_short", chargesMinor: namedMinor });
     }
-    if (!refund.namesLines && refund.amountMinor !== totalMinor) {
-        throw new ValidationError("A refund that names only charges gives back exactly what they cost. Name the order lines the rest is for.", { reason: "charge_amount_mismatch", chargesMinor: totalMinor });
+    if (named.length > 0 && !refund.namesLines && refund.amountMinor !== namedMinor) {
+        throw new ValidationError("A refund that names only charges gives back exactly what is left of them. Name the order lines the rest is for.", { reason: "charge_amount_mismatch", chargesMinor: namedMinor });
     }
-    return { named, totalMinor };
+    return { gives: (refund.everything ? all.filter((charge) => charge.minor > 0) : named).map(({ position, minor }) => ({ position, minor })), namedMinor };
 }
 
-/** The charges the refund gives back, marked with it in its claim batch: the named ones, or on a full refund every one not given back yet. */
-export function refundedChargeStatements(db: Database, refund: { id: string; orderId: string; charges: readonly RefundChargeInput[]; everything: boolean }) {
-    const free = sql`(${orderCharges.refundId} IS NULL OR EXISTS (SELECT 1 FROM order_refunds AS earlier WHERE earlier.id = ${orderCharges.refundId} AND earlier.status IN ('failed', 'partial')))`;
-    if (refund.everything) return [db.update(orderCharges).set({ refundId: refund.id }).where(and(eq(orderCharges.orderId, refund.orderId), free))];
-    return refund.charges.map((charge) => db.update(orderCharges).set({ refundId: refund.id })
-        .where(and(eq(orderCharges.orderId, refund.orderId), eq(orderCharges.appId, charge.appId), eq(orderCharges.key, charge.key), free)));
+/** The refund's charge rows, in its claim batch (after the refund's own). */
+export function refundChargeInserts(db: Database, refund: { id: string; orderId: string }, gives: readonly RefundedCharge[]) {
+    return gives.length === 0 ? [] : [db.insert(orderRefundCharges).values(gives.map(({ position, minor }) => ({ refundId: refund.id, orderId: refund.orderId, position, amountMinor: minor })))];
+}
+
+/** Of the refunds a retried request key made, the charges one of them named. */
+export async function readRefundedChargeNames(db: Database, orderId: string, refundId: string): Promise<RefundChargeInput[]> {
+    return db.select({ appId: orderCharges.appId, key: orderCharges.key }).from(orderRefundCharges)
+        .innerJoin(orderCharges, and(eq(orderCharges.orderId, orderRefundCharges.orderId), eq(orderCharges.position, orderRefundCharges.position)))
+        .where(and(eq(orderRefundCharges.refundId, refundId), eq(orderCharges.orderId, orderId))).all();
 }
 
 /** The buyer owes them again with the goods he has after all: the refunds (null: all of the order's) give back no charge any more. One given alone was goodwill, and stays given. */
 export function chargesAskedAgainStatement(db: Database, orderId: string, refundIds: readonly string[] | null) {
-    return db.update(orderCharges).set({ refundId: null }).where(and(
-        eq(orderCharges.orderId, orderId), isNotNull(orderCharges.refundId), refundIds ? inJsonArray(orderCharges.refundId, [...refundIds]) : undefined,
-        sql`NOT EXISTS (SELECT 1 FROM order_refunds AS gave WHERE gave.id = ${orderCharges.refundId} AND gave.goodwill = 1)`,
+    return db.delete(orderRefundCharges).where(and(
+        eq(orderRefundCharges.orderId, orderId), refundIds ? inJsonArray(orderRefundCharges.refundId, [...refundIds]) : undefined,
+        sql`NOT EXISTS (SELECT 1 FROM order_refunds AS gave WHERE gave.id = ${orderRefundCharges.refundId} AND gave.goodwill = 1)`,
     ));
 }

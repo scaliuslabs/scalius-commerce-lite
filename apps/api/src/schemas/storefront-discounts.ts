@@ -46,7 +46,8 @@ export const orderChargeSchema = z.object({
   taxMinor: z.number().int().nonnegative(),
   totalMinor: z.number().int().positive().openapi({ description: "What the buyer pays for it: `amountMinor`, and `taxMinor` where prices exclude tax." }),
   taxable: z.boolean(),
-  refunded: z.boolean().openapi({ description: "A refund gave it back." }),
+  refunded: z.boolean().openapi({ description: "All of it was given back." }),
+  refundedMinor: z.number().int().nonnegative().openapi({ description: "What of `totalMinor` was given back, or is on its way. Between 0 and all of it when a part of its refund failed: a refund that names it again gives back the rest." }),
 }).openapi("OrderCharge");
 
 /** A discount an order used, as receipts and order pages show it. */

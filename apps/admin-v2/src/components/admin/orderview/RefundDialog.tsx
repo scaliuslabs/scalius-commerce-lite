@@ -134,7 +134,7 @@ export default function RefundDialog({ order, open, onOpenChange, paid: ownPaid,
   const [chargeKeys, setChargeKeys] = useState<ReadonlySet<string>>(new Set());
   const chargeId = (charge: { appId: string; key: string }) => `${charge.appId}.${charge.key}`;
   const namedCharges = chargeChoices.filter((charge) => chargeKeys.has(chargeId(charge)));
-  const chargesMinor = namedCharges.reduce((sum, charge) => sum + charge.totalMinor, 0);
+  const chargesMinor = namedCharges.reduce((sum, charge) => sum + charge.leftMinor, 0);
   // Money that names no item: staff say it is goodwill, so an item that comes back later is still owed in full.
   const [goodwill, setGoodwill] = useState(false);
   const [purposeError, setPurposeError] = useState(false);
@@ -386,7 +386,7 @@ export default function RefundDialog({ order, open, onOpenChange, paid: ownPaid,
                 <ChoiceField
                   key={chargeId(charge)}
                   id={`refund-charge-${chargeId(charge)}`}
-                  label={`${charge.title} (${money(charge.totalMinor / 10 ** decimalPlaces)})`}
+                  label={`${charge.title} (${money(charge.leftMinor / 10 ** decimalPlaces)})`}
                   control={(
                     <Checkbox
                       id={`refund-charge-${chargeId(charge)}`}
@@ -397,7 +397,7 @@ export default function RefundDialog({ order, open, onOpenChange, paid: ownPaid,
                         if (checked === true) next.add(chargeId(charge));
                         else next.delete(chargeId(charge));
                         setChargeKeys(next);
-                        const nextMinor = chargeChoices.filter((each) => next.has(chargeId(each))).reduce((sum, each) => sum + each.totalMinor, 0);
+                        const nextMinor = chargeChoices.filter((each) => next.has(chargeId(each))).reduce((sum, each) => sum + each.leftMinor, 0);
                         if (amount === null || amount === suggestedRefundAmount(order, lineQuantities, chargesMinor)) {
                           setAmount(suggestedRefundAmount(order, lineQuantities, nextMinor));
                           setAmountError(null);

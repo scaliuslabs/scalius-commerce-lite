@@ -14,8 +14,10 @@ export interface OrderCharge {
   /** What the buyer pays for it: its amount, and its tax where prices exclude tax. What a refund of it gives back. */
   totalMinor: number;
   taxable: boolean;
-  /** A refund named it. */
+  /** All of it went back. */
   refunded: boolean;
+  /** What of `totalMinor` went back, or is on its way: a part of it when a part of its refund failed. */
+  refundedMinor: number;
 }
 
 /** The rows under the delivery: each charge's title and amount, as every summary draws them. */

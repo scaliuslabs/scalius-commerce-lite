@@ -7,7 +7,7 @@ import { orderItems, orderPayments, orderRefundLines, orderRefunds, orders, Paym
 import { refundLineValueMinor, type RefundLineMoney } from "@scalius/shared/refund-line-value";
 import { eq, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
-import { keptMinorSql, receivedUnitsSql } from "../order-kernel";
+import { chargesPartOf, keptMinorSql, receivedUnitsSql, refundsChargesMinorSql } from "../order-kernel";
 import { qualifiedColumn } from "../../utils/qualified-column";
 import { latePaymentOf, refundSourcePaymentId, withLateMark } from "./late-mark";
 import { deriveOrderPaymentState, paymentLedgerTotals, type OrderPaymentState } from "./payment-state";
@@ -44,7 +44,7 @@ export async function prepareMoneyAskedAgain(
         }).from(orderPayments).where(eq(orderPayments.orderId, order.id)).all(),
         db.select({ paymentId: paymentDisputes.paymentId, funds: paymentDisputes.funds, countedMinor: paymentDisputes.countedMinor })
             .from(paymentDisputes).where(eq(paymentDisputes.orderId, order.id)).all(),
-        db.select({ id: refundAttempts.refundPaymentId, refund: orderRefunds.id, goodwill: orderRefunds.goodwill }).from(refundAttempts)
+        db.select({ id: refundAttempts.refundPaymentId, refund: orderRefunds.id, goodwill: orderRefunds.goodwill, wholeMinor: orderRefunds.amountMinor, chargesMinor: refundsChargesMinorSql() }).from(refundAttempts)
             .innerJoin(orderRefunds, eq(orderRefunds.id, refundAttempts.refundGroupId)).where(eq(refundAttempts.orderId, order.id)).orderBy(orderRefunds.createdAt, orderRefunds.id, refundAttempts.id).all(),
         db.select({ refund: orderRefundLines.refundId, item: orderRefundLines.orderItemId, units: orderRefundLines.quantity, back: orderRefundLines.backQuantity })
             .from(orderRefundLines).where(eq(orderRefundLines.orderId, order.id)).all(),
@@ -111,13 +111,16 @@ export async function prepareMoneyAskedAgain(
             const given = left.filter((one) => one.refund === refund).reduce((sum, { row }) => sum + row.amountMinor - (again.get(row.id) ?? row.notForgivenMinor), 0);
             const its = named.filter((line) => line.refund === refund);
             if (its.length === 0) { goods -= given; byAmount += given; continue; }
+            // The charges a refund still gives back are no goods' money; those asked again are none any more.
+            const ofIt = refunds.filter((one) => one.refund === refund);
+            const charges = again.has(ofIt[0]!.row.id) ? 0 : chargesPartOf({ chargesMinor: ofIt[0]!.chargesMinor, amountMinor: ofIt[0]!.wholeMinor, sentMinor: ofIt.reduce((sum, { row }) => sum + row.amountMinor, 0) });
             let paysFor = 0;
             for (const line of its) {
                 const units = Math.min(line.units, unpaidFor.get(line.item) ?? 0);
                 unpaidFor.set(line.item, (unpaidFor.get(line.item) ?? 0) - units);
                 paysFor += worth(line.item, units);
             }
-            goods -= Math.min(given, paysFor);
+            goods -= Math.min(given - charges, paysFor);
         }
         goods = Math.max(0, goods - (kept?.minor ?? 0));
         const unpaid = totalAmountMinor - (before.receivedMinor - before.notForgivenMinor);
