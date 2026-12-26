@@ -358,13 +358,21 @@ export function orderChargeTests(open: () => Promise<UnpaidCodeStore> | UnpaidCo
     expect(await shop.charges(response.id)).toHaveLength(total === 58_000 ? 1 : 0);
   });
 
-  it("asks a counter sale's buyer for the charge its quote shows, with no cash-at-the-door fee", async () => {
+  it("sells at the counter for the total its quote shows, the charge in it, with no cash-at-the-door fee", async () => {
     const shop = await shopWith({ rows: [FEE, GIFT] });
     const apps = await shop.staffApps();
     const [{ id: locationId }] = await shop.db.all<{ id: string }>(sql`SELECT id FROM inventory_locations WHERE is_default = 1`) as [{ id: string }];
     const sale = { ...STAFF, channel: "pos" as const, shippingMinor: 0, shippingAddress: null, city: null, zone: null };
     const quoted = await quoteManualOrderPlacement(shop.db, { ...sale, pointOfSale: { locationId, tenders: [] } } as never, { apps });
     expect([quoted.totalMinor, quoted.pointOfSale?.dueMinor, quoted.charges.map((charge) => charge.key)]).toEqual([60_000, 60_000, ["gift_box"]]);
+    const sell = (amountMinor: number) => createManualOrder(shop.db, { ...sale, requestKey: crypto.randomUUID(), pointOfSale: { locationId, tenders: [{ via: "cash", amountMinor }] } } as never, "user:owner", { apps });
+    // Only the goods' ৳500 on the counter: not sold.
+    await expect(sell(50_000)).rejects.toThrow();
+    expect(await shop.count("orders")).toBe(0);
+    const { response } = await sell(60_000);
+    // The route then takes the tenders, which cover it.
+    expect(await shop.order(response.id)).toMatchObject({ total_amount_minor: 60_000, balance_due_minor: 60_000 });
+    expect(await shop.charges(response.id)).toMatchObject([{ key: "gift_box", amountMinor: 10_000 }]);
   });
 
   it("keeps the order's charges, at their amounts, when staff change its items", async () => {
