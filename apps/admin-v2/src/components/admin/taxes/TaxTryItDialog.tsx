@@ -56,7 +56,12 @@ function requestTaxPreview(inputs: TryItInputs) {
  * out; a result belongs to the inputs it was calculated with (an edit marks
  * it out of date) and only the latest request's answer is shown.
  */
-export function TaxTryItDialog({ config, open }: { config: TaxConfigurationPayload; open: boolean }) {
+export function TaxTryItDialog({ config, open }: {
+  config: TaxConfigurationPayload;
+  open: boolean;
+  /** Its frame hears Escape; this is for whoever stands in for it (`lib/lazy`). */
+  onOpenChange: (open: boolean) => void;
+}) {
   const t = useMessages(taxesMessages);
   const groupName = useGroupName();
   const countries = config.regions.filter((region) => region.kind === "country").map((region) => region.countryCode);

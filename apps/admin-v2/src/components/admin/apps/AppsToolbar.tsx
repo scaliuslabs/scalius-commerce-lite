@@ -1,7 +1,7 @@
 // The Apps page's lifecycle controls, loaded after the list: Upload app and
 // the overflow menu (Stop all apps, Registries and trusted
 // developers). The upload and registry dialogs load the first time they open.
-import { lazy, Suspense, useState } from "react";
+import { Suspense, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { TriangleAlert } from "lucide-react";
 import {
@@ -27,6 +27,7 @@ import { stopAllApps, stopAllPreviewQueryOptions } from "~/lib/api-query-options
 import { queryKeys } from "~/lib/query-keys";
 import { toast } from "~/lib/toast";
 import { useCommand } from "~/lib/use-command";
+import { lazy } from "~/lib/lazy";
 import { formatList } from "@scalius/shared/locale-words";
 import { localizedApp } from "./app-text";
 

@@ -23,6 +23,7 @@
     "analytics -> collections",
     "analytics -> delivery",
     "analytics -> markets",
+    "analytics -> order-kernel",
     "analytics -> orders",
     "analytics -> payments",
     "analytics -> products",

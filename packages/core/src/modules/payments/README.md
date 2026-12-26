@@ -109,6 +109,9 @@ locked rate. Without a report, and for COD, same-currency gift-card tenders,
 refunds and imported refunds, a row settles as presented
 (`presentedSettlement()`: same currency and amount, rate "1"). Refunds stay in
 the presentment currency. No built-in adapter reports settlement yet.
+`settlement_fee_minor` (0291) is what the provider said it kept, in the settlement currency; null when
+it has not said. A later `confirmed` event of a payment already counted may bring it, once
+(`recordLateFee`). `order_margins.list` reads it.
 
 ## Flow
 

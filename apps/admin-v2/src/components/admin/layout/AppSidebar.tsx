@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useLocation, useRouter } from "@tanstack/react-router";
 import { ChevronRight, Eye, PanelLeft, X } from "lucide-react";
 import { cn } from "@scalius/shared/utils";
@@ -15,6 +15,7 @@ import { ariaKeys } from "./shortcuts";
 import { Mark, Wordmark } from "./brand";
 import { ShellLink } from "./ShellLink";
 import { useShell } from "./shell";
+import { lazy } from "~/lib/lazy";
 
 // The settings panel carries its search and avatar; the phone drawer its dialog code.
 const SettingsPanel = lazy(() => import("./SettingsPanel").then((module) => ({ default: module.SettingsPanel })));

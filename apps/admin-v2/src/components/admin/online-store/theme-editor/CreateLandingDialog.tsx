@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { STOREFRONT_LANDING_TITLE_MAX, storefrontLandingSlugSchema } from "@scalius/shared/storefront-theme";
 import { Button } from "~/components/ui/button";
 import { DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "~/components/ui/dialog";
@@ -12,6 +12,7 @@ import { themeEditorFull } from "~/i18n/theme-editor-panes";
 import type { Theme } from "../theme-fields";
 import type { LandingPreset } from "./landing-presets";
 import { useAutoHandle } from "~/lib/handle-spelling";
+import { lazy } from "~/lib/lazy";
 
 const ProductSelect = lazy(() => import("../schema-form/resource-fields").then((module) => ({ default: module.ProductSelect })));
 const BLANK = "blank";
@@ -19,6 +20,8 @@ const BLANK = "blank";
 /** Naming a new landing page: its title and the handle in its address. */
 export function CreateLandingDialogContent({ open, theme, presets = [], onCreate, onCloseAutoFocus }: {
   open: boolean;
+  /** Its frame hears the browser and Escape; this says so to whoever stands in for it (`lib/lazy`). */
+  onOpenChange: (open: boolean) => void;
   theme: Theme;
   /** Ready-made pages installed apps offer; the page may start from one. */
   presets?: readonly LandingPreset[];

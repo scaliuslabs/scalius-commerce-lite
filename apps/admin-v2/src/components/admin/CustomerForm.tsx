@@ -1,6 +1,6 @@
 import { presenceKey } from "~/lib/realtime/store";
 import { getStoreRegion } from "~/lib/store-time-zone";
-import { lazy, Suspense, useState } from "react";
+import { Suspense, useState } from "react";
 import { Lock } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { formatPhone } from "~/lib/phone-display";
@@ -48,6 +48,7 @@ import { shownText } from "~/lib/erased-text";
 import { Field, ReadOnlyValue } from "~/components/ui/field";
 import { Page } from "~/components/admin/resource/Page";
 import { MerchantError } from "~/lib/merchant-error";
+import { lazy } from "~/lib/lazy";
 
 // A saved customer's side cards (marketing consent, saved payment methods, tax
 // exemption, custom data, erase) each load their own data, so they download just

@@ -317,16 +317,19 @@ function ItemForm({
 export function MenuItemDialog({
   menu,
   target,
-  onClose,
+  open,
+  onOpenChange,
   onSaved,
 }: {
   menu: NavigationMenuRecord;
   /** The item being edited; null closes the dialog (it stays mounted). */
   target: MenuItemTarget | null;
-  onClose: () => void;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   /** The menu's revision that holds the saved item. */
   onSaved: (revision: number) => void;
 }) {
+  const onClose = () => onOpenChange(false);
   const t = useMessages(onlineStoreMessages);
   // Keep the last item while the dialog animates closed.
   const [shown, setShown] = useState(target);
@@ -350,7 +353,7 @@ export function MenuItemDialog({
 
   return (
     <>
-      <Dialog open={target !== null} onOpenChange={(open) => !open && requestClose()}>
+      <Dialog open={open} onOpenChange={(next) => !next && requestClose()}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t(editing ? "editMenuItem" : "addMenuItem")}</DialogTitle>

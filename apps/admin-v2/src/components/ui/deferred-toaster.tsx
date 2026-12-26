@@ -1,6 +1,7 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+import { lazyQuiet } from "~/lib/lazy";
 
-const Toaster = lazy(() => import("./sonner").then((module) => ({ default: module.Toaster })));
+const Toaster = lazyQuiet(() => import("./sonner").then((module) => ({ default: module.Toaster })));
 
 export function DeferredToaster() {
   const [mounted, setMounted] = useState(false);

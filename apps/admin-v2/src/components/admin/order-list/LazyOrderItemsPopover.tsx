@@ -1,7 +1,8 @@
-import { lazy, Suspense, useState } from "react";
+import { Suspense, useState } from "react";
 import { Button } from "../../ui/button";
 import { useMessages } from "~/i18n";
 import { itemCountLabel, orderListMessages } from "~/i18n/order-list";
+import { lazy } from "~/lib/lazy";
 
 const OrderItemsPopover = lazy(() =>
   import("./OrderItemsPopover").then((module) => ({

@@ -269,7 +269,8 @@ export const PLUGIN_SCOPES = {
   /**
    * What the store pays for stock: purchase-order costs (unit costs,
    * shipping, other charges and tax) and the SKU unit costs a receipt may
-   * move. Alone it reaches no operation: beside `read_inventory` it reads
+   * move. Alone it reaches no operation: beside `read_orders` it reads what
+   * each order earned, beside `read_inventory` it reads
    * purchase orders, beside `write_inventory` it drafts, orders, receives and
    * cancels them, and an app's webhooks for purchase orders need it.
    * Sensitive: costs and margins are the merchant's trade secrets.

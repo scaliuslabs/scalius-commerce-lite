@@ -1,5 +1,5 @@
-import { deliveryShipments, orderFulfillments, orders, OrderStatus, ShipmentStatus } from "@scalius/database/schema";
-import { eq, and, inArray, ne, or, isNull, sql } from "drizzle-orm";
+import { deliveryShipments, orderFulfillments, orderItems, orders, OrderStatus, ShipmentStatus } from "@scalius/database/schema";
+import { eq, and, inArray, sql } from "drizzle-orm";
 import { ConflictError } from "@scalius/core/errors";
 import { applyInventoryForStatusChangeWithImpact } from "../inventory";
 import {
@@ -9,11 +9,33 @@ import {
   canTransitionTo,
   noActivePaymentSessionAttemptForOrderIdCondition,
   noRefundLocksOrderForIdCondition,
+  parcelUnpaidForSql,
   shipmentClaimShipmentStatusSql,
+  unitsLeftSql,
 } from "../order-kernel";
 import { safeBatch, type Database } from "@scalius/database/client";
 import { PAYMENT_BLOCKED_ORDER_STATUSES, requestSessionCancelStatement } from "../payments";
+import type { PassedState } from "./courier-report";
 import { markShipmentReconciliationRequired } from "./delivery.service";
+
+/** Why a parcel waits for staff: its order or the stock could not follow it. */
+export const ORDER_SYNC_FAILED = "order_status_inventory_reconcile_failed";
+
+/**
+ * Holds a parcel whose order or stock refused to follow it: the courier's
+ * word is kept, staff read why, and Repair follows it once that is put right.
+ */
+export async function holdUnfollowed(db: Database, shipmentId: string, status: string, error: unknown, passed: readonly PassedState[] = []): Promise<void> {
+  const row = await db.select({ status: deliveryShipments.status, rawStatus: deliveryShipments.rawStatus }).from(deliveryShipments).where(eq(deliveryShipments.id, shipmentId)).get();
+  // No order status with it: the order may move before Repair, which follows the parcel from where the order is then.
+  await markShipmentReconciliationRequired(db, shipmentId, ORDER_SYNC_FAILED, {
+    status, metadata: {
+      orderStatusSync: { shipmentStatus: status, failedStep: "order_follow" },
+      // Where the parcel is, in the courier's own words: it goes on from there while its order waits.
+      waitingParcel: { status, ...(row?.status === status && row.rawStatus ? { rawStatus: row.rawStatus } : {}), ...(passed.length > 0 ? { passed } : {}) },
+    },
+  }, error);
+}
 
 async function markInventoryReconciliationRequired(
   db: Database,
@@ -26,7 +48,7 @@ async function markInventoryReconciliationRequired(
     await markShipmentReconciliationRequired(
       db,
       shipmentId,
-      "order_status_inventory_reconcile_failed",
+      ORDER_SYNC_FAILED,
       {
         status: shipmentStatus,
         metadata: {
@@ -68,23 +90,12 @@ async function reconcileShipmentInventory(
   }
 }
 
-/** Whether goods of the order left in a hand-over other than this shipment's, and are still out. */
-async function anotherParcelIsOut(db: Database, orderId: string, shipmentId: string): Promise<boolean> {
-  const other = await db.select({ id: orderFulfillments.id }).from(orderFulfillments).where(and(
-    eq(orderFulfillments.orderId, orderId),
-    eq(orderFulfillments.status, "active"),
-    inArray(orderFulfillments.kind, ["ship", "pickup"]),
-    or(isNull(orderFulfillments.shipmentId), ne(orderFulfillments.shipmentId, shipmentId)),
-  )).limit(1).get();
-  return Boolean(other);
-}
-
 /** Reads of the order a courier's word may take when others keep changing it. */
 const ORDER_SYNC_ATTEMPTS = 3;
 
 /**
  * Updates the order status based on shipment status if applicable (a cancelled
- * parcel has its own write, fulfilment `takeBackCancelledParcel`). An order
+ * parcel has its own write, fulfilment `takeBackHandOver`). An order
  * that changed since it was read is read again: the courier says it once, so
  * its word is never dropped for a staff edit that landed beside it.
  * @param db - The database instance
@@ -123,8 +134,11 @@ async function syncOrderOnce(db: Database, shipmentId: string, newStatus: string
       .select({
         id: orders.id,
         status: orders.status,
+        unpaidFor: parcelUnpaidForSql(shipmentId),
         version: orders.version,
         customerPhone: orders.customerPhone,
+        carries: sql<number>`EXISTS (SELECT 1 FROM ${orderFulfillments} WHERE ${orderFulfillments.shipmentId} = ${shipmentId} AND ${orderFulfillments.status} = 'active')`,
+        unitsWait: sql<number>`EXISTS (SELECT 1 FROM ${orderItems} WHERE ${orderItems.orderId} = ${shipment.orderId} AND ${orderItems.fulfillmentType} = 'ship' AND ${unitsLeftSql()} > 0)`,
         customerEmail: orders.customerEmail,
         shipmentClaimId: orders.shipmentClaimId,
         shipmentClaimExpiresAt: orders.shipmentClaimExpiresAt,
@@ -144,41 +158,41 @@ async function syncOrderOnce(db: Database, shipmentId: string, newStatus: string
 
     // Map shipment status to order status
     let newOrderStatus = order.status;
+    // This parcel carries a part, and more waits to be sent: the order stays confirmed for the rest.
+    const restWaits = Boolean(order.carries && order.unitsWait);
 
     switch (newStatus.toLowerCase()) {
-      case "pickup_assigned":
       case "picked_up":
       case "in_transit":
       case "out_for_delivery":
         if (
           order.status !== "delivered" &&
           order.status !== "returned" &&
-          order.status !== "cancelled"
+          order.status !== "cancelled" &&
+          !restWaits
         ) {
           newOrderStatus = "shipped";
         }
         break;
       case "partial_delivered":
       case "delivered":
-        newOrderStatus = "delivered";
+        // Goods nobody paid for are the buyer's only by staff's answer (`giveOrderItsLifeBack`).
+        if (!restWaits && !order.unpaidFor) newOrderStatus = "delivered";
         break;
-      case "returned":
-        // The order comes back only with its last parcel. One of several takes
-        // its own units back (the fulfilment ledger): a sent order waits for
-        // them again, a delivered one takes a return for them.
-        if (!await anotherParcelIsOut(db, order.id, shipment.id)) newOrderStatus = "returned";
-        else if (order.status === OrderStatus.SHIPPED) newOrderStatus = "confirmed";
-        break;
-      case "failed":
-        // The courier gave the parcel up: the order waits to be sent again.
-        if (order.status === "shipped" || order.status === "processing") newOrderStatus = "confirmed";
-        break;
-      // A failed attempt ends nothing: the booking stands, and the courier tries again, brings it back or cancels.
-      // A parcel on its way back moves the order when it arrives (`returned`).
-      case "pickup_failed":
+      // The first a courier says of a parcel whose booking was cancelled: it has it after all, and nothing is left to send.
       case "delivery_failed":
-      case "on_hold":
       case "returning":
+        if (order.status === "confirmed" && order.carries && !restWaits) newOrderStatus = "shipped";
+        break;
+      // A rider on his way has nothing yet: the booking itself sent the order.
+      // A failed attempt ends nothing: the booking stands, and the courier tries again, brings it back or cancels.
+      // A parcel on its way back moves the order once staff have it (fulfilment `takeParcelBack`).
+      // One the courier gave up for lost is out until staff say that it is here, or send its units again.
+      case "pickup_assigned":
+      case "pickup_failed":
+      case "failed":
+      case "on_hold":
+      case "returned":
       case "unknown":
       case "pending":
         break;

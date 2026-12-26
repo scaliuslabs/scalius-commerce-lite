@@ -134,6 +134,12 @@ export type PaymentSession = z.infer<typeof paymentSessionSchema>;
 export const paymentSettlementSchema = z.object({
   currency: providerCurrencySchema,
   amountMinor: providerMinorSchema,
+  /**
+   * What the provider kept of the payment, in the settlement currency: the
+   * merchant's apps read it (`order_margins.list`). Known only later: send
+   * the `confirmed` event of the same `providerRef` again with it, under its
+   * own `eventId`. The first fee told is kept.
+   */
   feeMinor: providerMinorSchema.optional(),
   /** Presentment → settlement rate as a decimal string; absent for same-currency settlement. */
   exchangeRate: z.string().regex(/^\d+(?:\.\d+)?$/).max(32).optional(),

@@ -59,7 +59,7 @@ interface AdjustStockDialogProps {
   /** The location to start on (the inventory location filter), else the default. */
   initialLocationId?: string | null;
   open: boolean;
-  onClose: () => void;
+  onOpenChange: (open: boolean) => void;
   onCloseAutoFocus?: (event: Event) => void;
   /** Refreshes the list; the dialog waits for it, so the row shows the new stock as it closes. */
   onSaved: () => void | Promise<unknown>;
@@ -79,10 +79,11 @@ export function AdjustStockDialog({
   levels,
   initialLocationId = null,
   open,
-  onClose,
+  onOpenChange,
   onCloseAutoFocus,
   onSaved,
 }: AdjustStockDialogProps) {
+  const onClose = () => onOpenChange(false);
   const t = useMessages(inventoryMessages);
   const r = useMessages(resourceMessages);
   const activeLocations = locations.filter((location) => location.status === "active");

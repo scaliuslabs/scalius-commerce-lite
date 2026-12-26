@@ -1,4 +1,4 @@
-import { lazy, useCallback } from "react";
+import { useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { SearchableSelect, type SearchableSelectLoader } from "~/components/ui/searchable-select";
@@ -8,6 +8,7 @@ import { useAppResourceColumns } from "~/components/admin/apps/ui/list-columns";
 import { fetchCustomerTags, customerSegmentQueryOptions, customerSegmentsQueryOptions } from "~/lib/api-query-options/customers";
 import { queryKeys } from "~/lib/query-keys";
 import { NO_CURSOR } from "~/lib/list-helpers";
+import { lazy } from "~/lib/lazy";
 import { useMessages } from "~/i18n";
 import { customersMessages } from "~/i18n/customers";
 import { CUSTOMER_CHANNELS, type CustomerChannel, type CustomerListSearch } from "./customer-list-search";
