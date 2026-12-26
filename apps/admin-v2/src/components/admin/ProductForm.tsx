@@ -99,19 +99,20 @@ import { KitSkuIdsContext } from "./product-form/kits/kit-sku-ids";
 import { LazyCustomFieldsCard } from "./custom-fields/LazyCustomFieldsCard";
 import { useTranslateMenuItem } from "./translations/TranslateMenuItem";
 import { richTextOrNull } from "~/lib/rich-text-value";
+import { lazy } from "~/lib/lazy";
 import { Page } from "~/components/admin/resource/Page";
 
 // The product page's own cards load after the editor, off its first download.
-const BuyerInputsCard = React.lazy(() => import("./product-form/BuyerInputsCard").then((module) => ({ default: module.BuyerInputsCard })));
+const BuyerInputsCard = lazy(() => import("./product-form/BuyerInputsCard").then((module) => ({ default: module.BuyerInputsCard })));
 const loadCards = () => import("./product-form/merchandising/cards");
-const ContentBlocksCard = React.lazy(() => loadCards().then((cards) => ({ default: cards.ContentBlocksCard })));
-const BundlesCard = React.lazy(() => loadCards().then((cards) => ({ default: cards.BundlesCard })));
-const ProductPageCard = React.lazy(() => loadCards().then((cards) => ({ default: cards.ProductPageCard })));
+const ContentBlocksCard = lazy(() => loadCards().then((cards) => ({ default: cards.ContentBlocksCard })));
+const BundlesCard = lazy(() => loadCards().then((cards) => ({ default: cards.BundlesCard })));
+const ProductPageCard = lazy(() => loadCards().then((cards) => ({ default: cards.ProductPageCard })));
 const loadKitCards = () => import("./product-form/kits/cards");
 /** One empty list: a new array each render would change the bundle SKUs the variant editor reads, and loop. */
 const NO_SKUS: ProductSkuSummary[] = [];
-const BundleOffersCard = React.lazy(() => loadKitCards().then((cards) => ({ default: cards.BundleOffersCard })));
-const PageOffersCard = React.lazy(() => loadKitCards().then((cards) => ({ default: cards.PageOffersCard })));
+const BundleOffersCard = lazy(() => loadKitCards().then((cards) => ({ default: cards.BundleOffersCard })));
+const PageOffersCard = lazy(() => loadKitCards().then((cards) => ({ default: cards.PageOffersCard })));
 
 interface ProductFormProps {
   relatedObjects?: RelatedObjectRecord[];

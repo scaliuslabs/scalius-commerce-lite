@@ -1,5 +1,4 @@
 import {
-  lazy,
   Suspense,
   useLayoutEffect,
   useRef,
@@ -36,6 +35,7 @@ import { DataTableBodyRow, DataTableHeadCell, rowClickHandler, type RowDensity }
 import { Link, useNavigate } from "@tanstack/react-router";
 import { CardRowContext } from "./RowLink";
 import { withDashboardBasePath } from "~/lib/dashboard-base-path";
+import { lazy } from "~/lib/lazy";
 import { DataTableInitialCards, DataTableInitialRows } from "./DataTableInitialLoading";
 import { useShownAfter } from "../states/loading-sign";
 import type { SortableDataTableContentProps } from "./SortableDataTableContent";

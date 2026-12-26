@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cashCollectionPoint } from "@scalius/shared/order-payment-methods";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -40,6 +40,7 @@ import {
   resolveSavedOrderMoneySummary,
 } from "@scalius/shared/order-money-presentation";
 import { formatSavedMajorAmount, formatSavedMinorAmount } from "~/lib/order-money-format";
+import { lazy } from "~/lib/lazy";
 import { useCancelRequestGuard } from "./CancelRequestGuard";
 import { useMarkDelivered } from "./MarkDelivered";
 import { LineProperties } from "./LineProperties";

@@ -2017,6 +2017,13 @@
       "when": 1798149600010,
       "tag": "0287_shipment_documents",
       "breakpoints": true
+    },
+    {
+      "idx": 288,
+      "version": "6",
+      "when": 1798149600011,
+      "tag": "0288_payment_settlement_fee",
+      "breakpoints": true
     }
   ]
 }

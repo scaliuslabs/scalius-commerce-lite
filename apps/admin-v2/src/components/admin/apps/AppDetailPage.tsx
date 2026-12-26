@@ -10,7 +10,7 @@
 // the API's description of the app; no app code runs in the dashboard. A
 // Super Admin activates (or approves an update) and turns features on;
 // managers change settings, turn features off, deactivate and uninstall.
-import { lazy, Suspense, useState } from "react";
+import { Suspense, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ChevronRight, CircleAlert, TriangleAlert } from "lucide-react";
 import { PageHeader } from "~/components/admin/resource/PageHeader";
@@ -30,6 +30,7 @@ import { appsLifecycleMessages } from "~/i18n/apps-lifecycle";
 import { localizedAppDetail } from "./app-detail-text";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import type { AppDetail, AppFunction } from "~/lib/api-query-options/apps";
+import { lazy } from "~/lib/lazy";
 import { formatDuration, formatWhen } from "../settings/webhooks/webhook-format";
 import { AppAccess } from "./AppAccess";
 import { AppFunctionCircuits } from "./AppFunctionCircuits";

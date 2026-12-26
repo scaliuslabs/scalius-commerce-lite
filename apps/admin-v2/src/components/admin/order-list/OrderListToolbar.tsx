@@ -1,4 +1,4 @@
-import { lazy, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { RefreshCw } from "lucide-react";
 import { Button } from "~/components/ui/button";
 import { Skeleton } from "~/components/ui/skeleton";
@@ -8,6 +8,7 @@ import { useMessages } from "~/i18n";
 import { orderListMessages } from "~/i18n/order-list";
 import { CLEARED_ORDER_FILTERS, countOrderFilters, type OrderListSearch } from "./order-list-search";
 import { LazyPart } from "~/components/admin/states/loading-sign";
+import { lazy } from "~/lib/lazy";
 
 const OrderListFilters = lazy(() => import("./OrderListFilters").then((module) => ({ default: module.OrderListFilters })));
 

@@ -1024,8 +1024,10 @@ export interface ReceivedParcelLine {
   variantId: string | null;
   inventoryTracked: boolean;
   receivedQuantity: number;
-  /** Of them, those on the shelf again (a tracked item); the rest is damaged or missing. */
+  /** Of them, those on the shelf again (a tracked item). */
   restockQuantity: number;
+  /** Those that cannot be sold again, damaged or missing, of an item without counted stock too. */
+  damagedQuantity: number;
   movementId: string | null;
   locationId: string | null;
 }
@@ -1052,7 +1054,7 @@ export async function receivedParcelReturn(
   const lines = input.lines.map((line) => ({ ...line, id: `rtl_${nanoid(20)}` }));
   const rows = JSON.stringify(lines.map((line) => ({
     id: line.id, receipt: `rrl_${nanoid(20)}`, item: line.orderItemId, units: line.receivedQuantity, good: line.restockQuantity,
-    damaged: line.inventoryTracked ? line.receivedQuantity - line.restockQuantity : 0, untracked: line.inventoryTracked ? 0 : line.receivedQuantity,
+    damaged: line.damagedQuantity, untracked: line.receivedQuantity - line.restockQuantity - line.damagedQuantity,
     by: input.actorId, movement: line.movementId, location: line.locationId,
   })));
   const total = (pick: (line: ReceivedParcelLine) => number) => input.lines.reduce((sum, line) => sum + pick(line), 0);
@@ -1365,7 +1367,8 @@ export async function receiveOrderReturn(
           }).where(orderStillReturnable),
           requestSessionCancelStatement(db, orderId, sql`1 = 1`),
         ]
-      : []),
+      // Units that came back cost the store nothing any more: the order reads as changed.
+      : [db.update(orders).set({ updatedAt: sql`unixepoch()` }).where(eq(orders.id, orderId))]),
     ...await moneyAfterGoodsCameBack(db, orderId, context.order.heldPaymentId),
   ];
   let finalizeResults: { id: string }[][];

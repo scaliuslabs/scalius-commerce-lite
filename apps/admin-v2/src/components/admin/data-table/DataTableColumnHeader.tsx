@@ -1,5 +1,4 @@
 import {
-  lazy,
   Suspense,
   useCallback,
   useState,
@@ -11,6 +10,7 @@ import { isNumericColumn } from "./column-attributes";
 import { cn } from "@scalius/shared/utils";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import type { DataTableColumnHeaderMenuProps } from "./DataTableColumnHeaderMenu";
+import { lazy } from "~/lib/lazy";
 
 interface DataTableColumnHeaderProps<TData extends TableRowData, TValue> {
   column: Column<TData, TValue>;

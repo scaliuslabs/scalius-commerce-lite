@@ -43,6 +43,8 @@ const insert = (table: string, row: Record<string, string | number | null>) =>
 
 const PRODUCTS = 7;
 const CUSTOMERS = 9;
+const hasCost = (product: number) => product % 4 !== 3;
+const COSTED = Array.from({ length: PRODUCTS }, (_, product) => product).filter(hasCost);
 /** Market currencies: code, decimal places, taka per unit (locked per order, moved a little). */
 const MARKETS = [["USD", 2, 119.37], ["JPY", 0, 0.7913], ["KWD", 3, 388.21]] as const;
 const COLLECTIONS = [
@@ -90,7 +92,7 @@ async function openShop(store: HistoryStore, dice: Dice, at: number): Promise<vo
     }));
     statements.push(insert("product_variants", {
       id: `var_${n}`, product_id: `prod_${n}`, sku: `SKU-${n}`, price_minor: dice.int(50, 900) * 100, stock: dice.int(0, 40), is_default: 1,
-      track_inventory: 1, low_stock_threshold: n % 2 ? 60 : null, cost_minor: n % 4 === 3 ? null : dice.int(20, 400) * 100,
+      track_inventory: 1, low_stock_threshold: n % 2 ? 60 : null, cost_minor: hasCost(n) ? dice.int(20, 400) * 100 : null,
     }));
   }
   for (let n = 0; n < CUSTOMERS; n += 1) {
@@ -337,7 +339,10 @@ export async function writeHistory(store: HistoryStore, seed: string, options: {
       await store.run(`UPDATE order_return_lines SET approved_quantity = ${units} WHERE return_id = ${q(key)}`);
       await store.run(`UPDATE order_returns SET status = 'approved' WHERE id = ${q(key)}`);
       line.accepted += units;
-      if (dice.chance(0.6)) await store.run(`UPDATE order_returns SET status = 'completed' WHERE id = ${q(key)}`);
+      if (dice.chance(0.6)) {
+        await store.run(`UPDATE order_return_lines SET received_quantity = ${units}, untracked_quantity = ${units} WHERE return_id = ${q(key)}`);
+        await store.run(`UPDATE order_returns SET status = 'completed' WHERE id = ${q(key)}`);
+      }
     },
     async dispute(order) {
       const left = order.paid - order.given - order.disputed;
@@ -389,7 +394,8 @@ export async function writeHistory(store: HistoryStore, seed: string, options: {
       await store.run(`UPDATE products SET deleted_at = ${order.at} WHERE id = 'prod_${n}'`);
       await store.run(`UPDATE product_variants SET deleted_at = ${order.at} WHERE id = 'var_${n}'`);
     },
-    async changeCost() { await store.run(`UPDATE product_variants SET cost_minor = ${dice.int(20, 400) * 100} WHERE id = 'var_${dice.int(0, PRODUCTS - 1)}'`); },
+    // Never of the product without a cost: every history sells one whose cost nobody knows.
+    async changeCost() { await store.run(`UPDATE product_variants SET cost_minor = ${dice.int(20, 400) * 100} WHERE id = 'var_${dice.pick(COSTED)}'`); },
     async giftCard(order) {
       if (cards.length < 3) {
         const key = id("gc");

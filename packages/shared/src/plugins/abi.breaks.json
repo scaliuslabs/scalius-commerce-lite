@@ -5215,6 +5215,13 @@
   "type": "break"
  },
  {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/plugin-sdk/src/storefront/testing.d.ts#FunctionDeclaration:mountIsland: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (what apps let float over the page, Dec 26, 2026): what `mountIsland` answers also has `float` (`isOpen()`, `close()`), for an island in a floating slot (`{ float: { slot } }`). A test you have needs no change.",
+  "type": "break"
+ },
+ {
   "snapshot": "./abi.protocol.snapshot.json",
   "from": "6b664d5bac9b8e1c",
   "change": "machines.shipment.moves.returned: it no longer leaves \"delivered\".",

@@ -44,7 +44,7 @@ import { classifyAdminError, readAdminApiError } from "../admin-api-error";
 import { orderToastMessages, type OrderToastMessageKey } from "~/i18n/order-toasts";
 import { apiData, type ApiBody, type ApiResult } from "../api";
 import { subjectOf, useCommand, type CommandOptions } from "../use-command";
-import { showOrderNotice } from "../order-notice";
+import { clearOrderNotice, showOrderNotice } from "../order-notice";
 import type {
   ApproveOrderReturnInput,
   CancelOrderReturnInput,
@@ -157,6 +157,7 @@ export function useOrderCommand<TInput, TData = unknown>({
   return useCommand<TInput, TData>({
     ...options,
     onSuccess: (result, input) => {
+      clearOrderNotice(order(input));
       const reloaded = invalidateOrder(queryClient, order(input));
       refreshStock(input, result);
       if (done) toast.success(msg(typeof done === "function" ? done(result, input) : done));

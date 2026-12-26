@@ -238,4 +238,5 @@ export const SCHEMA_MIGRATIONS = [
   { version: 285, name: "0285_kit_item_fulfillment_queue", sourceSha256: "4453536e380d60b3b490cbcd53819b4adcd0387bd6139e035675f2860a00fd8e" },
   { version: 286, name: "0286_parcels_come_back", sourceSha256: "b3084104cfc4691c43fe65fd643ff3f6e466bccb198ba6615d8c071e1f530235" },
   { version: 287, name: "0287_shipment_documents", sourceSha256: "c4644c68016f0315e90cb841bb510c2c13c5608ed78e23ba5a64dde50f72ac63" },
+  { version: 288, name: "0288_payment_settlement_fee", sourceSha256: "0c250b5c2da445960e3aae2f74d28e180a262db610620ae0c77c7d00c30af83e" },
 ] as const;

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from "react";
+import { Suspense, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Button } from "~/components/ui/button";
 import { useOpenedOnce } from "~/hooks/use-opened-once";
@@ -8,6 +8,7 @@ import { formatDateTime, formatNumber, useMessages } from "~/i18n";
 import { parcelMessages } from "~/i18n/parcel";
 import { getOrderItemName } from "./order-returns/shared";
 import type { ClosedOrder, Order } from "./types";
+import { lazy } from "~/lib/lazy";
 
 const ConfirmDialog = lazy(() => import("~/components/admin/shared/ConfirmDialog").then((module) => ({ default: module.ConfirmDialog })));
 
@@ -34,6 +35,9 @@ export function ClosedOrderQuestion({ order, closed, items, pending, decide }: {
   const opened = useOpenedOnce(open);
   const ask = (end: "apply" | "back") => { setAsked(end); setOpen(true); };
   const { takenIn, returnedAmount } = closed;
+  // Money nobody owes is not asked for.
+  const due = closed.totalAmount > 0;
+  const has = t(due ? "closedOrder.has" : "closedOrder.hasOnly");
   const neverLeft = closed.neverLeft.map((line) => `${formatNumber(line.quantity)} × ${getOrderItemName(order.items.find((item) => item.id === line.orderItemId))}`);
   const time = takenIn?.at ? formatDateTime(new Date(takenIn.at), { dateStyle: "medium", timeStyle: "short" }) : null;
   return (
@@ -45,7 +49,7 @@ export function ClosedOrderQuestion({ order, closed, items, pending, decide }: {
       </p>
       <div className="flex flex-wrap gap-2">
         {takenIn || !canChangeOrderStatus ? null : (
-          <Button type="button" size="sm" loading={pending && asked === "apply"} disabled={pending} onClick={() => ask("apply")}>{t("closedOrder.has")}</Button>
+          <Button type="button" size="sm" loading={pending && asked === "apply"} disabled={pending} onClick={() => ask("apply")}>{has}</Button>
         )}
         <Button type="button" size="sm" variant="outline" loading={pending && asked === "back"} disabled={pending} onClick={() => ask("back")}>{t("closedOrder.back")}</Button>
       </div>
@@ -64,8 +68,8 @@ export function ClosedOrderQuestion({ order, closed, items, pending, decide }: {
             onOpenChange={setOpen}
             title={asked === "back" ? t("closedOrder.backTitle") : t("closedOrder.hasTitle")}
             description={asked === "back" ? (takenIn ? t("closedOrder.backTakenIn") : t("closedOrder.backEffect"))
-              : [t(neverLeft.length > 0 ? "closedOrder.hasPart" : "closedOrder.hasEffect", { total: fmt(closed.totalAmount), items: neverLeft.join(", ") }), returnedAmount > 0 ? t("closedOrder.hasRefunded", { amount: fmt(returnedAmount) }) : null, t("closedOrder.hasQuiet")].filter(Boolean).join(" ")}
-            confirmLabel={asked === "back" ? t("closedOrder.back") : t("closedOrder.has")}
+              : [t(due ? "closedOrder.hasEffect" : "closedOrder.hasNothingDue", { total: fmt(closed.totalAmount) }), neverLeft.length > 0 ? t("closedOrder.hasPart", { items: neverLeft.join(", ") }) : null, returnedAmount > 0 ? t("closedOrder.hasRefunded", { amount: fmt(returnedAmount) }) : null, t("closedOrder.hasQuiet")].filter(Boolean).join(" ")}
+            confirmLabel={asked === "back" ? t("closedOrder.back") : has}
             isLoading={pending}
             onConfirm={() => { decide(asked); setOpen(false); }}
           />

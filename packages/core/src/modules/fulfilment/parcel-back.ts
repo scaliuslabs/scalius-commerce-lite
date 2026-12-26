@@ -169,7 +169,7 @@ export async function takeParcelBack(
             orderId, shipmentId, commandKey: press, actorId, heldPaymentId: order.heldPaymentId, notes: input.notes ?? null,
             lines: back.map((line) => ({
                 orderItemId: line.orderItemId, variantId: line.variantId, inventoryTracked: line.inventoryTracked,
-                receivedQuantity: line.quantity, restockQuantity: line.good,
+                receivedQuantity: line.quantity, restockQuantity: line.good, damagedQuantity: line.damaged,
                 movementId: stock.moved.get(line.orderItemId)?.movementId ?? null, locationId: stock.moved.get(line.orderItemId)?.locationId ?? null,
             })),
         });
@@ -204,7 +204,7 @@ export async function takeParcelBack(
                 kind: "parcel_returned",
                 actorId,
                 body: input.notes ?? null,
-                data: { shipmentId, courierName: parcel.courierName, received: backQuantity, restocked: restockedQuantity, damaged: back.reduce((sum, line) => sum + (line.inventoryTracked ? line.quantity - line.good : 0), 0) },
+                data: { shipmentId, courierName: parcel.courierName, received: backQuantity, restocked: restockedQuantity, damaged: back.reduce((sum, line) => sum + line.damaged, 0) },
             }, sql`1 = 1`) as Statement,
         ];
         try {
@@ -258,6 +258,8 @@ function whatIsBack(carried: readonly CarriedLine[], said: readonly ParcelBackLi
         // Of what the page names, units another return took in meanwhile are not here.
         const good = partial ? line_?.good ?? 0 : Math.min(line_ ? line_.good : here, here);
         if (quantity > here || good > quantity) throw new ValidationError(`This parcel carried ${here} of this item.`, { orderItemId: line.orderItemId });
-        return { orderItemId: line.orderItemId, variantId: line.variantId, inventoryTracked: line.inventoryTracked, quantity, good: line.inventoryTracked ? good : 0 };
+        return { orderItemId: line.orderItemId, variantId: line.variantId, inventoryTracked: line.inventoryTracked, quantity,
+            // An item without counted stock goes back on no shelf, but what is not good is gone all the same: its cost stays.
+            good: line.inventoryTracked ? good : 0, damaged: quantity - good };
     }).filter((line) => line.quantity > 0);
 }

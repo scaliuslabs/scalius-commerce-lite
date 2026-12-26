@@ -1,7 +1,7 @@
 // The dialogs of apps' manifest actions: the confirm a destructive action
 // asks first, and the tree an app answers with. Loaded the first time either
 // opens (useAppActionRunner), then kept mounted so they animate closed.
-import { Suspense, lazy } from "react";
+import { Suspense } from "react";
 import type { PluginUiDocument } from "@scalius/shared/plugins/ui";
 import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
 import { Button } from "~/components/ui/button";
@@ -11,6 +11,7 @@ import { appUiMessages } from "~/i18n/app-ui";
 import type { AppActionEntry } from "./AppActions";
 import { SurfaceSkeleton } from "./surface-states";
 import type { AppTarget } from "./surfaces";
+import { lazy } from "~/lib/lazy";
 
 const PluginUiRenderer = lazy(() => import("./PluginUiRenderer").then((module) => ({ default: module.PluginUiRenderer })));
 
@@ -26,14 +27,14 @@ export interface AppActionAnswer {
   document: PluginUiDocument;
 }
 
-export function AppActionDialogs({ target, asking, onCancel, onConfirm, answer, answerOpen, onAnswerOpenChange, onAnswerReplace, onRefresh }: {
+export function AppActionDialogs({ target, asking, open, onOpenChange, onConfirm, answer, onAnswerReplace, onRefresh }: {
   target: AppTarget;
   asking: AppActionRequest | null;
-  onCancel: () => void;
+  /** One of the two is open: the question (`asking`), else the app's answer. */
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   onConfirm: (request: AppActionRequest) => void;
   answer: AppActionAnswer | null;
-  answerOpen: boolean;
-  onAnswerOpenChange: (open: boolean) => void;
   onAnswerReplace: (document: PluginUiDocument) => void;
   onRefresh: () => void;
 }) {
@@ -42,7 +43,7 @@ export function AppActionDialogs({ target, asking, onCancel, onConfirm, answer, 
     <>
       <ConfirmDialog
         open={asking !== null}
-        onOpenChange={(open) => (open ? undefined : onCancel())}
+        onOpenChange={onOpenChange}
         title={asking ? t("confirmTitle", { action: asking.entry.action.label }) : ""}
         description={asking
           ? asking.ids.length > 1
@@ -55,7 +56,7 @@ export function AppActionDialogs({ target, asking, onCancel, onConfirm, answer, 
           if (asking) onConfirm(asking);
         }}
       />
-      <Dialog open={answerOpen} onOpenChange={onAnswerOpenChange}>
+      <Dialog open={open && asking === null} onOpenChange={onOpenChange}>
         <DialogContent className="sm:max-w-160">
           <DialogHeader>
             <DialogTitle>{answer?.entry.action.label ?? ""}</DialogTitle>
@@ -77,7 +78,7 @@ export function AppActionDialogs({ target, asking, onCancel, onConfirm, answer, 
             </Suspense>
           ) : null}
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onAnswerOpenChange(false)}>{t("close")}</Button>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>{t("close")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

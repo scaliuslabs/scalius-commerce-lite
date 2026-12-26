@@ -22,8 +22,6 @@ export function pluginNotYetIssues(manifest: PluginManifest): Issue[] {
     ...objects.flatMap(([type, { totals }]) => totals ? [{ path: `objects.${type}.totals`, message: TOTALS_NOT_YET }] : []),
     ...objects.flatMap(([type, { fields }]) => fields.flatMap((field, index) => field.type === "money" && Number(field.validations.min ?? 0) < 0
       ? [{ path: `objects.${type}.fields.${index}.validations.min`, message: notYet("Money below zero is", "Keep the amount positive, and which way it went in a field of its own.") }] : [])),
-    ...manifest.storefront.components.flatMap(({ targets }, index) => targets.some((target) => target.startsWith("float."))
-      ? [{ path: `storefront.components.${index}.targets`, message: notYet("The floating slots are", "Use header.actions, footer.columns or a product slot.") }] : []),
     ...manifest.providers.flatMap((provider) => provider.kind === "courier" && provider.customs
       ? [{ path: `providers.${provider.id}.customs`, message: notYet("Customs facts on a booking are", "Leave customs out: a parcel abroad is booked without them.") }] : []),
   ];

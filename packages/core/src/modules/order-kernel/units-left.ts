@@ -12,12 +12,12 @@
 // owed money (./return-owed), never another unit. Together the units left and
 // the units owed are exactly those the buyer paid for and has not got.
 import type { Database } from "@scalius/database/client";
-import { orderFulfillmentLines, orderItems, orderReturnLines, orderReturns, orders, orderWithheldUnits } from "@scalius/database/schema";
-import { and, eq, sql, type SQL } from "drizzle-orm";
+import { orderFulfillmentLines, orderItems, orderRefundLines, orderRefunds, orderReturnLines, orderReturns, orders, orderWithheldUnits } from "@scalius/database/schema";
+import { and, eq, or, sql, type SQL } from "drizzle-orm";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import { qualifiedColumn } from "../../utils/qualified-column";
 import { unitsOutSql } from "./handed-over";
-import { receivedUnitsSql, refundedForBackSql, refundedUnitsSql } from "./return-owed";
+import { damagedUnitsSql, receivedUnitsSql, refundedForBackSql, refundedUnitsSql } from "./return-owed";
 
 /**
  * A hand-over with an item of which units came back, or are coming back, on a
@@ -109,14 +109,42 @@ export function statusWithNothingLeftSql(orderId: string, allMoneyBack = false):
 }
 
 /**
- * The fulfilment status of an order whose refund ended without its money going
- * back: the units it named are left to send again. Writes nothing when the
- * status already says so.
+ * Units of the `order_items` row that cost the store something: a sold unit does
+ * unless it is back on the shelf, or never left. So one refunded and not sent
+ * back does, and one that came back damaged; one refunded before it was sent
+ * does not, and one still to be sent does. Correlated to the row.
+ *
+ * An order that came back whole (`returned`) or whose money all went back
+ * (`refunded`) sends nothing more; what its courier took out again all the same
+ * is out, and costs.
  */
-export function fulfilmentStatusAgain(db: Database, orderId: string) {
+export function unitsCostedSql(): SQL<number> {
+  const id = qualifiedColumn(orderItems.id);
+  const left = qualifiedColumn(orderItems.fulfilledQuantity);
+  return sql<number>`(SELECT CASE WHEN ${left} > unit.back - unit.damaged THEN ${left} - unit.back + unit.damaged ELSE 0 END
+      + CASE WHEN unit.status IN ('returned', 'refunded') THEN 0 ELSE ${unitsLeftSql()} END
+    FROM (SELECT ${receivedUnitsSql(id)} AS back, ${damagedUnitsSql(id)} AS damaged,
+      (SELECT sold.status FROM ${orders} AS sold WHERE sold.id = ${qualifiedColumn(orderItems.orderId)}) AS status) AS unit)`.mapWith(Number);
+}
+
+/**
+ * The order's row once a refund (or a part of one) ended without its money
+ * going back: the units it named are left to send again. `refundGroupId` names
+ * the refund that may have ended here. What the order earned then changes even
+ * where the status does not, and the order reads as changed (its version stays,
+ * for staff see the same order): a failed refund gives up the unsent units it
+ * held back, and what went back of a `partial` one for a gift card is no sale's
+ * (`salesMoneyBackSql`).
+ */
+export function fulfilmentStatusAgain(db: Database, orderId: string, refundGroupId?: string) {
+  const moved = sql`${orders.fulfillmentStatus} <> ${orderFulfilmentStatusSql(orderId)}`;
   return db.update(orders).set({
     fulfillmentStatus: orderFulfilmentStatusSql(orderId),
-    version: sql`${orders.version} + 1`,
+    version: sql`CASE WHEN ${moved} THEN ${orders.version} + 1 ELSE ${orders.version} END`,
     updatedAt: sql`unixepoch()`,
-  }).where(and(eq(orders.id, orderId), sql`${orders.fulfillmentStatus} <> ${orderFulfilmentStatusSql(orderId)}`));
+  }).where(and(eq(orders.id, orderId), or(moved, refundGroupId === undefined ? undefined : sql`EXISTS (SELECT 1 FROM ${orderRefunds} AS ended
+    JOIN ${orderRefundLines} AS named ON named.refund_id = ended.id
+    JOIN ${orderItems} AS item ON item.id = named.order_item_id
+    WHERE ended.id = ${refundGroupId}
+      AND CASE ended.status WHEN 'failed' THEN item.fulfilled_quantity < item.quantity WHEN 'partial' THEN item.fulfillment_type = 'gift_card' ELSE 1 = 0 END)`)));
 }

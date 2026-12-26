@@ -43,7 +43,7 @@ interface BulkCostDialogProps {
   /** The selected SKUs, with the costs the merchant sees (at most 100: one save). */
   variants: readonly InventoryVariant[];
   open: boolean;
-  onClose: () => void;
+  onOpenChange: (open: boolean) => void;
   onSaved: () => void;
   /** After a refused save: reloads the list and resolves with its latest rows. */
   onReload: () => Promise<readonly InventoryVariant[]>;
@@ -53,7 +53,8 @@ interface BulkCostDialogProps {
  * One cost per item for each selected SKU, or one for all of them, in a
  * single atomic save. Always mounted; the parent re-keys it per opening.
  */
-export function BulkCostDialog({ variants, open, onClose, onSaved, onReload }: BulkCostDialogProps) {
+export function BulkCostDialog({ variants, open, onOpenChange, onSaved, onReload }: BulkCostDialogProps) {
+  const onClose = () => onOpenChange(false);
   const t = useMessages(inventoryMessages);
   const r = useMessages(resourceMessages);
   // The rows as opened: a list refresh behind the dialog never moves them.

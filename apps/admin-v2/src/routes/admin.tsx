@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo } from "react";
+import { Suspense, useCallback, useEffect, useMemo } from "react";
 import { createFileRoute, Outlet, redirect, useMatchRoute, useRouter } from "@tanstack/react-router";
 import { AppSidebar } from "@/components/admin/layout/AppSidebar";
 import { AdminHeader } from "@/components/admin/layout/AdminHeader";
@@ -28,9 +28,10 @@ import { storefrontUrlQueryOptions } from "~/lib/api-query-options/storefront-ur
 import { storeDefaultsQueryOptions } from "~/lib/api-query-options/store-defaults";
 import { useWarmEverydayRouteCode } from "~/lib/use-warm-route-code";
 import { useStoreReach, withoutUnusedPages } from "~/lib/store-reach";
+import { lazy, lazyQuiet } from "~/lib/lazy";
 
 // Asks the API what the store uses once the first page is up.
-const StoreReachProbe = lazy(() => import("~/lib/store-reach-probe"));
+const StoreReachProbe = lazyQuiet(() => import("~/lib/store-reach-probe"));
 const OfflineShell = lazy(() => import("@/components/admin/states/OfflineShell"));
 // The live connection to the store's realtime hub (orders, inbox, presence),
 // loaded when the browser is idle after the first page.

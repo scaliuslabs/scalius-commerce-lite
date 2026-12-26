@@ -3,7 +3,7 @@
 // collects tax in (each opens its own page with its rates and regions),
 // tax groups and product overrides. Whether prices include tax is each
 // market's (Settings → Markets).
-import { lazy, Suspense, useState, type ReactNode } from "react";
+import { Suspense, useState, type ReactNode } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight, Search } from "lucide-react";
@@ -64,6 +64,7 @@ import {
 } from "./tax-shared";
 import { useCommand } from "~/lib/use-command";
 import { MerchantError } from "~/lib/merchant-error";
+import { lazy } from "~/lib/lazy";
 
 const configurationQuery = taxConfigurationQueryOptions();
 const taxSettingsQuery = taxSettingsQueryOptions();
@@ -460,7 +461,7 @@ export function TryItRow({ config }: { config: TaxConfigurationPayload }) {
       <DialogTrigger asChild>
         <SettingsRow label={t("tryIt")} value={t("tryItValue")} />
       </DialogTrigger>
-      {used ? <Suspense fallback={null}><TaxTryItDialog config={config} open={open} /></Suspense> : null}
+      {used ? <Suspense fallback={null}><TaxTryItDialog config={config} open={open} onOpenChange={setOpen} /></Suspense> : null}
     </Dialog>
   );
 }

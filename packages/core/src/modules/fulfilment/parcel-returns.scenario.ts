@@ -18,10 +18,12 @@ import { approveOrderReturn, cancelOrderReturn, createOrderReturn, getOrderDetai
 import { processCodAction } from "./delivery-outcomes";
 import { askedOfParcels, expectAWayOn } from "./parcel-asks.scenario";
 import { voidOrderFulfilment } from "./ledger";
-import { canBeBack, sendParcelAgain, takeParcelBack } from "./parcel-back";
+import { canBeBack, howParcelEnded, sendParcelAgain, takeParcelBack } from "./parcel-back";
 import { readCarried } from "./parcel-units";
 import { reconcileOrderShipment, resolveCourierReport } from "./reconcile";
 import { FAKE_GATEWAY_ID } from "../payments/gateways/testing";
+import { deriveOrderPaymentState, paymentLedgerTotalsSql } from "../payments/payment-state";
+import { readClosedOrderQuestion } from "./order-lives-again";
 import { bookParcel, cancelBooking, push, readOrder, refund, refundedUnitsOrder, send } from "./refunded-units.scenario";
 
 const PRICE = 50_000;
@@ -52,6 +54,27 @@ async function wallet(db: Database, id: string): Promise<number> {
   return rows.reduce((sum, row) => sum + (row.type === "refund" ? row.status === "refunded" ? -row.amount : 0 : row.status === "succeeded" ? row.amount : 0), 0);
 }
 const units = (order: Awaited<ReturnType<typeof readOrder>>, pick: "sent" | "back" | "left") => Object.values(order.lines).reduce((sum, line) => sum + line[pick], 0);
+
+/** An order that ended has units out only in parcels whose booking was called off before, and each of those is shown to staff as one to press or answer. */
+async function expectAskedOfCalledOff(db: Database, id: string, out: number, why: string): Promise<void> {
+  const { report, repair, pressable, parcels } = await askedOfParcels(db, id);
+  let calledOff = 0;
+  for (const parcel of parcels) {
+    const carried = (await readCarried(db, id, parcel.id)).lines.reduce((sum, line) => sum + line.carried, 0);
+    const voided = await db.select({ id: orderFulfillments.id }).from(orderFulfillments).where(and(eq(orderFulfillments.shipmentId, parcel.id), eq(orderFulfillments.status, "voided"))).limit(1).get();
+    if (carried === 0 || !voided) continue;
+    calledOff += carried;
+    expect(Boolean(report) || repair || pressable.some((one) => one.id === parcel.id), `parcel ${parcel.status} of an order that ended asks nobody: ${why}`).toBe(true);
+  }
+  expect(calledOff, `out of an order that ended, in no parcel that was called off: ${why}`).toBe(out);
+}
+
+/** The order's stored money is what its payment rows and returned goods say. */
+async function expectLedgerAgrees(db: Database, id: string, why: string): Promise<void> {
+  const row = (await db.select({ total: orders.totalAmountMinor, terms: orders.paymentTermsDays, paid: orders.paidAmountMinor, due: orders.balanceDueMinor, status: orders.paymentStatus, ...paymentLedgerTotalsSql(id) }).from(orders).where(eq(orders.id, id)).get())!;
+  const { paidAmountMinor, balanceDueMinor, paymentStatus } = deriveOrderPaymentState({ totalAmountMinor: row.total, deferred: row.terms !== null, ledger: row });
+  expect([row.paid, row.due, row.status], `the ledger: ${why}`).toEqual([paidAmountMinor, balanceDueMinor, paymentStatus]);
+}
 
 /**
  * A clock for the walk: every look at it is a millisecond later. Parcels and
@@ -100,17 +123,26 @@ export async function walkOrder(db: Database, id: string, seed: number, steps: n
     if (move < 7) {
       const parcel = pick(each.filter((one) => one.provider !== null));
       const word = pick(COURIER_SHIPMENT_STATUSES);
-      if (parcel) await tried(`courier, ${word}`, () => push(db, parcel.id, word));
+      if (parcel) {
+        // Staff had it in their hands: whatever its courier says of it later is kept or asked, and takes nothing off the shelf.
+        const inHand = await howParcelEnded(db, id, parcel.id), before = (await ledgerOf(db, id)).off;
+        await tried(`courier, ${word}`, () => push(db, parcel.id, word));
+        if (inHand) expect((await ledgerOf(db, id)).off, `seed ${seed} ${id}: ${log.join(" | ")}: a parcel staff had ("${inHand.as}") left the shelf by a word`).toBe(before);
+      }
     } else if (move < 10) {
       const { report, parcels: held } = await askedOfParcels(db, id);
       const waiting = held.find((one) => one.status === "reconcile_required");
       if (report && waiting) {
         const decision = pick(["apply", "back", "keep"] as const);
         const closed = isOrderOver((await getOrderDetails(db, id))!);
+        const named = (await readClosedOrderQuestion(db, id, waiting.id, report.reportedStatus))?.totalAmount;
         if (await tried(`${decision}${closed ? " of an order that was over" : ""}, ${report.reportedStatus}`, () => resolveCourierReport(db, id, waiting.id, decision, { status: report.reportedStatus, rawStatus: report.rawStatus }))
           && closed && decision === "apply" && (await readOrder(db, id)).status === "delivered") {
           seen.add("lives again");
           const lived = (await getOrderDetails(db, id))!;
+          // Staff speak to the buyer from the number in the question: it is what the order asks for.
+          expect(lived.balanceDue, `named ${named} ${id} ${log.join(" | ")}`).toBe(named);
+          await expectLedgerAgrees(db, id, `${id} ${log.join(" | ")}`);
           const back = units(await readOrder(db, id), "back");
           expect(lived.balanceDue * 100, `${id} ${log.join(" | ")}`).toBe(Math.max(0, lived.totalAmount * 100 - back * PRICE));
         }
@@ -180,7 +212,9 @@ export async function walkOrder(db: Database, id: string, seed: number, steps: n
     if (over) expect(held, `held for an order that is over: ${why}`).toBe(0);
     // Back is received: an order is returned exactly when every unit that left was, and none is left to send.
     // (Of one whose money went back in one sum, no item named, what never left is nobody's any more.)
-    if (after.status === "returned") expect([sent - back, over && held === 0 ? 0 : left], why).toEqual([0, 0]);
+    // Or a rider has a parcel after all whose booking was called off: that reopens nothing, and the parcel asks.
+    if (after.status === "returned") expect(over && held === 0 ? 0 : left, why).toBe(0);
+    if (["returned", "cancelled"].includes(after.status) && sent > back) await expectAskedOfCalledOff(db, id, sent - back, why);
     // Nobody pays or sends one that has nothing out and all its money back: it is not open.
     if (sent === back && over) expect(["confirmed", "shipped"], `open for ever: ${why}`).not.toContain(after.status);
     // One that sent nothing and whose units were all refunded, its delivery kept, is staff's to cancel.
@@ -357,11 +391,16 @@ export async function assertEitherWay(db: Database, open: (sql: string) => unkno
     said.push(word);
     const { report } = await same(`then ${said.join(", ")}`);
     if (!report) continue;
+    const named = await Promise.all(ids.map(async (id) => (await readClosedOrderQuestion(db, id, await parcelOf(db, id, true), word))?.totalAmount));
     const answers = await Promise.all(ids.map(async (id) => resolveCourierReport(db, id, await parcelOf(db, id, true), answer, { status: word, rawStatus: word }).then(() => "done", (error: unknown) => { if (!(error instanceof AppError)) throw error; return error.message; })));
     expect(answers[0], `${log}, ${said.join(", ")}, ${answer}`).toBe(answers[1]);
     // Nobody took the booked parcel in: whatever became of the rest of the order, its buyer can have it.
     if (answer === "apply" && ![first, second].some((name) => name.startsWith("the booking is"))) expect(answers[0], `${log}, ${said.join(", ")}: he has it`).toBe("done");
     if (answer === "apply" && ownBack) seen.add("lives again beside one that is back");
+    for (const [index, id] of ids.entries()) if (answer === "apply" && answers[index] === "done" && named[index] !== undefined) {
+      expect((await getOrderDetails(db, id))!.balanceDue, `${log}, ${said.join(", ")}: the question named it`).toBe(named[index]);
+      await expectLedgerAgrees(db, id, `${log}, ${said.join(", ")}`);
+    }
     said.push(answer);
     if ((await same(`then ${said.join(", ")}`)).status === "delivered" && answer === "apply") seen.add("lives again either way");
   }

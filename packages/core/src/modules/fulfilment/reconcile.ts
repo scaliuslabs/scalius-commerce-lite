@@ -27,6 +27,7 @@ import {
 } from "../delivery";
 import { courierReportLanding, isCourierShipmentStatus } from "@scalius/shared/shipment-state";
 import { isOrderOver } from "@scalius/shared/order-due";
+import { isOrderInventoryConflictError } from "../inventory";
 import type { CourierShipmentStatus } from "@scalius/shared/plugins/providers";
 import {
   assertNoActivePaymentSessionAttempt,
@@ -692,7 +693,10 @@ export async function reconcileOrderShipment(
     /** Apply a courier's report held for staff: the one they saw, guarded in the restore itself. */
     options: { applyCourierReport?: ResolvedCourierReport } = {},
 ): Promise<OrderShipmentReconciliationResult> {
-    const result = await repairShipment(db, orderId, shipmentId, options);
+    const result = await repairShipment(db, orderId, shipmentId, options).catch((error: unknown) => {
+        // Every try lost to another sale of the same item: nothing is written, and the parcel goes on waiting.
+        throw isOrderInventoryConflictError(error) ? new ConflictError("Others are changing the stock of this order's items right now. Nothing is lost. Press Repair again.") : error;
+    });
     // Words staff decide on that came while the parcel waited are asked now, as their pushes would have been.
     const kept = result.status === "repaired" ? await takeKeptWords(db, shipmentId) : [];
     if (kept.length === 0) return result;

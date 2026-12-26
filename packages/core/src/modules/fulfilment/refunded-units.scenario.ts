@@ -81,11 +81,11 @@ const couriers = createCourierProviders([{
 
 const linesOf = (id: string, units: Units) => SKUS.flatMap((sku) => units[sku] ? [{ id: `${id}_${sku}`, quantity: units[sku] }] : []);
 /** Gives back what the units cost, or `amountMinor`. */
-export const refund = (db: Database, id: string, units: Units, options: { declined?: true; amountMinor?: number } = {}) => {
+export const refund = (db: Database, id: string, units: Units, options: { declined?: true; amountMinor?: number; goodwill?: true } = {}) => {
   if (options.declined) gateway.state.refundError = new ProviderError("declined", "The refund window has closed.", { code: "window_closed" });
   const lines = linesOf(id, units);
   return processRefund(db, {
-    orderId: id, amountMinor: options.amountMinor ?? lines.reduce((sum, line) => sum + line.quantity * PRICE, 0), reason: "requested_by_customer", requestKey: key("refund"), manualSettlementConfirmed: true,
+    orderId: id, amountMinor: options.amountMinor ?? lines.reduce((sum, line) => sum + line.quantity * PRICE, 0), reason: "requested_by_customer", requestKey: key("refund"), manualSettlementConfirmed: true, ...(options.goodwill ? { goodwill: true } : {}),
     lines: lines.map((line) => ({ orderItemId: line.id, quantity: line.quantity })),
   }, undefined, gateway.providers);
 };

@@ -14,10 +14,12 @@ import { getOrderReceiptCookieName } from "../lib/order-receipt-cookie";
 import { galleryCartSeed } from "./cart-seed";
 import { installGalleryListingApp } from "./listing-app-extension";
 import { installGalleryChromeApps } from "./chrome-app-extension";
+import { installGalleryFloatApps } from "./float-app-extension";
 
-// The gallery's own listing app answers as a bundled app (listing-app.tsx), and its theme app for buyer pages (chrome-app.ts).
+// The gallery's own listing app answers as a bundled app (listing-app.tsx), its theme app for buyer pages (chrome-app.ts) and three that float (float-app.ts).
 installGalleryListingApp();
 installGalleryChromeApps();
+installGalleryFloatApps();
 import { PRODUCT_SCENARIO_SLUGS, mediaShape, setFixtureOrigin } from "./fixtures";
 
 if (import.meta.env.PROD) {
