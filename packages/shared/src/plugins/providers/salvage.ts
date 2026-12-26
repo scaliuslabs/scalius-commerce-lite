@@ -86,9 +86,9 @@ const COURIER_ANSWERS: Record<string, (answered: Fields, fields: string[]) => Fi
   },
   /** A word for the parcel's state. */
   trackShipment: (answered, fields) => tracking(answered, fields, ""),
-  /** That it is authentic, the parcel's id, and what it reports. An order it names wrongly guards against another's parcel: refused. */
+  /** That it is authentic, the parcel's id, and what it reports. An order it names wrongly guards against another's parcel, and one that also turns the push away is no yes: refused. */
   verifyWebhook: (answered, fields) => {
-    if (!isRef(answered.externalId) || (answered.orderId !== undefined && !isRef(answered.orderId))) return null;
+    if (answered.rejectStatus !== undefined || !isRef(answered.externalId) || (answered.orderId !== undefined && !isRef(answered.orderId))) return null;
     const [update, note] = courierWebhookSchema.options;
     if (answered.status === "update") {
       const where = tracking(answered.tracking, fields, "tracking.");
