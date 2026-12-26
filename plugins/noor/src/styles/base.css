@@ -1,13 +1,26 @@
 /* ── Roles: the only place that names a colour, a size, a radius or a time ── */
 
-:root, :host { --noor-sticky: calc(var(--header-height, 0px) + 1.5rem); }
+:root, :host {
+  --noor-sticky: calc(var(--header-height, 0px) + 1.5rem);
+  /* The light table: the ground of every product photo, on the page's root so the store's own parts lie on it too. */
+  --noor-table: var(--secondary);
+  --noor-table-ink: var(--foreground);
+}
+/* Light in every colour scheme, since a photo is multiplied into it: the soft ground's own hue, never darker than this. */
+@supports (color: oklch(from red l c h)) {
+  :root, :host {
+    --noor-table: oklch(from var(--secondary) max(l, 0.96) min(c, 0.006) h);
+    --noor-table-ink: oklch(from var(--foreground) min(l, 0.25) c h);
+  }
+}
 
-/* A card outside a Noor section (the store's own grids) carries the roles itself; inside one it takes the section's. */
+/* A card outside a Noor section (the store's own grids) carries the roles itself; inside one it takes the section's. The store's cart drawer has them too. */
 .noor-s,
 .noor-header-shell,
 .noor-footer,
 .noor-marquee,
-.noor-card:not(.noor-s *) {
+.noor-card:not(.noor-s *),
+[data-private="cart-drawer"] {
   --n-ink: var(--foreground);
   --n-bg: var(--background);
   --n-surface: var(--popover);
@@ -21,12 +34,10 @@
   --n-tint: var(--accent);
   --n-tint-ink: var(--accent-foreground);
   --n-sale: var(--destructive);
-  --n-sale-ink: var(--destructive-foreground);
   --n-star: var(--theme-rating);
   --n-focus: var(--n-ink);
-  /* The light table: the ground of every product photo. Light in both schemes, since a photo is multiplied into it. */
-  --n-table: var(--secondary);
-  --n-table-ink: var(--theme-ink, var(--foreground));
+  --n-table: var(--noor-table);
+  --n-table-ink: var(--noor-table-ink);
   /* Words on a photo, and the veil that is there because of them. */
   --n-photo-ink: #fff;
   --n-photo-veil: 24 32 28;
@@ -60,24 +71,12 @@
   font-family: var(--n-text);
 }
 
-/* A theme whose soft ground is dark still gets a light table, in the ground's own hue. */
-@supports (color: oklch(from red l c h)) {
-  .noor-s,
-  .noor-header-shell,
-  .noor-footer,
-  .noor-marquee,
-  .noor-card:not(.noor-s *) {
-    --n-table: oklch(from var(--secondary) max(l, 0.955) min(c, 0.02) h);
-    --n-table-ink: oklch(from var(--foreground) min(l, 0.25) c h);
-  }
-}
-
 @media (min-width: 40rem) {
-  .noor-s, .noor-header-shell, .noor-footer, .noor-marquee, .noor-card:not(.noor-s *) { --n-gutter: var(--theme-gutter-tablet, 1.5rem); }
+  .noor-s, .noor-header-shell, .noor-footer, .noor-marquee, .noor-card:not(.noor-s *), [data-private="cart-drawer"] { --n-gutter: var(--theme-gutter-tablet, 1.5rem); }
 }
 
 @media (min-width: 64rem) {
-  .noor-s, .noor-header-shell, .noor-footer, .noor-marquee, .noor-card:not(.noor-s *) {
+  .noor-s, .noor-header-shell, .noor-footer, .noor-marquee, .noor-card:not(.noor-s *), [data-private="cart-drawer"] {
     --n-gutter: var(--theme-gutter-desktop, 2rem);
     --n-gap: 1.5rem;
     --n-gap-down: 3rem;
@@ -106,7 +105,6 @@
   --n-tint: var(--n-soft);
   --n-tint-ink: var(--n-ink);
   --n-sale: var(--n-ink);
-  --n-sale-ink: var(--n-bg);
 }
 
 /* ── Sections ───────────────────────────────────────────────────────────── */
@@ -260,8 +258,8 @@
 
 .noor-badge {
   position: absolute;
-  inset-block-start: 0.75rem;
-  inset-inline-start: 0.75rem;
+  inset-block-start: 0.5rem;
+  inset-inline-start: 0.5rem;
   z-index: 2;
   padding: 0.125rem 0.375rem;
   background: var(--n-bg);
@@ -270,7 +268,7 @@
   font-weight: 600;
   line-height: 1.5;
 }
-.noor-badge.is-sale { background: var(--n-sale); color: var(--n-sale-ink); }
+.noor-badge.is-sale { color: var(--n-sale); }
 .noor-badge.is-inline { position: static; }
 
 .noor-stars { display: inline-flex; color: var(--n-line); font-size: var(--n-14); }
