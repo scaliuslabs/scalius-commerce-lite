@@ -5,6 +5,7 @@ import { AppError, ConflictError, ServiceUnavailableError } from "@scalius/core/
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { fromMinor } from "@scalius/shared/money";
 import type { PaymentType } from "./types";
+import { sessionReason } from "@scalius/shared/payment-session-state";
 import { sha256Hex } from "@scalius/shared/hash";
 import { openSessionValues, sessionTransition } from "./session-lifecycle";
 
@@ -238,7 +239,7 @@ async function claimInBatch(
         eq(paymentSessionAttempts.orderId, input.orderId),
         ne(paymentSessionAttempts.attemptKey, input.attemptKey),
         LAPSED_CLAIM,
-      ), { lastError: "Its setup never finished; a newer payment of the order was started." }),
+      ), { lastError: sessionReason("superseded") }),
       claim,
     ] as const) as unknown as [unknown, unknown, ClaimedPaymentSessionAttempt[]];
     return rows[0] ?? null;

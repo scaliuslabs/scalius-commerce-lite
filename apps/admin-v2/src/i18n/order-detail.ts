@@ -124,6 +124,11 @@ export const orderDetailMessages = defineMessages({
     "session.cancelling": "Being cancelled",
     "session.cancelled": "Cancelled",
     "session.expires": "Expires {date}",
+    "session.reason.left": "The customer left the payment page before paying.",
+    "session.reason.refused": "The payment didn't go through.",
+    "session.reason.superseded": "It never started, and the customer tried again.",
+    "session.reason.closing": "The payment service hasn't closed this page yet. The store asks it again by itself.",
+    "session.reason.given_up": "The payment service never closed this page. If the customer still pays on it, that money is refunded.",
 
     "netTerms.title": "Invoice",
     "netTerms.terms": "Terms",
@@ -513,6 +518,11 @@ export const orderDetailMessages = defineMessages({
     "session.cancelling": "বাতিল হচ্ছে",
     "session.cancelled": "বাতিল",
     "session.expires": "মেয়াদ {date}",
+    "session.reason.left": "কাস্টমার টাকা না দিয়েই পেমেন্ট পেজ থেকে বেরিয়ে গেছেন।",
+    "session.reason.refused": "পেমেন্টটি হয়নি।",
+    "session.reason.superseded": "এটি শুরুই হয়নি, কাস্টমার আবার চেষ্টা করেছেন।",
+    "session.reason.closing": "পেমেন্ট সার্ভিস এখনো পেজটি বন্ধ করেনি। স্টোর নিজেই আবার জানতে চাইবে।",
+    "session.reason.given_up": "পেমেন্ট সার্ভিস পেজটি বন্ধ করেনি। কাস্টমার এখনো সেখানে টাকা দিলে তা ফেরত দেওয়া হবে।",
 
     "netTerms.title": "ইনভয়েস",
     "netTerms.terms": "শর্ত",
