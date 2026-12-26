@@ -152,10 +152,20 @@ export function getOrderReceiptSupportStatusMessage(
 
 const SUPPORT_STATUSES_WITH_NEXT_STEP = new Set(["submitted", "under_review", "approved", "withdrawn", "completed"]);
 
-/** A declined or settled request leaves the buyer nowhere to go but the store itself. */
+/** An accepted return says where the goods go; null for any other request, and while the store has no address. */
+export function getOrderReceiptReturnAddressText(
+  request: { type: string; status: string }, storeAddress: string | undefined, copy: CheckoutLanguageData,
+): string | null {
+  return isAcceptedReturn(request) && storeAddress ? checkoutText(copy.orderReceiptReturnAddressText, { address: storeAddress }) : null;
+}
+
+const isAcceptedReturn = (request: { type: string; status: string }) => request.type === "return" && normalize(request.status) === "approved";
+
+/** A declined or settled request, or a return with no address to send it to, leaves the buyer nowhere to go but the store itself. */
 export function orderReceiptSupportRequestNeedsStoreContact(
-  request: Pick<OrderReceiptSupportRequest, "status" | "active">,
+  request: Pick<OrderReceiptSupportRequest, "type" | "status" | "active">, storeAddress?: string,
 ): boolean {
+  if (isAcceptedReturn(request) && !storeAddress) return true;
   const status = normalize(request.status);
   if (status === "rejected") return true;
   return !SUPPORT_STATUSES_WITH_NEXT_STEP.has(status) && !request.active;
