@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "14420eeb-43dd-429e-b63b-62c257a9e063",
-  "prevId": "00000000-0000-0000-0000-000000000000",
+  "id": "576638b6-1fd4-4ad7-b73c-37ef9b2040e1",
+  "prevId": "14420eeb-43dd-429e-b63b-62c257a9e063",
   "tables": {
     "account": {
       "name": "account",
@@ -9816,6 +9816,125 @@
         "order_amendments_snapshot_bounds": {
           "name": "order_amendments_snapshot_bounds",
           "value": "length(\"order_amendments\".\"before_snapshot\") BETWEEN 2 AND 200000 AND length(\"order_amendments\".\"after_snapshot\") BETWEEN 2 AND 200000"
+        }
+      }
+    },
+    "order_charges": {
+      "name": "order_charges",
+      "columns": {
+        "order_id": {
+          "name": "order_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "app_id": {
+          "name": "app_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "amount_minor": {
+          "name": "amount_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tax_minor": {
+          "name": "tax_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "taxable": {
+          "name": "taxable",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "refund_id": {
+          "name": "refund_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "order_charges_key_unique": {
+          "name": "order_charges_key_unique",
+          "columns": [
+            "order_id",
+            "app_id",
+            "key"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "order_charges_order_id_orders_id_fk": {
+          "name": "order_charges_order_id_orders_id_fk",
+          "tableFrom": "order_charges",
+          "tableTo": "orders",
+          "columnsFrom": [
+            "order_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "order_charges_order_id_position_pk": {
+          "columns": [
+            "order_id",
+            "position"
+          ],
+          "name": "order_charges_order_id_position_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "order_charges_amount_positive": {
+          "name": "order_charges_amount_positive",
+          "value": "\"order_charges\".\"amount_minor\" > 0"
+        },
+        "order_charges_tax_bounded": {
+          "name": "order_charges_tax_bounded",
+          "value": "\"order_charges\".\"tax_minor\" >= 0"
+        },
+        "order_charges_title_present": {
+          "name": "order_charges_title_present",
+          "value": "length(trim(\"order_charges\".\"title\")) BETWEEN 1 AND 80"
         }
       }
     },
@@ -35856,6 +35975,22 @@
           "notNull": true,
           "autoincrement": false,
           "default": 0
+        },
+        "charge_sum": {
+          "name": "charge_sum",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "charge_tax_sum": {
+          "name": "charge_tax_sum",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
         }
       },
       "indexes": {
@@ -36049,6 +36184,14 @@
         },
         "refunded": {
           "name": "refunded",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "charges": {
+          "name": "charges",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,

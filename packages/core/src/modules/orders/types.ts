@@ -773,6 +773,8 @@ export interface StorefrontOrderCommitPayload {
      * `app_discount` facts in the commit batch. Absent means none.
      */
     appDiscounts?: AppliedAppDiscount[];
+    /** An app priced the order by its payment method: this online method alone pays it. */
+    pricedForMethod?: string;
     /**
      * App snapshot writes (a loyalty balance the discount spends), written in
      * the commit batch at the revision each app saw: a concurrent change

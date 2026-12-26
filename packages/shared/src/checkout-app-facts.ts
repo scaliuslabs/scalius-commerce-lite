@@ -53,6 +53,16 @@ export interface AppObjectCommit {
   unfilled: string[];
 }
 
+/** One charge an app added to an order (`checkout.charges`), in the order's currency, as the buyer reads it. */
+export interface AppliedOrderCharge {
+  appId: string;
+  key: string;
+  title: string;
+  /** Before tax where prices exclude it, with its tax where they include it: as a delivery charge. */
+  amountMinor: number;
+  taxable: boolean;
+}
+
 /** A typed code an app gave out for a store discount (`checkout.discounts` `claims`): the discount applies as with its own code. */
 export interface DiscountCodeClaim {
   pluginId: string;
@@ -155,6 +165,8 @@ export interface ManualOrderAppOutcome {
   /** The chosen method as the order keeps it (an app may have renamed or priced it). */
   deliveryMethod: ManualOrderAppDeliveryMethod | null;
   appDiscounts: AppliedAppDiscount[];
+  /** The apps' charges, for the tax quote; absent without any. */
+  charges?: AppliedOrderCharge[];
   /** The staff discount plus the apps', for the tax quote; undefined without app discounts. */
   discountAllocation: { lines: Array<{ lineId: string; amountMinor: number }>; shippingMinor: number } | undefined;
   /**

@@ -34,7 +34,7 @@ import {
   type CheckoutAppFunctions,
 } from "@scalius/core/modules/checkout";
 import { ValidationError } from "@scalius/core/errors";
-import { PLUGIN_EXTENSION_RUN, PLUGIN_FUNCTION_POINTS, type PluginFunctionInput, type PluginFunctionPoint, type PluginRunPoint } from "@scalius/shared/plugins";
+import { functionUsesPaymentMethod, PAYMENT_METHOD_FUNCTION_POINTS, PLUGIN_EXTENSION_RUN, PLUGIN_FUNCTION_POINTS, type PluginFunctionInput, type PluginFunctionPoint, type PluginRunPoint } from "@scalius/shared/plugins";
 import { writePluginNotices, type PluginHost, type PluginHostOptions } from "./host";
 import { prepareBuyerUiBlocks } from "./buyer-ui";
 import { BUYER_UI_BLOCKS_MAX, BUYER_UI_LINE_BLOCKS_MAX, BUYER_UI_RESPONSE_MAX_BYTES, type BuyerUiBlock } from "@scalius/shared/plugins/buyer-ui";
@@ -57,6 +57,7 @@ const APP_PACED_POINTS: ReadonlySet<PluginRunPoint> = new Set<PluginRunPoint>([
   "checkout.discounts",
   "checkout.shipping_rates",
   "checkout.payment_methods",
+  "checkout.charges",
 ]);
 /** A signed-in buyer's app-running checkout requests a minute: a buyer makes a handful. */
 export const APP_RUNS_PER_BUYER_MINUTE = 60;
@@ -185,6 +186,8 @@ export function createCheckoutAppFunctions(options: CheckoutAppFunctionsOptions)
   const attributeApps = new Map(registrations.map(({ installation }) => [installation.pluginId, { appId: installation.pluginId, fields: localizedCheckoutAttributes(installation.manifest.checkout?.attributes ?? [], textOf(installation)).map((field) => withBuyerUploadBounds(field)) }]));
   const attributes = [...attributeApps.values()];
   const points = new Set(registrations.map((registration) => registration.name as PluginRunPoint));
+  const usesPaymentMethod = registrations.some(({ name, installation }) => PAYMENT_METHOD_FUNCTION_POINTS.some((point) => point === name)
+    && functionUsesPaymentMethod(installation.manifest, name));
   if (points.size === 0) return { points, attributes, purchaseOptions, lineInputs, language, buyerUi: async () => [], run: async () => [], report: () => undefined };
 
   const ctx = contextOf(options.ctx);
@@ -236,6 +239,7 @@ export function createCheckoutAppFunctions(options: CheckoutAppFunctionsOptions)
 
   const runtime: CheckoutAppFunctions = {
     points,
+    usesPaymentMethod,
     attributes,
     purchaseOptions,
     lineInputs,

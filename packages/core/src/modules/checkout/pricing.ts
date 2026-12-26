@@ -27,6 +27,7 @@ import { DELIVERY_HIERARCHY_COUNTRY } from "@scalius/shared/markets";
 import { DEFAULT_SHIPPING_PROFILE_ID, DELIVERY_RATE_UNAVAILABLE_REASON, deliveryRateInCurrency, destinationCountry, listDeliveryRatesForDestination, priceDeliveryOption, type DeliveryRateRow } from "../delivery";
 import { BUILT_IN_PAYMENT_PROVIDERS, COD_LABEL, NET_TERMS_LABEL, NET_TERMS_PAYMENT_METHOD, type PaymentProviders } from "../payments";
 import { GIFT_CARD_PAYMENT_METHOD } from "../gift-cards";
+import { NO_PAYMENT_METHOD, type OrderPaymentKind } from "@scalius/shared/order-payment-methods";
 import type { StorefrontOrderShippingMethodSnapshot } from "../orders";
 import { resolveBundlePromotionInterplay, type BundlePromotionInterplay } from "./bundle-discounts";
 import { deliveryShippingLines, type StorefrontCartValidationResult } from "./cart-validation";
@@ -43,7 +44,9 @@ import {
   appliedDiscountClaims,
   discountCodeClaims,
   platformDiscountClasses,
+  resolveAppCharges,
   type AppliedAppDiscount,
+  type AppliedOrderCharge,
   type AppObjectCommit,
   type DiscountCodeClaim,
   type CheckoutAppFunctions,
@@ -86,6 +89,8 @@ export interface StorefrontCheckoutPricingInput {
   delivery: CheckoutPricingDelivery;
   discountCodes: readonly string[];
   attributes?: Record<string, string>;
+  /** How the buyer pays, for the apps that price by it; absent or null: not chosen yet. */
+  paymentMethod?: CheckoutPricedMethod | null;
   customerId?: string | null;
   /** The signed-in account whose segments may unlock segment-limited promotions (never a guest). */
   segmentCustomerId?: string | null;
@@ -129,6 +134,17 @@ export interface StorefrontCheckoutPricingInput {
   } | null;
 }
 
+/** The payment method an order is priced for, as `cart.paymentMethod` is read from it. */
+export interface CheckoutPricedMethod {
+  id: string;
+  kind: OrderPaymentKind;
+  /**
+   * The store's advance on this order, in its currency: what is above it is
+   * cash at the door. Null or 0: none is taken.
+   */
+  advanceMinor?: number | null;
+}
+
 export interface StorefrontCheckoutPricing {
   /** Tax allocation line id per validated item, in cart order. */
   lineIds: string[];
@@ -156,6 +172,8 @@ export interface StorefrontCheckoutPricing {
    * (`paymentCountryOf`). Null: no active default location.
    */
   storeCountryCode: string | null;
+  /** An app at a pricing point uses the payment method: another method is another price. */
+  usesPaymentMethod: boolean;
   /** App rules the cart breaks: checkout is blocked while any remain. */
   ruleErrors: CheckoutRuleError[];
   /** The delivery options to show when an app changed them; null when none did. */
@@ -348,7 +366,7 @@ export async function priceStorefrontCheckout(
     : null;
   const wantsRates = Boolean(apps?.points.has("checkout.shipping_rates")) && delivery.kind !== null && shippingMethod !== null;
   const [appCart, rateOptions] = await Promise.all([
-    readAppCart(db, apps, ["cart.validate", "checkout.discounts", "checkout.shipping_rates", "checkout.payment_methods", PLUGIN_EXTENSION_RUN], {
+    readAppCart(db, apps, ["cart.validate", "checkout.discounts", "checkout.shipping_rates", "checkout.payment_methods", "checkout.charges", PLUGIN_EXTENSION_RUN], {
       cart: { ...cartValidation, money },
       channel: input.channel,
       customerId: input.customerId,
@@ -362,14 +380,27 @@ export async function priceStorefrontCheckout(
     wantsRates ? listRateOptions(db, input) : Promise.resolve([] as CheckoutRateOption[]),
   ]);
 
+  let charges: AppliedOrderCharge[] = [];
   if (apps && appCart) {
     const { cart } = appCart;
+    const subtotalMinor = cartValidation.items.reduce((sum, item) => sum + item.unitPriceMinor * item.quantity, 0);
+    // The method, only for the points that may price by it: every other point's cart is one whatever the buyer picks.
+    const payingCart = (beforeChargesMinor: number): FunctionCart => {
+      const method = apps.usesPaymentMethod ? input.paymentMethod : null;
+      if (!method) return cart;
+      const advanceMinor = method.advanceMinor ?? 0;
+      return { ...cart, paymentMethod: {
+        id: method.id,
+        kind: method.kind,
+        cashOnDelivery: method.kind === "cash_on_delivery" || (method.kind === "online" && advanceMinor > 0 && advanceMinor < beforeChargesMinor),
+      } };
+    };
     // Delivery reads the goods that ship; every other point what the buyer chose and pays.
     const shipped = wantsRates && rateOptions.length > 0 ? appCart.shipped() : null;
     // One wave of app calls: every point sees the same cart.
     const [validations, discounts, rates] = await Promise.all([
       apps.points.has("cart.validate") ? apps.run("cart.validate", { cart, contact: input.contact ?? null }) : Promise.resolve([]),
-      apps.points.has("checkout.discounts") ? apps.run("checkout.discounts", { cart }) : Promise.resolve([]),
+      apps.points.has("checkout.discounts") ? apps.run("checkout.discounts", { cart: payingCart(subtotalMinor + shippingMinor - offMinor(platform.allocation)) }) : Promise.resolve([]),
       shipped
         ? apps.run("checkout.shipping_rates", {
           cart: shipped,
@@ -429,6 +460,15 @@ export async function priceStorefrontCheckout(
       throw new ValidationError(await readCheckoutCopy(db, "checkoutAppUnavailableText"), { reason: CHECKOUT_APP_UNAVAILABLE_REASON, conflict: APP_COMMITS_CONFLICT_REASON });
     }
     appObjectCommits = commits;
+    // Last, once the goods, the discounts and the delivery are known: a share is of what they come to.
+    if (apps.points.has("checkout.charges")) {
+      const discountMinor = offMinor(combineDiscountAllocations(platform.allocation, appDiscounts));
+      const dueMinor = Math.max(0, subtotalMinor + shippingMinor - discountMinor);
+      charges = resolveAppCharges(
+        await apps.run("checkout.charges", { cart: payingCart(dueMinor), discountMinor, shippingMinor, dueMinor }),
+        { money, fx: null },
+      );
+    }
   }
 
   // A code only an app answers to is not "not found" any more.
@@ -484,6 +524,7 @@ export async function priceStorefrontCheckout(
       ...(item.isGiftCard ? { taxExempt: true } : {}),
     })),
     shippingMinor,
+    ...(charges.length > 0 ? { charges } : {}),
     // Tax follows every discount: the platform's and the apps'.
     promotionDiscountAllocation: combineDiscountAllocations(platform.allocation, appDiscounts),
     currency,
@@ -507,10 +548,55 @@ export async function priceStorefrontCheckout(
     shippingMethod,
     taxQuote,
     storeCountryCode: taxAuthority.originCountry,
+    usesPaymentMethod: apps?.usesPaymentMethod === true,
     ruleErrors,
     shippingRates,
     appCart: appCart?.cart ?? null,
   };
+}
+
+/** What an allocation takes off, goods and delivery together. */
+const offMinor = (allocation: ReturnType<typeof combineDiscountAllocations>) =>
+  (allocation?.lines ?? []).reduce((sum, line) => sum + line.amountMinor, allocation?.shippingMinor ?? 0);
+
+/** What the gift cards of a priced order pay, as `quoteStorefrontGiftCardTender` answers it. */
+type QuoteTender<Tender> = (taxQuote: TaxQuote) => Promise<Tender>;
+
+/**
+ * The price for the method the buyer pays with, with the gift cards that pay
+ * part of it: one rule for the quote and the order, whatever the method moves.
+ * Nothing left to pay is priced as such, never for a method nobody uses: cards
+ * that cover the order priced for a gift card, or an order whose only cost
+ * would be a charge for its method, take no cash fee and no bKash discount.
+ * Without an app that prices by the method this is one price and one tender.
+ */
+export async function priceStorefrontCheckoutForMethod<Tender extends { appliedTotalMinor: number; amountDueMinor: number }>(
+  db: Database,
+  input: StorefrontCheckoutPricingInput,
+  tender: QuoteTender<Tender>,
+): Promise<{ pricing: StorefrontCheckoutPricing; giftCardTender: Tender }> {
+  const priceFor = async (paymentMethod: CheckoutPricedMethod | null) => {
+    const pricing = await priceStorefrontCheckout(db, { ...input, paymentMethod });
+    return { pricing, giftCardTender: await tender(pricing.taxQuote) };
+  };
+  let chosen = await priceFor(input.paymentMethod ?? null);
+  if (!chosen.pricing.usesPaymentMethod) return chosen;
+  // No advance is taken beside gift cards (`orderDue`): the rest is not cash.
+  if (chosen.giftCardTender.appliedTotalMinor > 0 && input.paymentMethod?.advanceMinor) {
+    chosen = await priceFor({ ...input.paymentMethod, advanceMinor: null });
+  }
+  const settledBy = async (id: typeof GIFT_CARD_PAYMENT_METHOD | typeof NO_PAYMENT_METHOD) =>
+    input.paymentMethod?.id === id ? chosen : priceFor({ id, kind: id });
+  if (chosen.giftCardTender.appliedTotalMinor > 0) {
+    // Cards pay all of it only at the price without the method's own charge or discount.
+    const byCard = await settledBy(GIFT_CARD_PAYMENT_METHOD);
+    if (byCard.giftCardTender.amountDueMinor === 0 || chosen.giftCardTender.amountDueMinor === 0) return byCard;
+    return chosen;
+  }
+  const { totalMinor, charges = [] } = chosen.pricing.taxQuote;
+  if (totalMinor - charges.reduce((sum, charge) => sum + charge.totalMinor, 0) > 0) return chosen;
+  const free = await settledBy(NO_PAYMENT_METHOD);
+  return free.pricing.taxQuote.totalMinor === 0 || totalMinor === 0 ? free : chosen;
 }
 
 /** The refusal when app rules block checkout (quote and order alike). */

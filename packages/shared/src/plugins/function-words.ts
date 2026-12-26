@@ -15,7 +15,9 @@ import { STORE_ACTION_AND_AMOUNT_WORDS, storeWordsIssue, storeWordsMessage, type
 import { LINE_ENTRY_WORDS_BN, lineEntryWords } from "../line-entry-words";
 
 type Row = Record<string, unknown>;
-const POINTS = new Set(["cart.line_prices", "checkout.discounts", "cart.transform", "checkout.payment_methods", "checkout.shipping_rates"]);
+const POINTS = new Set(["cart.line_prices", "checkout.discounts", "cart.transform", "checkout.payment_methods", "checkout.shipping_rates", "checkout.charges"]);
+/** The store's neutral word for an app's charge. */
+export const CHARGE_WORD = { en: "Other charge", bn: "অন্যান্য চার্জ" } as const;
 const BANGLA_DIGITS = "০১২৩৪৫৬৭৮৯";
 
 /** The answer with each label that passes for the store's word given way, and what gave way (for the app's log). */
@@ -55,6 +57,11 @@ export function adjustFunctionWords(point: string, value: unknown, language: str
   } else if (point === "checkout.discounts") {
     for (const [index, row] of rows("discounts").entries()) {
       if (refused(row.title, "discount", `discounts.${index}.title`, `It was drawn as "${discountWord}".`)) row.title = discountWord;
+    }
+  } else if (point === "checkout.charges") {
+    // A charge is a money row like an add-on's: its title may not pass for the store's own row.
+    for (const [index, row] of rows("charges").entries()) {
+      if (refused(row.title, "add-on", `charges.${index}.title`, `It was drawn as "${bangla ? CHARGE_WORD.bn : CHARGE_WORD.en}".`)) row.title = bangla ? CHARGE_WORD.bn : CHARGE_WORD.en;
     }
   } else if (point === "cart.transform") {
     for (const [index, row] of rows("operations").entries()) {

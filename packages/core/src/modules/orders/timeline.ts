@@ -8,7 +8,7 @@ import { ForbiddenError, NotFoundError, ValidationError } from "@scalius/core/er
 import { sha256Hex } from "@scalius/shared/hash";
 import { encodeListCursor } from "@scalius/shared/pagination";
 import { invalidCursor, keysetCondition, readListCursor } from "@scalius/core/utils/keyset";
-import { ORDER_APP_FACT_KINDS, placedOrderEventId } from "../order-kernel";
+import { ORDER_APP_FACT_KINDS, ORDER_PRICED_FOR_METHOD_KIND, placedOrderEventId } from "../order-kernel";
 
 /** What happened to an order. The dashboard words each kind; `data` carries the facts. */
 export const ORDER_EVENT_KINDS = [
@@ -462,7 +462,7 @@ async function readTimelineEvents(db: Database, condition: SQL, viewerId: string
     }).from(orderEvents)
         .leftJoin(user, eq(user.id, orderEvents.actorId))
         // App facts (discounts, risk checks) show in the summary and customer card, not here.
-        .where(and(condition, notInArray(orderEvents.kind, [...ORDER_APP_FACT_KINDS])))
+        .where(and(condition, notInArray(orderEvents.kind, [...ORDER_APP_FACT_KINDS, ORDER_PRICED_FOR_METHOD_KIND])))
         .orderBy(desc(orderEvents.createdAt), desc(orderEvents.id))
         .limit(limit)
         .all();

@@ -8,6 +8,7 @@ import { toMinor } from "@scalius/shared/money";
 import { paymentMethodFits } from "@scalius/shared/fulfilment";
 import { BUILT_IN_PAYMENT_PROVIDERS, COD_PAYMENT_METHOD, gatewayAmountLimits, type PaymentProviders } from "../payments";
 import { isCheckoutGatewayUsableForFlow } from "./flow";
+import type { CheckoutPricedMethod } from "./pricing";
 
 /** The store's checkout settings that decide how an order is paid. */
 export interface CheckoutPaymentFlow {
@@ -36,6 +37,25 @@ export function orderPaymentFlow<T extends Pick<CheckoutPaymentFlow, "partialPay
     return settings.partialPaymentEnabled && !takesAdvance ? { ...settings, partialPaymentEnabled: false } : settings;
 }
 
+/** The store's advance on an order that can take one, in its currency; 0 when none is asked. */
+function orderAdvanceMinor(input: { flow: Pick<CheckoutPaymentFlow, "partialPaymentEnabled" | "partialPaymentAmount">; currencyCode: string; cashFits: boolean }): number {
+    const amount = Number(input.flow.partialPaymentAmount);
+    return input.flow.partialPaymentEnabled && input.cashFits && Number.isFinite(amount) && amount > 0
+        ? toMinor(amount, getDecimalPlaces(input.currencyCode))
+        : 0;
+}
+
+/** The method an order is priced for (`cart.paymentMethod`): its kind and the advance it takes. Null: not chosen, or a method nobody provides. */
+export function pricedPaymentMethod(
+    method: string | null | undefined,
+    order: { flow: Pick<CheckoutPaymentFlow, "partialPaymentEnabled" | "partialPaymentAmount">; currencyCode: string; cashFits: boolean },
+    providers: Pick<PaymentProviders, "paymentKind" | "isDeferred"> = BUILT_IN_PAYMENT_PROVIDERS,
+): CheckoutPricedMethod | null {
+    const kind = method ? providers.paymentKind(method) : null;
+    if (!method || !kind) return null;
+    return { id: method, kind, advanceMinor: kind !== "online" || providers.isDeferred(method) ? null : orderAdvanceMinor(order) };
+}
+
 /**
  * What the order owes now and what stays for the delivery. The rest of an
  * advance is cash, so it is asked only where cash fits every line
@@ -53,10 +73,7 @@ export function orderDue(input: {
 }): OrderDue {
     const giftCardMinor = input.giftCardMinor ?? 0;
     if (giftCardMinor > 0) return { type: "balance", nowMinor: input.totalMinor - giftCardMinor, onDeliveryMinor: 0 };
-    const amount = Number(input.flow.partialPaymentAmount);
-    const advanceMinor = input.flow.partialPaymentEnabled && input.cashFits && Number.isFinite(amount) && amount > 0
-        ? toMinor(amount, getDecimalPlaces(input.currencyCode))
-        : 0;
+    const advanceMinor = orderAdvanceMinor(input);
     return advanceMinor > 0 && advanceMinor < input.totalMinor
         ? { type: "deposit", nowMinor: advanceMinor, onDeliveryMinor: input.totalMinor - advanceMinor }
         : { type: "full", nowMinor: input.totalMinor, onDeliveryMinor: 0 };

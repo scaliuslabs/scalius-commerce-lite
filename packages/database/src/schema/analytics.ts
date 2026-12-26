@@ -16,6 +16,7 @@ const measures = () => ({
   rts: integer("rts").notNull().default(0),
   codDelivered: integer("cod_delivered").notNull().default(0),
   refunded: integer("refunded").notNull().default(0),
+  charges: integer("charges").notNull().default(0),
 });
 
 const sum = (name: string) => integer(name).notNull().default(0);
@@ -70,6 +71,9 @@ export const analyticsOrderFacts = sqliteTable("analytics_order_facts", {
   codCollected: sum("cod_collected"),
   /** What the order gave back, in order-currency minor units (`orderMoneyBackSql`); sales are net of this one. */
   givenSum: sum("given_sum"),
+  /** The apps' charges of the order (`order_charges`) and the tax on them, in order-currency minor units. */
+  chargeSum: sum("charge_sum"),
+  chargeTaxSum: sum("charge_tax_sum"),
 }, (t) => [
   index("analytics_facts_range_idx").on(t.createdAt, t.shopCurrency),
   index("analytics_facts_customer_range_idx").on(t.shopCurrency, t.createdAt, t.identity).where(sql`${t.orderCount} = 1`),

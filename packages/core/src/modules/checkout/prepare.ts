@@ -950,11 +950,28 @@ export async function createStorefrontOrder(
     });
 
     // ------------------------------------------------------------------
+    // PARTIAL PAYMENT SECURITY CHECK
+    // ------------------------------------------------------------------
+    // Only where the order's currency and country take the advance and its cash rest.
+    const orderCurrencyCode = cartValidation.money?.currencyCode ?? requestCurrency.code;
+    const flow = orderPaymentFlow({
+        partialPaymentEnabled: checkoutPolicySnapshot?.partialPaymentEnabled ?? fallbackSettings?.partialPaymentEnabled ?? false,
+        partialPaymentAmount: checkoutPolicySnapshot?.partialPaymentAmount ?? fallbackSettings?.partialPaymentAmount ?? 0,
+    }, {
+        currencyCode: orderCurrencyCode,
+        shopCurrencyCode: cartValidation.money?.shopCurrencyCode ?? requestCurrency.code,
+        paymentCountryCode: paymentCountry,
+    });
+    const isPartialEnabled = flow.partialPaymentEnabled;
+    const paymentProviders = appOptions.paymentProviders ?? BUILT_IN_PAYMENT_PROVIDERS;
+
+    // ------------------------------------------------------------------
     // PRICE: promotions or bundles, then the apps' functions, then tax
     // (pricing.ts: the same rule as the tax quote the buyer reviewed).
     // Typed codes fail closed; an app rule the cart breaks blocks the order.
     // ------------------------------------------------------------------
-    const pricing = await priceStorefrontCheckout(storefrontDb, {
+    const { pricing, giftCardTender } = await priceStorefrontCheckoutForMethod(storefrontDb, {
+        paymentMethod: pricedPaymentMethod(data.paymentMethod, { flow, currencyCode: orderCurrencyCode, cashFits: allowsCashOnDelivery }, paymentProviders),
         attributes,
         cartValidation,
         delivery: deliveryPreflight,
@@ -990,39 +1007,22 @@ export async function createStorefrontOrder(
             adminArea: data.shippingAdminArea,
             postalCode: data.shippingPostalCode,
         },
-    });
+    }, (quote) => quoteStorefrontGiftCardTender(storefrontDb, {
+        // Gift cards as a tender (§4.3): the debit at commit is the hold.
+        handles: giftCardHandles,
+        masterSecret: giftCardAuthority.masterSecret ?? null,
+        taxQuote: quote,
+        money: cartValidation.money,
+        giftCardLineIds: new Set(preparedItems
+            .filter((item) => item.isGiftCard)
+            .map((item) => item.taxAllocationLineId)),
+    }));
     assertNoCheckoutRuleErrors(ruleErrorsOnBuyerLines(pricing.ruleErrors, cartValidation));
     assertDiscountCodesApplied(pricing.typedCodes);
     const bundleDiscountByLine = new Map(pricing.bundleLines.map((line) => [line.lineId, line.amountMinor]));
     const taxQuote = pricing.taxQuote;
     const shippingMethod = pricing.shippingMethod;
 
-    // ------------------------------------------------------------------
-    // PARTIAL PAYMENT SECURITY CHECK
-    // ------------------------------------------------------------------
-    // Only where the order's currency and country take the advance and its cash rest.
-    const flow = orderPaymentFlow({
-        partialPaymentEnabled: checkoutPolicySnapshot?.partialPaymentEnabled ?? fallbackSettings?.partialPaymentEnabled ?? false,
-        partialPaymentAmount: checkoutPolicySnapshot?.partialPaymentAmount ?? fallbackSettings?.partialPaymentAmount ?? 0,
-    }, {
-        currencyCode: cartValidation.money?.currencyCode ?? taxQuote.currencyCode,
-        shopCurrencyCode: cartValidation.money?.shopCurrencyCode ?? taxQuote.currencyCode,
-        paymentCountryCode: paymentCountry,
-    });
-    const isPartialEnabled = flow.partialPaymentEnabled;
-
-    // ------------------------------------------------------------------
-    // GIFT CARDS AS A TENDER (§4.3): the debit at commit is the hold.
-    // ------------------------------------------------------------------
-    const giftCardTender = await quoteStorefrontGiftCardTender(storefrontDb, {
-        handles: giftCardHandles,
-        masterSecret: giftCardAuthority.masterSecret ?? null,
-        taxQuote,
-        money: cartValidation.money,
-        giftCardLineIds: new Set(preparedItems
-            .filter((item) => item.isGiftCard)
-            .map((item) => item.taxAllocationLineId)),
-    });
     const giftCardsApplied = giftCardTender.appliedTotalMinor > 0;
     const coveredByGiftCards = giftCardsApplied && giftCardTender.amountDueMinor === 0;
     // Fully covered: the order is paid by gift card whatever method was sent; one that costs nothing is
@@ -1039,7 +1039,6 @@ export async function createStorefrontOrder(
     // A deferred method (an invoice) charges nothing now: the order commits
     // unpaid with its terms, takes no advance deposit, and is refused unless
     // the API found this buyer eligible (the snapshot carries the terms).
-    const paymentProviders = appOptions.paymentProviders ?? BUILT_IN_PAYMENT_PROVIDERS;
     const deferred = !settled && paymentProviders.isDeferred(paymentMethod);
     const paymentTermsDays = deferred ? checkoutPolicySnapshot?.paymentTermsDays ?? null : null;
     if (deferred && !isPaymentTermsDays(paymentTermsDays)) {
@@ -1218,6 +1217,8 @@ export async function createStorefrontOrder(
         }),
         promotion: pricing.discount.snapshot,
         ...(pricing.appDiscounts.length > 0 ? { appDiscounts: pricing.appDiscounts } : {}),
+        // An app priced it by its method: an order still to be paid online is paid by that method alone.
+        ...(pricing.usesPaymentMethod && !settled && paymentProviders.get(paymentMethod) && !deferred ? { pricedForMethod: paymentMethod } : {}),
         ...(pricing.appObjectCommits.length > 0 ? { appObjectCommits: pricing.appObjectCommits } : {}),
         ...(giftCardsApplied
             ? {
