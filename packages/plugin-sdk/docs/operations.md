@@ -4878,6 +4878,7 @@ Body:
 | `amountMinor` | integer | yes | What goes back, in minor units of the order's `currency`; at most what was paid less what was refunded; 1 to 9000000000000 |
 | `lines` | { orderItemId: string, quantity: integer }[] |  | Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds took off the order. They set no amount. Units not sent yet stay in the store when the refund gives back what they cost the buyer; when it gives less it only lowers their price, and they are still sent. They say what the refund's documents show, not what the order owes: money for units that have not come back settles no returned goods, any other refund does unless it is marked `goodwill`; 1 to 99 items |
 | `goodwill` | boolean |  | True for money given for no item (a late delivery): items that come back later are still owed in full. Without it, a refund settles what the order owes for returned goods, now or later. Not together with lines |
+| `charges` | { appId: string, key: string }[] |  | Which of the order's charges (a cash on delivery fee, a gift box) go back, as the order's `charges` name them: each whole and once. They set no amount: `amountMinor` holds their `totalMinor` beside what the lines cost, and with charges alone is exactly theirs. Goods refunded without naming a charge leave it with the store; refunding everything paid gives every charge back unnamed. Not together with `goodwill`; 1 to 50 items |
 | `reason` | string | yes | Why, for the order timeline (staff read it); 1 to 300 characters |
 | `settlement` | "original" \| "store_credit" |  | `original`: back to the payments it came from. `store_credit`: one new gift card for the whole amount, sent to the order contact. An app or agent may give store credit only for money a provider captured (or gift-card value); over a cash-on-delivery or recorded payment it is refused with reason `store_credit_needs_staff`; default `"original"` |
 | `gateway` | string |  | Refund only payments taken by this method (`cod`, a gateway id or an app provider's `<plugin id>:<provider id>`); 1 to 160 characters |
@@ -7562,8 +7563,9 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `currency` | string | yes | The store's currency when the order was placed: every amount here is in it. An order in another currency is converted at the rate its checkout locked |
 | `netSalesMinor` | integer | yes | The goods after discounts, returned goods and money given back; without tax. Money given back that names no item is taken off here and off no line, so the lines may add up to more |
 | `shippingMinor` | integer | yes | The delivery charge the buyer paid, less what was given back of it; without tax |
+| `chargesMinor` | integer | yes | What apps charged beside goods and delivery (a fee for cash on delivery, a gift box), less what was given back of it; without tax |
 | `taxMinor` | integer | yes | The tax of what was kept |
-| `revenueMinor` | integer | yes | All the order brought in, without tax: goods, delivery and any charge of its own, after discounts, returned goods and money given back. Work out a profit from this, never from its parts: a later version may add to them. 0 for an order that is not `counted` |
+| `revenueMinor` | integer | yes | All the order brought in, without tax: goods, delivery and the apps' charges, after discounts, returned goods and money given back. Work out a profit from this, never from its parts: a later version may add to them. 0 for an order that is not `counted` |
 | `costMinor` | integer | yes | What the kept units cost, as each item's cost stood when it was sold: only the units with a known cost (`unitsCosted`) |
 | `unitsKept` | integer | yes | Units that cost the store something. A sold unit does unless it is back on the shelf, or never left: one that came back damaged, or was refunded and never sent back, still counts, and so does one still to be sent |
 | `unitsCosted` | integer | yes | Those of `unitsKept` whose cost was known when they were sold. Fewer than `unitsKept`: `costMinor` is not the whole cost |
@@ -7585,6 +7587,7 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `taxLabel` | string | yes |  |
 | `pricesIncludeTax` | boolean | yes |  |
 | `appDiscounts` | { appId: string, title: string, amountMinor: integer, shippingMinor: integer }[] | yes |  |
+| `charges` | { appId: string, key: string, title: string, amountMinor: integer, taxMinor: integer }[] | yes | Charges the store's apps add (a cash fee, a gift box), each in `totalMinor`; no discount reaches them |
 | `pointOfSale` | { locationId: string, tenderedMinor: integer, changeMinor: integer, dueMinor: integer } \| null | yes | An in-person sale: its counter and what its tenders pay; null otherwise |
 
 ### OrderResource
@@ -7622,6 +7625,7 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `lines` | { id: string, productId: string, variantId: string \| null, title: string \| null, variantLabel: string \| null, buyer?: { title, variantLabel }, sku: string \| null, quantity: integer, fulfilledQuantity: integer, fulfillableQuantity?: integer, addedAt?: string, unitPriceMinor: integer, subtotalMinor: integer, discountMinor: integer, taxMinor: integer, purchaseOptions: string[], properties: { key, label, value, displayValue, priceMinor, appId, textRevision?, revision?, confirmation? }[], addOns: { appId, title, totalMinor, amountMinor, per, units }[], bundle?: { id, title, kind, parent, anchor, units, perUnit } \| null }[] | yes |  |
 | `attributes` | Record<string, string> | yes | its keys are `<app id>.<key>`; an app reads and writes only its own |
 | `discountApplications` | { source: "store" \| "app", discountId: string \| null, appId: string \| null, title: string, code: string \| null, method: "automatic" \| "code", amountMinor: integer, shippingAmountMinor: integer, lines: { orderItemId, amountMinor }[] }[] | yes |  |
+| `charges` | { appId: string, key: string, title: string, amountMinor: integer, taxMinor: integer, totalMinor: integer, taxable: boolean, refunded: boolean }[] | yes |  |
 | `pointOfSale` | { locationId: string, staffMemberId: string \| null, tenders: { via, amountMinor, reference }[], tenderedMinor: integer, changeMinor: integer } \| null | yes |  |
 | `placedAt` | string \| null | yes | 1 to 40 characters; ISO 8601 date-time |
 | `createdAt` | string | yes | 1 to 40 characters; ISO 8601 date-time |
