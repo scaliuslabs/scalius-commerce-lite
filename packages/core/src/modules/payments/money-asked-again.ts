@@ -3,8 +3,9 @@
 // order asks for its price again (`totalAmountMinor`: the caller's, for what the
 // buyer has).
 import type { Database } from "@scalius/database/client";
-import { orderPayments, orders, PaymentRecordStatus, paymentDisputes, refundAttempts } from "@scalius/database/schema";
-import { eq, sql } from "drizzle-orm";
+import { orderItems, orderPayments, orderRefundLines, orderRefunds, orders, PaymentRecordStatus, paymentDisputes, refundAttempts } from "@scalius/database/schema";
+import { refundLineValueMinor } from "@scalius/shared/refund-line-value";
+import { and, eq, gt, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { inJsonArray } from "../../utils/in-json-array";
 import { latePaymentOf, refundSourcePaymentId, withLateMark } from "./late-mark";
@@ -18,47 +19,69 @@ export interface MoneyAskedAgain {
     statements: BatchItem<"sqlite">[];
 }
 
-/** Reads and plans it; the caller writes `state` on the order, guarded by the version it read. */
-export async function prepareMoneyAskedAgain(db: Database, order: { id: string; totalAmountMinor: number; paymentTermsDays: number | null }, refundIds: readonly string[] | null = null): Promise<MoneyAskedAgain> {
-    const [payments, disputes, named] = await Promise.all([
+interface AskedOrder { id: string; totalAmountMinor: number; paymentTermsDays: number | null; pricesIncludeTax: boolean }
+
+/**
+ * Reads and plans it; the caller writes `state` on the order, guarded by the
+ * version it read. `refundIds`: of an order still open the refunds that let
+ * the buyer off for goods he has; null, every refund of one that was over. A
+ * payment that went back whole then leaves the order's sums with its refund;
+ * of any other its refunds only let him off nothing any more.
+ */
+export async function prepareMoneyAskedAgain(db: Database, order: AskedOrder, refundIds: readonly string[] | null = null): Promise<MoneyAskedAgain> {
+    const [payments, disputes, refunds, cameBack] = await Promise.all([
         db.select({
             id: orderPayments.id, paymentType: orderPayments.paymentType, status: orderPayments.status, amountMinor: orderPayments.amountMinor,
             notForgivenMinor: orderPayments.notForgivenMinor, metadata: orderPayments.metadata,
         }).from(orderPayments).where(eq(orderPayments.orderId, order.id)).all(),
         db.select({ paymentId: paymentDisputes.paymentId, funds: paymentDisputes.funds, countedMinor: paymentDisputes.countedMinor })
             .from(paymentDisputes).where(eq(paymentDisputes.orderId, order.id)).all(),
-        refundIds && refundIds.length > 0 ? db.select({ id: refundAttempts.refundPaymentId }).from(refundAttempts).where(inJsonArray(refundAttempts.refundGroupId, refundIds)).all() : [],
+        // A goodwill is for no goods: never asked back.
+        db.select({ id: refundAttempts.refundPaymentId, refund: orderRefunds.id }).from(refundAttempts).innerJoin(orderRefunds, eq(orderRefunds.id, refundAttempts.refundGroupId))
+            .where(and(eq(refundAttempts.orderId, order.id), refundIds ? inJsonArray(orderRefunds.id, refundIds) : eq(orderRefunds.goodwill, false))).orderBy(refundAttempts.id).all(),
+        // What a refund gave for units that are back stays given.
+        db.select({ refund: orderRefundLines.refundId, back: orderRefundLines.backQuantity, quantity: orderItems.quantity, lineSubtotalMinor: orderItems.lineSubtotalMinor, discountAmountMinor: orderItems.discountAmountMinor, taxAmountMinor: orderItems.taxAmountMinor })
+            .from(orderRefundLines).innerJoin(orderItems, eq(orderItems.id, orderRefundLines.orderItemId)).where(and(eq(orderRefundLines.orderId, order.id), gt(orderRefundLines.backQuantity, 0))).all(),
     ]);
-    if (refundIds) return owedAgain(db, order, payments, disputes, new Set(named.map((row) => row.id)));
     const wentBack = (paymentId: string) => payments.filter((row) => row.paymentType === "refund" && row.status === PaymentRecordStatus.REFUNDED && refundSourcePaymentId(row.metadata) === paymentId)
         .reduce((sum, row) => sum + row.amountMinor, 0);
     let returnedMinor = 0;
     const marked = new Map<string, string>();
-    for (const row of payments) {
+    for (const row of refundIds ? [] : payments) {
         if (row.paymentType === "refund" || latePaymentOf(row.metadata)?.counts === "no") continue;
         // A gift card's own row says it: what it paid is on the card again.
         if (row.status !== PaymentRecordStatus.REFUNDED && !(row.status === PaymentRecordStatus.SUCCEEDED && wentBack(row.id) >= row.amountMinor)) continue;
         returnedMinor += row.amountMinor;
         marked.set(row.id, withLateMark(row.metadata, { reason: "Given back before the buyer had the parcel", counts: "no" }));
     }
-    const left = payments.map((row) => ({ ...row, metadata: marked.get(row.id) ?? row.metadata }));
+    const forBack = new Map<string, number>();
+    for (const line of cameBack) forBack.set(line.refund, (forBack.get(line.refund) ?? 0) + refundLineValueMinor(line, line.back, order.pricesIncludeTax));
+    /** Of each refund row of these refunds, what it no longer lets the buyer off. */
+    const again = new Map<string, number>();
+    for (const { id, refund } of refunds) {
+        const row = payments.find((payment) => payment.id === id);
+        // A refund of a payment that leaves the sums goes with it.
+        if (row?.status !== PaymentRecordStatus.REFUNDED || marked.has(refundSourcePaymentId(row.metadata) ?? "")) continue;
+        const kept = Math.min(row.amountMinor, forBack.get(refund) ?? 0);
+        forBack.set(refund, (forBack.get(refund) ?? 0) - kept);
+        again.set(id, Math.max(row.notForgivenMinor ?? 0, row.amountMinor - kept));
+    }
+    const rest = owedAgain(db, order, payments.map((row) => ({ ...row, metadata: marked.get(row.id) ?? row.metadata })), disputes, again);
     return {
-        returnedMinor,
-        state: deriveOrderPaymentState({ totalAmountMinor: order.totalAmountMinor, deferred: order.paymentTermsDays !== null, ledger: paymentLedgerTotals(left, disputes, 0) }),
-        statements: [...marked].map(([id, metadata]) => db.update(orderPayments).set({ metadata }).where(eq(orderPayments.id, id)) as BatchItem<"sqlite">),
+        ...rest, returnedMinor: returnedMinor + rest.returnedMinor,
+        statements: [...[...marked].map(([id, metadata]) => db.update(orderPayments).set({ metadata }).where(eq(orderPayments.id, id)) as BatchItem<"sqlite">), ...rest.statements],
     };
 }
 
-/** Of an order still open: these refunds let the buyer off nothing any more, for he has their goods. */
+/** These refunds let the buyer off nothing any more but for units that are back, for he has the rest of their goods. */
 function owedAgain(
     db: Database, order: { totalAmountMinor: number; paymentTermsDays: number | null },
-    payments: ReadonlyArray<Parameters<typeof paymentLedgerTotals>[0][number] & { id: string }>, disputes: Parameters<typeof paymentLedgerTotals>[1], refunds: ReadonlySet<string>,
+    payments: ReadonlyArray<Parameters<typeof paymentLedgerTotals>[0][number] & { id: string }>, disputes: Parameters<typeof paymentLedgerTotals>[1], again: ReadonlyMap<string, number>,
 ): MoneyAskedAgain {
-    const again = payments.filter((row) => refunds.has(row.id) && row.status === PaymentRecordStatus.REFUNDED);
-    const left = payments.map((row) => again.includes(row) ? { ...row, notForgivenMinor: row.amountMinor } : row);
+    const left = payments.map((row) => again.has(row.id) ? { ...row, notForgivenMinor: again.get(row.id)! } : row);
     return {
-        returnedMinor: again.reduce((sum, row) => sum + row.amountMinor, 0),
+        returnedMinor: payments.reduce((sum, row) => sum + (again.has(row.id) ? row.amountMinor : 0), 0),
         state: deriveOrderPaymentState({ totalAmountMinor: order.totalAmountMinor, deferred: order.paymentTermsDays !== null, ledger: paymentLedgerTotals(left, disputes, 0) }),
-        statements: again.length === 0 ? [] : [db.update(orderPayments).set({ notForgivenMinor: sql`${orderPayments.amountMinor}` }).where(inJsonArray(orderPayments.id, again.map((row) => row.id))) as BatchItem<"sqlite">],
+        statements: [...again].map(([id, minor]) => db.update(orderPayments).set({ notForgivenMinor: minor }).where(eq(orderPayments.id, id)) as BatchItem<"sqlite">),
     };
 }

@@ -1,4 +1,4 @@
--- See ../0286_shipment_documents.sql.
+-- See ../0287_shipment_documents.sql.
 CREATE TABLE "shipment_documents" (
 	"shipment_id" text COLLATE "C" NOT NULL,
 	"position" bigint NOT NULL,
@@ -21,4 +21,4 @@ ALTER TABLE "customer_erasure_tasks" DROP CONSTRAINT "customer_erasure_tasks_sha
 --> statement-breakpoint
 ALTER TABLE "customer_erasure_tasks" ADD CONSTRAINT "customer_erasure_tasks_shape" CHECK(("customer_erasure_tasks"."kind" = 'delete_file' AND "customer_erasure_tasks"."provider_id" IS NULL AND substr("customer_erasure_tasks"."ref", 1, 8) = 'private/') OR ("customer_erasure_tasks"."kind" = 'detach_payment_method' AND "customer_erasure_tasks"."provider_id" IS NOT NULL AND length("customer_erasure_tasks"."ref") >= 1));
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (286, '0286_shipment_documents', 'c4644c68016f0315e90cb841bb510c2c13c5608ed78e23ba5a64dde50f72ac63');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (287, '0287_shipment_documents', 'c4644c68016f0315e90cb841bb510c2c13c5608ed78e23ba5a64dde50f72ac63');

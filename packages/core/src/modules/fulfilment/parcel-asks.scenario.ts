@@ -37,7 +37,7 @@ export async function toTheEnd(db: Database, id: string, why: string, decision: 
       const [line] = await db.select({ orderItemId: orderFulfillmentLines.orderItemId }).from(orderFulfillmentLines)
         .innerJoin(orderFulfillments, eq(orderFulfillments.id, orderFulfillmentLines.fulfillmentId)).where(eq(orderFulfillments.shipmentId, next.id)).all();
       const lines = next.status === "partial_delivered" ? [{ orderItemId: line!.orderItemId, quantity: 1, good: 1 }] : undefined;
-      expect(await takeParcelBack(db, { orderId: id, shipmentId: next.id, actorId: null, ...(lines ? { lines } : {}) }), why).toMatchObject({ outcome: "taken" });
+      expect(await takeParcelBack(db, { orderId: id, shipmentId: next.id, actorId: null, ...(lines ? { lines, countedFor: "kept_in_part" } : {}) }), why).toMatchObject({ outcome: "taken" });
     } else break;
   }
   const { report, pressable, status } = await askedOfParcels(db, id);

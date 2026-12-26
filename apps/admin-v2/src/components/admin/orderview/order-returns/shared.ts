@@ -1,6 +1,7 @@
 import { LINE_BUNDLE_KEY, lineEntryWords } from "@scalius/shared/line-entry-words";
 import { getLocale, translate } from "~/i18n";
 import { orderDetailMessages } from "~/i18n/order-detail";
+import type { OrderReturnDto } from "~/lib/order-return-workflow";
 import type { OrderItem } from "../types";
 
 /** A typed quantity (from `NumberInput`) as a whole number between 0 and `max`; empty or not a number is 0. */
@@ -24,4 +25,15 @@ export function getOrderItemName(item: OrderItem | undefined): string {
   ]
     .filter(Boolean)
     .join(" · ");
+}
+
+/** Units of each order line that came back, from the order's returns. */
+export function returnedQuantities(returns: readonly Pick<OrderReturnDto, "lines">[]): Map<string, number> {
+  const returned = new Map<string, number>();
+  for (const orderReturn of returns) {
+    for (const line of orderReturn.lines) {
+      if (line.receivedQuantity > 0) returned.set(line.orderItemId, (returned.get(line.orderItemId) ?? 0) + line.receivedQuantity);
+    }
+  }
+  return returned;
 }
