@@ -10,7 +10,7 @@ import { DEFAULT_STOREFRONT_THEME_BRAND, STOREFRONT_BRAND_IMAGE_KEYS } from "./b
 import { storefrontVariantSpec } from "./blocks";
 import { STOREFRONT_LIGHT_COLOR_SCHEME, storefrontThemeFieldBorder, storefrontTokensKeepingColorScheme } from "./tokens";
 import { emptyStorefrontPageTemplates } from "./pages";
-import { storefrontThemeWithReadableDarkColors, type StorefrontThemeDocument } from "./document";
+import { storefrontThemeWithReadableDarkColors, type StorefrontHomeMode, type StorefrontThemeDocument } from "./document";
 import { STOREFRONT_MAX_SECTIONS, STOREFRONT_SECTION_REGISTRY, STOREFRONT_SECTION_WORDS, type StorefrontSection, type StorefrontSectionType } from "./sections";
 import { storefrontSectionMedia, storefrontSectionWithoutMedia } from "./section-media";
 import { STOREFRONT_THEME_TRANSLATION_LIMITS, type StorefrontThemeTranslation } from "./text";
@@ -334,6 +334,16 @@ function mergedTranslations(
 }
 
 /**
+ * What `/` shows after a switch from `source` to another look, whose own start is `start`: a product the
+ * merchant named is content and stays; a mode that names none came with the look he leaves.
+ */
+export function storefrontHomeModeAfterSwitch(source: StorefrontThemeDocument, to: string, start: StorefrontHomeMode): StorefrontHomeMode {
+  const { homeMode } = source.pages;
+  const own = storefrontThemeTemplateKey(source) === to || (homeMode.kind === "product" && homeMode.productId !== null);
+  return structuredClone(own ? homeMode : start);
+}
+
+/**
  * `target`'s look with `source`'s store content and `home` as the homepage:
  * the brand and home mode, the colour scheme, the announcement and footer
  * words (where the target's variants carry them), the landing pages, the
@@ -358,10 +368,7 @@ function lookWithContent(target: StorefrontThemeDocument, source: StorefrontThem
     pages: {
       ...target.pages,
       home,
-      // The product the merchant named is content; a mode that names none came with the look he leaves.
-      homeMode: structuredClone(source.template === target.template || (source.pages.homeMode.kind === "product" && source.pages.homeMode.productId !== null)
-        ? source.pages.homeMode
-        : target.pages.homeMode),
+      homeMode: storefrontHomeModeAfterSwitch(source, storefrontThemeTemplateKey(target), target.pages.homeMode),
       landing: structuredClone(source.pages.landing),
       // The merchant's sections around the fixed parts are content too.
       templates: structuredClone(source.pages.templates),

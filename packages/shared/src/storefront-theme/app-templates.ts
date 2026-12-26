@@ -26,7 +26,7 @@ import { storefrontThemeWithReadableDarkColors, type StorefrontThemeDocument } f
 import { StorefrontThemeUpgradeError, upgradeStorefrontThemeDocument } from "./upgrade";
 import { DEFAULT_STOREFRONT_THEME } from "./templates";
 import { storefrontFingerprint } from "./fingerprint";
-import { carryStorefrontHome, storefrontBlocksWithTemplate, storefrontTemplateHome, storefrontThemeTemplateKey, type StorefrontHomeCarry } from "./content";
+import { carryStorefrontHome, storefrontBlocksWithTemplate, storefrontHomeModeAfterSwitch, storefrontTemplateHome, storefrontThemeTemplateKey, type StorefrontHomeCarry } from "./content";
 import type { StorefrontThemeSkins } from "./apps";
 import {
   resolveStorefrontHandles,
@@ -525,7 +525,11 @@ export function applyStorefrontAppTemplateCarry(
       blocks: storefrontBlocksWithTemplate(document.blocks, template.blocks),
       privatePages: privatePagesAfterTemplate(document.privatePages, key, template),
       apps: appsAfterTemplate(document, key, template),
-      pages: { ...document.pages, home: carry ? carry.home : document.pages.home },
+      pages: {
+        ...document.pages,
+        // A template that brings a homepage opens on it.
+        ...(carry ? { home: carry.home, homeMode: storefrontHomeModeAfterSwitch(document, key, { kind: "sections" }) } : {}),
+      },
       ...(template.translations ? { translations: withStorefrontPartTranslations(document.translations, template.translations) } : {}),
     }),
   };
