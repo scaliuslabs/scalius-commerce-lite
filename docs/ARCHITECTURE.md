@@ -160,7 +160,7 @@ The edges are `scripts/core-domain-graph.allow.json`. Rules that keep it acyclic
 - **Leaf domains import no domain** (the L0 row). Put a fact in a leaf when several domains act on it and none should own the others.
 - **`settings` imports only `media-references`.** The document store is infrastructure (`@scalius/core/settings-store`). A domain declares the documents it owns.
 - **`markets` imports only `settings` and `translations`** (a presence names a store language). A domain that prices reads the store currency and the price increment from `markets` (`readStoreCurrency()`, `storePriceIncrementSql()`); the code-only money helpers stay in `settings`.
-- **`plugins` imports only `events` and `objects`.**
+- **`plugins` imports only `events`, `objects` and `app-files`** (uninstalling an app ends its files with the rest of its data).
 - **Orchestrators sit on top.** `checkout`, `fulfilment`, `storefront`, `agent-storefront` and `store-transfer` compose lower domains, and nothing below them imports them. Work that needs two peers goes into the orchestrator or the API route that calls both.
 - **The model sits below its editor.** `products` is below `inventory`. `product-admin` is above `inventory` and `tax`.
 - **`orders` sits above `payments`, `delivery` and `notifications`.** These share `order-kernel` instead of importing `orders`.
