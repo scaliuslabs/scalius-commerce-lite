@@ -1,4 +1,4 @@
-import { lazy, useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { scriptNeedsConsentType } from "@scalius/shared/script-consent-type";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "~/lib/toast";
@@ -50,6 +50,7 @@ import { SettingsCard, SettingsCardLoading, SettingsDialog, SettingsField, Setti
 import { SettingsCheckbox } from "./SettingsCheckbox";
 import { SwitchedOffServices, useSwitchedOffServices } from "./SwitchedOffServices";
 import { useCommand } from "~/lib/use-command";
+import { lazy } from "~/lib/lazy";
 
 function Mark({ provider, fallback }: { provider?: ProviderMarkId; fallback: ReactNode }) {
   return provider ? (

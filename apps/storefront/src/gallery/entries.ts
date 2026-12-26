@@ -107,6 +107,8 @@ export interface GalleryScenario {
   localization?: boolean;
   /** The gallery's listing app is installed (listing-app.tsx): a third-party listing skin over the store's embeds. */
   listingApp?: boolean;
+  /** Apps float over the page (float-app.ts): this many chat buttons, and with `more` a bar and a dialog; the store asks for consent. */
+  floats?: { buttons: 1 | 2 | 3; more?: true };
   /** The header has the merchant's logo. */
   logo?: boolean;
   /** The cart page opens with these lines in the browser's cart (none: an empty cart). */
@@ -622,6 +624,13 @@ function appEntries(): GalleryEntry[] {
         { type: "#shippingAddress", text: "10 Down", expectVisible: '[id^="shippingAddress-suggestions-"] [role="option"]' },
       ],
     },
+    // What apps let float, over a product page with the phone's buy bar and, but for the last, its tab bar.
+    ...([["one", { buttons: 1 }], ["two", { buttons: 2 }], ["three", { buttons: 3 }], ["bar", { buttons: 3, more: true }], ["bangla", { buttons: 3, more: true }], ["no tabs", { buttons: 1, more: true }]] as const).map(([name, floats]) => {
+      const theme = clone(base);
+      if (name !== "no tabs") theme.blocks.mobileNav = { variant: "bottom-tabs", settings: { tabs: [{ kind: "home" }, { kind: "categories" }, { kind: "account" }], drawer: "accordion" } };
+      theme.blocks.product = { ...theme.blocks.product, sticky: { ...theme.blocks.product.sticky, phoneBottom: "buy-bar" } };
+      return { id: entryId("app", "floats", name), family: "app:floats", title: `Apps float over the page: ${name}`, page: "product" as const, theme, focus: WHOLE_PAGE, scenario: { product: "fashion" as const, floats, ...(name === "bangla" ? { locale: "bn" as const } : {}) } };
+    }),
   ];
 }
 

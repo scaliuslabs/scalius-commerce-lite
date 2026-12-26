@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { lazy, Suspense, useCallback, useRef, useState } from "react";
+import { Suspense, useCallback, useRef, useState } from "react";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { ProductForm } from "~/components/admin/ProductForm";
 import { categoryFormOptionsQueryOptions } from "~/lib/api-query-options/categories";
@@ -7,6 +7,7 @@ import { seoSettingsQueryOptions } from "~/lib/api-query-options/settings";
 import { salesChannelsQueryOptions } from "~/lib/api-query-options/sales-channels";
 import { DEFAULT_PRODUCT_CONDITION, type Category } from "~/components/admin/product-form/types";
 import { RouteErrorComponent } from "~/lib/route-error";
+import { lazy } from "~/lib/lazy";
 import { LoadingFallback } from "~/components/admin/shared/LoadingFallback";
 import type { OptionMatrixEditorHandle, ProductCreateComposition } from "~/components/admin/product-form/variants/option-matrix-editor-model";
 import type { OptionMatrixDraftState } from "~/components/admin/product-form/variants/OptionMatrixEditor";

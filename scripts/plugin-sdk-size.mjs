@@ -109,7 +109,8 @@ export const SDK_SIZE_BUDGETS_KIB = {
     // The root re-exports the sealed scope and error tables whole: they grew with the stable API wave's
     // scopes and codes (+5.2), the dashboard UI builders (+1.9) and the code names the runtime reads (+4.4).
     // An app route open to devices, and full screens in the manifest's types and rules (+2).
-    ".": 95.5, // 94.2 (94.9)
+    // The codes, scopes and words of rights, totals, ranges, files, floats and order margins (+1.4): an app bundles none it does not name.
+    ".": 97, // 95.6 (94.9)
     // Nobody loads this entry by itself: its size is the generated wrapper's, minified, which every sandbox loads.
     "./runtime": 22, // 21.1
     // Image's phone density cap (@scalius/shared/responsive-sizes, +3.1 unminified, about 1 minified in a theme)
@@ -127,7 +128,7 @@ export const SDK_SIZE_BUDGETS_KIB = {
     // checks and sends an admin screen as the dashboard does (+21, the newer blocks and the form logic).
     // It also runs a full screen and an app's own device outside the dashboard as the store does.
     // Its records are found, ordered and added up by the store's own planner (+9.9).
-    "./testing": 2370, // 2362.8 (2352.9), a developer's own tests: the sealed contract is most of it
+    "./testing": 2380, // 2375.5 (2352.9), a developer's own tests: the sealed contract is most of it
     "./storefront/testing": 1030, // 981.8 (980.8)
   },
   // Apps bundled against the packed SDK: `plugin.js` (unminified) and `storefront.js` (minified).
@@ -143,6 +144,7 @@ export const SDK_SIZE_BUDGETS_KIB = {
     "empty island": 0.2, // 0.1 (1.5 until 2026-12-25)
     "example cart-recovery plugin.js": 15, // 12.7 (32.8)
     "example chat plugin.js": 16, // 13.7 (33.9)
+    "example chat storefront.js": 12.5, // 10.8
     "example country plugin.js": 20, // 17.9
     "example delivery-slots plugin.js": 25, // 23.0 (41.3)
     "example marketplace plugin.js": 36, // 33.8 (52.9)

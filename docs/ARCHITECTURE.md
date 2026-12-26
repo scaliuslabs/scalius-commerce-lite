@@ -266,19 +266,19 @@ Every state machine has one shape, `defineMachine` in `packages/shared/src/machi
 | `incomplete` | `pending`, `cancelled` |
 | `pending` | `processing`, `confirmed`, `cancelled` |
 | `processing` | `confirmed`, `cancelled` |
-| `confirmed` | `shipped`, `delivered`, `cancelled` |
+| `confirmed` | `shipped`, `delivered`, `returned`, `cancelled` |
 | `shipped` | `confirmed`, `delivered`, `returned`, `cancelled` |
 | `delivered` | `completed`, `returned`, `refunded` |
 | `completed` | `returned`, `refunded` |
 | `returned` | `refunded` |
-| `cancelled`, `refunded` | none |
+| `cancelled`, `refunded` | `delivered`, only when staff say that the buyer has its parcel after all |
 
 `shipped` to `confirmed` rebuilds a courier handoff. `confirmed` to `delivered` serves an order with nothing to ship.
 
 The machine lists every legal move. Who may make a move is narrower:
 
 - **The generic status editor** (`updateOrderStatus`; dashboard and agents; `orders/status/policy.ts`) makes only moves without side effects: `incomplete` to `pending`, `pending` or `processing` to `confirmed`, `delivered` to `completed`, and cancellation.
-- **Shipped, delivered and returned are fulfilment facts.** They come only from `fulfilment` actions (Mark as sent, Book courier, cash collected, Mark delivered, Mark returned) or a return. Each records what moved and moves the stock through `applyOrderStatusChange` (`orders/status/lifecycle.ts`).
+- **Shipped, delivered and returned are fulfilment facts.** They come only from `fulfilment` actions (Mark as sent, Book courier, cash collected, Mark delivered, a parcel taken back) or a return. Each records what moved and moves the stock through `applyOrderStatusChange` (`orders/status/lifecycle.ts`).
 - **Refunded** comes from the refund workflow in `payments`.
 - **Delivered and completed need settled money.** A COD order needs its cash collection recorded.
 - **Cancel** is refused while any unit is handed over. The generic cancel works only for an order with no payment taken or in flight, or one paid only by gift cards (cancelling returns the balance). A paid order must be refunded first.
@@ -295,7 +295,7 @@ Order lines have a fulfilment type (`ship`, `pickup`, `digital`, `gift_card`, `s
 | `delivered` | Reserved stock is deducted if not yet deducted. | `order_delivered` |
 | `completed` | None. | `order_completed` |
 | `cancelled`, `refunded` | Reserved stock is released. Deducted stock is restored. | `order_cancelled`, `order_refunded` |
-| `returned` | Deducted stock is restored, unless an open return owns it. The return receipt restocks good units and writes off damaged ones. | `order_returned` |
+| `returned` | Nothing by itself: the return that brings the units back restocks the good ones and writes off damaged ones. | `order_returned` |
 
 `orders.inventory_action` records the result: `none`, `reserved`, `deducted` or `restored`. A move to `incomplete`, `pending`, `processing` or `confirmed` re-reserves an order whose action is `restored`. This repairs data only.
 

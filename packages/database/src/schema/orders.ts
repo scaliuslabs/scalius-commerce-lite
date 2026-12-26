@@ -664,7 +664,7 @@ export const orderReturns = sqliteTable("order_returns", {
     notes: text("notes"),
     actorType: text("actor_type", { enum: ["admin", "customer", "guest_receipt", "system"] }).notNull(),
     actorId: text("actor_id"),
-    source: text("source", { enum: ["admin", "support_request", "cod_return_to_sender", "app"] }).notNull().default("admin"),
+    source: text("source", { enum: ["admin", "support_request", "cod_return_to_sender", "app", "courier_return"] }).notNull().default("admin"),
     sourceReferenceId: text("source_reference_id"),
     version: integer("version").notNull().default(1),
     activeOrderKey: text("active_order_key"),
@@ -1016,6 +1016,8 @@ export const orderPayments = sqliteTable("order_payments", {
      * cost, or owes again. 0 on every other row.
      */
     notForgivenMinor: integer("not_forgiven_minor").notNull().default(0),
+    /** What the provider said it kept of the payment, in minor units of `settlementCurrency`; null: it has not said. */
+    settlementFeeMinor: integer("settlement_fee_minor"),
 }, (table) => [
     check("order_payments_settlement_provenance_check", sql`${table.settlementProvenance} IN ('reported', 'assumed')`),
     index("order_payments_order_id_idx").on(table.orderId),

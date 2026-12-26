@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { RowLink } from "~/components/admin/data-table/RowLink";
 import { hashKey, useQueryClient, type QueryKey, type UseQueryOptions } from "@tanstack/react-query";
@@ -32,6 +32,7 @@ import { FilteredEmptyState } from "~/components/admin/states/EmptyState";
 import { IndexTabs, type IndexTab } from "./IndexTabs";
 import { PageHeader } from "./PageHeader";
 import { subjectOf, useCommand } from "~/lib/use-command";
+import { lazy } from "~/lib/lazy";
 
 // The trash and delete confirmation loads the first time it is asked for;
 // apps' bulk menu as soon as an app offers this list a bulk action.

@@ -1,7 +1,6 @@
 import {
   cloneElement,
   isValidElement,
-  lazy,
   Suspense,
   useCallback,
   useEffect,
@@ -22,6 +21,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTrigger, DialogTitle, u
 import { useMessages } from "~/i18n";
 import { mediaPickerMessages } from "~/i18n/media-picker";
 import { chooseKey, type MediaManagerProps } from "./types";
+import { lazy } from "~/lib/lazy";
 
 type MediaManagerInternalProps = MediaManagerProps & {
   open: boolean;

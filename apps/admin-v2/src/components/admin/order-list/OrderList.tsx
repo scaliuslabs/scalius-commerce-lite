@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Archive, Blocks, CircleCheck, Download, MoreHorizontal, Package, Printer, Send, ShoppingBag, Truck } from "lucide-react";
 import type { OrderListItem } from "@scalius/core/modules/orders/browser";
@@ -25,6 +25,7 @@ import { withDashboardBasePath } from "~/lib/dashboard-base-path";
 import { NO_CURSOR, createDataSelector, getCanonicalPageForPagination, isPagingRefusal } from "~/lib/list-helpers";
 import { useListSearch } from "~/lib/list-search";
 import { useListPresence } from "~/lib/realtime/list-presence";
+import { lazy } from "~/lib/lazy";
 import { translate, useLocale, useMessages } from "~/i18n";
 import { resourceMessages } from "~/i18n/resource";
 import { orderListMessages } from "~/i18n/order-list";
@@ -369,6 +370,7 @@ export function OrderList({
         <Suspense fallback={null}>
           <OrderRowCancelDialog
             order={cancelOrder}
+            open={cancelOrder !== null}
             pending={cancelOrder !== null && actions.updatingStatusIds.has(cancelOrder.id)}
             onOpenChange={(open) => {
               if (!open) actions.setCancelOrder(null);
@@ -381,6 +383,7 @@ export function OrderList({
       {bulkLoaded ? (
         <Suspense fallback={null}>
           <BulkOrdersDialog
+            open={actions.dialog !== null}
             action={actions.dialog?.action ?? null}
             orders={actions.dialog?.orders ?? null}
             matching={actions.dialog?.matching ? filters : null}

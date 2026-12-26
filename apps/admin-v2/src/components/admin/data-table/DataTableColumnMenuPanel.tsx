@@ -1,7 +1,7 @@
 // The columns menu's controls: show, hide, reorder by drag or with the arrow
 // keys on the handle, and "Reset to default". Loaded when the menu first
 // opens, or on hover or focus of its button.
-import { Suspense, lazy, type KeyboardEvent, type ReactNode } from "react";
+import { Suspense, type KeyboardEvent, type ReactNode } from "react";
 import { Eye, EyeClosed, EyeOff, GripVertical, Lock } from "lucide-react";
 import { Button } from "~/components/ui/button";
 import type { SortableListProps } from "~/components/admin/shared/SortableList";
@@ -10,6 +10,7 @@ import { dataTableMessages } from "~/i18n/data-table";
 import { isPrimaryColumn, type ColumnLayout } from "./column-layout";
 import { columnLabel } from "./DataTableColumnMenu";
 import type { Table, TableRowData } from "./table-config";
+import { lazy } from "~/lib/lazy";
 
 const SortableList = lazy(() => import("~/components/admin/shared/SortableList").then((module) => ({ default: module.SortableList }))) as <T extends { id: string }>(
   props: SortableListProps<T>,

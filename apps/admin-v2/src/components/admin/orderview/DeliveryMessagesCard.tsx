@@ -1,6 +1,7 @@
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
 import { useOrderActionPermissions } from "~/hooks/use-order-action-permissions";
 import type { Order } from "./types";
+import { lazy } from "~/lib/lazy";
 
 // Loaded only for staff who may write the messages.
 const DeliveryMessagesBody = lazy(() => import("./DeliveryMessagesBody").then((module) => ({ default: module.DeliveryMessagesBody })));

@@ -1,9 +1,10 @@
-import { lazy, Suspense, useState } from "react";
+import { Suspense, useState } from "react";
 import { Shield } from "lucide-react";
 import { Button } from "../../ui/button";
 import { useOrderActionPermissions } from "~/hooks/use-order-action-permissions";
 import { useMessages } from "~/i18n";
 import { orderMessages } from "~/i18n/orders";
+import { lazy } from "~/lib/lazy";
 
 const FraudCheckIndicator = lazy(() =>
   import("./FraudCheckIndicator").then((module) => ({

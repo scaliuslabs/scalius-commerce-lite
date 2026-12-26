@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useState, type KeyboardEvent } from "react";
+import { Suspense, useCallback, useState, type KeyboardEvent } from "react";
 import { ChevronDown, LoaderCircle } from "lucide-react";
 import { Badge, badgeVariants } from "~/components/ui/badge";
 import { statusBadgeVariant } from "~/components/admin/orderview/status-badges";
@@ -7,6 +7,7 @@ import { cn } from "@scalius/shared/utils";
 import { useMessages } from "~/i18n";
 import { orderMessages, orderStatusLabel } from "~/i18n/orders";
 import { orderListMessages } from "~/i18n/order-list";
+import { lazy } from "~/lib/lazy";
 
 const LazyOrderStatusSelectorMenu = lazy(() =>
   import("./OrderStatusSelectorMenu").then((module) => ({

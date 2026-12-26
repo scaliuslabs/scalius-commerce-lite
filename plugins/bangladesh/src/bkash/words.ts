@@ -3,6 +3,8 @@
 // short description. The same code can mean the buyer's wallet on a payment
 // and the store's on a refund, so each has its own list.
 
+import { t } from "@scalius/plugin-sdk";
+
 type Sentence = Readonly<{ en: string; bn: string }>;
 type Words = Readonly<Record<string, Sentence>>;
 
@@ -144,7 +146,7 @@ const KEYS_REFUSED: Sentence = {
   en: "bKash refused the app key, app secret, username or password. Copy all four again from bKash's message into the bKash settings, and check Sandbox or Live.",
   bn: "বিকাশ অ্যাপ কী, অ্যাপ সিক্রেট, ইউজারনেম বা পাসওয়ার্ড গ্রহণ করেনি। বিকাশের পাঠানো মেসেজ থেকে চারটিই আবার বিকাশ সেটিংসে বসান, আর স্যান্ডবক্স না লাইভ তা দেখে নিন।",
 };
-const banglaNumber = (value: number) => value.toLocaleString("bn-BD");
+const banglaNumber = (n: number) => t("bn", { words: { en: "{n}", bn: "{n}" }, values: { n } });
 
 /** `waitMinutes`: both sign-ins of the hour are used, so the next keys cannot be checked sooner. */
 export const keysRefusedWords = (waitMinutes: number | null): Sentence => waitMinutes === null ? KEYS_REFUSED : {

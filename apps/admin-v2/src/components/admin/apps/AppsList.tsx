@@ -6,7 +6,7 @@
 // first opens, the apps in the store's registries; each opens its listing.
 // Upload (a store with live installs), the registries and the
 // emergency stop sit in the header.
-import { lazy, Suspense, useMemo, useState, type ReactNode } from "react";
+import { Suspense, useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Blocks, ChevronRight, Search, X } from "lucide-react";
@@ -31,6 +31,7 @@ import { CheckoutOrderCard } from "./CheckoutOrderCard";
 import { RemovedAppDataCard } from "./RemovedAppData";
 import { localizedApp } from "./app-text";
 import { HELP_LINKS } from "~/lib/help-links";
+import { lazy } from "~/lib/lazy";
 import { standaloneLinkClassName } from "~/components/ui/link";
 
 // The available app's listing loads the first time one is opened.

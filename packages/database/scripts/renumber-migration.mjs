@@ -47,7 +47,9 @@ export function renumberMigration(root, from, to, snapshot = drizzleSnapshot) {
   const number = String(to ?? next).padStart(4, "0");
   const taken = DIRECTORIES.flatMap((directory) => migrationFiles(root, directory)).find((file) => file.startsWith(`${number}_`) && file !== matches[0]);
   if (taken) throw new Error(`${number} is taken by ${taken}.`);
-  if (Number(number) !== next || others.some((file, index) => Number(file.slice(0, 4)) !== index + Number(others[0].slice(0, 4)))) {
+  // A branch with several: each still to move shares its number with one that stays.
+  const numbers = [...new Set(others.map((file) => Number(file.slice(0, 4))))];
+  if (Number(number) !== next || numbers.some((held, index) => held !== index + numbers[0])) {
     throw new Error(`Moving ${oldName} to ${number} leaves a gap: the next number here is ${String(next).padStart(4, "0")}. Merge ${MAIN} first.`);
   }
   if (git(root, "cat-file", "-e", `${MAIN}:./migrations/${oldName}.sql`).status === 0) throw new Error(`${oldName} is in ${MAIN}, and a merged migration never changes.`);
@@ -72,19 +74,23 @@ export function renumberMigration(root, from, to, snapshot = drizzleSnapshot) {
   }
   for (const file of snapshots(root)) rmSync(join(root, "migrations/meta", file));
   writeFileSync(join(root, `migrations/meta/${number}_snapshot.json`), merged);
-  writeMigrationIndex(root);
+  if (!stillShared(root).length) writeMigrationIndex(root);
   return newName;
 }
+
+/** Migrations that hold one number with another: a branch with several is moved one after the other, and the last move rebuilds the lists. */
+export const stillShared = (root) => migrationFiles(root).filter((file, index, all) => all.some((other, at) => at !== index && other.slice(0, 4) === file.slice(0, 4)));
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [from, to] = process.argv.slice(2);
   try {
     if (!from) throw new Error("Usage: pnpm db:renumber <from> [to]");
     const name = renumberMigration(databaseRoot, from, to);
-    console.log(`Now ${name}. ${JOURNAL} and the ledger list are rebuilt.`);
+    const shared = stillShared(databaseRoot);
+    console.log(shared.length ? `Now ${name}. Go on with yours of ${shared.join(", ")}; the last one rebuilds the lists.` : `Now ${name}. ${JOURNAL} and the ledger list are rebuilt.`);
     const bare = git(databaseRoot, "grep", "-nwF", String(from).slice(0, 4), "--", ":/", ":(top,exclude)*.gen.*", ":(top,exclude)packages/database/migrations").stdout;
     if (bare) console.log(`These lines hold the old number alone; change the ones about your migration:\n${bare.replace(/^(.{0,200}).*$/gm, "$1")}`);
-    process.exitCode = spawnSync(process.execPath, [join(databaseRoot, "scripts/check-migration-metadata.mjs")], { stdio: "inherit" }).status ?? 1;
+    if (!shared.length) process.exitCode = spawnSync(process.execPath, [join(databaseRoot, "scripts/check-migration-metadata.mjs")], { stdio: "inherit" }).status ?? 1;
   } catch (error) {
     console.error(error instanceof Error ? error.message : error);
     process.exitCode = 1;

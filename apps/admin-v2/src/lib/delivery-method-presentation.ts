@@ -1,5 +1,5 @@
 import { translate, type Locale } from "~/i18n";
-import { orderDetailMessages } from "~/i18n/order-detail";
+import { orderDocumentMessages } from "~/i18n/order-document";
 import type { SavedOrderMoneySummary } from "@scalius/shared/order-money-presentation";
 import type { CashCollectionPoint } from "@scalius/shared/order-payment-methods";
 import { formatSavedMinorAmount } from "./order-money-format";
@@ -39,14 +39,14 @@ export function resolveDeliveryMethodPresentation(
     : null;
   const waiverDetails = order.shippingFeeWaived === true
     ? baseAmount
-      ? translate(orderDetailMessages, "delivery.feeWaivedAmount", { amount: baseAmount }, scope?.locale)
-      : translate(orderDetailMessages, "delivery.feeWaived", undefined, scope?.locale)
+      ? translate(orderDocumentMessages, "delivery.feeWaivedAmount", { amount: baseAmount }, scope?.locale)
+      : translate(orderDocumentMessages, "delivery.feeWaived", undefined, scope?.locale)
     : null;
 
   return {
     label: methodName
-      ? translate(orderDetailMessages, pickup ? "delivery.pickupMethod" : "delivery.method", { name: methodName }, scope?.locale)
-      : translate(orderDetailMessages, pickup ? "delivery.pickupLabel" : "delivery.label", undefined, scope?.locale),
+      ? translate(orderDocumentMessages, pickup ? "delivery.pickupMethod" : "delivery.method", { name: methodName }, scope?.locale)
+      : translate(orderDocumentMessages, pickup ? "delivery.pickupLabel" : "delivery.label", undefined, scope?.locale),
     details: [methodDescription, waiverDetails].filter(Boolean).join(" "),
   };
 }

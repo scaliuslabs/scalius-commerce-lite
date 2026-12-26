@@ -150,6 +150,8 @@ export const ROUTE_TABLE = [
   { mount: "/admin/resources", router: "adminResourceRoutes", group: "admin-sales" },
   // An order-editing app corrects an order's contact and addresses (orders.update).
   { mount: "/admin/resources", router: "adminResourceOrderDetailsRoutes", group: "admin-sales" },
+  // What each order earned, for an accounts app (order_margins.list).
+  { mount: "/admin/resources", router: "adminResourceOrderMarginRoutes", group: "admin-sales" },
   { mount: "/admin/resources", router: "adminResourceBulkRoutes", group: "admin-sales" },
   { mount: "/admin/resources", router: "adminResourceGiftCardRoutes", group: "admin-sales" },
   { mount: "/admin/resources", router: "adminResourceProductRoutes", group: "admin-sales" },

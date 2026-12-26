@@ -52,6 +52,7 @@ import { useProductKindRules, isDigitalSku } from "../product-kind-rules";
 import { DigitalStockCell } from "../DigitalStock";
 import { formatMargin } from "~/components/admin/inventory/cost-fields";
 import { costMargin, costProblem } from "~/lib/api-query-options/inventory-costs";
+import { lazy } from "~/lib/lazy";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { moneyPrefix } from "@scalius/shared/money-format";
 import {
@@ -65,7 +66,7 @@ import {
 
 // Keep the variant dialog off the editor's first download, like the product's
 // Custom data card. It stays mounted once loaded so closing preserves focus.
-const VariantCustomFieldsDialog = React.lazy(() =>
+const VariantCustomFieldsDialog = lazy(() =>
   import("~/components/admin/custom-fields/CustomFieldsCard").then((module) => ({ default: module.VariantCustomFieldsDialog })),
 );
 

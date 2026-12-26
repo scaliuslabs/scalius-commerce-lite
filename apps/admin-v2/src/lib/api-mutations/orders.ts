@@ -44,7 +44,7 @@ import { classifyAdminError, readAdminApiError } from "../admin-api-error";
 import { orderToastMessages, type OrderToastMessageKey } from "~/i18n/order-toasts";
 import { apiData, type ApiBody, type ApiResult } from "../api";
 import { subjectOf, useCommand, type CommandOptions } from "../use-command";
-import { showOrderNotice } from "../order-notice";
+import { clearOrderNotice, showOrderNotice } from "../order-notice";
 import type {
   ApproveOrderReturnInput,
   CancelOrderReturnInput,
@@ -133,6 +133,8 @@ interface OrderCommandOptions<TInput, TData> extends CommandOptions<TInput, TDat
   reloadOnFailure?: boolean;
   /** Keep the server's reason for a 409 in the banner. */
   explainConflict?: boolean;
+  /** Words for refusals only this command gets, loaded when it is refused: null for any other. */
+  refusal?: () => Promise<(error: unknown) => string | null>;
 }
 
 /** `stock` for a command that moved it only if it went through. */
@@ -146,7 +148,7 @@ const onceLanded = (_input: unknown, result: unknown) => result !== undefined;
  * again on the old figures (ADM-07: a refund recorded twice).
  */
 export function useOrderCommand<TInput, TData = unknown>({
-  order = subjectOf, done, stock = false, failure, reloadOnFailure, explainConflict, onSuccess, onError, ...options
+  order = subjectOf, done, stock = false, failure, reloadOnFailure, explainConflict, refusal, onSuccess, onError, ...options
 }: OrderCommandOptions<TInput, TData>) {
   const queryClient = useQueryClient();
   const refreshStock = (input: TInput, result?: TData) => {
@@ -155,6 +157,7 @@ export function useOrderCommand<TInput, TData = unknown>({
   return useCommand<TInput, TData>({
     ...options,
     onSuccess: (result, input) => {
+      clearOrderNotice(order(input));
       const reloaded = invalidateOrder(queryClient, order(input));
       refreshStock(input, result);
       if (done) toast.success(msg(typeof done === "function" ? done(result, input) : done));
@@ -162,7 +165,7 @@ export function useOrderCommand<TInput, TData = unknown>({
     },
     onError: (error, input) => {
       const reloaded = failure && onOrderError(queryClient, order(input), error, {
-        banner: failure === "banner", refresh: reloadOnFailure, explainConflict,
+        banner: failure === "banner", refresh: reloadOnFailure, explainConflict, refusal,
       });
       refreshStock(input);
       return Promise.all([reloaded, onError?.(error, input)]);
@@ -186,23 +189,26 @@ function cachedOrderVersion(queryClient: QueryClient, orderId: string): number |
  * Actions without their own dialog also show the reason in the banner;
  * dialogs show `mutation.error` inline instead. `explainConflict` keeps the
  * server's reason for a 409 ("…already recorded as collected by Kamal.")
- * in the banner instead of the generic "This order changed".
+ * in the banner instead of the generic "This order changed", and so does a
+ * reason the action words itself (`refusal`), whatever its status.
  */
 async function onOrderError(
   queryClient: QueryClient,
   orderId: string,
   error: unknown,
-  { banner, refresh = false, explainConflict = false }: { banner: boolean; refresh?: boolean; explainConflict?: boolean },
+  { banner, refresh = false, explainConflict = false, refusal }: { banner: boolean; refresh?: boolean } & Pick<OrderCommandOptions<never, never>, "explainConflict" | "refusal">,
 ): Promise<void> {
-  if (banner) showOrderNotice(orderId, orderErrorMessage(error));
+  const own = refusal && (await refusal().catch(() => null))?.(error);
+  const words = own ?? orderErrorMessage(error);
+  if (banner) showOrderNotice(orderId, words);
   const status = errorStatus(error);
   const refused = status === 400 || status === 409;
   if (!refused && !refresh) return;
   const before = cachedOrderVersion(queryClient, orderId);
   await invalidateOrder(queryClient, orderId);
   const after = cachedOrderVersion(queryClient, orderId);
-  if (status === 409 && explainConflict) {
-    showOrderNotice(orderId, orderErrorMessage(error));
+  if (own || (status === 409 && explainConflict)) {
+    showOrderNotice(orderId, words);
   } else if (status === 409 ||(refused && before !== undefined && after !== undefined && after !== before)) {
     showOrderNotice(orderId, msg("error.orderChanged"));
   }
@@ -216,8 +222,6 @@ export function isOrderConflict(error: unknown): boolean {
 /** A refusal the API names by its reason, worded from the dashboard's own catalog. */
 function reasonMessage(error: unknown): string | null {
   const details = readAdminApiError(error)?.details as { reason?: unknown; collectedBy?: unknown } | undefined;
-  if (details?.reason === "order_already_returned") return msg("error.alreadyReturned");
-  if (details?.reason === "courier_report_changed") return msg("error.courierReportChanged");
   if (details?.reason === "cod_already_collected" && typeof details.collectedBy === "string") {
     return msg("error.codAlreadyCollectedBy", { name: details.collectedBy });
   }
@@ -429,9 +433,10 @@ export const useReconcileRefundAttempt = () => useOrderCommand({
 
 export const useReconcileShipment = () => useOrderCommand({
   done: "toast.shipmentRepaired", failure: "banner", stock: true,
+  refusal: () => import("~/components/admin/orderview/parcel-parts").then((module) => module.parcelRefusal),
   // `courierReport`: staff's decision on a courier's report the shipment is held for.
   // `report`: the courier's report staff saw (its state and words); a different one is refused as changed.
-  mutationFn: ({ orderId, shipmentId, courierReport, report }: OrderShipmentRef & { courierReport?: "apply" | "keep"; report?: { status: string; rawStatus: string } }) =>
+  mutationFn: ({ orderId, shipmentId, courierReport, report }: OrderShipmentRef & { courierReport?: "apply" | "keep" | "back"; report?: { status: string; rawStatus: string } }) =>
     apiData(postApiV1AdminOrdersByIdShipmentsByShipmentIdReconcile({
       path: { id: orderId, shipmentId },
       body: courierReport && report ? { courierReport, report } : {},
@@ -469,14 +474,14 @@ export const useResolveUnknownShipment = () => useOrderCommand({
     })),
 });
 
-const COD_TOASTS: Partial<Record<string, OrderToastMessageKey>> = { start: "toast.codStarted", collected: "toast.codCollected", failed: "toast.codFailed" };
+const COD_TOASTS: Record<ApiBody<typeof postApiV1AdminOrdersByIdCod>["action"], OrderToastMessageKey> = { start: "toast.codStarted", collected: "toast.codCollected", failed: "toast.codFailed" };
 
 /**
- * Cash collected, failed delivery or returned by the courier; dialogs show failures inline.
+ * Cash collected or a failed delivery; dialogs show failures inline.
  * Already recorded in another tab: the dialog closes and the banner says by whom (R3-ORD-10).
  */
 export const useUpdateOrderCod = () => useOrderCommand({
-  done: (_result, { action }) => COD_TOASTS[action] ?? "toast.codReturned",
+  done: (_result, { action }) => COD_TOASTS[action],
   failure: "dialog", explainConflict: true, stock: ({ action }) => action === "collected",
   mutationFn: ({ orderId, ...body }: OrderRef & ApiBody<typeof postApiV1AdminOrdersByIdCod>) =>
     apiData(postApiV1AdminOrdersByIdCod({ path: { id: orderId }, body })),

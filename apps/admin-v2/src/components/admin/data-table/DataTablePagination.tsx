@@ -1,10 +1,11 @@
-import { Suspense, lazy } from "react";
+import { Suspense } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { Table, TableRowData } from "./table-config";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "~/i18n";
 import { resourceMessages } from "~/i18n/resource";
 import { PAGE_SIZE_OPTIONS, writeSavedPageSize, type PageInfo } from "~/lib/list-helpers";
+import { lazy } from "~/lib/lazy";
 
 const PageSizeMenu = lazy(() => import("./DataTablePageSizeMenu"));
 

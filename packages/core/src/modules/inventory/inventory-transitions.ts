@@ -7,7 +7,7 @@
 // applyInventoryForStatusChange() runs them alone (repairs, payment flows).
 
 import { catalogBuyerStateRefreshStatementsForSkus, effectiveLowStockThresholdSql } from "../products";
-import { and, eq, gte, inArray, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 import {
     digitalLicenceKeys,
     inventoryLevels,
@@ -15,7 +15,6 @@ import {
     inventoryMovements,
     orders,
     orderItems,
-    orderReturns,
     InventoryPool,
     productVariants,
 } from "@scalius/database/schema";
@@ -42,6 +41,7 @@ import {
 import { restockedUnitsSql, unitsKeptBackSql } from "../order-kernel";
 import { mapWithBoundedConcurrency } from "../../utils/bounded-concurrency";
 import { resolveTrackedBuyerAvailabilityBand } from "@scalius/shared/buyer-availability";
+import { isOrderOver } from "@scalius/shared/order-due";
 import { ONLINE_STORE_CHANNEL_ID } from "@scalius/shared/sales-channels";
 import {
     assertInventoryLocationCovers,
@@ -56,8 +56,9 @@ import {
     type InventoryLocationRef,
 } from "./locations";
 
-// The set of order statuses that mean "this order is dead / returned"
-const STOCK_RESTORE_STATUSES = new Set(["cancelled", "returned", "refunded"]);
+// The order statuses that end what the order still holds. A returned order's
+// units come back with its returns, unit by unit, once somebody has them.
+const STOCK_RESTORE_STATUSES = new Set(["cancelled", "refunded"]);
 
 // Stock is permanently deducted when the order ships. A delivered webhook can
 // arrive before the local order was marked shipped, so delivered also deducts
@@ -117,6 +118,7 @@ type SQLiteBatchItem = BatchItem<"sqlite">;
 type InventoryTransitionOrder = {
     id: string;
     status: string;
+    paymentStatus: string;
     inventoryAction: string;
     inventoryPool: string;
     version: number;
@@ -199,12 +201,16 @@ function reservationNotOpen(
     held: number,
     needed: number,
     operation: InventoryTransitionOperation,
-    cause: "stock_left" | "hold_released" | "changed" = "changed",
+    cause: "stock_left" | "hold_released" | "stock_missing" | "held_number_wrong" | "changed" = "changed",
 ): ConflictError {
     const message = cause === "stock_left"
         ? `Order ${orderId}'s units of SKU ${variantId} already left stock with a shipment, so cancelling cannot release them. Mark the order shipped first (that takes nothing more), then cancel or return it to put them back.`
         : cause === "hold_released"
-            ? `Order ${orderId} no longer holds its units of SKU ${variantId}: they were released, and every unit left is held for other orders. Add stock first, or cancel this order.`
+            ? `Order ${orderId} no longer holds its units of SKU ${variantId}: they were released, it needs ${needed}, and every unit left is held for other orders. Add stock first, or cancel this order.`
+            : cause === "stock_missing"
+                ? `Order ${orderId} needs ${needed} of SKU ${variantId}, and the stock has ${Math.max(0, held)}. Count the item and correct its stock, then try again.`
+                : cause === "held_number_wrong"
+                    ? `Order ${orderId} holds ${needed} of SKU ${variantId}, and the item's number of units held for orders is only ${Math.max(0, held)}. That number is wrong, and neither a count nor another try corrects it. Nothing was changed: ask whoever looks after this shop's software.`
             : `Order ${orderId}'s stock changed while it was being updated. Reload the order and try again.`;
     return new ConflictError(message, {
         reason: "reservation_not_open", cause, orderId, variantId, operation, held: Math.max(0, held), needed,
@@ -231,7 +237,8 @@ function orderLedgerUnits(movements: readonly TransitionMovementRow[], orderId: 
  * shelf). A deduct's entry is how many units must be out: those its parcels
  * already took need no second deduct, and one the order no longer holds (a
  * full refund released it) is reserved again first (`reserve`), refused
- * when every unit left is another order's.
+ * when every unit left is another order's, unless they are `gone` with their
+ * courier already: whatever is promised to others, they are not on the shelf.
  */
 function planHeldEntries(
     order: InventoryTransitionOrder,
@@ -243,6 +250,7 @@ function planHeldEntries(
     /** SKUs whose units an earlier write already moved: purged as a replay is. */
     settled: Set<string>,
     variants: ReadonlyMap<string, InventoryVariantState>,
+    gone = false,
 ): { kept: ReservationEntry[]; reserve: ReservationEntry[] } {
     const kept: ReservationEntry[] = [];
     const reserve: ReservationEntry[] = [];
@@ -264,7 +272,7 @@ function planHeldEntries(
         }
         const missing = take - held;
         if (missing > 0) {
-            if (pool !== "backorder" && freeUnits(variant, pool) < missing) {
+            if (!gone && pool !== "backorder" && freeUnits(variant, pool) < missing) {
                 throw reservationNotOpen(order.id, entry.variantId, held, entry.quantity, operation, "hold_released");
             }
             reserve.push({ ...entry, quantity: missing });
@@ -314,6 +322,8 @@ export function isOrderInventoryConflictError(error: unknown): boolean {
 type InventoryPhase = {
     operation: InventoryTransitionOperation;
     entries: ReservationEntry[];
+    /** A reserve of units an earlier phase of the same batch puts back: they are the order's own, whatever is promised to others (backorders). */
+    ownUnits?: true;
     /**
      * A deduct of digital SKUs' units (licence keys, downloads): they leave
      * where those units are, not the shelf the order ships from. The phase is
@@ -343,6 +353,7 @@ function unchangedInventory(inventoryAction: InventoryAction): PreparedInventory
 const transitionOrderFields = {
     id: orders.id,
     status: orders.status,
+    paymentStatus: orders.paymentStatus,
     inventoryAction: orders.inventoryAction,
     inventoryPool: orders.inventoryPool,
     version: orders.version,
@@ -407,29 +418,24 @@ const transitionVariantFields = {
  * (one consistent snapshot, one D1 call): the order, its lines, their SKUs'
  * counters, every ledger movement of the order (generations, ledger
  * contexts, replayed claims and where deducted units left from all come
- * from it) and whether a return is open. An order's movements are bounded
- * by its lines and lifecycle, not by the store.
+ * from it). An order's movements are bounded by its lines and lifecycle, not
+ * by the store.
  */
 interface TransitionSnapshot {
     order: InventoryTransitionOrder;
     lines: OrderInventoryLine[];
     variants: ReadonlyMap<string, InventoryVariantState>;
     movements: readonly TransitionMovementRow[];
-    openReturn: boolean;
 }
 
 async function readTransitionSnapshot(db: Database, orderId: string, allMoneyBack = false): Promise<TransitionSnapshot | undefined> {
-    const [orderRows, lineRows, variantRows, movementRows, returnRows] = await safeBatch(db, [
+    const [orderRows, lineRows, variantRows, movementRows] = await safeBatch(db, [
         db.select(transitionOrderFields).from(orders).where(eq(orders.id, orderId)).limit(1),
         orderInventoryLineQuery(db, orderId, allMoneyBack),
         db.select(transitionVariantFields).from(productVariants).where(sql`${productVariants.id} IN (
             SELECT ${orderItems.variantId} FROM ${orderItems} WHERE ${orderItems.orderId} = ${orderId}
         )`),
         db.select(transitionMovementFields).from(inventoryMovements).where(eq(inventoryMovements.orderId, orderId)),
-        db.select({ id: orderReturns.id }).from(orderReturns).where(and(
-            eq(orderReturns.orderId, orderId),
-            sql`${orderReturns.status} NOT IN ('cancelled', 'rejected')`,
-        )).limit(1),
     ] as const);
     const order = orderRows[0] as InventoryTransitionOrder | undefined;
     if (!order) return undefined;
@@ -438,7 +444,6 @@ async function readTransitionSnapshot(db: Database, orderId: string, allMoneyBac
         lines: orderInventoryLinesFrom(lineRows, order),
         variants: new Map((variantRows as InventoryVariantState[]).map((variant) => [variant.id, variant])),
         movements: movementRows as TransitionMovementRow[],
-        openReturn: returnRows.length > 0,
     };
 }
 
@@ -489,19 +494,13 @@ export async function prepareInventoryForStatusChange(
     if (needsRestore && currentAction === "reserved") {
         return prepareStrictInventoryPhases(db, snapshot, "restored", [
             { operation: "deduct", entries: keyedEntries(lines), digitalUnits: true },
-            { operation: "release", entries: unkeyedEntries(lines) },
+            { operation: "release", entries: unkeyedEntries(lines.map((line) => ({ ...line, entry: { ...line.entry, quantity: line.entry.quantity - (line.digital ? 0 : unitsHandedOver(line)) } }))) },
         ], assignedKeyCount(lines));
     }
 
     if (needsRestore && currentAction === "deducted") {
-        // A return record owns the stock of what came back: its receipt
-        // restocks good units and writes off damaged ones. Restoring the whole
-        // order here as well would count returned units twice.
-        if (newStatus === "returned" && snapshot.openReturn) {
-            return unchangedInventory(currentAction);
-        }
         return prepareStrictInventoryPhases(db, snapshot, "restored", [
-            { operation: "restore", entries: unitsOutOf(snapshot, unkeyedEntries(lines), (line) => line.keyed) },
+            { operation: "restore", entries: unitsOutOf(snapshot, unkeyedEntries(lines), (line) => line.digital ? line.keyed : unitsGone(line)) },
         ], assignedKeyCount(lines));
     }
 
@@ -792,15 +791,15 @@ async function prepareStrictInventoryPhases(
         const merged = mergeTransitionEntriesByVariant(phase.entries, pool);
         const { kept: entries, reserve } = phase.operation === "restore" || phase.operation === "reserve"
             ? { kept: merged, reserve: [] }
-            : planHeldEntries(order, phase.operation, merged, pool, movements, ledgerLeft, replayed, snapshot.variants);
-        if (reserve.length > 0) planned.push({ operation: "reserve", entries: reserve });
+            : planHeldEntries(order, phase.operation, merged, pool, movements, ledgerLeft, replayed, snapshot.variants, phase.ownUnits);
+        if (reserve.length > 0) planned.push({ operation: "reserve", entries: reserve, ...(phase.ownUnits ? { ownUnits: true as const } : {}) });
         if (entries.length === 0) continue;
         if (phase.operation === "restore") {
             planned.push(...await planRestoreSources(db, order, entries, pool, movements, phase.backTo ?? null));
             continue;
         }
         if (!phase.digitalUnits || phase.operation !== "deduct" || pool !== "regular") {
-            planned.push({ operation: phase.operation, entries });
+            planned.push({ operation: phase.operation, entries, ...(phase.ownUnits && phase.operation === "reserve" ? { ownUnits: true as const } : {}) });
             continue;
         }
         // A deduct committed whole before deducts were split (its action flip
@@ -845,25 +844,28 @@ async function prepareStrictInventoryPhases(
             ?? (operation === "deduct" ? await resolveOrderFulfillmentLocation(db, order.fulfillmentLocationId) : null);
         // A shortfall names the order's location; a planned source checked its units already.
         if (namedLocation && operation === "deduct" && !phase.source) deductLocation = namedLocation;
+        for (const entry of phase.ownUnits ? [] : entries) {
+            // The numbers read do not allow it: no write of anybody else stands in the way, so another try never helps.
+            const variant = variants.get(entry.variantId)!;
+            const free = unitsAllowed(operation, variant, pool);
+            if (free !== null && free < entry.quantity) {
+                throw reservationNotOpen(order.id, entry.variantId, free, entry.quantity, operation,
+                    operation === "reserve" ? "hold_released" : variant.reservedStock < entry.quantity ? "held_number_wrong" : "stock_missing");
+            }
+        }
         const claims = await buildTransitionMovementClaims(
             db, order, operation, entries, variants, pool, identities, null, namedLocation, movements, consumed,
         );
         if (namedLocation && operation === "deduct" && pool === "regular" && !phase.source) {
             await assertInventoryLocationCovers(db, namedLocation, entries);
         }
-        claims.forEach((claim, index) => {
-            const entry = entries[index]!;
+        for (const entry of entries) {
             const before = variants.get(entry.variantId)!;
-            movementStatements.push(buildTransitionMovementInsert(db, claim, before, operation, entry.quantity, pool));
-            movementIds.push(claim.id);
             if (!initial.has(entry.variantId)) initial.set(entry.variantId, before);
             carried.set(entry.variantId, getTransitionCounterStateAfter(operation, entry.quantity, before, pool));
-        });
-        // Each counter after its movement: inside the batch an update applies
-        // exactly when its movement's stockVersion read did.
-        for (const entry of entries) {
-            movementStatements.push(buildTransitionVariantUpdate(db, operation, entry, variants.get(entry.variantId)!, pool));
         }
+        movementIds.push(...claims.map((claim) => claim.id));
+        movementStatements.push(...transitionWrites(db, claims, operation, pool, phase.ownUnits));
     }
 
     for (const variantId of replayed) touched.add(variantId);
@@ -1004,17 +1006,23 @@ export async function prepareHandOverStock(
     db: Database,
     orderId: string,
     handOver: ReadonlyArray<{ orderItemId: string; quantity: number }>,
+    /** The courier has these units already (a booking taken back that it carried all the same). */
+    gone = false,
 ): Promise<OpenOrderStock> {
     const snapshot = await readTransitionSnapshot(db, orderId);
     const action = snapshot?.order.inventoryAction;
-    if (!snapshot || (action !== "reserved" && action !== "deducted")) return unchangedInventory("none");
+    // The units of an order that is over are the store's again, until its courier has them after all.
+    if (!snapshot || (action !== "reserved" && action !== "deducted" && !(action === "restored" && isOrderOver(snapshot.order)))) return unchangedInventory("none");
     const leaving = new Map(handOver.map((line) => [line.orderItemId, line.quantity]));
     const physical = snapshot.lines.filter((line) => !line.digital);
     const skus = new Set(physical.filter((line) => leaving.has(line.id)).map((line) => line.entry.variantId));
+    // Off the shelf once these have left: they, and the units handed over before that no return put back.
     const out = unitsBySku(physical.filter((line) => skus.has(line.entry.variantId)), (line) => unitsGone(line) + (leaving.get(line.id) ?? 0));
-    return action === "reserved"
-        ? prepareStrictInventoryPhases(db, snapshot, action, [{ operation: "deduct", entries: out }], null, openOrderClaimKey(snapshot.order))
-        : prepareMissingStock(db, snapshot, [{ operation: "deduct", entries: out }]);
+    // An open order takes them from what it holds, and a cancelled one, which holds nothing, from what is free; an
+    // order whose units all left already takes only those of them that are not out yet.
+    return action !== "deducted"
+        ? prepareStrictInventoryPhases(db, snapshot, action, [{ operation: "deduct", entries: out, ...(gone ? { ownUnits: true as const } : {}) }], null, openOrderClaimKey(snapshot.order))
+        : prepareMissingStock(db, snapshot, [{ operation: "deduct", entries: out, ...(gone ? { ownUnits: true as const } : {}) }]);
 }
 
 /**
@@ -1053,10 +1061,11 @@ export async function prepareTakenBackStock(
 ): Promise<OpenOrderStock> {
     const snapshot = await readTransitionSnapshot(db, orderId);
     const status = becomes ?? snapshot?.order.status ?? "";
-    // Nothing of a sent order is left to hold: its units only go back on the shelf.
-    const staysSent = becomes === "shipped";
+    // Nothing of a sent or a cancelled order is left to hold: its units only go back on the shelf.
+    const staysSent = becomes === "shipped" || becomes === "delivered" || becomes === "returned";
+    const holdsNothing = staysSent || becomes === "cancelled";
     // A closed order's stock came back with its return or cancel.
-    if (!snapshot || !(isStockReservableStatus(status) || staysSent) || !["reserved", "deducted"].includes(snapshot.order.inventoryAction)) {
+    if (!snapshot || !(isStockReservableStatus(status) || holdsNothing) || !["reserved", "deducted"].includes(snapshot.order.inventoryAction)) {
         return unchangedInventory("none");
     }
     const { order, movements } = snapshot;
@@ -1071,9 +1080,10 @@ export async function prepareTakenBackStock(
         ...entry,
         quantity: Math.min(entry.quantity, (toLeave.get(entry.variantId) ?? 0) - Math.max(0, orderLedgerUnits(movements, order.id, entry.variantId, pool).held)),
     })).filter((entry) => entry.quantity > 0);
-    return prepareStrictInventoryPhases(db, snapshot, staysSent ? "deducted" : "reserved", [
+    return prepareStrictInventoryPhases(db, snapshot, staysSent ? "deducted" : holdsNothing ? "restored" : "reserved", [
         { operation: "restore", entries, backTo: locationId },
-        { operation: "reserve", entries: again },
+        // Nor for a buyer whose money is all back, as the refund itself lets them go (`prepareRefundedRestStock`).
+        { operation: "reserve", entries: holdsNothing || order.paymentStatus === "refunded" ? [] : again, ownUnits: true },
     ], assignedKeyCount(snapshot.lines), openOrderClaimKey(order));
 }
 
@@ -1150,6 +1160,71 @@ export async function applyInventoryForStatusChangeWithImpact(
         return impact;
     }
 }
+/** Units back in the store, each restock its own movement (`key`), for the caller's own batch. */
+export interface PreparedRestock {
+    statements: SQLiteBatchItem[];
+    /** By key: the movement, and the location it put the units on. */
+    moved: ReadonlyMap<string, { movementId: string; locationId: string | null }>;
+    availabilityTransitionVariantIds: string[];
+    afterCommit(): Promise<void>;
+}
+
+/**
+ * Prepares putting units of an order back on the shelf they left (`backTo`,
+ * else where the order's ledger took them), one movement an entry. A stock
+ * that moved since fails the batch (`isOrderInventoryConflictError`): prepare
+ * it again.
+ */
+export async function prepareRestock(
+    db: Database,
+    orderId: string,
+    entries: ReadonlyArray<{ key: string; variantId: string; quantity: number }>,
+    options: { claimKey: string; backTo: string | null; createdBy: string | null },
+): Promise<PreparedRestock> {
+    if (entries.length === 0) return { statements: [], moved: new Map(), availabilityTransitionVariantIds: [], afterCommit: async () => undefined };
+    const [order, movements] = await Promise.all([
+        readTransitionOrder(db, orderId),
+        db.select(transitionMovementFields).from(inventoryMovements).where(eq(inventoryMovements.orderId, orderId)).all() as Promise<TransitionMovementRow[]>,
+    ]);
+    if (!order) throw new ValidationError(`Order ${orderId} not found`);
+    const pool = normalizeInventoryPool(order.inventoryPool);
+    const merged = mergeTransitionEntriesByVariant(entries.map(({ variantId, quantity }) => ({ variantId, quantity, pool })), pool);
+    const variants = await loadTransitionVariantStates(db, orderId, "restore", merged);
+    const before = new Map(variants);
+    const active = options.backTo ? (await selectActiveInventoryLocationIds(db, [options.backTo])).has(options.backTo) : false;
+    const location = active ? await resolveActiveInventoryLocation(db, options.backTo) : null;
+    const contexts = new Map(merged.map(({ variantId }) => [variantId, transitionLedgerContextFrom(
+        movements.filter((movement) => movement.variantId === variantId && movement.ledgerVersion === 2 && movement.pool === pool), order.id, variantId, pool, "restore",
+    )]));
+    const locations = await resolveTransitionLocations(db, order, "restore", contexts, location);
+    const claims: InventoryTransitionMovementClaim[] = [];
+    const moved = new Map<string, { movementId: string; locationId: string | null }>();
+    for (const { key, variantId, quantity } of entries) {
+        const entry = { variantId, quantity, pool };
+        const [identity] = await transitionIdentities([], order, "restore", [entry], pool, null, `${options.claimKey}:${key}`);
+        const claim = transitionClaim("restore", entry, variants.get(variantId)!, pool, identity!, contexts.get(variantId)!.reservationGeneration, locations.get(variantId) ?? null, options.createdBy);
+        claims.push(claim);
+        moved.set(key, { movementId: claim.id, locationId: claim.locationId });
+        variants.set(variantId, getTransitionCounterStateAfter("restore", quantity, variants.get(variantId)!, pool));
+    }
+    const statements: SQLiteBatchItem[] = [...transitionWrites(db, claims, "restore", pool)];
+    const variantIds = merged.map((entry) => entry.variantId);
+    const movementIds = [...moved.values()].map(({ movementId }) => movementId);
+    statements.push(
+        // Buyer state reads the counters this batch just wrote.
+        ...catalogBuyerStateRefreshStatementsForSkus(db, variantIds),
+        buildBatchGuard(db, sql`(
+            SELECT count(*) FROM ${inventoryMovements} WHERE ${inJsonArray(inventoryMovements.id, movementIds)}
+        ) = ${movementIds.length}`, ORDER_INVENTORY_CONFLICT),
+    );
+    return {
+        statements,
+        moved,
+        availabilityTransitionVariantIds: variantIds.filter((variantId) => hasBuyerCapacityTransition(before.get(variantId)!, variants.get(variantId)!, pool)),
+        afterCommit: () => refreshTransitionLowStock(db, variantIds),
+    };
+}
+
 /**
  * Puts units a return receipt brings back on the shelf, with a deterministic
  * movement claim and a stockVersion CAS in one batch: all of it or none.
@@ -1192,10 +1267,7 @@ export async function applyClaimedInventoryEntryBatchWithImpact(
         );
         try {
             await safeBatch(db, [
-                ...claims.map((claim, index) =>
-                    buildTransitionMovementInsert(db, claim, variants.get(claim.variantId)!, operation, entries[index]!.quantity, pool)),
-                // A counter moves exactly when its movement's stockVersion read did.
-                ...entries.map((entry) => buildTransitionVariantUpdate(db, operation, entry, variants.get(entry.variantId)!, pool)),
+                ...transitionWrites(db, claims, operation, pool),
                 // Buyer state reads the counters this batch just wrote.
                 ...catalogBuyerStateRefreshStatementsForSkus(db, variantIds),
                 buildBatchGuard(db, sql`(
@@ -1352,15 +1424,9 @@ async function loadTransitionVariantStates(
     operation: InventoryTransitionOperation,
     entries: ReservationEntry[],
 ): Promise<Map<string, InventoryVariantState>> {
-    const rows = new Map<string, InventoryVariantState>();
-    for (const entry of entries) {
-        const variant = await db
-            .select(transitionVariantFields)
-            .from(productVariants)
-            .where(eq(productVariants.id, entry.variantId))
-            .get() as InventoryVariantState | undefined;
-        if (variant) rows.set(entry.variantId, variant);
-    }
+    const variants = await db.select(transitionVariantFields).from(productVariants)
+        .where(inJsonArray(productVariants.id, entries.map((entry) => entry.variantId))).all() as InventoryVariantState[];
+    const rows = new Map(variants.map((variant) => [variant.id, variant]));
     return transitionVariantStatesFrom(rows, orderId, operation, entries);
 }
 
@@ -1447,7 +1513,27 @@ async function buildTransitionMovementClaims(
             if (open < entry.quantity) throw reservationNotOpen(order.id, entry.variantId, open, entry.quantity, operation);
             consumed.set(entry.variantId, (consumed.get(entry.variantId) ?? 0) + entry.quantity);
         }
-        const edge = buildInventoryLedgerV2Edge({
+        claims.push(transitionClaim(operation, entry, variant, pool, identities[claims.length]!, reservationGeneration, locationIdByVariant.get(entry.variantId) ?? null, createdBy));
+    }
+    return claims;
+}
+
+/** One movement: its identity, and the counters of its SKU before and after it. */
+function transitionClaim(
+    operation: InventoryTransitionOperation,
+    entry: ReservationEntry,
+    variant: InventoryVariantState,
+    pool: InventoryPoolName,
+    identity: InventoryTransitionMovementIdentity,
+    reservationGeneration: number | null,
+    locationId: string | null,
+    createdBy: string | null,
+): InventoryTransitionMovementClaim {
+    return {
+        ...identity,
+        createdBy,
+        locationId,
+        ...buildInventoryLedgerV2Edge({
             pool,
             reservationGeneration,
             before: {
@@ -1457,15 +1543,8 @@ async function buildTransitionMovementClaims(
                 stockVersion: variant.stockVersion,
             },
             after: getTransitionCounterStateAfter(operation, entry.quantity, variant, pool),
-        });
-        claims.push({
-            ...identities[claims.length]!,
-            createdBy,
-            locationId: locationIdByVariant.get(entry.variantId) ?? null,
-            ...edge,
-        });
-    }
-    return claims;
+        }),
+    };
 }
 
 /**
@@ -1524,106 +1603,124 @@ async function resolveRestoreFallbackLocation(
     return (await resolveActiveInventoryLocation(db, null)).id;
 }
 
-function buildTransitionMovementInsert(
+const claimInteger = (key: string): SQL => sql.raw(`CAST(json_extract(transition_claim.value, '$.${key}') AS INTEGER)`);
+const claimText = (key: string): SQL => sql.raw(`CAST(json_extract(transition_claim.value, '$.${key}') AS TEXT)`);
+/** The SKU as a claim's own row reads it: qualified, beside the claim's columns. */
+const movingVariant = {
+    id: sql.raw('"product_variants"."id"'),
+    stock: sql.raw('"product_variants"."stock"'),
+    reservedStock: sql.raw('"product_variants"."reserved_stock"'),
+    preorderStock: sql.raw('"product_variants"."preorder_stock"'),
+    stockVersion: sql.raw('"product_variants"."stock_version"'),
+};
+
+/**
+ * The movements of one operation and the counters after them: two statements
+ * whatever the number of SKUs, each over one bound JSON list. A SKU may move
+ * several times in a row (one movement a return line): `base` is its version
+ * before the first, and its counter moves once, by all of them. Inside the
+ * batch the counters move exactly when their movements' version read did.
+ */
+function transitionWrites(
     db: Database,
-    claim: InventoryTransitionMovementClaim,
-    variant: InventoryVariantState,
+    claims: readonly InventoryTransitionMovementClaim[],
     operation: InventoryTransitionOperation,
-    quantity: number,
     pool: InventoryPoolName,
-) {
-    const counterGuards = getTransitionCounterGuards(operation, quantity, pool);
-    const counterGuardSql = counterGuards.length > 0
-        ? sql` AND ${sql.join(counterGuards, sql` AND `)}`
-        : sql``;
-    const holdSql = operation === "restore" || operation === "reserve"
+    ownUnits = false,
+): SQLiteBatchItem[] {
+    if (claims.length === 0) return [];
+    const allowed = (units: SQL) => ownUnits ? sql`` : transitionCounterGuard(operation, units, pool);
+    const base = new Map<string, { version: number; units: number; moves: number }>();
+    for (const claim of claims) {
+        const seen = base.get(claim.variantId);
+        const units = Math.abs(claim.quantity);
+        base.set(claim.variantId, seen ? { ...seen, units: seen.units + units, moves: seen.moves + 1 } : { version: claim.stockVersionBefore, units, moves: 1 });
+    }
+    const movements = JSON.stringify(claims.map((claim) => ({
+        m: claim.id, v: claim.variantId, o: claim.orderId, t: claim.type, q: claim.quantity, by: claim.createdBy, l: claim.locationId,
+        g: claim.reservationGeneration, ver: base.get(claim.variantId)!.version, all: base.get(claim.variantId)!.units,
+        ps: claim.previousStock, ns: claim.newStock, svb: claim.stockVersionBefore, sva: claim.stockVersionAfter, sd: claim.stockDelta,
+        prs: claim.previousReservedStock, nrs: claim.newReservedStock, rsd: claim.reservedStockDelta,
+        pps: claim.previousPreorderStock, nps: claim.newPreorderStock, psd: claim.preorderStockDelta,
+    })));
+    const counters = JSON.stringify([...base].map(([v, { version, units, moves }]) => ({ v, ver: version, q: units, c: moves })));
+    // Only units the order's own ledger still holds: never another order's hold.
+    const holds = operation === "restore" || operation === "reserve"
         ? sql``
-        : orderHoldCoversSql({ orderId: claim.orderId, variantId: claim.variantId, pool, quantity });
-    return db
-        .insert(inventoryMovements)
-        .select(sql`
+        : orderHoldCoversSql({ orderId: claimText("o"), variantId: movingVariant.id, pool, quantity: claimInteger("all") });
+    return [
+        db.insert(inventoryMovements).select(sql`
             SELECT
-                ${claim.id},
-                ${claim.variantId},
-                ${claim.orderId},
-                ${claim.type},
-                ${claim.quantity},
-                ${claim.previousStock},
-                ${claim.newStock},
+                ${claimText("m")},
+                ${movingVariant.id},
+                ${claimText("o")},
+                ${claimText("t")},
+                ${claimInteger("q")},
+                ${claimInteger("ps")},
+                ${claimInteger("ns")},
                 NULL,
-                ${claim.createdBy},
-                ${claim.ledgerVersion},
-                ${claim.pool},
-                ${claim.reservationGeneration},
-                ${claim.stockVersionBefore},
-                ${claim.stockVersionAfter},
-                ${claim.stockDelta},
-                ${claim.previousReservedStock},
-                ${claim.newReservedStock},
-                ${claim.reservedStockDelta},
-                ${claim.previousPreorderStock},
-                ${claim.newPreorderStock},
-                ${claim.preorderStockDelta},
+                ${claimText("by")},
+                2,
+                ${pool},
+                ${claimInteger("g")},
+                ${claimInteger("svb")},
+                ${claimInteger("sva")},
+                ${claimInteger("sd")},
+                ${claimInteger("prs")},
+                ${claimInteger("nrs")},
+                ${claimInteger("rsd")},
+                ${claimInteger("pps")},
+                ${claimInteger("nps")},
+                ${claimInteger("psd")},
                 unixepoch(),
-                ${claim.locationId}
-            FROM ${productVariants}
-            WHERE ${productVariants.id} = ${claim.variantId}
-              AND ${productVariants.stockVersion} = ${variant.stockVersion}
-              ${counterGuardSql}
-              ${holdSql}
-              ${ledgerVersionKeyRead(claim.stockVersionAfter)}
-        `)
-        .returning({ id: inventoryMovements.id });
+                ${claimText("l")}
+            FROM json_each(${movements}) AS transition_claim
+            CROSS JOIN ${productVariants}
+            WHERE ${movingVariant.id} = ${claimText("v")}
+              AND ${movingVariant.stockVersion} = ${claimInteger("ver")}
+              ${allowed(claimInteger("all"))}
+              ${holds}
+              ${ledgerVersionKeyRead(claimInteger("sva"))}
+        `).returning({ id: inventoryMovements.id }) as SQLiteBatchItem,
+        db.update(productVariants)
+            .set(getTransitionVariantUpdateSet(operation, sql`moving.units`, pool, sql`moving.moves`))
+            .from(sql`(
+                SELECT ${claimText("v")} AS variant_id, ${claimInteger("ver")} AS version, ${claimInteger("q")} AS units, ${claimInteger("c")} AS moves
+                FROM json_each(${counters}) AS transition_claim
+            ) AS moving`)
+            .where(sql`${movingVariant.id} = moving.variant_id AND ${movingVariant.stockVersion} = moving.version ${allowed(sql`moving.units`)}`)
+            .returning({ id: productVariants.id }) as SQLiteBatchItem,
+    ];
 }
 
-function buildTransitionVariantUpdate(
-    db: Database,
-    operation: InventoryTransitionOperation,
-    entry: ReservationEntry,
-    variant: InventoryVariantState,
-    pool: InventoryPoolName,
-) {
-    const counterGuards = getTransitionCounterGuards(operation, entry.quantity, pool);
-    return db
-        .update(productVariants)
-        .set(getTransitionVariantUpdateSet(operation, entry.quantity, pool))
-        .where(
-            and(
-                eq(productVariants.id, entry.variantId),
-                eq(productVariants.stockVersion, variant.stockVersion),
-                ...counterGuards,
-            ),
-        )
-        .returning({ id: productVariants.id });
+/** How many units the counters allow the operation, as `transitionCounterGuard` asks in the write; null when any. */
+function unitsAllowed(operation: InventoryTransitionOperation, variant: InventoryVariantState, pool: InventoryPoolName): number | null {
+    if (operation === "restore" || (operation === "reserve" && pool === "backorder")) return null;
+    if (operation === "reserve") return pool === "preorder" ? variant.preorderStock : variant.stock - variant.reservedStock;
+    return operation === "deduct" && pool === "regular" ? Math.min(variant.reservedStock, variant.stock) : variant.reservedStock;
 }
 
-function getTransitionCounterGuards(
-    operation: InventoryTransitionOperation,
-    quantity: number,
-    pool: InventoryPoolName,
-): SQL[] {
-    if (operation === "restore") return [];
+/** The counters must still allow the operation. */
+function transitionCounterGuard(operation: InventoryTransitionOperation, units: SQL, pool: InventoryPoolName): SQL {
+    if (operation === "restore" || (operation === "reserve" && pool === "backorder")) return sql``;
     if (operation === "reserve") {
-        if (pool === "backorder") return [];
-        return [pool === "preorder"
-            ? gte(productVariants.preorderStock, quantity)
-            : sql`${productVariants.stock} - ${productVariants.reservedStock} >= ${quantity}`];
+        return pool === "preorder"
+            ? sql`AND ${movingVariant.preorderStock} >= ${units}`
+            : sql`AND ${movingVariant.stock} - ${movingVariant.reservedStock} >= ${units}`;
     }
-
-    const guards: SQL[] = [gte(productVariants.reservedStock, quantity)];
-    if (operation === "deduct" && pool === "regular") {
-        guards.push(gte(productVariants.stock, quantity));
-    }
-    return guards;
+    return operation === "deduct" && pool === "regular"
+        ? sql`AND ${movingVariant.reservedStock} >= ${units} AND ${movingVariant.stock} >= ${units}`
+        : sql`AND ${movingVariant.reservedStock} >= ${units}`;
 }
 
 function getTransitionVariantUpdateSet(
     operation: InventoryTransitionOperation,
-    quantity: number,
+    quantity: SQL,
     pool: InventoryPoolName,
+    moves: SQL,
 ) {
     const versionBump = {
-        stockVersion: sql`${productVariants.stockVersion} + 1`,
+        stockVersion: sql`${productVariants.stockVersion} + ${moves}`,
         updatedAt: sql`unixepoch()`,
     };
 

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Package } from "lucide-react";
@@ -50,6 +50,7 @@ import { pageHead } from "~/i18n/page-titles";
 import { LazyImportDialog } from "~/components/admin/store-transfer/LazyImportDialog";
 import { LazyPart } from "~/components/admin/states/loading-sign";
 import { MerchantError } from "~/lib/merchant-error";
+import { lazy } from "~/lib/lazy";
 
 const STATUSES = ["active", "draft"] as const;
 const CHANNEL_STATES = ["published", "unpublished"] as const;

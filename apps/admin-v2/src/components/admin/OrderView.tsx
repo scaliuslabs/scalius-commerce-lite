@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { orderRunRefusalText } from "~/i18n/order-run-refusals";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronDown, ChevronLeft, ChevronRight, MessageCircle, Phone } from "lucide-react";
@@ -19,6 +19,7 @@ import { orderSkipReason } from "./order-list/order-bulk-actions";
 import { clearOrderNotice, useOrderNotice } from "~/lib/order-notice";
 import { useOrderListReturnHref } from "~/lib/order-list-return";
 import { useToastsAboveBar } from "~/lib/toast-lift";
+import { lazy, lazyQuiet } from "~/lib/lazy";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { OrderCustomerCard } from "./orderview/OrderCustomerCard";
 import { OrderFulfilmentCards, usePickupReadyAction } from "./orderview/OrderFulfilmentCards";
@@ -48,7 +49,7 @@ import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import { usePermissions } from "~/contexts/PermissionContext";
 
 /** Who else has this order open: loaded after the first render, into a reserved box. */
-const OrderPresence = lazy(() => import("./realtime/OrderPresence"));
+const OrderPresence = lazyQuiet(() => import("./realtime/OrderPresence"));
 const OrderMoreActionsMenu = lazy(() => import("./orderview/OrderMoreActionsMenu").then((module) => ({ default: module.OrderMoreActionsMenu })));
 import { Page } from "~/components/admin/resource/Page";
 
@@ -226,7 +227,7 @@ export function OrderView({ order }: { order: Order }) {
               {/* Messages: the order's requests, its conversation and the reply box (hidden without access). */}
               <div id="order-fulfilment" className="order-3 scroll-mt-4 space-y-4 lg:order-none"><OrderFulfilmentCards order={order} request={request} onRecordPayment={() => setRequest({ action: "collectCod", id: Date.now() })} /></div>
               {/* Courier parcels once something was sent (card-rules.ts). */}
-              {hasDeliveryCard(order) ? <div className="order-4 lg:order-none"><ShipmentCard order={order} /></div> : null}
+              {hasDeliveryCard(order) ? <div className="order-4 lg:order-none"><ShipmentCard order={order} request={request} /></div> : null}
               {/* Shopify's Payment card: the order's money (subtotal, delivery, discounts, tax, total), then what was paid. */}
               <div className="order-5 lg:order-none"><PaymentCard order={order} request={request} /></div>
               {/* As on Shopify, what to hand over and the money come first; the conversation sits above the timeline.

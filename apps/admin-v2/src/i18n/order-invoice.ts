@@ -1,10 +1,11 @@
 import { defineMessages } from "./index";
-import { orderDetailMessages } from "./order-detail";
+import { orderDocumentMessages } from "./order-document";
 
 // Invoice-only words load with the print/download screen, after the order page.
 export const orderInvoiceMessages = defineMessages({
   en: {
-    ...orderDetailMessages.en,
+    ...orderDocumentMessages.en,
+    "error.network": "Couldn't reach the server.",
     "invoice.title": "Invoice",
     "invoice.packingSlip": "Packing slip",
     "invoice.billTo": "Bill to",
@@ -38,7 +39,8 @@ export const orderInvoiceMessages = defineMessages({
     "invoice.staffCopy": "Staff copy ({language})",
   },
   bn: {
-    ...orderDetailMessages.bn,
+    ...orderDocumentMessages.bn,
+    "error.network": "সার্ভারে পৌঁছানো যায়নি।",
     "invoice.title": "ইনভয়েস",
     "invoice.packingSlip": "প্যাকিং স্লিপ",
     "invoice.billTo": "বিল প্রাপক",

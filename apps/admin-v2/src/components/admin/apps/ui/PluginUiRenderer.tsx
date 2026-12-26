@@ -8,7 +8,7 @@
 // page header), a resource card or home widget, or an action's answer in a
 // dialog. Inside a card, the app's own `card` nodes become sections, so a
 // card is never drawn inside a card.
-import { createContext, Fragment, lazy, useContext, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { createContext, Fragment, useContext, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "~/lib/toast";
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, Download, ExternalLink, Info, Search, TriangleAlert, type LucideIcon } from "lucide-react";
@@ -57,6 +57,7 @@ import { Textarea } from "~/components/ui/textarea";
 import { formatDateTime, formatNumber, useLocale, useMessages } from "~/i18n";
 import { AdminApiResponseError } from "~/lib/admin-api-error";
 import { uploadAppFile } from "~/lib/app-route";
+import { lazy } from "~/lib/lazy";
 import { formatFileSize } from "~/components/admin/media-manager/utils/formatters";
 import { appUiMessages } from "~/i18n/app-ui";
 import { fieldMessages } from "~/i18n/field";

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { sessionReasonOf, type SessionStatus } from "@scalius/shared/payment-session-state";
 import { orderHeldAmount } from "@scalius/shared/order-admin-actions";
 import { isOrderOver } from "@scalius/shared/order-due";
@@ -33,6 +33,7 @@ import { resolveOrderOperationalReadState } from "~/lib/order-operational-read-s
 import { resolveSavedOrderMoneySummary } from "@scalius/shared/order-money-presentation";
 import { formatSavedMajorAmount } from "~/lib/order-money-format";
 import { buildOrderPaymentPresentation } from "~/lib/order-payment-presentation";
+import { lazy } from "~/lib/lazy";
 import { formatCurrencyAmount, formatOrderDate, formatOrderTimestamp } from "./formatters";
 import type { CodAction } from "./CodDialogs";
 import { OperationalReadNotice } from "./OperationalReadNotice";
@@ -186,7 +187,6 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
   const hasCashBalanceDueOnDelivery = plan?.status === "deposit_paid"
     && order.paymentStatus === "partial"
     && Number(order.balanceDue ?? 0) > 0;
-  const sentUnits = order.items.reduce((sum, item) => sum + item.fulfilledQuantity, 0);
 
   // The cash actions the server lists for the order (at the door once it is out; at the counter or visit from confirmed on).
   const codActions = listedActions(order).cod;
@@ -195,7 +195,6 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
   const usesCashCollection = isCOD || hasCashBalanceDueOnDelivery || wasCash;
   const canRecordCodCollection = canRecordPayment && isOffered(codActions.collect);
   const canRecordCodFailure = orderActions.canEditOrders && isOffered(codActions.fail);
-  const canRecordCodReturn = orderActions.canEditOrders && isOffered(codActions.return);
 
   const codQuery = useQuery({
     ...orderCodQueryOptions(order.id),
@@ -219,6 +218,8 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
   const canSendPaymentLink = orderActions.canEditOrders && !presentation.collectionClosed && presentation.amountDue > 0;
   // Money that came by hand (a bKash transfer, a cheque) on any order that still owes it.
   const canRecordByHand = canRecordPayment && !presentation.collectionClosed && presentation.amountDue > 0;
+  // A partly delivered parcel nobody counted yet: what is due is not what the customer kept.
+  const partWaits = (order.shipments ?? []).some((shipment) => shipment.status === "partial_delivered" && shipment.returningAt);
   const courierToTell = order.cashAtDoor && !terms ? courierToldCashBefore(order, payments) : null;
 
   const openCod = (action: CodAction) => {
@@ -316,6 +317,7 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
               <dd>{money(presentation.amountDue)}</dd>
             </div>
           ) : null}
+          {partWaits ? <p className="text-muted-foreground">{t("payment.partWaits")}</p> : null}
           {order.refundDue > 0 ? (
             <div className="flex justify-between gap-4 border-t pt-1 font-medium">
               <dt>{o("refundOwed")}</dt>
@@ -481,7 +483,7 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
                 {codTracking.codStatus === "failed" && codTracking.failureNote ? <Row label={t("cod.notes")} value={codTracking.failureNote} /> : null}
               </dl>
             ) : null}
-            {codRead.status === "ready" && codOpen && (showCollect || (isCOD && (canRecordCodFailure || canRecordCodReturn))) ? (
+            {codRead.status === "ready" && codOpen && (showCollect || (isCOD && canRecordCodFailure)) ? (
               <div className="flex flex-wrap gap-2">
                 {showCollect ? (
                   <Button size="sm" variant="outline" disabled={!codActions.collect.available} onClick={() => openCod("collected")}>{collectTitle}</Button>
@@ -489,11 +491,6 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
                 {isCOD && canRecordCodFailure ? (
                   <Button size="sm" variant="outline" disabled={!codActions.fail.available} onClick={() => openCod("failed")}>
                     {t("cod.recordFailure")}
-                  </Button>
-                ) : null}
-                {isCOD && canRecordCodReturn ? (
-                  <Button size="sm" variant="outline" disabled={!codActions.return.available} onClick={() => openCod("returned")}>
-                    {t("cod.markReturned")}
                   </Button>
                 ) : null}
               </div>
@@ -595,19 +592,18 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
             key={codSession}
             orderId={order.id}
             action={codAction}
-            onClose={() => setCodAction(null)}
+            open={codAction !== null}
+            onOpenChange={(open) => { if (!open) setCodAction(null); }}
             initialCollector={codCollector}
             hasBalanceDue={hasCashBalanceDueOnDelivery}
             delivered={["delivered", "completed"].includes(order.status.toLowerCase())}
             collectTitle={collectTitle}
             currencyCode={order.currencyCode}
             amountDue={presentation.amountDue}
-            sentUnits={sentUnits}
-            partlyDelivered={(order.shipments ?? []).some((shipment) => shipment.status === "partial_delivered")}
+            partlyDelivered={partWaits}
             money={money}
             canCollect={canRecordCodCollection}
             canFail={canRecordCodFailure}
-            canReturn={canRecordCodReturn}
           />
         </Suspense>
       ) : null}
@@ -617,7 +613,7 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
           <RecordPaymentDialog
             key={recordSession}
             open={recordOpen}
-            onClose={() => setRecordOpen(false)}
+            onOpenChange={setRecordOpen}
             orderId={order.id}
             orderVersion={order.version}
             currencyCode={order.currencyCode}
@@ -628,7 +624,7 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
         </Suspense>
       ) : null}
       {linkLoaded ? (
-        <Suspense fallback={null}><PaymentLinkDialog open={linkOpen} onClose={() => setLinkOpen(false)} orderId={order.id} /></Suspense>
+        <Suspense fallback={null}><PaymentLinkDialog open={linkOpen} onOpenChange={setLinkOpen} orderId={order.id} /></Suspense>
       ) : null}
       {refundLoaded && refundSources ? (
         <Suspense fallback={null}>

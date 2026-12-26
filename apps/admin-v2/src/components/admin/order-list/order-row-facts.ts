@@ -103,10 +103,11 @@ export function codToCollect(order: Pick<OrderListItem, "status" | "paymentMetho
 }
 
 /** The row's words for the order's next step: the order page names the hand-over exactly. */
-export type OrderListNextStep = "review" | "confirm" | "fulfil" | "collect" | "deliver";
+export type OrderListNextStep = "review" | "count" | "confirm" | "fulfil" | "collect" | "deliver";
 
 const LIST_STEP: Record<OrderNextStep, OrderListNextStep> = {
   review_cancellation: "review",
+  count_returned: "count",
   confirm: "confirm",
   send_rest: "fulfil",
   ship: "fulfil",
