@@ -36,6 +36,10 @@ const ATTEMPTS = 3;
 /** Of one order line, the units that came back (all the parcel carried, unless the buyer kept some) and those that can be sold again. */
 export interface ParcelBackLine { orderItemId: string; quantity: number; good: number }
 
+/** What staff's numbers were counted for: a parcel that comes back whole (each unit is accounted for), or one the buyer kept a part of. */
+export const PARCEL_COUNTED_FOR = ["coming_back", "kept_in_part"] as const;
+export type ParcelCountedFor = typeof PARCEL_COUNTED_FOR[number];
+
 export interface ParcelBack {
     /** `already`: somebody pressed before, and nothing was written again. */
     outcome: "taken" | "already";
@@ -105,10 +109,16 @@ export async function sendParcelAgain(db: Database, input: { orderId: string; sh
     return { ...answer, outcome: "taken", orderStatus: taken.statusChange?.newStatus ?? parcel.orderStatus, availabilityTransitionVariantIds: taken.availabilityTransitionVariantIds };
 }
 
-/** Takes a parcel back into the store, once (see the file's head). `lines` are the exceptions: without them every unit is back and good. */
+/**
+ * Takes a parcel back into the store, once (see the file's head). `lines` are
+ * the exceptions: without them every unit is back and good. They mean another
+ * thing once the courier says that the buyer kept a part, so `countedFor` names
+ * the parcel they were counted for; one that moved on since is refused, and so
+ * are lines that name none.
+ */
 export async function takeParcelBack(
     db: Database,
-    input: { orderId: string; shipmentId: string; actorId: string | null; lines?: readonly ParcelBackLine[]; notes?: string | null },
+    input: { orderId: string; shipmentId: string; actorId: string | null; lines?: readonly ParcelBackLine[]; countedFor?: ParcelCountedFor; notes?: string | null },
 ): Promise<ParcelBack> {
     const { orderId, shipmentId, actorId } = input;
     let read: number | null = null;
@@ -140,7 +150,12 @@ export async function takeParcelBack(
         // A booking its courier refused never held an item: there is no parcel to take back.
         if (parcel.status === ShipmentStatus.FAILED && lines.length === 0
             && !await db.select({ id: orderFulfillments.id }).from(orderFulfillments).where(eq(orderFulfillments.shipmentId, shipmentId)).limit(1).get()) return already();
-        if (partial && !input.lines) throw new ValidationError("The buyer kept part of this parcel. Say how many of each item came back.");
+        if (partial && !input.lines) throw new ValidationError("The buyer kept part of this parcel. Say how many of each item came back.", { reason: "count_needed" });
+        const now: ParcelCountedFor = partial ? "kept_in_part" : "coming_back";
+        if (input.lines && input.countedFor !== now) {
+            throw new ConflictError(partial ? "The courier now says that the buyer kept part of this parcel. Nothing was saved. Count again how many of each item came back."
+                : "This parcel comes back whole now. Nothing was saved. Look at it again.", { reason: "parcel_moved", now });
+        }
         assertNoActiveShipmentClaim(order);
 
         // They would come in twice, or not at all once that return is called off.

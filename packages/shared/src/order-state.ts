@@ -84,9 +84,10 @@ export const ORDER_STATUS_TRANSITIONS: Record<
   shipped: ["confirmed", "delivered", "returned", "cancelled"],
   delivered: ["completed", "returned", "refunded"],
   completed: ["returned", "refunded"],
-  // One way back: its parcel reached the buyer after all, and staff say so (`giveOrderItsLifeBack`).
+  // One way back, for a returned order too (one parcel is back, another was called off): a parcel reached the buyer after
+  // all, and staff say so (`giveOrderItsLifeBack`).
   cancelled: ["delivered"],
-  returned: ["refunded"],
+  returned: ["refunded", "delivered"],
   refunded: ["delivered"],
 } as const;
 
