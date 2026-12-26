@@ -780,9 +780,9 @@ type ShipmentViewRow = typeof deliveryShipments.$inferSelect & { currencyDecimal
 
 /** A shipment in the decimal HTTP contract. Its label is one link, whether the courier hosts it or the store keeps the PDF. */
 function presentShipment<T extends ShipmentViewRow>(
-  { shipmentAmountMinor, courierChargeMinor, currencyDecimalPlaces, ...shipment }: T,
+  { shipmentAmountMinor, courierChargeMinor, currencyDecimalPlaces, documents: papers, ...shipment }: T,
 ) {
-  const documents = presentShipmentDocuments(shipment);
+  const documents = presentShipmentDocuments(shipment, papers);
   return {
     ...shipment,
     labelUrl: shipment.labelUrl ?? documents.find(({ kind }) => kind === "label")?.url ?? null,

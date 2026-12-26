@@ -3,7 +3,6 @@ import { cashCollectionPoint } from "@scalius/shared/order-payment-methods";
 import { shortFxRate } from "@scalius/shared/presentment";
 import { Link } from "@tanstack/react-router";
 import { useOrderCurrency, useOrderMoney } from "~/hooks/use-order-currency";
-import type { OrderReturnDto } from "~/lib/order-return-workflow";
 import { useMessages } from "~/i18n";
 import { orderDetailMessages } from "~/i18n/order-detail";
 import { taxLabelText } from "~/i18n/order-document";
@@ -36,17 +35,6 @@ function DiscountName({ discount, name }: { discount: OrderDiscount; name: strin
     return <Link to="/admin/discounts/$discountId" params={{ discountId: discount.promotionId }} className={standaloneLinkClassName}>{name}</Link>;
   }
   return <>{name}</>;
-}
-
-/** Units of each order line that came back, from the order's returns. */
-export function returnedQuantities(returns: readonly Pick<OrderReturnDto, "lines">[]): Map<string, number> {
-  const returned = new Map<string, number>();
-  for (const orderReturn of returns) {
-    for (const line of orderReturn.lines) {
-      if (line.receivedQuantity > 0) returned.set(line.orderItemId, (returned.get(line.orderItemId) ?? 0) + line.receivedQuantity);
-    }
-  }
-  return returned;
 }
 
 /**

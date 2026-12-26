@@ -693,7 +693,7 @@ export async function reconcileOrderShipment(
     if (kept.length === 0) return result;
     for (const word of kept) {
         const applied = await applyCourierReport(db, shipmentId, word);
-        if (applied.outcome === "applied") await followParcel(db, shipmentId, applied.status);
+        if (applied.outcome === "applied") await followParcel(db, shipmentId, applied.status, []);
     }
     const now = await db.select({ shipmentStatus: deliveryShipments.status, orderStatus: orders.status }).from(deliveryShipments)
         .innerJoin(orders, eq(orders.id, deliveryShipments.orderId)).where(eq(deliveryShipments.id, shipmentId)).get();
