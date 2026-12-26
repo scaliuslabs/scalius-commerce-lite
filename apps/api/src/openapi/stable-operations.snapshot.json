@@ -12348,6 +12348,12 @@
           ],
           "default": "public",
           "description": "`internal`: a staff note the buyer never sees."
+         },
+         "payLink": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "An order of this thread's buyer: the store writes its private pay link where `body` says `{payLink}`, as the reply leaves. Only in a chat-channel thread; needs read_orders. The link is never answered: the line reads back with a word in its place."
          }
         },
         "required": [
@@ -17450,14 +17456,24 @@
           "description": "Omit or null when the shipping address bills."
          },
          "shippingMinor": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9000000000000,
+          "anyOf": [
+           {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9000000000000
+           },
+           {
+            "type": "string",
+            "enum": [
+             "store"
+            ]
+           }
+          ],
           "x-scalius-money": {
            "unit": "minor",
            "currency": "store"
           },
-          "description": "The delivery charge, in minor units of the store currency."
+          "description": "The delivery charge: an amount in minor units of the store currency, or `\"store\"`, what the store itself asks for the option in `shippingMethodId` at this address (what a buyer pays at checkout, free delivery over an amount included). Never left out."
          },
          "discountMinor": {
           "type": "integer",
@@ -18208,14 +18224,24 @@
           "description": "Omit or null when the shipping address bills."
          },
          "shippingMinor": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9000000000000,
+          "anyOf": [
+           {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9000000000000
+           },
+           {
+            "type": "string",
+            "enum": [
+             "store"
+            ]
+           }
+          ],
           "x-scalius-money": {
            "unit": "minor",
            "currency": "store"
           },
-          "description": "The delivery charge, in minor units of the store currency."
+          "description": "The delivery charge: an amount in minor units of the store currency, or `\"store\"`, what the store itself asks for the option in `shippingMethodId` at this address (what a buyer pays at checkout, free delivery over an amount included). Never left out."
          },
          "discountMinor": {
           "type": "integer",
@@ -39571,12 +39597,13 @@
     },
     "shippingMinor": {
      "type": "integer",
+     "nullable": true,
      "minimum": 0,
      "x-scalius-money": {
       "unit": "minor",
       "currency": "store"
      },
-     "description": "Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency."
+     "description": "Delivery; null while the buyer has yet to choose one of `deliveryOptions`: tax and the total then hold no delivery. Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency."
     },
     "taxMinor": {
      "type": "integer",
@@ -39664,6 +39691,44 @@
       "dueMinor"
      ],
      "description": "An in-person sale: its counter and what its tenders pay; null otherwise."
+    },
+    "deliveryOptions": {
+     "type": "array",
+     "nullable": true,
+     "items": {
+      "type": "object",
+      "properties": {
+       "shippingMethodId": {
+        "type": "string"
+       },
+       "name": {
+        "type": "string"
+       },
+       "kind": {
+        "type": "string",
+        "enum": [
+         "delivery",
+         "pickup"
+        ]
+       },
+       "amountMinor": {
+        "type": "integer",
+        "minimum": 0,
+        "x-scalius-money": {
+         "unit": "minor",
+         "currency": "store"
+        },
+        "description": "What the buyer pays for it with these lines, in minor units of the store currency."
+       }
+      },
+      "required": [
+       "shippingMethodId",
+       "name",
+       "kind",
+       "amountMinor"
+      ]
+     },
+     "description": "What the store offers at the address, when the quote asked with `shippingMinor: \"store\"` and no `shippingMethodId`: as checkout shows them, the apps' changes included. Empty: the store does not deliver there. Null otherwise."
     }
    },
    "required": [
@@ -39677,7 +39742,8 @@
     "taxLabel",
     "pricesIncludeTax",
     "appDiscounts",
-    "pointOfSale"
+    "pointOfSale",
+    "deliveryOptions"
    ]
   },
   "OrderResource": {

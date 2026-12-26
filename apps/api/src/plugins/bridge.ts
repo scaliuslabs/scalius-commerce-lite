@@ -18,7 +18,6 @@ import type {
 } from "@scalius/plugin-sdk";
 import { PluginError } from "@scalius/core/modules/plugins";
 import { ObjectError, type ObjectRecordVersion, type ObjectOperation, type ObjectQueryResult } from "@scalius/core/modules/objects";
-import { CHAT_NOT_YET } from "@scalius/shared/plugins/not-yet";
 import type { ObjectTypeDeclaration } from "@scalius/shared/plugins/objects";
 import { checkOutboundUrl, describeOutboundUrlIssue } from "@scalius/shared/outbound-url";
 import { MAX_IN_REQUEST_TIMEOUT_MS, ProviderTimeoutError, providerFetch } from "@scalius/core/integrations/provider-fetch";
@@ -27,7 +26,8 @@ import type { PluginCustomerRoleGrant } from "@scalius/shared/plugins/customer-r
 import type { PluginJob } from "@scalius/shared/plugins/jobs";
 import type { PluginMessageResult } from "@scalius/shared/plugins/messaging";
 import type { EmailInput, PushInput, SmsInput } from "./messaging";
-import { type PluginFile, type PluginFileSlice } from "@scalius/shared/plugins/uploads";
+import type { ChatInput } from "./messaging-chat";
+import type { PluginFile, PluginFileSlice } from "@scalius/shared/plugins/uploads";
 import { checkPluginFile, pluginFileBytes } from "@scalius/shared/plugins/app-files";
 import type { AppFileStep } from "@scalius/core/modules/app-files";
 import type { PluginPrincipal } from "../agent-access/types";
@@ -115,8 +115,8 @@ export interface PluginBridgeApi {
   messagingEmail(input: EmailInput): Promise<PluginMessageResult>;
   messagingSms(input: SmsInput): Promise<PluginMessageResult>;
   messagingNotifyStaff(input: { title: string; body?: string; url?: string }): Promise<void>;
-  /** A chat message the app starts: not yet (not-yet.ts). */
-  messagingChat(input: unknown): Promise<PluginMessageResult>;
+  /** A message to one buyer where they chat: their open thread, or a WhatsApp template. */
+  messagingChat(input: ChatInput): Promise<PluginMessageResult>;
   /** A push to one buyer (`customers.view`): Web Push or the store's app push provider. */
   messagingPush(input: PushInput): Promise<{ delivered: boolean }>;
   /** A typed line on an order's timeline (`orders.edit`, a declared kind). */
@@ -581,8 +581,13 @@ export class PluginBridgeHost implements PluginBridgeApi {
     });
   }
 
-  async messagingChat(_input: unknown): Promise<PluginMessageResult> {
-    return this.guard("messagingChat", async () => fail("messaging_unavailable", CHAT_NOT_YET));
+  async messagingChat(input: ChatInput): Promise<PluginMessageResult> {
+    return this.asking("messagingChat", "write", async (principal, undone) => {
+      const { sendPluginChat } = await import("./messaging-chat");
+      const answer = await sendPluginChat(this.messagingContext(principal), input);
+      if (answer.status !== "sent") undone(answer.status);
+      return withQueued(answer);
+    });
   }
 
   async messagingPush(input: PushInput): Promise<{ delivered: boolean }> {
@@ -852,7 +857,7 @@ export class PluginBridgeHost implements PluginBridgeApi {
     this.requireInApp(principal, "messaging_not_allowed");
     // The live grant decides who `to` reaches (a revoked scope or field applies at once).
     const { messaging } = principal;
-    return { pluginId: this.pluginId, permissions: principal.permissions, recipients: messaging ?? { anyAddress: false, recipients: [] }, objects: this.props.authority.objects, runtime: this.runtime };
+    return { pluginId: this.pluginId, approverId: principal.operator?.userId ?? principal.actorUserId, permissions: principal.permissions, recipients: messaging ?? { anyAddress: false, recipients: [] }, objects: this.props.authority.objects, runtime: this.runtime };
   }
 }
 

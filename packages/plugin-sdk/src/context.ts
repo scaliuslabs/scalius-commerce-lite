@@ -284,6 +284,13 @@ export interface PluginMessaging {
     text?: AppText;
     marketing?: boolean;
     /**
+     * An order of the reader's: the store writes its private pay link where `html` (and `text`) say
+     * `{payLink}`, while the message leaves. You never get the link: not in the answer, a log or the
+     * thread. `refused` with `nothing_to_pay`, `not_payable`, `links_off` or `not_their_order` when
+     * there is none to send. Needs `read_orders`; the same on `sms` and `chat`.
+     */
+    payLink?: string;
+    /**
      * Sends at most once per key (8 to 200 printable characters) within 24
      * hours: a repeat, e.g. a redelivered event's handler, answers
      * `duplicate: true` and sends nothing. A failed send releases the key.
@@ -298,17 +305,18 @@ export interface PluginMessaging {
    * store's SMS gateway gets a key of its own for it. A failed send releases
    * the key. Derive it from what the message is about (`pickup-ready-${orderId}`).
    */
-  sms(input: { to: Person; text: AppText; marketing?: boolean; idempotencyKey?: string }): Promise<PluginMessageResult>;
+  sms(input: { to: Person; text: AppText; marketing?: boolean; payLink?: string; idempotencyKey?: string }): Promise<PluginMessageResult>;
   /**
    * A message in a chat (WhatsApp, Messenger, Instagram) through the store's own sender for that
-   * channel. Not yet in this version.
+   * channel. What it sends is filed in the buyer's thread, so staff read it.
    *
    * The channels take free words (`text`) only for 24 hours after the buyer last wrote there. After
    * that, or when they never wrote, WhatsApp takes a `template` the merchant had approved in their own
    * account, and the others take nothing. Give both and the store sends the one that may go; give
    * `text` alone and a closed window is `refused` with `window_closed`. `channel` left out is the one
    * the buyer last wrote on, else WhatsApp at their phone. `marketing: true` goes to people subscribed
-   * on WhatsApp, with the store's quiet hours and weekly limit, as for `sms`.
+   * on WhatsApp, with the store's quiet hours and weekly limit, as for `sms`; on the other channels it
+   * is always `no_consent`. In a template `{payLink}` stands in one of the `parameters`.
    */
   chat(input: {
     to: Buyer;
@@ -317,6 +325,7 @@ export interface PluginMessaging {
     template?: { name: string; language: string; parameters?: string[] };
     channel?: MessagingChannel;
     marketing?: boolean;
+    payLink?: string;
     idempotencyKey?: string;
   }): Promise<PluginMessageResult>;
   /** A dashboard notification for staff. */

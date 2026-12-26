@@ -122,6 +122,12 @@ export interface ManualOrderAppInput {
   shippingMinor: number;
   /** The chosen method; null for a custom charge or nothing physical. */
   deliveryMethod: ManualOrderAppDeliveryMethod | null;
+  /**
+   * What the store asks for each of its options at the address, when the
+   * order takes the store's price (`shippingMinor: "store"`): an app's price
+   * then always applies, as at checkout. Absent: `shippingMinor` was typed.
+   */
+  storeRates?: readonly CheckoutRateOption[];
   requiresShipping: boolean;
   /** The shipping country (null when nothing ships); Bangladesh's City/Thana ids and names below. */
   shippingCountryCode?: string | null;
@@ -154,6 +160,8 @@ export interface ManualOrderAppOutcome {
   shippingMinor: number;
   /** The chosen method as the order keeps it (an app may have renamed or priced it). */
   deliveryMethod: ManualOrderAppDeliveryMethod | null;
+  /** `storeRates` after the apps: those they hide are gone. */
+  storeRates?: readonly CheckoutRateOption[];
   appDiscounts: AppliedAppDiscount[];
   /** The staff discount plus the apps', for the tax quote; undefined without app discounts. */
   discountAllocation: { lines: Array<{ lineId: string; amountMinor: number }>; shippingMinor: number } | undefined;

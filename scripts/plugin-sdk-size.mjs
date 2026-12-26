@@ -145,7 +145,7 @@ export const SDK_SIZE_BUDGETS_KIB = {
     // What the SDK adds to every island a phone loads: a table that cannot be dropped shows here first.
     "empty island": 0.2, // 0.1 (1.5 until 2026-12-25)
     "example cart-recovery plugin.js": 15, // 12.7 (32.8)
-    "example chat plugin.js": 16, // 13.7 (33.9)
+    "example chat plugin.js": 29, // 27.2 (13.7): it sells in the chat now, with money written for the reader
     "example chat storefront.js": 12.5, // 10.8
     "example country plugin.js": 20, // 17.9
     "example delivery-slots plugin.js": 25, // 23.0 (41.3)

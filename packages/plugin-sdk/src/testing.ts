@@ -4,7 +4,7 @@ import { customFieldsReadFields, functionClock, functionReadHop, functionReadKey
 import { recordId, recordKeyId } from "@scalius/shared/plugins/record-keys";
 import { kvStorageRules, OBJECT_BATCH_MAX_OPS, objectStorageRules, PLUGIN_KV_LIST_LIMIT, type ObjectQueryPlan, type StoredTotal } from "@scalius/shared/plugins/app-storage";
 import { pluginManifestGoneIssues, pluginManifestPolicyIssues } from "@scalius/shared/plugins/manifest-policy";
-import { PLUGIN_MARKETING_KEY_SECONDS, PLUGIN_MESSAGE_KEY_SECONDS, type Buyer, type Person } from "@scalius/shared/plugins/messaging";
+import { chatWindowOpen, PLUGIN_MARKETING_KEY_SECONDS, PLUGIN_MESSAGE_KEY_SECONDS, type Buyer, type Person } from "@scalius/shared/plugins/messaging";
 import { defaultPriceIncrementMinor } from "@scalius/shared/currency-policy";
 import { customFieldWireValue, isCustomFieldMoney, parseCustomFieldValidations, parseCustomFieldValue, type CustomFieldType } from "@scalius/shared/custom-fields";
 // `@scalius/plugin-sdk/testing`: run a plugin's handlers in a unit test with
@@ -48,7 +48,7 @@ import {
   type PluginSettingValue,
   type StorefrontUiSlot,
 } from "@scalius/shared/plugins";
-import { providerOperationSchemas } from "@scalius/shared/plugins/providers";
+import { appChatTemplateSchema, providerOperationSchemas, type MessagingChannel } from "@scalius/shared/plugins/providers";
 import {
   PLUGIN_CUSTOMER_ROLE_PATTERN,
   PLUGIN_CUSTOMER_ROLE_REF_PATTERN,
@@ -208,9 +208,14 @@ export interface PluginTestHarnessOptions {
    * customer is. A `marketing: true`
    * email or SMS to anyone else answers `refused` and sends
    * nothing, as on the platform (consent is per customer and channel). By
-   * default every customer is subscribed on both channels.
+   * default every customer is subscribed on every channel. A chat's marketing goes by `whatsapp`.
    */
-  subscribed?: { email?: string[]; sms?: string[] };
+  subscribed?: { email?: string[]; sms?: string[]; whatsapp?: string[] };
+  /**
+   * When a customer (or an order's buyer) last wrote in a chat, by their id: free words go for 24 hours
+   * after it, as on the platform. By default nobody wrote, so only a `template` goes.
+   */
+  chats?: Record<string, { channel: MessagingChannel; wroteAt: string }>;
   /**
    * Ids of orders never placed (a checkout that waits for its payment, or ended
    * without it) and of customers known only from one: a message to them answers
@@ -219,11 +224,11 @@ export interface PluginTestHarnessOptions {
    */
   neverOrdered?: string[];
   /**
-   * Answers an email or SMS the platform would refuse (quiet hours, the
-   * week's limit, a provider that is down): `{ status: "later", reason, at }`.
+   * Answers an email, SMS or chat message the platform would refuse (quiet hours, the
+   * week's limit, a provider that is down, an order with `nothing_to_pay`): `{ status: "later", reason, at }`.
    * Return nothing to let it go. A refused message is not in `harness.sent`.
    */
-  refuseMessage?: (channel: "email" | "sms", input: { to: Person; marketing?: boolean; idempotencyKey?: string }) => PluginMessageResult | undefined | void;
+  refuseMessage?: (channel: "email" | "sms" | "chat", input: { to: Person; marketing?: boolean; payLink?: string; idempotencyKey?: string }) => PluginMessageResult | undefined | void;
 }
 
 /** One `harness.runJob` / `harness.jobStep` step: the run and the job after it. */
@@ -342,7 +347,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
   const logs: PluginLogRecord[] = [];
   /** When each message's idempotency key ends, by channel and key. */
   const messageKeys = new Map<string, number>();
-  const sent = { emails: [] as unknown[], sms: [] as unknown[], notices: [] as unknown[], pushes: [] as unknown[], timeline: [] as unknown[], holds: [] as unknown[], releases: [] as unknown[], risks: [] as unknown[] };
+  const sent = { emails: [] as unknown[], sms: [] as unknown[], chats: [] as unknown[], notices: [] as unknown[], pushes: [] as unknown[], timeline: [] as unknown[], holds: [] as unknown[], releases: [] as unknown[], risks: [] as unknown[] };
   /** Customer roles the app granted, by customer id then role (the platform keeps them per app). */
   const roles = new Map<string, Map<string, { ref: string | null; grantedAt: string }>>();
   const liveCustomers = options.customers ? new Set(options.customers) : null;
@@ -458,28 +463,47 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     return manifest.messaging.recipients.some(({ object: type, field }) => [...(records.get(type)?.values() ?? [])].some((data) => data[field] === to));
   };
   /** Whom a message names, by the platform's own check. */
-  const checkPerson = (input: unknown, channel: "email" | "sms" | "push") => {
+  const checkPerson = (input: unknown, channel: "email" | "sms" | "push" | "chat") => {
     const problem = pluginMessageProblem(channel, (input ?? {}) as Record<string, unknown>, {
       customers: permissions.has("customers.view"), orders: permissions.has("orders.view"), marketing: permissions.has("marketing.send"),
     });
     if (problem) refuse(problem.code, problem.message);
   };
-  const checkTexts = (input: unknown, channel: "email" | "sms" | "push") => {
+  const checkTexts = (input: unknown, channel: "email" | "sms" | "push" | "chat") => {
     const read = pluginMessageTexts(channel, (input ?? {}) as Record<string, unknown>);
     if ("problem" in read) refuse("messaging_invalid", read.problem);
   };
-  const checkMessage = (input: unknown, channel: "email" | "sms") => {
+  const checkMessage = (input: unknown, channel: "email" | "sms" | "chat") => {
     checkTexts(input, channel);
     checkPerson(input, channel);
     const { to } = input as { to: Person };
-    if ("address" in to && !recipientAllowed(channel, to.address.trim())) refuse("messaging_recipient_not_allowed", PLUGIN_MESSAGE_RECIPIENT_RULE);
+    if (channel !== "chat" && "address" in to && !recipientAllowed(channel, to.address.trim())) refuse("messaging_recipient_not_allowed", PLUGIN_MESSAGE_RECIPIENT_RULE);
+  };
+
+  /** What of a chat message may go (apps/api/src/plugins/messaging-chat.ts): the words while the window is open, else the WhatsApp template. */
+  const chatRoute = (input: unknown): { goes: { channel: MessagingChannel; as: "text" | "template" } } | { refused: PluginMessageResult } => {
+    const { to, text, template, channel: only, marketing } = input as { to: Buyer; text?: unknown; template?: unknown; channel?: MessagingChannel; marketing?: boolean };
+    if (text === undefined && template === undefined) refuse("messaging_invalid", "Give text, a template, or both: text goes within 24 hours of the buyer's last message, the template after it.");
+    if (template !== undefined) {
+      const named = appChatTemplateSchema.safeParse(template);
+      if (!named.success) refuse("messaging_invalid", `template: ${named.error.issues[0]?.message}`);
+      if (text === undefined && only !== undefined && only !== "whatsapp") refuse("messaging_invalid", "Only WhatsApp takes a template: give text for this channel.");
+    }
+    const elsewhere = only !== undefined && only !== "whatsapp";
+    if (marketing === true && elsewhere) return { refused: { status: "refused", reason: "no_consent" } };
+    const wrote = options.chats?.["order" in to ? to.order : to.customer];
+    const thread = wrote && (only === undefined ? marketing !== true || wrote.channel === "whatsapp" : wrote.channel === only) ? wrote : undefined;
+    if (text !== undefined && thread && chatWindowOpen(thread.channel, Date.parse(thread.wroteAt) / 1000, clock() / 1000)) return { goes: { channel: thread.channel, as: "text" } };
+    if (template !== undefined && !elsewhere) return { goes: { channel: "whatsapp", as: "template" } };
+    return { refused: { status: "refused", reason: elsewhere && !thread ? "no_contact" : "window_closed" } };
   };
 
   const neverOrdered = (input: unknown) => Object.values((input as { to: Person }).to).some((id) => options.neverOrdered?.includes(id));
   const daysMessages = new Map<string, number[]>();
-  /** One email or SMS as the platform answers it: once per key, to a subscriber when it is marketing, unless the test refuses it. */
-  const sendMessage = (channel: "email" | "sms", input: unknown, outbox: unknown[]): PluginMessageResult => {
+  /** One email, SMS or chat message as the platform answers it: once per key, to a subscriber when it is marketing, unless the test refuses it. */
+  const sendMessage = (channel: "email" | "sms" | "chat", input: unknown, outbox: unknown[]): PluginMessageResult => {
     checkMessage(input, channel);
+    const route = channel === "chat" ? chatRoute(input) : null;
     const { idempotencyKey: key, marketing } = input as { idempotencyKey?: unknown; marketing?: unknown };
     const kept = `${channel}:${key}`;
     if (key !== undefined) {
@@ -489,6 +513,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     }
     if (!consented(input, channel)) return { status: "refused", reason: "no_consent" };
     if (marketing !== true && neverOrdered(input)) return { status: "refused", reason: "no_contact" };
+    if (route && "refused" in route) return route.refused;
     const refused = options.refuseMessage?.(channel, copy(input) as Parameters<NonNullable<typeof options.refuseMessage>>[1]);
     if (refused) return refused;
     const { to } = input as { to: Person };
@@ -500,15 +525,15 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       daysMessages.set(person, [...day, clock()]);
     }
     if (key !== undefined) messageKeys.set(kept, clock() + (marketing === true ? PLUGIN_MARKETING_KEY_SECONDS : PLUGIN_MESSAGE_KEY_SECONDS) * 1000);
-    outbox.push(copy(input));
+    outbox.push(route ? { ...(copy(input) as object), went: route.goes } : copy(input));
     return { status: "sent" };
   };
 
   /** A marketing message goes out only to a customer subscribed on its channel (apps/api/src/plugins/messaging.ts). */
-  const consented = (input: unknown, channel: "email" | "sms") => {
+  const consented = (input: unknown, channel: "email" | "sms" | "chat") => {
     const { marketing, to } = input as { marketing?: boolean; to: Buyer };
     if (marketing !== true) return true;
-    const list = options.subscribed?.[channel];
+    const list = options.subscribed?.[channel === "chat" ? "whatsapp" : channel];
     return list === undefined || list.includes("order" in to ? to.order : to.customer);
   };
 
@@ -713,6 +738,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     // An idempotency key sends once in 24 hours, a marketing message's in 90 days.
     messagingEmail: async (input) => sendMessage("email", input, sent.emails),
     messagingSms: async (input) => sendMessage("sms", input, sent.sms),
+    messagingChat: async (input) => sendMessage("chat", input, sent.chats),
     messagingNotifyStaff: async (input) => void sent.notices.push(copy(input)),
     messagingPush: async (input) => {
       checkPerson(input, "push");
@@ -1254,7 +1280,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       const notAllowed = async () => refuse("messaging_not_allowed", "Provider operations reach their provider with ctx.http, not the store's messaging.");
       const result = await run(
         { kind: "provider", provider: providerId, operation, input: checked.data },
-        { ...bridge, messagingEmail: notAllowed, messagingSms: notAllowed, messagingNotifyStaff: notAllowed, messagingPush: notAllowed },
+        { ...bridge, messagingEmail: notAllowed, messagingSms: notAllowed, messagingChat: notAllowed, messagingNotifyStaff: notAllowed, messagingPush: notAllowed },
       );
       if (!result.ok) return result;
       const answer = schemas.output.safeParse(result.value);

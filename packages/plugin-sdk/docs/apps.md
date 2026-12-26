@@ -391,7 +391,7 @@ What every handler but a checkout function gets:
   - `notification_templates.list`, `.get` (`read_settings`) and `.update` (Sensitive `write_notification_templates`): each customer email's and SMS's wording per message and language.
 - `http.fetch(url, init)`: https only, to `allowedHosts`, never localhost or an IP address: answer an outside service in your tests with the harness's `fetch`, or use its public sandbox. Each redirect hop (at most 5) is checked again. Request and response are at most 1 MiB. `timeoutMs` is 1-30,000 (default 10,000). Its requests a minute are in [Limits](#limits). `Set-Cookie` is dropped.
 - `customFields` (`get`, `set`): values of the app's own declared fields on one resource. The approved grant must cover the owner type. One lane per owner: your fields go through `ctx.customFields`, the merchant's (`custom` namespace) through `ctx.api.call("custom_fields.get_<owner>_values")` and `set_<owner>_values`, which never show an app another app's fields.
-- `messaging`: `email`, `sms`, `push`, `chat` (not yet) and `notifyStaff` ([Messaging](#messaging)).
+- `messaging`: `email`, `sms`, `chat`, `push` and `notifyStaff` ([Messaging](#messaging)).
 - `files`: the files staff gave your forms ([Files](#files)).
 - `timeline.add`, `orders`: a line on an order's timeline; its buyer's history, your risk advice and a hold ([Order timeline and risk](#order-timeline-and-risk)).
 - `customers.roles`: roles your app gives customers ([Customer roles](#customer-roles)).
@@ -812,7 +812,7 @@ A setting with `public: true` reaches your storefront components as `context.app
 
 ## Messaging
 
-`ctx.messaging` sends `email`, `sms` and `push`, and `notifyStaff`. It is refused inside a provider operation. `to` names one person; the platform finds the address and never returns it:
+`ctx.messaging` sends `email`, `sms`, `chat` and `push`, and `notifyStaff`. It is refused inside a provider operation. `to` names one person; the platform finds the address and never returns it:
 
 ```ts fragment
 await ctx.messaging.sms({ to: { order: event.resource.id }, text: { en: "Your order is ready.", bn: "আপনার অর্ডার তৈরি।" }, idempotencyKey: `ready-${event.resource.id}` });
@@ -843,13 +843,36 @@ A service message or a push reaches everybody the store has dealt with: who ever
 
 Write each text (`subject`, `html`, `text`, `title`, `body`) as `{ en: "…", bn: "…" }`, or as one string for everyone. The reader's language goes out, else English: that of the order for `{ order }`, of their latest order for `{ customer }`, the store's for `{ address }` and where there is no order. Every language is held to the limits. `html` is finished markup: escape what a buyer typed before you put it in.
 
-> Not yet in this version: `ctx.messaging.chat`, a message your app starts on WhatsApp, Messenger or Instagram, throws `messaging_unavailable`. Until then use `sms` or `email`, and answer a thread the buyer opened with `conversations.create_message`.
+### In a chat
 
-A chat takes free words only for 24 hours after the buyer last wrote there. After that WhatsApp takes a template the merchant had approved in their own account, and the other channels take nothing. So `chat` takes `text`, a `template` or both, and the store sends the one that may go.
+`chat` writes to a buyer on WhatsApp, Messenger or Instagram. Those channels take free words only for 24 hours after the buyer last wrote there. After that WhatsApp takes a template the merchant had approved in their own account, and the others take nothing. Give both, and the store sends the one that may go:
 
-A recipient field is a `single_line_text` field of your own object that leads an index or is unique alone, holding the address exactly as sent. Limits: subject 200 characters, HTML 100 KiB, text 50 KiB, SMS 1,000 characters.
+```ts fragment
+const answer = await ctx.messaging.chat({
+  to: { order: orderId },
+  text: { en: "Your order is waiting. Pay here: {payLink}", bn: "আপনার অর্ডার অপেক্ষায় আছে। টাকা দিন এখানে: {payLink}" },
+  template: { name: ctx.settings.reminder_template, language: "bn", parameters: ["{payLink}"] },
+  payLink: orderId,
+  idempotencyKey: `pay-reminder-${orderId}`,
+});
+if (answer.status === "refused" && answer.reason === "window_closed") { /* only text, and the 24 hours are over: try sms */ }
+```
 
-`email` and `sms` answer a `status`:
+- `channel` left out: where the buyer wrote last, else WhatsApp at their phone. Messenger and Instagram need a thread the buyer opened (`no_contact`), and never take a template.
+- `template`: ask the merchant for its `name` and `language` in a setting, as their WhatsApp account lists them. The store cannot know which are approved: one WhatsApp refuses answers `provider_failed`.
+- `marketing: true` needs the customer's WhatsApp subscription, and keeps the store's quiet hours and weekly limit. On every other channel it is always `no_consent`: nobody can subscribe there.
+- What goes is filed in the buyer's thread under your app's name. A buyer who never wrote has no thread, and a template does not open one.
+- It goes through the sender the merchant chose; with none, it throws `messaging_unavailable`. To answer a thread you are reading, `conversations.create_message` is enough.
+
+### A pay link
+
+`payLink: orderId` on `email`, `sms` or `chat`, and on `conversations.create_message`, writes that order's private pay link where your words say `{payLink}`, in every language. It needs `read_orders`. The store makes the link as the message leaves and your app never gets it: whoever holds one sees the order. A thread you read back shows "[payment link]" in its place. (An app that itself carries the channel is handed the finished words to deliver: keep none of them.)
+
+The reader must be the order's buyer. `refused` then says why there was no link: `nothing_to_pay` (paid or closed), `not_payable` (no online method on, a card already held, a checkout that ran out), `links_off` (staff turned them off), `not_their_order`. `conversations.create_message` answers these as 422 `pay_link_refused` with `details.reason`.
+
+A recipient field is a `single_line_text` field of your own object that leads an index or is unique alone, holding the address exactly as sent. Limits: subject 200 characters, HTML 100 KiB, text 50 KiB, SMS 1,000 characters, chat 3,500 characters.
+
+`email`, `sms` and `chat` answer a `status`:
 
 - `sent`: the provider took it (`duplicate: true`: under this key before);
 - `later`: it has not gone and may go from `at` on. Make the same call then: in a job's step, `return { at: answer.at }`;
@@ -865,12 +888,14 @@ A recipient field is a `single_line_text` field of your own object that leads an
 | `limit` | The person had 10 messages from your app in 24 hours; for marketing, the week's from every app together, or your app sent its messages of the minute (any other message throws `rate_limited`) |
 | `provider_failed` | The provider certainly did not take it: `refused` when it never takes this message, `later` when it may, for one once the merchant corrects the store's own sender |
 | `unconfirmed` | It may have gone, now or in an earlier send under this key, so it is not repeated |
+| `window_closed` | A chat takes free words no more, and there was no template that may go instead ([In a chat](#in-a-chat)) |
+| `nothing_to_pay`, `not_payable`, `links_off`, `not_their_order` | There is no link to send for the order of `payLink` ([A pay link](#a-pay-link)) |
 
-- One person gets at most 10 emails and SMS that are not marketing from your app in 24 hours, counted by their address: a customer, their orders and an address of theirs are one person, their mailbox and their phone two. The next one answers `later`. A message that surely did not go does not count, nor does one to staff, a push, or a reply in a conversation. Whoever must hear of more than ten things a day, such as a seller with many orders, gets one digest of them.
+- One person gets at most 10 emails, SMS and chat messages that are not marketing from your app in 24 hours, counted by their address: a customer, their orders and an address of theirs are one person, their mailbox and their phone two. The next one answers `later`. A message that surely did not go does not count, nor does one to staff, a push, or a reply in a conversation. Whoever must hear of more than ten things a day, such as a seller with many orders, gets one digest of them.
 - The store sets the quiet hours and the weekly limit (Settings, Customer accounts, Marketing) for all apps, so do not build your own. Quiet hours follow the clock of the customer's country, else the store's.
 - An event can reach your app late, after more has happened. When your words say how an order stands ("we are packing it"), read the order first. The store does this for its own messages, also those your provider carries; it does not know what yours say.
 - A marketing message needs an `idempotencyKey` made from what it is about (`cart_${id}:reminder_1`). It goes at most once under that key: a run that died while sending loses the message, and never doubles it.
-- In a test, `createPluginTestHarness(app, { refuseMessage })` answers these refusals.
+- In a test, `createPluginTestHarness(app, { refuseMessage })` answers these refusals, `chats: { [customerOrOrderId]: { channel, wroteAt } }` says when a buyer last wrote, and `harness.sent.chats` holds each chat message with what went (`went: { channel, as }`).
 
 ## Order timeline and risk
 

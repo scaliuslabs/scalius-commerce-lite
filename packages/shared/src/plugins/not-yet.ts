@@ -8,9 +8,6 @@ import { SCALIUS_PLATFORM_VERSION } from "./api-version";
 
 const notYet = (what: string, instead: string) => `${what} not yet in this version of Scalius (${SCALIUS_PLATFORM_VERSION}). ${instead}`;
 
-/** What `ctx.messaging.chat` answers (`messaging_unavailable`). */
-export const CHAT_NOT_YET = notYet("Messages an app starts on WhatsApp or Messenger are", "Send ctx.messaging.sms or email, or answer an open thread with conversations.create_message.");
-
 type Issue = { path: string; message: string };
 
 /** Every use of something this store cannot do yet, each with what to write instead. */

@@ -281,7 +281,11 @@ export const createOrderObjectSchema = sellableOrderContentSchema.extend({
 /** Schema for creating a new order (POST /api/orders). */
 export const createOrderSchema = createOrderObjectSchema.superRefine(refineDeliveryLine);
 
-export type CreateOrderInput = z.infer<typeof createOrderSchema>;
+/** A delivery charge: an amount, or `"store"`, what the store itself asks for the chosen option at the order's address. */
+export const deliveryChargeInputSchema = z.union([sellableOrderContentSchema.shape.shippingMinor, z.literal("store")]);
+/** An order placed through the app API (`orders.create`): its delivery charge may be the store's own. */
+export const placeOrderSchema = createOrderObjectSchema.extend({ shippingMinor: deliveryChargeInputSchema }).superRefine(refineDeliveryLine);
+export type CreateOrderInput = z.infer<typeof placeOrderSchema>;
 
 /**
  * What an order's quote prices (`quoteManualOrderPlacement`): the create's
@@ -292,7 +296,7 @@ export const quoteManualOrderPlacementSchema = createOrderObjectSchema.omit({
     customerName: true,
     customerPhone: true,
     customerEmail: true,
-}).extend({ pointOfSale: pointOfSaleQuoteInputSchema.optional() }).superRefine(refineDeliveryLine);
+}).extend({ shippingMinor: deliveryChargeInputSchema, pointOfSale: pointOfSaleQuoteInputSchema.optional() }).superRefine(refineDeliveryLine);
 export type ManualOrderPlacementQuoteInput = z.infer<typeof quoteManualOrderPlacementSchema>;
 
 /**
@@ -327,6 +331,8 @@ export const quoteManualOrderSchema = sellableOrderContentSchema.pick({
 }).strict();
 
 export type QuoteManualOrderInput = z.infer<typeof quoteManualOrderSchema>;
+/** What prices a manual order: a quote's fields, or a placed order's, whose delivery charge may be the store's own. */
+export type ManualOrderPricingInput = Omit<QuoteManualOrderInput, "shippingMinor"> & { shippingMinor: z.infer<typeof deliveryChargeInputSchema> };
 
 const amendableOrderItemSchema = sellableOrderItemSchema.extend({
     orderItemId: z.string().min(1).optional(),

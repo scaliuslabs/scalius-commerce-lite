@@ -5570,5 +5570,12 @@
     "change": "sdk.packages/plugin-sdk/src/ui.d.ts#variable:ui: an existing signature changed or gained a required member.",
     "reason": "Pre-release (files of apps, Dec 26, 2026): `ui.to` gains `file(id)`. Everything it had stays as it is.",
     "type": "break"
+  },
+  {
+    "snapshot": "./abi.protocol.snapshot.json",
+    "from": "fc49aa098964611c",
+    "change": "tables.limits.messages.chatChars: a new limit on apps (3500).",
+    "reason": "Pre-release (selling in a chat, Dec 26, 2026): `ctx.messaging.chat` was refused until now, so no app sends one yet. Its free words are at most 3,500 characters, which leaves room for a pay link and the unsubscribe line.",
+    "type": "break"
   }
 ]

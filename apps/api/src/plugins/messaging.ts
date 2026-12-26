@@ -20,6 +20,11 @@
 //     weekly limit, over every app (`sendMarketing`).
 // Its words go out in the reader's language: that of the order, of the customer's
 // latest order, else the store's.
+// `payLink` names an order of the reader's: its private link is made inside the
+// send (../notification-content/message-pay-link.ts), so a repeat under a key
+// makes none, and it is in no answer, log or audit row.
+// Chat messages (`ctx.messaging.chat`) are in ./messaging-chat.ts, on what is
+// exported here.
 // Every send counts against `storeLimits().plugins.messagesPerMinute`, and a
 // message is at most `PLUGIN_MESSAGE_LIMITS`. One app sends one person at most
 // `personPerDay` messages that are not marketing; staff are not counted, and
@@ -31,7 +36,7 @@ import { sha256Hex } from "@scalius/shared/hash";
 import { compactPhone } from "@scalius/shared/phone-input";
 import { readPhoneNumber } from "@scalius/core/utils/store-country";
 import { storeLimits } from "@scalius/shared/capacity";
-import { PLUGIN_MARKETING_KEY_SECONDS, PLUGIN_MESSAGE_KEY_SECONDS, PLUGIN_MESSAGE_LIMITS, PLUGIN_MESSAGE_RECIPIENT_RULE, pluginMessageProblem, pluginMessageTextFits, pluginMessageTexts, type Buyer, type Person, type PluginMessageHtml, type PluginMessageRefusal, type PluginMessageResult } from "@scalius/shared/plugins/messaging";
+import { PAY_LINK_MARK, PLUGIN_MARKETING_KEY_SECONDS, PLUGIN_MESSAGE_KEY_SECONDS, PLUGIN_MESSAGE_LIMITS, PLUGIN_MESSAGE_RECIPIENT_RULE, pluginMessageProblem, pluginMessageTextFits, pluginMessageTexts, type Buyer, type Person, type PluginMessageHtml, type PluginMessageRefusal, type PluginMessageResult } from "@scalius/shared/plugins/messaging";
 import type { AppText } from "@scalius/shared/plugins/reader-text";
 import type { ObjectTypeDeclaration } from "@scalius/shared/plugins/objects";
 import type { MarketingSendPermission } from "@scalius/core/modules/customer-marketing";
@@ -42,15 +47,18 @@ import { claimSend, releaseSend, type SendWindow } from "@scalius/core/utils/sen
 import { dealtWithSql } from "@scalius/core/modules/customers";
 import { wasPlacedSql } from "@scalius/core/modules/order-kernel";
 import type { Database } from "@scalius/database/client";
-import { and, eq, isNull, lte, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, lte, sql } from "drizzle-orm";
 import { pluginWithinRate } from "./authority";
 import type { PluginBridgeEnvironment } from "./bridge";
 import { createAppProviders } from "./providers/app-providers";
 import { createAppProviderRuntime } from "./providers/runtime";
 import { storeTimeZoneOf } from "../utils/store-time-zone";
+import { makeMessagePayLink, type PayLinkReader } from "../notification-content/message-pay-link";
 
 export interface PluginMessagingContext {
   pluginId: string;
+  /** Who the app stands on in a thread: the operator, else the Super Admin who approved it. */
+  approverId: string;
   permissions: Pick<ReadonlySet<string>, "has">;
   /** Whom `to: { address }` may reach beyond staff: any address, or the granted recipient fields of the app's own records. */
   recipients: { readonly anyAddress: boolean; recipients: ReadonlyArray<{ object: string; field: string }> };
@@ -63,10 +71,10 @@ const EMAIL = /^[^\s@<>()",;:]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,63}$/;
 const E164 = /^\+[1-9]\d{6,14}$/;
 
 /** What an app passes: `to`, or the names apps built before 2.0.0 say it with (`customerId`, a bare address), which reach the same person. */
-interface Addressed { to?: Person | string; customerId?: string; marketing?: boolean; idempotencyKey?: string }
+export interface Addressed { to?: Person | string; customerId?: string; marketing?: boolean; payLink?: string; idempotencyKey?: string }
 
 /** The one person a message names, once the grant allows it. */
-function requirePerson(context: PluginMessagingContext, channel: Channel | "push", input: Addressed): Person {
+export function requirePerson(context: PluginMessagingContext, channel: Channel | "push", input: Addressed): Person {
   const { customerId, to: named, marketing } = input ?? {};
   const to = customerId === undefined ? (typeof named === "string" ? { address: named } : named)
     : named === undefined || marketing === true ? { customer: customerId } : undefined;
@@ -91,7 +99,7 @@ async function requireRate(context: PluginMessagingContext): Promise<void> {
 }
 
 /** A buyer as a message finds them: the contact, the customer whose consent counts, the account whose browsers a push reaches, and the language they shopped in. Undefined for an unknown one or a trashed order. A checkout that was never placed, and a customer known only from one, have no contact here: reminding them is marketing, which asks their consent. */
-async function readBuyer(context: PluginMessagingContext, buyer: Buyer) {
+export async function readBuyer(context: PluginMessagingContext, buyer: Buyer) {
   const { buyerLanguage, buyerLocaleSql, latestOrderPresenceSql } = await import("@scalius/core/modules/notifications");
   const db = context.runtime.db();
   const row = "order" in buyer
@@ -106,7 +114,7 @@ async function readBuyer(context: PluginMessagingContext, buyer: Buyer) {
   return row && { ...row, ...(Number(row.known) === 1 ? {} : { email: null, phone: null, accountId: null }), language: buyerLanguage(row.locale) };
 }
 
-async function contactOf(context: PluginMessagingContext, buyer: Buyer) {
+export async function contactOf(context: PluginMessagingContext, buyer: Buyer) {
   const contact = await readBuyer(context, buyer);
   if (!contact) throw new PluginError("messaging_invalid", `The ${"order" in buyer ? "order" : "customer"} was not found.`);
   return contact;
@@ -141,7 +149,7 @@ async function requireRecipient(context: PluginMessagingContext, channel: "email
  * name (never the calling app itself: the bridge refuses messaging inside a
  * provider operation).
  */
-async function messagingRuntime(context: PluginMessagingContext) {
+export async function messagingRuntime(context: PluginMessagingContext) {
   const env = await context.runtime.composedEnv();
   const db = context.runtime.db();
   const encryptionKey = env.CREDENTIAL_ENCRYPTION_KEY;
@@ -154,7 +162,7 @@ function escapeHtml(value: string): string {
 }
 
 /** The customer a marketing message is for (an order stands for its customer), and what the message must carry. Null, whatever the reason: the app hears `no_consent` and learns nothing else about them. */
-async function marketingPermission(context: PluginMessagingContext, buyer: Buyer, channel: Channel): Promise<{ customerId: string; permission: MarketingSendPermission } | null> {
+export async function marketingPermission(context: PluginMessagingContext, buyer: Buyer, channel: "email" | "sms" | "whatsapp"): Promise<{ customerId: string; permission: MarketingSendPermission } | null> {
   const customerId = "order" in buyer ? (await readBuyer(context, buyer))?.customerId : buyer.customer;
   if (!customerId) return null;
   const env = await context.runtime.composedEnv();
@@ -167,7 +175,7 @@ async function marketingPermission(context: PluginMessagingContext, buyer: Buyer
 }
 
 /** The message's texts as a reader of `language` gets them (without one: only checked), or a `messaging_invalid` refusal. */
-function textsIn(channel: Channel | "push", input: object, language?: string): Record<string, string> {
+export function textsIn(channel: Channel | "push", input: object, language?: string): Record<string, string> {
   const read = pluginMessageTexts(channel, (input ?? {}) as Record<string, unknown>, language);
   if ("problem" in read) throw new PluginError("messaging_invalid", read.problem);
   return read.texts;
@@ -187,7 +195,8 @@ const PROVIDER_RETRY_SECONDS = 5 * 60;
 const PROVIDER_REPAIR_SECONDS = 60 * 60;
 const IDEMPOTENCY_KEY = /^[\x20-\x7E]{8,200}$/u;
 
-type Channel = "email" | "sms";
+/** How a message goes out, and under what its key is kept. */
+type Channel = "email" | "sms" | "chat";
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 const isoAt = (seconds: number) => new Date(seconds * 1000).toISOString();
@@ -218,6 +227,13 @@ async function claimKey(db: Database, row: string, now: number, seconds: number)
     if (held) return { state: held.value === "sent" || held.value === "unconfirmed" ? held.value : "sending", until: held.until ?? now };
   }
 }
+/** The answer to a repeat of a message that went under this key; null when none did. */
+export async function sentUnderKey(context: PluginMessagingContext, channel: Channel, key: unknown): Promise<PluginMessageResult | null> {
+  if (key === undefined) return null;
+  const { row } = await messageKey(context, channel, key);
+  const held = await context.runtime.db().select({ value: systemKv.value }).from(systemKv).where(and(eq(systemKv.key, row), gt(systemKv.expiresAt, nowSeconds()))).get();
+  return held?.value === "sent" ? sentBefore : null;
+}
 const releaseKey = (db: Database, row: string) => db.delete(systemKv).where(eq(systemKv.key, row)).run();
 
 /** Runs cleanup that must not hide what happened to the message itself. */
@@ -231,7 +247,34 @@ async function quietly(context: PluginMessagingContext, work: () => Promise<unkn
 
 const sentBefore: PluginMessageResult = { status: "sent", duplicate: true };
 const later = (reason: PluginMessageRefusal, seconds: number): PluginMessageResult => ({ status: "later", reason, at: isoAt(seconds) });
-const refused = (reason: PluginMessageRefusal): PluginMessageResult => ({ status: "refused", reason });
+export const refused = (reason: PluginMessageRefusal): PluginMessageResult => ({ status: "refused", reason });
+
+/** Thrown inside a send that turned out not to go: what the app is told. */
+class NotSent extends Error {
+  constructor(readonly answer: PluginMessageResult) { super("not_sent"); }
+}
+
+/**
+ * Writes the pay link a message asks for into its words, inside the send, so
+ * the claims before it are given back when there is none to send. `went` puts
+ * it on the order's timeline once the message is out.
+ */
+export async function payLinkWriter(context: PluginMessagingContext, orderId: string | undefined, reader: PayLinkReader) {
+  if (orderId === undefined) return { fill: (words: string) => words, went: async () => {} };
+  const db = context.runtime.db();
+  const link = await makeMessagePayLink(db, (await context.runtime.composedEnv() as { STOREFRONT_URL?: string }).STOREFRONT_URL, orderId, reader);
+  if ("refused" in link) throw new NotSent(refused(link.refused));
+  return {
+    fill: (words: string, write: (url: string) => string = (url) => url) => words.replaceAll(PAY_LINK_MARK, write(link.url)),
+    went: async (via: Channel) => {
+      const { recordOrderEvent } = await import("@scalius/core/modules/orders");
+      await recordOrderEvent(db, { orderId, kind: "payment_link", actorId: `app:${context.pluginId}`, data: { change: "sent", via } });
+    },
+  };
+}
+/** The buyer a message reaches, as the pay link's check knows them: by the order it is for, their account and the address it goes to. */
+export const payLinkReader = (person: Person, address: { email?: string | null; phone?: string | null }): PayLinkReader =>
+  ({ ...address, ...("order" in person ? { orderId: person.order } : "customer" in person ? { accountId: person.customer } : {}) });
 
 /**
  * Sends, and what the app is told of it once its key says the same: a message
@@ -249,6 +292,10 @@ async function sendAndSettle(
   try {
     await send();
   } catch (error) {
+    if (error instanceof NotSent) {
+      await release();
+      return error.answer;
+    }
     failure = sendFailureOf(error);
   }
   if (!failure || mayHaveGone(failure)) {
@@ -275,7 +322,7 @@ async function sendAndSettle(
  * app's messages a day: the place is taken before the send and given back with
  * the key.
  */
-async function sendOnce(
+export async function sendOnce(
   context: PluginMessagingContext,
   key: unknown,
   send: (providerKey: string | undefined) => Promise<unknown>,
@@ -325,7 +372,7 @@ async function sendOnce(
  * send that certainly did not go. A run that dies in between keeps its claims,
  * so that message is lost, never doubled.
  */
-async function sendMarketing(
+export async function sendMarketing(
   context: PluginMessagingContext,
   { customerId, permission }: { customerId: string; permission: MarketingSendPermission },
   idempotencyKey: unknown,
@@ -334,7 +381,8 @@ async function sendMarketing(
 ): Promise<PluginMessageResult> {
   const { claimMarketingSend, claimSingleUseMarketingSend, marketingSendTime, readMarketingConsentSettings, releaseMarketingSend, releaseSingleUseMarketingSend } = await import("@scalius/core/modules/customer-marketing");
   const db = context.runtime.db();
-  const target = { customerId, channel };
+  // A chat's marketing goes on WhatsApp alone, under the consent given for it.
+  const target = { customerId, channel: channel === "chat" ? "whatsapp" as const : channel };
   const key = await messageKey(context, channel, idempotencyKey);
   const { sending } = await readMarketingConsentSettings(db);
   const now = nowSeconds();
@@ -383,9 +431,12 @@ export async function sendPluginEmail(context: PluginMessagingContext, input: Em
   textsIn("email", input);
   const person = requirePerson(context, "email", input);
   const deliver = async (message: { to: string; subject: string; html: string; text?: string; headers?: Record<string, string>; idempotencyKey?: string }) => {
+    const link = await payLinkWriter(context, input.payLink, payLinkReader(person, { email: message.to }));
     const { env, db, encryptionKey, appProviders } = await messagingRuntime(context);
     const { sendEmail } = await import("@scalius/core/integrations/email");
-    return sendEmail(message, { env: env as never, db, encryptionKey, appProviders });
+    const html = link.fill(message.html, escapeHtml);
+    await sendEmail({ ...message, html, ...(message.text ? { text: link.fill(message.text) } : {}) }, { env: env as never, db, encryptionKey, appProviders });
+    await link.went("email");
   };
   if (input.marketing === true) {
     const allowed = await marketingPermission(context, person as Buyer, "email");
@@ -428,7 +479,7 @@ export async function sendPluginEmail(context: PluginMessagingContext, input: Em
 }
 
 /** A phone number the SMS providers take (E.164), or null; one without its country code is read in the main market's only one. */
-async function smsNumber(context: PluginMessagingContext, raw: string | null | undefined): Promise<string | null> {
+export async function smsNumber(context: PluginMessagingContext, raw: string | null | undefined): Promise<string | null> {
   const compact = typeof raw === "string" ? compactPhone(raw) : "";
   return E164.test(compact) ? compact : readPhoneNumber(context.runtime.db(), compact);
 }
@@ -457,8 +508,11 @@ export async function sendPluginSms(context: PluginMessagingContext, input: SmsI
   const { getActiveSmsProvider } = await import("@scalius/core/integrations/sms");
   const provider = await getActiveSmsProvider(db, encryptionKey, appProviders);
   if (!provider) throw new PluginError("messaging_unavailable", "No SMS provider is configured.");
-  const send = (text: string) => (providerKey: string | undefined) =>
-    provider.send({ to: phone, text, ...(providerKey ? { idempotencyKey: providerKey } : {}) }, {});
+  const send = (text: string) => async (providerKey: string | undefined) => {
+    const link = await payLinkWriter(context, input.payLink, payLinkReader(person, { phone }));
+    await provider.send({ to: phone, text: link.fill(text), ...(providerKey ? { idempotencyKey: providerKey } : {}) }, {});
+    await link.went("sms");
+  };
   if (!allowed) return sendOnce(context, input.idempotencyKey, send(words), "sms", phone);
   const { footer, unsubscribeUrl } = allowed.permission;
   return sendMarketing(context, allowed, input.idempotencyKey, "sms", send(`${words}\n\n${footer.text}\n${footer.unsubscribeLabel}: ${unsubscribeUrl}`));

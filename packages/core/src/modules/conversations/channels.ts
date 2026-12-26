@@ -30,7 +30,7 @@ import type {
   MessagingInboundMessage,
   MessagingReceipt,
 } from "@scalius/shared/plugins/providers";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, notLike, or, sql } from "drizzle-orm";
 import { ConflictError } from "../../errors";
 import type { NotificationSender } from "../notifications";
 import {
@@ -134,6 +134,59 @@ export async function findChannelThread(db: Database, channel: MessagingChannel,
     .get();
 }
 
+/** A buyer's thread on a chat channel: where a message to them goes, through which provider, and when they last wrote there. */
+export interface BuyerChatThread { conversationId: string; channel: MessagingChannel; address: string; providerId: string; lastInboundAt: number | null }
+
+/** The chat threads of a customer and of a phone (E.164: its WhatsApp thread, whoever it is filed under), the one written on last first. */
+export async function buyerChatThreads(db: Database, buyer: { customerId: string | null; phone: string | null }): Promise<BuyerChatThread[]> {
+  const whose = [
+    ...(buyer.customerId ? [inArray(conversationChannelContacts.conversationId,
+      db.select({ id: conversations.id }).from(conversations).where(eq(conversations.customerId, buyer.customerId)))] : []),
+    ...(buyer.phone ? [and(eq(conversationChannelContacts.channel, "whatsapp"), eq(conversationChannelContacts.contactKey, buyer.phone))] : []),
+  ];
+  if (whose.length === 0) return [];
+  const rows = await db.select({
+    conversationId: conversationChannelContacts.conversationId,
+    channel: conversationChannelContacts.channel,
+    address: conversationChannelContacts.contactKey,
+    providerId: conversationChannelContacts.providerId,
+    lastInboundAt: conversationChannelContacts.lastInboundAt,
+  }).from(conversationChannelContacts)
+    // An erased buyer's address is gone.
+    .where(and(or(...whose), notLike(conversationChannelContacts.contactKey, "erased:%"))).all();
+  return (rows as BuyerChatThread[]).sort((left, right) => (right.lastInboundAt ?? 0) - (left.lastInboundAt ?? 0));
+}
+
+/**
+ * Files a message an app sent on a channel in the buyer's thread, after it
+ * left: staff read what the app said, and receipts find it by `providerRef`.
+ * `failure`: it may not have arrived.
+ */
+export async function fileSentChannelMessage(db: Database, input: {
+  conversationId: string; providerId: string; appId: string; approverId: string; body: string; providerRef?: string | null; failure?: string;
+}): Promise<void> {
+  const line: ConversationLine = { kind: "message", visibility: "public", authorType: "staff", authorUserId: input.approverId, authorAppId: input.appId, body: input.body };
+  let ref = input.providerRef ?? null;
+  for (let attempt = 1; ; attempt += 1) {
+    const thread = await readThread(db, input.conversationId);
+    if (!thread) return;
+    // Nothing is queued: the message is out already.
+    const plan = planConversationAppend(db, thread, [line], { notify: false });
+    const now = nowSeconds();
+    try {
+      await db.batch([...plan.statements, db.insert(conversationChannelMessages).values({
+        messageId: plan.lines[0]!.id, conversationId: thread.id, direction: "outbound", providerId: input.providerId, providerMessageId: ref,
+        status: input.failure ? "failed" : "sent", ...(input.failure ? { failure: input.failure } : {}), createdAt: now, updatedAt: now,
+      })] as unknown as BatchStatements);
+      return;
+    } catch (error) {
+      if (!isConstraintError(error) || attempt === RECEIVE_ATTEMPTS) throw error;
+      // Another line came first, or another message holds the reference: its receipts then find that one.
+      if (attempt === RECEIVE_ATTEMPTS - 1) ref = null;
+    }
+  }
+}
+
 /**
  * Files one inbound message in its contact's thread, creating the thread on
  * the contact's first message. A message id the provider delivered before
@@ -149,6 +202,8 @@ export async function receiveChannelMessage(
   const body = channelMessageBody(message);
   const attachments = storedChannelAttachments(message.attachments);
   const now = nowSeconds();
+  // When the buyer wrote it, not when the push came: a channel may push hours late, and its 24-hour window counts from the message.
+  const wroteAt = message.sentAt ? Math.min(now, Math.floor(Date.parse(message.sentAt) / 1000)) : now;
   let customerId: string | null = null;
 
   for (let attempt = 1; attempt <= RECEIVE_ATTEMPTS; attempt += 1) {
@@ -188,7 +243,7 @@ export async function receiveChannelMessage(
           contactKey: contact.address,
           contactName: contact.name,
           providerId,
-          lastInboundAt: now,
+          lastInboundAt: wroteAt,
           createdAt: now,
           updatedAt: now,
         }),
@@ -198,7 +253,7 @@ export async function receiveChannelMessage(
       statements.push(db.update(conversationChannelContacts).set({
         providerId,
         ...(contact.name ? { contactName: contact.name } : {}),
-        lastInboundAt: now,
+        lastInboundAt: sql`CASE WHEN coalesce(${conversationChannelContacts.lastInboundAt}, 0) > ${wroteAt} THEN ${conversationChannelContacts.lastInboundAt} ELSE ${wroteAt} END`,
         updatedAt: now,
       }).where(eq(conversationChannelContacts.conversationId, id)));
     }
