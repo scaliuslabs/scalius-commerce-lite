@@ -31,7 +31,7 @@ decline (see Sample products).
 | Checkout contact | Phone required (Bangladesh numbers, `+880`), email optional | Built-in defaults (`customer_auth`, phone countries from the selling markets) | Settings → Customer accounts |
 | Payment | Cash on delivery on | Built-in default (no saved payment methods means `cod`) | Settings → Payments |
 | Tax | None (no tax region) | Store setup creates none | Settings → Taxes |
-| Bangladesh pack | Active; Bangladesh places on; bKash, Nagad, SSLCommerz, couriers, SMS and fraud checks off until turned on with their keys | Bangladesh step (activation asks no access; each feature asks its own) | Apps → Bangladesh pack |
+| Bangladesh pack | Active; Bangladesh places on; bKash, SSLCommerz, couriers, SMS and fraud checks off until turned on with their keys | Bangladesh step (activation asks no access; each feature asks its own) | Apps → Bangladesh pack |
 | Places | The pack's dataset (66 cities, 1,258 thanas, 10,226 areas), active as the dataset marks them | The places feature's background load | Settings → Bangladesh places |
 | Delivery | Inside Dhaka ৳70 (the Dhaka city), Outside Dhaka ৳130 (the rest of Bangladesh), 1–2 and 2–3 days | Bangladesh step's Delivery charges (shown and editable before they are added), the zone template (`@scalius/shared/delivery-zone-templates`) | Settings → Shipping |
 | Theme | The default theme; Home's theme step stays open until the merchant publishes it from the editor | Built in | Online store → Theme |

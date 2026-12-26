@@ -1,372 +1,112 @@
 // The Bangladesh courier-history fraud checkers behind the courier-history
 // port (`courier_history`): FraudBD, eCourier Fraud Alert and the
-// custom fraudchecker.link API, each answer normalized into the port's
+// fraudchecker.link API, each documented answer read into the port's
 // `CourierHistory`. The merchant's manual tool on the order page: it advises,
 // it never blocks. They know Bangladesh buyers only
 // (`countries: ["BD"]`), so the platform never asks them about anyone else.
 //
 // Errors are `ProviderError`s with merchant-safe messages: never a credential,
-// a provider body or the buyer's phone. Nothing here logs.
+// a provider body, an address (FraudChecker's holds its key) or the buyer's
+// phone. Nothing here logs.
 
 import { ProviderError, defineCourierHistoryProvider, type CourierHistory, type CourierHistoryInput, type PluginContext, type ProviderConnection } from "@scalius/plugin-sdk";
-import { multipartForm, platformErrorCode, requireText } from "./common";
+import { isObject, parseJsonObject, platformErrorCode, requireText } from "./common";
 
-// ── Normalization (unchanged) ───────────────────────────────────────────
-
-interface NormalizedFraudStats {
-  mobile_number: string;
-  total_parcels: number;
-  total_delivered: number;
-  total_cancel: number;
-  provider_status?: string;
-  message?: string;
-  customer_tag?: string;
-  success_rate?: number;
-  cancel_rate?: number;
-  apis?: Record<
-    string,
-    {
-      total_parcels: number;
-      total_delivered_parcels: number;
-      total_cancelled_parcels: number;
-    }
-  >;
-}
+type Risk = CourierHistory["riskLevel"];
+type Answer = Record<string, unknown>;
+type Counts = Pick<CourierHistory, "totalParcels" | "delivered" | "cancelled">;
 
 /** E.164 as the services take it: a Bangladesh number in national form (01XXXXXXXXX), else without the plus. */
 export function toLocalPhone(phone: string): string {
   return /^\+880\d{10}$/.test(phone) ? `0${phone.slice(4)}` : phone.replace(/^\+/, "");
 }
 
-function normalizeKey(key: string): string {
-  return key.replace(/[^a-z0-9]/gi, "").toLowerCase();
+// ── Reading an answer ─────────────────────────────────────────────────────
+
+const text = (value: unknown, max: number) => (typeof value === "string" && value.trim() ? value.trim().slice(0, max) : undefined);
+const count = (value: unknown) => (typeof value === "number" && value >= 0 ? Math.trunc(value) : null);
+const rate = (value: unknown) => (typeof value === "number" && value >= 0 ? Math.min(100, value) : undefined);
+
+function counts(total: unknown, delivered: unknown, cancelled: unknown): Counts | null {
+  const [totalParcels, came, back] = [count(total), count(delivered), count(cancelled)];
+  return totalParcels === null || came === null || back === null ? null : { totalParcels, delivered: came, cancelled: back };
 }
 
-function asRecord(value: unknown): Record<string, unknown> | null {
-  if (value && typeof value === "object" && !Array.isArray(value)) {
-    return value as Record<string, unknown>;
-  }
-  return null;
+/** What each courier network reports, by its name; one that gives no counts is left out. */
+function perCourier(value: unknown, read: (one: Answer) => Counts | null): Pick<CourierHistory, "couriers"> {
+  const couriers = Object.entries(isObject(value) ? value : {}).slice(0, 50).flatMap(([name, one]) => {
+    const found = isObject(one) ? read(one) : null;
+    return found ? [[name.slice(0, 64), found] as const] : [];
+  });
+  return couriers.length > 0 ? { couriers: Object.fromEntries(couriers) } : {};
 }
 
-function asNumber(value: unknown): number | undefined {
-  if (typeof value === "number" && Number.isFinite(value)) return value;
-  if (typeof value === "string" && value.trim() !== "") {
-    const parsed = Number(value.replace(/[% ,]/g, ""));
-    if (Number.isFinite(parsed)) return parsed;
-  }
-  return undefined;
+const RISKS: readonly Risk[] = ["unknown", "low", "medium", "high"];
+/** What a service says and what the parcels show can disagree (one courier's rating knows nothing of the others): the worse one stands. */
+const worst = (...risks: Risk[]) => RISKS[Math.max(...risks.map((risk) => RISKS.indexOf(risk)))]!;
+
+function countedRisk({ totalParcels, cancelled }: Counts): Risk {
+  if (totalParcels === 0) return "unknown";
+  const share = cancelled / totalParcels;
+  return share >= 0.5 ? "high" : share >= 0.2 ? "medium" : "low";
 }
 
-function findNumber(value: unknown, aliases: string[]): number | undefined {
-  const aliasSet = new Set(aliases.map(normalizeKey));
-  const queue: unknown[] = [value];
-  const seen = new Set<object>();
-
-  while (queue.length > 0) {
-    const current = queue.shift();
-    if (Array.isArray(current)) {
-      queue.push(...current);
-      continue;
-    }
-
-    const record = asRecord(current);
-    if (!record || seen.has(record)) continue;
-    seen.add(record);
-
-    for (const [key, entry] of Object.entries(record)) {
-      if (aliasSet.has(normalizeKey(key))) {
-        const numberValue = asNumber(entry);
-        if (numberValue !== undefined) return numberValue;
-      }
-    }
-
-    queue.push(...Object.values(record));
-  }
-
-  return undefined;
+/** "very_high", "High Risk", "low": the services' words for a risk. */
+function saidRisk(said: unknown): Risk {
+  const word = typeof said === "string" ? said.toLowerCase() : "";
+  return RISKS.find((risk) => risk !== "unknown" && word.includes(risk)) ?? "unknown";
 }
 
-function findString(value: unknown, aliases: string[]): string | undefined {
-  const aliasSet = new Set(aliases.map(normalizeKey));
-  const queue: unknown[] = [value];
-  const seen = new Set<object>();
-
-  while (queue.length > 0) {
-    const current = queue.shift();
-    if (Array.isArray(current)) {
-      queue.push(...current);
-      continue;
-    }
-
-    const record = asRecord(current);
-    if (!record || seen.has(record)) continue;
-    seen.add(record);
-
-    for (const [key, entry] of Object.entries(record)) {
-      if (aliasSet.has(normalizeKey(key)) && typeof entry === "string") {
-        return entry;
-      }
-    }
-
-    queue.push(...Object.values(record));
-  }
-
-  return undefined;
-}
-
-function findValue(value: unknown, aliases: string[]): unknown {
-  const aliasSet = new Set(aliases.map(normalizeKey));
-  const queue: unknown[] = [value];
-  const seen = new Set<object>();
-
-  while (queue.length > 0) {
-    const current = queue.shift();
-    if (Array.isArray(current)) {
-      queue.push(...current);
-      continue;
-    }
-
-    const record = asRecord(current);
-    if (!record || seen.has(record)) continue;
-    seen.add(record);
-
-    for (const [key, entry] of Object.entries(record)) {
-      if (aliasSet.has(normalizeKey(key))) {
-        return entry;
-      }
-    }
-
-    queue.push(...Object.values(record));
-  }
-
-  return undefined;
-}
-
-function stringifyMessage(value: unknown): string | undefined {
-  if (typeof value === "string") return value;
-  if (Array.isArray(value)) {
-    return value
-      .map((entry) => typeof entry === "string" ? entry : undefined)
-      .filter(Boolean)
-      .join(", ") || undefined;
-  }
-  return undefined;
-}
-
-function pickPayload(raw: unknown): unknown {
-  const record = asRecord(raw);
-  if (!record) return raw;
-
-  return (
-    record.data
-    ?? record.result
-    ?? record.response
-    ?? record.payload
-    ?? raw
-  );
-}
-
-function normalizeCourierStats(value: unknown): NormalizedFraudStats | null {
-  const total =
-    findNumber(value, ["total_parcels", "total_parcel", "total_orders", "total_order", "orders", "total_delivery", "total_deliveries", "total"]);
-  const delivered =
-    findNumber(value, ["total_delivered", "total_delivered_parcels", "delivered_parcels", "successful_delivery", "success_parcel", "success", "delivered"]);
-  const cancelled =
-    findNumber(value, ["total_cancel", "total_cancelled_parcels", "total_cancelled", "cancelled_parcels", "canceled_delivery", "cancelled_delivery", "cancel_parcel", "cancelled", "canceled", "cancel", "returned"]);
-
-  if (total === undefined && delivered === undefined && cancelled === undefined) {
-    return null;
-  }
-
+/** `data.Summaries` by courier and `data.totalSummary`, which leaves out a courier that rates the customer (Pathao) and counts nothing. */
+function readFraudBd({ data }: Answer): Omit<CourierHistory, "phone"> | null {
+  if (!isObject(data) || !isObject(data.totalSummary)) return null;
+  const all = data.totalSummary;
+  const total = counts(all.total, all.success, all.cancel);
+  if (!total) return null;
+  const ratings = Object.values(isObject(data.Summaries) ? data.Summaries : {}).filter(isObject).filter((one) => one.data_type === "rating");
+  const rated = ratings[0];
   return {
-    mobile_number: findString(value, ["mobile_number", "mobile", "phone", "phone_number", "recipient_mobile"]) ?? "",
-    total_parcels: total ?? (delivered ?? 0) + (cancelled ?? 0),
-    total_delivered: delivered ?? 0,
-    total_cancel: cancelled ?? 0,
-    provider_status: findString(value, ["customer_status", "customer_tag", "fraud_status", "risk_level", "riskLevel", "status"]),
-    message: stringifyMessage(findValue(value, ["customer_message", "message", "risk_message", "description"])),
-    customer_tag: findString(value, ["customer_tag", "customerTag", "data_type"]),
-    success_rate: findNumber(value, ["successRate", "success_rate", "delivery_success_rate"]),
-    cancel_rate: findNumber(value, ["cancelRate", "cancel_rate"]),
+    ...total,
+    riskLevel: worst(countedRisk(total), ...ratings.map((one) => saidRisk(one.risk_level))),
+    ...(total.totalParcels > 0 ? { successRate: rate(all.successRate), cancelRate: rate(all.cancelRate) } : {}),
+    customerTag: text(rated?.customer_rating, 80),
+    providerStatus: text(rated?.risk_level, 80),
+    message: text(rated?.message, 500),
+    ...perCourier(data.Summaries, (one) => (one.data_type === "rating" ? null : counts(one.total, one.success, one.cancel))),
   };
 }
 
-function findCourierBreakdown(raw: unknown): NormalizedFraudStats["apis"] | undefined {
-  const payload = pickPayload(raw);
-  const record = asRecord(payload) ?? asRecord(raw);
-  if (!record) return undefined;
-
-  const candidate =
-    record.apis
-    ?? record.couriers
-    ?? record.courier
-    ?? record.Summaries
-    ?? record.summaries
-    ?? record.courier_stats
-    ?? record.courierStats
-    ?? record.courier_data
-    ?? record.courierData
-    ?? record.breakdown;
-
-  if (!candidate) return undefined;
-  const entries: Array<[string, unknown]> = Array.isArray(candidate)
-    ? candidate.map((item, index) => {
-        const name =
-          findString(item, ["courier", "courier_name", "courierName", "name", "provider"])
-          ?? `courier_${index + 1}`;
-        return [name, item];
-      })
-    : Object.entries(candidate as Record<string, unknown>);
-
-  const normalized = entries.reduce<NonNullable<NormalizedFraudStats["apis"]>>((acc, [name, value]) => {
-    const stats = normalizeCourierStats(value);
-    if (!stats) return acc;
-
-    acc[name] = {
-      total_parcels: stats.total_parcels,
-      total_delivered_parcels: stats.total_delivered,
-      total_cancelled_parcels: stats.total_cancel,
-    };
-    return acc;
-  }, {});
-
-  return Object.keys(normalized).length > 0 ? normalized : undefined;
-}
-
-function normalizeStatusResponse(raw: unknown, phone: string): NormalizedFraudStats | null {
-  const payload = pickPayload(raw);
-  const status = findString(payload, ["customer_status", "customer_tag", "fraud_status", "risk_level", "riskLevel", "status"])
-    ?? findString(raw, ["customer_status", "customer_tag", "fraud_status", "risk_level", "riskLevel", "status"]);
-  const message = stringifyMessage(findValue(payload, ["customer_message", "message", "risk_message", "description"]))
-    ?? stringifyMessage(findValue(raw, ["customer_message", "message", "risk_message", "description"]));
-
-  if (!status && !message) return null;
-
+/** eCourier gives a status and no counts: "Warning!", "Verified by eCourier" or "New Customer for eCourier", whom it does not know. */
+function readECourier({ customer_status: status, message }: Answer): Omit<CourierHistory, "phone"> | null {
+  const providerStatus = text(status, 80);
+  if (!providerStatus) return null;
   return {
-    mobile_number: findString(payload, ["mobile_number", "mobile", "phone", "phone_number", "recipient_mobile"]) ?? toLocalPhone(phone),
-    total_parcels: 0,
-    total_delivered: 0,
-    total_cancel: 0,
-    provider_status: status,
-    message,
-    customer_tag: findString(payload, ["customer_tag", "customerTag", "data_type"]),
+    riskLevel: /^warning/i.test(providerStatus) ? "high" : /^verified/i.test(providerStatus) ? "low" : "unknown",
+    totalParcels: 0,
+    delivered: 0,
+    cancelled: 0,
+    providerStatus,
+    message: text(Array.isArray(message) ? message.join(", ") : message, 500),
   };
 }
 
-function normalizeFraudResponse(raw: unknown, phone: string): NormalizedFraudStats {
-  const payload = pickPayload(raw);
-  const stats = normalizeCourierStats(payload) ?? normalizeCourierStats(raw);
-  if (!stats) {
-    const statusOnly = normalizeStatusResponse(raw, phone);
-    if (statusOnly) return statusOnly;
-
-    throw new ProviderError("declined", "The fraud check service answered without a status or courier delivery statistics.", { code: "bangladesh_fraud_unreadable" });
-  }
-
+function readFraudChecker(answer: Answer): Omit<CourierHistory, "phone"> | null {
+  const total = counts(answer.total_parcels, answer.total_delivered, answer.total_cancelled);
+  if (!total) return null;
   return {
-    ...stats,
-    mobile_number: stats.mobile_number || toLocalPhone(phone),
-    apis: findCourierBreakdown(raw),
+    ...total,
+    riskLevel: worst(countedRisk(total), saidRisk(answer.risk_status)),
+    ...(total.totalParcels > 0 ? { successRate: rate(answer.delivery_rate) } : {}),
+    providerStatus: text(answer.risk_status, 80),
+    ...perCourier(answer.couriers, (one) => counts(one.total, one.delivered, one.cancelled)),
   };
 }
 
-function riskFromStatus(status: string | undefined): "low" | "medium" | "high" | "unknown" {
-  if (!status) return "unknown";
-
-  const normalized = status.toLowerCase();
-  if (
-    /\b(warning|fraud|blacklist|blacklisted|blocked|high|risky|bad|danger)\b/.test(normalized)
-  ) {
-    return "high";
-  }
-  if (/\b(medium|moderate|suspicious|caution|watch)\b/.test(normalized)) {
-    return "medium";
-  }
-  if (/\b(verified|good|excellent|safe|clear|new customer|low)\b/.test(normalized)) {
-    return "low";
-  }
-
-  return "unknown";
-}
-
-function computeRiskLevel(data: NormalizedFraudStats): "low" | "medium" | "high" | "unknown" {
-  const statusRisk = riskFromStatus(data.provider_status ?? data.customer_tag);
-  if (statusRisk !== "unknown") return statusRisk;
-
-  const { total_parcels, total_cancel } = data;
-
-  if (total_parcels === 0) return "unknown";
-
-  const cancelRate = total_cancel / total_parcels;
-
-  if (cancelRate >= 0.5) return "high";
-  if (cancelRate >= 0.2) return "medium";
-  return "low";
-}
-
-/** A service answer as the port's answer. */
-export function toFraudCheck(raw: unknown, phone: string): CourierHistory {
-  const data = normalizeFraudResponse(raw, phone);
-  const couriers = data.apis
-    ? Object.fromEntries(Object.entries(data.apis).map(([name, stats]) => [name, {
-        totalParcels: stats.total_parcels,
-        delivered: stats.total_delivered_parcels,
-        cancelled: stats.total_cancelled_parcels,
-      }]))
-    : undefined;
-
-  return {
-    riskLevel: computeRiskLevel(data),
-    phone: data.mobile_number,
-    totalParcels: data.total_parcels,
-    delivered: data.total_delivered,
-    cancelled: data.total_cancel,
-    ...(data.success_rate !== undefined ? { successRate: data.success_rate } : {}),
-    ...(data.cancel_rate !== undefined ? { cancelRate: data.cancel_rate } : {}),
-    ...(data.customer_tag !== undefined ? { customerTag: data.customer_tag } : {}),
-    ...(data.provider_status !== undefined ? { providerStatus: data.provider_status } : {}),
-    ...(data.message !== undefined ? { message: data.message } : {}),
-    ...(couriers ? { couriers } : {}),
-  };
-}
+// ── Asking a service ──────────────────────────────────────────────────────
 
 const REQUEST_TIMEOUT_MS = 10_000;
 /** The number a connection test looks up. */
 const TEST_PHONE = "+8801700000000";
-
-const clip = (value: string | undefined, max: number) => (value === undefined ? undefined : value.slice(0, max));
-
-/** The port bounds every text; the services' own words are cut to fit. */
-function bounded(check: CourierHistory): CourierHistory {
-  const couriers = check.couriers
-    ? Object.fromEntries(Object.entries(check.couriers).slice(0, 50).map(([name, stats]) => [name.slice(0, 64), stats]))
-    : undefined;
-  const nonNegative = (value: number) => Math.max(0, Math.trunc(value));
-  const rate = (value: number | undefined) => (value === undefined || !Number.isFinite(value) ? undefined : Math.min(100, Math.max(0, value)));
-  const successRate = rate(check.successRate);
-  const cancelRate = rate(check.cancelRate);
-  const customerTag = clip(check.customerTag, 80);
-  const providerStatus = clip(check.providerStatus, 80);
-  const message = clip(check.message, 500);
-  return {
-    riskLevel: check.riskLevel,
-    phone: check.phone.slice(0, 20),
-    totalParcels: nonNegative(check.totalParcels),
-    delivered: nonNegative(check.delivered),
-    cancelled: nonNegative(check.cancelled),
-    ...(successRate !== undefined ? { successRate } : {}),
-    ...(cancelRate !== undefined ? { cancelRate } : {}),
-    ...(customerTag !== undefined ? { customerTag } : {}),
-    ...(providerStatus !== undefined ? { providerStatus } : {}),
-    ...(message !== undefined ? { message } : {}),
-    ...(couriers ? { couriers: Object.fromEntries(Object.entries(couriers).map(([name, stats]) => [name, {
-      totalParcels: nonNegative(stats.totalParcels),
-      delivered: nonNegative(stats.delivered),
-      cancelled: nonNegative(stats.cancelled),
-    }])) } : {}),
-  };
-}
 
 /** One checker: its settings, its address, its request; the call and the answer are shared. */
 interface Checker {
@@ -374,7 +114,10 @@ interface Checker {
   /** The setting that holds the service address, and the hosts it may name (the app's allowed hosts). */
   urlSetting: string;
   hosts: readonly string[];
-  request(phone: string, ctx: PluginContext): { headers: Record<string, string>; body: string };
+  request(phone: string, ctx: PluginContext): { method: "GET" | "POST"; query?: Record<string, string>; headers: Record<string, string>; body?: string };
+  /** Whether the service did the check: it refuses one with HTTP 200 too. */
+  done: "status" | "success";
+  read(answer: Answer): Omit<CourierHistory, "phone"> | null;
 }
 
 function hostAllowed(hostname: string, hosts: readonly string[]): boolean {
@@ -398,22 +141,17 @@ function serviceUrl(checker: Checker, ctx: PluginContext): string {
 }
 
 async function lookup(checker: Checker, phone: string, ctx: PluginContext): Promise<CourierHistory> {
-  const url = serviceUrl(checker, ctx);
-  const request = checker.request(phone, ctx);
+  const url = new URL(serviceUrl(checker, ctx));
+  const { query, ...request } = checker.request(phone, ctx);
+  for (const [name, value] of Object.entries(query ?? {})) url.searchParams.set(name, value);
   let response;
   try {
-    response = await ctx.http.fetch(url, { method: "POST", ...request, timeoutMs: REQUEST_TIMEOUT_MS });
+    response = await ctx.http.fetch(url.href, { ...request, timeoutMs: REQUEST_TIMEOUT_MS });
   } catch (error) {
     const code = platformErrorCode(error);
     throw new ProviderError("retryable", code === "http_timeout" ? `${checker.label} did not answer in time.` : `${checker.label} could not be reached.`, {
       code: code === "http_timeout" ? "bangladesh_fraud_timeout" : "bangladesh_fraud_unreachable",
     });
-  }
-  let data: unknown = {};
-  try {
-    data = JSON.parse(await response.text());
-  } catch {
-    data = {};
   }
   if (!response.ok) {
     const misconfigured = response.status === 401 || response.status === 403;
@@ -423,7 +161,18 @@ async function lookup(checker: Checker, phone: string, ctx: PluginContext): Prom
       { code: `bangladesh.fraud_http_${response.status}` },
     );
   }
-  return bounded(toFraudCheck(data, phone));
+  const answer = parseJsonObject(await response.text());
+  if (answer?.[checker.done] === false) throw refusal(checker.label, answer.message);
+  const history = answer?.[checker.done] === true ? checker.read(answer) : null;
+  if (!history) throw new ProviderError("declined", `${checker.label} answered in a form the app doesn't recognise.`, { code: "bangladesh_fraud_unreadable" });
+  return { ...history, phone: toLocalPhone(phone) };
+}
+
+/** A check the service did not do: only its words say whether that is about this number or about the store's account. */
+function refusal(label: string, words: unknown): ProviderError {
+  return typeof words === "string" && /\bnumber\b/i.test(words)
+    ? new ProviderError("declined", `${label} does not take this phone number.`, { code: "bangladesh_fraud_number" })
+    : new ProviderError("misconfigured", `${label} refused the check. See in your account there that the key works, the plan is active and its limit or balance is not used up.`, { code: "bangladesh_fraud_refused" });
 }
 
 function fraudProvider(checker: Checker) {
@@ -446,33 +195,40 @@ const secret = (ctx: PluginContext, key: string, label: string) => requireText(c
 
 /** The services' hosts, for the manifest's allowed hosts. */
 export const FRAUD_CHECKERS: Readonly<Record<"fraudchecker" | "fraudbd" | "ecourier", Checker>> = {
-  // The custom API: FormData `phone` and a Bearer token (the built-in "Custom / Legacy API").
+  // Its document has one form: GET with the key in the address, so the address is never logged or quoted.
   fraudchecker: {
     label: "FraudChecker",
     urlSetting: "fraudchecker_api_url",
     hosts: ["fraudchecker.link", "*.fraudchecker.link"],
-    request(phone, ctx) {
-      const form = multipartForm([["phone", toLocalPhone(phone)]]);
-      return { headers: { Authorization: `Bearer ${secret(ctx, "fraudchecker_token", "FraudChecker bearer token")}`, "Content-Type": form.contentType }, body: form.body };
-    },
+    request: (phone, ctx) => ({
+      method: "GET",
+      query: { api_key: secret(ctx, "fraudchecker_api_key", "FraudChecker API key"), phone: toLocalPhone(phone) },
+      headers: { Accept: "application/json" },
+    }),
+    done: "success",
+    read: readFraudChecker,
   },
   fraudbd: {
     label: "FraudBD",
     urlSetting: "fraudbd_api_url",
     hosts: ["fraudbd.com", "*.fraudbd.com"],
     request: (phone, ctx) => ({
+      method: "POST",
       headers: {
         ...json,
         api_key: secret(ctx, "fraudbd_api_key", "FraudBD API key"),
       },
       body: JSON.stringify({ phone_number: toLocalPhone(phone) }),
     }),
+    done: "status",
+    read: readFraudBd,
   },
   ecourier: {
     label: "eCourier Fraud Alert",
     urlSetting: "ecourier_api_url",
     hosts: ["backoffice.ecourier.com.bd", "*.ecourier.com.bd"],
     request: (phone, ctx) => ({
+      method: "POST",
       headers: {
         ...json,
         "API-KEY": secret(ctx, "ecourier_api_key", "eCourier API key"),
@@ -481,6 +237,8 @@ export const FRAUD_CHECKERS: Readonly<Record<"fraudchecker" | "fraudbd" | "ecour
       },
       body: JSON.stringify({ number: toLocalPhone(phone) }),
     }),
+    done: "success",
+    read: readECourier,
   },
 };
 

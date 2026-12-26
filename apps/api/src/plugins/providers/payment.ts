@@ -58,7 +58,7 @@ function buyerWords({ pluginId, bundleSha256, manifest }: PluginInstallation, de
     return name || own?.checkoutDescription ? [[language, { ...(name ? { name } : {}), ...(own?.checkoutDescription ? { description: own.checkoutDescription } : {}) }]] : [];
   }));
   return {
-    // "Nagad (unverified)" at checkout as "Nagad" goes to Nagad: only another name is worth saying.
+    // "Acme Pay (beta)" at checkout as "Acme Pay" goes to Acme Pay: only another name is worth saying.
     ...(declaration.checkoutName && !declaration.name.toLowerCase().includes(declaration.checkoutName.toLowerCase()) ? { provider: declaration.name } : {}),
     ...(declaration.checkoutDescription ? { description: declaration.checkoutDescription } : {}),
     ...(Object.keys(words).length > 0 ? { words } : {}),

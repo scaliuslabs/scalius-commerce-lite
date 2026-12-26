@@ -96,8 +96,8 @@ export function buildOrderNotificationDeliveryReceiptKey(options: {
 }
 
 /**
- * The provider's client reference for one send (GenNet's `csms_id`: at most
- * 20 alphanumerics): a digest of the whole outbox row, channel and recipient,
+ * The provider's client reference for one send (20 alphanumerics, short enough
+ * for a gateway's reference field): a digest of the whole outbox row, channel and recipient,
  * so a retried send keeps one reference and a second recipient or channel of
  * the same row never shares it. Cutting the joined ids instead would keep only
  * the outbox id.
