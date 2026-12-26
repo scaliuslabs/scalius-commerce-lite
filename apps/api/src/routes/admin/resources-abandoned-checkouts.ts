@@ -18,7 +18,7 @@ import { ok } from "../../utils/api-response";
 import { NotFoundError } from "../../utils/api-error";
 import { jsonResponse, namedSharedSchema, successEnvelope } from "../../schemas/responses";
 import { nextCursorSchema } from "../../utils/bounded-page";
-import { resourcePage, resourcePageQuery, updatedOrder } from "../../utils/resource-page";
+import { resourcePage, resourcePageQueryOf, updatedOrder } from "../../utils/resource-page";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
@@ -39,7 +39,7 @@ app.openapi(createRoute({
   description: "Checkouts buyers left, as the checkout.abandoned webhook carries them (AbandonedCheckout: lines and totals in minor units, currency, market presence and language, the matching customer and their marketing consent, a signed recovery link), in (updatedAt, id) order. Filter by status (abandoned: idle an hour; open: still being filled in), start a sync with updatedSince and follow nextCursor. A checkout that became an order or aged out is not listed.",
   request: {
     query: z.object({
-      ...resourcePageQuery,
+      ...resourcePageQueryOf("abandoned_checkouts.list"),
       status: z.enum(["open", "abandoned"]).optional().openapi({ description: "Only checkouts in this state; omitted, both." }),
     }),
   },

@@ -29,7 +29,7 @@ app.openapi(createRoute({
   path: "/customer-consents",
   tags: ["App API - Customers"],
   summary: "Record a marketing consent an app collected",
-  description: "Records that a person agreed to marketing on one channel, with the exact words they saw (kept on the customer's page with the app and the page). Name a customer the store knows (`customerId`), or one `contact` (a phone for sms and whatsapp, an email for email): an unknown one becomes a guest customer, as a newsletter sign-up does. Who said no before stays out: only the person can change that, on the store's own pages. For a `customerId` the answer's `status` says how the consent now stands: `subscribed`, `pending` while the store waits for the person to confirm their e-mail, or `unsubscribed`. For a `contact` it is the same for everybody, `received` or, where the store confirms by e-mail, `pending`: a form tells nobody whether a number is known or once said no. The same consent again changes nothing. Only an app records one here (403 `app_principal_required` otherwise).",
+  description: "Records that a person agreed to marketing on one channel, with the exact words they saw (kept on the customer's page with the app and the page). Name a customer the store knows (`customerId`), or one `contact` (a phone for sms and whatsapp, an email for email): an unknown one becomes a guest customer, as a newsletter sign-up does. Who said no before stays out: only the person can change that, on the store's own pages. For a `customerId` whose account proved the contact the answer's `status` says how the consent now stands: `subscribed`, `pending` while the store waits for the person to confirm their e-mail, or `unsubscribed`. For any other contact, sent here or only typed on that customer, it is the same for everybody, `received` or, where the store confirms by e-mail, `pending`, and it is filed under whoever the contact belongs to: nobody hears whether a number is known or once said no. The same consent again changes nothing. Only an app records one here (403 `app_principal_required` otherwise).",
   request: {
     headers: idempotencyKeyHeaderSchema,
     body: jsonBody(z.object({
@@ -50,7 +50,7 @@ app.openapi(createRoute({
     consent: z.object({
       customerId: z.string().nullable().openapi({ description: "The customer you named; null for a `contact`." }),
       channel: z.enum(MARKETING_CONTACT_CHANNELS),
-      status: z.enum([...MARKETING_CONSENT_STATUSES, "received"]).openapi({ description: "How the consent of a customer you named now stands. For a `contact` the same for everybody: `received`, or `pending` when the store confirms by e-mail." }),
+      status: z.enum([...MARKETING_CONSENT_STATUSES, "received"]).openapi({ description: "How the consent of a customer you named now stands, when their account proved the contact. For any other contact the same for everybody: `received`, or `pending` when the store confirms by e-mail." }),
     }),
   }))) },
 }), async (c) => {

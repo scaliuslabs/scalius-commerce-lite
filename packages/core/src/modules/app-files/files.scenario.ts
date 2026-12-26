@@ -37,10 +37,14 @@ export async function fileScenario(db: Database): Promise<void> {
     await appendAppFile(db, bucket, APP, file.id, utf8("1003,100\n"), step(2, 2_000));
     await appendAppFile(db, bucket, APP, file.id, utf8("1002,200\n"), step(2, 3_000));
     // The run that was thought dead is not: it may not write behind the later one.
-    await expect(appendAppFile(db, bucket, APP, file.id, utf8("1003,100\n"), step(2, 2_000))).rejects.toThrow("later run writes the file");
+    await expect(appendAppFile(db, bucket, APP, file.id, utf8("1003,100\n"), step(2, 2_000))).rejects.toThrow("later run of the job writes the file");
     await appendAppFile(db, bucket, APP, file.id, utf8("1003,200\n"), step(2, 3_000));
     const whole = "অর্ডার,টাকা\n1001,500\n1002,200\n1003,200\n";
     const written = await appendAppFile(db, bucket, APP, file.id, utf8("শেষ,0\n"), step(3, 4_000));
+    // Nor behind the next step's piece: the run that was given up goes on after the job did.
+    for (const [number, startedAt] of [[2, 2_000], [2, 3_000], [1, 1_000]] as const) {
+        await expect(appendAppFile(db, bucket, APP, file.id, utf8("1003,200\n"), step(number, startedAt))).rejects.toThrow("later run of the job writes the file");
+    }
     expect(await contentOf(file.id)).toBe(`${whole}শেষ,0\n`);
     expect(written.sizeBytes).toBe(utf8(`${whole}শেষ,0\n`).byteLength);
 

@@ -38,7 +38,7 @@ import { conversationProductSnapshots } from "@scalius/shared/conversation";
 import { formatOrderNumber, orderNumberTextIn } from "@scalius/shared/order-utils";
 import { readerFormat } from "@scalius/shared/reader-format";
 import { isReady } from "@scalius/shared/readiness";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { sendEmail, type EmailRuntimeContext } from "../../integrations/email";
 import { mayHaveGone, resolveAppProvider, sendFailureOf, type AppProviders } from "../../integrations/provider-port";
 import type { MessageSent, MessagingChannel } from "@scalius/shared/plugins/providers";
@@ -86,7 +86,7 @@ export interface ConversationNotificationOptions {
   /** The app providers a saved SMS or email choice may name. */
   appProviders?: AppProviders;
   /** The reply's words with a fresh pay link of `orderId`, made now, and what to note once they left; null when there is none to send any more. */
-  withPayLink?: (input: { orderId: string; words: string; channel: string; address: string; customerId: string | null }) => Promise<{ words: string; left: () => Promise<void> } | null>;
+  withPayLink?: (input: { orderId: string; words: string; channel: string; address: string; conversationId: string }) => Promise<{ words: string; left: () => Promise<void> } | null>;
 }
 
 export type ConversationNotificationResult =
@@ -440,6 +440,23 @@ async function sendReplyToBuyer(
 const CHANNEL_SEND_TIMEOUT_MS = 15_000;
 
 /**
+ * Writes what became of a chat line, and moves its thread with it: the thread
+ * shows its newest line with its delivery, and who follows `conversations.list`
+ * hears of a change only by the thread's own time. The inbox sorts by the last
+ * message, never by that time. Answers how many lines changed.
+ */
+export async function setChannelDelivery(db: Database, which: SQL, delivery: Partial<Pick<typeof conversationChannelMessages.$inferInsert, "status" | "failure" | "providerMessageId">>): Promise<number> {
+  const [, moved] = await db.batch([
+    // First, while the line is still as `which` says; both in one write.
+    db.update(conversations).set({ updatedAt: sql`unixepoch()` })
+      .where(inArray(conversations.id, db.select({ id: conversationChannelMessages.conversationId }).from(conversationChannelMessages).where(which))),
+    db.update(conversationChannelMessages).set({ ...delivery, updatedAt: sql`unixepoch()` }).where(which)
+      .returning({ messageId: conversationChannelMessages.messageId }),
+  ]);
+  return moved.length;
+}
+
+/**
  * A staff reply in a chat-channel thread, as text through the thread's
  * messaging provider. Sent once: only a `pending` outbound row is sent, under
  * the message id as the provider's idempotency key; a send that was refused or
@@ -453,7 +470,7 @@ async function sendReplyOnChannel(db: Database, thread: ThreadFacts, options: Co
     .where(and(eq(conversationChannelMessages.messageId, thread.messageId), eq(conversationChannelMessages.direction, "outbound")))
     .get();
   if (!row || row.status !== "pending") return buildDispatchResult([]);
-  const pending = and(eq(conversationChannelMessages.messageId, thread.messageId), eq(conversationChannelMessages.status, "pending"));
+  const pending = and(eq(conversationChannelMessages.messageId, thread.messageId), eq(conversationChannelMessages.status, "pending"))!;
   const outcome = (status: OrderNotificationChannelOutcome["status"], retryable: boolean, error?: string): OrderNotificationChannelOutcome => ({
     channel: "whatsapp",
     provider: `${thread.channel}:${row.providerId}`,
@@ -463,7 +480,7 @@ async function sendReplyOnChannel(db: Database, thread: ThreadFacts, options: Co
     ...(error ? { error } : {}),
   });
   const fail = async (failure: string) => {
-    await db.update(conversationChannelMessages).set({ status: "failed", failure, updatedAt: Math.floor(Date.now() / 1000) }).where(pending);
+    await setChannelDelivery(db, pending, { status: "failed", failure });
     return buildDispatchResult([outcome("skipped", false, failure)]);
   };
 
@@ -474,7 +491,7 @@ async function sendReplyOnChannel(db: Database, thread: ThreadFacts, options: Co
   const words = displayBody(thread, language) ?? "";
   if (!words) return fail("The reply has no text to send.");
   // The link is in the words that leave and nowhere else: not in the thread, the outbox or a log.
-  const linked = payLink ? await options.withPayLink?.({ orderId: payLink, words, channel: thread.channel!, address: row.to, customerId: thread.customerId }) : { words, left: async () => {} };
+  const linked = payLink ? await options.withPayLink?.({ orderId: payLink, words, channel: thread.channel!, address: row.to, conversationId: thread.id }) : { words, left: async () => {} };
   if (!linked) return fail("The reply was not sent: its order can't be paid by a link any more.");
   const text = linked.words.slice(0, 4096);
   let sent: MessageSent;
@@ -493,9 +510,7 @@ async function sendReplyOnChannel(db: Database, thread: ThreadFacts, options: Co
     console.warn(JSON.stringify({ event: "conversation_channel_reply_failed", conversationId: thread.id, messageId: thread.messageId, code: failure.code }));
     return fail(mayHaveGone(failure) ? REPLY_UNCONFIRMED : "The channel refused the reply.");
   }
-  const now = Math.floor(Date.now() / 1000);
-  const markSent = (providerMessageId?: string) => db.update(conversationChannelMessages)
-    .set({ status: "sent", ...(providerMessageId ? { providerMessageId } : {}), updatedAt: now }).where(pending);
+  const markSent = (providerMessageId?: string) => setChannelDelivery(db, pending, { status: "sent", ...(providerMessageId ? { providerMessageId } : {}) });
   try {
     // A reference another line already holds: the reply went, its receipts cannot be matched.
     await markSent(sent.providerRef).catch(() => markSent());

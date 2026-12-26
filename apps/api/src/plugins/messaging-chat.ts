@@ -22,7 +22,7 @@ import { mayHaveGone, resolveAppProvider, sendFailureOf } from "@scalius/core/in
 import type { BuyerChatThread } from "@scalius/core/modules/conversations";
 import { payLinkShown } from "../notification-content/message-pay-link";
 import {
-  marketingPermission, messagingRuntime, payLinkReader, payLinkWriter, contactOf, refused, requirePerson, sendMarketing, sendOnce, sentUnderKey, smsNumber, textsIn,
+  marketingPermission, messagingRuntime, payLinkWriter, contactOf, refused, requirePerson, sendMarketing, sendOnce, sentUnderKey, smsNumber, textsIn,
   type Addressed, type PluginMessagingContext,
 } from "./messaging";
 
@@ -61,10 +61,13 @@ export async function sendPluginChat(context: PluginMessagingContext, input: Cha
   const phone = await smsNumber(context, allowed ? allowed.permission.contact : buyer.phone);
   const { buyerChatThreads, fileSentChannelMessage } = await import("@scalius/core/modules/conversations");
   const now = Math.floor(Date.now() / 1000);
-  const threads = (await buyerChatThreads(db, { customerId: buyer.customerId, phone })).filter((thread) =>
+  // About an order: the chat it was placed in, and WhatsApp at its number. Its customer's other chats may be somebody
+  // else's, who typed a number there that its real owner bought with.
+  const taken = allowed ? null : buyer.conversationId;
+  const threads = (await buyerChatThreads(db, { customerId: "customer" in person ? buyer.customerId : null, phone, conversationId: taken })).filter((thread) =>
     (only === undefined ? !allowed || thread.channel === "whatsapp" : thread.channel === only)
     // On WhatsApp the number decides: an order's own, the subscribed one, never another the customer has.
-    && (thread.channel !== "whatsapp" || thread.address === phone || (phone === null && !allowed && "customer" in person)));
+    && (thread.channel !== "whatsapp" || thread.address === phone || thread.conversationId === taken || (phone === null && !allowed && "customer" in person)));
   const open = input.text === undefined ? undefined : threads.find((thread) => chatWindowOpen(thread.channel, thread.lastInboundAt, now));
   const whatsApp = only === undefined || only === "whatsapp" ? threads.find((thread) => thread.channel === "whatsapp") : undefined;
   const number = only === undefined || only === "whatsapp" ? whatsApp?.address ?? phone : null;
@@ -79,8 +82,7 @@ export async function sendPluginChat(context: PluginMessagingContext, input: Cha
   const words = open ? textsIn("chat", input, language).text! : null;
   const footer = allowed && open ? `\n\n${allowed.permission.footer.text}\n${allowed.permission.footer.unsubscribeLabel}: ${allowed.permission.unsubscribeUrl}` : "";
   const carrier = open ? await threadCarrier(open) : await templateSender();
-  const reader = payLinkReader(person, open && open.channel !== "whatsapp" ? {} : { phone: to });
-  if (open) reader.chatCustomerId = buyer.customerId;
+  const reader = { ...(open && open.channel !== "whatsapp" ? {} : { phone: to }), conversationId: thread?.conversationId };
 
   const send = async (providerKey: string | undefined) => {
     const link = await payLinkWriter(context, input.payLink, reader);

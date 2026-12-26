@@ -4,27 +4,39 @@
 // own payment request does (./payment-request.ts): the app is told what became
 // of the message, never the link, because whoever holds one sees the order.
 import type { Database } from "@scalius/database/client";
-import { orders } from "@scalius/database/schema";
-import { eq } from "drizzle-orm";
+import { customers, orders } from "@scalius/database/schema";
+import { eq, sql } from "drizzle-orm";
+import { orderPhoneDoubted } from "@scalius/core/modules/customers";
 import { buyerLanguage, buyerStorefrontLink } from "@scalius/core/modules/notifications";
+import { orderConversationSql } from "@scalius/core/modules/order-kernel";
 import { issuePayLink, payLinksOf } from "@scalius/core/modules/orders";
 import { checkoutHoldExpiredSql, getUnpayableOrderReason, isOnlinePaymentMethod, paymentHeldSql } from "@scalius/core/modules/payments";
 import { paymentMethodsDocument } from "@scalius/core/modules/settings";
 import { orderDueMinor } from "@scalius/shared/order-due";
+import { readPhoneNumber } from "@scalius/core/utils/store-country";
 import { compactPhone } from "@scalius/shared/phone-input";
 import type { PluginMessageRefusal } from "@scalius/shared/plugins/messaging";
 
-/** Whom the message reaches, as far as the store knows them. */
+/**
+ * Whom the message reaches: the address it goes to, and the chat it goes into.
+ * Never a customer: a record holds whatever contact somebody typed on it, and
+ * the orders of whoever that contact really is are filed under it.
+ */
 export interface PayLinkReader {
-  /** The order the message itself is for: its own contact is that order's buyer. */
-  orderId?: string;
-  /** The account they are, whose own orders they may pay. */
-  accountId?: string | null;
   email?: string | null;
+  /** The number an SMS goes to, or the one that writes on WhatsApp. */
   phone?: string | null;
-  /** The customer a chat thread without a phone is filed under. */
-  chatCustomerId?: string | null;
+  /** The chat thread: whoever writes there without a number is known by it alone. */
+  conversationId?: string | null;
 }
+
+const E164 = /^\+[1-9]\d{6,14}$/;
+/** A phone number as the senders take it (E.164), or null; one without its country code is read in the main market's only one. */
+export async function phoneNumberOf(db: Database, raw: string | null | undefined): Promise<string | null> {
+  const compact = typeof raw === "string" ? compactPhone(raw) : "";
+  return E164.test(compact) ? compact : compact ? readPhoneNumber(db, compact) : null;
+}
+const mailbox = (email: string | null | undefined) => email?.trim().toLowerCase() || null;
 
 type Refused = { refused: Extract<PluginMessageRefusal, "not_their_order" | "nothing_to_pay" | "not_payable" | "links_off"> };
 
@@ -39,18 +51,21 @@ export async function readPayableOrder(db: Database, orderId: string, reader: Pa
     paymentMethod: orders.paymentMethod,
     deletedAt: orders.deletedAt,
     presence: orders.presence,
-    customerId: orders.customerId,
-    accountId: orders.accountOwnerCustomerId,
     email: orders.customerEmail,
-    phone: orders.customerPhone,
+    // A number that may be somebody else's shows nobody the order (`orderPhoneIs`).
+    phone: sql<string | null>`CASE WHEN ${orderPhoneDoubted()} THEN NULL ELSE ${orders.customerPhone} END`,
+    // What the account that owns it proved: one it only typed is a stranger's.
+    provenEmail: sql<string | null>`CASE WHEN ${customers.emailVerifiedAt} IS NOT NULL THEN ${customers.email} END`,
+    provenPhone: sql<string | null>`CASE WHEN ${customers.phoneVerifiedAt} IS NOT NULL THEN ${customers.phone} END`,
+    conversationId: orderConversationSql(),
     held: paymentHeldSql(orderId),
     expired: checkoutHoldExpiredSql(),
-  }).from(orders).where(eq(orders.id, orderId)).get();
-  const theirs = order && (reader.orderId === orderId
-    || Boolean(reader.accountId && reader.accountId === order.accountId)
-    || Boolean(reader.email && order.email && reader.email.trim().toLowerCase() === order.email.trim().toLowerCase())
-    || Boolean(reader.phone && order.phone && compactPhone(reader.phone) === compactPhone(order.phone))
-    || Boolean(reader.chatCustomerId && reader.chatCustomerId === order.customerId));
+  }).from(orders).leftJoin(customers, eq(customers.id, orders.accountOwnerCustomerId)).where(eq(orders.id, orderId)).get();
+  const email = mailbox(reader.email);
+  const phone = await phoneNumberOf(db, reader.phone);
+  const theirs = order && (Boolean(email && (email === mailbox(order.email) || email === mailbox(order.provenEmail)))
+    || Boolean(phone && (phone === await phoneNumberOf(db, order.phone) || phone === order.provenPhone))
+    || Boolean(reader.conversationId && reader.conversationId === order.conversationId));
   // An order nobody has, and one in the trash, is nobody's.
   if (!order || !theirs || order.deletedAt) return { refused: "not_their_order" };
   if (orderDueMinor(order) <= 0 || getUnpayableOrderReason(order)) return { refused: "nothing_to_pay" };

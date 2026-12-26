@@ -171,13 +171,13 @@ async function contactRecord(db: Database, contact: { phone: string; email: null
 
 /** A consent an app collected (a pop-up, a chat, a till). */
 export interface AppConsentResult {
-    /** Null for a typed contact: whose it is, is not the app's to learn. */
+    /** The one the app named; null for a typed contact: whose it is, is not the app's to learn. */
     customerId: string | null;
     channel: MarketingChannel;
     /**
-     * Of a customer the app names, how the consent now stands (`unsubscribed`: they said no before, and only they can change
-     * that). Of a typed contact the same for everybody, as the newsletter form answers: `received`, or `pending` when the
-     * store confirms by e-mail.
+     * Of a customer whose account proved the contact, how the consent now stands (`unsubscribed`: they said no before, and
+     * only they can change that). Of any other contact, typed here or on the customer's record, the same for everybody, as
+     * the newsletter form answers: `received`, or `pending` when the store confirms by e-mail.
      */
     status: MarketingConsentView["status"] | "received";
 }
@@ -185,7 +185,8 @@ export interface AppConsentResult {
 /**
  * Records that somebody said yes to an app, with the words they saw. The app only says so: it proves nobody, so it
  * follows the rules of the newsletter form. E-mail waits for its confirmation when the store asks for one, an address
- * nobody knows becomes a guest customer of its own, and a "no" of the address or its customer stands
+ * nobody knows becomes a guest customer of its own, one a named customer never proved is filed as if it had been typed
+ * (under whoever it belongs to, not under them), and a "no" of the address or its customer stands
  * (`MAY_UNDO_OPT_OUT` names no app). The same consent again changes nothing.
  */
 export async function recordAppMarketingConsent(
@@ -216,23 +217,31 @@ export async function recordAppMarketingConsent(
         consentText: { text: words, version },
         doubleOptIn: channel === "email" && settings.emailDoubleOptIn,
     });
+    let typed: { phone: string } | { email: string } | null = "customerId" in input ? null : input;
     if ("customerId" in input) {
-        const customer = await db.select({ accountClaimedAt: customers.accountClaimedAt, id: customers.id, email: customers.email, phone: customers.phone })
-            .from(customers).where(and(eq(customers.id, input.customerId), isNull(customers.deletedAt), isNull(customers.erasedAt))).get();
+        const customer = await db.select({
+            id: customers.id, accountClaimedAt: customers.accountClaimedAt, email: customers.email, phone: customers.phone,
+            emailVerifiedAt: customers.emailVerifiedAt, phoneVerifiedAt: customers.phoneVerifiedAt,
+        }).from(customers).where(and(eq(customers.id, input.customerId), isNull(customers.deletedAt), isNull(customers.erasedAt))).get();
         if (!customer) throw new NotFoundError("Customer not found");
         const contact = marketingConsentContact(channel, customer);
         if (!contact) throw new ValidationError(channel === "email" ? "This customer has no email address." : "This customer has no phone number.", { field: "channel" });
-        await applyConsentChanges(db, { customerId: customer.id, changes: [saidYes(contact)], env: runtime.env, send: runtime.send });
-        const view = (await getCustomerMarketingConsents(db, customer.id)).find((entry) => entry.channel === channel)!;
-        // Nothing written and nothing there: the address stands on the list of those who said no.
-        return { customerId: customer.id, channel, status: view.status === "not_subscribed" ? "unsubscribed" : view.status };
+        if (customer.accountClaimedAt && (channel === "email" ? customer.emailVerifiedAt : customer.phoneVerifiedAt)) {
+            await applyConsentChanges(db, { customerId: customer.id, changes: [saidYes(contact)], env: runtime.env, send: runtime.send });
+            const view = (await getCustomerMarketingConsents(db, customer.id)).find((entry) => entry.channel === channel)!;
+            // Nothing written and nothing there: the address stands on the list of those who said no.
+            return { customerId: customer.id, channel, status: view.status === "not_subscribed" ? "unsubscribed" : view.status };
+        }
+        // Nobody proved it: whoever typed it on this record, it may be somebody else's.
+        typed = channel === "email" ? { email: contact } : { phone: contact };
     }
-    const email = "email" in input ? normalizeEmail(input.email) : null;
+    const customerId = "customerId" in input ? input.customerId : null;
+    const email = typed && "email" in typed ? normalizeEmail(typed.email) : null;
     if ((channel === "email") !== (email !== null)) throw new ValidationError(channel === "email" ? "Send an email address for the email channel." : "Send a phone number for this channel.", { field: "contact" });
-    const phone = "phone" in input ? await readTypedPhone(db, input.phone) : null;
+    const phone = typed && "phone" in typed ? customerId ? typed.phone : await readTypedPhone(db, typed.phone) : null;
     await enforceNewsletterSignupRateLimits(db, { ip: null, contacts: [(email ?? phone)!], hashKey: runtime.rateLimitKey });
-    await applySubscriberChanges(db, { phone, email, name: input.name?.trim() ?? "" }, [saidYes((email ?? phone)!)], runtime);
-    return { customerId: null, channel, status: email !== null && settings.emailDoubleOptIn ? "pending" : "received" };
+    await applySubscriberChanges(db, { phone, email, name: "name" in input ? input.name?.trim() : "" }, [saidYes((email ?? phone)!)], runtime);
+    return { customerId, channel, status: email !== null && settings.emailDoubleOptIn ? "pending" : "received" };
 }
 
 // ── The buyer's account ───────────────────────────────────────────────────

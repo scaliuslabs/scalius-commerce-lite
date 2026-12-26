@@ -62,7 +62,7 @@ app.openapi(createRoute({
   description: "Sales, costs, courier charges and payment fees of each order (OrderMarginResource) in the store's currency, by the rules of the store's own Profit by product report, in (updatedAt, id) order. Start a sync with updatedSince, follow nextCursor, and keep the last `updatedAt` you saw for the next one: whatever changes an order's figures moves its `updatedAt`. A checkout that ended unpaid was never an order and is not listed. It carries no buyer data.",
   request: {
     query: z.object({
-      ...resourcePageQueryWith(ORDERS_PER_PAGE, ORDERS_PER_PAGE),
+      ...resourcePageQueryWith(ORDERS_PER_PAGE, ORDERS_PER_PAGE, "order_margins.list"),
       ids: z.string().trim().min(1).max(ORDERS_PER_PAGE * 129)
         .refine((value) => { const ids = idsOf(value); return ids.length > 0 && ids.length <= ORDERS_PER_PAGE && ids.every((id) => id.length <= 128); }, { message: `Send 1 to ${ORDERS_PER_PAGE} comma-separated ids, each 1 to 128 characters.` })
         .optional()

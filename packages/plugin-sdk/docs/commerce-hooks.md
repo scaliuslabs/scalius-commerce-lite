@@ -323,7 +323,19 @@ The apps Scalius ships follow the same table: whatever they do, yours can do. An
 
 ### Following a list
 
-To keep a copy of the store's records, always send `updatedSince`: the first time `1970-01-01T00:00:00Z`, and after that the last `updatedAt` you saw. Walk `nextCursor` to the end each time. Add no overlap of your own: the store shows a change only once nothing can be written behind it any more, so none is missed. A change therefore shows up a few seconds after it is made (about 20 on a store whose database is Turso, and later while a long write is open on PostgreSQL). The records of the last second you saw come again at the next sync, so write by `id` and let a repeat change nothing. A record that changes while you walk may come twice, the later time as it is then. A list says what changed, never what was deleted: that is an event. For a change at once, take the event ([webhooks](apps.md#your-own-webhook-endpoints)) and use the list to catch up after a gap. A few facts a record shows belong to others and do not move it: a customer's `totalOrders` and `lastOrderAt` (follow the orders), a level's `stockVersion` (a refused stock write answers the one of now), and that a checkout was abandoned (`checkout.abandoned`). A read by `ids`, or without `updatedSince`, shows everything at once and is no place to start following from.
+To keep a copy of the store's records, always send `updatedSince`: the first time `1970-01-01T00:00:00Z`, and after that the last `updatedAt` you saw. Walk `nextCursor` to the end each time. Add no overlap of your own: the store shows a change only once nothing can be written behind it any more, so none that moves `updatedAt` is missed. A change therefore shows up a few seconds after it is made (about 20 on a store whose database is Turso, and later while a long write is open on PostgreSQL). The records of the last second you saw come again at the next sync, so write by `id` and let a repeat change nothing. A record that changes while its page is read is left out and comes on a later page or with the next sync, so the last `updatedAt` you saw never passes a change you were not shown. A list says what changed, never what was deleted: that is an event. For a change at once, take the event ([webhooks](apps.md#your-own-webhook-endpoints)) and use the list to catch up after a gap. A read by `ids`, or without `updatedSince`, shows everything at once and is no place to start following from.
+
+A list tells what moves the record's `updatedAt`. For orders, their margins, products and their shipping profiles that is everything they show. These show something that changes without it:
+
+| List | Not told |
+| --- | --- |
+| `customers.list` | `totalOrders` and `lastOrderAt`: follow the orders |
+| `inventory_levels.list` | `stockVersion`: a refused stock write answers the one of now |
+| `abandoned_checkouts.list` | that a checkout was abandoned or became an order: take `checkout.abandoned` |
+| `warranties.list` | the latest claim: read the record again |
+| `product_specs.list` | a value renamed or merged into another: follow `attribute_values.list` |
+
+Every other list promises the record's own fields and no more: what it shows of another record (a name, a count) may change unseen, so read it whole now and then.
 
 ### Value lists you read are open
 
@@ -374,8 +386,10 @@ Every other list in a representation or an event fact (a warranty's or a claim's
 
 1. `orders.quote` with the items and the address, and no `shippingMethodId`: `deliveryOptions` lists what a buyer's checkout would offer there, each with its price for these items (`[]`: the store does not deliver there). `shippingMinor` is null and the totals hold no delivery yet.
 2. `orders.quote` again with the `shippingMethodId` the buyer chose, still `"store"`: the total to show them.
-3. `orders.create` with the same body, their `contact` or `customerId`, an Idempotency-Key, and that total as `expectedTotalMinor`: a price that moved since is refused (409 `manual_order_total_changed`), never charged.
+3. `orders.create` with the same body, the `contact` they gave you in the chat, the thread as `conversationId`, an Idempotency-Key, and that total as `expectedTotalMinor`: a price that moved since is refused (409 `manual_order_total_changed`), never charged.
 4. The pay link, in your reply: `conversations.create_message` with `payLink: orderId` and `{payLink}` in the words ([A pay link](apps.md#a-pay-link)). Later, a reminder with `ctx.messaging.chat` ([In a chat](apps.md#in-a-chat)).
+
+The `conversationId` is what lets the link go into the chat. A chat on Messenger proves no phone and no email: anybody can type a number there. So a thread's `customerId` says who writes, not whose orders these are: never tell a chat about an order it did not place, and never save a typed number on the customer to find one.
 
 An option the address does not have is refused with `details.deliveryOptions`, those it has. An address in Bangladesh needs `placeIds.city` and `.zone`. The [`chat` example](../examples/chat) takes an order from the first word to the link.
 

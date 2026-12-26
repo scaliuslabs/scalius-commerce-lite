@@ -286,14 +286,15 @@ export async function recordedPaymentLines(
  * create attempt's guard lets one batch commit): who placed it
  * (a staff member, or an app as `app:<id>`) and, during an agent's request,
  * the agent connection (`data.via`, orderEventData), as every other line.
+ * `data.conversationId`: the chat it was placed in (`orderConversationSql`).
  */
-export function buildPlacedOrderEventInsert(db: Database, input: { orderId: string; actorId: string | null }) {
+export function buildPlacedOrderEventInsert(db: Database, input: { orderId: string; actorId: string | null; conversationId?: string | null }) {
     return db.insert(orderEvents).values({
         id: placedOrderEventId(input.orderId),
         orderId: input.orderId,
         kind: "placed",
         body: null,
-        data: orderEventData(null),
+        data: orderEventData(input.conversationId ? { conversationId: input.conversationId } : null),
         ...eventActorColumns(input.actorId),
         createdAt: sql`unixepoch()`,
     });

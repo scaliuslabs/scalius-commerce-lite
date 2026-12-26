@@ -61,6 +61,16 @@ export function wasPlacedSql(): SQL<number> {
 }
 
 /**
+ * The chat thread the `orders` row was placed in (`orders.create`,
+ * `conversationId`), or null. Written with the order and never after: who
+ * writes in a chat without a phone number is shown by nothing else, and the
+ * customer the order is filed under may be shared by whoever typed a number.
+ */
+export function orderConversationSql(): SQL<string | null> {
+    return sql<string | null>`(SELECT json_extract(placed.data, '$.conversationId') FROM ${orderEvents} AS placed WHERE placed.id = 'oev_00placed_' || ${qualifiedColumn(orders.id)})`;
+}
+
+/**
  * Keeps what is known of an order that is placed already, before a payment
  * takes over its method: a cash order paid later by link was placed when it
  * was written. For the batch of that payment, ahead of the order's update.

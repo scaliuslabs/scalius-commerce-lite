@@ -25,7 +25,7 @@ import { encodeListCursorOrNull, type ListCursorShape } from "@scalius/shared/pa
 import { fromMinor, MAX_MINOR_AMOUNT } from "@scalius/shared/money";
 import { keysetOrderBy, readListCursor } from "@scalius/core/utils/keyset";
 import { inJsonArray } from "@scalius/core/utils/in-json-array";
-import { NotFoundError, ValidationError } from "../../utils/api-error";
+import { ForbiddenError, NotFoundError, ValidationError } from "../../utils/api-error";
 import { placeOrderSchema, manualOrderPaymentMethodSchema, pointOfSaleInputSchema, pointOfSaleQuoteInputSchema, quoteManualOrderPlacementSchema, overdueOrderCondition, redeemedCodeCondition, releaseAppOrderHold } from "@scalius/core/modules/orders";
 import { AppError } from "@scalius/core/errors";
 import { recordOrderPayment } from "@scalius/core/modules/payments";
@@ -34,7 +34,7 @@ import { validatedRequest } from "../../openapi/operation-registry/define";
 import { paymentTermsSchema } from "@scalius/shared/payment-terms";
 import { placeManualOrder, quoteManualOrderPlacementOfRequest } from "./orders/create";
 import { created, ok } from "../../utils/api-response";
-import { resourcePage, resourcePageQuery, updatedOrder } from "../../utils/resource-page";
+import { resourcePage, resourcePageQuery, resourcePageQueryOf, updatedOrder } from "../../utils/resource-page";
 import {
   jsonBody,
   jsonResponse,
@@ -146,7 +146,7 @@ function orderChildPage<T extends { id: string; createdAt: string }>(name: strin
 // ─── Orders ──────────────────────────────────────────────────────────────────
 
 const ordersQuery = z.object({
-  ...resourcePageQuery,
+  ...resourcePageQueryOf("orders.list"),
   status: z.string().min(1).max(64).optional(),
   paymentStatus: z.string().min(1).max(64).optional(),
   fulfillmentStatus: z.string().min(1).max(64).optional(),
@@ -268,6 +268,9 @@ const orderCreateObject = z.object({
   attributes: z.record(z.string().max(120), z.string().max(500)).optional().openapi({ description: "Checkout attributes the store's apps declare (`<app id>.<key>`); unknown keys are dropped." }),
   notes: optionalText(500),
   channelSource: z.string().trim().max(64).nullable().optional().openapi({ description: "Where it came in; an app's order defaults to the app's id." }),
+  conversationId: z.string().trim().min(1).max(128).optional().openapi({
+    description: "The inbox thread of the chat channel the buyer placed it in, with the `contact` they gave there (never a customerId). Its pay link and messages about it may then go into that chat; without it they go only to the number or email on the order. Needs read_conversations. Fixed once the order is placed.",
+  }),
   salesChannelId: z.string().trim().min(1).max(160).nullable().optional().openapi({
     description: "The sales channel it sells from; omitted, the online store. An in-person sale names one: an app sells from its own channel (`<app id>:<channel>`, declared in its manifest).",
   }),
@@ -301,12 +304,15 @@ const pointOfSaleBodyIssue = {
 const orderCreateBody = orderCreateObject.refine((value) => Boolean(value.customerId) !== Boolean(value.contact), {
   message: "Send customerId or contact, not both.",
   path: ["customerId"],
+}).refine((value) => !value.conversationId || Boolean(value.contact), {
+  message: "With conversationId send the contact the buyer gave in that chat: a customer's saved contact may be somebody else's.",
+  path: ["contact"],
 }).refine((value) => !value.paymentTerms || value.paymentMethod === "net_terms", {
   message: "paymentTerms goes with paymentMethod net_terms.",
   path: ["paymentTerms"],
 }).refine(pointOfSaleBodyRule, pointOfSaleBodyIssue);
 
-const orderQuoteBody = orderCreateObject.omit({ contact: true, expectedTotalMinor: true }).extend({
+const orderQuoteBody = orderCreateObject.omit({ contact: true, conversationId: true, expectedTotalMinor: true }).extend({
   customerId: z.string().trim().min(1).max(128).optional().openapi({
     description: "The customer it would be for: a tax-exempt customer pays no tax. No contact is needed to price an order.",
   }),
@@ -389,6 +395,11 @@ app.openapi(createRoute({
       .from(customers).where(and(eq(customers.id, body.customerId), isNull(customers.deletedAt))).get()
     : null;
   if (body.customerId && !customer) throw new NotFoundError("Customer not found");
+  if (body.conversationId) {
+    if (!(c.get("adminPermissions") as ReadonlySet<string> | undefined)?.has(PERMISSIONS.CONVERSATIONS_VIEW)) throw new ForbiddenError("conversationId needs the read_conversations scope.");
+    const { readChannelContact } = await import("@scalius/core/modules/conversations");
+    if (!await readChannelContact(db, body.conversationId)) throw new ValidationError("conversationId is a thread of a chat channel.", { field: "conversationId" });
+  }
   const contact = customer
     ? { name: customer.name, email: customer.email ?? null, phone: (customer.phone as string | null) || null }
     : { name: body.contact!.name, email: body.contact!.email ?? null, phone: body.contact!.phone ?? null };
@@ -405,6 +416,7 @@ app.openapi(createRoute({
     customerName: contact.name,
     customerPhone: contact.phone,
     customerEmail: contact.email,
+    ...(body.conversationId ? { conversationId: body.conversationId } : {}),
     ...(body.expectedTotalMinor !== undefined ? { expectedTotalMinor: body.expectedTotalMinor } : {}),
   });
   if (!parsed.success) throw invalidOrder(parsed.error.issues);
@@ -856,7 +868,7 @@ app.openapi(createRoute({
 // ─── Products and variants ───────────────────────────────────────────────────
 
 const productsQuery = z.object({
-  ...resourcePageQuery,
+  ...resourcePageQueryOf("products.list"),
   status: z.enum(["active", "draft", "trashed"]).optional().openapi({ description: "Omit for active and draft products." }),
   ids: listIdsQuery,
   sku: z.string().trim().min(1).max(100).optional().openapi({ description: "The product with this SKU (any case)." }),
@@ -977,7 +989,7 @@ app.openapi(createRoute({
 // ─── Customers ───────────────────────────────────────────────────────────────
 
 const customersQuery = z.object({
-  ...resourcePageQuery,
+  ...resourcePageQueryOf("customers.list"),
   email: z.string().trim().email().max(254).optional()
     .openapi({ description: "The customer's email, matched whole; an account that did not prove it is left out, since it may be somebody else's. Needs read_customer_emails." }),
   phone: z.string().trim().regex(/^\+[1-9]\d{6,14}$/u, "Use the E.164 number, such as +8801712345678.").optional()

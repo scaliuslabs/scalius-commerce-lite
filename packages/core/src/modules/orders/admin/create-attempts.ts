@@ -415,6 +415,7 @@ function normalizeAdminOrderCreateRequest(input: CreateOrderInput): Record<strin
     })),
     ...(input.shippingMethodId ? { shippingMethodId: input.shippingMethodId } : {}),
     ...(channelSource ? { channelSource } : {}),
+    ...(input.conversationId ? { conversationId: input.conversationId } : {}),
     ...(input.customerId ? { customerId: input.customerId } : {}),
     ...(input.attributes && Object.keys(input.attributes).length > 0
       ? { attributes: Object.entries(input.attributes).sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)) }

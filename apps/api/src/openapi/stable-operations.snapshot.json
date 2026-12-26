@@ -9552,10 +9552,10 @@
       "schema": {
        "type": "string",
        "format": "date-time",
-       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed."
+       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made. Not told: that a checkout was abandoned or became an order (take the event `checkout.abandoned`)."
       },
       "required": false,
-      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.",
+      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made. Not told: that a checkout was abandoned or became an order (take the event `checkout.abandoned`).",
       "name": "updatedSince",
       "in": "query"
      },
@@ -10103,10 +10103,10 @@
       "schema": {
        "type": "string",
        "format": "date-time",
-       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed."
+       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without."
       },
       "required": false,
-      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.",
+      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without.",
       "name": "updatedSince",
       "in": "query"
      }
@@ -10729,10 +10729,10 @@
       "schema": {
        "type": "string",
        "format": "date-time",
-       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed."
+       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without."
       },
       "required": false,
-      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.",
+      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without.",
       "name": "updatedSince",
       "in": "query"
      }
@@ -11128,10 +11128,10 @@
       "schema": {
        "type": "string",
        "format": "date-time",
-       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed."
+       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without."
       },
       "required": false,
-      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.",
+      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without.",
       "name": "updatedSince",
       "in": "query"
      },
@@ -11560,10 +11560,10 @@
       "schema": {
        "type": "string",
        "format": "date-time",
-       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed."
+       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without."
       },
       "required": false,
-      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.",
+      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without.",
       "name": "updatedSince",
       "in": "query"
      },
@@ -11880,10 +11880,10 @@
       "schema": {
        "type": "string",
        "format": "date-time",
-       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed."
+       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without."
       },
       "required": false,
-      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.",
+      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without.",
       "name": "updatedSince",
       "in": "query"
      },
@@ -12048,10 +12048,10 @@
       "schema": {
        "type": "string",
        "format": "date-time",
-       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed."
+       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without."
       },
       "required": false,
-      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.",
+      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without.",
       "name": "updatedSince",
       "in": "query"
      },
@@ -12204,10 +12204,10 @@
       "schema": {
        "type": "string",
        "format": "date-time",
-       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed."
+       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without."
       },
       "required": false,
-      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.",
+      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without.",
       "name": "updatedSince",
       "in": "query"
      },
@@ -12613,7 +12613,7 @@
            "not_subscribed",
            "received"
           ],
-          "description": "How the consent of a customer you named now stands. For a `contact` the same for everybody: `received`, or `pending` when the store confirms by e-mail."
+          "description": "How the consent of a customer you named now stands, when their account proved the contact. For any other contact the same for everybody: `received`, or `pending` when the store confirms by e-mail."
          }
         },
         "required": [
@@ -12817,10 +12817,10 @@
       "schema": {
        "type": "string",
        "format": "date-time",
-       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed."
+       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without."
       },
       "required": false,
-      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.",
+      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without.",
       "name": "updatedSince",
       "in": "query"
      }
@@ -13279,10 +13279,10 @@
       "schema": {
        "type": "string",
        "format": "date-time",
-       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed."
+       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made. Not told: `totalOrders` and `lastOrderAt` (follow the orders)."
       },
       "required": false,
-      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.",
+      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made. Not told: `totalOrders` and `lastOrderAt` (follow the orders).",
       "name": "updatedSince",
       "in": "query"
      },
@@ -13658,10 +13658,10 @@
       "schema": {
        "type": "string",
        "format": "date-time",
-       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed."
+       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without."
       },
       "required": false,
-      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.",
+      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without.",
       "name": "updatedSince",
       "in": "query"
      },
@@ -13898,10 +13898,10 @@
       "schema": {
        "type": "string",
        "format": "date-time",
-       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed."
+       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without."
       },
       "required": false,
-      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.",
+      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without.",
       "name": "updatedSince",
       "in": "query"
      },
@@ -13998,10 +13998,10 @@
       "schema": {
        "type": "string",
        "format": "date-time",
-       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed."
+       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without."
       },
       "required": false,
-      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.",
+      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without.",
       "name": "updatedSince",
       "in": "query"
      },
@@ -14903,10 +14903,10 @@
       "schema": {
        "type": "string",
        "format": "date-time",
-       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed."
+       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made. Not told: `stockVersion`, which a reservation moves too (a refused stock write answers the one of now)."
       },
       "required": false,
-      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.",
+      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made. Not told: `stockVersion`, which a reservation moves too (a refused stock write answers the one of now).",
       "name": "updatedSince",
       "in": "query"
      },
@@ -15399,10 +15399,10 @@
       "schema": {
        "type": "string",
        "format": "date-time",
-       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed."
+       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without."
       },
       "required": false,
-      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.",
+      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without.",
       "name": "updatedSince",
       "in": "query"
      },
@@ -17539,6 +17539,12 @@
           "maxLength": 64,
           "description": "Where it came in; an app's order defaults to the app's id."
          },
+         "conversationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "The inbox thread of the chat channel the buyer placed it in, with the `contact` they gave there (never a customerId). Its pay link and messages about it may then go into that chat; without it they go only to the number or email on the order. Needs read_conversations. Fixed once the order is placed."
+         },
          "salesChannelId": {
           "type": "string",
           "nullable": true,
@@ -18960,10 +18966,10 @@
       "schema": {
        "type": "string",
        "format": "date-time",
-       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed."
+       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without."
       },
       "required": false,
-      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.",
+      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without.",
       "name": "updatedSince",
       "in": "query"
      },
@@ -20017,10 +20023,10 @@
       "schema": {
        "type": "string",
        "format": "date-time",
-       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed."
+       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without."
       },
       "required": false,
-      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.",
+      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without.",
       "name": "updatedSince",
       "in": "query"
      },
@@ -21244,10 +21250,10 @@
       "schema": {
        "type": "string",
        "format": "date-time",
-       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed."
+       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made. Not told: a value renamed or merged into another (follow `attribute_values.list`)."
       },
       "required": false,
-      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.",
+      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made. Not told: a value renamed or merged into another (follow `attribute_values.list`).",
       "name": "updatedSince",
       "in": "query"
      },
@@ -23187,10 +23193,10 @@
       "schema": {
        "type": "string",
        "format": "date-time",
-       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed."
+       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without."
       },
       "required": false,
-      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.",
+      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without.",
       "name": "updatedSince",
       "in": "query"
      },
@@ -24786,10 +24792,10 @@
       "schema": {
        "type": "string",
        "format": "date-time",
-       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed."
+       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without."
       },
       "required": false,
-      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.",
+      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without.",
       "name": "updatedSince",
       "in": "query"
      },
@@ -25139,10 +25145,10 @@
       "schema": {
        "type": "string",
        "format": "date-time",
-       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed."
+       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without."
       },
       "required": false,
-      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.",
+      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without.",
       "name": "updatedSince",
       "in": "query"
      }
@@ -27105,10 +27111,10 @@
       "schema": {
        "type": "string",
        "format": "date-time",
-       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed."
+       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without."
       },
       "required": false,
-      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.",
+      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without.",
       "name": "updatedSince",
       "in": "query"
      },
@@ -27358,10 +27364,10 @@
       "schema": {
        "type": "string",
        "format": "date-time",
-       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed."
+       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without."
       },
       "required": false,
-      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.",
+      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without.",
       "name": "updatedSince",
       "in": "query"
      },
@@ -27796,10 +27802,10 @@
       "schema": {
        "type": "string",
        "format": "date-time",
-       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed."
+       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without."
       },
       "required": false,
-      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.",
+      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without.",
       "name": "updatedSince",
       "in": "query"
      }
@@ -27985,10 +27991,10 @@
       "schema": {
        "type": "string",
        "format": "date-time",
-       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed."
+       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without."
       },
       "required": false,
-      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.",
+      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without.",
       "name": "updatedSince",
       "in": "query"
      },
@@ -30390,10 +30396,10 @@
       "schema": {
        "type": "string",
        "format": "date-time",
-       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed."
+       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without."
       },
       "required": false,
-      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.",
+      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without.",
       "name": "updatedSince",
       "in": "query"
      },
@@ -31706,10 +31712,10 @@
       "schema": {
        "type": "string",
        "format": "date-time",
-       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed."
+       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made. Not told: the latest claim (read the record again)."
       },
       "required": false,
-      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.",
+      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made. Not told: the latest claim (read the record again).",
       "name": "updatedSince",
       "in": "query"
      },

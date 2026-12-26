@@ -491,7 +491,7 @@ export async function createManualOrder(
                     before: [buildAdminOrderCreateAttemptGuard(db, attempt)],
                     after: [
                         // "Order created by …": the staff member, app or agent connection that placed it.
-                        buildPlacedOrderEventInsert(db, { orderId, actorId: actor }) as unknown as SQLiteBatchItem,
+                        buildPlacedOrderEventInsert(db, { orderId, actorId: actor, conversationId: data.conversationId }) as unknown as SQLiteBatchItem,
                         ...(pricesSetEventId ? [buildOrderEventInsert(db, {
                             id: pricesSetEventId,
                             orderId,

@@ -31764,6 +31764,10 @@ export type PostApiV1AdminResourcesOrdersData = {
          */
         channelSource?: string | null;
         /**
+         * The inbox thread of the chat channel the buyer placed it in, with the `contact` they gave there (never a customerId). Its pay link and messages about it may then go into that chat; without it they go only to the number or email on the order. Needs read_conversations. Fixed once the order is placed.
+         */
+        conversationId?: string;
+        /**
          * The sales channel it sells from; omitted, the online store. An in-person sale names one: an app sells from its own channel (`<app id>:<channel>`, declared in its manifest).
          */
         salesChannelId?: string | null;
@@ -33755,7 +33759,7 @@ export type GetApiV1AdminResourcesCustomersData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made. Not told: `totalOrders` and `lastOrderAt` (follow the orders).
          */
         updatedSince?: string;
         /**
@@ -36090,7 +36094,7 @@ export type GetApiV1AdminResourcesProductSpecsData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made. Not told: a value renamed or merged into another (follow `attribute_values.list`).
          */
         updatedSince?: string;
         /**
@@ -36931,7 +36935,7 @@ export type GetApiV1AdminResourcesPayoutsData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without.
          */
         updatedSince?: string;
         /**
@@ -37270,7 +37274,7 @@ export type GetApiV1AdminResourcesConversationsData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without.
          */
         updatedSince?: string;
         /**
@@ -38122,7 +38126,7 @@ export type GetApiV1AdminResourcesDiscountsData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without.
          */
         updatedSince?: string;
         /**
@@ -38193,7 +38197,7 @@ export type GetApiV1AdminResourcesCustomerSegmentsData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without.
          */
         updatedSince?: string;
     };
@@ -38545,7 +38549,7 @@ export type GetApiV1AdminResourcesAbandonedCheckoutsData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made. Not told: that a checkout was abandoned or became an order (take the event `checkout.abandoned`).
          */
         updatedSince?: string;
         /**
@@ -40964,7 +40968,7 @@ export type GetApiV1AdminResourcesTaxClassesData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without.
          */
         updatedSince?: string;
     };
@@ -41319,7 +41323,7 @@ export type GetApiV1AdminResourcesTaxClassificationsData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without.
          */
         updatedSince?: string;
         kind?: 'product' | 'variant';
@@ -41635,7 +41639,7 @@ export type GetApiV1AdminResourcesDigitalAssetsData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without.
          */
         updatedSince?: string;
         /**
@@ -41758,7 +41762,7 @@ export type GetApiV1AdminResourcesDigitalAccessData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without.
          */
         updatedSince?: string;
         /**
@@ -41984,7 +41988,7 @@ export type GetApiV1AdminResourcesWarrantiesData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made. Not told: the latest claim (read the record again).
          */
         updatedSince?: string;
         /**
@@ -42315,7 +42319,7 @@ export type GetApiV1AdminResourcesReviewsData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without.
          */
         updatedSince?: string;
         /**
@@ -42806,7 +42810,7 @@ export type PostApiV1AdminResourcesCustomerConsentsResponses = {
                 customerId: string | null;
                 channel: 'email' | 'sms' | 'whatsapp';
                 /**
-                 * How the consent of a customer you named now stands. For a `contact` the same for everybody: `received`, or `pending` when the store confirms by e-mail.
+                 * How the consent of a customer you named now stands, when their account proved the contact. For any other contact the same for everybody: `received`, or `pending` when the store confirms by e-mail.
                  */
                 status: 'subscribed' | 'pending' | 'unsubscribed' | 'not_subscribed' | 'received';
             };
@@ -42829,7 +42833,7 @@ export type GetApiV1AdminResourcesStaffData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without.
          */
         updatedSince?: string;
         /**
@@ -53920,7 +53924,7 @@ export type GetApiV1AdminResourcesInventoryLevelsData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made. Not told: `stockVersion`, which a reservation moves too (a refused stock write answers the one of now).
          */
         updatedSince?: string;
         /**
@@ -53999,7 +54003,7 @@ export type GetApiV1AdminResourcesSuppliersData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without.
          */
         updatedSince?: string;
         /**
@@ -54282,7 +54286,7 @@ export type GetApiV1AdminResourcesPurchaseOrdersData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without.
          */
         updatedSince?: string;
         /**
@@ -54883,7 +54887,7 @@ export type GetApiV1AdminResourcesInventoryTransfersData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without.
          */
         updatedSince?: string;
         /**
@@ -55438,7 +55442,7 @@ export type GetApiV1AdminResourcesAttributesData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without.
          */
         updatedSince?: string;
         /**
@@ -55914,7 +55918,7 @@ export type GetApiV1AdminResourcesAttributesByIdValuesData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without.
          */
         updatedSince?: string;
     };
@@ -56275,7 +56279,7 @@ export type GetApiV1AdminResourcesAttributeGroupsData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without.
          */
         updatedSince?: string;
     };
@@ -60936,7 +60940,7 @@ export type GetApiV1AdminResourcesCategoriesData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without.
          */
         updatedSince?: string;
         /**
@@ -61063,7 +61067,7 @@ export type GetApiV1AdminResourcesCollectionsData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without.
          */
         updatedSince?: string;
         /**
@@ -61134,7 +61138,7 @@ export type GetApiV1AdminResourcesBrandsData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without.
          */
         updatedSince?: string;
         /**
@@ -61209,7 +61213,7 @@ export type GetApiV1AdminResourcesPagesData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without.
          */
         updatedSince?: string;
         /**
@@ -62139,7 +62143,7 @@ export type GetApiV1AdminResourcesUrlRedirectsData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without.
          */
         updatedSince?: string;
         search?: string;
@@ -62573,7 +62577,7 @@ export type GetApiV1AdminResourcesSeoFieldsData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change of the record's own fields comes a few seconds after it is made; what it shows of other records may change without.
          */
         updatedSince?: string;
     };

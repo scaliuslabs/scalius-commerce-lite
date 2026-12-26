@@ -81,7 +81,7 @@ app.openapi(createRoute({
   description: "With orderId: the order's records, the store's own warranty (one per handed-over fulfilment line) and every app's coverage (one per unit). Without it: the calling app's own records across the store (another app's, and the store's own, are never listed; staff and agents name an orderId). In (updatedAt, id) order, a record's update being its issue or its void: start a sync with updatedSince and follow nextCursor. Narrow by orderItemId, status (`active`, `expired`, `voided`) and policyKey (the plan's key). Each record carries its order's number, its item, unit, code, start and end (null for lifetime) and its latest claim.",
   request: {
     query: z.object({
-      ...resourcePageQueryWith(50, 50),
+      ...resourcePageQueryWith(50, 50, "warranties.list"),
       orderId: z.string().min(1).max(80).optional().openapi({ description: "The order; leave it out to list the app's own records across the store." }),
       orderItemId: z.string().min(1).max(80).optional().openapi({ description: "Only this line's records." }),
       status: z.enum(WARRANTY_STATUSES).optional().openapi({ description: "`active`: not voided, lifetime or not yet ended; `expired`: a period that ended; `voided`." }),

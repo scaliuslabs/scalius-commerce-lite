@@ -33,8 +33,6 @@
 
 import { customers, orders, systemKv, user } from "@scalius/database/schema";
 import { sha256Hex } from "@scalius/shared/hash";
-import { compactPhone } from "@scalius/shared/phone-input";
-import { readPhoneNumber } from "@scalius/core/utils/store-country";
 import { storeLimits } from "@scalius/shared/capacity";
 import { PAY_LINK_MARK, PLUGIN_MARKETING_KEY_SECONDS, PLUGIN_MESSAGE_KEY_SECONDS, PLUGIN_MESSAGE_LIMITS, PLUGIN_MESSAGE_RECIPIENT_RULE, pluginMessageProblem, pluginMessageTextFits, pluginMessageTexts, type Buyer, type Person, type PluginMessageHtml, type PluginMessageRefusal, type PluginMessageResult } from "@scalius/shared/plugins/messaging";
 import type { AppText } from "@scalius/shared/plugins/reader-text";
@@ -45,7 +43,7 @@ import { mayHaveGone, sendFailureOf, SENDER_NOT_SET_UP } from "@scalius/core/int
 import type { ProviderError } from "@scalius/shared/plugins/providers";
 import { claimSend, releaseSend, type SendWindow } from "@scalius/core/utils/send-limit";
 import { dealtWithSql } from "@scalius/core/modules/customers";
-import { wasPlacedSql } from "@scalius/core/modules/order-kernel";
+import { orderConversationSql, wasPlacedSql } from "@scalius/core/modules/order-kernel";
 import type { Database } from "@scalius/database/client";
 import { and, eq, gt, isNull, lte, sql } from "drizzle-orm";
 import { pluginWithinRate } from "./authority";
@@ -53,7 +51,7 @@ import type { PluginBridgeEnvironment } from "./bridge";
 import { createAppProviders } from "./providers/app-providers";
 import { createAppProviderRuntime } from "./providers/runtime";
 import { storeTimeZoneOf } from "../utils/store-time-zone";
-import { makeMessagePayLink, type PayLinkReader } from "../notification-content/message-pay-link";
+import { makeMessagePayLink, phoneNumberOf, type PayLinkReader } from "../notification-content/message-pay-link";
 
 export interface PluginMessagingContext {
   pluginId: string;
@@ -68,7 +66,6 @@ export interface PluginMessagingContext {
 }
 
 const EMAIL = /^[^\s@<>()",;:]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,63}$/;
-const E164 = /^\+[1-9]\d{6,14}$/;
 
 /** What an app passes: `to`, or the names apps built before 2.0.0 say it with (`customerId`, a bare address), which reach the same person. */
 export interface Addressed { to?: Person | string; customerId?: string; marketing?: boolean; payLink?: string; idempotencyKey?: string }
@@ -105,11 +102,11 @@ export async function readBuyer(context: PluginMessagingContext, buyer: Buyer) {
   const row = "order" in buyer
     ? await db.select({
         email: orders.customerEmail, phone: orders.customerPhone, customerId: orders.customerId, accountId: orders.accountOwnerCustomerId,
-        locale: buyerLocaleSql(orders.presence), known: wasPlacedSql(),
+        locale: buyerLocaleSql(orders.presence), known: wasPlacedSql(), conversationId: orderConversationSql(),
       }).from(orders).where(and(eq(orders.id, buyer.order), isNull(orders.deletedAt))).get()
     : await db.select({
         email: customers.email, phone: customers.phone, customerId: customers.id, accountId: customers.id,
-        locale: buyerLocaleSql(latestOrderPresenceSql(customers.id)), known: dealtWithSql(),
+        locale: buyerLocaleSql(latestOrderPresenceSql(customers.id)), known: dealtWithSql(), conversationId: sql<string | null>`NULL`,
       }).from(customers).where(eq(customers.id, buyer.customer)).get();
   return row && { ...row, ...(Number(row.known) === 1 ? {} : { email: null, phone: null, accountId: null }), language: buyerLanguage(row.locale) };
 }
@@ -272,9 +269,6 @@ export async function payLinkWriter(context: PluginMessagingContext, orderId: st
     },
   };
 }
-/** The buyer a message reaches, as the pay link's check knows them: by the order it is for, their account and the address it goes to. */
-export const payLinkReader = (person: Person, address: { email?: string | null; phone?: string | null }): PayLinkReader =>
-  ({ ...address, ...("order" in person ? { orderId: person.order } : "customer" in person ? { accountId: person.customer } : {}) });
 
 /**
  * Sends, and what the app is told of it once its key says the same: a message
@@ -431,7 +425,7 @@ export async function sendPluginEmail(context: PluginMessagingContext, input: Em
   textsIn("email", input);
   const person = requirePerson(context, "email", input);
   const deliver = async (message: { to: string; subject: string; html: string; text?: string; headers?: Record<string, string>; idempotencyKey?: string }) => {
-    const link = await payLinkWriter(context, input.payLink, payLinkReader(person, { email: message.to }));
+    const link = await payLinkWriter(context, input.payLink, { email: message.to });
     const { env, db, encryptionKey, appProviders } = await messagingRuntime(context);
     const { sendEmail } = await import("@scalius/core/integrations/email");
     const html = link.fill(message.html, escapeHtml);
@@ -480,8 +474,7 @@ export async function sendPluginEmail(context: PluginMessagingContext, input: Em
 
 /** A phone number the SMS providers take (E.164), or null; one without its country code is read in the main market's only one. */
 export async function smsNumber(context: PluginMessagingContext, raw: string | null | undefined): Promise<string | null> {
-  const compact = typeof raw === "string" ? compactPhone(raw) : "";
-  return E164.test(compact) ? compact : readPhoneNumber(context.runtime.db(), compact);
+  return phoneNumberOf(context.runtime.db(), raw);
 }
 
 export type SmsInput = Addressed & { text: AppText } & Translated<{ text: string }>;
@@ -509,7 +502,7 @@ export async function sendPluginSms(context: PluginMessagingContext, input: SmsI
   const provider = await getActiveSmsProvider(db, encryptionKey, appProviders);
   if (!provider) throw new PluginError("messaging_unavailable", "No SMS provider is configured.");
   const send = (text: string) => async (providerKey: string | undefined) => {
-    const link = await payLinkWriter(context, input.payLink, payLinkReader(person, { phone }));
+    const link = await payLinkWriter(context, input.payLink, { phone });
     await provider.send({ to: phone, text: link.fill(text), ...(providerKey ? { idempotencyKey: providerKey } : {}) }, {});
     await link.went("sms");
   };

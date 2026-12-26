@@ -36,7 +36,7 @@ import { keysetCondition, keysetOrderBy } from "@scalius/core/utils/keyset";
 import type { ListCursorShape } from "@scalius/shared/pagination";
 import { isoTimestampSchema } from "../../schemas/timestamps";
 import { nextCursorSchema } from "../../utils/bounded-page";
-import { keysetRowsPage, resourcePageQuery, resourceRowFields, updatedOrder } from "../../utils/resource-page";
+import { keysetRowsPage, resourcePageQueryOf, resourceRowFields, updatedOrder } from "../../utils/resource-page";
 import { idsCondition, listIdsQuery } from "./resources";
 import { ATTRIBUTE_VALUE_MAX_LENGTH } from "@scalius/shared/catalog-attributes";
 import { readStoreCurrency } from "@scalius/core/modules/markets";
@@ -554,7 +554,7 @@ app.openapi(createRoute({
   description: "Each product's attribute values (ProductSpecResource) in its (updatedAt, id) order, as `products.list` pages products; productIds reads named products. Start a sync with updatedSince and follow nextCursor; trashed=true reads trashed products instead.",
   request: {
     query: z.object({
-      ...resourcePageQuery,
+      ...resourcePageQueryOf("product_specs.list"),
       productIds: listIdsQuery,
       trashed: z.enum(["true", "false"]).optional().openapi({ description: "true reads trashed products instead." }),
     }),

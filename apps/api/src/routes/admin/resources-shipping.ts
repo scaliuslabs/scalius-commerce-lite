@@ -412,7 +412,7 @@ app.openapi(createRoute({
   description: "Each live product with the shipping profile its items ship under and its revision, in (updatedAt, id) order. Narrow by products or by profile; start a sync with `updatedSince` and follow `nextCursor`.",
   request: {
     query: z.object({
-      ...resourcePageQueryWith(250, 100),
+      ...resourcePageQueryWith(250, 100, "product_shipping_profiles.list"),
       productIds: z.string().max(MAX_LISTED_PRODUCT_IDS * 129).optional()
         .transform((value) => value === undefined ? undefined : [...new Set(value.split(",").map((part) => part.trim()).filter(Boolean))])
         .refine((ids) => ids === undefined || (ids.length >= 1 && ids.length <= MAX_LISTED_PRODUCT_IDS && ids.every((id) => id.length <= 128)), {

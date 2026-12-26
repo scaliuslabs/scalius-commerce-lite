@@ -32,7 +32,7 @@ import type {
 } from "@scalius/shared/plugins/providers";
 import { and, eq, inArray, notLike, or, sql } from "drizzle-orm";
 import { ConflictError } from "../../errors";
-import type { NotificationSender } from "../notifications";
+import { setChannelDelivery, type NotificationSender } from "../notifications";
 import {
   newConversationId,
   planConversationAppend,
@@ -137,12 +137,13 @@ export async function findChannelThread(db: Database, channel: MessagingChannel,
 /** A buyer's thread on a chat channel: where a message to them goes, through which provider, and when they last wrote there. */
 export interface BuyerChatThread { conversationId: string; channel: MessagingChannel; address: string; providerId: string; lastInboundAt: number | null }
 
-/** The chat threads of a customer and of a phone (E.164: its WhatsApp thread, whoever it is filed under), the one written on last first. */
-export async function buyerChatThreads(db: Database, buyer: { customerId: string | null; phone: string | null }): Promise<BuyerChatThread[]> {
+/** The chat threads of a customer, of a phone (E.164: its WhatsApp thread, whoever it is filed under) and the one named, the one written on last first. */
+export async function buyerChatThreads(db: Database, buyer: { customerId: string | null; phone: string | null; conversationId?: string | null }): Promise<BuyerChatThread[]> {
   const whose = [
     ...(buyer.customerId ? [inArray(conversationChannelContacts.conversationId,
       db.select({ id: conversations.id }).from(conversations).where(eq(conversations.customerId, buyer.customerId)))] : []),
     ...(buyer.phone ? [and(eq(conversationChannelContacts.channel, "whatsapp"), eq(conversationChannelContacts.contactKey, buyer.phone))] : []),
+    ...(buyer.conversationId ? [eq(conversationChannelContacts.conversationId, buyer.conversationId)] : []),
   ];
   if (whose.length === 0) return [];
   const rows = await db.select({
@@ -303,13 +304,11 @@ export async function applyChannelReceipt(
     eq(conversationChannelMessages.providerMessageId, receipt.providerRef),
     eq(conversationChannelMessages.direction, "outbound"),
   );
-  const moved = await db.update(conversationChannelMessages).set({
+  const moved = await setChannelDelivery(db, and(target, inArray(conversationChannelMessages.status, [...RECEIPT_FROM[receipt.status]]))!, {
     status: receipt.status,
     ...(receipt.status === "failed" ? { failure: "The channel reported the message undelivered." } : {}),
-    updatedAt: nowSeconds(),
-  }).where(and(target, inArray(conversationChannelMessages.status, [...RECEIPT_FROM[receipt.status]])))
-    .returning({ messageId: conversationChannelMessages.messageId });
-  if (moved.length > 0) return "applied";
+  });
+  if (moved > 0) return "applied";
   const known = await db.select({ messageId: conversationChannelMessages.messageId })
     .from(conversationChannelMessages).where(target).get();
   return known ? "unchanged" : "unknown";

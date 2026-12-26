@@ -10,24 +10,27 @@ import { encodeListCursorOrNull, type CursorValue, type ListCursor, type ListCur
 import { keysetCondition, readListCursor, type KeysetOrder } from "@scalius/core/utils/keyset";
 import type { Database } from "@scalius/database/client";
 import { settledBefore } from "@scalius/database/settled-writes";
+import { UPDATED_SINCE, updatedSinceWords } from "./updated-since-gaps";
 
 /** A page stops before its JSON passes this (an app or agent result is 64 KiB). */
 const PAGE_BYTE_BUDGET = 56 * 1024;
 const DEFAULT_PAGE = 20;
 const MAX_PAGE = 50;
 
-/** `cursor`, `limit` (at most `max`, `fallback` when omitted) and `updatedSince` query fields. */
-export function resourcePageQueryWith(max: number, fallback: number) {
+/** `cursor`, `limit` (at most `max`, `fallback` when omitted) and `updatedSince` query fields; `list`: one whose promise or gap is known (updated-since-gaps.ts). */
+export function resourcePageQueryWith(max: number, fallback: number, list?: Parameters<typeof updatedSinceWords>[0]) {
   return {
     cursor: z.string().max(1024).optional().openapi({ description: "The `nextCursor` of the page before; leave it out for the first page." }),
     limit: z.coerce.number().int().min(1).max(max).default(fallback)
       .openapi({ description: "At most this many records; a page may hold fewer to stay within the response budget." }),
     updatedSince: z.string().datetime({ offset: true }).optional()
-      .openapi({ description: "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed." }),
+      .openapi({ description: list ? updatedSinceWords(list) : UPDATED_SINCE }),
   };
 }
 
 export const resourcePageQuery = resourcePageQueryWith(MAX_PAGE, DEFAULT_PAGE);
+/** The same, of a list whose promise or gap is known. */
+export const resourcePageQueryOf = (list: Parameters<typeof updatedSinceWords>[0]) => resourcePageQueryWith(MAX_PAGE, DEFAULT_PAGE, list);
 
 /** Whole seconds since the epoch of an ISO 8601 time (timestamps are stored in seconds). */
 export function epochSeconds(iso: string): number {
@@ -78,7 +81,10 @@ async function followedRows(followed: Followed): Promise<SQL[]> {
  * The next cursor is always a row's place as this page found it. A record
  * that changed between the two reads moves to a later page, never the cursor
  * with it, so no record between is skipped; one deleted between them is left
- * out of the page and still counts as read.
+ * out of the page and still counts as read. A follower is not shown the one
+ * that changed: its new time is past what is held back, and the next sync
+ * would begin there, behind other changes nobody was told of. It comes with
+ * them.
  */
 export async function keysetRowsPage<Row, Item>(options: Followed & {
   shape: ListCursorShape;
@@ -90,11 +96,16 @@ export async function keysetRowsPage<Row, Item>(options: Followed & {
   key: { row: (row: Row) => string; item: (item: Item) => string };
 }): Promise<{ items: Item[]; nextCursor: string | null }> {
   const { cursor, limit } = options.query;
+  const follows = options.updated !== undefined && options.query.updatedSince !== undefined && options.query.ids === undefined;
   const where = [...options.where, ...await followedRows(options)];
   if (cursor) where.push(options.after(readListCursor(cursor, options.shape)));
   const found = await options.rows(where.length > 0 ? and(...where) : undefined, limit + 1);
   const rows = found.slice(0, limit);
-  const items = rows.length > 0 ? await options.load(rows) : [];
+  const loaded = rows.length > 0 ? await options.load(rows) : [];
+  const timeOf = new Map(follows ? rows.map((row) => [options.key.row(row), Number(options.position(row).values[0])]) : []);
+  const items = follows
+    ? loaded.filter((item) => updatedSeconds((item as { updatedAt: string | Date | null }).updatedAt) <= timeOf.get(options.key.item(item))!)
+    : loaded;
   const kept: Item[] = [];
   let bytes = 0;
   const encoder = new TextEncoder();

@@ -194,11 +194,17 @@ export async function createAppFile(
     }
 }
 
+/** Whether a later run of the same job has written since this one began: a step after its own, or its own step run again. */
+function olderRun(run: AppFileStep, last: AppFileStep): boolean {
+    const [[job, step], [lastJob, lastStep]] = [run, last].map(({ step: at }) => [at.slice(0, at.lastIndexOf(":")), Number(at.slice(at.lastIndexOf(":") + 1))] as const) as [readonly [string, number], readonly [string, number]];
+    return job === lastJob && (lastStep > step || (lastStep === step && last.startedAt > run.startedAt));
+}
+
 /**
  * `ctx.files.append`: one more piece, under the revision read. A job step that
  * runs again (its run was cut off before the step counted) first drops the
  * pieces its earlier run left, so nothing stands in the file twice; an
- * earlier run still going finds the later one and stops.
+ * earlier run still going finds the later one, or a later step, and stops.
  */
 export async function appendAppFile(db: Database, bucket: R2Bucket, appId: string, idInput: unknown, bytes: Uint8Array, run: AppFileStep | null): Promise<PluginFile> {
     const id = requireFileId(idInput);
@@ -211,7 +217,7 @@ export async function appendAppFile(db: Database, bucket: R2Bucket, appId: strin
             const row = await liveRow(db, appId, id, nowSeconds()) ?? notFound();
             const all = storedPieces(row);
             const again = run !== null && row.step === run.step;
-            if (again && row.stepStartedAt! > run.startedAt) invalid("This step runs again already: the later run writes the file.");
+            if (run !== null && row.step !== null && olderRun(run, { step: row.step, startedAt: row.stepStartedAt! })) invalid("This run was given up, and a later run of the job writes the file.");
             const before = again && row.stepStartedAt !== run.startedAt ? all.slice(0, row.stepPieces!) : all;
             const size = bytesOf(before) + bytes.byteLength;
             if (size > limit) invalid(`The file would be larger than the ${mebibytes(limit)} an app's file may be on this store: start another one.`);

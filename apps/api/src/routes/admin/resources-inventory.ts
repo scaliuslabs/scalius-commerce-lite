@@ -133,7 +133,7 @@ function levelsAfter(cursor: { values: readonly unknown[]; id: string }): SQL {
 }
 
 const levelsQuery = z.object({
-  ...resourcePageQueryWith(250, 100),
+  ...resourcePageQueryWith(250, 100, "inventory_levels.list"),
   variantIds: z.string().max(MAX_LEVEL_VARIANT_IDS * 129).optional()
     .transform((value) => value === undefined ? undefined : [...new Set(value.split(",").map((part) => part.trim()).filter(Boolean))])
     .refine((ids) => ids === undefined || (ids.length >= 1 && ids.length <= MAX_LEVEL_VARIANT_IDS && ids.every((id) => id.length <= 128)), {

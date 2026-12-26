@@ -511,9 +511,9 @@ async function dispatchClaimedNotification(
       ...(typeof claim.data.payLink === "string" ? { payLink: claim.data.payLink } : {}),
     }, {
       ...messagingRuntime(db, env, ctx),
-      withPayLink: async ({ orderId, words, channel, address, customerId }) => {
+      withPayLink: async ({ orderId, words, channel, address, conversationId }) => {
         const { makeMessagePayLink, withPayLinkShown } = await import("../notification-content/message-pay-link");
-        const link = await makeMessagePayLink(db, env.STOREFRONT_URL, orderId, channel === "whatsapp" ? { phone: address, chatCustomerId: customerId } : { chatCustomerId: customerId });
+        const link = await makeMessagePayLink(db, env.STOREFRONT_URL, orderId, { ...(channel === "whatsapp" ? { phone: address } : {}), conversationId });
         return "url" in link ? {
           words: withPayLinkShown(words, link.url),
           left: async () => {

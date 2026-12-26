@@ -868,7 +868,7 @@ if (answer.status === "refused" && answer.reason === "window_closed") { /* only 
 
 `payLink: orderId` on `email`, `sms` or `chat`, and on `conversations.create_message`, writes that order's private pay link where your words say `{payLink}`, in every language. It needs `read_orders`. The store makes the link as the message leaves and your app never gets it: whoever holds one sees the order. A thread you read back shows "[payment link]" in its place. (An app that itself carries the channel is handed the finished words to deliver: keep none of them.)
 
-The reader must be the order's buyer. `refused` then says why there was no link: `nothing_to_pay` (paid or closed), `not_payable` (no online method on, a card already held, a checkout that ran out), `links_off` (staff turned them off), `not_their_order`. `conversations.create_message` answers these as 422 `pay_link_refused` with `details.reason`.
+The reader must be the order's buyer, which the store tells by where the message goes: the email or phone on the order, one its account proved, or the chat the order was placed in (`conversationId` on `orders.create`). Sharing a customer is not enough: anybody can type a number on Messenger. `refused` then says why there was no link: `nothing_to_pay` (paid or closed), `not_payable` (no online method on, a card already held, a checkout that ran out), `links_off` (staff turned them off), `not_their_order`. `conversations.create_message` answers these as 422 `pay_link_refused` with `details.reason`.
 
 A recipient field is a `single_line_text` field of your own object that leads an index or is unique alone, holding the address exactly as sent. Limits: subject 200 characters, HTML 100 KiB, text 50 KiB, SMS 1,000 characters, chat 3,500 characters.
 

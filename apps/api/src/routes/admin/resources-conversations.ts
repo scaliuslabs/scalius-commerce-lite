@@ -200,7 +200,7 @@ async function assertPayLinkOfThread(c: Context, thread: ThreadRow, orderId: str
   if (!contact) {
     throw new AppError(422, "pay_link_refused", "The buyer reads this thread on their order page, which has its own way to pay: leave payLink out.", { reason: "no_chat_channel" });
   }
-  const found = await readPayableOrder(db, orderId, { ...(thread.channel === "whatsapp" ? { phone: contact.contactKey } : {}), chatCustomerId: thread.customerId });
+  const found = await readPayableOrder(db, orderId, { ...(thread.channel === "whatsapp" ? { phone: contact.contactKey } : {}), conversationId: thread.id });
   if ("refused" in found) throw new AppError(422, "pay_link_refused", PAY_LINK_REFUSED[found.refused], { reason: found.refused });
 }
 const PAY_LINK_REFUSED = {
