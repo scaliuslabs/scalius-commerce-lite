@@ -29,7 +29,6 @@ import type { WeekDay } from "@scalius/shared/week-start";
 import { unitsCostedSql } from "../../order-kernel";
 
 export { NON_SALES_STATUSES, shopMinorSql } from "@scalius/database/analytics-sales-sql";
-export type { SalesLineOptions } from "@scalius/database/analytics-sales-sql";
 
 /**
  * The orders a report reads: placed in the range and kept in the report

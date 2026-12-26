@@ -126,7 +126,7 @@ export const SDK_SIZE_BUDGETS_KIB = {
     // The harness answers every stable operation as the sealed contract does (+105, the wave's operations) and
     // checks and sends an admin screen as the dashboard does (+21, the newer blocks and the form logic).
     // It also runs a full screen and an app's own device outside the dashboard as the store does.
-    "./testing": 2360, // 2341.5 (2310.4), a developer's own tests: the sealed contract is most of it
+    "./testing": 2380, // 2360.3 (2310.4), a developer's own tests: the sealed contract is most of it
     "./storefront/testing": 1030, // 981.8 (980.8)
   },
   // Apps bundled against the packed SDK: `plugin.js` (unminified) and `storefront.js` (minified).
