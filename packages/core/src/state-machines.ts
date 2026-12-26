@@ -77,6 +77,7 @@ export const NOT_MACHINES: Readonly<Record<StateColumn, string>> = {
     "refund_attempts.provider_status": "the provider's own words",
     "notification_delivery_receipts.provider_status": "the provider's own words",
     "auth_otp_delivery_receipts.provider_status": "the provider's own words",
+    "sellable_changes.state": "waiting, read, told: the steps of one drain's batch, which takes the row away at its end",
     "customer_marketing_consent_events.state": "append-only history of customer_marketing_consents.state",
     "customer_marketing_consent_events.previous_state": "append-only history of customer_marketing_consents.state",
     "meta_conversions_logs.status": "the outcome of one send, written once",
