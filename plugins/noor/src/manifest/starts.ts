@@ -3,6 +3,7 @@
 // store: no product, category or page of ours, no reviews, no promises.
 // Applying one copies these values; the store writes its words in its own
 // languages and never touches what the merchant wrote before.
+import { privatePages } from "./private";
 import { DEFAULTS, STARTS } from "./words";
 
 /**
@@ -91,6 +92,7 @@ export const templates = [{
   theme: {
     tokens,
     blocks,
+    privatePages,
     apps: {
       skins: {
         header: { app: "scalius.noor/noor_header", values: {} },

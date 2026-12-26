@@ -187,7 +187,7 @@ export const PRIVATE_TOKEN_SPECS: Record<PrivateTokenName, TokenSpec> = /* @__PU
     lg: "box-shadow:0 12px 32px rgb(0 0 0 / 0.28)",
   }),
   // Spacing and type scale down on a narrow screen, so no part outgrows a phone.
-  // Written by shapeCss, which knows the box's radius: never under 4px nor under 30% of the radius.
+  // Written by shapeCss, which knows the box's radius: never under 4px nor under 30% of the radius, unless the box is not seen.
   padding: { schema: px(0, 48), write: (value: number) => `padding:min(${value}px,4vw)` },
   gap: { schema: px(0, 48), write: (value: number) => `gap:min(${value}px,4vw)` },
   // A button's room at its sides only: the host keeps its height (44px to tap on a phone).
@@ -1315,7 +1315,10 @@ function shapeCss(page: PrivatePageKey, tokens: Record<string, Values>, context:
     const hook = style ? null : target.slice(1);
     const inPage = hook !== null && pageNodes.has(hook);
     // A box's padding leaves its children's focus rings (4px) and its own rounded corners (30% of the radius) on its surface.
-    const room = Math.max(4, Math.ceil(0.3 * (typeof values.radius === "number" ? values.radius : 0)));
+    // A box nobody sees (the page's own colour, no border, corner or shadow) has no surface to leave: its content may stand on the page's edge.
+    const unseen = values["border-width"] === 0 && !values.radius && (values.shadow ?? "none") === "none" && !values.gradient
+      && typeof values.background === "string" && values.background === tokens.page?.background && !tokens.page?.gradient;
+    const room = unseen ? 0 : Math.max(4, Math.ceil(0.3 * (typeof values.radius === "number" ? values.radius : 0)));
     // One rule per target and place (its own element, the words inside), its tokens' declarations together.
     const rules = new Map<string, { wide: boolean; selectors: string; declarations: string[] }>();
     const declare = (wideOnly: boolean, selectors: string, declaration: string) => {
