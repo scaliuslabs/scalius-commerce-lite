@@ -16,7 +16,7 @@
 @reference "tailwindcss/theme.css";
 @reference "./theme-foundation.css";
 @import "tailwindcss/utilities.css" layer(utilities.prose) source(none);
-@source inline("prose prose-sm prose-base sm:prose-lg sm:prose-base dark:prose-invert prose-a:text-primary hover:prose-a:text-primary-link-hover prose-a:underline prose-blockquote:border-primary/40 prose-blockquote:text-foreground prose-h2:text-2xl prose-h3:text-xl prose-headings:scroll-mt-24 prose-headings:text-foreground prose-img:rounded-xl prose-li:text-foreground/85 prose-p:leading-relaxed prose-p:my-1 prose-p:text-foreground/85 prose-pre:bg-transparent");
+@source inline("prose");
 
 @plugin '@tailwindcss/typography';
 
@@ -44,15 +44,37 @@
   --tw-prose-td-borders: var(--border);
 }
 
-/* The page has its title: a "Heading 1" in the text is one step above its
-   sections, never above that title, and headings take the theme's weight
-   (Typography's 700 and 800 smear a serif that has one). */
-.prose h1 {
-  font-size: calc(var(--text-2xl) * 1.12);
+/* One measure and the page's text size. The page or the block has its own
+   title, so the merchant's headings start a step under it: block titles in a
+   description, section titles in an article (`data-article`: a page, a post). */
+.prose {
+  max-inline-size: 42.5rem;
+  font-size: var(--theme-text-body);
+  line-height: 1.7;
 }
 
-.prose :is(h1, h2, h3, h4) {
-  font-weight: var(--theme-heading-weight, 650);
+.prose :is(h1, h2, h3, h4, h5, h6) {
+  margin-block: 1.5rem 0.5rem;
+  font: 600 var(--theme-text-block) / 1.4 var(--theme-font-body);
+  scroll-margin-block-start: 6rem;
+}
+
+.prose[data-article] :is(h1, h2) {
+  margin-block: 2.5rem 0.75rem;
+  font: var(--theme-heading-weight) var(--theme-text-section) / var(--theme-heading-leading) var(--theme-font-heading);
+  letter-spacing: var(--theme-heading-tracking);
+}
+
+.prose > :first-child {
+  margin-block-start: 0;
+}
+
+.prose > :last-child {
+  margin-block-end: 0;
+}
+
+.prose :is(img, video) {
+  border-radius: var(--theme-card-radius);
 }
 
 /* Rich content table fixes — ensure side-by-side layouts work in prose */
@@ -105,7 +127,7 @@
   aspect-ratio: 16 / 9;
   overflow: hidden;
   margin-block: 1.5rem;
-  border-radius: var(--radius-lg);
+  border-radius: var(--theme-card-radius);
   background: var(--muted);
 }
 

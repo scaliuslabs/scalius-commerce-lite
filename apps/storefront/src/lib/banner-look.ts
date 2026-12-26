@@ -42,7 +42,7 @@ export function bannerCopyStyles(look: StorefrontBannerLook | undefined, tokens:
     if (look?.behind === "picture" && percent > 0) box.push(`background:${paint}`);
     body.push(
       `max-inline-size:min(100%,36rem);padding:${wholePicture ? "0" : "1rem 1.25rem"};align-items:${inline};text-align:${inline}`,
-      wholePicture ? "background:none" : "border-radius:var(--radius)",
+      wholePicture ? "background:none" : "border-radius:var(--theme-card-radius)",
     );
   }
   return { box: box.join(";") || undefined, body: body.join(";") || undefined };

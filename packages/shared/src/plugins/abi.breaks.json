@@ -5388,5 +5388,19 @@
   "change": "sdk.packages/shared/src/plugins/uploads.d.ts#InterfaceDeclaration:PluginUploadSlice: the declaration was removed.",
   "reason": "Pre-release (one name for one thing, Dec 26, 2026): an app's files have one home, `ctx.files`, whether staff gave them or the app makes them. Write `ctx.files` for `ctx.uploads`, `PluginFile` for `PluginUpload` (`name` for `filename`), `PluginFileSlice` for `PluginUploadSlice`, and `files_invalid`, `files_not_found`, `files_unavailable` for the `uploads_` codes.",
   "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "fc49aa098964611c",
+  "change": "tables.hostCssVariables: \"--theme-h1-weight\" was removed.",
+  "reason": "The standard design (one set of type roles, Dec 26, 2026): every title has one weight, --theme-heading-weight; a title's size is its role's (--theme-text-page, --theme-text-section ...).",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "fc49aa098964611c",
+  "change": "tables.hostCssVariables: \"--theme-section-weight\" was removed.",
+  "reason": "The standard design (one set of type roles, Dec 26, 2026): every title has one weight, --theme-heading-weight; a title's size is its role's (--theme-text-page, --theme-text-section ...).",
+  "type": "break"
  }
 ]

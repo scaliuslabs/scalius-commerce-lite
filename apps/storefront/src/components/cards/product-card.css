@@ -14,13 +14,13 @@
   min-inline-size: 0;
   overflow: hidden;
   border: var(--theme-surface-border, 0 solid transparent);
-  border-radius: var(--radius);
+  border-radius: var(--theme-card-radius);
   background: var(--card);
-  box-shadow: var(--theme-surface-shadow, none);
+  box-shadow: var(--theme-surface-shadow);
   color: var(--card-foreground);
   transition:
-    border-color var(--theme-duration-fast, 150ms) ease-out,
-    box-shadow var(--theme-duration-fast, 150ms) ease-out;
+    border-color var(--theme-duration-base) var(--theme-ease),
+    box-shadow var(--theme-duration-base) var(--theme-ease);
 }
 
 /* Flat: no tile. The photo carries the card and the text sits flush under it. */
@@ -30,7 +30,7 @@
 }
 
 .site-root .product-card[data-surface="flat"] .product-card-media {
-  border-radius: var(--radius);
+  border-radius: var(--theme-card-radius);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -39,9 +39,7 @@
   }
 
   .site-root .product-card[data-surface="raised"]:hover {
-    box-shadow:
-      0 1px 2px color-mix(in oklab, var(--foreground) 8%, transparent),
-      0 16px 36px -14px color-mix(in oklab, var(--foreground) 26%, transparent);
+    box-shadow: var(--theme-float-shadow);
   }
 }
 
@@ -89,7 +87,7 @@
   block-size: 100%;
   opacity: 0;
   pointer-events: none;
-  transition: opacity var(--theme-duration-base, 250ms) ease-out;
+  transition: opacity var(--theme-duration-base) var(--theme-ease);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -103,7 +101,7 @@
 }
 
 .site-root .product-card-media > .product-card-photo {
-  transition: transform var(--theme-duration-base, 250ms) ease-out;
+  transition: transform var(--theme-duration-base) var(--theme-ease);
 }
 
 /* Badges: one place, top-start on the photo. */
@@ -130,13 +128,12 @@
   inline-size: 2.75rem;
   block-size: 2.75rem;
   border: 1px solid var(--border);
-  border-radius: max(var(--theme-button-radius, var(--radius)), 0.5rem);
+  border-radius: var(--theme-button-radius);
   background: var(--background);
   color: var(--foreground);
-  box-shadow: 0 1px 3px color-mix(in oklab, var(--foreground) 14%, transparent);
   transition:
-    background-color var(--theme-duration-fast, 150ms) ease-out,
-    color var(--theme-duration-fast, 150ms) ease-out;
+    background-color var(--theme-duration-base) var(--theme-ease),
+    color var(--theme-duration-base) var(--theme-ease);
 }
 
 .site-root .product-card-quick[data-card-action-hint] {
@@ -184,7 +181,7 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   font-family: var(--theme-font-body);
-  font-size: var(--theme-text-sm, 0.875rem);
+  font-size: var(--theme-text-small);
   font-weight: 500;
   letter-spacing: 0;
   line-height: 1.35;
@@ -226,7 +223,7 @@
   margin: 0;
   overflow: hidden;
   color: var(--muted-foreground);
-  font-size: var(--theme-text-xs, 0.75rem);
+  font-size: var(--theme-text-note);
   line-height: 1.4;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -242,7 +239,7 @@
   margin: 0;
   padding: 0;
   color: var(--muted-foreground);
-  font-size: var(--theme-text-xs, 0.75rem);
+  font-size: var(--theme-text-note);
   line-height: 1.4;
   list-style: none;
 }
@@ -266,7 +263,7 @@
   gap: 0.25rem;
   margin: 0.125rem 0 0;
   color: var(--muted-foreground);
-  font-size: var(--theme-text-xs, 0.75rem);
+  font-size: var(--theme-text-note);
   line-height: 1;
 }
 

@@ -18,18 +18,20 @@ export const STOREFRONT_HOST_CSS_VARIABLES = [
   "--background", "--foreground", "--card", "--card-foreground", "--popover", "--popover-foreground",
   "--primary", "--primary-foreground", "--secondary", "--secondary-foreground", "--muted", "--muted-foreground",
   "--accent", "--accent-foreground", "--destructive", "--destructive-foreground", "--border", "--input", "--ring",
-  // Type.
+  // Type: the faces, and one size per role (the heading face from `section` up).
   "--theme-font-body", "--theme-font-heading", "--theme-heading-weight", "--theme-heading-tracking", "--theme-heading-leading",
-  "--theme-heading-transform", "--theme-h1-weight", "--theme-section-weight",
-  // Shape and size.
-  "--radius", "--theme-button-radius", "--theme-control-height", "--theme-container-width",
+  "--theme-heading-transform",
+  "--theme-text-banner", "--theme-text-page", "--theme-text-product", "--theme-text-section",
+  "--theme-text-price", "--theme-text-block", "--theme-text-body", "--theme-text-small", "--theme-text-note",
+  // Shape and size: `--radius` is a control's corner.
+  "--radius", "--theme-card-radius", "--theme-sheet-radius", "--theme-button-radius", "--theme-control-height", "--theme-container-width",
   "--theme-gutter-phone", "--theme-gutter-tablet", "--theme-gutter-desktop", "--theme-grid-gap-phone", "--theme-grid-gap-desktop",
   "--theme-image-ratio", "--theme-image-fit",
   // Surfaces and the colour roles beyond the palette.
-  "--theme-header-background", "--theme-header-foreground", "--theme-sale", "--theme-rating",
-  "--theme-surface-border", "--theme-surface-shadow",
-  // Motion.
-  "--theme-duration-fast", "--theme-duration-base",
+  "--theme-header-background", "--theme-header-foreground", "--theme-sale", "--theme-success", "--theme-warning", "--theme-rating",
+  "--theme-surface-border", "--theme-surface-shadow", "--theme-float-shadow",
+  // Motion: a press, a colour or a photo, a sheet, and the one curve.
+  "--theme-duration-fast", "--theme-duration-base", "--theme-duration-slow", "--theme-ease",
 ] as const;
 
 /**

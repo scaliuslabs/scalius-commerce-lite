@@ -371,7 +371,7 @@ const row = "flex items-start justify-between gap-4 py-4 first:pt-0 last:pb-0";
             ) : (
               <div class="grid gap-3 sm:grid-cols-2">
                 {addresses.map((address) => (
-                  <article class="rounded-lg border border-border p-4" aria-label={address.isDefault ? words.defaultAddress : words.address}>
+                  <article class="rounded-card border border-border p-4" aria-label={address.isDefault ? words.defaultAddress : words.address}>
                     {(address.isDefault || address.isDefaultBilling) && (
                       <div class="flex flex-wrap gap-1.5">
                         {address.isDefault && <span data-part="status-badge" class={accountPill("neutral")}>{words.default}</span>}
@@ -435,7 +435,7 @@ const row = "flex items-start justify-between gap-4 py-4 first:pt-0 last:pb-0";
                   <input type="hidden" name="intent" value="remove-address" />
                   <input type="hidden" name="addressId" value={address.id} />
                   <button type="button" popovertarget={`removeAddress-${address.id}`} popovertargetaction="hide" class={ui.secondaryButton}>{words.cancel}</button>
-                  <button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-lg bg-destructive px-5 text-sm font-medium text-destructive-foreground hover:bg-destructive/90">{words.removeAddress}</button>
+                  <button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-button bg-destructive px-5 text-sm font-medium text-destructive-foreground hover:bg-destructive/90">{words.removeAddress}</button>
                 </form>
               </AccountDialog>
             ))}
@@ -459,7 +459,7 @@ const row = "flex items-start justify-between gap-4 py-4 first:pt-0 last:pb-0";
                     const savedFor = paymentMethodSavedFor(method.savedFor);
                     const titleId = `paymentMethod-${method.id}`;
                     return (
-                      <li class="rounded-lg border border-border p-4" data-payment-method>
+                      <li class="rounded-card border border-border p-4" data-payment-method>
                         <article aria-labelledby={titleId}>
                           <p id={titleId} class="break-words font-medium text-foreground">
                             {paymentMethodBrand(method)}
@@ -486,7 +486,7 @@ const row = "flex items-start justify-between gap-4 py-4 first:pt-0 last:pb-0";
                     <input type="hidden" name="intent" value={ACCOUNT_PAYMENT_METHOD_INTENT} />
                     <input type="hidden" name="methodId" value={method.id} />
                     <button type="button" popovertarget={`removePaymentMethod-${method.id}`} popovertargetaction="hide" class={ui.secondaryButton}>{words.cancel}</button>
-                    <button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-lg bg-destructive px-5 text-sm font-medium text-destructive-foreground hover:bg-destructive/90">{paymentWords.removeConfirm}</button>
+                    <button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-button bg-destructive px-5 text-sm font-medium text-destructive-foreground hover:bg-destructive/90">{paymentWords.removeConfirm}</button>
                   </form>
                 </AccountDialog>
               ))}

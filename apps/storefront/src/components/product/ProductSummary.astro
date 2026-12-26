@@ -459,10 +459,10 @@ function optionAriaLabel(
     <div class="buy-box-main">
     <div class="mb-2 border-b border-border pb-2">
       <div class="buy-box-title">
-        {title && <h1 class="mb-1 text-lg font-semibold leading-tight text-foreground lg:mb-2 lg:text-3xl">{projection?.product.title ?? product.name}</h1>}
+        {title && <h1 class="mb-1 type-product text-foreground lg:mb-2">{projection?.product.title ?? product.name}</h1>}
         <slot name="after-title" />
       </div>
-      {quickBuyNotice ? <div class="mb-2 rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive" role="alert">{quickBuyNotice}</div> : null}
+      {quickBuyNotice ? <div class="mb-2 rounded-control border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive" role="alert">{quickBuyNotice}</div> : null}
       {showPart("price") && (
         <BuyFormPrice
           price={showsStartingPrice ? checkoutText(actionCopy.fromPriceText, { price: openingPrice }) : openingPrice}
@@ -475,7 +475,7 @@ function optionAriaLabel(
       {bundleTiers.length > 0 ? (
         <ul class="mt-2 flex flex-wrap gap-1.5" data-product-bundles aria-label={bundleListLabel}>
           {bundleTiers.map((tier) => (
-            <li class="inline-flex min-h-8 items-center gap-1.5 rounded-md border border-primary/30 bg-primary/5 px-2.5 py-1 text-sm text-foreground" data-bundle-quantity={tier.quantity}>
+            <li class="inline-flex min-h-8 items-center gap-1.5 rounded-control border border-primary/30 bg-primary/5 px-2.5 py-1 text-sm text-foreground" data-bundle-quantity={tier.quantity}>
               {tier.label ? <span class="font-semibold text-primary">{tier.label}</span> : null}
               <span>{tier.text}</span>
             </li>
@@ -504,7 +504,7 @@ function optionAriaLabel(
     <script is:inline type="application/json" id="product-options-data" data-sx-buy="options" set:html={optionsJson} />
 
     <div class="space-y-3 pt-1 lg:pt-2">
-      <div id="variant-unavailable-query-notice" data-sx-buy="unavailable-notice" class="hidden rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive" role="alert"></div>
+      <div id="variant-unavailable-query-notice" data-sx-buy="unavailable-notice" class="hidden rounded-control border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive" role="alert"></div>
 
       {showPart("options") && <BuyFormOptions groups={optionGroups} pricedValues={factsColumn} layout={optionsLayout} />}
 
@@ -520,16 +520,16 @@ function optionAriaLabel(
       )}
 
       {customizationUnavailable ? (
-        <p id="product-customization-unavailable" data-purchase-blocked data-sx-buy="blocked" class="rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive" role="alert">{pageCopy.customizationUnavailableText}</p>
+        <p id="product-customization-unavailable" data-purchase-blocked data-sx-buy="blocked" class="rounded-control border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive" role="alert">{pageCopy.customizationUnavailableText}</p>
       ) : onlinePaymentUnavailable ? (
-        <p id="product-online-payment-unavailable" data-purchase-blocked data-sx-buy="blocked" class="rounded-md border border-border bg-muted px-3 py-2 text-sm font-medium text-foreground" role="status">{pageCopy.onlinePaymentRequiredText}</p>
+        <p id="product-online-payment-unavailable" data-purchase-blocked data-sx-buy="blocked" class="rounded-control border border-border bg-muted px-3 py-2 text-sm font-medium text-foreground" role="status">{pageCopy.onlinePaymentRequiredText}</p>
       ) : deliveryUnavailable ? (
-        <p id="product-delivery-unavailable" data-purchase-blocked data-sx-buy="blocked" class="rounded-md border border-border bg-muted px-3 py-2 text-sm font-medium text-foreground" role="status">
+        <p id="product-delivery-unavailable" data-purchase-blocked data-sx-buy="blocked" class="rounded-control border border-border bg-muted px-3 py-2 text-sm font-medium text-foreground" role="status">
           {deliveryUnavailableText ?? pageCopy.deliveryUnavailableText}
           {deliveryPreviewHint && <span class="mt-1 block font-normal text-muted-foreground" data-merchant-hint>{catalogCopy(language).delivery.setupHint}</span>}
         </p>
       ) : giftCardOnly ? (
-        <p id="product-gift-card-only" class="rounded-md border border-border bg-muted px-3 py-2 text-sm font-medium text-foreground" role="status">{pageCopy.giftCardPaysText}</p>
+        <p id="product-gift-card-only" class="rounded-control border border-border bg-muted px-3 py-2 text-sm font-medium text-foreground" role="status">{pageCopy.giftCardPaysText}</p>
       ) : null}
 
       {showPart("inputs") && <BuyFormInputs {...formInputs} />}
@@ -540,7 +540,7 @@ function optionAriaLabel(
         <noscript>
           <style is:inline>.variant-option-panels{display:none}</style>
           <label for="product-variant-noscript" class="mb-1 block text-sm font-medium text-foreground">{options.map((option) => option.name).join(" / ")}</label>
-          <select id="product-variant-noscript" name={BUY_FORM_VARIANT_FIELDS.picker} form={buyFormId} class="block h-11 w-full rounded-lg border border-input bg-background px-3 text-base text-foreground">
+          <select id="product-variant-noscript" name={BUY_FORM_VARIANT_FIELDS.picker} form={buyFormId} class="block h-11 w-full rounded-control border border-input bg-background px-3 text-base text-foreground">
             {noScriptVariants.map((variant) => (
               <option value={variant.id} selected={variant.id === initialSelectedVariant?.id}>{variant.label}</option>
             ))}
@@ -552,7 +552,7 @@ function optionAriaLabel(
     </div>
       <div class="buy-box-purchase">
       {factsColumn && (
-        <p data-sx-buy="price" class="purchase-price product-price text-2xl text-foreground" aria-live="polite" data-from-template={actionCopy.fromPriceText}>
+        <p data-sx-buy="price" class="purchase-price product-price type-price text-foreground" aria-live="polite" data-from-template={actionCopy.fromPriceText}>
           {showsStartingPrice
             ? checkoutText(actionCopy.fromPriceText, { price: formatPrice(pricing.finalPrice) })
             : formatPrice(pricing.finalPrice)}
@@ -569,7 +569,7 @@ function optionAriaLabel(
       {allSoldOut && (
         <div class="space-y-2" data-product-sold-out>
           <p class="text-sm text-muted-foreground">{soldOutCopy.note}</p>
-          <a href={similarHref} class="flex min-h-12 items-center justify-center rounded-[var(--theme-button-radius,var(--radius))] border border-primary bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{soldOutCopy.similar}</a>
+          <a href={similarHref} class="flex min-h-12 items-center justify-center rounded-button border border-primary bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{soldOutCopy.similar}</a>
         </div>
       )}
       {factsColumn && (
@@ -604,14 +604,14 @@ function optionAriaLabel(
     min-width: calc(var(--spacing) * 11);
     align-items: center;
     justify-content: center;
-    border-radius: calc(var(--radius) - 2px);
+    border-radius: var(--radius);
     border-style: var(--tw-border-style);
     border-width: 1px;
     padding-inline: calc(var(--spacing) * 3);
-    font-size: var(--text-sm);
+    font-size: var(--theme-text-small);
     line-height: var(--tw-leading, var(--text-sm--line-height));
-    --tw-font-weight: var(--font-weight-medium);
-    font-weight: var(--font-weight-medium);
+    --tw-font-weight: 500;
+    font-weight: 500;
     transition-property: color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, --tw-gradient-from, --tw-gradient-via, --tw-gradient-to;
     transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
     transition-duration: var(--tw-duration, var(--default-transition-duration));
@@ -658,7 +658,7 @@ function optionAriaLabel(
     display: contents;
   }
   .buy-box-ctas:not(.\#) > button:not(.\#) {
-    font-size: var(--theme-text-sm, 0.875rem);
+    font-size: var(--theme-text-small);
   }
   [data-cta-layout="stack"]:not(.\#) .buy-box-ctas:not(.\#) {
     flex-direction: column;
@@ -670,8 +670,8 @@ function optionAriaLabel(
     display: none;
   }
   [data-option-price]:not([hidden]):not(.\#) {
-    font-size: 0.75rem;
-    font-weight: 700;
+    font-size: var(--theme-text-note);
+    font-weight: 600;
   }
   /* On a computer, a buy box taller than the window (an app's gift message or
      engraving above the buttons) keeps the buy buttons at the window's foot
@@ -725,14 +725,14 @@ function optionAriaLabel(
     [data-product-summary][data-facts-column] .buy-box-purchase:not(.\#) {
       display: flex;
       border: 1px solid var(--border);
-      border-radius: var(--radius);
+      border-radius: var(--theme-card-radius);
       padding: 1rem;
     }
     [data-product-summary][data-facts-column] .purchase-price:not(.\#) {
       display: block;
       color: var(--foreground);
-      font-size: var(--theme-text-2xl, 1.5rem);
-      font-weight: 700;
+      font-size: var(--theme-text-price);
+      font-weight: 600;
     }
     [data-product-summary][data-facts-column] .variant-option-btn:not(.\#) {
       flex-direction: column;

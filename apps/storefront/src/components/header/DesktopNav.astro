@@ -173,7 +173,7 @@ const link = (item: NavigationItem) => ({
     gap: 0.25rem;
     width: 100%;
     min-width: 0;
-    transition: opacity 150ms ease;
+    transition: opacity var(--theme-duration-base) var(--theme-ease);
   }
 
   .desktop-nav[data-nav-align="start"] .desktop-nav-list {
@@ -220,7 +220,7 @@ const link = (item: NavigationItem) => ({
     height: var(--nav-link-height, 2.5rem);
     padding-inline: 0.75rem;
     border-radius: var(--radius);
-    font-size: 0.875rem;
+    font-size: var(--theme-text-small);
     font-weight: 500;
     letter-spacing: 0.01em;
     white-space: nowrap;
@@ -229,7 +229,7 @@ const link = (item: NavigationItem) => ({
     background-repeat: no-repeat;
     background-position: 50% calc(100% - 0.5rem);
     background-size: 0 1px;
-    transition: background-size 200ms ease;
+    transition: background-size var(--theme-duration-base) var(--theme-ease);
   }
 
   .desktop-nav-link:hover,
@@ -278,7 +278,7 @@ const link = (item: NavigationItem) => ({
     stroke-width: 1.75;
     stroke-linecap: round;
     stroke-linejoin: round;
-    transition: transform 200ms ease;
+    transition: transform var(--theme-duration-base) var(--theme-ease);
   }
 
   [aria-expanded="true"] > .desktop-nav-chevron {
@@ -317,12 +317,10 @@ const link = (item: NavigationItem) => ({
     overscroll-behavior: contain;
     padding: 0.5rem;
     border: 1px solid var(--border);
-    border-radius: calc(var(--radius) + 0.375rem);
+    border-radius: var(--theme-sheet-radius);
     background: var(--card);
     color: var(--card-foreground);
-    box-shadow:
-      0 1px 2px rgb(0 0 0 / 0.06),
-      0 16px 40px -12px rgb(0 0 0 / 0.22);
+    box-shadow: var(--theme-float-shadow);
   }
 
   [data-align-end] > .desktop-nav-dropdown,
@@ -332,7 +330,7 @@ const link = (item: NavigationItem) => ({
   }
 
   .desktop-nav-dropdown:not([hidden]) {
-    animation: desktop-nav-enter 160ms ease-out;
+    animation: desktop-nav-enter var(--theme-duration-base) var(--theme-ease);
   }
 
   @keyframes desktop-nav-enter {
@@ -417,7 +415,7 @@ const link = (item: NavigationItem) => ({
     padding: 0.375rem 0.75rem;
     border-radius: var(--radius);
     color: inherit;
-    font-size: 0.875rem;
+    font-size: var(--theme-text-small);
   }
 
   .nav-more-list .mega-column-title {

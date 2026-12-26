@@ -26,8 +26,8 @@ const headingId = `home-${section.id}-title`;
 
 <section class="home-section w-full" aria-labelledby={headingId}>
   <Container width="text">
-    <SectionWords settings={{ eyebrow, text }}><h2 data-theme-field={previewMarks ? "heading" : undefined} id={headingId} class="section-heading mb-3 text-foreground md:mb-5">{heading}</h2></SectionWords>
-    <div class="divide-y divide-border rounded-xl border border-border bg-card">
+    <SectionWords settings={{ eyebrow, text }}><h2 data-theme-field={previewMarks ? "heading" : undefined} id={headingId} class="type-section mb-3 text-foreground md:mb-5">{heading}</h2></SectionWords>
+    <div class="divide-y divide-border rounded-card border border-border bg-card">
       {section.settings.items.map((item) => (
         <details class="group">
           <summary class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-base font-semibold text-foreground [overflow-wrap:anywhere] md:px-5 [&::-webkit-details-marker]:hidden">

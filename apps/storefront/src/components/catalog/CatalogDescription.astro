@@ -27,7 +27,7 @@ const bodyId = "catalog-description-body";
 ---
 
 <div data-catalog-description={clamp ? "" : undefined}>
-  <div id={clamp ? bodyId : undefined} class:list={["text-base leading-relaxed text-muted-foreground sm:text-lg", clamp && "catalog-description-clamp"]}>
+  <div id={clamp ? bodyId : undefined} class:list={["text-base leading-relaxed text-muted-foreground", clamp && "catalog-description-clamp"]}>
     <RichContent content={content} processShortcodes={false} />
   </div>
   {clamp && (

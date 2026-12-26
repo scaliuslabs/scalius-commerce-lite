@@ -15,7 +15,7 @@ const { rows } = Astro.props;
 const groups = groupSpecificationRows(rows);
 ---
 
-<div class="overflow-hidden rounded-lg border border-border">
+<div class="overflow-hidden rounded-card border border-border">
   <table class="w-full border-collapse text-sm">
     {groups.map((group) => (
       <tbody>

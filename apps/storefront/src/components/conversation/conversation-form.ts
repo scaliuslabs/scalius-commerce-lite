@@ -117,12 +117,12 @@ function bindForm(form: HTMLFormElement): void {
       const image = document.createElement("img");
       image.src = url;
       image.alt = "";
-      image.className = "h-16 w-16 rounded-md border border-border object-cover";
+      image.className = "h-16 w-16 rounded-control border border-border object-cover";
       const remove = document.createElement("button");
       remove.type = "button";
       remove.dataset.conversationPreviewRemove = "";
       remove.setAttribute("aria-label", conversationCopy().removeImage.replace("{n}", formatCount(position + 1)));
-      remove.className = "absolute -end-2 -top-2 inline-flex size-8 items-center justify-center rounded-full border border-border bg-background text-sm text-foreground shadow-sm hover:bg-muted";
+      remove.className = "absolute -end-2 -top-2 inline-flex size-8 items-center justify-center rounded-full border border-border bg-background text-sm text-foreground hover:bg-muted";
       remove.textContent = "×";
       remove.addEventListener("click", () => removePhoto(position));
       item.append(image, remove);

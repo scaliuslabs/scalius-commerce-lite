@@ -29,7 +29,7 @@ import { buyerApiErrorCopy } from "@/lib/buyer-api-error-copy";
 
 import { accountCopy } from "@/lib/account-copy";
 
-const field = "w-full rounded-lg border border-input bg-background px-3 py-2.5 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/20 aria-[invalid=true]:border-destructive disabled:opacity-50";
+const field = "w-full rounded-card border border-input bg-background px-3 py-2.5 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/20 aria-[invalid=true]:border-destructive disabled:opacity-50";
 const linkButton = "inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline disabled:cursor-not-allowed disabled:text-muted-foreground disabled:no-underline";
 /** "Verify your phone number 01712-345678 to add orders you placed with it." (the phone keeps its Latin digits). */
 export function phoneVerificationNotice(phone: string): string {
@@ -212,7 +212,7 @@ export interface PhoneChange {
   confirmWith: PhoneCodeConfirmWith;
 }
 
-const primaryButton = "inline-flex min-h-11 items-center rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50";
+const primaryButton = "inline-flex min-h-11 items-center rounded-card bg-primary px-5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50";
 
 function renderNotice(prompt: PhoneVerificationPrompt, options: PhoneVerificationOptions, change: PhoneChange | null = null): HTMLElement {
   const words = accountCopy().phone;
@@ -220,7 +220,7 @@ function renderNotice(prompt: PhoneVerificationPrompt, options: PhoneVerificatio
   const VERIFY_LABEL = change ? words.sendCodes : words.verify;
   const RESEND_LABEL = words.resend;
   const SUBMIT_LABEL = words.submit;
-  const notice = element("section", change ? "" : "rounded-xl border border-border bg-card p-4");
+  const notice = element("section", change ? "" : "rounded-card border border-border bg-card p-4");
   notice.dataset.phoneVerification = change ? "change" : "";
   notice.append(element("p", change ? "text-sm text-muted-foreground" : "text-sm text-foreground", change ? words.changeIntro : phoneVerificationNotice(prompt.phone)));
 

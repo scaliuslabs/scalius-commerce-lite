@@ -203,9 +203,7 @@ const breadcrumbJsonLd =
     </nav>
 
     <header class="mx-auto mt-8 max-w-3xl text-center">
-      <h1
-        class="text-balance text-3xl font-semibold tracking-tight text-foreground sm:text-5xl sm:leading-tight"
-      >
+      <h1 class="type-page text-foreground">
         {article.title}
       </h1>
       {
@@ -223,7 +221,7 @@ const breadcrumbJsonLd =
       }
       {
         article.excerpt && (
-          <p class="mx-auto mt-5 max-w-2xl text-lg leading-8 text-muted-foreground">
+          <p class="mx-auto mt-5 max-w-2xl text-base text-muted-foreground">
             {article.excerpt}
           </p>
         )
@@ -232,7 +230,7 @@ const breadcrumbJsonLd =
 
     {
       featuredImageUrl && (
-        <figure class="mt-10 overflow-hidden rounded-[var(--radius)] bg-muted">
+        <figure class="mt-10 overflow-hidden rounded-card bg-muted">
           <img
             src={featuredImageUrl}
             srcset={mediaImageSrcSet(article.featuredImage?.url)}
@@ -248,9 +246,7 @@ const breadcrumbJsonLd =
       )
     }
 
-    <article
-      class="prose sm:prose-lg mx-auto mt-10 max-w-3xl dark:prose-invert prose-h2:text-2xl prose-h3:text-xl prose-headings:scroll-mt-24 prose-headings:text-foreground prose-p:text-foreground/85 prose-li:text-foreground/85 prose-a:text-primary prose-img:rounded-xl prose-blockquote:border-primary/40 prose-blockquote:text-foreground"
-    ><RichContentPieces pieces={pieces} /></article>
+    <article data-article class="prose mx-auto mt-10"><RichContentPieces pieces={pieces} /></article>
 
     {
       article.tags.length > 0 && (

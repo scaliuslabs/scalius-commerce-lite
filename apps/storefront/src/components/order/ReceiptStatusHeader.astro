@@ -37,15 +37,15 @@ const { merchantReceiptName, statusView, paymentNeedsBuyer, showsSuccessHero, or
   )}
   {statusView ? (
     <>
-      <h1 class="mb-1 text-2xl font-bold" data-part="status-title">{statusTitle}</h1>
-      <p class="mb-2 text-lg font-semibold text-foreground">{orderSuccessView.title}</p>
+      <h1 class="mb-1 type-page" data-part="status-title">{statusTitle}</h1>
+      <p class="mb-2 type-block text-foreground">{orderSuccessView.title}</p>
     </>
   ) : (
-    <h1 class="mb-2 text-2xl font-bold" data-part="status-title">{orderSuccessView.title}</h1>
+    <h1 class="mb-2 type-page" data-part="status-title">{orderSuccessView.title}</h1>
   )}
   <p class="text-muted-foreground" data-part="status-message">{orderSuccessView.message}</p>
   {nextSteps.length > 0 && (
-    <div class="no-print mx-auto mt-5 max-w-xl rounded-xl border border-border p-4 text-start" data-part="status-steps">
+    <div class="no-print mx-auto mt-5 max-w-xl rounded-card border border-border p-4 text-start" data-part="status-steps">
       <h2 class="text-sm font-semibold text-foreground">{copy.orderReceiptNextStepsTitleText}</h2>
       {nextSteps.map((step) => <p class="mt-1 text-sm text-muted-foreground">{step}</p>)}
     </div>
@@ -55,7 +55,7 @@ const { merchantReceiptName, statusView, paymentNeedsBuyer, showsSuccessHero, or
       <p data-payment-status-message aria-live="polite">
         {copy.orderReceiptCheckingPaymentText}
       </p>
-      <button type="button" class="mt-2 hidden min-h-11 rounded-lg border border-border px-4 py-2 font-medium text-foreground hover:bg-muted" data-control="action" data-payment-check-now>
+      <button type="button" class="mt-2 hidden min-h-11 rounded-button border border-border px-4 py-2 font-medium text-foreground hover:bg-muted" data-control="action" data-payment-check-now>
         {copy.orderReceiptCheckPaymentText}
       </button>
     </div>

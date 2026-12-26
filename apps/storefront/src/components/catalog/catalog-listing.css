@@ -27,14 +27,10 @@
   min-width: 0;
 }
 
-/* The page title reads the theme's type scale (Theme -> Typography: the
-   template's reference size by default, Star Tech 22/400 on `flat`, Target
-   32/700 on `retail`, Dawn 40/400 on `display`), so the merchant's heading
-   size choice changes listing titles too. */
 .catalog-band-title {
-  font-size: var(--theme-h1-size, 1.5rem);
-  font-weight: var(--theme-h1-weight, 700);
-  line-height: 1.2;
+  font: var(--theme-heading-weight) var(--theme-text-page) / var(--theme-heading-leading) var(--theme-font-heading);
+  letter-spacing: var(--theme-heading-tracking);
+  text-transform: var(--theme-heading-transform);
   margin: 0;
   overflow-wrap: anywhere;
 }
@@ -42,7 +38,7 @@
 /* The trail has its own line over the title. */
 .catalog-band-crumbs {
   flex: 0 0 100%;
-  font-size: 0.8125rem;
+  font-size: var(--theme-text-small);
   color: var(--muted-foreground);
 }
 
@@ -72,7 +68,7 @@
 }
 
 .catalog-band-count {
-  font-size: 0.875rem;
+  font-size: var(--theme-text-small);
   color: var(--muted-foreground);
 }
 
@@ -156,7 +152,7 @@
     margin-bottom: 0.5rem;
     padding: 0.5rem 1rem;
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--theme-card-radius);
     background: var(--background);
   }
 
@@ -205,7 +201,7 @@
 }
 
 .catalog-boutique-phone-bar .catalog-band-count {
-  font-size: 0.8125rem;
+  font-size: var(--theme-text-small);
   white-space: nowrap;
 }
 
@@ -220,7 +216,7 @@
 }
 
 .catalog-mass-retail-phone-bar select {
-  border-radius: 999px;
+  border-radius: 9999px;
   box-shadow: none;
 }
 
@@ -270,7 +266,7 @@
 
   [data-catalog-layout="bar"][data-catalog-boutique] .catalog-filter-groups::before {
     content: "Filter:";
-    font-size: 0.875rem;
+    font-size: var(--theme-text-small);
   }
 
   .site-root [data-catalog-layout="bar"][data-catalog-boutique] .catalog-facet-summary {
@@ -318,8 +314,8 @@
   min-height: 2.75rem;
   cursor: pointer;
   list-style: none;
-  font-weight: 700;
-  font-size: 0.9375rem;
+  font-weight: 600;
+  font-size: var(--theme-text-body);
   color: var(--foreground);
 }
 
@@ -338,7 +334,7 @@
   margin-inline-start: auto;
   flex-shrink: 0;
   color: var(--muted-foreground);
-  transition: transform 150ms;
+  transition: transform var(--theme-duration-base) var(--theme-ease);
 }
 
 .catalog-facet[open] > .catalog-facet-summary .catalog-facet-chevron {
@@ -393,7 +389,7 @@
 
 .catalog-facet-count {
   flex-shrink: 0;
-  font-size: 0.8125rem;
+  font-size: var(--theme-text-small);
   font-variant-numeric: tabular-nums;
   color: var(--muted-foreground);
 }
@@ -424,7 +420,7 @@
   gap: 0.375rem;
   padding: 0.125rem 0.625rem 0.125rem 0.25rem;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: 9999px;
 }
 
 .catalog-swatch:has(input:checked) {
@@ -445,7 +441,7 @@
   width: 1.5rem;
   height: 1.5rem;
   flex-shrink: 0;
-  border-radius: 999px;
+  border-radius: 9999px;
   border: 1px solid color-mix(in oklab, var(--foreground) 15%, transparent);
 }
 
@@ -453,7 +449,7 @@
   display: inline-flex;
   align-items: center;
   min-height: var(--catalog-row);
-  font-size: 0.875rem;
+  font-size: var(--theme-text-small);
   font-weight: 600;
   color: var(--primary);
 }
@@ -464,7 +460,7 @@
 
 .catalog-facet-note {
   margin-top: 0.25rem;
-  font-size: 0.8125rem;
+  font-size: var(--theme-text-small);
   color: var(--muted-foreground);
 }
 
@@ -478,10 +474,10 @@
   height: 2.75rem;
   padding-inline: 0.625rem;
   border: 1px solid var(--border);
-  border-radius: calc(var(--radius) - 2px);
+  border-radius: var(--radius);
   background: var(--background);
   color: var(--foreground);
-  font-size: 1rem;
+  font-size: var(--theme-text-body);
 }
 
 /* Leading currency symbol or search icon inside the field. */
@@ -519,10 +515,10 @@
   height: 2.75rem;
   padding-inline: 0.75rem;
   border: 1px solid var(--border);
-  border-radius: calc(var(--radius) - 2px);
+  border-radius: var(--radius);
   background: var(--background);
   color: var(--foreground);
-  font-size: 0.875rem;
+  font-size: var(--theme-text-small);
   font-weight: 600;
 }
 
@@ -544,7 +540,7 @@
   top: 50%;
   height: 4px;
   margin-top: -2px;
-  border-radius: 2px;
+  border-radius: var(--radius);
   background: var(--primary);
 }
 
@@ -563,7 +559,7 @@
   pointer-events: auto;
   width: 1.125rem;
   height: 1.125rem;
-  border-radius: 999px;
+  border-radius: 9999px;
   border: 3px solid var(--primary);
   background: var(--background);
   -webkit-appearance: none;
@@ -575,7 +571,7 @@
   pointer-events: auto;
   width: 1.125rem;
   height: 1.125rem;
-  border-radius: 999px;
+  border-radius: 9999px;
   border: 3px solid var(--primary);
   background: var(--background);
   cursor: pointer;
@@ -664,7 +660,7 @@
 
   .catalog-filter-form[data-placement="sidebar"] .catalog-facet-summary {
     min-height: 2rem;
-    font-size: 0.875rem;
+    font-size: var(--theme-text-small);
   }
 
   .catalog-filter-form[data-placement="sidebar"] .catalog-facet-check {
@@ -704,13 +700,13 @@
   .catalog-filter-form[data-filter-style="sidebar-comfortable"] .catalog-facet {
     padding-inline: 0.875rem;
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--theme-card-radius);
     background: var(--card, var(--background));
   }
 
   .catalog-filter-form[data-filter-style="sidebar-comfortable"] .catalog-facet-summary {
     min-height: 2.5rem;
-    font-size: 1rem;
+    font-size: var(--theme-text-body);
   }
 
   /* A ruled rail (`filters.ruled`, Fabrilife's department rail) is a flat list. Keep the merchant's filter width, row
@@ -735,20 +731,20 @@
 
   [data-catalog-rail="fashion"] .catalog-filter-form[data-placement="sidebar"] .catalog-facet-summary {
     min-height: 2rem;
-    font-size: 0.875rem;
+    font-size: var(--theme-text-small);
   }
 
   [data-catalog-rail="fashion"] .catalog-facet-count {
     min-width: 1.75rem;
     padding: 0.125rem 0.375rem;
-    border-radius: 999px;
+    border-radius: 9999px;
     background: var(--muted);
     text-align: center;
   }
 
   .catalog-filter-form:is([data-placement="sidebar"], [data-placement="bar"]) :is(.catalog-filter-input, .catalog-filter-go) {
     height: 2rem;
-    font-size: 0.875rem;
+    font-size: var(--theme-text-small);
   }
 
   .catalog-filter-form[data-placement="sidebar"] .catalog-filter-clear {
@@ -758,8 +754,8 @@
     min-height: 2.25rem;
     margin-top: 0.75rem;
     border: 1px solid var(--border);
-    border-radius: calc(var(--radius) - 2px);
-    font-size: 0.875rem;
+    border-radius: var(--radius);
+    font-size: var(--theme-text-small);
     font-weight: 600;
   }
 
@@ -787,9 +783,9 @@
     min-height: 2.25rem;
     padding-inline: 0.75rem;
     border: 1px solid var(--border);
-    border-radius: calc(var(--radius) - 2px);
+    border-radius: var(--radius);
     background: var(--background);
-    font-size: 0.875rem;
+    font-size: var(--theme-text-small);
     font-weight: 500;
     white-space: nowrap;
   }
@@ -815,9 +811,9 @@
     overflow-y: auto;
     padding: 0.625rem 0.875rem;
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--theme-sheet-radius);
     background: var(--background);
-    box-shadow: 0 12px 32px -12px color-mix(in oklab, var(--foreground) 35%, transparent);
+    box-shadow: var(--theme-float-shadow);
   }
 
   .catalog-filter-form[data-placement="bar"]:not([data-bar-open]) [data-bar-overflow] {
@@ -830,7 +826,7 @@
     align-items: center;
     min-height: 2.25rem;
     padding-inline: 0.75rem;
-    font-size: 0.875rem;
+    font-size: var(--theme-text-small);
     font-weight: 600;
     color: var(--foreground);
     text-decoration: underline;
@@ -857,7 +853,6 @@
     flex-direction: column;
     margin-inline: -1rem;
     border-bottom: 1px solid var(--border);
-    box-shadow: 0 2px 4px color-mix(in oklab, var(--foreground) 12%, transparent);
   }
 
   .catalog-marketplace-phone-controls {
@@ -882,7 +877,7 @@
   .catalog-marketplace-phone-controls select {
     min-width: 8rem;
     max-width: 8rem;
-    border-radius: 999px;
+    border-radius: 9999px;
   }
 
   .catalog-marketplace-quick-filter {
@@ -892,9 +887,9 @@
     align-items: center;
     padding-inline: 0.875rem;
     border: 1px solid var(--border);
-    border-radius: 999px;
+    border-radius: 9999px;
     background: var(--background);
-    font-size: 0.875rem;
+    font-size: var(--theme-text-small);
     color: var(--foreground);
   }
 
@@ -940,7 +935,7 @@
   #filter-section[data-mobile-facet-rail] .catalog-facet-summary {
     min-height: 3.25rem;
     padding: 0.5rem 0.75rem;
-    font-size: 0.875rem;
+    font-size: var(--theme-text-small);
     font-weight: 500;
     white-space: normal;
   }
@@ -956,7 +951,7 @@
     padding-inline-start: 0.5rem;
     background: var(--background);
     color: var(--primary);
-    font-weight: 700;
+    font-weight: 600;
   }
 
   #filter-section[data-mobile-facet-rail] .catalog-facet-chevron {
@@ -973,7 +968,7 @@
     min-height: 3.5rem;
     padding: 1rem;
     background: var(--background);
-    font-size: 1rem;
+    font-size: var(--theme-text-body);
   }
 
   #filter-section[data-mobile-facet-rail] .catalog-facet-body {
@@ -1007,8 +1002,8 @@
     width: auto;
     padding: 0.5rem 0.75rem;
     border: 1px solid var(--border);
-    border-radius: 999px;
-    font-size: 0.875rem;
+    border-radius: 9999px;
+    font-size: var(--theme-text-small);
   }
 
   #filter-section[data-mobile-facet-rail] .catalog-facet-row:has(input:checked) {
@@ -1050,7 +1045,7 @@
   #filter-section[data-mobile-facet-rail] [data-catalog-filter-apply] {
     width: min(100%, 14rem);
     justify-self: end;
-    border-radius: 999px;
+    border-radius: 9999px;
     background: var(--accent);
     color: var(--accent-foreground);
   }
@@ -1199,8 +1194,8 @@
   border-inline-end: 1px solid var(--border);
   border-radius: 0;
   background: transparent;
-  font-size: 0.75rem;
-  font-weight: 700;
+  font-size: var(--theme-text-note);
+  font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
@@ -1244,9 +1239,9 @@
   .catalog-filter-form[data-placement="bar"][data-inline] .catalog-facet-summary {
     padding-inline: 0.875rem;
     border: 1px solid var(--border);
-    border-radius: 999px;
+    border-radius: 9999px;
     background: var(--background);
-    font-size: 0.875rem;
+    font-size: var(--theme-text-small);
     font-weight: 500;
     white-space: nowrap;
   }
@@ -1283,7 +1278,7 @@
     overflow-y: auto;
     padding: 1rem 1rem calc(6.5rem + env(safe-area-inset-bottom));
     border-top: 1px solid var(--border);
-    border-radius: var(--radius) var(--radius) 0 0;
+    border-radius: var(--theme-sheet-radius) var(--theme-sheet-radius) 0 0;
     background: var(--background);
   }
 

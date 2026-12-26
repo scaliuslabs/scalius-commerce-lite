@@ -28,9 +28,9 @@ const text = label || (kind === "sold-out" ? copy.soldOut : kind === "new" ? cop
     align-items: center;
     min-block-size: 1.5rem;
     padding-inline: 0.5rem;
-    border-radius: min(var(--radius), 0.75rem);
+    border-radius: var(--radius);
     font-family: var(--theme-font-body);
-    font-size: var(--theme-text-xs, 0.75rem);
+    font-size: var(--theme-text-note);
     font-weight: 600;
     line-height: 1;
     letter-spacing: 0;

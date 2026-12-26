@@ -18,7 +18,7 @@ const { price, regularPrice, hasDiscount, discountBadge, fromTemplate } = Astro.
 
 <div class="buy-box-main-price flex flex-wrap items-center gap-x-2 gap-y-1" data-buy-part="price">
   <div class="buy-box-price-fact">
-    <p data-sx-buy="price" data-price-current class="product-price whitespace-nowrap text-2xl font-bold text-foreground" aria-live="polite" data-from-template={fromTemplate}>
+    <p data-sx-buy="price" data-price-current class="product-price whitespace-nowrap type-price text-foreground" aria-live="polite" data-from-template={fromTemplate}>
       {price}
     </p>
   </div>
@@ -27,5 +27,5 @@ const { price, regularPrice, hasDiscount, discountBadge, fromTemplate } = Astro.
       {regularPrice}
     </s>
   </div>
-  <span data-sx-buy="discount" data-price-badge class:list={["discount-badge whitespace-nowrap rounded-md bg-primary/10 px-1.5 py-0.5 text-sm font-medium text-primary-ink", { hidden: !discountBadge }]}>{discountBadge ?? ""}</span>
+  <span data-sx-buy="discount" data-price-badge class:list={["discount-badge whitespace-nowrap rounded-control bg-primary/10 px-1.5 py-0.5 text-sm font-medium text-primary-ink", { hidden: !discountBadge }]}>{discountBadge ?? ""}</span>
 </div>

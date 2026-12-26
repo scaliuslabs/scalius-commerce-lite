@@ -156,7 +156,7 @@ const missing = !data
      pickers. Every rule is zero-specificity (`:where`) so an app styles it
      with one class; `--of-*` let it change the basics without selectors. */
   :where(.scalius-order-form) {
-    --of-radius: 0.5rem;
+    --of-radius: var(--radius);
     --of-line: var(--input);
     --of-focus: var(--ring);
     display: grid;
@@ -166,7 +166,7 @@ const missing = !data
   :where(.scalius-order-form-title) {
     margin: 0 0 0.25rem;
     font-family: var(--theme-font-heading);
-    font-size: 1.25rem;
+    font-size: var(--theme-text-section);
     font-weight: var(--theme-heading-weight, 600);
     line-height: 1.2;
   }
@@ -176,7 +176,7 @@ const missing = !data
   }
   :where(.scalius-order-form-field) > :where(span),
   :where(.scalius-order-form-options) > :where(legend) {
-    font-size: 0.875rem;
+    font-size: var(--theme-text-small);
     font-weight: 500;
   }
   :where(.scalius-order-form) :where(input:not([type="radio"], [type="hidden"]), select, textarea) {
@@ -189,7 +189,7 @@ const missing = !data
     background: var(--background);
     color: var(--foreground);
     font: inherit;
-    font-size: 1rem;
+    font-size: var(--theme-text-body);
   }
   :where(.scalius-order-form) :where(textarea) { min-block-size: 4.5rem; resize: vertical; }
   :where(.scalius-order-form) :where(input, select, textarea):focus {
@@ -242,12 +242,12 @@ const missing = !data
     margin-block-start: 0.25rem;
     padding: 0.75rem 1.25rem;
     border: 0;
-    border-radius: var(--theme-button-radius, var(--of-radius));
+    border-radius: var(--theme-button-radius);
     background: var(--primary);
     color: var(--primary-foreground);
     font: inherit;
-    font-size: 1rem;
-    font-weight: 700;
+    font-size: var(--theme-text-body);
+    font-weight: 600;
     cursor: pointer;
   }
   :where(.scalius-order-form-submit):hover { background: color-mix(in oklab, var(--primary) 88%, #000); }
@@ -260,9 +260,9 @@ const missing = !data
     margin: 0;
     padding: 0.75rem 0.875rem;
     border: 1px dashed var(--border);
-    border-radius: 0.5rem;
+    border-radius: var(--radius);
     color: var(--muted-foreground);
-    font-size: 0.875rem;
+    font-size: var(--theme-text-small);
     line-height: 1.5;
   }
 </style>

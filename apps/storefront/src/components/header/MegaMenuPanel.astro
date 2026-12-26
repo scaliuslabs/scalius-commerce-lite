@@ -145,13 +145,13 @@ const columns = [...groups, ...plain].slice(0, columnCount);
     border-top: 0;
     background: var(--popover, var(--background));
     color: var(--popover-foreground, var(--foreground));
-    box-shadow: 0 24px 48px -24px rgb(0 0 0 / 0.35);
+    box-shadow: var(--theme-float-shadow);
     text-transform: none;
     letter-spacing: normal;
   }
 
   .mega-panel:not([hidden]) {
-    animation: mega-panel-enter 180ms ease-out;
+    animation: mega-panel-enter var(--theme-duration-base) var(--theme-ease);
   }
 
   @keyframes mega-panel-enter {
@@ -185,8 +185,8 @@ const columns = [...groups, ...plain].slice(0, columnCount);
   }
 
   .mega-column-title {
-    font-size: 0.8125rem;
-    font-weight: 700;
+    font-size: var(--theme-text-small);
+    font-weight: 600;
     letter-spacing: 0.02em;
     line-height: 1.3;
     text-transform: uppercase;
@@ -203,7 +203,7 @@ const columns = [...groups, ...plain].slice(0, columnCount);
     display: flex;
     align-items: center;
     min-height: 2.125rem;
-    font-size: 0.875rem;
+    font-size: var(--theme-text-small);
     line-height: 1.3;
     color: var(--popover-foreground, var(--foreground));
     overflow-wrap: anywhere;
@@ -232,7 +232,7 @@ const columns = [...groups, ...plain].slice(0, columnCount);
     flex-direction: column;
     gap: 0.375rem;
     color: var(--popover-foreground, var(--foreground));
-    font-size: 0.75rem;
+    font-size: var(--theme-text-note);
     line-height: 1.3;
   }
 
@@ -240,7 +240,7 @@ const columns = [...groups, ...plain].slice(0, columnCount);
     display: block;
     aspect-ratio: 1;
     overflow: hidden;
-    border-radius: var(--radius);
+    border-radius: var(--theme-card-radius);
     background: var(--muted);
   }
 
@@ -267,8 +267,8 @@ const columns = [...groups, ...plain].slice(0, columnCount);
     gap: 0.375rem;
     min-height: 1.5rem;
     color: var(--primary);
-    font-size: 0.8125rem;
-    font-weight: 700;
+    font-size: var(--theme-text-small);
+    font-weight: 600;
   }
 
   .mega-shop-all svg {

@@ -59,25 +59,24 @@ const cartOpenState = atom<boolean>(false);
  * so a list never repeats a property the stylesheet's order would then decide.
  */
 const DRAWER_OVERLAY =
-  "fixed inset-0 z-[var(--scalius-z-overlay,70)] bg-black/80 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0";
+  "fixed inset-0 z-[var(--scalius-z-overlay,70)] bg-black/50 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0";
 /**
  * Mobile: a bottom sheet of the screen but a 3rem strip above it (the page shows there, and a tap on it closes the
  * sheet), so five real lines leave two whole on a 390x844 phone and one on a 320x568 one under the pinned total and
  * Check out. From `sm`: a side sheet, its width the theme's.
  */
 const DRAWER_SHEET =
-  "z-[var(--scalius-z-overlay,70)] w-full flex flex-col p-0 bg-card shadow-2xl gap-0 transition-transform duration-300 ease-out border-s border-none focus:outline-none"
-  + " data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:duration-300 data-[state=open]:duration-500"
-  + " fixed inset-x-0 bottom-0 h-[calc(100dvh-3rem)] max-h-[calc(100dvh-3rem)] top-auto rounded-t-[20px] border-t-0"
+  "z-[var(--scalius-z-overlay,70)] w-full flex flex-col p-0 bg-card shadow-float gap-0 transition-transform duration-slow border-s border-none focus:outline-none"
+  + " data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:duration-slow"
+  + " fixed inset-x-0 bottom-0 h-[calc(100dvh-3rem)] max-h-[calc(100dvh-3rem)] top-auto rounded-t-sheet border-t-0"
   + " sm:fixed sm:inset-y-0 sm:inset-e-0 sm:inset-s-auto sm:h-full sm:max-h-none sm:w-full sm:rounded-none sm:border-s";
 /** The drawer's filled buttons (the storefront button's look, flat in the primary colour). */
 
 const DRAWER_BUTTON =
-  "whitespace-nowrap ring-offset-background transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-  + " disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 active:scale-[0.97] active:translate-y-[1px]"
-  + " relative after:absolute after:inset-0 after:rounded-md after:pointer-events-none after:shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]"
-  + " border border-primary/20 shadow-md hover:shadow-lg bg-primary font-bold text-primary-foreground";
-const DRAWER_CHECKOUT = "flex items-center justify-center gap-2 h-12 w-full rounded-xl px-4 py-2 text-base";
+  "whitespace-nowrap rounded-button transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+  + " disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0"
+  + " bg-primary font-semibold text-primary-foreground";
+const DRAWER_CHECKOUT = "flex items-center justify-center gap-2 h-12 w-full px-4 py-2 text-base";
 
 /** Line photo: h-12 w-12, sm:h-18 sm:w-18. */
 const CART_LINE_IMAGE: ImageSlot = { width: 160, sizes: "(min-width: 640px) 72px, 48px", maxWidth: 320 };
@@ -601,14 +600,14 @@ export default function CartFlyout({ onReady }: Props) {
   };
   const header = (
     <div
-      className="flex items-center justify-between px-4 pb-2 pt-0 sm:pt-4 sm:px-5 sm:pb-4 border-b border-border bg-card shrink-0 z-20 h-auto shadow-[0_1px_2px_rgba(0,0,0,0.03)]"
+      className="flex items-center justify-between px-4 pb-2 pt-0 sm:pt-4 sm:px-5 sm:pb-4 border-b border-border bg-card shrink-0 z-20 h-auto"
       {...dragZone}
       data-part="drawer-header"
     >
       <div className="flex items-center gap-2">
-        <Dialog.Title className="text-[15px] sm:text-lg font-bold text-foreground tracking-tight flex items-center gap-2" data-part="drawer-title">
+        <Dialog.Title className="type-section text-foreground flex items-center gap-2" data-part="drawer-title">
           {label("drawer.title", copy.title)}
-          <span aria-hidden="true" className="bg-primary text-primary-foreground text-sm font-bold px-2 py-0.5 rounded-full leading-none min-w-[18px] text-center" data-part="drawer-count">
+          <span aria-hidden="true" className="bg-primary text-primary-foreground text-sm font-semibold px-2 py-0.5 rounded-full leading-none min-w-[18px] text-center" data-part="drawer-count">
             {formatCount(cart.totalItems)}
           </span>
           <span className="sr-only">{itemsText}</span>
@@ -620,7 +619,7 @@ export default function CartFlyout({ onReady }: Props) {
         className="group -me-2 flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground transition-all hover:bg-muted hover:text-foreground active:scale-90 focus:outline-none sm:-me-2 sm:h-9 sm:w-9 cursor-pointer"
         data-part="drawer-close"
       >
-        <X className="h-4 w-4 sm:h-5 sm:w-5 transition-transform duration-300 group-hover:rotate-90" />
+        <X className="h-4 w-4 sm:h-5 sm:w-5" />
       </Dialog.Close>
     </div>
   );
@@ -644,13 +643,13 @@ export default function CartFlyout({ onReady }: Props) {
   );
   const emptyState = (
     <div className="flex flex-col items-center justify-center h-full py-8 sm:py-12 text-center space-y-3" data-part="drawer-empty">
-      <div className="h-12 w-12 sm:h-16 sm:w-16 bg-card rounded-full flex items-center justify-center border border-border shadow-sm">
+      <div className="h-12 w-12 sm:h-16 sm:w-16 bg-card rounded-full flex items-center justify-center border border-border">
         {plan.icons["drawer.empty"]
           ? <img src={plan.icons["drawer.empty"]} alt="" width={24} height={24} className="h-5 w-5 object-contain sm:h-6 sm:w-6" data-part="drawer-empty-icon" />
           : <ShoppingBag className="h-5 w-5 sm:h-6 sm:w-6 text-muted-foreground" data-part="drawer-empty-icon" />}
       </div>
       <div className="space-y-0.5">
-        <h3 className="text-sm font-bold text-foreground">
+        <h3 className="text-sm font-semibold text-foreground">
           {label("drawer.empty", copy.empty)}
         </h3>
       </div>
@@ -689,13 +688,13 @@ export default function CartFlyout({ onReady }: Props) {
     const remove = () => removeWithUndo(copy.removed(view.lineName), () => removeCartItemByKey(key));
     const parts: Record<string, React.ReactNode> = {
       image: (
-        <div className="h-12 w-12 sm:h-18 sm:w-18 shrink-0 overflow-hidden rounded-lg border border-border bg-muted" data-part="line-image">
+        <div className="h-12 w-12 sm:h-18 sm:w-18 shrink-0 overflow-hidden rounded-card border border-border bg-muted" data-part="line-image">
           <CartLineImage url={view.image} alt={view.name} />
         </div>
       ),
       title: (
         // The clamp is the link's own (as on the cart page): a clamp on the heading would clip the link's focus ring.
-        <h3 className="pe-1 text-[12px] font-bold leading-tight text-foreground sm:text-[13.5px]" data-part="line-title">
+        <h3 className="pe-1 text-sm font-semibold text-foreground" data-part="line-title">
           <a
             href={view.productHref}
             className="line-clamp-2 break-words hover:text-muted-foreground transition-colors"
@@ -790,7 +789,7 @@ export default function CartFlyout({ onReady }: Props) {
             <button
               type="button"
               data-control="action"
-              className="min-h-9 rounded-md border border-border px-2 text-sm font-medium text-foreground hover:bg-muted cursor-pointer"
+              className="min-h-9 rounded-button border border-border px-2 text-sm font-medium text-foreground hover:bg-muted cursor-pointer"
               aria-label={lineCopy.updateQuantityFor(formatCount(Math.floor(issues[key].availableQuantity!)), view.lineName)}
               aria-describedby={describedBy}
               onClick={() => {
@@ -803,7 +802,7 @@ export default function CartFlyout({ onReady }: Props) {
             <button
               type="button"
               data-control="action"
-              className="min-h-9 rounded-md border border-border px-2 text-sm font-medium text-foreground hover:bg-muted cursor-pointer"
+              className="min-h-9 rounded-button border border-border px-2 text-sm font-medium text-foreground hover:bg-muted cursor-pointer"
               aria-label={lineCopy.removeFor(view.lineName)}
               aria-describedby={describedBy}
               onClick={remove}
@@ -820,7 +819,7 @@ export default function CartFlyout({ onReady }: Props) {
       )),
       // Price: a free line struck then zero, as the cart page and the receipt draw it.
       price: (
-        <div className="text-[12px] sm:text-sm font-bold text-foreground tabular-nums text-end shrink-0" data-part="line-price">
+        <div className="text-xs sm:text-sm font-semibold text-foreground tabular-nums text-end shrink-0" data-part="line-price">
           <div data-cart-line-price data-cart-line-free={view.free ? "" : undefined}>
             {view.compareAt ? (
               <>
@@ -840,7 +839,7 @@ export default function CartFlyout({ onReady }: Props) {
         </div>
       ),
       quantity: (
-        <div className="flex h-11 items-center justify-center overflow-hidden rounded-md bg-muted/50 ring-1 ring-inset ring-input sm:h-8" data-part="line-quantity">
+        <div className="flex h-11 items-center justify-center overflow-hidden rounded-control bg-muted/50 ring-1 ring-inset ring-input sm:h-8" data-part="line-quantity">
           <button
             aria-label={copy.decrease(view.lineName)}
             aria-describedby={describedBy}
@@ -852,7 +851,7 @@ export default function CartFlyout({ onReady }: Props) {
           >
             <Minus className="h-3 w-3" />
           </button>
-          <span className="flex h-full w-8 items-center justify-center text-center text-sm font-bold leading-none text-foreground tabular-nums" data-cart-line-quantity>
+          <span className="flex h-full w-8 items-center justify-center text-center text-sm font-semibold leading-none text-foreground tabular-nums" data-cart-line-quantity>
             {view.quantityText}
           </span>
           <button
@@ -875,7 +874,7 @@ export default function CartFlyout({ onReady }: Props) {
           aria-describedby={describedBy}
           onClick={remove}
           data-control="action"
-          className="flex h-11 w-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive active:scale-90 sm:h-8 sm:w-8 cursor-pointer"
+          className="flex h-11 w-11 items-center justify-center rounded-button text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive active:scale-90 sm:h-8 sm:w-8 cursor-pointer"
           data-part="line-remove"
         >
           <Trash2 className="h-3.5 w-3.5" />
@@ -888,7 +887,7 @@ export default function CartFlyout({ onReady }: Props) {
     const ring = key === addedKey ? "border-primary ring-1 ring-primary" : "border-border";
     if (plan.line) {
       return (
-        <div key={key} data-line-key={key} aria-current={key === addedKey ? "true" : undefined} className={`relative min-w-0 bg-card p-2 sm:p-2.5 rounded-xl border shadow-sm ${ring}`} data-part="line">
+        <div key={key} data-line-key={key} aria-current={key === addedKey ? "true" : undefined} className={`relative min-w-0 bg-card p-2 sm:p-2.5 rounded-card border ${ring}`} data-part="line">
           {drawerNodes(titleFirst(plan.line), parts)}
         </div>
       );
@@ -901,7 +900,7 @@ export default function CartFlyout({ onReady }: Props) {
       key={key}
       data-line-key={key}
       aria-current={key === addedKey ? "true" : undefined}
-      className={`group relative bg-card p-2 sm:p-2.5 rounded-xl border shadow-sm ${ring}`}
+      className={`group relative bg-card p-2 sm:p-2.5 rounded-card border ${ring}`}
       data-part="line"
     >
       <div className="flex gap-2.5 sm:gap-3">
@@ -965,7 +964,7 @@ export default function CartFlyout({ onReady }: Props) {
           {offer.products[0]?.variantId && offer.products[0].price !== null ? (
             <button
               type="button"
-              className="shrink-0 rounded-md border border-border px-2 py-1 text-sm font-medium hover:bg-muted cursor-pointer"
+              className="shrink-0 rounded-button border border-border px-2 py-1 text-sm font-medium hover:bg-muted cursor-pointer"
               onClick={() => {
                 const product = offer.products[0]!;
                 void addToCart({
@@ -1023,7 +1022,7 @@ export default function CartFlyout({ onReady }: Props) {
           {/* Subtotal is the items alone wherever add-on rows show: the sum below them is the total. */}
           {delivers ? copy.beforeDelivery(totalLabel) : totalLabel}
         </div>
-        <div className="text-lg font-semibold text-foreground tabular-nums sm:text-xl" data-cart-total aria-busy={discountsPending || undefined}>
+        <div className="type-price text-foreground" data-cart-total aria-busy={discountsPending || undefined}>
           {discountsPending ? copy.updating : formatMoney(estimate.total)}
         </div>
       </div>
@@ -1112,13 +1111,13 @@ export default function CartFlyout({ onReady }: Props) {
       {/* More below: a soft fade only, so nothing covers a price or a button. */}
       <div
         aria-hidden="true"
-        className={`absolute bottom-0 inset-s-0 inset-e-0 h-6 bg-linear-to-t from-card to-transparent pointer-events-none transition-opacity duration-300 ${canScrollMore ? "opacity-100" : "opacity-0"}`}
+        className={`absolute bottom-0 inset-s-0 inset-e-0 h-6 bg-linear-to-t from-card to-transparent pointer-events-none transition-opacity duration-slow ${canScrollMore ? "opacity-100" : "opacity-0"}`}
       />
     </div>
   );
   /** The total and Check out with View cart, pinned at the sheet's foot. */
   const pinned = (children: React.ReactNode) => (
-    <div className="shrink-0 z-30 space-y-3 border-t border-border bg-card p-3 shadow-[0_-4px_20px_-4px_rgba(0,0,0,0.05)] safe-area-pb sm:space-y-4 sm:p-5" data-layout="group" data-drawer-pinned>{children}</div>
+    <div className="shrink-0 z-30 space-y-3 border-t border-border bg-card p-3 safe-area-pb sm:space-y-4 sm:p-5" data-layout="group" data-drawer-pinned>{children}</div>
   );
   /**
    * A theme's arrangement of the drawer, with the same guarantee as the host's: what it places after its scrolling region
@@ -1182,7 +1181,7 @@ export default function CartFlyout({ onReady }: Props) {
           Visible drag handle with animation to suggest pulling down
         */}
         <div
-          className="w-full flex flex-col items-center justify-center pt-2 pb-0 sm:hidden cursor-grab active:cursor-grabbing touch-none z-30 bg-card rounded-t-[20px]"
+          className="w-full flex flex-col items-center justify-center pt-2 pb-0 sm:hidden cursor-grab active:cursor-grabbing touch-none z-30 bg-card rounded-t-sheet"
           {...dragZone}
         >
           <div className="w-8 h-1 rounded-full bg-muted-foreground/30" />

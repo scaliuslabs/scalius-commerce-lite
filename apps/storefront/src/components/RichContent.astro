@@ -9,13 +9,11 @@ import RichTextStyles from "./RichTextStyles.astro";
 
 interface Props {
   content: string;
-  className?: string;
   processShortcodes?: boolean;
 }
 
 const {
   content,
-  className = "",
   processShortcodes: shouldProcessShortcodes = true,
 } = Astro.props;
 
@@ -24,12 +22,10 @@ const pieces = await renderRichHtml(content, {
   shortcodes: shouldProcessShortcodes,
 });
 
-const allClasses = `prose dark:prose-invert max-w-none ${className}`;
-
 if (!content) {
   return null;
 }
 ---
 
 <RichTextStyles />
-<div class={allClasses}><RichContentPieces pieces={pieces} /></div>
+<div class="prose"><RichContentPieces pieces={pieces} /></div>

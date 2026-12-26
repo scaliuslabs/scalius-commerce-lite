@@ -189,7 +189,7 @@ function element<K extends keyof HTMLElementTagNameMap>(tag: K, className: strin
 
 function entryNode(state: UploadState, entry: Entry): HTMLLIElement {
   if (entry.node) return entry.node;
-  const item = element("li", "flex flex-col gap-2 rounded-lg border border-border bg-background p-3 sm:flex-row sm:items-center");
+  const item = element("li", "flex flex-col gap-2 rounded-card border border-border bg-background p-3 sm:flex-row sm:items-center");
   const body = element("div", "min-w-0 flex-1 space-y-1");
   const name = element("p", "break-all text-sm font-medium text-foreground");
   name.dataset.uploadName = "";
@@ -205,7 +205,7 @@ function entryNode(state: UploadState, entry: Entry): HTMLLIElement {
   if (!state.readonly) {
     const remove = element(
       "button",
-      "inline-flex min-h-11 w-full shrink-0 items-center justify-center rounded-lg border border-input bg-background px-3 text-sm font-medium text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 sm:w-auto",
+      "inline-flex min-h-11 w-full shrink-0 items-center justify-center rounded-card border border-input bg-background px-3 text-sm font-medium text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 sm:w-auto",
     );
     remove.type = "button";
     remove.dataset.uploadRemove = "";

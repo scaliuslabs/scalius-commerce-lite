@@ -64,7 +64,7 @@ const navId = id === "mobile-menu" ? "mobile-nav-container" : `${id}-nav`;
 <div
   id={`${id}-overlay`}
   class:list={[
-    "pointer-events-none invisible fixed inset-0 z-[var(--scalius-z-overlay,70)] bg-black/60 opacity-0 backdrop-blur-sm transition-opacity duration-300",
+    "pointer-events-none invisible fixed inset-0 z-[var(--scalius-z-overlay,70)] bg-black/60 opacity-0 backdrop-blur-sm transition-opacity duration-slow",
     phoneOnly && "lg:hidden",
   ]}
   aria-hidden="true"
@@ -75,7 +75,7 @@ const navId = id === "mobile-menu" ? "mobile-nav-container" : `${id}-nav`;
 <div
   id={`${id}-panel`}
   class:list={[
-    "nav-drawer invisible fixed inset-s-0 top-0 z-[var(--scalius-z-overlay,70)] flex h-dvh max-w-[365px] -translate-x-full rtl:translate-x-full transform flex-col border-e border-border bg-card text-foreground shadow-2xl transition-transform duration-300 ease-[cubic-bezier(0.19,1,0.22,1)]",
+    "nav-drawer invisible fixed inset-s-0 top-0 z-[var(--scalius-z-overlay,70)] flex h-dvh max-w-[365px] -translate-x-full rtl:translate-x-full transform flex-col border-e border-border bg-card text-foreground shadow-float transition-transform duration-slow ease-[cubic-bezier(0.19,1,0.22,1)]",
     "w-[90vw]",
     phoneOnly && "lg:hidden",
   ]}
@@ -86,9 +86,9 @@ const navId = id === "mobile-menu" ? "mobile-nav-container" : `${id}-nav`;
   data-drawer-screens={screens}
 >
   <div
-    class="flex items-center justify-between px-5 py-3 border-b border-border shrink-0 bg-card shadow-[0_1px_2px_rgba(0,0,0,0.03)] z-10"
+    class="flex items-center justify-between px-5 py-3 border-b border-border shrink-0 bg-card z-10"
   >
-    <h2 class="text-base font-bold tracking-tight text-foreground">{title}</h2>
+    <h2 class="text-base font-semibold tracking-tight text-foreground">{title}</h2>
     {/* JS-only; without JavaScript the layout's <noscript> rule hides every
         [data-drawer-close] and the link below clears the :target instead. */}
     <button
@@ -171,7 +171,7 @@ const navId = id === "mobile-menu" ? "mobile-nav-container" : `${id}-nav`;
             return (
               <a
                 href={href}
-                class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-input bg-card text-muted-foreground transition-all hover:border-primary/50 hover:text-foreground hover:shadow-sm"
+                class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-input bg-card text-muted-foreground transition-all hover:border-primary/50 hover:text-foreground"
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label={displayTitle}
@@ -193,7 +193,7 @@ const navId = id === "mobile-menu" ? "mobile-nav-container" : `${id}-nav`;
                 ) : (
                   <span
                     aria-hidden="true"
-                    class="text-[10px] font-bold uppercase"
+                    class="text-xs font-semibold uppercase"
                   >
                     {displayTitle.charAt(0)}
                   </span>
@@ -213,7 +213,7 @@ const navId = id === "mobile-menu" ? "mobile-nav-container" : `${id}-nav`;
       <div class="z-20 shrink-0 border-t border-border bg-muted p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
         <a
           href={phoneHref}
-          class="flex items-center gap-3 p-3 bg-card border border-border rounded-xl shadow-sm active:scale-[0.99] transition-all group hover:border-primary/50"
+          class="flex items-center gap-3 p-3 bg-card border border-border rounded-card active:scale-[0.99] transition-all group hover:border-primary/50"
         >
           <div class="h-9 w-9 rounded-full bg-primary/10 text-primary-ink flex items-center justify-center shrink-0">
             <Icon name="phone" class="h-4.5 w-4.5 fill-current" />
@@ -222,7 +222,7 @@ const navId = id === "mobile-menu" ? "mobile-nav-container" : `${id}-nav`;
             <p class="text-xs text-muted-foreground font-semibold leading-none mb-1">
               {copy.nav.callSupport}
             </p>
-            <p class="text-sm font-bold text-foreground tracking-tight truncate">
+            <p class="text-sm font-semibold text-foreground tracking-tight truncate">
               <bdi dir="ltr">{pageDigits(phone)}</bdi>
             </p>
           </div>

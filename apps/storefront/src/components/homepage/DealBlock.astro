@@ -147,9 +147,9 @@ const line = endsAt ? lineAt(endsAt, Date.now()) : null;
     overflow: hidden;
     padding: var(--theme-surface-pad-phone, 0.75rem);
     border: var(--theme-surface-border, 1px solid var(--border));
-    border-radius: var(--radius);
+    border-radius: var(--theme-card-radius);
     background: var(--card);
-    box-shadow: var(--theme-surface-shadow, none);
+    box-shadow: var(--theme-surface-shadow);
   }
 
   .deal-image { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; object-fit: cover; opacity: 0.06; }
@@ -167,7 +167,7 @@ const line = endsAt ? lineAt(endsAt, Date.now()) : null;
     gap: 0.5rem;
     margin: -0.5rem 0 0.75rem;
     color: var(--muted-foreground);
-    font-size: var(--theme-text-sm, 0.875rem);
+    font-size: var(--theme-text-small);
   }
 
   .deal-clock {

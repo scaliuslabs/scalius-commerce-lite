@@ -84,7 +84,7 @@ const shellCopy = conversationCopy();
 const shellState = cards.ok ? "ok" : signedOut ? "signed_out" : "unavailable";
 
 const field =
-  "min-h-11 w-full min-w-0 flex-1 rounded-lg border border-input bg-background px-3 font-mono text-base uppercase tracking-wide text-foreground outline-none transition-colors placeholder:normal-case placeholder:tracking-normal placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/20 aria-[invalid=true]:border-destructive";
+  "min-h-11 w-full min-w-0 flex-1 rounded-card border border-input bg-background px-3 font-mono text-base uppercase tracking-wide text-foreground outline-none transition-colors placeholder:normal-case placeholder:tracking-normal placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/20 aria-[invalid=true]:border-destructive";
 const secondaryButton = `${ui.secondaryButton} shrink-0`;
 ---
 
@@ -121,15 +121,15 @@ const secondaryButton = `${ui.secondaryButton} shrink-0`;
                         <p class="mt-1 text-sm text-muted-foreground">{copy.valueLabel} {giftCardMoney(card.initialAmount, card.currencyCode)} · {card.expiresAt ? `${copy.expiresLabel}: ` : ""}{giftCardExpiryText(card.expiresAt)}</p>
                       </div>
                       <div class="sm:text-end">
-                        <p class="text-lg font-semibold tabular-nums text-foreground">{giftCardMoney(card.balance, card.currencyCode)}</p>
-                        <span data-part="status-badge" class:list={["mt-1 inline-block rounded-md px-2 py-0.5 text-sm font-medium", giftCardStatusTone(status)]}>{giftCardStatusText(status)}</span>
+                        <p class="type-price text-foreground">{giftCardMoney(card.balance, card.currencyCode)}</p>
+                        <span data-part="status-badge" class:list={["mt-1 inline-block rounded-control px-2 py-0.5 text-sm font-medium", giftCardStatusTone(status)]}>{giftCardStatusText(status)}</span>
                       </div>
                     </div>
 
                     {code ? (
-                      <div class="mt-4 rounded-lg border border-border bg-muted/40 p-3" role="status">
+                      <div class="mt-4 rounded-card border border-border bg-muted/40 p-3" role="status">
                         <p class="text-sm text-muted-foreground">{copy.codeTitle.replace("{card}", maskedGiftCard(card.last4))}</p>
-                        <p class="mt-1 select-all break-all font-mono text-lg font-semibold tracking-wider text-foreground">{code}</p>
+                        <p class="mt-1 select-all break-all font-mono text-base font-semibold tracking-wider text-foreground">{code}</p>
                         <p class="mt-2 text-xs text-muted-foreground">{copy.codeHint}</p>
                       </div>
                     ) : (
@@ -196,7 +196,7 @@ const secondaryButton = `${ui.secondaryButton} shrink-0`;
                 aria-describedby={saveMessage ? "giftCardSaveMessage" : undefined}
               />
             </div>
-            <button type="submit" class="inline-flex min-h-11 shrink-0 items-center justify-center rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover">{copy.save}</button>
+            <button type="submit" class="inline-flex min-h-11 shrink-0 items-center justify-center rounded-button bg-primary px-5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover">{copy.save}</button>
           </form>
           {saveMessage && (
             <p id="giftCardSaveMessage" role={saveMessage.tone === "error" ? "alert" : "status"} class:list={["mt-2 text-sm", saveMessage.tone === "error" ? "text-destructive" : "text-primary"]}>{saveMessage.text}</p>

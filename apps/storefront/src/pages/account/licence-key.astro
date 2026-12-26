@@ -59,8 +59,8 @@ const errorText = result.ok
   </head>
   <body class="min-h-screen bg-background text-foreground">
     <main class="mx-auto flex min-h-screen w-full max-w-lg items-center px-4 py-10">
-      <section class="w-full rounded-xl border border-border bg-card p-5 sm:p-7" aria-labelledby="licenceKeyTitle">
-        <h1 id="licenceKeyTitle" class="text-2xl font-semibold tracking-tight">{copy.keyPageTitle}</h1>
+      <section class="w-full rounded-card border border-border bg-card p-5 sm:p-7" aria-labelledby="licenceKeyTitle">
+        <h1 id="licenceKeyTitle" class="type-page">{copy.keyPageTitle}</h1>
         {result.ok ? (
           <>
             <p class="mt-2 text-sm text-muted-foreground">{copy.keyPageIntro}</p>
@@ -68,7 +68,7 @@ const errorText = result.ok
             <output
               id="licenceKeyValue"
               aria-labelledby="licenceKeyLabel"
-              class="mt-1.5 block select-all break-all rounded-lg border border-border bg-muted/40 px-3 py-3 font-mono text-base"
+              class="mt-1.5 block select-all break-all rounded-card border border-border bg-muted/40 px-3 py-3 font-mono text-base"
             >{result.key}</output>
             <div class="mt-5 flex flex-wrap gap-3">
               <button
@@ -76,16 +76,16 @@ const errorText = result.ok
                 hidden
                 data-copy-licence-key
                 data-copied-text={copy.copiedKey}
-                class="inline-flex min-h-11 items-center justify-center rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground hover:bg-primary-hover"
+                class="inline-flex min-h-11 items-center justify-center rounded-button bg-primary px-5 text-sm font-medium text-primary-foreground hover:bg-primary-hover"
               >{copy.copyKey}</button>
-              <a href={returnTo} class="inline-flex min-h-11 items-center justify-center rounded-lg border border-border px-5 text-sm font-medium hover:bg-muted">{copy.back}</a>
+              <a href={returnTo} class="inline-flex min-h-11 items-center justify-center rounded-button border border-border px-5 text-sm font-medium hover:bg-muted">{copy.back}</a>
             </div>
           </>
         ) : (
           <>
             <p class="mt-3 text-sm text-foreground" role="alert">{errorText}</p>
             <div class="mt-5">
-              <a href={returnTo} class="inline-flex min-h-11 items-center justify-center rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground hover:bg-primary-hover">{copy.back}</a>
+              <a href={returnTo} class="inline-flex min-h-11 items-center justify-center rounded-button bg-primary px-5 text-sm font-medium text-primary-foreground hover:bg-primary-hover">{copy.back}</a>
             </div>
           </>
         )}

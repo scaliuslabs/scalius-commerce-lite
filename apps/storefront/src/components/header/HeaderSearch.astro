@@ -113,7 +113,7 @@ const currentQuery = Astro.url.pathname === "/search" ? Astro.url.searchParams.g
     height: var(--hdr-search-field, 2.75rem);
     overflow: hidden;
     border: 1px solid var(--input);
-    border-radius: var(--theme-button-radius, var(--radius));
+    border-radius: var(--theme-button-radius);
     background: var(--card);
     color: var(--card-foreground);
   }
@@ -137,7 +137,7 @@ const currentQuery = Astro.url.pathname === "/search" ? Astro.url.searchParams.g
     border-inline-end: 1px solid var(--border);
     background: var(--muted);
     color: var(--foreground);
-    font-size: var(--theme-text-sm, 0.875rem);
+    font-size: var(--theme-text-small);
   }
 
   .hsearch-input {
@@ -147,7 +147,7 @@ const currentQuery = Astro.url.pathname === "/search" ? Astro.url.searchParams.g
     border: 0;
     background: transparent;
     color: inherit;
-    font-size: var(--theme-text-base, 1rem);
+    font-size: var(--theme-text-body);
   }
 
   .hsearch-input::placeholder {

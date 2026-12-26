@@ -131,8 +131,8 @@ const copy = storefrontCopy(language).chrome;
   /* .footer-heading is shared by every footer: the root class stands for the scope here (same weight). */
   .directory-footer .footer-heading {
     margin-bottom: 0.625rem;
-    font-size: 0.875rem;
-    font-weight: 700;
+    font-size: var(--theme-text-small);
+    font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
   }
@@ -141,7 +141,7 @@ const copy = storefrontCopy(language).chrome;
     display: flex;
     flex-direction: column;
     gap: 0.375rem;
-    font-size: 0.875rem;
+    font-size: var(--theme-text-small);
   }
 
   .directory-care-links:not(.\#) a:not(.\#),
@@ -175,8 +175,8 @@ const copy = storefrontCopy(language).chrome;
     align-items: center;
     min-height: 2.75rem;
     cursor: pointer;
-    font-size: 0.875rem;
-    font-weight: 700;
+    font-size: var(--theme-text-small);
+    font-weight: 600;
     list-style: none;
   }
 
@@ -219,7 +219,7 @@ const copy = storefrontCopy(language).chrome;
 
   .directory-footer[data-marketplace]:not(.\#) .footer-heading:not(.\#) {
     margin-bottom: 0.375rem;
-    font-size: 1rem;
+    font-size: var(--theme-text-body);
     letter-spacing: 0;
     text-transform: none;
   }
@@ -228,7 +228,7 @@ const copy = storefrontCopy(language).chrome;
   .directory-footer[data-marketplace]:not(.\#) .directory-care-links:not(.\#) a:not(.\#) {
     width: 100%;
     min-height: 2.75rem;
-    font-size: 0.875rem;
+    font-size: var(--theme-text-small);
     line-height: 1.25;
   }
 
@@ -239,8 +239,8 @@ const copy = storefrontCopy(language).chrome;
     min-height: 4rem;
     padding-top: 1.25rem;
     border-top: 1px solid var(--border);
-    font-size: 1.25rem;
-    font-weight: 700;
+    font-size: var(--theme-text-section);
+    font-weight: 600;
   }
 
   .directory-footer[data-marketplace]:not(.\#) .directory-identity:not(.\#) img:not(.\#) {

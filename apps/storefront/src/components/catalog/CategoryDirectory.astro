@@ -111,8 +111,8 @@ const tiles = pictures && departments.every((department) => navigationChildren(d
   .cat-index-department h2 {
     padding-bottom: 0.5rem;
     border-bottom: 1px solid var(--border);
-    font-size: 1rem;
-    font-weight: 700;
+    font-size: var(--theme-text-body);
+    font-weight: 600;
     line-height: 1.3;
     overflow-wrap: anywhere;
   }
@@ -128,7 +128,7 @@ const tiles = pictures && departments.every((department) => navigationChildren(d
     overflow: hidden;
     inline-size: 3.5rem;
     aspect-ratio: 1;
-    border-radius: var(--radius);
+    border-radius: var(--theme-card-radius);
     background: var(--muted);
   }
 
@@ -142,7 +142,7 @@ const tiles = pictures && departments.every((department) => navigationChildren(d
     inline-size: 2.5rem;
     margin-block: 0.25rem;
     margin-inline-end: 0.625rem;
-    --theme-text-2xl: 1rem;
+    --theme-text-section: var(--theme-text-block);
   }
 
   /* Departments alone: a grid of picture tiles, the name under each. */
@@ -182,7 +182,7 @@ const tiles = pictures && departments.every((department) => navigationChildren(d
     display: block;
     inline-size: 100%;
     margin-bottom: 0.625rem;
-    --theme-text-2xl: 3rem;
+    --theme-text-section: var(--theme-text-page);
   }
 
   .cat-index-groups {
@@ -193,7 +193,7 @@ const tiles = pictures && departments.every((department) => navigationChildren(d
     display: inline-flex;
     align-items: center;
     min-height: 2rem;
-    font-size: 0.875rem;
+    font-size: var(--theme-text-small);
     line-height: 1.3;
     overflow-wrap: anywhere;
   }

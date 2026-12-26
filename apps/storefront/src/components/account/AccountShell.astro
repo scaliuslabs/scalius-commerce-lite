@@ -61,7 +61,7 @@ const signInAppList = readSignInApps(signedOutLayout?.appServices?.signIn);
 const signInError = state === "signed_out" ? signInErrorMessage(Astro.url.searchParams.get("sign_in_error"), signInWords) : null;
 // Beside the page (wide screens): a list of the same links, the current one marked at its start edge.
 const sidebar = requestTheme?.resolved.blocks.account.navigation === "sidebar" && state !== "signed_out";
-const sideTab = "lg:min-h-11 lg:rounded-lg lg:after:inset-x-auto lg:after:inset-y-2 lg:after:start-0 lg:after:h-auto lg:after:w-0.5 lg:hover:bg-muted";
+const sideTab = "lg:min-h-11 lg:rounded-card lg:after:inset-x-auto lg:after:inset-y-2 lg:after:start-0 lg:after:h-auto lg:after:w-0.5 lg:hover:bg-muted";
 const tab = "relative inline-flex min-h-12 shrink-0 items-center gap-2 whitespace-nowrap px-3 text-sm font-medium transition-colors after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full";
 ---
 
@@ -99,7 +99,7 @@ const tab = "relative inline-flex min-h-12 shrink-0 items-center gap-2 whitespac
   <ConditionalWrap when={sidebar} class={workspace ? "flex min-h-0 min-w-0 flex-1 flex-col" : "min-w-0"}>
   {state === "signed_out" && (
     <div class="mx-auto max-w-md py-16 text-center">
-      <h1 class="text-2xl font-semibold text-foreground">{signedOut.title}</h1>
+      <h1 class="type-page text-foreground">{signedOut.title}</h1>
       {signedOut.body && <p class="mt-2 text-muted-foreground">{signedOut.body}</p>}
       {signInError && <p role="alert" data-sign-in-error class={`${ui.errorNotice} mt-6 text-start`}>{signInError}</p>}
       <div class="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
@@ -120,7 +120,7 @@ const tab = "relative inline-flex min-h-12 shrink-0 items-center gap-2 whitespac
 
   {state === "unavailable" && (
     <div class="mx-auto max-w-md py-12 text-center" role="alert">
-      {title && <h1 class="text-2xl font-semibold text-foreground">{title}</h1>}
+      {title && <h1 class="type-page text-foreground">{title}</h1>}
       <p class="mb-6 mt-2 text-foreground">{unavailable.text}</p>
       <a href={unavailable.retryHref} class={`${ui.primaryButton} px-6`}>{unavailable.retryText ?? words.retry}</a>
     </div>
@@ -132,12 +132,12 @@ const tab = "relative inline-flex min-h-12 shrink-0 items-center gap-2 whitespac
         <header data-part="heading" class={workspace ? "mb-3 flex shrink-0 flex-wrap items-center gap-x-3" : "mb-6 flex flex-wrap items-end justify-between gap-x-4 gap-y-3"}>
           <div class={workspace ? "flex min-w-0 items-center gap-2" : "min-w-0"}>
             {back && (
-              <a href={back.href} data-part="heading-back" aria-label={workspace ? back.label : undefined} class={workspace ? "-ms-2 inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground" : "-ms-1 mb-1 inline-flex min-h-11 items-center gap-1 px-1 text-sm font-medium text-muted-foreground hover:text-foreground"}>
+              <a href={back.href} data-part="heading-back" aria-label={workspace ? back.label : undefined} class={workspace ? "-ms-2 inline-flex size-11 shrink-0 items-center justify-center rounded-control text-muted-foreground hover:bg-muted hover:text-foreground" : "-ms-1 mb-1 inline-flex min-h-11 items-center gap-1 px-1 text-sm font-medium text-muted-foreground hover:text-foreground"}>
                 <svg aria-hidden="true" class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
                 {!workspace && back.label}
               </a>
             )}
-            {title && <h1 id="accountHeading" tabindex="-1" data-part="heading-title" class={workspace ? "line-clamp-2 break-words text-xl font-semibold text-foreground focus:outline-none sm:text-2xl" : "break-words text-2xl font-semibold text-foreground focus:outline-none sm:text-3xl"}>{title}</h1>}
+            {title && <h1 id="accountHeading" tabindex="-1" data-part="heading-title" class={workspace ? "line-clamp-2 break-words type-page text-foreground focus:outline-none" : "break-words type-page text-foreground focus:outline-none"}>{title}</h1>}
             {intro && <p data-part="heading-intro" class="mt-1 text-sm text-muted-foreground">{intro}</p>}
           </div>
           <slot name="actions" />

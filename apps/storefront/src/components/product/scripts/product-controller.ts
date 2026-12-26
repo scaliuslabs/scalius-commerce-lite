@@ -1323,7 +1323,7 @@ function showError(message: string, error: StorefrontProductError, focus = false
   errorMessage?.remove();
   const element = (errorMessage = document.createElement("p"));
   element.dataset.productActionError = "";
-  element.className = "rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive";
+  element.className = "rounded-control border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive";
   element.textContent = message;
   element.setAttribute("role", "alert");
   element.tabIndex = -1;

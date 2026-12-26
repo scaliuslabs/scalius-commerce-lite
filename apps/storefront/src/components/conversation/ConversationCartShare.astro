@@ -10,7 +10,7 @@ const copy = cartShareCopy();
 ---
 
 <div data-conversation-cart-share data-endpoint={endpoint} class={compact ? "conversation-cart-compact flex flex-wrap items-center gap-x-3 gap-y-1" : "mt-3 space-y-2"}>
-  <div data-cart-share-row hidden class={compact ? "min-w-0 flex-1" : "rounded-lg border border-border bg-muted/30 px-3 py-2"}>
+  <div data-cart-share-row hidden class={compact ? "min-w-0 flex-1" : "rounded-card border border-border bg-muted/30 px-3 py-2"}>
     <div class={compact ? "flex items-center gap-3" : "flex flex-wrap items-center gap-x-3 gap-y-1"}>
       <button type="button" data-cart-share-expand aria-expanded="false" aria-controls={`${dialogId}-saved`} class={`${ui.textButton} min-w-0 text-start ${compact ? "flex-1 [&>span]:truncate" : ""}`}><span data-cart-share-summary></span></button>
       <button type="button" data-cart-share-update class={`${ui.textButton} shrink-0`}>{copy.update}</button>

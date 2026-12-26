@@ -43,9 +43,9 @@ const columns = cards.length >= 4 ? "lg:grid-cols-4" : cards.length === 3 ? "lg:
               href={card.href}
               target={external ? "_blank" : undefined}
               rel={external ? "noopener noreferrer" : undefined}
-              class="group block rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              class="group block rounded-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
-              <span class="block aspect-square overflow-hidden rounded-xl bg-muted">
+              <span class="block aspect-square overflow-hidden rounded-card bg-muted">
                 <img
                   src={mediaImageUrl(card.photo.url, 640)}
                   srcset={mediaImageSrcSet(card.photo.url)}
@@ -55,7 +55,7 @@ const columns = cards.length >= 4 ? "lg:grid-cols-4" : cards.length === 3 ? "lg:
                   height={card.photo.height ?? 600}
                   loading={aboveFold ? "eager" : "lazy"}
                   decoding="async"
-                  class="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+                  class="h-full w-full object-cover transition-transform group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
                 />
               </span>
               <span class="mt-2 block text-center text-sm font-semibold text-foreground [overflow-wrap:anywhere] group-hover:underline md:text-base">

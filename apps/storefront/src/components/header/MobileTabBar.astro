@@ -181,7 +181,7 @@ const labelOf = (tab: PhoneTab): string => (tab.kind === "link" ? tab.label : co
     -webkit-backdrop-filter: blur(16px) saturate(1.4);
     backdrop-filter: blur(16px) saturate(1.4);
     transition:
-      transform 200ms ease,
+      transform var(--theme-duration-base) var(--theme-ease),
       visibility 0s linear 0s;
   }
 
@@ -195,7 +195,7 @@ const labelOf = (tab: PhoneTab): string => (tab.kind === "link" ? tab.label : co
     transform: translateY(100%);
     visibility: hidden;
     transition:
-      transform 200ms ease,
+      transform var(--theme-duration-base) var(--theme-ease),
       visibility 0s linear 200ms;
   }
 
@@ -233,7 +233,7 @@ const labelOf = (tab: PhoneTab): string => (tab.kind === "link" ? tab.label : co
     height: 100%;
     min-height: 2.75rem;
     color: var(--muted-foreground);
-    font-size: 0.75rem;
+    font-size: var(--theme-text-note);
     font-weight: 500;
     line-height: 1;
     letter-spacing: var(--theme-label-tracking, 0.01em);
@@ -243,7 +243,7 @@ const labelOf = (tab: PhoneTab): string => (tab.kind === "link" ? tab.label : co
   /* The current tab: its words and a weight 200 heavier (a cue besides colour, WCAG 1.4.1). */
   :where(.mobile-tab[aria-current]) {
     color: var(--foreground);
-    font-weight: 700;
+    font-weight: 600;
   }
 
   /* A label is never cut: a long name ("Gaming News" at 320px, in English or Bangla) takes a second line, and its box
@@ -299,7 +299,7 @@ const labelOf = (tab: PhoneTab): string => (tab.kind === "link" ? tab.label : co
     stroke-width: 1.6;
     stroke-linecap: round;
     stroke-linejoin: round;
-    transition: transform 120ms ease;
+    transition: transform var(--theme-duration-base) var(--theme-ease);
   }
 
   :where(.mobile-tab[aria-current] svg[data-part="tab-icon"]) {
@@ -324,13 +324,13 @@ const labelOf = (tab: PhoneTab): string => (tab.kind === "link" ? tab.label : co
     box-shadow: 0 0 0 2px var(--background);
     background: var(--destructive);
     color: var(--destructive-foreground);
-    font-size: 0.625rem;
-    font-weight: 700;
+    font-size: var(--theme-text-note);
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
     transition:
       scale 200ms ease,
-      opacity 200ms ease,
-      transform 150ms ease;
+      opacity var(--theme-duration-base) var(--theme-ease),
+      transform var(--theme-duration-base) var(--theme-ease);
   }
 
   @media (prefers-reduced-motion: reduce) {

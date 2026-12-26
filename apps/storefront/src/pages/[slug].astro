@@ -146,11 +146,6 @@ const templateProps = {
   preview: pageRequestTheme.preview !== null,
   languageCode: layoutData?.storefrontCopy?.languageCode,
 };
-// Body text steps up from phones; headings follow the theme's fluid type
-// scale, so none in the text (rich-text.css holds "Heading 1" down) outgrows
-// the page title.
-const richContentClasses =
-  "prose sm:prose-lg w-full max-w-none dark:prose-invert prose-h2:text-2xl prose-h3:text-xl prose-headings:scroll-mt-24 prose-headings:text-foreground prose-p:text-foreground/85 prose-li:text-foreground/85 prose-a:text-primary hover:prose-a:text-primary-link-hover prose-img:rounded-xl prose-blockquote:border-primary/40 prose-blockquote:text-foreground";
 ---
 
 <Layout
@@ -184,7 +179,7 @@ const richContentClasses =
               alt={featuredImageAlt}
               width={1280}
               height={640}
-              class="aspect-[2/1] h-auto w-full rounded-lg object-cover"
+              class="aspect-[2/1] h-auto w-full rounded-card object-cover"
               loading="eager"
               fetchpriority="high"
               decoding="sync"
@@ -196,13 +191,13 @@ const richContentClasses =
     ) : (
       <Container width="text" class="py-8 sm:py-12">
         {!page.hideTitle && (
-          <h1 class="mb-8 text-3xl text-foreground sm:text-4xl">
+          <h1 class="mb-8 type-page text-foreground">
             {page.title}
           </h1>
         )}
 
         {featuredImageUrl && (
-          <figure class="mb-10 overflow-hidden rounded-xl bg-muted">
+          <figure class="mb-10 overflow-hidden rounded-card bg-muted">
             <img
               src={featuredImageUrl}
               srcset={featuredImageSrcSet}
@@ -218,7 +213,7 @@ const richContentClasses =
           </figure>
         )}
 
-        <div class={richContentClasses}><RichContentPieces pieces={pieces} /></div>
+        <div data-article class="prose"><RichContentPieces pieces={pieces} /></div>
       </Container>
     )
   }

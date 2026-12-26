@@ -51,7 +51,7 @@ const { groups, pricedValues, layout = "buttons" } = Astro.props;
           <label for={`product-option-${option.id}-select`} data-buy-field-part="label" class="mb-1 block text-sm font-medium text-foreground">{option.name}</label>
           <select
             id={`product-option-${option.id}-select`}
-            class="variant-option-select block h-11 w-full rounded-lg border border-input bg-background px-3 text-base text-foreground"
+            class="variant-option-select block h-11 w-full rounded-control border border-input bg-background px-3 text-base text-foreground"
             data-sx-buy="option-select"
             data-buy-field-part="control"
             data-option-definition-id={option.id}

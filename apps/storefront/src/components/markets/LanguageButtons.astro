@@ -27,8 +27,8 @@ const choice = languageChoice((await getLayoutData())?.markets, getRuntimePresen
     {/* Inline, so a store with one language carries no rule of it. */}
     <style is:inline>
       .language-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.25rem; }
-      .language-buttons > :is(span, button) { display: inline-flex; align-items: center; min-height: 2.75rem; padding-inline: 0.75rem; color: inherit; font-size: 0.875rem; white-space: nowrap; }
-      .language-buttons > span { font-weight: 700; }
+      .language-buttons > :is(span, button) { display: inline-flex; align-items: center; min-height: 2.75rem; padding-inline: 0.75rem; color: inherit; font-size: var(--theme-text-small); white-space: nowrap; }
+      .language-buttons > span { font-weight: 600; }
       .language-buttons > span, .language-buttons > button:hover { text-decoration: underline; text-underline-offset: 0.35em; }
       .language-buttons > button { cursor: pointer; }
       .language-buttons > button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }

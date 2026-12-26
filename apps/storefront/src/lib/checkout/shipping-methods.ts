@@ -440,7 +440,7 @@ export function enhanceShippingMethods(
   // size, so the options arrive without moving the page.
   const placeholder = (text: string) => {
     const box = document.createElement("p");
-    box.className = `${OPTION_HEIGHT} flex items-center rounded-lg border border-dashed border-border px-3 text-sm text-muted-foreground`;
+    box.className = `${OPTION_HEIGHT} flex items-center rounded-card border border-dashed border-border px-3 text-sm text-muted-foreground`;
     box.textContent = text;
     // The "choose your city and thana" stand-in: hidden while the location
     // message under the fields already says the same (CheckoutShippingMethods).
@@ -453,7 +453,7 @@ export function enhanceShippingMethods(
     redraw(list, Array.from({ length: count }, () => {
       const bone = document.createElement("div");
       bone.setAttribute("aria-hidden", "true");
-      bone.className = `theme-skeleton ${OPTION_HEIGHT} rounded-lg`;
+      bone.className = `theme-skeleton ${OPTION_HEIGHT} rounded-card`;
       return bone;
     }));
     setNote(copy.loadingText);
@@ -465,7 +465,7 @@ export function enhanceShippingMethods(
     redraw(list, shown().map((rate) => {
       const option = document.createElement("label");
       option.dataset.rateId = rate.id;
-      option.className = `${OPTION_HEIGHT} flex cursor-pointer gap-3 rounded-lg border border-border bg-background p-3 transition-colors hover:bg-muted/50 has-[:checked]:border-primary has-[:checked]:ring-1 has-[:checked]:ring-primary has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring`;
+      option.className = `${OPTION_HEIGHT} flex cursor-pointer gap-3 rounded-card border border-border bg-background p-3 transition-colors hover:bg-muted/50 has-[:checked]:border-primary has-[:checked]:ring-1 has-[:checked]:ring-primary has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring`;
       const input = document.createElement("input");
       input.type = "radio";
       input.name = "shippingLocation";
@@ -530,7 +530,7 @@ export function enhanceShippingMethods(
     notice.textContent = message;
     notice.classList.toggle("hidden", !message);
     // Frame the options, not the fieldset: a fieldset's edge runs through its legend.
-    for (const name of ["rounded-lg", "ring-2", "ring-destructive", "ring-offset-2"]) {
+    for (const name of ["rounded-card", "ring-2", "ring-destructive", "ring-offset-2"]) {
       list?.classList.toggle(name, Boolean(message) && list.children.length > 0);
     }
     if (message) container.scrollIntoView?.({ behavior: "smooth", block: "center" });

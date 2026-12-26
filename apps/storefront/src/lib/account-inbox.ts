@@ -526,7 +526,7 @@ function renderAttachments(message: BuyerConversationMessage, options: RenderMes
     const size = attachment.width && attachment.height
       ? ` width="${attachment.width}" height="${attachment.height}"`
       : "";
-    return `<a href="${url}" target="_blank" rel="noopener" class="block min-w-0 max-w-full overflow-hidden rounded-lg border border-border bg-background"><img data-message-image src="${url}" alt="${escapeHtml(alt)}"${size} loading="lazy" decoding="async" class="${images.length === 1 ? "max-h-60 max-w-full object-contain" : "h-24 w-24 object-cover"}" /><span hidden data-message-image-error class="flex h-24 w-24 items-center justify-center p-2 text-center text-sm text-muted-foreground">${escapeHtml(copy.imageUnavailable)}</span></a>`;
+    return `<a href="${url}" target="_blank" rel="noopener" class="block min-w-0 max-w-full overflow-hidden rounded-card border border-border bg-background"><img data-message-image src="${url}" alt="${escapeHtml(alt)}"${size} loading="lazy" decoding="async" class="${images.length === 1 ? "max-h-60 max-w-full object-contain" : "h-24 w-24 object-cover"}" /><span hidden data-message-image-error class="flex h-24 w-24 items-center justify-center p-2 text-center text-sm text-muted-foreground">${escapeHtml(copy.imageUnavailable)}</span></a>`;
   }).join("")}</div>`;
 }
 
@@ -537,8 +537,8 @@ function renderProducts(products: readonly ConversationProductCard[]): string {
     const image = product.imageUrl && /^https?:\/\//.test(product.imageUrl) ? product.imageUrl : null;
     const price = product.price ? formatMoney(product.price.amount, { code: product.price.currency }) : "";
     const availability = product.status === "unavailable" ? copy.noLongerAvailable : product.status === "sold_out" ? copy.soldOut : "";
-    return `<div class="mt-2 flex gap-3 rounded-lg border border-border bg-card p-3 text-card-foreground">
-      ${image ? `<img src="${escapeHtml(image)}" alt="" width="48" height="48" loading="lazy" class="h-12 w-12 shrink-0 rounded-md object-cover" />` : ""}
+    return `<div class="mt-2 flex gap-3 rounded-card border border-border bg-card p-3 text-card-foreground">
+      ${image ? `<img src="${escapeHtml(image)}" alt="" width="48" height="48" loading="lazy" class="h-12 w-12 shrink-0 rounded-control object-cover" />` : ""}
       <div class="min-w-0 flex-1"><p class="break-words text-sm font-medium">${escapeHtml(product.title)}</p>${product.variantLabel ? `<p class="text-xs text-muted-foreground">${escapeHtml(product.variantLabel)}</p>` : ""}${price ? `<p class="mt-1 text-sm">${escapeHtml(price)}</p>` : ""}${availability ? `<p class="text-xs text-muted-foreground">${escapeHtml(availability)}</p>` : ""}${href ? `<a href="${escapeHtml(href)}" class="inline-flex min-h-11 items-center text-sm font-medium text-primary underline">${escapeHtml(copy.viewProduct)}</a>` : ""}</div>
     </div>`;
   }).join("");
@@ -575,8 +575,8 @@ export function renderConversationMessages(
     const mine = message.from === "buyer";
     const author = mine ? copy.you : copy.store;
     const bubble = mine
-      ? "rounded-2xl rounded-ee-md bg-primary px-4 py-2.5 text-primary-foreground"
-      : "rounded-2xl rounded-es-md border border-border bg-muted px-4 py-2.5 text-foreground";
+      ? "rounded-sheet rounded-ee-none bg-primary px-4 py-2.5 text-primary-foreground"
+      : "rounded-sheet rounded-es-none border border-border bg-muted px-4 py-2.5 text-foreground";
     const body = message.body ? `<p data-message-body class="whitespace-pre-line break-words [overflow-wrap:anywhere] text-base leading-relaxed sm:text-sm">${escapeHtml(message.body)}</p><button type="button" hidden data-message-expand data-show-more="${escapeHtml(copy.showMore)}" data-show-less="${escapeHtml(copy.showLess)}" class="mt-1 min-h-11 text-sm underline">${escapeHtml(copy.showMore)}</button>` : "";
     return `${divider}<li class="${groupStart ? "mt-4" : "mt-1"} ${mine ? "justify-end" : "justify-start"}" ${meta}>
   ${dayLine}
@@ -606,7 +606,7 @@ export function renderInboxItems(items: readonly BuyerConversationSummary[]): st
     const day = (value: number) => formatStoreDateTime(value, { dateStyle: "short" });
     const compactTime = item.lastMessageAt ? formatStoreDateTime(item.lastMessageAt * 1000, day(item.lastMessageAt * 1000) === day(Date.now()) ? { timeStyle: "short" } : { month: "short", day: "numeric" }) : "";
     return `<li>
-  <a href="${escapeHtml(href)}" data-part="card" class="flex items-start gap-3 rounded-xl border border-border bg-card p-4 transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+  <a href="${escapeHtml(href)}" data-part="card" class="flex items-start gap-3 rounded-card border border-border bg-card p-4 transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
     <span aria-hidden="true" class="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${unread ? "bg-primary" : "bg-transparent"}"></span>
     <span class="min-w-0 flex-1">
       <span class="block break-words text-sm ${unread ? "font-semibold" : "font-medium"} text-foreground">${escapeHtml(conversationTitle(item))}</span>

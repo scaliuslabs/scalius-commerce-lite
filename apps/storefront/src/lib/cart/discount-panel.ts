@@ -118,7 +118,7 @@ function element<K extends keyof HTMLElementTagNameMap>(
 }
 
 const ACTION_CLASS =
-  "inline-flex min-h-11 items-center rounded-md border border-border bg-background px-3 text-sm font-medium text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:min-h-9";
+  "inline-flex min-h-11 items-center rounded-button border border-border bg-background px-3 text-sm font-medium text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:min-h-9";
 
 /**
  * The items that complete an offer, one row each: the name (one line, cut
@@ -230,7 +230,7 @@ export function renderDiscountPanel(
 
   // An earned offer: what it gives, the discount's title, then the items to choose from.
   if (offers) redraw(offers, (facts?.offers ?? []).map((offer) => {
-    const item = element("li", "min-w-0 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2.5 text-sm text-foreground");
+    const item = element("li", "min-w-0 rounded-card border border-primary/30 bg-primary/5 px-3 py-2.5 text-sm text-foreground");
     item.append(element("p", "font-medium", offerHeadline(offer, copy)));
     if (offer.title.trim()) {
       const title = element("p", "line-clamp-2 break-words text-muted-foreground", offer.title);

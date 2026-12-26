@@ -174,7 +174,7 @@ export function enhanceAddressAutocomplete(options: AddressAutocompleteOptions):
   list.hidden = true;
   list.setAttribute("role", "listbox");
   if (label) list.setAttribute("aria-labelledby", label.id);
-  list.className = "absolute inset-x-0 z-30 mt-1 max-h-64 overflow-y-auto overscroll-contain rounded-lg border border-border bg-background py-1 shadow-lg";
+  list.className = "absolute inset-x-0 z-30 mt-1 max-h-64 overflow-y-auto overscroll-contain rounded-card border border-border bg-background py-1 shadow-float";
   const status = doc.createElement("p");
   status.className = "sr-only";
   status.setAttribute("role", "status");

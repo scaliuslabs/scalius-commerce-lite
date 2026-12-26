@@ -41,7 +41,7 @@ const columnClass = ["", "", "sm:grid-cols-2", "sm:grid-cols-3", "sm:grid-cols-2
     <Container>
       <div class:list={["grid items-center gap-6 md:gap-10", photo && "md:grid-cols-2"]}>
         {photo && (
-          <div class:list={["overflow-hidden rounded-xl bg-muted", settings.imageSide === "end" && "md:order-last"]}>
+          <div class:list={["overflow-hidden rounded-card bg-muted", settings.imageSide === "end" && "md:order-last"]}>
             <img
               src={mediaImageUrl(photo.url, 960)}
               srcset={mediaImageSrcSet(photo.url)}
@@ -56,7 +56,7 @@ const columnClass = ["", "", "sm:grid-cols-2", "sm:grid-cols-3", "sm:grid-cols-2
           </div>
         )}
         <div class="max-w-2xl [overflow-wrap:anywhere]">
-          <SectionWords settings={{ eyebrow: settings.eyebrow }}>{heading && <h2 data-theme-field={previewMarks ? "heading" : undefined} id={headingId} class="section-heading text-foreground">{heading}</h2>}</SectionWords>
+          <SectionWords settings={{ eyebrow: settings.eyebrow }}>{heading && <h2 data-theme-field={previewMarks ? "heading" : undefined} id={headingId} class="type-section text-foreground">{heading}</h2>}</SectionWords>
           {previewMarks ? <div data-theme-field="body" style="display: contents">
             {richTextParagraphs(settings.body).map((paragraph) => <p class="mt-3 whitespace-pre-line text-base leading-relaxed text-foreground">{paragraph}</p>)}
           </div> : richTextParagraphs(settings.body).map((paragraph) => (
@@ -72,7 +72,7 @@ const columnClass = ["", "", "sm:grid-cols-2", "sm:grid-cols-3", "sm:grid-cols-2
 {settings.layout === "multicolumn" && columns.length > 0 && (
   <section class="home-section w-full" aria-labelledby={heading ? headingId : undefined} aria-label={heading ? undefined : copy.highlights}>
     <Container>
-      <SectionWords settings={{ eyebrow: settings.eyebrow }}>{heading && <h2 id={headingId} class="section-heading mb-4 text-foreground md:mb-6">{heading}</h2>}</SectionWords>
+      <SectionWords settings={{ eyebrow: settings.eyebrow }}>{heading && <h2 id={headingId} class="type-section mb-4 text-foreground md:mb-6">{heading}</h2>}</SectionWords>
       <ul class={`grid gap-6 ${columnClass}`}>
         {columns.map((column) => (
           <li class="[overflow-wrap:anywhere]">
@@ -92,8 +92,8 @@ const columnClass = ["", "", "sm:grid-cols-2", "sm:grid-cols-3", "sm:grid-cols-2
       <ul class:list={["grid gap-4 md:gap-6", quotes.length > 1 && "md:grid-cols-2", quotes.length > 2 && "lg:grid-cols-3"]}>
         {quotes.map((quote) => (
           <li>
-            <figure class="h-full rounded-xl border border-border bg-card p-5 md:p-6 [overflow-wrap:anywhere]">
-              <blockquote class="text-base leading-relaxed text-foreground md:text-lg">“{quote.quote}”</blockquote>
+            <figure class="h-full rounded-card border border-border bg-card p-5 md:p-6 [overflow-wrap:anywhere]">
+              <blockquote class="text-base text-foreground">“{quote.quote}”</blockquote>
               {quote.author && <figcaption class="mt-3 text-sm font-semibold text-muted-foreground">{quote.author}</figcaption>}
             </figure>
           </li>

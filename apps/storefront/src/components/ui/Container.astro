@@ -3,7 +3,7 @@
 // system gutters (16px phones, 24px tablets, 32px computers). Header,
 // sections, listing, product page and footer use it instead of their own
 // `max-w-7xl`, so every edge on a page lines up. `text` caps a reading
-// column (CMS pages, policies) at 48rem inside the same gutters.
+// column (CMS pages, policies) at 680px from the page's own left edge.
 import type { HTMLAttributes } from "astro/types";
 
 type Props = Omit<HTMLAttributes<"div">, "class"> & {
@@ -20,13 +20,13 @@ const { as: Tag = "div", width = "page", class: className, ...rest } = Astro.pro
 <style is:global>
   .site-root .sf-container {
     inline-size: 100%;
-    max-inline-size: var(--theme-container-width, 75rem);
+    max-inline-size: var(--theme-container-width);
     margin-inline: auto;
     padding-inline: var(--theme-gutter-phone, 1rem);
   }
 
-  .site-root .sf-container[data-width="text"] {
-    max-inline-size: 48rem;
+  .site-root .sf-container[data-width="text"] > * {
+    max-inline-size: 42.5rem;
   }
 
   @media (min-width: 40rem) {

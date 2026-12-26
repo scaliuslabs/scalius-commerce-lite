@@ -96,7 +96,7 @@ const signedIn = getCustomerSessionTokenFromCookie(Astro.request.headers.get("co
     border: 1px solid var(--border, currentColor);
     background: var(--background, Canvas);
     color: var(--foreground, CanvasText);
-    box-shadow: 0 12px 32px rgb(0 0 0 / 0.25);
+    box-shadow: var(--theme-float-shadow);
     overflow: hidden;
     flex-direction: column;
     position: fixed;
@@ -126,7 +126,7 @@ const signedIn = getCustomerSessionTokenFromCookie(Astro.request.headers.get("co
     padding: 0.25rem 0.25rem 0.25rem 1rem;
     border-block-end: 1px solid var(--border, currentColor);
     font-weight: 600;
-    font-size: 0.875rem;
+    font-size: var(--theme-text-small);
   }
   /* With scripts off: the store's own button for a theme's drawer, after its frame (the theme's opens nothing then). */
   .buyer-chrome-noscript-bar {
@@ -144,11 +144,11 @@ const signedIn = getCustomerSessionTokenFromCookie(Astro.request.headers.get("co
     min-block-size: 44px;
     padding-inline: 0.75rem;
     border: 1px solid var(--border, currentColor);
-    border-radius: 0.5rem;
+    border-radius: var(--radius);
     color: inherit;
     background: transparent;
     font-weight: 600;
-    font-size: 0.875rem;
+    font-size: var(--theme-text-small);
   }
   .buyer-chrome-panel-bar button {
     display: inline-flex;

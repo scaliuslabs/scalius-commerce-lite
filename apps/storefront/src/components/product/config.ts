@@ -59,7 +59,7 @@ export const GALLERY_CONFIG = {
     maxWidth: "90vw",
     maxHeight: "90vh",
     backgroundColor: "bg-black/90",
-    animation: "transition-all duration-300",
+    animation: "transition-all duration-slow",
     cursor: "cursor-zoom-in",
   },
 } as const;

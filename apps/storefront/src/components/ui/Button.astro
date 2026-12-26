@@ -46,9 +46,9 @@ const Tag = as ?? (href ? "a" : "button");
     min-block-size: var(--theme-control-height, 2.75rem);
     padding-inline: 1.25rem;
     border: 1px solid transparent;
-    border-radius: var(--theme-button-radius, var(--radius));
+    border-radius: var(--theme-button-radius);
     font-family: var(--theme-font-body);
-    font-size: var(--theme-text-base, 1rem);
+    font-size: var(--theme-text-body);
     font-weight: 600;
     line-height: 1.2;
     text-align: center;
@@ -56,15 +56,15 @@ const Tag = as ?? (href ? "a" : "button");
     white-space: nowrap;
     cursor: pointer;
     transition:
-      background-color var(--theme-duration-fast, 150ms) ease-out,
-      border-color var(--theme-duration-fast, 150ms) ease-out,
-      color var(--theme-duration-fast, 150ms) ease-out;
+      background-color var(--theme-duration-base) var(--theme-ease),
+      border-color var(--theme-duration-base) var(--theme-ease),
+      color var(--theme-duration-base) var(--theme-ease);
   }
 
   .site-root .sf-button[data-size="sm"] {
     min-block-size: 2.25rem;
     padding-inline: 0.875rem;
-    font-size: var(--theme-text-sm, 0.875rem);
+    font-size: var(--theme-text-small);
   }
 
   /* Touch screens keep a 44px target whatever the density. */

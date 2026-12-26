@@ -20,12 +20,12 @@ const copy = catalogCopy((await currentRequestTheme(Astro.locals)).language).bre
   aria-label={copy.label}
 >
   <ol
-    class="flex items-center space-x-1 overflow-hidden text-ellipsis whitespace-nowrap text-[11px] sm:text-xs lg:space-x-1.5"
+    class="flex items-center space-x-1 overflow-hidden text-ellipsis whitespace-nowrap text-xs sm:text-xs lg:space-x-1.5"
   >
     <li>
       <a
         href="/"
-        class="text-muted-foreground hover:text-primary transition-colors duration-200 font-medium"
+        class="text-muted-foreground hover:text-primary transition-colors font-medium"
         >{copy.home}</a
       >
     </li>
@@ -38,7 +38,7 @@ const copy = catalogCopy((await currentRequestTheme(Astro.locals)).language).bre
           <li>
             <a
               href={`/categories/${category.slug}`}
-              class="text-muted-foreground hover:text-primary transition-colors duration-200 font-medium"
+              class="text-muted-foreground hover:text-primary transition-colors font-medium"
             >
               {category.name}
             </a>

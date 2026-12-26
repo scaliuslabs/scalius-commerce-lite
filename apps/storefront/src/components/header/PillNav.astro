@@ -160,14 +160,14 @@ const pills = navigation
     border-radius: 9999px;
     background: var(--background);
     color: var(--foreground);
-    font-size: 0.875rem;
+    font-size: var(--theme-text-small);
     font-weight: 500;
     letter-spacing: var(--theme-label-tracking, 0);
     white-space: nowrap;
     transition:
-      background-color 150ms ease,
-      border-color 150ms ease,
-      color 150ms ease;
+      background-color var(--theme-duration-base) var(--theme-ease),
+      border-color var(--theme-duration-base) var(--theme-ease),
+      color var(--theme-duration-base) var(--theme-ease);
   }
 
   .pill-nav-link:hover > span {

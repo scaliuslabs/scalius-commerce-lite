@@ -334,7 +334,7 @@ export default function CommandPalette() {
     <div className="fixed inset-0 z-[var(--scalius-z-overlay,70)] flex items-start justify-center sm:pt-[10vh]">
       <div
         aria-hidden="true"
-        className="fixed inset-0 bg-background/80 backdrop-blur-md transition-opacity animate-in fade-in duration-200 sm:bg-black/40"
+        className="fixed inset-0 bg-background/80 backdrop-blur-md transition-opacity animate-in fade-in sm:bg-black/40"
         onClick={() => setIsOpen(false)}
       />
 
@@ -344,16 +344,16 @@ export default function CommandPalette() {
         aria-modal="true"
         aria-label={copy.dialog}
         className={
-          "relative flex w-full flex-col overflow-hidden bg-background text-foreground shadow-2xl transition-all"
+          "relative flex w-full flex-col overflow-hidden bg-background text-foreground shadow-float transition-all"
           + " h-dvh rounded-none"
-          + " sm:mx-4 sm:h-auto sm:max-h-[80vh] sm:max-w-3xl sm:rounded-2xl sm:border sm:border-border sm:ring-1 sm:ring-black/5"
-          + " animate-in sm:zoom-in-95 sm:slide-in-from-bottom-4 fade-in duration-200"
+          + " sm:mx-4 sm:h-auto sm:max-h-[80vh] sm:max-w-3xl sm:rounded-sheet sm:border sm:border-border sm:ring-1 sm:ring-black/5"
+          + " animate-in sm:zoom-in-95 sm:slide-in-from-bottom-4 fade-in"
         }
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div className="relative z-10 flex shrink-0 items-center gap-3 border-b border-border bg-background px-4 py-3 sm:py-4">
-          <div className="relative flex flex-1 items-center rounded-lg focus-within:outline-2 focus-within:outline-offset-4 focus-within:outline-ring">
+          <div className="relative flex flex-1 items-center rounded-card focus-within:outline-2 focus-within:outline-offset-4 focus-within:outline-ring">
             <Search
               className={`absolute inset-s-0 w-5 h-5 transition-colors pointer-events-none ${isLoading ? "text-primary" : "text-muted-foreground"}`}
             />
@@ -361,7 +361,7 @@ export default function CommandPalette() {
             <input
               ref={inputRef}
               type="text"
-              className="h-11 w-full border-none bg-transparent ps-8 pe-8 text-lg font-medium tracking-tight text-foreground outline-none placeholder:text-muted-foreground sm:text-xl"
+              className="h-11 w-full border-none bg-transparent ps-8 pe-8 text-base font-medium text-foreground outline-none placeholder:text-muted-foreground"
               placeholder={copy.placeholder}
               aria-label={copy.input}
               value={query}
@@ -399,7 +399,7 @@ export default function CommandPalette() {
           <button
             type="button"
             onClick={() => setIsOpen(false)}
-            className="min-h-11 min-w-11 shrink-0 rounded-lg bg-muted px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground active:scale-95"
+            className="min-h-11 min-w-11 shrink-0 rounded-button bg-muted px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground active:scale-95"
           >
             <span className="sm:hidden">{copy.cancel}</span>
             <span className="hidden sm:inline">
@@ -430,12 +430,12 @@ export default function CommandPalette() {
               {[0, 1, 2].map((index) => (
                 <div
                   key={index}
-                  className="flex min-h-16 items-center gap-3 rounded-lg bg-background px-3 py-2 sm:bg-muted/50"
+                  className="flex min-h-16 items-center gap-3 rounded-card bg-background px-3 py-2 sm:bg-muted/50"
                 >
-                  <span className="h-10 w-10 shrink-0 animate-pulse rounded bg-muted motion-reduce:animate-none" />
+                  <span className="h-10 w-10 shrink-0 animate-pulse rounded-control bg-muted motion-reduce:animate-none" />
                   <span className="flex-1 space-y-2">
-                    <span className="block h-3 w-2/3 animate-pulse rounded bg-muted motion-reduce:animate-none" />
-                    <span className="block h-2.5 w-1/3 animate-pulse rounded bg-muted motion-reduce:animate-none" />
+                    <span className="block h-3 w-2/3 animate-pulse rounded-control bg-muted motion-reduce:animate-none" />
+                    <span className="block h-2.5 w-1/3 animate-pulse rounded-control bg-muted motion-reduce:animate-none" />
                   </span>
                 </div>
               ))}
@@ -469,7 +469,7 @@ export default function CommandPalette() {
               <p className="font-medium text-foreground">{copy.failed}</p>
               <button
                 type="button"
-                className="mt-4 rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium text-foreground hover:bg-muted"
+                className="mt-4 rounded-button border border-border bg-background px-3 py-2 text-sm font-medium text-foreground hover:bg-muted"
                 onClick={() => setSearchRetry((value) => value + 1)}
               >
                 {copy.retry}
@@ -486,7 +486,7 @@ export default function CommandPalette() {
               <p className="mt-1 text-sm">{copy.trySpelling}</p>
               <a
                 href={pagePath("/search")}
-                className="mt-4 inline-flex min-h-11 items-center rounded-lg border border-border bg-background px-4 text-sm font-medium text-foreground hover:bg-muted"
+                className="mt-4 inline-flex min-h-11 items-center rounded-button border border-border bg-background px-4 text-sm font-medium text-foreground hover:bg-muted"
               >
                 {copy.browseAll}
               </a>
@@ -577,7 +577,7 @@ export default function CommandPalette() {
                           }
                           id={`cmd-item-${activeIdx}`}
                         >
-                          <div className="h-8 w-8 rounded bg-primary/10 flex items-center justify-center me-3 shrink-0 text-primary">
+                          <div className="h-8 w-8 rounded-control bg-primary/10 flex items-center justify-center me-3 shrink-0 text-primary">
                             <Layers className="h-4 w-4" />
                           </div>
                           <span className="font-medium text-foreground text-sm">
@@ -609,7 +609,7 @@ export default function CommandPalette() {
                           onClick={() => navigateToItem({ type: "page", item: page })}
                           id={`cmd-item-${activeIdx}`}
                         >
-                          <div className="me-3 flex h-8 w-8 shrink-0 items-center justify-center rounded bg-muted text-muted-foreground">
+                          <div className="me-3 flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-muted text-muted-foreground">
                             <FileText className="h-4 w-4" />
                           </div>
                           <span className="font-medium text-foreground text-sm truncate">
@@ -643,19 +643,19 @@ export default function CommandPalette() {
         >
           <div className="hidden items-center gap-4 any-pointer-fine:flex" aria-label={copy.keys.label} role="group">
             <span className="flex items-center gap-1.5">
-              <kbd className="flex h-5 min-w-5 items-center justify-center rounded border border-border bg-background px-1 font-sans text-[10px] shadow-sm">
+              <kbd className="flex h-5 min-w-5 items-center justify-center rounded-control border border-border bg-background px-1 font-sans text-xs">
                 ↵
               </kbd>
               <span>{selectedIndex >= 0 ? copy.keys.open : copy.keys.search}</span>
             </span>
             <span className="flex items-center gap-1.5">
-              <kbd className="flex h-5 min-w-5 items-center justify-center rounded border border-border bg-background px-1 font-sans text-[10px] shadow-sm">
+              <kbd className="flex h-5 min-w-5 items-center justify-center rounded-control border border-border bg-background px-1 font-sans text-xs">
                 ↑↓
               </kbd>
               <span>{copy.keys.navigate}</span>
             </span>
             <span className="flex items-center gap-1.5">
-              <kbd className="flex h-5 min-w-5 items-center justify-center rounded border border-border bg-background px-1 font-sans text-[10px] shadow-sm">
+              <kbd className="flex h-5 min-w-5 items-center justify-center rounded-control border border-border bg-background px-1 font-sans text-xs">
                 esc
               </kbd>
               <span>{copy.keys.close}</span>
@@ -689,10 +689,10 @@ function ProductThumbnail({
   const hasImage = hasProductImage(product.imageUrl) && !failed;
 
   return (
-    <div className="relative me-3 flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded border border-border bg-background p-0.5">
+    <div className="relative me-3 flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-control border border-border bg-background p-0.5">
       {hasImage && !loaded ? (
         <span
-          className="h-5 w-5 animate-pulse rounded bg-muted motion-reduce:animate-none"
+          className="h-5 w-5 animate-pulse rounded-control bg-muted motion-reduce:animate-none"
           aria-hidden="true"
         />
       ) : null}
@@ -704,7 +704,7 @@ function ProductThumbnail({
           height={40}
           decoding="async"
           fetchPriority={active ? "high" : "auto"}
-          className={`h-full w-full object-contain transition-opacity duration-150 motion-reduce:transition-none ${loaded ? "opacity-100" : "absolute inset-0 opacity-0"}`}
+          className={`h-full w-full object-contain transition-opacity motion-reduce:transition-none ${loaded ? "opacity-100" : "absolute inset-0 opacity-0"}`}
           onLoad={() => setLoaded(true)}
           onError={() => {
             setLoaded(false);
@@ -749,7 +749,7 @@ function ResultRow({
       role="option"
       aria-selected={active}
       onClick={onClick}
-      className={`flex w-full cursor-pointer items-center border-b border-border/50 px-4 py-3 text-start transition-all duration-150 sm:mx-2 sm:rounded-lg sm:border-none ${active ? "bg-muted" : "bg-background hover:bg-muted/50"}`}
+      className={`flex w-full cursor-pointer items-center border-b border-border/50 px-4 py-3 text-start transition-all sm:mx-2 sm:rounded-control sm:border-none ${active ? "bg-muted" : "bg-background hover:bg-muted/50"}`}
     >
       {children}
     </button>

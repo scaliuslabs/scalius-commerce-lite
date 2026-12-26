@@ -42,7 +42,7 @@ const selected = market.presences.find((each) => each.value === (presence ?? "")
     flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem;
-    font-size: 0.875rem;
+    font-size: var(--theme-text-small);
     /* The footer's own words colour, on whichever footer surface draws it. */
     color: inherit;
   }
@@ -50,7 +50,7 @@ const selected = market.presences.find((each) => each.value === (presence ?? "")
   .language-selector button {
     min-height: 2.5rem;
     border: 1px solid var(--border);
-    border-radius: var(--radius, 0.375rem);
+    border-radius: var(--radius);
     background: var(--background);
     color: var(--foreground);
     padding: 0 0.75rem;

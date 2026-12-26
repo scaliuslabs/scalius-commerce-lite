@@ -47,14 +47,14 @@ const allSteps = [
             {canReturnToInformation ? (
               <a
                 href="/cart"
-                class="inline-flex min-h-11 items-center rounded-md px-1.5 font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0 sm:py-1"
+                class="inline-flex min-h-11 items-center rounded-button px-1.5 font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0 sm:py-1"
               >
                 {step.label}
               </a>
             ) : (
               <span
                 class:list={[
-                  "rounded-md px-1.5 py-1",
+                  "rounded-control px-1.5 py-1",
                   {
                     "font-semibold text-foreground": isCurrent,
                     "font-medium text-muted-foreground": !isCurrent,

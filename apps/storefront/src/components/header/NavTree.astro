@@ -149,7 +149,7 @@ const visible = items.filter((item) => item?.title);
     background: currentColor;
     -webkit-mask: var(--nav-chevron-down) center / contain no-repeat;
     mask: var(--nav-chevron-down) center / contain no-repeat;
-    transition: transform 200ms ease;
+    transition: transform var(--theme-duration-base) var(--theme-ease);
   }
 
   .nav-tree-toggle[aria-expanded="true"]::after {
@@ -175,7 +175,7 @@ const visible = items.filter((item) => item?.title);
   }
 
   .nav-tree-panel:not([hidden]) {
-    animation: nav-tree-open 180ms ease-out;
+    animation: nav-tree-open var(--theme-duration-base) var(--theme-ease);
   }
 
   @keyframes nav-tree-open {
@@ -188,12 +188,12 @@ const visible = items.filter((item) => item?.title);
   /* Drawer: large, thumb-friendly rows. */
   .nav-tree--drawer:not(.nav-tree--nested) > li > .nav-tree-row .nav-tree-link {
     min-height: 3rem;
-    font-size: 1rem;
+    font-size: var(--theme-text-body);
     font-weight: 500;
   }
 
   .nav-tree--drawer.nav-tree--nested .nav-tree-link {
-    font-size: 0.9375rem;
+    font-size: var(--theme-text-body);
   }
 
   :where(.nav-tree--drawer .nav-tree--nested .nav-tree--nested, .nav-tree--sidebar.nav-tree--nested) .nav-tree-link {
@@ -202,7 +202,7 @@ const visible = items.filter((item) => item?.title);
 
   /* Sidebar: a quiet list; the current section reads at a glance. */
   .nav-tree--sidebar .nav-tree-link {
-    font-size: 0.875rem;
+    font-size: var(--theme-text-small);
   }
 
   .nav-tree--sidebar:not(.nav-tree--nested) > li > .nav-tree-row .nav-tree-link {

@@ -170,8 +170,8 @@ const { symbol: currencySymbol, code: currencyCode } = layoutCurrency(layoutData
       )}
 
         <div slot="empty" data-catalog-empty-state>
-          <section class="rounded-xl border border-border bg-background px-5 py-8 sm:px-8">
-            <h2 class="text-lg font-semibold text-foreground">
+          <section class="rounded-card border border-border bg-background px-5 py-8 sm:px-8">
+            <h2 class="type-section text-foreground">
               {query ? copy.search.noResultsFor(query) : copy.search.noMatching}
             </h2>
             <p class="mt-2 max-w-xl text-sm leading-6 text-muted-foreground">
@@ -184,7 +184,7 @@ const { symbol: currencySymbol, code: currencyCode } = layoutCurrency(layoutData
             {refinements > 0 && (
               <a
                 href={searchOnlyHref}
-                class="mt-4 inline-flex min-h-11 items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+                class="mt-4 inline-flex min-h-11 items-center justify-center rounded-button bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90"
               >
                 {query ? copy.search.showAllFor(query) : copy.search.removeFilters}
               </a>
@@ -210,7 +210,7 @@ const { symbol: currencySymbol, code: currencyCode } = layoutCurrency(layoutData
           {suggestions && (
             <section aria-labelledby="search-suggestions" class="mt-8">
               <div class="mb-4 flex items-baseline justify-between gap-4">
-                <h2 id="search-suggestions" class="text-lg font-semibold text-foreground">{recommendationTitle(suggestions.reason)}</h2>
+                <h2 id="search-suggestions" class="type-section text-foreground">{recommendationTitle(suggestions.reason)}</h2>
                 <a href="/search" class="text-sm font-medium text-primary hover:underline">{copy.search.browseAll}</a>
               </div>
               <ProductGrid>

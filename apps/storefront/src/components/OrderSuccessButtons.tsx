@@ -287,7 +287,7 @@ export default function OrderSuccessButtons({
       <div className="mt-6 flex w-full max-w-md flex-col justify-center gap-2 sm:flex-row">
         {!statusView && <a
           href={pagePath("/")}
-          className="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl bg-primary px-6 py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover"
+          className="inline-flex min-h-11 flex-1 items-center justify-center rounded-button bg-primary px-6 py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover"
         >
           <svg
             className="w-5 h-5 me-2"
@@ -307,7 +307,7 @@ export default function OrderSuccessButtons({
         </a>}
         <Button
           variant="outline"
-          className="h-auto min-h-11 flex-1 rounded-xl border-border px-6 py-2.5 font-medium transition-colors hover:bg-muted"
+          className="flex-1"
           onClick={handlePrintOrder}
         >
           <svg
@@ -329,7 +329,7 @@ export default function OrderSuccessButtons({
       </div>
 
       {accountCard !== "checking" && accountCard !== "hidden" && !(statusView && accountCard === "sign_in") && (
-        <div className="flex w-full max-w-xl flex-col gap-3 rounded-xl border border-border p-4 text-start sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex w-full max-w-xl flex-col gap-3 rounded-card border border-border p-4 text-start sm:flex-row sm:items-center sm:justify-between">
           {accountCard === "saved" ? (
             <p className="text-sm text-foreground">
               {copy.orderReceiptAccountSavedText} ·{" "}
@@ -344,7 +344,6 @@ export default function OrderSuccessButtons({
             <Button
               type="button"
               variant="outline"
-              className="min-h-11 border-border font-medium"
               onClick={() => void claimOrderToAccount()}
               disabled={accountCard === "saving"}
             >
@@ -356,7 +355,7 @@ export default function OrderSuccessButtons({
               <Button
                 type="button"
                 variant="outline"
-                className="min-h-11 shrink-0 border-border font-medium"
+                className="shrink-0"
                 onClick={openAuthForOrder}
               >
                 {copy.orderReceiptSignInText}
@@ -369,7 +368,7 @@ export default function OrderSuccessButtons({
         </div>
       )}
 
-      <div className="w-full max-w-xl rounded-xl border border-border bg-background p-4 text-start">
+      <div className="w-full max-w-xl rounded-card border border-border bg-background p-4 text-start">
         <div className="flex items-start gap-3">
           <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary-ink">
             {activeSupportRequest ? <CheckCircle2 className="h-5 w-5" /> : <HelpCircle className="h-5 w-5" />}
@@ -386,7 +385,7 @@ export default function OrderSuccessButtons({
         </div>
 
         {latestSupportRequest ? (
-          <div className={`mt-4 rounded-lg border px-3 py-2 text-sm ${getSupportToneClass(latestSupportRequest.severity)}`}>
+          <div className={`mt-4 rounded-card border px-3 py-2 text-sm ${getSupportToneClass(latestSupportRequest.severity)}`}>
             <p className="font-medium">{getOrderReceiptSupportRequestLabel(latestSupportRequest, copy)}</p>
             <p className="mt-1 text-xs opacity-80">
               {getOrderReceiptSupportStatusMessage(latestSupportRequest, copy)}
@@ -404,7 +403,7 @@ export default function OrderSuccessButtons({
                 <button
                   key={action.type}
                   type="button"
-                  className={`inline-flex min-h-11 items-center justify-center rounded-lg border px-4 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-70 ${
+                  className={`inline-flex min-h-11 items-center justify-center rounded-button border px-4 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-70 ${
                     selectedSupportType === action.type
                       ? "border-primary bg-primary/10 text-primary-ink-ink"
                       : action.eligible
@@ -419,7 +418,7 @@ export default function OrderSuccessButtons({
             </div>
 
             {selectedSupportAction && (
-              <div className="space-y-3 rounded-lg border border-border bg-muted/20 p-3">
+              <div className="space-y-3 rounded-card border border-border bg-muted/20 p-3">
                 {selectedSupportAction.type === "return" && (selectedSupportAction.returnableItems?.length ?? 0) > 0 ? (
                   <fieldset>
                     <legend className="text-xs font-medium text-foreground">{copy.orderReceiptReturnItemsText}</legend>
@@ -448,7 +447,7 @@ export default function OrderSuccessButtons({
                                 autoComplete="off"
                                 value={pageDigits(String(chosen))}
                                 aria-label={name}
-                                className="h-11 w-20 rounded-lg border border-input bg-background px-2 text-end tabular-nums"
+                                className="h-11 w-20 rounded-control border border-input bg-background px-2 text-end tabular-nums"
                                 onChange={(event) => {
                                   const quantity = typedQuantity(event.target.value, line.quantity);
                                   setReturnSelection((current) => ({ ...current, [line.orderItemId]: quantity }));
@@ -495,7 +494,6 @@ export default function OrderSuccessButtons({
                     <Button
                       type="button"
                       variant="outline"
-                      className="border-border"
                       onClick={() => {
                         setSelectedSupportType(null);
                         setSupportSubmitState({ status: "idle", message: null });
@@ -518,7 +516,7 @@ export default function OrderSuccessButtons({
             )}
           </div>
         ) : !latestSupportRequest && supportRequestActions.length > 0 ? (
-          <p className="mt-4 rounded-lg border border-border bg-muted/20 px-3 py-2 text-sm text-muted-foreground">
+          <p className="mt-4 rounded-card border border-border bg-muted/20 px-3 py-2 text-sm text-muted-foreground">
             {copy.orderReceiptSupportUnavailableText}
           </p>
         ) : null}

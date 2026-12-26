@@ -43,7 +43,7 @@ export const STOREFRONT_TYPE_PAIRINGS = [
   "heritage",
   "tech",
 ] as const;
-/** h1 and section-title size and weight relative to body text. */
+/** Which titles a theme sets (STOREFRONT_TYPE_ROLES): `display` is the larger set. */
 export const STOREFRONT_TYPE_SCALES = ["flat", "retail", "display"] as const;
 export const STOREFRONT_HEADING_CASES = ["sentence", "uppercase"] as const;
 /**
@@ -97,8 +97,6 @@ export interface StorefrontGridSpec {
 }
 
 export interface StorefrontDensitySpec extends StorefrontGridSpec {
-  /** Multiplies the fluid type and spacing scale (with the pairing's own factor). */
-  scale: string;
   /** Button and input height; phones keep 44px touch targets whatever this is. */
   control: string;
   /** Space between homepage sections. */
@@ -111,12 +109,27 @@ export interface StorefrontDensitySpec extends StorefrontGridSpec {
 // below). No component carries its own px radius, type size or colour.
 
 /**
- * One modular type scale (about 1.2) in px, named like Tailwind's text
- * sizes. Body text is 16 (phones and Bangla never below 14). Product cards:
- * title 14/500 in two lines, price 16/600. Section titles 24, then 30 on
- * computers. Uppercase only for labels of three words or fewer.
+ * The type roles, in px at phone and computer width; the size grows between
+ * the two. Every size on a page is one of these (styles/theme-foundation.css
+ * makes a utility of each; design-system.test.ts refuses any other), so the
+ * page's own title is always the largest thing on it, the banner apart.
+ * `standard` or `display` (typeScale) picks the titles' sizes. The heading
+ * face draws `banner`, `page`, `product` and `section` only: never under 20px.
  */
-export const STOREFRONT_TYPE_STEPS = { xs: 12, sm: 14, base: 16, lg: 18, xl: 20, "2xl": 24, "3xl": 30, "4xl": 36, "5xl": 48 } as const;
+export const STOREFRONT_TYPE_ROLES = {
+  standard: { banner: [32, 48], page: [24, 30], product: [22, 30], section: [20, 24] },
+  display: { banner: [36, 60], page: [28, 40], product: [26, 36], section: [24, 32] },
+} as const satisfies Record<string, Record<string, readonly [phone: number, desktop: number]>>;
+
+/** The roles every type scale shares: a block's title and running text in the body face. On a Bangla page a note is 14. */
+export const STOREFRONT_TEXT_ROLES = { price: [22, 24], block: 16, body: 16, small: 14, note: 12 } as const;
+
+/** `min` at 400px of page width, `max` from 1024px, growing evenly between. */
+function fluidSize([min, max]: readonly [number, number]): string {
+  const slope = (max - min) / (1024 - 400);
+  const round = (value: number) => Math.round(value * 1000) / 1000;
+  return `clamp(${min / 16}rem, ${round((min - slope * 400) / 16)}rem + ${round(slope * 100)}vw, ${max / 16}rem)`;
+}
 
 /** Page gutters in px: phone (below 640), tablet (640-1023) and computer. Header, sections, listing, product page and footer share them. */
 export const STOREFRONT_GUTTERS = { phone: 16, tablet: 24, desktop: 32 } as const;
@@ -124,14 +137,22 @@ export const STOREFRONT_GUTTERS = { phone: 16, tablet: 24, desktop: 32 } as cons
 /** Inner padding of a card-like surface in px, phone and from 640 wide. */
 export const STOREFRONT_SURFACE_PADDING = { phone: 12, desktop: 16 } as const;
 
-/** Motion in ms: hovers and presses (fast), panels and fades (base). Reduced motion turns both off. */
-export const STOREFRONT_MOTION_MS = { fast: 150, base: 250 } as const;
+/** Motion in ms, on one curve: a press (fast), colours and photos (base), sheets and drawers (slow). Reduced motion turns all off. */
+export const STOREFRONT_MOTION_MS = { fast: 120, base: 200, slow: 280 } as const;
+export const STOREFRONT_MOTION_EASE = "cubic-bezier(0.2, 0, 0, 1)";
+
+/** The one shadow: only what floats over the page has it (a menu, a sheet, a sticky bar). */
+export const STOREFRONT_FLOAT_SHADOW = "0 2px 6px rgb(0 0 0 / 0.06), 0 12px 32px -8px rgb(0 0 0 / 0.22)";
 
 /**
- * The "in stock" dot. Decorative (the words always say it), so it is one
- * constant like the rating amber, never a merchant colour.
+ * `success` (in stock, paid, verified) and `warning`, for a light and a dark
+ * page. Never a merchant colour: green says good in every store, whatever
+ * its action colour. `buildStorefrontColorCss` holds both to readable text.
  */
-export const STOREFRONT_SUCCESS_COLOR = "#15803d";
+export const STOREFRONT_STATUS_COLORS = {
+  success: { light: "#15803d", dark: "#6cc48b" },
+  warning: { light: "#8a5a00", dark: "#e6b450" },
+} as const;
 
 /**
  * Elevation, one rule for every card-like surface (product cards, facet
@@ -150,49 +171,43 @@ export const STOREFRONT_ELEVATION = {
 /**
  * Density steps, on the spacing scale. Card minimums are grid minimums, not
  * card widths: an auto-fill grid stretches cards above the minimum, and two
- * cards must fit a 360px phone. Sections are 32px apart on phones; density
- * picks 48, 64 or 96 on computers. Body text never drops below 14px on
- * phones (Bangla legibility), so `dense` shares compact's type scale.
+ * cards must fit a 360px phone. Sections are 40px apart on phones and 64 on
+ * computers (`airy` 96).
  */
 export const STOREFRONT_DENSITY_SPECS = {
   dense: {
     cardMin: { phone: "9.25rem", tablet: "10.5rem", desktop: "11.75rem" },
     gap: { phone: "0.5rem", desktop: "0.75rem" },
-    scale: "0.92",
     control: "2.25rem",
-    section: { phone: "2rem", desktop: "3rem" },
+    section: { phone: "2.5rem", desktop: "4rem" },
   },
   compact: {
     cardMin: { phone: "9.25rem", tablet: "11rem", desktop: "12.5rem" },
     gap: { phone: "0.5rem", desktop: "1rem" },
-    scale: "0.92",
     control: "2.5rem",
-    section: { phone: "2rem", desktop: "3rem" },
+    section: { phone: "2.5rem", desktop: "4rem" },
   },
   comfortable: {
     cardMin: { phone: "9.75rem", tablet: "13rem", desktop: "15rem" },
     gap: { phone: "0.75rem", desktop: "1.5rem" },
-    scale: "1",
     control: "2.75rem",
-    section: { phone: "2rem", desktop: "4rem" },
+    section: { phone: "2.5rem", desktop: "4rem" },
   },
   airy: {
     cardMin: { phone: "9.75rem", tablet: "13rem", desktop: "16rem" },
     gap: { phone: "0.75rem", desktop: "1.5rem" },
-    scale: "1",
     control: "3rem",
-    section: { phone: "2rem", desktop: "6rem" },
+    section: { phone: "2.5rem", desktop: "6rem" },
   },
 } as const satisfies Record<StorefrontDensity, StorefrontDensitySpec>;
 
-/** h1 and section titles relative to body text (Star Tech 22/15; Target 32/16; Dawn 40/16). */
-export const STOREFRONT_TYPE_SCALE_SPECS = {
-  flat: { h1: "1.43", section: "1.5", h1Weight: 400, sectionWeight: 700 },
-  retail: { h1: "1.8", section: "2", h1Weight: 700, sectionWeight: 700 },
-  display: { h1: "2.5", section: "3.2", h1Weight: 400, sectionWeight: 400 },
-} as const satisfies Record<StorefrontTypeScale, { h1: string; section: string; h1Weight: number; sectionWeight: number }>;
-
-const RADIUS_TOKENS = { square: "0rem", subtle: "0.4rem", rounded: "0.75rem", soft: "1.25rem" } as const satisfies Record<StorefrontThemeRadius, string>;
+/** One choice, three corners in px: a control, a card and what floats (a sheet, a menu, a dialog). */
+export const STOREFRONT_CORNERS = {
+  square: { control: 0, card: 0, sheet: 0 },
+  subtle: { control: 6, card: 8, sheet: 12 },
+  rounded: { control: 10, card: 14, sheet: 20 },
+  soft: { control: 10, card: 14, sheet: 20 },
+} as const satisfies Record<StorefrontThemeRadius, { control: number; card: number; sheet: number }>;
 const CONTAINER_TOKENS = {
   "1200": "75rem",
   "1290": "80.625rem",
@@ -228,24 +243,23 @@ export const STOREFRONT_BANGLA_FONTS = {
 } as const;
 
 /**
- * What each pairing sets. Tracking is in em; leading is unitless; `scale`
- * multiplies the fluid type scale (with the density's own factor).
+ * What each pairing sets. Tracking is in em; leading is unitless.
  */
 export const STOREFRONT_TYPE_PAIRING_SPECS = {
   // Shopify Horizon/Dawn, Allbirds: one confident grotesque, tight headings.
-  retail: { heading: "inter", body: "inter", bangla: "sans", headingWeight: 650, headingTracking: "-0.02em", headingLeading: "1.15", bodyLeading: "1.6", labelTracking: "0.06em", scale: "1" },
+  retail: { heading: "inter", body: "inter", bangla: "sans", headingWeight: 650, headingTracking: "-0.02em", headingLeading: "1.15", bodyLeading: "1.6", labelTracking: "0.06em" },
   // Amazon/Daraz/Target: compact, bold, scannable.
-  market: { heading: "inter", body: "inter", bangla: "hind", headingWeight: 700, headingTracking: "-0.01em", headingLeading: "1.2", bodyLeading: "1.5", labelTracking: "0.04em", scale: "0.96" },
+  market: { heading: "inter", body: "inter", bangla: "hind", headingWeight: 700, headingTracking: "-0.01em", headingLeading: "1.2", bodyLeading: "1.5", labelTracking: "0.04em" },
   // COS/Aesop/Ssense: a quiet editorial serif over a neutral grotesque.
-  editorial: { heading: "instrument-serif", body: "inter", bangla: "serif", headingWeight: 400, headingTracking: "-0.01em", headingLeading: "1.08", bodyLeading: "1.65", labelTracking: "0.14em", scale: "1.04" },
+  editorial: { heading: "instrument-serif", body: "inter", bangla: "serif", headingWeight: 400, headingTracking: "-0.01em", headingLeading: "1.08", bodyLeading: "1.65", labelTracking: "0.14em" },
   // Instacart/Ocado/Chaldal: friendly, rounded, very legible at small sizes.
-  fresh: { heading: "nunito-sans", body: "nunito-sans", bangla: "hind", headingWeight: 800, headingTracking: "-0.015em", headingLeading: "1.15", bodyLeading: "1.55", labelTracking: "0.05em", scale: "1" },
+  fresh: { heading: "nunito-sans", body: "nunito-sans", bangla: "hind", headingWeight: 800, headingTracking: "-0.015em", headingLeading: "1.15", bodyLeading: "1.55", labelTracking: "0.05em" },
   // Glossier/Sephora: soft display serif with a clean geometric sans.
-  beauty: { heading: "dm-serif-display", body: "dm-sans", bangla: "sans", headingWeight: 400, headingTracking: "-0.005em", headingLeading: "1.1", bodyLeading: "1.6", labelTracking: "0.1em", scale: "1.02" },
+  beauty: { heading: "dm-serif-display", body: "dm-sans", bangla: "sans", headingWeight: 400, headingTracking: "-0.005em", headingLeading: "1.1", bodyLeading: "1.6", labelTracking: "0.1em" },
   // Aarong/Fabindia/Anthropologie: crafted Garamond with Bengali serif.
-  heritage: { heading: "cormorant-garamond", body: "inter", bangla: "serif", headingWeight: 600, headingTracking: "0em", headingLeading: "1.1", bodyLeading: "1.7", labelTracking: "0.12em", scale: "1.05" },
+  heritage: { heading: "cormorant-garamond", body: "inter", bangla: "serif", headingWeight: 600, headingTracking: "0em", headingLeading: "1.1", bodyLeading: "1.7", labelTracking: "0.12em" },
   // Apple/Nothing/Linear: precise grotesque, tight tracking on dark.
-  tech: { heading: "inter", body: "inter", bangla: "sans", headingWeight: 600, headingTracking: "-0.03em", headingLeading: "1.1", bodyLeading: "1.6", labelTracking: "0.08em", scale: "1" },
+  tech: { heading: "inter", body: "inter", bangla: "sans", headingWeight: 600, headingTracking: "-0.03em", headingLeading: "1.1", bodyLeading: "1.6", labelTracking: "0.08em" },
 } as const satisfies Record<StorefrontTypePairing, {
   heading: StorefrontFontKey;
   body: StorefrontFontKey;
@@ -255,7 +269,6 @@ export const STOREFRONT_TYPE_PAIRING_SPECS = {
   headingLeading: string;
   bodyLeading: string;
   labelTracking: string;
-  scale: string;
 }>;
 
 /** The font families a pairing renders (for self-hosted @font-face). */
@@ -675,6 +688,8 @@ export function buildStorefrontColorCss(colors: StorefrontThemeColors, headerTon
     "theme-header-deep": bands.deep,
     "theme-header-raised": bands.raised,
     "theme-sale": colors.destructive,
+    "theme-success": statusColor("success", colors),
+    "theme-warning": statusColor("warning", colors),
     // The ink surface (a dark footer): the darker of text and page, as the
     // dark header tone takes it, with the other on it (an AA pair either way).
     "theme-ink": dark ? colors.background : colors.foreground,
@@ -688,6 +703,18 @@ export function buildStorefrontColorCss(colors: StorefrontThemeColors, headerTon
   };
 }
 
+/** A status colour that reads (4.5:1) as text on every surface of a colour set, and on its own 10% tint there. */
+function statusColor(status: keyof typeof STOREFRONT_STATUS_COLORS, colors: StorefrontThemeColors): string {
+  const color = STOREFRONT_STATUS_COLORS[status][storefrontThemeColorsAreDark(colors) ? "dark" : "light"];
+  const surfaces = [colors.background, colors.card, colors.muted];
+  for (let step = 0; step < 20; step += 1) {
+    const candidate = storefrontThemeMix(color, colors.foreground, step / 20);
+    const reads = (surface: string) => storefrontThemeContrast(candidate, surface) >= STOREFRONT_THEME_MIN_CONTRAST;
+    if (surfaces.every((surface) => reads(surface) && reads(storefrontThemeMix(surface, candidate, 0.1)))) return candidate;
+  }
+  return colors.foreground;
+}
+
 /** Whether a colour set is dark (its page darker than its text): the browser's own controls and scrollbars follow it. */
 export function storefrontThemeColorsAreDark(colors: Pick<StorefrontThemeColors, "background" | "foreground">): boolean {
   return storefrontThemeLuminance(colors.background) < storefrontThemeLuminance(colors.foreground);
@@ -697,7 +724,9 @@ export function storefrontThemeColorsAreDark(colors: Pick<StorefrontThemeColors,
 export function buildStorefrontTokenCss(tokens: StorefrontThemeTokens): Record<string, string> {
   const density = STOREFRONT_DENSITY_SPECS[tokens.density];
   const type = STOREFRONT_TYPE_PAIRING_SPECS[tokens.typography];
-  const scale = STOREFRONT_TYPE_SCALE_SPECS[tokens.typeScale];
+  const titles = STOREFRONT_TYPE_ROLES[tokens.typeScale === "display" ? "display" : "standard"];
+  const corners = STOREFRONT_CORNERS[tokens.radius];
+  const rem = (px: number) => `${px / 16}rem`;
   const colors = buildStorefrontColorCss(tokens.colors, tokens.headerTone);
   return {
     ...tokens.colors,
@@ -705,21 +734,20 @@ export function buildStorefrontTokenCss(tokens: StorefrontThemeTokens): Record<s
     "theme-font-heading": fontStack(type.heading, type.bangla),
     "theme-font-body": fontStack(type.body, type.bangla),
     "theme-heading-weight": String(type.headingWeight),
-    "theme-heading-tracking": type.headingTracking,
+    // Capitals open up; anything else keeps the pairing's own tracking.
+    "theme-heading-tracking": tokens.headingCase === "uppercase" ? type.labelTracking : type.headingTracking,
     "theme-heading-leading": type.headingLeading,
     "theme-body-leading": type.bodyLeading,
     "theme-label-tracking": type.labelTracking,
-    "theme-type-scale": String(Number(density.scale) * Number(type.scale)),
-    "theme-h1-ratio": scale.h1,
-    "theme-section-ratio": scale.section,
-    "theme-h1-weight": String(scale.h1Weight),
-    "theme-section-weight": String(scale.sectionWeight),
+    ...Object.fromEntries(Object.entries({ ...titles, ...STOREFRONT_TEXT_ROLES })
+      .map(([role, size]) => [`theme-text-${role}`, typeof size === "number" ? rem(size) : fluidSize(size)])),
     "theme-heading-transform": tokens.headingCase === "uppercase" ? "uppercase" : "none",
-    radius: RADIUS_TOKENS[tokens.radius],
+    radius: rem(corners.control),
+    "theme-card-radius": rem(corners.card),
+    "theme-sheet-radius": rem(corners.sheet),
     "theme-button-radius": tokens.buttonShape === "pill"
       ? "9999px"
-      : tokens.buttonShape === "square" ? "0rem" : RADIUS_TOKENS[tokens.radius],
-    "theme-density-scale": density.scale,
+      : tokens.buttonShape === "square" ? "0rem" : rem(corners.control),
     "theme-control-height": density.control,
     "theme-card-min-phone": density.cardMin.phone,
     "theme-card-min-tablet": density.cardMin.tablet,
@@ -735,15 +763,17 @@ export function buildStorefrontTokenCss(tokens: StorefrontThemeTokens): Record<s
     "theme-header-deep": colors["theme-header-deep"],
     "theme-header-raised": colors["theme-header-raised"],
     // Colour roles beyond the palette: sale is the error colour (discounted
-    // prices and the sale badge only), rating and success are constants.
+    // prices and the sale badge only), rating is a constant.
     "theme-sale": colors["theme-sale"],
+    "theme-success": colors["theme-success"],
+    "theme-warning": colors["theme-warning"],
     "primary-hover": colors["primary-hover"],
     "primary-soft-hover": colors["primary-soft-hover"],
     "primary-link-hover": colors["primary-link-hover"],
     "theme-rating": STOREFRONT_RATING_COLOR,
-    "theme-success": STOREFRONT_SUCCESS_COLOR,
     "theme-surface-border": STOREFRONT_ELEVATION[tokens.surface].border,
     "theme-surface-shadow": STOREFRONT_ELEVATION[tokens.surface].shadow,
+    "theme-float-shadow": STOREFRONT_FLOAT_SHADOW,
     "theme-surface-pad-phone": `${STOREFRONT_SURFACE_PADDING.phone / 16}rem`,
     "theme-surface-pad-desktop": `${STOREFRONT_SURFACE_PADDING.desktop / 16}rem`,
     "theme-container-width": CONTAINER_TOKENS[tokens.container],
@@ -752,7 +782,8 @@ export function buildStorefrontTokenCss(tokens: StorefrontThemeTokens): Record<s
     "theme-gutter-desktop": `${STOREFRONT_GUTTERS.desktop / 16}rem`,
     "theme-duration-fast": `${STOREFRONT_MOTION_MS.fast}ms`,
     "theme-duration-base": `${STOREFRONT_MOTION_MS.base}ms`,
-    ...Object.fromEntries(Object.entries(STOREFRONT_TYPE_STEPS).map(([step, px]) => [`theme-text-${step}`, `${px / 16}rem`])),
+    "theme-duration-slow": `${STOREFRONT_MOTION_MS.slow}ms`,
+    "theme-ease": STOREFRONT_MOTION_EASE,
     // The page's paint, from the palette's own variables (the dark colours repaint it); without one the page colour paints.
     ...(tokens.pagePaint ? { "theme-page-paint": storefrontPagePaintCss(tokens.pagePaint) } : {}),
   };

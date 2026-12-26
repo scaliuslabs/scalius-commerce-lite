@@ -84,7 +84,7 @@ const look = privateRouteLook(Astro, (await resolveRequestTheme(Astro, layoutDat
 
       <div id="orderUnauthenticated" class="hidden">
         <div class="mx-auto max-w-md py-12 text-center">
-          <h1 class="mb-6 text-2xl font-semibold text-foreground">{orderWords.signInTitle}</h1>
+          <h1 class="mb-6 type-page text-foreground">{orderWords.signInTitle}</h1>
           <div class="flex flex-col justify-center gap-3 sm:flex-row">
             <button type="button" data-open-auth class={ui.primaryButton}>{words.shell.signIn}</button>
             <a href={trackHref} class={ui.secondaryButton}>{orderWords.trackInstead}</a>
@@ -94,7 +94,7 @@ const look = privateRouteLook(Astro, (await resolveRequestTheme(Astro, layoutDat
 
       <div id="orderError" class="hidden">
         <div class="mx-auto max-w-md py-12 text-center" role="alert">
-          <h1 id="orderErrorTitle" class="mb-2 text-2xl font-semibold text-foreground"></h1>
+          <h1 id="orderErrorTitle" class="mb-2 type-page text-foreground"></h1>
           <p id="orderErrorMessage" class="mb-6 text-muted-foreground"></p>
           <div class="flex flex-col justify-center gap-3 sm:flex-row">
             <button type="button" id="orderRetry" class={ui.primaryButton}>{words.shell.retry}</button>
@@ -107,7 +107,7 @@ const look = privateRouteLook(Astro, (await resolveRequestTheme(Astro, layoutDat
         <header class="mb-6 flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
           <div class="min-w-0">
             <div class="flex flex-wrap items-center gap-3">
-              <h1 id="orderTitle" tabindex="-1" data-part="heading-title" class="break-all text-2xl font-semibold text-foreground focus:outline-none sm:text-3xl"></h1>
+              <h1 id="orderTitle" tabindex="-1" data-part="heading-title" class="break-all type-page text-foreground focus:outline-none"></h1>
               <span id="orderStatus"></span>
             </div>
             <p id="orderSubtitle" data-part="heading-intro" class="mt-1 text-sm text-muted-foreground"></p>
@@ -163,7 +163,7 @@ const look = privateRouteLook(Astro, (await resolveRequestTheme(Astro, layoutDat
               <p id="orderSupportIntro" class="mt-1 text-sm text-muted-foreground"></p>
               <div id="orderSupportActions" class="mt-4 grid gap-2 empty:hidden"></div>
               <div id="orderSupportRequests" class="mt-4 space-y-3 empty:hidden"></div>
-              <div id="orderSupportForm" class="mt-4 hidden rounded-lg border border-border p-4">
+              <div id="orderSupportForm" class="mt-4 hidden rounded-card border border-border p-4">
                 <h3 id="orderSupportFormTitle" class="text-sm font-semibold text-foreground"></h3>
                 <fieldset id="orderSupportItemsField" class="mt-3" hidden>
                   <legend class="text-sm font-medium text-foreground">{orderWords.returnItems}</legend>

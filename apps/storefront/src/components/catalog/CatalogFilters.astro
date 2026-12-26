@@ -226,7 +226,7 @@ const priceSlider = priceRange && priceRange.max > priceRange.min
           value={query}
           maxlength={120}
           enterkeyhint="search"
-          class="w-full rounded-lg border border-border bg-background py-2 ps-9 pe-4 text-base text-foreground focus:border-primary focus:ring-2 focus:ring-primary lg:text-sm"
+          class="w-full rounded-control border border-border bg-background py-2 ps-9 pe-4 text-base text-foreground focus:border-primary focus:ring-2 focus:ring-primary lg:text-sm"
         />
       </div>
     )}
@@ -507,7 +507,7 @@ const priceSlider = priceRange && priceRange.max > priceRange.min
       {hasActiveFilters && (
         <a
           href={resetPath}
-          class="inline-flex h-12 items-center justify-center rounded-lg border border-border bg-background px-4 text-sm font-semibold text-foreground"
+          class="inline-flex h-12 items-center justify-center rounded-button border border-border bg-background px-4 text-sm font-semibold text-foreground"
         >
           {copy.clearAll}
         </a>
@@ -521,7 +521,7 @@ const priceSlider = priceRange && priceRange.max > priceRange.min
         data-show-plain={copy.showProductsPlain}
         aria-live="polite"
         disabled={applyButton.disabled}
-        class="inline-flex h-12 items-center justify-center rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
+        class="inline-flex h-12 items-center justify-center rounded-button bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
       >
         {applyButton.label}
       </button>

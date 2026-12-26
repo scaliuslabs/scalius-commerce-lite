@@ -287,7 +287,7 @@ const bandTools = {
       // scrolling line, so the results start one row higher.
       boutiqueBar ? "flex items-center gap-2" : !marketplacePhoneFilters && !massRetailPhoneBar && (phoneChips || showViewToggle)
         ? "catalog-chip-row -mx-4 flex items-center gap-2 overflow-x-auto px-4 py-1"
-        : !marketplacePhoneFilters && !massRetailPhoneBar && ["-mx-1 grid gap-2 rounded-xl p-1", showFilters && showSort ? "grid-cols-2" : "grid-cols-1"],
+        : !marketplacePhoneFilters && !massRetailPhoneBar && ["-mx-1 grid gap-2 rounded-card p-1", showFilters && showSort ? "grid-cols-2" : "grid-cols-1"],
     ]}
     data-catalog-phone-bar
   >
@@ -299,7 +299,7 @@ const bandTools = {
             id="mobile-filter-toggle"
             aria-controls="filter-section"
             aria-expanded="false"
-            class="catalog-marketplace-filter-toggle relative flex min-h-11 shrink-0 items-center justify-center rounded-full border border-border bg-background px-3 py-2 text-sm font-semibold text-foreground shadow-sm"
+            class="catalog-marketplace-filter-toggle relative flex min-h-11 shrink-0 items-center justify-center rounded-full border border-border bg-background px-3 py-2 text-sm font-semibold text-foreground"
           >
             <Icon name="sliders-horizontal" class="h-4 w-4" />
             <span class="sr-only">{copy.listing.filters}</span>
@@ -353,8 +353,8 @@ const bandTools = {
             aria-controls="filter-section"
             aria-expanded="false"
             class:list={[
-              "relative flex min-h-11 shrink-0 items-center justify-center gap-2 border border-border bg-background px-3 py-2 text-sm font-semibold text-foreground shadow-sm",
-              phoneChips ? "rounded-full" : "rounded-lg",
+              "relative flex min-h-11 shrink-0 items-center justify-center gap-2 border border-border bg-background px-3 py-2 text-sm font-semibold text-foreground",
+              phoneChips ? "rounded-full" : "rounded-button",
               boutiqueBar && "catalog-boutique-filter-toggle",
             ]}
           >
@@ -398,20 +398,20 @@ const bandTools = {
     >
       <div
         class:list={[
-          "filter-sheet flex max-h-[88dvh] w-full flex-col rounded-t-2xl bg-background text-foreground",
+          "filter-sheet flex max-h-[88dvh] w-full flex-col rounded-t-sheet bg-background text-foreground",
           drawer
-            ? "lg:h-full lg:max-h-none lg:w-[22.5rem] lg:max-w-[calc(100vw-3rem)] lg:rounded-none lg:shadow-xl"
+            ? "lg:h-full lg:max-h-none lg:w-[22.5rem] lg:max-w-[calc(100vw-3rem)] lg:rounded-none lg:shadow-float"
             : "lg:max-h-none lg:rounded-none lg:bg-transparent",
         ]}
       >
         <div class:list={["flex items-center justify-between border-b border-border bg-background p-4", !drawer && "lg:hidden"]}>
           {/* A label, not a heading: on some layouts the filters come before the page title in the source. */}
-          <p id="mobile-filter-title" class="text-lg font-semibold">{copy.listing.filters}</p>
+          <p id="mobile-filter-title" class="type-block">{copy.listing.filters}</p>
           <button
             type="button"
             id="mobile-filter-close"
             aria-label={copy.listing.closeFilters}
-            class="inline-flex h-11 w-11 items-center justify-center rounded-lg hover:bg-muted"
+            class="inline-flex h-11 w-11 items-center justify-center rounded-button hover:bg-muted"
           >
             <Icon name="x" class="h-5 w-5" />
           </button>
@@ -450,7 +450,7 @@ const bandTools = {
         </div>
         <div class="catalog-band-tools">
           {drawer && showFilters && (
-            <button type="button" data-catalog-filter-toggle aria-controls="filter-section" aria-expanded="false" class="inline-flex min-h-9 items-center gap-2 rounded-lg border border-border bg-background px-3 text-sm font-semibold text-foreground hover:bg-muted">
+            <button type="button" data-catalog-filter-toggle aria-controls="filter-section" aria-expanded="false" class="inline-flex min-h-9 items-center gap-2 rounded-button border border-border bg-background px-3 text-sm font-semibold text-foreground hover:bg-muted">
               <Icon name="sliders-horizontal" class="h-4 w-4" /> {copy.listing.filters}
             </button>
           )}

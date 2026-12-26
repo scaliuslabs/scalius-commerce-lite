@@ -32,10 +32,10 @@ if (custom) {
     lines: async () => {
       const header = await slot("linesHeader");
       const above = plan.variants.lines === "heading-above";
-      const card = `<section aria-labelledby="cartHeading" class="overflow-hidden rounded-xl border border-border bg-card" data-part="lines">${above ? "" : header}${await slot("lines")}</section>`;
+      const card = `<section aria-labelledby="cartHeading" class="overflow-hidden rounded-card border border-border bg-card" data-part="lines">${above ? "" : header}${await slot("lines")}</section>`;
       return above ? `<div class="flex min-w-0 flex-col gap-4">${header}${card}</div>` : card;
     },
-    summary: async () => `<div id="cartSummary" class="hidden space-y-2 rounded-xl border border-border bg-card p-4" data-part="summary">${await slot("summary")}${await slot("summaryEnd")}</div>`,
+    summary: async () => `<div id="cartSummary" class="hidden space-y-2 rounded-card border border-border bg-card p-4" data-part="summary">${await slot("summary")}${await slot("summaryEnd")}</div>`,
     discount: async () => `<div class="hidden group-data-[cart-state=items]:block">${await slot("discount")}</div>`,
     empty: async () => `<div class="hidden space-y-8 group-data-[cart-state=empty]:block" data-cart-empty-extras data-part="empty-extras">${await slot("empty")}</div>`,
     details: async () => `<div id="checkoutPanel" class="hidden min-w-0" data-part="details">${await slot("details")}</div>`,
@@ -105,7 +105,7 @@ const lineTemplate = plan.items.line
         <div id="orderSummaryBody" data-summary-body data-part="fold-body">
         <section
           aria-labelledby="cartHeading"
-          class="overflow-hidden rounded-xl border border-border bg-card group-data-[cart-state=empty]:mx-auto group-data-[cart-state=empty]:max-w-lg"
+          class="overflow-hidden rounded-card border border-border bg-card group-data-[cart-state=empty]:mx-auto group-data-[cart-state=empty]:max-w-lg"
           data-part="lines"
         >
           <slot name="linesHeader" />

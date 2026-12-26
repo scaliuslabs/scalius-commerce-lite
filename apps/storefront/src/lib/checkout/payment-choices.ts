@@ -44,7 +44,7 @@ function appendProviderIdentity(parent: HTMLElement, presentation: GatewayPresen
   if (!presentation.markSrc) return;
   const identity = document.createElement("span");
   identity.className =
-    `flex h-8 w-16 shrink-0 items-center justify-center rounded-md border border-border bg-white px-1.5${presentation.darkMarkSrc ? " dark:bg-card" : ""}`;
+    `flex h-8 w-16 shrink-0 items-center justify-center rounded-control border border-border bg-white px-1.5${presentation.darkMarkSrc ? " dark:bg-card" : ""}`;
   identity.setAttribute("aria-hidden", "true");
   const wordmark = presentation.markKind === "wordmark";
   const light = document.createElement("img");
@@ -125,8 +125,8 @@ export function buildPaymentChoice(input: {
   const tiles = style === "tiles";
   const card = document.createElement("div");
   card.className = tiles
-    ? "payment-method-card relative overflow-hidden rounded-xl border border-border bg-card transition-colors"
-    : "payment-method-card overflow-hidden rounded-xl border border-border bg-card transition-colors";
+    ? "payment-method-card relative overflow-hidden rounded-card border border-border bg-card transition-colors"
+    : "payment-method-card overflow-hidden rounded-card border border-border bg-card transition-colors";
   card.dataset.method = id;
   card.dataset.part = "payment-method";
 
@@ -152,7 +152,7 @@ export function buildPaymentChoice(input: {
   details.id = `payment-details-${id}`;
   details.dataset.part = "payment-details";
   details.className = tiles
-    ? "payment-method-details hidden space-y-3 rounded-xl border border-border bg-card px-4 py-4"
+    ? "payment-method-details hidden space-y-3 rounded-card border border-border bg-card px-4 py-4"
     : "payment-method-details hidden space-y-3 border-t border-border px-4 py-4";
   if (!single) details.setAttribute("aria-labelledby", `payment-method-${id}`);
   return { card, control, details };
@@ -192,7 +192,6 @@ export function applySelectedPaymentChoice(methodId: string | null): void {
     }
     el.classList.toggle("border-primary", isSelected);
     el.classList.toggle("border-border", !isSelected);
-    el.classList.toggle("shadow-sm", isSelected);
     // The chosen method's own look on a private page (`payment-chosen`).
     el.toggleAttribute("data-chosen", isSelected);
     el.querySelector(".check-dot")?.classList.toggle("hidden", !isSelected);

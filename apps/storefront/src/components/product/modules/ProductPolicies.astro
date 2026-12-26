@@ -15,7 +15,7 @@ const { title, policies } = Astro.props;
 
 <ProductModule id="policies" title={title}>
   {/* One list, not a grid: four links never leave an orphan row. */}
-  <ul class="max-w-xl divide-y divide-border overflow-hidden rounded-[var(--radius)] border border-border bg-card">
+  <ul class="max-w-xl divide-y divide-border overflow-hidden rounded-card border border-border bg-card">
     {policies.map((policy) => (
       <li>
         <a

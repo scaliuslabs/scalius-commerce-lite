@@ -53,20 +53,20 @@ const invalid = copy.status.link_invalid;
     <div class="mx-auto w-full max-w-xl text-center">
       {linkWorks ? (
         <>
-          <h1 class="text-2xl font-semibold text-foreground">{copy.confirmTitle}</h1>
+          <h1 class="type-page text-foreground">{copy.confirmTitle}</h1>
           <p class="mt-2 text-base text-muted-foreground">{copy.confirmText}</p>
           <form method="post" action={NEWSLETTER_CONFIRM_PATH} class="mt-6">
             <input type="hidden" name="token" value={token} />
-            <button type="submit" class="inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground hover:bg-primary-hover sm:w-auto">
+            <button type="submit" class="inline-flex min-h-11 w-full items-center justify-center rounded-button bg-primary px-5 text-sm font-semibold text-primary-foreground hover:bg-primary-hover sm:w-auto">
               {copy.confirmButton}
             </button>
           </form>
         </>
       ) : (
         <>
-          <h1 class="text-2xl font-semibold text-foreground">{invalid.title}</h1>
+          <h1 class="type-page text-foreground">{invalid.title}</h1>
           <p class="mt-2 text-base text-muted-foreground">{invalid.text}</p>
-          <a href={NEWSLETTER_RESULT_PATH} class="mt-6 inline-flex min-h-11 items-center justify-center rounded-lg border border-border bg-background px-5 text-sm font-medium text-foreground hover:bg-muted">{copy.button}</a>
+          <a href={NEWSLETTER_RESULT_PATH} class="mt-6 inline-flex min-h-11 items-center justify-center rounded-button border border-border bg-background px-5 text-sm font-medium text-foreground hover:bg-muted">{copy.button}</a>
         </>
       )}
     </div>

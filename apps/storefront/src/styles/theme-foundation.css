@@ -33,7 +33,7 @@
   --scalius-z-overlay: 70;
   --scalius-z-blocking: 100;
   overscroll-behavior: none;
-  --radius: 0.4rem;
+  --radius: 0.375rem;
   --safe-area-inset-top: env(safe-area-inset-top, 0px);
   --safe-area-inset-right: env(safe-area-inset-right, 0px);
   --safe-area-inset-bottom: env(safe-area-inset-bottom, 0px);
@@ -58,14 +58,20 @@
   --border: oklch(0.92 0.004 286.32);
   --input: oklch(0.92 0.004 286.32);
   --ring: oklch(0.53 0.14 150 / 0.5);
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
 }
 
+/* ── The design system ──────────────────────────────────────────────────
+   Tailwind's own sizes, corners, shadows and colours are off: a class that is
+   not one of the store's roles draws nothing. The roles, their values and why
+   there are no others: packages/shared/src/storefront-theme.md, "The design
+   system". design-system.test.ts refuses a component that writes its own. */
 @theme inline {
+  --color-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+  --text-*: initial;
+  --color-black: #000;
+  --color-white: #fff;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -92,21 +98,80 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  /* Status tones beyond the palette (constants, as the rating and in-stock
-     colours): tint a surface or mark with them, keep the words in the text
-     colour, so they read in the light and the dark colours alike. */
-  --color-success: var(--theme-success, #15803d);
-  --color-warning: var(--theme-rating, #f59e0b);
+  /* Beyond the palette: good (in stock, paid, verified), take care, and a
+     discounted price. Each reads as text on every surface and its own tint. */
+  --color-success: var(--theme-success);
+  --color-warning: var(--theme-warning);
+  --color-sale: var(--theme-sale);
   /* The header's surface and ink follow the header tone token (light, dark
      or the brand colour): `bg-header text-header-foreground`. */
   --color-header: var(--theme-header-background, var(--background));
   --color-header-foreground: var(--theme-header-foreground, var(--foreground));
-  --radius-sm: calc(var(--radius) - 2px);
-  --radius-md: calc(var(--radius) - 2px);
-  /* A step above the theme's radius, and none where the theme draws square:
-     `min(1px, radius * 1000)` is 1px for any radius, 0 for a square one. */
-  --radius-lg: calc(var(--radius) + min(1px, var(--radius) * 1000));
-  --radius-xl: calc(var(--radius) + min(2px, var(--radius) * 1000));
+  /* The theme's one choice of corner gives the three; buttons may be round. */
+  --radius-control: var(--radius);
+  --radius-card: var(--theme-card-radius);
+  --radius-sheet: var(--theme-sheet-radius);
+  --radius-button: var(--theme-button-radius);
+  /* Only what floats over the page has a shadow. */
+  --shadow-float: var(--theme-float-shadow);
+  /* Running text: `text-base`, `text-sm`, `text-xs`. Titles and prices are the `type-*` roles below. */
+  --text-base: var(--theme-text-body);
+  --text-base--line-height: 1.5;
+  --text-sm: var(--theme-text-small);
+  --text-sm--line-height: calc(1.25 / 0.875);
+  --text-xs: var(--theme-text-note);
+  --text-xs--line-height: calc(1 / 0.75);
+  /* A reading column and a form, both from the page's left edge. */
+  --container-text: 42.5rem;
+  --container-form: 35rem;
+  /* A press; a colour or a photo (the default); a sheet. One curve. */
+  --transition-duration-fast: var(--theme-duration-fast);
+  --transition-duration-slow: var(--theme-duration-slow);
+  --default-transition-duration: var(--theme-duration-base);
+  --default-transition-timing-function: var(--theme-ease);
+}
+
+/* The titles: the theme's heading face, weight, tracking, leading and case, at
+   the role's size. A page has one `type-page`, `type-product` or
+   `type-banner`, and it is the largest text on it. */
+@utility type-banner {
+  font: var(--theme-heading-weight) var(--theme-text-banner) / var(--theme-heading-leading) var(--theme-font-heading);
+  letter-spacing: var(--theme-heading-tracking);
+  text-transform: var(--theme-heading-transform);
+  text-wrap: balance;
+}
+
+@utility type-page {
+  font: var(--theme-heading-weight) var(--theme-text-page) / var(--theme-heading-leading) var(--theme-font-heading);
+  letter-spacing: var(--theme-heading-tracking);
+  text-transform: var(--theme-heading-transform);
+  text-wrap: balance;
+}
+
+/* A product's name keeps the case it was written in. */
+@utility type-product {
+  font: var(--theme-heading-weight) var(--theme-text-product) / var(--theme-heading-leading) var(--theme-font-heading);
+  letter-spacing: var(--theme-heading-tracking);
+  text-wrap: balance;
+}
+
+@utility type-section {
+  font: var(--theme-heading-weight) var(--theme-text-section) / var(--theme-heading-leading) var(--theme-font-heading);
+  letter-spacing: var(--theme-heading-tracking);
+  text-transform: var(--theme-heading-transform);
+  text-wrap: balance;
+}
+
+/* A block's title (Contact, Description, Gift card): always the body face. */
+@utility type-block {
+  font: 600 var(--theme-text-block) / 1.4 var(--theme-font-body);
+  letter-spacing: 0;
+}
+
+/* The price a buyer decides on; elsewhere a price is running text with `tabular-nums`. */
+@utility type-price {
+  font: 600 var(--theme-text-price) / 1.25 var(--theme-font-body);
+  font-variant-numeric: tabular-nums;
 }
 
 .site-root *,
@@ -120,20 +185,6 @@ body {
   overflow-x: clip;
 }
 
-/* Fluid type on one modular scale (about 1.125 on phones, 1.2 on wide
-   screens). The density's --theme-type-scale scales the fluid part; the
-   floors keep Bangla and Latin text readable on phones (small text stays
-   0.875rem, body never below 0.9375rem) and the root font size stays 16px,
-   so rem-based tap targets (44px) and grid maths hold. */
-@theme {
-  --text-base: clamp(0.9375rem, calc((0.875rem + 0.2vw) * var(--theme-type-scale, 1)), 1rem);
-  --text-lg: clamp(1rem, calc((0.95rem + 0.3vw) * var(--theme-type-scale, 1)), 1.125rem);
-  --text-xl: clamp(1.0625rem, calc((1rem + 0.45vw) * var(--theme-type-scale, 1)), 1.25rem);
-  --text-2xl: clamp(1.1875rem, calc((1.05rem + 0.75vw) * var(--theme-type-scale, 1)), 1.5rem);
-  --text-3xl: clamp(1.375rem, calc((1.15rem + 1.2vw) * var(--theme-type-scale, 1)), 1.875rem);
-  --text-4xl: clamp(1.625rem, calc((1.3rem + 1.7vw) * var(--theme-type-scale, 1)), 2.25rem);
-}
-
 /* The page's paint (the theme's `pagePaint` token: a palette colour or a
    gradient of them, repainted by the dark colours), on every page the store
    draws, the buyer's own too. A theme sets the token; no theme rule touches
@@ -141,7 +192,7 @@ body {
 body {
   @apply text-foreground;
   background: var(--theme-page-paint, var(--background));
-  font-size: var(--text-base);
+  font-size: var(--theme-text-body);
   font-feature-settings:
     "rlig" 1,
     "calt" 1;
@@ -158,78 +209,27 @@ body {
     line-height: var(--theme-body-leading, 1.6);
   }
 
-  /* A display face with one weight (Instrument Serif, DM Serif Display)
-     never gets a synthesized bold: a `font-semibold` title draws the real
-     face instead of a smeared copy. */
+  /* A heading element is a block title until a `type-*` role makes it more:
+     the heading face never draws small text. A display face with one weight
+     (Instrument Serif, DM Serif Display) is never smeared into a bold. */
   .site-root :where(h1, h2, h3, h4, h5, h6) {
-    font-family: var(--theme-font-heading);
-    font-weight: var(--theme-heading-weight, 650);
+    font-weight: 600;
     font-synthesis-weight: none;
-    letter-spacing: var(--theme-heading-tracking, -0.02em);
-    line-height: var(--theme-heading-leading, 1.15);
-    text-wrap: balance;
-  }
-
-  /* Section headings (homepage blocks, collections, "You might also
-     like"): one size step up from phones, in the pairing's heading weight
-     and tracking. Editorial pairings (Boutique) step up once more on
-     computers, where a light serif needs the extra size to hold the page. */
-  .site-root .section-heading {
-    font-size: var(--text-xl);
-  }
-
-  @media (min-width: 40rem) {
-    .site-root .section-heading {
-      font-size: var(--text-2xl);
-    }
-  }
-
-  @media (min-width: 64rem) {
-    .site-root[data-theme-typography="editorial"] .section-heading {
-      font-size: var(--text-3xl);
-    }
+    line-height: 1.4;
   }
 
   /* Uppercase labels (badges, eyebrows) open up a little. */
   .site-root :where(.uppercase) {
     letter-spacing: var(--theme-label-tracking, 0.06em);
   }
-
-  /* Heading case (Theme -> Style): uppercase page and section titles, never
-     product names. */
-  .site-root[data-theme-heading-case="uppercase"]
-    :where(h1, h2, .section-heading):not([data-theme-component="product-card"] *, [data-product-summary] *) {
-    text-transform: uppercase;
-    letter-spacing: var(--theme-label-tracking, 0.06em);
-  }
-
-  /* Type scale (Theme -> Style). Titles relative to body text: h1 and
-     section titles at the scale's ratio on computers and half the step on
-     phones. `retail` is today's scale, so its headings keep their own sizes;
-     flat (Star Tech 22/15) and display (Dawn 40/16) resize section titles.
-     Page titles opt in with `--theme-h1-size` / `--theme-h1-weight`. */
-  .site-root {
-    --theme-h1-size: calc(var(--text-base) * (1 + (var(--theme-h1-ratio, 1.8) - 1) * 0.5));
-    --theme-section-size: min(calc(var(--text-base) * (1 + (var(--theme-section-ratio, 2) - 1) * 0.5)), 1.75rem);
-  }
-
-  @media (min-width: 64rem) {
-    .site-root {
-      --theme-h1-size: calc(var(--text-base) * var(--theme-h1-ratio, 1.8));
-      --theme-section-size: min(calc(var(--text-base) * var(--theme-section-ratio, 2)), 2.5rem);
-    }
-  }
-
-  .site-root:is([data-theme-type-scale="flat"], [data-theme-type-scale="display"]) .section-heading {
-    font-size: var(--theme-section-size);
-    font-weight: var(--theme-section-weight, 700);
-  }
 }
 
 /* Bangla letters carry marks above and below the line, and hang from one line
    drawn through the word: a heading set as tight as a Latin one runs into its
-   next line, and space between the letters tears the word apart. */
+   next line, and space between the letters tears the word apart. Its smallest
+   text is 14px. */
 .site-root:lang(bn) {
+  --theme-text-note: 0.875rem;
   --theme-heading-leading: 1.4;
   --theme-heading-tracking: 0em;
   --theme-label-tracking: 0em;
@@ -237,12 +237,12 @@ body {
 
 /* Space between homepage sections follows the density. */
 .site-root {
-  --theme-section-gap: var(--theme-section-gap-phone, 2rem);
+  --theme-section-gap: var(--theme-section-gap-phone, 2.5rem);
 }
 
 @media (min-width: 64rem) {
   .site-root {
-    --theme-section-gap: var(--theme-section-gap-desktop, 3rem);
+    --theme-section-gap: var(--theme-section-gap-desktop, 4rem);
   }
 }
 
@@ -467,16 +467,9 @@ html {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-/* ── Craft (Theme -> Style) ─────────────────────────────────────────────
-   One motion language (tokens.ts STOREFRONT_MOTION_MS): 150ms for hovers
-   and presses, 250ms for panels and fades, ease-out, and none under reduced
-   motion. Buttons take the Style's shape (one class's weight: a private
-   page's tokens outrank it); surfaces use a border OR a shadow, never both
-   on the same element. */
-.site-root {
-  --theme-ease: cubic-bezier(0.2, 0, 0, 1);
-  --theme-duration: var(--theme-duration-fast, 150ms);
-}
+/* ── Motion ─────────────────────────────────────────────────────────────
+   tokens.ts STOREFRONT_MOTION_MS: 120ms for a press, 200ms for colours and
+   photos, 280ms for sheets, on one curve, and none under reduced motion. */
 
 /* Reduced motion: every duration token is zero (more specific than the
    theme's token block, so it wins wherever that block is written). */
@@ -484,37 +477,17 @@ html {
   :root .site-root {
     --theme-duration-fast: 0ms;
     --theme-duration-base: 0ms;
-    --theme-duration: 0ms;
+    --theme-duration-slow: 0ms;
   }
 }
 
-.site-root :where(button, a, input[type="submit"]):where(.bg-primary):where(:not(.rounded-full)),
-.site-root [data-theme-component="button"]:not([data-theme-size="icon"]) {
-  border-radius: var(--theme-button-radius, var(--radius));
+.site-root :where(button, a, input[type="submit"]):where(.bg-primary),
+.site-root [data-theme-component="button"] {
   transition:
-    background-color var(--theme-duration) var(--theme-ease),
-    color var(--theme-duration) var(--theme-ease),
-    border-color var(--theme-duration) var(--theme-ease),
-    transform var(--theme-duration) var(--theme-ease);
-}
-
-/* The host's other action buttons (an outline Apply, Go back, a line's
-   repair: `data-control="action"`; an app's button: `data-ui="button"`)
-   take the Style's button corners as their surfaces take its radius: each
-   radius step measured from the button corners instead of the surface radius,
-   so the default Style ("radius" buttons) draws them exactly as before, square
-   buttons draw them square and pill buttons as pills. Tiles and cards keep the
-   surface radius, a round control (`rounded-full`) its circle; a payment
-   provider's own surface is never reached. Zero specificity: a private page's
-   tokens and a theme's rules outrank it. */
-:where([data-control="action"], [data-ui="button"]):where(.rounded-sm, .rounded-md):where(:not([data-part="gateway"] *)) {
-  border-radius: max(0px, calc(var(--theme-button-radius, var(--radius)) - 2px));
-}
-:where([data-control="action"], [data-ui="button"]):where(.rounded-lg):where(:not([data-part="gateway"] *)) {
-  border-radius: calc(var(--theme-button-radius, var(--radius)) + min(1px, var(--theme-button-radius, var(--radius)) * 1000));
-}
-:where([data-control="action"], [data-ui="button"]):where(.rounded-xl):where(:not([data-part="gateway"] *)) {
-  border-radius: calc(var(--theme-button-radius, var(--radius)) + min(2px, var(--theme-button-radius, var(--radius)) * 1000));
+    background-color var(--theme-duration-base) var(--theme-ease),
+    color var(--theme-duration-base) var(--theme-ease),
+    border-color var(--theme-duration-base) var(--theme-ease),
+    transform var(--theme-duration-fast) var(--theme-ease);
 }
 
 .site-root :where(button, a, input[type="submit"]):where(.bg-primary):active,
