@@ -1,4 +1,4 @@
-import { NEWSLETTER_MARKETING_COPY } from "@scalius/shared/customer-marketing";
+import { type MARKETING_CONTACT_CHANNELS, NEWSLETTER_MARKETING_COPY } from "@scalius/shared/customer-marketing";
 // The newsletter signup form's model, shared by the homepage section, the
 // newsletter-grey footer and the /newsletter page: which fields it asks for
 // (the theme's newsletter section settings, else phone + optional e-mail),
@@ -28,16 +28,18 @@ export const NEWSLETTER_UNSUBSCRIBE_PATH = "/newsletter/unsubscribe";
 
 type NewsletterSettings = StorefrontSectionOf<"newsletter">["settings"];
 
+type NewsletterChannel = (typeof MARKETING_CONTACT_CHANNELS)[number];
+
 export interface NewsletterFormModel {
   language: NewsletterLanguage;
   copy: NewsletterCopy;
   heading: string;
   text: string;
   buttonLabel: string;
-  /** How the form asks for the e-mail (the phone is always asked). */
+  /** The channels to choose from: only those the store can send by. The phone is asked for when one of them needs it. */
+  channels: readonly NewsletterChannel[];
+  /** How the form asks for the e-mail. */
   email: StorefrontNewsletterEmailField;
-  /** The WhatsApp box for the same number. */
-  whatsapp: boolean;
   /** The consent line under the form (the channels it subscribes). */
   consentLine: string;
 }
@@ -48,13 +50,18 @@ export function themeNewsletterSettings(sections: readonly StorefrontSection[]):
   return section?.type === "newsletter" ? section.settings : null;
 }
 
-/** The form for these settings (none: phone and an optional e-mail) in the store's language. */
+/**
+ * The form for these settings (none: phone and an optional e-mail) in the store's language. SMS is offered only while
+ * the store `sendsSms`; a form left with no channel for a phone asks for the e-mail alone.
+ */
 export function newsletterFormModel(
   settings: Partial<NewsletterSettings> | null | undefined,
   language: NewsletterLanguage,
+  sendsSms: boolean,
 ): NewsletterFormModel {
   const copy = newsletterCopy(language);
-  const email = settings?.email ?? "optional";
+  const phoneChannels: NewsletterChannel[] = [...(sendsSms ? ["sms" as const] : []), ...(settings?.whatsapp === true ? ["whatsapp" as const] : [])];
+  const email = phoneChannels.length === 0 ? "required" : settings?.email ?? "optional";
   return {
     language,
     copy,
@@ -62,7 +69,7 @@ export function newsletterFormModel(
     text: settings?.text?.trim() || copy.text,
     buttonLabel: settings?.buttonLabel?.trim() || copy.button,
     email,
-    whatsapp: settings?.whatsapp === true,
+    channels: [...phoneChannels.filter((channel) => channel === "sms"), ...(email === "hidden" ? [] : ["email" as const]), ...phoneChannels.filter((channel) => channel === "whatsapp")],
     consentLine: NEWSLETTER_MARKETING_COPY[language],
   };
 }
