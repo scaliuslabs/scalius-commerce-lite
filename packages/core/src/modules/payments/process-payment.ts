@@ -457,10 +457,13 @@ async function landLatePayment(
  * payment's fee before the payment's own write fills it.
  */
 async function recordLateFee(db: Database, orderId: string, paymentId: string, settlement: ReturnType<typeof paymentSettlement>): Promise<void> {
+  const { settlementProvenance, settlementCurrency, settlementAmountMinor, settlementRate, exchangeAdjustmentMinor, settlementFeeMinor } = settlement;
   const unsaid = and(eq(orderPayments.id, paymentId), isNull(orderPayments.settlementFeeMinor));
   await safeBatch(db, [
     db.update(orders).set({ updatedAt: sql`unixepoch()` }).where(and(eq(orders.id, orderId), sql`EXISTS (SELECT 1 FROM ${orderPayments} WHERE ${unsaid})`)),
-    db.update(orderPayments).set({ ...settlement, updatedAt: sql`unixepoch()` }).where(unsaid),
+    db.update(orderPayments).set({
+      settlementProvenance, settlementCurrency, settlementAmountMinor, settlementRate, exchangeAdjustmentMinor, settlementFeeMinor, updatedAt: sql`unixepoch()`,
+    }).where(unsaid),
   ]);
 }
 
