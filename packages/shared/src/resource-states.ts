@@ -54,7 +54,7 @@ export const REFUND_SETTLEMENTS = ["original", "store_credit"] as const;
 export const RETURN_STATUSES = ["requested", "approved", "receiving", "completed", "rejected", "cancelled"] as const;
 
 /** Who opened a return (`ReturnResource.source`); `app` names the app in `ReturnResource.appId`. The list may grow: treat an unknown source as one with no handling of its own. */
-export const RETURN_SOURCES = ["admin", "support_request", "cod_return_to_sender", "app"] as const;
+export const RETURN_SOURCES = ["admin", "support_request", "cod_return_to_sender", "app", "courier_return"] as const;
 
 /**
  * A shipment's state (`ShipmentResource.status`): a courier's normalized

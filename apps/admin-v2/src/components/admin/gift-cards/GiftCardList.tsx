@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { RowLink } from "~/components/admin/data-table/RowLink";
 import { createDateColumn } from "~/components/admin/data-table/columns/column-factories";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
@@ -24,6 +24,7 @@ import {
   type GiftCardSummary,
 } from "~/lib/api-query-options/gift-cards";
 import { useListSearch } from "~/lib/list-search";
+import { lazy } from "~/lib/lazy";
 import { GiftCardStatusBadge } from "./gift-card-fields";
 import { formatGiftCardLastDay, formatGiftCardMoney, maskedGiftCard } from "./gift-card-format";
 import { GIFT_CARD_LIST, GIFT_CARD_TABS, giftCardListQuery, giftCardPageSize, giftCardSearchTerm, type GiftCardTab } from "./gift-card-list-state";

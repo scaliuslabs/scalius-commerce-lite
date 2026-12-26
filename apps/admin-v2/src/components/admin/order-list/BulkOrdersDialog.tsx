@@ -45,6 +45,7 @@ interface BulkOrdersDialogProps {
   selectedCount: number;
   running: boolean;
   outcome: OrderBulkOutcome | null;
+  open: boolean;
   onOpenChange: (open: boolean) => void;
   onRun: (eligible: OrderListItem[], extras: BulkRunExtras) => void;
 }
@@ -110,6 +111,7 @@ export function BulkOrdersDialog({
   selectedCount,
   running,
   outcome,
+  open,
   onOpenChange,
   onRun,
 }: BulkOrdersDialogProps) {
@@ -163,9 +165,9 @@ export function BulkOrdersDialog({
 
   return (
     <Dialog
-      open={action !== null}
-      onOpenChange={(open) => {
-        if (!running) onOpenChange(open);
+      open={open}
+      onOpenChange={(next) => {
+        if (!running) onOpenChange(next);
       }}
     >
       <DialogContent>

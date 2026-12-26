@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, type ReactNode } from "react";
+import { Suspense, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { Page } from "~/components/admin/resource/Page";
@@ -10,6 +10,7 @@ import { useMessages } from "~/i18n";
 import { aiAccessMessages } from "~/i18n/settings-ai-access";
 
 import type { AgentGrantKind, AgentGrantSelection, AgentPreset, AgentResource } from "./types";
+import { lazy } from "~/lib/lazy";
 
 // Custom access loads only when a merchant opens it.
 const CustomAccessFields = lazy(() => import("./CustomAccessFields"));

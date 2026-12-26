@@ -3,10 +3,11 @@
 // merchant looks for them and turned on right there, through the app's own
 // consent dialog. Without this a page reads "none" beside a pack that has them.
 // Most stores have none, so the rows' code loads only once there is one.
-import { lazy, Suspense, useState } from "react";
+import { Suspense, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { switchedOffServicesQuery, type AppProviderKind, type SwitchedOffService } from "~/lib/api-query-options/app-providers";
 import { useProviderPortAccess } from "~/lib/provider-port-access";
+import { lazy } from "~/lib/lazy";
 
 const SwitchedOffServiceList = lazy(() => import("./SwitchedOffServiceList").then((module) => ({ default: module.SwitchedOffServiceList })));
 

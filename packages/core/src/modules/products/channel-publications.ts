@@ -14,7 +14,7 @@
 //   location until a merchant unlinks one, and while that holds the gap is a
 //   constant 0 decided once per statement (an uncorrelated EXISTS), so a
 //   single-location store does no per-SKU work.
-import { and, eq, isNull, sql, type SQL } from "drizzle-orm";
+import { and, eq, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { Database } from "@scalius/database/client";
 import { productChannelPublications, products, salesChannels } from "@scalius/database/schema";
@@ -132,6 +132,15 @@ export function unpublishProductsStatement(db: Database, productIds: readonly st
             sql`${productChannelPublications.channelId} IN ${idSet(channelIds)}`,
             isNull(productChannelPublications.unpublishedAt),
         )) as unknown as BatchItem<"sqlite">;
+}
+
+/** Before a publication write: the products it moves read as changed (their channels are part of what `products.list` shows). `exactly`: these channels and no other. */
+export function publicationsMoveProductsStatement(db: Database, productIds: readonly string[], channelIds: readonly string[], action: "publish" | "unpublish" | "exactly"): BatchItem<"sqlite"> {
+    const channels = [...new Set(channelIds)];
+    const shown = (among: SQL) => sql`(SELECT count(*) FROM ${productChannelPublications} AS shown WHERE shown.product_id = ${products.id} AND shown.unpublished_at IS NULL AND shown.channel_id ${among} ${idSet(channels)})`;
+    const [added, removed] = [sql`${shown(sql`IN`)} < ${channels.length}`, sql`${shown(action === "exactly" ? sql`NOT IN` : sql`IN`)} > 0`];
+    return db.update(products).set({ updatedAt: sql`unixepoch()` })
+        .where(and(sql`${products.id} IN ${idSet(productIds)}`, action === "publish" ? added : action === "unpublish" ? removed : or(added, removed))) as unknown as BatchItem<"sqlite">;
 }
 
 /** Unpublishes the product from every channel not in `channelIds`. */

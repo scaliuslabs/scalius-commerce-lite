@@ -26,7 +26,7 @@ import {
   type ShipmentOptions,
   type ShipmentResult,
 } from "./types";
-import { and, eq, desc, getTableColumns, sql } from "drizzle-orm";
+import { and, eq, desc, getTableColumns, isNull, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { NotFoundError, ValidationError, ServiceUnavailableError, ConflictError } from "@scalius/core/errors";
 import {
@@ -49,12 +49,16 @@ import { readinessMessages } from "@scalius/shared/readiness";
 import { shippingWeightGrams } from "./profile-pricing";
 import { shipmentMove } from "./shipment-move";
 import { applyCourierReport } from "./courier-report";
+import { deleteShipmentDocuments, type ParcelPaper, presentShipmentDocuments, readLabel, shipmentDocumentsSql } from "./shipment-documents";
 
 type ShipmentInternalOptions = {
   shipmentId?: string;
   /** The request's couriers (the active apps'); absent: none. */
   couriers?: CourierProvidersSource;
 };
+
+/** A paper to keep once the booking is written (`paperRow` with it, then `storePaper`). */
+type BroughtPaper = { paper?: ParcelPaper };
 
 type DeliveryProviderActionReadiness =
   | {
@@ -452,7 +456,7 @@ export async function lookupShipmentByMerchantOrderId(
   merchantOrderId: string,
   encryptionKey?: string,
   couriers?: CourierProvidersSource,
-): Promise<MerchantOrderShipmentLookup> {
+): Promise<MerchantOrderShipmentLookup & BroughtPaper> {
   const provider = await getDeliveryProvider(db, providerId);
   if (!provider) throw new NotFoundError("Delivery provider not found");
   const courier = await courierFor(couriers, provider.type);
@@ -489,16 +493,18 @@ export async function lookupShipmentByMerchantOrderId(
   }
   if (!found.found) return { confirmed: false, reason: "not_found", message: found.message };
   const trackingId = found.trackingId ?? found.externalId;
+  const { labelUrl, paper } = readLabel(courier, found.label);
   return {
     confirmed: true,
     courier: courier.label,
     status: found.tracking.status,
     rawStatus: found.tracking.rawStatus,
+    ...(paper ? { paper } : {}),
     booking: {
       ...(found.externalId ? { externalId: found.externalId } : {}),
       ...(trackingId ? { trackingId, ...(courier.trackingUrl ? { trackingUrl: courier.trackingUrl(trackingId) } : {}) } : {}),
       ...(typeof found.chargeMinor === "number" ? { courierChargeMinor: found.chargeMinor } : {}),
-      ...(found.label && "url" in found.label ? { labelUrl: found.label.url } : {}),
+      ...(labelUrl ? { labelUrl } : {}),
     },
   };
 }
@@ -583,7 +589,7 @@ export async function createShipment(
   options?: ShipmentOptions,
   encryptionKey?: string,
   internalOptions?: ShipmentInternalOptions,
-): Promise<ShipmentResult> {
+): Promise<ShipmentResult & BroughtPaper> {
   // Get order
   const [order] = await db
     .select({ ...getTableColumns(orders), paymentPlanStatus: orderPaymentPlanStatusSql(orderId) })
@@ -716,9 +722,11 @@ export async function createShipment(
   if (booked && shipmentResult.data) {
     const { trackingId } = shipmentResult.data;
     const trackingUrl = trackingId && courier.trackingUrl ? courier.trackingUrl(trackingId) : null;
+    const { labelUrl, paper } = readLabel(courier, booked.label);
     return {
       ...shipmentResult,
       shipmentId,
+      ...(paper ? { paper } : {}),
       booking: {
         status: booked.status,
         rawStatus: booked.rawStatus || booked.status,
@@ -727,7 +735,7 @@ export async function createShipment(
         trackingId,
         ...(trackingUrl ? { trackingUrl } : {}),
         ...(booked.chargeMinor === null ? {} : { courierChargeMinor: booked.chargeMinor }),
-        ...(booked.label && "url" in booked.label ? { labelUrl: booked.label.url } : {}),
+        ...(labelUrl ? { labelUrl } : {}),
       },
     };
   }
@@ -752,28 +760,32 @@ export async function createShipment(
   }
 }
 
-/** Shipment columns plus the order currency decimals that convert its amount. */
+/** Shipment columns plus the order currency decimals that convert its amount, and the parcel's papers. */
 function shipmentViewColumns() {
   return {
     ...getTableColumns(deliveryShipments),
     currencyDecimalPlaces: orders.currencyDecimalPlaces,
+    documents: shipmentDocumentsSql(),
   };
 }
 
-/** A shipment in the decimal HTTP contract. */
-export function presentShipment<T extends { shipmentAmountMinor: number | null; courierChargeMinor: number | null; currencyDecimalPlaces: number }>(
-  { shipmentAmountMinor, courierChargeMinor, currencyDecimalPlaces, ...shipment }: T,
+type ShipmentViewRow = typeof deliveryShipments.$inferSelect & { currencyDecimalPlaces: number; documents: string };
+
+/** A shipment in the decimal HTTP contract. Its label is one link, whether the courier hosts it or the store keeps the PDF. */
+function presentShipment<T extends ShipmentViewRow>(
+  { shipmentAmountMinor, courierChargeMinor, currencyDecimalPlaces, documents: papers, ...shipment }: T,
 ) {
+  const documents = presentShipmentDocuments(shipment, papers);
   return {
     ...shipment,
+    labelUrl: shipment.labelUrl ?? documents.find(({ kind }) => kind === "label")?.url ?? null,
+    documents,
     courierCharge: courierChargeMinor === null ? null : fromMinor(courierChargeMinor, currencyDecimalPlaces),
     shipmentAmount: shipmentAmountMinor === null ? null : fromMinor(shipmentAmountMinor, currencyDecimalPlaces),
   };
 }
 
-export type ShipmentView = ReturnType<
-  typeof presentShipment<typeof deliveryShipments.$inferSelect & { currencyDecimalPlaces: number }>
->;
+export type ShipmentView = ReturnType<typeof presentShipment<ShipmentViewRow>>;
 
 /**
  * Get shipment by ID
@@ -797,7 +809,7 @@ export async function getLatestShipment(db: Database, orderId: string): Promise<
     .from(deliveryShipments)
     .innerJoin(orders, eq(orders.id, deliveryShipments.orderId))
     .where(eq(deliveryShipments.orderId, orderId))
-    .orderBy(desc(deliveryShipments.createdAt))
+    .orderBy(desc(deliveryShipments.createdAt), desc(deliveryShipments.id))
     .limit(1);
 
   return shipment ? presentShipment(shipment) : undefined;
@@ -901,12 +913,12 @@ export async function checkShipmentStatus(
       // The courier's answer is its report, applied as a push is: a settled
       // parcel takes only a correction, and any other report holds it for
       // staff with the report; a shipment held meanwhile keeps waiting.
-      const applied = await applyCourierReport(db, shipmentId, {
+      await applyCourierReport(db, shipmentId, {
         status: statusResult.status,
         rawStatus: statusResult.rawStatus,
         details: statusResult.metadata,
       });
-      if (applied.outcome !== "applied") stored = await storedStatus(db, shipmentId);
+      stored = await storedStatus(db, shipmentId);
     } else {
       // No answer is no report: an open shipment reads `unknown`, a settled or held one keeps its last word.
       const written = await shipmentMove(db, ShipmentStatus.UNKNOWN, "courier", eq(deliveryShipments.id, shipmentId), {
@@ -975,12 +987,14 @@ export async function deleteDeliveryProvider(db: Database, id: string): Promise<
   }
 }
 
-export async function deleteShipmentRecord(db: Database, id: string) {
+/** `files`: the store's private files, for a paper the shipment keeps there. */
+export async function deleteShipmentRecord(db: Database, id: string, files?: R2Bucket) {
   const shipment = await db
     .select({
       id: deliveryShipments.id,
       orderId: deliveryShipments.orderId,
       status: deliveryShipments.status,
+      externalId: deliveryShipments.externalId,
     })
     .from(deliveryShipments)
     .where(eq(deliveryShipments.id, id))
@@ -995,6 +1009,10 @@ export async function deleteShipmentRecord(db: Database, id: string) {
   }
   if (shipment.status === ShipmentStatus.RECONCILE_REQUIRED) {
     throw new ConflictError("Cannot delete a shipment that requires reconciliation");
+  }
+  // One the courier took and then gave up: it may still turn up, and what the courier charged for it stays on the order.
+  if (shipment.status === ShipmentStatus.FAILED && shipment.externalId) {
+    throw new ConflictError("The courier took this parcel, so it stays on the order: the courier may still find it, and its charge is part of what the order cost.", { reason: "courier_took_parcel" });
   }
   const orderClaim = await db
     .select({
@@ -1038,7 +1056,8 @@ export async function deleteShipmentRecord(db: Database, id: string) {
     );
   }
 
-  await db.delete(deliveryShipments).where(eq(deliveryShipments.id, id));
+  await deleteShipmentDocuments(db, files, id);
+  await db.delete(deliveryShipments).where(and(eq(deliveryShipments.id, id), eq(deliveryShipments.status, ShipmentStatus.FAILED), isNull(deliveryShipments.externalId)));
 
   return true;
 }

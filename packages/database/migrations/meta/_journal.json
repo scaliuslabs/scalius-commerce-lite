@@ -1996,6 +1996,41 @@
       "when": 1798149600008,
       "tag": "0284_all_money_back_all_units_off",
       "breakpoints": true
+    },
+    {
+      "idx": 285,
+      "version": "6",
+      "when": 1798149600009,
+      "tag": "0285_kit_item_fulfillment_queue",
+      "breakpoints": true
+    },
+    {
+      "idx": 286,
+      "version": "6",
+      "when": 1798149600010,
+      "tag": "0286_parcels_come_back",
+      "breakpoints": true
+    },
+    {
+      "idx": 287,
+      "version": "6",
+      "when": 1798149600010,
+      "tag": "0287_shipment_documents",
+      "breakpoints": true
+    },
+    {
+      "idx": 288,
+      "version": "6",
+      "when": 1798149600011,
+      "tag": "0288_payment_settlement_fee",
+      "breakpoints": true
+    },
+    {
+      "idx": 289,
+      "version": "6",
+      "when": 1798149600012,
+      "tag": "0289_customers_move_with_tags_and_consents",
+      "breakpoints": true
     }
   ]
 }

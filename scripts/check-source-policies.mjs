@@ -1537,8 +1537,6 @@ export function signInWriteViolations(files, allow = CUSTOMER_UPDATE_ALLOW) {
 /** Why a file may give a followed row another time than the database's. */
 const FOLLOWED_TIME_ALLOW = {
   "packages/core/src/modules/orders/unplaced.ts": "an ended order's row among the abandoned checkouts keeps the order's own time: its hour of idleness counts from there",
-  "packages/core/src/auth/rbac/helpers.ts": "not moved yet: a role given or taken may be missed by an app that follows staff.list at that very second",
-  "packages/core/src/auth/rbac/staff-removal.ts": "not moved yet, as helpers.ts",
 };
 
 /** The tables whose rows an app follows by `updatedSince`, read from the lists themselves. A warranty has no `updated_at`: it is made, then voided. */

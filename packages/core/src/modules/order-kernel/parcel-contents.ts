@@ -19,9 +19,12 @@ export interface ParcelItem {
 export function parcelItemsSql(): SQL<string | null> {
   const units = (line: string) => sql`COALESCE((
       SELECT SUM(sent.quantity) FROM ${orderFulfillmentLines} AS sent
-      INNER JOIN ${orderFulfillments} AS handover ON handover.id = sent.fulfillment_id
-      WHERE handover.order_id = ${qualifiedColumn(deliveryShipments.orderId)} AND handover.shipment_id = ${qualifiedColumn(deliveryShipments.id)}
-        AND handover.kind = 'ship' AND sent.order_item_id = ${sql.raw(line)}.id
+      WHERE sent.fulfillment_id = (
+        SELECT handover.id FROM ${orderFulfillments} AS handover
+        WHERE handover.order_id = ${qualifiedColumn(deliveryShipments.orderId)} AND handover.shipment_id = ${qualifiedColumn(deliveryShipments.id)}
+          AND handover.kind = 'ship'
+        ORDER BY handover.status, handover.created_at DESC, handover.id DESC LIMIT 1
+      ) AND sent.order_item_id = ${sql.raw(line)}.id
     ), 0)`;
   const names = buyerLineNames("line");
   return sql<string | null>`(CASE WHEN EXISTS (

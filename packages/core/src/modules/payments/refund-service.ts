@@ -34,7 +34,7 @@ import {
     type PaymentProvidersSource,
 } from "./gateways/registry";
 import { canOperateExistingPayments } from "./gateways/port";
-import { fulfilmentStatusAgain, orderFulfilmentStatusSql, REFUND_ATTEMPT_MACHINE, REFUND_TAKEN_STATUS, nothingHandedOverCondition, ownRefundId, refundAttemptMove, refundRecordMove, statusWithNothingLeftSql, loweredMinorSql, loweredUnitsSql, refundedUnitsSql, returnOwedUnitsSql, unitsLeftSql } from "../order-kernel";
+import { fulfilmentStatusAgain, orderFulfilmentStatusSql, REFUND_ATTEMPT_MACHINE, REFUND_TAKEN_STATUS, nothingHandedOverCondition, nothingOutCondition, ownRefundId, refundAttemptMove, refundRecordMove, statusWithNothingLeftSql, loweredMinorSql, loweredUnitsSql, refundedUnitsSql, returnOwedUnitsSql, unitsLeftSql } from "../order-kernel";
 import { presentedSettlement } from "@scalius/shared/money-chain";
 import { orderMoneyDue } from "@scalius/shared/order-admin-actions";
 import { providerErrorOf } from "@scalius/shared/plugins/providers/kinds";
@@ -1031,8 +1031,10 @@ export async function finalizeAcceptedRefundAttemptIds(
             const closedAs = getOrderStatusAfterRefund(order.status, isFullRefund, Boolean(order.nothingHandedOver));
             const statusWithNothingLeft = isFullRefund ? order.statusWithAllMoneyBack : order.statusWithNothingLeft;
             // The refund took the last units the order still had to send: it goes on as if they had been.
-            const goesOnAs: "shipped" | "delivered" | undefined = orderMoneyMoves && !closedAs && stockHeld === null && order.status === OrderStatus.CONFIRMED && order.refundsNameUnits
-                && (statusWithNothingLeft === OrderStatus.SHIPPED || (statusWithNothingLeft === OrderStatus.DELIVERED && orderMoneyDue({
+            // With all the money back and nothing of it out it is over, whether a refund named its items or not.
+            const goesOnAs: "shipped" | "delivered" | "returned" | undefined = !orderMoneyMoves || closedAs || stockHeld !== null || order.status !== OrderStatus.CONFIRMED ? undefined
+                : isFullRefund && order.nothingOut ? OrderStatus.RETURNED
+                : order.refundsNameUnits && (statusWithNothingLeft === OrderStatus.SHIPPED || statusWithNothingLeft === OrderStatus.RETURNED || (statusWithNothingLeft === OrderStatus.DELIVERED && orderMoneyDue({
                     paymentStatus: paymentState.paymentStatus, paid: paymentState.paidAmountMinor, total: order.totalAmountMinor,
                     balanceDue: paymentState.balanceDueMinor, paymentMethod: order.paymentMethod, paymentTermsDays: order.paymentTermsDays,
                 }) === null))
@@ -1074,7 +1076,7 @@ export async function finalizeAcceptedRefundAttemptIds(
             let inventory: OpenOrderStock | null = null;
             if ((shouldReleaseInventory || releasesRest) && stockHeld === null) {
                 try {
-                    inventory = shouldReleaseInventory || goesOnAs
+                    inventory = shouldReleaseInventory || (goesOnAs && goesOnAs !== OrderStatus.RETURNED)
                         ? await prepareInventoryForStatusChange(db, orderId, goesOnAs ?? OrderStatus.CANCELLED, isFullRefund)
                         : await prepareRefundedRestStock(db, orderId, isFullRefund);
                 } catch (error: unknown) {
@@ -1249,14 +1251,16 @@ interface FinalizeOrderRead {
         inventoryAction: string;
         hasPurchasedGiftCards: number;
         nothingHandedOver: number;
+        /** No unit is with a courier or the buyer, though some may have been. */
+        nothingOut: number;
         /** Goods back that no refund paid for: now, and once these attempts' refunds are. */
         unsettledGoodsMinor: number;
         unsettledGoodsAfterMinor: number;
         /** Some refund of the order names units, so its lines may have fewer left to send. */
         refundsNameUnits: number;
-        statusWithNothingLeft: "shipped" | "delivered" | null;
+        statusWithNothingLeft: "shipped" | "delivered" | "returned" | null;
         /** The same, once this refund gave back all that was left of the order's money. */
-        statusWithAllMoneyBack: "shipped" | "delivered" | null;
+        statusWithAllMoneyBack: "shipped" | "delivered" | "returned" | null;
     };
     currency: OrderCurrencySnapshot;
     /** The ledger as it reads once these attempts' refund payments are refunded. */
@@ -1281,6 +1285,7 @@ async function readFinalizeOrder(db: Database, orderId: string, orderAttempts: r
             currencyDecimalPlaces: orders.currencyDecimalPlaces,
             hasPurchasedGiftCards: orderHasPurchasedGiftCardsSql(orderId),
             nothingHandedOver: sql<number>`${nothingHandedOverCondition(orderId)}`,
+            nothingOut: sql<number>`${nothingOutCondition(orderId)}`.mapWith(Number),
             unsettledGoodsMinor: unsettledGoodsMinorSql(),
             unsettledGoodsAfterMinor: unsettledGoodsMinorSql({ completed: orderAttempts.map((attempt) => attempt.refundPaymentId) }),
             paymentMethod: orders.paymentMethod,
@@ -1723,7 +1728,7 @@ async function markRefundAllocationsFailed(
         }),
         ]),
         ...(params.settlement?.statements ?? []),
-        fulfilmentStatusAgain(db, params.request.orderId),
+        fulfilmentStatusAgain(db, params.request.orderId, params.groupId),
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Drizzle D1 batch typing limitation
     ] as any);
     } catch (error: unknown) {

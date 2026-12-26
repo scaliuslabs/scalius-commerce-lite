@@ -42,12 +42,12 @@ export function ShortcutsDialog({
   nav,
   canOpen,
   open,
-  setOpen,
+  onOpenChange,
 }: {
   nav: VisibleNavItem[];
   canOpen: (path: string) => boolean;
   open: boolean;
-  setOpen: (open: boolean) => void;
+  onOpenChange: (open: boolean) => void;
 }) {
   const t = useMessages(shortcutsMessages);
   const shell = useMessages(shellMessages);
@@ -127,7 +127,7 @@ export function ShortcutsDialog({
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        setOpen(next);
+        onOpenChange(next);
         if (!next) {
           setRecording(null);
           setError("");

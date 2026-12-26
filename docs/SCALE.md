@@ -109,6 +109,11 @@ small capacity. The table is generated from `apps/api/src/testing/capacity-budge
 | `order-status-change` | 15 | 30 | 8 | 27 | 0 | - |
 | `bulk-confirm` | 9 | 76 | 83 | 49 | 0 | - |
 | `bulk-confirm-repair` | 18 | 96 | 86 | 71 | 11 | - |
+| `parcel-back-1` | 18 | 49 | 30 | 27 | 3 | - |
+| `parcel-back-10` | 18 | 49 | 133 | 110 | 3 | - |
+| `parcel-back-200` | 18 | 49 | 2,368 | 1,840 | 3 | - |
+| `parcel-again-1` | 14 | 24 | 7 | 14 | 0 | - |
+| `parcel-again-200` | 14 | 24 | 206 | 810 | 0 | - |
 | `order-refund` | 23 | 44 | 21 | 22 | 2 | - |
 | `order-refund-gift-card` | 23 | 60 | 22 | 40 | 2 | - |
 | `sku-stock-change` | 9 | 17 | 6 | 14 | 2 | - |
@@ -130,9 +135,9 @@ small capacity. The table is generated from `apps/api/src/testing/capacity-budge
 | `order-3-line-commit-subscribers-3` | 25 | 77 | 72 | 77 | 19 | - |
 | `order-3-line-commit-subscribers-8` | 23 | 76 | 82 | 97 | 19 | - |
 | `order-status-change-subscribers-1` | 23 | 42 | 15 | 37 | 0 | - |
-| `order-refund-subscribers-1` | 35 | 64 | 51 | 52 | 2 | - |
+| `order-refund-subscribers-1` | 35 | 64 | 51 | 53 | 2 | - |
 | `order-status-change-subscribers-3` | 26 | 47 | 20 | 44 | 0 | - |
-| `order-refund-subscribers-3` | 34 | 62 | 63 | 72 | 2 | - |
+| `order-refund-subscribers-3` | 34 | 62 | 63 | 73 | 2 | - |
 | `order-3-line-commit-app-subscriber` | 22 | 73 | 61 | 62 | 19 | - |
 | `order-cancel-stock-subscribers-0` | 20 | 51 | 22 | 45 | 5 | - |
 | `order-full-refund-cancel-subscribers-0` | 25 | 61 | 32 | 46 | 4 | - |

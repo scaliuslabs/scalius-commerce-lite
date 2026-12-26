@@ -10,8 +10,16 @@ export const ADMIN_IMMUTABLE_HEADER_PATTERNS = [
   // Self-hosted fonts are emitted with content hashes like the scripts.
   "/assets/immutable/*.woff2",
 ];
+/**
+ * A name that ends in a content hash, which browsers may then keep for a year.
+ * Seven characters (`[hash:7]` in the dashboard's vite.config.ts), for the
+ * shell lists every file and nothing compresses a hash. 42 bits still make it
+ * about one in 250,000 a release that a browser holds another file under the
+ * same name and hash. It tells a hash by its length alone: a name whose last
+ * words are that long ("order-account.js") passes as well.
+ */
 export const ADMIN_HASHED_SCRIPT_OR_STYLE_PATTERN =
-  /^assets\/immutable\/(?:.+\/)?[^/]+-[A-Za-z0-9_-]{8,}\.(?:js|css)$/;
+  /^assets\/immutable\/(?:.+\/)?[^/]+-[A-Za-z0-9_-]{7,}\.(?:js|css)$/;
 
 function toPosixPath(value) {
   return value.split("\\").join("/");
@@ -219,7 +227,7 @@ export function inspectAdminStaticAssets({ rootDir }) {
     if (isImmutableNamespace) {
       if (!ADMIN_HASHED_SCRIPT_OR_STYLE_PATTERN.test(file)) {
         errors.push(
-          `apps/admin-v2/dist/${file}: immutable scripts/styles require a Vite content hash of at least eight characters.`,
+          `apps/admin-v2/dist/${file}: immutable scripts/styles require a Vite content hash of at least seven characters.`,
         );
       }
       if (extension === ".js") scripts += 1;

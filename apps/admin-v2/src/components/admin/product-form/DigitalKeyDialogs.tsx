@@ -92,16 +92,16 @@ export const REVOKE_BATCH = 90;
  * CSV/TXT file, checked here first (≤ 500 keys, no repeats). The keys never
  * outlive the dialog: the text is cleared when it closes.
  */
-export function KeyImportDialog({ productId, target, onOpenChange, onChanged }: {
+export function KeyImportDialog({ productId, target, open, onOpenChange, onChanged }: {
   productId: string;
   /** The variant whose stock the keys become; null while closed. */
   target: { variantId: string; label: string | null; poolId: string | null } | null;
+  open: boolean;
   onOpenChange: (open: boolean) => void;
   onChanged: () => void;
 }) {
   const t = useMessages(digitalMessages);
   const r = useMessages(resourceMessages);
-  const open = target !== null;
   const [text, setText] = React.useState("");
   const [fileColumns, setFileColumns] = React.useState(1);
   const [heading, setHeading] = React.useState<string | null>(null);

@@ -1,7 +1,8 @@
-import { lazy, Suspense, useCallback, useMemo } from "react";
+import { Suspense, useCallback, useMemo } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { RouteErrorComponent } from "~/lib/route-error";
 import { adoptListSearch, useDropUrlSearchTerm, useListSearch } from "~/lib/list-search";
+import { lazy } from "~/lib/lazy";
 import { PageSkeleton } from "~/components/admin/states/PageSkeleton";
 import {
   mediaRouteSearchToWorkspaceState,

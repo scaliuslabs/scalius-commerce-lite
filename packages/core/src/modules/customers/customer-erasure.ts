@@ -38,6 +38,9 @@
 //   deleted, ciphertext and all;
 // - files the buyer uploaded for those orders (buyer uploads, migration
 //   0201): their rows are deleted and their objects become delete tasks;
+// - the papers of their parcels the store keeps (`shipment_documents`): their
+//   rows are deleted and their files become delete tasks; a courier's link to
+//   a label is cleared;
 // - sign-in codes and their delivery receipts for the buyer's own or their
 //   orders' email or phone: deleted, found by the keyed hash both keep (so
 //   erasure needs the credential key, as sending a code does);
@@ -96,6 +99,7 @@ import {
   pluginCustomerRoles,
   productReviews,
   pushSubscriptions,
+  shipmentDocuments,
   trackingDeliveries,
 } from "@scalius/database/schema";
 import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
@@ -125,7 +129,7 @@ export interface ErasureFileStore {
 
 /** What erasure still has to remove outside the database. */
 export interface ErasurePending {
-  /** The buyer's conversation images not yet deleted from storage. */
+  /** The buyer's files (conversation images, uploads, their parcels' papers) not yet deleted from storage. */
   files: number;
   /** Saved payment methods not yet detached at their provider. */
   paymentMethods: number;
@@ -220,6 +224,20 @@ function enqueueUploadTasks(
       0, unixepoch(), NULL, unixepoch()
     FROM ${buyerUploads}
     WHERE ${buyerUploads.orderId} IS NOT NULL AND ${theirOrder(buyerUploads.orderId)}
+  `).onConflictDoNothing() as unknown as SQLiteBatchItem;
+}
+
+/**
+ * The papers of their parcels (a label prints name, phone and address): one
+ * `delete_file` task each, before the batch deletes their rows. A file still
+ * on its way to the storage may land after its row went, so its task waits.
+ */
+function enqueuePaperTasks(db: Database, subjectId: string, theirShipment: (column: SQLWrapper) => SQL): SQLiteBatchItem {
+  return db.insert(customerErasureTasks).select(sql`
+    SELECT 'paper:' || ${shipmentDocuments.shipmentId} || ':' || ${shipmentDocuments.position}, ${subjectId}, 'delete_file', NULL, ${shipmentDocuments.objectKey},
+      0, unixepoch() + CASE WHEN ${shipmentDocuments.missing} IS NULL THEN 0 ELSE ${LATE_FILE_SECONDS} END, NULL, unixepoch()
+    FROM ${shipmentDocuments}
+    WHERE ${shipmentDocuments.objectKey} IS NOT NULL AND ${theirShipment(shipmentDocuments.shipmentId)}
   `).onConflictDoNothing() as unknown as SQLiteBatchItem;
 }
 
@@ -351,6 +369,7 @@ function scrubStatements(db: Database, subjectId: string, scope: ErasureScope): 
     eq(conversationMessages.kind, "message"),
     sql`${conversationMessages.authorType} IN ('customer', 'guest_receipt')`,
   )!;
+  const theirShipment = (column: SQLWrapper): SQL => sql`${column} IN (SELECT ${deliveryShipments.id} FROM ${deliveryShipments} WHERE ${orderIdSet(deliveryShipments.orderId)})`;
   const now = sql`unixepoch()`;
   const erased = ERASED_TEXT;
   const scrubbed = (column: SQLWrapper): SQL => sql`CASE WHEN ${column} IS NULL THEN NULL ELSE ${erased} END`;
@@ -361,6 +380,8 @@ function scrubStatements(db: Database, subjectId: string, scope: ErasureScope): 
     // The files they uploaded for their orders: tasks first, then the rows.
     enqueueUploadTasks(db, subjectId, (column) => orderIdSet(column)),
     db.delete(buyerUploads).where(sql`${buyerUploads.orderId} IS NOT NULL AND ${orderIdSet(buyerUploads.orderId)}`),
+    enqueuePaperTasks(db, subjectId, theirShipment),
+    db.delete(shipmentDocuments).where(theirShipment(shipmentDocuments.shipmentId)),
     // First: it matches the contacts the statements below clear.
     db.delete(abandonedCheckouts).where(abandonedCheckoutsOfBuyer(scope)),
     // Before the sessions go. A context keeps the phone a buyer agent gave discount.apply (0235),
@@ -554,6 +575,8 @@ export const ERASURE_FILE_KEYS_PER_DRAIN = 1_000;
 export const ERASURE_DETACHES_PER_DRAIN = 2;
 /** How long a claimed task is held before another drain may take it over. */
 export const ERASURE_TASK_LEASE_SECONDS = 120;
+/** By then a file that was on its way has landed, or never will. */
+const LATE_FILE_SECONDS = 60 * 60;
 const MAX_BACKOFF_SECONDS = 6 * 60 * 60;
 const ERROR_CODE = /^[a-z][a-z0-9_.-]{0,63}$/;
 

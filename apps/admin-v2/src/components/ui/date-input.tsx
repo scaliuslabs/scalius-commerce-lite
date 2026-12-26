@@ -4,12 +4,13 @@ import { cn } from "@scalius/shared/utils";
 import { formatDateTime, useMessages } from "~/i18n";
 import { formMessages } from "~/i18n/forms";
 import { formatDateOnly, parseDateOnly } from "~/lib/date-only";
+import { lazy } from "~/lib/lazy";
 import { useFieldControl } from "./field-context";
 import { fieldClassName } from "./input";
 import { Popover, PopoverContent, PopoverTrigger } from "./popover";
 
 // The calendar loads when a date field is opened, not with every screen that has one.
-const Calendar = React.lazy(() => import("./calendar").then((module) => ({ default: module.Calendar })));
+const Calendar = lazy(() => import("./calendar").then((module) => ({ default: module.Calendar })));
 
 type DateInputProps = {
   /** A calendar day as "2026-10-07", or "" for none. */

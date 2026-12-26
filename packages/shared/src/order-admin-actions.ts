@@ -133,8 +133,12 @@ export interface OrderActionFacts extends OrderMoneyFacts {
   unitsLeft: { ship: number; pickup: number; service: number };
   /** Ship units already with a courier or rider. */
   shipUnitsSent: number;
-  /** Units handed over so far, of every kind. */
-  unitsHandedOver: number;
+  /** Units that left, of every kind, and are not back: those of a parcel on its way back are out too. */
+  unitsOut: number;
+  /** Refunds took every item off the order, the delivery's money kept or not. */
+  goodsRefunded?: boolean;
+  /** A parcel the buyer kept in part: its rest comes back, and staff have not said how much of it did. */
+  restUncounted?: boolean;
   /** The buyer collects the order at a pickup point. */
   pickupOrder: boolean;
   /** Staff said the pickup order is ready to collect. */
@@ -193,6 +197,7 @@ export interface OrderActionState {
 /** The one next step of an order, as the order page's primary button and the orders list name it. */
 export const ORDER_NEXT_STEPS = [
   "review_cancellation",
+  "count_returned",
   "confirm",
   "send_rest",
   "ship",
@@ -216,7 +221,7 @@ export interface OrderAdminActions {
   /** Mark a pickup order ready to collect (the buyer is told). */
   pickupReady: OrderActionState;
   /** The cash at the door: an unpaid online order the buyer will pay in cash instead, collected, a failed attempt, returned to sender. */
-  cod: { start: OrderActionState; collect: OrderActionState; fail: OrderActionState; return: OrderActionState };
+  cod: { start: OrderActionState; collect: OrderActionState; fail: OrderActionState };
   refund: OrderActionState;
   next: OrderNextStep | null;
 }
@@ -238,7 +243,7 @@ function moveState(facts: OrderActionFacts, target: GenericAdminOrderStatusTarge
   const lock = orderLock(facts);
   if (lock) return blocked(lock);
   if (target === "cancelled") {
-    if (facts.unitsHandedOver > 0) return blocked("handed_over");
+    if (facts.unitsOut > 0) return blocked("handed_over");
     // Gift-card tender only: cancelling gives the cards back, no refund first.
     if (facts.giftCardOnly) return OK;
     if (!orderHoldsNoMoney(facts)) return blocked("cancel_needs_refund");
@@ -319,7 +324,7 @@ function codState(facts: OrderActionFacts, status: string, action: OrderCodActio
     const wasCash = facts.paymentPlanStatus !== null ? facts.paymentPlanStatus === "completed" : facts.codStatus !== null;
     if (!takesCashAtDoor(facts) && !wasCash) return blocked(facts.paymentPlanStatus !== null ? "deposit_not_paid" : "not_cash_on_delivery");
   } else if (facts.codStatus === null) {
-    // A failed attempt and a return to sender move the cash record; without one there is none to move.
+    // A failed attempt moves the cash record; without one there is none to move.
     return blocked("not_cash_on_delivery");
   }
   // A part-sent order has a parcel out too: its failed attempt is recorded the same way.
@@ -363,7 +368,6 @@ export function orderAdminActions(facts: OrderActionFacts): OrderAdminActions {
     start: startCashState(facts, status),
     collect: codState(facts, status, "collected"),
     fail: codState(facts, status, "failed"),
-    return: codState(facts, status, "returned"),
   };
   return {
     moves,
@@ -378,7 +382,8 @@ export function orderAdminActions(facts: OrderActionFacts): OrderAdminActions {
 }
 
 /**
- * The one next step: answer a cancellation request → send the rest of a
+ * The one next step: answer a cancellation request → say what came back of a
+ * parcel the buyer kept in part → send the rest of a
  * part-sent order → confirm → hand over (ship it; mark a pickup ready, then
  * picked up; mark a service done) → collect the cash → mark delivered. A held
  * order's next step is the hold notice's Release, so it has none here.
@@ -394,8 +399,10 @@ function nextStep(
   if (orderLock(facts)) return null;
   if (facts.cancellationRequested) return "review_cancellation";
   if (facts.onHold) return null;
-  // Everything went back to the buyer: staff may still send the rest, but it is not the next thing to do.
-  if ((facts.paymentStatus ?? "").trim().toLowerCase() === "refunded") return deliver.available ? "mark_delivered" : null;
+  // What the buyer owes follows from it, so it comes before the cash.
+  if (facts.restUncounted) return "count_returned";
+  // Everything went back to the buyer: staff may still send the rest, or say that he has it, but it is not the next thing to do.
+  if ((facts.paymentStatus ?? "").trim().toLowerCase() === "refunded") return null;
   const left = facts.unitsLeft;
   if (handOver.available && facts.shipUnitsSent > 0 && left.ship > 0) return "send_rest";
   if (status === "pending" || status === "processing") {
@@ -410,5 +417,5 @@ function nextStep(
     if (left.service > 0) return "mark_service_done";
   }
   if (facts.paymentMethod === "cod" && (facts.balanceDue ?? 0) > 0 && collect.available) return "collect_cash";
-  return deliver.available ? "mark_delivered" : null;
+  return deliver.available && !facts.goodsRefunded ? "mark_delivered" : null;
 }

@@ -85,7 +85,7 @@ export async function removeStaffMember(
           twoFactorMethod: null,
           mustChangePassword: false,
           mustEnrollTwoFactor: false,
-          updatedAt: removedAt,
+          updatedAt: sql`unixepoch()`,
         })
         .where(eq(user.id, userId)),
     ] as unknown as Parameters<typeof safeBatch>[1]);

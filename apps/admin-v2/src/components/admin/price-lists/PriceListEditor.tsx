@@ -4,7 +4,7 @@
 // under the revision it loaded; the price grid opens in a sheet (loaded on
 // first use) and saves the prices under the same revision.
 import { seededName } from "~/lib/seeded-names";
-import { lazy, Suspense, useRef, useState } from "react";
+import { Suspense, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
@@ -38,6 +38,7 @@ import {
   useDeletePriceList,
   type PriceList,
 } from "~/lib/api-query-options/price-lists";
+import { lazy } from "~/lib/lazy";
 import { PriceListPrices } from "./PriceListPrices";
 import { KIND_HELP, KIND_LABEL, scheduleText, priceListForm, samePriceListForm, rebasePriceListForm, priceListFormProblems, priceListUpdateBody, type PriceListForm } from "./price-list-form";
 import { DateTimeInput } from "~/components/ui/date-time-input";

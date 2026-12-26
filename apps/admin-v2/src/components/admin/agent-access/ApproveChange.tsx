@@ -1,8 +1,9 @@
-import { lazy, Suspense, useState } from "react";
+import { Suspense, useState } from "react";
 
 import { Button } from "~/components/ui/button";
 import { formatDateTime, useMessages } from "~/i18n";
 import { aiAccessMessages } from "~/i18n/settings-ai-access";
+import { lazy } from "~/lib/lazy";
 
 const ConfirmDialog = lazy(() => import("~/components/admin/shared/ConfirmDialog").then((module) => ({ default: module.ConfirmDialog })));
 

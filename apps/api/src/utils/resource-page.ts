@@ -46,7 +46,7 @@ export function updatedOrder(column: SQLWrapper, id: SQLWrapper, direction: Keys
 }
 
 /** The page a list was asked for. */
-interface PageQuery { cursor?: string; limit: number }
+interface PageQuery { cursor?: string; limit: number; ids?: string }
 /**
  * What an app may follow by `updatedSince` says the column it follows; a list
  * that takes no `updatedSince` has none. So a query that carries one cannot be
@@ -59,12 +59,14 @@ type Followed =
 /**
  * The rows a follower may be shown: changed at or after `updatedSince`, and only
  * once nothing can be written behind them any more (`settledBefore`). The one
- * place of every list that takes `updatedSince`.
+ * place of every list that takes `updatedSince`. Rows asked for by id are no
+ * walk: they come at once.
  */
 async function followedRows(followed: Followed): Promise<SQL[]> {
   const { query, db, updated } = followed;
   if (!db || query.updatedSince === undefined) return [];
-  return [sql`${updated} >= ${epochSeconds(query.updatedSince)}`, sql`${updated} < ${await settledBefore(db)}`];
+  const since = sql`${updated} >= ${epochSeconds(query.updatedSince)}`;
+  return query.ids === undefined ? [since, sql`${updated} < ${await settledBefore(db)}`] : [since];
 }
 
 /**

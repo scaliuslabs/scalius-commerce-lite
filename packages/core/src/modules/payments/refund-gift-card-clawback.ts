@@ -141,6 +141,16 @@ export function giftCardPurchaseState(
     };
 }
 
+/** By order line: the bought gift cards whose whole value refunds took back. The buyer has them in name only. */
+export async function giftCardsTakenBack(db: Database, orderId: string): Promise<ReadonlyMap<string, number>> {
+    const [items, refunded, cards, spent] = await db.batch(giftCardPurchaseReads(db, orderId));
+    const units = new Map<string, number>();
+    for (const card of giftCardPurchaseState(items, refunded, cards, spent).cards) {
+        if (card.balanceMinor + card.spentMinor <= 0) units.set(card.orderItemId, (units.get(card.orderItemId) ?? 0) + 1);
+    }
+    return units;
+}
+
 const byBalanceThenId = (left: { giftCardId: string; balanceMinor: number }, right: { giftCardId: string; balanceMinor: number }) =>
     right.balanceMinor - left.balanceMinor || (left.giftCardId < right.giftCardId ? -1 : left.giftCardId > right.giftCardId ? 1 : 0);
 

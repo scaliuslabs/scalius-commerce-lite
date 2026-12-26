@@ -235,4 +235,9 @@ export const SCHEMA_MIGRATIONS = [
   { version: 282, name: "0282_market_language_order", sourceSha256: "c299cdb892596cc4985f6fb31e1637bbddc9dbc56b656cf544f3cdcbea4cc491" },
   { version: 283, name: "0283_feed_walks_one_index", sourceSha256: "454612f24057748d3f2c741f74855fedb206361d410488cca68ffb314a8fc567" },
   { version: 284, name: "0284_all_money_back_all_units_off", sourceSha256: "46ffa896a35114929032e4be5cbfda164ea9bc334f808ffa6482a54ddcfd4b44" },
+  { version: 285, name: "0285_kit_item_fulfillment_queue", sourceSha256: "4453536e380d60b3b490cbcd53819b4adcd0387bd6139e035675f2860a00fd8e" },
+  { version: 286, name: "0286_parcels_come_back", sourceSha256: "b3084104cfc4691c43fe65fd643ff3f6e466bccb198ba6615d8c071e1f530235" },
+  { version: 287, name: "0287_shipment_documents", sourceSha256: "c4644c68016f0315e90cb841bb510c2c13c5608ed78e23ba5a64dde50f72ac63" },
+  { version: 288, name: "0288_payment_settlement_fee", sourceSha256: "0c250b5c2da445960e3aae2f74d28e180a262db610620ae0c77c7d00c30af83e" },
+  { version: 289, name: "0289_customers_move_with_tags_and_consents", sourceSha256: "d46085b9c4f9ab2d0675e92365565ce20d9daf6dc40c586442208f946a78a7dc" },
 ] as const;

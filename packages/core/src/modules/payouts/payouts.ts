@@ -14,6 +14,7 @@ import { sha256Hex } from "@scalius/shared/hash";
 import { allProtectedData } from "@scalius/shared/plugins/protected-data";
 import { replaceEmailAddresses } from "@scalius/shared/text-scan";
 import { AppError } from "../../errors";
+import { timeId } from "../../utils/time-id";
 
 /** The most payouts one list page reads. */
 export const PAYOUT_LIST_MAX = 50;
@@ -41,7 +42,7 @@ export interface PayoutAnswer {
 }
 
 export function newPayoutId(): string {
-    return `pyt_${Date.now().toString(36).padStart(9, "0")}${nanoid(14)}`;
+    return timeId("pyt", nanoid(14));
 }
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);

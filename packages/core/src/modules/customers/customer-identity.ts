@@ -268,7 +268,7 @@ export function buildVerifiedContactOrderLink(
         ...carryMergedGuestValue(db, input, retiredIds),
         // Its order statistics (segments read them) follow the orders, by trigger.
         db.update(orders)
-            .set({ customerId: input.customerId, accountOwnerCustomerId: input.customerId })
+            .set({ customerId: input.customerId, accountOwnerCustomerId: input.customerId, updatedAt: sql`unixepoch()` })
             .where(joins),
     ];
 }

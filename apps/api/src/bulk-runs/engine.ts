@@ -712,6 +712,7 @@ function productPriceRefresh(db: Database, productIds: readonly string[]): Batch
       (SELECT sku.price_minor FROM ${productVariants} AS sku
         WHERE sku.product_id = ${products.id} AND sku.deleted_at IS NULL AND sku.is_default = 1 LIMIT 1),
       ${products.priceMinor})`,
+    updatedAt: sql`unixepoch()`,
   }).where(inJson(sql`${products.id}`, productIds)) as unknown as BatchItem<"sqlite">;
 }
 

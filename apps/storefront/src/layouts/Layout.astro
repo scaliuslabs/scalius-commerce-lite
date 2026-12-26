@@ -69,6 +69,7 @@ import { gateScriptByConsent, optimizeAnalyticsScriptDelivery, scriptNeedsConsen
 import { consentRegimeFor } from "@scalius/shared/tracking-consent";
 import { rumPageType } from "@scalius/shared/rum";
 import ConsentBanner from "../components/consent/ConsentBanner.astro";
+import AppFloat from "../components/apps/AppFloat.astro";
 import BuyerPixels from "../components/buyer-events/BuyerPixels.astro";
 import { readLayoutPixels } from "@/lib/buyer-events/pixel-frame";
 import { consentBootScript } from "../components/consent/consent-scripts";
@@ -725,6 +726,7 @@ const pageStoreTimeZone = storeTimeZone();
 
     {bodyEndScripts.map((script) => <Fragment set:html={script.config} />)}
     {consentNeeded && <ConsentBanner regime={consentRegime} language={themeLanguage} holdsCode={storeAnalyticsScripts.some(scriptNeedsConsent)} />}
+    <AppFloat close={chromeCopy.close} />
     {appPixels.length > 0 && <BuyerPixels pixels={appPixels} />}
     {appBodyScripts.map((script) => <script is:inline async src={script.src} data-app-script={script.pluginId}></script>)}
 

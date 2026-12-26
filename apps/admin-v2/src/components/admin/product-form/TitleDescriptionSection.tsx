@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
 import { SearchTextField } from "~/components/admin/search/SearchTextField";
 import { useWatch, type UseFormReturn } from "react-hook-form";
 import { FormField } from "@/components/ui/form";
@@ -13,6 +13,7 @@ import { productContentSummaryMessages } from "~/i18n/product-content-summary";
 import { CollapsibleCard } from "./CollapsibleCard";
 import type { ProductFormValues } from "./types";
 import { richTextOrNull } from "~/lib/rich-text-value";
+import { lazy } from "~/lib/lazy";
 import { Field, ReadOnlyValue } from "~/components/ui/field";
 
 const AdditionalInfoManager = lazy(() =>

@@ -4,7 +4,7 @@
 // never because it was clicked. Dismissing hides the card for this staff
 // member only, with Undo in the toast and "Show setup guide" in Home's menu.
 // Code-split: Home's loader fetches it for a staff member who still has the guide.
-import { lazy, Suspense, useState, type CSSProperties, type ReactNode } from "react";
+import { Suspense, useState, type CSSProperties, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { postApiV1AdminDashboardSetupGuideDismiss, postApiV1AdminSettingsStoreSetupSampleCatalogTrash } from "@scalius/api-client/sdk";
@@ -21,6 +21,7 @@ import type { getApiV1AdminDashboardSetupGuide } from "@scalius/api-client/sdk";
 import { useCommand } from "~/lib/use-command";
 import { usePermissions } from "~/contexts/PermissionContext";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
+import { lazy } from "~/lib/lazy";
 import { formatList } from "@scalius/shared/locale-words";
 import { translationFor } from "../apps/app-text";
 

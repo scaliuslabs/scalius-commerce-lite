@@ -149,6 +149,7 @@ export default defineStorefront({
     product_code: ProductCode,
     spec_wall: SpecWall,
     broken: Broken,
+    help_button: () => <a class="compose-help" href="/pages/help">Help</a>,
   },
   skins: { compose_header: Header, compose_listing: Listing },
 });
