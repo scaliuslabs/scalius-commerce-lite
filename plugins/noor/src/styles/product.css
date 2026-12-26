@@ -6,6 +6,7 @@
 .noor-crumbs li:not(:last-child) { flex: none; }
 .noor-crumbs li > :is(a, [aria-current]) { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .noor-crumbs a { display: inline-flex; align-items: center; min-block-size: 2.75rem; }
+.noor-pdp-buy > .noor-eyebrow a { display: inline-block; margin-block: -0.625rem; padding-block: 0.625rem; }
 .noor-crumbs a:hover { color: var(--n-ink); text-decoration: underline; text-underline-offset: 0.2em; }
 @media (max-width: 63.99rem) {
   .noor-crumbs li:not(:nth-last-child(2)) { display: none; }

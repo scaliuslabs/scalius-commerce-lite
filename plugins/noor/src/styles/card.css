@@ -29,8 +29,8 @@
   .noor-card:hover .noor-photo:not(.is-second, :only-child) { opacity: 0; }
 }
 
-/* No photo: the product's name, set like the cover of a book. */
-.noor-plate { position: absolute; inset: 0; display: flex; align-items: flex-end; padding: 8%; font-family: var(--n-display); font-size: var(--n-20); line-height: 1.2; overflow-wrap: anywhere; }
+/* No photo: the product's name, set like the cover of a book, a shade off the ground it lies on: only a photo needs the light table. */
+.noor-plate { position: absolute; inset: 0; background: color-mix(in oklab, var(--n-ink) 6%, var(--n-ground, var(--n-bg))); color: var(--n-ink); display: flex; align-items: flex-end; padding: 8%; font-family: var(--n-display); font-size: var(--n-20); line-height: 1.2; overflow-wrap: anywhere; }
 .noor-plate > span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4; text-wrap: balance; }
 .noor-plate.is-bangla { line-height: 1.4; }
 @container (min-width: 14rem) { .noor-plate { font-size: var(--n-28); } }
