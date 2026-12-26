@@ -113,8 +113,8 @@ export function salesOrdersCte(scope: SalesScope, options: { costs?: boolean } =
       and f.created_at >= ${scope.start} and f.created_at < ${scope.endExclusive}`, options);
 }
 
-/** Whether a return, a refund or a withheld unit names a line of the order, or all its money went back: what `costedLinesCtes` asks of. */
-const TOUCHED = `, case when (f.reversed = 1 and f.given_sum <> 0) or ${["order_return_lines", "order_refund_lines", "order_withheld_units"]
+/** Whether a return, a refund or a withheld unit names a line of the order, or all its money went back (`refund_sum`; a gift card's, whose payment itself reads refunded, is in `given_sum`): what `costedLinesCtes` asks of. */
+const TOUCHED = `, case when (f.reversed = 1 and (f.refund_sum <> 0 or f.given_sum <> 0)) or ${["order_return_lines", "order_refund_lines", "order_withheld_units"]
   .map((table) => `exists (select 1 from ${table} t where t.order_id = f.order_id)`).join(" or ")} then 1 else 0 end as touched`;
 
 /** `so` of any sales facts: `facts` is its FROM and WHERE, the facts named `f`, counted ones only (`f.order_count = 1`). `costs`: for `costedLinesCtes`. */

@@ -39,7 +39,7 @@ export async function compareMargins(db: Database, raw: Pick<HistoryStore, "run"
     });
   }
 
-  // What the history holds of what the comparison is for: the histories together hold all of it, or they prove nothing.
+  // What the history holds of what the comparison is for: all of it, or it proves nothing.
   const sales = recount.orders.filter((order) => recount.isSale(order));
   const holds = {
     returned: sales.some((order) => order.lines.some((line) => line.units > 0 && line.units < line.quantity)),
@@ -65,7 +65,7 @@ export async function compareMargins(db: Database, raw: Pick<HistoryStore, "run"
   return Object.entries(holds).filter(([, held]) => held).map(([name]) => name);
 }
 
-/** What the histories must hold between them. */
+/** What every history must hold. A seed replays one story for one list of moves: a new move is a new story, on every machine the same. */
 export const HISTORIES_HOLD = ["foreign", "giftCard", "noCost", "refundedInPart", "returned", "taxInside"];
 
 /** Parcels and payments in every state that changes what was charged; the expected answer beside each. */
