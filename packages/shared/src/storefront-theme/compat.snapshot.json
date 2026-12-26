@@ -3044,8 +3044,10 @@
      "imageRatio": {
       "type": "string",
       "enum": [
+       "auto",
        "square",
        "portrait",
+       "phone",
        "landscape"
       ]
      },

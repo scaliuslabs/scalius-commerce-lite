@@ -17,19 +17,20 @@ import { capImageSrcSet } from "@/lib/responsive-image";
 import type { ProductCondition } from "@scalius/shared/product-condition";
 import { storefrontCopy, storefrontLanguage } from "@/lib/storefront-copy";
 import { pageLanguage } from "@/lib/store-time-zone";
-import type { StorefrontImageRatio } from "@scalius/shared/storefront-theme";
+import type { StorefrontPhotoFrame } from "@scalius/shared/storefront-theme";
 
 export type ProductCardProduct = Product & { secondaryImageUrl?: string | null; imageAspect?: number | null; chosenVariantId?: string };
 
 /** Colour swatches a card draws before "+N". */
 const SWATCHES_MAX = 5;
 
-/** Intrinsic `width`/`height` per image ratio token (the box's CSS ratio). */
+/** Intrinsic `width`/`height` per photo frame (the box's CSS ratio). */
 export const CARD_IMAGE_DIMENSIONS = {
   square: { width: 400, height: 400 },
   portrait: { width: 400, height: 500 },
+  phone: { width: 400, height: 533 },
   landscape: { width: 400, height: 300 },
-} as const satisfies Record<StorefrontImageRatio, { width: number; height: number }>;
+} as const satisfies Record<StorefrontPhotoFrame, { width: number; height: number }>;
 
 interface ProductCardFactValues {
   /** The card's lines, "label: value", written from `keySpecRows`. */

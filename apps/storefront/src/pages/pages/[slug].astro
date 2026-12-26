@@ -9,7 +9,7 @@ import Layout from "../../layouts/Layout.astro";
 import LandingSections from "@/components/homepage/LandingSections.astro";
 import { getLandingPageData, getThemePreviewHomepageSections, getShippingMethods, getCheckoutConfig, isCheckoutConfigReadFailure } from "@/lib/api";
 import { loadPageWithLayout } from "@/lib/page-data";
-import { applyRequestThemeBindings, resolveRequestTheme } from "@/lib/storefront-theme-context";
+import { applyRequestThemeBindings, resolveRequestTheme, settlePhotoFrame } from "@/lib/storefront-theme-context";
 import { EMPTY_HOMEPAGE_SECTION_DATA } from "@/lib/homepage-sections";
 import { buildDeliveryFacts } from "@/lib/delivery-facts";
 import { pageMoney } from "@/lib/currency";
@@ -37,6 +37,7 @@ const data = requestTheme.preview && requestTheme.previewToken
   : pageData && pageData !== "missing" ? pageData.sections : EMPTY_HOMEPAGE_SECTION_DATA;
 if (data === null) return storefrontDataUnavailableResponse();
 if (data.bindingObjects) applyRequestThemeBindings(requestTheme, { objects: data.bindingObjects, mediaIds: new Set(data.media.map((asset) => asset.id)) });
+settlePhotoFrame(requestTheme, data);
 landing = requestTheme.resolved.pages.landing[slug]!;
 const sections = landing.sections;
 const currency = layoutCurrency(layoutData);

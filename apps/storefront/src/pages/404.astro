@@ -5,6 +5,7 @@ import ProductCard from "@/components/cards/ProductCard.astro";
 import ProductGrid from "@/components/cards/ProductGrid.astro";
 import Layout from "@/layouts/Layout.astro";
 import { getLayoutData, getProductRecommendations } from "@/lib/api";
+import { resolveRequestTheme, settlePhotoFrame } from "@/lib/storefront-theme-context";
 import { layoutCurrency } from "@/lib/currency";
 import { getUrlRedirect } from "@/lib/api/navigation";
 import { recommendationTitle } from "@/lib/recommendations";
@@ -26,6 +27,7 @@ if (redirectTo) {
   if (redirect) return redirect;
 }
 const products = suggestions?.products ?? [];
+settlePhotoFrame(await resolveRequestTheme(Astro, layoutData), products);
 const copy = pagesCopy(pageLanguage()).notFound;
 ---
 

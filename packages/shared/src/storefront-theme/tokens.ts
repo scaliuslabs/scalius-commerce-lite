@@ -58,7 +58,12 @@ export const STOREFRONT_THEME_RADII = ["square", "subtle", "rounded", "soft"] as
 export const STOREFRONT_THEME_BUTTON_SHAPES = ["square", "radius", "pill"] as const;
 /** flat: no border or shadow; hairline: a 1px border; raised: a soft shadow (never both a border and a shadow). */
 export const STOREFRONT_THEME_SURFACES = ["flat", "hairline", "raised"] as const;
-export const STOREFRONT_IMAGE_RATIOS = ["square", "portrait", "landscape"] as const;
+/**
+ * The frame of a product photo on cards, one for a whole page: square, tall
+ * (4:5), a phone's own photo (3:4), wide (4:3), or `auto`: the shape most of
+ * the page's product photos have (`storefrontPhotoFrameOf`).
+ */
+export const STOREFRONT_IMAGE_RATIOS = ["auto", "square", "portrait", "phone", "landscape"] as const;
 /** contain: catalogue photos on white; cover: lifestyle photos. */
 export const STOREFRONT_IMAGE_FITS = ["contain", "cover"] as const;
 export const STOREFRONT_HEADER_TONES = ["light", "dark", "brand"] as const;
@@ -80,6 +85,8 @@ export type StorefrontThemeRadius = (typeof STOREFRONT_THEME_RADII)[number];
 export type StorefrontThemeButtonShape = (typeof STOREFRONT_THEME_BUTTON_SHAPES)[number];
 export type StorefrontThemeSurface = (typeof STOREFRONT_THEME_SURFACES)[number];
 export type StorefrontImageRatio = (typeof STOREFRONT_IMAGE_RATIOS)[number];
+/** A frame as it is drawn. */
+export type StorefrontPhotoFrame = Exclude<StorefrontImageRatio, "auto">;
 export type StorefrontImageFit = (typeof STOREFRONT_IMAGE_FITS)[number];
 export type StorefrontHeaderTone = (typeof STOREFRONT_HEADER_TONES)[number];
 export type StorefrontContainer = (typeof STOREFRONT_CONTAINERS)[number];
@@ -201,7 +208,29 @@ const CONTAINER_TOKENS = {
   "1440": "90rem",
   full: "160rem",
 } as const satisfies Record<StorefrontContainer, string>;
-const IMAGE_RATIO_TOKENS = { square: "1 / 1", portrait: "4 / 5", landscape: "4 / 3" } as const satisfies Record<StorefrontImageRatio, string>;
+/** Each frame's width over its height. */
+export const STOREFRONT_PHOTO_FRAMES = { square: 1, portrait: 4 / 5, phone: 3 / 4, landscape: 4 / 3 } as const satisfies Record<StorefrontPhotoFrame, number>;
+/** Each frame as the `--theme-image-ratio` of the page. */
+export const STOREFRONT_PHOTO_FRAME_CSS = { square: "1 / 1", portrait: "4 / 5", phone: "3 / 4", landscape: "4 / 3" } as const satisfies Record<StorefrontPhotoFrame, string>;
+
+/** The frame a token draws; `auto` is tall until a page's photos decide. */
+export function storefrontPhotoFrame(ratio: StorefrontImageRatio): StorefrontPhotoFrame {
+  return ratio === "auto" ? "portrait" : ratio;
+}
+
+/** The frame most of these photos (width over height) are nearest to; the first in the list wins a draw, and no photo is tall. */
+export function storefrontPhotoFrameOf(aspects: Iterable<number>): StorefrontPhotoFrame {
+  const frames = Object.entries(STOREFRONT_PHOTO_FRAMES) as Array<[StorefrontPhotoFrame, number]>;
+  const votes = new Map<StorefrontPhotoFrame, number>();
+  for (const aspect of aspects) {
+    if (!(aspect > 0) || !Number.isFinite(aspect)) continue;
+    const away = (ratio: number) => Math.abs(Math.log(aspect / ratio));
+    const [nearest] = frames.reduce((best, frame) => (away(frame[1]) < away(best[1]) ? frame : best));
+    votes.set(nearest, (votes.get(nearest) ?? 0) + 1);
+  }
+  return frames.reduce<StorefrontPhotoFrame | null>((best, [frame]) => ((votes.get(frame) ?? 0) > (best ? votes.get(best)! : 0) ? frame : best), null) ?? storefrontPhotoFrame("auto");
+}
+
 // ─── Fonts ────────────────────────────────────────────────────────────────
 
 /**
@@ -742,7 +771,7 @@ export function buildStorefrontTokenCss(tokens: StorefrontThemeTokens): Record<s
     "theme-grid-gap-desktop": density.gap.desktop,
     "theme-section-gap-phone": density.section.phone,
     "theme-section-gap-desktop": density.section.desktop,
-    "theme-image-ratio": IMAGE_RATIO_TOKENS[tokens.imageRatio],
+    "theme-image-ratio": STOREFRONT_PHOTO_FRAME_CSS[storefrontPhotoFrame(tokens.imageRatio)],
     "theme-image-fit": tokens.imageFit,
     "theme-header-background": colors["theme-header-background"],
     "theme-header-foreground": colors["theme-header-foreground"],
