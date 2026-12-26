@@ -69,19 +69,14 @@ import {
   type PluginJobErrorCode,
 } from "@scalius/shared/plugins/jobs";
 import {
-  PLUGIN_FILE_ID_PATTERN,
-  PLUGIN_FILE_ID_RULE,
   PLUGIN_UPLOAD_LIFETIME_SECONDS,
-  checkPluginFile,
-  isTextFile,
-  pluginFileBytes,
-  pluginFileTypeProblem,
-  pluginRouteAnswerProblem,
   pluginUploadReadBounds,
   pluginUploadSlice,
   type PluginFile,
   type PluginFileType,
 } from "@scalius/shared/plugins/uploads";
+import { checkPluginFile, isTextFile, pluginFileBytes, pluginFileTypeProblem, pluginRouteAnswerProblem } from "@scalius/shared/plugins/app-files";
+import { PLUGIN_FILE_ID_PATTERN, PLUGIN_FILE_ID_RULE } from "@scalius/shared/plugins/ids";
 import { buyerUploadFilename, sniffAdminUploadType } from "@scalius/shared/buyer-uploads";
 import { CAPACITY_LIMITS, type Capacity } from "@scalius/shared/capacity";
 import { STOREFRONT_CORE_ROUTES } from "@scalius/shared/storefront-routes";

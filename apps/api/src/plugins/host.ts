@@ -58,7 +58,7 @@ import {
 } from "@scalius/shared/plugins/providers";
 import { appTextIn, mapAppText, type AppText } from "@scalius/shared/plugins/reader-text";
 import { PROVIDER_PROTECTED_DATA, grantedProtectedData, projectProviderInput } from "@scalius/shared/plugins/protected-data";
-import { pluginRouteAnswerProblem, type PluginRouteTextType } from "@scalius/shared/plugins/uploads";
+import { pluginRouteAnswerProblem, type PluginRouteTextType } from "@scalius/shared/plugins/app-files";
 import { checkPluginJobStep, type PluginJobStepInput } from "@scalius/shared/plugins/jobs";
 import type { PluginEvent, PluginRouteRequest, PluginRouteResponse, PluginStoreInfo } from "@scalius/plugin-sdk";
 import type { PluginBridgeAuthority, PluginBridgeEnvironment, PluginBridgeProps } from "./bridge";

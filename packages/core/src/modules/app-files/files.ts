@@ -13,18 +13,14 @@ import { sha256Hex } from "@scalius/shared/hash";
 import { BUYER_UPLOAD_ORPHAN_SECONDS } from "@scalius/shared/buyer-uploads";
 import { storeLimits } from "@scalius/shared/capacity";
 import {
-    PLUGIN_FILE_ID_PATTERN,
-    PLUGIN_FILE_ID_RULE,
-    PLUGIN_FILE_LIMITS,
-    isTextFile,
-    pluginFileTypeProblem,
-    pluginUploadReadBounds,
-    pluginUploadSlice,
-    type CheckedPluginFile,
-    type PluginFile,
-    type PluginFileSlice,
-    type PluginFileType,
+  pluginUploadReadBounds,
+  pluginUploadSlice,
+  type PluginFile,
+  type PluginFileSlice,
+  type PluginFileType,
 } from "@scalius/shared/plugins/uploads";
+import { PLUGIN_FILE_LIMITS, isTextFile, pluginFileTypeProblem, type CheckedPluginFile } from "@scalius/shared/plugins/app-files";
+import { PLUGIN_FILE_ID_PATTERN, PLUGIN_FILE_ID_RULE } from "@scalius/shared/plugins/ids";
 import { and, asc, count, eq, gt, isNull, lt, sql, sum } from "drizzle-orm";
 import { AppError } from "../../errors";
 import { newBuyerUploadId } from "../buyer-uploads";

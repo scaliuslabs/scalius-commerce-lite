@@ -39,7 +39,7 @@ import { deriveRuntimeSecret, readMasterSecret } from "@scalius/shared/runtime-s
 import { STOREFRONT_CORE_ROUTES } from "@scalius/shared/storefront-routes";
 import { ANSWER_CSP } from "@scalius/shared/http-security";
 import { contentDispositionAttachment } from "@scalius/shared/digital";
-import { PLUGIN_FILE_ID_PATTERN } from "@scalius/shared/plugins/uploads";
+import { PLUGIN_FILE_ID_PATTERN } from "@scalius/shared/plugins/ids";
 import type { findAppFile } from "@scalius/core/modules/app-files";
 import type { PluginRouteRequest } from "@scalius/plugin-sdk";
 import type { PluginCustomerRole } from "@scalius/shared/plugins/customer-roles";

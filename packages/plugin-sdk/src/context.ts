@@ -11,7 +11,8 @@ import type { PluginJob } from "@scalius/shared/plugins/jobs";
 import type { Buyer, Person, PluginMessageHtml, PluginMessageResult } from "@scalius/shared/plugins/messaging";
 import type { AppText } from "@scalius/shared/plugins/reader-text";
 import type { MessagingChannel } from "@scalius/shared/plugins/providers/channels";
-import type { PluginFile, PluginFileSlice, PluginFileType, PluginRouteTextType } from "@scalius/shared/plugins/uploads";
+import type { PluginFile, PluginFileSlice, PluginFileType } from "@scalius/shared/plugins/uploads";
+import type { PluginRouteTextType } from "@scalius/shared/plugins/app-files";
 import type { StableOperations } from "./operations.gen";
 
 export type { StableInputSchemas, StableOperations, StableSchemas } from "./operations.gen";
@@ -19,7 +20,8 @@ export type { PluginCustomerRole, PluginCustomerRoleGrant } from "@scalius/share
 export type { PluginJob, PluginJobStatus, PluginJobStepInput, PluginJobStepResult } from "@scalius/shared/plugins/jobs";
 export type { Buyer, Person, PluginMessageHtml, PluginMessageLater, PluginMessageRefusal, PluginMessageRefused, PluginMessageResult, PluginMessageSent } from "@scalius/shared/plugins/messaging";
 export type { MessagingChannel } from "@scalius/shared/plugins/providers/channels";
-export type { PluginFile, PluginFileSlice, PluginFileType, PluginRouteTextType } from "@scalius/shared/plugins/uploads";
+export type { PluginFile, PluginFileSlice, PluginFileType } from "@scalius/shared/plugins/uploads";
+export type { PluginRouteTextType } from "@scalius/shared/plugins/app-files";
 
 /** Store facts every handler may read. */
 export interface PluginStoreInfo {

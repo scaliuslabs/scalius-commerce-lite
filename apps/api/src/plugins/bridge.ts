@@ -27,7 +27,8 @@ import type { PluginCustomerRoleGrant } from "@scalius/shared/plugins/customer-r
 import type { PluginJob } from "@scalius/shared/plugins/jobs";
 import type { PluginMessageResult } from "@scalius/shared/plugins/messaging";
 import type { EmailInput, PushInput, SmsInput } from "./messaging";
-import { checkPluginFile, pluginFileBytes, type PluginFile, type PluginFileSlice } from "@scalius/shared/plugins/uploads";
+import { type PluginFile, type PluginFileSlice } from "@scalius/shared/plugins/uploads";
+import { checkPluginFile, pluginFileBytes } from "@scalius/shared/plugins/app-files";
 import type { AppFileStep } from "@scalius/core/modules/app-files";
 import type { PluginPrincipal } from "../agent-access/types";
 import { lentRightsMetadata, pluginWithinRate, readLiveApproval, resolvePluginPrincipal } from "./authority";

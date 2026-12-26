@@ -86,14 +86,16 @@ import type { PluginJob } from "@scalius/shared/plugins/jobs";
 import type { Buyer, Person, PluginMessageHtml, PluginMessageResult } from "@scalius/shared/plugins/messaging";
 import type { AppText } from "@scalius/shared/plugins/reader-text";
 import type { MessagingChannel } from "@scalius/shared/plugins/providers/channels";
-import type { PluginFile, PluginFileSlice, PluginFileType, PluginRouteTextType } from "@scalius/shared/plugins/uploads";
+import type { PluginFile, PluginFileSlice, PluginFileType } from "@scalius/shared/plugins/uploads";
+import type { PluginRouteTextType } from "@scalius/shared/plugins/app-files";
 import type { StableOperations } from "./operations.gen";
 export type { StableInputSchemas, StableOperations, StableSchemas } from "./operations.gen";
 export type { PluginCustomerRole, PluginCustomerRoleGrant } from "@scalius/shared/plugins/customer-roles";
 export type { PluginJob, PluginJobStatus, PluginJobStepInput, PluginJobStepResult } from "@scalius/shared/plugins/jobs";
 export type { Buyer, Person, PluginMessageHtml, PluginMessageLater, PluginMessageRefusal, PluginMessageRefused, PluginMessageResult, PluginMessageSent } from "@scalius/shared/plugins/messaging";
 export type { MessagingChannel } from "@scalius/shared/plugins/providers/channels";
-export type { PluginFile, PluginFileSlice, PluginFileType, PluginRouteTextType } from "@scalius/shared/plugins/uploads";
+export type { PluginFile, PluginFileSlice, PluginFileType } from "@scalius/shared/plugins/uploads";
+export type { PluginRouteTextType } from "@scalius/shared/plugins/app-files";
 export interface PluginStoreInfo {
     name: string;
     url: string | null;
@@ -7089,6 +7091,9 @@ export interface AppErrorCodeEntry {
 }
 export declare function isAppErrorCode(value: unknown): value is AppErrorCode;
 
+// packages/shared/src/plugins/app-files.d.ts
+export type PluginRouteTextType = "text/csv" | "text/plain" | "application/xml";
+
 // packages/shared/src/plugins/buyer-events.d.ts
 export type AnyBuyerEvent = BuyerEvent<"page_viewed"> | BuyerEvent<"product_viewed"> | BuyerEvent<"collection_viewed"> | BuyerEvent<"search_submitted"> | BuyerEvent<"product_added_to_cart"> | BuyerEvent<"product_removed_from_cart"> | BuyerEvent<"cart_viewed"> | BuyerEvent<"checkout_started"> | BuyerEvent<"checkout_contact_submitted"> | BuyerEvent<"checkout_address_submitted"> | BuyerEvent<"checkout_shipping_submitted"> | BuyerEvent<"checkout_payment_submitted"> | BuyerEvent<"checkout_completed"> | BuyerEvent<"app_event">;
 export type AnyPixelEvent = PixelEvent<"page_viewed"> | PixelEvent<"product_viewed"> | PixelEvent<"collection_viewed"> | PixelEvent<"search_submitted"> | PixelEvent<"product_added_to_cart"> | PixelEvent<"product_removed_from_cart"> | PixelEvent<"cart_viewed"> | PixelEvent<"checkout_started"> | PixelEvent<"checkout_contact_submitted"> | PixelEvent<"checkout_address_submitted"> | PixelEvent<"checkout_shipping_submitted"> | PixelEvent<"checkout_payment_submitted"> | PixelEvent<"checkout_completed"> | PixelEvent<"app_event">;
@@ -11655,7 +11660,6 @@ export interface PluginFileSlice {
     sizeBytes: number;
 }
 export type PluginFileType = "image/png" | "image/jpeg" | "application/pdf" | "application/json" | "text/csv" | "text/plain" | "application/xml" | "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-export type PluginRouteTextType = "text/csv" | "text/plain" | "application/xml";
 
 // packages/shared/src/resource-states.d.ts
 export declare const GIFT_CARD_STATUSES: readonly [
