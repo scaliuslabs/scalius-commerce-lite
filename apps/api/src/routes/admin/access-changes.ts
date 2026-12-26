@@ -7,7 +7,7 @@
 // between, both run again on what is true then.
 // (scripts/check-source-policies.mjs lets no other route write these tables.)
 import type { Context } from "hono";
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { inAccessStep, type AccessStep } from "@scalius/core/auth/rbac/access-step";
 import {
     assignRoleToUser,

@@ -50,7 +50,8 @@ export async function settledBefore(db: Database): Promise<SQL<number>> {
  *   statement's start, which is the time it stamps (`statement_timestamp()`,
  *   behind `unixepoch()` and `strftime`). One that began and waits stamps a later
  *   time with whatever it does next. So a dump holds nobody back for the hours it
- *   takes, only for the one table it copies.
+ *   takes, only for the one table it copies. The server's own workers (autovacuum:
+ *   no role) write no rows and do not count.
  * - `asked` is taken before the sessions are looked at, and a second is taken off
  *   it: a session has its time a moment before it shows it.
  * - A session of another role hides its times, but not that it has written, nor
@@ -67,10 +68,10 @@ export async function postgresHorizon(db: Database): Promise<{ before: number; w
     select unixepoch() as asked,
       (select cast(floor(min(extract(epoch from case when open.backend_xid is not null then open.xact_start else open.query_start end))) as bigint)
         from pg_stat_activity as open
-        where open.datname = current_database() and open.pid <> pg_backend_pid() and (open.backend_xid is not null or open.state = 'active')) as oldest,
+        where open.datname = current_database() and open.pid <> pg_backend_pid() and open.usesysid is not null and (open.backend_xid is not null or open.state = 'active')) as oldest,
       case when pg_is_in_recovery() or exists (
         select 1 from pg_stat_activity as other
-        where other.datname = current_database() and other.pid <> pg_backend_pid() and other.xact_start is null and (other.state is null or other.state = 'disabled')
+        where other.datname = current_database() and other.pid <> pg_backend_pid() and other.usesysid is not null and other.xact_start is null and (other.state is null or other.state = 'disabled')
           and (other.backend_xid is not null or exists (
             select 1 from pg_locks as held where held.pid = other.pid and held.locktype = 'relation' and held.mode = 'RowExclusiveLock'
           ))

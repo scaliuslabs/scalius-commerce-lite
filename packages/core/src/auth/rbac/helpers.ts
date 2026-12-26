@@ -370,7 +370,7 @@ export async function assignRoleToUser(
       assignedBy: assignedBy ?? null,
       createdAt: assignedAt,
     }),
-    db.update(user).set({ updatedAt: sql`unixepoch()` }).where(eq(user.id, userId)),
+    db.update(user).set({ updatedAt: assignedAt }).where(eq(user.id, userId)),
   ] as unknown as Parameters<Database["batch"]>[0]);
 }
 
@@ -388,7 +388,7 @@ export async function removeRoleFromUser(
     db
       .delete(userRoles)
       .where(and(eq(userRoles.userId, userId), eq(userRoles.roleId, roleId))),
-    db.update(user).set({ updatedAt: sql`unixepoch()` }).where(eq(user.id, userId)),
+    db.update(user).set({ updatedAt: new Date() }).where(eq(user.id, userId)),
   ] as unknown as Parameters<Database["batch"]>[0]);
 }
 

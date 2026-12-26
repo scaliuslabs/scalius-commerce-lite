@@ -477,7 +477,6 @@ export async function withdrawReview(
   if (!canTransitionReviewStatus(current.status, "withdrawn", "buyer")) {
     throw new AppError(409, "review_not_editable", "This review can no longer be changed.");
   }
-  const now = nowSeconds();
   const updated = await db.update(productReviews)
     .set({ status: "withdrawn", version: current.version + 1, updatedAt: sql`unixepoch()` })
     .where(and(

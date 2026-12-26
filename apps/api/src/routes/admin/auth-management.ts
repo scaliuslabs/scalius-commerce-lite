@@ -810,7 +810,6 @@ app.openapi(setAdminSuspensionRoute, async (c) => {
         });
     }
 
-    const changedAt = new Date();
     if (!suspended) {
         await changeStaff(c, userId, (step) => safeBatch(db, [
             ...step,
@@ -1055,7 +1054,7 @@ app.openapi(updateProfileRoute, async (c) => {
     const sessionUser = c.get("user");
     const { name, image } = c.req.valid("json");
 
-    const updateData: { name?: string; image?: string | null; updatedAt: Date } = { updatedAt: new Date() };
+    const updateData: { name?: string; image?: string | null; updatedAt: SQL } = { updatedAt: sql`unixepoch()` };
     if (name !== undefined) updateData.name = name.trim();
     if (image !== undefined) updateData.image = image;
 
@@ -1811,7 +1810,6 @@ app.openapi(disable2faRoute, async (c) => {
     }
     await verifySessionTwoFactorCode(c, sessionUser.twoFactorMethod === "totp" ? "totp" : "email", code);
 
-    const changedAt = new Date();
     const stillAllowed = buildBatchGuard(db, sql`EXISTS (
         SELECT 1 FROM ${user}
         WHERE ${user.id} = ${sessionUser.id}
