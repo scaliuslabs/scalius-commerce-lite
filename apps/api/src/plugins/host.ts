@@ -130,6 +130,7 @@ export function pluginBridgeAuthority(installation: PluginInstallation): PluginB
   return {
     allowedHosts: manifest.allowedHosts.filter((host) => grantedHosts.has(host)),
     objects: manifest.objects,
+    ...(manifest.readAppObjects?.length ? { appObjects: [...manifest.readAppObjects] } : {}),
     customFields: manifest.customFields
       .filter((field) => grantedOwners.has(field.ownerType))
       .map((field) => ({
@@ -419,7 +420,7 @@ export class PluginHost {
         plugin: { id: installation.pluginId, version: installation.version },
         store: store ?? { name: "", url: null, currency: "", decimalPlaces: 0, timezone: storeTimeZoneOf(this.env), locale: "en" },
         settings: settings.values,
-        objects: Object.keys(installation.manifest.objects),
+        objects: [...Object.keys(installation.manifest.objects), ...(installation.manifest.readAppObjects ?? [])],
         // The handler of an event that is gone stays listed: what a release is handed does not move when the platform stops sending one.
         inventory: pluginHandlerInventory({
           ...installation.manifest,

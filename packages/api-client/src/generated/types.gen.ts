@@ -9810,6 +9810,10 @@ export type AppDetail = AppSummary & {
         holders: number;
     }>;
     /**
+     * The types of `request.readAppObjects`, each with its app and whether the store owner agreed to it.
+     */
+    appObjects: Array<AppObjectRead>;
+    /**
      * The questions of `request.requiredQuestions` with the words buyers see.
      */
     requiredQuestions: Array<{
@@ -10234,6 +10238,25 @@ export type AppGrant = {
      * Object types of other apps the app reads (<app id>.<type>). It never writes them.
      */
     readAppObjects: Array<string>;
+};
+
+export type AppObjectRead = {
+    /**
+     * The type's full name, <app id>.<type>, as `request.readAppObjects` has it.
+     */
+    name: string;
+    /**
+     * The name of the app that keeps it; null when it is not installed.
+     */
+    app: string | null;
+    /**
+     * What the type is called; null while there is none to read.
+     */
+    type: string | null;
+    /**
+     * agreed: the app reads it. asked: approving the app agrees to it. absent: there is no such type to read (its app is not installed, or keeps it to itself), and approving the app now does not agree to one that comes later.
+     */
+    state: 'agreed' | 'asked' | 'absent';
 };
 
 export type AppFeature = {
@@ -94142,6 +94165,10 @@ export type PostApiV1AdminAppsByIdActivateData = {
          */
         expectedRevision: number;
         grantKey: string;
+        /**
+         * The other apps' types that were shown as there to read (`appObjects`, asked or agreed): only these are agreed to. Left out: none.
+         */
+        appObjects?: Array<string>;
     };
     path: {
         /**

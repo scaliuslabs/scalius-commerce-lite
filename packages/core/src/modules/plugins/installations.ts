@@ -91,6 +91,7 @@ import {
 } from "./settings-crypto";
 import { pluginGrantApproving, pluginGrantWithin, pluginManifestWithinGrant } from "@scalius/shared/plugins/grant-within";
 import { pluginLogStatements } from "./logs";
+import { readableAppObjects, readsAppObject, type ReadableAppObjects } from "./app-objects";
 import { isObjectTypeMoved, listIndexConflict, planAppObjectTypes, prepareAppListIndexes, syncAppObjectTypes } from "../objects";
 import { captureEventStartExclusions } from "../events";
 
@@ -113,14 +114,34 @@ function parseCheckoutContinues(value: string | null): StoreCheckoutContinue[] {
   });
 }
 
-/** The grant columns: the grant, with the store's list beside it (the key is the grant's alone). */
-function grantColumns(grant: PluginGrantRequest | null, continues: readonly StoreCheckoutContinue[] = []) {
+const AGREED_APP_OBJECTS = "agreedAppObjects";
+
+/** The other apps' types a stored grant's yes was given for, each with the time that type was made. */
+function parseAgreedAppObjects(value: string | null): Record<string, number> {
+  const raw = parseJsonObject(value)?.[AGREED_APP_OBJECTS];
+  return isObject(raw) ? Object.fromEntries(Object.entries(raw).filter((entry): entry is [string, number] => typeof entry[1] === "number")) : {};
+}
+
+/** What the store keeps beside a grant. */
+interface BesideGrant {
+  continues: readonly StoreCheckoutContinue[];
+  agreed: Readonly<Record<string, number>>;
+}
+
+/** The grant columns: the grant, with what the store keeps beside it (the key is the grant's alone). */
+function grantColumns(grant: PluginGrantRequest | null, { continues, agreed }: BesideGrant) {
   if (!grant) return { grantJson: null, grantKey: null };
   // The store's list never approves anything: its points are never blocking in the stored grant.
   const points = new Set<string>(continues.map((entry) => entry.point));
   const stored = { ...grant, blockingFunctions: grant.blockingFunctions.filter((point) => !points.has(point)) };
+  // An agreement ends with the name: a type the app stops asking for is agreed to anew.
+  const kept = Object.entries(agreed).filter(([name]) => grant.readAppObjects.includes(name));
   return {
-    grantJson: JSON.stringify(continues.length > 0 ? { ...stored, [STORE_CHECKOUT_CONTINUES]: continues } : stored),
+    grantJson: JSON.stringify({
+      ...stored,
+      ...(continues.length > 0 ? { [STORE_CHECKOUT_CONTINUES]: continues } : {}),
+      ...(kept.length > 0 ? { [AGREED_APP_OBJECTS]: Object.fromEntries(kept) } : {}),
+    }),
     grantKey: pluginGrantKey(stored),
   };
 }
@@ -168,6 +189,13 @@ export interface PluginInstallation {
    * it travels with every grant write; only the store gives the blocking back.
    */
   checkoutContinues: StoreCheckoutContinue[];
+  /**
+   * The other apps' types the merchant agreed to (`grant.readAppObjects`),
+   * each with the time that type was made: the yes is for the type that was
+   * there, so one that was not, or was made again since, waits for its own
+   * (app-objects.ts). Stored beside the grant.
+   */
+  agreedAppObjects: Readonly<Record<string, number>>;
   status: PluginInstallationStatus;
   failureReason: string | null;
   /** Stored setting values: secret fields hold `ps1:` ciphertext. */
@@ -372,6 +400,7 @@ export function toPluginInstallation(row: PluginInstallationRow): PluginInstalla
     grant,
     grantKey: row.grantKey,
     checkoutContinues: parseCheckoutContinues(row.grantJson),
+    agreedAppObjects: parseAgreedAppObjects(row.grantJson),
     status: row.status,
     failureReason: row.failureReason,
     storedSettings: parseJsonObject(row.settingsJson) ?? {},
@@ -484,6 +513,7 @@ interface InstallationBeforeUpdate {
   /** The developer key the app was installed with (`requirePinnedSigner`). */
   signerKeyId: string | null;
   checkoutContinues: StoreCheckoutContinue[];
+  agreedAppObjects: Readonly<Record<string, number>>;
 }
 
 async function installationBeforeUpdate(db: Database, pluginId: string): Promise<InstallationBeforeUpdate> {
@@ -501,6 +531,7 @@ async function installationBeforeUpdate(db: Database, pluginId: string): Promise
     manifest: null,
     signerKeyId: row.signerKeyId ?? null,
     checkoutContinues: parseCheckoutContinues(row.grantJson),
+    agreedAppObjects: parseAgreedAppObjects(row.grantJson),
   };
 }
 
@@ -807,6 +838,11 @@ export async function activatePlugin(
      * approving something nobody saw.
      */
     expectedGrantKey?: string;
+    /**
+     * The other apps' types the approver was shown as there to read. When
+     * given, the yes is for these alone: one that came since is asked for again.
+     */
+    shownAppObjects?: readonly string[];
     features?: readonly string[];
   },
 ): Promise<PluginInstallation> {
@@ -826,12 +862,13 @@ export async function activatePlugin(
     });
   }
   await prepareAppListIndexes(db, pluginId, installation.manifest);
+  const agreed = Object.fromEntries([...await readableAppObjects(db, grant.readAppObjects.filter((name) => options.shownAppObjects?.includes(name) ?? true))].map(([name, type]) => [name, type.madeAt]));
   try {
     await safeBatch(db, [
       revisionGuard(db, pluginId, options.expectedRevision),
       db.update(pluginInstallations).set({
         status: "active",
-        ...grantColumns(grant, continues),
+        ...grantColumns(grant, { continues, agreed }),
         failureReason: null,
         activatedBy: options.actorUserId,
         // First approval: the app receives events from now. Approving it
@@ -923,7 +960,7 @@ export async function setPluginFeature(
     await safeBatch(db, [
       revisionGuard(db, pluginId, options.expectedRevision),
       db.update(pluginInstallations).set({
-        ...grantColumns(grant, continuesStillAsked(installation.checkoutContinues, request)),
+        ...grantColumns(grant, { continues: continuesStillAsked(installation.checkoutContinues, request), agreed: installation.agreedAppObjects }),
         ...(options.enabled && options.actorUserId ? { activatedBy: options.actorUserId } : {}),
         revision: sql`${pluginInstallations.revision} + 1`,
         updatedAt: sql`unixepoch()`,
@@ -1169,7 +1206,7 @@ export async function updatePluginInstallation(
         manifestJson: JSON.stringify(manifest),
         status,
         failureReason: null,
-        ...grantColumns(grant, continuesStillAsked(current.checkoutContinues, request)),
+        ...grantColumns(grant, { continues: continuesStillAsked(current.checkoutContinues, request), agreed: current.agreedAppObjects }),
         settingsJson: JSON.stringify(settings),
         signerKeyId: input.signerKeyId ?? null,
         revision: sql`${pluginInstallations.revision} + 1`,
@@ -1246,7 +1283,7 @@ export async function restorePluginRelease(
           status,
           failureReason,
           // The store's choices made since (a blocking turned off during the load check) survive the rollback.
-          ...grantColumns(previous.grant, continuesStillAsked(current.checkoutContinues, pluginGrantRequest(declared, features))),
+          ...grantColumns(previous.grant, { continues: continuesStillAsked(current.checkoutContinues, pluginGrantRequest(declared, features)), agreed: previous.agreedAppObjects ?? {} }),
           settingsJson: JSON.stringify(previous.storedSettings),
           signerKeyId: previous.signerKeyId,
           revision: sql`${pluginInstallations.revision} + 1`,
@@ -1343,12 +1380,18 @@ export async function uninstallPlugin(
 
 /**
  * The manifest asks for access the approved grant does not cover (an update's
- * new permissions, or a blocking the store turned off): the app runs without
- * it until a Super Admin approves the request (`activatePlugin`).
+ * new permissions, a blocking the store turned off, or, of the types there are
+ * in `readable`, one the merchant never agreed to): the app runs without it
+ * until a Super Admin approves the request (`activatePlugin`).
  */
-export function pluginNeedsApproval(installation: PluginInstallation): boolean {
+export function pluginNeedsApproval(installation: PluginInstallation, readable: ReadableAppObjects = new Map()): boolean {
   return installation.grant !== null
-    && pluginGrantExpands(installation.grant, pluginApprovableRequest(installation, installation.features));
+    && (pluginGrantExpands(installation.grant, pluginApprovableRequest(installation, installation.features)) || waitingAppObjects(installation, readable).length > 0);
+}
+
+/** The approved names whose type came, or was made again, after the approval: they wait for a yes of their own. */
+export function waitingAppObjects(installation: Pick<PluginInstallation, "grant" | "agreedAppObjects">, readable: ReadableAppObjects): string[] {
+  return (installation.grant?.readAppObjects ?? []).filter((name) => readable.has(name) && !readsAppObject(installation.agreedAppObjects, name, readable));
 }
 
 function withoutContinued(grant: PluginGrantRequest, continues: readonly StoreCheckoutContinue[]): PluginGrantRequest {
@@ -1400,7 +1443,7 @@ export async function setPluginFunctionBlocking(
     await safeBatch(db, [
       revisionGuard(db, pluginId, options.expectedRevision),
       db.update(pluginInstallations).set({
-        ...grantColumns(grant, continues),
+        ...grantColumns(grant, { continues, agreed: installation.agreedAppObjects }),
         revision: sql`${pluginInstallations.revision} + 1`,
         updatedAt: sql`unixepoch()`,
       }).where(eq(pluginInstallations.pluginId, pluginId)),

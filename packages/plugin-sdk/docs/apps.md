@@ -472,8 +472,6 @@ An update may add an index, a unique set or a total to a type that has records. 
 
 ### Another app's records
 
-> Not yet in this version: `validate` and every store refuse a manifest with `readAppObjects`.
-
 Name the types you read by their full names, and read them as you read your own: `get`, `getVersion`, `getByHandle`, `query`, `count` and `totals`, never a write.
 
 ```ts fragment
@@ -484,7 +482,32 @@ readAppObjects: ["acme.pos.sessions"],
 const { records } = await ctx.objects["acme.pos.sessions"]!.query({ where: { closed_day: "2026-12-26" } });
 ```
 
-The merchant agrees to each type by name; the other app need not. Its developer may change the type in any release, so read the fields you know and expect none. A type its app keeps from staff (`admin: "none"`) stays closed, and an app that is not installed answers `object_not_found`: work without it. The merchant's own types (`custom.*`) are the `read_objects` scope and `ctx.api.call("objects.list")`.
+The merchant agrees to each type by name; the other app need not. Its developer may change the type in any release, so read the fields you know and expect none. `where` and `totals` use the indexes and totals the other app declares.
+
+- `object_not_found` with "is not there to read": the other app is not installed, keeps the type from staff (`admin: "none"`), or the merchant has not agreed yet. The yes is for the type that was there: when the other app comes later, or was removed with its data and comes back, your app's page asks the merchant again. Work without the records until then. An app that is only turned off keeps its records, and you read them.
+- A person's email or phone (a field the other app marks `contact`) reads null unless you hold `read_customer_emails` and `read_customer_phones`. Without both, a filter or order by it answers `object_forbidden`, and an index that holds one cannot be used.
+- In an admin route, a contact also needs to be the staff member's to see.
+- You write nothing there (`object_read_only`). To act together, both apps use the store: a tag, a custom field, an order.
+
+**One app tells another.** The app with the news keeps a type with `events: true`; yours names it, listens and reads. This hears of each loyalty member who moves up:
+
+```ts fragment
+readAppObjects: ["acme.loyalty.members"], events: ["object.updated"],
+```
+
+```ts fragment
+events: {
+  async "object.updated"(event, ctx) {
+    if (event.facts.objectType !== "oty_acme.loyalty.members") return;
+    const member = await ctx.objects["acme.loyalty.members"]!.get(event.resource.id);
+    if (member?.tier === "gold") await ctx.messaging.email({ to: { customer: String(member.customer) }, subject: "You are gold", text: "Thank you." });
+  },
+},
+```
+
+Only your handler hears of another app's records; a webhook endpoint of yours never carries them. In a test, `createPluginTestHarness(app, { appObjects: { "acme.loyalty.members": { type, records } } })` puts the other app there; leave it out to test the store without it.
+
+The merchant's own types (`custom.*`) are the `read_objects` scope and `ctx.api.call("objects.list")`.
 
 ### Contacts in your records
 
@@ -861,7 +884,7 @@ SQL triggers write event facts in the same transaction as the change, so a commi
 
 - An event is `{ id, topic, apiVersion, occurredAt, resource: { type, id }, facts }`. Facts carry ids, states and quantities, never contact data, credentials or money. Read the resource with `ctx.api`.
 - The catalogue (`EVENT_TOPICS` in `@scalius/plugin-sdk/manifest`; every topic's facts in [the event reference](events.md)) is versioned and grows only by addition. It covers orders, returns, products and publications, variant inventory, purchase orders, transfers, customers and consent, fulfillments, refunds, shipments, payments, abandoned checkouts, discounts and redemptions, reviews, gift cards and their transactions, object records, buyer messages in the inbox (`conversation.message_received`) and payouts (`payout.created`, `payout.updated`, delivered only to the app that sent the payout). Every topic has an emitter: the catalogue names nothing the platform does not send.
-- A handler hears of every topic the merchant approved, without the scope that reads the record: it gets ids and states only. `object.*` events tell you of records you may read: your own types (declared with `events: true`), and the merchant's (`custom.*`) while you hold `read_objects`. You never hear of another app's records.
+- A handler hears of every topic the merchant approved, without the scope that reads the record: it gets ids and states only. `object.*` events tell you of records you may read: your own types (declared with `events: true`), and the merchant's (`custom.*`) while you hold `read_objects`. Of another app's records your handler hears when you name the type in `readAppObjects` and the merchant agreed ([Another app's records](#another-apps-records)).
 - Fulfilment and refund events list the order lines they cover (see [Line facts and refunds](commerce-hooks.md#5-line-facts-and-refunds)).
 - `customer.erased` (`{ customerId }`) means staff erased the customer's personal data: erase your own copies of that customer (keep only what your books need) and expect no further event for it; their orders stay with the contact scrubbed. The event cannot tell you their phone or email, so mark a field of your records that holds one ([contacts in your records](#contacts-in-your-records)).
 - `order.created` fires when an order is placed, before it is paid (cash on delivery, an invoice, a payment still under way): an app that delivers on it delivers before payment. Deliver a key, a download or anything else sent once paid on `order.paid`.

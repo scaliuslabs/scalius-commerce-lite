@@ -212,6 +212,20 @@ export function AppAccess({ app, consent }: { app: AppDetail; consent?: ReactNod
     );
   }
 
+  if (app.appObjects.length > 0) {
+    sections.push(
+      <Section key="appObjects" title={t("access_appObjects")}>
+        {app.appObjects.map((object) => (object.state === "absent"
+          // Nothing is agreed to here: it says so, and is asked for when the type is there.
+          ? <li key={object.name} className="text-body text-muted-foreground">
+            {object.app ? t("appObjectKept", { app: object.app }) : t("appObjectAbsent")} <code className="break-all">{object.name}</code>
+          </li>
+          : row(`object:${object.name}`, t("appObjectReads", { app: object.app ?? object.name, type: object.type ?? object.name }), isNew("readAppObjects", object.name), "read")))}
+        <li className="text-caption text-muted-foreground">{t("access_appObjects_help")}</li>
+      </Section>,
+    );
+  }
+
   const deviceRoutes = request.deviceRoutes ?? [];
   if (deviceRoutes.length > 0) {
     sections.push(

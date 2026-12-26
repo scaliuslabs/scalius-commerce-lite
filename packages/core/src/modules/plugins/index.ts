@@ -7,6 +7,7 @@
 
 export * from "./app-data";
 export * from "./app-jobs";
+export * from "./app-objects";
 export * from "./cron-runs";
 export * from "./errors";
 export * from "./event-deliveries";

@@ -47,6 +47,12 @@ export interface PluginPrincipal {
    */
   messaging?: { anyAddress: boolean; recipients: ReadonlyArray<{ object: string; field: string }> };
   /**
+   * The other apps' record types the merchant agreed it reads, each with the
+   * time that type was made (@scalius/core/modules/plugins, app-objects.ts),
+   * and whether it sees the contacts in them. Absent: it names none.
+   */
+  appObjects?: { readonly agreed: Readonly<Record<string, number>>; readonly contacts: boolean };
+  /**
    * Host-attested staff initiating this invocation; absent for background jobs.
    * `inApp`: they may open something of the app now; false ends what a run for
    * them would send or start.

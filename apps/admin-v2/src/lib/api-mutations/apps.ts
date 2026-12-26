@@ -29,10 +29,14 @@ export async function tellServices<T extends { services: readonly ServiceAnswer[
 }
 
 /** Super Admin only. `grantKey` is the one the page showed; a changed request answers 409. */
-export function activateApp(app: Pick<AppDetail, "id" | "revision" | "grantKey">) {
+export function activateApp(app: Pick<AppDetail, "id" | "revision" | "grantKey" | "appObjects">) {
   return tellServices(apiData(postApiV1AdminAppsByIdActivate({
     path: { id: app.id },
-    body: { expectedRevision: app.revision, grantKey: app.grantKey },
+    body: {
+      expectedRevision: app.revision, grantKey: app.grantKey,
+      // Agreed to as shown: a type that was not there on the page is asked for again.
+      appObjects: app.appObjects.filter((object) => object.state !== "absent").map((object) => object.name),
+    },
   })));
 }
 

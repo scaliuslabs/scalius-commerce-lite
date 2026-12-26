@@ -18,7 +18,6 @@ type Issue = { path: string; message: string };
 /** Every use of something this store cannot do yet, each with what to write instead. */
 export function pluginNotYetIssues(manifest: PluginManifest): Issue[] {
   return [
-    ...(manifest.readAppObjects ? [{ path: "readAppObjects", message: notYet("Reading another app's records is", "Leave readAppObjects out: an app reads its own types, and the merchant's with read_objects.") }] : []),
     ...manifest.storefront.components.flatMap(({ targets }, index) => targets.some((target) => target.startsWith("float."))
       ? [{ path: `storefront.components.${index}.targets`, message: notYet("The floating slots are", "Use header.actions, footer.columns or a product slot.") }] : []),
     ...manifest.providers.flatMap((provider) => provider.kind === "courier" && provider.customs
