@@ -488,6 +488,8 @@ export const ROUTE_PERMISSIONS: RoutePermissionTable = {
   "/api/v1/admin/resources/orders/*/release-hold": { POST: "orders.change_status" },
   "/api/v1/admin/resources/orders/*/returns": { GET: "orders.view", POST: "orders.change_status" },
   "/api/v1/admin/resources/orders/*/shipments": { GET: "orders.view", POST: "orders.manage_shipments" },
+  "/api/v1/admin/resources/orders/*/tags": { PUT: "orders.edit" },
+  "/api/v1/admin/resources/orders/bulk-tag": { POST: "orders.edit" },
   "/api/v1/admin/resources/orders/quote": { POST: "orders.create" },
   "/api/v1/admin/resources/pages": { GET: "pages.view" },
   "/api/v1/admin/resources/payment-methods": { GET: "orders.charge_saved_methods" },

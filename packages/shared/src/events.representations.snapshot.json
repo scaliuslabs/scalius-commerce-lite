@@ -920,6 +920,13 @@
      "minLength": 1,
      "maxLength": 40,
      "format": "date-time"
+    },
+    "tags": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "maxLength": 4000
+     }
     }
    },
    "required": [
@@ -958,7 +965,8 @@
     "placedAt",
     "createdAt",
     "updatedAt",
-    "deletedAt"
+    "deletedAt",
+    "tags"
    ]
   },
   "return": {
@@ -1497,6 +1505,12 @@
      "minLength": 1,
      "maxLength": 40,
      "format": "date-time"
+    },
+    "sellable": {
+     "nullable": true,
+     "type": "integer",
+     "minimum": -9007199254740991,
+     "maximum": 9007199254740991
     }
    },
    "required": [
@@ -1509,7 +1523,8 @@
     "stockVersion",
     "updatedAt",
     "barcode",
-    "retiredAt"
+    "retiredAt",
+    "sellable"
    ]
   },
   "customer": {

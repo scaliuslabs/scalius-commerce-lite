@@ -5374,5 +5374,12 @@
   "change": "sdk.packages/shared/src/plugins/providers.d.ts#TypeAliasDeclaration:Ports: an existing signature changed or gained a required member.",
   "reason": "Pre-release (a paper is never worth its parcel, Dec 26, 2026): a courier's `label` of another shape is read as a missing label instead of failing the booking, so the schema of `createShipment` and `findShipment` has a step before it. What you answer, and its type, are unchanged.",
   "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/shared/src/events-representations.d.ts#variable:EVENT_REPRESENTATION_SCHEMAS: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (what an app's rules start from, Dec 26, 2026): an order always carries `tags` and a SKU always carries `sellable`, the units a buyer could order now (null when nothing limits it). Only a test that writes out a whole record by hand adds them; an app that reads one gains two fields.",
+  "type": "break"
  }
 ]

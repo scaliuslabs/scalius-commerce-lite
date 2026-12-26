@@ -2,6 +2,7 @@ import { Suspense, type ComponentProps } from "react";
 import type { OrderAttributesCard as OrderAttributesCardType } from "./OrderAttributesCard";
 import type { OrderNotificationsCard as OrderNotificationsCardType } from "./OrderNotificationsCard";
 import type { OrderReturnsCard as OrderReturnsCardType } from "./OrderReturnsCard";
+import type { OrderTagsCard as OrderTagsCardType } from "./OrderTagsCard";
 import type { OrderTimelineCard as OrderTimelineCardType } from "./OrderTimelineCard";
 import { lazy } from "~/lib/lazy";
 
@@ -12,6 +13,7 @@ const OrderTimelineCard = lazy(() => import("./OrderTimelineCard").then((module)
 // Apps' checkout answers: most orders carry none, so their words (the apps'
 // translations, the answer formats) load only for an order that has some.
 const OrderAttributesCard = lazy(() => import("./OrderAttributesCard").then((module) => ({ default: module.OrderAttributesCard })));
+const OrderTagsCard = lazy(() => import("./OrderTagsCard").then((module) => ({ default: module.OrderTagsCard })));
 
 export function LazyOrderNotificationsCard(props: ComponentProps<typeof OrderNotificationsCardType>) {
   return (
@@ -42,6 +44,15 @@ export function LazyOrderAttributesCard(props: ComponentProps<typeof OrderAttrib
   return (
     <Suspense fallback={null}>
       <OrderAttributesCard {...props} />
+    </Suspense>
+  );
+}
+
+export function LazyOrderTagsCard(props: ComponentProps<typeof OrderTagsCardType>) {
+  if (!props.canEdit && props.tags.length === 0) return null;
+  return (
+    <Suspense fallback={null}>
+      <OrderTagsCard {...props} />
     </Suspense>
   );
 }

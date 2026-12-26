@@ -27,7 +27,7 @@ import { LazyOrderHoldCard } from "./orderview/LazyOrderHoldCard";
 import { OrderNotesCard } from "./orderview/OrderNotesCard";
 import { OrderStatusCard, orderCancelChoice } from "./orderview/OrderStatusCard";
 import { LazyOrderConversationCard } from "./orderview/LazyOrderConversationCard";
-import { LazyOrderAttributesCard, LazyOrderNotificationsCard, LazyOrderReturnsCard, LazyOrderTimelineCard } from "./orderview/LazyOrderCards";
+import { LazyOrderAttributesCard, LazyOrderNotificationsCard, LazyOrderReturnsCard, LazyOrderTagsCard, LazyOrderTimelineCard } from "./orderview/LazyOrderCards";
 import { PaymentCard } from "./orderview/PaymentCard";
 import { ShipmentCard } from "./orderview/ShipmentCard";
 import { hasDeliveryCard, hasHoldCard } from "./orderview/card-rules";
@@ -240,6 +240,7 @@ export function OrderView({ order }: { order: Order }) {
             <div className="contents lg:block lg:space-y-4">
               <div className="order-1 lg:order-none"><OrderStatusCard order={order} request={request} /></div>
               <div className="order-6 lg:order-none"><OrderCustomerCard order={order} /></div>
+              <div className="order-7 empty:hidden lg:order-none"><LazyOrderTagsCard orderId={order.id} tags={order.tags ?? []} canEdit={canEditCustomData} /></div>
               <div className="order-7 empty:hidden lg:order-none"><LazyCustomFieldsCard ownerType="order" ownerId={order.id} canEdit={canEditCustomData} /></div>
               <div className="order-7 empty:hidden lg:order-none"><LazyOrderAttributesCard attributes={order.attributes} apps={order.attributeApps} /></div>
               <div className="order-7 empty:hidden lg:order-none"><RelatedObjectsCard records={order.relatedObjects} /></div>

@@ -15,6 +15,7 @@ import {
     inventoryLocations,
     orderEvents,
     orderSupportRequests,
+    orderTagLinks,
 } from "@scalius/database/schema";
 import { listOrderDiscountLines } from "../../promotions";
 import { beyondTotalMinorSql, orderLineBuyerName, loweredMinorSql, loweredUnitsSql, type OrderAppFactRow, refundedUnitsSql, resolveOrderAppFacts, returnedNotChargedMinorSql, returnOwedUnitsSql, selectOrderAppFactRows, STOCK_HELD_REASONS, type StockHeldReason, unitsLeftSql } from "../../order-kernel";
@@ -244,6 +245,7 @@ async function getOrderDetailsOnce(
                 inventoryAction: orders.inventoryAction,
                 beyondMinor: beyondTotalMinorSql(),
                 notChargedMinor: returnedNotChargedMinorSql(),
+                tagsJson: sql<string>`(SELECT coalesce(json_group_array(${orderTagLinks.tag}), '[]') FROM ${orderTagLinks} WHERE ${qualifiedColumn(orderTagLinks.orderId)} = ${qualifiedColumn(orders.id)})`,
                 ...moneyDecidedSelection(),
                 // Moves with every line of the timeline (a note has no other mark on the order), so an open page knows to re-read.
                 latestEventId: sql<string | null>`(
@@ -398,6 +400,7 @@ async function getOrderDetailsOnce(
         overpaid: fromMinor(toReturn.beyondMinor, order.currencyDecimalPlaces),
         failedRefund: fromMinor(toReturn.triedMinor, order.currencyDecimalPlaces),
         moneyToReturn: fromMinor(toReturn.minor, order.currencyDecimalPlaces),
+        tags: (JSON.parse(orderExtras.tagsJson) as string[]).sort(),
         returnedNotCharged: fromMinor(orderExtras.notChargedMinor, order.currencyDecimalPlaces),
         returnDeliveryShare: fromMinor(returnDeliveryShareMinor, order.currencyDecimalPlaces),
         pickup: presentOrderPickup({

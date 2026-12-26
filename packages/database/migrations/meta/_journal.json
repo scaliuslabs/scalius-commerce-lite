@@ -2024,6 +2024,13 @@
       "when": 1798149600011,
       "tag": "0288_payment_settlement_fee",
       "breakpoints": true
+    },
+    {
+      "idx": 289,
+      "version": "6",
+      "when": 1798252147828,
+      "tag": "0289_what_rules_start_from",
+      "breakpoints": true
     }
   ]
 }

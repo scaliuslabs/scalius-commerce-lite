@@ -11,7 +11,7 @@
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import type { ProtectedCustomerData } from "@scalius/shared/plugins/protected-data";
-import { orderDetailsEditSchema, updateOrderDetails } from "@scalius/core/modules/orders";
+import { ORDER_TAG_BULK_MAX_ORDERS, orderDetailsEditSchema, setOrderTags, tagOrders, updateOrderDetails } from "@scalius/core/modules/orders";
 import { adminRouter } from "./admin-router";
 import { assertContactWriteAllowed } from "./contact-access";
 import { orderDeliveryChangeSchema } from "./orders/delivery-change";
@@ -159,5 +159,47 @@ app.openapi(createRoute({
   const { deliveryChange } = await updateOrderDetails(db, orderId, orderDetailsEditOf(body), requestActorId(c));
   return ok(c, { order: await readOrderResource(db, orderId), deliveryChange });
 });
+
+const orderTags = z.array(z.string().max(200));
+
+app.openapi(createRoute({
+  operationId: "dashboard.resources.orders.set_tags",
+  permission: PERMISSIONS.ORDERS_EDIT,
+  when: "Use when labelling one order (gift, call first, wholesale): replaces its tags.",
+  method: "put",
+  path: "/orders/{id}/tags",
+  tags: ["App API - Orders"],
+  summary: "Replace an order's tags",
+  description: "The order carries exactly these tags afterwards: at most 50, each 1 to 40 characters, kept in lower case. `order.tags_changed` tells each tag that came or went; the same tags again send nothing. To add one and keep the others, use `orders.bulk_tag`.",
+  request: { params: z.object({ id: z.string().min(1).max(128) }), body: jsonBody(z.object({ tags: orderTags.max(50) }).strict()) },
+  responses: { 200: jsonResponse("The order with its new tags", successEnvelope(z.object({ order: OrderResource }))) },
+}), async (c) => {
+  const db = c.get("db");
+  const { id } = c.req.valid("param");
+  await setOrderTags(db, id, c.req.valid("json").tags);
+  return ok(c, { order: await readOrderResource(db, id) });
+});
+
+app.openapi(createRoute({
+  operationId: "dashboard.resources.orders.bulk_tag",
+  permission: PERMISSIONS.ORDERS_EDIT,
+  agent: { batch: "sequential" },
+  when: "Use when adding or removing tags on one to 500 orders by id, keeping the tags they have.",
+  method: "post",
+  path: "/orders/bulk-tag",
+  tags: ["App API - Orders"],
+  summary: "Add or remove tags on orders",
+  description: "Puts up to 10 tags on up to 500 orders and takes up to 10 off; the other tags stay. The same request again changes nothing and sends nothing. An order that would pass 50 tags takes none of the new ones and is named in `full`; an id that is no order is named in `notFound`.",
+  request: { body: jsonBody(z.object({
+    orderIds: z.array(z.string().min(1).max(128)).min(1).max(ORDER_TAG_BULK_MAX_ORDERS),
+    add: orderTags.max(10).optional(),
+    remove: orderTags.max(10).optional(),
+  }).strict()) },
+  responses: { 200: jsonResponse("The orders tagged", successEnvelope(z.object({
+    orders: z.number().int().openapi({ description: "Orders the change was made on." }),
+    notFound: z.array(z.string()),
+    full: z.array(z.string()),
+  }))) },
+}), async (c) => ok(c, await tagOrders(c.get("db"), c.req.valid("json"))));
 
 export { app as adminResourceOrderDetailsRoutes };

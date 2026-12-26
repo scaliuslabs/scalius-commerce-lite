@@ -34,6 +34,7 @@ import {
   productOptionDefinitions,
   productOptionValues,
   productReviews,
+  orderTagLinks,
   productVariantOptionValues,
   productVariants,
   products,
@@ -49,7 +50,7 @@ import { readWarrantyRepresentations } from "@scalius/core/modules/warranty";
 import { readConversationRepresentation } from "@scalius/core/modules/conversations";
 import { readStoreCurrency } from "@scalius/core/modules/markets";
 import { buyerLanguage, buyerLocaleSql } from "@scalius/core/modules/notifications";
-import { loadProductMediaProjections, parsePublishedChannelIds, productVariantBarcodeIdentityIn, publishedChannelIdsSql, resolveProductImageRepresentation } from "@scalius/core/modules/products";
+import { loadProductMediaProjections, parsePublishedChannelIds, productVariantBarcodeIdentityIn, publishedChannelIdsSql, resolveProductImageRepresentation, sellableNowSql } from "@scalius/core/modules/products";
 import { getBarcodeIdentityKey } from "@scalius/shared/barcode-identity";
 import type { OutboxEvent, WebhookRepresentationResolver } from "@scalius/core/modules/events";
 import {
@@ -182,6 +183,8 @@ export async function readOrderRepresentations(db: Database, ids: readonly strin
       pointOfSaleJson: sql<string | null>`(SELECT ${orderEvents.data} FROM ${orderEvents}
         WHERE ${orderEvents.orderId} = ${orderId} AND ${orderEvents.kind} = 'pos_sale' ORDER BY ${orderEvents.createdAt}, ${orderEvents.id} LIMIT 1)`,
       placedAt: placedAtSql(),
+      // `order_tag_links` primary key: the order's own rows.
+      tagsJson: sql<string>`(SELECT coalesce(json_group_array(${orderTagLinks.tag}), '[]') FROM ${orderTagLinks} WHERE ${orderTagLinks.orderId} = ${orderId})`,
     }).from(orders).where(inArray(orders.id, [...ids])),
     db.select({
       orderId: orderItems.orderId,
@@ -207,9 +210,9 @@ export async function readOrderRepresentations(db: Database, ids: readonly strin
       .orderBy(asc(orderItems.orderId), asc(orderItems.createdAt), asc(orderItems.id)),
   ]);
   const lines = groupBy(lineRows, (line) => line.orderId);
-  return inIdOrder(ids, new Map(rows.map(({ discountAllocationsJson, appDiscountFactsJson, pointOfSaleJson, ...order }) => [
+  return inIdOrder(ids, new Map(rows.map(({ discountAllocationsJson, appDiscountFactsJson, pointOfSaleJson, tagsJson, ...order }) => [
     order.id,
-    orderFrom(order, lines.get(order.id) ?? [], orderDiscountApplications(order.id, discountAllocationsJson, appDiscountFactsJson), pointOfSaleFacts(pointOfSaleJson)),
+    orderFrom(order, lines.get(order.id) ?? [], orderDiscountApplications(order.id, discountAllocationsJson, appDiscountFactsJson), pointOfSaleFacts(pointOfSaleJson), (JSON.parse(tagsJson) as string[]).sort()),
   ])));
 }
 
@@ -365,6 +368,7 @@ function orderFrom(
   lines: readonly OrderLineRow[],
   discountApplications: readonly DiscountApplication[],
   pointOfSale: PointOfSaleFacts | null = null,
+  tags: readonly string[] = [],
 ) {
   return sealed("order", {
     id: order.id,
@@ -419,6 +423,7 @@ function orderFrom(
     createdAt: isoRequired(order.createdAt),
     updatedAt: isoRequired(order.updatedAt),
     deletedAt: iso(order.deletedAt),
+    tags: [...tags],
   });
 }
 
@@ -637,7 +642,7 @@ function variantKeys(where: VariantWhere): string[] {
  * for a caller's batch: `readVariantRepresentations` sends them alone, and a
  * stock write appends them to its commit batch (`InventoryReadAfter`).
  */
-export function variantRepresentationReads(db: Database, where: VariantWhere) {
+export function variantRepresentationReads(db: Database, where: VariantWhere, salesChannelId: string | null = null) {
   const keys = variantKeys(where);
   const matches = "ids" in where
     ? inArray(productVariants.id, keys)
@@ -654,6 +659,7 @@ export function variantRepresentationReads(db: Database, where: VariantWhere) {
     updatedAt: productVariants.updatedAt,
     barcode: productVariants.barcode,
     deletedAt: productVariants.deletedAt,
+    sellableUnits: sellableNowSql(salesChannelId).mapWith(Number),
   }).from(productVariants).where(matches);
   const levelsRead = db.select({ variantId: inventoryLevels.variantId, locationId: inventoryLevels.locationId, onHand: inventoryLevels.onHand })
     .from(inventoryLevels).innerJoin(productVariants, eq(productVariants.id, inventoryLevels.variantId)).where(matches)
@@ -680,6 +686,7 @@ export function variantRepresentationReads(db: Database, where: VariantWhere) {
         updatedAt: isoRequired(variant.updatedAt),
         barcode: variant.barcode ?? null,
         retiredAt: iso(variant.deletedAt),
+        sellable: variant.sellableUnits < 0 ? null : variant.sellableUnits,
       })]));
       return inIdOrder([...new Set(keys)], byKey);
     },
@@ -691,14 +698,14 @@ export function variantRepresentationReads(db: Database, where: VariantWhere) {
  * id, SKU code or barcode (`lower(trim(...))`, the identity indexes), retired
  * ones too: two reads in one batch (one D1 call) for at most 90 SKUs.
  */
-export async function readVariantRepresentations(db: Database, where: VariantWhere) {
+export async function readVariantRepresentations(db: Database, where: VariantWhere, salesChannelId: string | null = null) {
   if (variantKeys(where).length === 0) return [];
-  const reads = variantRepresentationReads(db, where);
+  const reads = variantRepresentationReads(db, where, salesChannelId);
   return reads.assemble(await db.batch([reads.statements[0], reads.statements[1]]));
 }
 
-export async function readVariantRepresentation(db: Database, variantId: string) {
-  return (await readVariantRepresentations(db, { ids: [variantId] }))[0] ?? null;
+export async function readVariantRepresentation(db: Database, variantId: string, salesChannelId: string | null = null) {
+  return (await readVariantRepresentations(db, { ids: [variantId] }, salesChannelId))[0] ?? null;
 }
 
 /**

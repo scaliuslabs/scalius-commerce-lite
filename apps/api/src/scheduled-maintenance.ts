@@ -1,4 +1,5 @@
 import { getDb } from "@scalius/database/client";
+import { sellableChanges } from "@scalius/database/schema";
 import { runCountingDatabaseCalls, runWithReadObserver, type DatabaseCalls } from "@scalius/database/read-observer";
 import { createEventWriteObserver } from "./middleware/event-dispatch";
 import { publishRealtime, tableChanges } from "./realtime/publish";
@@ -836,9 +837,10 @@ export const BACKGROUND_DRAINS: ReadonlyArray<BackgroundDrain> = [
   },
   {
     name: "event_drain",
-    cost: { own: 8, limits: ["background.deliveriesPerDrain", "background.isolatedEventsPerDrain"] },
-    // Due events, webhook deliveries and app event deliveries.
+    cost: { own: 10, limits: ["background.deliveriesPerDrain", "background.isolatedEventsPerDrain"] },
+    // Due events, webhook deliveries and app event deliveries, and SKUs whose sellable units moved (0289).
     due: async (db) => [
+      db.select({ id: sellableChanges.variantId }).from(sellableChanges).limit(1),
       ...eventOutboxDueProbes(),
       ...webhookDeliveryDueProbes(db),
       ...(await import("@scalius/core/modules/plugins")).pluginEventDeliveryDueProbes(db),

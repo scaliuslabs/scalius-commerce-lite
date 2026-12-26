@@ -64,6 +64,7 @@ const paymentRecordStatus = statusOf(PAYMENT_RECORD_STATUSES);
 const reviewStatus = statusOf(REVIEW_STATUSES);
 const giftCardStatus = statusOf(GIFT_CARD_STATUSES);
 const objectStatus = statusOf(OBJECT_STATUSES);
+const tags = z.array(z.string().min(1).max(40));
 
 /** The most lines a `lines` fact lists (a representation lists at most 500 too). */
 export const EVENT_FACT_LINES_MAX = 500;
@@ -396,6 +397,22 @@ export const EVENT_FACT_SCHEMAS = {
     orderItemId: id,
     appId: id.nullable(),
     quantity: z.number().int().positive(),
+  }),
+  /** The buyer has the order: its status became `delivered`, also after a cancel or a refund. */
+  "order.delivered": z.object({
+    orderId: id,
+    /** Null when the order was placed already delivered. */
+    previousStatus: orderStatus.nullable(),
+  }),
+  /** One event for each tag that was put on or taken off, so one of the two lists is empty. */
+  "order.tags_changed": z.object({ orderId: id, added: tags, removed: tags }),
+  "customer.tags_changed": z.object({ customerId: id, added: tags, removed: tags }),
+  /** The units a buyer could order now changed. However many orders moved them, the last number is told, once. */
+  "variant.sellable_changed": z.object({
+    variantId: id,
+    productId: id,
+    /** As `sellable` of `variants.get`: null when nothing limits it. */
+    sellable: z.number().int().nonnegative().nullable(),
   }),
 } as const satisfies Record<EventTopic, z.ZodType>;
 

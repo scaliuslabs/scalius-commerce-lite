@@ -16991,6 +16991,118 @@
     ]
    }
   },
+  "orders.bulk_tag": {
+   "method": "POST",
+   "path": "/api/v1/admin/resources/orders/bulk-tag",
+   "statuses": [
+    200
+   ],
+   "risk": "write",
+   "idempotency": "supported",
+   "revision": "none",
+   "scopes": [
+    "write_orders"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "orderIds": {
+          "type": "array",
+          "items": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 128
+          },
+          "minItems": 1,
+          "maxItems": 500
+         },
+         "add": {
+          "type": "array",
+          "items": {
+           "type": "string",
+           "maxLength": 200
+          },
+          "maxItems": 10
+         },
+         "remove": {
+          "type": "array",
+          "items": {
+           "type": "string",
+           "maxLength": 200
+          },
+          "maxItems": 10
+         }
+        },
+        "required": [
+         "orderIds"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "orders": {
+        "type": "integer",
+        "description": "Orders the change was made on."
+       },
+       "notFound": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "full": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       }
+      },
+      "required": [
+       "orders",
+       "notFound",
+       "full"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
   "orders.create": {
    "method": "POST",
    "path": "/api/v1/admin/resources/orders",
@@ -17730,6 +17842,18 @@
      {
       "schema": {
        "type": "string",
+       "minLength": 1,
+       "maxLength": 40,
+       "description": "Orders with this tag (any case)."
+      },
+      "required": false,
+      "description": "Orders with this tag (any case).",
+      "name": "tag",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
        "enum": [
         "true"
        ],
@@ -18319,6 +18443,95 @@
       "required": [
        "order",
        "replayed"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "orders.set_tags": {
+   "method": "PUT",
+   "path": "/api/v1/admin/resources/orders/{id}/tags",
+   "statuses": [
+    200
+   ],
+   "risk": "write",
+   "idempotency": "supported",
+   "revision": "none",
+   "scopes": [
+    "write_orders"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 128
+      },
+      "required": true,
+      "name": "id",
+      "in": "path"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "tags": {
+          "type": "array",
+          "items": {
+           "type": "string",
+           "maxLength": 200
+          },
+          "maxItems": 50
+         }
+        },
+        "required": [
+         "tags"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "order": {
+        "$ref": "#/components/schemas/OrderResource"
+       }
+      },
+      "required": [
+       "order"
       ]
      }
     },
@@ -30912,6 +31125,18 @@
       "required": true,
       "name": "id",
       "in": "path"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "maxLength": 160,
+       "description": "Count `sellable` for this sales channel.",
+       "example": "sc_online_store"
+      },
+      "required": false,
+      "description": "Count `sellable` for this sales channel.",
+      "name": "salesChannelId",
+      "in": "query"
      }
     ]
    },
@@ -31826,7 +32051,11 @@
             "payout.updated",
             "payout.reversal_updated",
             "warranty.issued",
-            "warranty.voided"
+            "warranty.voided",
+            "order.delivered",
+            "order.tags_changed",
+            "customer.tags_changed",
+            "variant.sellable_changed"
            ],
            "description": "An exact topic, `<resource>.*` for all of a resource's topics, or `*`; the app's grant must cover it (its manifest `events`)."
           },
@@ -32177,7 +32406,11 @@
             "payout.updated",
             "payout.reversal_updated",
             "warranty.issued",
-            "warranty.voided"
+            "warranty.voided",
+            "order.delivered",
+            "order.tags_changed",
+            "customer.tags_changed",
+            "variant.sellable_changed"
            ],
            "description": "An exact topic, `<resource>.*` for all of a resource's topics, or `*`; the app's grant must cover it (its manifest `events`)."
           },
@@ -40348,6 +40581,13 @@
      "minLength": 1,
      "maxLength": 40,
      "format": "date-time"
+    },
+    "tags": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "maxLength": 4000
+     }
     }
    },
    "required": [
@@ -40386,7 +40626,8 @@
     "placedAt",
     "createdAt",
     "updatedAt",
-    "deletedAt"
+    "deletedAt",
+    "tags"
    ]
   },
   "PageResource": {
@@ -44087,6 +44328,10 @@
      "minLength": 1,
      "maxLength": 40,
      "format": "date-time"
+    },
+    "sellable": {
+     "type": "integer",
+     "nullable": true
     }
    },
    "required": [
@@ -44099,7 +44344,8 @@
     "stockVersion",
     "updatedAt",
     "barcode",
-    "retiredAt"
+    "retiredAt",
+    "sellable"
    ]
   },
   "WarrantyResource": {

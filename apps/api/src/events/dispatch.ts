@@ -199,6 +199,9 @@ export async function runScheduledEventMaintenance(
   pluginDeliveries: number;
 }> {
   const { listDuePluginEventDeliveryTargets } = await import("@scalius/core/modules/plugins");
+  // What moved of the SKUs' sellable units becomes events first, so this drain takes them.
+  const { tellSellableChanges } = await import("@scalius/core/modules/products");
+  await tellSellableChanges(db, storeLimits().background.eventsPerDrain);
   // Expiries and other sweeps write orders too: the hub hears them as after a request.
   const realtime = realtimeFlushObserver(env);
   const events = await dispatchPendingEvents({

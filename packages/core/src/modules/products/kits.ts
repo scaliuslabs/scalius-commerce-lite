@@ -395,16 +395,17 @@ export function buyerStockColumns(channelId: string = ONLINE_STORE_CHANNEL_ID) {
  * every "can it be bought now" test in SQL: a kit's from its items
  * (`kitUnitsSql`), any other SKU's own: 0 while it has nothing to deliver,
  * -1 untracked, else its available units (at least 0). So a band or an
- * availability is a plain comparison of one value.
+ * availability is a plain comparison of one value. `channelId` null: of the
+ * whole store, wherever the units lie (`sellable` of `variants.get`).
  */
 export function sellableUnitsSql(
     variant: { id: SQL; stock: SQL; reservedStock: SQL; track: SQL; fulfillmentKind: SQL },
-    channelId: string = ONLINE_STORE_CHANNEL_ID,
+    channelId: string | null = ONLINE_STORE_CHANNEL_ID,
 ): SQL<number> {
     return sql<number>`COALESCE(${kitUnitsSql(variant.id, channelId)}, CASE
         WHEN ${undeliverableSql(variant)} THEN 0
         WHEN ${variant.track} = 0 THEN -1
-        ELSE MAX(${channelAvailableStockSql(variant, channelId)}, 0)
+        ELSE MAX(${channelId === null ? sql`(${variant.stock} - ${variant.reservedStock})` : channelAvailableStockSql(variant, channelId)}, 0)
     END)`;
 }
 
@@ -414,13 +415,12 @@ export function sellableUnitsSql(
  * no kit. The one builder of a kit's units. One scalar subquery that finds
  * no row for a SKU in no kit, so the projection reads it once per SKU.
  */
-export function kitUnitsSql(variantId: SQL, channelId: string = ONLINE_STORE_CHANNEL_ID): SQL<number | null> {
-    const channel = salesChannelLiteral(channelId);
+export function kitUnitsSql(variantId: SQL, channelId: string | null = ONLINE_STORE_CHANNEL_ID): SQL<number | null> {
     const stops = sql`(kit_unit_sku.id IS NULL OR kit_unit_product.is_active <> 1 OR kit_unit_product.deleted_at IS NOT NULL
-        OR kit_unit_product.is_gift_card = 1 OR ${undeliverableSql({ id: sql`kit_unit_sku.id`, fulfillmentKind: sql`kit_unit_sku.fulfillment_kind` })}
-        OR NOT ${productPublishedToChannelSql(sql`kit_unit_product.id`, channelId)})`;
-    const unlinked = sql`(SELECT COALESCE(sum(kit_unit_level.on_hand), 0) FROM inventory_levels AS kit_unit_level
-        LEFT JOIN sales_channel_locations AS kit_unit_held ON kit_unit_held.channel_id = ${channel} AND kit_unit_held.location_id = kit_unit_level.location_id
+        OR kit_unit_product.is_gift_card = 1 OR ${undeliverableSql({ id: sql`kit_unit_sku.id`, fulfillmentKind: sql`kit_unit_sku.fulfillment_kind` })}${channelId === null ? sql`` : sql`
+        OR NOT ${productPublishedToChannelSql(sql`kit_unit_product.id`, channelId)}`})`;
+    const unlinked = channelId === null ? sql`0` : sql`(SELECT COALESCE(sum(kit_unit_level.on_hand), 0) FROM inventory_levels AS kit_unit_level
+        LEFT JOIN sales_channel_locations AS kit_unit_held ON kit_unit_held.channel_id = ${salesChannelLiteral(channelId)} AND kit_unit_held.location_id = kit_unit_level.location_id
         WHERE kit_unit_level.variant_id = kit_unit_sku.id AND kit_unit_held.location_id IS NULL)`;
     // Each tracked item's whole kits (never below 0), the least of them; -1 when no item tracks stock.
     // An integer over an integer, so both engines round down: PostgreSQL's sum() is numeric, and

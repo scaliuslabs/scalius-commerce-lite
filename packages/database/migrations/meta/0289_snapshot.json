@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "323e6afb-8ef3-4d00-b187-a9b6632cc9b4",
-  "prevId": "00000000-0000-0000-0000-000000000000",
+  "id": "1ee21a5d-5143-4a54-ac92-a89572521e98",
+  "prevId": "323e6afb-8ef3-4d00-b187-a9b6632cc9b4",
   "tables": {
     "account": {
       "name": "account",
@@ -5657,6 +5657,59 @@
           "value": "\"product_sales_stats\".\"sold_30d\" >= 0"
         }
       }
+    },
+    "sellable_changes": {
+      "name": "sellable_changes",
+      "columns": {
+        "variant_id": {
+          "name": "variant_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "product_id": {
+          "name": "product_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "before_units": {
+          "name": "before_units",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "units": {
+          "name": "units",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "sellable": {
+          "name": "sellable",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "state": {
+          "name": "state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'waiting'"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
     },
     "variant_components": {
       "name": "variant_components",
@@ -12610,6 +12663,74 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {}
+    },
+    "order_tag_links": {
+      "name": "order_tag_links",
+      "columns": {
+        "order_id": {
+          "name": "order_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tag": {
+          "name": "tag",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(cast(strftime('%s','now') as int))"
+        }
+      },
+      "indexes": {
+        "order_tag_links_tag_idx": {
+          "name": "order_tag_links_tag_idx",
+          "columns": [
+            "tag",
+            "order_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "order_tag_links_order_id_orders_id_fk": {
+          "name": "order_tag_links_order_id_orders_id_fk",
+          "tableFrom": "order_tag_links",
+          "tableTo": "orders",
+          "columnsFrom": [
+            "order_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "order_tag_links_order_id_tag_pk": {
+          "columns": [
+            "order_id",
+            "tag"
+          ],
+          "name": "order_tag_links_order_id_tag_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "order_tag_links_tag_shape": {
+          "name": "order_tag_links_tag_shape",
+          "value": "length(\"order_tag_links\".\"tag\") BETWEEN 1 AND 40 AND \"order_tag_links\".\"tag\" = trim(\"order_tag_links\".\"tag\") AND \"order_tag_links\".\"tag\" = lower(\"order_tag_links\".\"tag\") AND instr(\"order_tag_links\".\"tag\", '  ') = 0 AND instr(\"order_tag_links\".\"tag\", ',') = 0"
+        }
+      }
     },
     "order_tax_snapshots": {
       "name": "order_tax_snapshots",

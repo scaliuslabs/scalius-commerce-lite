@@ -2,7 +2,7 @@
 
 # Event reference
 
-Every topic an app may subscribe to (`events` in the manifest), 43 in all. A handler gets `{ id, topic, apiVersion, occurredAt, resource: { type, id }, facts }`. Facts are ids, states and quantities, never contact data or money: read the resource with `ctx.api` for the rest. Delivery is at least once, so key your work by `event.id`. A fact a later release adds is additive: never refuse an event for a key you do not know.
+Every topic an app may subscribe to (`events` in the manifest), 47 in all. A handler gets `{ id, topic, apiVersion, occurredAt, resource: { type, id }, facts }`. Facts are ids, states and quantities, never contact data or money: read the resource with `ctx.api` for the rest. Delivery is at least once, so key your work by `event.id`. A fact a later release adds is additive: never refuse an event for a key you do not know.
 
 An event is written in the same transaction as the change, and only while an app or a webhook subscribes to its topic. One change may send several topics: a cancelled order sends `order.updated` and `order.cancelled`. While a checkout waits for its online payment (`status: "incomplete"`), its order sends no `order.created`, `order.updated`, `order.paid` or `order.cancelled`; `payment.updated` and `discount.redeemed` may already name it.
 
@@ -51,6 +51,10 @@ An event is written in the same transaction as the change, and only while an app
 | [`payout.reversal_updated`](#payoutreversal_updated) | `payout` | `payouts.get` |
 | [`warranty.issued`](#warrantyissued) | `warranty` |  |
 | [`warranty.voided`](#warrantyvoided) | `warranty` |  |
+| [`order.delivered`](#orderdelivered) | `order` | `orders.get` |
+| [`order.tags_changed`](#ordertags_changed) | `order` | `orders.get` |
+| [`customer.tags_changed`](#customertags_changed) | `customer` | `customers.get` |
+| [`variant.sellable_changed`](#variantsellable_changed) | `variant` | `variants.get` |
 
 ## order.created
 
@@ -67,7 +71,7 @@ Resource: `order`.
 
 ## order.updated
 
-Sent when something you can see on a placed order changes: a status, an amount, the payment method, the contact, an address, the delivery method, the note, the invoice number, archiving; also when a line is exchanged at the same total. Sent beside `order.paid` and `order.cancelled`. `status` can go from `cancelled` or `refunded` to `delivered`: its parcel reached the buyer after all, and the order asks for its price again. If your app undid something for the cancel, ask `orders.get` what the order is worth now and write the difference. Tags, holds and custom fields send nothing. An order that ended unpaid can still send it when money comes late.
+Sent when something you can see on a placed order changes: a status, an amount, the payment method, the contact, an address, the delivery method, the note, the invoice number, archiving; also when a line is exchanged at the same total. Sent beside `order.paid` and `order.cancelled`. `status` can go from `cancelled` or `refunded` to `delivered`: its parcel reached the buyer after all, and the order asks for its price again. If your app undid something for the cancel, ask `orders.get` what the order is worth now and write the difference. Tags send `order.tags_changed`; holds and custom fields send nothing. An order that ended unpaid can still send it when money comes late.
 
 Resource: `order`.
 
@@ -184,7 +188,7 @@ Resource: `product`.
 
 ## variant.inventory_changed
 
-Sent for every change of the units on hand at a location. Units reserved for an order or let go again send nothing, though they change what can be sold.
+Sent for every change of the units on hand at a location. Units reserved for an order or let go again send nothing, though they change what can be sold: `variant.sellable_changed` tells that.
 
 Resource: `variant`.
 
@@ -235,7 +239,7 @@ Resource: `customer`.
 
 ## customer.updated
 
-Sent when a customer's name, e-mail, phone, account, tax exemption or an address changes, when it is merged into another (read `mergedIntoCustomerId` with `customers.get`), and when it goes to the bin or comes back. Tags and custom fields send nothing.
+Sent when a customer's name, e-mail, phone, account, tax exemption or an address changes, when it is merged into another (read `mergedIntoCustomerId` with `customers.get`), and when it goes to the bin or comes back. Tags send `customer.tags_changed`; custom fields send nothing.
 
 Resource: `customer`.
 
@@ -593,6 +597,53 @@ Resource: `warranty`.
 | `orderItemId` | string | yes | 1 to 128 characters |
 | `appId` | string \| null | yes |  |
 | `quantity` | integer | yes | more than 0 to 9007199254740991 |
+
+## order.delivered
+
+Sent when an order becomes `delivered`: the courier or staff say so, a pickup is collected, a counter sale is made. Also for an order that was cancelled or refunded and reached the buyer after all, so one order can send it twice: `previousStatus` says where it came from. A parcel of an order that is delivered already sends nothing.
+
+Resource: `order`.
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `orderId` | string | yes | 1 to 128 characters |
+| `previousStatus` | "pending" \| "processing" \| "confirmed" \| "shipped" \| "delivered" \| "completed" \| "cancelled" \| "returned" \| "refunded" \| "incomplete" \| string \| null | yes |  |
+
+## order.tags_changed
+
+Sent once for each tag put on an order or taken off it. A tag it has already sends nothing.
+
+Resource: `order`.
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `orderId` | string | yes | 1 to 128 characters |
+| `added` | string[] | yes |  |
+| `removed` | string[] | yes |  |
+
+## customer.tags_changed
+
+Sent once for each tag put on a customer or taken off, also when two customers are merged. A tag the customer has already sends nothing.
+
+Resource: `customer`.
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `customerId` | string | yes | 1 to 128 characters |
+| `added` | string[] | yes |  |
+| `removed` | string[] | yes |  |
+
+## variant.sellable_changed
+
+Sent about a minute after the units a buyer could order changed: an order, a cancel, a hand-over, a return, a count, tracking switched on or off, the SKU retired. A minute's orders of one SKU are one event with the last number, and a number that came back to where it was sends nothing. A kit is told when one of its items moved, now and then with the number it had. Read `variants.get` before you act on an old one.
+
+Resource: `variant`.
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `variantId` | string | yes | 1 to 128 characters |
+| `productId` | string | yes | 1 to 128 characters |
+| `sellable` | integer \| null | yes |  |
 
 ## Gone
 

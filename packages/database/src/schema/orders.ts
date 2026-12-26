@@ -1525,6 +1525,22 @@ export type OrderAmendment = InferSelectModel<typeof orderAmendments>;
 export type OrderItem = InferSelectModel<typeof orderItems>;
 export type InvoiceSequence = InferSelectModel<typeof invoiceSequences>;
 export type OrderInvoice = InferSelectModel<typeof orderInvoices>;
+/**
+ * An order's tags (0289), written as a customer's are (`normalizeCustomerTag`).
+ * `(tag, order_id)` serves "orders with tag X".
+ */
+export const orderTagLinks = sqliteTable("order_tag_links", {
+    orderId: text("order_id")
+        .notNull()
+        .references(() => orders.id, { onDelete: "cascade" }),
+    tag: text("tag").notNull(),
+    createdAt: integer("created_at").notNull().default(UNIX_NOW),
+}, (table) => [
+    primaryKey({ columns: [table.orderId, table.tag] }),
+    index("order_tag_links_tag_idx").on(table.tag, table.orderId),
+    check("order_tag_links_tag_shape", sql`length(${table.tag}) BETWEEN 1 AND 40 AND ${table.tag} = trim(${table.tag}) AND ${table.tag} = lower(${table.tag}) AND instr(${table.tag}, '  ') = 0 AND instr(${table.tag}, ',') = 0`),
+]);
+
 export type InvoiceIssueCommand = InferSelectModel<typeof invoiceIssueCommands>;
 export type OrderReturn = InferSelectModel<typeof orderReturns>;
 export type OrderReturnLine = InferSelectModel<typeof orderReturnLines>;
