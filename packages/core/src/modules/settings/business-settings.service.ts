@@ -115,7 +115,7 @@ async function normalizeBusinessPhone(db: Database, value: string): Promise<stri
         return {
             path: ["phone"],
             message: reason.includes("not accepted")
-                ? "Numbers from this country aren't accepted. Change it in Customer countries."
+                ? "Numbers from this country aren't accepted. Change it under Phone numbers accepted from, in the store details."
                 : reason === PHONE_COUNTRY_MISSING_MESSAGE ? `${reason}.` : "Enter a number like 01712-345678 or 02-9876543, or a full number starting with +.",
         };
     }
