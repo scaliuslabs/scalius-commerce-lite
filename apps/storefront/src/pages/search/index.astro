@@ -216,7 +216,7 @@ const { symbol: currencySymbol, code: currencyCode } = layoutCurrency(layoutData
                 <h2 id="search-suggestions" class="type-section text-foreground">{recommendationTitle(suggestions.reason)}</h2>
                 <a href="/search" class="text-sm font-medium text-primary hover:underline">{copy.search.browseAll}</a>
               </div>
-              <ProductGrid>
+              <ProductGrid wholeRows>
                 {suggestions.products.map((product) => (
                   <ProductCard
                     product={product}

@@ -53,6 +53,11 @@
   object-position: center;
 }
 
+/* A photo that does not load leaves its quiet box, never the browser's broken mark (lib/inline-boot-scripts.ts marks it). */
+.site-root .product-card-photo[data-failed] {
+  visibility: hidden;
+}
+
 /* Contain: the whole photo on the muted ground, so its box and the words under it share an edge. */
 .site-root .product-card[data-fit="contain"] .product-card-photo {
   object-fit: contain;
@@ -142,7 +147,7 @@
   opacity: 0.6;
 }
 
-/* The body: title, details, rating, facts, then the price. What is left of the row's height falls under the price, and the action stands at the foot. */
+/* The body: title, price, then what only some cards say, so the prices of a row stand on one line. What is left of the row's height falls above the action at the foot. */
 .site-root .product-card-body {
   display: flex;
   flex: 1;
@@ -269,14 +274,6 @@
   margin-inline-start: 0.125rem;
 }
 
-.site-root .product-card-foot {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  gap: 0.5rem;
-  padding-block-start: 0.25rem;
-}
-
 /* The full action never wraps its words; a long label ends in an ellipsis. */
 .site-root .product-card-action {
   position: relative;
@@ -284,6 +281,10 @@
   margin-block-start: auto;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.site-root .product-card-body > :has(+ .product-card-action) {
+  margin-block-end: 0.375rem;
 }
 
 .site-root span.product-card-action {

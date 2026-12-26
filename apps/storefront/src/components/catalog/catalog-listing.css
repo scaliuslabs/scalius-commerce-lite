@@ -907,10 +907,10 @@
   gap: 0.25rem;
 }
 
-/* A row reads top to bottom (title, facts, price, action) instead of
-   pinning the price to the bottom of a tall photo. */
-.site-root .product-grid-frame[data-catalog-results="list"] .product-card-foot {
-  margin-top: 0.5rem;
+/* A row reads top to bottom instead of pinning the action to the bottom of
+   a tall photo. */
+.site-root .product-grid-frame[data-catalog-results="list"] .product-card-action {
+  margin-block-start: 0.5rem;
 }
 
 @container product-grid (min-width: 60rem) {

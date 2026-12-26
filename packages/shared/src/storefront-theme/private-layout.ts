@@ -107,13 +107,14 @@ const HIDDEN_CHARACTERS = /(?![\t\n‌‍\p{Variation_Selector}\u{E0020}-\u{E007
 
 /**
  * Where the store's controls sit on a private page as served: the theme's
- * place on a page the theme names and serves (`privatePageNamed`), else the
- * store's checkout header. A page that joins the model later keeps the
- * header until the theme names it.
+ * place on a page the theme names and serves (`privatePageNamed`), else a
+ * quiet strip at the page's end, so the buyer's first field stands in the
+ * first screen. A page that joins the model later keeps the strip until the
+ * theme names it.
  */
 export function privateControlsPlace(privatePages: StorefrontPrivatePages, page: PrivatePageKey): PrivateControlPlace {
   const served = servedPrivatePages(privatePages);
-  return privatePageNamed(served, page) ? served.controls ?? "header" : "header";
+  return privatePageNamed(served, page) ? served.controls ?? "footer" : "footer";
 }
 
 /**

@@ -7,7 +7,6 @@
 import { DEFAULT_STORE_TIME_ZONE, isValidTimeZone } from "@scalius/shared/commerce-time";
 import {
   DEFAULT_STORE_REGION,
-  baseLanguage,
   dateLocale,
   formatDateTime,
   formatNumber,
@@ -69,15 +68,11 @@ export function formatPageYear(year: number): string {
   return formatCount(year, { useGrouping: false });
 }
 
-/** A buyer-facing instant in store time, in the page's language ("Oct 7, 2026, 3:42 PM"; Bangla on the 24-hour clock). */
+/** A buyer-facing instant in store time, in the page's language ("Oct 7, 2026, 3:42 PM"; Bangla with the part of the day). */
 export function formatStoreDateTime(
   value: Date | number,
   options: Intl.DateTimeFormatOptions,
   timeZone: string = storeTimeZone(),
 ): string {
-  // Bangla writes times on the 24-hour clock ("১৫:৪২"), never with a Latin "PM".
-  const clock = baseLanguage(pageLanguage()) === "bn" && (options.timeStyle || options.hour) && options.hourCycle === undefined && options.hour12 === undefined
-    ? { hourCycle: "h23" as const }
-    : {};
-  return formatDateTime(value, pageLocale(), { ...options, ...clock, timeZone });
+  return formatDateTime(value, pageLocale(), { ...options, timeZone });
 }

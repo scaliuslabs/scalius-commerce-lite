@@ -35,10 +35,13 @@ export const AD_CLICK_ID_SCRIPT =
  * may say too, so it is never matched: the store's own lazy scripts report
  * their failure with STALE_ASSET_EVENT instead, and only when a reload
  * loses nothing the buyer typed (product-controller.ts). It stays inline:
- * as a build file it would be the stale asset itself.
+ * as a build file it would be the stale asset itself. It also marks a photo
+ * that did not load (`data-failed`), before or after it ran.
  */
 export const STALE_ASSET_RECOVERY_SCRIPT =
-  '(()=>{const r=sessionStorage.getItem("_ar");if(r&&Date.now()-parseInt(r,10)<3e4)return;' +
+  '(()=>{const f=t=>{t.dataset.failed=""};addEventListener("error",e=>{e.target instanceof HTMLImageElement&&f(e.target)},!0);' +
+  'for(const t of document.querySelectorAll("img"))t.complete&&!t.naturalWidth&&t.currentSrc&&f(t);' +
+  'const r=sessionStorage.getItem("_ar");if(r&&Date.now()-parseInt(r,10)<3e4)return;' +
   'const g=()=>{sessionStorage.setItem("_ar",Date.now().toString());location.reload()};' +
   'addEventListener("error",e=>{const t=e.target,s=t instanceof HTMLScriptElement;' +
   'if(!s&&!(t instanceof HTMLLinkElement))return;const u=s?t.src:t.href;' +

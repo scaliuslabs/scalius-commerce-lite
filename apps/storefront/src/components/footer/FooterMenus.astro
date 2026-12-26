@@ -23,7 +23,7 @@ const { menus, label } = Astro.props;
 
 {
   menus.length > 0 && (
-    <nav class="footer-menus" aria-label={label} data-footer-menus style={`--footer-columns:${balancedColumns(menus.length, 4)}`}>
+    <nav class="footer-menus" aria-label={label} data-footer-menus data-single={menus.length === 1 ? "" : undefined} style={`--footer-columns:${balancedColumns(menus.length, 4)}`}>
       {menus.map((menu) => (
         <details class="footer-menu" open>
           <summary>
@@ -104,6 +104,16 @@ const { menus, label } = Astro.props;
 
     .footer-menu {
       border-block-end: 0;
+    }
+
+    /* One menu has the whole width: its links stand in three columns. */
+    .footer-menus[data-single] .footer-menu > ul {
+      columns: 3;
+      column-gap: 2rem;
+    }
+
+    .footer-menus[data-single] .footer-menu > ul > li {
+      break-inside: avoid;
     }
 
     .footer-menu > summary {

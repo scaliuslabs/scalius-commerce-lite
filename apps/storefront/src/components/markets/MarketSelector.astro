@@ -33,7 +33,7 @@ const selected = selectedMarketCountry(matrix, presence);
     ))}
   </select>
   <input type="hidden" name="return_to" value={returnTo} />
-  <button type="submit">{copy.submit}</button>
+  <noscript><button type="submit">{copy.submit}</button></noscript>
 </form>
 
 <style>
@@ -51,11 +51,12 @@ const selected = selectedMarketCountry(matrix, presence);
     min-height: 2.5rem;
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    background: var(--background);
+    background-color: var(--background);
     color: var(--foreground);
-    padding: 0 0.75rem;
+    padding-block: 0;
+    padding-inline-start: 0.75rem;
   }
-  /* Phones: the label above, the choice and its button share the row. */
+  /* Phones: the label above, the choice as wide as the page. */
   @media (max-width: 39.99rem) {
     .market-selector { flex: 1 1 100%; }
     .market-selector label { flex-basis: 100%; }

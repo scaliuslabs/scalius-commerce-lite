@@ -24,7 +24,7 @@ const year = formatPageYear(new Date().getFullYear());
 const rights = copyrightName ? copy.footer.rights(year, copyrightName) : copy.footer.rightsNoName(year);
 ---
 
-<div class:list={[marketplace ? "py-6" : "mt-6 pt-5 border-t border-border"]}>
+<div class:list={[marketplace ? "py-6" : "pt-5 lg:mt-6 lg:border-t lg:border-border"]}>
   <div class:list={["flex flex-col sm:flex-row items-center gap-6", marketplace ? "justify-center" : "justify-between"]}>
     <div class="flex flex-col items-center gap-2 text-sm sm:items-start">
       {

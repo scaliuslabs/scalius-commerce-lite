@@ -46,7 +46,7 @@ const copy = pagesCopy(pageLanguage()).notFound;
       <h2 id="not-found-suggestions" class="mb-4 type-section text-foreground">
         {recommendationTitle(suggestions.reason)}
       </h2>
-      <ProductGrid>
+      <ProductGrid wholeRows>
         {products.map((product) => (
           <ProductCard
             product={product}

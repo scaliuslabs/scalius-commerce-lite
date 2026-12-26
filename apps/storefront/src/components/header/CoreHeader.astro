@@ -183,6 +183,8 @@ const drawerTitle = treeSourced ? copy.nav.shopByDepartment : copy.nav.menu;
 
 // A menu row of its own stays when the top row scrolls away; a centred header
 // stays whole (its logo, search and cart), its top row condensed.
+// The menu starts at the page's edge like everything under it; only the centred logo keeps it in the middle.
+const menuAlign = spec.layout === "centered-logo" ? "center" as const : "start" as const;
 const stickyMenuRow = desktopMenu && menuPlacement === "row" && spec.layout !== "centered-logo";
 // Heights and the scroll reserve, from the layout data (HeaderLayout's CSS).
 const geometryStyle = headerGeometryStyle(headerCondense(spec));
@@ -220,6 +222,7 @@ const geometryStyle = headerGeometryStyle(headerCondense(spec));
           navigation={desktopTree}
           id="desktop-nav"
           navStyle="menu"
+          align={menuAlign}
           extras={plan.extras}
           allCategories={plan.allCategories}
           noScriptFit={noScriptFit}
@@ -231,6 +234,7 @@ const geometryStyle = headerGeometryStyle(headerCondense(spec));
           navigation={desktopTree}
           id="desktop-nav"
           navStyle="mega"
+          align={menuAlign}
           promoImages={desktopSettings.promoImages === true}
           extras={plan.extras}
           allCategories={plan.allCategories}

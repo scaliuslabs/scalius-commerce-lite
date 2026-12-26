@@ -78,7 +78,7 @@ const labelled = Boolean(heading) || single;
               {tab.products.length >= 4 ? (
                 <ProductRail title={tab.title} href={null} products={tab.products} currencySymbol={currencySymbol} currencyCode={currencyCode} aboveFold={eager} bare />
               ) : (
-                <ProductGrid>
+                <ProductGrid wholeRows>
                   {tab.products.map((product, cardIndex) => (
                     <ProductCard product={product} currencySymbol={currencySymbol} currencyCode={currencyCode} index={cardIndex} aboveFold={eager} />
                   ))}

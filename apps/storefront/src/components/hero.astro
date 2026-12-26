@@ -66,10 +66,10 @@ const hasBanners = hero.desktop.length > 0 || hero.mobile.length > 0;
 const sides = layout === "contained-banners" ? sideBanners.slice(0, 2) : [];
 
 // Edge-to-edge frames follow the viewport: 2.6:1 on computers (1440x548)
-// and 5:3 on phones (390x234); full-screen is 70% of the first screen on
+// and 5:3 on phones (390x234), square there with words on the photo; full-screen is 70% of the first screen on
 // phones (svh never changes while scrolling, so nothing shifts).
 const FRAME_HEIGHT = {
-  "full-bleed": { desktop: "clamp(18rem, 38vw, 42rem)", mobile: "60vw" },
+  "full-bleed": { desktop: "clamp(18rem, 38vw, 42rem)", mobile: hero.mobile.some((slide) => slide.heading?.trim()) ? "clamp(20rem, 100vw, 28rem)" : "60vw" },
   "full-screen": {
     desktop: "clamp(26rem, calc(100svh - var(--header-height, 3.5rem)), 56vw)",
     mobile: "clamp(24rem, 70svh, 40rem)",

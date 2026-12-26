@@ -115,6 +115,6 @@ accepts them. Courier settings keep the courier's own unit, because the courier'
 `@scalius/shared/locale-format` is the one formatting layer; `scripts/check-source-policies.mjs` rejects
 an `Intl` formatter or `toLocaleString` elsewhere. Locales come from the reader's language and the store
 country (the backup market's). English in Bangladesh writes numbers as `en-IN` (lakhs), because CLDR has
-no English for Bangladesh, and dates as `en-BD`; Bangla uses Bangla digits and a 24-hour clock (Intl has
-no Bangla AM/PM). The first day of the week is CLDR's for the country, in date pickers and in SQL week
+no English for Bangladesh, and dates as `en-BD`; Bangla uses Bangla digits and says the
+part of the day before the hour ("রাত ৯:০৫"; Intl has no Bangla AM/PM). The first day of the week is CLDR's for the country, in date pickers and in SQL week
 buckets. Right-to-left languages set `dir="rtl"`.

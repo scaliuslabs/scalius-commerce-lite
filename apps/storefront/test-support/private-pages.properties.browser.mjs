@@ -507,8 +507,8 @@ const REGRESSIONS = {
   } } } },
   "a line's details as its values on one line": { privatePages: { pages: { cart: { items: { line: [{ type: "part", part: "image" }, { type: "layout", layout: "stack", children: [{ type: "part", part: "details", variant: "values" }, { type: "part", part: "title" }, { type: "part", part: "inputs" }, { type: "target", target: "cart.line.after" }, { type: "part", part: "price" }, { type: "part", part: "quantity" }, { type: "part", part: "remove" }, { type: "part", part: "limit" }, { type: "part", part: "issue" }, { type: "part", part: "rule" }] }] } } } } },
   // Where the theme places the store's controls (`privatePages.controls`), in a store with the light or dark switch
-  // and two markets: in its checkout header, in a strip at the page's end, or not at all.
-  "the store's controls in its checkout header, no tokens": { request: { toggle: true, localization: true, scheme: "system" }, privatePages: { controls: "header" } },
+  // and two markets: in its checkout header, in a strip at the page's end, or not at all (a page the theme does not name: the strip).
+  "the store's controls in its checkout header, no tokens": { request: { toggle: true, localization: true, scheme: "system" }, privatePages: { controls: "header", tokens: { cart: {} } } },
   "the store's controls at the page's end, under per-scheme tokens": { request: { toggle: true, localization: true, scheme: "system" }, privatePages: { controls: "footer", tokens: { cart: {
     page: { background: SCHEMED("#ffffff", "#111111") }, chrome: { background: SCHEMED("#f5f3ff", "#1e1831"), text: SCHEMED("#111111", "#ffffff"), muted: SCHEMED("#3f3f46", "#d4d4d8"), link: SCHEMED("#5b21b6", "#c4b5fd") },
     scheme: { ring: SCHEMED("#5b21b6", "#c4b5fd") }, localization: { text: SCHEMED("#111111", "#ffffff") },
@@ -2881,11 +2881,11 @@ try {
       // theme's chrome) keeps its compile; what it forged is never drawn (`forgedAbsent`).
       const forgedInput = ["pages", "tokens", "labels", "icons", "controls"].some((key) => entry.request?.forged?.[key] !== undefined);
       if (compileRefused !== forgedInput && state === states[0]) failures.push({ index, name: entry.name, where: "read", problems: [compileRefused ? "the read refused a legal document's private pages" : "the read kept the private pages of a document forged past its save"], document: entry });
-      // Where the store's controls are drawn: the theme's place (the customer's: the header), the switch where the store
+      // Where the store's controls are drawn: the theme's place (the customer's: the header; unset: at the page's end), the switch where the store
       // offers it, the market forms where it sells in two markets. A forged document's private pages draw the default
-      // look's place (the header) under its own theme's switch.
+      // look's place (the page's end) under its own theme's switch.
       const controls = {
-        place: degraded || compileRefused ? "header" : entry.request?.reference && !entry.privatePages ? "header" : entry.privatePages?.controls ?? "header",
+        place: degraded || compileRefused ? "footer" : entry.request?.reference && !entry.privatePages ? "header" : entry.privatePages?.controls ?? "footer",
         scheme: !degraded && entry.request?.toggle === true,
         localization: entry.request?.localization === true,
       };

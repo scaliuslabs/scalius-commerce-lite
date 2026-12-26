@@ -10,7 +10,8 @@
 // One link per card: the title link stretches over the card, so the card is
 // one tab stop and screen readers hear the name once. Only the add-to-cart
 // control sits above it as its own control. In a grid every card fills its
-// row's height, so prices and actions line up.
+// row's height: the price follows the name, what only some cards say comes
+// under it, and the actions line up.
 import { namedActionLabel } from "@/lib/action-label";
 import "./product-card.css";
 import SurfaceSheet from "@/components/SurfaceSheet.astro";
@@ -166,6 +167,7 @@ const appBadges = Astro.props.appBadges === true;
     <TitleTag class="product-card-name">
       <a href={model.href} class="product-card-link">{model.name}</a>
     </TitleTag>
+    <Price amount={model.price.current} compareAt={model.price.regular} from={model.price.from} />
     {details && <p class="product-card-meta" data-card-fact="details">{details}</p>}
     {facts.rating && <Rating average={facts.rating.average} count={facts.rating.count} class="product-card-rating" />}
     {keySpecs.length > 0 && (
@@ -185,22 +187,19 @@ const appBadges = Astro.props.appBadges === true;
         {delivery.free ? copy.freeDelivery : copy.deliveryFrom(delivery.fee)}
       </p>
     )}
-    <div class="product-card-foot">
-      <Price amount={model.price.current} compareAt={model.price.regular} from={model.price.from} />
-      <slot name="meta" />
-      {card.action === "full" && (
-        model.quickAddEligible ? (
-          <Button href={model.href} variant="secondary" size="sm" full class="product-card-action" data-card-quick-add rel="nofollow" aria-label={namedActionLabel(copy.addToCart, model.name)}>
-            {copy.addToCart}
-          </Button>
-        ) : (
-          /* Options or a sold-out product: the product page is the next step, under the card link. */
-          <Button as="span" aria-hidden="true" variant="secondary" size="sm" full class="product-card-action" data-card-action-hint>
-            {model.needsOptions ? copy.chooseOptions : copy.viewProduct}
-          </Button>
-        )
-      )}
-    </div>
+    <slot name="meta" />
+    {card.action === "full" && (
+      model.quickAddEligible ? (
+        <Button href={model.href} variant="secondary" size="sm" full class="product-card-action" data-card-quick-add rel="nofollow" aria-label={namedActionLabel(copy.addToCart, model.name)}>
+          {copy.addToCart}
+        </Button>
+      ) : (
+        /* Options or a sold-out product: the product page is the next step, under the card link. */
+        <Button as="span" aria-hidden="true" variant="secondary" size="sm" full class="product-card-action" data-card-action-hint>
+          {model.needsOptions ? copy.chooseOptions : copy.viewProduct}
+        </Button>
+      )
+    )}
   </div>
   {card.action !== "none" && (
     <script>

@@ -321,7 +321,7 @@ function compiledOfAnEarlierChecker(value: unknown): unknown {
 export const storefrontPrivatePagesTemplateSchema = z.object({ ...privatePagesFields, ...heldFields }).partial().strict().superRefine(refuseHeld).transform(withoutHeld);
 
 export interface StorefrontPrivatePages {
-  /** Where the store's controls sit on the pages the theme names (unset: the store's checkout header). */
+  /** Where the store's controls sit on the pages the theme names (unset: a strip at the page's end). */
   controls?: PrivateControlPlace;
   pages: Partial<Record<PrivatePageKey, PrivatePageArrangement>>;
   tokens: PrivateTokens;

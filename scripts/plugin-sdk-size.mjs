@@ -110,7 +110,7 @@ export const SDK_SIZE_BUDGETS_KIB = {
     // scopes and codes (+5.2), the dashboard UI builders (+1.9) and the code names the runtime reads (+4.4).
     // An app route open to devices, and full screens in the manifest's types and rules (+2).
     // The codes, scopes and words of rights, totals, ranges, files, floats and order margins (+1.4): an app bundles none it does not name.
-    ".": 97, // 95.6 (94.9)
+    ".": 98, // 97.3 with the part of the day Bangla times say; 95.6 (94.9)
     // Nobody loads this entry by itself: its size is the generated wrapper's, minified, which every sandbox loads.
     "./runtime": 22, // 21.1
     // Image's phone density cap (@scalius/shared/responsive-sizes, +3.1 unminified, about 1 minified in a theme)

@@ -19,7 +19,7 @@ A template sets them under `privatePages`. The merchant's theme document holds t
 
 | Field | What it is |
 | --- | --- |
-| `controls` | Where the store's controls sit on the pages you name: `header` (the store's checkout header; unset means this), `footer` (a strip at the page's end) or `none`. See [the store's controls](#the-stores-controls). |
+| `controls` | Where the store's controls sit on the pages you name: `footer` (a strip at the page's end; unset means this), `header` (the store's checkout header) or `none`. See [the store's controls](#the-stores-controls). |
 | `pages.cart`, `pages.checkout`, `pages.cartDrawer` | An arrangement per page (`checkout` is the payment step). Leave a page out to keep the store's own. |
 | `tokens` | The look of the store's parts, per page and style target: `{ "cart": { "summary": { "background": "card", "radius": 0 } } }`. |
 | `labels` | The store's word you choose for an action or an amount (`{ "dialog.confirm": "continue-checkout" }`), your own words per language for a heading or an empty state (`{ "cart.heading": { "en": "Your Cart", "bn": "আপনার কার্ট" } }`). |
@@ -437,15 +437,15 @@ A row with no details is a plain row of its title and amount. On the cart page a
 
 ## The store's controls
 
-The cart page and the payment step draw only the store's chrome: its checkout header, no theme or app header or footer. The receipt and the account draw the store's public header and footer ([below](#the-receipt-and-the-account)), or yours where your skins ask ([below](#your-header-and-footer-on-the-buyers-own-pages)); then the store's light or dark switch and its market and language forms sit in a strip above your footer, outside your shadow root. The phone tab bar never draws where the buyer is paying (the cart, the checkout and quick checkout, buy now, the payment page); the receipt and the account pages keep it. `controls` places the store's controls on each page you name (a page you do not name keeps them in the store's header):
+The cart page and the payment step draw only the store's chrome: its checkout header, no theme or app header or footer. The receipt and the account draw the store's public header and footer ([below](#the-receipt-and-the-account)), or yours where your skins ask ([below](#your-header-and-footer-on-the-buyers-own-pages)); then the store's light or dark switch and its market and language forms sit in a strip above your footer, outside your shadow root. The phone tab bar never draws where the buyer is paying (the cart, the checkout and quick checkout, buy now, the payment page); the receipt and the account pages keep it. `controls` places the store's controls on each page you name (a page you do not name keeps them in the strip):
 
 | `controls` | Where |
 | --- | --- |
-| `header` (unset) | In the store's checkout header (`data-private="core-header"`). |
-| `footer` | In a strip at the page's end (`data-private="core-footer"`), drawn only when it has a control to show. |
+| `header` | In the store's checkout header (`data-private="core-header"`). |
+| `footer` (unset) | In a strip at the page's end (`data-private="core-footer"`), drawn only when it has a control to show. |
 | `none` | Neither. |
 
-The controls are the light or dark switch (`data-host="scheme"`), when the theme offers it (`tokens.colorSchemeToggle`), and the market and language forms (`data-host="localization"`, the same plain forms as the public footer's), when the store sells in several. Their look is the `chrome`, `scheme` and `localization` rows. Under the store's default look (a look not yet compiled by this build) they sit in the header.
+The controls are the light or dark switch (`data-host="scheme"`), when the theme offers it (`tokens.colorSchemeToggle`), and the market and language forms (`data-host="localization"`, the same plain forms as the public footer's), when the store sells in several. Their look is the `chrome`, `scheme` and `localization` rows. Under the store's default look (a look not yet compiled by this build) they sit in the strip.
 
 ## Your header and footer on the buyer's own pages
 
