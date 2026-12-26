@@ -9,10 +9,11 @@ import { ReadOnlyValue } from "~/components/ui/field";
 import { useMessages } from "~/i18n";
 import { skuCustomsMessages } from "~/i18n/sku-customs";
 import { countryName } from "~/lib/country-name";
+import { lazy } from "~/lib/lazy";
 
 export type CustomsDraft = SkuCustomsInput | null | undefined;
 
-export const CustomsFields = React.lazy(() => import("./CustomsFields").then((module) => ({ default: module.CustomsFields })));
+export const CustomsFields = lazy(() => import("./CustomsFields").then((module) => ({ default: module.CustomsFields })));
 
 /** "610910 · Bangladesh · Cotton T-shirt"; null when there is nothing. */
 const summaryOf = (customs: CustomsDraft): string | null =>
