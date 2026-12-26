@@ -433,6 +433,8 @@ await ctx.objects.balances.put(customerId, next, { expectedRevision: current?.re
 // A write landed since (or the record exists when null was expected): `object_conflict`, nothing changed.
 ```
 
+Any write may answer `object_conflict` when many reach one type at the same moment: nothing was written, so read and try again.
+
 ### Ranges and totals
 
 A `where` takes values for an index's leading fields and then at most one range, on its next field: `gte`, `gt`, `lte`, `lt`. The page is then in that field's order. A record without a value there never matches, and a bound is checked as a value of the field is: end a month with `lt` the first of the next. December, for the index `["account", "day"]`:
@@ -464,7 +466,7 @@ const { rows } = await ctx.objects.expenses.totals("by_month", { where: { month:
 An update may add an index, a unique set or a total to a type that has records. The store builds it in the background: a few hundred records at once, the rest within minutes (a store at small capacity spends at most 24,000 written rows a day on it, about 8,000 records). Until it is built, a read through it fails with `object_index_building`, whose message (and `error.details.percent` of `ctx.api.call`) says how much is done; everything else goes on, and writes fill it at once. While a build lasts, the log on your app's page says once a day how far it is, and when it ended: show your users the same, not an error.
 
 - The store knows an index by its fields and a total by what it adds up, never by its place: order them as you like. An index an update drops keeps its records while a place is free, so undoing the update finds it ready.
-- An update of a running app whose checkout functions or buyer pages list records through a new index starts when that index is built. Until then the update is refused with `object_index_building`, the version before goes on, and the store builds the index beside its own (four in all, so drop one a release earlier when you use four).
+- An update of a running app whose checkout functions or buyer pages list records through a new index starts when that index is built. Until then the update is refused with `object_index_building`, the version before goes on, and the store builds the index beside its own. An index the running version lists by at checkout keeps its place beside the new version's, so that an update can be undone: four in all, or the update is refused (`installation_incompatible`). Stop listing by one a release before you drop it for a fourth new one. A feature whose function lists records turns on once its index is built.
 - While both versions run, a write of either fills what the other needs. A value the installed version cannot index or add up is refused.
 - Records that already share a value of a new unique set, or hold more than 256 bytes in a text to be indexed (about 85 letters of Bangla), stop the update with the reason.
 

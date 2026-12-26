@@ -51,25 +51,32 @@ export const declaredSlots = (shape: ObjectShape): ObjectSlots => ({
 
 /**
  * The slots of a type that changes from the shape `from` to `to`. What `to` names keeps its column or takes a free one;
- * what only `from` names stays filled where no other needs the column; `added` lacks its records, `freed` unique columns
- * no longer mean what they hold.
+ * what only `from` names stays filled where no other needs the column, and what `keep` names goes last: with
+ * `listIndexConflict` asked first, never. `added` lacks its records, `freed` unique columns no longer mean what they hold.
  */
-export function moveSlots(slots: ObjectSlots, from: Fields & ObjectShape, to: Fields & ObjectShape): { slots: ObjectSlots; added: string[]; freed: UniqueColumn[] } {
+export function moveSlots(slots: ObjectSlots, from: Fields & ObjectShape, to: Fields & ObjectShape, keep: ReadonlySet<string> = new Set()): { slots: ObjectSlots; added: string[]; freed: UniqueColumn[] } {
   const next: ObjectSlots = {};
   const added: string[] = [];
-  const same = keepsFields([...from.fields, ...slots.f ?? []], to.fields);
+  const known: FieldType[] = [...from.fields, ...(slots.f ?? []).filter(({ key }) => !from.fields.some((field) => field.key === key))];
+  const same = keepsFields(known, to.fields);
+  // A field `to` drops is still in the records: an index to keep goes on by the type it had.
+  const gone = known.filter(({ key }) => !to.fields.some((field) => field.key === key));
+  const stays = (id: string) => same(id) || (keep.has(id) && keepsFields(known, [...to.fields, ...gone])(id));
   const place = <C extends SlotColumn>(columns: readonly C[], wanted: readonly string[], spare: ReadonlySet<string>) => {
     const missing = wanted.filter((id) => !columns.some((column) => slots[column] === id && same(id) && (next[column] = id)));
-    for (const column of columns) if (next[column] === undefined && slots[column] !== undefined && spare.has(slots[column]!) && same(slots[column]!)) next[column] = slots[column];
+    for (const column of columns) if (next[column] === undefined && slots[column] !== undefined && spare.has(slots[column]!) && stays(slots[column]!)) next[column] = slots[column];
     for (const id of missing) {
-      const column = columns.find((each) => next[each] === undefined) ?? columns.find((each) => !wanted.includes(next[each]!))!;
+      const free = columns.filter((each) => !wanted.includes(next[each]!));
+      const column = free.find((each) => next[each] === undefined) ?? free.find((each) => !keep.has(next[each]!)) ?? free[0]!;
       next[column] = id;
       added.push(column);
     }
   };
-  // A unique set an update's checkout reads needed early stands among the plain indexes (`growSlots`) until it is built itself.
-  place(OBJECT_INDEX_COLUMNS, to.indexes.map(objectIndexId), new Set([...from.indexes, ...to.unique].map(objectIndexId)));
+  place(OBJECT_INDEX_COLUMNS, to.indexes.map(objectIndexId), new Set([...from.indexes.map(objectIndexId), ...keep]));
   place(OBJECT_UNIQUE_COLUMNS, to.unique.map(objectIndexId), new Set());
+  const held = OBJECT_INDEX_COLUMNS.flatMap((column) => next[column]?.split("+") ?? []);
+  const typed = gone.filter(({ key }) => held.includes(key)).map(({ key, type }) => ({ key, type }));
+  if (typed.length) next.f = typed;
   const wanted = totalIds(to);
   // A type without totals keeps none: one a checkout writes may have none (manifest.ts).
   const totals = wanted.length ? [...new Set([...wanted, ...totalIds(from).filter((id) => slots.t?.includes(id) && same(id))])] : [];
@@ -84,14 +91,14 @@ export const missingIndexes = (state: StoredObjectType & Pick<ObjectTypeState, "
   return needed.filter((id) => !same(id) || !slotsOfIndex(state, id).length);
 };
 
-/** The slots with a release's `needed` indexes beside those the type declares now, or null where no column is left. */
-export function growSlots(slots: ObjectSlots, declared: Fields & Pick<ObjectShape, "indexes">, release: Fields, needed: readonly string[]): { slots: ObjectSlots; added: string[] } | null {
+/** The slots with those of a release's `needed` indexes that are `missing` beside those the type declares now, or null where no column is left. */
+export function growSlots(slots: ObjectSlots, declared: Fields & Pick<ObjectShape, "indexes">, release: Fields, needed: readonly string[], missing: readonly string[]): { slots: ObjectSlots; added: string[] } | null {
   const same = keepsFields([...declared.fields, ...slots.f ?? []], release.fields);
   const next = { ...slots };
   const added: string[] = [];
   const own = new Set(declared.indexes.map(objectIndexId));
   const kept = new Set([...own, ...needed]);
-  for (const id of needed) {
+  for (const id of missing) {
     const held = OBJECT_INDEX_COLUMNS.find((column) => next[column] === id);
     if (held && same(id)) continue;
     // One the running version reads keeps its column; the two versions cannot mean one field differently.
@@ -127,11 +134,11 @@ export function indexBuilding(state: Pick<ObjectTypeState, "buildJson">, about =
   return new ObjectError("object_index_building", `${about} The store is still building it over the records there were: ${percent}% is done. ${build?.blocked ?? "Try again later."}`, { percent });
 }
 
-/** The columns that hold an index for every record, once built. */
-export const slotsOfIndex = ({ slotsJson, buildJson }: Pick<ObjectTypeState, "slotsJson" | "buildJson">, index: string): SlotColumn[] => {
+/** The columns an index can be read through now: a unique set, asked by all its fields, through either kind (`slotSql`). */
+export const slotsOfIndex = ({ slotsJson, buildJson }: Pick<ObjectTypeState, "slotsJson" | "buildJson">, id: string, unique = false): SlotColumn[] => {
   const slots = JSON.parse(slotsJson) as ObjectSlots;
   const building = parseBuild(buildJson)?.slots ?? [];
-  return SLOT_COLUMNS.filter((column) => slots[column] === index && !building.includes(column));
+  return (unique ? SLOT_COLUMNS : OBJECT_INDEX_COLUMNS).filter((column) => slots[column] === id && !building.includes(column));
 };
 
 /**

@@ -91,7 +91,7 @@ import {
 } from "./settings-crypto";
 import { pluginGrantApproving, pluginGrantWithin, pluginManifestWithinGrant } from "@scalius/shared/plugins/grant-within";
 import { pluginLogStatements } from "./logs";
-import { isObjectTypeMoved, planAppObjectTypes, prepareAppListIndexes, syncAppObjectTypes } from "../objects";
+import { isObjectTypeMoved, listIndexConflict, planAppObjectTypes, prepareAppListIndexes, syncAppObjectTypes } from "../objects";
 import { captureEventStartExclusions } from "../events";
 
 /** One function point the store let checkout continue past, who did it and when (unix seconds). */
@@ -912,6 +912,7 @@ export async function setPluginFeature(
       currentRevision: installation.revision,
     });
   }
+  if (options.enabled) await prepareAppListIndexes(db, pluginId, pluginManifestWithFeatures(declared, features), "The feature stays off until it is built. Turn it on then.");
   // On approves the feature's own claims and keeps what was granted; anything
   // still waiting (an update's new permissions, a blocking turned off) stays
   // out. Off only ever narrows.
@@ -1149,9 +1150,14 @@ export async function updatePluginInstallation(
   // The release this replaces stays the base of its templates the store's theme uses (template-bases.ts).
   const templateBases = await themeTemplateBasesBeforeUpdate(db, pluginId, current);
   // The running version goes on until the indexes the new one reads at checkout are built. A deploy took a bundled app's old code along.
-  if (status === "active" && input.source !== "bundled") await prepareAppListIndexes(db, pluginId, pluginManifestWithFeatures(manifest, features));
+  const release = pluginManifestWithFeatures(manifest, features);
+  if (status === "active" && input.source !== "bundled") {
+    const conflict = current.status === "active" && current.manifest ? listIndexConflict(current.manifest, release) : null;
+    if (conflict) throw new PluginError("installation_incompatible", conflict, { reason: "list_index" });
+    await prepareAppListIndexes(db, pluginId, release);
+  }
   // The types change in the write that changes the manifest: no request that ends between leaves one beside the other's.
-  const types = await planAppObjectTypes(db, pluginId, manifest.objects);
+  const types = await planAppObjectTypes(db, pluginId, manifest.objects, current.manifest);
 
   try {
     await safeBatch(db, [

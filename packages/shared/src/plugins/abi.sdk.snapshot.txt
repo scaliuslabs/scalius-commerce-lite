@@ -6871,7 +6871,7 @@ export declare const APP_ERROR_CODES: {
     };
     readonly object_conflict: {
         readonly status: 409;
-        readonly meaning: "The record changed since it was read (or exists when it must not).";
+        readonly meaning: "The record changed since it was read (or exists when it must not), or other writes were in the way; nothing was written, so read it and try again.";
     };
     readonly object_invalid_batch: {
         readonly status: 400;

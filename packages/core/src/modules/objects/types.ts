@@ -6,6 +6,7 @@ import {
   parseObjectTypeHandle, objectTypeDeclarationSchema, objectFieldContext,
   type ObjectTypeDeclaration, type ObjectTypeInput, type ObjectTypeView, type ObjectField,
 } from "@scalius/shared/plugins/objects";
+import { OBJECT_INDEX_COLUMNS, objectIndexId } from "@scalius/shared/plugins/app-storage";
 import { isListRead } from "@scalius/shared/plugins/function-reads";
 import type { PluginManifest } from "@scalius/shared/plugins/manifest";
 import { parseCustomFieldValidations, type CustomFieldType } from "@scalius/shared/custom-fields";
@@ -127,11 +128,11 @@ async function assertFieldTypesKept(db: Database, current: ObjectTypeView, field
   }
 }
 /** The statements that change a type, for the caller's one batch; checked first against the records there are. */
-async function planTypeUpdate(db: Database, current: ObjectTypeView, spec: ObjectTypeDeclaration) {
+async function planTypeUpdate(db: Database, current: ObjectTypeView, spec: ObjectTypeDeclaration, keep?: ReadonlySet<string>) {
   await assertFieldTypesKept(db, current, spec.fields);
   const stored = (await db.select({ slotsJson: objectTypes.slotsJson, buildJson: objectTypes.buildJson }).from(objectTypes).where(eq(objectTypes.id, current.id)).get())!;
   const held = JSON.parse(stored.slotsJson) as ObjectSlots;
-  const { slots, added, freed } = moveSlots(held, current, spec);
+  const { slots, added, freed } = moveSlots(held, current, spec, keep);
   if (added.length && current.recordCount) await assertBuildable(db, current.id, spec.fields, slots, added);
   // A unique column that means another set, or none, is emptied now: what it held must not meet other values.
   const holding = (column: typeof objectRecords.u1 | typeof objectRecords.u2) => and(eq(objectRecords.typeId, current.id), isNotNull(column));
@@ -191,8 +192,9 @@ export interface AppObjectTypesPlan {
   /** After the batch: the first pages of what is new. */
   build(): Promise<void>;
 }
-/** What an app's types need to become what a release declares: new ones, changed ones, and those it no longer has. */
-export async function planAppObjectTypes(db: Database, pluginId: string, declared: Record<string, ObjectTypeDeclaration>): Promise<AppObjectTypesPlan> {
+/** What an app's types need to become what a release declares: new ones, changed ones, and those it no longer has. `running`: the version there is, whose lists may be read again. */
+export async function planAppObjectTypes(db: Database, pluginId: string, declared: Record<string, ObjectTypeDeclaration>, running: ListReads | null = null): Promise<AppObjectTypesPlan> {
+  const kept = running && listIndexes(running);
   const problems: string[] = [];
   const statements: unknown[] = [];
   const changed: string[] = [];
@@ -210,7 +212,7 @@ export async function planAppObjectTypes(db: Database, pluginId: string, declare
       const row = existing.get(type);
       if (!row) statements.push(db.insert(objectTypes).values({ id: objectTypeId(namespace, type), namespace, type, ...values(spec, namespace), slotsJson: slotsText(declaredSlots(spec)) }));
       else if (Object.entries(values(spec, pluginId)).some(([key, value]) => row[key as keyof ObjectTypeRow] !== value)) {
-        statements.push(...await planTypeUpdate(db, await requireType(db, row.id), spec));
+        statements.push(...await planTypeUpdate(db, await requireType(db, row.id), spec, kept?.get(type)));
         changed.push(row.id);
       }
     } catch (error) { problems.push(`${objectTypeHandle(pluginId, type)}: ${error instanceof Error ? error.message.slice(0, 200) : "could not be saved"}`); }
@@ -227,8 +229,12 @@ export async function syncAppObjectTypes(db: Database, pluginId: string, declare
   return [];
 }
 
-/** The indexes the lists a release's checkout functions and buyer pages declare are read through, by type. */
-function listIndexes(manifest: Pick<PluginManifest, "objects" | "functions" | "storefront">): Map<string, Set<string>> {
+type ListReads = Pick<PluginManifest, "objects" | "functions" | "storefront">;
+/**
+ * The indexes the lists a release's checkout functions and buyer pages declare are read through, by type: always plain
+ * ones, since a manifest that lists through a unique set alone is refused (`listReadIssues`).
+ */
+function listIndexes(manifest: ListReads): Map<string, Set<string>> {
   const needed = new Map<string, Set<string>>();
   for (const read of [...manifest.functions, ...manifest.storefront.extensions].flatMap(({ reads }) => reads)) {
     if (!isListRead(read)) continue;
@@ -242,11 +248,31 @@ function listIndexes(manifest: Pick<PluginManifest, "objects" | "functions" | "s
   return needed;
 }
 /**
+ * An index a release would take from the running version's lists, in words; null: none. Undone, such a release would
+ * leave checkout waiting until the store has built the index again, so it is refused.
+ */
+export function listIndexConflict(running: PluginManifest, release: PluginManifest): string | null {
+  for (const [type, reads] of listIndexes(running)) {
+    const [from, to] = [running.objects[type]!, release.objects[type]];
+    if (!to) continue;
+    const typeOf = ({ fields }: ObjectTypeDeclaration, key: string) => fields.find((field) => field.key === key)?.type;
+    const retyped = [...reads].filter((id) => id.split("+").some((key) => typeOf(to, key) !== undefined && typeOf(to, key) !== typeOf(from, key)));
+    const declared = new Set(to.indexes.map(objectIndexId));
+    const beside = [...reads].filter((id) => !declared.has(id));
+    const lost = retyped.length ? retyped : declared.size + beside.length > OBJECT_INDEX_COLUMNS.length ? beside : [];
+    if (lost.length) {
+      const names = lost.map((id) => id.replaceAll("+", " + ")).join(", ");
+      return `${running.name} lists its ${type} by ${names} at checkout, and ${release.version} leaves no place for that index while the two versions change over. The version you have goes on. Its developer can release a version between them that stops listing by it, or declares one index less.`;
+    }
+  }
+  return null;
+}
+/**
  * Before a release goes live: its checkout functions read their lists through indexes the store has built. One that is
  * missing is built beside those the running version reads, a small type's at once; while a large one's lasts this
  * refuses, saying how much is done, and the version there is goes on. So an update never stops a checkout.
  */
-export async function prepareAppListIndexes(db: Database, pluginId: string, manifest: PluginManifest): Promise<void> {
+export async function prepareAppListIndexes(db: Database, pluginId: string, manifest: PluginManifest, until = "The version you have goes on until it is built; start the new one then."): Promise<void> {
   for (const [type, needed] of listIndexes(manifest)) {
     const id = objectTypeId(pluginId, type);
     const ready = async () => {
@@ -256,7 +282,7 @@ export async function prepareAppListIndexes(db: Database, pluginId: string, mani
     const { row, missing } = await ready();
     if (!row || !missing.length) continue;
     const held = JSON.parse(row.slotsJson) as ObjectSlots;
-    const grown = growSlots(held, { fields: JSON.parse(row.fieldsJson), indexes: JSON.parse(row.indexesJson) }, manifest.objects[type]!, [...needed]);
+    const grown = growSlots(held, { fields: JSON.parse(row.fieldsJson), indexes: JSON.parse(row.indexesJson) }, manifest.objects[type]!, [...needed], missing);
     if (!grown) throw new ObjectError("object_index_building", `${type} has four indexes in use, and this release's checkout functions need another (${missing.join(", ").replaceAll("+", " + ")}) before it starts. Release a version first that needs one less.`);
     if (grown.added.length) {
       await assertBuildable(db, id, manifest.objects[type]!.fields, grown.slots, grown.added);
@@ -267,6 +293,6 @@ export async function prepareAppListIndexes(db: Database, pluginId: string, mani
     await buildAtOnce(db, id);
     const now = await ready();
     if (now.row) sawObjectType(id, now.row);
-    if (now.row && now.missing.length) throw indexBuilding(now.row, `${manifest.name} ${manifest.version} reads its ${type} at checkout through a new index. The version you have goes on until it is built; start the new one then.`);
+    if (now.row && now.missing.length) throw indexBuilding(now.row, `${manifest.name} ${manifest.version} reads its ${type} at checkout through a new index. ${until}`);
   }
 }

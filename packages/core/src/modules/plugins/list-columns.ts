@@ -160,7 +160,7 @@ export async function appListFilterCondition(
     }
     const typeId = objectTypeId(column.pluginId, column.source.object);
     const [state] = await objectTypeState(db, typeId);
-    const slot = state && slotsOfIndex(state, plan.index!).find((name) => plan.unique || name.startsWith("k"));
+    const slot = state && slotsOfIndex(state, plan.index!, plan.unique)[0];
     if (state && !slot) throw indexBuilding(state);
     return inArray(idColumn, sql`(SELECT ${objectRecords.id} FROM ${objectRecords} WHERE ${and(eq(objectRecords.typeId, typeId), slot ? planCondition(plan, objectRecords[slot]) : sql`1 = 0`)})`);
   }));

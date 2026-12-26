@@ -19,7 +19,7 @@
 // A read holds only through an index the type has and has built (build.ts).
 
 import type { Database } from "@scalius/database/client";
-import { batchGuardedInteger, buildBatchGuard, isBatchGuardError, safeBatch } from "@scalius/database/client";
+import { batchGuardedInteger, buildBatchGuard, isBatchGuardError, isDatabaseError, safeBatch } from "@scalius/database/client";
 import { objectRecords, objectTypes } from "@scalius/database/schema";
 import { and, asc, desc, eq, gt, lt, sql, type SQL } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
@@ -64,6 +64,9 @@ export async function readTotal<T>(db: Database, typeId: string, id: string, sta
   if (state && (!(JSON.parse(state.slotsJson) as ObjectSlots).t?.includes(id) || parseBuild(state.buildJson)?.slots.includes(totalSlot(id)))) throw indexBuilding(state);
   return { rows: rows as T[], state };
 }
+
+/** Other writes were in the way until the adapter gave up (adapter retries: `retryTursoConflicts`): nothing was written. */
+const crowded = () => new ObjectError("object_conflict", "Other writes of these records were in the way, and nothing was written: try again.");
 
 function uniqueViolation(error: unknown, type: StoredObjectType): ObjectError | null {
   for (let current: unknown = error, hops = 0; current && hops < 5; hops += 1) {
@@ -365,7 +368,8 @@ export async function writeObjectRecords(
       await readTypes(put);
       continue;
     }
-    if (isBatchGuardError(error, SHAPE_MARKER)) throw new ObjectError("object_conflict", "The object type was being updated: retry.");
+    if (isBatchGuardError(error, SHAPE_MARKER)) throw new ObjectError("object_conflict", "The object type was being updated: try again.");
+    if (isDatabaseError(error, "write_conflict")) throw crowded();
     const index = conflictIndex(error, operations.length);
     if (index !== null) throw conflictError(index, operations);
     const unique = [...put].map((name) => uniqueViolation(error, stored(name))).find((violation) => violation !== null);
@@ -412,7 +416,8 @@ export async function deleteObjectRecord(
   }
   const deleted = await db.delete(objectRecords)
     .where(and(owned(namespace, object), eq(objectRecords.id, recordId)))
-    .returning({ id: objectRecords.id });
+    .returning({ id: objectRecords.id })
+    .catch((error: unknown) => { throw isDatabaseError(error, "write_conflict") ? crowded() : error; });
   return deleted.length > 0;
 }
 

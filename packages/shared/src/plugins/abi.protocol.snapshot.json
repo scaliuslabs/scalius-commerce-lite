@@ -24696,7 +24696,7 @@
   },
   "object_conflict": {
    "status": 409,
-   "meaning": "The record changed since it was read (or exists when it must not)."
+   "meaning": "The record changed since it was read (or exists when it must not), or other writes were in the way; nothing was written, so read it and try again."
   },
   "object_invalid_batch": {
    "status": 400,

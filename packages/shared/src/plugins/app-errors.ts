@@ -203,7 +203,7 @@ export const APP_ERROR_CODES = {
   object_totals_too_wide: { status: 400, meaning: "The total adds up too many rows, answers too many groups or has a sum past the largest whole number kept exact; narrow where." },
   object_invalid_cursor: { status: 400, meaning: "The object query cursor is not valid." },
   object_unique_violation: { status: 409, meaning: "Another record holds the unique value." },
-  object_conflict: { status: 409, meaning: "The record changed since it was read (or exists when it must not)." },
+  object_conflict: { status: 409, meaning: "The record changed since it was read (or exists when it must not), or other writes were in the way; nothing was written, so read it and try again." },
   object_invalid_batch: { status: 400, meaning: "The batch is empty, too large or repeats a record." },
   object_not_found: { status: 404, meaning: "The record does not exist." },
   object_forbidden: { status: 403, meaning: "The app may not reach that object type." },

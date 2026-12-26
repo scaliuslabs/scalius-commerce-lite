@@ -5402,5 +5402,12 @@
   "change": "tables.limits.objects.totalsGroups: a new limit on apps (500).",
   "reason": "Pre-release (ranges and totals, Dec 26, 2026): totals are new, and so is what one call of them may add up and answer. An app that declares none is not touched; one that does narrows `where` when it is refused.",
   "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "fc49aa098964611c",
+  "change": "errors.object_conflict: the meaning changed.",
+  "reason": "Pre-release (ranges and totals, Dec 26, 2026): `object_conflict` also answers when many writes reach one type at the same moment and yours could not be made in time, where the store said `internal_error`. Nothing was written: read and try again, as you do already.",
+  "type": "break"
  }
 ]
