@@ -15,7 +15,9 @@
  * - Stacked and grid galleries fill the column left of the sticky info
  *   column (ProductPageLayout); on phones they are one swipeable row.
  */
-import { STOREFRONT_PHOTO_FRAMES, type ResolvedStorefrontThemeLayout, type StorefrontPhotoFrame } from "@scalius/shared/storefront-theme";
+import type { ResolvedStorefrontThemeLayout } from "@scalius/shared/storefront-theme";
+// The gallery's script loads this file: the frames alone, never the theme document's schema.
+import { STOREFRONT_PHOTO_FRAMES, type StorefrontPhotoFrame } from "@scalius/shared/storefront-theme/photo-frame";
 import { capSizesDensity, type ImageSlot } from "@/lib/responsive-image";
 
 export type ProductGalleryLayout = ResolvedStorefrontThemeLayout["productPage"];

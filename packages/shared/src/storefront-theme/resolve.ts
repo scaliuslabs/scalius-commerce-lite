@@ -45,14 +45,13 @@ import { STOREFRONT_SECTION_REGISTRY, storefrontVisibleSection, type StorefrontS
 import { STOREFRONT_PAGE_TEMPLATES, type StorefrontPageTemplateValue } from "./pages";
 import {
   STOREFRONT_DENSITY_SPECS,
-  storefrontPhotoFrame,
   type StorefrontDensity,
   type StorefrontDensitySpec,
-  type StorefrontPhotoFrame,
   type StorefrontImageFit,
   type StorefrontThemeSurface,
   type StorefrontThemeTokens,
 } from "./tokens";
+import { storefrontPhotoFrame, type StorefrontPhotoFrame } from "./photo-frame";
 
 export interface ResolvedStorefrontBlock {
   /** The variant that renders for this store. */
