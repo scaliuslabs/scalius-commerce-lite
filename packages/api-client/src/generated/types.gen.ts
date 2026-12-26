@@ -4498,6 +4498,24 @@ export type CustomerAccountSummary = {
             [key: string]: string;
         };
         lineKey?: string;
+        order?: string;
+        inputs?: Array<{
+            key: string;
+            label: string;
+            help?: string;
+            type: 'text' | 'multiline' | 'number' | 'boolean' | 'date' | 'choice' | 'file';
+            required?: boolean;
+            maxLength?: number;
+            min?: number;
+            max?: number;
+            choices?: Array<{
+                value: string;
+                label: string;
+            }>;
+            accept?: Array<'image/jpeg' | 'image/png' | 'image/webp' | 'application/pdf'>;
+            maxBytes?: number;
+            maxFiles?: number;
+        }>;
     }>;
 };
 
@@ -19309,6 +19327,24 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                     [key: string]: string;
                 };
                 lineKey?: string;
+                order?: string;
+                inputs?: Array<{
+                    key: string;
+                    label: string;
+                    help?: string;
+                    type: 'text' | 'multiline' | 'number' | 'boolean' | 'date' | 'choice' | 'file';
+                    required?: boolean;
+                    maxLength?: number;
+                    min?: number;
+                    max?: number;
+                    choices?: Array<{
+                        value: string;
+                        label: string;
+                    }>;
+                    accept?: Array<'image/jpeg' | 'image/png' | 'image/webp' | 'application/pdf'>;
+                    maxBytes?: number;
+                    maxFiles?: number;
+                }>;
             }>;
             appAnswers: {
                 [key: string]: string;
@@ -28604,6 +28640,24 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                         [key: string]: string;
                     };
                     lineKey?: string;
+                    order?: string;
+                    inputs?: Array<{
+                        key: string;
+                        label: string;
+                        help?: string;
+                        type: 'text' | 'multiline' | 'number' | 'boolean' | 'date' | 'choice' | 'file';
+                        required?: boolean;
+                        maxLength?: number;
+                        min?: number;
+                        max?: number;
+                        choices?: Array<{
+                            value: string;
+                            label: string;
+                        }>;
+                        accept?: Array<'image/jpeg' | 'image/png' | 'image/webp' | 'application/pdf'>;
+                        maxBytes?: number;
+                        maxFiles?: number;
+                    }>;
                 }>;
                 appAnswers: {
                     [key: string]: string;
@@ -42480,6 +42534,114 @@ export type PostApiV1AdminResourcesReviewsByIdReplyResponses = {
 };
 
 export type PostApiV1AdminResourcesReviewsByIdReplyResponse = PostApiV1AdminResourcesReviewsByIdReplyResponses[keyof PostApiV1AdminResourcesReviewsByIdReplyResponses];
+
+export type PostApiV1AdminResourcesCustomerConsentsData = {
+    body: {
+        /**
+         * A customer the store knows: their own e-mail or phone gets the consent. Leave out when you send a contact.
+         */
+        customerId?: string;
+        /**
+         * Somebody the store may not know yet: one phone number or one e-mail address.
+         */
+        contact?: {
+            /**
+             * For sms and whatsapp, as the person typed it.
+             */
+            phone?: string;
+            /**
+             * For email, as the person typed it.
+             */
+            email?: string;
+        };
+        /**
+         * What to call a customer the store does not know yet. Never changes the name of one it knows.
+         */
+        name?: string;
+        channel: 'email' | 'sms' | 'whatsapp';
+        /**
+         * The sentence the person agreed to, as they read it (at most 500 characters). The box beside it starts empty.
+         */
+        words: string;
+        /**
+         * Where they saw it: a path of the store (`/products/tee`), or a place ("Till 2").
+         */
+        page?: string;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/resources/customer-consents';
+};
+
+export type PostApiV1AdminResourcesCustomerConsentsErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1AdminResourcesCustomerConsentsError = PostApiV1AdminResourcesCustomerConsentsErrors[keyof PostApiV1AdminResourcesCustomerConsentsErrors];
+
+export type PostApiV1AdminResourcesCustomerConsentsResponses = {
+    /**
+     * The consent as it now stands
+     */
+    200: {
+        success: true;
+        data: {
+            consent: {
+                /**
+                 * The customer you named; null for a `contact`.
+                 */
+                customerId: string | null;
+                channel: 'email' | 'sms' | 'whatsapp';
+                /**
+                 * How the consent of a customer you named now stands. For a `contact` the same for everybody: `received`, or `pending` when the store confirms by e-mail.
+                 */
+                status: 'subscribed' | 'pending' | 'unsubscribed' | 'not_subscribed' | 'received';
+            };
+        };
+    };
+};
+
+export type PostApiV1AdminResourcesCustomerConsentsResponse = PostApiV1AdminResourcesCustomerConsentsResponses[keyof PostApiV1AdminResourcesCustomerConsentsResponses];
 
 export type GetApiV1AdminResourcesStaffData = {
     body?: never;
