@@ -7,7 +7,9 @@ import { useParcelBack } from "~/lib/api-mutations/parcels";
 import { orderReturnsQueryOptions } from "~/lib/api-query-options/orders";
 import { lazy } from "~/lib/lazy";
 import { ORDER_DETAIL_PREFETCH_STALE_MS } from "~/lib/order-detail-prefetch";
-import { returnedQuantities } from "./order-returns/shared";
+import type { OrderReturnDto } from "~/lib/order-return-workflow";
+import { formatOrderDate } from "./formatters";
+import { getOrderItemName, returnedQuantities } from "./order-returns/shared";
 import type { Order } from "./types";
 
 const ConfirmDialog = lazy(() => import("~/components/admin/shared/ConfirmDialog").then((module) => ({ default: module.ConfirmDialog })));
@@ -35,6 +37,16 @@ export function endsOrder(order: OrderOfParcel, back: ReadonlyArray<Pick<BackLin
     && item.fulfilledQuantity - (returned.get(item.id) ?? 0) <= (here.get(item.id) ?? 0));
 }
 
+/** What a return already took in of the lines in this parcel: whoever recorded one and presses too puts the same goods on the shelf twice. */
+function takenBefore(order: OrderOfParcel, back: readonly BackLine[], returns: ReadonlyArray<Pick<OrderReturnDto, "lines" | "receipts">>) {
+  const received = returnedQuantities(returns);
+  return order.items.filter((item) => received.has(item.id) && back.some((line) => line.orderItemId === item.id)).map((item) => {
+    const dates = returns.flatMap(({ lines, receipts }) => receipts.filter((receipt) => receipt.receivedQuantity > 0
+      && lines.some((line) => line.id === receipt.returnLineId && line.orderItemId === item.id)).map((receipt) => receipt.createdAt));
+    return { name: getOrderItemName(item), received: received.get(item.id)!, count: item.fulfilledQuantity, date: formatOrderDate(dates.sort().at(-1)) ?? "" };
+  });
+}
+
 /** The press, what it does in words, and the question before it where one is asked. */
 export function useParcelPress({ order, shipmentId, courier }: { order: OrderOfParcel; shipmentId: string; courier: string }) {
   const t = useMessages(parcelMessages);
@@ -56,11 +68,14 @@ export function useParcelPress({ order, shipmentId, courier }: { order: OrderOfP
       endsOrder(order, back, returnedQuantities(data?.returns ?? [])) ? t("parcelBack.told") : null,
     ].filter(Boolean).join(" ");
   };
+  /** Said before the press: goods of this parcel's lines that came back before it. */
+  const before = (back: readonly BackLine[]) => takenBefore(order, back, data?.returns ?? []).map((line) => t("parcelBack.takenBefore", line)).join(" ");
   const way = asked?.way;
   return {
     pending: mutation.isPending,
     press,
     effect,
+    before,
     ask: (next: Way, back: readonly BackLine[], count?: Count) => { setAsked({ way: next, back, count }); setOpen(true); },
     question: asked ? (
       <Suspense fallback={null}>
@@ -70,7 +85,7 @@ export function useParcelPress({ order, shipmentId, courier }: { order: OrderOfP
           title={t(way === "nothing" ? "parcelBack.nothingTitle" : "parcelBack.confirmTitle")}
           description={way === "nothing" ? t("parcelBack.nothingHelp")
             : way === "again" ? t("parcelBack.againConfirmHelp", { courier })
-              : `${t("parcelBack.confirmHelp", { courier })} ${effect(asked.back)}`}
+              : [t("parcelBack.confirmHelp", { courier }), before(asked.back), effect(asked.back)].filter(Boolean).join(" ")}
           confirmLabel={way === "nothing" ? t("parcelBack.nothing") : way === "again" ? t("parcelBack.again") : o("parcelBack")}
           isLoading={mutation.isPending}
           onConfirm={() => press(asked.way, asked.count)}

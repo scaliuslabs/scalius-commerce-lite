@@ -1,12 +1,13 @@
 // A kit's stored buyer state (its card's band and availability) follows its
 // items, after the write that moved them. A write refreshes only its own
 // products: an order for a SKU held by 200 kits pays for that SKU alone.
-// 0224's and 0229's queue triggers note the item SKU (`system_kv` key
+// Triggers (0224, 0229, 0285) note the item SKU (`system_kv` key
 // `catalog:kit-items:<sku>`, value `<version>|<last kit product refreshed>`:
 // every note bumps the version and resets the cursor) when its stock, tracking,
-// deletion or its product's public state moves; `refreshQueuedKitItems`
-// refreshes the kits in bounded chunks, run by the projection drain (apps/api
-// background/catalog.ts). Display may lag by that drain; checkout always
+// fulfilment kind, product, deletion or its product's public state moves;
+// `refreshQueuedKitItems` refreshes the kits in bounded chunks, run by the
+// projection drain (apps/api background/catalog.ts). A write of what an item
+// delivers refreshes its kits in its own batch (digital/assets.ts). Display may lag by that drain; checkout always
 // validates a kit's items, so nothing oversells.
 //
 // The refresh advances each kit product's cache key, whether its stored row

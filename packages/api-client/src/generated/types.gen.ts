@@ -76040,6 +76040,10 @@ export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdBackData = {
              */
             good: number;
         }>;
+        /**
+         * Beside `lines`, and only there: the parcel they were counted for. `kept_in_part` when the parcel is `partial_delivered` (the numbers say what came back), else `coming_back` (every unit is back, the numbers say what is good). If the courier has moved it on since, the answer is 409 `parcel_moved` with `now`, and nothing is written.
+         */
+        countedFor?: 'coming_back' | 'kept_in_part';
         notes?: string;
         /**
          * The units stay this order's, to be sent to the same customer again: the order goes back to confirmed, nothing is returned or put on sale, and the customer is told nothing. Not with `lines`, and not for a delivered, cancelled or refunded order.

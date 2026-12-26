@@ -188,7 +188,8 @@ function cachedOrderVersion(queryClient: QueryClient, orderId: string): number |
  * Actions without their own dialog also show the reason in the banner;
  * dialogs show `mutation.error` inline instead. `explainConflict` keeps the
  * server's reason for a 409 ("…already recorded as collected by Kamal.")
- * in the banner instead of the generic "This order changed".
+ * in the banner instead of the generic "This order changed", and so does a
+ * reason the action words itself (`refusal`), whatever its status.
  */
 async function onOrderError(
   queryClient: QueryClient,
@@ -196,7 +197,8 @@ async function onOrderError(
   error: unknown,
   { banner, refresh = false, explainConflict = false, refusal }: { banner: boolean; refresh?: boolean } & Pick<OrderCommandOptions<never, never>, "explainConflict" | "refusal">,
 ): Promise<void> {
-  const words = (refusal ? (await refusal().catch(() => null))?.(error) : null) ?? orderErrorMessage(error);
+  const own = refusal && (await refusal().catch(() => null))?.(error);
+  const words = own ?? orderErrorMessage(error);
   if (banner) showOrderNotice(orderId, words);
   const status = errorStatus(error);
   const refused = status === 400 || status === 409;
@@ -204,7 +206,7 @@ async function onOrderError(
   const before = cachedOrderVersion(queryClient, orderId);
   await invalidateOrder(queryClient, orderId);
   const after = cachedOrderVersion(queryClient, orderId);
-  if (status === 409 && explainConflict) {
+  if (own || (status === 409 && explainConflict)) {
     showOrderNotice(orderId, words);
   } else if (status === 409 ||(refused && before !== undefined && after !== undefined && after !== before)) {
     showOrderNotice(orderId, msg("error.orderChanged"));

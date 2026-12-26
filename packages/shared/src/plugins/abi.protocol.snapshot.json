@@ -29278,6 +29278,7 @@
       "confirmed",
       "shipped",
       "cancelled",
+      "returned",
       "refunded"
      ],
      "to": "delivered"
