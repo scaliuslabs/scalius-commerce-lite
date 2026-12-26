@@ -38,10 +38,9 @@ const SCANNER_REASONS: Record<string, Key> = {
 };
 
 const DASHBOARD_STOCKTAKE_REASON = "Manual stocktake";
-const ORDER_SENTENCE = /^(Stock deducted|Deducted stock restored|Reserved \d+|Released \d+|Reservation released|Restored \d+)/;
 
 /**
- * Stored movement notes are server sentences ("Stock deducted on … for order …",
+ * Stored movement notes are server sentences ("Received on purchase order PO1001",
  * "Stocktake: Option matrix edit") with an optional note a person typed. Map the
  * known sentences to catalog labels and keep only the person's own words.
  */
@@ -96,7 +95,7 @@ export function describeMovementNote(
   if (/rollback/i.test(text)) return { labels: ["sourceCheckoutFailed"], note: null };
   if (/^expired /.test(text)) return { labels: ["sourceHoldExpired"], note: null };
 
-  // Order and system sentences are said by the type badge and order link; keep only people's notes.
-  const typedByPerson = movement.actorType !== "system" && !movement.orderId && !ORDER_SENTENCE.test(text);
+  // What else the system wrote, the type badge and the order link already say: only people's notes stay.
+  const typedByPerson = movement.actorType !== "system" && !movement.orderId;
   return { labels: [], note: typedByPerson ? text : null };
 }
