@@ -25,7 +25,10 @@ export type ObjectShape = Pick<ObjectTypeDeclaration, "indexes" | "unique" | "to
 export type IndexColumn = (typeof OBJECT_INDEX_COLUMNS)[number];
 export type UniqueColumn = (typeof OBJECT_UNIQUE_COLUMNS)[number];
 export type SlotColumn = IndexColumn | UniqueColumn;
-export type ObjectSlots = Partial<Record<SlotColumn, string>> & { t?: string[] };
+/** `f`: fields an index built early for a release needs and the installed version does not have (`growSlots`). */
+export type ObjectSlots = Partial<Record<SlotColumn, string>> & { t?: string[]; f?: FieldType[] };
+type FieldType = Pick<ObjectField, "key" | "type">;
+type Fields = Pick<ObjectTypeDeclaration, "fields">;
 export const SLOT_COLUMNS: readonly SlotColumn[] = [...OBJECT_INDEX_COLUMNS, ...OBJECT_UNIQUE_COLUMNS];
 /** A total's name among a build's slots, beside the columns'. */
 export const totalSlot = (id: string) => `t:${id}`;
@@ -33,8 +36,13 @@ export const totalSlot = (id: string) => `t:${id}`;
 const totalIds = (shape: Pick<ObjectShape, "totals">) => [...new Set(Object.values(shape.totals ?? {}).map(objectTotalId))];
 /** Text with its keys in one order, so that equal slots are equal text. */
 export const slotsText = (slots: ObjectSlots): string => JSON.stringify(Object.fromEntries([
-  ...SLOT_COLUMNS.flatMap((column) => slots[column] === undefined ? [] : [[column, slots[column]]]), ...(slots.t?.length ? [["t", slots.t]] : []),
+  ...SLOT_COLUMNS.flatMap((column) => slots[column] === undefined ? [] : [[column, slots[column]]]), ...(slots.t?.length ? [["t", slots.t]] : []), ...(slots.f?.length ? [["f", slots.f]] : []),
 ]));
+/** Whether the fields of an index or total are of one type before and after: a decimal is ordered as one only where its type is known. */
+const keepsFields = (before: readonly FieldType[], after: readonly FieldType[]) => {
+  const typeOf = (fields: readonly FieldType[], key: string) => fields.find((field) => field.key === key)?.type;
+  return (id: string) => id.split(/[+:]/).every((key) => !key || (typeOf(after, key) !== undefined && typeOf(before, key) === typeOf(after, key)));
+};
 /** The slots of a type that never changed: each in the place its declaration gives it. */
 export const declaredSlots = (shape: ObjectShape): ObjectSlots => ({
   ...Object.fromEntries([...shape.indexes.map((entry, at) => [OBJECT_INDEX_COLUMNS[at], objectIndexId(entry)]), ...shape.unique.map((entry, at) => [OBJECT_UNIQUE_COLUMNS[at], objectIndexId(entry)])]),
@@ -46,12 +54,13 @@ export const declaredSlots = (shape: ObjectShape): ObjectSlots => ({
  * what only `from` names stays filled where no other needs the column; `added` lacks its records, `freed` unique columns
  * no longer mean what they hold.
  */
-export function moveSlots(slots: ObjectSlots, from: ObjectShape, to: ObjectShape): { slots: ObjectSlots; added: string[]; freed: UniqueColumn[] } {
+export function moveSlots(slots: ObjectSlots, from: Fields & ObjectShape, to: Fields & ObjectShape): { slots: ObjectSlots; added: string[]; freed: UniqueColumn[] } {
   const next: ObjectSlots = {};
   const added: string[] = [];
+  const same = keepsFields([...from.fields, ...slots.f ?? []], to.fields);
   const place = <C extends SlotColumn>(columns: readonly C[], wanted: readonly string[], spare: ReadonlySet<string>) => {
-    const missing = wanted.filter((id) => !columns.some((column) => slots[column] === id && (next[column] = id)));
-    for (const column of columns) if (next[column] === undefined && slots[column] !== undefined && spare.has(slots[column]!)) next[column] = slots[column];
+    const missing = wanted.filter((id) => !columns.some((column) => slots[column] === id && same(id) && (next[column] = id)));
+    for (const column of columns) if (next[column] === undefined && slots[column] !== undefined && spare.has(slots[column]!) && same(slots[column]!)) next[column] = slots[column];
     for (const id of missing) {
       const column = columns.find((each) => next[each] === undefined) ?? columns.find((each) => !wanted.includes(next[each]!))!;
       next[column] = id;
@@ -63,25 +72,36 @@ export function moveSlots(slots: ObjectSlots, from: ObjectShape, to: ObjectShape
   place(OBJECT_UNIQUE_COLUMNS, to.unique.map(objectIndexId), new Set());
   const wanted = totalIds(to);
   // A type without totals keeps none: one a checkout writes may have none (manifest.ts).
-  const totals = wanted.length ? [...new Set([...wanted, ...totalIds(from).filter((id) => slots.t?.includes(id))])] : [];
+  const totals = wanted.length ? [...new Set([...wanted, ...totalIds(from).filter((id) => slots.t?.includes(id) && same(id))])] : [];
   if (totals.length) next.t = totals;
-  added.push(...totals.filter((id) => !slots.t?.includes(id)).map(totalSlot));
-  return { slots: next, added, freed: OBJECT_UNIQUE_COLUMNS.filter((column) => slots[column] !== undefined && slots[column] !== next[column]) };
+  added.push(...totals.filter((id) => !slots.t?.includes(id) || !same(id)).map(totalSlot));
+  return { slots: next, added, freed: OBJECT_UNIQUE_COLUMNS.filter((column) => slots[column] !== undefined && (slots[column] !== next[column] || added.includes(column))) };
 }
 
-/** The slots with more indexes beside those the type declares now, or null where no column is left. */
-export function growSlots(slots: ObjectSlots, declared: ObjectShape, needed: readonly string[]): { slots: ObjectSlots; added: string[] } | null {
+/** What of a release's `needed` indexes no column holds as the release's fields have it. */
+export const missingIndexes = (state: StoredObjectType & Pick<ObjectTypeState, "buildJson">, release: Fields, needed: readonly string[]): string[] => {
+  const same = keepsFields([...JSON.parse(state.fieldsJson) as ObjectField[], ...(JSON.parse(state.slotsJson) as ObjectSlots).f ?? []], release.fields);
+  return needed.filter((id) => !same(id) || !slotsOfIndex(state, id).length);
+};
+
+/** The slots with a release's `needed` indexes beside those the type declares now, or null where no column is left. */
+export function growSlots(slots: ObjectSlots, declared: Fields & Pick<ObjectShape, "indexes">, release: Fields, needed: readonly string[]): { slots: ObjectSlots; added: string[] } | null {
+  const same = keepsFields([...declared.fields, ...slots.f ?? []], release.fields);
   const next = { ...slots };
   const added: string[] = [];
-  const kept = new Set([...declared.indexes.map(objectIndexId), ...needed]);
+  const own = new Set(declared.indexes.map(objectIndexId));
+  const kept = new Set([...own, ...needed]);
   for (const id of needed) {
-    if (OBJECT_INDEX_COLUMNS.some((column) => next[column] === id)) continue;
-    const column = OBJECT_INDEX_COLUMNS.find((each) => next[each] === undefined) ?? OBJECT_INDEX_COLUMNS.find((each) => !kept.has(next[each]!));
+    const held = OBJECT_INDEX_COLUMNS.find((column) => next[column] === id);
+    if (held && same(id)) continue;
+    // One the running version reads keeps its column; the two versions cannot mean one field differently.
+    const column = held ? (own.has(id) ? undefined : held) : OBJECT_INDEX_COLUMNS.find((each) => next[each] === undefined) ?? OBJECT_INDEX_COLUMNS.find((each) => !kept.has(next[each]!));
     if (!column) return null;
     next[column] = id;
     added.push(column);
   }
-  return { slots: next, added };
+  const brought = release.fields.filter(({ key }) => !declared.fields.some((field) => field.key === key) && needed.some((id) => id.split("+").includes(key)));
+  return { slots: { ...next, f: brought.map(({ key, type }) => ({ key, type })) }, added };
 }
 
 /**
@@ -139,8 +159,8 @@ const totalOf = (id: string) => {
  * stands in the running version's way.
  */
 export function fillSlots(type: StoredObjectType, data: Record<string, unknown>, own?: ReadonlySet<string>): { columns: Columns; unfilled: string[] } {
-  const fields = JSON.parse(type.fieldsJson) as ObjectField[];
   const slots = JSON.parse(type.slotsJson) as ObjectSlots;
+  const fields = [...JSON.parse(type.fieldsJson), ...slots.f ?? []] as ObjectField[];
   const columns: Columns = { k1: null, k2: null, k3: null, k4: null, u1: null, u2: null, totalsJson: null };
   const unfilled: string[] = [];
   const fill = (slot: string, id: string, work: () => void) => {

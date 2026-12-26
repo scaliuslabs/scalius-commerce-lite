@@ -16,7 +16,7 @@ import { assertBuildable, buildJsonSql, buildObjectTypes } from "./build";
 import { ObjectError } from "./errors";
 import { planList } from "./index-encoding";
 import { restateRecords } from "./records";
-import { declaredSlots, growSlots, indexBuilding, moveSlots, sawObjectType, slotsOfIndex, slotsText, type ObjectSlots } from "./slots";
+import { declaredSlots, growSlots, indexBuilding, missingIndexes, moveSlots, sawObjectType, slotsText, type ObjectSlots } from "./slots";
 
 export type { ObjectTypeView } from "@scalius/shared/plugins/objects";
 export type ObjectWriter = { kind: "merchant" } | { kind: "plugin"; pluginId: string };
@@ -251,12 +251,12 @@ export async function prepareAppListIndexes(db: Database, pluginId: string, mani
     const id = objectTypeId(pluginId, type);
     const ready = async () => {
       const row = await db.select().from(objectTypes).where(eq(objectTypes.id, id)).get();
-      return { row, missing: row ? [...needed].filter((index) => !slotsOfIndex(row, index).length) : [] };
+      return { row, missing: row ? missingIndexes(row, manifest.objects[type]!, [...needed]) : [] };
     };
     const { row, missing } = await ready();
     if (!row || !missing.length) continue;
     const held = JSON.parse(row.slotsJson) as ObjectSlots;
-    const grown = growSlots(held, { indexes: JSON.parse(row.indexesJson), unique: [] }, missing);
+    const grown = growSlots(held, { fields: JSON.parse(row.fieldsJson), indexes: JSON.parse(row.indexesJson) }, manifest.objects[type]!, [...needed]);
     if (!grown) throw new ObjectError("object_index_building", `${type} has four indexes in use, and this release's checkout functions need another (${missing.join(", ").replaceAll("+", " + ")}) before it starts. Release a version first that needs one less.`);
     if (grown.added.length) {
       await assertBuildable(db, id, manifest.objects[type]!.fields, grown.slots, grown.added);
