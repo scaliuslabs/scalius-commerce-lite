@@ -237,4 +237,5 @@ export const SCHEMA_MIGRATIONS = [
   { version: 284, name: "0284_all_money_back_all_units_off", sourceSha256: "46ffa896a35114929032e4be5cbfda164ea9bc334f808ffa6482a54ddcfd4b44" },
   { version: 285, name: "0285_kit_item_fulfillment_queue", sourceSha256: "4453536e380d60b3b490cbcd53819b4adcd0387bd6139e035675f2860a00fd8e" },
   { version: 286, name: "0286_transfer_losses", sourceSha256: "7dc353e4739bb3b6b0f0eb46d420be1ead078d85746a793dc52198a5738a03b0" },
+  { version: 287, name: "0287_purchase_order_extra_units", sourceSha256: "dae963055692874e1f4cb27b56abfc2d5365109dbd8f250f7ca4d95342a5cefd" },
 ] as const;

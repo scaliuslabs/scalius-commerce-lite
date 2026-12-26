@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "b93eafa9-57c4-40ad-b8ae-3aa70237c318",
-  "prevId": "a0c3f23a-9d15-4083-a66c-9c60d6b5e5ab",
+  "id": "70f050b4-2232-4008-aaff-b2351ef924a7",
+  "prevId": "b93eafa9-57c4-40ad-b8ae-3aa70237c318",
   "tables": {
     "account": {
       "name": "account",
@@ -19536,6 +19536,14 @@
           "autoincrement": false,
           "default": 0
         },
+        "extra_quantity": {
+          "name": "extra_quantity",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
         "unit_cost_minor": {
           "name": "unit_cost_minor",
           "type": "integer",
@@ -19612,6 +19620,10 @@
         "purchase_order_lines_quantities": {
           "name": "purchase_order_lines_quantities",
           "value": "\"purchase_order_lines\".\"quantity\" >= 1 AND \"purchase_order_lines\".\"received_quantity\" >= 0 AND \"purchase_order_lines\".\"received_quantity\" <= \"purchase_order_lines\".\"quantity\""
+        },
+        "purchase_order_lines_extra_nonnegative": {
+          "name": "purchase_order_lines_extra_nonnegative",
+          "value": "\"purchase_order_lines\".\"extra_quantity\" >= 0"
         },
         "purchase_order_lines_unit_cost_nonnegative": {
           "name": "purchase_order_lines_unit_cost_nonnegative",

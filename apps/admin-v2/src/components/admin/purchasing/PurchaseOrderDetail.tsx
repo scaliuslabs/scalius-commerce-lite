@@ -78,7 +78,7 @@ export function PurchaseOrderDetail({ order, onReload }: { order: PurchaseOrder;
   const cancellable = canEdit && (open || order.status === "draft");
   // The details carry the extra costs: editing them needs to see costs.
   const editable = canDraftPurchaseOrders && (open || order.status === "draft");
-  const progress = order.quantity > 0 ? Math.round((order.receivedQuantity / order.quantity) * 100) : 0;
+  const progress = order.quantity > 0 ? Math.min(100, Math.round((order.receivedQuantity / order.quantity) * 100)) : 0;
 
   const exportCsv = async () => {
     if (exporting) return;

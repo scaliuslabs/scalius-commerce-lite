@@ -54138,6 +54138,10 @@ export type PostApiV1AdminResourcesPurchaseOrdersByIdReceiveData = {
         }>;
         updateCost?: boolean;
         /**
+         * Take units beyond the ordered quantity too. Ask the person first: without it a receipt of more than is still to come is refused (409 `quantity_exceeds_open`).
+         */
+        acceptExtra?: boolean;
+        /**
          * The revision the units were counted against: a receipt booked since is refused with 409. Left out, the receipt is booked whatever happened since.
          */
         expectedRevision?: number;

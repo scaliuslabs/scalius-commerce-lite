@@ -47,7 +47,7 @@ import { isGiftCardExpired } from "@scalius/core/modules/gift-cards";
 import { readPayoutRepresentation } from "@scalius/core/modules/payouts";
 import { readWarrantyRepresentations } from "@scalius/core/modules/warranty";
 import { readConversationRepresentation } from "@scalius/core/modules/conversations";
-import { transferRemainder } from "@scalius/core/modules/inventory";
+import { arrivedQuantitySql, transferRemainder } from "@scalius/core/modules/inventory";
 import { readStoreCurrency } from "@scalius/core/modules/markets";
 import { buyerLanguage, buyerLocaleSql } from "@scalius/core/modules/notifications";
 import { loadProductMediaProjections, parsePublishedChannelIds, productVariantBarcodeIdentityIn, publishedChannelIdsSql, resolveProductImageRepresentation } from "@scalius/core/modules/products";
@@ -779,7 +779,7 @@ export async function readPurchaseOrderRepresentations(db: Database, ids: readon
         id: purchaseOrderLines.id,
         variantId: purchaseOrderLines.variantId,
         quantity: purchaseOrderLines.quantity,
-        receivedQuantity: purchaseOrderLines.receivedQuantity,
+        receivedQuantity: arrivedQuantitySql.as("po_line_arrived"),
         unitCostMinor: purchaseOrderLines.unitCostMinor,
       }).from(purchaseOrderLines).where(inJsonArray(purchaseOrderLines.purchaseOrderId, wave))
         .orderBy(asc(purchaseOrderLines.purchaseOrderId), asc(purchaseOrderLines.position), asc(purchaseOrderLines.id)),
