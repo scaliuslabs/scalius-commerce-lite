@@ -7,7 +7,7 @@ export interface NoorSectionFixture {
 }
 
 export const NOOR_SECTION_FIXTURES = {
-  marquee: { subject: ".noor-marquee", values: { items: [{ text: "Explore the collection" }, { text: "Find your next favourite" }, { text: "See the details" }], style: "outline" } },
+  marquee: { subject: ".noor-marquee", values: { items: [{ text: "Explore the collection" }, { text: "Find your next favourite" }, { text: "See the details" }], style: "solid" } },
   testimonials: { subject: ".noor-s-testimonials", values: { heading: "Fixture review layout", style: "row", items: [
     { name: "Gallery reviewer A", quote: "A sample review used only to test how a longer quote wraps across several lines on a small screen.", detail: "Authored gallery fixture", rating: 4, photo: "" },
     { name: "Gallery reviewer B", quote: "A shorter sample quote.", detail: "Authored gallery fixture", rating: 5, photo: "square-review" },
