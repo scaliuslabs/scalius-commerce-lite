@@ -21,6 +21,7 @@ const RULE_16: RoutePermission = {"allOf":["media.upload","products.edit"]};
 const RULE_17: RoutePermission = {"anyOf":["products.view","settings.general.view"]};
 const RULE_18: RoutePermission = {"allOf":["conversations.reply","orders.edit"]};
 const RULE_19: RoutePermission = {"anyOf":["attributes.view","products.view"]};
+const RULE_20: RoutePermission = {"permission":"apps.view","orOfApp":true};
 
 export const ROUTE_PERMISSIONS: RoutePermissionTable = {
   "/api/v1/admin/abandoned-checkouts": { DELETE: "orders.delete", GET: "orders.view" },
@@ -57,12 +58,12 @@ export const ROUTE_PERMISSIONS: RoutePermissionTable = {
   "/api/v1/admin/analytics/tracking-health": { GET: "analytics.view" },
   "/api/v1/admin/app-sign-ins": { GET: RULE_13 },
   "/api/v1/admin/app-sign-ins/*": { DELETE: RULE_13 },
-  "/api/v1/admin/app-sign-ins/allow": { POST: "apps.view" },
+  "/api/v1/admin/app-sign-ins/allow": { POST: RULE_20 },
   "/api/v1/admin/app-sign-ins/apps/*": { GET: "apps.manage" },
   "/api/v1/admin/app-sign-ins/apps/*/*": { DELETE: "apps.manage" },
-  "/api/v1/admin/app-sign-ins/lookup": { POST: "apps.view" },
-  "/api/v1/admin/app-sign-ins/refuse": { POST: "apps.view" },
-  "/api/v1/admin/app-sign-ins/typed/*": { GET: "apps.view" },
+  "/api/v1/admin/app-sign-ins/lookup": { POST: RULE_20 },
+  "/api/v1/admin/app-sign-ins/refuse": { POST: RULE_20 },
+  "/api/v1/admin/app-sign-ins/typed/*": { GET: RULE_20 },
   "/api/v1/admin/apps": { GET: "apps.view" },
   "/api/v1/admin/apps/*": { GET: "apps.view" },
   "/api/v1/admin/apps/*/activate": { POST: "apps.manage" },
@@ -75,12 +76,12 @@ export const ROUTE_PERMISSIONS: RoutePermissionTable = {
   "/api/v1/admin/apps/*/features/*/enable": { POST: "apps.manage" },
   "/api/v1/admin/apps/*/functions/*/blocking": { POST: "apps.manage" },
   "/api/v1/admin/apps/*/logs": { GET: "apps.view" },
-  "/api/v1/admin/apps/*/screens/*": { GET: "apps.view" },
+  "/api/v1/admin/apps/*/screens/*": { GET: RULE_20 },
   "/api/v1/admin/apps/*/settings": { PUT: "apps.manage" },
   "/api/v1/admin/apps/*/stop": { POST: "apps.manage" },
   "/api/v1/admin/apps/*/uninstall": { POST: "apps.manage" },
   "/api/v1/admin/apps/*/update": { POST: "apps.manage" },
-  "/api/v1/admin/apps/*/uploads": { POST: {"allOf":["apps.use","apps.view"]} },
+  "/api/v1/admin/apps/*/uploads": { POST: {"allOf":["apps.use","apps.view"],"orOfApp":true} },
   "/api/v1/admin/apps/function-order": { GET: "apps.view", PUT: "apps.manage" },
   "/api/v1/admin/apps/registry": { GET: "apps.view" },
   "/api/v1/admin/apps/registry/install": { POST: "apps.manage" },
@@ -90,7 +91,7 @@ export const ROUTE_PERMISSIONS: RoutePermissionTable = {
   "/api/v1/admin/apps/removed-data/*/hand-over": { POST: "apps.manage" },
   "/api/v1/admin/apps/stop-all": { POST: "apps.manage" },
   "/api/v1/admin/apps/storefront-problems": { GET: {"anyOf":["apps.view","settings.theme.edit"]} },
-  "/api/v1/admin/apps/surfaces": { GET: "apps.view" },
+  "/api/v1/admin/apps/surfaces": { GET: RULE_20 },
   "/api/v1/admin/apps/upload": { POST: "apps.manage" },
   "/api/v1/admin/attributes": { GET: RULE_19 },
   "/api/v1/admin/attributes/*/convert-type": { POST: "attributes.edit" },
