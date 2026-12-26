@@ -210,10 +210,8 @@ function ShipmentRecoveryNotice({ order, canManage, onCourierCheck }: {
 }
 
 function ShipmentRow({
+  order,
   shipment,
-  couriers,
-  fulfillments,
-  items,
   canManage,
   refreshBlockedReason,
   statusLabel,
@@ -225,10 +223,8 @@ function ShipmentRow({
   money,
   onUpdated,
 }: {
+  order: Order;
   shipment: OrderShipment;
-  couriers: Order["deliveryProviders"];
-  fulfillments: readonly OrderFulfillment[];
-  items: readonly OrderItem[];
   canManage: boolean;
   refreshBlockedReason?: string;
   /** Overrides the courier status, e.g. "Delivery failed · attempt 1 · No cash". */
@@ -251,7 +247,8 @@ function ShipmentRow({
   const { waiting } = shipment;
   const refreshable = Boolean(shipment.providerId);
   const trackingUrl = trackingUrlFor(shipment);
-  const words = courierWords(shipment, couriers);
+  const words = courierWords(shipment, order.deliveryProviders);
+  const lines = shipmentLines(shipment.id, order.fulfillments ?? [], order.items);
   // A parcel simply on its way says one thing: since when there was no news.
   const quietDays = !isSettledShipment(shipment.status) && !asksForStaff(shipment) ? silentDays(shipment) : null;
   // A code its app has no words for: staff hear that the courier said something new, and what.
@@ -274,7 +271,7 @@ function ShipmentRow({
         />
         <span className="flex flex-wrap items-center justify-end gap-1 text-muted-foreground">
           {formatOrderDate(shipment.createdAt)}
-          {back && !asksForStaff(shipment) ? <ParcelMenuButton orderId={shipment.orderId} shipmentId={shipment.id} again={back.again} courier={provider ?? t("fulfill.defaultCourier")} /> : null}
+          {back && !asksForStaff(shipment) ? <ParcelMenuButton order={order} shipmentId={shipment.id} lines={lines} again={back.again} courier={provider ?? t("fulfill.defaultCourier")} /> : null}
         </span>
       </div>
       {waiting ? (
@@ -291,7 +288,7 @@ function ShipmentRow({
         {shipment.providerType !== "manual" && shipment.courierName && shipment.courierName !== shipment.providerName ? ` · ${shipment.courierName}` : ""}
       </p>
       <ul className="text-muted-foreground">
-        {shipmentLines(shipment.id, fulfillments, items).map((line) => (
+        {lines.map((line) => (
           <li key={line.id} className="break-words tabular-nums">{formatNumber(line.quantity)} × {line.name}</li>
         ))}
       </ul>
@@ -331,7 +328,7 @@ function ShipmentRow({
       {cancel ? <CancelBooking orderId={shipment.orderId} shipmentId={shipment.id} {...cancel} /> : null}
       {back && asksForStaff(shipment) ? (
         <ParcelPart waiting={<AskRoom />}>{({ ParcelBack }) => (
-          <ParcelBack orderId={shipment.orderId} shipment={shipment} again={back.again} courier={provider ?? t("fulfill.defaultCourier")} lines={shipmentLines(shipment.id, fulfillments, items)} askedFor={askedFor} />
+          <ParcelBack order={order} shipment={shipment} again={back.again} courier={provider ?? t("fulfill.defaultCourier")} lines={lines} askedFor={askedFor} />
         )}</ParcelPart>
       ) : null}
     </li>
@@ -573,10 +570,8 @@ export function ShipmentCard({ order, request }: { order: Order; request?: Order
                 return (
                   <ShipmentRow
                   key={shipment.id}
+                  order={order}
                   shipment={shipment}
-                  couriers={order.deliveryProviders}
-                  fulfillments={order.fulfillments ?? []}
-                  items={order.items}
                   canManage={canManage}
                   refreshBlockedReason={refreshBlockedReason}
                   statusLabel={shipment.id === openShipmentId ? openLabel : undefined}

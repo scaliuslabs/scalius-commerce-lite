@@ -1,40 +1,80 @@
 import { lazy, Suspense, useState } from "react";
-import { useOpenedOnce } from "~/hooks/use-opened-once";
+import { useQuery } from "@tanstack/react-query";
 import { useMessages } from "~/i18n";
 import { orderDetailMessages } from "~/i18n/order-detail";
 import { parcelMessages } from "~/i18n/parcel";
 import { useParcelBack } from "~/lib/api-mutations/parcels";
+import { orderReturnsQueryOptions } from "~/lib/api-query-options/orders";
+import { ORDER_DETAIL_PREFETCH_STALE_MS } from "~/lib/order-detail-prefetch";
+import { returnedQuantities } from "./order-returns/shared";
+import type { Order } from "./types";
 
 const ConfirmDialog = lazy(() => import("~/components/admin/shared/ConfirmDialog").then((module) => ({ default: module.ConfirmDialog })));
 
-/** The press, and the question before it for a parcel nobody said comes back. */
-export function useParcelPress({ orderId, shipmentId, courier }: { orderId: string; shipmentId: string; courier: string }) {
+/** How many of each line are in the shop, and of those how many can be sold again. */
+export type BackLine = { orderItemId: string; quantity: number; good: number };
+/** What the numbers were counted for: a parcel on its way back whole, or what is left of one the customer kept in part. */
+export type CountedFor = "coming_back" | "kept_in_part";
+type Count = { lines: BackLine[]; countedFor: CountedFor };
+/** "nothing": the customer kept every item of a parcel that was partly delivered. */
+type Way = "back" | "again" | "nothing";
+export type OrderOfParcel = Pick<Order, "id" | "status" | "paymentStatus" | "items">;
+
+const COMES_BACK = new Set(["confirmed", "processing", "shipped", "delivered", "completed"]);
+
+/**
+ * Whether the order came back with these units, which its customer is told:
+ * nothing of it is left to send, and nothing else is on its way or with the
+ * customer. The server's rule (`orderEndByUnits`), said before the press.
+ */
+export function endsOrder(order: OrderOfParcel, back: ReadonlyArray<Pick<BackLine, "orderItemId" | "quantity">>, returned: ReadonlyMap<string, number>): boolean {
+  const here = new Map(back.map((line) => [line.orderItemId, line.quantity]));
+  return COMES_BACK.has(order.status.toLowerCase()) && order.items.every((item) =>
+    (order.paymentStatus === "refunded" || item.fulfillableQuantity <= 0)
+    && item.fulfilledQuantity - (returned.get(item.id) ?? 0) <= (here.get(item.id) ?? 0));
+}
+
+/** The press, what it does in words, and the question before it where one is asked. */
+export function useParcelPress({ order, shipmentId, courier }: { order: OrderOfParcel; shipmentId: string; courier: string }) {
   const t = useMessages(parcelMessages);
   const o = useMessages(orderDetailMessages);
   const mutation = useParcelBack();
-  const [asking, setAsking] = useState<"back" | "again" | null>(null);
-  const [lines, setLines] = useState<PressLines>();
-  const opened = useOpenedOnce(asking !== null);
-  const press = (way: "back" | "again", wrong?: PressLines) => mutation.mutate({
-    orderId, shipmentId, ...(way === "again" ? { sendAgain: true } : wrong ? { lines: wrong } : {}),
-  }, { onSettled: () => setAsking(null) });
+  // The Returns card reads the same query.
+  const { data } = useQuery({ ...orderReturnsQueryOptions(order.id), staleTime: ORDER_DETAIL_PREFETCH_STALE_MS });
+  const [asked, setAsked] = useState<{ way: Way; back: readonly BackLine[]; count: Count | undefined } | null>(null);
+  const [open, setOpen] = useState(false);
+  const press = (way: Way, count?: Count) => mutation.mutate({
+    orderId: order.id, shipmentId, ...(way === "again" ? { sendAgain: true } : count),
+  }, { onSettled: () => setOpen(false) });
+  /** What "It is here" does with these units. */
+  const effect = (back: readonly BackLine[]) => {
+    const count = back.reduce((sum, line) => sum + line.quantity, 0);
+    const good = back.reduce((sum, line) => sum + line.good, 0);
+    return [
+      count === 0 ? null : good === count ? t("parcelBack.allOnSale") : good === 0 ? t("parcelBack.noneOnSale") : t("parcelBack.someOnSale", { good, count }),
+      endsOrder(order, back, returnedQuantities(data?.returns ?? [])) ? t("parcelBack.told") : null,
+    ].filter(Boolean).join(" ");
+  };
+  const way = asked?.way;
   return {
     pending: mutation.isPending,
     press,
-    ask: (way: "back" | "again", wrong?: PressLines) => { setLines(wrong); setAsking(way); },
-    question: opened ? (
+    effect,
+    ask: (next: Way, back: readonly BackLine[], count?: Count) => { setAsked({ way: next, back, count }); setOpen(true); },
+    question: asked ? (
       <Suspense fallback={null}>
         <ConfirmDialog
-          open={asking !== null}
-          onOpenChange={(open) => { if (!open) setAsking(null); }}
-          title={t("parcelBack.confirmTitle")}
-          description={t(asking === "again" ? "parcelBack.againConfirmHelp" : "parcelBack.confirmHelp", { courier })}
-          confirmLabel={asking === "again" ? t("parcelBack.again") : o("parcelBack")}
+          open={open}
+          onOpenChange={setOpen}
+          title={t(way === "nothing" ? "parcelBack.nothingTitle" : "parcelBack.confirmTitle")}
+          description={way === "nothing" ? t("parcelBack.nothingHelp")
+            : way === "again" ? t("parcelBack.againConfirmHelp", { courier })
+              : `${t("parcelBack.confirmHelp", { courier })} ${effect(asked.back)}`}
+          confirmLabel={way === "nothing" ? t("parcelBack.nothing") : way === "again" ? t("parcelBack.again") : o("parcelBack")}
           isLoading={mutation.isPending}
-          onConfirm={() => press(asking ?? "back", lines)}
+          onConfirm={() => press(asked.way, asked.count)}
         />
       </Suspense>
     ) : null,
   };
 }
-export type PressLines = Array<{ orderItemId: string; quantity: number; good: number }>;
