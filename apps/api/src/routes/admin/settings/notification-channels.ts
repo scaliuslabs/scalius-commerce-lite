@@ -40,6 +40,7 @@ import {
     type OrderNotificationType,
 } from "@scalius/core/modules/notifications/browser";
 import type { Database } from "@scalius/database/client";
+import { messagingTemplateSchema } from "@scalius/shared/plugins/providers";
 import {
     isReady,
     readiness,
@@ -75,8 +76,8 @@ const channelsSchema = z.record(z.string(), z.array(z.string()));
 const expectedRevisionSchema = z.number().int().nonnegative();
 
 const whatsappTemplateSchema = z.object({
-    templateName: z.string().min(1).max(512).regex(/^[a-z0-9_]+$/),
-    languageCode: z.string().min(2).max(8).regex(/^[a-z]{2}(?:_[A-Z]{2})?$/),
+    templateName: messagingTemplateSchema.shape.name,
+    languageCode: messagingTemplateSchema.shape.language,
 });
 
 /**

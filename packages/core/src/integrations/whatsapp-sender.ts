@@ -7,8 +7,9 @@
 // answer once the message was taken and throw a `ProviderError` otherwise.
 
 import { validateAndFormatPhone } from "@scalius/shared/customer-utils";
-import { ProviderError, type MessageSent } from "@scalius/shared/plugins/providers";
+import { messagingTemplateSchema, ProviderError, type MessageSent } from "@scalius/shared/plugins/providers";
 import type { Database } from "@scalius/database/client";
+import { DEFAULT_WHATSAPP_TEMPLATE_LANGUAGE } from "../modules/settings";
 import { isAppProviderId, resolveAppProvider, type AppProviders } from "./provider-port";
 import {
   getWhatsAppCloudApiSettings,
@@ -28,6 +29,8 @@ export interface WhatsAppTemplateSend {
   languageCode?: string;
   /** The template body values in order. */
   bodyParameters?: string[];
+  /** The value of the template's button (a sign-in code's: the code again). */
+  buttonParameter?: string;
   /** Deterministic per message; an app provider dedupes on it. */
   idempotencyKey?: string;
 }
@@ -39,6 +42,8 @@ export type WhatsAppSender =
     provider: string;
     /** The store's template for customer-login codes ("" when its name looks like a placeholder). */
     authTemplateName: string;
+    /** The language that template was approved in. */
+    authTemplateLanguage: string;
     sendTemplate(input: WhatsAppTemplateSend): Promise<MessageSent>;
   }
   | {
@@ -50,8 +55,6 @@ export type WhatsAppSender =
     unreadableKey?: boolean;
   };
 
-const TEMPLATE_NAME = /^[a-z0-9_]{1,512}$/;
-const TEMPLATE_LANGUAGE = /^[a-z]{2,3}(?:_[A-Z]{2})?$/;
 const MAX_TEMPLATE_PARAMETERS = 10;
 const MAX_TEMPLATE_PARAMETER_LENGTH = 1024;
 
@@ -84,6 +87,7 @@ export async function resolveWhatsAppSender(
       ready: true,
       provider: BUILT_IN_WHATSAPP_PROVIDER,
       authTemplateName: config.authTemplateName,
+      authTemplateLanguage: config.authTemplateLanguage,
       sendTemplate: (input) => sendWhatsAppTemplateMessage({
         accessToken,
         phoneNumberId,
@@ -91,6 +95,7 @@ export async function resolveWhatsAppSender(
         templateName: input.templateName,
         languageCode: input.languageCode,
         bodyParameters: input.bodyParameters,
+        buttonParameter: input.buttonParameter,
       }),
     };
   }
@@ -109,16 +114,21 @@ export async function resolveWhatsAppSender(
     ready: true,
     provider: chosen,
     authTemplateName: config.authTemplateName,
+    authTemplateLanguage: config.authTemplateLanguage,
     async sendTemplate(input): Promise<MessageSent> {
-      const templateName = input.templateName.trim();
-      const language = input.languageCode?.trim() || "en_US";
-      if (!TEMPLATE_NAME.test(templateName) || !TEMPLATE_LANGUAGE.test(language)) {
+      const template = messagingTemplateSchema.safeParse({
+        name: input.templateName.trim(),
+        language: input.languageCode?.trim() || DEFAULT_WHATSAPP_TEMPLATE_LANGUAGE,
+        parameters: appTemplateParameters(input.bodyParameters),
+        ...(input.buttonParameter ? { buttonParameter: input.buttonParameter } : {}),
+      });
+      if (!template.success) {
         throw new ProviderError("declined", "The WhatsApp template's name or language is not valid.", { code: "invalid_whatsapp_template" });
       }
       return provider.send({
         channel: "whatsapp",
         to: validateAndFormatPhone(input.to, { country: null }),
-        template: { name: templateName, language, parameters: appTemplateParameters(input.bodyParameters) },
+        template: template.data,
         ...(input.idempotencyKey !== undefined ? { idempotencyKey: input.idempotencyKey } : {}),
       }, {});
     },

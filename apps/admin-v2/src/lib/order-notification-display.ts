@@ -8,6 +8,12 @@ export type NotificationIssue =
   | "smsNotSetUp"
   | "whatsappNotSetUp"
   | "providerSetup"
+  /** Meta's own refusals of a WhatsApp message (`META_ISSUES`). */
+  | "waTemplateRefused"
+  | "waTemplateValues"
+  | "waTestNumber"
+  | "waNotOnWhatsApp"
+  | "waWindowClosed"
   | "stopped"
   | "noChannel"
   | "turnedOff"
@@ -29,6 +35,15 @@ export const isOvertaken = (issue: NotificationIssue | null): boolean => issue?.
 
 const SUCCESSFUL = new Set(["accepted", "delivered"]);
 
+/** Meta's error codes a merchant can act on (WhatsApp Cloud API, "Error codes"); core records "Meta error <code>: …". */
+const META_ISSUES: Record<string, NotificationIssue> = {
+  132001: "waTemplateRefused", 132007: "waTemplateRefused", 132015: "waTemplateRefused", 132016: "waTemplateRefused",
+  131008: "waTemplateValues", 132000: "waTemplateValues", 132012: "waTemplateValues", 132018: "waTemplateValues",
+  131030: "waTestNumber",
+  131026: "waNotOnWhatsApp",
+  131047: "waWindowClosed",
+};
+
 /** Maps the recorded provider text or code to one merchant-facing reason. */
 export function notificationIssue(value: string | null | undefined): NotificationIssue | null {
   const text = value?.trim().toLowerCase();
@@ -40,6 +55,9 @@ export function notificationIssue(value: string | null | undefined): Notificatio
   if (text.startsWith("waits its turn: ")) return "afterEarlier";
   // Waiting for a blocked channel (the outbox row's own word for it).
   if (text.startsWith("held: ")) return "providerSetup";
+  if (text.startsWith("meta paused this message template")) return "waTemplateRefused";
+  const meta = META_ISSUES[/^meta error (\d+)/.exec(text)?.[1] ?? ""];
+  if (meta) return meta;
   if (text.includes("missing_email_recipient") || text.includes("missing email")) return "noEmail";
   if (/missing_(sms|whatsapp)_recipient|invalid_whatsapp_recipient|missing sms recipient/.test(text)) return "noPhone";
   if (text.includes("missing_sms_provider")) return "smsNotSetUp";

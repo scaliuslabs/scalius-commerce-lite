@@ -460,6 +460,9 @@ const onlineStoreCopy = defineMessages({
     // The feed check stops at its scan limit: past it the count is a floor.
     feedMissingAtLeast: "At least {count, plural, one {# product} other {# products}} missing from your product feed",
     feedLeftOutAtLeast: "At least {count, plural, one {# product} other {# products}} left out of the feed",
+    feedSmallImages: "{count, plural, one {# product has} other {# products have}} a photo that is too small",
+    feedSmallImagesAtLeast: "At least {count, plural, one {# product has} other {# products have}} a photo that is too small",
+    feedSmallImagesHelp: "The photo is under 500 × 500 pixels. Google refuses it from 31 January 2027, and Meta asks for the same size. Add a larger photo to each product.",
     showAllProducts: "Show all products",
     feedReason_product_feed_excluded: "You left these out",
     feedReason_unavailable_excluded: "Sold out",
@@ -938,6 +941,9 @@ const onlineStoreCopy = defineMessages({
     // The feed check stops at its scan limit: past it the count is a floor.
     feedMissingAtLeast: "কমপক্ষে {count}টি পণ্য পণ্য ফিডে নেই",
     feedLeftOutAtLeast: "কমপক্ষে {count}টি পণ্য ফিড থেকে বাদ রাখা হয়েছে",
+    feedSmallImages: "{count}টি পণ্যের ছবি বেশি ছোট",
+    feedSmallImagesAtLeast: "কমপক্ষে {count}টি পণ্যের ছবি বেশি ছোট",
+    feedSmallImagesHelp: "ছবিটি ৫০০ × ৫০০ পিক্সেলের চেয়ে ছোট। Google ২০২৭ সালের ৩১ জানুয়ারি থেকে এমন ছবি নেবে না, Meta-ও একই মাপ চায়। প্রতিটি পণ্যে বড় ছবি দিন।",
     showAllProducts: "সব পণ্য দেখুন",
     feedReason_product_feed_excluded: "আপনি বাদ রেখেছেন",
     feedReason_unavailable_excluded: "স্টক শেষ",
