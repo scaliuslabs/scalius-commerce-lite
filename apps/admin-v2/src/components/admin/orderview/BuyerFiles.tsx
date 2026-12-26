@@ -1,9 +1,10 @@
-import { createContext, lazy, Suspense, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, Suspense, useContext, useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "~/components/ui/button";
 import { useMessages } from "~/i18n";
 import { orderDetailMessages } from "~/i18n/order-detail";
 import { orderUploadsQueryOptions } from "~/lib/api-query-options/orders";
+import { lazy } from "~/lib/lazy";
 import { answerUploadIds, orderHasUploadAnswers, type BuyerFile } from "./buyer-files";
 import type { Order } from "./types";
 

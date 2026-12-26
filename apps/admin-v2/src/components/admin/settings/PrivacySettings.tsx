@@ -4,7 +4,7 @@
 // match on behind "Details". Each destination's tag, sales and test mode live
 // in its own card in Integrations (TrackingDestinations).
 import { seededName } from "~/lib/seeded-names";
-import { lazy, Suspense, useRef } from "react";
+import { Suspense, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { postApiV1AdminSettingsTracking } from "@scalius/api-client/sdk";
 import { CONSENT_REGIMES, consentRegimeFor, type ConsentRegime } from "@scalius/shared/tracking-consent";
@@ -14,6 +14,7 @@ import { useSettingsForm } from "~/hooks/use-settings-form";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { apiData } from "~/lib/api";
 import { marketsQueryOptions } from "~/lib/api-query-options/markets";
+import { lazy } from "~/lib/lazy";
 import { formatNumber, useMessages } from "~/i18n";
 import { settingsMessages } from "~/i18n/settings";
 import { settingsPrivacyMessages, type SettingsPrivacyMessageKey } from "~/i18n/settings-privacy";

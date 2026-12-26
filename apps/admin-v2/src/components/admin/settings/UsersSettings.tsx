@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState, type ReactNode } from "react";
+import { Suspense, useMemo, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { Link, useRouteContext, useRouter } from "@tanstack/react-router";
 import { ChevronDown, ChevronRight } from "lucide-react";
@@ -17,6 +17,7 @@ import { AdminApiResponseError } from "~/lib/admin-api-error";
 import { readApiFieldIssues } from "~/lib/api-field-errors";
 import { refreshAdminRouteContext } from "~/lib/admin-route-context";
 import { apiData } from "~/lib/api";
+import { lazy } from "~/lib/lazy";
 import { appPermissionsQueryOptions, type AppPermissions } from "~/lib/api-query-options/app-permissions";
 import type { AdminUser, RbacRole } from "~/lib/api-query-options/rbac";
 import { appOfPermission } from "@scalius/core/auth/rbac/app-rights";

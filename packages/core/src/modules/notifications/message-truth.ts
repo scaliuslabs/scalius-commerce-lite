@@ -94,7 +94,9 @@ function holds(fact: OvertakingFact, order: OrderNow): boolean {
     switch (fact) {
         case "cancelled":
         case "refunded":
-        case "returned": return order.status === fact;
+        case "returned":
+        case "completed": return order.status === fact;
+        case "delivered_after_all": return order.status === "delivered";
         case "left": return ships && (SENT.has(order.status) || allGone);
         case "handed_over": return HANDED_OVER.has(order.status) || (!ships && allGone);
         case "ready": return Boolean(order.pickupReadyAt);

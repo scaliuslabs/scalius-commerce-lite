@@ -9,7 +9,7 @@ import { shellMessages } from "~/i18n/shell";
 import { readAdminApiError } from "~/lib/admin-api-error";
 import { classifyFailure, retriesWhenOnline, type FailureKind } from "./failure";
 import { useRetryWhenOnline } from "./online-status";
-import { InlineError } from "./InlineError";
+import { InlineError, REASONS } from "./InlineError";
 import { StateBlock, type StateIcon } from "./StateBlock";
 
 const ICONS: Record<FailureKind, StateIcon> = {
@@ -20,13 +20,6 @@ const ICONS: Record<FailureKind, StateIcon> = {
   notFound: FileQuestion,
   forbidden: Lock,
   broken: TriangleAlert,
-};
-
-type Reason = "reason.offline" | "reason.unreachable" | "reason.unavailable" | "reason.broken";
-const REASONS: Partial<Record<FailureKind, Reason>> = {
-  offline: "reason.offline",
-  unreachable: "reason.unreachable",
-  unavailable: "reason.unavailable",
 };
 
 export interface ErrorStateProps {

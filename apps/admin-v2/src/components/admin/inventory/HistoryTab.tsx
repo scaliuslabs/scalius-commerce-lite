@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { seededName } from "~/lib/seeded-names";
 import { Link } from "@tanstack/react-router";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
@@ -28,6 +28,7 @@ import { inventoryMessages } from "~/i18n/inventory";
 import { toDate } from "./AlertsTab";
 import { describeMovementNote } from "./movement-note";
 import { formatOrderNumber } from "~/lib/order-number";
+import { lazy } from "~/lib/lazy";
 import {
   MOVEMENT_PAGE_SIZE,
   MOVEMENT_TYPES,
@@ -39,7 +40,7 @@ import {
 } from "./inventory-search";
 
 type CounterChange = {
-  label: "counterStock" | "onHand" | "committed" | "counterPreorder" | "onHandAtLocation" | "onHandAllLocations" | "committedAllLocations" | "available" | "availableAllLocations";
+  label: "counterStock" | "onHand" | "committed" | "counterPreorder" | "onHandAtLocation" | "onHandAllLocations" | "committedAllLocations" | "available" | "availableAllLocations" | "inTransit";
   location?: string;
   /** Before and after; unknown for a location the movement didn't record. */
   previous: number | null;
@@ -64,6 +65,8 @@ function counterChanges(movement: InventoryMovement, severalLocations = false): 
       delta: movement.newStock - movement.previousStock,
     }];
   }
+  // Lost units left their shelf when the transfer shipped: only what is on the road falls.
+  if (movement.type === "transfer_lost") return [{ label: "inTransit", previous: null, next: null, delta: movement.quantity }];
   const changes: CounterChange[] = [];
   if (movement.stockDelta) {
     if (severalLocations && movement.locationName) {

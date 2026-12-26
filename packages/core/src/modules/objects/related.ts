@@ -1,4 +1,4 @@
-import { sql, type SQL } from "drizzle-orm";
+import { sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { encodeIndexTuple, indexPrefixUpperBound } from "./index-encoding";
 import { OBJECT_TITLE_FIELD_TYPES, type RelatedObjectRecord } from "@scalius/shared/plugins/objects";
 
@@ -15,15 +15,12 @@ const titleField = sql`COALESCE(related_type.display_field, (SELECT json_extract
   ORDER BY title_field.id LIMIT 1))`;
 
 /**
- * The field an index slot leads with: `indexes_json` holds, per slot, a field
- * key or a compound list of keys (its first leads). Read through json_each by
- * position, never an array-index path: PostgreSQL's JSON compat takes member names only.
+ * The field an index column leads with: `slots_json` names a column's index by its fields, joined by `+`. An index still
+ * being built leads with nothing: its column may hold what an earlier one left.
  */
-export function objectIndexFieldSql(indexesJson: SQL, slot: number): SQL {
-  return sql`(SELECT CASE WHEN object_index.type = 'array'
-      THEN (SELECT object_index_first.value FROM json_each(object_index.value) AS object_index_first WHERE CAST(object_index_first.key AS INTEGER) = 0)
-      ELSE object_index.value END
-    FROM json_each(${indexesJson}) AS object_index WHERE CAST(object_index.key AS INTEGER) = ${slot})`;
+export function objectIndexFieldSql(type: { slotsJson: SQLWrapper; buildJson: SQLWrapper }, slot: number): SQL {
+  return sql`(SELECT substr(CAST(object_slot.value AS TEXT), 1, CAST(instr(CAST(object_slot.value AS TEXT) || '+', '+') AS int) - 1) FROM json_each(${type.slotsJson}) AS object_slot
+    WHERE object_slot.key = ${sql.raw(`'k${slot + 1}'`)} AND instr(COALESCE(${type.buildJson}, ''), ${sql.raw(`'"k${slot + 1}"'`)}) = 0)`;
 }
 
 /** Fold into the resource's existing read; unused types never read records. */
@@ -31,7 +28,7 @@ export function relatedObjectsJson(resource: "product" | "order" | "customer", i
   const encoded = encodeIndexTuple([id], [resource]);
   const upper = indexPrefixUpperBound(encoded);
   const slots = [1, 2, 3, 4].map((slot) => {
-    const field = objectIndexFieldSql(sql.raw("related_type.indexes_json"), slot - 1);
+    const field = objectIndexFieldSql({ slotsJson: sql.raw("related_type.slots_json"), buildJson: sql.raw("related_type.build_json") }, slot - 1);
     const column = sql.raw(`related_record.k${slot}`);
     return sql`SELECT entry FROM (SELECT json_object(
         'typeId', related_type.id,

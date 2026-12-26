@@ -236,6 +236,8 @@ export function createAnalyticsFixture(): AnalyticsFixture {
           sqlite.prepare(`UPDATE order_return_lines SET approved_quantity = ? WHERE id = ?`).run(line.approved, `${input.id}_l${index}`);
         }
       }
+      // A completed return came back.
+      if (input.status === "completed") sqlite.prepare(`UPDATE order_return_lines SET received_quantity = approved_quantity, untracked_quantity = approved_quantity WHERE return_id = ?`).run(input.id);
       for (const status of path[input.status] ?? []) {
         sqlite.prepare(`UPDATE order_returns SET status = ? WHERE id = ?`).run(status, input.id);
       }

@@ -5464,7 +5464,7 @@ export type ReturnResource = {
     orderId: string;
     status: 'requested' | 'approved' | 'receiving' | 'completed' | 'rejected' | 'cancelled';
     reason: string;
-    source: 'admin' | 'support_request' | 'cod_return_to_sender' | 'app';
+    source: 'admin' | 'support_request' | 'cod_return_to_sender' | 'app' | 'courier_return';
     appId: string | null;
     revision: number;
     requestedAt: string;
@@ -5661,6 +5661,85 @@ export type PriceListSku = {
          */
         compareAtMinor: number | null;
         minQuantity: number;
+    }>;
+};
+
+export type OrderMarginResource = {
+    orderId: string;
+    orderNumber: number | null;
+    /**
+     * When it was placed; null while it waits for its first payment, or when the store does not know.
+     */
+    placedAt: string | null;
+    updatedAt: string;
+    /**
+     * False for an unfinished or cancelled order: it sold nothing, so its sales, costs and units are 0 and it has no lines. What a courier or a payment provider charged for it all the same is still said.
+     */
+    counted: boolean;
+    /**
+     * The store's currency when the order was placed: every amount here is in it. An order in another currency is converted at the rate its checkout locked.
+     */
+    currency: string;
+    /**
+     * The goods after discounts, returned goods and money given back; without tax. Money given back that names no item is taken off here and off no line, so the lines may add up to more.
+     */
+    netSalesMinor: number;
+    /**
+     * The delivery charge the buyer paid, less what was given back of it; without tax.
+     */
+    shippingMinor: number;
+    /**
+     * The tax of what was kept.
+     */
+    taxMinor: number;
+    /**
+     * All the order brought in, without tax: goods, delivery and any charge of its own, after discounts, returned goods and money given back. Work out a profit from this, never from its parts: a later version may add to them. 0 for an order that is not `counted`.
+     */
+    revenueMinor: number;
+    /**
+     * What the kept units cost, as each item's cost stood when it was sold: only the units with a known cost (`unitsCosted`).
+     */
+    costMinor: number;
+    /**
+     * Units that cost the store something. A sold unit does unless it is back on the shelf, or never left: one that came back damaged, or was refunded and never sent back, still counts, and so does one still to be sent.
+     */
+    unitsKept: number;
+    /**
+     * Those of `unitsKept` whose cost was known when they were sold. Fewer than `unitsKept`: `costMinor` is not the whole cost.
+     */
+    unitsCosted: number;
+    /**
+     * What couriers charged for the order's parcels, as they answered the bookings, with what they keep for collecting cash when they say so. Null: some parcel left whose charge nobody said (the store's own rider, a courier that names none). 0: no parcel left, or they were free. A booking that was refused or cancelled counts as no parcel.
+     */
+    courierChargeMinor: number | null;
+    /**
+     * What payment providers kept of the order's payments. Null: a provider took money and has not said its fee, or said it in a currency with no known rate. 0: nothing went through a provider (cash, a payment recorded by hand, a gift card, nothing paid yet), or it was free. The fee of a disputed payment is not in it, as it is not in the store's own profit report.
+     */
+    paymentFeesMinor: number | null;
+    /**
+     * The goods and services sold. A gift card is no sale until it is spent, so its line is not here.
+     */
+    lines: Array<{
+        orderItemId: string;
+        productId: string;
+        variantId: string | null;
+        quantity: number;
+        /**
+         * Units whose sale was taken back: those of accepted returns; all of them once the whole order was returned or refunded.
+         */
+        returnedQuantity: number;
+        /**
+         * The line's part of the order's `unitsKept`: a sold unit counts unless it is back on the shelf, or never left. The line cost `unitCostMinor` times this.
+         */
+        unitsKept: number;
+        /**
+         * The line after its discount and its returned units; without tax.
+         */
+        netSalesMinor: number;
+        /**
+         * What one unit cost when it was sold; null when the item had no cost then.
+         */
+        unitCostMinor: number | null;
     }>;
 };
 
@@ -7147,6 +7226,12 @@ export type ObjectType = {
     admin: 'none' | 'read' | 'edit';
     events: boolean;
     handleEnabled: boolean;
+    totals?: {
+        [key: string]: {
+            by: Array<string>;
+            sum?: Array<string>;
+        };
+    };
     owner: 'merchant' | 'app';
     recordCount: number;
     revision: number;
@@ -7677,6 +7762,7 @@ export type PurchaseOrderDetailResource = {
          * The SKU was removed from its product.
          */
         retired: boolean;
+        openQuantity: number;
         /**
          * The SKU's unit cost now, in minor units.
          */
@@ -7713,7 +7799,14 @@ export type PurchaseOrderDetailResource = {
      * Units ordered, every line.
      */
     quantity: number;
+    /**
+     * Units that arrived, those beyond the ordered quantity included.
+     */
     receivedQuantity: number;
+    /**
+     * Units still to come, summed by line.
+     */
+    openQuantity: number;
     /**
      * Every line's quantity at its unit cost, in minor units.
      */
@@ -7792,6 +7885,7 @@ export type InventoryTransferResource = {
         receivedQuantity: number;
         shippedQuantity: number;
         returnedQuantity: number;
+        lostQuantity: number;
     }>;
     shippedAt: string | null;
     receivedAt: string | null;
@@ -7816,6 +7910,7 @@ export type InventoryTransferDetailResource = {
         receivedQuantity: number;
         shippedQuantity: number;
         returnedQuantity: number;
+        lostQuantity: number;
         productId: string;
         productName: string | null;
         sku: string;
@@ -7862,12 +7957,16 @@ export type InventoryTransferDetailResource = {
     receivedQuantity: number;
     returnedQuantity: number;
     /**
+     * Shipped, never arrived, and written off when the transfer was cancelled.
+     */
+    lostQuantity: number;
+    /**
      * Shipped, not yet received or returned: out of both locations and of stock.
      */
     inTransitQuantity: number;
     createdBy: string | null;
     /**
-     * Each shipment, receipt and return, the first one first.
+     * Each shipment, receipt, return and loss, the first one first.
      */
     activity: Array<{
         operationKey: string;
@@ -7877,13 +7976,21 @@ export type InventoryTransferDetailResource = {
          */
         actorName: string;
         actorType: 'system' | 'admin' | 'former_admin' | 'app';
-        kind: 'ship' | 'receive' | 'return';
+        kind: 'ship' | 'receive' | 'return' | 'lose';
+        /**
+         * `lose` only: the store currency its lines' costs are in.
+         */
+        currency?: string;
         lines: Array<{
             lineId: string;
             variantId: string;
             sku: string;
             quantity: number;
             locationId: string;
+            /**
+             * `lose` only: what each unit had cost. Left out for a caller who may not see costs.
+             */
+            unitCostMinor?: number | null;
         }>;
     }>;
     actions: InventoryTransferActions;
@@ -8890,19 +8997,18 @@ export type OrderAdminActions = {
     deliver: OrderActionState & unknown;
     pickupReady: OrderActionState & unknown;
     /**
-     * `POST /{id}/cod` actions: start (an unpaid online order becomes cash on delivery), collected, failed, returned.
+     * `POST /{id}/cod` actions: start (an unpaid online order becomes cash on delivery), collected, failed.
      */
     cod: {
         start: OrderActionState;
         collect: OrderActionState;
         fail: OrderActionState;
-        return: OrderActionState;
     };
     refund: OrderActionState & unknown;
     /**
-     * The one next step the order page offers: review_cancellation, confirm, send_rest, ship, mark_ready_for_pickup, mark_picked_up, mark_service_done, collect_cash, mark_delivered; null when nothing is waiting on staff (or a hold is).
+     * The one next step the order page offers: review_cancellation, count_returned (say how much of a partly delivered parcel came back), confirm, send_rest, ship, mark_ready_for_pickup, mark_picked_up, mark_service_done, collect_cash, mark_delivered; null when nothing is waiting on staff (or a hold is).
      */
-    next: 'review_cancellation' | 'confirm' | 'send_rest' | 'ship' | 'mark_ready_for_pickup' | 'mark_picked_up' | 'mark_service_done' | 'collect_cash' | 'mark_delivered' | null;
+    next: 'review_cancellation' | 'count_returned' | 'confirm' | 'send_rest' | 'ship' | 'mark_ready_for_pickup' | 'mark_picked_up' | 'mark_service_done' | 'collect_cash' | 'mark_delivered' | null;
 };
 
 export type OrderActionState = {
@@ -13637,6 +13743,9 @@ export type GetApiV1StorefrontLayoutResponses = {
                     url: string;
                     iconUrl?: string;
                 }>;
+            };
+            messaging: {
+                sms: boolean;
             };
             seo: {
                 discovery: {
@@ -19433,6 +19542,7 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                 label: string;
                 actionLabel: string;
                 reason: string;
+                goodsAwaited: boolean;
                 submittedAt: NullableTimestamp;
                 resolvedAt: NullableTimestamp;
                 createdAt: NullableTimestamp;
@@ -19644,6 +19754,7 @@ export type PostApiV1CustomerAuthOrdersByIdSupportRequestsResponses = {
                 label: string;
                 actionLabel: string;
                 reason: string;
+                goodsAwaited: boolean;
                 submittedAt: NullableTimestamp;
                 resolvedAt: NullableTimestamp;
                 createdAt: NullableTimestamp;
@@ -19660,6 +19771,7 @@ export type PostApiV1CustomerAuthOrdersByIdSupportRequestsResponses = {
                 label: string;
                 actionLabel: string;
                 reason: string;
+                goodsAwaited: boolean;
                 submittedAt: NullableTimestamp;
                 resolvedAt: NullableTimestamp;
                 createdAt: NullableTimestamp;
@@ -23677,7 +23789,7 @@ export type PostApiV1AbandonedCheckoutsRecoverResponse = PostApiV1AbandonedCheck
 
 export type PostApiV1MarketingSubscribeData = {
     body: {
-        phone: string;
+        phone?: string;
         email?: string;
         channels: Array<'email' | 'sms' | 'whatsapp'>;
         language?: string;
@@ -28739,6 +28851,10 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                     label: string;
                     actionLabel: string;
                     reason: string;
+                    /**
+                     * An accepted return whose goods have not all come back: the page says where to send them.
+                     */
+                    goodsAwaited: boolean;
                     submittedAt: string | null;
                     resolvedAt: string | null;
                     createdAt: string | null;
@@ -28908,6 +29024,10 @@ export type PostApiV1OrdersReceiptByIdSupportRequestsResponses = {
                 label: string;
                 actionLabel: string;
                 reason: string;
+                /**
+                 * An accepted return whose goods have not all come back: the page says where to send them.
+                 */
+                goodsAwaited: boolean;
                 submittedAt: string | null;
                 resolvedAt: string | null;
                 createdAt: string | null;
@@ -28924,6 +29044,10 @@ export type PostApiV1OrdersReceiptByIdSupportRequestsResponses = {
                 label: string;
                 actionLabel: string;
                 reason: string;
+                /**
+                 * An accepted return whose goods have not all come back: the page says where to send them.
+                 */
+                goodsAwaited: boolean;
                 submittedAt: string | null;
                 resolvedAt: string | null;
                 createdAt: string | null;
@@ -34055,6 +34179,77 @@ export type PutApiV1AdminResourcesPriceListsByIdPricesResponses = {
 };
 
 export type PutApiV1AdminResourcesPriceListsByIdPricesResponse = PutApiV1AdminResourcesPriceListsByIdPricesResponses[keyof PutApiV1AdminResourcesPriceListsByIdPricesResponses];
+
+export type GetApiV1AdminResourcesOrderMarginsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * The `nextCursor` of the page before; leave it out for the first page.
+         */
+        cursor?: string;
+        /**
+         * At most this many records; a page may hold fewer to stay within the response budget.
+         */
+        limit?: number;
+        /**
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.
+         */
+        updatedSince?: string;
+        /**
+         * Only these orders: up to 50 comma-separated ids. Ids that match nothing are left out.
+         */
+        ids?: string;
+    };
+    url: '/api/v1/admin/resources/order-margins';
+};
+
+export type GetApiV1AdminResourcesOrderMarginsErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminResourcesOrderMarginsError = GetApiV1AdminResourcesOrderMarginsErrors[keyof GetApiV1AdminResourcesOrderMarginsErrors];
+
+export type GetApiV1AdminResourcesOrderMarginsResponses = {
+    /**
+     * A page of order margins
+     */
+    200: {
+        success: true;
+        data: {
+            margins: Array<OrderMarginResource>;
+            /**
+             * Pass it as `cursor` for the next page; null on the last page.
+             */
+            nextCursor: string | null;
+        };
+    };
+};
+
+export type GetApiV1AdminResourcesOrderMarginsResponse = GetApiV1AdminResourcesOrderMarginsResponses[keyof GetApiV1AdminResourcesOrderMarginsResponses];
 
 export type PostApiV1AdminResourcesVariantsBulkSetPricesData = {
     body: {
@@ -45516,6 +45711,10 @@ export type GetApiV1AdminObjectsByTypeErrors = {
      */
     404: ErrorResponse;
     /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
      * Rate limit exceeded
      */
     429: ErrorResponse;
@@ -54172,6 +54371,10 @@ export type PostApiV1AdminResourcesPurchaseOrdersByIdReceiveData = {
         }>;
         updateCost?: boolean;
         /**
+         * Take units beyond the ordered quantity too. Ask the person first: without it a receipt of more than is still to come is refused (409 `quantity_exceeds_open`).
+         */
+        acceptExtra?: boolean;
+        /**
          * The revision the units were counted against: a receipt booked since is refused with 409. Left out, the receipt is booked whatever happened since.
          */
         expectedRevision?: number;
@@ -54804,6 +55007,10 @@ export type PostApiV1AdminResourcesInventoryTransfersByIdCancelData = {
          * The `revision` you read: a write to a record that changed since is refused with 409 and changes nothing.
          */
         expectedRevision: number;
+        /**
+         * The units still in transit are gone: write them off instead of returning them to the origin.
+         */
+        lost?: boolean;
     };
     headers?: {
         /**
@@ -56330,7 +56537,14 @@ export type GetApiV1AdminInventoryPurchaseOrdersResponses = {
                  * Units ordered, every line.
                  */
                 quantity: number;
+                /**
+                 * Units that arrived, those beyond the ordered quantity included.
+                 */
                 receivedQuantity: number;
+                /**
+                 * Units still to come, summed by line.
+                 */
+                openQuantity: number;
                 /**
                  * Every line's quantity at its unit cost, in minor units.
                  */
@@ -56470,6 +56684,10 @@ export type GetApiV1AdminInventoryTransfersResponses = {
                 receivedQuantity: number;
                 returnedQuantity: number;
                 /**
+                 * Shipped, never arrived, and written off when the transfer was cancelled.
+                 */
+                lostQuantity: number;
+                /**
                  * Shipped, not yet received or returned: out of both locations and of stock.
                  */
                 inTransitQuantity: number;
@@ -56571,7 +56789,7 @@ export type GetApiV1AdminInventoryData = {
         /**
          * Movement type filter
          */
-        movementType?: 'all' | 'reserved' | 'deducted' | 'released' | 'adjusted' | 'restored' | 'preorder_reserved' | 'preorder_deducted' | 'received' | 'transfer_out' | 'transfer_in';
+        movementType?: 'all' | 'reserved' | 'deducted' | 'released' | 'adjusted' | 'restored' | 'preorder_reserved' | 'preorder_deducted' | 'received' | 'transfer_out' | 'transfer_in' | 'transfer_lost';
         /**
          * Exact order ID filter for movements
          */
@@ -56766,7 +56984,7 @@ export type GetApiV1AdminInventoryResponse = GetApiV1AdminInventoryResponses[key
 export type PostApiV1AdminInventoryMovementsExportData = {
     body: {
         search?: string;
-        movementType?: 'all' | 'reserved' | 'deducted' | 'released' | 'adjusted' | 'restored' | 'preorder_reserved' | 'preorder_deducted' | 'received' | 'transfer_out' | 'transfer_in';
+        movementType?: 'all' | 'reserved' | 'deducted' | 'released' | 'adjusted' | 'restored' | 'preorder_reserved' | 'preorder_deducted' | 'received' | 'transfer_out' | 'transfer_in' | 'transfer_lost';
         movementOrderId?: string;
         movementLocationId?: string;
         movementStartDate?: string;
@@ -75624,8 +75842,6 @@ export type PostApiV1AdminOrdersByIdCodData = {
         action: 'failed';
         reason: 'not_home' | 'refused' | 'no_cash' | 'wrong_address' | 'other';
         notes?: string;
-    } | {
-        action: 'returned';
     };
     path: {
         id: string;
@@ -75719,13 +75935,53 @@ export type GetApiV1AdminOrdersByIdShipmentsResponses = {
              */
             courierCharge: number | null;
             /**
-             * The courier's printable label.
+             * The courier's printable label: its own page, or this API's address of the PDF the store keeps (a path).
              */
             labelUrl: string | null;
+            /**
+             * The papers the courier sent for the store to keep. One with `missing` could not be kept (the parcel is booked all the same): get it from the courier's own page.
+             */
+            documents: Array<{
+                kind: 'label' | 'commercial_invoice' | 'customs_declaration' | 'other';
+                name: string;
+                url: string | null;
+                missing: 'too_large' | 'not_pdf' | 'bad_link' | 'not_stored' | null;
+            }>;
             isFinalShipment: boolean | null;
+            /**
+             * The courier has the parcel, since then (Unix seconds).
+             */
+            pickedUpAt: number | null;
+            /**
+             * The parcel, or the rest of a partly delivered one, is on its way back, since then (Unix seconds). Empty once staff have it.
+             */
+            returningAt: number | null;
             createdAt: string | number;
             updatedAt: string | number;
             providerName: string | null;
+            /**
+             * Of a parcel that waits for staff (`reconcile_required`), both facts: where its courier says it is now, and what waits: staff's answer to a report (`courier_report`), the order that could not follow it (`order`) or its booking (`booking`). Null for any other.
+             */
+            waiting: {
+                parcelStatus: 'pending' | 'pickup_assigned' | 'picked_up' | 'pickup_failed' | 'in_transit' | 'out_for_delivery' | 'delivered' | 'partial_delivered' | 'delivery_failed' | 'on_hold' | 'returning' | 'failed' | 'cancelled' | 'returned' | 'unknown' | null;
+                waitsFor: 'courier_report' | 'order' | 'booking';
+            } | null;
+            /**
+             * Only on a parcel its courier delivered although the order was over, or staff have its items: who has it is staff's to say (shipment_reconcile).
+             */
+            closedOrder?: {
+                orderStatus: string;
+                returnedAmount: number;
+                totalAmount: number;
+                neverLeft: Array<{
+                    orderItemId: string;
+                    quantity: number;
+                }>;
+                takenIn: {
+                    at: NullableTimestamp;
+                    by: string | null;
+                } | null;
+            };
             [key: string]: unknown;
         }>;
     };
@@ -75816,10 +76072,27 @@ export type PostApiV1AdminOrdersByIdShipmentsResponses = {
              */
             courierCharge: number | null;
             /**
-             * The courier's printable label.
+             * The courier's printable label: its own page, or this API's address of the PDF the store keeps (a path).
              */
             labelUrl: string | null;
+            /**
+             * The papers the courier sent for the store to keep. One with `missing` could not be kept (the parcel is booked all the same): get it from the courier's own page.
+             */
+            documents: Array<{
+                kind: 'label' | 'commercial_invoice' | 'customs_declaration' | 'other';
+                name: string;
+                url: string | null;
+                missing: 'too_large' | 'not_pdf' | 'bad_link' | 'not_stored' | null;
+            }>;
             isFinalShipment: boolean | null;
+            /**
+             * The courier has the parcel, since then (Unix seconds).
+             */
+            pickedUpAt: number | null;
+            /**
+             * The parcel, or the rest of a partly delivered one, is on its way back, since then (Unix seconds). Empty once staff have it.
+             */
+            returningAt: number | null;
             createdAt: string | number;
             updatedAt: string | number;
             providerName: string | null;
@@ -75924,10 +76197,27 @@ export type GetApiV1AdminOrdersByIdShipmentsByShipmentIdResponses = {
              */
             courierCharge: number | null;
             /**
-             * The courier's printable label.
+             * The courier's printable label: its own page, or this API's address of the PDF the store keeps (a path).
              */
             labelUrl: string | null;
+            /**
+             * The papers the courier sent for the store to keep. One with `missing` could not be kept (the parcel is booked all the same): get it from the courier's own page.
+             */
+            documents: Array<{
+                kind: 'label' | 'commercial_invoice' | 'customs_declaration' | 'other';
+                name: string;
+                url: string | null;
+                missing: 'too_large' | 'not_pdf' | 'bad_link' | 'not_stored' | null;
+            }>;
             isFinalShipment: boolean | null;
+            /**
+             * The courier has the parcel, since then (Unix seconds).
+             */
+            pickedUpAt: number | null;
+            /**
+             * The parcel, or the rest of a partly delivered one, is on its way back, since then (Unix seconds). Empty once staff have it.
+             */
+            returningAt: number | null;
             createdAt: string | number;
             updatedAt: string | number;
         };
@@ -75935,6 +76225,43 @@ export type GetApiV1AdminOrdersByIdShipmentsByShipmentIdResponses = {
 };
 
 export type GetApiV1AdminOrdersByIdShipmentsByShipmentIdResponse = GetApiV1AdminOrdersByIdShipmentsByShipmentIdResponses[keyof GetApiV1AdminOrdersByIdShipmentsByShipmentIdResponses];
+
+export type GetApiV1AdminOrdersByIdShipmentsByShipmentIdDocumentsByPositionData = {
+    body?: never;
+    path: {
+        id: string;
+        shipmentId: string;
+        position?: number | null;
+    };
+    query?: never;
+    url: '/api/v1/admin/orders/{id}/shipments/{shipmentId}/documents/{position}';
+};
+
+export type GetApiV1AdminOrdersByIdShipmentsByShipmentIdDocumentsByPositionErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+};
+
+export type GetApiV1AdminOrdersByIdShipmentsByShipmentIdDocumentsByPositionError = GetApiV1AdminOrdersByIdShipmentsByShipmentIdDocumentsByPositionErrors[keyof GetApiV1AdminOrdersByIdShipmentsByShipmentIdDocumentsByPositionErrors];
+
+export type GetApiV1AdminOrdersByIdShipmentsByShipmentIdDocumentsByPositionResponses = {
+    /**
+     * The PDF, as an attachment
+     */
+    200: Blob | File;
+};
+
+export type GetApiV1AdminOrdersByIdShipmentsByShipmentIdDocumentsByPositionResponse = GetApiV1AdminOrdersByIdShipmentsByShipmentIdDocumentsByPositionResponses[keyof GetApiV1AdminOrdersByIdShipmentsByShipmentIdDocumentsByPositionResponses];
 
 export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdRefreshData = {
     body?: never;
@@ -76001,10 +76328,27 @@ export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdRefreshResponses = {
              */
             courierCharge: number | null;
             /**
-             * The courier's printable label.
+             * The courier's printable label: its own page, or this API's address of the PDF the store keeps (a path).
              */
             labelUrl: string | null;
+            /**
+             * The papers the courier sent for the store to keep. One with `missing` could not be kept (the parcel is booked all the same): get it from the courier's own page.
+             */
+            documents: Array<{
+                kind: 'label' | 'commercial_invoice' | 'customs_declaration' | 'other';
+                name: string;
+                url: string | null;
+                missing: 'too_large' | 'not_pdf' | 'bad_link' | 'not_stored' | null;
+            }>;
             isFinalShipment: boolean | null;
+            /**
+             * The courier has the parcel, since then (Unix seconds).
+             */
+            pickedUpAt: number | null;
+            /**
+             * The parcel, or the rest of a partly delivered one, is on its way back, since then (Unix seconds). Empty once staff have it.
+             */
+            returningAt: number | null;
             createdAt: string | number;
             updatedAt: string | number;
             providerName: string | null;
@@ -76079,9 +76423,107 @@ export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdCancelResponses = {
 
 export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdCancelResponse = PostApiV1AdminOrdersByIdShipmentsByShipmentIdCancelResponses[keyof PostApiV1AdminOrdersByIdShipmentsByShipmentIdCancelResponses];
 
+export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdBackData = {
+    body: {
+        /**
+         * Only when something is not as expected. Left out, every unit is back and good. A partly delivered parcel needs it: its courier does not say how many units the buyer kept.
+         */
+        lines?: Array<{
+            orderItemId: string;
+            /**
+             * Units that came back.
+             */
+            quantity: number;
+            /**
+             * Of them, those that can be sold again. The others count as damaged or missing.
+             */
+            good: number;
+        }>;
+        /**
+         * Beside `lines`, and only there: the parcel they were counted for. `kept_in_part` when the parcel is `partial_delivered` (the numbers say what came back), else `coming_back` (every unit is back, the numbers say what is good). If the courier has moved it on since, the answer is 409 `parcel_moved` with `now`, and nothing is written.
+         */
+        countedFor?: 'coming_back' | 'kept_in_part';
+        notes?: string;
+        /**
+         * The units stay this order's, to be sent to the same customer again: the order goes back to confirmed, nothing is returned or put on sale, and the customer is told nothing. Not with `lines`, and not for a delivered, cancelled or refunded order.
+         */
+        sendAgain?: boolean;
+    };
+    path: {
+        id: string;
+        shipmentId: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/orders/{id}/shipments/{shipmentId}/back';
+};
+
+export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdBackErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+};
+
+export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdBackError = PostApiV1AdminOrdersByIdShipmentsByShipmentIdBackErrors[keyof PostApiV1AdminOrdersByIdShipmentsByShipmentIdBackErrors];
+
+export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdBackResponses = {
+    /**
+     * The parcel is back
+     */
+    200: {
+        success: true;
+        data: {
+            outcome: 'taken' | 'already';
+            returnId: string | null;
+            orderStatus: string;
+            restockedQuantity: number;
+            /**
+             * With `already`: the end that won, when, and who pressed. Null when no press ended the parcel.
+             */
+            ended: {
+                as: 'returned' | 'sent_again';
+                at: string | number;
+                by: string | null;
+            } | null;
+        };
+    };
+};
+
+export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdBackResponse = PostApiV1AdminOrdersByIdShipmentsByShipmentIdBackResponses[keyof PostApiV1AdminOrdersByIdShipmentsByShipmentIdBackResponses];
+
 export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdReconcileData = {
     body: {
-        courierReport?: 'apply' | 'keep';
+        /**
+         * `apply`: what the courier says is true. A delivered parcel of a cancelled or refunded order makes the order delivered again, with the price of the units that left and the delivery due (units that never left are off it); nobody is told, and it needs the right to change an order's status. `keep`: the parcel stays as it was. `back`: as `keep`, and what the parcel carries is taken back into the shop.
+         */
+        courierReport?: 'apply' | 'keep' | 'back';
         report?: {
             status: string;
             rawStatus: string;
@@ -77333,7 +77775,7 @@ export type GetApiV1AdminOrdersByIdReturnsResponses = {
                 notes: string | null;
                 actorType: string;
                 actorId: string | null;
-                source: 'admin' | 'support_request' | 'cod_return_to_sender' | 'app';
+                source: 'admin' | 'support_request' | 'cod_return_to_sender' | 'app' | 'courier_return';
                 sourceReferenceId: string | null;
                 version: number;
                 requestedAt: string | null;
@@ -77534,7 +77976,7 @@ export type GetApiV1AdminOrdersByIdReturnsByReturnIdResponses = {
                 notes: string | null;
                 actorType: string;
                 actorId: string | null;
-                source: 'admin' | 'support_request' | 'cod_return_to_sender' | 'app';
+                source: 'admin' | 'support_request' | 'cod_return_to_sender' | 'app' | 'courier_return';
                 sourceReferenceId: string | null;
                 version: number;
                 requestedAt: string | null;

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { UserRound } from "lucide-react";
@@ -33,6 +33,7 @@ import {
 } from "~/components/admin/customers/customer-list-search";
 import { useMessages } from "~/i18n";
 import { toast } from "~/lib/toast";
+import { lazy } from "~/lib/lazy";
 import { customersMessages } from "~/i18n/customers";
 import { getCustomerColumns, type CustomerListItem } from "~/components/admin/customers/customer-columns";
 import { pageHead } from "~/i18n/page-titles";

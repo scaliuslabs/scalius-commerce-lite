@@ -959,7 +959,8 @@ const CACHE_DEP_TABLE_RULES = {
   object_types: {
     kinds: ["obj"],
     // The indexes are visible: a filtered read (`where`) finds its slot by them.
-    noise: ["revision", "created_at", "updated_at", "admin", "events", "unique_json"],
+    // So are the columns they stand in (slots_json), and what is being built: such a slot is not read, until it is ready.
+    noise: ["revision", "created_at", "updated_at", "admin", "events", "unique_json", "totals_json"],
     note: "A public type advances its type-wide `obj:<id>` and its own `obj:<id>:type`, which a filtered reader declares instead of the type-wide key.",
     rules: everyChange([{ prefix: "obj:", columns: ["id"] }, { prefix: "obj:", columns: ["id"], suffix: ":type" }])
       .map((rule) => ({ ...rule, where: { equals: { storefront: 1 } } })),
@@ -968,7 +969,7 @@ const CACHE_DEP_TABLE_RULES = {
     kinds: ["obj"],
     // k1..k4 are visible: a filtered read matches its records by them, so a
     // move of one (a reindex too) advances the keys of its old and new lead.
-    noise: ["revision", "created_at", "updated_at", "ev", "u1", "u2"],
+    noise: ["revision", "created_at", "updated_at", "ev", "u1", "u2", "totals_json"],
     note: "Only public rows advance their keys, including a row leaving publication: the type's `obj:<type_id>`, and `obj:<type_id>:<lead>` for each index slot led by a string, which a read filtered by that string (a product's reviews) declares.",
     rules: everyChange([
       { prefix: "obj:", columns: ["type_id"] },
@@ -1151,6 +1152,7 @@ export const CACHE_DEP_EXEMPT_TABLES: Readonly<Record<string, string>> = {
   product_variants_fts: "FTS index maintained by triggers from product_variants; a reader of it declares t:product_variants, as for the SKUs themselves.",
   product_facet_public_counts: "Derived public facet counts read by plain shop-all facets; canonical facet lf and buyer-state lm dependencies cover them.",
   product_facet_scope_counts: "Derived public facet counts per category and brand (0174), read by plain category, brand and shop-all listings; canonical facet lf, buyer-state lm and review-stat dependencies cover them.",
+  object_totals: "What an app's records add up to, kept by triggers on object_records and read only through ctx.objects.<type>.totals; no page of the storefront reads it.",
   recommendation_order_products: "Derived order/product popularity read only by the background recommendation and sales-stats refreshes, which store their results in product_recommendations and product_sales_stats (registered: rec, sold, popular).",
   categories_fts: FTS,
   pages_fts: "FTS index maintained by triggers from pages title and content, which advance pg:<id> and pg:*, and by the scheduled FTS5 fill after 0219, which advances pg:* in its own batch.",
@@ -1192,6 +1194,7 @@ export const CACHE_DEP_EXEMPT_TABLES: Readonly<Record<string, string>> = {
   checkout_fences: "Checkout fence revisions; cart and checkout are never cached.",
   delivery_providers: PRIVATE,
   delivery_shipments: PRIVATE,
+  shipment_documents: PRIVATE,
   // Orders and their lines: no public cached read touches them. Their cache
   // triggers advanced private ranking signals only the background
   // recommendation refresh read; migration 0192 dropped them.

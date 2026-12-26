@@ -46,8 +46,8 @@ import { cartLineInputFacts, NO_LINE_INPUTS, type CartLineInputFacts } from "@/l
 import { undoCartChange } from "@/lib/cart/undo";
 import { cartEstimate, cartHasMixedFulfilment, cartLineDiscountsOf, cartLineEntries, cartLineIssues, cartLineView, type CartLineDiscount } from "@/lib/cart/line-view";
 
-/** The drawer's suggestions: a chunk of their own, loaded with the open drawer (never with the first add to cart). */
-const DrawerRecommendations = React.lazy(() => import("./cart/DrawerRecommendations"));
+/** The drawer's suggestions: a chunk of their own, loaded with the open drawer (never with the first add to cart). Nobody waits for them: when it does not come, nothing is drawn and the drawer stays. */
+const DrawerRecommendations = React.lazy(() => import("./cart/DrawerRecommendations").catch(() => ({ default: () => null })));
 
 const cartOpenState = atom<boolean>(false);
 
@@ -475,7 +475,8 @@ export default function CartFlyout({ onReady }: Props) {
     if (left >= 1 && line.quantity > left) updateCartItemByKey(addedKey, { quantity: left });
     setAddedOutcome({ key: addedKey, left });
   }, [addedKey, issues, cart.items]);
-  const outcome = addedOutcome && addedOutcome.key === addedKey ? addedOutcome : null;
+  // "Added 3 (all that's left)" is about the number in the line: once the buyer lowers it, it no longer holds.
+  const outcome = addedOutcome && addedOutcome.key === addedKey && (addedItem?.quantity ?? 0) >= addedOutcome.left ? addedOutcome : null;
   const addedText = !outcome
     ? copy.added
     : outcome.left > 0

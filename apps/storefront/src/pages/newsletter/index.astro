@@ -24,8 +24,8 @@ Astro.response.headers.set("Cache-Control", PRIVATE_NO_STORE_CACHE_CONTROL);
 
 const layoutData = await getLayoutData();
 const language = newsletterLanguage(layoutData?.storefrontCopy?.languageCode);
-const { resolved } = await resolveRequestTheme(Astro, layoutData);
-const model = newsletterFormModel(themeNewsletterSettings(resolved.pages.home), language);
+const { resolved, sendsSms } = await resolveRequestTheme(Astro, layoutData);
+const model = newsletterFormModel(themeNewsletterSettings(resolved.pages.home), language, sendsSms);
 const { copy } = model;
 const status = readNewsletterStatus(Astro.url.searchParams);
 const FINISHED: readonly NewsletterStatus[] = ["subscribed", "pending", "confirmed", "unsubscribed"];

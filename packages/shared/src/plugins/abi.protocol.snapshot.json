@@ -16315,8 +16315,8 @@
             "pdfBase64": {
              "type": "string",
              "minLength": 8,
-             "maxLength": 1400000,
-             "pattern": "^[A-Za-z0-9+/]+={0,2}$"
+             "maxLength": 1450000,
+             "pattern": "^\\s*JVBERi[0-3][A-Za-z0-9+/\\s]*(?:=\\s*){0,2}$"
             }
            },
            "required": [
@@ -16599,8 +16599,8 @@
               "pdfBase64": {
                "type": "string",
                "minLength": 8,
-               "maxLength": 1400000,
-               "pattern": "^[A-Za-z0-9+/]+={0,2}$"
+               "maxLength": 1450000,
+               "pattern": "^\\s*JVBERi[0-3][A-Za-z0-9+/\\s]*(?:=\\s*){0,2}$"
               }
              },
              "required": [
@@ -24665,6 +24665,27 @@
    "status": 400,
    "meaning": "The query filters or sorts by a field no index leads with."
   },
+  "object_index_building": {
+   "status": 409,
+   "meaning": "An index or total an update just added is still being built over the records there were; try again later (`details.percent` is how much is done).",
+   "details": {
+    "type": "object",
+    "properties": {
+     "percent": {
+      "type": "integer"
+     }
+    },
+    "required": []
+   }
+  },
+  "object_undeclared_total": {
+   "status": 400,
+   "meaning": "The object type declares no total of that name."
+  },
+  "object_totals_too_wide": {
+   "status": 400,
+   "meaning": "The total adds up too many rows, answers too many groups or has a sum past the largest whole number kept exact; narrow where."
+  },
   "object_invalid_cursor": {
    "status": 400,
    "meaning": "The object query cursor is not valid."
@@ -24675,7 +24696,7 @@
   },
   "object_conflict": {
    "status": 409,
-   "meaning": "The record changed since it was read (or exists when it must not)."
+   "meaning": "The record changed since it was read (or exists when it must not), or other writes were in the way; nothing was written, so read it and try again."
   },
   "object_invalid_batch": {
    "status": 400,
@@ -28583,6 +28604,14 @@
      "value": 131072,
      "loosens": "up"
     },
+    "objects.totalsRows": {
+     "value": 10000,
+     "loosens": "up"
+    },
+    "objects.totalsGroups": {
+     "value": 500,
+     "loosens": "up"
+    },
     "jobs.inputBytes": {
      "value": 16384,
      "loosens": "up"
@@ -29252,10 +29281,7 @@
     "pending",
     "confirmed"
    ],
-   "final": [
-    "cancelled",
-    "refunded"
-   ],
+   "final": [],
    "moves": {
     "pending": {
      "from": [
@@ -29296,12 +29322,16 @@
     "delivered": {
      "from": [
       "confirmed",
-      "shipped"
+      "shipped",
+      "cancelled",
+      "returned",
+      "refunded"
      ],
      "to": "delivered"
     },
     "returned": {
      "from": [
+      "confirmed",
       "shipped",
       "delivered",
       "completed"
@@ -29399,7 +29429,6 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
-      "returning",
       "unknown",
       "cancelled"
      ],
@@ -29419,7 +29448,6 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
-      "returning",
       "unknown",
       "cancelled"
      ],
@@ -29439,8 +29467,8 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
-      "returning",
       "unknown",
+      "failed",
       "cancelled"
      ],
      "to": "picked_up",
@@ -29459,7 +29487,6 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
-      "returning",
       "unknown",
       "cancelled"
      ],
@@ -29479,8 +29506,8 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
-      "returning",
       "unknown",
+      "failed",
       "cancelled"
      ],
      "to": "in_transit",
@@ -29499,8 +29526,8 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
-      "returning",
       "unknown",
+      "failed",
       "cancelled"
      ],
      "to": "out_for_delivery",
@@ -29521,6 +29548,8 @@
       "on_hold",
       "returning",
       "unknown",
+      "failed",
+      "cancelled",
       "delivered"
      ],
      "to": "delivered",
@@ -29541,6 +29570,8 @@
       "on_hold",
       "returning",
       "unknown",
+      "failed",
+      "cancelled",
       "partial_delivered"
      ],
      "to": "partial_delivered",
@@ -29559,8 +29590,8 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
-      "returning",
       "unknown",
+      "failed",
       "cancelled"
      ],
      "to": "delivery_failed",
@@ -29579,7 +29610,6 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
-      "returning",
       "unknown",
       "cancelled"
      ],
@@ -29601,6 +29631,8 @@
       "on_hold",
       "returning",
       "unknown",
+      "delivered",
+      "failed",
       "cancelled"
      ],
      "to": "returning",
@@ -29619,7 +29651,6 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
-      "returning",
       "unknown",
       "failed"
      ],
@@ -29660,7 +29691,8 @@
       "on_hold",
       "returning",
       "unknown",
-      "delivered",
+      "failed",
+      "cancelled",
       "returned"
      ],
      "to": "returned",
@@ -29679,7 +29711,6 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
-      "returning",
       "unknown"
      ],
      "to": "unknown",

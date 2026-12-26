@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "a0c3f23a-9d15-4083-a66c-9c60d6b5e5ab",
+  "id": "341ec897-904d-40ab-a749-646161325db8",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "account": {
@@ -8145,7 +8145,7 @@
         },
         "customer_erasure_tasks_shape": {
           "name": "customer_erasure_tasks_shape",
-          "value": "(\"customer_erasure_tasks\".\"kind\" = 'delete_file' AND \"customer_erasure_tasks\".\"provider_id\" IS NULL AND (substr(\"customer_erasure_tasks\".\"ref\", 1, 22) = 'private/conversations/' OR substr(\"customer_erasure_tasks\".\"ref\", 1, 22) = 'private/buyer-uploads/')) OR (\"customer_erasure_tasks\".\"kind\" = 'detach_payment_method' AND \"customer_erasure_tasks\".\"provider_id\" IS NOT NULL AND length(\"customer_erasure_tasks\".\"ref\") >= 1)"
+          "value": "(\"customer_erasure_tasks\".\"kind\" = 'delete_file' AND \"customer_erasure_tasks\".\"provider_id\" IS NULL AND substr(\"customer_erasure_tasks\".\"ref\", 1, 8) = 'private/') OR (\"customer_erasure_tasks\".\"kind\" = 'detach_payment_method' AND \"customer_erasure_tasks\".\"provider_id\" IS NOT NULL AND length(\"customer_erasure_tasks\".\"ref\") >= 1)"
         },
         "customer_erasure_tasks_attempts_check": {
           "name": "customer_erasure_tasks_attempts_check",
@@ -10983,6 +10983,13 @@
           "notNull": true,
           "autoincrement": false,
           "default": 0
+        },
+        "settlement_fee_minor": {
+          "name": "settlement_fee_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {
@@ -15581,12 +15588,20 @@
           ],
           "isUnique": false
         },
-        "order_fulfillments_shipment_unique": {
-          "name": "order_fulfillments_shipment_unique",
+        "order_fulfillments_shipment_active_unique": {
+          "name": "order_fulfillments_shipment_active_unique",
           "columns": [
             "shipment_id"
           ],
           "isUnique": true,
+          "where": "\"order_fulfillments\".\"shipment_id\" IS NOT NULL AND \"order_fulfillments\".\"status\" = 'active'"
+        },
+        "order_fulfillments_shipment_idx": {
+          "name": "order_fulfillments_shipment_idx",
+          "columns": [
+            "shipment_id"
+          ],
+          "isUnique": false,
           "where": "\"order_fulfillments\".\"shipment_id\" IS NOT NULL"
         }
       },
@@ -18961,6 +18976,13 @@
           "notNull": true,
           "autoincrement": false
         },
+        "unit_cost_minor": {
+          "name": "unit_cost_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "created_by": {
           "name": "created_by",
           "type": "text",
@@ -19093,7 +19115,11 @@
       "checkConstraints": {
         "inventory_transfer_movements_kind_check": {
           "name": "inventory_transfer_movements_kind_check",
-          "value": "\"inventory_transfer_movements\".\"kind\" IN ('ship', 'receive', 'return')"
+          "value": "\"inventory_transfer_movements\".\"kind\" IN ('ship', 'receive', 'return', 'lose')"
+        },
+        "inventory_transfer_movements_cost_of_a_loss": {
+          "name": "inventory_transfer_movements_cost_of_a_loss",
+          "value": "\"inventory_transfer_movements\".\"unit_cost_minor\" IS NULL OR (\"inventory_transfer_movements\".\"unit_cost_minor\" >= 0 AND \"inventory_transfer_movements\".\"kind\" = 'lose')"
         },
         "inventory_transfer_movements_quantity_positive": {
           "name": "inventory_transfer_movements_quantity_positive",
@@ -19525,6 +19551,14 @@
           "autoincrement": false,
           "default": 0
         },
+        "extra_quantity": {
+          "name": "extra_quantity",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
         "unit_cost_minor": {
           "name": "unit_cost_minor",
           "type": "integer",
@@ -19601,6 +19635,10 @@
         "purchase_order_lines_quantities": {
           "name": "purchase_order_lines_quantities",
           "value": "\"purchase_order_lines\".\"quantity\" >= 1 AND \"purchase_order_lines\".\"received_quantity\" >= 0 AND \"purchase_order_lines\".\"received_quantity\" <= \"purchase_order_lines\".\"quantity\""
+        },
+        "purchase_order_lines_extra_nonnegative": {
+          "name": "purchase_order_lines_extra_nonnegative",
+          "value": "\"purchase_order_lines\".\"extra_quantity\" >= 0"
         },
         "purchase_order_lines_unit_cost_nonnegative": {
           "name": "purchase_order_lines_unit_cost_nonnegative",
@@ -20458,6 +20496,20 @@
           "notNull": true,
           "autoincrement": false,
           "default": "(cast(strftime('%s','now') as int))"
+        },
+        "picked_up_at": {
+          "name": "picked_up_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "returning_at": {
+          "name": "returning_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {
@@ -20467,6 +20519,14 @@
             "order_id"
           ],
           "isUnique": false
+        },
+        "delivery_shipments_returning_idx": {
+          "name": "delivery_shipments_returning_idx",
+          "columns": [
+            "returning_at"
+          ],
+          "isUnique": false,
+          "where": "\"delivery_shipments\".\"returning_at\" IS NOT NULL"
         },
         "delivery_shipments_external_id_idx": {
           "name": "delivery_shipments_external_id_idx",
@@ -20922,6 +20982,112 @@
         "places_level_range": {
           "name": "places_level_range",
           "value": "\"places\".\"level\" BETWEEN 1 AND 4"
+        }
+      }
+    },
+    "shipment_documents": {
+      "name": "shipment_documents",
+      "columns": {
+        "shipment_id": {
+          "name": "shipment_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "object_key": {
+          "name": "object_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "url": {
+          "name": "url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "missing": {
+          "name": "missing",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "shipment_documents_shipment_id_delivery_shipments_id_fk": {
+          "name": "shipment_documents_shipment_id_delivery_shipments_id_fk",
+          "tableFrom": "shipment_documents",
+          "tableTo": "delivery_shipments",
+          "columnsFrom": [
+            "shipment_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "shipment_documents_shipment_id_position_pk": {
+          "columns": [
+            "shipment_id",
+            "position"
+          ],
+          "name": "shipment_documents_shipment_id_position_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "shipment_documents_position_check": {
+          "name": "shipment_documents_position_check",
+          "value": "\"shipment_documents\".\"position\" BETWEEN 0 AND 4 AND (\"shipment_documents\".\"position\" = 0) = (\"shipment_documents\".\"kind\" = 'label')"
+        },
+        "shipment_documents_kind_check": {
+          "name": "shipment_documents_kind_check",
+          "value": "\"shipment_documents\".\"kind\" IN ('label', 'commercial_invoice', 'customs_declaration', 'other')"
+        },
+        "shipment_documents_name_length": {
+          "name": "shipment_documents_name_length",
+          "value": "length(\"shipment_documents\".\"name\") BETWEEN 1 AND 120"
+        },
+        "shipment_documents_object_key_private": {
+          "name": "shipment_documents_object_key_private",
+          "value": "\"shipment_documents\".\"object_key\" IS NULL OR substr(\"shipment_documents\".\"object_key\", 1, 27) = 'private/shipment-documents/'"
+        },
+        "shipment_documents_missing_check": {
+          "name": "shipment_documents_missing_check",
+          "value": "\"shipment_documents\".\"missing\" IS NULL OR \"shipment_documents\".\"missing\" IN ('too_large', 'not_pdf', 'bad_link', 'not_stored')"
+        },
+        "shipment_documents_one_place": {
+          "name": "shipment_documents_one_place",
+          "value": "CASE WHEN \"shipment_documents\".\"missing\" IS NULL THEN (\"shipment_documents\".\"object_key\" IS NULL) <> (\"shipment_documents\".\"url\" IS NULL) ELSE \"shipment_documents\".\"url\" IS NULL AND (\"shipment_documents\".\"object_key\" IS NULL OR \"shipment_documents\".\"missing\" = 'not_stored') END"
         }
       }
     },
@@ -34804,6 +34970,13 @@
           "notNull": true,
           "autoincrement": false,
           "default": "(cast(strftime('%s','now') as int))"
+        },
+        "totals_json": {
+          "name": "totals_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {
@@ -34965,6 +35138,119 @@
         }
       }
     },
+    "object_totals": {
+      "name": "object_totals",
+      "columns": {
+        "type_id": {
+          "name": "type_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "total": {
+          "name": "total",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "by_json": {
+          "name": "by_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "n": {
+          "name": "n",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "s1": {
+          "name": "s1",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "s2": {
+          "name": "s2",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "s3": {
+          "name": "s3",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "s4": {
+          "name": "s4",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "object_totals_type_id_object_types_id_fk": {
+          "name": "object_totals_type_id_object_types_id_fk",
+          "tableFrom": "object_totals",
+          "tableTo": "object_types",
+          "columnsFrom": [
+            "type_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "object_totals_type_id_total_key_pk": {
+          "columns": [
+            "type_id",
+            "total",
+            "key"
+          ],
+          "name": "object_totals_type_id_total_key_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "object_totals_s1_exact": {
+          "name": "object_totals_s1_exact",
+          "value": "\"object_totals\".\"s1\" BETWEEN -9000000000000000000 AND 9000000000000000000"
+        },
+        "object_totals_s2_exact": {
+          "name": "object_totals_s2_exact",
+          "value": "\"object_totals\".\"s2\" BETWEEN -9000000000000000000 AND 9000000000000000000"
+        },
+        "object_totals_s3_exact": {
+          "name": "object_totals_s3_exact",
+          "value": "\"object_totals\".\"s3\" BETWEEN -9000000000000000000 AND 9000000000000000000"
+        },
+        "object_totals_s4_exact": {
+          "name": "object_totals_s4_exact",
+          "value": "\"object_totals\".\"s4\" BETWEEN -9000000000000000000 AND 9000000000000000000"
+        }
+      }
+    },
     "object_types": {
       "name": "object_types",
       "columns": {
@@ -35088,9 +35374,39 @@
           "notNull": true,
           "autoincrement": false,
           "default": "(cast(strftime('%s','now') as int))"
+        },
+        "slots_json": {
+          "name": "slots_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'{}'"
+        },
+        "totals_json": {
+          "name": "totals_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "build_json": {
+          "name": "build_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {
+        "object_types_building": {
+          "name": "object_types_building",
+          "columns": [
+            "id"
+          ],
+          "isUnique": false,
+          "where": "\"object_types\".\"build_json\" IS NOT NULL"
+        },
         "object_types_namespace_type_unique": {
           "name": "object_types_namespace_type_unique",
           "columns": [

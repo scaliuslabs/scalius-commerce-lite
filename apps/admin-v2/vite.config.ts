@@ -128,10 +128,12 @@ function dashboardConfig(command: "build" | "serve", locale: DashboardLocale, sh
           // (`admin-icons~orders~products~…`), and each lazy import lists the
           // files it needs by name: those names alone cost every route kilobytes.
           // A content hash already makes each file unique.
+          // The shell lists every file, and nothing compresses a hash: at 7 characters
+          // (42 bits) instead of 8 it is 0.5 KiB lighter, and so is every page (scripts/admin-static-assets.mjs).
           // Chunks of API operations shared by several screens are named alike
           // for the same reason (scripts/admin-sdk-operations.mjs).
           chunkFileNames: (chunk) =>
-            `assets/immutable/${chunk.name.startsWith("admin-shared~") ? "admin-shared" : chunk.name.startsWith("admin-icons~") ? "admin-icons" : isSdkOperationChunk(chunk.name) ? "admin-sdk" : "[name]"}-[hash].js`,
+            `assets/immutable/${chunk.name.startsWith("admin-shared~") ? "admin-shared" : chunk.name.startsWith("admin-icons~") ? "admin-icons" : isSdkOperationChunk(chunk.name) ? "admin-sdk" : "[name]"}-[hash:7].js`,
           codeSplitting: {
             groups: [
               { name: "admin-shell", tags: ["$initial"], priority: 100 },

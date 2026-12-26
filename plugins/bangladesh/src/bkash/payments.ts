@@ -32,7 +32,7 @@ import {
   type BkashAnswer, type BkashClient, type BkashRejection,
 } from "./client";
 import { sha256Hex } from "./hash";
-import { TAKA_ONLY, UNREADABLE } from "./words";
+import { EXECUTING, TAKA_ONLY, UNREADABLE } from "./words";
 
 type UnpaidKind = "cancelled" | "failed";
 
@@ -47,6 +47,9 @@ export interface PaymentRecord extends Record<string, unknown> {
   amountMinor: number;
   currency: string;
   redirectUrl: string;
+  /** When this app last sent an Execute, and whether bKash refused it for certain. */
+  executeSentAt?: number;
+  executeRefused?: boolean;
 }
 
 /** A payment this app created, with what an operation needs to settle it. */
@@ -63,8 +66,6 @@ const EVENT_TYPE = "bkash.payment";
 const EXECUTE_OVER_MS = 35_000;
 /** Kept of a return's time for asking bKash after an Execute without an answer. */
 const ASK_AGAIN_MS = 2_500;
-/** Refusals that say somebody else's Execute of this payment came first; its outcome is asked, not assumed. */
-const EXECUTED_BEFORE = new Set(["2056", "2062", "2068", "2117"]);
 
 const isCompleted = (answer: BkashAnswer) => field(answer, "transactionStatus") === "Completed";
 
@@ -148,30 +149,50 @@ export async function verifyReturn(request: ProviderHttpRequest, ctx: PluginCont
   }
 }
 
+/**
+ * An Execute of this payment, this app's or one bKash shows, may still be
+ * taking the money: "Initiated" says nothing yet, and a second page opened now
+ * could be paid beside it.
+ */
+function executing({ record }: KnownPayment, answer: BkashAnswer): boolean {
+  if (record.executeRefused) return false;
+  const executedAt = field(answer, "paymentExecuteTime");
+  const shownAt = executedAt ? bkashTime(executedAt) ?? Date.now() : 0;
+  return Date.now() - Math.max(shownAt, record.executeSentAt ?? 0) < EXECUTE_OVER_MS;
+}
+
 /** The buyer finished the payment on bKash's page: takes the money, once. */
 async function execute(payment: KnownPayment, asked: BkashAnswer): Promise<PaymentVerification> {
-  const executedAt = field(asked, "paymentExecuteTime");
-  if (executedAt) {
-    // Another return executed it. Its money may still be on the way.
-    const at = bkashTime(executedAt);
-    if (at !== null && Date.now() - at > EXECUTE_OVER_MS) return released(payment, "failed", asked);
-    return { status: "retry", reason: "bKash is still completing this payment." };
-  }
+  if (executing(payment, asked)) return { status: "retry", reason: "bKash is still completing this payment." };
+  // bKash executes a payment once: refused, or over without taking the money, it is no use any more.
+  if (payment.record.executeRefused || field(asked, "paymentExecuteTime")) return released(payment, "failed", asked);
 
+  const { ctx, client, paymentId } = payment;
+  const note = async (change: Partial<PaymentRecord>) => {
+    payment.record = { ...payment.record, ...change };
+    await payments(ctx).put(paymentId, payment.record);
+  };
+  // Noted before it is sent: whoever asks meanwhile must not call the payment unpaid.
+  await note({ executeSentAt: Date.now() });
   let refusal: BkashRejection | null = null;
   try {
-    const reply = await payment.client.post("payment/execute", { paymentId: payment.paymentId }, ASK_AGAIN_MS);
+    const reply = await client.post("payment/execute", { paymentId }, ASK_AGAIN_MS);
     if (reply.ok && isCompleted(reply.answer)) return { status: "event", event: confirmedEvent(payment, reply.answer) };
-    if (!reply.ok) refusal = reply.rejection;
+    if (!reply.ok && !reply.rejection.error.uncertain) refusal = reply.rejection;
   } catch (error) {
     // Without an answer the money may be taken: bKash is asked. Anything else certainly did nothing.
-    if (!(error instanceof ProviderError && error.uncertain)) throw error;
+    if (!(error instanceof ProviderError)) throw error;
+    if (!error.uncertain) {
+      if (error.code !== "bkash_mismatch") await note({ executeSentAt: 0 });
+      throw error;
+    }
   }
 
   const after = await askedAbout(payment);
   if (after && isCompleted(after)) return { status: "event", event: confirmedEvent(payment, after) };
-  if (after && refusal && refusal.error.category === "declined" && !EXECUTED_BEFORE.has(refusal.code)) {
-    payment.ctx.log.warn(refusal.error.message, { paymentId: payment.paymentId, orderId: payment.record.orderId, code: refusal.code });
+  if (after && refusal) {
+    await note({ executeRefused: true });
+    ctx.log.warn(refusal.error.message, { paymentId, orderId: payment.record.orderId, code: refusal.code });
     return released(payment, "failed", after);
   }
   return { status: "retry", reason: "bKash has not completed this payment yet." };
@@ -207,7 +228,9 @@ export async function queryPayment(input: PaymentQueryInput, ctx: PluginContext)
   // bKash's own word that it holds no such payment (one from before V2, too): nothing was paid on it.
   if (!answer) return { providerStatus: "Unknown to bKash" };
   const providerStatus = (field(answer, "transactionStatus") || "Unknown").slice(0, 100);
-  return isCompleted(answer) ? { providerStatus, event: confirmedEvent(payment, answer) } : { providerStatus };
+  if (isCompleted(answer)) return { providerStatus, event: confirmedEvent(payment, answer) };
+  if (executing(payment, answer)) throw new ProviderError("retryable", EXECUTING, { code: "bkash_executing" });
+  return { providerStatus };
 }
 
 // ── Checking bKash's answers ────────────────────────────────────────────────

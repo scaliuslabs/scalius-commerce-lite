@@ -1,3 +1,4 @@
+import { registerSnapshotWrites } from "./provider";
 import {
   connect,
   type BatchStatement,
@@ -323,5 +324,5 @@ export function createTursoDatabase(
   config: TursoConnectionConfig,
   options: TursoAdapterOptions = {},
 ): Database {
-  return remoteDatabase("turso", tursoCallbacks(config, options));
+  return registerSnapshotWrites(remoteDatabase("turso", tursoCallbacks(config, options)), options.writeBatchMode === "concurrent");
 }

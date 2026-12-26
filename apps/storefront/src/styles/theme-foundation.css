@@ -26,7 +26,7 @@
 :where(:root) {
   --product-sticky-height: 0px;
   /* The storefront's one layering, lowest first: sticky content bars (the
-     buy bar, the phone tab bar, the compare tray),
+     buy bar, the phone tab bar, what apps let float),
      the header, its menus, the consent banner, then whatever the buyer opened
      (sheets, drawers, pickers, dialogs) and last a page-blocking overlay. The
      banner never covers what the buyer is using, and sits above the bars. */

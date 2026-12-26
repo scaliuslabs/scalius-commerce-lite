@@ -317,7 +317,8 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 10,
-    budget: { calls: 7, describes: 1, resultBytes: 12300 },
+    // A transfer and each of its lines say how many units were lost on the way.
+    budget: { calls: 7, describes: 1, resultBytes: 12_400 },
     prompt: () => "Move 10 units of TS-RED-M from Dhaka to Chittagong",
     ops: ["dashboard.resources.inventory_transfers.create"],
     writes: ["inventory_*", "product_variants", "product_low_stock_alerts", "search_*"],

@@ -26,6 +26,8 @@
  * call more: the two purges of app deliveries go in one).
  *
  * Small capacity order-refund-subscribers-1 50 -> 52 rows read, the top of the range its drain order gives.
+ * Then 52 -> 53, and -3 72 -> 73 (2026-12-26): no read is new. The two runs of one case take 50 and 53: the drain now meets
+ * two deliveries that carry the order (4 rows each) where it met the refund's (1 row) as one of them.
  *
  * Discount code uses (2026-12-25): the nightly check compares each code's count with its uses, one scan of each
  * table in a statement it already ran: cron-nightly 35 -> 37 full scans, no call, statement or row more in this store.
@@ -589,7 +591,7 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "admin-purchase-order-create": { d1Calls: 11, d1Statements: 15, externalFetches: 0, rowsWritten: 23, rowsRead: 47, fullScans: 0 },
     "admin-purchase-order-save": { d1Calls: 7, d1Statements: 14, externalFetches: 0, rowsWritten: 41, rowsRead: 46, fullScans: 0 },
     "admin-purchase-order-order": { d1Calls: 8, d1Statements: 12, externalFetches: 0, rowsWritten: 1, rowsRead: 28, fullScans: 0 },
-    "admin-purchase-order-receive": { d1Calls: 12, d1Statements: 64, externalFetches: 0, rowsWritten: 104, rowsRead: 152, fullScans: 2 },
+    "admin-purchase-order-receive": { d1Calls: 13, d1Statements: 65, externalFetches: 0, rowsWritten: 104, rowsRead: 152, fullScans: 2 },
     "admin-purchase-order-cancel": { d1Calls: 6, d1Statements: 9, externalFetches: 0, rowsWritten: 1, rowsRead: 25, fullScans: 0 },
     "admin-transfers-list": { d1Calls: 2, d1Statements: 3, externalFetches: 0, rowsWritten: 0, rowsRead: 11, fullScans: 2 },
     "admin-transfer-open": { d1Calls: 2, d1Statements: 4, externalFetches: 0, rowsWritten: 0, rowsRead: 42, fullScans: 0 },
@@ -609,6 +611,11 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "order-status-change": { d1Calls: 15, d1Statements: 30, externalFetches: 0, rowsWritten: 8, rowsRead: 27, fullScans: 0 },
     "bulk-confirm": { d1Calls: 9, d1Statements: 76, externalFetches: 0, rowsWritten: 83, rowsRead: 49, fullScans: 0 },
     "bulk-confirm-repair": { d1Calls: 18, d1Statements: 96, externalFetches: 0, rowsWritten: 86, rowsRead: 71, fullScans: 11 },
+    "parcel-back-1": { d1Calls: 18, d1Statements: 49, externalFetches: 0, rowsWritten: 30, rowsRead: 27, fullScans: 3 },
+    "parcel-back-10": { d1Calls: 18, d1Statements: 49, externalFetches: 0, rowsWritten: 133, rowsRead: 110, fullScans: 3 },
+    "parcel-back-200": { d1Calls: 18, d1Statements: 49, externalFetches: 0, rowsWritten: 2368, rowsRead: 1840, fullScans: 3 },
+    "parcel-again-1": { d1Calls: 14, d1Statements: 24, externalFetches: 0, rowsWritten: 7, rowsRead: 14, fullScans: 0 },
+    "parcel-again-200": { d1Calls: 14, d1Statements: 24, externalFetches: 0, rowsWritten: 206, rowsRead: 810, fullScans: 0 },
     "order-refund": { d1Calls: 23, d1Statements: 44, externalFetches: 0, rowsWritten: 21, rowsRead: 22, fullScans: 2 },
     "order-refund-gift-card": { d1Calls: 23, d1Statements: 60, externalFetches: 0, rowsWritten: 22, rowsRead: 40, fullScans: 2 },
     "sku-stock-change": { d1Calls: 9, d1Statements: 17, externalFetches: 0, rowsWritten: 6, rowsRead: 14, fullScans: 2 },
@@ -630,9 +637,9 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "order-3-line-commit-subscribers-3": { d1Calls: 25, d1Statements: 77, externalFetches: 2, rowsWritten: 72, rowsRead: 77, fullScans: 19 },
     "order-3-line-commit-subscribers-8": { d1Calls: 23, d1Statements: 76, externalFetches: 2, rowsWritten: 82, rowsRead: 97, fullScans: 19 },
     "order-status-change-subscribers-1": { d1Calls: 23, d1Statements: 42, externalFetches: 1, rowsWritten: 15, rowsRead: 37, fullScans: 0 },
-    "order-refund-subscribers-1": { d1Calls: 35, d1Statements: 64, externalFetches: 2, rowsWritten: 51, rowsRead: 52, fullScans: 2 },
+    "order-refund-subscribers-1": { d1Calls: 35, d1Statements: 64, externalFetches: 2, rowsWritten: 51, rowsRead: 53, fullScans: 2 },
     "order-status-change-subscribers-3": { d1Calls: 26, d1Statements: 47, externalFetches: 2, rowsWritten: 20, rowsRead: 44, fullScans: 0 },
-    "order-refund-subscribers-3": { d1Calls: 34, d1Statements: 62, externalFetches: 2, rowsWritten: 63, rowsRead: 72, fullScans: 2 },
+    "order-refund-subscribers-3": { d1Calls: 34, d1Statements: 62, externalFetches: 2, rowsWritten: 63, rowsRead: 73, fullScans: 2 },
     "order-3-line-commit-app-subscriber": { d1Calls: 22, d1Statements: 73, externalFetches: 0, rowsWritten: 61, rowsRead: 62, fullScans: 19 },
     "order-cancel-stock-subscribers-0": { d1Calls: 20, d1Statements: 51, externalFetches: 0, rowsWritten: 22, rowsRead: 45, fullScans: 5 },
     "order-full-refund-cancel-subscribers-0": { d1Calls: 25, d1Statements: 61, externalFetches: 0, rowsWritten: 32, rowsRead: 46, fullScans: 4 },
@@ -724,7 +731,7 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "admin-purchase-order-create": { d1Calls: 11, d1Statements: 15, externalFetches: 0, rowsWritten: 23, rowsRead: 47, fullScans: 0 },
     "admin-purchase-order-save": { d1Calls: 7, d1Statements: 14, externalFetches: 0, rowsWritten: 41, rowsRead: 46, fullScans: 0 },
     "admin-purchase-order-order": { d1Calls: 8, d1Statements: 12, externalFetches: 0, rowsWritten: 1, rowsRead: 28, fullScans: 0 },
-    "admin-purchase-order-receive": { d1Calls: 12, d1Statements: 64, externalFetches: 0, rowsWritten: 104, rowsRead: 152, fullScans: 2 },
+    "admin-purchase-order-receive": { d1Calls: 13, d1Statements: 65, externalFetches: 0, rowsWritten: 104, rowsRead: 152, fullScans: 2 },
     "admin-purchase-order-cancel": { d1Calls: 6, d1Statements: 9, externalFetches: 0, rowsWritten: 1, rowsRead: 25, fullScans: 0 },
     "admin-transfers-list": { d1Calls: 2, d1Statements: 3, externalFetches: 0, rowsWritten: 0, rowsRead: 11, fullScans: 2 },
     "admin-transfer-open": { d1Calls: 2, d1Statements: 4, externalFetches: 0, rowsWritten: 0, rowsRead: 42, fullScans: 0 },
@@ -744,6 +751,11 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "order-status-change": { d1Calls: 15, d1Statements: 30, externalFetches: 0, rowsWritten: 8, rowsRead: 27, fullScans: 0 },
     "bulk-confirm": { d1Calls: 87, d1Statements: 438, externalFetches: 0, rowsWritten: 420, rowsRead: 265, fullScans: 0 },
     "bulk-confirm-repair": { d1Calls: 94, d1Statements: 278, externalFetches: 0, rowsWritten: 183, rowsRead: 167, fullScans: 11 },
+    "parcel-back-1": { d1Calls: 18, d1Statements: 49, externalFetches: 0, rowsWritten: 30, rowsRead: 27, fullScans: 3 },
+    "parcel-back-10": { d1Calls: 18, d1Statements: 49, externalFetches: 0, rowsWritten: 133, rowsRead: 110, fullScans: 3 },
+    "parcel-back-200": { d1Calls: 18, d1Statements: 49, externalFetches: 0, rowsWritten: 2368, rowsRead: 1840, fullScans: 3 },
+    "parcel-again-1": { d1Calls: 14, d1Statements: 24, externalFetches: 0, rowsWritten: 7, rowsRead: 14, fullScans: 0 },
+    "parcel-again-200": { d1Calls: 14, d1Statements: 24, externalFetches: 0, rowsWritten: 206, rowsRead: 810, fullScans: 0 },
     "order-refund": { d1Calls: 23, d1Statements: 44, externalFetches: 0, rowsWritten: 21, rowsRead: 22, fullScans: 2 },
     "order-refund-gift-card": { d1Calls: 23, d1Statements: 60, externalFetches: 0, rowsWritten: 22, rowsRead: 40, fullScans: 2 },
     "sku-stock-change": { d1Calls: 9, d1Statements: 17, externalFetches: 0, rowsWritten: 6, rowsRead: 14, fullScans: 2 },

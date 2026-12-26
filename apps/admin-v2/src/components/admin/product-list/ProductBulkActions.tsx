@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from "react";
+import { Suspense, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "~/lib/toast";
@@ -42,6 +42,7 @@ import { resourceMessages } from "~/i18n/resource";
 import type { ProductListItem } from "./product-columns";
 import { downloadPagedExport } from "~/components/admin/store-transfer/export-download";
 import { useCommand } from "~/lib/use-command";
+import { lazy } from "~/lib/lazy";
 
 /** Products the bulk editor opens at once (its read's limit). */
 const BULK_EDIT_MAX = 50;
@@ -246,7 +247,8 @@ export function ProductBulkActions({ target, filter, done, run }: {
             target={target}
             filter={filter}
             bulk={run}
-            onClose={() => setPublishing(null)}
+            open
+            onOpenChange={() => setPublishing(null)}
             onDone={() => {
               setPublishing(null);
               done();

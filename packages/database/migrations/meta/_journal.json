@@ -2003,6 +2003,48 @@
       "when": 1798149600009,
       "tag": "0285_kit_item_fulfillment_queue",
       "breakpoints": true
+    },
+    {
+      "idx": 286,
+      "version": "6",
+      "when": 1798149600010,
+      "tag": "0286_transfer_losses",
+      "breakpoints": true
+    },
+    {
+      "idx": 287,
+      "version": "6",
+      "when": 1798149600011,
+      "tag": "0287_purchase_order_extra_units",
+      "breakpoints": true
+    },
+    {
+      "idx": 288,
+      "version": "6",
+      "when": 1798149600010,
+      "tag": "0288_app_totals",
+      "breakpoints": true
+    },
+    {
+      "idx": 289,
+      "version": "6",
+      "when": 1798149600011,
+      "tag": "0289_parcels_come_back",
+      "breakpoints": true
+    },
+    {
+      "idx": 290,
+      "version": "6",
+      "when": 1798149600012,
+      "tag": "0290_shipment_documents",
+      "breakpoints": true
+    },
+    {
+      "idx": 291,
+      "version": "6",
+      "when": 1798149600013,
+      "tag": "0291_payment_settlement_fee",
+      "breakpoints": true
     }
   ]
 }

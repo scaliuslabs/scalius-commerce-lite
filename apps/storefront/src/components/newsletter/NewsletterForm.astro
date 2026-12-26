@@ -1,8 +1,8 @@
 ---
 // The newsletter signup form (homepage section, newsletter-grey footer,
 // /newsletter). A plain POST to the storefront endpoint, so it works without
-// JavaScript: labelled phone (always) and e-mail (as the theme asks) fields,
-// the optional WhatsApp box, the consent line naming the channels, and an
+// JavaScript: labelled phone (when a channel needs it) and e-mail (as the
+// theme asks) fields, a box per channel the store can send by, the consent line naming the channels, and an
 // off-screen honeypot people never see or fill. The endpoint answers a 303 to
 // /newsletter?status=… (the outcome only, never a contact). With JavaScript
 // the same post goes by fetch (asking for JSON) and the outcome shows here in
@@ -25,6 +25,7 @@ interface Props {
 const { model, idPrefix, layout = "inline", class: className } = Astro.props;
 const { copy } = model;
 const emailShown = model.email !== "hidden";
+const phoneShown = model.channels.some((channel) => channel !== "email");
 const ids = {
   phone: `${idPrefix}-phone`,
   email: `${idPrefix}-email`,
@@ -57,10 +58,10 @@ const inline = layout === "inline";
       "grid gap-3",
       // The channels and the consent line come before the button, so a buyer
       // reads what they agree to first (no visual reordering).
-      inline && emailShown && "sm:grid-cols-2 sm:items-end",
+      inline && emailShown && phoneShown && "sm:grid-cols-2 sm:items-end",
     ]}
   >
-    <div>
+    {phoneShown && <div>
       <label for={ids.phone} class={label}>{copy.phoneLabel}</label>
       <input
         id={ids.phone}
@@ -74,7 +75,7 @@ const inline = layout === "inline";
         placeholder={copy.phonePlaceholder}
         class={field}
       />
-    </div>
+    </div>}
     {emailShown && (
       <div>
         <label for={ids.email} class={label}>{model.email === "required" ? copy.emailLabel : copy.emailOptionalLabel}</label>
@@ -91,10 +92,10 @@ const inline = layout === "inline";
         />
       </div>
     )}
-    {(["sms", ...(emailShown ? ["email"] : []), ...(model.whatsapp ? ["whatsapp"] : [])] as const).map((channel) => (
+    {model.channels.map((channel) => (
       <label class:list={["flex min-h-11 cursor-pointer items-center gap-2 text-sm", inline && "sm:col-span-full"]}>
         <input name="channel" type="checkbox" value={channel} class="size-4 shrink-0 accent-primary" />
-        <span>{ACCOUNT_MARKETING_COPY[model.language].channelLabel[channel as "sms" | "email" | "whatsapp"]}</span>
+        <span>{ACCOUNT_MARKETING_COPY[model.language].channelLabel[channel]}</span>
       </label>
     ))}
     <p id={ids.consent} class:list={["text-xs", inline && "sm:col-span-full"]}>{model.consentLine}</p>

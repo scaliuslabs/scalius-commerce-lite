@@ -67,8 +67,8 @@ export const NOTIFICATION_DEFAULT_COPY: Record<MessageLanguage, { greeting: stri
       },
       return_approved: {
         subject: "Your return for order {{order_number}} is approved",
-        message: "We approved your return. Please send the items back, and we'll let you know when they arrive.\nTo send back: {{items}}",
-        sms: "your return for order {{order_number}} is approved. Please send the items back.\nTo send back: {{items}}",
+        message: "We approved your return. Please send the items back, and we'll let you know when they arrive.\nTo send back: {{items}}\nSend to: {{return_address}}",
+        sms: "your return for order {{order_number}} is approved. Please send the items back.\nTo send back: {{items}}\nSend to: {{return_address}}",
       },
       return_received: {
         subject: "We received your return for order {{order_number}}",
@@ -197,8 +197,8 @@ export const NOTIFICATION_DEFAULT_COPY: Record<MessageLanguage, { greeting: stri
       },
       return_approved: {
         subject: "অর্ডার {{order_number}}-এর ফেরত অনুমোদিত হয়েছে",
-        message: "আমরা আপনার ফেরত অনুমোদন করেছি। পণ্যগুলো ফেরত পাঠান, পৌঁছালে আমরা জানাব।\nযা ফেরত পাঠাবেন: {{items}}",
-        sms: "অর্ডার {{order_number}}-এর ফেরত অনুমোদিত হয়েছে। পণ্যগুলো ফেরত পাঠান।\nযা ফেরত পাঠাবেন: {{items}}",
+        message: "আমরা আপনার ফেরত অনুমোদন করেছি। পণ্যগুলো ফেরত পাঠান, পৌঁছালে আমরা জানাব।\nযা ফেরত পাঠাবেন: {{items}}\nযে ঠিকানায় পাঠাবেন: {{return_address}}",
+        sms: "অর্ডার {{order_number}}-এর ফেরত অনুমোদিত হয়েছে। পণ্যগুলো ফেরত পাঠান।\nযা ফেরত পাঠাবেন: {{items}}\nযে ঠিকানায় পাঠাবেন: {{return_address}}",
       },
       return_received: {
         subject: "অর্ডার {{order_number}}-এর ফেরত আমরা পেয়েছি",

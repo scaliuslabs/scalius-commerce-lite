@@ -444,7 +444,8 @@ export function canonicalSegmentDefinitionJson(definition: CustomerSegmentDefini
 export const NEWSLETTER_HONEYPOT_FIELD = "company_website";
 
 export const newsletterSubscribeSchema = /* @__PURE__ */ (() => z.object({
-  phone: z.string().trim().min(6).max(32),
+  /** Left out when only e-mail is chosen: a store that sends no SMS asks for none. */
+  phone: z.string().trim().min(6).max(32).optional(),
   email: z.string().trim().max(254).optional().transform((value) => (value ? value : undefined)),
   channels: z.array(z.enum(MARKETING_CONTACT_CHANNELS)).min(1).max(3).refine((value) => new Set(value).size === value.length, "Choose each channel once."),
   /** Storefront language the form was shown in (consent text version). */

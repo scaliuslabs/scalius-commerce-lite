@@ -120,7 +120,8 @@ export async function sendOrderStatusChangeNotification(options: {
     parcel?: NotifiedParcel;
     source: string;
 }): Promise<OrderNotificationResult | null> {
-    if (!options.statusChange) return null;
+    // A parcel's word cancels only an order whose money all went back: the refund told the buyer.
+    if (!options.statusChange || (options.parcel && options.statusChange.newStatus === "cancelled")) return null;
 
     const [result] = await sendOrderNotificationsForStatus({
         db: options.db,
@@ -183,7 +184,8 @@ export async function sendOrderNotificationsForStatus(options: {
             orderId,
             notificationType,
             data: shipmentId || trackingId ? { ...(shipmentId ? { shipmentId } : {}), ...(trackingId ? { trackingId } : {}) } : undefined,
-            dedupeKey: shipmentId && !version ? `shipment:${shipmentId}:order_${options.newStatus}` : buildOrderStatusNotificationDedupeKey({
+            // "Sent" is said once a parcel, whatever the order's status does after: its booking has the same key.
+            dedupeKey: shipmentId && (!version || options.newStatus === "shipped") ? `shipment:${shipmentId}:order_${options.newStatus}` : buildOrderStatusNotificationDedupeKey({
                 orderId,
                 notificationType,
                 previousStatus: options.previousStatusByOrderId?.[orderId],

@@ -7,7 +7,7 @@
 // pixel code is typed once), with the last day's deliveries and "Send test
 // sale". Both send the same event or order ID, so the platform counts an
 // event once. Code-split: the Integrations page loads it after its own cards.
-import { lazy, Suspense, useRef, type ReactNode } from "react";
+import { Suspense, useRef, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { postApiV1AdminAnalyticsTestEvent, postApiV1AdminSettingsTracking } from "@scalius/api-client/sdk";
 import { Badge, type BadgeVariant } from "~/components/ui/badge";
@@ -53,6 +53,7 @@ import {
   type TrackingHealth,
 } from "./tracking-settings";
 import { useCommand } from "~/lib/use-command";
+import { lazy } from "~/lib/lazy";
 import { problemsAt } from "~/components/admin/shared/SaveBar";
 
 const SettingsAdvanced = lazy(() => import("./SettingsAdvanced").then((module) => ({ default: module.SettingsAdvanced })));

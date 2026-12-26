@@ -439,7 +439,7 @@ export async function prepareCODCollection(
 
 /**
  * Refuses a cash record its state does not allow (`COD_MACHINE`): collected
- * cash is never overwritten by a failed attempt or a return to sender. A
+ * cash is never overwritten by a failed attempt or a parcel that comes back. A
  * record already in the move's target passes, so a repeated request finishes
  * what its first run started.
  */

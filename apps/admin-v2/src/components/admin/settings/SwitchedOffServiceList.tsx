@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from "react";
+import { Suspense, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { toast } from "~/lib/toast";
@@ -13,6 +13,7 @@ import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { appQueryOptions, type AppDetail } from "~/lib/api-query-options/apps";
 import type { SwitchedOffService } from "~/lib/api-query-options/app-providers";
 import { queryKeys } from "~/lib/query-keys";
+import { lazy } from "~/lib/lazy";
 import type { SwitchedOffServicesProps } from "./SwitchedOffServices";
 
 const EnableFeatureDialog = lazy(() => import("~/components/admin/apps/AppFeatures").then((module) => ({ default: module.EnableFeatureDialog })));

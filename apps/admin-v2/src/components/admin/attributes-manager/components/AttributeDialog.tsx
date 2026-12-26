@@ -49,14 +49,15 @@ interface AttributeDialogProps {
   open: boolean;
   /** Attribute to edit; omit to create one. */
   attribute?: AttributeDto;
-  onClose: () => void;
+  onOpenChange: (open: boolean) => void;
 }
 
 /**
  * Create or edit an attribute: name, handle, filter switch and preset values.
  * Fields are checked when the merchant leaves them or presses Save, never while typing.
  */
-export function AttributeDialog({ open, attribute, onClose }: AttributeDialogProps) {
+export function AttributeDialog({ open, attribute, onOpenChange }: AttributeDialogProps) {
+  const onClose = () => onOpenChange(false);
   const t = useMessages(catalogMessages);
   const a = useMessages(attributeTypeMessages);
   const queryClient = useQueryClient();

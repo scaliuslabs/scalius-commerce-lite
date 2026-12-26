@@ -2,7 +2,7 @@
 
 # Stable app API reference
 
-Every operation an app may call with `ctx.api.call(name, { path, query, body, idempotencyKey })`: 277 operations in 67 areas, generated from the contract this SDK release is sealed with (`stableContract` in `@scalius/plugin-sdk/testing`, which `createContractApi` checks calls against). Each answers `{ ok, status, data, error }`; `data` is the response below. A scope listed is enough on its own: a `write_*` scope includes its `read_*`. An app gets the whole answer (buyer contact fields read `null` without their scope) or a refusal, never an answer with fields left out. Money is integer minor units beside a `currency`; every list takes `cursor` and `limit` and answers `nextCursor`.
+Every operation an app may call with `ctx.api.call(name, { path, query, body, idempotencyKey })`: 278 operations in 68 areas, generated from the contract this SDK release is sealed with (`stableContract` in `@scalius/plugin-sdk/testing`, which `createContractApi` checks calls against). Each answers `{ ok, status, data, error }`; `data` is the response below. A scope listed is enough on its own: a `write_*` scope includes its `read_*`. An app gets the whole answer (buyer contact fields read `null` without their scope) or a refusal, never an answer with fields left out. Money is integer minor units beside a `currency`; every list takes `cursor` and `limit` and answers `nextCursor`.
 
 ## Operations
 
@@ -41,6 +41,7 @@ Every operation an app may call with `ctx.api.call(name, { path, query, body, id
 | notification_templates | [`get`](#notification_templatesget), [`list`](#notification_templateslist), [`update`](#notification_templatesupdate) |
 | object_types | [`create`](#object_typescreate), [`delete`](#object_typesdelete), [`get`](#object_typesget), [`list`](#object_typeslist), [`update`](#object_typesupdate) |
 | objects | [`delete`](#objectsdelete), [`get`](#objectsget), [`list`](#objectslist), [`upsert`](#objectsupsert) |
+| order_margins | [`list`](#order_marginslist) |
 | order_timeline | [`list`](#order_timelinelist) |
 | order_uploads | [`list`](#order_uploadslist) |
 | orders | [`create`](#orderscreate), [`get`](#ordersget), [`list`](#orderslist), [`mark_delivered`](#ordersmark_delivered), [`mark_pickup_ready`](#ordersmark_pickup_ready), [`quote`](#ordersquote), [`release_hold`](#ordersrelease_hold), [`set_status`](#ordersset_status), [`update`](#ordersupdate) |
@@ -2653,6 +2654,7 @@ Body:
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `expectedRevision` | integer | yes | The `revision` you read: a write to a record that changed since is refused with 409 and changes nothing; at least 1 |
+| `lost` | boolean |  | The units still in transit are gone: write them off instead of returning them to the origin |
 
 Response `data`:
 
@@ -3445,6 +3447,30 @@ Response `data`:
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `record` | [ObjectRecord](#objectrecord) | yes |  |
+
+## order_margins
+
+### order_margins.list
+
+`GET /api/v1/admin/resources/order-margins`. Scopes: `read_orders` with `read_product_costs`, or `write_orders` with `read_product_costs`, or `write_payments` with `read_product_costs`, or `write_payment_methods` with `read_product_costs`, or `write_refunds` with `read_product_costs`, or `write_fulfillments` with `read_product_costs`, or `write_digital_access` with `read_product_costs`, or `write_warranties` with `read_product_costs`. Risk: read.
+
+- Idempotency: none (a read).
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
+| `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `50` |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `ids` | query | string |  | Only these orders: up to 50 comma-separated ids. Ids that match nothing are left out; 1 to 6450 characters |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `margins` | [OrderMarginResource](#ordermarginresource)[] | yes |  |
+| `nextCursor` | string \| null | yes | Pass it as `cursor` for the next page; null on the last page |
 
 ## order_timeline
 
@@ -4788,6 +4814,7 @@ Body:
 | --- | --- | --- | --- |
 | `lines` | { lineId: string, quantity: integer }[] | yes | 1 to 100 items |
 | `updateCost` | boolean |  | default `false` |
+| `acceptExtra` | boolean |  | Take units beyond the ordered quantity too. Ask the person first: without it a receipt of more than is still to come is refused (409 `quantity_exceeds_open`) |
 | `expectedRevision` | integer |  | The revision the units were counted against: a receipt booked since is refused with 409. Left out, the receipt is booked whatever happened since; at least 1 |
 
 Response `data`:
@@ -7339,7 +7366,7 @@ The resources and shapes the operations name.
 | `reference` | string \| null | yes | at most 4000 characters |
 | `expectedOn` | string \| null | yes | at most 4000 characters |
 | `revision` | integer | yes |  |
-| `lines` | { id: string, variantId: string, quantity: integer, receivedQuantity: integer, shippedQuantity: integer, returnedQuantity: integer, productId: string, productName: string \| null, sku: string, barcode: string \| null, optionLabel: string \| null, retired: boolean, inTransitQuantity: integer }[] | yes |  |
+| `lines` | { id: string, variantId: string, quantity: integer, receivedQuantity: integer, shippedQuantity: integer, returnedQuantity: integer, lostQuantity: integer, productId: string, productName: string \| null, sku: string, barcode: string \| null, optionLabel: string \| null, retired: boolean, inTransitQuantity: integer }[] | yes |  |
 | `shippedAt` | string \| null | yes | 1 to 40 characters; ISO 8601 date-time |
 | `receivedAt` | string \| null | yes | 1 to 40 characters; ISO 8601 date-time |
 | `cancelledAt` | string \| null | yes | 1 to 40 characters; ISO 8601 date-time |
@@ -7352,9 +7379,10 @@ The resources and shapes the operations name.
 | `quantity` | integer | yes | Units on the transfer, every line |
 | `receivedQuantity` | integer | yes |  |
 | `returnedQuantity` | integer | yes |  |
+| `lostQuantity` | integer | yes | Shipped, never arrived, and written off when the transfer was cancelled |
 | `inTransitQuantity` | integer | yes | Shipped, not yet received or returned: out of both locations and of stock |
 | `createdBy` | string \| null | yes |  |
-| `activity` | { operationKey: string, createdAt: string, actorName: string, actorType: "system" \| "admin" \| "former_admin" \| "app", kind: "ship" \| "receive" \| "return", lines: { lineId, variantId, sku, quantity, locationId }[] }[] | yes | Each shipment, receipt and return, the first one first |
+| `activity` | { operationKey: string, createdAt: string, actorName: string, actorType: "system" \| "admin" \| "former_admin" \| "app", kind: "ship" \| "receive" \| "return" \| "lose", currency?: string, lines: { lineId, variantId, sku, quantity, locationId, unitCostMinor? }[] }[] | yes | Each shipment, receipt, return and loss, the first one first |
 | `actions` | [InventoryTransferActions](#inventorytransferactions) | yes |  |
 
 ### InventoryTransferResource
@@ -7369,7 +7397,7 @@ The resources and shapes the operations name.
 | `reference` | string \| null | yes | at most 4000 characters |
 | `expectedOn` | string \| null | yes | at most 4000 characters |
 | `revision` | integer | yes |  |
-| `lines` | { id: string, variantId: string, quantity: integer, receivedQuantity: integer, shippedQuantity: integer, returnedQuantity: integer }[] | yes |  |
+| `lines` | { id: string, variantId: string, quantity: integer, receivedQuantity: integer, shippedQuantity: integer, returnedQuantity: integer, lostQuantity: integer }[] | yes |  |
 | `shippedAt` | string \| null | yes | 1 to 40 characters; ISO 8601 date-time |
 | `receivedAt` | string \| null | yes | 1 to 40 characters; ISO 8601 date-time |
 | `cancelledAt` | string \| null | yes | 1 to 40 characters; ISO 8601 date-time |
@@ -7499,6 +7527,7 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `admin` | "none" \| "read" \| "edit" | yes |  |
 | `events` | boolean | yes |  |
 | `handleEnabled` | boolean | yes |  |
+| `totals` | Record<string, { by, sum? }> |  |  |
 | `owner` | "merchant" \| "app" | yes |  |
 | `recordCount` | integer | yes |  |
 | `revision` | integer | yes |  |
@@ -7520,6 +7549,27 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `url` | string | yes | A signed link that streams the file until `urlExpiresAt` (5 minutes). A bearer link: never log or share it; uri |
 | `urlExpiresAt` | string | yes | ISO 8601 date-time |
 | `attachedAt` | string | yes | ISO 8601 date-time |
+
+### OrderMarginResource
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `orderId` | string | yes |  |
+| `orderNumber` | integer \| null | yes |  |
+| `placedAt` | string \| null | yes | When it was placed; null while it waits for its first payment, or when the store does not know; ISO 8601 date-time |
+| `updatedAt` | string | yes | ISO 8601 date-time |
+| `counted` | boolean | yes | False for an unfinished or cancelled order: it sold nothing, so its sales, costs and units are 0 and it has no lines. What a courier or a payment provider charged for it all the same is still said |
+| `currency` | string | yes | The store's currency when the order was placed: every amount here is in it. An order in another currency is converted at the rate its checkout locked |
+| `netSalesMinor` | integer | yes | The goods after discounts, returned goods and money given back; without tax. Money given back that names no item is taken off here and off no line, so the lines may add up to more |
+| `shippingMinor` | integer | yes | The delivery charge the buyer paid, less what was given back of it; without tax |
+| `taxMinor` | integer | yes | The tax of what was kept |
+| `revenueMinor` | integer | yes | All the order brought in, without tax: goods, delivery and any charge of its own, after discounts, returned goods and money given back. Work out a profit from this, never from its parts: a later version may add to them. 0 for an order that is not `counted` |
+| `costMinor` | integer | yes | What the kept units cost, as each item's cost stood when it was sold: only the units with a known cost (`unitsCosted`) |
+| `unitsKept` | integer | yes | Units that cost the store something. A sold unit does unless it is back on the shelf, or never left: one that came back damaged, or was refunded and never sent back, still counts, and so does one still to be sent |
+| `unitsCosted` | integer | yes | Those of `unitsKept` whose cost was known when they were sold. Fewer than `unitsKept`: `costMinor` is not the whole cost |
+| `courierChargeMinor` | integer \| null | yes | What couriers charged for the order's parcels, as they answered the bookings, with what they keep for collecting cash when they say so. Null: some parcel left whose charge nobody said (the store's own rider, a courier that names none). 0: no parcel left, or they were free. A booking that was refused or cancelled counts as no parcel |
+| `paymentFeesMinor` | integer \| null | yes | What payment providers kept of the order's payments. Null: a provider took money and has not said its fee, or said it in a currency with no known rate. 0: nothing went through a provider (cash, a payment recorded by hand, a gift card, nothing paid yet), or it was free. The fee of a disputed payment is not in it, as it is not in the store's own profit report |
+| `lines` | { orderItemId: string, productId: string, variantId: string \| null, quantity: integer, returnedQuantity: integer, unitsKept: integer, netSalesMinor: integer, unitCostMinor: integer \| null }[] | yes | The goods and services sold. A gift card is no sale until it is spent, so its line is not here |
 
 ### OrderQuoteResource
 
@@ -7771,7 +7821,7 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `otherCostsMinor` | integer | yes |  |
 | `taxMinor` | integer | yes |  |
 | `revision` | integer | yes |  |
-| `lines` | { id: string, variantId: string, quantity: integer, receivedQuantity: integer, unitCostMinor: integer, productId: string, productName: string \| null, sku: string, barcode: string \| null, optionLabel: string \| null, retired: boolean, currentCostMinor: integer \| null }[] | yes |  |
+| `lines` | { id: string, variantId: string, quantity: integer, receivedQuantity: integer, unitCostMinor: integer, productId: string, productName: string \| null, sku: string, barcode: string \| null, optionLabel: string \| null, retired: boolean, openQuantity: integer, currentCostMinor: integer \| null }[] | yes |  |
 | `orderedAt` | string \| null | yes | 1 to 40 characters; ISO 8601 date-time |
 | `receivedAt` | string \| null | yes | 1 to 40 characters; ISO 8601 date-time |
 | `cancelledAt` | string \| null | yes | 1 to 40 characters; ISO 8601 date-time |
@@ -7782,7 +7832,8 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `destination` | { id: string, name: string, code: string, status: string } | yes |  |
 | `notes` | string \| null | yes | The store's own notes |
 | `quantity` | integer | yes | Units ordered, every line |
-| `receivedQuantity` | integer | yes |  |
+| `receivedQuantity` | integer | yes | Units that arrived, those beyond the ordered quantity included |
+| `openQuantity` | integer | yes | Units still to come, summed by line |
 | `subtotalMinor` | integer | yes | Every line's quantity at its unit cost, in minor units |
 | `totalMinor` | integer | yes | The subtotal with shipping, other costs and tax, in minor units |
 | `createdBy` | string \| null | yes |  |
@@ -7836,7 +7887,7 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `orderId` | string | yes | 1 to 128 characters |
 | `status` | "requested" \| "approved" \| "receiving" \| "completed" \| "rejected" \| "cancelled" | yes |  |
 | `reason` | string | yes | at most 4000 characters |
-| `source` | "admin" \| "support_request" \| "cod_return_to_sender" \| "app" | yes |  |
+| `source` | "admin" \| "support_request" \| "cod_return_to_sender" \| "app" \| "courier_return" | yes |  |
 | `appId` | string \| null | yes | 1 to 128 characters |
 | `revision` | integer | yes |  |
 | `requestedAt` | string | yes | 1 to 40 characters; ISO 8601 date-time |

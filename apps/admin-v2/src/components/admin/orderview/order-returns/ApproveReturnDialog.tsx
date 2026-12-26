@@ -1,4 +1,7 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { storeAddressLine } from "@scalius/shared/store-address";
 import { Alert, AlertDescription } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
 import {
@@ -15,11 +18,29 @@ import { useMessages } from "~/i18n";
 import { orderReturnMessages } from "~/i18n/order-returns";
 import { resourceMessages } from "~/i18n/resource";
 import { orderErrorMessage, useApproveOrderReturn } from "~/lib/api-mutations/orders";
+import { businessQuery } from "~/lib/api-query-options/settings-screens";
 import type { OrderReturnDto } from "~/lib/order-return-workflow";
 import type { OrderItem } from "../types";
 import { getOrderItemName, clampQuantity } from "./shared";
 import { Field } from "~/components/ui/field";
 import { CommandKeyNotice } from "~/components/admin/shared/CommandKeyNotice";
+
+/** Where the buyer is told to send the goods. Without an address the message can't say it, so whoever approves is told first. */
+function ReturnAddress() {
+  const t = useMessages(orderReturnMessages);
+  const { data: store } = useQuery(businessQuery);
+  if (!store) return null;
+  const address = storeAddressLine(store);
+  if (address) return <p className="text-body text-muted-foreground">{t("returns.sentTo", { address })}</p>;
+  return (
+    <Alert variant="warning">
+      <AlertDescription>
+        {t("returns.noStoreAddress")}{" "}
+        <Link to="/admin/settings/store" hash="business" className="text-link underline">{t("returns.addStoreAddress")}</Link>
+      </AlertDescription>
+    </Alert>
+  );
+}
 
 /** Approve or reject each requested unit. The decision never changes stock. */
 export function ApproveReturnDialog({
@@ -100,6 +121,7 @@ export function ApproveReturnDialog({
               );
             })}
           </ul>
+          {rejectAll ? null : <ReturnAddress />}
           <Field id={`approval-notes-${orderReturn.id}`} label={t("returns.notes")}>
             <Textarea id={`approval-notes-${orderReturn.id}`} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={2000} />
           </Field>

@@ -15,6 +15,7 @@ import ProductCard from "@/components/cards/ProductCard.astro";
 import ProductGrid from "@/components/cards/ProductGrid.astro";
 import { recommendationTitle } from "@/lib/recommendations";
 import { storeContactLinks } from "@/lib/store-contact";
+import { storeAddressLine } from "@scalius/shared/store-address";
 import StartCheckoutOver from "@/components/StartCheckoutOver.astro";
 import StoreContact from "@/components/StoreContact.astro";
 import {
@@ -390,6 +391,7 @@ const orderRecommendations = order && showsSuccessHero && !statusView
       supportRequestActions={order.supportRequestActions}
       statusView={statusView}
       storeContact={storeContactLinks(layoutData?.business)}
+      storeAddress={storeAddressLine(layoutData?.business)}
       copy={copy}
       client:load
     />

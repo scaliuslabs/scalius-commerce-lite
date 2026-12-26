@@ -67,7 +67,7 @@ Resource: `order`.
 
 ## order.updated
 
-Sent when something you can see on a placed order changes: a status, an amount, the payment method, the contact, an address, the delivery method, the note, the invoice number, archiving; also when a line is exchanged at the same total. Sent beside `order.paid` and `order.cancelled`. Tags, holds and custom fields send nothing. An order that ended unpaid can still send it when money comes late.
+Sent when something you can see on a placed order changes: a status, an amount, the payment method, the contact, an address, the delivery method, the note, the invoice number, archiving; also when a line is exchanged at the same total. Sent beside `order.paid` and `order.cancelled`. `status` can go from `cancelled` or `refunded` to `delivered`: its parcel reached the buyer after all, and the order asks for its price again. If your app undid something for the cancel, ask `orders.get` what the order is worth now and write the difference. Tags, holds and custom fields send nothing. An order that ended unpaid can still send it when money comes late.
 
 Resource: `order`.
 
@@ -95,7 +95,7 @@ Resource: `order`.
 
 ## order.cancelled
 
-Sent when a placed order is cancelled. An online checkout that ended unpaid sends `order.expired` instead.
+Sent when a placed order is cancelled. It can still come back as delivered: `order.updated` says so. An online checkout that ended unpaid sends `order.expired` instead.
 
 Resource: `order`.
 

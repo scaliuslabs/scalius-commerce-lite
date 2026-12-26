@@ -3,6 +3,8 @@
 // short description. The same code can mean the buyer's wallet on a payment
 // and the store's on a refund, so each has its own list.
 
+import { t } from "@scalius/plugin-sdk";
+
 type Sentence = Readonly<{ en: string; bn: string }>;
 type Words = Readonly<Record<string, Sentence>>;
 
@@ -46,6 +48,7 @@ const BUSY: Sentence = {
 const COMMON: Words = {
   "503": BUSY,
   "9999": BUSY,
+  "2003": BUSY, "2020": BUSY, "2024": BUSY,
   "2039": STORE_ACCOUNT, "2040": STORE_ACCOUNT, "2041": STORE_ACCOUNT, "2044": STORE_ACCOUNT, "2046": STORE_ACCOUNT, "2067": STORE_ACCOUNT,
 };
 
@@ -122,6 +125,10 @@ export const REFUND_WORDS: Words = {
   },
 };
 
+export const EXECUTING: Sentence = {
+  en: "bKash is still completing this payment. Wait a moment, and do not pay again.",
+  bn: "বিকাশ এখনো এই পেমেন্ট সম্পন্ন করছে। একটু অপেক্ষা করুন, আবার পেমেন্ট করবেন না।",
+};
 export const NO_ANSWER: Sentence = {
   en: "bKash did not answer in time. Try again in a minute.",
   bn: "বিকাশ সময়মতো উত্তর দেয়নি। এক মিনিট পরে আবার চেষ্টা করুন।",
@@ -135,18 +142,31 @@ export const UNREADABLE: Sentence = {
   bn: "বিকাশের উত্তর পড়া যায়নি। এক মিনিট পরে আবার চেষ্টা করুন।",
 };
 export const UNAVAILABLE = BUSY;
-export const KEYS_REFUSED: Sentence = {
+const KEYS_REFUSED: Sentence = {
   en: "bKash refused the app key, app secret, username or password. Copy all four again from bKash's message into the bKash settings, and check Sandbox or Live.",
   bn: "বিকাশ অ্যাপ কী, অ্যাপ সিক্রেট, ইউজারনেম বা পাসওয়ার্ড গ্রহণ করেনি। বিকাশের পাঠানো মেসেজ থেকে চারটিই আবার বিকাশ সেটিংসে বসান, আর স্যান্ডবক্স না লাইভ তা দেখে নিন।",
+};
+const banglaNumber = (n: number) => t("bn", { words: { en: "{n}", bn: "{n}" }, values: { n } });
+
+/** `waitMinutes`: both sign-ins of the hour are used, so the next keys cannot be checked sooner. */
+export const keysRefusedWords = (waitMinutes: number | null): Sentence => waitMinutes === null ? KEYS_REFUSED : {
+  en: `${KEYS_REFUSED.en} Wait ${waitMinutes} minutes before you try again: bKash takes two tries an hour.`,
+  bn: `${KEYS_REFUSED.bn} আবার চেষ্টা করার আগে ${banglaNumber(waitMinutes)} মিনিট অপেক্ষা করুন: বিকাশ ঘণ্টায় দুইবার চেষ্টা করতে দেয়।`,
 };
 export const KEYS_MISSING: Sentence = {
   en: "Enter the bKash app key, app secret, username and password in the bKash settings.",
   bn: "বিকাশ সেটিংসে অ্যাপ কী, অ্যাপ সিক্রেট, ইউজারনেম ও পাসওয়ার্ড দিন।",
 };
-export const SIGN_IN_LIMIT: Sentence = {
-  en: "bKash lets a store sign in only twice an hour, and both are used. bKash works again within the hour. If another website uses the same bKash keys, ask bKash for separate ones.",
-  bn: "বিকাশ ঘণ্টায় মাত্র দুইবার সাইন ইন করতে দেয়, আর দুইবারই ব্যবহার হয়ে গেছে। এক ঘণ্টার মধ্যে বিকাশ আবার কাজ করবে। অন্য কোনো ওয়েবসাইট একই বিকাশ কী ব্যবহার করলে বিকাশের কাছে আলাদা কী চান।",
-};
+/** Keys that worked before: only the hour is in the way. */
+export const signInLimitWords = (waitMinutes: number): Sentence => ({
+  en: `bKash lets a store sign in only twice an hour, and both are used. bKash works again in ${waitMinutes} minutes. If another website uses the same bKash keys, ask bKash for separate ones.`,
+  bn: `বিকাশ ঘণ্টায় মাত্র দুইবার সাইন ইন করতে দেয়, আর দুইবারই ব্যবহার হয়ে গেছে। ${banglaNumber(waitMinutes)} মিনিট পরে বিকাশ আবার কাজ করবে। অন্য কোনো ওয়েবসাইট একই বিকাশ কী ব্যবহার করলে বিকাশের কাছে আলাদা কী চান।`,
+});
+/** Keys nobody has tried yet. */
+export const keysUncheckedWords = (waitMinutes: number): Sentence => ({
+  en: `These bKash keys have not been checked: bKash takes two tries an hour, and both are used. A third would lock the store out for an hour. Try again in ${waitMinutes} minutes.`,
+  bn: `এই বিকাশ কী যাচাই করা হয়নি: বিকাশ ঘণ্টায় দুইবার চেষ্টা করতে দেয়, দুইবারই ব্যবহার হয়ে গেছে। তৃতীয়বার করলে বিকাশ এক ঘণ্টা বন্ধ করে দেয়। ${banglaNumber(waitMinutes)} মিনিট পরে আবার চেষ্টা করুন।`,
+});
 export const SIGNING_IN: Sentence = {
   en: "The store is just signing in to bKash. Try again in a few seconds.",
   bn: "দোকানটি এইমাত্র বিকাশে সাইন ইন করছে। কয়েক সেকেন্ড পরে আবার চেষ্টা করুন।",

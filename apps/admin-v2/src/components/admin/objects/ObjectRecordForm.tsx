@@ -14,7 +14,6 @@ import {
   type CustomFieldType,
 } from "@scalius/shared/custom-fields";
 import { getDecimalPlaces } from "@scalius/shared/currency";
-import { resolvePriceIncrementMinor } from "@scalius/shared/currency-policy";
 import { toast } from "~/lib/toast";
 import { ErrorBoundary } from "~/components/admin/ErrorBoundary";
 import { CustomFieldInput } from "~/components/admin/custom-fields/CustomFieldInput";
@@ -80,11 +79,9 @@ function EntryFormPage({ definition, initial }: { definition: ObjectType; initia
   const revealed = Boolean(scope?.revealed);
   const currency = useCurrency();
   const currencyCode = currency.code;
-  const priceIncrementMinor = resolvePriceIncrementMinor(currencyCode, currency.priceIncrementMinor);
-  // Money values are checked against the store's price increment, as the server does.
   const context = useMemo<CustomFieldCodecContext>(
-    () => ({ decimalPlaces: getDecimalPlaces(currencyCode), currencyCode, priceIncrementMinor }),
-    [currencyCode, priceIncrementMinor],
+    () => ({ decimalPlaces: getDecimalPlaces(currencyCode), currencyCode }),
+    [currencyCode],
   );
 
   const [recordId] = useState(() => initial?.id ?? `obj_${crypto.randomUUID()}`);
@@ -211,6 +208,7 @@ function EntryFormPage({ definition, initial }: { definition: ObjectType; initia
                         invalid={Boolean(problem)}
                         describedBy={note ? `${id}-note` : undefined}
                         label={field.name}
+                        exactMoney
                       />
                     </Field>
                   );

@@ -30,6 +30,8 @@ declare module "hono" {
       [key: string]: unknown;
     };
     adminPermissions: Set<string>;
+    /** A scanner session whose staff member may see costs: its receipts update them, though it reads none. */
+    scannerMovesCosts?: boolean;
     agentPrincipal: AgentPrincipal;
     /** A browser's storefront context token, sent by the storefront proxy (`X-Storefront-Context-Token`). */
     storefrontContextToken: string;

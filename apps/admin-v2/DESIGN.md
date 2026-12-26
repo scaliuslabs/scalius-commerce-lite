@@ -346,6 +346,7 @@ Code: `components/admin/states/`. Never hand-build one of these views.
 | No match for filters or search (E2) | `FilteredEmptyState` (`title`, `onClearFilters`), where the rows go |
 | A card with nothing yet (E3) | `SectionEmpty`, one muted line |
 | A failed read (R1, R3) | `ErrorState`: `layout="page"` (the page title stays as h1, Retry is the primary), `"card"` (inside the table or card), and `InlineError` for one card of several (one line and Retry; it downloads nothing more). `what="orders"` reads "Couldn't load orders". The reason comes from the error: offline, unreachable, server down, updated (Reload), fault (Copy details). |
+| A part whose file did not load | Write `lazy` from `~/lib/lazy` (lint refuses React's): its place shows `InlineError` with Try again. A window takes `open` and `onOpenChange` (their type is checked) and then shows a small window instead; a menu keeps its button. `lazyQuiet` only for what nobody waits for. |
 | A record that is gone (R2) | `RecordNotFound`: names the record and links to its list, both from the route path (`record-resource.ts`) |
 | No page, no access (R4) | `PageNotFound`, `NoPermissionState` (`area`, `ownerName`) |
 | View-only (R5) | `ReadOnlyNotice` (see Read-only mode) |

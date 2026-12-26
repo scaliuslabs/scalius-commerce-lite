@@ -85,6 +85,10 @@ const chooseLabel = storefrontCopy(language).card.chooseOptions;
     html[data-sticky-buy-reserve][data-mobile-nav="tabs"]:has(#mobile-tab-bar) {
       --sticky-buy-room: max(var(--sticky-buy-bar), var(--mobile-tabs-reserve));
     }
+    /* While the bar shows, it is what covers the page's edge (MobileTabBar.astro says who reads this). */
+    html[data-sticky-buy-visible] {
+      --page-bottom-room: var(--sticky-buy-bar);
+    }
     html[data-sticky-buy-reserve] body {
       padding-bottom: var(--sticky-buy-room);
     }

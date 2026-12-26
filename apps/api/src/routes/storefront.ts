@@ -383,6 +383,8 @@ const layoutDataSchema = z.object({
     /** The store's social profiles: the only social links the storefront shows. */
     socialLinks: z.array(socialLinkSchema),
   }),
+  /** What the store can send by: the newsletter form offers SMS only while a gateway is on. */
+  messaging: z.object({ sms: z.boolean() }),
   seo: z.object({
     discovery: discoverySchema,
     returnPolicy: returnPolicySchema,

@@ -78,7 +78,9 @@ export function PurchaseOrderDetail({ order, onReload }: { order: PurchaseOrder;
   const cancellable = canEdit && (open || order.status === "draft");
   // The details carry the extra costs: editing them needs to see costs.
   const editable = canDraftPurchaseOrders && (open || order.status === "draft");
-  const progress = order.quantity > 0 ? Math.round((order.receivedQuantity / order.quantity) * 100) : 0;
+  // Of what was ordered: extra units of one product never fill in for another.
+  const arrived = order.quantity - order.openQuantity;
+  const progress = order.quantity > 0 ? Math.round((arrived / order.quantity) * 100) : 0;
 
   const exportCsv = async () => {
     if (exporting) return;
@@ -191,10 +193,10 @@ export function PurchaseOrderDetail({ order, onReload }: { order: PurchaseOrder;
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <CardTitle>{t("products")}</CardTitle>
                 <span className="text-body text-muted-foreground tabular-nums">
-                  {t("receivedProgress", { received: order.receivedQuantity, total: order.quantity })}
+                  {t("receivedProgress", { received: arrived, total: order.quantity })}
                 </span>
               </div>
-              <Progress value={progress} aria-label={t("receivedProgress", { received: order.receivedQuantity, total: order.quantity })} />
+              <Progress value={progress} aria-label={t("receivedProgress", { received: arrived, total: order.quantity })} />
             </CardHeader>
             <PurchaseOrderLines order={order} showCosts={canViewCosts} />
           </Card>

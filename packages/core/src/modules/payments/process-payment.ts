@@ -450,6 +450,24 @@ async function landLatePayment(
 }
 
 /**
+ * The settlement of a payment counted already, reported with its fee by a
+ * later event: a first report only, so a replay, or a second event at the same
+ * moment, writes nothing. What the order was paid and owes stays; it reads as
+ * changed, for what it earned did. The order comes first: it asks for the
+ * payment's fee before the payment's own write fills it.
+ */
+async function recordLateFee(db: Database, orderId: string, paymentId: string, settlement: ReturnType<typeof paymentSettlement>): Promise<void> {
+  const { settlementProvenance, settlementCurrency, settlementAmountMinor, settlementRate, exchangeAdjustmentMinor, settlementFeeMinor } = settlement;
+  const unsaid = and(eq(orderPayments.id, paymentId), isNull(orderPayments.settlementFeeMinor));
+  await safeBatch(db, [
+    db.update(orders).set({ updatedAt: sql`unixepoch()` }).where(and(eq(orders.id, orderId), sql`EXISTS (SELECT 1 FROM ${orderPayments} WHERE ${unsaid})`)),
+    db.update(orderPayments).set({
+      settlementProvenance, settlementCurrency, settlementAmountMinor, settlementRate, exchangeAdjustmentMinor, settlementFeeMinor, updatedAt: sql`unixepoch()`,
+    }).where(unsaid),
+  ]);
+}
+
+/**
  * Apply one provider-confirmed payment to its order.
  *
  * 1. Claims (or resumes) the order_payments row keyed by UNIQUE(provider, provider_ref)
@@ -502,6 +520,8 @@ export async function processPaymentConfirmed(
         shipmentClaimShipmentStatus: shipmentClaimShipmentStatusSql(),
         currencyCode: orders.currencyCode,
         currencyDecimalPlaces: orders.currencyDecimalPlaces,
+        shopCurrency: orders.shopCurrency,
+        fxRate: orders.fxRate,
       })
       .from(orders)
       .where(eq(orders.id, params.orderId))
@@ -542,6 +562,7 @@ export async function processPaymentConfirmed(
         currency: orderPayments.currency,
         paymentType: orderPayments.paymentType,
         metadata: orderPayments.metadata,
+        settlementFeeMinor: orderPayments.settlementFeeMinor,
       })
       .from(orderPayments)
       .where(and(
@@ -570,6 +591,11 @@ export async function processPaymentConfirmed(
         // A row not counted yet takes the amount the provider confirms now.
         if (existing.amountMinor !== incomingAmountMinor) {
           return { success: false, retryable: false, error: "Existing provider payment amount does not match the confirmed amount" };
+        }
+        // Many providers know their fee only after the capture: a later event of the same payment brings it, once.
+        if (existing.settlementFeeMinor === null) {
+          const settlement = paymentSettlement({ amountMinor: incomingAmountMinor, currency: currency.code, settlement: params.settlement, order: shipmentClaim });
+          if (settlement.settlementFeeMinor !== null) await recordLateFee(db, params.orderId, existing.id, settlement);
         }
         const late = latePaymentOf(existing.metadata);
         // Money that came late: an earlier attempt recorded it; its refund is the caller's to (re)start.

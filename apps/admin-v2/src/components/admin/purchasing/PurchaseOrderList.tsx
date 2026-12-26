@@ -87,7 +87,7 @@ export function PurchaseOrderList({ tab, supplierId, onTabChange, onSupplierChan
       id: "received",
       header: t("colReceived"),
       meta: { numeric: true, priority: 70, minWidth: 110 },
-      cell: ({ row }) => t("receivedOf", { received: row.original.receivedQuantity, total: row.original.quantity }),
+      cell: ({ row }) => t("receivedOf", { received: row.original.quantity - row.original.openQuantity, total: row.original.quantity }),
     },
     {
       id: "expected",
