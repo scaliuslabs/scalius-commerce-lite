@@ -1,3 +1,4 @@
+import { skuCustomsColumns, skuCustomsInputSchema } from "@scalius/shared/sku-customs";
 import { z } from "zod";
 import { unsellablePriceIndex } from "./sellable-price";
 import { filterEquals, filterNull, inJsonArray } from "../../utils/in-json-array";
@@ -157,6 +158,8 @@ const matrixVariantInputSchema = z.object({
     fulfillmentKind: editableFulfillmentKindSchema.optional(),
     /** Omit both to keep a saved row's warranty (new rows inherit the product's). */
     ...skuWarrantyInputShape,
+    /** Omit to keep a saved row's customs facts; null clears them. */
+    customs: skuCustomsInputSchema.nullable().optional(),
 });
 
 const productOptionMatrixBaseSchema = z.object({
@@ -1150,6 +1153,7 @@ export async function planProductOptionMatrix(
             // Omitted keeps a saved row's kind and warranty (planMatrixSkuWarranties).
             ...(variant.fulfillmentKind !== undefined ? { fulfillmentKind: variant.fulfillmentKind } : {}),
             ...warrantyByVariantId.get(variant.id),
+            ...skuCustomsColumns(variant.customs),
             updatedAt: sql`unixepoch()`,
         };
         if (!existing) {

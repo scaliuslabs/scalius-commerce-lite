@@ -1,4 +1,5 @@
 // The fields of one variant, shared by the simple-product inventory card and the variant table.
+import { ShippingAbroad } from "./ShippingAbroad";
 import { WeightInput, useWeightUnit } from "./WeightInput";
 import { formatWeight } from "./weight-format";
 import React from "react";
@@ -302,6 +303,7 @@ export function AdvancedSkuFields({ readOnly = false, variant, name, issueFor, o
           {showWeight ? <ReadOnlyValue label={t("weightGrams")} value={variant.weight === null ? null : formatWeight(variant.weight, weightUnit)} /> : null}
           {showInventory ? <ReadOnlyValue label={t("trackQuantity")} value={t(bundle ? "bundleStock" : variant.trackInventory ? "quantityTracked" : "notTracked")} /> : null}
           {warrantyField}
+          {showWeight ? <ShippingAbroad readOnly customs={variant.customs} onChange={(customs) => onChange({ customs })} /> : null}
         </FieldRow>
       </div>
     );
@@ -362,6 +364,7 @@ export function AdvancedSkuFields({ readOnly = false, variant, name, issueFor, o
       ) : null}
       {warrantyField}
     </FieldRow>
+      {showWeight ? <ShippingAbroad inset customs={variant.customs} error={errorOf("customs")} onChange={(customs) => onChange({ customs })} /> : null}
       {/* A digital SKU's tracking follows its licence keys (the quantity cell says which); a bundle tracks none. */}
       {showInventory && !isDigitalSku(kindRules, variant) && !bundle ? (
         <label className="flex min-h-11 items-center gap-2 text-body md:pointer-fine:min-h-8">

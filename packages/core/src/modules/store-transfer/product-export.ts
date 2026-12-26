@@ -153,6 +153,9 @@ export async function buildProductCsvPage(
       imageId: productVariants.imageId,
       isDefault: productVariants.isDefault,
       costMinor: productVariants.costMinor,
+      customsCode: productVariants.customsCode,
+      originCountry: productVariants.originCountry,
+      customsDescription: productVariants.customsDescription,
     }).from(productVariants)
       .where(and(sql`${productVariants.productId} IN (SELECT CAST(value AS TEXT) FROM json_each(${json(ids)}))`, isNull(productVariants.deletedAt)))
       .orderBy(asc(productVariants.productId), asc(productVariants.createdAt), asc(productVariants.id)),
@@ -260,6 +263,9 @@ export async function buildProductCsvPage(
         "Variant Barcode": variant.barcode ?? "",
         "Variant Image": variant.imageId ? imageUrl.get(variant.imageId) ?? "" : "",
         "Variant Weight Unit": "g",
+        "HS Code": variant.customsCode ?? "",
+        COO: variant.originCountry ?? "",
+        "Customs Description": variant.customsDescription ?? "",
         "Cost per item": includeCosts ? unitCostFromMinor(variant.costMinor, decimals) ?? "" : "",
       };
     });

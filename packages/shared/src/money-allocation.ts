@@ -54,3 +54,14 @@ export function allocateCappedMinor(amountMinor: number, capsMinor: readonly num
   const aligned = amount % incrementMinor === 0 && capsMinor.every((cap) => cap % incrementMinor === 0);
   return allocateProportionalMinor(amount, capsMinor.map(BigInt), aligned ? incrementMinor : 1);
 }
+
+/**
+ * What `units` of a line's `quantity` cost out of its total, the units before
+ * them (`before`) having had their part: however a line is split into parcels
+ * one after another, the parts add up to its total, to the minor unit.
+ */
+export function shareOfUnits(totalMinor: number, quantity: number, before: number, units: number): number {
+  if (quantity <= 0) return 0;
+  const upTo = (count: number) => Number((BigInt(totalMinor) * BigInt(Math.min(count, quantity))) / BigInt(quantity));
+  return upTo(before + units) - upTo(before);
+}

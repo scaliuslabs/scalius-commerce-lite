@@ -14,7 +14,5 @@ type Issue = { path: string; message: string };
 export function pluginNotYetIssues(manifest: PluginManifest): Issue[] {
   return [
     ...(manifest.readAppObjects ? [{ path: "readAppObjects", message: notYet("Reading another app's records is", "Leave readAppObjects out: an app reads its own types, and the merchant's with read_objects.") }] : []),
-    ...manifest.providers.flatMap((provider) => provider.kind === "courier" && provider.customs
-      ? [{ path: `providers.${provider.id}.customs`, message: notYet("Customs facts on a booking are", "Leave customs out: a parcel abroad is booked without them.") }] : []),
   ];
 }

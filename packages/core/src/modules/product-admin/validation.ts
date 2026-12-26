@@ -2,6 +2,7 @@
 // Zod schemas for product create/update operations.
 // Imported by both admin API routes and service methods.
 
+import { skuCustomsInputSchema } from "@scalius/shared/sku-customs";
 import { unsellablePriceIndex } from "./sellable-price";
 import { isSalesChannelId, SALES_CHANNEL_ID_MAX_LENGTH } from "@scalius/shared/sales-channels";
 import { nanoid } from "nanoid";
@@ -317,6 +318,7 @@ const defaultSkuInputSchema = z.object({
         .describe("Scanned or printed barcode. Omit or null to generate an internal Code 128 barcode."),
     barcodeType: z.enum(["ean13", "upc", "isbn", "gtin", "code128", "custom"]).nullable().optional(),
     weight: skuWeightSchema.nullable().optional(),
+    customs: skuCustomsInputSchema.nullable().optional(),
     fulfillmentKind: editableFulfillmentKindSchema.optional(),
     cost: unitCostAmountSchema.nullable().optional()
         .describe("Cost per item in major units of the store currency. Omit or null for none."),
@@ -391,6 +393,7 @@ const defaultSkuUpdateSchema = z.object({
     barcode: z.string().trim().max(50).nullable(),
     barcodeType: z.enum(["ean13", "upc", "isbn", "gtin", "code128", "custom"]).nullable(),
     weight: skuWeightSchema.nullable(),
+    customs: skuCustomsInputSchema.nullable().optional(),
 }).refine((value) => value.stock === undefined || value.expectedStockVersion !== undefined, {
     message: "Send expectedStockVersion with stock.",
     path: ["expectedStockVersion"],

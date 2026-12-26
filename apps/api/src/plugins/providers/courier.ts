@@ -97,6 +97,11 @@ function fitShipmentInput(input: CourierShipmentInput, declaration: CourierDecla
     note: clipOrNull(input.note, 1000),
     itemDescription: clipOrNull(input.itemDescription, 500),
     options: declaredCourierBookingOptions(declaration.bookingOptions, input.options),
+    ...(input.customs ? { customs: {
+      ...input.customs,
+      origin: { ...input.customs.origin, postalCode: clipOrNull(input.customs.origin.postalCode, 40) },
+      lines: input.customs.lines.map((line) => ({ ...line, sku: clipOrNull(line.sku, 200), title: clip(line.title, 500) })),
+    } } : {}),
   };
 }
 
@@ -204,6 +209,7 @@ function appCourier(
     files: runtime.env.BUCKET,
     ...(declaration.locations ? { requiredLocations: declaration.locations.required } : {}),
     ...(declaration.bookingOptions ? { bookingOptions: declaration.bookingOptions } : {}),
+    ...(declaration.customs ? { customs: declaration.customs } : {}),
     ...(declaration.statusWords ? {
       statusWords: Object.fromEntries(Object.entries(declaration.statusWords).map(([code, words]) => [courierStatusKey(code), appTextIn(words, runtime.language)])),
     } : {}),

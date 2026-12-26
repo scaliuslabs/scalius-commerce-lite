@@ -5647,5 +5647,12 @@
     "change": "sdk.packages/shared/src/storefront-theme/sections.d.ts#TypeAliasDeclaration:StorefrontPlatformSection: an existing signature changed or gained a required member.",
     "reason": "The standard design (Dec 26, 2026): three looks with styles. A template's tokens leave out `container` (the page has one width), `typeScale` is `standard` or `display`, `radius` has no `soft`, `buttonShape` no `square`, `surface` no `raised`; `product.sticky` is `{ phone, desktop }`; `listing.phoneBar`, the `marketplace-3col` buy box and the `quad` tiles are gone. Write `themeVersion: 17`; a template written for 16 is upgraded when it is read.",
     "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "b694ad678310802b",
+    "change": "sdk.packages/shared/src/events-representations.d.ts#variable:EVENT_REPRESENTATION_SCHEMAS: an existing signature changed or gained a required member.",
+    "reason": "Pre-release (customs facts of a SKU, Dec 26, 2026): every variant of a product carries `customs`, what customs asks when a parcel with it leaves the country, or null. An app that reads products reads them as before.",
+    "type": "break"
   }
 ]

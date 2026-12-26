@@ -592,8 +592,8 @@ const CACHE_DEP_TABLE_RULES = {
   },
   product_variants: {
     kinds: ["p", "lm", "lo"],
-    noise: ["stock", "reserved_stock", "stock_version", "version", "updated_at", "tax_classification_version", "cost_minor"],
-    note: "Raw stock (and updated_at, which every stock write sets) is noise; a change of the SKU's availability band (the SQL twin of resolveBuyerAvailabilityBand with the store default threshold) is not. The unit cost (0109) is staff-only and never read by a public route. The SKU's warranty mode and own policy (0189) are visible: the product page shows each SKU's effective warranty. `lm:shape`: SKU existence for the layout's store-shape counts.",
+    noise: ["stock", "reserved_stock", "stock_version", "version", "updated_at", "tax_classification_version", "cost_minor", "customs_code", "origin_country", "customs_description"],
+    note: "Raw stock (and updated_at, which every stock write sets) is noise; a change of the SKU's availability band (the SQL twin of resolveBuyerAvailabilityBand with the store default threshold) is not. The unit cost (0109) is staff-only and never read by a public route; so are the customs facts (0288). The SKU's warranty mode and own policy (0189) are visible: the product page shows each SKU's effective warranty. `lm:shape`: SKU existence for the layout's store-shape counts.",
     rules: [
       { name: "ins", event: "insert", image: "new", keys: [p("product_id"), SHAPE] },
       { name: "del", event: "delete", image: "old", keys: [p("product_id"), SHAPE] },

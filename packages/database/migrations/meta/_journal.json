@@ -2080,6 +2080,13 @@
       "when": 1798277758293,
       "tag": "0296_order_refund_charges",
       "breakpoints": true
+    },
+    {
+      "idx": 297,
+      "version": "6",
+      "when": 1798252267597,
+      "tag": "0297_sku_customs_facts",
+      "breakpoints": true
     }
   ]
 }

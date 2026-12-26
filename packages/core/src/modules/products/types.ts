@@ -1,5 +1,6 @@
 // src/modules/products/products.types.ts
 // Zod schemas and TypeScript interfaces shared across product modules.
+import { skuCustomsInputSchema, type SkuCustoms, type SkuCustomsColumns } from "@scalius/shared/sku-customs";
 import type { CatalogChannelId } from "@scalius/shared/sales-channels";
 import { z } from "zod";
 import type { BuyerPriceRange } from "./buyer-projection";
@@ -77,6 +78,8 @@ const variantMutationSchema = z.object({
     /** Omit to keep (a new SKU is physical). */
     fulfillmentKind: editableFulfillmentKindSchema.optional(),
     ...skuWarrantyInputShape,
+    /** Omit to keep its customs facts; null clears them. */
+    customs: skuCustomsInputSchema.nullable().optional(),
 });
 
 export const createVariantSchema = variantMutationSchema.extend({
@@ -123,7 +126,7 @@ export interface ProductWithDetails extends Omit<CatalogMoneyView<Product>, "cus
     category: { name: string };
     /** The brand's name, for the editor's brand picker; null without a brand. */
     brandName: string | null;
-    variants: Array<CatalogMoneyView<ProductVariant> & { selectedOptions: SelectedProductOption[] }>;
+    variants: Array<Omit<CatalogMoneyView<ProductVariant>, keyof SkuCustomsColumns> & { customs: SkuCustoms | null;  selectedOptions: SelectedProductOption[] }>;
     options: ProductOptionDefinitionRecord[];
     media: ProductMediaProjection[];
     additionalInfo: Array<{ id: string; title: string; content: string; sortOrder: number }>;

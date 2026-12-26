@@ -8,6 +8,7 @@
 // on its old SKU row (with its stock and history), and keeps every option and
 // identity invariant. Any other SKU edit is the editor's single-SKU edit.
 // Stock never changes here: quantities move through inventory.
+import type { SkuCustomsInput } from "@scalius/shared/sku-customs";
 import { requireSellablePrice } from "./sellable-price";
 import type { Database } from "@scalius/database/client";
 import { productMedia, productVariants, products } from "@scalius/database/schema";
@@ -36,6 +37,8 @@ export type SkuFactsInput = {
     barcodeType?: BarcodeType | null;
     trackInventory?: boolean;
     weightGrams?: number | null;
+    /** What customs asks: a fact left out keeps its value; null clears them all. */
+    customs?: SkuCustomsInput | null;
     /** A media file the product's gallery shows; null shows the product's featured image. */
     mediaId?: string | null;
 };
@@ -223,6 +226,7 @@ export async function addProductSku(
         discountType: "percentage",
         discountPercentage: null,
         discountAmount: null,
+        customs: input.customs,
     }]);
     const { aggregateRevision } = await commitProductOptionMatrixPlan(db, productId, expectedAggregateRevision, plan);
     return { variantId: plan.variantIds.get(NEW_ROW)!, aggregateRevision };
@@ -269,6 +273,7 @@ export async function updateProductSku(
             weight,
             barcode: barcode.barcode,
             barcodeType: barcode.barcodeType as MatrixVariant["barcodeType"],
+            customs: input.customs,
         }));
         return commitProductOptionMatrixPlan(db, productId, expectedAggregateRevision, plan);
     }
@@ -288,6 +293,7 @@ export async function updateProductSku(
         discountType: flat ? "flat" : "percentage",
         discountPercentage: flat ? null : bpsToPercent(row.discountBps),
         discountAmount: flat ? fromMinor(row.discountAmountMinor, decimalPlaces) : null,
+        customs: input.customs,
     };
     if (!row.isDefault || input.priceMinor === undefined) {
         const { aggregateRevision } = await updateVariant(db, productId, variantId, { ...facts, expectedAggregateRevision });

@@ -11,6 +11,7 @@
 // their category (`customerData`). A receiver that needs more reads the
 // resource through the API (the truncation shape names the operation).
 
+import { skuCustomsSchema } from "./sku-customs";
 import { z } from "zod";
 import { PROTECTED_FIELD_KEYWORD, protectedPathsOf, redactProtectedData, type ProtectedCustomerData, type ProtectedPath } from "./plugins/protected-data";
 import type { StableAppOperationName } from "./plugins/app-operations";
@@ -418,6 +419,8 @@ export const productRepresentationSchema = z.object({
     optionValues: z.record(z.string().max(40), text),
     /** The media file of its own image; null shows the product's featured image. */
     mediaId: id.nullable(),
+    /** What customs asks when a parcel with it leaves the country: the HS code, where it was made (ISO 3166-1 alpha-2) and what it is in English; null for none. */
+    customs: skuCustomsSchema.nullable(),
   })),
   createdAt: iso,
   updatedAt: iso,

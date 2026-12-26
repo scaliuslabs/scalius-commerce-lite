@@ -2454,7 +2454,7 @@ export const postApiV1AdminResourcesProductsByIdVariants = <ThrowOnError extends
 /**
  * Change a SKU under the product's revision
  *
- * Patch semantics: fields left out keep their value. Changes a live SKU's code, price, barcode, weight, tracking, image or option values (another combination; a value an option lacks is added). SKU codes and barcodes are unique in the store, any case. Stock never changes here. Answers the product with its new revision.
+ * Patch semantics: fields left out keep their value. Changes a live SKU's code, price, barcode, weight, customs facts, tracking, image or option values (another combination; a value an option lacks is added). SKU codes and barcodes are unique in the store, any case. Stock never changes here. Answers the product with its new revision.
  */
 export const patchApiV1AdminResourcesProductsByIdVariantsByVariantId = <ThrowOnError extends boolean = false>(options: Options<PatchApiV1AdminResourcesProductsByIdVariantsByVariantIdData, ThrowOnError>): RequestResult<PatchApiV1AdminResourcesProductsByIdVariantsByVariantIdResponses, PatchApiV1AdminResourcesProductsByIdVariantsByVariantIdErrors, ThrowOnError> => (options.client ?? client).patch<PatchApiV1AdminResourcesProductsByIdVariantsByVariantIdResponses, PatchApiV1AdminResourcesProductsByIdVariantsByVariantIdErrors, ThrowOnError>({
     url: '/api/v1/admin/resources/products/{id}/variants/{variantId}',

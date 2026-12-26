@@ -3,6 +3,7 @@ import { AppResourceCards } from "~/components/admin/apps/ui/AppResourceCards";
 import { KitSkuIdsContext } from "../kits/kit-sku-ids";
 import { readKitRefusal } from "~/lib/kit-refusal";
 import { seededName } from "~/lib/seeded-names";
+import { ShippingAbroad } from "./ShippingAbroad";
 import { WeightInput, useWeightUnit } from "./WeightInput";
 import { useWholeUnitPrices } from "@/components/admin/shared/MoneyInput";
 import { formatWeight } from "./weight-format";
@@ -107,6 +108,7 @@ const SERVER_FIELDS: Record<string, DraftIssueField> = {
   barcode: "barcode",
   barcodeType: "barcode",
   weight: "weight",
+  customs: "customs",
   discountType: "discount",
   discountPercentage: "discount",
   discountAmount: "discount",
@@ -468,6 +470,7 @@ const OptionMatrix = React.forwardRef<OptionMatrixEditorHandle, OptionMatrixEdit
               stock: shownSimpleSku.trackInventory ? shownSimpleSku.stock : 0,
               ...(shownSimpleSku.barcode ? { barcode: shownSimpleSku.barcode, barcodeType: shownSimpleSku.barcodeType } : {}),
               ...(kindRules.showWeight && shownSimpleSku.weight !== null ? { weight: shownSimpleSku.weight } : {}),
+              ...(kindRules.showWeight && shownSimpleSku.customs ? { customs: shownSimpleSku.customs } : {}),
             },
           }
         : options.length > 0 ? { optionMatrix: { options: matrixSaveOptions(options), variants: withFulfilmentMode(shownVariants, fulfilmentMode).map((row) => variantInput(row, decimalPlaces)) } } : null);
@@ -519,6 +522,7 @@ const OptionMatrix = React.forwardRef<OptionMatrixEditorHandle, OptionMatrixEdit
     barcode: simpleSeed?.barcode ?? null,
     barcodeType: simpleSeed?.barcodeType ?? null,
     weight: simpleSeed?.weight ?? null,
+    customs: simpleSeed?.customs ?? null,
     trackInventory: simpleSeed?.trackInventory ?? fulfilmentMode !== "service",
   }), [productPrice, productCompareAt, typedSku, simpleSeed, fulfilmentMode]);
 
@@ -679,6 +683,7 @@ const OptionMatrix = React.forwardRef<OptionMatrixEditorHandle, OptionMatrixEdit
         defaultSku: {
           sku: simpleSku.sku.trim(),
           weight: simpleSku.weight,
+          customs: simpleSku.customs ?? null,
           trackInventory: shownSimpleSku.trackInventory,
           barcode: simpleSku.barcode,
           barcodeType: simpleSku.barcodeType,
@@ -900,6 +905,7 @@ const OptionMatrix = React.forwardRef<OptionMatrixEditorHandle, OptionMatrixEdit
   );
   // Only what is packed is weighed (never a download, a service or a gift card).
   const simpleWeight = kindRules.showWeight ? (
+    <div className="space-y-3">
     <FieldRow>
       {readOnly ? <ReadOnlyValue label={t("weightGrams")} value={simpleSku.weight === null ? null : formatWeight(simpleSku.weight, weightUnit)} /> : (
       <Field label={t("weightGrams")} error={issueFor(undefined, "weight")}>
@@ -910,6 +916,8 @@ const OptionMatrix = React.forwardRef<OptionMatrixEditorHandle, OptionMatrixEdit
       </Field>
       )}
     </FieldRow>
+    <ShippingAbroad readOnly={readOnly} customs={simpleSku.customs} error={issueFor(undefined, "customs")} onChange={(customs) => updateSimple({ customs })} />
+    </div>
   ) : null;
 
   return (

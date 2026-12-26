@@ -5257,6 +5257,11 @@ export declare const EVENT_REPRESENTATION_SCHEMAS: {
             weightGrams: z.ZodNullable<z.ZodNumber>;
             optionValues: z.ZodRecord<z.ZodString, z.ZodString>;
             mediaId: z.ZodNullable<z.ZodString>;
+            customs: z.ZodNullable<z.ZodObject<{
+                code: z.ZodNullable<z.ZodString>;
+                originCountry: z.ZodNullable<z.ZodString>;
+                description: z.ZodNullable<z.ZodString>;
+            }, z.core.$strip>>;
         }, z.core.$strip>>;
         createdAt: z.ZodString;
         updatedAt: z.ZodString;

@@ -1,3 +1,5 @@
+import { isCustomsCode } from "@scalius/shared/sku-customs";
+import { skuCustomsMessages } from "~/i18n/sku-customs";
 import {
   MAX_PRODUCT_OPTION_AXES,
   MAX_PRODUCT_OPTION_COMBINATIONS,
@@ -114,6 +116,7 @@ export type VariantSeed = {
   barcode?: string | null;
   barcodeType?: DraftVariant["barcodeType"];
   weight?: number | null;
+  customs?: DraftVariant["customs"];
   /** Whether new rows count stock (a service starts untracked). */
   trackInventory?: boolean;
 };
@@ -132,10 +135,10 @@ export type ProductCreateComposition = Pick<CreateProductInput, "optionMatrix" |
 export type ProductUpdateComposition = Pick<UpdateProductInput, "optionMatrix" | "defaultSku">;
 
 /** Inventory and scan facts of the hidden SKU that a product without options sells. */
-export type SimpleSkuDraft = Pick<DraftVariant, "sku" | "trackInventory" | "stock" | "barcode" | "barcodeType" | "weight">;
+export type SimpleSkuDraft = Pick<DraftVariant, "sku" | "trackInventory" | "stock" | "barcode" | "barcodeType" | "weight" | "customs">;
 
 /** A field the editor marks when a draft can't be saved. */
-export type DraftIssueField = "sku" | "price" | "stock" | "barcode" | "discount" | "photo" | "weight" | "cost" | "warranty";
+export type DraftIssueField = "sku" | "price" | "stock" | "barcode" | "discount" | "photo" | "weight" | "customs" | "cost" | "warranty";
 
 /**
  * Why a draft can't be saved, placed on the field that needs the change:
@@ -150,7 +153,7 @@ export interface DraftIssue {
 }
 
 /** Fields shown only after a row is expanded ("More fields"). */
-export const ADVANCED_FIELDS: ReadonlySet<DraftIssueField> = new Set(["sku", "discount", "barcode", "weight", "cost", "warranty"]);
+export const ADVANCED_FIELDS: ReadonlySet<DraftIssueField> = new Set(["sku", "discount", "barcode", "weight", "customs", "cost", "warranty"]);
 
 /** Why a typed amount is none. The field reports a fraction like any text it refuses, so a store that prices in whole units says so in both cases. */
 const notAnAmount = (wholePrices: boolean | undefined) => (wholePrices ? "issuePriceWhole" : "issueNotANumber") satisfies ProductVariantMessageKey;
@@ -175,6 +178,7 @@ function skuFieldIssue(sku: SimpleSkuDraft & Partial<DraftVariant>, requirePosit
   const weightProblem = checkNumber(sku.weight, MAX_SKU_WEIGHT_GRAMS, false);
   // The field shows the store's unit, so the limit is said in it ("1,000 kg").
   if (weightProblem) return { message: translate(productVariantMessages, weightProblem, { max: formatWeight(MAX_SKU_WEIGHT_GRAMS, weightUnit) }), field: "weight" };
+  if (sku.customs?.code && !isCustomsCode(sku.customs.code)) return { message: translate(skuCustomsMessages, "codeInvalid"), field: "customs" };
   const barcodeProblem = sku.barcode ? getBarcodeValidationError(sku.barcode, sku.barcodeType) : null;
   if (barcodeProblem) return { message: issue("issueBarcodeInvalid"), field: "barcode" };
   return null;
@@ -299,6 +303,7 @@ export function initialSimpleSku(defaultSku: ProductVariant | undefined, mode: P
     barcode: defaultSku?.barcode ?? null,
     barcodeType: (defaultSku?.barcodeType as SimpleSkuDraft["barcodeType"]) ?? null,
     weight: defaultSku?.weight ?? null,
+    customs: defaultSku?.customs ?? null,
   };
 }
 
@@ -334,6 +339,7 @@ export function initialVariants(variants: ProductVariant[], saleOf: SaleOf = exa
       stock: variant.stock,
       trackInventory: variant.trackInventory ?? true,
       weight: variant.weight,
+      customs: variant.customs ?? null,
       barcode: variant.barcode ?? null,
       barcodeType: (variant.barcodeType as DraftVariant["barcodeType"]) ?? null,
       ...(variant.fulfillmentKind ? { fulfillmentKind: variant.fulfillmentKind } : {}),
@@ -449,6 +455,9 @@ export function materializeVariants(
           : firstProjection ? simpleStock : 0,
       trackInventory: shared("trackInventory") ?? seed.trackInventory ?? true,
       weight: shared("weight") ?? seed.weight ?? null,
+      customs: sourceRows.length > 0 && sourceRows.every((row) => JSON.stringify(row.customs) === JSON.stringify(sourceRows[0]!.customs))
+        ? sourceRows[0]!.customs
+        : seed.customs ?? null,
       barcode: keepsSimpleBarcode ? seed.barcode! : null,
       barcodeType: keepsSimpleBarcode ? seed.barcodeType ?? null : null,
       ...(shared("fulfillmentKind") ? { fulfillmentKind: shared("fulfillmentKind") } : {}),

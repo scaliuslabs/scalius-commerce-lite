@@ -16,7 +16,7 @@
 
 import type { Database } from "@scalius/database/client";
 import type { DeliveryProviderRecord } from "@scalius/database/schema";
-import type { CourierBookingOption, CourierShipmentInput, ProviderCountries, ProviderPort } from "@scalius/shared/plugins/providers";
+import type { CourierBookingOption, CourierCustomsRequirement, CourierShipmentInput, ProviderCountries, ProviderPort } from "@scalius/shared/plugins/providers";
 import type { DeliveryProviderReadinessSummary } from "../provider-readiness";
 
 /** The saved delivery provider row a courier reads its setup from. */
@@ -74,6 +74,8 @@ export interface Courier<S = unknown> extends ProviderPort<"courier", CourierCal
   readonly statusWords?: Readonly<Record<string, string>>;
   /** The courier's own booking choices (its manifest's `bookingOptions`); a booking names no other. */
   readonly bookingOptions?: readonly CourierBookingOption[];
+  /** It books parcels abroad with their customs facts (its manifest's `customs`): a booking that leaves the country carries them. */
+  readonly customs?: CourierCustomsRequirement;
   /**
    * Store setup a booking to this recipient needs before anything is written
    * (the courier's location ids on the store's places): a merchant-facing

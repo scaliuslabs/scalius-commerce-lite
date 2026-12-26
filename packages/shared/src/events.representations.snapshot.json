@@ -1322,6 +1322,29 @@
         "type": "string",
         "minLength": 1,
         "maxLength": 128
+       },
+       "customs": {
+        "nullable": true,
+        "type": "object",
+        "properties": {
+         "code": {
+          "nullable": true,
+          "type": "string"
+         },
+         "originCountry": {
+          "nullable": true,
+          "type": "string"
+         },
+         "description": {
+          "nullable": true,
+          "type": "string"
+         }
+        },
+        "required": [
+         "code",
+         "originCountry",
+         "description"
+        ]
        }
       },
       "required": [
@@ -1335,7 +1358,8 @@
        "barcodeType",
        "weightGrams",
        "optionValues",
-       "mediaId"
+       "mediaId",
+       "customs"
       ]
      }
     },
