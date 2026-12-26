@@ -30,6 +30,8 @@ export interface RefundRecord extends Record<string, unknown> {
   trxId: string;
   amountMinor: number;
   sentAt: number;
+  /** The refunds bKash listed for the payment before this one was sent: none of them is this one. */
+  before: string[];
   /** "sent": the request left and its outcome may be unknown. "completed": bKash reported it completed. */
   state: "sent" | "completed";
   /** bKash's refundTrxId, once known. Unique, so one bKash refund settles one Scalius refund. */
@@ -62,6 +64,8 @@ function refunds(ctx: PluginContext) {
     get: async (id: string) => (await objects.get(id))?.data ?? null,
     put: (id: string, data: RefundRecord) => objects.put(id, { refund_trx_id: data.refundTrxId, data }),
     delete: (id: string) => objects.delete(id),
+    /** Whether a refund of this store is this bKash refund. */
+    claimed: async (refundTrxId: string) => (await objects.query({ where: { refund_trx_id: refundTrxId }, limit: 1 })).records.length > 0,
   };
 }
 
@@ -106,9 +110,10 @@ export async function refund(input: PaymentRefundInput, ctx: PluginContext): Pro
   if (stored) return settleReplay(ctx, client, id, stored);
 
   const trxId = input.secondaryRef ?? await capturedTrxId(client, input.providerRef);
-  assertRefundable(await refundedPayment(client, input.providerRef, trxId), input.amountMinor);
+  const payment = await refundedPayment(client, input.providerRef, trxId);
+  assertRefundable(payment, input.amountMinor);
 
-  const record: RefundRecord = { paymentId: input.providerRef, trxId, amountMinor: input.amountMinor, sentAt: Date.now(), state: "sent", refundTrxId: null };
+  const record: RefundRecord = { paymentId: input.providerRef, trxId, amountMinor: input.amountMinor, sentAt: Date.now(), before: payment.refunds.flatMap((entry) => entry.id || []), state: "sent", refundTrxId: null };
   // Recorded before it is sent: whatever happens next, this key never sends a second refund.
   await refunds(ctx).put(id, record);
   const reported = reportedRefund(await sendRefund(ctx, client, id, {
@@ -192,6 +197,10 @@ const NOT_LISTED = {
   en: "bKash took this refund but does not list it. Check it in the bKash merchant portal.",
   bn: "বিকাশ এই রিফান্ডটি নিয়েছিল, কিন্তু তালিকায় দেখাচ্ছে না। বিকাশ মার্চেন্ট পোর্টালে দেখুন।",
 };
+const DOUBT = {
+  en: "bKash lists a refund of this payment that may be this one. Compare it with the order in the bKash merchant portal before you refund again.",
+  bn: "বিকাশ এই পেমেন্টের একটি রিফান্ড দেখাচ্ছে, যা এটিই হতে পারে। আবার রিফান্ড করার আগে বিকাশ মার্চেন্ট পোর্টালে অর্ডারের সাথে মিলিয়ে দেখুন।",
+};
 const NO_RECORD = {
   en: "This app has no record of sending this refund to bKash.",
   bn: "এই রিফান্ড বিকাশে পাঠানোর কোনো তথ্য এই অ্যাপে নেই।",
@@ -215,20 +224,26 @@ export async function refundStatus(input: PaymentRefundProbeInput, ctx: PluginCo
 
 /**
  * Looks a sent refund up in bKash's list: by the refundTrxId bKash gave, when
- * one was received, else the first refund of this amount made since it was
- * sent that no other refund here has claimed.
+ * one was received, else a refund of this amount made since. Every other row
+ * must be ruled out (it failed, was there before, is another refund's of this
+ * store, or has another amount): beside one that cannot be, a person looks,
+ * and "not made" is never said.
  */
 async function probeRefund(ctx: PluginContext, client: BkashClient, id: string, record: RefundRecord): Promise<PaymentRefundProbe> {
-  const { refunds: reported } = await refundedPayment(client, record.paymentId, record.trxId);
-  const found = reported
-    .filter((entry) => entry.id && (record.refundTrxId
-      ? entry.id === record.refundTrxId
-      : entry.amountMinor === record.amountMinor && !REFUND_FAILED.has(entry.status) && (entry.completedAt ?? record.sentAt) >= record.sentAt - CLOCK_SLACK_MS))
-    .sort((one, other) => (one.completedAt ?? 0) - (other.completedAt ?? 0));
-  for (const entry of found) {
+  const { refunds: listed } = await refundedPayment(client, record.paymentId, record.trxId);
+  let doubt = false;
+  for (const entry of listed.sort((one, other) => (one.completedAt ?? 0) - (other.completedAt ?? 0))) {
+    if (record.refundTrxId ? entry.id !== record.refundTrxId : REFUND_FAILED.has(entry.status) || record.before.includes(entry.id)) continue;
     const facts = { providerRefundId: entry.id, providerStatus: entry.status || "Processing" };
-    if (entry.amountMinor !== record.amountMinor) return { outcome: "unknown", ...facts, manualReview: true, error: OTHER_AMOUNT };
-    if (REFUND_FAILED.has(entry.status)) return { outcome: "rejected", ...facts, error: NOT_MADE };
+    if (record.refundTrxId) {
+      if (entry.amountMinor !== record.amountMinor) return { outcome: "unknown", ...facts, manualReview: true, error: OTHER_AMOUNT };
+      if (REFUND_FAILED.has(entry.status)) return { outcome: "rejected", ...facts, error: NOT_MADE };
+    } else if (entry.amountMinor !== null && entry.amountMinor !== record.amountMinor) {
+      continue;
+    } else if (!entry.id || entry.amountMinor === null || (entry.completedAt ?? record.sentAt) < record.sentAt - CLOCK_SLACK_MS) {
+      doubt ||= !(entry.id && await refunds(ctx).claimed(entry.id));
+      continue;
+    }
     const done = entry.status === COMPLETED;
     try {
       // The unique refundTrxId refuses a refund another one here already claimed.
@@ -239,6 +254,7 @@ async function probeRefund(ctx: PluginContext, client: BkashClient, id: string, 
     }
     return { outcome: done ? "accepted" : "processing", ...facts };
   }
+  if (doubt) return { outcome: "unknown", manualReview: true, error: DOUBT };
   if (Date.now() - record.sentAt <= NOT_MADE_AFTER_MS) return { outcome: "unknown", error: OPEN };
   // bKash named this refund itself, and does not list it: a person must look.
   if (record.refundTrxId) return { outcome: "unknown", providerRefundId: record.refundTrxId, manualReview: true, error: NOT_LISTED };

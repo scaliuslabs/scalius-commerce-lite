@@ -11,8 +11,8 @@
 //
 // A refusal is a JSON answer with `externalCode` (a sign-in's: `statusCode`).
 // Code 9999 is no refusal: bKash says it for a fault of its own, for a payment
-// it does not know and for a refund above what is left, so what happened is
-// asked. A lost answer throws, `uncertain` when the call may have done something.
+// it does not know and for a refund above what is left. So only the codes named
+// below end a call that moves money; after any other, what happened is asked. A lost answer throws, `uncertain` when the call may have done something.
 
 import { ProviderError, type PluginContext, type PluginHttpResponse } from "@scalius/plugin-sdk";
 import { optionalText, parseJsonObject, platformErrorCode } from "../common";
@@ -24,22 +24,33 @@ import {
 export const BKASH_HOSTS = { sandbox: "tokenized.sandbox.bka.sh", live: "tokenized.pay.bka.sh" } as const;
 export type BkashEnvironment = keyof typeof BKASH_HOSTS;
 
-/** The calls, and whether a lost answer may have done something. */
-const CALLS = {
+type BkashCall = "payment/create" | "payment/execute" | "query/payment" | "refund/payment/transaction" | "refund/payment/status";
+
+const codes = (list: string): ReadonlySet<string> => new Set(list.split(" "));
+/**
+ * The codes that say for certain that no money moved: a wrong request, a
+ * wallet or an account that may not. Any other code of a call that moves money
+ * (a "Process failed", an "Exception occurred", "already completed", one the
+ * documents do not name) leaves the outcome open, and bKash is asked.
+ */
+const NOT_EXECUTED = codes("2001 2002 2006 2007 2009 2010 2011 2014 2015 2016 2017 2018 2019 2023 2025 2037 2038 2039 2040 2041 2043 2044 2045 2046 2057 2058 2060 2061 2064 2065 2067 2069 2079");
+const NOT_REFUNDED = codes("2001 2002 2006 2007 2023 2025 2026 2028 2029 2033 2035 2037 2038 2039 2040 2041 2042 2044 2046 2061 2064 2065 2067 2070 2071 2072 2073 2074 2075 2076 2077 2078 2079 2080 2081 2082 2127 2138 3045");
+
+/** The calls: whether a lost answer may have done something, and for those that move money, the refusals that are certain. */
+const CALLS: Record<BkashCall, { changes: boolean; words: typeof PAYMENT_WORDS; certain?: ReadonlySet<string> }> = {
   "payment/create": { changes: true, words: PAYMENT_WORDS },
-  "payment/execute": { changes: true, words: PAYMENT_WORDS },
+  "payment/execute": { changes: true, words: PAYMENT_WORDS, certain: NOT_EXECUTED },
   "query/payment": { changes: false, words: PAYMENT_WORDS },
-  "refund/payment/transaction": { changes: true, words: REFUND_WORDS },
+  "refund/payment/transaction": { changes: true, words: REFUND_WORDS, certain: NOT_REFUNDED },
   "refund/payment/status": { changes: false, words: REFUND_WORDS },
-} as const;
-type BkashCall = keyof typeof CALLS;
+};
 
 /** bKash's payment and transaction ids: short alphanumerics. Anything else is not one. */
 export const BKASH_ID = /^[A-Za-z0-9_-]{1,128}$/;
 
 const SUCCESS_CODE = "0000";
 /** bKash is under maintenance, or names no reason: the call may or may not have done something. */
-const TRANSIENT_CODES = new Set(["503", "9999"]);
+const TRANSIENT_CODES = codes("503 9999 2003 2020 2024");
 /** The keys are wrong: an invalid app key, an invalid app token. */
 const KEY_CODES = new Set(["2001", "2079"]);
 /** A payment bKash has no record of; the documents say 2002, the sandbox 9999 with this `internalCode`. */
@@ -117,7 +128,6 @@ export function createBkashClient(ctx: PluginContext, runMs: number): BkashClien
   const environment: BkashEnvironment = ctx.settings.bkash_environment === "live" ? "live" : "sandbox";
   const [appKey, appSecret, username, password] = ["bkash_app_key", "bkash_app_secret", "bkash_username", "bkash_password"].map((key) => optionalText(ctx, key));
   if (!appKey || !appSecret || !username || !password) throw new ProviderError("misconfigured", KEYS_MISSING, { code: "bkash_settings" });
-  const credentials = [environment, appKey, appSecret, username, password];
   const endsAt = Date.now() + runMs;
 
   function timeLeft(leaveMs = 0): number {
@@ -192,9 +202,9 @@ export function createBkashClient(ctx: PluginContext, runMs: number): BkashClien
   function rejectionOf(call: BkashCall, answer: BkashAnswer): BkashRejection | null {
     const code = (field(answer, "externalCode") || field(answer, "statusCode")).replace(/[^A-Za-z0-9]/g, "").slice(0, 32);
     if (!code || code === SUCCESS_CODE) return null;
-    const { changes, words } = CALLS[call];
+    const { changes, words, certain } = CALLS[call];
     const description = field(answer, "errorMessageEn") || field(answer, "statusMessage");
-    const transient = TRANSIENT_CODES.has(code);
+    const transient = certain ? !certain.has(code) : TRANSIENT_CODES.has(code);
     const unknownPayment = code === UNKNOWN_PAYMENT.external || field(answer, "internalCode") === UNKNOWN_PAYMENT.internal;
     const error = KEY_CODES.has(code) ? keysRefused() : new ProviderError(
       transient ? "retryable" : "declined",
@@ -204,7 +214,7 @@ export function createBkashClient(ctx: PluginContext, runMs: number): BkashClien
     return { code, error, unknownPayment };
   }
 
-  const token = (rejected?: string) => usableToken(ctx, credentials, signIn, timeLeft, rejected);
+  const token = (rejected?: string) => usableToken(ctx, { app: [environment, appKey], secrets: [appSecret, username, password] }, signIn, timeLeft, rejected);
 
   return {
     environment,

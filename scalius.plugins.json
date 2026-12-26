@@ -7,7 +7,11 @@
       "id": "scalius.bangladesh",
       "version": "2.3.0",
       "source": "plugins/bangladesh",
+<<<<<<< HEAD
       "sha256": "af7239beb3bc13bfca581d63730a21335b9b46e4f16ed3c46801c47c18954a55"
+=======
+      "sha256": "f17dd57d2a4b455eeb454e33c35615f8d7bf194d752d40f6371fd76ef04f46ea"
+>>>>>>> wt/bkash-v2
     },
     {
       "id": "scalius.noor",
