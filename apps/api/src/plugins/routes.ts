@@ -366,12 +366,12 @@ export async function handlePluginRoute(c: Context<{ Bindings: Env }>, deps: Plu
   if (text) {
     const extension = text.mediaType === "application/xml" ? "xml" : text.mediaType === "text/csv" ? "csv" : "txt";
     savedNeverShown(headers, `${target.name}.${extension}`, text.mediaType);
-    return new Response(method === "HEAD" ? null : text.content, { status, headers });
+    return new Response(text.content, { status, headers });
   }
   if (fileId) {
     const { findAppFile } = await import("@scalius/core/modules/app-files");
     const file = await findAppFile(db, target.pluginId, fileId);
-    const answer = file && await fileResponse(c.env, file, { status, headers, method, seen: c.req.header("if-none-match") });
+    const answer = file && await fileResponse(c.env, file, { status, headers, seen: c.req.header("if-none-match") });
     if (answer) return answer;
     host.notice(installation, `route:${target.surface}/${target.name}`, [`The route answered the file ${fileId}, which was deleted, ended or never was. Make the next one before you delete it.`]);
     return jsonError(404, "not_found", "This file is not available.");
@@ -391,12 +391,11 @@ function savedNeverShown(headers: Headers, name: string, mediaType: string): voi
 async function fileResponse(
   env: Env,
   file: NonNullable<Awaited<ReturnType<typeof findAppFile>>>,
-  { status, headers, method, seen }: { status: number; headers: Headers; method: string; seen: string | undefined },
+  { status, headers, seen }: { status: number; headers: Headers; seen: string | undefined },
 ): Promise<Response | null> {
   savedNeverShown(headers, file.name, file.mediaType);
   headers.set("ETag", file.etag);
   if (seen?.split(",").some((tag) => tag.trim().replace(/^W\//, "") === file.etag)) return new Response(null, { status: 304, headers });
-  if (method === "HEAD") return new Response(null, { status, headers });
   const { openAppFile } = await import("@scalius/core/modules/app-files");
   const body = await openAppFile(env.BUCKET, file);
   return body && new Response(body, { status, headers });
@@ -416,7 +415,7 @@ async function handleStaffFile(c: Context<{ Bindings: Env }>): Promise<Response>
   const { findAppFile } = await import("@scalius/core/modules/app-files");
   const file = await findAppFile(db, pluginId, fileId);
   const headers = new Headers({ "Cache-Control": "private, no-store", "Content-Security-Policy": ANSWER_CSP });
-  return (file && await fileResponse(c.env, file, { status: 200, headers, method: c.req.method, seen: undefined })) ?? gone();
+  return (file && await fileResponse(c.env, file, { status: 200, headers, seen: undefined })) ?? gone();
 }
 
 /** What the dashboard (a page, a card, an action's answer) or the store's layout (a proxy page) could not read of an answer, for the app's log. */

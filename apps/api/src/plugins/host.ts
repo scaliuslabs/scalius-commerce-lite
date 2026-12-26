@@ -183,7 +183,7 @@ export function validatePluginRouteResponse(surface: "admin" | "public" | "webho
     if (new TextEncoder().encode(json).byteLength > PLUGIN_ROUTE_BODY_MAX_BYTES) return "body is at most 1 MiB of JSON.";
     body = JSON.parse(json) as unknown;
   }
-  return { status, headers, body, file: response.file ?? null, text: response.text ?? null };
+  return { status, headers, body, file: response.file as string | undefined ?? null, text: response.text as PluginRouteAnswer["text"] | undefined ?? null };
 }
 
 /** A route's answer, checked: `body` as JSON, or one of the app's files, or text of another type. */
