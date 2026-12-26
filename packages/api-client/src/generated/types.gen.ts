@@ -519,7 +519,7 @@ export type StorefrontThemeDocument = {
         radius: 'square' | 'subtle' | 'rounded' | 'soft';
         buttonShape: 'square' | 'radius' | 'pill';
         surface: 'flat' | 'hairline' | 'raised';
-        imageRatio: 'square' | 'portrait' | 'landscape';
+        imageRatio: 'auto' | 'square' | 'portrait' | 'phone' | 'landscape';
         imageFit: 'contain' | 'cover';
         headerTone: 'light' | 'dark' | 'brand';
         container: '1200' | '1290' | '1360' | '1440' | 'full';

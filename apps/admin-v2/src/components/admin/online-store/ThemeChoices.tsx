@@ -400,7 +400,8 @@ export type CardFacts = ResolvedStorefrontThemeLayout["productCard"];
 /** The photo box per image ratio token, as the storefront card draws it. */
 export const SKETCH_RATIOS = {
   square: "aspect-square",
-  portrait: "aspect-3/4",
+  portrait: "aspect-4/5",
+  phone: "aspect-3/4",
   landscape: "aspect-4/3",
 } as const satisfies Record<CardFacts["imageRatio"], string>;
 

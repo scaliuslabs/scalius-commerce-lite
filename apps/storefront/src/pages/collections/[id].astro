@@ -1,7 +1,7 @@
 ---
 import { canonicalRedirect } from "@/lib/canonical-redirect";
 import Layout from "@/layouts/Layout.astro";
-import { resolveRequestTheme } from "@/lib/storefront-theme-context";
+import { resolveRequestTheme, settlePhotoFrame } from "@/lib/storefront-theme-context";
 import { resourceBindingContext } from "@/lib/setting-bindings";
 import CatalogListingPage from "@/components/catalog/CatalogListingPage.astro";
 import { storefrontFieldValues } from "@/lib/extensions/data";
@@ -154,7 +154,7 @@ const collectionJsonLd =
         ...(pagination.totalIsCapped ? {} : { numberOfItems: pagination.total }),
       })
     : null;
-await resolveRequestTheme(Astro, layoutData, resourceBindingContext(collection, `/collections/${collection.id}`));
+settlePhotoFrame(await resolveRequestTheme(Astro, layoutData, resourceBindingContext(collection, `/collections/${collection.id}`)), products);
 
 ---
 

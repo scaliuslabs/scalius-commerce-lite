@@ -17,8 +17,8 @@
   isolation: isolate;
   container-type: inline-size;
 }
-.noor-photo { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: var(--theme-image-fit, cover); mix-blend-mode: multiply; filter: brightness(1.05); transition: opacity var(--n-change); }
-.noor-photo.is-whole { object-fit: contain; }
+/* Whole, never cut, unless the merchant asks for photos that fill. Half a pixel over each edge, so one of the frame's own shape leaves no hairline. */
+.noor-photo { position: absolute; inset: -0.5px; inline-size: calc(100% + 1px); block-size: calc(100% + 1px); object-fit: var(--theme-image-fit, contain); mix-blend-mode: multiply; filter: brightness(1.05); transition: opacity var(--n-change); }
 /* A photo that did not load leaves the clean table, not the browser's broken mark. */
 .noor-photo::before { content: ""; position: absolute; inset: 0; background: var(--n-table); }
 /* Shown under a resting pointer only: without one it is not displayed, so a phone never fetches it. */
@@ -138,4 +138,4 @@
 [data-private="cart-drawer"] [data-part="drawer-recommendations"] ul { gap: 0.75rem; }
 /* The photo and its words share one link, so the link paints the table as tall as the photo's frame. */
 [data-private="cart-drawer"] [data-part="drawer-recommendations"] li > a { padding: 0; border: 0; border-radius: 0; background: linear-gradient(var(--n-table) 0 0) no-repeat 0 0 / 100% calc(7rem / (var(--theme-image-ratio, 4 / 5))); isolation: isolate; }
-[data-private="cart-drawer"] [data-part="drawer-recommendations"] li img { aspect-ratio: var(--theme-image-ratio, 4 / 5); border-radius: 0; background: none; mix-blend-mode: multiply; filter: brightness(1.05); }
+[data-private="cart-drawer"] [data-part="drawer-recommendations"] li img { aspect-ratio: var(--theme-image-ratio, 4 / 5); border-radius: 0; background: none; object-fit: var(--theme-image-fit, contain); mix-blend-mode: multiply; filter: brightness(1.05); }

@@ -1,19 +1,10 @@
-// The light table: every product photo of the shop lies in one frame on one
-// ground, so photos from many hands look like one shoot. The frame's shape is
-// the theme's (Theme, Style); the ground takes a white background away
-// (styles/card.css). Put a ProductPhoto in an element of class `noor-table`.
+// The light table: every product photo of the shop lies whole, never cut, in
+// one frame on one ground, so photos from many hands look like one shoot. The
+// frame is the theme's "Product photo shape": by itself the shape most of the
+// page's photos have, so most fill it. The ground takes a white background
+// away (styles/card.css). Put a ProductPhoto in an element of class `noor-table`.
 import { Image, type StorefrontImage } from "@scalius/plugin-sdk/storefront";
 import { cx, hand } from "./ui";
-
-/** Photos between these shapes (width / height) fill the frame and lose only an edge; a wider or taller one lies on the table whole. */
-const FILLS = { min: 0.6, max: 1.02 };
-
-/** Whether a photo is shown whole. One of unknown size fills the frame, as most photos do. */
-export function lieWhole(image: Pick<StorefrontImage, "width" | "height">): boolean {
-  if (!image.width || !image.height) return false;
-  const shape = image.width / image.height;
-  return shape < FILLS.min || shape > FILLS.max;
-}
 
 /** How wide a card's photo stands: a phone's half, a tablet's third, a quarter of the container. */
 const CARD_SIZES = "(min-width: 1280px) 300px, (min-width: 768px) 30vw, 48vw";
@@ -34,6 +25,6 @@ export function ProductPhoto({ image, title, sizes = CARD_SIZES, eager, second =
   if (!image) return <span class={cx("noor-plate", hand(title))}><span>{title}</span></span>;
   return (
     <Image image={image} sizes={sizes} loading={eager ? "eager" : "lazy"} fetchpriority={eager === "normal" ? "auto" : undefined} alt=""
-      class={cx("noor-photo", second && "is-second", lieWhole(image) && "is-whole")} />
+      class={cx("noor-photo", second && "is-second")} />
   );
 }
