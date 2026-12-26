@@ -33,6 +33,7 @@ import type { AppDetail, AppFunction } from "~/lib/api-query-options/apps";
 import { lazy } from "~/lib/lazy";
 import { formatDuration, formatWhen } from "../settings/webhooks/webhook-format";
 import { AppAccess } from "./AppAccess";
+import { AppMerchantHosts } from "./AppMerchantHosts";
 import { AppFunctionCircuits } from "./AppFunctionCircuits";
 import { AppFeatures, HealthBadge } from "./AppFeatures";
 import { AppFeatureSection } from "./AppFeatureSection";
@@ -105,6 +106,7 @@ function Access({ app }: { app: AppDetail }) {
       </CardHeader>
       <CardContent>
         <AppAccess app={app} />
+        {app.merchantHosts.length > 0 ? <AppMerchantHosts app={app} /> : null}
       </CardContent>
     </Card>
   );

@@ -1308,6 +1308,16 @@ export interface StableOperations {
     input: { body: { template: string; expectedRevision: number; basePublishedRevision: number }; idempotencyKey?: string };
     data: { theme: StableSchemas["ThemeResource"]; template: string; unresolved: Array<StableSchemas["ThemeUnresolvedHandle"]> };
   };
+  /** POST /api/v1/admin/resources/theme/pages */
+  "theme.create_page": {
+    input: { body: { title: string; slug: string; description?: string; noIndex?: boolean; sections: Array<{ id?: string; type: string; version?: number; hidden?: boolean; settings: Record<string, unknown> }>; themeVersion?: number; expectedRevision: number; basePublishedRevision: number }; idempotencyKey?: string };
+    data: { theme: StableSchemas["ThemeResource"] };
+  };
+  /** POST /api/v1/admin/resources/theme/sections */
+  "theme.create_section": {
+    input: { body: { page?: "home" | "landing"; slug?: string; section: { id?: string; type: string; version?: number; hidden?: boolean; settings: Record<string, unknown> }; position?: number; themeVersion?: number; expectedRevision: number; basePublishedRevision: number }; idempotencyKey?: string };
+    data: { theme: StableSchemas["ThemeResource"]; section: StableSchemas["ThemeSection"] };
+  };
   /** GET /api/v1/admin/resources/theme */
   "theme.get": {
     input: { query?: { landing?: string } };

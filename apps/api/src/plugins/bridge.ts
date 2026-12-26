@@ -19,6 +19,8 @@ import type {
 import { PluginError } from "@scalius/core/modules/plugins";
 import { ObjectError, type ObjectRecordVersion, type ObjectOperation, type ObjectQueryResult } from "@scalius/core/modules/objects";
 import type { ObjectTypeDeclaration } from "@scalius/shared/plugins/objects";
+import { merchantHostRefusal } from "@scalius/shared/plugins/merchant-hosts";
+import { appObjectAbsent, appObjectReader, appObjectReadOnly } from "@scalius/shared/plugins/app-object-reads";
 import { checkOutboundUrl, describeOutboundUrlIssue } from "@scalius/shared/outbound-url";
 import { MAX_IN_REQUEST_TIMEOUT_MS, ProviderTimeoutError, providerFetch } from "@scalius/core/integrations/provider-fetch";
 import { isPluginHostAllowed } from "@scalius/shared/plugins/manifest";
@@ -37,7 +39,11 @@ import { storeLimits } from "@scalius/shared/capacity";
 /** What the host lets one installation do, derived from its manifest and approved grant. */
 export interface PluginBridgeAuthority {
   allowedHosts: string[];
+  /** It may also reach the hosts the store owner agreed to; each request asks which (never bound here). */
+  merchantHosts?: boolean;
   objects: Record<string, ObjectTypeDeclaration>;
+  /** Other apps' types it reads, by full name; each call asks the store whether it still may. */
+  appObjects?: string[];
   /** Declared custom fields (owner type + key), all in the plugin's own namespace. */
   customFields: Array<{ ownerType: string; key: string; name: string; type: string; description?: string; storefrontVisible: boolean; to?: string }>;
   /** The app's name and the order timeline entry kinds it declares (`manifest.admin.timeline`). */
@@ -270,7 +276,7 @@ export class PluginBridgeHost implements PluginBridgeApi {
         return result;
       } catch (error) {
         errorClass = error instanceof PluginError ? error.pluginCode : "internal_error";
-        if (errorClass.endsWith("_not_allowed")) outcome = "denied";
+        if (errorClass.endsWith("_not_allowed") || errorClass === "object_forbidden") outcome = "denied";
         throw error;
       } finally {
         if (operator) {
@@ -298,6 +304,41 @@ export class PluginBridgeHost implements PluginBridgeApi {
     return declaration;
   }
 
+  private isAppObject(name: unknown): name is string {
+    return typeof name === "string" && (this.props.authority.appObjects ?? []).includes(name);
+  }
+
+  /**
+   * A read of records: of the app's own type, or of another app's the merchant
+   * agreed to. The other app's is a read of the store, asked anew each time:
+   * the approval, the person, the type and what of it this app may see
+   * (core's plugins/app-objects.ts, `appObjectReader`).
+   */
+  private async reading<T>(
+    method: string,
+    object: string,
+    query: unknown,
+    work: (from: { namespace: string; type: string; declaration: ObjectTypeDeclaration; show: <R extends { data: Record<string, unknown> }>(record: R) => R }) => Promise<T>,
+  ): Promise<T> {
+    if (!this.isAppObject(object)) {
+      return this.guard(method, async () => work({ namespace: this.pluginId, type: object, declaration: this.object(object), show: (record) => record }));
+    }
+    return this.asking(method, "read", async (principal) => {
+      if (principal.operator && !principal.operator.inApp) fail("object_forbidden", "The person this run is for may not use the app any more.");
+      const [{ readableAppObjects, readsAppObject }, { objectDeclaration }] = await Promise.all([import("@scalius/core/modules/plugins"), import("@scalius/core/modules/objects")]);
+      const agreed = principal.appObjects?.agreed ?? {};
+      const readable = Object.hasOwn(agreed, object) ? await readableAppObjects(this.runtime.db(), [object]) : new Map<string, never>();
+      const found = readable.get(object);
+      if (!found || !readsAppObject(agreed, object, readable)) fail("object_not_found", appObjectAbsent(object));
+      const declaration = objectDeclaration(found.type);
+      // Asked only of a type that holds contacts, so the audit names a right only where it opened one.
+      const reader = appObjectReader(declaration, !declaration.fields.some((field) => field.contact) || principal.appObjects!.contacts);
+      const refusal = reader.refusal(object, isRecord(query) ? query : {});
+      if (refusal) fail("object_forbidden", refusal);
+      return work({ namespace: found.type.namespace, type: found.type.type, declaration: reader.declaration, show: (record) => ({ ...record, data: reader.show(record.data) }) });
+    });
+  }
+
   // ── api ────────────────────────────────────────────────────────────────
 
   async apiCall(operation: string, input?: unknown): Promise<PluginApiResult> {
@@ -320,24 +361,26 @@ export class PluginBridgeHost implements PluginBridgeApi {
   // ── objects ────────────────────────────────────────────────────────────
 
   async objectsGet(object: string, id: string): Promise<ObjectRecordVersion | null> {
-    return this.guard("objectsGet", async () => {
-      this.object(object);
+    return this.reading("objectsGet", object, null, async ({ namespace, type, show }) => {
       const { getObjectRecordVersion } = await import("@scalius/core/modules/objects");
-      return getObjectRecordVersion(this.runtime.db(), this.pluginId, object, id);
+      const record = await getObjectRecordVersion(this.runtime.db(), namespace, type, id);
+      return record && show(record);
     });
   }
 
   async objectsGetByHandle(object: string, handle: string): Promise<(ObjectRecordVersion & { id: string }) | null> {
-    return this.guard("objectsGetByHandle", async () => {
-      this.object(object);
+    return this.reading("objectsGetByHandle", object, null, async ({ namespace, type, show }) => {
       const { getObjectRecordByHandle } = await import("@scalius/core/modules/objects");
-      return getObjectRecordByHandle(this.runtime.db(), this.pluginId, object, handle);
+      const record = await getObjectRecordByHandle(this.runtime.db(), namespace, type, handle);
+      return record && show(record);
     });
   }
 
   async objectsWrite(operations: ObjectOperation[]): Promise<Array<number | null>> {
     return this.guard("objectsWrite", async () => {
       if (!Array.isArray(operations)) fail("object_invalid_batch", "A write is a list of operations.");
+      const foreign = operations.find((operation) => isRecord(operation) && this.isAppObject(operation.object));
+      if (foreign) fail("object_read_only", appObjectReadOnly(String(foreign.object)));
       if (this.props.limits?.storageFull && operations.some((operation) => isRecord(operation) && operation.op === "put")) {
         await this.overQuota("storage", "quota_storage", `The app's storage is full (${formatBytes(this.props.limits.storageBytes)}); delete records to make room.`);
       }
@@ -347,27 +390,25 @@ export class PluginBridgeHost implements PluginBridgeApi {
   }
 
   async objectsQuery(object: string, query: PluginObjectQuery = {}): Promise<ObjectQueryResult> {
-    return this.guard("objectsQuery", async () => {
-      const declaration = this.object(object);
+    return this.reading("objectsQuery", object, query, async ({ namespace, type, declaration, show }) => {
       if (!isRecord(query)) fail("object_unindexed_query", "A query is an object with where, orderBy, limit and cursor.");
       const { queryObjectRecords } = await import("@scalius/core/modules/objects");
-      return queryObjectRecords(this.runtime.db(), this.pluginId, object, declaration, query);
+      const page = await queryObjectRecords(this.runtime.db(), namespace, type, declaration, query);
+      return { ...page, records: page.records.map(show) };
     });
   }
 
   async objectsCount(object: string, where: PluginObjectQuery["where"] = {}): Promise<number> {
-    return this.guard("objectsCount", async () => {
-      const declaration = this.object(object);
+    return this.reading("objectsCount", object, { where }, async ({ namespace, type, declaration }) => {
       const { countObjectRecords } = await import("@scalius/core/modules/objects");
-      return countObjectRecords(this.runtime.db(), this.pluginId, object, declaration, where ?? {});
+      return countObjectRecords(this.runtime.db(), namespace, type, declaration, where ?? {});
     });
   }
 
   async objectsTotals(object: string, name: string, query: PluginTotalsQuery = {}): Promise<{ rows: PluginTotalsRow[] }> {
-    return this.guard("objectsTotals", async () => {
-      const declaration = this.object(object);
+    return this.reading("objectsTotals", object, query, async ({ namespace, type, declaration }) => {
       const { readObjectTotals } = await import("@scalius/core/modules/objects");
-      return await readObjectTotals(this.runtime.db(), this.pluginId, object, declaration, name, query) as { rows: PluginTotalsRow[] };
+      return await readObjectTotals(this.runtime.db(), namespace, type, declaration, name, query) as { rows: PluginTotalsRow[] };
     });
   }
 
@@ -426,8 +467,10 @@ export class PluginBridgeHost implements PluginBridgeApi {
 
   /** One request of the app, for its code (`ctx.http`) or for a file of its (`ctx.files.create({ from })`): every address on the way is checked, and the answer is the last one's, its body unread. */
   private async request(url: string, init: PluginHttpInit): Promise<Response> {
-    const { allowedHosts } = this.props.authority;
-    if (allowedHosts.length === 0) fail("http_not_allowed", "This plugin declares no allowedHosts, so it has no network access.");
+    const { allowedHosts, merchantHosts } = this.props.authority;
+    if (allowedHosts.length === 0 && !merchantHosts) fail("http_not_allowed", "This plugin declares no allowedHosts, so it has no network access.");
+    let agreed: Promise<readonly string[]> | null = null;
+    const agreedHosts = () => (agreed ??= this.agreedHosts());
     if (!isRecord(init)) fail("http_invalid_request", "init is an object with method, headers, body and timeoutMs.");
     let method = typeof init.method === "string" ? init.method.toUpperCase() : "GET";
     if (!HTTP_METHODS.has(method)) fail("http_invalid_request", `Unsupported method ${method}.`);
@@ -466,7 +509,7 @@ export class PluginBridgeHost implements PluginBridgeApi {
     const deadline = Date.now() + timeoutMs;
     let current = url;
     for (let hop = 0; hop <= PLUGIN_HTTP_MAX_REDIRECTS; hop += 1) {
-      const target = this.checkTarget(current);
+      const target = await this.checkTarget(current, agreedHosts);
       const remaining = deadline - Date.now();
       if (remaining <= 0) fail("http_timeout", "The request timed out.");
       let response: Response;
@@ -510,15 +553,23 @@ export class PluginBridgeHost implements PluginBridgeApi {
   /**
    * https, public, an allowed host, and the default port unless the
    * manifest names that exact `host:port`; checked again on every redirect hop.
+   * A host the merchant typed is one the store owner agreed to, as it stands
+   * in the database now: one taken away ends here, in a run that has begun too.
    */
-  private checkTarget(value: string): URL {
+  private async checkTarget(value: string, agreedHosts: () => Promise<readonly string[]>): Promise<URL> {
     const checked = checkOutboundUrl(value);
     if (!checked.ok) fail("http_not_allowed", describeOutboundUrlIssue(checked.issue));
-    if (!isPluginHostAllowed(checked.url.hostname, this.props.authority.allowedHosts, checked.url.port)) {
-      const target = checked.url.port ? `${checked.url.hostname}:${checked.url.port}` : checked.url.hostname;
-      fail("http_not_allowed", `${target} is not in the plugin's allowedHosts.`);
+    const { hostname, port } = checked.url;
+    const { allowedHosts, merchantHosts } = this.props.authority;
+    if (!isPluginHostAllowed(hostname, allowedHosts, port) && !(merchantHosts && isPluginHostAllowed(hostname, await agreedHosts(), port))) {
+      fail("http_not_allowed", merchantHostRefusal(port ? `${hostname}:${port}` : hostname, merchantHosts === true));
     }
     return checked.url;
+  }
+
+  private async agreedHosts(): Promise<readonly string[]> {
+    const live = await readLiveApproval(this.runtime.db(), this.pluginId);
+    return live?.installation.version === this.props.version ? live.installation.merchantHosts.map(({ host }) => host) : [];
   }
 
   // ── custom fields ──────────────────────────────────────────────────────

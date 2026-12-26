@@ -45,6 +45,7 @@ import { topicMatchesAnyFilter } from "@scalius/shared/events";
 import { storeLimits } from "@scalius/shared/capacity";
 import { and, asc, desc, eq, inArray, lt, or, sql } from "drizzle-orm";
 import { mayHearOf, type EventFanOutTarget, type FannedOutDelivery } from "../events";
+import { appObjectReaders } from "./app-objects";
 import { PluginError } from "./errors";
 import { effectivePluginPermissions } from "./grants";
 import { HELD_UNTIL, PLUGIN_DELIVERY_MAX_ATTEMPTS, PLUGIN_DELIVERY_QUEUE } from "./held-deliveries";
@@ -72,6 +73,8 @@ export const pluginEventFanOutTarget: EventFanOutTarget = {
   async fanOut(db, events) {
     // One read of the drain's subscribers, one round trip for their rows.
     const subscribers = await listApprovedEventPluginsForEvents(db, events);
+    // Only a record's event can be another app's.
+    const readers = await appObjectReaders(db, events.some((event) => event.resourceType === "object") ? [...subscribers.values()].flat().map(({ installation }) => installation) : []);
     const nowMs = Date.now();
     const rows: Array<{ d: string; p: string; e: string; t: string; rt: string; r: string }> = [];
     const held: Array<{ p: string; e: string }> = [];
@@ -80,7 +83,7 @@ export const pluginEventFanOutTarget: EventFanOutTarget = {
       for (const { installation } of subscribers.get(event.id) ?? []) {
         if (installation.grant === null || !topicMatchesAnyFilter(event.topic, installation.grant.events)) continue;
         // A record goes only to the apps that may read it (../events/event-readers.ts).
-        if (!mayHearOf({ pluginId: installation.pluginId, permissions: effectivePluginPermissions(installation.grant) }, event)) continue;
+        if (!mayHearOf({ pluginId: installation.pluginId, permissions: effectivePluginPermissions(installation.grant), appObjects: readers(installation) }, event)) continue;
         rows.push({
           d: newPluginDeliveryId(nowMs + rows.length),
           p: installation.pluginId,

@@ -5,8 +5,8 @@
 //   parsed again each time it is loaded), so a stored manifest that stops
 //   parsing stops the app. It only ever changes additively.
 // - Policy (`pluginManifestPolicyIssues`, here): what a release must meet to
-//   be installed, updated or packed: nothing this store cannot do yet
-//   (not-yet.ts), supported object patterns, buyer words that never pass for the store's (store-words.ts), and `buyerPages` only on
+//   be installed, updated or packed:
+//   supported object patterns, buyer words that never pass for the store's (store-words.ts), and `buyerPages` only on
 //   a header or footer skin (the pack and the upload also check the sheet such
 //   a skin is drawn with, storefront-files.ts). It runs only when
 //   a release changes what the store runs (install, update, build, validate,
@@ -14,7 +14,6 @@
 //   policy never stops an app already installed: its next release meets it.
 import { goneEventSentence, goneEventsOf, goneProviderOperations, goneProviderOperationSentence } from "../gone";
 import { storeWordsIssues, type StoreWordsLabel } from "../store-words";
-import { pluginNotYetIssues } from "./not-yet";
 import { pluginObjectPatternIssues } from "./object-patterns";
 import type { PluginManifest } from "./manifest";
 
@@ -78,12 +77,11 @@ function checkoutLabels(manifest: Pick<PluginManifest, "checkout" | "translation
 
 /**
  * What a release must meet to be installed, updated or packed, beyond its
- * structure: nothing the store cannot do yet, supported object patterns, and checkout words that never pass
+ * structure: supported object patterns, and checkout words that never pass
  * for the store's (reason `store_words`). Never run on a stored manifest's read.
  */
 export function pluginManifestPolicyIssues(manifest: PluginManifest): PluginManifestPolicyIssue[] {
   return [
-    ...pluginNotYetIssues(manifest),
     ...pluginObjectPatternIssues(manifest),
     // A skin of another target is never drawn there (the read ignores the flag); a release that asks for it is refused.
     ...(manifest.storefront?.skins ?? []).flatMap((skin, index) => skin.buyerPages && skin.target !== "header" && skin.target !== "footer"

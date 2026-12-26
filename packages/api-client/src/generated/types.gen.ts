@@ -3299,6 +3299,23 @@ export type PluginUiNode = {
     value?: string | Array<string> | null;
     placeholder?: string;
 } | {
+    name: string;
+    label: string;
+    help?: string;
+    required?: boolean;
+    error?: string;
+    disabled?: boolean;
+    visibleWhen?: {
+        field: string;
+        equals?: string | number | boolean | null;
+        notEquals?: string | number | boolean | null;
+        in?: Array<string | number | boolean | null>;
+        truthy?: boolean;
+    };
+    type: 'host-field';
+    value?: string | null;
+    placeholder?: string;
+} | {
     type: 'chart';
     kind: 'line' | 'area' | 'bar' | 'donut';
     title: string;
@@ -4464,6 +4481,23 @@ export type CustomerAccountSummary = {
             multiple?: boolean;
             max?: number;
             value?: string | Array<string> | null;
+            placeholder?: string;
+        } | {
+            name: string;
+            label: string;
+            help?: string;
+            required?: boolean;
+            error?: string;
+            disabled?: boolean;
+            visibleWhen?: {
+                field: string;
+                equals?: string | number | boolean | null;
+                notEquals?: string | number | boolean | null;
+                in?: Array<string | number | boolean | null>;
+                truthy?: boolean;
+            };
+            type: 'host-field';
+            value?: string | null;
             placeholder?: string;
         } | {
             type: 'chart';
@@ -9941,6 +9975,10 @@ export type AppAdminSurfaces = {
     }>;
     providers: Array<AppProviderEntry>;
     /**
+     * Hosts the store owner agreed the app sends to, for its forms' address fields; null: the app does not ask for any.
+     */
+    merchantHosts: Array<string> | null;
+    /**
      * Hosts whose images the app's pages may draw: its approved outside hosts and the store's media.
      */
     imageHosts: Array<string>;
@@ -10074,6 +10112,17 @@ export type AppDetail = AppSummary & {
          */
         holders: number;
     }>;
+    /**
+     * The hosts the merchant typed and the store owner agreed to, oldest first.
+     */
+    merchantHosts: Array<{
+        host: string;
+        at: string;
+    }>;
+    /**
+     * The types of `request.readAppObjects`, each with its app and whether the store owner agreed to it.
+     */
+    appObjects: Array<AppObjectRead>;
     /**
      * The questions of `request.requiredQuestions` with the words buyers see.
      */
@@ -10496,9 +10545,32 @@ export type AppGrant = {
      */
     lentScopes: Array<string>;
     /**
+     * Sends to addresses the merchant types into its forms; the store owner is asked about each host.
+     */
+    merchantHosts: boolean;
+    /**
      * Object types of other apps the app reads (<app id>.<type>). It never writes them.
      */
     readAppObjects: Array<string>;
+};
+
+export type AppObjectRead = {
+    /**
+     * The type's full name, <app id>.<type>, as `request.readAppObjects` has it.
+     */
+    name: string;
+    /**
+     * The name of the app that keeps it; null when it is not installed.
+     */
+    app: string | null;
+    /**
+     * What the type is called; null while there is none to read.
+     */
+    type: string | null;
+    /**
+     * agreed: the app reads it. asked: approving the app agrees to it. absent: there is no such type to read (its app is not installed, or keeps it to itself), and approving the app now does not agree to one that comes later.
+     */
+    state: 'agreed' | 'asked' | 'absent';
 };
 
 export type AppFeature = {
@@ -19385,6 +19457,23 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                     multiple?: boolean;
                     max?: number;
                     value?: string | Array<string> | null;
+                    placeholder?: string;
+                } | {
+                    name: string;
+                    label: string;
+                    help?: string;
+                    required?: boolean;
+                    error?: string;
+                    disabled?: boolean;
+                    visibleWhen?: {
+                        field: string;
+                        equals?: string | number | boolean | null;
+                        notEquals?: string | number | boolean | null;
+                        in?: Array<string | number | boolean | null>;
+                        truthy?: boolean;
+                    };
+                    type: 'host-field';
+                    value?: string | null;
                     placeholder?: string;
                 } | {
                     type: 'chart';
@@ -28738,6 +28827,23 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                         multiple?: boolean;
                         max?: number;
                         value?: string | Array<string> | null;
+                        placeholder?: string;
+                    } | {
+                        name: string;
+                        label: string;
+                        help?: string;
+                        required?: boolean;
+                        error?: string;
+                        disabled?: boolean;
+                        visibleWhen?: {
+                            field: string;
+                            equals?: string | number | boolean | null;
+                            notEquals?: string | number | boolean | null;
+                            in?: Array<string | number | boolean | null>;
+                            truthy?: boolean;
+                        };
+                        type: 'host-field';
+                        value?: string | null;
                         placeholder?: string;
                     } | {
                         type: 'chart';
@@ -60774,6 +60880,239 @@ export type PostApiV1AdminResourcesThemeSectionSettingsResponses = {
 };
 
 export type PostApiV1AdminResourcesThemeSectionSettingsResponse = PostApiV1AdminResourcesThemeSectionSettingsResponses[keyof PostApiV1AdminResourcesThemeSectionSettingsResponses];
+
+export type PostApiV1AdminResourcesThemePagesData = {
+    body: {
+        title: string;
+        /**
+         * The page's address: `/pages/<slug>`. One that a page of the store has already is refused (`page_exists`).
+         */
+        slug: string;
+        /**
+         * The search-result description.
+         */
+        description?: string;
+        /**
+         * Hidden from search engines, as a page for one campaign often is.
+         */
+        noIndex?: boolean;
+        sections: Array<{
+            /**
+             * Its id on the page (`theme.set_section_settings` names it); left out, one is made from its type.
+             */
+            id?: string;
+            /**
+             * The section type (`hero`, `product_grid`…), or `app` for an app's own section (`settings: { app: "<app id>/<section type>", values }`).
+             */
+            type: string;
+            /**
+             * The section type's version; left out, 1.
+             */
+            version?: number;
+            hidden?: boolean;
+            /**
+             * As a page preset has them (`StorefrontPresetSections` of the SDK): words as text or by language (`{ en, bn }`), catalogue content by id or handle.
+             */
+            settings: {
+                [key: string]: unknown;
+            };
+        }>;
+        /**
+         * The theme document version the sections were written for (`documentVersion`); left out, the store's own.
+         */
+        themeVersion?: number;
+        /**
+         * The draft `revision` you read (`theme.draft.revision`); 0 when no draft was ever saved. A draft changed since is refused with 409 and nothing is saved.
+         */
+        expectedRevision: number;
+        /**
+         * The draft's `basePublishedRevision` you read: the live theme it was based on.
+         */
+        basePublishedRevision: number;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/resources/theme/pages';
+};
+
+export type PostApiV1AdminResourcesThemePagesErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1AdminResourcesThemePagesError = PostApiV1AdminResourcesThemePagesErrors[keyof PostApiV1AdminResourcesThemePagesErrors];
+
+export type PostApiV1AdminResourcesThemePagesResponses = {
+    /**
+     * The theme as it now reads, with the new page's sections
+     */
+    200: {
+        success: true;
+        data: {
+            theme: ThemeResource;
+        };
+    };
+};
+
+export type PostApiV1AdminResourcesThemePagesResponse = PostApiV1AdminResourcesThemePagesResponses[keyof PostApiV1AdminResourcesThemePagesResponses];
+
+export type PostApiV1AdminResourcesThemeSectionsData = {
+    body: {
+        page?: 'home' | 'landing';
+        /**
+         * The landing page's slug, with `page: "landing"`.
+         */
+        slug?: string;
+        section: {
+            /**
+             * Its id on the page (`theme.set_section_settings` names it); left out, one is made from its type.
+             */
+            id?: string;
+            /**
+             * The section type (`hero`, `product_grid`…), or `app` for an app's own section (`settings: { app: "<app id>/<section type>", values }`).
+             */
+            type: string;
+            /**
+             * The section type's version; left out, 1.
+             */
+            version?: number;
+            hidden?: boolean;
+            /**
+             * As a page preset has them (`StorefrontPresetSections` of the SDK): words as text or by language (`{ en, bn }`), catalogue content by id or handle.
+             */
+            settings: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * Its place on the page, 0 the first; left out, the last.
+         */
+        position?: number;
+        /**
+         * The theme document version the sections were written for (`documentVersion`); left out, the store's own.
+         */
+        themeVersion?: number;
+        /**
+         * The draft `revision` you read (`theme.draft.revision`); 0 when no draft was ever saved. A draft changed since is refused with 409 and nothing is saved.
+         */
+        expectedRevision: number;
+        /**
+         * The draft's `basePublishedRevision` you read: the live theme it was based on.
+         */
+        basePublishedRevision: number;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/resources/theme/sections';
+};
+
+export type PostApiV1AdminResourcesThemeSectionsErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1AdminResourcesThemeSectionsError = PostApiV1AdminResourcesThemeSectionsErrors[keyof PostApiV1AdminResourcesThemeSectionsErrors];
+
+export type PostApiV1AdminResourcesThemeSectionsResponses = {
+    /**
+     * The theme as it now reads (the section's page) and the section
+     */
+    200: {
+        success: true;
+        data: {
+            theme: ThemeResource;
+            section: ThemeSection;
+        };
+    };
+};
+
+export type PostApiV1AdminResourcesThemeSectionsResponse = PostApiV1AdminResourcesThemeSectionsResponses[keyof PostApiV1AdminResourcesThemeSectionsResponses];
 
 export type GetApiV1AdminResourcesMenusByMenuData = {
     body?: never;
@@ -95197,6 +95536,10 @@ export type PostApiV1AdminAppsByIdActivateData = {
          */
         expectedRevision: number;
         grantKey: string;
+        /**
+         * The other apps' types that were shown as there to read (`appObjects`, asked or agreed): only these are agreed to. Left out: none.
+         */
+        appObjects?: Array<string>;
     };
     path: {
         /**
@@ -95266,6 +95609,118 @@ export type PostApiV1AdminAppsByIdActivateResponses = {
 };
 
 export type PostApiV1AdminAppsByIdActivateResponse = PostApiV1AdminAppsByIdActivateResponses[keyof PostApiV1AdminAppsByIdActivateResponses];
+
+export type PostApiV1AdminAppsByIdMerchantHostsData = {
+    body: {
+        address: string;
+    };
+    path: {
+        /**
+         * The app's id (vendor.name).
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/apps/{id}/merchant-hosts';
+};
+
+export type PostApiV1AdminAppsByIdMerchantHostsErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+};
+
+export type PostApiV1AdminAppsByIdMerchantHostsError = PostApiV1AdminAppsByIdMerchantHostsErrors[keyof PostApiV1AdminAppsByIdMerchantHostsErrors];
+
+export type PostApiV1AdminAppsByIdMerchantHostsResponses = {
+    /**
+     * The hosts agreed to
+     */
+    200: {
+        success: true;
+        data: {
+            hosts: Array<string>;
+        };
+    };
+};
+
+export type PostApiV1AdminAppsByIdMerchantHostsResponse = PostApiV1AdminAppsByIdMerchantHostsResponses[keyof PostApiV1AdminAppsByIdMerchantHostsResponses];
+
+export type DeleteApiV1AdminAppsByIdMerchantHostsByHostData = {
+    body?: never;
+    path: {
+        /**
+         * The app's id (vendor.name).
+         */
+        id: string;
+        host: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/apps/{id}/merchant-hosts/{host}';
+};
+
+export type DeleteApiV1AdminAppsByIdMerchantHostsByHostErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+};
+
+export type DeleteApiV1AdminAppsByIdMerchantHostsByHostError = DeleteApiV1AdminAppsByIdMerchantHostsByHostErrors[keyof DeleteApiV1AdminAppsByIdMerchantHostsByHostErrors];
+
+export type DeleteApiV1AdminAppsByIdMerchantHostsByHostResponses = {
+    /**
+     * The hosts left
+     */
+    200: {
+        success: true;
+        data: {
+            hosts: Array<string>;
+        };
+    };
+};
+
+export type DeleteApiV1AdminAppsByIdMerchantHostsByHostResponse = DeleteApiV1AdminAppsByIdMerchantHostsByHostResponses[keyof DeleteApiV1AdminAppsByIdMerchantHostsByHostResponses];
 
 export type PostApiV1AdminAppsByIdDeactivateData = {
     body: {

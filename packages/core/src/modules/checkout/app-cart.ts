@@ -5,6 +5,7 @@
 // declared reads are one batch; no app at the points asked: no read at all.
 import type { Database } from "@scalius/database/client";
 import type { FunctionCart, PluginRunPoint } from "@scalius/shared/plugins";
+import { lineInputAnswers } from "@scalius/shared/plugins/function-reads";
 import { presentmentPricingCurrency } from "@scalius/shared/presentment";
 import { buildStorefrontTaxAllocationLineId, type TaxDiscountAllocationInput } from "../tax";
 import {
@@ -14,6 +15,7 @@ import {
   platformDiscountClasses,
   appLineTargets,
   buildAppFunctionCart,
+  buyerAnswers,
   collectCheckoutRuleErrors,
   functionStoreCurrency,
   loadAppFunctionCartFacts,
@@ -101,6 +103,7 @@ export async function readAppCart(
       points,
       attributes: source.attributes,
       discountCodes: source.discountCodes,
+      lineInputs: lineInputAnswers(items.map((item) => ({ properties: Object.fromEntries(buyerAnswers(item).map(({ key, value }) => [key, value])) }))),
     }),
     source.platform,
   ]);

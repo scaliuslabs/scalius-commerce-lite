@@ -103,6 +103,7 @@ Every name in the manifest follows one rule, and a refusal names the rule (`Use 
 | `rights` | 20 | `{ id, name, description?, lends? }`: what a merchant lets a person do in your app ([Rights](#rights)). |
 | `readAppObjects` | 10 | Full names of other apps' object types you read ([Another app's records](#another-apps-records)). |
 | `allowedHosts` | 20 | Hosts `ctx.http` may reach and an admin page may load an image from: exact, or `*.example.com`. `host:port` names one non-default port. No IP literals, no localhost. Empty means no network. |
+| `merchantHosts` | | `true`: your app may also send to addresses the merchant types, each agreed to by the store owner ([Addresses the merchant types](#addresses-the-merchant-types)). |
 | `events` | 40 | Topics, `<resource>.*` or `*`. |
 | `functions` | one per point | `{ point, priority (0 to 1000, default 100), onError, reads }`. |
 | `checkout.attributes` | 10 | Typed buyer inputs (`text`, `multiline`, `number`, `boolean`, `date`, `choice`, `file`). All of an order's attributes together are at most 8 KiB. A `file` takes `accept?`, `maxBytes?`, `maxFiles?` ([buyer uploads](commerce-hooks.md#buyer-uploads)). |
@@ -382,7 +383,7 @@ What every handler but a checkout function gets:
 - Setting up a store (a theme's onboarding, a demo pack):
   - `categories.batch_create`, `brands.batch_create` and `products.batch_create` take `{ items }`, each the single create's body plus your `key`, in minor units (the bound is a store limit: at small capacity 12 categories, 19 brands or 6 products a call). Each item answers `created`, `replayed` or `failed`. An item's id derives from its key, so repeating a key creates nothing again, whatever the request's `idempotencyKey`.
   - Collections have a handle (`slug` on `collections.create`/`update`; omitted, it reads as the name).
-  - `theme.get`, `theme.apply_template` and `theme.set_section_settings` (Sensitive `write_themes`) change the shared theme draft under `expectedRevision` (the draft's `revision`) and `basePublishedRevision`, and answer the theme as `theme.get` reads it, never the live theme: staff publish. An app applies only its own templates, and the draft it replaces is kept as a restore point.
+  - `theme.get`, `theme.apply_template`, `theme.set_section_settings`, `theme.create_page` and `theme.create_section` (Sensitive `write_themes`) change the shared theme draft under `expectedRevision` (the draft's `revision`) and `basePublishedRevision`, and answer the theme as `theme.get` reads it, never the live theme: staff publish. An app applies only its own templates, and the draft it replaces is kept as a restore point.
   - Templates, page presets and section settings may name catalogue content by handle: `@category:<handle>` and `@collection:<handle>` in id lists, `{ "kind": "collection", "handle": "hot-deals" }` as a product source, `/collections/@<handle>` as a link. Handles resolve when the template is applied or listed; a homepage section naming a handle the store lacks is left out and reported (`unresolved`).
   - `menus.get`, `menus.create` and `menus.update` (Sensitive `write_navigation`) write a menu and all its links (a flat list in tree order, `parentKey`, three levels, 150 links; a category or collection link may name a handle) under `expectedRevision`, and publish it with `publish: true`. A refused publish answers `published: false` with `publishError` and keeps the links saved. Where a menu shows (header, footer) stays the merchant's choice.
 - Translating, SEO and message wording (a translation, SEO or messaging app):
@@ -474,8 +475,6 @@ An update may add an index, a unique set or a total to a type that has records. 
 
 ### Another app's records
 
-> Not yet in this version: `validate` and every store refuse a manifest with `readAppObjects`.
-
 Name the types you read by their full names, and read them as you read your own: `get`, `getVersion`, `getByHandle`, `query`, `count` and `totals`, never a write.
 
 ```ts fragment
@@ -486,7 +485,32 @@ readAppObjects: ["acme.pos.sessions"],
 const { records } = await ctx.objects["acme.pos.sessions"]!.query({ where: { closed_day: "2026-12-26" } });
 ```
 
-The merchant agrees to each type by name; the other app need not. Its developer may change the type in any release, so read the fields you know and expect none. A type its app keeps from staff (`admin: "none"`) stays closed, and an app that is not installed answers `object_not_found`: work without it. The merchant's own types (`custom.*`) are the `read_objects` scope and `ctx.api.call("objects.list")`.
+The merchant agrees to each type by name; the other app need not. Its developer may change the type in any release, so read the fields you know and expect none. `where` and `totals` use the indexes and totals the other app declares.
+
+- `object_not_found` with "is not there to read": the other app is not installed, keeps the type from staff (`admin: "none"`), or the merchant has not agreed yet. The yes is for the type that was there: when the other app comes later, or was removed with its data and comes back, your app's page asks the merchant again. Work without the records until then. An app that is only turned off keeps its records, and you read them.
+- A person's email or phone (a field the other app marks `contact`) reads null unless you hold `read_customer_emails` and `read_customer_phones`. Without both, a filter or order by it answers `object_forbidden`, and an index that holds one cannot be used.
+- In an admin route, a contact also needs to be the staff member's to see.
+- You write nothing there (`object_read_only`). To act together, both apps use the store: a tag, a custom field, an order.
+
+**One app tells another.** The app with the news keeps a type with `events: true`; yours names it, listens and reads. This hears of each loyalty member who moves up:
+
+```ts fragment
+readAppObjects: ["acme.loyalty.members"], events: ["object.updated"],
+```
+
+```ts fragment
+events: {
+  async "object.updated"(event, ctx) {
+    if (event.facts.objectType !== "oty_acme.loyalty.members") return;
+    const member = await ctx.objects["acme.loyalty.members"]!.get(event.resource.id);
+    if (member?.tier === "gold") await ctx.messaging.email({ to: { customer: String(member.customer) }, subject: "You are gold", text: "Thank you." });
+  },
+},
+```
+
+Only your handler hears of another app's records; a webhook endpoint of yours never carries them. In a test, `createPluginTestHarness(app, { appObjects: { "acme.loyalty.members": { type, records } } })` puts the other app there; leave it out to test the store without it.
+
+The merchant's own types (`custom.*`) are the `read_objects` scope and `ctx.api.call("objects.list")`.
 
 ### Contacts in your records
 
@@ -665,8 +689,52 @@ Admin pages, cards, actions and widgets are drawn by the dashboard from a declar
 - `ui.colorField(name, label, { value? })`: a swatch that opens the system colour picker beside a `#rrggbb` field. Sends `#rrggbb` in lower case, or null.
 - `ui.resourcePicker(name, label, resource, { multiple?, max?, value?, placeholder? })`: products, variants (SKUs), customers, collections, categories or orders found through the dashboard's own search and named by the dashboard, never by your app. Sends the id or null; with `multiple: true` a list of up to `max` ids (at most 50). Staff who may not see that resource see the field read-only.
 - `ui.fileField(name, label, { accept?, maxBytes? })`: the dashboard uploads the file first and the form sends its id; read it with `ctx.files.read` ([Files](#files)).
+- `ui.hostField(name, label, { value?, placeholder? })`: an https address your app will send to. Sends it as text, or null ([Addresses the merchant types](#addresses-the-merchant-types)).
 - **`visibleWhen`.** Any input, and a `ui.section` inside a form, takes `visibleWhen: ui.when(field).equals(value)` (also `.notEquals(value)`, `.in([values])`, `.truthy()` and `.truthy(false)`), naming an input before it in the same form. While it does not hold, the input (or every input in the section) is not drawn, not checked and **not sent**: its key is absent from `values`, so your route never sees a stale answer staff could not see, and must not require it. Conditions compare the value the form would send: a list equals a value it holds and is `in` a list it shares one with, money compares its `amountMinor`, and a hidden input reads as null, so a chain of conditions hides together.
 - **Test it.** `adminUi(harness, route)` from `@scalius/plugin-sdk/testing` runs an admin route and checks its answer as the dashboard does (throwing with the issues staff would see); `nodes("chart")` finds blocks. `submitForm(harness, document, answers, { form?, resource? })` fills in a form, applies `visibleWhen` and the dashboard's checks, and sends exactly the body the dashboard would (or reports `problems` and sends nothing). `pressAction(harness, document, "Delete")` presses a button the same way.
+
+### Addresses the merchant types
+
+A rule that ends in "send it to this address" cannot name the host in its manifest. Say `merchantHosts: true` there, and take the address with a host field in an admin form:
+
+```ts fragment
+ui.form(ui.route("save_rule"), "Save", [ui.hostField("webhook", "Where to send it", { value: rule?.webhook })]);
+```
+
+```ts fragment
+save_rule: async (request, ctx) => {
+  const webhook = adminContext(request).values.webhook as string | null;
+  await ctx.objects.rules!.put("orders", { webhook });
+  return { body: ui.result({ toast: { message: "Saved" } }) };
+},
+```
+
+When staff save the form, the store asks the owner in its own dialog: "Let Automations send to hooks.example.com?" Your route gets the form only after the yes, and `ctx.http.fetch` reaches that host from then on, in every run.
+
+- The yes is for one exact host (and its port), over https, never a private address; a redirect to another host is refused. An app has at most 20.
+- Only a Super Admin can say yes. Other staff are told to ask them, and nothing is sent.
+- Your app cannot add a host: a text field, a route or a value you fill in yourself is only text, and `ctx.http.fetch` answers `http_not_allowed`. Expect that code later too: the owner can take a host away on your app's page, and your next request to it is refused.
+- An update keeps the hosts. One that drops `merchantHosts` lets them go.
+- In a test, `submitForm` stands for the owner's yes, `createPluginTestHarness(app, { merchantHosts: ["hooks.example.com"] })` for one given before, and `harness.merchantHosts.delete(host)` for the day they take it away.
+
+### Build a landing page
+
+An app, or an agent that builds one for the merchant, puts a page into the theme draft with `theme.create_page` (Sensitive `write_themes`). The sections are written as a page preset's (`StorefrontPresetSections`):
+
+```ts fragment
+const read = await ctx.api.call("theme.get");
+if (!read.ok) return;
+const { draft } = read.data.theme;
+const made = await ctx.api.call("theme.create_page", {
+  body: {
+    title: "Eid sale", slug: "eid-sale", expectedRevision: draft.revision, basePublishedRevision: draft.basePublishedRevision,
+    sections: [{ type: "product_grid", settings: { title: { en: "Eid sale", bn: "ঈদ সেল" }, source: { kind: "collection", handle: "eid" }, columns: 4, rows: 2 } }],
+  },
+  idempotencyKey: "eid-sale",
+});
+```
+
+`theme.create_section` puts one more section on the homepage (`page: "home"`) or a landing page, at `position` or last. Both hold it to the checks of a merchant's own save, and answer the theme as it now reads. A wrong setting names its path; `handle_unresolved` names a collection the store lacks; `page_exists` asks for another slug; a 409 says the draft changed: read it again. Buyers see the page when staff publish the theme. Tell them where it is: it stands in the theme editor under `/pages/eid-sale`.
 
 ### Files
 
@@ -676,7 +744,7 @@ Admin pages, cards, actions and widgets are drawn by the dashboard from a declar
 // 1. Your app writes it.
 const file = await ctx.files.create({ name: "sales-2026-12.csv", mediaType: "text/csv", data: "order,total\n1001,500\n" });
 
-// 2. The store fetches it from one of your allowedHosts: a PDF never passes through your code.
+// 2. The store fetches it from a host you may reach: a PDF never passes through your code.
 const label = await ctx.files.create({
   name: "label.pdf", mediaType: "application/pdf",
   from: { url: "https://api.courier.example/labels/17", headers: { Authorization: `Bearer ${ctx.settings.api_key}` } },
@@ -959,7 +1027,7 @@ SQL triggers write event facts in the same transaction as the change, so a commi
 
 - An event is `{ id, topic, apiVersion, occurredAt, resource: { type, id }, facts }`. Facts carry ids, states and quantities, never contact data, credentials or money. Read the resource with `ctx.api`.
 - The catalogue (`EVENT_TOPICS` in `@scalius/plugin-sdk/manifest`; every topic's facts in [the event reference](events.md)) is versioned and grows only by addition. It covers orders, returns, products and publications, variant inventory, purchase orders, transfers, customers and consent, fulfillments, refunds, shipments, payments, abandoned checkouts, discounts and redemptions, reviews, gift cards and their transactions, object records, buyer messages in the inbox (`conversation.message_received`) and payouts (`payout.created`, `payout.updated`, delivered only to the app that sent the payout). Every topic has an emitter: the catalogue names nothing the platform does not send.
-- A handler hears of every topic the merchant approved, without the scope that reads the record: it gets ids and states only. `object.*` events tell you of records you may read: your own types (declared with `events: true`), and the merchant's (`custom.*`) while you hold `read_objects`. You never hear of another app's records.
+- A handler hears of every topic the merchant approved, without the scope that reads the record: it gets ids and states only. `object.*` events tell you of records you may read: your own types (declared with `events: true`), and the merchant's (`custom.*`) while you hold `read_objects`. Of another app's records your handler hears when you name the type in `readAppObjects` and the merchant agreed ([Another app's records](#another-apps-records)).
 - Fulfilment and refund events list the order lines they cover (see [Line facts and refunds](commerce-hooks.md#5-line-facts-and-refunds)).
 - `customer.erased` (`{ customerId }`) means staff erased the customer's personal data: erase your own copies of that customer (keep only what your books need) and expect no further event for it; their orders stay with the contact scrubbed. The event cannot tell you their phone or email, so mark a field of your records that holds one ([contacts in your records](#contacts-in-your-records)).
 - `order.created` fires when an order is placed, before it is paid (cash on delivery, an invoice, a payment still under way): an app that delivers on it delivers before payment. Deliver a key, a download or anything else sent once paid on `order.paid`.

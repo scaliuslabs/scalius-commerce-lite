@@ -77,7 +77,7 @@ import { orderMarketIdSql } from "../markets";
 import { allocateMinorAmount, type TaxDiscountAllocationInput } from "../tax";
 import { storeAmountMinor, type StoreAmountConversion } from "@scalius/shared/market-pricing";
 import type { AppDiscountTarget, AppliedAppDiscount, AppliedOrderCharge, AppObjectCommit, CheckoutRateOption, DiscountCodeClaim } from "@scalius/shared/checkout-app-facts";
-import { planAppFunctionReads, type AppFunctionReadRequest, type AppReadsCache } from "./app-reads";
+import { planAppFunctionReads, type AppFunctionReadContext, type AppFunctionReadRequest, type AppReadsCache } from "./app-reads";
 export type { AppDiscountTarget, AppliedAppDiscount, AppliedOrderCharge, AppObjectCommit, CheckoutRateOption, DiscountCodeClaim };
 
 // ── The runner checkout is given ────────────────────────────────────────────
@@ -268,6 +268,8 @@ export async function loadAppFunctionCartFacts(
     attributes?: Record<string, string>;
     /** The codes the cart will carry (`discountCode` reads). */
     discountCodes: readonly string[];
+    /** The cart's lines as the apps will see their answers (`line.input.<key>` reads). */
+    lineInputs?: AppFunctionReadContext["lineInputs"];
   },
 ): Promise<AppFunctionCartFacts> {
   const productIds = [...new Set(input.productIds)];
@@ -307,7 +309,7 @@ export async function loadAppFunctionCartFacts(
   ];
   const cache = input.apps?.reads;
   const reads = cache && input.apps?.readRequests && input.points?.length
-    ? planAppFunctionReads(input.apps.readRequests(input.points), { customerId, variantIds, productIds, attributes: input.attributes ?? {}, discountCodes: input.discountCodes })
+    ? planAppFunctionReads(input.apps.readRequests(input.points), { customerId, variantIds, productIds, attributes: input.attributes ?? {}, discountCodes: input.discountCodes, ...(input.lineInputs ? { lineInputs: input.lineInputs } : {}) })
     : null;
   const readStatements = reads?.statements(db) ?? [];
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Drizzle batch tuple typing
@@ -532,6 +534,23 @@ function isFrozenOnlyLineProperty(key: string): boolean {
 }
 
 /** The app cart (`functionCartSchema`) from the authoritative checkout state. */
+type LineAnswer = { key: string; value: string; textRevision?: string; revision?: string };
+
+/**
+ * What a buyer answered on a line, as the apps see it, each input once: the
+ * line's own answers, then its bundle's. Frozen entries that are not buyer
+ * inputs (add-ons, purchase options, gift-card recipients) stay out. The value
+ * is exactly what the order line freezes: an app prices what the buyer gets.
+ */
+export function buyerAnswers(line: { properties: readonly LineAnswer[]; bundle?: { properties?: readonly LineAnswer[] } | null }): LineAnswer[] {
+  const seen = new Set<string>();
+  return [...line.properties, ...(line.bundle?.properties ?? [])].filter(({ key }) => {
+    if (!key || key.length > APP_SCOPED_KEY_MAX_LENGTH || isFrozenOnlyLineProperty(key) || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 /** The store's own currency of a checkout's money: what a function's `currency: "store"` amounts are in. */
 export function functionStoreCurrency(money: Pick<PresentmentMoney, "shopCurrencyCode" | "shopDecimalPlaces">): { code: string; decimalPlaces: number } {
   return { code: money.shopCurrencyCode, decimalPlaces: money.shopDecimalPlaces };
@@ -575,14 +594,9 @@ export function buildAppFunctionCart(input: {
     const grossMinor = line.unitPriceMinor * line.quantity;
     const properties: Record<string, string> = {};
     const inputRevisions: Record<string, { answered: string | null; current: string }> = {};
-    for (const property of [...line.properties, ...(line.bundle?.properties ?? [])]) {
-      // Frozen entries that are not buyer inputs (add-ons, purchase options, gift-card recipients) stay out.
-      const key = property.key;
-      // The value exactly as the order line freezes it: an app prices what the buyer gets.
-      if (key && key.length <= APP_SCOPED_KEY_MAX_LENGTH && !isFrozenOnlyLineProperty(key) && !(key in properties)) {
-        properties[key] = property.value;
-        if (property.textRevision) inputRevisions[key] = { answered: property.revision ?? null, current: property.textRevision };
-      }
+    for (const { key, value, textRevision, revision } of buyerAnswers(line)) {
+      properties[key] = value;
+      if (textRevision) inputRevisions[key] = { answered: revision ?? null, current: textRevision };
     }
     return {
       lineId: line.lineId,

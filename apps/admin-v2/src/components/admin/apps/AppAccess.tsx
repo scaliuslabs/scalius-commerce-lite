@@ -194,10 +194,11 @@ export function AppAccess({ app, consent }: { app: AppDetail; consent?: ReactNod
       </Section>,
     );
   }
-  if (request.allowedHosts.length > 0) {
+  if (request.allowedHosts.length > 0 || request.merchantHosts) {
     sections.push(
       <Section key="hosts" title={t("access_hosts")}>
         {request.allowedHosts.map((host) => row(host, <span className="break-all font-mono">{host}</span>, isNew("allowedHosts", host)))}
+        {request.merchantHosts ? row("merchant-hosts", t("merchantHosts"), added?.merchantHosts === true) : null}
       </Section>,
     );
   }
@@ -208,6 +209,20 @@ export function AppAccess({ app, consent }: { app: AppDetail; consent?: ReactNod
           const key = `owner.${owner}`;
           return row(owner, hasMessage(customFieldMessages, key) ? fieldOwner(key as CustomFieldMessageKey) : owner, isNew("customFieldOwners", owner));
         })}
+      </Section>,
+    );
+  }
+
+  if (app.appObjects.length > 0) {
+    sections.push(
+      <Section key="appObjects" title={t("access_appObjects")}>
+        {app.appObjects.map((object) => (object.state === "absent"
+          // Nothing is agreed to here: it says so, and is asked for when the type is there.
+          ? <li key={object.name} className="text-body text-muted-foreground">
+            {object.app ? t("appObjectKept", { app: object.app }) : t("appObjectAbsent")} <code className="break-all">{object.name}</code>
+          </li>
+          : row(`object:${object.name}`, t("appObjectReads", { app: object.app ?? object.name, type: object.type ?? object.name }), isNew("readAppObjects", object.name), "read")))}
+        <li className="text-caption text-muted-foreground">{t("access_appObjects_help")}</li>
       </Section>,
     );
   }

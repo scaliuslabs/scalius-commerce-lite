@@ -53,7 +53,7 @@ function hostFor(context: LifecycleContext): PluginHost {
 export async function activatePluginWithHooks(
   context: LifecycleContext,
   pluginId: string,
-  options: { actorUserId: string; expectedRevision: number; expectedGrantKey: string; features?: readonly string[] },
+  options: { actorUserId: string; expectedRevision: number; expectedGrantKey: string; shownAppObjects?: readonly string[]; features?: readonly string[] },
 ): Promise<{ installation: PluginInstallation; hookError: string | null; services: ServiceAnswer[] }> {
   const before = await requirePluginInstallation(context.db, pluginId);
   let installation: PluginInstallation;

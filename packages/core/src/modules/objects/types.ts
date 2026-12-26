@@ -49,7 +49,7 @@ function resolvedId(value: string): string {
   const handle = parseObjectTypeHandle(value);
   return handle ? objectTypeId(handle.namespace, handle.type) : value;
 }
-function presentType(row: ObjectTypeRow, recordCount: number): ObjectTypeView {
+export function presentObjectType(row: ObjectTypeRow, recordCount: number): ObjectTypeView {
   const declaration = objectTypeDeclarationSchema.parse({
     name: row.name, description: row.description ?? undefined, fields: JSON.parse(row.fieldsJson),
     indexes: JSON.parse(row.indexesJson), unique: JSON.parse(row.uniqueJson), display: row.displayField ?? undefined,
@@ -91,13 +91,13 @@ function values(spec: ObjectTypeDeclaration, namespace: string) {
 export async function listObjectTypes(db: Database): Promise<ObjectTypeView[]> {
   const rows = await db.select({ row: objectTypes, recordCount: RECORD_COUNT }).from(objectTypes)
     .orderBy(asc(objectTypes.name), asc(objectTypes.id)).all();
-  return rows.map(({ row, recordCount }) => presentType(row, Number(recordCount ?? 0)));
+  return rows.map(({ row, recordCount }) => presentObjectType(row, Number(recordCount ?? 0)));
 }
 /** `counted: false` for a caller that needs no `recordCount` (it is 0 then): counting reads every record's key. */
 export async function getObjectType(db: Database, idOrQualifiedHandle: string, { counted = true } = {}): Promise<ObjectTypeView | null> {
   const found = await db.select({ row: objectTypes, recordCount: counted ? RECORD_COUNT : sql<number>`0` }).from(objectTypes)
     .where(eq(objectTypes.id, resolvedId(idOrQualifiedHandle))).get();
-  return found ? presentType(found.row, Number(found.recordCount ?? 0)) : null;
+  return found ? presentObjectType(found.row, Number(found.recordCount ?? 0)) : null;
 }
 async function requireType(db: Database, id: string): Promise<ObjectTypeView> {
   const value = await getObjectType(db, id);
@@ -113,7 +113,7 @@ export async function createObjectType(db: Database, input: TypeInput, writer: O
   const inserted = await db.insert(objectTypes).values({ id, namespace, type: spec.type, ...values(spec, namespace), slotsJson: slotsText(declaredSlots(spec)) })
     .onConflictDoNothing().returning();
   if (!inserted.length) throw new AppError(409, "object_type_taken", `Object type ${objectTypeHandle(namespace, spec.type)} already exists.`);
-  return presentType(inserted[0]!, 0);
+  return presentObjectType(inserted[0]!, 0);
 }
 async function assertFieldTypesKept(db: Database, current: ObjectTypeView, fields: readonly ObjectField[]): Promise<void> {
   if (!current.recordCount) return;

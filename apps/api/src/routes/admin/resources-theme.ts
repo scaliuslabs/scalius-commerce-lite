@@ -20,6 +20,9 @@
 //   - `theme.set_section_settings`: merges settings into one section of the
 //     home or a landing page (an app section: into its values), resolves
 //     handles, and saves after the section and the whole document validate.
+//   - `theme.create_page`, `theme.create_section`: add a landing page, or one
+//     section to a page, written as a page preset's sections are
+//     (`resolveStorefrontPagePresetSections`). Neither changes what is there.
 //
 // Every answer carries the theme as `theme.get` reads it (`{ theme }`), the
 // writes with their own receipt fields beside it, and every write takes the
@@ -30,17 +33,25 @@ import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import type { Context } from "hono";
 import type { Database } from "@scalius/database/client";
+import { pages } from "@scalius/database/schema";
+import { eq } from "drizzle-orm";
 import {
+  STOREFRONT_LANDING_DESCRIPTION_MAX,
+  STOREFRONT_LANDING_TITLE_MAX,
+  STOREFRONT_MAX_LANDING_PAGES,
   STOREFRONT_THEME_DOCUMENT_VERSION,
   resolveStorefrontHandles,
+  resolveStorefrontPagePresetSections,
   storefrontLandingSlugSchema,
   storefrontSectionSchema,
+  withStorefrontPartTranslations,
   type StorefrontSection,
 } from "@scalius/shared/storefront-theme";
 import { pluginSurfaceKey } from "@scalius/shared/plugins";
 import { getThemeWorkspace, saveThemeDraft, switchThemeTemplate } from "@scalius/core/modules/settings";
 import { listPluginInstallations } from "@scalius/core/modules/plugins";
 import { readThemeHandleLookup } from "@scalius/core/modules/storefront";
+import { readStoreLocales } from "@scalius/core/modules/translations";
 import { appTemplateKeyParts, offeredAppTemplateTheme, readOfferedAppTemplate } from "./theme-app-templates";
 import { ConflictError } from "@scalius/core/errors";
 import { ok } from "../../utils/api-response";
@@ -301,6 +312,135 @@ app.openapi(createRoute({
   return ok(c, {
     theme: themeView(await getThemeWorkspace(db), body.page === "landing" ? body.slug : undefined),
     section: presentSection(parsed.data),
+  });
+});
+
+// ── theme.create_page, theme.create_section ──
+
+/** Sections one call adds (JSON bytes): a whole landing page. */
+const THEME_PAGE_SECTIONS_MAX_BYTES = 262_144;
+
+const newSection = z.object({
+  id: z.string().trim().min(1).max(64).optional().openapi({ description: "Its id on the page (`theme.set_section_settings` names it); left out, one is made from its type." }),
+  type: z.string().min(1).max(64).openapi({ description: "The section type (`hero`, `product_grid`…), or `app` for an app's own section (`settings: { app: \"<app id>/<section type>\", values }`)." }),
+  version: z.number().int().positive().optional().openapi({ description: "The section type's version; left out, 1." }),
+  hidden: z.boolean().optional(),
+  settings: z.record(z.string(), z.unknown()).openapi({ description: "As a page preset has them (`StorefrontPresetSections` of the SDK): words as text or by language (`{ en, bn }`), catalogue content by id or handle." }),
+}).strict();
+type NewSection = z.infer<typeof newSection>;
+const themeVersion = z.number().int().positive().optional().openapi({ description: "The theme document version the sections were written for (`documentVersion`); left out, the store's own." });
+const withinPageSize = (value: unknown) => JSON.stringify(value).length <= THEME_PAGE_SECTIONS_MAX_BYTES;
+const PAGE_SIZE_MESSAGE = `At most ${THEME_PAGE_SECTIONS_MAX_BYTES} bytes of sections.`;
+
+/** New sections read as a page preset's are: handles and languages resolved against this store, each held to its type's schema. */
+async function readNewSections(db: Database, sections: readonly NewSection[], version: number | undefined, taken: readonly StorefrontSection[] = []) {
+  const ids = new Set(taken.map((section) => section.id));
+  const named = sections.map((section) => {
+    let id = section.id;
+    for (let n = 1; id === undefined; n += 1) if (!ids.has(`${section.type}-${n}`) && !sections.some((each) => each.id === `${section.type}-${n}`)) id = `${section.type}-${n}`;
+    if (ids.has(id)) throw new ValidationError(`Two sections have the id ${id}: give each its own.`, { field: "id" });
+    ids.add(id);
+    return { version: 1, ...section, id };
+  });
+  const [lookup, languages] = await Promise.all([readThemeHandleLookup(db, [named]), readStoreLocales(db)]);
+  // A preset leaves a section out that names a missing handle; here the caller is told, so no page comes out shorter than it was written.
+  const { unresolved } = resolveStorefrontHandles(named, lookup);
+  if (unresolved[0]) throw new AppError(422, "handle_unresolved", `No ${unresolved[0].kind} has the handle ${unresolved[0].handle}.`, { unresolved: unresolved.slice(0, 20) });
+  const read = resolveStorefrontPagePresetSections(named, version ?? STOREFRONT_THEME_DOCUMENT_VERSION, lookup, languages);
+  if (!read.ok) throw new ValidationError(`These sections do not fit the theme: ${read.problem}`, { issues: read.issues.slice(0, 20).map(({ path, message }) => ({ path: path.split("."), message })) });
+  return read;
+}
+
+const createPageBody = z.object({
+  title: z.string().trim().min(1).max(STOREFRONT_LANDING_TITLE_MAX),
+  slug: storefrontLandingSlugSchema.openapi({ description: "The page's address: `/pages/<slug>`. One that a page of the store has already is refused (`page_exists`)." }),
+  description: z.string().trim().max(STOREFRONT_LANDING_DESCRIPTION_MAX).optional().openapi({ description: "The search-result description." }),
+  noIndex: z.boolean().optional().openapi({ description: "Hidden from search engines, as a page for one campaign often is." }),
+  sections: z.array(newSection).min(1).max(24).refine(withinPageSize, PAGE_SIZE_MESSAGE),
+  themeVersion,
+  ...draftPreconditions,
+}).strict();
+
+app.openapi(createRoute({
+  operationId: "dashboard.resources.theme.create_page",
+  permission: PERMISSIONS.SETTINGS_THEME_EDIT,
+  agent: { revision: "required", batch: "forbidden", limits: { request: 524_288 } },
+  when: "Use when an app or an agent builds a landing page: its sections go into the theme draft, and staff publish it.",
+  method: "post",
+  path: "/theme/pages",
+  tags: ["App API - Theme"],
+  summary: "Add a landing page to the theme draft",
+  description: "Adds a page of sections at `/pages/<slug>` to the shared draft, held to every check a merchant's save is held to. Buyers see it once staff publish. A section that names a catalogue handle the store lacks, a wrong setting or a picture the store does not have refuses the call, and nothing is saved.",
+  request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(createPageBody) },
+  responses: { 200: jsonResponse("The theme as it now reads, with the new page's sections", successEnvelope(z.object({ theme: themeSchema }))) },
+  errors: [409],
+}), async (c) => {
+  const db = c.get("db");
+  const body = c.req.valid("json");
+  const [workspace, read, taken] = await Promise.all([
+    getThemeWorkspace(db),
+    readNewSections(db, body.sections, body.themeVersion),
+    // A landing page stands before a content page of its address, so it would take that page's place.
+    db.select({ id: pages.id }).from(pages).where(eq(pages.slug, body.slug)).limit(1).get(),
+  ]);
+  pagePreconditions(workspace, body);
+  if (taken || workspace.draft.theme.pages.landing[body.slug] || workspace.published.theme.pages.landing[body.slug]) {
+    throw new AppError(409, "page_exists", `The store has a page at /pages/${body.slug}. Choose another slug.`);
+  }
+  if (Object.keys(workspace.draft.theme.pages.landing).length >= STOREFRONT_MAX_LANDING_PAGES) {
+    throw new AppError(409, "landing_page_limit", `The theme holds at most ${STOREFRONT_MAX_LANDING_PAGES} landing pages. Ask staff to remove one.`);
+  }
+  const theme = structuredClone(workspace.draft.theme);
+  theme.pages.landing[body.slug] = {
+    title: body.title, description: body.description ?? "", sections: read.value,
+    ...(body.noIndex === undefined ? {} : { noIndex: body.noIndex }),
+  };
+  theme.translations = withStorefrontPartTranslations(theme.translations, read.translations);
+  await saveThemeDraft(db, theme, body.expectedRevision, body.basePublishedRevision, actorOf(c), workspace.draft.theme);
+  return ok(c, { theme: themeView(await getThemeWorkspace(db), body.slug) });
+});
+
+const createSectionBody = z.object({
+  page: z.enum(["home", "landing"]).default("home"),
+  slug: storefrontLandingSlugSchema.optional().openapi({ description: "The landing page's slug, with `page: \"landing\"`." }),
+  section: newSection.refine(withinPageSize, PAGE_SIZE_MESSAGE),
+  position: z.number().int().min(0).max(24).optional().openapi({ description: "Its place on the page, 0 the first; left out, the last." }),
+  themeVersion,
+  ...draftPreconditions,
+}).strict();
+
+app.openapi(createRoute({
+  operationId: "dashboard.resources.theme.create_section",
+  permission: PERMISSIONS.SETTINGS_THEME_EDIT,
+  agent: { revision: "required", batch: "forbidden", limits: { request: 524_288 } },
+  when: "Use when an app or an agent adds one section to the homepage or a landing page in the theme draft.",
+  method: "post",
+  path: "/theme/sections",
+  tags: ["App API - Theme"],
+  summary: "Add a section to a page of the theme draft",
+  description: "Puts one new section on the homepage or a landing page of the shared draft, held to every check a merchant's save is held to. The sections that are there stay as they are. Buyers see it once staff publish.",
+  request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(createSectionBody) },
+  responses: { 200: jsonResponse("The theme as it now reads (the section's page) and the section", successEnvelope(z.object({ theme: themeSchema, section: sectionSchema }))) },
+  errors: [409],
+}), async (c) => {
+  const db = c.get("db");
+  const body = c.req.valid("json");
+  if ((body.page === "landing") !== (body.slug !== undefined)) {
+    throw new ValidationError("Name a landing page's slug exactly when page is landing.", { field: "slug" });
+  }
+  const workspace = await getThemeWorkspace(db);
+  pagePreconditions(workspace, body);
+  const theme = structuredClone(workspace.draft.theme);
+  const sections = body.page === "home" ? theme.pages.home : theme.pages.landing[body.slug!]?.sections;
+  if (!sections) throw new NotFoundError("That landing page is not in the draft.");
+  const read = await readNewSections(db, [body.section], body.themeVersion, sections);
+  const added = read.value[0]!;
+  sections.splice(body.position ?? sections.length, 0, added);
+  theme.translations = withStorefrontPartTranslations(theme.translations, read.translations);
+  await saveThemeDraft(db, theme, body.expectedRevision, body.basePublishedRevision, actorOf(c), workspace.draft.theme);
+  return ok(c, {
+    theme: themeView(await getThemeWorkspace(db), body.page === "landing" ? body.slug : undefined),
+    section: presentSection(added),
   });
 });
 

@@ -1,6 +1,7 @@
 import { normalizeDiscountCode } from "@scalius/shared/discount-code";
-import { OBJECT_HANDLE_PATTERN, prepareObjectData, objectDataWire } from "@scalius/shared/plugins/objects";
-import { customFieldsReadFields, functionClock, functionReadHop, functionReadKey, isCustomFieldsRead, isListRead, isKeyedRead, resolveListRead, type FunctionReadDeclaration, type FunctionReadRecord, type FunctionReads } from "@scalius/shared/plugins/function-reads";
+import { OBJECT_HANDLE_PATTERN, prepareObjectData, objectDataWire, objectTypeDeclarationSchema, type ObjectTypeDeclaration } from "@scalius/shared/plugins/objects";
+import { appObjectAbsent, appObjectReader, appObjectReadOnly, type AppObjectReader } from "@scalius/shared/plugins/app-object-reads";
+import { customFieldsReadFields, functionClock, functionReadHop, functionReadKey, isCustomFieldsRead, isListRead, isKeyedRead, lineInputAnswers, lineInputOfKey, resolveListRead, type FunctionReadDeclaration, type FunctionReadRecord, type FunctionReads } from "@scalius/shared/plugins/function-reads";
 import { recordId, recordKeyId } from "@scalius/shared/plugins/record-keys";
 import { kvStorageRules, OBJECT_BATCH_MAX_OPS, objectStorageRules, PLUGIN_KV_LIST_LIMIT, type ObjectQueryPlan, type StoredTotal } from "@scalius/shared/plugins/app-storage";
 import { pluginManifestGoneIssues, pluginManifestPolicyIssues } from "@scalius/shared/plugins/manifest-policy";
@@ -46,6 +47,7 @@ import {
   type PluginFunctionPoint,
   type PluginRunPoint,
   type PluginManifest,
+  type PluginManifestInput,
   type PluginSettingValue,
   type StorefrontUiSlot,
 } from "@scalius/shared/plugins";
@@ -88,7 +90,8 @@ import { appTextIn } from "@scalius/shared/plugins/reader-text";
 import type { AppLineInputDeclaration } from "@scalius/shared/line-properties";
 import type { EventFacts, EventTopic } from "@scalius/shared/events";
 import type { AppErrorCode } from "@scalius/shared/plugins/app-errors";
-import { pluginUiFormInputs, pluginUiFormSubmission, type PluginUiFormSubmission, type PluginUiInputDraft } from "@scalius/shared/plugins/ui-form";
+import { merchantHostRefusal } from "@scalius/shared/plugins/merchant-hosts";
+import { pluginUiFormInputs, pluginUiFormSubmission, pluginUiSubmissionHosts, type PluginUiFormSubmission, type PluginUiInputDraft } from "@scalius/shared/plugins/ui-form";
 import { fixtures } from "./fixtures";
 import type { PluginApiCallInput, PluginApiResult, PluginEvent, PluginMessageResult, PluginRouteRequest, PluginStoreInfo } from "./context";
 import {
@@ -182,6 +185,15 @@ export interface PluginTestHarnessOptions {
    */
   features?: string[];
   store?: Partial<PluginStoreInfo>;
+  /**
+   * The other apps in the store whose records yours reads (`readAppObjects`),
+   * by full name: the type as that app's manifest declares it, and its records
+   * by id. A type you name and leave out here answers `object_not_found`, as in
+   * a store without that app: test that too.
+   */
+  appObjects?: Record<string, { type: NonNullable<PluginManifestInput["objects"]>[string]; records?: Record<string, Record<string, unknown>> }>;
+  /** Hosts the store owner agreed to already (`merchantHosts: true`): `["hooks.example.com"]`. */
+  merchantHosts?: string[];
   /**
    * Answers `ctx.api.call`; by default every operation is unknown (404).
    * Pass `createContractApi({ handlers })` to get the platform's refusals
@@ -297,21 +309,37 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
   const features = options.features ?? declared.features.map((feature) => feature.id);
   const manifest: PluginManifest = pluginManifestWithFeatures(declared, features);
   const records = new Map<string, Map<string, Record<string, unknown>>>(Object.keys(manifest.objects).map((name) => [name, new Map()]));
+  // Another app's types beside its own: read as the platform reads them (apps/api/src/plugins/bridge.ts).
+  const types: Record<string, ObjectTypeDeclaration> = { ...manifest.objects };
+  const contacts = manifest.scopes.includes("read_customer_emails") && manifest.scopes.includes("read_customer_phones");
+  const readers = new Map<string, AppObjectReader>();
+  const appRecords = new Map<string, Map<string, Record<string, unknown>>>();
+  for (const [name, { type, records: kept = {} }] of Object.entries(options.appObjects ?? {})) {
+    if (!manifest.readAppObjects?.includes(name)) throw new Error(`appObjects: name "${name}" in the manifest's readAppObjects, or leave it out here.`);
+    const declaration = objectTypeDeclarationSchema.parse(type);
+    // The other app keeps it to itself: as if it were not there.
+    if (declaration.admin === undefined || declaration.admin === "none") continue;
+    const reader = appObjectReader(declaration, contacts);
+    readers.set(name, reader);
+    types[name] = reader.declaration;
+    appRecords.set(name, new Map(Object.entries(kept)));
+  }
+  const merchantHosts = new Set(options.merchantHosts ?? []);
   const metadata = new Map<string, { handle: string | null; status: "active" | "draft" | "published" }>();
   const codec = { decimalPlaces: options.store?.decimalPlaces ?? 2, currencyCode: options.store?.currency ?? "BDT" };
-  const defaultStatus = (name: string) => manifest.objects[name]!.storefront ? "draft" as const : "active" as const;
+  const defaultStatus = (name: string) => types[name]!.storefront ? "draft" as const : "active" as const;
   // Records are kept in the wire form every read returns (money as `{ amountMinor, currency }`), so `harness.records` shows what `ctx.objects` reads.
-  const wire = (name: string, data: Record<string, unknown>) => objectDataWire(manifest.objects[name]!, data, codec);
+  const wire = (name: string, data: Record<string, unknown>) => objectDataWire(types[name]!, data, codec);
   /** A record as the platform keeps it, also one a test set directly: money in minor units, dates in one spelling. */
   const stored = (name: string, data: Record<string, unknown>): Record<string, unknown> => {
-    const checked = prepareObjectData(manifest.objects[name]!, data, codec, "draft");
+    const checked = prepareObjectData(types[name]!, data, codec, "draft");
     return checked.ok ? checked.data : data;
   };
   /** The records a plan finds, each with its place in the plan's order. */
   const found = (name: string, plan: ObjectQueryPlan, direction?: string) => {
     const sign = direction === "desc" ? -1 : 1;
     return [...object(name)].flatMap(([id, data]) => {
-      const at = plan.column ? recordIndexColumns(manifest.objects[name]!, stored(name, data))[plan.column] : "";
+      const at = plan.column ? recordIndexColumns(types[name]!, stored(name, data))[plan.column] : "";
       const matches = !plan.column || (at !== null && at !== undefined && (plan.equals !== null ? at === plan.equals : at >= plan.range!.gte && at < plan.range!.lt));
       return matches ? [{ id, data, sort: plan.ordered ? at! : "" }] : [];
     }).sort((left, right) => sign * (byText(left.sort, right.sort) || byText(left.id, right.id)));
@@ -417,7 +445,16 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     if (!permissions.has("customers.view")) refuse("customers_not_allowed", "Customer roles need the read_customers scope.");
   };
 
-  const object = (name: string) => records.get(name) ?? refuse("object_undeclared_type", `Object type "${name}" is not declared in the manifest.`);
+  const isAppObject = (name: unknown) => typeof name === "string" && manifest.readAppObjects?.includes(name) === true;
+  const object = (name: string) => records.get(name) ?? appRecords.get(name) ?? (isAppObject(name)
+    ? refuse("object_not_found", appObjectAbsent(name))
+    : refuse("object_undeclared_type", `Object type "${name}" is not declared in the manifest.`));
+  /** A record as this app sees it: a contact in another app's reads null without the scopes. */
+  const shown = (name: string, data: Record<string, unknown>) => readers.get(name)?.show(data) ?? data;
+  const requireShown = (name: string, query: { where?: unknown; orderBy?: unknown }) => {
+    const refusal = readers.get(name)?.refusal(name, query);
+    if (refusal) refuse("object_forbidden", refusal);
+  };
 
   // The store's per-app limits, enforced on every run as the host's bridge does.
   const caps = CAPACITY_LIMITS[options.capacity ?? "small"].plugins;
@@ -544,12 +581,12 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       : { ok: false, status: 404, data: null, error: { code: "api_unknown_operation", message: `Unknown operation ${operation}.` } }),
     objectsGet: async (name, id) => {
       const data = object(name).get(requireRecordId(id));
-      return data ? copy({ data, revision: revisions.get(revisionKey(name, id)) ?? 1, ...(metadata.get(revisionKey(name, id)) ?? { handle: null, status: defaultStatus(name) }) }) : null;
+      return data ? copy({ data: shown(name, data), revision: revisions.get(revisionKey(name, id)) ?? 1, ...(metadata.get(revisionKey(name, id)) ?? { handle: null, status: defaultStatus(name) }) }) : null;
     },
     objectsGetByHandle: async (name, handle) => {
       for (const [id, data] of object(name)) {
         if (metadata.get(revisionKey(name, id))?.handle === handle) {
-          return copy({ id, data, revision: revisions.get(revisionKey(name, id)) ?? 1, ...metadata.get(revisionKey(name, id))! });
+          return copy({ id, data: shown(name, data), revision: revisions.get(revisionKey(name, id)) ?? 1, ...metadata.get(revisionKey(name, id))! });
         }
       }
       return null;
@@ -566,6 +603,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       for (const operation of operations as Array<Record<string, unknown>>) {
         const { op, object: name, id, expectedRevision } = operation as { op?: unknown; object: string; id: string; expectedRevision?: unknown };
         if (op !== "put" && op !== "delete" && op !== "check") refuse("object_invalid_batch", "Each operation is a put, delete or check.");
+        if (isAppObject(name)) refuse("object_read_only", appObjectReadOnly(name));
         const store = staged.get(name) ?? refuse("object_undeclared_type", `Object type "${name}" is not declared in the manifest.`);
         requireRecordId(id);
         if (seen.has(revisionKey(name, id))) refuse("object_invalid_batch", "A batch writes each record once.");
@@ -588,15 +626,15 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
           const previous = stagedMetadata.get(revisionKey(name, id));
           const handle = operation.handle === undefined ? previous?.handle ?? null : operation.handle;
           const status = operation.status === undefined ? previous?.status ?? defaultStatus(name) : operation.status;
-          if (operation.handle !== undefined && (!manifest.objects[name]!.handle || (handle !== null && (typeof handle !== "string" || !OBJECT_HANDLE_PATTERN.test(handle))))) refuse("object_invalid", "This object does not accept that handle.");
+          if (operation.handle !== undefined && (!types[name]!.handle || (handle !== null && (typeof handle !== "string" || !OBJECT_HANDLE_PATTERN.test(handle))))) refuse("object_invalid", "This object does not accept that handle.");
           if (status !== "active" && status !== "draft" && status !== "published") refuse("object_invalid", "Status is active, draft or published.");
-          if (manifest.objects[name]!.storefront ? status === "active" : status !== "active") refuse("object_invalid", "Only storefront objects have draft or published status.");
+          if (types[name]!.storefront ? status === "active" : status !== "active") refuse("object_invalid", "Only storefront objects have draft or published status.");
           stagedMetadata.set(revisionKey(name, id), { handle, status } as { handle: string | null; status: "active" | "draft" | "published" });
-          const checked = prepareObjectData(manifest.objects[name]!, record, codec, status as "active" | "draft" | "published");
+          const checked = prepareObjectData(types[name]!, record, codec, status as "active" | "draft" | "published");
           if (!checked.ok) refuse("object_invalid", checked.issues.map((issue) => `${issue.key}: ${issue.message}`).join("; "));
           const { data } = requireRecord(checked.data);
-          recordIndexColumns(manifest.objects[name]!, data);
-          recordTotals(manifest.objects[name]!, data);
+          recordIndexColumns(types[name]!, data);
+          recordTotals(types[name]!, data);
           store.set(id, wire(name, checked.data));
           touched.push({ name, id, written: true, existed: records.get(name)!.has(id) });
         }
@@ -610,10 +648,10 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
         }
         const taken = new Set<string>();
         for (const data of store.values()) {
-          const { u1, u2 } = recordIndexColumns(manifest.objects[name]!, stored(name, data));
+          const { u1, u2 } = recordIndexColumns(types[name]!, stored(name, data));
           for (const [slot, value] of [u1, u2].entries()) {
             if (!value) continue;
-            if (taken.has(`${slot}:${value}`)) refuse("object_unique_violation", `Another record already has this ${[manifest.objects[name]!.unique[slot]!].flat().join(" + ")}.`);
+            if (taken.has(`${slot}:${value}`)) refuse("object_unique_violation", `Another record already has this ${[types[name]!.unique[slot]!].flat().join(" + ")}.`);
             taken.add(`${slot}:${value}`);
           }
         }
@@ -635,24 +673,27 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     objectsQuery: async (name, query) => {
       const { where: requested = {}, orderBy, limit = 50, cursor } = (query ?? {}) as { where?: Record<string, unknown>; orderBy?: { field: string; direction?: string }; limit?: number; cursor?: string | null };
       object(name);
-      const plan = planQuery(manifest.objects[name]!, storedWhere(manifest.objects[name]!, requested, codec), orderBy);
+      requireShown(name, { where: requested, orderBy });
+      const plan = planQuery(types[name]!, storedWhere(types[name]!, requested, codec), orderBy);
       const all = found(name, plan, orderBy?.direction);
       const from = cursor ? decodeCursor(plan, orderBy?.direction, cursor) : null;
       const sign = orderBy?.direction === "desc" ? -1 : 1;
       const rest = from ? all.filter(({ id, sort }) => sign * (byText(sort, from.sort) || byText(id, from.id)) > 0) : all;
       const page = rest.slice(0, Math.min(Math.max(1, limit), 100));
       return copy({
-        records: page.map(({ id, data }) => ({ id, data, revision: revisions.get(revisionKey(name, id)) ?? 1, ...(metadata.get(revisionKey(name, id)) ?? { handle: null, status: defaultStatus(name) }) })),
+        records: page.map(({ id, data }) => ({ id, data: shown(name, data), revision: revisions.get(revisionKey(name, id)) ?? 1, ...(metadata.get(revisionKey(name, id)) ?? { handle: null, status: defaultStatus(name) }) })),
         nextCursor: page.length < rest.length ? encodeCursor(plan, orderBy?.direction, page.at(-1)!) : null,
       });
     },
     objectsCount: async (name, where) => {
       object(name);
-      return found(name, planQuery(manifest.objects[name]!, storedWhere(manifest.objects[name]!, where ?? {}, codec))).length;
+      requireShown(name, { where });
+      return found(name, planQuery(types[name]!, storedWhere(types[name]!, where ?? {}, codec))).length;
     },
     objectsTotals: async (name, total, query) => {
       object(name);
-      const declaration = manifest.objects[name]!;
+      requireShown(name, (query ?? {}) as object);
+      const declaration = types[name]!;
       const { where = {}, groupBy } = (query ?? {}) as { where?: unknown; groupBy?: unknown };
       const plan = planTotals(declaration, total, storedWhere(declaration, where, codec), groupBy);
       // The platform keeps these rows with every write; here each record is added up on the call.
@@ -704,8 +745,8 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
         if (error instanceof Error && error.message.startsWith("[")) throw error;
         refuse("http_not_allowed", "Enter a full URL.");
       }
-      if (!isPluginHostAllowed(host, manifest.allowedHosts, port)) {
-        refuse("http_not_allowed", `${port ? `${host}:${port}` : host} is not in the plugin's allowedHosts.`);
+      if (!isPluginHostAllowed(host, manifest.allowedHosts, port) && !(manifest.merchantHosts && isPluginHostAllowed(host, [...merchantHosts], port))) {
+        refuse("http_not_allowed", merchantHostRefusal(port ? `${host}:${port}` : host, manifest.merchantHosts === true));
       }
       if (!options.fetch) refuse("http_failed", `The request to ${host} failed.`);
       const response = await options.fetch(url, copy(init));
@@ -937,7 +978,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     plugin: { id: manifest.id, version: manifest.version },
     store: { name: "Test store", url: "https://shop.test", currency: "BDT", decimalPlaces: 2, timezone: "Asia/Dhaka", locale: "en", ...options.store },
     settings: { ...pluginSettingDefaults(manifest.settings), ...options.settings },
-    objects: Object.keys(manifest.objects),
+    objects: [...Object.keys(manifest.objects), ...(manifest.readAppObjects ?? [])],
     inventory: pluginHandlerInventory(manifest, declared),
     features: declared.features.map((feature) => feature.id).filter((id) => features.includes(id)),
   };
@@ -982,7 +1023,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
    */
   const resolveReads = (declarations: readonly FunctionReadDeclaration[], input: unknown, given: FunctionReads | undefined) => {
     type Sku = { variantId: string; productId: string };
-    type Line = Sku & { bundle?: { parent?: Sku | null } | null };
+    type Line = Sku & { properties?: Record<string, string>; bundle?: { parent?: Sku | null } | null };
     const value = input as { cart?: { customer?: { id?: string } | null; lines?: Line[]; attributes?: Record<string, string>; discountCodes?: string[] } | null; order?: { orderId?: string; lines?: Line[] } | null; customer?: { id?: string } | null; attributes?: Record<string, string> };
     const customerId = value.cart?.customer?.id ?? value.customer?.id ?? null;
     // A bundle's own SKU and product (`bundle.parent`) are read beside its lines', as the host reads them.
@@ -1004,6 +1045,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       const ids = key === "line.variantId" ? unique(lines.map((line) => line.variantId))
         : key === "line.productId" ? unique(lines.map((line) => line.productId))
           : key === "discountCode" ? unique((value.cart?.discountCodes ?? []).map(normalizeDiscountCode)).filter((code) => recordId(code) !== null)
+            : lineInputOfKey(key) !== null ? lineInputAnswers(value.cart?.lines ?? [])[`${manifest.id}.${lineInputOfKey(key)}`] ?? []
             : key && (typeof key === "string" || "join" in key) ? [recordKeyId(key, facts)].filter((id): id is string => id !== null) : [];
       if (isListRead(read)) {
         // A list read, as the host reads it: one declared index, equality on its leading fields, from the run's clock.
@@ -1012,7 +1054,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
           reads[read.as] = [];
           continue;
         }
-        reads[read.as] = found(read.object, planList(manifest.objects[read.object]!, list, now), list.direction)
+        reads[read.as] = found(read.object, planList(types[read.object]!, list, now), list.direction)
           .slice(0, list.limit)
           .map(({ id, data }) => copy({ id, revision: revisions.get(revisionKey(read.object, id)) ?? 1, data }));
         continue;
@@ -1106,6 +1148,12 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
   };
 
   const harness = {
+    /**
+     * The hosts the store owner agreed to (`merchantHosts`): `submitForm` adds
+     * those of the form's host fields, as if they said yes. Delete one to test
+     * the day they take it away.
+     */
+    merchantHosts,
     manifest,
     records,
     kv,
@@ -1455,6 +1503,7 @@ export async function submitForm(
   }
   const submission = pluginUiFormSubmission(inputs, drafts, HARNESS_CURRENCY.get(harness) ?? "BDT");
   if (Object.keys(submission.problems).length > 0) return { ...submission, sent: null, run: null, result: {} };
+  for (const host of pluginUiSubmissionHosts(inputs, submission)) harness.merchantHosts.add(host);
   return { ...submission, ...await sendAction(harness, form.action, { values: submission.values }, options.resource) };
 }
 

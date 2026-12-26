@@ -110,7 +110,7 @@ export type PluginUiActionMethod = (typeof PLUGIN_UI_ACTION_METHODS)[number];
  */
 export const PLUGIN_UI_INPUT_TYPES = [
   "text-field", "textarea", "number-field", "select", "checkbox", "date-field", "file-field",
-  "multi-select", "money-field", "color-field", "resource-picker",
+  "multi-select", "money-field", "color-field", "resource-picker", "host-field",
 ] as const;
 export type PluginUiInputType = (typeof PLUGIN_UI_INPUT_TYPES)[number];
 
@@ -455,7 +455,14 @@ export type PluginUiInput =
    * id, or null; with `multiple`, a list of up to `max` ids (at most 50). A
    * staff member who may not see that resource sees the field read-only.
    */
-  | (InputBase & { type: "resource-picker"; resource: PluginUiPickerResource; multiple?: boolean; max?: number; value?: string | string[] | null; placeholder?: string });
+  | (InputBase & { type: "resource-picker"; resource: PluginUiPickerResource; multiple?: boolean; max?: number; value?: string | string[] | null; placeholder?: string })
+  /**
+   * An https address the app may send to (admin; the manifest says
+   * `merchantHosts: true`). When staff save the form the store asks the
+   * owner, in its own dialog, whether the app may send to that host; only
+   * then is the form sent, with the address as text (or null).
+   */
+  | (InputBase & { type: "host-field"; value?: string | null; placeholder?: string });
 
 export type PluginUiNode =
   | { type: "page"; title?: string; description?: string; actions?: PluginUiButton[]; children: PluginUiNode[] }
@@ -729,6 +736,12 @@ const newerInputSchemas = [
     multiple: z.boolean().optional(),
     max: count(PLUGIN_UI_BLOCK_LIMITS.pickerIds).min(1).optional(),
     value: z.union([recordId, z.array(recordId).max(PLUGIN_UI_BLOCK_LIMITS.pickerIds)]).nullable().optional(),
+    placeholder: optionalLabel.optional(),
+  }).strict(),
+  z.object({
+    ...inputBase,
+    type: z.literal("host-field"),
+    value: z.string().max(PLUGIN_UI_LIMITS.text).nullable().optional(),
     placeholder: optionalLabel.optional(),
   }).strict(),
 ] as const;

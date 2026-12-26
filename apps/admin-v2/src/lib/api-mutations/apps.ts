@@ -8,6 +8,8 @@ import {
   postApiV1AdminAppsByIdFeaturesByFeatureIdDisable,
   postApiV1AdminAppsByIdFeaturesByFeatureIdEnable,
   postApiV1AdminAppsByIdFunctionsByPointBlocking,
+  postApiV1AdminAppsByIdMerchantHosts,
+  deleteApiV1AdminAppsByIdMerchantHostsByHost,
   postApiV1AdminAppsByIdUninstall,
   postApiV1AdminAppsRemovedDataByIdDelete,
   postApiV1AdminAppsRemovedDataByIdHandOver,
@@ -29,10 +31,14 @@ export async function tellServices<T extends { services: readonly ServiceAnswer[
 }
 
 /** Super Admin only. `grantKey` is the one the page showed; a changed request answers 409. */
-export function activateApp(app: Pick<AppDetail, "id" | "revision" | "grantKey">) {
+export function activateApp(app: Pick<AppDetail, "id" | "revision" | "grantKey" | "appObjects">) {
   return tellServices(apiData(postApiV1AdminAppsByIdActivate({
     path: { id: app.id },
-    body: { expectedRevision: app.revision, grantKey: app.grantKey },
+    body: {
+      expectedRevision: app.revision, grantKey: app.grantKey,
+      // Agreed to as shown: a type that was not there on the page is asked for again.
+      appObjects: app.appObjects.filter((object) => object.state !== "absent").map((object) => object.name),
+    },
   })));
 }
 
@@ -65,6 +71,16 @@ export function setAppFunctionBlocking(app: Pick<AppDetail, "id" | "revision">, 
     path: { id: app.id, point },
     body: { expectedRevision: app.revision, blocking },
   }));
+}
+
+/** Super Admin only: the app may send to the host of this address from now on. */
+export function allowMerchantHost(id: string, address: string) {
+  return apiData(postApiV1AdminAppsByIdMerchantHosts({ path: { id }, body: { address } }));
+}
+
+/** The app may not send there any more, from its next request on. */
+export function removeMerchantHost(id: string, host: string) {
+  return apiData(deleteApiV1AdminAppsByIdMerchantHostsByHost({ path: { id, host } }));
 }
 
 export type AppFunctionPoint = PostApiV1AdminAppsByIdFunctionsByPointBlockingData["path"]["point"];

@@ -14,6 +14,7 @@ import { eventOutbox, pluginInstallations, type EventOutboxRow } from "@scalius/
 
 type PluginInstallationRow = typeof pluginInstallations.$inferSelect;
 import {
+  appObjectReaders,
   cancelPluginEventDelivery,
   claimPluginEventDelivery,
   completePluginEventDelivery,
@@ -93,8 +94,9 @@ export async function processPluginEventDelivery(options: {
     await cancelPluginEventDelivery(db, delivery, claimId, eventRow ? "The event could not be read." : "The event was pruned.");
     return { status: "cancelled", deliveryId, retryInSeconds: null };
   }
-  // The live grant again: a right to read taken away since the fan-out ends it.
-  if (!mayHearOf({ pluginId: installation.pluginId, permissions: effectivePluginPermissions(installation.grant) }, event)) {
+  // The live grant again: a right to read taken away since the fan-out ends it, and so does another app's type that is gone or closed.
+  const appObjects = event.resourceType === "object" ? (await appObjectReaders(db, [installation]))(installation) : undefined;
+  if (!mayHearOf({ pluginId: installation.pluginId, permissions: effectivePluginPermissions(installation.grant), ...(appObjects ? { appObjects } : {}) }, event)) {
     await cancelPluginEventDelivery(db, delivery, claimId, "The app may not read this record.");
     return { status: "cancelled", deliveryId, retryInSeconds: null };
   }

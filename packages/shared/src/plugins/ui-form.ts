@@ -9,6 +9,7 @@
 // beside the schema without growing either.
 
 import { isEmailAddress } from "../text-scan";
+import { merchantHostOf } from "./merchant-hosts";
 import type { PluginUiCondition, PluginUiInput, PluginUiJson, PluginUiNode } from "./ui";
 
 /**
@@ -21,7 +22,7 @@ export type PluginUiInputDraft = string | number | boolean | null | readonly str
 /** Why a draft cannot be sent; the dashboard words each code. */
 export type PluginUiInputProblemCode =
   | "required" | "tooShort" | "tooLong" | "belowMin" | "aboveMax" | "notNumber" | "notInteger" | "notEmail" | "notUrl"
-  | "notDate" | "dateBefore" | "dateAfter" | "notOption" | "notColor" | "tooFew" | "tooMany";
+  | "notDate" | "dateBefore" | "dateAfter" | "notOption" | "notColor" | "tooFew" | "tooMany" | "notPublicAddress";
 
 export interface PluginUiInputProblem {
   code: PluginUiInputProblemCode;
@@ -55,6 +56,7 @@ export function pluginUiFormInputs(children: readonly PluginUiNode[]): PluginUiF
       case "money-field":
       case "color-field":
       case "resource-picker":
+      case "host-field":
         found.push({ input: node, when: node.visibleWhen ? [...when, node.visibleWhen] : when });
         return;
       case "section":
@@ -85,6 +87,7 @@ export function initialInputDraft(input: PluginUiInput): PluginUiInputDraft {
     case "select":
     case "date-field":
     case "color-field":
+    case "host-field":
       return input.value ?? null;
     case "checkbox":
       return input.value ?? false;
@@ -179,6 +182,10 @@ export function checkInputDraft(input: PluginUiInput, draft: PluginUiInputDraft)
       if (empty(draft)) return input.required ? { code: "required" } : null;
       return typeof draft === "string" && HEX_COLOR.test(draft.trim()) ? null : { code: "notColor" };
     }
+    case "host-field": {
+      if (typeof draft !== "string" || draft.trim() === "") return input.required ? { code: "required" } : null;
+      return merchantHostOf(draft) === null ? { code: "notPublicAddress" } : null;
+    }
     case "file-field":
       return input.required && (typeof draft !== "string" || draft === "") ? { code: "required" } : null;
   }
@@ -203,6 +210,8 @@ export function inputDraftToJson(input: PluginUiInput, draft: PluginUiInputDraft
     case "date-field":
     case "file-field":
       return typeof draft === "string" && draft !== "" ? draft : null;
+    case "host-field":
+      return typeof draft === "string" && draft.trim() !== "" ? draft.trim() : null;
     case "color-field":
       return typeof draft === "string" && HEX_COLOR.test(draft.trim()) ? draft.trim().toLowerCase() : null;
     case "checkbox":
@@ -276,4 +285,13 @@ export function pluginUiFormSubmission(
     values[input.name] = inputDraftToJson(input, draft, storeCurrency);
   }
   return { values, problems, hidden };
+}
+
+/** The hosts a submission would have the app send to: those of its shown host fields, each once. */
+export function pluginUiSubmissionHosts(inputs: readonly PluginUiFormInput[], submission: Pick<PluginUiFormSubmission, "values" | "hidden">): string[] {
+  return [...new Set(inputs.flatMap(({ input }) => {
+    const value = submission.values[input.name];
+    const host = input.type === "host-field" && !submission.hidden.includes(input.name) && typeof value === "string" ? merchantHostOf(value) : null;
+    return host ? [host] : [];
+  }))];
 }

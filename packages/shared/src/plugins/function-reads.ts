@@ -25,7 +25,7 @@
 import { z } from "zod";
 import { OBJECT_TYPE_PATTERN, type ObjectTypeDeclaration } from "./objects";
 import {
-  ATTRIBUTE_RECORD_KEY, joinedRecordKeySchema, oneRecordKeySchema, recordKeyFieldTypes, recordKeyId, recordKeyMisplaced,
+  ATTRIBUTE_RECORD_KEY, joinedRecordKeySchema, LINE_INPUT_RECORD_KEY, oneRecordKeySchema, recordId, recordKeyFieldTypes, recordKeyId, recordKeyMisplaced,
   type OneRecordKey, type RecordKeyFacts, type RecordKeyPlace,
 } from "./record-keys";
 
@@ -65,6 +65,9 @@ const CUSTOM_FIELD_NAME = /^(product|variant|customer):([a-z][a-z0-9_]{0,63})$/;
  * - `line.variantId` / `line.productId`: one record per distinct SKU or
  *   product in the cart, the ones its bundles were bought as
  *   (`bundle.parent`) included, at most `max`;
+ * - `line.input.<key>`: one record per distinct answer to one of the app's
+ *   own line inputs (`checkout.lineInputs`), a seat or a time, by the answer
+ *   as the buyer gave it (one longer than 128 characters names nothing);
  * - `discountCode`: one record per code the buyer typed, by the code as the
  *   store reads its own: outer spaces cut, upper case (`normalizeDiscountCode`);
  * - `attribute.<key>`: the value the buyer entered in one of the app's
@@ -80,6 +83,8 @@ export const functionReadKeySchema = z.union([
   z.string().regex(ATTRIBUTE_RECORD_KEY, "Use customer, order, line.variantId, line.productId, discountCode or attribute.<checkout attribute key>."),
   z.object({ from: z.string().regex(HOP, "Use <as>.<field> of an earlier read.") }).strict(),
   joinedRecordKeySchema,
+  // Added after the sealed variants: one record for each answer to a line input.
+  z.string().regex(LINE_INPUT_RECORD_KEY, "Use line.input.<key of one of the app's line inputs>."),
 ]);
 export type FunctionReadKey = z.infer<typeof functionReadKeySchema>;
 
@@ -202,7 +207,18 @@ export function functionReadKey(read: FunctionReadDeclaration): FunctionReadKey 
 /** Whether a read answers a record for each of several keys (`Record<key, …>`: per line, per typed code) rather than one record. */
 export function isKeyedRead(read: FunctionReadDeclaration): boolean {
   const key = functionReadKey(read);
-  return key === "line.variantId" || key === "line.productId" || key === "discountCode";
+  return key === "line.variantId" || key === "line.productId" || key === "discountCode" || lineInputOfKey(key) !== null;
+}
+
+/** The line input a `line.input.<key>` read names, or null. */
+export function lineInputOfKey(key: FunctionReadKey | null): string | null {
+  return typeof key === "string" && LINE_INPUT_RECORD_KEY.test(key) ? key.slice("line.input.".length) : null;
+}
+
+/** What a cart's lines answer to apps' line inputs: each distinct answer that can name a record, by the input's scoped name (`<app id>.<key>`). */
+export function lineInputAnswers(lines: ReadonlyArray<{ properties?: Readonly<Record<string, string>> | null }>): Record<string, string[]> {
+  const scoped = [...new Set(lines.flatMap((line) => Object.keys(line.properties ?? {})))].filter((name) => name.includes("."));
+  return Object.fromEntries(scoped.map((name) => [name, [...new Set(lines.flatMap((line) => recordId(line.properties?.[name]) ?? []))].sort()]));
 }
 
 /** The parsed hop of a `{ from }` key. */
@@ -227,6 +243,7 @@ export function functionReadIssues(
     objects: Readonly<Record<string, Pick<ObjectTypeDeclaration, "fields"> & Partial<Pick<ObjectTypeDeclaration, "indexes">>>>;
     customFields: ReadonlyArray<{ ownerType: string; key: string }>;
     attributes: readonly string[];
+    lineInputs: readonly string[];
   },
   place: RecordKeyPlace,
 ): Array<{ path: (string | number)[]; message: string }> {
@@ -240,6 +257,8 @@ export function functionReadIssues(
       for (const attribute of names) {
         if (!manifest.attributes.includes(attribute)) issue(path, `Checkout attribute ${attribute} is not declared in checkout.attributes.`);
       }
+      const input = lineInputOfKey(key);
+      if (input !== null && !manifest.lineInputs.includes(input)) issue(path, `Line input ${input} is not declared in checkout.lineInputs.`);
       if (new Set(names).size !== names.length) issue([...path, "join"], "Join each attribute once.");
       const misplaced = recordKeyMisplaced(key, place, path[0] === "list");
       if (misplaced) issue(path, misplaced);
@@ -252,7 +271,7 @@ export function functionReadIssues(
       return;
     }
     const key = functionReadKey(read);
-    if ("max" in read && read.max !== undefined && !isKeyedRead(read)) issue(["max"], "Only a read of several records (line.variantId, line.productId, discountCode) takes max.");
+    if ("max" in read && read.max !== undefined && !isKeyedRead(read)) issue(["max"], "Only a read of several records (line.variantId, line.productId, line.input.<key>, discountCode) takes max.");
     checkKey(key, ["key"]);
     if (isCustomFieldsRead(read)) {
       const fields = customFieldsReadFields(read);

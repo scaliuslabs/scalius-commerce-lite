@@ -75,6 +75,7 @@ export function pluginGrantApproving(granted: PluginGrantRequest, before: Plugin
  * - no `adminScreens`: no full screens in the dashboard;
  * - no `storefrontPixel`: no pixel; no `storefrontBuyerPages`: no skin on the buyer's pages;
  * - no `buyerFiles`: no checkout attribute or line input of type `file`;
+ * - no `merchantHosts`: only the hosts the manifest names are reached;
  * - a right lends only the granted scopes; only the granted types of other apps are read;
  * - a buyer question the grant does not approve as required is asked as an
  *   optional one: it never stops a checkout.
@@ -112,6 +113,7 @@ export function pluginManifestWithinGrant(manifest: PluginManifest, grant: Plugi
     ...manifest,
     ...(manifest.rights ? { rights: manifest.rights.map((right) => (right.lends
       ? { ...right, lends: right.lends.filter((scope) => scopes.has(scope) && lent.has(pluginLentScopeKey(right.id, scope))) } : right)) } : {}),
+    ...(manifest.merchantHosts && !grant.merchantHosts ? { merchantHosts: undefined } : {}),
     ...(manifest.readAppObjects ? { readAppObjects: manifest.readAppObjects.filter((name) => readable.has(name)) } : {}),
     scopes: manifest.scopes.filter((scope) => scopes.has(scope)),
     allowedHosts: manifest.allowedHosts.filter((host) => hosts.has(host)),

@@ -9,6 +9,7 @@
 // dialog. Inside a card, the app's own `card` nodes become sections, so a
 // card is never drawn inside a card.
 import { createContext, Fragment, useContext, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "~/lib/toast";
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, Download, ExternalLink, Info, Search, TriangleAlert, type LucideIcon } from "lucide-react";
@@ -32,6 +33,7 @@ import {
   pluginUiConditionHolds,
   pluginUiFormInputs,
   pluginUiFormSubmission,
+  pluginUiSubmissionHosts,
   type PluginUiInputDraft,
   type PluginUiInputProblem,
 } from "@scalius/shared/plugins/ui-form";
@@ -54,7 +56,10 @@ import { Skeleton } from "~/components/ui/skeleton";
 import { LazyPart } from "~/components/admin/states/loading-sign";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table";
 import { Textarea } from "~/components/ui/textarea";
-import { formatDateTime, formatNumber, useLocale, useMessages } from "~/i18n";
+import { formatDateTime, formatNumber, getLocale, useLocale, useMessages } from "~/i18n";
+import { formatList } from "@scalius/shared/locale-words";
+import { allowMerchantHost } from "~/lib/api-mutations/apps";
+import { queryKeys } from "~/lib/query-keys";
 import { AdminApiResponseError } from "~/lib/admin-api-error";
 import { uploadAppFile } from "~/lib/app-route";
 import { lazy } from "~/lib/lazy";
@@ -336,6 +341,12 @@ function FormNode({ node }: { node: Extract<PluginUiNode, { type: "form" }> }) {
   const [pending, setPending] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const { app } = useHost();
+  const { isSuperAdmin } = usePermissions();
+  const queryClient = useQueryClient();
+  // Hosts the owner is asked about now, and those they agreed to since the page was read.
+  const [asking, setAsking] = useState<string[]>([]);
+  const [allowed, setAllowed] = useState<string[]>([]);
   const [busy, setBusyNames] = useState<ReadonlySet<string>>(() => new Set());
   // What the form would send now: the inputs a `visibleWhen` shows, checked; the hidden ones neither (ui-form.ts).
   const submission = useMemo(() => pluginUiFormSubmission(entries, values, storeCurrency), [entries, values, storeCurrency]);
@@ -364,6 +375,28 @@ function FormNode({ node }: { node: Extract<PluginUiNode, { type: "form" }> }) {
     }
   };
 
+  /** Sends the form, once the owner has agreed to every host it names: asked here, by the store, never by the app. */
+  const proceed = () => {
+    const fresh = pluginUiSubmissionHosts(entries, submission).filter((host) => !allowed.includes(host) && !app.merchantHosts?.includes(host));
+    if (fresh.length === 0) void deliver();
+    else if (isSuperAdmin) setAsking(fresh);
+    else setFormError(t("hostAskOwner", { app: app.name, hosts: formatList(fresh, getLocale()) }));
+  };
+  const agree = async () => {
+    const hosts = asking;
+    setPending(true);
+    try {
+      for (const host of hosts) await allowMerchantHost(app.id, `https://${host}/`);
+      setAllowed((current) => [...current, ...hosts]);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.apps.surfaces() });
+    } catch (error) {
+      setPending(false);
+      setFormError(error instanceof AdminApiResponseError ? error.message : t("hostNotAllowed"));
+      return;
+    }
+    await deliver();
+  };
+
   const submit = () => {
     if (pending || !canUse) return;
     if (busy.size > 0) {
@@ -377,7 +410,7 @@ function FormNode({ node }: { node: Extract<PluginUiNode, { type: "form" }> }) {
       return;
     }
     if (node.confirm) setConfirming(true);
-    else void deliver();
+    else proceed();
   };
 
   const state: FormState = {
@@ -441,7 +474,18 @@ function FormNode({ node }: { node: Extract<PluginUiNode, { type: "form" }> }) {
         confirmLabel={node.confirm?.confirmLabel ?? node.submitLabel}
         cancelLabel={t("cancel")}
         variant={node.confirm?.destructive ? "destructive" : "default"}
-        onConfirm={() => void deliver()}
+        onConfirm={proceed}
+      />
+      <ConfirmDialog
+        open={asking.length > 0}
+        onOpenChange={(open) => {
+          if (!open) setAsking([]);
+        }}
+        title={t("hostTitle", { app: app.name, hosts: formatList(asking, getLocale()) })}
+        description={t("hostBody", { app: app.name })}
+        confirmLabel={t("hostAllow")}
+        cancelLabel={t("cancel")}
+        onConfirm={() => void agree()}
       />
     </FormContext.Provider>
   );
@@ -524,6 +568,20 @@ function InputNode({ node }: { node: PluginUiInput }) {
           value={typeof value === "string" ? value : ""}
           placeholder={node.placeholder}
           maxLength={node.maxLength}
+          autoComplete="off"
+          onKeyDown={onEnter}
+          onChange={(event) => set(event.target.value)}
+        />
+      );
+      break;
+    case "host-field":
+      control = (
+        <Input
+          {...field}
+          type="url"
+          value={typeof value === "string" ? value : ""}
+          placeholder={node.placeholder ?? "https://"}
+          maxLength={2000}
           autoComplete="off"
           onKeyDown={onEnter}
           onChange={(event) => set(event.target.value)}

@@ -50,7 +50,7 @@ export const APP_ERROR_CODE_NAMES = [
   "customers_not_allowed", "customers_invalid", "customers_not_found", "customer_roles_limit", "jobs_undeclared", "jobs_not_allowed",
   "jobs_invalid", "jobs_limit", "jobs_not_found", "jobs_key_reused", "jobs_unavailable", "files_invalid",
   "files_not_found", "files_unavailable", "customers_unavailable", "settings_key_unavailable", "quota_storage",
-  "quota_subrequests",
+  "quota_subrequests", "object_read_only",
 ] as const;
 export type AppErrorCodeName = (typeof APP_ERROR_CODE_NAMES)[number];
 

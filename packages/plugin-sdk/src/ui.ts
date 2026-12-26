@@ -127,6 +127,12 @@ export const ui = {
   moneyField: /* @__PURE__ */ input("money-field"),
   /** A colour (admin); sends `#rrggbb`. */
   colorField: /* @__PURE__ */ input("color-field"),
+  /**
+   * An https address your app sends to (admin; `merchantHosts: true` in the
+   * manifest). On save the store asks the owner whether your app may send to
+   * its host, then sends you the form: `ctx.http.fetch` reaches it from then on.
+   */
+  hostField: /* @__PURE__ */ input("host-field"),
   /** Records found through the dashboard's search (admin); sends the id, or with `multiple` up to `max` (50) ids. */
   resourcePicker: (name: string, label: string, resource: PluginUiPickerResource, options: Options<"resource-picker", "name" | "label" | "resource"> = {}): PluginUiNode =>
     ({ type: "resource-picker", name, label, resource, ...options }),
