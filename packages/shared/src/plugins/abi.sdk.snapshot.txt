@@ -5264,6 +5264,7 @@ export declare const EVENT_REPRESENTATION_SCHEMAS: {
             receivedQuantity: z.ZodNumber;
             shippedQuantity: z.ZodNumber;
             returnedQuantity: z.ZodNumber;
+            lostQuantity: z.ZodNumber;
         }, z.core.$strip>>;
         shippedAt: z.ZodNullable<z.ZodString>;
         receivedAt: z.ZodNullable<z.ZodString>;
