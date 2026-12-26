@@ -484,6 +484,7 @@ app.openapi(exportOrdersRoute, async (c) => {
             const row = {
                 ...order,
                 subtotalAmount: fromMinor(order.subtotalAmountMinor ?? 0, order.currencyDecimalPlaces),
+                chargesAmount: detail?.chargesAmount ?? 0,
                 codStatus: order.cod?.status ?? null,
                 courierName: detail?.courierName ?? null,
                 trackingId: detail?.trackingId ?? null,

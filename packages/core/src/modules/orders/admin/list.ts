@@ -61,7 +61,7 @@ import {
   setAsideHeldSql,
     lateRefundMarkedSql,
 } from "../../payments";
-import { activePaymentSessionAttemptExistsCondition, noActiveRefundAttemptForOrderColumnCondition, noActiveShipmentClaimCondition, refundsNeedingStaffOrderIds, shipUnitsLeftCondition, owesMoneyBackSql, settledRestSql } from "../../order-kernel";
+import { activePaymentSessionAttemptExistsCondition, noActiveRefundAttemptForOrderColumnCondition, noActiveShipmentClaimCondition, orderChargesMinor, refundsNeedingStaffOrderIds, shipUnitsLeftCondition, owesMoneyBackSql, settledRestSql } from "../../order-kernel";
 import {
     onlinePaymentMethod,
     paymentRecoveryLifecycleCondition,
@@ -1105,6 +1105,8 @@ export async function loadOrderExportDetails(db: Database, orderIds: readonly st
         /** The billing snapshot (0119). */
         billing: OrderBillingAddressFields;
         notes: string | null;
+        /** What apps charged beside goods and delivery. */
+        chargesAmount: number;
         /** Every parcel's courier and tracking, in the order they left. */
         courierName: string | null;
         trackingId: string | null;
@@ -1127,6 +1129,7 @@ export async function loadOrderExportDetails(db: Database, orderIds: readonly st
                 shippingDependentLocality: orders.shippingDependentLocality,
                 shippingAdminArea: orders.shippingAdminArea,
                 shippingPostalCode: orders.shippingPostalCode,
+                ...orderMoneySelection(orders), subtotalAmountMinor: orders.subtotalAmountMinor, taxAmountMinor: orders.taxAmountMinor, pricesIncludeTax: orders.pricesIncludeTax,
                 ...orderBillingAddressSelection(orders),
                 notes: orders.notes,
                 currencyCode: orders.currencyCode,
@@ -1175,6 +1178,7 @@ export async function loadOrderExportDetails(db: Database, orderIds: readonly st
                 shippingPostalCode: row.shippingPostalCode,
                 billing: orderBillingAddressFields(row),
                 notes: row.notes,
+                chargesAmount: fromMinor(orderChargesMinor(row), row.currencyDecimalPlaces),
                 courierName: parcel?.couriers.size ? [...parcel.couriers].join("; ") : null,
                 trackingId: parcel?.tracking.size ? [...parcel.tracking].join("; ") : null,
                 lines: [],

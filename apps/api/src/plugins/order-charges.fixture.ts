@@ -4,15 +4,15 @@
 //
 // The store: one tea at ৳500, delivery ৳60, whole taka. The totals below were
 // worked out by hand; amounts are poisha.
-import { expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { sql } from "drizzle-orm";
 import { activatePlugin, installPlugin, listActiveCheckoutRegistrations, listPluginLogs, writePluginSettings } from "@scalius/core/modules/plugins";
 import { createCheckoutAppFunctions } from "./checkout-functions";
 import { createManualOrderAppFunctions } from "@scalius/core/modules/checkout";
-import { confirmManualOrderAmendment, createManualOrder, getOrderDetails, getInvoiceDocument, renderPrintableInvoice, updateOrderStatus, previewManualOrderAmendment, quoteManualOrderPlacement } from "@scalius/core/modules/orders";
+import { confirmManualOrderAmendment, createManualOrder, getOrderDetails, getInvoiceDocument, loadOrderExportDetails, renderPrintableInvoice, updateOrderStatus, previewManualOrderAmendment, quoteManualOrderPlacement } from "@scalius/core/modules/orders";
 import { buildGiftCardIssueStatements, deriveGiftCardKeys, sealGiftCardApplyHandle } from "@scalius/core/modules/gift-cards";
-import { processPaymentConfirmed, processRefund } from "@scalius/core/modules/payments";
-import { processCodAction, recordOrderFulfilment } from "@scalius/core/modules/fulfilment";
+import { processPaymentConfirmed, processRefund, recordOrderPayment } from "@scalius/core/modules/payments";
+import { giveOrderItsLifeBack, processCodAction, recordOrderFulfilment } from "@scalius/core/modules/fulfilment";
 import { findOrderMessageContext } from "@scalius/core/modules/notifications";
 import { checkoutDocument } from "@scalius/core/modules/settings";
 import { analyticsFactsDriftSql, factTotalSalesSql } from "@scalius/database/analytics-rollup";
@@ -31,7 +31,25 @@ const PHONE = "+8801711000001";
 
 interface Quoted { quoteFingerprint: string; totalMinor: number; taxMinor: number; charges: Array<{ key: string; amountMinor: number; taxMinor: number }>; paymentMethodPrices: boolean; allowedPaymentMethods: string[]; due: { type: string; nowMinor: number; onDeliveryMinor: number }; amountDueMinor: number; discountMinor: number }
 
-export function orderChargeTests(open: () => Promise<UnpaidCodeStore> | UnpaidCodeStore): void {
+/** Stripe's answer to every refund while a test runs. */
+export const stripe = { refund: "succeeded" as "succeeded" | "failed" };
+function stripeAnswers(): void {
+  const real = globalThis.fetch;
+  beforeAll(() => void vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if (!url.startsWith("https://api.stripe.com/")) return real(input, init);
+    const asked = new URLSearchParams(String(init?.body ?? ""));
+    return Response.json({
+      id: `re_${crypto.randomUUID()}`, object: "refund", amount: Number(asked.get("amount")), currency: asked.get("currency") ?? "bdt", charge: asked.get("charge"),
+      status: stripe.refund, failure_reason: stripe.refund === "failed" ? "expired_or_canceled_card" : null, metadata: {},
+    }, { headers: { "request-id": "req" } });
+  }));
+  afterAll(() => void vi.unstubAllGlobals());
+}
+
+/** Stores with the given charges, and orders placed in them. */
+export function chargeStores(open: () => Promise<UnpaidCodeStore> | UnpaidCodeStore) {
+  stripeAnswers();
   async function shopWith(options: { rows?: TestCharge[]; apps?: Record<string, Record<string, unknown>>; tax?: { bps: number; inclusive?: boolean; shipping?: boolean } } = {}) {
     const shop = await openShop(await open());
     const { db, env } = shop;
@@ -103,9 +121,9 @@ export function orderChargeTests(open: () => Promise<UnpaidCodeStore> | UnpaidCo
     };
     /** The store's apps on a staff order, as its route binds them. */
     const staffApps = async () => createManualOrderAppFunctions(db, createCheckoutAppFunctions({ env, ctx: undefined, db, registrations: await listActiveCheckoutRegistrations(db), buyerRequest: null }));
-    const refund = (orderId: string, amountMinor: number, more: Record<string, unknown> = {}) => processRefund(db, {
+    const refund = (orderId: string, amountMinor: number | undefined, more: Record<string, unknown> = {}) => processRefund(db, {
       orderId, amountMinor, reason: "requested_by_customer", manualSettlementConfirmed: true, requestKey: `refund-${crypto.randomUUID()}`, ...more,
-    });
+    }, (env as unknown as { CREDENTIAL_ENCRYPTION_KEY: string }).CREDENTIAL_ENCRYPTION_KEY);
     /** Total sales by the reports' projection, and that nothing in it differs from a recount. */
     const sales = async () => {
       expect(await db.all(sql.raw(`SELECT * FROM (${analyticsFactsDriftSql("1 = 1")}) AS drift`))).toEqual([{ drift: 0 }]);
@@ -125,6 +143,13 @@ export function orderChargeTests(open: () => Promise<UnpaidCodeStore> | UnpaidCo
     expect([row.total_amount_minor, row.tax_amount_minor]).toEqual([quoted.totalMinor, quoted.taxMinor]);
     return { quoted, placed, row, app: buyer.app };
   }
+
+  return { shopWith, buy };
+}
+
+export function orderChargeTests(open: () => Promise<UnpaidCodeStore> | UnpaidCodeStore): void {
+  const { shopWith, buy } = chargeStores(open);
+  type Shop = Awaited<ReturnType<typeof shopWith>>;
 
   // tax: on top 15% → goods 75, delivery 9. Inside 15%: goods 65.2 → 65, delivery 7.8 → 8, a ৳20 fee 2.6 → 3.
   const totals: Array<[string, Parameters<typeof shopWith>[0], string, { total: number; tax: number; charges: Array<[string, number, number]> }]> = [
@@ -270,6 +295,8 @@ export function orderChargeTests(open: () => Promise<UnpaidCodeStore> | UnpaidCo
     ];
     expect([data.order.totalAmountMinor, data.order.charges]).toEqual([78_200, rows]);
     expect((await getOrderDetails(shop.db, placed.orderId))!.charges).toEqual(rows);
+    // Their sum is a column of the orders' export.
+    expect((await loadOrderExportDetails(shop.db, [placed.orderId])).get(placed.orderId)!.chargesAmount).toBe(120);
     // The e-mail and the invoice print each as its own row, in the total.
     const message = await findOrderMessageContext({ orderId: placed.orderId, type: "order_created" } as never, shop.db);
     expect(JSON.stringify(message)).toContain("Cash on delivery fee");
@@ -357,6 +384,81 @@ export function orderChargeTests(open: () => Promise<UnpaidCodeStore> | UnpaidCo
     await shop.run(`INSERT INTO order_returns (id, order_id, status, reason, actor_type, source) VALUES ('ret', '${id}', 'completed', 'Size', 'admin', 'admin')`);
     await shop.run(`INSERT INTO order_return_lines (id, return_id, order_id, order_item_id, inventory_tracked, requested_quantity, approved_quantity, received_quantity, untracked_quantity) VALUES ('ret_l', 'ret', '${id}', '${await shop.line(id)}', 0, 1, 1, 1, 1)`);
     expect((await getOrderDetails(shop.db, id))!.refundDue).toBe(500);
+  });
+
+  /** Units of the order's tea are back at the store. */
+  async function backAgain(shop: Shop, id: string, units: number) {
+    const ret = crypto.randomUUID();
+    await shop.run(`INSERT INTO order_returns (id, order_id, status, reason, actor_type, source) VALUES ('${ret}', '${id}', 'completed', 'Size', 'admin', 'admin')`);
+    await shop.run(`INSERT INTO order_return_lines (id, return_id, order_id, order_item_id, inventory_tracked, requested_quantity, approved_quantity, received_quantity, untracked_quantity) VALUES ('${ret}', '${ret}', '${id}', '${await shop.line(id)}', 0, ${units}, ${units}, ${units}, ${units})`);
+  }
+  const BOX = [{ appId: "acme.charges", key: "gift_box" }];
+
+  // Each step: teas that come back, or a refund of one tea at so many taka, the box beside the first. The box is the box's: what is
+  // owed for the teas is the same without it.
+  it.each<[string, number, Array<{ back: number } | { tea: number }>, number]>([
+    ["a tea back, ৳100 of it kept", 1, [{ back: 1 }, { tea: 400 }], 100],
+    ["a kept tea at ৳400, another at ৳500, then three back", 4, [{ tea: 400 }, { tea: 500 }, { back: 3 }], 660],
+    ["a kept tea at its price, three back, ৳660 for one", 4, [{ tea: 500 }, { back: 3 }, { tea: 660 }], 400],
+    // The 60 above the second make up the 30, and are delivery for the rest.
+    ["three back, then two teas, the first ৳30 short", 4, [{ back: 3 }, { tea: 470 }, { tea: 560 }], 500],
+  ])("%s: the box refunded beside it changes nothing of what the goods are owed", async (_name, quantity, steps, owed) => {
+    for (const box of [false, true]) {
+      const shop = await shopWith({ rows: [GIFT] });
+      const { placed: { orderId } } = await buy(shop, "cod", { items: [{ cartKey: "line:0", productId: "p_tea", variantId: "v_tea", quantity, price: 500 }] });
+      await shop.collect(orderId);
+      let named = !box;
+      for (const step of steps) {
+        if ("back" in step) { await backAgain(shop, orderId, step.back); continue; }
+        await shop.refund(orderId, step.tea * 100 + (named ? 0 : 10_000), { lines: [{ orderItemId: await shop.line(orderId), quantity: 1 }], ...(named ? {} : { charges: BOX }) });
+        named = true;
+      }
+      expect((await getOrderDetails(shop.db, orderId))!.refundDue, box ? "with the box" : "without it").toBe(owed);
+    }
+  });
+
+  it("asks the cash fee of an advance that covers the goods but not the gift box, the same each time", async () => {
+    const shop = await shopWith({ rows: [FEE, GIFT] });
+    await checkoutDocument.write(shop.db, { checkoutMode: "all", partialPaymentEnabled: true, partialPaymentAmount: 560 });
+    // 500 + 60 + 100, and 20 as ৳100 of it is cash at the door.
+    const { quoted } = await buy(shop, "stripe");
+    expect([quoted.totalMinor, quoted.due]).toMatchObject([68_000, { type: "deposit", nowMinor: 56_000, onDeliveryMinor: 12_000 }]);
+    // An advance of all 660: no cash, no fee, whoever asks again.
+    await checkoutDocument.write(shop.db, { checkoutMode: "all", partialPaymentEnabled: true, partialPaymentAmount: 660 });
+    const whole = await buy(shop, "stripe");
+    expect([whole.quoted.totalMinor, whole.quoted.due]).toMatchObject([66_000, { type: "full", nowMinor: 66_000 }]);
+  });
+
+  it("lets a charge be given back by name after a full refund of which the card's part failed", async () => {
+    const shop = await shopWith({ rows: [GIFT] });
+    const { placed: { orderId } } = await buy(shop, "stripe", await shop.giftCard(30_000));
+    await processPaymentConfirmed(shop.db, { orderId, provider: "stripe", amountMinor: 36_000, currency: "BDT", providerRef: "pi_1", secondaryRef: "ch_1" });
+    stripe.refund = "failed";
+    await shop.refund(orderId, undefined).catch(() => undefined);
+    stripe.refund = "succeeded";
+    // ৳300 went back on the gift card; the card's ৳360, the box in it, did not.
+    expect(await shop.order(orderId)).toMatchObject({ paid_amount_minor: 36_000 });
+    expect((await shop.charges(orderId))[0]!.refunded).toBe(false);
+    expect(await shop.refund(orderId, 10_000, { charges: BOX })).toMatchObject({ success: true });
+    expect([(await shop.charges(orderId))[0]!.refunded, (await shop.order(orderId)).paid_amount_minor]).toEqual([true, 26_000]);
+  });
+
+  it("asks a charge again with the order of a buyer who has his parcel after all, and gives it back again", async () => {
+    const shop = await shopWith({ rows: [GIFT] });
+    const { placed: { orderId } } = await buy(shop, "stripe");
+    await processPaymentConfirmed(shop.db, { orderId, provider: "stripe", amountMinor: 66_000, currency: "BDT", providerRef: "pi_1", secondaryRef: "ch_1" });
+    await updateOrderStatus(shop.db, orderId, "confirmed");
+    await recordOrderFulfilment(shop.db, orderId, { kind: "ship", requestKey: "charges-send" }, { type: "admin", id: null });
+    await shop.refund(orderId, undefined);
+    expect((await shop.charges(orderId))[0]!.refunded).toBe(true);
+    const [shipment] = await shop.db.all<{ id: string }>(sql`SELECT id FROM delivery_shipments WHERE order_id = ${orderId}`);
+    await shop.run(`UPDATE delivery_shipments SET status = 'reconcile_required' WHERE id = '${shipment!.id}'`);
+    await giveOrderItsLifeBack(shop.db, { orderId, shipmentId: shipment!.id, reportedStatus: "delivered", actorId: null });
+    expect(await shop.order(orderId)).toMatchObject({ total_amount_minor: 66_000, balance_due_minor: 66_000 });
+    expect((await shop.charges(orderId))[0]!.refunded).toBe(false);
+    await recordOrderPayment(shop.db, { orderId, amountMinor: 66_000, via: "cash", recordedBy: "staff", requestKey: "charges-pay-again" });
+    await shop.refund(orderId, 10_000, { charges: BOX });
+    expect([(await shop.charges(orderId))[0]!.refunded, (await shop.order(orderId)).paid_amount_minor]).toEqual([true, 56_000]);
   });
 
   const STAFF = { customerName: "Rahim", customerPhone: "+8801712345601", customerEmail: null, notes: null, area: null, discountMinor: null, items: [{ productId: "p_tea", variantId: "v_tea", quantity: 1 }] };

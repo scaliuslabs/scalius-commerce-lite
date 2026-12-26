@@ -23,7 +23,7 @@ export interface RefundTaxAllocation {
     parts: RefundTaxPart[];
     /** Quantity selection, shared by every tender payment in this refund group. */
     lines: Array<{ orderItemId: string; quantity: number }>;
-    /** Goodwill beyond the named lines' sale value reverses no additional tax. */
+    /** Money beyond the whole sale: it undoes none of it. */
     unallocatedAmountMinor: number;
 }
 
@@ -69,8 +69,10 @@ export function readRefundTaxAllocation(raw: string): RefundTaxAllocation | { ve
 
 /**
  * Largest-remainder money allocation followed by cumulative, exact BigInt
- * tax extraction. Named lines constrain eligibility; omitted lines allocate
- * over the remaining sale (shipping included). Each group shares its
+ * tax extraction. Named lines take their value first; what they have no room
+ * for (a goodwill beyond them, or an earlier unnamed refund that spent part of
+ * theirs) goes over the remaining sale, as all of an unnamed refund does
+ * (shipping included): so the refund of everything reverses all the tax. Each group shares its
  * quantity allowance across all of its tender payments.
  */
 export function allocateRefundTax(input: {
@@ -133,6 +135,11 @@ export function allocateRefundTax(input: {
         throw new RangeError("Unknown refund line.");
     }
     const shares = allocateMinorAmount(refundAmount, weights);
+    const over = refundAmount - [...shares.values()].reduce((sum, share) => sum + share, 0);
+    if (over > 0) {
+        const rest = input.buckets.map((bucket) => ({ key: bucket.key, weightMinor: bucket.amountMinor - (spent.get(bucket.key)?.amountMinor ?? 0) - (shares.get(bucket.key) ?? 0) }));
+        for (const [key, share] of allocateMinorAmount(over, rest)) shares.set(key, (shares.get(key) ?? 0) + share);
+    }
     const parts = input.buckets.flatMap((bucket): RefundTaxPart[] => {
         const share = shares.get(bucket.key) ?? 0;
         if (share === 0) return [];

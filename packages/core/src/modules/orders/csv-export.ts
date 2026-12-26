@@ -251,6 +251,8 @@ export interface OrderCsvRow {
   fulfillmentStatus: string | null;
   subtotalAmount: number;
   shippingCharge: number;
+  /** What apps charged beside goods and delivery (a cash fee, a gift box). */
+  chargesAmount: number;
   discountAmount: number;
   totalAmount: number;
   paidAmount: number;
@@ -358,7 +360,7 @@ export function createOrdersCsvArtifactBuilder(
   if (format === "items") {
     return createCsvArtifactBuilder<OrderCsvRow>([
       ...ORDER_HEADERS, "Product", "Variant", "Customisation", "Quantity", "Unit price", "Line total",
-      "Delivery charge", "Discount", "Order total", "Paid", "Refunded", "Lost to disputes", "Cash to collect",
+      "Delivery charge", "Other charges", "Discount", "Order total", "Paid", "Refunded", "Lost to disputes", "Cash to collect",
       ...ADDRESS_TAIL_HEADERS,
     ], (order) => (order.lines.length > 0 ? order.lines : [null]).map((line, index) => [
       ...orderColumns(order, timeZone, paymentMethodName),
@@ -370,6 +372,7 @@ export function createOrdersCsvArtifactBuilder(
       line?.lineTotal ?? "",
       // Order-level money only on the first line so column sums stay right.
       index === 0 ? order.shippingCharge : "",
+      index === 0 ? order.chargesAmount : "",
       index === 0 ? order.discountAmount : "",
       index === 0 ? order.totalAmount : "",
       index === 0 ? amountReceived(order) : "",
@@ -380,7 +383,7 @@ export function createOrdersCsvArtifactBuilder(
     ]), maxBytes);
   }
   return createCsvArtifactBuilder<OrderCsvRow>([
-    ...ORDER_HEADERS, "Items", "Item count", "Subtotal", "Delivery charge", "Discount",
+    ...ORDER_HEADERS, "Items", "Item count", "Subtotal", "Delivery charge", "Other charges", "Discount",
     "Total", "Paid", "Refunded", "Lost to disputes", "Cash to collect", "Cash on delivery", "Note",
     ...ADDRESS_TAIL_HEADERS,
   ], (order) => [[
@@ -389,6 +392,7 @@ export function createOrdersCsvArtifactBuilder(
     order.lines.reduce((sum, line) => sum + line.quantity, 0),
     order.subtotalAmount,
     order.shippingCharge,
+    order.chargesAmount,
     order.discountAmount,
     order.totalAmount,
     amountReceived(order),

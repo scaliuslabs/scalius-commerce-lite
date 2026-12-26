@@ -20,9 +20,9 @@ import { isOrderOver } from "@scalius/shared/order-due";
 import { refundLineValueMinor } from "@scalius/shared/refund-line-value";
 import { inJsonArray } from "../../utils/in-json-array";
 import { unitsCountedOut } from "../inventory";
-import { assertNoRefundLocksOrder, noRefundLocksOrderForIdCondition, orderFulfilmentStatusSql, parcelUnpaidForSql, unitsLeftSql, validateTransition } from "../order-kernel";
+import { assertNoRefundLocksOrder, noRefundLocksOrderForIdCondition, orderChargesMinor, orderFulfilmentStatusSql, parcelUnpaidForSql, unitsLeftSql, validateTransition } from "../order-kernel";
 import { buildOrderEventInsert, newOrderEventId } from "../orders";
-import { giftCardsTakenBack, prepareMoneyAskedAgain } from "../payments";
+import { chargesAskedAgainStatement, giftCardsTakenBack, prepareMoneyAskedAgain } from "../payments";
 import { howParcelEnded, type ParcelEnd } from "./parcel-back";
 import { readCarried } from "./parcel-units";
 
@@ -100,6 +100,8 @@ export async function giveOrderItsLifeBack(db: Database, input: { orderId: strin
             ...statements,
             // The money went back, the units did not: they are the order's again, at their price.
             db.update(orderRefunds).set({ priceReduction: true }).where(and(eq(orderRefunds.orderId, orderId), refunds.ids ? inJsonArray(orderRefunds.id, refunds.ids) : ne(orderRefunds.status, "failed"), eq(orderRefunds.goodwill, false))),
+            // So are the charges those refunds gave back.
+            ...(orderChargesMinor(order) > 0 ? [chargesAskedAgainStatement(db, orderId, refunds.ids)] : []),
             ...kept.statements,
             db.update(orders).set({
                 status,
