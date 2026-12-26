@@ -1,7 +1,6 @@
 // SSLCommerz behind the payment port: a hosted redirect gateway (cards,
-// mobile wallets and internet banking on SSLCommerz's own page). Moved from
-// core (packages/core/src/modules/payments/gateways/sslcommerz.ts) with the
-// same requests, the same validation and the same refunds. The transport is
+// mobile wallets and internet banking on SSLCommerz's own page), as its v4
+// document says (developer.sslcommerz.com/docs). The transport is
 // the app's `ctx.http` (the hosts in the manifest's `allowedHosts`).
 //
 // - createSession: one SSLCommerz session per attempt the platform claimed
@@ -18,7 +17,9 @@
 // - queryPayment: the transaction query by session key, then the same
 //   validation as an IPN, so a capture reached any way is the same event.
 // - refund / refundStatus: the merchant refund API, at most once per refund
-//   reference (`refund_trans_id`), probed when an answer is lost.
+//   reference (`refund_trans_id`), probed when an answer is lost. On live
+//   SSLCommerz takes both only from a registered IP address, which a Worker
+//   does not have: the merchant refunds in its panel instead.
 //
 // Errors are `ProviderError`s with merchant-safe messages: never a
 // credential, a provider body or the buyer's contact data. Nothing here logs.
@@ -26,6 +27,7 @@
 import {
   ProviderError,
   definePaymentProvider,
+  trimTrailingCharacter,
   type PaymentEvent,
   type PaymentQuery,
   type PaymentQueryInput,
@@ -121,6 +123,9 @@ export function parseCorrelationId(value: string): { orderId: string; paymentTyp
   return { orderId: value, paymentType: null };
 }
 
+/** Text within SSLCommerz's documented length, whole characters. */
+const within = (value: string, max: number) => [...value].slice(0, max).join("");
+
 /** "150.00" taka → 15000 paisa, exactly; null for anything else (a third non-zero decimal included). */
 export function takaToMinor(value: string): number | null {
   const match = /^(\d+)(?:\.(\d+))?$/.exec(value.trim());
@@ -200,18 +205,21 @@ export function validatedEvent(
   }
 
   const currency = (clean(validation.currency_type) || clean(validation.currency)).toUpperCase();
-  const amountMinor = currency === "BDT" ? takaToMinor(clean(validation.amount) || clean(validation.store_amount)) : null;
+  const amountMinor = currency === "BDT" ? takaToMinor(clean(validation.amount)) : null;
   const bankTranId = clean(validation.bank_tran_id);
   if (!amountMinor || amountMinor <= 0 || !bankTranId || bankTranId.length > 256) {
     return { status: "retry", reason: "Validation response is missing canonical payment data" };
   }
 
+  // `store_amount` is what the merchant gets after SSLCommerz's commission: a fee, never what was paid.
+  const settledMinor = takaToMinor(clean(validation.store_amount));
   const event: PaymentEvent = {
     ...identity,
     kind: "confirmed",
     secondaryRef: bankTranId,
     amountMinor,
     currency,
+    ...(settledMinor !== null && settledMinor <= amountMinor ? { settlement: { currency, amountMinor: settledMinor, feeMinor: amountMinor - settledMinor } } : {}),
     ...((metadataPaymentType ?? parsedTran.paymentType) ? { paymentType: (metadataPaymentType ?? parsedTran.paymentType)! } : {}),
     details: {
       tranId,
@@ -230,6 +238,10 @@ export function validatedEvent(
 }
 
 // ── The merchant API (transaction query, refunds) ───────────────────────────
+
+/** `APIConnect` of a call SSLCommerz refused at the door: bad parameters, a wrong password, an inactive store. */
+const NOT_LET_IN = new Set(["INVALID_REQUEST", "FAILED", "INACTIVE"]);
+const IN_ITS_PANEL = "make it in SSLCommerz's merchant panel.";
 
 /** One merchant API call; throws when SSLCommerz could not be asked or did not take the call. */
 async function merchantApi(ctx: PluginContext, account: Account, params: Record<string, string>, mutating: boolean): Promise<Answer> {
@@ -254,7 +266,11 @@ async function merchantApi(ctx: PluginContext, account: Account, params: Record<
   if (!data) throw new ProviderError("retryable", "SSLCommerz's answer could not be read.", { uncertain: mutating, code: "sslcommerz_unreadable" });
   if (data.APIConnect !== "DONE") {
     const state = clean(data.APIConnect).replace(/[^A-Z_]/g, "").slice(0, 20) || "unknown";
-    throw new ProviderError("retryable", `SSLCommerz API connection failed: ${state}.`, { uncertain: mutating, code: "sslcommerz_api_connect" });
+    // Not let in: nothing was started. Any other word is no answer.
+    const refused = NOT_LET_IN.has(state);
+    throw new ProviderError("retryable", mutating && refused && account.environment === "live"
+      ? `SSLCommerz did not take this refund (${state}). It takes refunds only from a registered IP address, which this store does not have: ${IN_ITS_PANEL}`
+      : `SSLCommerz API connection failed: ${state}.`, { uncertain: mutating && !refused, code: "sslcommerz_api_connect" });
   }
   return data;
 }
@@ -263,6 +279,7 @@ async function merchantApi(ctx: PluginContext, account: Account, params: Record<
 
 export async function createSession(input: PaymentSessionInput, ctx: PluginContext): Promise<PaymentSession> {
   const account = accountOf(ctx);
+  const { buyer } = input;
   const body = new URLSearchParams({
     store_id: account.storeId,
     store_passwd: account.storePassword,
@@ -273,11 +290,12 @@ export async function createSession(input: PaymentSessionInput, ctx: PluginConte
     fail_url: input.urls.fail,
     cancel_url: input.urls.cancel,
     ipn_url: input.urls.webhook,
-    cus_name: input.buyer.name || "Customer",
-    cus_phone: input.buyer.phone || "N/A",
-    cus_email: input.buyer.email ?? "noreply@example.com",
-    cus_add1: input.buyer.address ?? "N/A",
-    cus_city: input.buyer.city ?? "N/A",
+    cus_name: within(buyer.name ?? "", 50) || "Customer",
+    cus_phone: buyer.phone || "N/A",
+    // A cut email address is somebody else's: a longer one is left out.
+    cus_email: buyer.email && buyer.email.length <= 50 ? buyer.email : "noreply@example.com",
+    cus_add1: within(buyer.address ?? "", 50) || "N/A",
+    cus_city: within(buyer.city ?? "", 50) || "N/A",
     cus_postcode: "0000",
     cus_country: "Bangladesh",
     product_name: "Order",
@@ -378,14 +396,18 @@ export async function refund(input: PaymentRefundInput, ctx: PluginContext): Pro
   const data = await merchantApi(ctx, accountOf(ctx), {
     bank_tran_id: input.secondaryRef,
     refund_amount: input.wireAmount.decimal,
-    refund_remarks: input.reason || "Refund requested",
+    refund_remarks: within(input.reason, 255) || "Refund requested",
     refund_trans_id: refundTranId,
     v: "1",
   }, true);
+  if (data.status === "failed") {
+    // "Refund request is failed to initiate": no money moves.
+    const reason = trimTrailingCharacter(clean(data.errorReason).slice(0, 200), ".") || "no reason given";
+    throw new ProviderError("declined", `SSLCommerz did not start this refund: ${reason}. If it says so again, ${IN_ITS_PANEL}`, { code: "sslcommerz_refund_refused" });
+  }
   if (data.status !== "success" && data.status !== "processing") {
-    // A refusal is kept for reconciliation, never resent.
-    const reason = clean(data.errorReason).slice(0, 200) || "Refund request failed";
-    throw new ProviderError("retryable", reason, { uncertain: true, code: "sslcommerz_refund_refused" });
+    // No documented word: kept for reconciliation, never resent.
+    throw new ProviderError("retryable", "SSLCommerz did not say whether it started this refund.", { uncertain: true, code: "sslcommerz_refund_unknown" });
   }
   // `success` means the refund was initiated, not completed: refundStatus settles it.
   const refundRef = clean(data.refund_ref_id);

@@ -29,7 +29,7 @@ export interface ProviderCall {
 
 /** One provider of a port, ready to call. */
 export type BoundProvider<K extends ProviderKind> = ProviderPort<K, ProviderCall> & {
-  /** A built-in id (`gennet`, `resend`, `fraudbd`) or `<plugin id>:<provider id>`. */
+  /** A built-in id (`resend`, `stripe`) or `<plugin id>:<provider id>`. */
   readonly id: string;
   /** Merchant-facing name. */
   readonly label: string;

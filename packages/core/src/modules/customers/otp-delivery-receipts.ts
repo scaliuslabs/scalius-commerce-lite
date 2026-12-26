@@ -76,8 +76,8 @@ export function createAuthOtpDeliveryKey(): string {
 }
 
 /**
- * The provider's client reference for one send (GenNet's `csms_id`: at most
- * 20 alphanumerics): a digest of the whole delivery, channel and recipient, so
+ * The provider's client reference for one send (20 alphanumerics, short enough
+ * for a gateway's reference field): a digest of the whole delivery, channel and recipient, so
  * the same send keeps one reference and a different recipient or channel never
  * shares it. Cutting the joined ids instead would keep only the delivery key.
  */

@@ -5,9 +5,9 @@
   "plugins": [
     {
       "id": "scalius.bangladesh",
-      "version": "2.2.0",
+      "version": "2.3.0",
       "source": "plugins/bangladesh",
-      "sha256": "3895cd468aa310c313de05726243e88ea9ecab8933cf55723ae8cc7d9ee71abc"
+      "sha256": "af7239beb3bc13bfca581d63730a21335b9b46e4f16ed3c46801c47c18954a55"
     },
     {
       "id": "scalius.noor",
