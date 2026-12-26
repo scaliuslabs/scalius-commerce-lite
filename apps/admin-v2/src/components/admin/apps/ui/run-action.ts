@@ -14,7 +14,7 @@ import { translate } from "~/i18n";
 import { appUiMessages } from "~/i18n/app-ui";
 import { AdminApiResponseError } from "~/lib/admin-api-error";
 import { ADMIN_API_READ_TIMEOUT_CODE } from "~/lib/admin-api-timeout";
-import { fetchAppRoute } from "~/lib/app-route";
+import { downloadAppFile, fetchAppRoute } from "~/lib/app-route";
 import { isAppRouteDeclared, targetLocation, type AppAction, type AppSurfaces, type AppTarget } from "./surfaces";
 
 /** A button or form named a route (or method) the app never declared: nothing is sent. */
@@ -120,10 +120,20 @@ export async function runManifestAction(
   return ok;
 }
 
-/** Opens an action's `navigate` target: a dashboard page in place, an https site in a new tab. */
+/** Saves one of the app's files; one that is gone is said in a toast. */
+export async function saveAppFile(appId: string, file: string): Promise<void> {
+  try {
+    await downloadAppFile(appId, file);
+  } catch (error) {
+    toast.error(error instanceof AdminApiResponseError && error.status === 404 ? translate(appUiMessages, "fileGone") : appErrorMessage(error));
+  }
+}
+
+/** Opens an action's `navigate` target: a dashboard page in place, an https site in a new tab, a file by saving it. */
 export function openTarget(navigate: Navigate, app: Pick<AppSurfaces, "id">, target: PluginUiTarget): void {
   const location = targetLocation(app, target);
   if (!location) return;
-  if (location.kind === "external") window.open(location.href, "_blank", "noopener,noreferrer");
+  if (location.kind === "file") void saveAppFile(app.id, location.file);
+  else if (location.kind === "external") window.open(location.href, "_blank", "noopener,noreferrer");
   else void navigate({ to: location.to, ...(location.search ? { search: location.search } : {}) });
 }

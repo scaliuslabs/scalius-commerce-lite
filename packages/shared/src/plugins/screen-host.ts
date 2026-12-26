@@ -15,7 +15,7 @@ import {
 } from "./screens";
 import { isAppRouteSubpath } from "./route-path";
 import type { PLUGIN_HTTP_METHODS } from "./manifest";
-import { DOWNLOADS_NOT_YET } from "./not-yet";
+import { PLUGIN_FILE_ID_PATTERN, PLUGIN_FILE_ID_RULE } from "./uploads";
 
 /** A request the screen's promise rejects with; `status` when the store answered. */
 export class ScreenHostError extends Error {
@@ -49,6 +49,8 @@ export interface ScreenHostOptions {
   store: ScreenDeviceStore;
   print(html: string): Promise<void>;
   scan(): Promise<{ code: string } | null>;
+  /** Saves one of the app's files on the device. */
+  download(fileId: string): Promise<void>;
   close(): void;
   /** The screen's code runs, or its `setup` failed. */
   state(state: "started" | "failed"): void;
@@ -286,8 +288,9 @@ export function createScreenHost(options: ScreenHostOptions) {
         printing = false;
       }
     },
-    async download() {
-      throw new ScreenHostError("failed", DOWNLOADS_NOT_YET);
+    async download(fileId) {
+      if (typeof fileId !== "string" || !PLUGIN_FILE_ID_PATTERN.test(fileId)) throw new ScreenHostError("invalid", `download(fileId): ${PLUGIN_FILE_ID_RULE}`);
+      await options.download(fileId);
     },
     async scan() {
       if (scanning) throw new ScreenHostError("busy", "The scanner is open.");

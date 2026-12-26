@@ -60,14 +60,15 @@ export function resourcePath(resource: PluginUiResource, id: string): string {
   }
 }
 
-/** Where a link from an app goes: a dashboard route, or an https site in a new tab. */
+/** Where a link from an app goes: a dashboard route, an https site in a new tab, or one of the app's files, which is saved. */
 export type AppTargetLocation =
   | { kind: "internal"; to: string; search?: Record<string, string> }
-  | { kind: "external"; href: string };
+  | { kind: "external"; href: string }
+  | { kind: "file"; file: string };
 
 /**
  * Resolves an app's link target (already validated by the UI schema): only
- * this app's own pages, Scalius resource pages, or https sites.
+ * this app's own pages and files, Scalius resource pages, or https sites.
  */
 export function targetLocation(app: Pick<AppSurfaces, "id">, target: PluginUiTarget): AppTargetLocation | null {
   switch (target.kind) {
@@ -78,6 +79,8 @@ export function targetLocation(app: Pick<AppSurfaces, "id">, target: PluginUiTar
     case "external":
       // The schema allows only https; checked again because a link must never run script.
       return /^https:\/\//i.test(target.href) ? { kind: "external", href: target.href } : null;
+    case "file":
+      return { kind: "file", file: target.file };
     default:
       return null;
   }

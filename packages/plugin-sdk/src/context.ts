@@ -11,7 +11,7 @@ import type { PluginJob } from "@scalius/shared/plugins/jobs";
 import type { Buyer, Person, PluginMessageHtml, PluginMessageResult } from "@scalius/shared/plugins/messaging";
 import type { AppText } from "@scalius/shared/plugins/reader-text";
 import type { MessagingChannel } from "@scalius/shared/plugins/providers/channels";
-import type { PluginFile, PluginFileSlice, PluginFileType } from "@scalius/shared/plugins/uploads";
+import type { PluginFile, PluginFileSlice, PluginFileType, PluginRouteTextType } from "@scalius/shared/plugins/uploads";
 import type { StableOperations } from "./operations.gen";
 
 export type { StableInputSchemas, StableOperations, StableSchemas } from "./operations.gen";
@@ -19,7 +19,7 @@ export type { PluginCustomerRole, PluginCustomerRoleGrant } from "@scalius/share
 export type { PluginJob, PluginJobStatus, PluginJobStepInput, PluginJobStepResult } from "@scalius/shared/plugins/jobs";
 export type { Buyer, Person, PluginMessageHtml, PluginMessageLater, PluginMessageRefusal, PluginMessageRefused, PluginMessageResult, PluginMessageSent } from "@scalius/shared/plugins/messaging";
 export type { MessagingChannel } from "@scalius/shared/plugins/providers/channels";
-export type { PluginFile, PluginFileSlice, PluginFileType } from "@scalius/shared/plugins/uploads";
+export type { PluginFile, PluginFileSlice, PluginFileType, PluginRouteTextType } from "@scalius/shared/plugins/uploads";
 
 /** Store facts every handler may read. */
 export interface PluginStoreInfo {
@@ -481,11 +481,18 @@ export interface PluginFiles {
    * Makes a file from `data` (text, or bytes), or from what one of your
    * `allowedHosts` answers (`from`): the store fetches it, bytes and all, so
    * a label or an invoice your service serves as a PDF never passes through
-   * your code. It lives `ttlSeconds` (left out: 72 hours). Not yet in this
-   * version.
+   * your code. It is kept when the answer is a 2xx and starts as its
+   * `mediaType` does. It lives `ttlSeconds` (left out: 72 hours; at most a
+   * year). `data` is at most 1 MiB; the store's size for one file bounds what
+   * is fetched and appended.
    */
   create(file: { name: string; mediaType: PluginFileType; ttlSeconds?: number } & ({ data: string | Uint8Array; from?: undefined } | { from: PluginFileSource; data?: undefined })): Promise<PluginFile>;
-  /** Adds to the end of a file the app made: a long export is written by a job, a piece each step. Not yet in this version. */
+  /**
+   * Adds to the end of a file the app made, at most 1 MiB a call: a long
+   * export is written by a job, a piece each step (at most 500). A step that
+   * runs again after a crash replaces the pieces it wrote before, so write a
+   * file from one job.
+   */
   append(id: string, data: string | Uint8Array): Promise<PluginFile>;
   /** One of the app's files (its name, type and size), or null. */
   get(id: string): Promise<PluginFile | null>;
@@ -498,7 +505,7 @@ export interface PluginFiles {
    * call; keep `nextOffset` in the job's state.
    */
   read(id: string, options?: { offset?: number; length?: number }): Promise<PluginFileSlice>;
-  /** Deletes the file once the app is done with it (true when there was one). A file staff gave goes by itself after 72 hours. */
+  /** Deletes the file once the app is done with it (true when there was one): nobody can open it from now on, and who is reading it already reads to its end. A file staff gave goes by itself after 72 hours. */
   delete(id: string): Promise<boolean>;
 }
 
@@ -647,7 +654,10 @@ export interface PluginStorefrontRoutes {
 }
 
 /**
- * Responses are always JSON (`body`, or nothing for 204). A plugin may not
+ * A route answers one of: JSON (`body`, or nothing for 204), one of the app's
+ * files (`file`), or text of another type (`text`), the last two on public and
+ * webhook routes. A file and text are saved by a browser, never shown as a
+ * page, and a file answers `If-None-Match`. A plugin may not
  * set cookies, CSP, CORS, `content-type` or redirect `location` headers.
  * Admin responses are never cached. A public or webhook response is
  * `no-store` unless it sets exactly `cache-control: public, max-age=N` with
@@ -663,4 +673,8 @@ export interface PluginRouteResponse {
    * `{ redirect }` for a proxied page navigation.
    */
   body?: unknown;
+  /** The id of one of the app's files (`ctx.files`), streamed: a feed keeps this route's address and the app swaps the id. */
+  file?: string;
+  /** At most 1 MiB of text that is not JSON: a feed of one page, an answer to a service that reads XML. */
+  text?: { mediaType: PluginRouteTextType; content: string };
 }

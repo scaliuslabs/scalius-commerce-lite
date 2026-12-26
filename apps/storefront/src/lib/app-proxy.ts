@@ -39,7 +39,7 @@ const PLUGIN_ID = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?\.[a-z0-9](?:[a-z0-9-]{0
 const ROUTE_NAME = /^[a-z][a-z0-9_-]{0,47}$/;
 const METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"]);
 const FORWARDED_REQUEST_HEADERS = ["accept", "accept-language", "content-type", "if-none-match", "user-agent", "x-requested-with"];
-const FORWARDED_RESPONSE_HEADERS = ["content-type", "cache-control", "etag", "vary", "allow", "retry-after"];
+const FORWARDED_RESPONSE_HEADERS = ["content-type", "content-disposition", "cache-control", "etag", "vary", "allow", "retry-after"];
 export const APP_PROXY_MAX_BODY_BYTES = 256 * 1024;
 /** Largest app answer read to find a page or redirect; a larger one passes through unread. */
 const APP_PROXY_MAX_PAGE_ANSWER_BYTES = 512 * 1024;

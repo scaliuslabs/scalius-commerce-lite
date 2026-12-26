@@ -98,6 +98,40 @@ export async function fetchAppDocument(pluginId: string, route: string, request:
   return response.body;
 }
 
+/** The name the store saves a file under (`Content-Disposition`, `filename*`). */
+const savedName = (header: string | null): string => {
+  const encoded = /filename\*=UTF-8''([^;]+)/i.exec(header ?? "")?.[1];
+  try {
+    return encoded ? decodeURIComponent(encoded) : "file";
+  } catch {
+    return "file";
+  }
+};
+
+/**
+ * Saves one of an app's files on this device (`/api/v1/plugins/<id>/files/<file id>`).
+ * It is read first, so a file that is gone is a message and never a saved error.
+ */
+export async function downloadAppFile(pluginId: string, fileId: string): Promise<void> {
+  const response = await fetch(withDashboardBasePath(`/api/v1/plugins/${encodeURIComponent(pluginId)}/files/${encodeURIComponent(fileId)}`), {
+    headers: { "Accept-Language": getLocale() },
+    credentials: "same-origin",
+    cache: "no-store",
+  });
+  if (response.status === 401) void noticeAdminUnauthorized();
+  if (!response.ok) {
+    const failure = platformFailure(await response.json().catch(() => null));
+    throw new AdminApiResponseError(failure?.message ?? "", response.status, failure?.code ?? APP_ROUTE_BAD_ANSWER);
+  }
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = savedName(response.headers.get("Content-Disposition"));
+  link.click();
+  // Some browsers begin to read the address only after the click returned.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
 /** A file the dashboard stored for one of an app's admin forms (`file-field`). */
 export interface AppUpload {
   id: string;

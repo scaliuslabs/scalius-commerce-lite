@@ -18,6 +18,7 @@ import { notificationOutboxDueProbes, pruneStaffAlerts, sendAdPurchasesHeldNotic
 import { sealAnalyticsDays } from "@scalius/core/modules/analytics";
 import { sweepAutoFulfilment, sweepExpiredShipmentClaims } from "@scalius/core/modules/fulfilment";
 import { sweepOrphanConversationAttachments } from "@scalius/core/modules/conversations";
+import { appFileDueProbe, sweepAppFiles } from "@scalius/core/modules/app-files";
 import { buyerUploadDueProbes, sweepBuyerUploads } from "@scalius/core/modules/buyer-uploads";
 import { flushPendingMetaPurchaseOutbox } from "@scalius/core/integrations/meta/purchase-outbox";
 import { CAPI_LOG_PURGE_LIMIT, purgeExpiredCapiLogs } from "@scalius/core/integrations/meta/capi-settings";
@@ -882,6 +883,17 @@ export const BACKGROUND_DRAINS: ReadonlyArray<BackgroundDrain> = [
         console.log(`[scheduled] Buyer upload sweep: orphans=${uploads.orphans}, retained=${uploads.retained}`);
       }
       return uploads;
+    },
+  },
+  {
+    // Files of apps that ended: run only when the probe finds one.
+    name: "app_file_sweep",
+    cost: { own: 3, limits: ["plugins.filesRemovedPerRun"] },
+    due: (db) => [appFileDueProbe(db)],
+    async run({ db, env, share }) {
+      const removed = await sweepAppFiles(db, env.BUCKET, { limit: share.of("plugins.filesRemovedPerRun") });
+      if (removed > 0) console.log(`[scheduled] App files removed: ${removed}`);
+      return removed;
     },
   },
   {

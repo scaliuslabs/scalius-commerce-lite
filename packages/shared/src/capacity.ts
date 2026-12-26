@@ -674,6 +674,24 @@ export const LIMITS = /* @__PURE__ */ (() => ({
       from: "About a ninth of the database for one app",
       floor: 50 * MIB, ceiling: 1_024 * MIB, ceilingWhy: "the database is the store's first", step: MIB,
     }),
+    fileBytes: limit({
+      means: "Largest file one app can make.",
+      costs: { cpuMsPerRun: [5, 0.5 / MIB] },
+      from: "Estimate: a file is passed on as it is read, never held whole",
+      floor: 10 * MIB, ceiling: 100 * MIB, ceilingWhy: "a longer export is better as one file a month", step: MIB,
+    }),
+    filesBytes: limit({
+      means: "Files one app may keep together, beside its data; past it the app waits for one to end or deletes one.",
+      costs: {},
+      from: "The same everywhere: they are in the file storage, not the database",
+      floor: 500 * MIB, ceiling: 500 * MIB, ceilingWhy: "what is kept for good belongs with the merchant, not in an app",
+    }),
+    filesRemovedPerRun: limit({
+      means: "Files of apps one run removes once they ended.",
+      costs: { dbCallsPerRun: [30, 1] },
+      from: TICK_TEST,
+      floor: 1, ceiling: 50, ceilingWhy: TICK_WHY,
+    }),
     invocationsPerMinute: limit({
       means: "Event, route and scheduled runs of one app a minute.",
       costs: { requestsPerDay: [40_000, 100] },
