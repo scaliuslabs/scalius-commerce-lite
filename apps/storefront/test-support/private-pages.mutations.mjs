@@ -539,7 +539,7 @@ export const MUTATIONS = {
   },
   "H-q the blocks' renderer fetched only after the cart check": {
     why: "a slow check and a slow download follow each other: past the first view's wait the blocks land under the lines and push them",
-    rewrites: [rewrite("apps/storefront/src/lib/cart/client.ts", "  if (firstRevealHeld) prepareBuyerUi();\n", "")],
+    rewrites: [rewrite("apps/storefront/src/lib/cart/client.ts", "  if (blocksRoot) prepareBuyerUi();\n", "")],
     cases: ["the customer's cart with a slow check, and the next view"],
     expect: /layout shift: the page moved under the buyer as it arrived/,
   },
