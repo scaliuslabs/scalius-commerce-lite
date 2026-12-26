@@ -8,7 +8,7 @@
 // page header), a resource card or home widget, or an action's answer in a
 // dialog. Inside a card, the app's own `card` nodes become sections, so a
 // card is never drawn inside a card.
-import { createContext, Fragment, lazy, useContext, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { createContext, Fragment, useContext, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "~/lib/toast";
@@ -62,6 +62,7 @@ import { allowMerchantHost } from "~/lib/api-mutations/apps";
 import { queryKeys } from "~/lib/query-keys";
 import { AdminApiResponseError } from "~/lib/admin-api-error";
 import { uploadAppFile } from "~/lib/app-route";
+import { lazy } from "~/lib/lazy";
 import { formatFileSize } from "~/components/admin/media-manager/utils/formatters";
 import { appUiMessages } from "~/i18n/app-ui";
 import { fieldMessages } from "~/i18n/field";

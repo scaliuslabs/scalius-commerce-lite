@@ -39,6 +39,7 @@ import {
 import { fixtureObject, objectMediaIds } from "./objects";
 import { NOOR_EXTENSION, noorSectionSurfaces } from "./noor";
 import { GALLERY_LISTING_EXTENSION } from "./listing-app-extension";
+import { galleryFloatExtensions } from "./float-app-extension";
 import { GALLERY_CHROME_EXTENSION, GALLERY_FORGED_CHROME_EXTENSION, galleryProbeChromeApp } from "./chrome-app-extension";
 
 /**
@@ -131,10 +132,13 @@ function layout(entry: GalleryEntry) {
     currency: { code: "BDT", symbol: "৳", decimalPlaces: 2, priceIncrementMinor: 100 },
     ...(markets(entry) ? { markets: markets(entry) } : {}),
     theme,
-    ...(entry.scenario.noor || entry.scenario.listingApp || entry.scenario.buyerChrome
+    // The store's cookie question is part of what floats: the store sends events from its server, so it asks.
+    ...(entry.scenario.floats ? { tracking: { serverEvents: true, consentOtherRegions: "opt_in" } } : {}),
+    ...(entry.scenario.noor || entry.scenario.listingApp || entry.scenario.buyerChrome || entry.scenario.floats
       ? { appExtensions: [
         ...(entry.scenario.noor === "active" ? [NOOR_EXTENSION] : []),
         ...(entry.scenario.listingApp ? [GALLERY_LISTING_EXTENSION] : []),
+        ...(entry.scenario.floats ? galleryFloatExtensions(entry.scenario.floats) : []),
         ...(entry.scenario.buyerChromeApp ? [galleryProbeChromeApp(entry.scenario.buyerChromeApp)].filter((app) => app !== null)
           : entry.scenario.buyerChrome ? [entry.scenario.buyerChrome === "forged" ? GALLERY_FORGED_CHROME_EXTENSION : GALLERY_CHROME_EXTENSION] : []),
       ] }

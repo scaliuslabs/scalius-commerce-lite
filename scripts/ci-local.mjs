@@ -126,6 +126,7 @@ export function ciSteps({ base, scripts, reportDir = "<run>/suite-report", bundl
   ];
   // Real presses on the checkout's button while the server is still answering the last field (about a minute).
   if (scripts["test:first-press"]) steps.push({ id: "first-press", name: "The first press arrives", cmd: "pnpm test:first-press", broad: true });
+  if (scripts["test:floats"]) steps.push({ id: "floats", name: "What apps let float covers nothing", cmd: "pnpm test:floats", broad: true });
   if (scripts["test:private-pages"]) {
     steps.push({
       id: "private-pages",

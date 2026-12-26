@@ -203,19 +203,13 @@ export async function checkAndAlertLowStock(
 
 /**
  * `checkAndAlertLowStock` for several SKUs at once, as one read (the SKUs and
- * their alert rows) and at most one batch of the alert writes that change
- * something: none when no SKU is low and none has an open alert, the common
- * case after an order's stock moves. Same outcome per SKU; no result, since
- * no caller of a set notifies from it. 90 SKUs a wave (D1's bound list).
+ * their alert rows) and at most two writes over one bound JSON list each,
+ * however many SKUs: none when no SKU is low and none has an open alert, the
+ * common case after an order's stock moves. Same outcome per SKU; no result,
+ * since no caller of a set notifies from it.
  */
 export async function refreshLowStockAlerts(db: Database, variantIds: readonly string[]): Promise<void> {
   const ids = [...new Set(variantIds)];
-  for (let index = 0; index < ids.length; index += 90) {
-    await refreshLowStockAlertWave(db, ids.slice(index, index + 90));
-  }
-}
-
-async function refreshLowStockAlertWave(db: Database, ids: readonly string[]): Promise<void> {
   if (ids.length === 0) return;
   const [variants, alerts] = await safeBatch(db, [
     db.select({
@@ -236,57 +230,51 @@ async function refreshLowStockAlertWave(db: Database, ids: readonly string[]): P
   ] as const);
   const variantById = new Map(variants.map((variant) => [variant.id, variant]));
   const alertByVariant = new Map(alerts.map((alert) => [alert.variantId, alert.alertStatus]));
-  const writes: unknown[] = [];
-  const resolve = (variantId: string, currentQty?: number) => writes.push(db.update(productLowStockAlerts).set({
-    ...(currentQty === undefined ? {} : { currentQty }),
-    alertStatus: "resolved",
-    resolvedAt: sql`unixepoch()`,
-    updatedAt: sql`unixepoch()`,
-  }).where(and(eq(productLowStockAlerts.variantId, variantId), ne(productLowStockAlerts.alertStatus, "resolved"))));
+  // `q`: null for a SKU that is no longer sold or tracked by a buyer's page: its last quantity stays.
+  const over: Array<{ v: string; q: number | null }> = [];
+  const low: Array<{ i: string; v: string; p: string; q: number; t: number }> = [];
   for (const variantId of ids) {
     const variant = variantById.get(variantId);
     const status = alertByVariant.get(variantId);
     const open = status !== undefined && status !== "resolved";
-    if (!variant) {
-      if (open) resolve(variantId);
-      continue;
-    }
-    const available = variant.stock - variant.reservedStock;
-    const threshold = isLowStockThresholdEnabled(variant.lowStockThreshold) ? variant.lowStockThreshold : 0;
-    if (!variant.trackInventory || available > threshold) {
-      if (open) resolve(variantId, available);
-      continue;
-    }
-    const now = new Date();
-    if (status === undefined) {
-      writes.push(db.insert(productLowStockAlerts).values({
-        id: crypto.randomUUID(),
-        variantId,
-        productId: variant.productId,
-        currentQty: available,
-        threshold,
-        alertStatus: "active",
-        alertSentAt: now,
-        createdAt: now,
-        updatedAt: now,
-      }).onConflictDoNothing({ target: productLowStockAlerts.variantId }));
-    } else if (status === "resolved") {
-      writes.push(db.update(productLowStockAlerts).set({
-        currentQty: available,
-        threshold,
-        alertStatus: "active",
-        alertSentAt: now,
-        acknowledgedAt: null,
-        resolvedAt: null,
-        updatedAt: sql`unixepoch()`,
-      }).where(eq(productLowStockAlerts.variantId, variantId)));
+    const available = variant ? variant.stock - variant.reservedStock : null;
+    const threshold = variant && isLowStockThresholdEnabled(variant.lowStockThreshold) ? variant.lowStockThreshold : 0;
+    if (!variant || available === null || !variant.trackInventory || available > threshold) {
+      if (open) over.push({ v: variantId, q: available });
     } else {
-      writes.push(db.update(productLowStockAlerts).set({
-        currentQty: available,
-        threshold,
-        updatedAt: sql`unixepoch()`,
-      }).where(eq(productLowStockAlerts.variantId, variantId)));
+      low.push({ i: crypto.randomUUID(), v: variantId, p: variant.productId, q: available, t: threshold });
     }
+  }
+  const field = (key: string, type: "TEXT" | "INTEGER") => sql.raw(`CAST(json_extract(alerted.value, '$.${key}') AS ${type})`);
+  const reopened = sql`${productLowStockAlerts.alertStatus} = 'resolved'`;
+  const writes: unknown[] = [];
+  if (low.length > 0) {
+    writes.push(db.insert(productLowStockAlerts).select(sql`
+      SELECT ${field("i", "TEXT")}, ${field("v", "TEXT")}, ${field("p", "TEXT")}, ${field("q", "INTEGER")}, ${field("t", "INTEGER")},
+        'active', unixepoch(), NULL, NULL, unixepoch(), unixepoch()
+      FROM json_each(${JSON.stringify(low)}) AS alerted WHERE 1 = 1
+    `).onConflictDoUpdate({
+      target: productLowStockAlerts.variantId,
+      set: {
+        currentQty: sql`excluded.current_qty`,
+        threshold: sql`excluded.threshold`,
+        // One that was over opens again; one that is open or seen stays so.
+        alertStatus: sql`CASE WHEN ${reopened} THEN 'active' ELSE ${productLowStockAlerts.alertStatus} END`,
+        alertSentAt: sql`CASE WHEN ${reopened} THEN unixepoch() ELSE ${productLowStockAlerts.alertSentAt} END`,
+        acknowledgedAt: sql`CASE WHEN ${reopened} THEN NULL ELSE ${productLowStockAlerts.acknowledgedAt} END`,
+        resolvedAt: sql`CASE WHEN ${reopened} THEN NULL ELSE ${productLowStockAlerts.resolvedAt} END`,
+        updatedAt: sql`unixepoch()`,
+      },
+    }));
+  }
+  if (over.length > 0) {
+    const now = sql`(SELECT ${field("q", "INTEGER")} FROM json_each(${JSON.stringify(over)}) AS alerted WHERE ${field("v", "TEXT")} = ${sql.raw('"product_low_stock_alerts"."variant_id"')})`;
+    writes.push(db.update(productLowStockAlerts).set({
+      currentQty: sql`COALESCE(${now}, ${productLowStockAlerts.currentQty})`,
+      alertStatus: "resolved",
+      resolvedAt: sql`unixepoch()`,
+      updatedAt: sql`unixepoch()`,
+    }).where(and(inJsonArray(productLowStockAlerts.variantId, over.map((row) => row.v)), ne(productLowStockAlerts.alertStatus, "resolved"))));
   }
   if (writes.length > 0) await safeBatch(db, writes as never);
 }

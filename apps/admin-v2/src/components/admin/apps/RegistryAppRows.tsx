@@ -2,7 +2,7 @@
 // first opens (the API reads each registry's index, so the Apps page's first
 // render never asks for it): apps no one has installed, each opening its
 // install listing. An installed app's newer version is offered on its page.
-import { lazy, Suspense, useState, type ReactNode } from "react";
+import { Suspense, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -12,6 +12,7 @@ import { useMessages } from "~/i18n";
 import { installedAppsMessages } from "~/i18n/apps";
 import { appsLifecycleMessages } from "~/i18n/apps-lifecycle";
 import { appRegistryQueryOptions, type RegistryApp } from "~/lib/api-query-options/apps-lifecycle";
+import { lazy } from "~/lib/lazy";
 import { AppIcon } from "./AppIcon";
 
 const RegistryAppDialog = lazy(() => import("./RegistryAppDialog").then((module) => ({ default: module.RegistryAppDialog })));

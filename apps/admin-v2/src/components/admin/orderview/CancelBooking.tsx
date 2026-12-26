@@ -1,17 +1,18 @@
-import { lazy, Suspense, useState } from "react";
+import { Suspense, useState } from "react";
 import { CANCELLABLE_SHIPMENT_STATUSES, isSettledShipment } from "@scalius/shared/shipment-state";
 import { Button } from "~/components/ui/button";
 import { useOpenedOnce } from "~/hooks/use-opened-once";
 import { useMessages } from "~/i18n";
 import { orderDetailMessages } from "~/i18n/order-detail";
 import { useCancelBooking } from "~/lib/api-mutations/orders";
+import { lazy } from "~/lib/lazy";
 import type { Order, OrderShipment } from "./types";
 
 const ConfirmDialog = lazy(() => import("~/components/admin/shared/ConfirmDialog").then((module) => ({ default: module.ConfirmDialog })));
 
 /** The courier of a parcel nobody has picked up, when the store can ask it to cancel; null otherwise. */
-export function cancellableCourier(order: Pick<Order, "deliveryProviders">, shipment: Pick<OrderShipment, "status" | "providerType" | "externalId">): string | null {
-  if (!shipment.externalId || !(CANCELLABLE_SHIPMENT_STATUSES as readonly string[]).includes(shipment.status)) return null;
+export function cancellableCourier(order: Pick<Order, "deliveryProviders">, shipment: Pick<OrderShipment, "status" | "providerType" | "externalId" | "pickedUpAt">): string | null {
+  if (!shipment.externalId || shipment.pickedUpAt || !(CANCELLABLE_SHIPMENT_STATUSES as readonly string[]).includes(shipment.status)) return null;
   const provider = order.deliveryProviders?.find((candidate) => candidate.type === shipment.providerType);
   return provider?.canCancelShipment ? provider.courierName : null;
 }

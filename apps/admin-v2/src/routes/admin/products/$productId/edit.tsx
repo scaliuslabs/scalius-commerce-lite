@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useMemo, useRef, useState } from "react";
 import { createFileRoute, notFound, useNavigate } from "@tanstack/react-router";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { ProductForm, type ProductDraftReader } from "~/components/admin/ProductForm";
@@ -30,6 +30,7 @@ import { recordHead } from "~/i18n/page-titles";
 import { loadEditorRecord } from "~/lib/route-query-warming";
 import { PresenceSlot, announceSave, presenceKey } from "~/lib/realtime/store";
 import { sameFormValue } from "~/lib/form-values";
+import { lazy } from "~/lib/lazy";
 import { productSkuSummaries } from "~/components/admin/product-form/kits/kit-types";
 
 /**

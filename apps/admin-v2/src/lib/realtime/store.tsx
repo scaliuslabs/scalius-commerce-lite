@@ -13,10 +13,11 @@
  * loads everything else (avatars, the editing banner, field rings, the save
  * notice, focus reporting) a moment later, so no route pays for it up front.
  */
-import { createContext, lazy, Suspense } from "react";
+import { createContext, Suspense } from "react";
 import type { PresenceKeyPrefix, PresenceListPrefix } from "@scalius/shared/realtime";
 import type { RealtimeHandle, RealtimeListener } from "./connection";
 import { setRealtimeOpen } from "../admin-query-client";
+import { lazyQuiet } from "~/lib/lazy";
 
 export type PresencePrefix = PresenceKeyPrefix;
 
@@ -146,7 +147,7 @@ export function isFieldKey(value: unknown): value is string {
 
 // -- The visible parts, loaded after the first render --------------------
 
-const EditorPresenceView = lazy(() => import("~/components/admin/realtime/EditorPresenceView"));
+const EditorPresenceView = lazyQuiet(() => import("~/components/admin/realtime/EditorPresenceView"));
 
 export interface PresenceSlotProps {
   /** `presenceKey(prefix, id)`; null for a new, unsaved record (renders nothing). */

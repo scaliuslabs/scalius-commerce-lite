@@ -56,6 +56,7 @@ import {
   type ProviderAnswer,
   type ProviderConnection,
 } from "@scalius/shared/plugins/providers";
+import { salvageProviderAnswer } from "@scalius/shared/plugins/providers/salvage";
 import { appTextIn, mapAppText, type AppText } from "@scalius/shared/plugins/reader-text";
 import { PROVIDER_PROTECTED_DATA, grantedProtectedData, projectProviderInput } from "@scalius/shared/plugins/protected-data";
 import { checkPluginJobStep, type PluginJobStepInput } from "@scalius/shared/plugins/jobs";
@@ -297,6 +298,12 @@ export class PluginHost {
     if (!outcome.ok) throw providerFailure(outcome, declaration.name, this.language);
     const parsed = schemas.output.safeParse(outcome.value);
     if (!parsed.success) {
+      const salvaged = salvageProviderAnswer(kind, operation, outcome.value);
+      if (salvaged) {
+        // The courier has acted: what can be read of its answer counts, and the author hears once what could not.
+        this.notice(installation, source, [`The ${operation} answer does not fit at ${salvaged.fields.join(", ")}: the store goes on without it.`]);
+        return answerFor(salvaged.answer, this.language) as HostAnswer<K, M>;
+      }
       const issue = parsed.error.issues[0];
       // The path only: an invalid answer can hold provider payloads or buyer data.
       const rule = issue?.message === SEND_ANSWER_RULE ? `: ${SEND_ANSWER_RULE}` : "";

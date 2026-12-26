@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { orderRunRefusalText } from "~/i18n/order-run-refusals";
 import { formatOrderNumber } from "~/lib/order-number";
 import { Button } from "~/components/ui/button";
@@ -14,6 +14,7 @@ import { useOrderActionPermissions } from "~/hooks/use-order-action-permissions"
 import type { OrderActionBlock } from "@scalius/shared/order-admin-actions";
 import type { OrderDetailMessageKey } from "~/i18n/order-detail";
 import { clearOrderNotice } from "~/lib/order-notice";
+import { lazy } from "~/lib/lazy";
 import { useCancelRequestGuard } from "./CancelRequestGuard";
 import { restockedUnits, shippedCancelReason, unitsHandedOverForGood } from "./cancel-order";
 import { bookingsCanBeCancelled } from "./CancelBooking";
@@ -47,13 +48,11 @@ export function statusBlockText(
 // The cancel confirmation (its reason picker) loads when first asked for.
 const CancelOrderDialog = lazy(() => import("~/components/admin/order-list/CancelOrderDialog").then((module) => ({ default: module.CancelOrderDialog })));
 
-function courierNextStep(order: Pick<Order, "status" | "paymentMethod" | "shipments" | "deliveryProviders">): { href: string; label: OrderDetailMessageKey } {
+function courierNextStep(order: Pick<Order, "status" | "shipments" | "deliveryProviders">): { href: string; label: OrderDetailMessageKey } {
   if (bookingsCanBeCancelled(order)) return { href: "#order-shipments", label: "cancelBooking" };
   const status = order.status.toLowerCase();
   if (status !== "shipped") return { href: "#order-fulfilment", label: "shipments.cameBack" };
-  return order.paymentMethod === "cod"
-    ? { href: "#order-payment", label: "cod.markReturned" }
-    : { href: "#order-shipments", label: "primary.markDelivered" };
+  return { href: "#order-shipments", label: "parcelBack" };
 }
 
 /**

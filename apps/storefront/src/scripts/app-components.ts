@@ -248,7 +248,9 @@ export function createIslandElement(
       if (this.#connection) return;
       const connection: IslandConnection = { started: false, cleanups: new Set() };
       this.#connection = connection;
-      connection.cancelStart = atMoment(this, this.dataset.hydrate ?? "visible", "200px", () => void this.#mount(connection));
+      // A closed dialog is never seen nor reached, and its island is what opens it.
+      const hydrate = this.dataset.hydrate ?? "visible";
+      connection.cancelStart = atMoment(this, hydrate !== "load" && this.closest('[data-app-float="float.dialog"]') ? "idle" : hydrate, "200px", () => void this.#mount(connection));
     }
 
     disconnectedCallback(): void {
@@ -279,6 +281,22 @@ export function createIslandElement(
       const name = this.dataset.island ?? "";
       const context = contextFor(this);
       if (!ISLAND_NAME.test(name) || !context) return;
+      // In a box over the page (components/apps/AppFloat.astro, whose script holds the module already).
+      const box = this.closest<HTMLElement>("[data-app-float]");
+      const float = box && (await loadLazyScript(() => import("./app-float")).catch(() => null))?.floatBox(box);
+      if (!this.#current(connection)) return;
+      if (float) {
+        context.float = {
+          open: () => this.#current(connection) && float.open(),
+          close: () => { if (this.#current(connection)) float.close(); },
+          onChange: (listener) => {
+            if (!this.#current(connection)) return () => {};
+            const stop = float.onChange((open) => { if (this.#current(connection)) listener(open); });
+            connection.cleanups.add(stop);
+            return () => { if (connection.cleanups.delete(stop)) stop(); };
+          },
+        };
+      }
       // Host-owned subscriptions end even when an island omits its cleanup or
       // throws partway through mounting. A late callback cannot revive them.
       context.onCart = (listener) => {

@@ -18,6 +18,9 @@ import {
   type postApiV1AdminOrdersQuote,
 } from "@scalius/api-client/sdk";
 import { apiData, type ApiQuery, type ApiResult, type WithTimestamps } from "../api";
+import { translate } from "~/i18n";
+import { shipmentPaperMessages } from "~/i18n/shipment-papers";
+import { withDashboardBasePath } from "../dashboard-base-path";
 import { queryKeys } from "../query-keys";
 
 const FAST_STALE_TIME_MS = 1000 * 30;
@@ -154,10 +157,22 @@ export const orderCodQueryOptions = (orderId: string) =>
     staleTime: 0,
   });
 
+/** A label the store keeps is a path of this dashboard's API; one it could not keep is said beside the parcel's note. */
+function withPapers(shipment: OrderShipmentDto): OrderShipmentDto {
+  const missing = shipment.documents.some((paper) => paper.missing)
+    ? translate(shipmentPaperMessages, "labelMissing", { courier: shipment.courierName ?? shipment.providerName ?? translate(shipmentPaperMessages, "courier") })
+    : null;
+  return {
+    ...shipment,
+    labelUrl: shipment.labelUrl?.startsWith("/") ? withDashboardBasePath(shipment.labelUrl) : shipment.labelUrl,
+    note: [missing, shipment.note].filter(Boolean).join("\n") || null,
+  };
+}
+
 export const orderShipmentsQueryOptions = (orderId: string) =>
   queryOptions({
     queryKey: queryKeys.orders.shipments(orderId),
-    queryFn: () => apiData(getApiV1AdminOrdersByIdShipments({ path: { id: orderId } })),
+    queryFn: async () => (await apiData(getApiV1AdminOrdersByIdShipments({ path: { id: orderId } }))).map(withPapers),
     staleTime: 0,
   });
 

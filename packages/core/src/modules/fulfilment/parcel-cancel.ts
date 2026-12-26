@@ -8,15 +8,17 @@
 // says so wins, and staff read that instead.
 //
 // The courier's own "cancelled" (a push, a refresh) takes the same way back
-// (`takeBackCancelledParcel`): whichever comes second finds the hand-over
-// voided and nothing left to do.
+// (`takeBackHandOver`): whichever comes second finds the hand-over voided and
+// nothing left to do. So does a parcel staff have again and will send again
+// (`sendParcelAgain`): its units never stop being the order's.
 import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
-import { deliveryShipments, orderFulfillmentLines, orderFulfillments, orderItems, orders, OrderStatus, ShipmentStatus } from "@scalius/database/schema";
-import { and, eq, ne, sql } from "drizzle-orm";
+import { deliveryShipments, orderFulfillmentLines, orderFulfillments, orders, OrderStatus, ShipmentStatus } from "@scalius/database/schema";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
-import { CANCELLABLE_SHIPMENT_STATUSES } from "@scalius/shared/shipment-state";
-import { ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
-import { askCourierToCancel, shipmentMove, updateOrderStatusFromShipment, type CourierProvidersSource } from "../delivery";
+import { CANCELLABLE_SHIPMENT_STATUSES, isSettledShipment } from "@scalius/shared/shipment-state";
+import { isOrderOver } from "@scalius/shared/order-due";
+import { AppError, ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
+import { askCourierToCancel, holdUnfollowed, shipmentMove, updateOrderStatusFromShipment, type CourierProvidersSource, type PassedState } from "../delivery";
 import { isOrderInventoryConflictError, prepareTakenBackStock } from "../inventory";
 import {
     assertNoActivePaymentSessionAttempt,
@@ -28,68 +30,87 @@ import {
     noRefundLocksOrderForIdCondition,
     orderFulfilmentStatusSql,
     shipmentClaimShipmentStatusSql,
-    unitsKeptBackSql,
 } from "../order-kernel";
-import { buildOrderEventInsert, newOrderEventId, recordOrderEvent } from "../orders";
+import { buildOrderEventInsert, endParcelsWithNothingOut, newOrderEventId, recordOrderEvent } from "../orders";
 import { syncCourierFulfilmentFromShipment } from "./ledger";
+import { askWhereUnitsAre, onceTakenBack, PARCEL_ENDED } from "./parcel-units";
 
 type Statement = BatchItem<"sqlite">;
 const PARCEL_CANCEL_GUARD = "order_parcel_cancel_conflict";
 const ATTEMPTS = 3;
+export const NOTHING_TO_SEND_AGAIN = 'Nothing of this parcel is left to send to this customer. Press "It is here" instead.';
 /** The order states a parcel's units come back into: past them, or once one came back on a return, its units are a return's. */
 const TAKES_UNITS_BACK: ReadonlySet<string> = new Set([OrderStatus.CONFIRMED, OrderStatus.SHIPPED]);
-const canStillBeCancelled = (status: string): boolean => (CANCELLABLE_SHIPMENT_STATUSES as readonly string[]).includes(status);
+/** Nobody has the parcel yet. Its state alone does not say so: a courier says "pending" after a pick-up too. */
+const canStillBeCancelled = (parcel: { status: string; pickedUpAt: number | null }): boolean =>
+    parcel.pickedUpAt === null && (CANCELLABLE_SHIPMENT_STATUSES as readonly string[]).includes(parcel.status);
+
+/** The parcel left the store's hands, or may have, and nobody said yet where it ended. */
+export const isParcelOut = (status: string): boolean => status !== ShipmentStatus.CREATING && status !== ShipmentStatus.RECONCILE_REQUIRED
+    && (status === ShipmentStatus.FAILED || !isSettledShipment(status));
+
+/** What staff end the parcel with, in the same write: the courier's yes to their cancel, or their word that they have it and send it again. */
+type HandOverPress =
+    | { to: typeof ShipmentStatus.CANCELLED; rawStatus: string; courierName: string; actorId: string | null }
+    | { to: typeof ShipmentStatus.RETURNED; actorId: string | null };
 
 export interface TakenBack {
-    /** The parcel's state now: another than cancelled when it was picked up meanwhile, and nothing was written. */
+    /** The parcel's state now: another than the press asked for when it moved meanwhile, and nothing was written. */
     shipmentStatus: string;
     statusChange: { orderId: string; previousStatus: string; newStatus: string; version: number } | null;
     availabilityTransitionVariantIds: string[];
+    /** A hand-over was taken back by this very write. */
+    unitsBack: boolean;
 }
 
 /**
- * Takes back the units of a parcel its courier cancelled, once. With `press`
- * the parcel is still open and is cancelled in the same write, while it can
- * be (a rider assigned since staff pressed changes nothing about the courier's
- * yes); without it the courier's report already moved it.
+ * Takes back the units of a parcel that ended before the buyer had it, once,
+ * for the same order. With `press` the parcel is still open and ends in the
+ * same write, while it can (a rider assigned since staff pressed changes
+ * nothing about the courier's yes); without it the courier's own "cancelled"
+ * already moved it.
  *
- * The order goes back to confirmed, waiting to be sent again; it stays sent
- * when another parcel is out and nothing is left to send (the rest was
- * refunded).
+ * The order then stands as `onceTakenBack` says.
  */
-export async function takeBackCancelledParcel(
+export async function takeBackHandOver(
     db: Database,
     shipmentId: string,
-    press?: { rawStatus: string; courierName: string; actorId: string | null },
+    press?: HandOverPress,
+    /** It was cancelled and has moved on since, before its order followed that. */
+    calledOffBefore = false,
 ): Promise<TakenBack> {
     for (let attempt = 1; ; attempt += 1) {
-        const parcel = await db.select({ orderId: deliveryShipments.orderId, status: deliveryShipments.status })
+        const parcel = await db.select({ orderId: deliveryShipments.orderId, status: deliveryShipments.status, pickedUpAt: deliveryShipments.pickedUpAt, returningAt: deliveryShipments.returningAt })
             .from(deliveryShipments).where(eq(deliveryShipments.id, shipmentId)).get();
         if (!parcel) throw new NotFoundError("Shipment not found");
         const { orderId } = parcel;
-        const nothing: TakenBack = { shipmentStatus: parcel.status, statusChange: null, availabilityTransitionVariantIds: [] };
+        const nothing: TakenBack = { shipmentStatus: parcel.status, statusChange: null, availabilityTransitionVariantIds: [], unitsBack: false };
         // The courier's own word may have cancelled it first: what that left undone is done here.
-        const cancels = press && parcel.status !== ShipmentStatus.CANCELLED ? press : null;
+        const ends = press && parcel.status !== press.to ? press : null;
         const from = parcel.status;
-        if (cancels ? !canStillBeCancelled(from) : from !== ShipmentStatus.CANCELLED) return nothing;
+        if (ends ? !(ends.to === ShipmentStatus.CANCELLED ? canStillBeCancelled(parcel) : isParcelOut(from) || from === ShipmentStatus.CANCELLED)
+            : !calledOffBefore && (from !== (press ? press.to : ShipmentStatus.CANCELLED) || (!press && parcel.returningAt !== null))) return nothing;
 
         const order = await db.select({
+            id: orders.id,
             status: orders.status,
             version: orders.version,
+            paymentStatus: orders.paymentStatus,
             shipmentClaimId: orders.shipmentClaimId,
             shipmentClaimExpiresAt: orders.shipmentClaimExpiresAt,
             shipmentClaimShipmentStatus: shipmentClaimShipmentStatusSql(),
         }).from(orders).where(eq(orders.id, orderId)).get();
         if (!order) throw new NotFoundError("Order not found");
         const handOver = TAKES_UNITS_BACK.has(order.status) ? await readHandOver(db, orderId, shipmentId) : null;
-        if (!handOver && !cancels) return nothing;
+        if (!handOver && (!ends || PARCEL_ENDED.has(from))) return nothing;
+        const once = handOver ? await onceTakenBack(db, order, handOver.lines) : null;
+        if (press?.to === ShipmentStatus.RETURNED && (!once?.leftToSend || isOrderOver(order))) throw new ConflictError(NOTHING_TO_SEND_AGAIN);
         assertNoActiveShipmentClaim(order);
         await assertNoRefundLocksOrder(db, orderId);
         await assertNoActivePaymentSessionAttempt(db, orderId);
 
-        const staysSent = handOver !== null && handOver.othersOut && handOver.leftToSend === 0;
-        const nextStatus = handOver && order.status === OrderStatus.SHIPPED && !staysSent ? OrderStatus.CONFIRMED : order.status;
-        const stands = and(eq(deliveryShipments.id, shipmentId), eq(deliveryShipments.status, from));
+        const nextStatus = (once?.status ?? order.status) as typeof OrderStatus.CONFIRMED;
+        const stands = and(eq(deliveryShipments.id, shipmentId), eq(deliveryShipments.status, from), ...(ends?.to === ShipmentStatus.CANCELLED ? [isNull(deliveryShipments.pickedUpAt)] : []));
         const unchanged = and(
             eq(orders.id, orderId),
             eq(orders.version, order.version),
@@ -105,14 +126,21 @@ export async function takeBackCancelledParcel(
                 AND EXISTS (SELECT 1 FROM ${deliveryShipments} WHERE ${stands})
                 AND ${handOver ? sql`EXISTS (SELECT 1 FROM ${orderFulfillments} WHERE ${orderFulfillments.id} = ${handOver.id} AND ${orderFulfillments.status} = 'active')` : sql`1 = 1`}`,
             PARCEL_CANCEL_GUARD),
-            ...(cancels ? [
-                shipmentMove(db, ShipmentStatus.CANCELLED, "courier", stands, { rawStatus: cancels.rawStatus, lastChecked: new Date() }) as Statement,
+            ...(press?.to === ShipmentStatus.RETURNED ? [
+                // One that was cancelled stays so.
+                shipmentMove(db, from === ShipmentStatus.CANCELLED ? from : ShipmentStatus.RETURNED, "courier", stands, { returningAt: null, pickedUpAt: null }) as Statement,
+                buildOrderEventInsert(db, {
+                    id: newOrderEventId(), orderId, kind: "parcel_returned", actorId: press.actorId,
+                    data: { shipmentId, quantity: handOver!.lines.reduce((sum, line) => sum + line.quantity, 0) },
+                }, sql`1 = 1`) as Statement,
+            ] : ends?.to === ShipmentStatus.CANCELLED ? [
+                shipmentMove(db, ShipmentStatus.CANCELLED, "courier", stands, { rawStatus: ends.rawStatus, lastChecked: new Date() }) as Statement,
                 buildOrderEventInsert(db, {
                     id: newOrderEventId(),
                     orderId,
                     kind: "courier_report",
-                    actorId: cancels.actorId,
-                    data: { shipmentId, courierName: cancels.courierName, outcome: "cancel_cancelled", previousStatus: from, reportedStatus: ShipmentStatus.CANCELLED, rawStatus: cancels.rawStatus },
+                    actorId: ends.actorId,
+                    data: { shipmentId, courierName: ends.courierName, outcome: "cancel_cancelled", previousStatus: from, reportedStatus: ShipmentStatus.CANCELLED, rawStatus: ends.rawStatus },
                 }, sql`1 = 1`) as Statement,
             ] : []),
             ...(handOver ? [
@@ -138,14 +166,15 @@ export async function takeBackCancelledParcel(
         }
         await stock?.afterCommit();
         return {
-            shipmentStatus: ShipmentStatus.CANCELLED,
+            shipmentStatus: press?.to ?? ShipmentStatus.CANCELLED,
             statusChange: nextStatus === order.status ? null : { orderId, previousStatus: order.status, newStatus: nextStatus, version: order.version + 1 },
             availabilityTransitionVariantIds: stock?.availabilityTransitionVariantIds ?? [],
+            unitsBack: handOver !== null,
         };
     }
 }
 
-/** The parcel's active hand-over, and what its order looks like once those units are back. */
+/** The parcel's active hand-over. */
 async function readHandOver(db: Database, orderId: string, shipmentId: string) {
     const lines = await db.select({
         fulfillmentId: orderFulfillments.id,
@@ -154,46 +183,56 @@ async function readHandOver(db: Database, orderId: string, shipmentId: string) {
         quantity: orderFulfillmentLines.quantity,
     }).from(orderFulfillments)
         .innerJoin(orderFulfillmentLines, eq(orderFulfillmentLines.fulfillmentId, orderFulfillments.id))
-        .where(and(eq(orderFulfillments.shipmentId, shipmentId), eq(orderFulfillments.status, "active"), sql`NOT ${handOverReturnedSql(orderFulfillments.id)}`))
+        .where(and(eq(orderFulfillments.shipmentId, shipmentId), eq(orderFulfillments.status, "active"), sql`NOT ${handOverReturnedSql(orderFulfillments.id, orderFulfillments.shipmentId)}`))
         .all();
     const [first] = lines;
     if (!first) return null;
-    const back = new Map(lines.map((line) => [line.orderItemId, line.quantity]));
-    const [items, others] = await Promise.all([
-        db.select({
-            id: orderItems.id,
-            quantity: orderItems.quantity,
-            handedOver: orderItems.fulfilledQuantity,
-            keptBack: unitsKeptBackSql(),
-        }).from(orderItems).where(and(eq(orderItems.orderId, orderId), eq(orderItems.fulfillmentType, "ship"))).all(),
-        db.select({ id: orderFulfillments.id }).from(orderFulfillments).where(and(
-            eq(orderFulfillments.orderId, orderId),
-            eq(orderFulfillments.kind, "ship"),
-            eq(orderFulfillments.status, "active"),
-            ne(orderFulfillments.id, first.fulfillmentId),
-        )).limit(1).all(),
-    ]);
-    return {
-        id: first.fulfillmentId,
-        locationId: first.locationId,
-        lines,
-        othersOut: others.length > 0,
-        leftToSend: items.reduce((sum, item) => sum + Math.max(0, item.quantity - item.handedOver + (back.get(item.id) ?? 0) - item.keptBack), 0),
-    };
+    return { id: first.fulfillmentId, locationId: first.locationId, lines };
 }
 
 /**
  * The order and its stock follow a parcel's new state, whoever reported it.
- * The ledger goes first for units the courier holds (the delivered gate reads
- * them), after the order for units that came back; a cancelled parcel is one
- * write of its own.
+ * The ledger goes first (the delivered gate reads it); a cancelled parcel is
+ * one write of its own, and one the store has again is staff's
+ * (`takeParcelBack`). `repairs`: the states it passed while its order waited,
+ * which the order follows before this one. A push that fails for a reason of
+ * the machine's is sent again by the courier; a Repair is not, so whatever
+ * fails there holds the parcel with what is still to follow.
  */
-export async function followParcel(db: Database, shipmentId: string, status: string) {
-    if (status === ShipmentStatus.CANCELLED) return takeBackCancelledParcel(db, shipmentId);
-    await syncCourierFulfilmentFromShipment(db, shipmentId, status);
-    const synced = await updateOrderStatusFromShipment(db, shipmentId, status);
-    await syncCourierFulfilmentFromShipment(db, shipmentId, status);
-    return synced;
+export async function followParcel(db: Database, shipmentId: string, status: string, repairs?: readonly PassedState[]) {
+    // Staff have it: the press moved everything.
+    if (status === ShipmentStatus.RETURNED) return null;
+    let followed = 0;
+    try {
+        for (const passed of repairs ?? []) {
+            if (passed === ShipmentStatus.CANCELLED) await takeBackHandOver(db, shipmentId, undefined, true);
+            else {
+                await syncCourierFulfilmentFromShipment(db, shipmentId, passed);
+                await updateOrderStatusFromShipment(db, shipmentId, passed);
+            }
+            followed += 1;
+        }
+        if (status === ShipmentStatus.CANCELLED) {
+            const taken = await takeBackHandOver(db, shipmentId);
+            if (!taken.unitsBack) await askWhereUnitsAre(db, shipmentId);
+            return taken;
+        }
+        await syncCourierFulfilmentFromShipment(db, shipmentId, status);
+        const synced = await updateOrderStatusFromShipment(db, shipmentId, status);
+        // A late word that it comes back, of a parcel whose units all came in on a return: nobody is asked about it.
+        if (status === ShipmentStatus.RETURNING || status === ShipmentStatus.PARTIAL_DELIVERED) {
+            const parcel = await db.select({ orderId: deliveryShipments.orderId }).from(deliveryShipments).where(eq(deliveryShipments.id, shipmentId)).get();
+            if (parcel) await safeBatch(db, endParcelsWithNothingOut(db, parcel.orderId) as never);
+        }
+        return synced;
+    } catch (error) {
+        // Its word is true whatever our side of it says (units the shelf no longer has, a refund in flight): that is ours to put right.
+        if (!(error instanceof AppError) && !repairs) throw error;
+        if (!(error instanceof AppError)) console.error(`[fulfilment] The order could not follow parcel ${shipmentId}:`, error);
+        const said = error instanceof AppError ? error : new ConflictError("Something went wrong while the order followed this parcel. Nothing is lost. Press Repair again.");
+        await holdUnfollowed(db, shipmentId, status, said, repairs?.slice(followed));
+        return null;
+    }
 }
 
 /** What became of staff's request. Only `cancelled` changed anything. */
@@ -217,6 +256,7 @@ export async function cancelCourierParcel(
     const shipment = await db.select({
         orderId: deliveryShipments.orderId,
         status: deliveryShipments.status,
+        pickedUpAt: deliveryShipments.pickedUpAt,
         externalId: deliveryShipments.externalId,
         providerId: deliveryShipments.providerId,
         orderStatus: orders.status,
@@ -224,7 +264,7 @@ export async function cancelCourierParcel(
     if (!shipment) throw new NotFoundError("Shipment not found");
     if (shipment.orderId !== orderId) throw new ValidationError("Shipment does not belong to this order");
     if (!shipment.providerId || !shipment.externalId) throw new ValidationError("Only a parcel booked with a courier can be cancelled with it.");
-    if (!canStillBeCancelled(shipment.status) || !TAKES_UNITS_BACK.has(shipment.orderStatus)) {
+    if (!canStillBeCancelled(shipment) || !TAKES_UNITS_BACK.has(shipment.orderStatus)) {
         throw new ConflictError("This booking can't be cancelled any more. Reload to see where the parcel is.");
     }
     // What would refuse the answer is refused before the courier is asked.
@@ -233,8 +273,9 @@ export async function cancelCourierParcel(
 
     const answer = await askCourierToCancel(db, { id: shipmentId, providerId: shipment.providerId, externalId: shipment.externalId }, input.encryptionKey, input.couriers);
     const taken = answer.outcome === "cancelled"
-        ? await takeBackCancelledParcel(db, shipmentId, { rawStatus: answer.message ?? "Cancelled", courierName: answer.courierName, actorId: input.actorId })
-        : { shipmentStatus: shipment.status, statusChange: null, availabilityTransitionVariantIds: [] };
+        ? await takeBackHandOver(db, shipmentId, { to: ShipmentStatus.CANCELLED, rawStatus: answer.message ?? "Cancelled", courierName: answer.courierName, actorId: input.actorId })
+        : { shipmentStatus: shipment.status, statusChange: null, availabilityTransitionVariantIds: [], unitsBack: false };
+    if (answer.outcome === "cancelled" && !taken.unitsBack) await askWhereUnitsAre(db, shipmentId);
     // The courier's own "cancelled" may have come first: that is the same end.
     const outcome = answer.outcome === "cancelled" && taken.shipmentStatus !== ShipmentStatus.CANCELLED ? "moved" : answer.outcome;
     // A cancel's line commits with it; the others change nothing but what staff know.

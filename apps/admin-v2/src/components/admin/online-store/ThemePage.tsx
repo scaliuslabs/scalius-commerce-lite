@@ -11,7 +11,7 @@
  * An app's new release of the template the draft is on is offered as a theme
  * update (`ThemeUpdateCard`).
  */
-import { Suspense, lazy, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { Suspense, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { toast } from "~/lib/toast";
@@ -46,6 +46,7 @@ import { isAdminApiConflictError } from "~/lib/admin-api-error";
 import { themePublisher } from "~/lib/actor";
 import { apiData } from "~/lib/api";
 import { themeWorkspaceQueryOptions, type ThemeWorkspaceDocument } from "~/lib/api-query-options/online-store";
+import { lazy } from "~/lib/lazy";
 import { OnlineStorePage, SectionCard, actionErrorText } from "./shared";
 import { HeaderRows, ProductTile, Sketch, VisualChoice } from "./ThemeChoices";
 import { useOpenThemePreview } from "./theme-preview";

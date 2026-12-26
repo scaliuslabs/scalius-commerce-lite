@@ -1,6 +1,7 @@
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
 import { digitalDeliveryOf } from "./digital-lines";
 import type { Order } from "./types";
+import { lazy } from "~/lib/lazy";
 
 // Loaded only for orders with digital lines to show.
 const DigitalLinesBody = lazy(() => import("./DigitalLinesBody").then((module) => ({ default: module.DigitalLinesBody })));

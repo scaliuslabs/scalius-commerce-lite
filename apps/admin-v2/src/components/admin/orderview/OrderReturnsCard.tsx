@@ -1,5 +1,5 @@
 import { InlineError } from "~/components/admin/states/InlineError";
-import { lazy, Suspense, useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 import { pollWhileOffline } from "~/lib/admin-query-client";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "~/components/ui/button";
@@ -17,6 +17,7 @@ import {
   getRemainingReturnableQuantities,
   type OrderReturnDto,
 } from "~/lib/order-return-workflow";
+import { lazy } from "~/lib/lazy";
 import type { Order } from "./types";
 import { hasReturnsCard } from "./card-rules";
 import { KeepRest } from "./KeepRest";
@@ -30,7 +31,7 @@ const ReceiveReturnDialog = lazy(() => import("./order-returns/ReceiveReturnDial
 
 type DialogType = "create" | ReturnDialogAction["type"];
 const EMPTY_RETURNS: readonly OrderReturnDto[] = [];
-// A whole parcel still out is "Mark returned", which the server says (R3-ORD-14); some of its items may come back with the rider. Goods may come back after a full refund.
+// A whole parcel still out comes back as that parcel, which the server says (R3-ORD-14); some of its items may come back with the rider. Goods may come back after a full refund.
 const RETURNABLE_ORDER_STATUSES = new Set(["shipped", "delivered", "completed", "refunded"]);
 
 export function OrderReturnsCard({ order, onRefund }: { order: Order; onRefund: () => void }) {

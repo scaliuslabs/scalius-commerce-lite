@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
 import { Button } from "~/components/ui/button";
 import { Trash2 } from "lucide-react";
 import type { OrderItem, Product } from "./types";
@@ -7,6 +7,7 @@ import { useOrderFormMoney } from "./order-form-money";
 import { fromMinor } from "@scalius/shared/money";
 import { useMessages } from "~/i18n";
 import { useLineEntryText } from "~/lib/line-entry-text";
+import { lazy } from "~/lib/lazy";
 import { orderFormMessages } from "~/i18n/order-form";
 import { orderItemVariantLabel } from "./order-item-presentation";
 import { getDecimalPlaces } from "@scalius/shared/currency";

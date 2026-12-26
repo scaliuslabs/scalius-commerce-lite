@@ -18,11 +18,12 @@ import {
 } from "./buyer-inputs";
 import { CollapsibleCard } from "./CollapsibleCard";
 import type { ProductFormValues } from "./types";
+import { lazy } from "~/lib/lazy";
 
 // The editor opens without them: the dialog loads on the first Add or Edit
 // (then stays mounted), the preview when the merchant asks for it.
-const BuyerInputDialog = React.lazy(() => import("./BuyerInputDialog").then((module) => ({ default: module.BuyerInputDialog })));
-const BuyerInputsPreview = React.lazy(() => import("./BuyerInputsPreview").then((module) => ({ default: module.BuyerInputsPreview })));
+const BuyerInputDialog = lazy(() => import("./BuyerInputDialog").then((module) => ({ default: module.BuyerInputDialog })));
+const BuyerInputsPreview = lazy(() => import("./BuyerInputsPreview").then((module) => ({ default: module.BuyerInputsPreview })));
 
 const TYPE_LABELS = {
   text: "inputType.text",

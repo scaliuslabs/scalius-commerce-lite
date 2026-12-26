@@ -6,10 +6,11 @@
 // Needs apps.use; without it nothing is offered. Light on purpose: list and
 // detail pages carry it, so sending (run-action), the dialogs and the ready-made
 // menus (AppActionsMenu) load on use.
-import { Suspense, lazy, useState, type ReactNode } from "react";
+import { Suspense, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "~/lib/toast";
+import { lazy } from "~/lib/lazy";
 import { useOpenedOnce } from "~/hooks/use-opened-once";
 import { useMessages } from "~/i18n";
 import { appActionMessages } from "~/i18n/app-actions";
@@ -102,14 +103,17 @@ export function useAppActionRunner(target: AppTarget, bulk: boolean): Runner {
       <AppActionDialogs
         target={target}
         asking={asking}
-        onCancel={() => setAsking(null)}
+        open={asking !== null || answerOpen}
+        onOpenChange={(open) => {
+          if (open) return;
+          setAsking(null);
+          setAnswerOpen(false);
+        }}
         onConfirm={(request) => {
           void run(request);
           setAsking(null);
         }}
         answer={answer}
-        answerOpen={answerOpen}
-        onAnswerOpenChange={setAnswerOpen}
         onAnswerReplace={(document) => setAnswer((current) => (current ? { ...current, document } : current))}
         onRefresh={refresh}
       />

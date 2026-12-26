@@ -40,7 +40,7 @@ import {
   shipmentClaimShipmentStatusSql,
   unitsLeftSql,
 } from "../order-kernel";
-import { sql, eq, and, inArray, isNull, notInArray } from "drizzle-orm";
+import { sql, eq, and, inArray, isNull, ne } from "drizzle-orm";
 import { AppError, NotFoundError, ValidationError, ConflictError } from "@scalius/core/errors";
 import { fromMinor } from "@scalius/shared/money";
 import {
@@ -59,7 +59,6 @@ import {
   orderEventIdForRequest,
   type OrderStatusChangeOptions,
   type StatusUpdateResult,
-  unitsStillWithBuyer,
 } from "../orders";
 import { buildOrderNotificationOutboxInsert } from "../notifications";
 import { shipmentMove } from "../delivery";
@@ -166,25 +165,6 @@ export async function prepareCodAction(db: Database, orderId: string, body: Reco
             await assertCodMove(db, orderId, "failed");
             return { action: "failed" as const, order, currency };
         }
-        case "returned": {
-            assertOrderCodActionAllowed(order.status, "returned");
-            // Before the return record is opened: collected cash never goes back this way.
-            await assertCodMove(db, orderId, "returned");
-            const sourceReferenceId = `cod-rts:${orderId}`;
-            const returnRecord = (await listOrderReturns(db, orderId)).find(
-                (candidate) => candidate.source === "cod_return_to_sender"
-                    && candidate.sourceReferenceId === sourceReferenceId,
-            );
-            let sentItems: Array<{ orderItemId: string; quantity: number }> = [];
-            if (!returnRecord) {
-                // An item may have come back at the door before the rest did.
-                sentItems = await unitsStillWithBuyer(db, orderId);
-                if (sentItems.length === 0) {
-                    throw new ValidationError("Nothing that was sent is still with the buyer, so nothing more can come back.");
-                }
-            }
-            return { action: "returned" as const, order, currency, sourceReferenceId, returnRecord, sentItems };
-        }
         default:
             throw new ValidationError("Invalid action");
     }
@@ -192,8 +172,9 @@ export async function prepareCodAction(db: Database, orderId: string, body: Reco
 
 /**
  * Records a cash on delivery outcome (`prepareCodAction`, then its write).
- * Collected and returned write their timeline line and customer message
- * (`outboxIds`, for the caller's sender) in the same batch as the change.
+ * Collected writes its timeline line and customer message (`outboxIds`, for
+ * the caller's sender) in the same batch as the change. A parcel that came
+ * back is no cash outcome: `takeParcelBack`.
  */
 export async function processCodAction(
     db: Database,
@@ -246,50 +227,11 @@ export async function processCodAction(
         case "failed": {
             const failResult = await recordCODFailure(db, { orderId, reason: body.reason as "other" | "not_home" | "refused" | "no_cash" | "wrong_address", notes: body.notes as string | undefined });
             if (!failResult.success) throw new ValidationError(failResult.error || "COD failure recording failed");
-            await setOpenOwnCourierParcels(db, orderId, ShipmentStatus.DELIVERY_FAILED);
+            await failOpenOwnCourierParcels(db, orderId);
             return {
                 message: "COD failure recorded",
                 availabilityTransitionVariantIds: [],
                 outboxIds: [],
-            };
-        }
-        case "returned": {
-            const { order, sourceReferenceId, sentItems } = plan;
-            let returnRecord = plan.returnRecord;
-            if (!returnRecord) {
-                const createdReturn = await createOrderReturn(db, orderId, {
-                    commandKey: `cod-rts-create:${orderId}`,
-                    expectedOrderVersion: order.version,
-                    reason: COURIER_RETURN_REASON,
-                    notes: typeof body.notes === "string" ? body.notes : null,
-                    lines: sentItems.map((line) => ({ ...line, reason: COURIER_RETURN_REASON })),
-                }, { type: "system", id: "cod" }, {
-                    source: "cod_return_to_sender",
-                    sourceReferenceId,
-                });
-                returnRecord = await getOrderReturn(db, orderId, createdReturn.returnId);
-            }
-            if (returnRecord.status === "requested") {
-                await approveOrderReturn(db, orderId, returnRecord.id, {
-                    commandKey: `cod-rts-approve:${orderId}`,
-                    expectedVersion: returnRecord.version,
-                    notes: null,
-                    lines: returnRecord.lines.map((line) => ({
-                        lineId: line.id,
-                        approvedQuantity: line.requestedQuantity,
-                        rejectedQuantity: 0,
-                    })),
-                }, { type: "system", id: "cod" });
-            }
-            // Returned to sender is a closing state right away: no cash is
-            // owed and the order leaves the courier views. Stock comes back
-            // only when the parcel is received on the return (ORD-02).
-            const outboxIds = await markOrderReturnedToSender(db, orderId, context.actorId ?? null);
-            return {
-                message: "Order returned. Receive the items when they arrive.",
-                returnId: returnRecord.id,
-                availabilityTransitionVariantIds: [],
-                outboxIds,
             };
         }
     }
@@ -350,112 +292,22 @@ async function startCashOnDelivery(
     }
 }
 
-const COURIER_RETURN_REASON = "Returned by the courier";
-
 /**
  * Own-courier parcels follow what the merchant records for the order, so the
  * list, the detail page and the export agree: a failed attempt fails every
- * parcel still out, and a return to sender returns every parcel not delivered
- * (R2-ORD-05). Staff are those parcels' courier, so each is a courier report
- * of the shipment machine: a settled parcel keeps its state. Courier-booked
- * parcels keep the courier's own status.
+ * parcel still out (R2-ORD-05). Staff are those parcels' courier, so each is a
+ * courier report of the shipment machine: a settled parcel keeps its state.
+ * Courier-booked parcels keep the courier's own status.
  */
-async function setOpenOwnCourierParcels(
-    db: Database,
-    orderId: string,
-    status: typeof ShipmentStatus.DELIVERY_FAILED | typeof ShipmentStatus.RETURNED,
-): Promise<void> {
-    await openOwnCourierParcelsUpdate(db, orderId, status);
-}
-
-function openOwnCourierParcelsUpdate(
-    db: Database,
-    orderId: string,
-    status: typeof ShipmentStatus.DELIVERY_FAILED | typeof ShipmentStatus.RETURNED,
-) {
-    return shipmentMove(db, status, "courier", and(
+async function failOpenOwnCourierParcels(db: Database, orderId: string): Promise<void> {
+    await shipmentMove(db, ShipmentStatus.DELIVERY_FAILED, "courier", and(
         eq(deliveryShipments.orderId, orderId),
         eq(deliveryShipments.providerType, "manual"),
         sql`${deliveryShipments.providerId} IS NULL`,
-        // A parcel already there is not written again, and a delivered one is
-        // not returned with the rest (a correction is a courier's, not this
-        // order-wide record). Own-courier parcels are never partly delivered:
-        // nothing writes that for them.
-        notInArray(deliveryShipments.status, [status, ShipmentStatus.DELIVERED]),
-    ), { rawStatus: status });
+        // A parcel already there is not written again.
+        ne(deliveryShipments.status, ShipmentStatus.DELIVERY_FAILED),
+    ), { rawStatus: ShipmentStatus.DELIVERY_FAILED });
 }
-
-/**
- * Returned to sender: the order and its cash record, with its parcels,
- * timeline line and customer message, in one batch. Neither moves alone.
- */
-async function markOrderReturnedToSender(db: Database, orderId: string, actorId: string | null): Promise<string[]> {
-    const current = await db.select({ status: orders.status, version: orders.version })
-        .from(orders).where(eq(orders.id, orderId)).get();
-    // A repeat: the batch that returned the order returned its cash too.
-    if (!current || current.status === OrderStatus.RETURNED) return [];
-    validateTransition("order", current.status, OrderStatus.RETURNED);
-    const version = current.version + 1;
-    const landed = sql`EXISTS (
-        SELECT 1 FROM ${orders}
-        WHERE ${orders.id} = ${orderId} AND ${orders.version} = ${version} AND ${orders.status} = ${OrderStatus.RETURNED}
-    )`;
-    const outbox = buildOrderNotificationOutboxInsert(db, {
-        orderId,
-        notificationType: "order_returned",
-        dedupeKey: `cod:${orderId}:returned`,
-        source: "orders-cod-action",
-    }, landed);
-    const returnable = and(
-        eq(orders.id, orderId),
-        eq(orders.version, current.version),
-        inArray(orders.status, [OrderStatus.SHIPPED, OrderStatus.DELIVERED]),
-    )!;
-    try {
-        await safeBatch(db, [
-            // The CAS's own precondition first: a lost CAS writes nothing,
-            // even when another writer reached the same version and status.
-            buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${returnable})`, RETURNED_TO_SENDER_CONFLICT),
-            db.update(orders).set({
-                status: OrderStatus.RETURNED,
-                version,
-                updatedAt: sql`unixepoch()`,
-            }).where(returnable),
-            codMoveStatement(db, orderId, "returned"),
-            buildBatchGuard(db, sql`EXISTS (
-                SELECT 1 FROM ${codTracking}
-                WHERE ${codTracking.orderId} = ${orderId} AND ${codTracking.codStatus} = 'returned'
-            )`, COD_RETURN_CONFLICT),
-            openOwnCourierParcelsUpdate(db, orderId, ShipmentStatus.RETURNED),
-            buildOrderEventInsert(db, {
-                id: await orderEventIdForRequest(orderId, "cod_returned", "cod-returned"),
-                orderId,
-                kind: "cod_returned",
-                actorId,
-            }, landed),
-            outbox.statement,
-            // Nobody pays for a parcel that came back.
-            requestSessionCancelStatement(db, orderId, landed),
-        ] as never);
-    } catch (error: unknown) {
-        if (isBatchGuardError(error, RETURNED_TO_SENDER_CONFLICT)) {
-            // A repeat (double click) that lost to the first: it is returned, as asked.
-            const now = await db.select({ status: orders.status }).from(orders).where(eq(orders.id, orderId)).get();
-            if (now?.status === OrderStatus.RETURNED) return [];
-            throw new ConflictError("This order changed. Reload to see the latest.");
-        }
-        // The cash was collected meanwhile: say so (nothing moved).
-        if (isBatchGuardError(error, COD_RETURN_CONFLICT)) {
-            await assertCodMove(db, orderId, "returned");
-            throw new ConflictError("This order's cash record changed. Reload to see the latest.");
-        }
-        throw error;
-    }
-    return [outbox.outboxId];
-}
-
-const RETURNED_TO_SENDER_CONFLICT = "returned_to_sender_conflict";
-const COD_RETURN_CONFLICT = "cod_return_conflict";
 
 /**
  * Delivered for an order paid online and sent in full by the merchant's own

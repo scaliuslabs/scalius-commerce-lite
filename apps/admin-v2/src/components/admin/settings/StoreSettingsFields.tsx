@@ -1,5 +1,5 @@
 /** The Store details dialogs' fields: they load inside the existing SettingsDialog/save scope when a dialog first opens. */
-import { lazy, Suspense, useMemo } from "react";
+import { Suspense, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, ImageIcon, Plus, Trash2 } from "lucide-react";
 import { z } from "zod";
@@ -39,6 +39,7 @@ import {
 } from "~/lib/api-query-options/settings-screens";
 import { queryKeys } from "~/lib/query-keys";
 import { toast } from "~/lib/toast";
+import { lazy } from "~/lib/lazy";
 import { useMessages } from "~/i18n";
 import { settingsMessages } from "~/i18n/settings";
 import { storeSettingsFieldMessages as storeSettingsMessages } from "~/i18n/settings-store-fields";

@@ -4,13 +4,14 @@
 // request, shows a skeleton meanwhile, and keeps any failure (a slow app, a
 // crash, an unreadable answer) inside itself with a retry. The renderer and
 // UI schema load on demand after that.
-import { Component, Suspense, lazy, useEffect, useId, useRef, useState, type ErrorInfo, type ReactNode } from "react";
+import { Component, Suspense, useEffect, useId, useRef, useState, type ErrorInfo, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import { Card, CardContent, CardHeader } from "~/components/ui/card";
 import { useMessages } from "~/i18n";
 import { appUiMessages } from "~/i18n/app-ui";
 import { SurfaceLoadError, SurfaceSkeleton } from "./surface-states";
 import type { AppCard, AppSurfaces, AppTarget, AppWidget } from "./surfaces";
+import { lazy } from "~/lib/lazy";
 
 const PluginSurface = lazy(() => import("./PluginSurface").then((module) => ({ default: module.PluginSurface })));
 

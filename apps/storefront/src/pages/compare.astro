@@ -8,7 +8,6 @@
 import { priceLineClaim } from "@scalius/shared/money";
 import { namedActionLabel } from "@/lib/action-label";
 import Layout from "@/layouts/Layout.astro";
-import CompareTray from "@/components/compare/CompareTray.astro";
 import {
   compareRowDiffers,
   getComparison,
@@ -156,8 +155,17 @@ const photo = (product: CompareProduct) =>
       )
     }
   </section>
-  <CompareTray />
 </Layout>
+
+<script>
+  // The comparison shown is the buyer's list, kept in this browser: the phone's Compare tab opens it again (MobileTabBar.astro).
+  const shown = (new URLSearchParams(location.search).get("ids") ?? "").split(",").map((id) => id.trim()).filter((id) => /^[A-Za-z0-9_-]{1,80}$/.test(id));
+  try {
+    localStorage.setItem("scalius:compare", JSON.stringify([...new Set(shown)].slice(0, 4)));
+  } catch {
+    // Private mode: the tab opens an empty comparison.
+  }
+</script>
 
 <style>
   .compare-scroll {

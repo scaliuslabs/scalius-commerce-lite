@@ -85,4 +85,6 @@ export interface Courier<S = unknown> extends ProviderPort<"courier", CourierCal
    * when it is booked (the app's declared `trackingUrl`).
    */
   trackingUrl?(trackingId: string): string;
+  /** The store's private files, where a PDF it sends is kept (`shipment-documents.ts`); absent: none can be. */
+  readonly files?: R2Bucket;
 }

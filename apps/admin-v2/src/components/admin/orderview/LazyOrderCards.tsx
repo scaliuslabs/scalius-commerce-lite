@@ -1,8 +1,9 @@
-import { lazy, Suspense, type ComponentProps } from "react";
+import { Suspense, type ComponentProps } from "react";
 import type { OrderAttributesCard as OrderAttributesCardType } from "./OrderAttributesCard";
 import type { OrderNotificationsCard as OrderNotificationsCardType } from "./OrderNotificationsCard";
 import type { OrderReturnsCard as OrderReturnsCardType } from "./OrderReturnsCard";
 import type { OrderTimelineCard as OrderTimelineCardType } from "./OrderTimelineCard";
+import { lazy } from "~/lib/lazy";
 
 // Cards below everything an order needs first: their code and words load after the page.
 const OrderNotificationsCard = lazy(() => import("./OrderNotificationsCard").then((module) => ({ default: module.OrderNotificationsCard })));

@@ -1,6 +1,7 @@
-import { lazy, Suspense, useState, type ReactNode } from "react";
+import { Suspense, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "~/lib/toast";
+import { lazy } from "~/lib/lazy";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import { Button } from "~/components/ui/button";
 import { usePermissions } from "~/contexts/PermissionContext";

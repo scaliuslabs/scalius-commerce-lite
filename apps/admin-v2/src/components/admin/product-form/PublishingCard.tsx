@@ -9,8 +9,9 @@ import { useMessages } from "~/i18n";
 import { productMessages } from "~/i18n/products";
 import type { ProductFormValues } from "./types";
 import { LazyPart } from "~/components/admin/states/loading-sign";
+import { lazy } from "~/lib/lazy";
 
-const PublishingChannels = React.lazy(() =>
+const PublishingChannels = lazy(() =>
   import("./PublishingChannels").then((module) => ({ default: module.PublishingChannels })));
 
 export function PublishingCard({ form, readOnly }: {
