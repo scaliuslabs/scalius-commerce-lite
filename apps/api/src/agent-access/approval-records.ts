@@ -9,7 +9,7 @@ import type { SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
 import type { Database } from "@scalius/database/client";
 import { inJsonArray } from "@scalius/core/utils/in-json-array";
 import {
-  abandonedCheckouts, agentGrants, analytics, attributeGroups, mediaFolders, orderReturns, urlRedirects, brands, categories, checkoutLanguages, collections, customFieldDefinitions, customerPaymentMethods,
+  abandonedCheckouts, conversationChannelContacts, agentGrants, analytics, attributeGroups, mediaFolders, orderReturns, urlRedirects, brands, categories, checkoutLanguages, collections, customFieldDefinitions, customerPaymentMethods,
   customerSegments, customers, deliveryProviders, deliveryZones, digitalAssets, digitalEntitlements, giftCards, inventoryLocations, inventoryTransfers,
   markets, media, navigationMenus, orderItems, orderPayments, orders, pages, paymentDisputes, payouts, permissions, places, pluginInstallations,
   priceLists, productAttributes, productMedia, productOptionDefinitions, productOptionValues, productVariants, products, promotions, purchaseOrders, rolePermissions, roles, salesChannels,
@@ -162,6 +162,10 @@ const READERS: Readonly<Record<ApprovalRecordKind, Reader>> = {
   // An unfinished checkout by what it holds and when it began: the agent reads this
   // name too, so the buyer's name and contact stay out of it. A delete names its row,
   // an order made from it its checkout session.
+  // A chat by who writes there and where: the name is the one the channel gave.
+  conversation: async (db, ids) => (await db.select({ id: conversationChannelContacts.conversationId, name: conversationChannelContacts.contactName, channel: conversationChannelContacts.channel })
+    .from(conversationChannelContacts).where(inArray(conversationChannelContacts.conversationId, ids)))
+    .map((row) => ({ id: row.id, name: [row.name, row.channel].filter(Boolean).join(", ") })),
   abandoned_checkout: async (db, ids) => {
     const by = (key: SQLiteColumn) => db.select({
       id: abandonedCheckouts.id, checkoutId: abandonedCheckouts.checkoutId, data: abandonedCheckouts.checkoutData, createdAt: abandonedCheckouts.createdAt,

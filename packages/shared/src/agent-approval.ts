@@ -167,12 +167,12 @@ export const APPROVAL_RECORD_KINDS = [
   "purchase_order", "transfer", "media", "analytics_tag", "checkout_language", "custom_field", "digital_asset",
   "delivery_provider", "attribute", "attribute_group", "media_folder", "url_redirect", "order_return",
   "shopping_session", "abandoned_checkout", "digital_access", "fraud_provider", "payout", "app_provider",
-  "removed_app", "product_option", "product_option_value", "payment_method", "custom_object",
+  "removed_app", "product_option", "product_option_value", "payment_method", "custom_object", "conversation",
 ] as const;
 export type ApprovalRecordKind = (typeof APPROVAL_RECORD_KINDS)[number];
 
-/** The kinds a buyer names: the customer's own name, and what a left checkout's browser said was in its cart. An agent reads such a name labelled untrusted. */
-export const BUYER_NAMED_RECORD_KINDS: ReadonlySet<ApprovalRecordKind> = new Set(["customer", "abandoned_checkout"]);
+/** The kinds a buyer names: the customer's own name, the one a chat gives itself, and what a left checkout's browser said was in its cart. An agent reads such a name labelled untrusted. */
+export const BUYER_NAMED_RECORD_KINDS: ReadonlySet<ApprovalRecordKind> = new Set(["customer", "abandoned_checkout", "conversation"]);
 
 /** Input keys that name a store record, wherever they sit in the input. */
 const RECORD_KEYS: Readonly<Record<string, ApprovalRecordKind>> = {
@@ -196,6 +196,7 @@ const RECORD_KEYS: Readonly<Record<string, ApprovalRecordKind>> = {
   mediaId: "media", mediaIds: "media", imageId: "media",
   definitionId: "custom_field", assetId: "digital_asset", attributeId: "attribute",
   shippingRateId: "shipping_method", placeIds: "place", abandonedCheckoutId: "abandoned_checkout",
+  conversationId: "conversation",
 };
 
 /** A path's resource segment (`products` in `/products/{id}`), or the list an `id` sits in (`variants.*.id`). */
