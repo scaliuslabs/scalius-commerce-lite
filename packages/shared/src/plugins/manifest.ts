@@ -765,6 +765,12 @@ export const pluginManifestSchema = z.object({
     .refine((names) => new Set(names).size === names.length, "Name each type once.").optional(),
   /** Outbound hosts for `ctx.http.fetch` (none means no network). */
   allowedHosts: z.array(z.string().toLowerCase().regex(PLUGIN_HOST_PATTERN)).max(20).default([]),
+  /**
+   * The app may also send to addresses the merchant types into a form of its
+   * dashboard pages (`ui.hostField`). The store asks the owner about each
+   * host in its own dialog; the app can neither ask nor answer for them.
+   */
+  merchantHosts: z.literal(true).optional(),
 
   events: z.array(declaredEventSchema).max(40).default([])
     .transform((topics) => topics as EventTopicFilter[]),
@@ -1421,6 +1427,8 @@ export interface PluginGrantRequest {
   lentScopes: string[];
   /** Other apps' object types the app reads (`readAppObjects`), by full name. */
   readAppObjects: string[];
+  /** Sends to addresses the merchant types, each host agreed to on its own (`merchantHosts`). */
+  merchantHosts: boolean;
 }
 
 /** One buyer question an order cannot be placed without. */
@@ -1444,7 +1452,7 @@ export const PLUGIN_GRANT_LIST_DIMENSIONS = [
   "lentScopes", "messageRecipients", "providers", "readAppObjects", "requiredQuestions", "scopes", "storefrontConnect", "storefrontScripts",
 ] as const satisfies ReadonlyArray<keyof PluginGrantRequest>;
 /** The flag dimensions of a grant request, in key order. */
-export const PLUGIN_GRANT_FLAG_DIMENSIONS = ["adminScreens", "buyerFiles", "publicRoutes", "storefrontBuyerPages", "storefrontCode", "storefrontPixel", "storefrontSurfaces"] as const satisfies ReadonlyArray<keyof PluginGrantRequest>;
+export const PLUGIN_GRANT_FLAG_DIMENSIONS = ["adminScreens", "buyerFiles", "merchantHosts", "publicRoutes", "storefrontBuyerPages", "storefrontCode", "storefrontPixel", "storefrontSurfaces"] as const satisfies ReadonlyArray<keyof PluginGrantRequest>;
 
 /** A grant request with every dimension at its default (asks for nothing). */
 export function emptyPluginGrantRequest(): PluginGrantRequest {
@@ -1452,7 +1460,7 @@ export function emptyPluginGrantRequest(): PluginGrantRequest {
     scopes: [], allowedHosts: [], events: [], functions: [], extensions: [], blockingFunctions: [], providers: [],
     publicRoutes: false, storefrontScripts: [], storefrontSurfaces: false, customFieldOwners: [],
     storefrontCode: false, storefrontConnect: [], storefrontPixel: false, storefrontBuyerPages: false, adminScreens: false, features: [], messageRecipients: [],
-    deviceRoutes: [], buyerFiles: false, requiredQuestions: [], lentScopes: [], readAppObjects: [],
+    deviceRoutes: [], buyerFiles: false, requiredQuestions: [], lentScopes: [], readAppObjects: [], merchantHosts: false,
   };
 }
 
@@ -1494,6 +1502,7 @@ export function pluginGrantRequest(declared: PluginManifest, features: Iterable<
     // A scope only an off feature brings is not the app's yet, so it is not lent yet either.
     lentScopes: sorted((manifest.rights ?? []).flatMap((right) => (right.lends ?? []).filter((scope) => manifest.scopes.includes(scope)).map((scope) => pluginLentScopeKey(right.id, scope)))),
     readAppObjects: sorted(manifest.readAppObjects ?? []),
+    merchantHosts: manifest.merchantHosts === true,
   };
 }
 
@@ -1560,6 +1569,7 @@ export function pluginGrantAdditions(granted: PluginGrantRequest | null, next: P
     requiredQuestions: added(granted.requiredQuestions, next.requiredQuestions),
     lentScopes: added(granted.lentScopes, next.lentScopes),
     readAppObjects: added(granted.readAppObjects, next.readAppObjects),
+    merchantHosts: next.merchantHosts && !granted.merchantHosts,
   };
 }
 

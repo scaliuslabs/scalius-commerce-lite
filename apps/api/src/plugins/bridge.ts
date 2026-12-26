@@ -20,6 +20,7 @@ import { PluginError } from "@scalius/core/modules/plugins";
 import { ObjectError, type ObjectRecordVersion, type ObjectOperation, type ObjectQueryResult } from "@scalius/core/modules/objects";
 import { CHAT_NOT_YET, FILES_NOT_YET } from "@scalius/shared/plugins/not-yet";
 import type { ObjectTypeDeclaration } from "@scalius/shared/plugins/objects";
+import { merchantHostRefusal } from "@scalius/shared/plugins/merchant-hosts";
 import { appObjectAbsent, appObjectReader, appObjectReadOnly } from "@scalius/shared/plugins/app-object-reads";
 import { checkOutboundUrl, describeOutboundUrlIssue } from "@scalius/shared/outbound-url";
 import { MAX_IN_REQUEST_TIMEOUT_MS, ProviderTimeoutError, providerFetch } from "@scalius/core/integrations/provider-fetch";
@@ -36,6 +37,8 @@ import { storeLimits } from "@scalius/shared/capacity";
 /** What the host lets one installation do, derived from its manifest and approved grant. */
 export interface PluginBridgeAuthority {
   allowedHosts: string[];
+  /** It may also reach the hosts the store owner agreed to; each request asks which (never bound here). */
+  merchantHosts?: boolean;
   objects: Record<string, ObjectTypeDeclaration>;
   /** Other apps' types it reads, by full name; each call asks the store whether it still may. */
   appObjects?: string[];
@@ -448,8 +451,10 @@ export class PluginBridgeHost implements PluginBridgeApi {
 
   async httpFetch(url: string, init: PluginHttpInit = {}): Promise<PluginHttpResult> {
     return this.guard("httpFetch", async () => {
-      const { allowedHosts } = this.props.authority;
-      if (allowedHosts.length === 0) fail("http_not_allowed", "This plugin declares no allowedHosts, so it has no network access.");
+      const { allowedHosts, merchantHosts } = this.props.authority;
+      if (allowedHosts.length === 0 && !merchantHosts) fail("http_not_allowed", "This plugin declares no allowedHosts, so it has no network access.");
+      let agreed: Promise<readonly string[]> | null = null;
+      const agreedHosts = () => (agreed ??= this.agreedHosts());
       if (!isRecord(init)) fail("http_invalid_request", "init is an object with method, headers, body and timeoutMs.");
       let method = typeof init.method === "string" ? init.method.toUpperCase() : "GET";
       if (!HTTP_METHODS.has(method)) fail("http_invalid_request", `Unsupported method ${method}.`);
@@ -488,7 +493,7 @@ export class PluginBridgeHost implements PluginBridgeApi {
       const deadline = Date.now() + timeoutMs;
       let current = url;
       for (let hop = 0; hop <= PLUGIN_HTTP_MAX_REDIRECTS; hop += 1) {
-        const target = this.checkTarget(current);
+        const target = await this.checkTarget(current, agreedHosts);
         const remaining = deadline - Date.now();
         if (remaining <= 0) fail("http_timeout", "The request timed out.");
         let response: Response;
@@ -537,15 +542,23 @@ export class PluginBridgeHost implements PluginBridgeApi {
   /**
    * https, public, an allowed host, and the default port unless the
    * manifest names that exact `host:port`; checked again on every redirect hop.
+   * A host the merchant typed is one the store owner agreed to, as it stands
+   * in the database now: one taken away ends here, in a run that has begun too.
    */
-  private checkTarget(value: string): URL {
+  private async checkTarget(value: string, agreedHosts: () => Promise<readonly string[]>): Promise<URL> {
     const checked = checkOutboundUrl(value);
     if (!checked.ok) fail("http_not_allowed", describeOutboundUrlIssue(checked.issue));
-    if (!isPluginHostAllowed(checked.url.hostname, this.props.authority.allowedHosts, checked.url.port)) {
-      const target = checked.url.port ? `${checked.url.hostname}:${checked.url.port}` : checked.url.hostname;
-      fail("http_not_allowed", `${target} is not in the plugin's allowedHosts.`);
+    const { hostname, port } = checked.url;
+    const { allowedHosts, merchantHosts } = this.props.authority;
+    if (!isPluginHostAllowed(hostname, allowedHosts, port) && !(merchantHosts && isPluginHostAllowed(hostname, await agreedHosts(), port))) {
+      fail("http_not_allowed", merchantHostRefusal(port ? `${hostname}:${port}` : hostname, merchantHosts === true));
     }
     return checked.url;
+  }
+
+  private async agreedHosts(): Promise<readonly string[]> {
+    const live = await readLiveApproval(this.runtime.db(), this.pluginId);
+    return live?.installation.version === this.props.version ? live.installation.merchantHosts.map(({ host }) => host) : [];
   }
 
   // ── custom fields ──────────────────────────────────────────────────────

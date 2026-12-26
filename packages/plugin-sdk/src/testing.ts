@@ -87,7 +87,8 @@ import { appTextIn } from "@scalius/shared/plugins/reader-text";
 import type { AppLineInputDeclaration } from "@scalius/shared/line-properties";
 import type { EventFacts, EventTopic } from "@scalius/shared/events";
 import type { AppErrorCode } from "@scalius/shared/plugins/app-errors";
-import { pluginUiFormInputs, pluginUiFormSubmission, type PluginUiFormSubmission, type PluginUiInputDraft } from "@scalius/shared/plugins/ui-form";
+import { merchantHostRefusal } from "@scalius/shared/plugins/merchant-hosts";
+import { pluginUiFormInputs, pluginUiFormSubmission, pluginUiSubmissionHosts, type PluginUiFormSubmission, type PluginUiInputDraft } from "@scalius/shared/plugins/ui-form";
 import { fixtures } from "./fixtures";
 import type { PluginApiCallInput, PluginApiResult, PluginEvent, PluginMessageResult, PluginRouteRequest, PluginStoreInfo } from "./context";
 import {
@@ -188,6 +189,8 @@ export interface PluginTestHarnessOptions {
    * a store without that app: test that too.
    */
   appObjects?: Record<string, { type: NonNullable<PluginManifestInput["objects"]>[string]; records?: Record<string, Record<string, unknown>> }>;
+  /** Hosts the store owner agreed to already (`merchantHosts: true`): `["hooks.example.com"]`. */
+  merchantHosts?: string[];
   /**
    * Answers `ctx.api.call`; by default every operation is unknown (404).
    * Pass `createContractApi({ handlers })` to get the platform's refusals
@@ -313,6 +316,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     types[name] = reader.declaration;
     appRecords.set(name, new Map(Object.entries(kept)));
   }
+  const merchantHosts = new Set(options.merchantHosts ?? []);
   const metadata = new Map<string, { handle: string | null; status: "active" | "draft" | "published" }>();
   const codec = { decimalPlaces: options.store?.decimalPlaces ?? 2, currencyCode: options.store?.currency ?? "BDT" };
   const defaultStatus = (name: string) => types[name]!.storefront ? "draft" as const : "active" as const;
@@ -700,8 +704,8 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
         if (error instanceof Error && error.message.startsWith("[")) throw error;
         refuse("http_not_allowed", "Enter a full URL.");
       }
-      if (!isPluginHostAllowed(host, manifest.allowedHosts, port)) {
-        refuse("http_not_allowed", `${port ? `${host}:${port}` : host} is not in the plugin's allowedHosts.`);
+      if (!isPluginHostAllowed(host, manifest.allowedHosts, port) && !(manifest.merchantHosts && isPluginHostAllowed(host, [...merchantHosts], port))) {
+        refuse("http_not_allowed", merchantHostRefusal(port ? `${host}:${port}` : host, manifest.merchantHosts === true));
       }
       if (!options.fetch) refuse("http_failed", `The request to ${host} failed.`);
       const response = await options.fetch(url, copy(init));
@@ -1069,6 +1073,12 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
   };
 
   const harness = {
+    /**
+     * The hosts the store owner agreed to (`merchantHosts`): `submitForm` adds
+     * those of the form's host fields, as if they said yes. Delete one to test
+     * the day they take it away.
+     */
+    merchantHosts,
     manifest,
     records,
     kv,
@@ -1409,6 +1419,7 @@ export async function submitForm(
   }
   const submission = pluginUiFormSubmission(inputs, drafts, HARNESS_CURRENCY.get(harness) ?? "BDT");
   if (Object.keys(submission.problems).length > 0) return { ...submission, sent: null, run: null, result: {} };
+  for (const host of pluginUiSubmissionHosts(inputs, submission)) harness.merchantHosts.add(host);
   return { ...submission, ...await sendAction(harness, form.action, { values: submission.values }, options.resource) };
 }
 

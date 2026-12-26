@@ -37,6 +37,7 @@ import {
   listPluginInstallations,
   readPluginInstallations,
   listPluginLogs,
+  PluginError,
   pluginNeedsApproval,
   readableAppObjects,
   readsAppObject,
@@ -44,6 +45,7 @@ import {
   type ReadableAppObjects,
   requirePluginInstallation,
   retryPluginEventDelivery,
+  setMerchantHost,
   setPluginFunctionBlocking,
   pluginApprovableRequest,
   writePluginSettings,
@@ -110,6 +112,8 @@ import { providerUse, publishedThemeAppReferences, putServicesToUse, tryServices
 import { providerConnections, recordProviderConnectionTest } from "../../plugins/provider-connection";
 import { takesDevices } from "../../plugins/app-sign-in";
 import { staffLanguage } from "../../plugins/providers/runtime";
+import { OUTBOUND_URL_MAX_LENGTH } from "@scalius/shared/outbound-url";
+import { merchantHostOf } from "@scalius/shared/plugins/merchant-hosts";
 import { parseObjectTypeHandle } from "@scalius/shared/plugins/objects";
 import { pluginTranslationFor } from "@scalius/shared/plugins/manifest-translation";
 import { rightsFor, scopeRowSchema, scopeRows } from "../../plugins/scope-rows";
@@ -187,6 +191,7 @@ const grantSchema = z.object({
   messageRecipients: z.array(z.string()).openapi({ description: "Fields of the app's own records (<object>.<field>) whose email addresses or phone numbers it may message." }),
   deviceRoutes: z.array(z.string()).openapi({ description: "Dashboard routes of the app that also answer its own phone app, card reader or other device a staff member signed in to it." }),
   lentScopes: z.array(z.string()).openapi({ description: "Access the app's rights lend (<right>.<scope>): its own pages may use the scope for a person given that right by name, also where that person may not in the dashboard." }),
+  merchantHosts: z.boolean().openapi({ description: "Sends to addresses the merchant types into its forms; the store owner is asked about each host." }),
   readAppObjects: z.array(z.string()).openapi({ description: "Object types of other apps the app reads (<app id>.<type>). It never writes them." }),
 }).openapi("AppGrant", { description: "What an app may do; the consent screen lists it in plain words." });
 
@@ -381,6 +386,7 @@ const appDetailSchema = appSummarySchema.extend({
   goneEvents: z.array(z.string()).openapi({ description: "Events the app lists that the platform no longer sends: the rest of the app runs." }),
   peopleAtMessageLimit: z.number().int().openapi({ description: "People this app sent the most messages it may send one person in the last 24 hours (marketing has its own limit). It reads that it may go on later." }),
   rights: z.array(rightHeldSchema).openapi({ description: "The app's own rights a role may hold (dashboard.team.permissions.list has each with what it lends); `request.lentScopes` names them by id." }),
+  merchantHosts: z.array(z.object({ host: z.string(), at: z.string() })).openapi({ description: "The hosts the merchant typed and the store owner agreed to, oldest first." }),
   appObjects: z.array(appObjectReadSchema).openapi({ description: "The types of `request.readAppObjects`, each with its app and whether the store owner agreed to it." }),
   requiredQuestions: z.array(z.object({ id: z.string(), label: z.string() })).openapi({ description: "The questions of `request.requiredQuestions` with the words buyers see." }),
   checkoutContinues: z.array(z.object({
@@ -733,6 +739,7 @@ async function detail(c: Context<{ Bindings: Env }>, installation: PluginInstall
     appObjects,
     goneEvents: goneEventsOf(installation.declaredManifest),
     peopleAtMessageLimit,
+    merchantHosts: installation.merchantHosts.map(({ host, at }) => ({ host, at: iso(at) })),
     rights: rights.map(({ id, name, holders }) => ({ id, name, holders })),
     requiredQuestions: pluginRequiredQuestions(installation.declaredManifest),
     checkoutContinues: installation.checkoutContinues.map((entry) => ({ point: entry.point, at: new Date(entry.at * 1000).toISOString() })),
@@ -1136,6 +1143,7 @@ app.openapi(surfacesRoute, async (c) => {
         })),
         routes: routes.admin.map((route) => ({ name: route.name, methods: [...route.methods] })),
         providers: (viewsApps ? installation.manifest.providers : []).map((provider) => providerEntry(installation, provider)),
+        merchantHosts: installation.manifest.merchantHosts ? installation.merchantHosts.map(({ host }) => host) : null,
         imageHosts: [...installation.manifest.allowedHosts, ...mediaHosts],
         translations: translations ?? null,
       };
@@ -1291,6 +1299,62 @@ app.openapi(activateRoute, async (c) => {
     shownAppObjects: body.appObjects ?? [],
   });
   return ok(c, { app: await detail(c, result.installation), hookError: result.hookError, services: result.services });
+});
+
+// ── Hosts the merchant types ──
+
+const allowHostRoute = createRoute({
+  method: "post",
+  path: "/{id}/merchant-hosts",
+  operationId: "dashboard.apps.merchant_hosts.allow",
+  permission: PERMISSIONS.APPS_MANAGE,
+  agent: {
+    exposure: "excluded",
+    risk: "security",
+    batch: "forbidden",
+    reason: "Letting an app send store data to a new address is a Super Admin's consent in the dashboard, asked at that moment.",
+    stability: "internal",
+  },
+  tags: ["Admin - Apps"],
+  summary: "Let an app send to the host of an address the merchant typed (Super Admin)",
+  description: "Only for an app approved to ask (`merchantHosts`). Keeps the exact host, who agreed and when; at most 20.",
+  request: { params: idParams, body: jsonBody(z.object({ address: z.string().min(1).max(OUTBOUND_URL_MAX_LENGTH) })) },
+  responses: { 200: jsonResponse("The hosts agreed to", successEnvelope(z.object({ hosts: z.array(z.string()) }))) },
+  onlyErrors: [400, 401, 403, 404, 409],
+});
+
+app.openapi(allowHostRoute, async (c) => {
+  const actor = c.get("user") as { id?: string; isSuperAdmin?: boolean } | undefined;
+  // Consent is a person's: a Super Admin in the dashboard, never an agent or a plugin.
+  if (!actor?.id || actor.isSuperAdmin !== true || c.get("agentPrincipal") || c.get("pluginPrincipal")) {
+    throw new ForbiddenError("Only the store owner can let an app send to a new address.");
+  }
+  const host = merchantHostOf(c.req.valid("json").address);
+  if (!host) throw new PluginError("merchant_host_invalid", "Use a public https address, such as https://hooks.example.com/orders.");
+  const next = await setMerchantHost(c.get("db"), c.req.valid("param").id, { host, allowed: true, actorUserId: actor.id, audit: `The store owner agreed that the app sends to ${host}.` });
+  return ok(c, { hosts: next.merchantHosts.map((entry) => entry.host) });
+});
+
+const removeHostRoute = createRoute({
+  method: "delete",
+  path: "/{id}/merchant-hosts/{host}",
+  operationId: "dashboard.apps.merchant_hosts.remove",
+  permission: PERMISSIONS.APPS_MANAGE,
+  agent: { risk: "write", batch: "forbidden", stability: "internal" },
+  when: "Use when an app should no longer send to an address the merchant typed.",
+  tags: ["Admin - Apps"],
+  summary: "Stop an app from sending to a host the merchant agreed to",
+  description: "Ends at the app's next request, also in a run that has begun.",
+  request: { params: idParams.extend({ host: z.string().min(1).max(260) }) },
+  responses: { 200: jsonResponse("The hosts left", successEnvelope(z.object({ hosts: z.array(z.string()) }))) },
+  onlyErrors: [401, 403, 404, 409],
+});
+
+app.openapi(removeHostRoute, async (c) => {
+  const { id, host } = c.req.valid("param");
+  const actor = c.get("user") as { id?: string } | undefined;
+  const next = await setMerchantHost(c.get("db"), id, { host, allowed: false, actorUserId: actor?.id ?? null, audit: `The app may no longer send to ${host}.` });
+  return ok(c, { hosts: next.merchantHosts.map((entry) => entry.host) });
 });
 
 // ── Deactivate ──

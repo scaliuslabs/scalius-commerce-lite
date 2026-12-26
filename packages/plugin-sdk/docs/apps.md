@@ -103,6 +103,7 @@ Every name in the manifest follows one rule, and a refusal names the rule (`Use 
 | `rights` | 20 | `{ id, name, description?, lends? }`: what a merchant lets a person do in your app ([Rights](#rights)). |
 | `readAppObjects` | 10 | Full names of other apps' object types you read ([Another app's records](#another-apps-records)). |
 | `allowedHosts` | 20 | Hosts `ctx.http` may reach and an admin page may load an image from: exact, or `*.example.com`. `host:port` names one non-default port. No IP literals, no localhost. Empty means no network. |
+| `merchantHosts` | | `true`: your app may also send to addresses the merchant types, each agreed to by the store owner ([Addresses the merchant types](#addresses-the-merchant-types)). |
 | `events` | 40 | Topics, `<resource>.*` or `*`. |
 | `functions` | one per point | `{ point, priority (0 to 1000, default 100), onError, reads }`. |
 | `checkout.attributes` | 10 | Typed buyer inputs (`text`, `multiline`, `number`, `boolean`, `date`, `choice`, `file`). All of an order's attributes together are at most 8 KiB. A `file` takes `accept?`, `maxBytes?`, `maxFiles?` ([buyer uploads](commerce-hooks.md#buyer-uploads)). |
@@ -380,7 +381,7 @@ What every handler but a checkout function gets:
 - Setting up a store (a theme's onboarding, a demo pack):
   - `categories.batch_create`, `brands.batch_create` and `products.batch_create` take `{ items }`, each the single create's body plus your `key`, in minor units (the bound is a store limit: at small capacity 12 categories, 19 brands or 6 products a call). Each item answers `created`, `replayed` or `failed`. An item's id derives from its key, so repeating a key creates nothing again, whatever the request's `idempotencyKey`.
   - Collections have a handle (`slug` on `collections.create`/`update`; omitted, it reads as the name).
-  - `theme.get`, `theme.apply_template` and `theme.set_section_settings` (Sensitive `write_themes`) change the shared theme draft under `expectedRevision` (the draft's `revision`) and `basePublishedRevision`, and answer the theme as `theme.get` reads it, never the live theme: staff publish. An app applies only its own templates, and the draft it replaces is kept as a restore point.
+  - `theme.get`, `theme.apply_template`, `theme.set_section_settings`, `theme.create_page` and `theme.create_section` (Sensitive `write_themes`) change the shared theme draft under `expectedRevision` (the draft's `revision`) and `basePublishedRevision`, and answer the theme as `theme.get` reads it, never the live theme: staff publish. An app applies only its own templates, and the draft it replaces is kept as a restore point.
   - Templates, page presets and section settings may name catalogue content by handle: `@category:<handle>` and `@collection:<handle>` in id lists, `{ "kind": "collection", "handle": "hot-deals" }` as a product source, `/collections/@<handle>` as a link. Handles resolve when the template is applied or listed; a homepage section naming a handle the store lacks is left out and reported (`unresolved`).
   - `menus.get`, `menus.create` and `menus.update` (Sensitive `write_navigation`) write a menu and all its links (a flat list in tree order, `parentKey`, three levels, 150 links; a category or collection link may name a handle) under `expectedRevision`, and publish it with `publish: true`. A refused publish answers `published: false` with `publishError` and keeps the links saved. Where a menu shows (header, footer) stays the merchant's choice.
 - Translating, SEO and message wording (a translation, SEO or messaging app):
@@ -672,8 +673,52 @@ Admin pages, cards, actions and widgets are drawn by the dashboard from a declar
 - `ui.colorField(name, label, { value? })`: a swatch that opens the system colour picker beside a `#rrggbb` field. Sends `#rrggbb` in lower case, or null.
 - `ui.resourcePicker(name, label, resource, { multiple?, max?, value?, placeholder? })`: products, variants (SKUs), customers, collections, categories or orders found through the dashboard's own search and named by the dashboard, never by your app. Sends the id or null; with `multiple: true` a list of up to `max` ids (at most 50). Staff who may not see that resource see the field read-only.
 - `ui.fileField(name, label, { accept?, maxBytes? })`: the dashboard uploads the file first and the form sends its upload id; read it with `ctx.files.read`.
+- `ui.hostField(name, label, { value?, placeholder? })`: an https address your app will send to. Sends it as text, or null ([Addresses the merchant types](#addresses-the-merchant-types)).
 - **`visibleWhen`.** Any input, and a `ui.section` inside a form, takes `visibleWhen: ui.when(field).equals(value)` (also `.notEquals(value)`, `.in([values])`, `.truthy()` and `.truthy(false)`), naming an input before it in the same form. While it does not hold, the input (or every input in the section) is not drawn, not checked and **not sent**: its key is absent from `values`, so your route never sees a stale answer staff could not see, and must not require it. Conditions compare the value the form would send: a list equals a value it holds and is `in` a list it shares one with, money compares its `amountMinor`, and a hidden input reads as null, so a chain of conditions hides together.
 - **Test it.** `adminUi(harness, route)` from `@scalius/plugin-sdk/testing` runs an admin route and checks its answer as the dashboard does (throwing with the issues staff would see); `nodes("chart")` finds blocks. `submitForm(harness, document, answers, { form?, resource? })` fills in a form, applies `visibleWhen` and the dashboard's checks, and sends exactly the body the dashboard would (or reports `problems` and sends nothing). `pressAction(harness, document, "Delete")` presses a button the same way.
+
+### Addresses the merchant types
+
+A rule that ends in "send it to this address" cannot name the host in its manifest. Say `merchantHosts: true` there, and take the address with a host field in an admin form:
+
+```ts fragment
+ui.form(ui.route("save_rule"), "Save", [ui.hostField("webhook", "Where to send it", { value: rule?.webhook })]);
+```
+
+```ts fragment
+save_rule: async (request, ctx) => {
+  const webhook = adminContext(request).values.webhook as string | null;
+  await ctx.objects.rules!.put("orders", { webhook });
+  return { body: ui.result({ toast: { message: "Saved" } }) };
+},
+```
+
+When staff save the form, the store asks the owner in its own dialog: "Let Automations send to hooks.example.com?" Your route gets the form only after the yes, and `ctx.http.fetch` reaches that host from then on, in every run.
+
+- The yes is for one exact host (and its port), over https, never a private address; a redirect to another host is refused. An app has at most 20.
+- Only a Super Admin can say yes. Other staff are told to ask them, and nothing is sent.
+- Your app cannot add a host: a text field, a route or a value you fill in yourself is only text, and `ctx.http.fetch` answers `http_not_allowed`. Expect that code later too: the owner can take a host away on your app's page, and your next request to it is refused.
+- An update keeps the hosts. One that drops `merchantHosts` lets them go.
+- In a test, `submitForm` stands for the owner's yes, `createPluginTestHarness(app, { merchantHosts: ["hooks.example.com"] })` for one given before, and `harness.merchantHosts.delete(host)` for the day they take it away.
+
+### Build a landing page
+
+An app, or an agent that builds one for the merchant, puts a page into the theme draft with `theme.create_page` (Sensitive `write_themes`). The sections are written as a page preset's (`StorefrontPresetSections`):
+
+```ts fragment
+const read = await ctx.api.call("theme.get");
+if (!read.ok) return;
+const { draft } = read.data.theme;
+const made = await ctx.api.call("theme.create_page", {
+  body: {
+    title: "Eid sale", slug: "eid-sale", expectedRevision: draft.revision, basePublishedRevision: draft.basePublishedRevision,
+    sections: [{ type: "product_grid", settings: { title: { en: "Eid sale", bn: "ঈদ সেল" }, source: { kind: "collection", handle: "eid" }, columns: 4, rows: 2 } }],
+  },
+  idempotencyKey: "eid-sale",
+});
+```
+
+`theme.create_section` puts one more section on the homepage (`page: "home"`) or a landing page, at `position` or last. Both hold it to the checks of a merchant's own save, and answer the theme as it now reads. A wrong setting names its path; `handle_unresolved` names a collection the store lacks; `page_exists` asks for another slug; a 409 says the draft changed: read it again. Buyers see the page when staff publish the theme. Tell them where it is: it stands in the theme editor under `/pages/eid-sale`.
 
 ### Files
 

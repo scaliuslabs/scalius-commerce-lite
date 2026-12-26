@@ -51,7 +51,11 @@ export type PluginErrorCode =
   | "live_installs_unavailable"
   | "installation_source_conflict"
   | "function_order_mismatch"
-  | "function_order_changed";
+  | "function_order_changed"
+  /** An address the merchant typed: not one an app may send to, not asked for, or one too many. */
+  | "merchant_host_invalid"
+  | "merchant_host_not_asked"
+  | "merchant_hosts_limit";
 
 const STATUS: Partial<Record<PluginErrorCode, number>> = {
   "installation_exists": 409,
@@ -119,6 +123,8 @@ const STATUS: Partial<Record<PluginErrorCode, number>> = {
   "installation_source_conflict": 409,
   "function_order_mismatch": 409,
   "function_order_changed": 409,
+  "merchant_host_not_asked": 409,
+  "merchant_hosts_limit": 409,
   internal_error: 500,
 };
 

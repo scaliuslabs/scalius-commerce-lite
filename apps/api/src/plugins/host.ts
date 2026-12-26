@@ -129,6 +129,7 @@ export function pluginBridgeAuthority(installation: PluginInstallation): PluginB
   const grantedOwners = new Set(grant?.customFieldOwners ?? []);
   return {
     allowedHosts: manifest.allowedHosts.filter((host) => grantedHosts.has(host)),
+    ...(manifest.merchantHosts ? { merchantHosts: true } : {}),
     objects: manifest.objects,
     ...(manifest.readAppObjects?.length ? { appObjects: [...manifest.readAppObjects] } : {}),
     customFields: manifest.customFields

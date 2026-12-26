@@ -210,6 +210,8 @@ export const STABLE_APP_OPERATIONS = {
   "theme.get": "dashboard.resources.theme.get",
   "theme.apply_template": "dashboard.resources.theme.apply_template",
   "theme.set_section_settings": "dashboard.resources.theme.section_settings_set",
+  "theme.create_page": "dashboard.resources.theme.create_page",
+  "theme.create_section": "dashboard.resources.theme.create_section",
 
   // ── Product attributes (a PIM's typed specs, their values and groups, category sets) ──
   "attributes.list": "dashboard.resources.attributes.list",

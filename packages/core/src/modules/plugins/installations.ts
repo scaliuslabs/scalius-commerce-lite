@@ -90,6 +90,7 @@ import {
   sealPluginSecret,
 } from "./settings-crypto";
 import { pluginGrantApproving, pluginGrantWithin, pluginManifestWithinGrant } from "@scalius/shared/plugins/grant-within";
+import { MERCHANT_HOSTS_MAX } from "@scalius/shared/plugins/merchant-hosts";
 import { pluginLogStatements } from "./logs";
 import { readableAppObjects, readsAppObject, type ReadableAppObjects } from "./app-objects";
 import { isObjectTypeMoved, listIndexConflict, planAppObjectTypes, prepareAppListIndexes, syncAppObjectTypes } from "../objects";
@@ -122,14 +123,30 @@ function parseAgreedAppObjects(value: string | null): Record<string, number> {
   return isObject(raw) ? Object.fromEntries(Object.entries(raw).filter((entry): entry is [string, number] => typeof entry[1] === "number")) : {};
 }
 
+/** One host the store owner agreed the app may send to, who did and when (unix seconds). */
+export interface MerchantHost {
+  host: string;
+  by: string | null;
+  at: number;
+}
+
+const MERCHANT_HOSTS = "agreedHosts";
+
+function parseMerchantHosts(value: string | null): MerchantHost[] {
+  const raw = parseJsonObject(value)?.[MERCHANT_HOSTS];
+  return Array.isArray(raw) ? raw.flatMap((entry) => (isObject(entry) && typeof entry.host === "string"
+    ? [{ host: entry.host, by: typeof entry.by === "string" ? entry.by : null, at: typeof entry.at === "number" ? entry.at : 0 }] : [])) : [];
+}
+
 /** What the store keeps beside a grant. */
 interface BesideGrant {
   continues: readonly StoreCheckoutContinue[];
   agreed: Readonly<Record<string, number>>;
+  hosts: readonly MerchantHost[];
 }
 
 /** The grant columns: the grant, with what the store keeps beside it (the key is the grant's alone). */
-function grantColumns(grant: PluginGrantRequest | null, { continues, agreed }: BesideGrant) {
+function grantColumns(grant: PluginGrantRequest | null, { continues, agreed, hosts }: BesideGrant) {
   if (!grant) return { grantJson: null, grantKey: null };
   // The store's list never approves anything: its points are never blocking in the stored grant.
   const points = new Set<string>(continues.map((entry) => entry.point));
@@ -141,6 +158,7 @@ function grantColumns(grant: PluginGrantRequest | null, { continues, agreed }: B
       ...stored,
       ...(continues.length > 0 ? { [STORE_CHECKOUT_CONTINUES]: continues } : {}),
       ...(kept.length > 0 ? { [AGREED_APP_OBJECTS]: Object.fromEntries(kept) } : {}),
+      ...(grant.merchantHosts && hosts.length > 0 ? { [MERCHANT_HOSTS]: hosts } : {}),
     }),
     grantKey: pluginGrantKey(stored),
   };
@@ -196,6 +214,12 @@ export interface PluginInstallation {
    * (app-objects.ts). Stored beside the grant.
    */
   agreedAppObjects: Readonly<Record<string, number>>;
+  /**
+   * The hosts the store owner agreed to, one by one (`allowMerchantHost`),
+   * beside the grant: no release or approval adds one, and one taken away
+   * stays away.
+   */
+  merchantHosts: readonly MerchantHost[];
   status: PluginInstallationStatus;
   failureReason: string | null;
   /** Stored setting values: secret fields hold `ps1:` ciphertext. */
@@ -307,6 +331,7 @@ export function parseStoredPluginGrant(value: string | null, installed: PluginMa
     adminScreens: raw.adminScreens === true,
     storefrontBuyerPages: raw.storefrontBuyerPages === true,
     buyerFiles: raw.buyerFiles === true,
+    merchantHosts: raw.merchantHosts === true,
     features,
     messageRecipients,
     deviceRoutes,
@@ -401,6 +426,7 @@ export function toPluginInstallation(row: PluginInstallationRow): PluginInstalla
     grantKey: row.grantKey,
     checkoutContinues: parseCheckoutContinues(row.grantJson),
     agreedAppObjects: parseAgreedAppObjects(row.grantJson),
+    merchantHosts: grant?.merchantHosts ? parseMerchantHosts(row.grantJson) : [],
     status: row.status,
     failureReason: row.failureReason,
     storedSettings: parseJsonObject(row.settingsJson) ?? {},
@@ -514,6 +540,7 @@ interface InstallationBeforeUpdate {
   signerKeyId: string | null;
   checkoutContinues: StoreCheckoutContinue[];
   agreedAppObjects: Readonly<Record<string, number>>;
+  merchantHosts: readonly MerchantHost[];
 }
 
 async function installationBeforeUpdate(db: Database, pluginId: string): Promise<InstallationBeforeUpdate> {
@@ -532,6 +559,7 @@ async function installationBeforeUpdate(db: Database, pluginId: string): Promise
     signerKeyId: row.signerKeyId ?? null,
     checkoutContinues: parseCheckoutContinues(row.grantJson),
     agreedAppObjects: parseAgreedAppObjects(row.grantJson),
+    merchantHosts: grant?.merchantHosts ? parseMerchantHosts(row.grantJson) : [],
   };
 }
 
@@ -868,7 +896,7 @@ export async function activatePlugin(
       revisionGuard(db, pluginId, options.expectedRevision),
       db.update(pluginInstallations).set({
         status: "active",
-        ...grantColumns(grant, { continues, agreed }),
+        ...grantColumns(grant, { continues, agreed, hosts: current.merchantHosts }),
         failureReason: null,
         activatedBy: options.actorUserId,
         // First approval: the app receives events from now. Approving it
@@ -960,7 +988,7 @@ export async function setPluginFeature(
     await safeBatch(db, [
       revisionGuard(db, pluginId, options.expectedRevision),
       db.update(pluginInstallations).set({
-        ...grantColumns(grant, { continues: continuesStillAsked(installation.checkoutContinues, request), agreed: installation.agreedAppObjects }),
+        ...grantColumns(grant, { continues: continuesStillAsked(installation.checkoutContinues, request), agreed: installation.agreedAppObjects, hosts: installation.merchantHosts }),
         ...(options.enabled && options.actorUserId ? { activatedBy: options.actorUserId } : {}),
         revision: sql`${pluginInstallations.revision} + 1`,
         updatedAt: sql`unixepoch()`,
@@ -1206,7 +1234,7 @@ export async function updatePluginInstallation(
         manifestJson: JSON.stringify(manifest),
         status,
         failureReason: null,
-        ...grantColumns(grant, { continues: continuesStillAsked(current.checkoutContinues, request), agreed: current.agreedAppObjects }),
+        ...grantColumns(grant, { continues: continuesStillAsked(current.checkoutContinues, request), agreed: current.agreedAppObjects, hosts: current.merchantHosts }),
         settingsJson: JSON.stringify(settings),
         signerKeyId: input.signerKeyId ?? null,
         revision: sql`${pluginInstallations.revision} + 1`,
@@ -1282,8 +1310,8 @@ export async function restorePluginRelease(
           manifestJson: JSON.stringify(declared),
           status,
           failureReason,
-          // The store's choices made since (a blocking turned off during the load check) survive the rollback.
-          ...grantColumns(previous.grant, { continues: continuesStillAsked(current.checkoutContinues, pluginGrantRequest(declared, features)), agreed: previous.agreedAppObjects ?? {} }),
+          // The store's choices made since (a blocking turned off during the load check, a host agreed to or taken away) survive the rollback.
+          ...grantColumns(previous.grant, { continues: continuesStillAsked(current.checkoutContinues, pluginGrantRequest(declared, features)), agreed: previous.agreedAppObjects ?? {}, hosts: current.merchantHosts }),
           settingsJson: JSON.stringify(previous.storedSettings),
           signerKeyId: previous.signerKeyId,
           revision: sql`${pluginInstallations.revision} + 1`,
@@ -1443,7 +1471,7 @@ export async function setPluginFunctionBlocking(
     await safeBatch(db, [
       revisionGuard(db, pluginId, options.expectedRevision),
       db.update(pluginInstallations).set({
-        ...grantColumns(grant, { continues, agreed: installation.agreedAppObjects }),
+        ...grantColumns(grant, { continues, agreed: installation.agreedAppObjects, hosts: installation.merchantHosts }),
         revision: sql`${pluginInstallations.revision} + 1`,
         updatedAt: sql`unixepoch()`,
       }).where(eq(pluginInstallations.pluginId, pluginId)),
@@ -1456,6 +1484,45 @@ export async function setPluginFunctionBlocking(
     throw error;
   }
   return { installation: await requirePluginInstallation(db, pluginId), changed: true };
+}
+
+/**
+ * The owner's yes for one host the app may send to, or its end. The caller
+ * checks that a yes comes from a Super Admin at the store's own dialog, as an
+ * approval does; taking a host away only narrows, so whoever manages apps may.
+ * Other writes of the grant meet the revision and read this one again.
+ */
+export async function setMerchantHost(
+  db: Database,
+  pluginId: string,
+  options: { host: string; allowed: boolean; actorUserId: string | null; audit: string },
+): Promise<PluginInstallation> {
+  for (let race = 0; ; race += 1) {
+    const installation = await requirePluginInstallation(db, pluginId);
+    const { grant, merchantHosts } = installation;
+    if (merchantHosts.some((entry) => entry.host === options.host) === options.allowed) return installation;
+    if (options.allowed && (installation.status !== "active" || !grant)) throw new PluginError("installation_inactive", `Turn on ${installation.manifest.name} first.`);
+    if (options.allowed && !grant!.merchantHosts) throw new PluginError("merchant_host_not_asked", `${installation.manifest.name} is not approved to send to addresses you type.`);
+    if (options.allowed && merchantHosts.length >= MERCHANT_HOSTS_MAX) {
+      throw new PluginError("merchant_hosts_limit", `An app sends to at most ${MERCHANT_HOSTS_MAX} addresses you type. Take one away on its page under Apps first.`);
+    }
+    const others = merchantHosts.filter((entry) => entry.host !== options.host);
+    const hosts = options.allowed ? [...others, { host: options.host, by: options.actorUserId, at: Math.floor(Date.now() / 1000) }] : others;
+    try {
+      await safeBatch(db, [
+        revisionGuard(db, pluginId, installation.revision),
+        db.update(pluginInstallations).set({
+          ...grantColumns(grant, { continues: installation.checkoutContinues, agreed: installation.agreedAppObjects, hosts }),
+          revision: sql`${pluginInstallations.revision} + 1`,
+          updatedAt: sql`unixepoch()`,
+        }).where(eq(pluginInstallations.pluginId, pluginId)),
+        ...pluginLogStatements(db, pluginId, [{ level: "info", source: "host", message: options.audit }]).statements,
+      ] as never);
+      return requirePluginInstallation(db, pluginId);
+    } catch (error) {
+      if (!isBatchGuardError(error, REVISION_GUARD) || race >= 3) throw error;
+    }
+  }
 }
 
 // ── Settings ─────────────────────────────────────────────────────────────

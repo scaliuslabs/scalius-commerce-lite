@@ -194,10 +194,11 @@ export function AppAccess({ app, consent }: { app: AppDetail; consent?: ReactNod
       </Section>,
     );
   }
-  if (request.allowedHosts.length > 0) {
+  if (request.allowedHosts.length > 0 || request.merchantHosts) {
     sections.push(
       <Section key="hosts" title={t("access_hosts")}>
         {request.allowedHosts.map((host) => row(host, <span className="break-all font-mono">{host}</span>, isNew("allowedHosts", host)))}
+        {request.merchantHosts ? row("merchant-hosts", t("merchantHosts"), added?.merchantHosts === true) : null}
       </Section>,
     );
   }
