@@ -635,7 +635,7 @@ Resource: `customer`.
 
 ## variant.sellable_changed
 
-Sent about a minute after the units a buyer could order changed: an order, a cancel, a hand-over, a return, a count, tracking switched on or off, the SKU retired. A minute's orders of one SKU are one event with the last number, and a number that came back to where it was sends nothing. A kit is told when one of its items moved, now and then with the number it had. Read `variants.get` before you act on an old one.
+Sent a minute or two after the units a buyer could order changed: an order, a cancel, a hand-over, a return, a count, tracking switched on or off, the SKU retired. A minute's orders of one SKU are one event with the last number, and a number that came back to where it was sends nothing. A kit is told when one of its items moved, now and then with the number it had. Read `variants.get` before you act on an old one.
 
 Resource: `variant`.
 

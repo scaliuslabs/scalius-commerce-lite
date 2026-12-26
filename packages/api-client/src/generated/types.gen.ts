@@ -81384,12 +81384,9 @@ export type GetApiV1AdminOrdersByIdResponses = {
              */
             returnDeliveryShare?: number;
             /**
-             * Of `moneyToReturn`: paid beyond the total.
+             * Of `moneyToReturn`, beyond the total.
              */
             overpaid?: number;
-            /**
-             * Of it, a failed refund.
-             */
             failedRefund?: number;
             tags?: Array<string>;
             /**
