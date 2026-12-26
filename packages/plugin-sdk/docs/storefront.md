@@ -126,7 +126,7 @@ const Points = componentFor(["product.buy_box.after", "product_card.meta"], (pro
 export default defineStorefront({ components: { points: Points } });
 ```
 
-The per-target prop types are `ProductSlotComponentProps`, `ProductCardSlotComponentProps`, `LayoutSlotComponentProps` (the header and footer slots) and `PageComponentProps`; `ComponentPropsFor<Target>` maps a target to its props. Type a component's settings from your manifest with `StorefrontSettingsOf<typeof manifest, "component", "points">`.
+The per-target prop types are `ProductSlotComponentProps`, `ProductCardSlotComponentProps`, `LayoutSlotComponentProps` (the header and footer slots) and `PageComponentProps`; `ComponentPropsFor<Target>` maps a target to its props. Type a component's settings from your manifest with `StorefrontSettingsOf<typeof manifest, "component", "points">` (a type of `@scalius/plugin-sdk`, not of `/storefront`).
 
 A component's settings name no images or products. A component whose one target is a product slot (`product.buy_box.before`, `product.buy_box.after`, `product.below`) may declare object `reads` bound to the product shown; see [Bindings and Objects](#bindings-and-objects). Any other component reads nothing of its own.
 

@@ -185,7 +185,7 @@ function useSendAction() {
     const body: Record<string, unknown> = { ...(action.body ?? {}) };
     if (values) body.values = values;
     if (host.resource) {
-      body.resource = host.resource.target;
+      body.target = host.resource.target;
       body.ids = [host.resource.id];
     }
     let outcome;

@@ -9637,7 +9637,7 @@ export type AppAdminSurfaces = {
          */
         key: string;
         id: string;
-        resource: 'product' | 'order' | 'customer';
+        target: 'product' | 'order' | 'customer';
         title: string;
         type: 'text' | 'number' | 'money' | 'date' | 'boolean';
         filterable: boolean;

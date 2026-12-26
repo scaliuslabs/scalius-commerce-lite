@@ -270,7 +270,8 @@ export const PLUGIN_LIST_COLUMNS_PER_REQUEST = 5;
  */
 const listColumnSchema = z.object({
   id: key,
-  resource: z.enum(PLUGIN_LIST_RESOURCES),
+  /** The list it is on, by what the list holds. */
+  target: z.enum(PLUGIN_LIST_RESOURCES),
   title,
   type: z.enum(PLUGIN_LIST_COLUMN_TYPES),
   source: z.discriminatedUnion("kind", [
@@ -1269,13 +1270,13 @@ export const pluginManifestSchema = z.object({
   unique(manifest.cron.map((job) => job.name), ["cron"], "Cron names");
   unique(manifest.jobs.map((job) => job.name), ["jobs"], "Job names");
   unique(manifest.customFields.map((field) => `${field.ownerType}:${field.key}`), ["customFields"], "Custom field keys");
-  unique(manifest.admin.listColumns.map((column) => `${column.resource}:${column.id}`), ["admin", "listColumns"], "List column ids");
+  unique(manifest.admin.listColumns.map((column) => `${column.target}:${column.id}`), ["admin", "listColumns"], "List column ids");
   manifest.admin.listColumns.forEach((column, index) => {
     const path = ["admin", "listColumns", index];
     if (column.source.kind === "customField") {
       const key = column.source.key;
-      if (!manifest.customFields.some((field) => field.ownerType === column.resource && field.key === key)) {
-        context.addIssue({ code: "custom", path: [...path, "source", "key"], message: `Custom field ${column.resource}.${key} is not declared.` });
+      if (!manifest.customFields.some((field) => field.ownerType === column.target && field.key === key)) {
+        context.addIssue({ code: "custom", path: [...path, "source", "key"], message: `Custom field ${column.target}.${key} is not declared.` });
       }
       if (column.filterable) context.addIssue({ code: "custom", path: [...path, "filterable"], message: "Only a object field an index leads can filter a list." });
       return;
