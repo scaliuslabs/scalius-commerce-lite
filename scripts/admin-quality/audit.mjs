@@ -34,8 +34,8 @@ const pathOf = (url) => {
 };
 
 /** The titles of the dashboard's own error and not-found screens, read from its catalog (en and bn). */
-export function errorScreenPatterns(catalogSource) {
-  return [...catalogSource.matchAll(/^\s*(pageTitle|pageNotFound|noPermissionTitle|updatedTitle):\s*"([^"]+)"/gm)]
+export function errorScreenPatterns(readCatalog) {
+  return ["states", "no-page"].flatMap((name) => [...readCatalog(`apps/admin-v2/src/i18n/${name}.ts`).matchAll(/^\s*(pageTitle|pageNotFound|noPermissionTitle|updatedTitle):\s*"([^"]+)"/gm)])
     .map((match) => ({ key: match[1], text: match[2] }));
 }
 
