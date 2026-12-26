@@ -151,8 +151,9 @@
  * What rules start from (2026-12-26): the three subscribers of order-3-line-commit hear every topic, so an
  * order notes each of its three SKUs once (`sellable_changes`, +3 rows written). A store where nobody listens
  * writes what it wrote: order-3-line-commit-subscribers-0 is unchanged. An order that finds the note writes it again,
- * so that the database sees it meet the drain: +3 rows written by a 3-line cancel or refund with subscribers. A
- * counted unit asks whether anybody listens where it lies too: admin-bulk-edit-20 +12 rows read.
+ * so that the database sees it meet the drain: +3 rows written by a 3-line cancel or refund with subscribers. The
+ * trigger on a counted unit looks through the channels (+3 scans of 4 rows, admin-bulk-edit-20): the meter counts a
+ * WHEN as if it always ran whole, this one stops at once where nobody listens.
  *
  * Set-based checkout writes (2026-12-14): a commit's reservation is three statements over one JSON row set
  * of its claims (the movement insert, the counter update, the final guard), and its lines and their tax
@@ -613,7 +614,7 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     // The SKU picker (2026-11-23): a page walks the products' name index (no scan); a search reads its matches and scans the option values (no text index).
     "admin-sku-picker": { d1Calls: 4, d1Statements: 4, externalFetches: 0, rowsWritten: 0, rowsRead: 23, fullScans: 0 },
     "admin-sku-picker-search": { d1Calls: 4, d1Statements: 4, externalFetches: 0, rowsWritten: 0, rowsRead: 212, fullScans: 2 },
-    "admin-bulk-edit-20": { d1Calls: 15, d1Statements: 51, externalFetches: 0, rowsWritten: 335, rowsRead: 441, fullScans: 12 },
+    "admin-bulk-edit-20": { d1Calls: 15, d1Statements: 51, externalFetches: 0, rowsWritten: 335, rowsRead: 441, fullScans: 15 },
     "admin-product-save": { d1Calls: 14, d1Statements: 33, externalFetches: 0, rowsWritten: 30, rowsRead: 249, fullScans: 4 },
     "order-status-change": { d1Calls: 15, d1Statements: 30, externalFetches: 0, rowsWritten: 8, rowsRead: 27, fullScans: 0 },
     "bulk-confirm": { d1Calls: 9, d1Statements: 76, externalFetches: 0, rowsWritten: 83, rowsRead: 49, fullScans: 0 },
@@ -754,7 +755,7 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     // The SKU picker (2026-11-23): a page walks the products' name index (no scan); a search reads its matches and scans the option values (no text index).
     "admin-sku-picker": { d1Calls: 4, d1Statements: 4, externalFetches: 0, rowsWritten: 0, rowsRead: 23, fullScans: 0 },
     "admin-sku-picker-search": { d1Calls: 4, d1Statements: 4, externalFetches: 0, rowsWritten: 0, rowsRead: 212, fullScans: 2 },
-    "admin-bulk-edit-20": { d1Calls: 15, d1Statements: 96, externalFetches: 0, rowsWritten: 815, rowsRead: 501, fullScans: 12 },
+    "admin-bulk-edit-20": { d1Calls: 15, d1Statements: 96, externalFetches: 0, rowsWritten: 815, rowsRead: 501, fullScans: 15 },
     "admin-product-save": { d1Calls: 14, d1Statements: 33, externalFetches: 0, rowsWritten: 30, rowsRead: 249, fullScans: 4 },
     "order-status-change": { d1Calls: 15, d1Statements: 30, externalFetches: 0, rowsWritten: 8, rowsRead: 27, fullScans: 0 },
     "bulk-confirm": { d1Calls: 87, d1Statements: 438, externalFetches: 0, rowsWritten: 420, rowsRead: 265, fullScans: 0 },
