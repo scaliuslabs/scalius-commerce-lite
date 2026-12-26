@@ -70,7 +70,7 @@ interface ChargedLine {
 }
 
 /** The order's shipped lines as the shipping-profile rule reads them, with today's weights and profiles. */
-async function shippingLinesOf(db: Database, lines: readonly ChargedLine[]): Promise<ShippingLine[]> {
+export async function shippingLinesOf(db: Database, lines: readonly ChargedLine[]): Promise<ShippingLine[]> {
     const shipped = lines.filter((line) => line.fulfillmentType === "ship");
     const productIds = [...new Set(shipped.flatMap((line) => line.productId ?? []))];
     const variantIds = [...new Set(shipped.flatMap((line) => line.variantId ?? []))];

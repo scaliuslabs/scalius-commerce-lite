@@ -27,8 +27,11 @@
 //   when staff kept the method's own fee: a charge that differs from the fee
 //   is an explicit staff override and stands. (The dashboard's form fills
 //   the fee when a method is picked and drops the method when staff type a
-//   charge, so there a typed charge never meets an app price.) Manual orders
-//   do not waive fees, so no rate is "waived" here.
+//   charge, so there a typed charge never meets an app price.) A typed charge
+//   waives nothing, so no rate is "waived" here. An order that takes the
+//   store's own price (`storeRates`) meets the apps as at checkout: every
+//   option at what the store asks for these lines, an app's price always
+//   applied, and with no method chosen yet the options come back adjusted.
 // - `checkout.payment_methods`: manual orders are cash on delivery, the one
 //   method apps see. An app that hides it refuses the quote and the order
 //   (`payment_method_unavailable`), as checkout refuses a hidden method.
@@ -242,6 +245,7 @@ export async function applyManualOrderAppFunctions(
     const none: ManualOrderAppOutcome = {
         shippingMinor: input.shippingMinor,
         deliveryMethod: input.deliveryMethod,
+        ...(input.storeRates ? { storeRates: input.storeRates } : {}),
         appDiscounts: [],
         discountAllocation: undefined,
     };
@@ -250,10 +254,10 @@ export async function applyManualOrderAppFunctions(
     const manual = manualDiscountAllocation(input.lines, input.manualDiscountMinor, input.currency.priceIncrementMinor);
     const platformLine = new Map(manual.lines.map((line) => [line.lineId, line.amountMinor]));
     const chosenMethod = input.deliveryMethod;
-    const wantsRates = apps.points.has("checkout.shipping_rates") && chosenMethod !== null;
+    const wantsRates = apps.points.has("checkout.shipping_rates") && (chosenMethod !== null || Boolean(input.storeRates?.length));
     const [facts, rateOptions] = await Promise.all([
         loadCartFacts(db, input, apps),
-        wantsRates ? listRateOptions(db, input, chosenMethod) : Promise.resolve([] as CheckoutRateOption[]),
+        input.storeRates ?? (wantsRates && chosenMethod ? listRateOptions(db, input, chosenMethod) : []),
     ]);
     let cart: FunctionCart;
     let itemCart: FunctionCart;
@@ -287,9 +291,11 @@ export async function applyManualOrderAppFunctions(
 
     let shippingMinor = input.shippingMinor;
     let deliveryMethod = chosenMethod;
-    if (rates.length > 0 && chosenMethod) {
+    let storeRates = input.storeRates;
+    if (rates.length > 0) {
         const adjusted = applyAppShippingRateOperations(rateOptions, rates, input.currency.priceIncrementMinor, apps);
-        if (adjusted.changed) {
+        if (adjusted.changed && storeRates) storeRates = adjusted.rates;
+        if (adjusted.changed && chosenMethod) {
             const chosen = adjusted.rates.find((rate) => rate.rateId === chosenMethod.id);
             if (!chosen) {
                 throw new ValidationError(
@@ -298,7 +304,7 @@ export async function applyManualOrderAppFunctions(
                 );
             }
             // Staff kept the method's own fee: an app's price applies. Otherwise the typed charge stands.
-            const priced = input.shippingMinor === chosenMethod.feeMinor;
+            const priced = storeRates !== undefined || input.shippingMinor === chosenMethod.feeMinor;
             deliveryMethod = {
                 ...chosenMethod,
                 name: chosen.name,
@@ -363,6 +369,7 @@ export async function applyManualOrderAppFunctions(
     return {
         shippingMinor,
         deliveryMethod,
+        ...(storeRates ? { storeRates } : {}),
         appDiscounts,
         discountAllocation: appDiscounts.length > 0 ? combineDiscountAllocations(manual, appDiscounts) : undefined,
         ...(appObjectCommits.length > 0 ? { appObjectCommits } : {}),

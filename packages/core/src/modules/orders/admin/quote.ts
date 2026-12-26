@@ -34,7 +34,7 @@ import {
 } from "@scalius/shared/line-properties";
 import { discountedPriceMinor, isIncrementMultipleMinor, priceIncrementMessage } from "@scalius/shared/money";
 import { isLineAmountInRange } from "@scalius/shared/order-limits";
-import { MAX_ORDER_LINE_ITEMS, type QuoteManualOrderInput } from "../validation";
+import { MAX_ORDER_LINE_ITEMS, type ManualOrderPricingInput, type QuoteManualOrderInput } from "../validation";
 import {
     checkoutListPricesSql,
     checkoutMarketCountry,
@@ -66,10 +66,12 @@ import {
   resolveSkuImageRepresentation,
   type KitComponentRef,
 } from "../../products";
-import { resolveActiveDeliveryLocationNames } from "../../delivery";
+import { DELIVERY_RATE_UNAVAILABLE_REASON, resolveActiveDeliveryLocationNames, type CalculatedRateOptions } from "../../delivery";
+import { storeDeliveryOptions } from "./store-delivery";
 import type {
     AppliedAppDiscount,
     AppObjectCommit,
+    CheckoutRateOption,
     ManualOrderAppFunctions,
     ManualOrderAppInput,
     ManualOrderAppOutcome,
@@ -282,6 +284,14 @@ export interface PreparedManualOrderQuote {
     deliveryMethodKind: DeliveryMethodKind | null;
     /** The chosen method as the order keeps it (an app may have renamed or priced it). */
     deliveryMethod: ManualOrderDeliveryMethod | null;
+    /** The store's own price of delivery waived its fee (a free-over amount); null for a typed charge. */
+    deliveryWaived: boolean | null;
+    /**
+     * The options the store offers for the address, each at its price, when
+     * the store was asked for one and none is chosen yet: the totals then
+     * leave delivery out. Null otherwise.
+     */
+    deliveryOptions: readonly CheckoutRateOption[] | null;
     /** The staff discount in minor units (before the apps'). */
     manualDiscountMinor: number;
     /** App discounts the order carries (after the staff discount). */
@@ -302,6 +312,8 @@ export interface ManualOrderQuoteOptions {
      * order an app discounted is not amendable.
      */
     apps?: ManualOrderAppFunctions;
+    /** The courier apps that price an option themselves, for the store's own price (`shippingMinor: "store"`). */
+    calculatedRates?: CalculatedRateOptions;
     /** The request's app providers: an app tax provider is asked through them (none: it fails closed). */
     appProviders?: AppProviders;
     /** Who places the order and the sales channel it sells from, as the create resolved them (apps see both). */
@@ -337,10 +349,25 @@ function withoutApps(input: ManualOrderAppInput): ManualOrderAppOutcome {
     return {
         shippingMinor: input.shippingMinor,
         deliveryMethod: input.deliveryMethod,
+        ...(input.storeRates ? { storeRates: input.storeRates } : {}),
         appDiscounts: [],
         discountAllocation: undefined,
     };
 }
+
+/** A price or an option the store does not have for this order, with those it has. */
+function deliveryOptionRefused(options: readonly CheckoutRateOption[]): ValidationError {
+    return new ValidationError(
+        options.length > 0
+            ? "The store does not offer that delivery option for this address and these items. Choose one of details.deliveryOptions."
+            : "The store does not deliver these items to this address. Offer pickup, or another address.",
+        { reason: DELIVERY_RATE_UNAVAILABLE_REASON, deliveryOptions: presentDeliveryOptions(options) },
+    );
+}
+
+/** The options as an app reads them, in minor units of the store currency. */
+export const presentDeliveryOptions = (options: readonly CheckoutRateOption[]) =>
+    options.map(({ rateId, name, kind, amountMinor }) => ({ shippingMethodId: rateId, name, kind, amountMinor }));
 
 async function loadManualOrderDeliveryMethod(
     db: Database,
@@ -487,7 +514,7 @@ function projectManualOrderQuote(
 
 export async function prepareManualOrderQuote(
     db: Database,
-    data: QuoteManualOrderInput,
+    data: ManualOrderPricingInput,
     currencyOverride?: OrderCurrencySnapshot,
     retainedLines?: ReadonlyMap<string, RetainedManualOrderLine>,
     options: ManualOrderQuoteOptions = {},
@@ -634,9 +661,21 @@ export async function prepareManualOrderQuote(
             issues: [{ index: requestRow(trackedItems[outOfRange]!, outOfRange), code: "quantity_unavailable", path: ["items", requestRow(trackedItems[outOfRange]!, outOfRange), "quantity"], message: "That line comes to more than one order can hold. Lower its quantity." }],
         });
     }
+    // The store's own price of delivery: its options at the address, the chosen one's or none yet.
+    const storeRates = data.shippingMinor === "store" && plan.deliveryMethodKind ? await storeDeliveryOptions(db, {
+        destination: shippingCountryCode ? {
+            countryCode: shippingCountryCode, ...(address ?? {}), adminArea: data.shippingAdminArea ?? null, postalCode: data.shippingPostalCode ?? null,
+        } : null,
+        cityName: locationNames.cityName,
+        lines: trackedItems.map((item) => ({ ...item, physical: item.fulfillmentKind === "physical" && !item.isGiftCard })),
+        currency: { code: currency.code, decimalPlaces: currency.decimalPlaces, priceIncrementMinor: currency.priceIncrementMinor },
+        cod: (data.paymentMethod ?? COD_PAYMENT_METHOD) === COD_PAYMENT_METHOD,
+    }, options.calculatedRates) : undefined;
+    const storeRate = deliveryMethod && storeRates?.find((rate) => rate.rateId === deliveryMethod.id);
+    if (storeRates && deliveryMethod && !storeRate) throw deliveryOptionRefused(storeRates);
     const money = calculateManualOrderMoney(
         trackedItems,
-        onStoreIncrementMinor(data.shippingMinor, currency),
+        data.shippingMinor === "store" ? storeRate?.amountMinor ?? 0 : onStoreIncrementMinor(data.shippingMinor, currency),
         onStoreIncrementMinor(data.discountMinor ?? 0, currency),
         currency,
     );
@@ -652,7 +691,8 @@ export async function prepareManualOrderQuote(
         manualDiscountMinor: money.discountAmountMinor,
         shippingMinor: money.shippingAmountMinor,
         // A method picked for an order with nothing physical is not used.
-        deliveryMethod: deliveryMethod && plan.deliveryMethodKind ? deliveryMethod : null,
+        deliveryMethod: deliveryMethod && plan.deliveryMethodKind ? { ...deliveryMethod, ...(storeRate ? { feeMinor: storeRate.baseAmountMinor } : {}) } : null,
+        ...(storeRates ? { storeRates } : {}),
         requiresShipping: plan.requiresShipping,
         shippingCountryCode,
         marketCountry,
@@ -707,7 +747,8 @@ export async function prepareManualOrderQuote(
     // cannot collect exactly is refused here, so the quote, the create and
     // the amendment all say so before anything commits. An invoice is paid
     // by transfer, to the exact amount.
-    if ((data.paymentMethod ?? "cod") === COD_PAYMENT_METHOD) {
+    const deliveryOpen = storeRates !== undefined && !deliveryMethod;
+    if ((data.paymentMethod ?? "cod") === COD_PAYMENT_METHOD && !deliveryOpen) {
         const cashIssue = BUILT_IN_PAYMENT_PROVIDERS.amountIssue(COD_PAYMENT_METHOD, taxQuote.totalMinor, currency.code);
         if (cashIssue) throw new ValidationError(cashIssue, { reason: CASH_ON_DELIVERY_AMOUNT_REASON });
     }
@@ -725,8 +766,10 @@ export async function prepareManualOrderQuote(
         requiresShipping: plan.requiresShipping,
         deliveryMethodKind: plan.deliveryMethodKind,
         deliveryMethod: deliveryMethod && appPricing.deliveryMethod?.id === deliveryMethod.id
-            ? { ...deliveryMethod, name: appPricing.deliveryMethod.name, feeMinor: appPricing.deliveryMethod.feeMinor }
+            ? { ...deliveryMethod, name: appPricing.deliveryMethod.name, feeMinor: appPricing.deliveryMethod.feeMinor, ...(storeRate?.service ? { rateService: storeRate.service } : {}) }
             : deliveryMethod,
+        deliveryWaived: storeRate ? appPricing.storeRates?.find((rate) => rate.rateId === storeRate.rateId)?.waived ?? storeRate.waived : null,
+        deliveryOptions: deliveryOpen ? appPricing.storeRates ?? storeRates : null,
         manualDiscountMinor: money.discountAmountMinor,
         appDiscounts: appPricing.appDiscounts,
         appObjectCommits: appPricing.appObjectCommits ?? [],

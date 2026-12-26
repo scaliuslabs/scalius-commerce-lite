@@ -51,6 +51,10 @@ import { resolveCanonicalIdempotencyKey } from "../idempotency-key";
 import { createCheckoutAppFunctions } from "../../../plugins/checkout-functions";
 import { getOptionalExecutionContext } from "../../../utils/execution-context";
 import { requestAppProviders } from "../../../plugins/providers/app-providers";
+import { requestCourierProviders } from "../../../plugins/providers/courier";
+import { getCredentialEncryptionKey } from "../../../utils/encryption-key";
+import { readMasterSecret } from "@scalius/shared/runtime-secrets";
+import { workerCacheHint } from "@scalius/shared/worker-cache-hint";
 import { requestActorId, requestStaffId, requireActorId, requireRecordPayment } from "../request-actor";
 import { handOverOrderLines } from "./fulfilments";
 import { ValidationError } from "../../../utils/api-error";
@@ -363,6 +367,7 @@ export async function placeManualOrder(c: Context<{ Bindings: Env }>, data: Crea
     const { response, committed } = await createManualOrder(db, { ...placed, ...(attributes ? { attributes } : {}) }, actor, {
         apps: createManualOrderAppFunctions(db, apps),
         appProviders: requestAppProviders(c),
+        ...(data.shippingMinor === "store" ? { calculatedRates: calculatedRates(c) } : {}),
         // Apps and agents invoice only while the store offers invoices; staff always may.
         automated: Boolean(c.get("pluginPrincipal") || c.get("agentPrincipal")),
     });
@@ -373,6 +378,14 @@ export async function placeManualOrder(c: Context<{ Bindings: Env }>, data: Crea
     // Apps' risk checks run from the order.created event (ctx.orders), never on this request.
     return { response, committed };
 }
+
+/** The courier apps that price an option themselves, as checkout asks them: for the store's own delivery price. */
+const calculatedRates = (c: Context<{ Bindings: Env }>) => ({
+    couriers: requestCourierProviders(c),
+    masterSecret: readMasterSecret(c.env) ?? undefined,
+    cache: workerCacheHint(c.env, "courier-rates", 600) ?? undefined,
+    credentialEncryptionKey: getCredentialEncryptionKey(c.env as unknown as Record<string, unknown>),
+});
 
 /**
  * Prices an order as `placeManualOrder` would place it now, with the same
@@ -385,6 +398,7 @@ export async function quoteManualOrderPlacementOfRequest(c: Context<{ Bindings: 
     return quoteManualOrderPlacement(db, { ...data, ...(attributes ? { attributes } : {}) }, {
         apps: createManualOrderAppFunctions(db, apps),
         appProviders: requestAppProviders(c),
+        ...(data.shippingMinor === "store" ? { calculatedRates: calculatedRates(c) } : {}),
     });
 }
 
