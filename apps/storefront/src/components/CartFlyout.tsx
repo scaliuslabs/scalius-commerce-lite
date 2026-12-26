@@ -1023,7 +1023,7 @@ export default function CartFlyout({ onReady }: Props) {
           {/* Subtotal is the items alone wherever add-on rows show: the sum below them is the total. */}
           {delivers ? copy.beforeDelivery(totalLabel) : totalLabel}
         </div>
-        <div className="type-price text-foreground" data-cart-total aria-busy={discountsPending || undefined}>
+        <div className="type-block text-foreground tabular-nums" data-cart-total aria-busy={discountsPending || undefined}>
           {discountsPending ? copy.updating : formatMoney(estimate.total)}
         </div>
       </div>

@@ -327,7 +327,8 @@ export async function startStorefrontGallery({ port = DEFAULT_GALLERY_PORT, host
         const darkColors = reference ? { ...reference.REFERENCE_PALETTE } : shared.storefrontDarkPalette(colors);
         // `style`: the theme's Style corners (Theme -> Style: `radius` for surfaces and fields, `buttonShape` for buttons).
         // The reference's other theme tokens (its page paint, Style corners and type) as its release ships them; the case's scheme rules.
-        const { colorScheme: _scheme, colorSchemeToggle: _toggle, ...referenceTokens } = reference?.REFERENCE_THEME_TOKENS ?? {};
+        // Its release wrote them at version 16: read as the store reads that document.
+        const { colorScheme: _scheme, colorSchemeToggle: _toggle, ...referenceTokens } = reference ? shared.upgradeStorefrontThemeDocument({ version: 16, tokens: { ...reference.REFERENCE_THEME_TOKENS } }).tokens : {};
         let tokens = { ...base.tokens, ...structuredClone(referenceTokens), colors, colorScheme: body.scheme ?? "system", colorSchemeToggle: body.toggle === true, darkColors, ...(body.paint ? { pagePaint: body.paint } : {}), ...(body.style?.radius ? { radius: body.style.radius } : {}), ...(body.style?.buttonShape ? { buttonShape: body.style.buttonShape } : {}) };
         // A colour set a store saved at version 14 (`saved`): its colours and made dark colours kept the action
         // colour as their focus ring. Read as the store reads a stored document.

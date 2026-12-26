@@ -198,6 +198,8 @@ async function runCase(size, name) {
     if (bar) {
       // The keyboard closes the bar, and it stays closed on the next page.
       await page.locator('[data-app-float="float.bar"] [data-app-float-close]').click();
+      // On a tablet the buy buttons stand beside the photo, where the closed bar's buttons come back: they stand aside there.
+      await clear();
       must("the bar after its close button", (await holds("bar-closed")).boxes.map(({ kind }) => kind), Array.from({ length: buttons }, () => "float.button"));
       await page.reload();
       await page.waitForSelector("[data-app-floats][data-live]", { state: "attached" });

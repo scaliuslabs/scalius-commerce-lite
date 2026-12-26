@@ -59,15 +59,16 @@ export const REFERENCE_THEME_TOKENS = {
   "colorScheme": "dark",
   "colorSchemeToggle": true,
   "typography": "retail",
-  "typeScale": "standard",
+  "typeScale": "retail",
   "headingCase": "sentence",
   "density": "comfortable",
   "radius": "subtle",
-  "buttonShape": "radius",
+  "buttonShape": "square",
   "surface": "flat",
   "imageRatio": "portrait",
   "imageFit": "cover",
   "headerTone": "light",
+  "container": "1440",
   "pagePaint": { "kind": "radial", "at": "top", "stops": ["muted", "background"] }
 } as const;
 
