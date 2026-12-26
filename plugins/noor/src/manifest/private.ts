@@ -40,6 +40,7 @@ const chrome = { background: "background", border: "border", "border-width": 0 }
 
 export const privatePages = {
   controls: "footer",
+  icons: { "cart.empty": { app: "scalius.noor", file: "icons/bag.svg" }, "drawer.empty": { app: "scalius.noor", file: "icons/bag.svg" } },
   tokens: {
     cart: {
       ...fields, ...money, ...dialogs, ...orderLine,
