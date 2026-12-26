@@ -7,6 +7,8 @@
 import type { BillingAddressMode } from "@scalius/shared/billing-address";
 import { loadAddressCheck } from "./country-address";
 
+export { missingAddressRules } from "./country-address";
+
 const COUNTRY = /^[A-Z]{2}$/;
 
 /**

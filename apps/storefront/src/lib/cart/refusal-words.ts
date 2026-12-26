@@ -40,3 +40,7 @@ export function cartPaymentText(cart: {
   return whatCanPayText(copy, { items: formatList(names, numberLocale(language || "en", storeRegion())), gateways, signedIn, giftCardsLive })
     ?? words.noPaymentMethods;
 }
+
+/** Said once where the cart's lines took the prices of the country the buyer chose. */
+export const pricesForCountryText = (country: string, language: string): string =>
+  cartPaymentCopy(language).pricesForCountry(countryName(country, storefrontLanguage(language)));
