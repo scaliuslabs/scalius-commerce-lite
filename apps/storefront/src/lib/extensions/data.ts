@@ -30,8 +30,8 @@ import type {
 import { STOREFRONT_COMPONENT_LIMITS, STOREFRONT_PLACED_KIT_ITEMS_MAX, STOREFRONT_SECTION_SKIN_PROJECTIONS } from "@scalius/shared/plugins/storefront-protocol";
 import { STOREFRONT_SEARCH_SCOPE_PARAM as SEARCH_SCOPE_PARAM, storefrontThemeRoutes } from "@scalius/shared/storefront-routes";
 import {
+  HOME_OPENING_PRODUCTS,
   HOME_PRODUCT_LIST_LIMIT,
-  STOREFRONT_DEFAULT_FOCAL_POINT,
   coreSectionSkinSettings,
   homeSectionProductLists,
   storefrontProductSourceKey,
@@ -83,9 +83,8 @@ import { MARKET_SELECTION_PATH, type MarketMatrix } from "@scalius/shared/market
 import type { RequestTheme } from "@/lib/storefront-theme-context";
 import {
   collectionShowsProducts,
-  homepageAutomaticHero,
-  homepageBrandHref,
   homepageCategoryTiles,
+  homepageBrandHref,
   homepageCollectionsFallback,
   homepageMedia,
   homepagePickedProduct,
@@ -416,8 +415,10 @@ function fieldValue(value: unknown, page: StorefrontPageMoney): unknown {
 export function productCardData(product: ProductCardProduct, model: ProductCardModel, page: StorefrontPageMoney): StorefrontProductCard {
   // The core card's price rule (priceLineClaim), so a skin's "-13%" matches the store's own.
   const claim = priceLineClaim({ current: product.discountedPrice, regular: product.price });
+  // The size of the 480px rendition its URL names, from the stored photo's proportions: a theme tells a wide photo from a tall one.
+  const aspect = product.imageAspect && product.imageAspect > 0 ? product.imageAspect : null;
   const image = model.image
-    ? { url: model.image.src, srcset: model.image.srcset ?? null, width: null, height: null, alt: model.image.alt }
+    ? { url: model.image.src, srcset: model.image.srcset ?? null, width: aspect && 480, height: aspect && Math.round(480 / aspect), alt: model.image.alt }
     : null;
   const hover = model.hoverImage
     ? { url: getProductImageUrl(model.hoverImage.url, 480), srcset: getProductImageSrcSet(model.hoverImage.url) ?? null, width: null, height: null, alt: "" }
@@ -448,6 +449,9 @@ export function productCardData(product: ProductCardProduct, model: ProductCardM
     // Canonical data, as the API sends it (the card's facts lines are what it shows).
     keySpecs: model.facts.keySpecRows.map(({ key, label, value, unit }) => ({ key, label, value, unit })),
     cardFacts,
+    swatches: model.facts.swatches.items.length > 0
+      ? { values: model.facts.swatches.items.map(({ label, colour }) => ({ label, swatch: colour })), more: model.facts.swatches.more }
+      : null,
     fields: Object.fromEntries(Object.entries(product.fields ?? {}).map(([key, value]) => [key, fieldValue(value, page)])) as StorefrontProductCard["fields"],
   };
   // The facts as one text list, which the types no longer name: a released bundle is handed what it was handed.
@@ -690,46 +694,31 @@ export function listingPageData(input: {
  * (`coreSectionSkinSettings`), each product source to as many cards as
  * the core section shows.
  */
-/** Names the automatic hero's photo, a product's, among the section's media ids. */
-const AUTOMATIC_IMAGE = "automatic";
-
 export function coreSectionSkinData<Type extends StorefrontSkinnableSection>(
   section: StorefrontSectionOf<Type>,
   content: HomepageContent,
   money: { currencySymbol: string; currencyCode: string; ratings: boolean },
   aboveFold = false,
 ): StorefrontSectionSkinData<StorefrontSectionSkinSettings[Type]> {
-  const own: StorefrontSection = storefrontVisibleSection(section);
-  // An empty hero and empty category tiles reach a theme's design filled, as the store's own draws them.
-  const automatic = own.type === "hero" ? homepageAutomaticHero(own, content) : null;
-  const shown = (automatic
-    ? { ...own, settings: { ...own.settings, slides: [{ image: AUTOMATIC_IMAGE, focalPoint: STOREFRONT_DEFAULT_FOCAL_POINT, alt: automatic.product.name, heading: automatic.heading, buttonLabel: automatic.buttonLabel, link: automatic.link }] } }
-    : own.type === "category_tiles" && own.settings.categoryIds.length === 0
-      ? { ...own, settings: { ...own.settings, categoryIds: homepageCategoryTiles(own, content).map(({ id }) => id) } }
-      : own) as unknown as StorefrontSectionOf<Type>;
+  const shown = storefrontVisibleSection(section);
   const visible: StorefrontSection = shown;
-  const categories = new Map([...(content.automatic?.categories ?? []).map((category) => [category.id, category] as const), ...content.categories]);
   const cards = (products: readonly unknown[]) => productCardsOf(products as ProductCardProduct[], money);
   const limits = new Map(homeSectionProductLists(shown).map((list) => [storefrontProductSourceKey(list.source), list.limit]));
   const settings = coreSectionSkinSettings<Type>(shown, {
-    image: (id) => storefrontImageOf(automatic && id === AUTOMATIC_IMAGE ? { url: automatic.imageUrl, alt: automatic.product.name } : homepageMedia(content, id)),
+    image: (id) => storefrontImageOf(homepageMedia(content, id)),
     products: (source) => {
       const found = homepageSourceProducts(source, limits.get(storefrontProductSourceKey(source)) ?? HOME_PRODUCT_LIST_LIMIT, content);
       // Only the newest products, as nothing is sold: the skin would draw them under the section's own title. Without them core draws the section, renamed.
       const list = found?.nothingSold ? null : found;
       return { title: list?.title ?? "", url: list?.href ?? null, cards: list ? cards(list.products) : [] };
     },
-    tiles: (kind, ids) => ids.flatMap((id): StorefrontTile[] => {
-      if (kind === "category") {
-        const category = categories.get(id);
-        return category ? [{
-          id,
-          title: category.name,
-          url: category.canonicalPath || `/categories/${encodeURIComponent(category.slug)}`,
-          image: category.imageUrl ? storefrontImageOf({ url: category.imageUrl, alt: category.name }) : null,
-          cards: [],
-        }] : [];
-      }
+    tiles: (kind, ids) => kind === "category" ? homepageCategoryTiles(ids, content).map((category): StorefrontTile => ({
+      id: category.id,
+      title: category.name,
+      url: category.canonicalPath || `/categories/${encodeURIComponent(category.slug)}`,
+      image: category.imageUrl ? storefrontImageOf({ url: category.imageUrl, alt: category.name }) : null,
+      cards: [],
+    })) : ids.flatMap((id): StorefrontTile[] => {
       const collection = content.collections.get(id);
       return collection && collectionShowsProducts(collection) ? [{
         id,
@@ -770,7 +759,8 @@ export function coreSectionSkinData<Type extends StorefrontSkinnableSection>(
         cards: [],
       }))
       : [],
-    cards: visible.type === "collections" ? cards(homepageCollectionsFallback(visible, content)) : [],
+    cards: visible.type === "collections" ? cards(homepageCollectionsFallback(visible, content))
+      : visible.type === "hero" && visible.settings.slides.length === 0 ? cards((content.lists.get("newest")?.products ?? []).slice(0, HOME_OPENING_PRODUCTS)) : [],
     aboveFold,
   };
 }

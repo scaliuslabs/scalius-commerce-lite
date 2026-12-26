@@ -1,6 +1,6 @@
 ---
 // The categories the section names (its `categoryIds`, in order; only
-// published ones arrive) under its title, as tiles.
+// published ones arrive), or the store's own top ones, under its title, as tiles.
 // - photo / photo-grid: portrait photos with captions. A scrolling row on
 //   phones (the next tile peeks in), a grid from 640px.
 // - icons: an icon grid, 3 across on phones.
@@ -24,7 +24,7 @@ interface Props {
   section: StorefrontSectionOf<"category_tiles">;
   /** `homepageCategoryTilesTitle(section)`. */
   title: string;
-  /** `homepageCategoryTiles(section, content)`: the section's categories, in its order. */
+  /** `homepageCategoryTiles(ids, content)`: the section's categories, in its order. */
   categories: HomepageCategory[];
 }
 

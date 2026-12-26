@@ -1,7 +1,8 @@
 import {
   STOREFRONT_LISTING_FILTER_SPECS,
+  STOREFRONT_PHOTO_FRAMES,
   type ResolvedStorefrontThemeLayout,
-  type StorefrontImageRatio,
+  type StorefrontPhotoFrame,
   type StorefrontListingFilterStyle,
 } from "@scalius/shared/storefront-theme";
 
@@ -30,8 +31,8 @@ type ThemeGrid = ResolvedStorefrontThemeLayout["grid"];
 const PORTRAIT_CARD_MIN = { tablet: "12rem", desktop: "15rem" } as const;
 
 /** The grid a store's cards use: the density's, widened for portrait photos. */
-export function productGridSpec<Grid extends ThemeGrid>(grid: Grid, imageRatio: StorefrontImageRatio): Grid {
-  if (imageRatio !== "portrait") return grid;
+export function productGridSpec<Grid extends ThemeGrid>(grid: Grid, imageRatio: StorefrontPhotoFrame): Grid {
+  if (STOREFRONT_PHOTO_FRAMES[imageRatio] >= 1) return grid;
   const wider = (value: string, min: string) => (remToPx(value) >= remToPx(min) ? value : min);
   return {
     ...grid,

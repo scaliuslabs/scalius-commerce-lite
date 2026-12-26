@@ -283,7 +283,8 @@ function storefrontSectionRegistryOf({ skin, bindings, productSource, style, ...
     }),
     /**
      * The categories the merchant picks (`categoryIds`, in order; published
-     * ones show) under its title (empty: "Shop by category"). `photo` is a
+     * ones show; none picked: the store's first top categories with products,
+     * `HOME_TOP_CATEGORIES`), one without a photo with a product's, under its title (empty: "Shop by category"). `photo` is a
      * scrolling rail of portrait photos (a grid from 640px); `photo-grid`
      * Aarong's department grid (two to four across); `round` a grid of round
      * photos (3 to 8 across); `round-small` Apple Gadgets' 56px circles;
@@ -736,6 +737,9 @@ export function storefrontSectionNeedsContent(saved: StorefrontSection): boolean
   // Hidden blocks show nothing. An empty hero and empty category tiles are automatic: the store fills them.
   const each = storefrontVisibleSection(section);
   switch (each.type) {
+    // None picked: the store's own top categories.
+    case "category_tiles":
+      return each.settings.categoryIds.length > 0 && each.settings.categoryIds.length < storefrontCategoryTilesMinimum(each.settings.style);
     case "usp_strip":
       return each.settings.source.kind === "custom" && each.settings.source.items.length === 0;
     // Hand-picked products, with none picked yet.

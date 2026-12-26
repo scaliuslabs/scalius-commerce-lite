@@ -16,6 +16,8 @@
  *   column (ProductPageLayout); on phones they are one swipeable row.
  */
 import type { ResolvedStorefrontThemeLayout } from "@scalius/shared/storefront-theme";
+// The gallery's script loads this file: the frames alone, never the theme document's schema.
+import { STOREFRONT_PHOTO_FRAMES, type StorefrontPhotoFrame } from "@scalius/shared/storefront-theme/photo-frame";
 import { capSizesDensity, type ImageSlot } from "@/lib/responsive-image";
 
 export type ProductGalleryLayout = ResolvedStorefrontThemeLayout["productPage"];
@@ -51,12 +53,12 @@ export function boundedStageRatio(ratio: number): number {
  */
 export function galleryStageRatio(
   layout: ProductGalleryLayout,
-  imageRatio: "square" | "portrait" | "landscape",
+  imageRatio: StorefrontPhotoFrame,
   firstPhotoRatio: number | null = null,
 ): number {
   if (layout.stageRatio !== 1) return layout.stageRatio;
   if (firstPhotoRatio !== null && Number.isFinite(firstPhotoRatio) && firstPhotoRatio > 0) return boundedStageRatio(firstPhotoRatio);
-  return imageRatio === "portrait" ? 0.8 : imageRatio === "landscape" ? 4 / 3 : 1;
+  return STOREFRONT_PHOTO_FRAMES[imageRatio];
 }
 
 /** Below 1024px: full row width (12px gutters), capped at the 384px stage. */

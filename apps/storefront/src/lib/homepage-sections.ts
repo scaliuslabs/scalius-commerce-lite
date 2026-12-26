@@ -40,6 +40,8 @@ export interface HomepageContent {
   media: ReadonlyMap<string, HomepageMediaAsset>;
   /** The category tiles' published categories, by id. */
   categories: ReadonlyMap<string, HomepageCategory>;
+  /** The store's own top categories, for tiles whose merchant picked none. */
+  topCategories?: readonly HomepageCategory[];
   /** The collections sections' active collections, by id. */
   collections: ReadonlyMap<string, CollectionWithProducts>;
   brands: readonly HomepageBrand[];
@@ -83,6 +85,7 @@ export function homepageContent(
     lists: new Map((data?.lists ?? []).map((list) => [list.key, list])),
     media: new Map((data?.media ?? []).map((asset) => [asset.id, asset])),
     categories: new Map((data?.categories ?? []).map((category) => [category.id, category])),
+    topCategories: (data?.categories ?? []).filter((category) => category.top),
     collections: new Map((data?.collections ?? []).map((collection) => [collection.id, collection])),
     brands: data?.brands ?? [],
     promotionEnds: new Map((data?.promotions ?? []).map((promotion) => [promotion.id, promotion.endsAt])),
@@ -149,7 +152,7 @@ export interface AutomaticHero {
 
 /** What an empty hero shows (null: it has slides, or the store has no product with a photo yet). */
 export function homepageAutomaticHero(section: StorefrontSectionOf<"hero">, content: HomepageContent): AutomaticHero | null {
-  if (section.settings.slides.some((slide) => !slide.hidden)) return null;
+  if (section.skin || section.settings.slides.some((slide) => !slide.hidden)) return null;
   const product = (content.lists.get("newest")?.products ?? []).find((each) => each.imageUrl) as Product | undefined;
   if (!product?.imageUrl) return null;
   const copy = storefrontCopy(content.language ?? "en").home;
@@ -186,13 +189,10 @@ export function balancedColumns(count: number, max: number, min = 2): number {
   return best;
 }
 
-/** A category-tiles section's categories, in the section's order (ones that are not public are skipped); the store's main ones while it names none. */
-export function homepageCategoryTiles(
-  section: StorefrontSectionOf<"category_tiles">,
-  content: HomepageContent,
-): HomepageCategory[] {
-  if (section.settings.categoryIds.length === 0) return (content.automatic?.categories ?? []).slice(0, STOREFRONT_CATEGORY_TILES_LIMIT);
-  return section.settings.categoryIds.flatMap((id) => {
+/** The categories tiles show: the picked ones in their order (ones that are not public are skipped), or the store's own top ones when none is picked. */
+export function homepageCategoryTiles(ids: readonly string[], content: HomepageContent): HomepageCategory[] {
+  if (ids.length === 0) return [...content.topCategories ?? []];
+  return ids.flatMap((id) => {
     const category = content.categories.get(id);
     return category ? [category] : [];
   });
@@ -423,8 +423,9 @@ export function homepageSectionRenders(saved: StorefrontSection, content: Homepa
     // before it paints, and stays hidden (no box) for a first visit.
     case "recently_viewed":
       return true;
+    // An app's design may open the page without a photo; the store's own hero is its photos.
     case "hero":
-      return homepageHero(section, content).desktop.length > 0 || homepageAutomaticHero(section, content) !== null;
+      return Boolean(section.skin) || homepageHero(section, content).desktop.length > 0 || homepageAutomaticHero(section, content) !== null;
     case "usp_strip":
       return section.settings.source.kind === "delivery-facts"
         ? content.deliveryFacts.length >= HOME_USP_MIN_FACTS
@@ -432,7 +433,7 @@ export function homepageSectionRenders(saved: StorefrontSection, content: Homepa
     case "category_tiles":
       // Photo tiles are a rail (one category is enough there); the denser
       // styles need two to be a choice at all.
-      return homepageCategoryTiles(section, content).length >= storefrontCategoryTilesMinimum(section.settings.style);
+      return homepageCategoryTiles(section.settings.categoryIds, content).length >= storefrontCategoryTilesMinimum(section.settings.style);
     case "collections":
       return homepageCollections(section, content).length > 0 || homepageCollectionsFallback(section, content).length > 0;
     case "product_rail":
@@ -608,7 +609,7 @@ export function homepageLeadSection(
 ): StorefrontSection | null {
   return sections.find((section) =>
     !section.style?.hideOn && homepageSectionRenders(section, content) &&
-    (leadsWithPhoto(section, content) || (categoryTilesLead && section.type === "category_tiles" && homepageCategoryTiles(section, content).some((category) => Boolean(category.imageUrl))))
+    (leadsWithPhoto(section, content) || (categoryTilesLead && section.type === "category_tiles" && homepageCategoryTiles(section.settings.categoryIds, content).some((category) => Boolean(category.imageUrl))))
   ) ?? null;
 }
 
@@ -673,6 +674,8 @@ export function homepageLead(
   const component = homepageAppSurface(section, content)?.component;
   return component
     ? { kind: "app", pluginId: component.pluginId, type: component.type, instanceId: section.id, values: component.values, media: component.media }
+    // A hero without a slide is no photo a header could lie on.
+    : section.type === "hero" && section.settings.slides.length === 0 ? null
     : { kind: "core", type: section.type, ...("skin" in section && section.skin ? { skin: { app: section.skin.app, values: section.skin.values } } : {}) };
 }
 

@@ -264,6 +264,7 @@ export type StorefrontHomepageSections = {
         description: string | null;
         imageUrl: string | null;
         canonicalPath: string | null;
+        top?: true;
     }>;
     collections: Array<{
         id: string;
@@ -519,7 +520,7 @@ export type StorefrontThemeDocument = {
         radius: 'square' | 'subtle' | 'rounded';
         buttonShape: 'radius' | 'pill';
         surface: 'flat' | 'hairline';
-        imageRatio: 'square' | 'portrait' | 'landscape';
+        imageRatio: 'auto' | 'square' | 'portrait' | 'phone' | 'landscape';
         imageFit: 'contain' | 'cover';
         headerTone: 'light' | 'dark' | 'brand';
         pagePaint?: {

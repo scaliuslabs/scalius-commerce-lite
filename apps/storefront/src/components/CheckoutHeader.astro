@@ -1,7 +1,8 @@
 ---
 // The cart and checkout header: the theme's logo (the request theme, so a
 // draft preview shows its own) with the store name as its alt text, or the
-// store name in text. On a private page drawn from parts it also holds the
+// store name in the theme's heading type, on the theme's container as the
+// other pages' headers are. On a private page drawn from parts it also holds the
 // store's controls where the theme places them there (`privatePages.controls:
 // header`): the light or dark switch and the market and language forms.
 import type { LayoutData } from "@/lib/api";
@@ -23,14 +24,14 @@ interface Props {
 const { layoutData, copy, controls } = Astro.props;
 const { theme, brand } = await resolveRequestTheme(Astro, layoutData);
 const logoSrc = brand.logo?.url ?? "";
-// Dark pages show the dark logo (CSS picks it: a hidden lazy image never loads).
+// Dark pages show the dark logo (CSS picks it: a hidden lazy image never loads); without one the logo keeps a light ground.
 const darkLogoSrc = brand.darkLogo?.url ?? "";
 const darkFirst = theme.tokens.colorScheme === "dark";
 const merchantName = resolveStoreName(layoutData?.business) || copy.pageTitle;
 ---
 
 <header class="border-b border-border bg-background" data-private="core-header">
-  <div class="mx-auto flex min-h-16 w-full max-w-6xl flex-wrap items-center justify-between gap-x-4 px-4 py-2 sm:min-h-18 sm:px-6">
+  <div class="mx-auto flex min-h-14 w-full max-w-7xl flex-wrap items-center justify-between gap-x-4 px-4 py-1 sm:min-h-18 sm:px-6 lg:px-8">
     <a
       href="/"
       class="inline-flex min-h-11 items-center rounded-button focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
@@ -47,7 +48,7 @@ const merchantName = resolveStoreName(layoutData?.business) || copy.pageTitle;
             decoding="async"
           />
         ) : (
-          <span class:list={["text-base font-semibold text-foreground", darkLogoSrc && "dark:hidden"]}>{merchantName}</span>
+          <span class:list={["text-xl leading-snug text-foreground sm:text-2xl lg:text-[1.75rem]", darkLogoSrc && "dark:hidden"]} style="font-family:var(--theme-font-heading);font-weight:var(--theme-heading-weight,650);letter-spacing:var(--theme-heading-tracking,-0.02em)">{merchantName}</span>
         )
       }
       {

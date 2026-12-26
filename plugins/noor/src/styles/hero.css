@@ -1,106 +1,85 @@
-/* ── Hero and slideshow ────────────────────────────────────────────────────── */
+/* ── The opening ───────────────────────────────────────────────────────────── */
 
-.noor-hero { --h: min(86svh, 47rem); --h-phone: min(78svh, 40rem); position: relative; display: grid; overflow: hidden; color: var(--n-photo-ink); background: var(--n-table); }
-.noor-hero.h-s { --h: min(56svh, 30rem); --h-phone: min(56svh, 26rem); }
-.noor-hero.h-m { --h: min(70svh, 38rem); --h-phone: min(68svh, 34rem); }
-.noor-hero.h-screen { --h: max(30rem, calc(100svh - 6.5rem)); --h-phone: max(28rem, calc(100svh - 5.75rem)); }
-.noor-hero-media { position: relative; overflow: hidden; background: var(--n-soft); }
+.h-s { --h: min(56svh, 28rem); }
+.h-m { --h: min(66svh, 34rem); }
+.h-l { --h: min(76svh, 42rem); }
+.h-screen { --h: max(30rem, calc(100svh - var(--header-height, 4.5rem))); }
+
+.noor-open { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); }
+.noor-open-media { position: relative; display: block; overflow: hidden; aspect-ratio: 4 / 5; max-block-size: 68svh; inline-size: 100%; background: var(--n-table); }
 /* Cropped around the point the merchant marked on the photo. */
-.noor-hero-img { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; object-position: var(--noor-focus, 50% 50%); }
-@media (max-width: 47.99rem) { .noor-hero-img { object-position: var(--noor-focus-phone, var(--noor-focus, 50% 50%)); } }
-.noor-hero-blank { position: absolute; inset: 0; background: rgb(var(--n-photo-veil)); }
+.noor-open-img { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; object-position: var(--noor-focus, 50% 50%); }
+@media (max-width: 47.99rem) { .noor-open-img { object-position: var(--noor-focus-phone, var(--noor-focus, 50% 50%)); } }
+.noor-open-copy { display: grid; align-content: center; justify-items: start; gap: 1rem; padding: 1.5rem var(--n-gutter) 2rem; }
+.noor-open-text { max-inline-size: 30rem; font-size: var(--n-16); line-height: 1.6; color: var(--n-muted); text-wrap: pretty; }
+.noor-open-product { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.75rem; padding-block: 0.625rem; line-height: 1.5; text-decoration: none; }
+.noor-open-product > span:first-child { text-decoration: underline; text-decoration-thickness: 1px; text-decoration-color: var(--n-field); text-underline-offset: 0.3em; transition: text-decoration-color var(--n-press); }
+.noor-open-product:hover > span:first-child { text-decoration-color: currentColor; }
+.noor-open .noor-actions-row { margin-block-start: 0.5rem; }
 
-.noor-hero.is-overlay { block-size: var(--h-phone); }
-.noor-hero.is-overlay .noor-hero-media { position: absolute; inset: 0; }
-.noor-hero.is-overlay .noor-hero-media::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, rgb(var(--n-photo-veil) / 0.72), rgb(var(--n-photo-veil) / 0.15) 55%, rgb(var(--n-photo-veil) / 0.05)); }
-.noor-hero.scrim-none .noor-hero-media::after { opacity: 0; }
-.noor-hero.scrim-strong .noor-hero-media::after { background: linear-gradient(to top, rgb(var(--n-photo-veil) / 0.85), rgb(var(--n-photo-veil) / 0.4)); }
-.noor-hero-over { position: relative; z-index: 1; display: flex; align-items: flex-end; padding-block: 2rem 2.25rem; }
-.noor-hero-over .noor-wrap { display: flex; }
-.noor-hero-copy { display: grid; gap: 0.875rem; max-inline-size: 36rem; }
-.noor-hero.is-overlay .noor-eyebrow { color: var(--n-photo-ink); }
-.noor-hero-text { max-inline-size: 30rem; font-size: var(--n-16); line-height: 1.55; color: var(--n-photo-ink); text-wrap: pretty; }
-.noor-hero .noor-actions-row { margin-block-start: 0.5rem; }
-.noor-hero.is-overlay .noor-btn.is-outline { --b-ink: var(--n-photo-ink); --b-line: color-mix(in srgb, var(--n-photo-ink) 60%, transparent); }
-.noor-hero.is-overlay .noor-btn.is-outline:hover { --b-bg: color-mix(in srgb, var(--n-photo-ink) 12%, transparent); --b-line: var(--n-photo-ink); }
 @media (min-width: 48rem) {
-  .noor-hero.is-overlay { block-size: var(--h); }
-  .noor-hero-over { align-items: center; padding-block: 3rem; }
-  .noor-hero.is-overlay .noor-hero-media::after { background: linear-gradient(to right, rgb(var(--n-photo-veil) / 0.62), rgb(var(--n-photo-veil) / 0.2) 55%, rgb(var(--n-photo-veil) / 0)); }
-  [dir="rtl"] .noor-hero.is-overlay .noor-hero-media::after { background: linear-gradient(to left, rgb(var(--n-photo-veil) / 0.62), rgb(var(--n-photo-veil) / 0.2) 55%, rgb(var(--n-photo-veil) / 0)); }
-  .noor-hero.at-center .noor-hero-media::after, .noor-slide.at-center .noor-hero-media::after { background: rgb(var(--n-photo-veil) / 0.38); }
-  .noor-hero.at-end .noor-hero-media::after { background: linear-gradient(to left, rgb(var(--n-photo-veil) / 0.62), rgb(var(--n-photo-veil) / 0.2) 55%, rgb(var(--n-photo-veil) / 0)); }
-  .noor-hero.scrim-strong .noor-hero-media::after { background: rgb(var(--n-photo-veil) / 0.55); }
-  .noor-hero.at-center .noor-hero-over .noor-wrap, .noor-slide.at-center .noor-hero-over .noor-wrap { justify-content: center; text-align: center; }
-  .noor-hero.at-center .noor-hero-copy, .noor-slide.at-center .noor-hero-copy { justify-items: center; }
-  .noor-hero.at-center .noor-actions-row, .noor-slide.at-center .noor-actions-row { justify-content: center; }
-  .noor-hero.at-end .noor-hero-over .noor-wrap, .noor-slide.at-end .noor-hero-over .noor-wrap { justify-content: flex-end; }
-}
-@media (max-width: 47.99rem) { .noor-hero.at-center .noor-hero-copy, .noor-slide.at-center .noor-hero-copy { text-align: start; } }
+  .noor-open-media { aspect-ratio: auto; max-block-size: none; block-size: var(--h); }
+  /* Beside the photo: the words keep the page's left edge, the photo runs on. */
+  .noor-open:is(.is-split, .is-named) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); max-inline-size: 105rem; margin-inline: auto; padding-inline-start: max(var(--n-gutter), calc((min(100%, 105rem) - var(--n-max)) / 2 + var(--n-gutter))); }
+  .noor-open:is(.is-split, .is-named) .noor-open-copy { gap: 1.25rem; padding: 3rem clamp(2rem, 5vw, 5rem) 3rem 0; }
+  .noor-open.is-split .noor-open-media { order: 2; }
+  .noor-open.is-split.at-end { padding-inline: 0 max(var(--n-gutter), calc((min(100%, 105rem) - var(--n-max)) / 2 + var(--n-gutter))); }
+  .noor-open.is-split.at-end .noor-open-media { order: 0; }
+  .noor-open.is-split.at-end .noor-open-copy { padding: 3rem 0 3rem clamp(2rem, 5vw, 5rem); }
 
-/* Words beside the photo */
-.noor-hero.is-split { color: var(--n-ink); background: transparent; }
-.noor-hero.is-split .noor-hero-media { aspect-ratio: 4 / 5; max-block-size: 64svh; inline-size: 100%; }
-.noor-hero-panel { display: flex; align-items: center; padding: 1.75rem var(--n-gutter) 2.25rem; }
-.noor-hero.is-split .noor-hero-text { color: var(--n-muted); }
+  /* Over the photo, on a corner of the page that rises into it: read on any photo, and nothing darkens the rest. */
+  .noor-open.is-overlay { padding-block-end: 1.5rem; }
+  .noor-open.is-overlay .noor-open-copy { position: absolute; inset-block-end: 0; inset-inline-start: 0; gap: 1.25rem; inline-size: calc(max(0px, (100% - var(--n-max)) / 2) + min(40rem, 56%)); padding: 2.5rem 3rem 1rem calc(max(0px, (100% - var(--n-max)) / 2) + var(--n-gutter)); background: var(--n-ground); }
+  .noor-open.is-overlay.at-end .noor-open-copy { inset-inline: auto 0; padding-inline: 3rem calc(max(0px, (100% - var(--n-max)) / 2) + var(--n-gutter)); }
+  .noor-open.is-overlay.at-center .noor-open-copy { inset-inline: 0; inline-size: min(40rem, 56%); margin-inline: auto; justify-items: center; padding-inline: 3rem; text-align: center; }
+  .noor-open.is-overlay.at-center :is(.noor-actions-row, .noor-open-product) { justify-content: center; }
+}
+@media (min-width: 64rem) {
+  .noor-open:is(.is-split, .is-named) { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+  .noor-open.is-split.at-end { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+}
+
+/* The words after an opening stand as far from it as from each other. */
+.noor-s-hero { padding-block-end: calc(var(--n-section) / 2); }
+
+/* A shop without a photo of its own: its name beside its newest products. */
+.noor-open.is-named .noor-open-copy { padding-block-start: 2.5rem; }
+/* Each photo in the shop's own frame, so none is cut: one twice as wide as the two beside it, which together stand as tall. */
+.noor-open-products { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.25rem; }
+.count-2 > .noor-open-products { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.count-1 > .noor-open-products { grid-template-columns: minmax(0, 1fr); }
+.noor-open-products a:focus-visible { outline-offset: -4px; }
 @media (min-width: 48rem) {
-  .noor-hero.is-split { grid-template-columns: 1fr 1fr; block-size: var(--h); }
-  .noor-hero.is-split .noor-hero-media { aspect-ratio: auto; max-block-size: none; block-size: 100%; }
-  .noor-hero.is-split.is-flipped .noor-hero-media { order: 2; }
-  .noor-hero-panel { padding: 3rem clamp(2rem, 6vw, 6rem); }
+  .noor-open.is-named.count-0 { min-block-size: min(var(--h), 30rem); grid-template-columns: minmax(0, 1fr); padding-inline-end: var(--n-gutter); }
+  .count-1 > .noor-open-products a { max-block-size: var(--h); inline-size: 100%; }
+  .count-3 > .noor-open-products { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .count-3 > .noor-open-products li:first-child { grid-column: span 2; }
 }
-.noor-s[data-tone="soft"] .noor-hero.is-split .noor-hero-panel { background: var(--n-soft); }
+@media (min-width: 64rem) {
+  .count-3 > .noor-open-products { grid-template-columns: minmax(0, 1fr) calc((100% - 0.5rem) / 3); }
+  .count-3 > .noor-open-products li:first-child { grid-area: span 2 / auto; }
+  .count-3 > .noor-open-products li:first-child a { aspect-ratio: auto; block-size: 100%; }
+}
 
-/* Slides */
+/* Slides: the photos move under a finger, and their controls stand below them, on no photo. */
 .noor-slideshow-island { display: block; }
-.noor-hero.is-slides { display: block; }
-.noor-slides { display: flex; block-size: 100%; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
+.noor-slides { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
 .noor-slides::-webkit-scrollbar { display: none; }
-.noor-slide { position: relative; display: flex; flex: 0 0 100%; align-items: flex-end; scroll-snap-align: start; }
-.noor-slide .noor-hero-media { position: absolute; inset: 0; }
-.noor-slide .noor-hero-media::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, rgb(var(--n-photo-veil) / 0.72), rgb(var(--n-photo-veil) / 0.12) 60%); }
-.noor-hero.scrim-none .noor-slide .noor-hero-media::after { opacity: 0; }
-.noor-slide .noor-hero-over { inline-size: 100%; padding-block-end: 4.25rem; }
-.noor-slide .noor-eyebrow { color: var(--n-photo-ink); }
-.noor-slides-nav:not([hidden]) { position: absolute; inset-inline: 0; inset-block-end: 1rem; z-index: 2; display: flex; align-items: center; justify-content: center; gap: 0.75rem; }
-.noor-dots { display: flex; gap: 0.25rem; margin: 0; padding: 0; list-style: none; }
-.noor-dots button { display: grid; place-items: center; inline-size: 1.75rem; block-size: 2.75rem; padding: 0; border: 0; background: transparent; cursor: pointer; }
-.noor-dots button::before { content: ""; inline-size: 0.5rem; block-size: 0.5rem; border-radius: 999px; background: color-mix(in srgb, var(--n-photo-ink) 50%, transparent); transition: inline-size var(--n-change), background-color var(--n-change); }
-.noor-dots button[aria-current="true"]::before { inline-size: 1.5rem; background: var(--n-photo-ink); }
-@media (min-width: 48rem) {
-  .noor-slide { align-items: center; }
-  .noor-slide .noor-hero-media::after { background: linear-gradient(to right, rgb(var(--n-photo-veil) / 0.6), rgb(var(--n-photo-veil) / 0.15) 60%, rgb(var(--n-photo-veil) / 0)); }
-  .noor-slide .noor-hero-over { padding-block: 3rem; }
-}
+.noor-slide { flex: 0 0 100%; min-inline-size: 0; scroll-snap-align: start; scroll-snap-stop: always; }
+.noor-slides-nav { display: flex; align-items: center; gap: 0.5rem; padding-block: 0.75rem; }
+.noor-slides-nav[hidden] { visibility: hidden; }
+.noor-dots { display: flex; margin-inline: -0.125rem auto; }
+.noor-dots button { display: grid; place-items: center; inline-size: 2.25rem; block-size: 2.75rem; cursor: pointer; }
+.noor-dots button::before { content: ""; inline-size: 2rem; block-size: 2px; background: var(--n-line); transition: background-color var(--n-change); }
+.noor-dots button:hover::before { background: var(--n-field); }
+.noor-dots button[aria-current="true"]::before { background: var(--n-ink); }
 
-/* ── Marquee ───────────────────────────────────────────────────────────────── */
+/* ── A line of words ───────────────────────────────────────────────────────── */
 
-.noor-marquee { display: flex; align-items: center; overflow: hidden; color: var(--n-ink); background: var(--n-bg); font-size: var(--n-16); line-height: 1.6; }
-.noor-marquee-view { flex: 1; min-inline-size: 0; overflow: hidden; }
-.noor-marquee.style-plain { color: var(--n-ink); background: transparent; border-block: 1px solid var(--n-line); }
-.noor-marquee-track { display: flex; inline-size: max-content; animation: noor-marquee var(--m-speed, 40s) linear infinite; }
-.noor-marquee.speed-slow { --m-speed: 60s; }
-.noor-marquee.speed-fast { --m-speed: 24s; }
-/* Hover pauses only where hover is real: on touch, a tap would leave it paused until the next tap elsewhere. */
-@media (hover: hover) { .noor-marquee:hover .noor-marquee-track { animation-play-state: paused; } }
-/* The buyer's pause holds until they play it again (the checkbox's state). */
-.noor-marquee:has(.noor-marquee-pause:checked) .noor-marquee-track { animation-play-state: paused; }
-.noor-marquee-toggle { position: relative; flex: none; display: grid; place-items: center; inline-size: 2.75rem; block-size: 2.75rem; margin-inline: 0.25rem 0.5rem; border: 1px solid color-mix(in oklab, currentColor 35%, transparent); border-radius: 999px; color: inherit; cursor: pointer; }
-.noor-marquee-toggle:hover { background: color-mix(in oklab, currentColor 12%, transparent); }
-.noor-marquee-toggle:has(:focus-visible) { outline: 2px solid var(--ring, currentColor); outline-offset: 2px; }
-.noor-marquee-pause { position: absolute; inset: 0; z-index: 1; inline-size: 100%; block-size: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.noor-marquee-icon { display: grid; grid-area: 1 / 1; }
-.noor-marquee-icon.is-play, .noor-marquee-pause:checked ~ .is-pause { display: none; }
-.noor-marquee-pause:checked ~ .is-play { display: grid; }
-.noor-marquee-run { display: flex; margin: 0; padding: 0; list-style: none; }
-.noor-marquee-run li { display: flex; align-items: center; gap: 1.75rem; padding-block: 0.75rem; padding-inline: 1.75rem 0; font-size: var(--n-14); font-weight: 400; white-space: nowrap; }
-.noor-marquee-sep { opacity: 0.55; }
-.noor-marquee.style-outline { color: var(--n-ink); background: transparent; }
-.noor-marquee.style-outline li { padding-block: 1rem; font-family: var(--n-display); font-size: var(--n-40-64); color: transparent; -webkit-text-stroke: 1px var(--n-ink); }
-.noor-marquee.style-outline .noor-marquee-sep { -webkit-text-stroke: 0; color: var(--n-muted); opacity: 1; }
-@keyframes noor-marquee { to { transform: translateX(-50%); } }
-[dir="rtl"] .noor-marquee-track { animation-name: noor-marquee-rtl; }
-@keyframes noor-marquee-rtl { to { transform: translateX(50%); } }
-
-/* Nothing moves, so there is nothing to pause. */
-@media (prefers-reduced-motion: reduce) { .noor-marquee-toggle { display: none; } }
+/* It stands still; one longer than the screen moves under a finger. */
+.noor-marquee { color: var(--n-ink); background: var(--n-bg); }
+.noor-marquee.style-plain { background: transparent; border-block: 1px solid var(--n-line); }
+.noor-marquee ul { display: flex; justify-content: safe center; overflow-x: auto; scrollbar-width: none; padding-inline: var(--n-gutter); }
+.noor-marquee ul::-webkit-scrollbar { display: none; }
+.noor-marquee li { flex: none; padding: 0.75rem 1.25rem; font-size: var(--n-14); line-height: 1.6; white-space: nowrap; }
+.noor-marquee li + li { background: linear-gradient(var(--n-line), var(--n-line)) no-repeat 0 50% / 1px 1rem; }

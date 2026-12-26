@@ -21,6 +21,7 @@ import {
   type StorefrontThemeColors,
   type StorefrontThemeHeaderTone,
 } from "./contrast";
+import { STOREFRONT_IMAGE_RATIOS, STOREFRONT_PHOTO_FRAME_CSS, storefrontPhotoFrame } from "./photo-frame";
 
 /**
  * The rating colour: the amber every reference paints its stars and review
@@ -58,7 +59,6 @@ export const STOREFRONT_THEME_RADII = ["square", "subtle", "rounded"] as const;
 export const STOREFRONT_THEME_BUTTON_SHAPES = ["radius", "pill"] as const;
 /** flat: no edge; hairline: a 1px border. Shadows belong to what floats, never to a card. */
 export const STOREFRONT_THEME_SURFACES = ["flat", "hairline"] as const;
-export const STOREFRONT_IMAGE_RATIOS = ["square", "portrait", "landscape"] as const;
 /** contain: catalogue photos on white; cover: lifestyle photos. */
 export const STOREFRONT_IMAGE_FITS = ["contain", "cover"] as const;
 export const STOREFRONT_HEADER_TONES = ["light", "dark", "brand"] as const;
@@ -77,7 +77,6 @@ export type StorefrontDensity = (typeof STOREFRONT_DENSITIES)[number];
 export type StorefrontThemeRadius = (typeof STOREFRONT_THEME_RADII)[number];
 export type StorefrontThemeButtonShape = (typeof STOREFRONT_THEME_BUTTON_SHAPES)[number];
 export type StorefrontThemeSurface = (typeof STOREFRONT_THEME_SURFACES)[number];
-export type StorefrontImageRatio = (typeof STOREFRONT_IMAGE_RATIOS)[number];
 export type StorefrontImageFit = (typeof STOREFRONT_IMAGE_FITS)[number];
 export type StorefrontHeaderTone = (typeof STOREFRONT_HEADER_TONES)[number];
 export type StorefrontColorScheme = (typeof STOREFRONT_COLOR_SCHEMES)[number];
@@ -196,7 +195,6 @@ export const STOREFRONT_CORNERS = {
 } as const satisfies Record<StorefrontThemeRadius, { control: number; card: number; sheet: number }>;
 /** The page's width, its margins included: 1280px, growing to 1440 on a screen of 1600 and more. */
 export const STOREFRONT_PAGE_WIDTH = "clamp(80rem, 90vw, 90rem)";
-const IMAGE_RATIO_TOKENS = { square: "1 / 1", portrait: "4 / 5", landscape: "4 / 3" } as const satisfies Record<StorefrontImageRatio, string>;
 // ─── Fonts ────────────────────────────────────────────────────────────────
 
 /**
@@ -759,7 +757,7 @@ export function buildStorefrontTokenCss(tokens: StorefrontThemeTokens): Record<s
     "theme-grid-gap-desktop": density.gap.desktop,
     "theme-section-gap-phone": density.section.phone,
     "theme-section-gap-desktop": density.section.desktop,
-    "theme-image-ratio": IMAGE_RATIO_TOKENS[tokens.imageRatio],
+    "theme-image-ratio": STOREFRONT_PHOTO_FRAME_CSS[storefrontPhotoFrame(tokens.imageRatio)],
     "theme-image-fit": tokens.imageFit,
     "theme-header-background": colors["theme-header-background"],
     "theme-header-foreground": colors["theme-header-foreground"],

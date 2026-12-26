@@ -38,7 +38,7 @@ import { mediaImageSrcSet, mediaImageUrl } from "@/lib/media-url";
 import { MEDIA_DISCOVERY_IMAGE_WIDTH } from "@scalius/shared/media-variants";
 import { layoutCurrency } from "@/lib/currency";
 import { homeSectionsShowDeliveryFacts } from "@scalius/shared/storefront-theme";
-import { applyRequestThemeBindings, resolveRequestTheme } from "@/lib/storefront-theme-context";
+import { applyRequestThemeBindings, resolveRequestTheme, settlePhotoFrame } from "@/lib/storefront-theme-context";
 import { catalogCopy } from "@/lib/catalog-copy";
 import { pageLanguage } from "@/lib/store-time-zone";
 
@@ -73,6 +73,7 @@ if (requestTheme.preview && requestTheme.previewToken) {
 }
 
 if (sectionData.bindingObjects) applyRequestThemeBindings(requestTheme, { objects: sectionData.bindingObjects, mediaIds: new Set(sectionData.media.map((asset) => asset.id)) });
+settlePhotoFrame(requestTheme, sectionData);
 const homeSections = requestTheme.resolved.pages.home;
 
 // A product homepage answers `/` with its product's own page while that
@@ -139,7 +140,7 @@ const heroPreloads = leadSection?.type === "hero" && !leadSection.skin && homepa
 const firstHero = homeSections.find((section) => section.type === "hero" && homepageSectionRenders(section, content));
 const firstHeroSlide = firstHero?.type === "hero" ? homepageHero(firstHero, content).desktop[0] ?? null : null;
 const phoneCategory = phoneLeadSection?.type === "category_tiles"
-  ? homepageCategoryTiles(phoneLeadSection, content).find((category) => category.imageUrl)
+  ? homepageCategoryTiles(phoneLeadSection.settings.categoryIds, content).find((category) => category.imageUrl)
   : null;
 const phoneCategoryImage = phoneCategory?.imageUrl ?? null;
 // The leading tiles' phone photo, at the width and sizes CategoryTiles draws

@@ -3,7 +3,8 @@
 // store: no product, category or page of ours, no reviews, no promises.
 // Applying one copies these values; the store writes its words in its own
 // languages and never touches what the merchant wrote before.
-import { DEFAULTS, STARTS } from "./words";
+import { privatePages } from "./private";
+import { STARTS } from "./words";
 
 /**
  * Daylight: a white page, a pale green-grey ground for photos and bands, ink,
@@ -30,9 +31,9 @@ const tokens = {
   radius: "subtle",
   buttonShape: "radius",
   surface: "flat",
-  // One frame for every product photo of the shop; the merchant may choose another for all of them.
-  imageRatio: "portrait",
-  imageFit: "cover",
+  // One frame for every product photo on a page, the shape most of them have; the merchant may choose one for good. No photo is cut.
+  imageRatio: "auto",
+  imageFit: "contain",
   headerTone: "light",
   // The merchant's own dark colours and switch stay: applying a light look never takes them away.
   colorScheme: "light",
@@ -72,7 +73,8 @@ const blocks = {
   product: {
     gallery: { variant: "stacked", settings: {} },
     buyBox: { variant: "classic", settings: { cta: "stack", features: false, details: "below", emi: false, whatsapp: false } },
-    below: ["description", "spec_table", "content_blocks", "reviews", "related", "recently_viewed"],
+    // The description and the details stand folded in the buy column (components/product.tsx).
+    below: ["about_bullets", "content_blocks", "reviews", "related", "recently_viewed"],
     sticky: { phone: "buy-bar", desktop: "none" },
   },
   footer: { variant: "columns", settings: { tone: "muted", tagline: "", about: "", copyright: "" } },
@@ -89,6 +91,7 @@ export const templates = [{
   theme: {
     tokens,
     blocks,
+    privatePages,
     apps: {
       skins: {
         header: { app: "scalius.noor/noor_header", values: {} },
@@ -97,33 +100,43 @@ export const templates = [{
         product_main: { app: "scalius.noor/noor_product", values: {} },
       },
     },
+    // Each section fills itself from the shop and stands out of the way while it has nothing to show.
     // Section ids stay the same from release to release: a store's update merges by them.
     sections: [
-      // Shown once the merchant adds a slide with a photo.
+      // The shop's name beside its newest products, until the merchant adds a photo.
       {
         id: "noor-hero", type: "hero", version: 1,
-        settings: { layout: "full-bleed", slides: [] },
-        skin: { app: "scalius.noor/noor_hero", values: { height: "l", scrim: "soft" } },
+        settings: { layout: "split", slides: [] },
+        skin: { app: "scalius.noor/noor_hero", values: {} },
       },
-      {
-        id: "noor-new", type: "product_tabs", version: 1,
-        settings: {
-          title: STARTS.newArrivals,
-          tabs: [{ label: STARTS.newIn, source: { kind: "newest" } }, { label: STARTS.onSale, source: { kind: "on-sale" } }],
-          limit: 8,
-        },
-        skin: { app: "scalius.noor/noor_products_tabs", values: {} },
-      },
+      // The shop's own top categories, until the merchant picks.
       {
         id: "noor-tiles", type: "category_tiles", version: 1,
-        settings: { style: "photo", title: STARTS.byCategory, categoryIds: [] },
+        settings: { style: "photo", title: STARTS.byCategory, categoryIds: [], cta: { label: STARTS.seeAll, href: "/categories" } },
         skin: { app: "scalius.noor/noor_tiles_categories", values: {} },
       },
-      { id: "noor-feature", type: "app", version: 1, settings: { app: "scalius.noor/featured_product", values: { eyebrow: DEFAULTS.featured } } },
+      {
+        id: "noor-new", type: "product_grid", version: 1,
+        settings: { title: STARTS.newArrivals, source: { kind: "newest" }, columns: 4, rows: 2 },
+        skin: { app: "scalius.noor/noor_products_grid", values: {} },
+      },
+      // The best seller, once something is sold, or the product the merchant picks.
+      { id: "noor-feature", type: "app", version: 1, settings: { app: "scalius.noor/featured_product", values: {} } },
+      {
+        id: "noor-sale", type: "product_rail", version: 1,
+        settings: { title: STARTS.onSale, source: { kind: "on-sale" }, limit: 12 },
+        skin: { app: "scalius.noor/noor_products_rail", values: {} },
+      },
+      // Delivery, payment and returns as the store's settings have them now.
+      {
+        id: "noor-facts", type: "usp_strip", version: 1,
+        settings: { style: "icons", source: { kind: "delivery-facts" } },
+        skin: { app: "scalius.noor/noor_promises", values: {} },
+      },
       {
         id: "noor-best", type: "product_rail", version: 1,
         settings: { title: STARTS.popular, source: { kind: "popular" }, limit: 12 },
-        skin: { app: "scalius.noor/noor_products_rail", values: { link_label: STARTS.shopAll } },
+        skin: { app: "scalius.noor/noor_products_rail", values: {} },
       },
       // No sign-up section: the footer carries the sign-up band on every page.
     ],

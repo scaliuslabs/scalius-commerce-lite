@@ -32,7 +32,7 @@ const TOKENS = {
   radius: "Corners: a field, a card and a sheet, from one choice",
   buttonShape: "Buttons with a field's corners, or round",
   surface: "Cards without an edge, or with a line",
-  imageRatio: "The shape of a product photo on cards",
+  imageRatio: "The frame of a product photo on cards; `auto` takes the shape most photos of the page have",
   imageFit: "A photo shown whole, or cropped to fill its shape",
   headerTone: "The colours of the store's header",
 };

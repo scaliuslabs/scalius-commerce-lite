@@ -101,6 +101,8 @@ const { groups, layout = "swatches" } = Astro.props;
                     : swatch?.color
                       ? <span class="variant-option-swatch-dot" style={`--option-swatch:${swatch.color}`} aria-hidden="true"></span>
                       : <span>{value.value}</span>}
+                  {/* Hidden by default: a theme that writes a colour's name beside its swatch shows it. */}
+                  {swatch && <span class="sr-only" data-buy-field-part="name">{value.value}</span>}
                 </button>
               );
             })}

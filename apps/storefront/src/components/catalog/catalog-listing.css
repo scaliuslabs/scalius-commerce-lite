@@ -67,6 +67,38 @@
   text-decoration: underline;
 }
 
+/* Air between the trail and the title. */
+.catalog-band-crumbs:not(.sr-only) {
+  margin-block-end: 0.5rem;
+}
+
+@media (min-width: 64rem) {
+  .catalog-band-crumbs:not(.sr-only) {
+    margin-block-end: 0.75rem;
+  }
+}
+
+/* The phone's filter and sort bar rests against the header as part of it:
+   the page's full width and solid, so no name shows around or through it. */
+@media (max-width: 63.99rem) {
+  [data-catalog-phone-bar].sticky:not(.catalog-marketplace-phone-bar) {
+    --bar-gutter: var(--theme-gutter-phone, 1rem);
+    top: var(--header-height, 3.5rem);
+    margin-inline: calc(var(--bar-gutter) * -1);
+    padding: 0.5rem var(--bar-gutter);
+    border-block-end: 1px solid var(--border);
+    border-radius: 0;
+    background: var(--background);
+    backdrop-filter: none;
+  }
+}
+
+@media (min-width: 40rem) and (max-width: 63.99rem) {
+  [data-catalog-phone-bar].sticky:not(.catalog-marketplace-phone-bar) {
+    --bar-gutter: var(--theme-gutter-tablet, 1.5rem);
+  }
+}
+
 .catalog-band-count {
   font-size: var(--theme-text-small);
   color: var(--muted-foreground);

@@ -32,6 +32,7 @@ import {
   resolveProductListQueryState,
 } from "@/lib/product-list-query";
 import { buildAbsoluteStorefrontSeoUrl } from "@/lib/seo-base-url";
+import { resolveRequestTheme, settlePhotoFrame } from "@/lib/storefront-theme-context";
 import { storefrontDataUnavailableResponse } from "@/lib/storefront-unavailable-response";
 import { layoutCurrency } from "@/lib/currency";
 
@@ -102,6 +103,8 @@ if (products.length === 0) {
   suggestions = storeRecommendations?.products.length ? storeRecommendations : null;
   categories = (allCategories ?? []).slice(0, 12);
 }
+
+settlePhotoFrame(await resolveRequestTheme(Astro, layoutData), products, suggestions);
 
 // The store's words, in its language (the layout read set it).
 const copy = catalogCopy(pageLanguage());

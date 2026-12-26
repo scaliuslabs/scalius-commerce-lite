@@ -2,8 +2,9 @@
 // (the card skin) and for every row and grid Noor draws. A card says what it
 // is told: the store hands over the photo, the prices and the link, so in a
 // list filtered by a colour it shows that colour and opens the product in it.
-import { Image, Price, Slot, formatNumber, quickAdd, t, type ProductCardProps, type StorefrontProductCard } from "@scalius/plugin-sdk/storefront";
+import { Price, Slot, formatNumber, quickAdd, t, type ProductCardProps, type StorefrontProductCard } from "@scalius/plugin-sdk/storefront";
 import { Icon } from "./icons";
+import { ProductPhoto } from "./photo";
 import { Rail, cx, ratingLabel, ratingValue, saleBadge, type Context, type SkinSettings } from "./ui";
 
 type CardSettings = SkinSettings<"noor_card">;
@@ -11,7 +12,7 @@ type CardSettings = SkinSettings<"noor_card">;
 interface CardLook extends Partial<CardSettings> {
   /** The photo shows before the first scroll: `high` for one that may be the largest on a phone. */
   eager?: "high" | "normal" | undefined;
-  sizes?: string;
+  sizes?: string | undefined;
 }
 
 /** The card's one line: its first key spec ("RAM: ১৬ GB"), else its pack size or condition. */
@@ -37,41 +38,53 @@ function actionLabel({ title, quickAdd: adds, needsOptions }: StorefrontProductC
     : t(context, { en: `View ${title}`, bn: `${title} দেখুন` });
 }
 
+/** The colours a product comes in, as the merchant set them in Products. */
+function Colours({ swatches, context }: { swatches: NonNullable<StorefrontProductCard["swatches"]>; context: Context }) {
+  const more = swatches.more > 0 ? formatNumber(context, swatches.more) : null;
+  const names = [...swatches.values.map(({ label }) => label), ...(more ? [t(context, { en: `${more} more`, bn: `আরও ${more}টি` })] : [])].join(", ");
+  return (
+    <span class="noor-card-colours" role="img" aria-label={t(context, { en: `Colours: ${names}`, bn: `রং: ${names}` })}>
+      {swatches.values.map(({ swatch }) => <i style={{ "--noor-swatch": swatch }} />)}
+      {more ? <span aria-hidden="true">+{more}</span> : null}
+    </span>
+  );
+}
+
 function Card({ product, context, look, slots = false }: { product: StorefrontProductCard; context: Context; look: CardLook; slots?: boolean }) {
-  const { align, eager, sizes = "(min-width: 1280px) 300px, (min-width: 768px) 30vw, 48vw" } = look;
-  const hover = look.show_hover !== false ? product.hoverImage : null;
+  const { eager, sizes } = look;
   const rating = look.show_rating !== false ? product.rating : null;
-  const action = product.soldOut ? "none" : look.action ?? "bar";
+  const swatches = look.show_colours !== false ? product.swatches : null;
+  const action = product.soldOut ? "none" : look.action ?? "icon";
   const fact = cardFact(product, context);
   const act = { ...quickAdd(product), "aria-label": actionLabel(product, context) };
   return (
-    <article class={cx("noor-card", align === "center" && "is-center", product.soldOut && "is-sold-out", hover && "has-hover")}>
+    <article class={cx("noor-card", product.soldOut && "is-sold-out")}>
       <div class="noor-card-media">
-        <a href={product.url} tabindex="-1" aria-hidden="true" class="noor-card-photo">
-          {product.image
-            ? <Image image={product.image} sizes={sizes} loading={eager ? "eager" : "lazy"} fetchpriority={eager === "normal" ? "auto" : undefined} alt="" class="noor-card-img" />
-            : <span class="noor-card-blank">{[...product.title.trim()][0]}</span>}
-          {hover ? <Image image={hover} sizes={sizes} alt="" class="noor-card-img is-alt" /> : null}
+        <a href={product.url} tabindex="-1" aria-hidden="true" class="noor-table">
+          <ProductPhoto image={product.image} title={product.title} sizes={sizes} eager={eager} />
+          {/* A sold-out product shows its one photo: there is nothing more to look at closely. */}
+          {product.image && product.hoverImage && look.show_hover !== false && !product.soldOut
+            ? <ProductPhoto image={product.hoverImage} title={product.title} sizes={sizes} second /> : null}
         </a>
-        {product.soldOut
-          ? <span class="noor-badge">{t(context, { en: "Sold out", bn: "স্টক শেষ" })}</span>
-          : product.percentOff ? saleBadge(context, product.percentOff) : null}
+        {product.percentOff && !product.soldOut ? saleBadge(context, product.percentOff) : null}
         {slots ? <div class="noor-card-apps"><Slot name="product_card.badges" /></div> : null}
-        {action === "bar" || action === "icon" ? (
-          <a class={`noor-card-${action}`} {...act} title={action === "icon" ? act["aria-label"] : undefined}>
-            <Icon name={product.quickAdd ? "plus" : "arrow"} size={action === "bar" ? 16 : 18} />{action === "bar" ? <span>{actionWords(product, context)}</span> : null}
-          </a>
-        ) : null}
+        {action === "icon" ? <a class="noor-card-add" {...act} title={act["aria-label"]}><Icon name={product.quickAdd ? "plus" : "arrow"} /></a> : null}
       </div>
       <div class="noor-card-body">
         <h3 class="noor-card-title"><a href={product.url}>{product.title}</a></h3>
-        <div class="noor-card-meta">
-          <Price price={product.price} compareAt={product.compareAt} from={product.priceVaries} context={context} class="noor-price" />
-          {rating ? (
-            <span class="noor-card-rating" role="img" aria-label={ratingLabel(context, rating.average, rating.count)}><span aria-hidden="true">★ {ratingValue(context, rating.average)}</span></span>
-          ) : null}
-        </div>
-        {fact ? <p class="noor-card-fact">{fact}</p> : null}
+        <p class="noor-card-price">
+          <Price price={product.price} compareAt={product.soldOut ? null : product.compareAt} from={product.priceVaries} context={context} class="noor-price" />
+          {product.soldOut ? <span class="noor-card-note">{t(context, { en: "Sold out", bn: "স্টক শেষ" })}</span> : null}
+        </p>
+        {swatches || rating ? (
+          <p class="noor-card-more">
+            {swatches ? <Colours swatches={swatches} context={context} /> : null}
+            {rating ? (
+              <span class="noor-card-rating" role="img" aria-label={ratingLabel(context, rating.average, rating.count)}><span aria-hidden="true"><b>★</b> {ratingValue(context, rating.average)}</span></span>
+            ) : null}
+          </p>
+        ) : null}
+        {fact ? <p class="noor-card-note">{fact}</p> : null}
         {slots ? <Slot name="product_card.meta" /> : null}
         {action === "button" ? <a class="noor-btn is-outline is-small noor-card-button" {...act}>{actionWords(product, context)}</a> : null}
       </div>

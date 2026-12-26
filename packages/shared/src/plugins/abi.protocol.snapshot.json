@@ -27402,7 +27402,8 @@
       "counter",
       "surcharge",
       "decrease",
-      "increase"
+      "increase",
+      "name"
      ],
      "data-action": [
       "add-to-cart",
@@ -27426,7 +27427,19 @@
      "data-stock-tone": [],
      "data-price-current": [],
      "data-price-regular": [],
-     "data-price-badge": []
+     "data-price-badge": [],
+     "data-option-swatch": []
+    },
+    "productFacts": {
+     "data-product-facts": [
+      "delivery",
+      "digital"
+     ],
+     "data-fact-part": [
+      "icon",
+      "title",
+      "detail"
+     ]
     },
     "placedOffers": {
      "data-placed-offers": [],
