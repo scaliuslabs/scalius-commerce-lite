@@ -91,8 +91,8 @@
 .noor-cart-count[data-changed] { animation: noor-count var(--n-change); }
 @keyframes noor-count { from { transform: scale(1.35); } }
 
-/* The languages name themselves, in letters the page's own font may not have. */
-.noor-any-script, .noor-languages { font-family: var(--n-text), ui-sans-serif, system-ui, sans-serif; }
+/* The languages name themselves in the device's letters: a name never downloads the other script's font. */
+.noor-any-script, .noor-languages { font-family: ui-sans-serif, system-ui, sans-serif; }
 .noor-languages { display: flex; flex-wrap: wrap; gap: 0.25rem; }
 .noor-languages > :not(input) { display: inline-flex; align-items: center; min-block-size: 2.75rem; padding-inline: 0.75rem; border: 0; border-radius: var(--n-radius); background: none; color: var(--n-muted); font: inherit; font-size: var(--n-16); }
 .noor-languages > [aria-current] { background: var(--n-tint); color: var(--n-tint-ink); font-weight: 600; }
