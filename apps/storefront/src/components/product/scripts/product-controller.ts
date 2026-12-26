@@ -874,7 +874,7 @@ function updateStockAndActions() {
     cache.unavailableNotice.classList.toggle("hidden", !linked);
   }
   if (cache.stockBadge) {
-    cache.stockBadge.classList.toggle("text-primary", summary.tone === "available");
+    cache.stockBadge.classList.toggle("text-success", summary.tone === "available");
     cache.stockBadge.classList.toggle("text-destructive", summary.tone !== "available");
   }
   if (cache.stockText) {

@@ -80,7 +80,7 @@ const deliveryWords = (kind: string) =>
       <p class="border-t border-border px-3 py-2 text-sm text-muted-foreground" data-kit-part="unavailable">{words.unavailable(formatCount(kit.unavailableItems), kit.unavailableItems === 1)}</p>
     )}
     {unlisted > 0 && moreUrl && (
-      <p class="border-t border-border px-3 py-2 text-sm"><a href={moreUrl} class="font-medium text-primary underline underline-offset-2" data-kit-part="more">{words.seeAll(formatCount(count))}</a></p>
+      <p class="border-t border-border px-3 py-2 text-sm"><a href={moreUrl} class="font-medium underline underline-offset-2" data-kit-part="more">{words.seeAll(formatCount(count))}</a></p>
     )}
     {kit.saving.amountMinor > 0 && (
       <p class="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border px-3 py-2 text-sm" data-kit-part="saving">

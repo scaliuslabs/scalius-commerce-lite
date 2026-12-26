@@ -4,11 +4,11 @@
  * or a preload picks exactly the rendition the visible slot would.
  *
  * `sizes` follow the gallery's CSS (in px, 16px per rem):
- * - Below 1024px the photo spans the row unless a phone side rail is enabled.
+ * - Below 768px the photo spans the row unless a phone side rail is enabled.
  *   It sits inside the section's `px-3 sm:px-6`, and the
  *   square stage is capped at `min(55vh, 24rem)` tall, so a square photo
  *   never renders wider than 384px.
- * - From 1024px the gallery spans 7 of 12 columns (`gap-x-10`) of the
+ * - From 768px the gallery is one of two equal columns, from 1024px it spans 7 of 12 columns (`gap-x-10`) of the
  *   `max-w-7xl px-8` section, 6 from 1280px, minus the thumbnail column
  *   (80px / 100px + `lg:gap-5`, or a narrow strip plus 12px) when
  *   thumbnails sit beside the photo.
@@ -45,25 +45,24 @@ export function boundedStageRatio(ratio: number): number {
 }
 
 /**
- * The stage's width / height ("adapt to image", as Dawn and Horizon do): a
- * variant's own ratio when it states one (the portrait gallery), else the
+ * The stage's width / height ("adapt to image", as Dawn and Horizon do): the
  * first photo's stored ratio within bounds, so a photo fills its stage with
- * no bands. Only a photo of unknown size falls back to the theme's photo
- * ratio. The ratio comes from stored dimensions, so the stage never moves.
+ * no bands. Only a photo of unknown size falls back to the variant's own
+ * ratio (the portrait gallery), else the theme's photo ratio. The ratio comes from stored dimensions, so the stage never moves.
  */
 export function galleryStageRatio(
   layout: ProductGalleryLayout,
   imageRatio: StorefrontPhotoFrame,
   firstPhotoRatio: number | null = null,
 ): number {
-  if (layout.stageRatio !== 1) return layout.stageRatio;
   if (firstPhotoRatio !== null && Number.isFinite(firstPhotoRatio) && firstPhotoRatio > 0) return boundedStageRatio(firstPhotoRatio);
+  if (layout.stageRatio !== 1) return layout.stageRatio;
   return STOREFRONT_PHOTO_FRAMES[imageRatio];
 }
 
-/** Below 1024px: full row width (12px gutters), capped at the 384px stage. */
-const MOBILE_MAIN_SIZES = ["(max-width: 407px) calc(100vw - 24px)", "(max-width: 1023px) 384px"];
-const MOBILE_SIDE_MAIN_SIZES = ["(max-width: 463px) calc(100vw - 80px)", "(max-width: 1023px) 384px"];
+/** Below 768px: full row width (12px gutters), capped at the 384px stage; then half the row beside the details. */
+const MOBILE_MAIN_SIZES = ["(max-width: 407px) calc(100vw - 24px)", "(max-width: 767px) 384px", "(max-width: 1023px) calc(50vw - 40px)"];
+const MOBILE_SIDE_MAIN_SIZES = ["(max-width: 463px) calc(100vw - 80px)", "(max-width: 767px) 384px", "(max-width: 1023px) calc(50vw - 96px)"];
 
 function desktopMainSizes(layout: ProductGalleryLayout, railBeside: boolean): string[] {
   // Stacked: the column left of a 345px info column and a 40px gap.

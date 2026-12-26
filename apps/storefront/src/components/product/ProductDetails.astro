@@ -71,7 +71,7 @@ const tabbed = tabs.length > 1;
                   class:list={[
                     "flex min-h-11 shrink-0 items-center whitespace-nowrap border-b-2 px-1.5 py-2.5 text-sm font-medium transition-colors md:px-1 md:py-3",
                     index === 0
-                      ? "border-primary text-primary"
+                      ? "border-foreground text-foreground"
                       : "border-transparent text-muted-foreground hover:text-foreground hover:border-muted-foreground",
                   ]}
                 >
@@ -135,7 +135,7 @@ const tabbed = tabs.length > 1;
                   <ul class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2">
                     {features.map((feature) => (
                       <li class="flex items-start">
-                        <Icon name="check" class="h-4 w-4 text-primary me-2 shrink-0 mt-0.5" />
+                        <Icon name="check" class="h-4 w-4 text-success me-2 shrink-0 mt-0.5" />
                         <span class="text-sm text-foreground">{feature}</span>
                       </li>
                     ))}

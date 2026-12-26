@@ -1,7 +1,7 @@
 ---
 // The product page's photo + details grid (Theme -> Layout -> Product page).
-// `beside` puts the gallery next to the details from 64rem (today's 12
-// columns). `stacked` (Dawn) and `grid` (Target) keep every photo in the
+// `beside` puts the gallery next to the details from 48rem (12
+// columns; tablets keep the touch gallery). `stacked` (Dawn) and `grid` (Target) keep every photo in the
 // wide column and the details in a sticky column beside it (345px, 400–480px),
 // so the buy box starts at the top of the first screen and stays in view; a
 // column taller than the window scrolls until its end shows, then stays.
@@ -15,7 +15,7 @@ const { gallery } = Astro.props;
 ---
 
 <div
-  class="product-layout grid grid-cols-1 gap-x-10 gap-y-2 lg:grid-cols-12 lg:gap-y-8"
+  class="product-layout grid grid-cols-1 gap-x-10 gap-y-4 md:grid-cols-12 md:gap-x-8 lg:gap-x-10 lg:gap-y-8"
   data-gallery={gallery}
 >
   <slot />
@@ -24,6 +24,11 @@ const { gallery } = Astro.props;
 <style>
   /* The buy box takes its columns here, not on itself: an app skin places the
      same buy box in its own layout (the product_main buy_form embed). */
+  @media (min-width: 48rem) {
+    .product-layout > :global([data-product-summary]) {
+      grid-column: span 6 / span 6;
+    }
+  }
   @media (min-width: 64rem) {
     .product-layout > :global([data-product-summary]) {
       grid-column: span 5 / span 5;

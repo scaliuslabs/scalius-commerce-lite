@@ -421,9 +421,9 @@ function optionAriaLabel(
       data-update-cart-text={hasBuyerInputs ? buyerInputCopy.updateCartItemText : undefined}
     >
     <div class="buy-box-main">
-    <div class="mb-2 border-b border-border pb-2">
+    <div class="mb-3 border-b border-border pb-3">
       <div class="buy-box-title">
-        {title && <h1 class="mb-1 type-product text-foreground lg:mb-2">{projection?.product.title ?? product.name}</h1>}
+        {title && <h1 class="mb-2 type-product text-foreground">{projection?.product.title ?? product.name}</h1>}
         <slot name="after-title" />
       </div>
       {quickBuyNotice ? <div class="mb-2 rounded-control border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive" role="alert">{quickBuyNotice}</div> : null}
@@ -439,8 +439,8 @@ function optionAriaLabel(
       {bundleTiers.length > 0 ? (
         <ul class="mt-2 flex flex-wrap gap-1.5" data-product-bundles aria-label={bundleListLabel}>
           {bundleTiers.map((tier) => (
-            <li class="inline-flex min-h-8 items-center gap-1.5 rounded-control border border-primary/30 bg-primary/5 px-2.5 py-1 text-sm text-foreground" data-bundle-quantity={tier.quantity}>
-              {tier.label ? <span class="font-semibold text-primary">{tier.label}</span> : null}
+            <li class="inline-flex min-h-8 items-center gap-1.5 rounded-control border border-border bg-muted px-2.5 py-1 text-sm text-foreground" data-bundle-quantity={tier.quantity}>
+              {tier.label ? <span class="font-semibold">{tier.label}</span> : null}
               <span>{tier.text}</span>
             </li>
           ))}
@@ -452,10 +452,10 @@ function optionAriaLabel(
         <ul class="mt-2 space-y-1" data-product-offers>
           {offers.map((offer) => (
             <li class="flex items-start gap-1.5 text-sm text-foreground" data-sx-buy="offer" data-offer-ends={offer.endsAtEpochSeconds ?? ""}>
-              <Icon name="tag" class="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+              <Icon name="tag" class="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <span>
                 <span class="font-medium">{offer.title}:</span> {offer.text.before}{offer.products.length === 1 && offer.products[0]!.slug !== product.slug
-                  ? <a href={`/products/${encodeURIComponent(offer.products[0]!.slug)}`} class="font-medium text-primary underline underline-offset-2">{offer.text.item}</a>
+                  ? <a href={`/products/${encodeURIComponent(offer.products[0]!.slug)}`} class="font-medium underline underline-offset-2">{offer.text.item}</a>
                   : offer.text.item}{offer.text.after}
               </span>
             </li>

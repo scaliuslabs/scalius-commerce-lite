@@ -68,7 +68,7 @@ function switchTab(
     button.setAttribute("aria-selected", isActive ? "true" : "false");
     button.tabIndex = isActive ? 0 : -1;
     button.classList.toggle("border-primary", isActive);
-    button.classList.toggle("text-primary", isActive);
+    button.classList.toggle("text-foreground", isActive);
     button.classList.toggle("border-transparent", !isActive);
     button.classList.toggle("text-muted-foreground", !isActive);
     button.classList.toggle("hover:border-muted-foreground", !isActive);

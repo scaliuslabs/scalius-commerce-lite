@@ -3,7 +3,7 @@
 // labels read identically everywhere. `data-recs-part` (`root`, `title`,
 // `list`) and `data-recs-reason` are permanent styling hooks a product_main
 // skin's `<Recommendations />` styles by (packages/plugin-sdk docs). Placed
-// by a skin (`placed`), it takes the skin's column: no band of its own and no
+// by a skin (`placed`), it takes the skin's column: no spacing of its own and no
 // page container, so its grid fills the room the skin gave it.
 import ProductCard from "@/components/cards/ProductCard.astro";
 import ProductGrid from "@/components/cards/ProductGrid.astro";
@@ -31,7 +31,7 @@ const Frame = placed ? "div" : Container;
 {
   recommendations.products.length > 0 && (
     <section
-      class={placed ? undefined : "bg-muted/50 py-6 mt-4"}
+      class={placed ? undefined : "py-6 lg:py-10"}
       id="related-products"
       data-product-module="related"
       aria-labelledby="related-products-title"
@@ -43,12 +43,13 @@ const Frame = placed ? "div" : Container;
           {recommendationTitle(recommendations.reason)}
         </h2>
         <div data-recs-part="list">
-          <ProductGrid>
+          <ProductGrid wholeRows>
             {recommendations.products.map((relatedProduct) => (
               <ProductCard
                 product={relatedProduct}
                 currencySymbol={currencySymbol}
                 currencyCode={currencyCode}
+                maxColumns={4}
               />
             ))}
           </ProductGrid>
