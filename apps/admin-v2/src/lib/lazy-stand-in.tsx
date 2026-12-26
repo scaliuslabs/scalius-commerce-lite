@@ -1,5 +1,5 @@
 // What stands where a part's file did not come (lib/lazy.tsx).
-import { cloneElement, useEffect, useRef, useState, useSyncExternalStore, type ComponentType, type MouseEvent, type ReactElement, type ReactNode } from "react";
+import { cloneElement, useEffect, useRef, useState, useSyncExternalStore, type ComponentType, type MouseEvent, type ReactElement, type ReactNode, type Ref, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { classifyFailure } from "~/components/admin/states/failure";
 import { InlineError } from "~/components/admin/states/InlineError";
@@ -14,7 +14,7 @@ import { isRecoverableRouteLoadError } from "./recoverable-route-error";
 interface OpenedProps {
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
-  trigger?: ReactElement<{ onClick?: (event: MouseEvent) => void }>;
+  trigger?: ReactElement<{ onClick?: (event: MouseEvent) => void; ref?: Ref<HTMLElement> }>;
   defaultOpen?: boolean;
 }
 
@@ -58,6 +58,7 @@ export function standIn(load: () => Promise<{ default: Part }>, first: unknown, 
     const [place] = useState(() => ({}));
     /** "Try again" was pressed in this place: the focus stays here when the button goes. */
     const [here, setHere] = useState(false);
+    const opener = useRef<HTMLElement>(null);
     useEffect(() => {
       if (wanted) {
         wantedBy.add(place);
@@ -96,12 +97,13 @@ export function standIn(load: () => Promise<{ default: Part }>, first: unknown, 
     }
     const setWanted = (next: boolean) => open === undefined ? setPressed(next) : onOpenChange?.(next);
     const button = trigger ? cloneElement(trigger, {
+      ref: opener,
       onClick: (event: MouseEvent) => { trigger.props.onClick?.(event); setWanted(true); },
     }) : null;
     if (!told || quiet) return button;
     const sentence = <InlineError error={error} kind={kind} onRetry={again} retrying={asking} />;
     if (open === undefined && !trigger) return sentence;
-    return <>{button}<SmallWindow onClose={() => setWanted(false)}>{sentence}</SmallWindow></>;
+    return <>{button}<SmallWindow opener={opener} onClose={() => setWanted(false)}>{sentence}</SmallWindow></>;
   };
 }
 
@@ -120,7 +122,7 @@ function Here({ onLeave }: { onLeave: () => void }) {
 }
 
 /** The browser's own window: with no line, the dashboard's cannot be fetched either. Focus, Escape and the way back are the browser's. */
-function SmallWindow({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+function SmallWindow({ opener, onClose, children }: { opener: RefObject<HTMLElement | null>; onClose: () => void; children: ReactNode }) {
   const t = useMessages(resourceMessages);
   const s = useMessages(shellMessages);
   const box = useRef<HTMLDialogElement>(null);
@@ -132,10 +134,12 @@ function SmallWindow({ onClose, children }: { onClose: () => void; children: Rea
     window.addEventListener("keydown", keep, true);
     return () => {
       window.removeEventListener("keydown", keep, true);
-      // The part's own window opens in its place: closed, it leads back to where this one was opened.
-      if (before instanceof HTMLElement) before.focus();
+      // Back to where it was opened, and so is the part's own window that opens in its place. A menu's button may
+      // stand for the one that was pressed: that one went while the file was asked for.
+      const back = opener.current ?? before;
+      if (back instanceof HTMLElement) back.focus();
     };
-  }, []);
+  }, [opener]);
   return createPortal(
     // A press in it is not a press beside the window it may stand over.
     <dialog ref={box} aria-label={s("sectionTitle")} onClose={onClose} onPointerDown={(event) => event.stopPropagation()} className="pointer-events-auto m-auto w-full max-w-96 space-y-3 rounded-2xl bg-card p-5 text-card-foreground shadow-modal backdrop:bg-overlay">
