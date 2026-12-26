@@ -3699,7 +3699,7 @@ export const patchApiV1AdminObjectsTypesByType = <ThrowOnError extends boolean =
 /**
  * List object records using indexed filters and a cursor
  *
- * where accepts a JSON scalar object or bracket parameters such as where[customer]=cus_123; a money field matches its integer minor units of the store currency (where[price]=1250). Only index-leading fields may filter or sort.
+ * where accepts a JSON object or bracket parameters such as where[customer]=cus_123; a money field matches its integer minor units of the store currency (where[price]=1250). In the JSON object the field after the given values may take a range, {"day": {"gte": "2026-12-01", "lt": "2027-01-01"}} (gte, gt, lte, lt), which also orders the page. Only index-leading fields may filter or sort; an index a change of the type just added answers 409 object_index_building until it is built.
  */
 export const getApiV1AdminObjectsByType = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminObjectsByTypeData, ThrowOnError>): RequestResult<GetApiV1AdminObjectsByTypeResponses, GetApiV1AdminObjectsByTypeErrors, ThrowOnError> => (options.client ?? client).get<GetApiV1AdminObjectsByTypeResponses, GetApiV1AdminObjectsByTypeErrors, ThrowOnError>({ url: '/api/v1/admin/objects/{type}', ...options });
 
@@ -4692,7 +4692,7 @@ export const postApiV1AdminResourcesPurchaseOrdersByIdMarkOrdered = <ThrowOnErro
 /**
  * Receive stock on a purchase order
  *
- * Books some or all of the open quantities at the destination in one atomic write: a ledger `received` movement per SKU with its stock version, the receipt's unit costs and the new status. `updateCost` moves each SKU's unit cost to the weighted average of its on-hand units and the received ones, which bring their share of the order's shipping and other costs (spread by line value; not its tax). One Idempotency-Key receives once: a repeat returns the first result and moves nothing.
+ * Books what arrived at the destination in one atomic write: a ledger `received` movement per SKU with its stock version, the receipt's unit costs and the new status. `updateCost` moves each SKU's unit cost to the weighted average of its on-hand units and the received ones, which bring their share of the order's shipping and other costs (spread by line value; not its tax). One Idempotency-Key receives once: a repeat returns the first result and moves nothing.
  */
 export const postApiV1AdminResourcesPurchaseOrdersByIdReceive = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminResourcesPurchaseOrdersByIdReceiveData, ThrowOnError>): RequestResult<PostApiV1AdminResourcesPurchaseOrdersByIdReceiveResponses, PostApiV1AdminResourcesPurchaseOrdersByIdReceiveErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminResourcesPurchaseOrdersByIdReceiveResponses, PostApiV1AdminResourcesPurchaseOrdersByIdReceiveErrors, ThrowOnError>({
     url: '/api/v1/admin/resources/purchase-orders/{id}/receive',
@@ -4790,7 +4790,7 @@ export const postApiV1AdminResourcesInventoryTransfersByIdReceive = <ThrowOnErro
 /**
  * Cancel a stock transfer
  *
- * A draft just closes. One in transit returns every unit still on the road to the origin (ledger `transfer_in` there) in one atomic write.
+ * A draft just closes. One in transit ends in one atomic write: every unit still on the road returns to the origin (ledger `transfer_in` there), or with `lost` is written off at its cost and goes back on sale nowhere (ledger `transfer_lost`).
  */
 export const postApiV1AdminResourcesInventoryTransfersByIdCancel = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminResourcesInventoryTransfersByIdCancelData, ThrowOnError>): RequestResult<PostApiV1AdminResourcesInventoryTransfersByIdCancelResponses, PostApiV1AdminResourcesInventoryTransfersByIdCancelErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminResourcesInventoryTransfersByIdCancelResponses, PostApiV1AdminResourcesInventoryTransfersByIdCancelErrors, ThrowOnError>({
     url: '/api/v1/admin/resources/inventory-transfers/{id}/cancel',
@@ -9196,7 +9196,7 @@ export const putApiV1AdminAppsFunctionOrder = <ThrowOnError extends boolean = fa
 /**
  * Upload a file for one of an app's admin forms
  *
- * Multipart form: `file` and `route`, the admin route the form posts to (one the app declares for POST, PUT or PATCH). Needs what the form's route needs of staff: apps.use, or a right of the app that opens it, and the route's scope when it names one. The type is read from the bytes (CSV: UTF-8 text); the file stays private to the app, which reads it with ctx.uploads. Files the app does not delete are deleted after 72 hours.
+ * Multipart form: `file` and `route`, the admin route the form posts to (one the app declares for POST, PUT or PATCH). Needs what the form's route needs of staff: apps.use, or a right of the app that opens it, and the route's scope when it names one. The type is read from the bytes (CSV: UTF-8 text); the file stays private to the app, which reads it with ctx.files. Files the app does not delete are deleted after 72 hours.
  */
 export const postApiV1AdminAppsByIdUploads = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminAppsByIdUploadsData, ThrowOnError>): RequestResult<PostApiV1AdminAppsByIdUploadsResponses, PostApiV1AdminAppsByIdUploadsErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminAppsByIdUploadsResponses, PostApiV1AdminAppsByIdUploadsErrors, ThrowOnError>({
     ...formDataBodySerializer,

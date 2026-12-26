@@ -7233,6 +7233,12 @@ export type ObjectType = {
     admin: 'none' | 'read' | 'edit';
     events: boolean;
     handleEnabled: boolean;
+    totals?: {
+        [key: string]: {
+            by: Array<string>;
+            sum?: Array<string>;
+        };
+    };
     owner: 'merchant' | 'app';
     recordCount: number;
     revision: number;
@@ -7763,6 +7769,7 @@ export type PurchaseOrderDetailResource = {
          * The SKU was removed from its product.
          */
         retired: boolean;
+        openQuantity: number;
         /**
          * The SKU's unit cost now, in minor units.
          */
@@ -7799,7 +7806,14 @@ export type PurchaseOrderDetailResource = {
      * Units ordered, every line.
      */
     quantity: number;
+    /**
+     * Units that arrived, those beyond the ordered quantity included.
+     */
     receivedQuantity: number;
+    /**
+     * Units still to come, summed by line.
+     */
+    openQuantity: number;
     /**
      * Every line's quantity at its unit cost, in minor units.
      */
@@ -7878,6 +7892,7 @@ export type InventoryTransferResource = {
         receivedQuantity: number;
         shippedQuantity: number;
         returnedQuantity: number;
+        lostQuantity: number;
     }>;
     shippedAt: string | null;
     receivedAt: string | null;
@@ -7902,6 +7917,7 @@ export type InventoryTransferDetailResource = {
         receivedQuantity: number;
         shippedQuantity: number;
         returnedQuantity: number;
+        lostQuantity: number;
         productId: string;
         productName: string | null;
         sku: string;
@@ -7948,12 +7964,16 @@ export type InventoryTransferDetailResource = {
     receivedQuantity: number;
     returnedQuantity: number;
     /**
+     * Shipped, never arrived, and written off when the transfer was cancelled.
+     */
+    lostQuantity: number;
+    /**
      * Shipped, not yet received or returned: out of both locations and of stock.
      */
     inTransitQuantity: number;
     createdBy: string | null;
     /**
-     * Each shipment, receipt and return, the first one first.
+     * Each shipment, receipt, return and loss, the first one first.
      */
     activity: Array<{
         operationKey: string;
@@ -7963,13 +7983,21 @@ export type InventoryTransferDetailResource = {
          */
         actorName: string;
         actorType: 'system' | 'admin' | 'former_admin' | 'app';
-        kind: 'ship' | 'receive' | 'return';
+        kind: 'ship' | 'receive' | 'return' | 'lose';
+        /**
+         * `lose` only: the store currency its lines' costs are in.
+         */
+        currency?: string;
         lines: Array<{
             lineId: string;
             variantId: string;
             sku: string;
             quantity: number;
             locationId: string;
+            /**
+             * `lose` only: what each unit had cost. Left out for a caller who may not see costs.
+             */
+            unitCostMinor?: number | null;
         }>;
     }>;
     actions: InventoryTransferActions;
@@ -9715,7 +9743,7 @@ export type AppAdminSurfaces = {
          */
         key: string;
         id: string;
-        resource: 'product' | 'order' | 'customer';
+        target: 'product' | 'order' | 'customer';
         title: string;
         type: 'text' | 'number' | 'money' | 'date' | 'boolean';
         filterable: boolean;
@@ -13722,6 +13750,9 @@ export type GetApiV1StorefrontLayoutResponses = {
                     url: string;
                     iconUrl?: string;
                 }>;
+            };
+            messaging: {
+                sms: boolean;
             };
             seo: {
                 discovery: {
@@ -19518,6 +19549,7 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                 label: string;
                 actionLabel: string;
                 reason: string;
+                goodsAwaited: boolean;
                 submittedAt: NullableTimestamp;
                 resolvedAt: NullableTimestamp;
                 createdAt: NullableTimestamp;
@@ -19729,6 +19761,7 @@ export type PostApiV1CustomerAuthOrdersByIdSupportRequestsResponses = {
                 label: string;
                 actionLabel: string;
                 reason: string;
+                goodsAwaited: boolean;
                 submittedAt: NullableTimestamp;
                 resolvedAt: NullableTimestamp;
                 createdAt: NullableTimestamp;
@@ -19745,6 +19778,7 @@ export type PostApiV1CustomerAuthOrdersByIdSupportRequestsResponses = {
                 label: string;
                 actionLabel: string;
                 reason: string;
+                goodsAwaited: boolean;
                 submittedAt: NullableTimestamp;
                 resolvedAt: NullableTimestamp;
                 createdAt: NullableTimestamp;
@@ -23762,7 +23796,7 @@ export type PostApiV1AbandonedCheckoutsRecoverResponse = PostApiV1AbandonedCheck
 
 export type PostApiV1MarketingSubscribeData = {
     body: {
-        phone: string;
+        phone?: string;
         email?: string;
         channels: Array<'email' | 'sms' | 'whatsapp'>;
         language?: string;
@@ -28824,6 +28858,10 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                     label: string;
                     actionLabel: string;
                     reason: string;
+                    /**
+                     * An accepted return whose goods have not all come back: the page says where to send them.
+                     */
+                    goodsAwaited: boolean;
                     submittedAt: string | null;
                     resolvedAt: string | null;
                     createdAt: string | null;
@@ -28993,6 +29031,10 @@ export type PostApiV1OrdersReceiptByIdSupportRequestsResponses = {
                 label: string;
                 actionLabel: string;
                 reason: string;
+                /**
+                 * An accepted return whose goods have not all come back: the page says where to send them.
+                 */
+                goodsAwaited: boolean;
                 submittedAt: string | null;
                 resolvedAt: string | null;
                 createdAt: string | null;
@@ -29009,6 +29051,10 @@ export type PostApiV1OrdersReceiptByIdSupportRequestsResponses = {
                 label: string;
                 actionLabel: string;
                 reason: string;
+                /**
+                 * An accepted return whose goods have not all come back: the page says where to send them.
+                 */
+                goodsAwaited: boolean;
                 submittedAt: string | null;
                 resolvedAt: string | null;
                 createdAt: string | null;
@@ -45672,6 +45718,10 @@ export type GetApiV1AdminObjectsByTypeErrors = {
      */
     404: ErrorResponse;
     /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
      * Rate limit exceeded
      */
     429: ErrorResponse;
@@ -54328,6 +54378,10 @@ export type PostApiV1AdminResourcesPurchaseOrdersByIdReceiveData = {
         }>;
         updateCost?: boolean;
         /**
+         * Take units beyond the ordered quantity too. Ask the person first: without it a receipt of more than is still to come is refused (409 `quantity_exceeds_open`).
+         */
+        acceptExtra?: boolean;
+        /**
          * The revision the units were counted against: a receipt booked since is refused with 409. Left out, the receipt is booked whatever happened since.
          */
         expectedRevision?: number;
@@ -54960,6 +55014,10 @@ export type PostApiV1AdminResourcesInventoryTransfersByIdCancelData = {
          * The `revision` you read: a write to a record that changed since is refused with 409 and changes nothing.
          */
         expectedRevision: number;
+        /**
+         * The units still in transit are gone: write them off instead of returning them to the origin.
+         */
+        lost?: boolean;
     };
     headers?: {
         /**
@@ -56486,7 +56544,14 @@ export type GetApiV1AdminInventoryPurchaseOrdersResponses = {
                  * Units ordered, every line.
                  */
                 quantity: number;
+                /**
+                 * Units that arrived, those beyond the ordered quantity included.
+                 */
                 receivedQuantity: number;
+                /**
+                 * Units still to come, summed by line.
+                 */
+                openQuantity: number;
                 /**
                  * Every line's quantity at its unit cost, in minor units.
                  */
@@ -56626,6 +56691,10 @@ export type GetApiV1AdminInventoryTransfersResponses = {
                 receivedQuantity: number;
                 returnedQuantity: number;
                 /**
+                 * Shipped, never arrived, and written off when the transfer was cancelled.
+                 */
+                lostQuantity: number;
+                /**
                  * Shipped, not yet received or returned: out of both locations and of stock.
                  */
                 inTransitQuantity: number;
@@ -56727,7 +56796,7 @@ export type GetApiV1AdminInventoryData = {
         /**
          * Movement type filter
          */
-        movementType?: 'all' | 'reserved' | 'deducted' | 'released' | 'adjusted' | 'restored' | 'preorder_reserved' | 'preorder_deducted' | 'received' | 'transfer_out' | 'transfer_in';
+        movementType?: 'all' | 'reserved' | 'deducted' | 'released' | 'adjusted' | 'restored' | 'preorder_reserved' | 'preorder_deducted' | 'received' | 'transfer_out' | 'transfer_in' | 'transfer_lost';
         /**
          * Exact order ID filter for movements
          */
@@ -56922,7 +56991,7 @@ export type GetApiV1AdminInventoryResponse = GetApiV1AdminInventoryResponses[key
 export type PostApiV1AdminInventoryMovementsExportData = {
     body: {
         search?: string;
-        movementType?: 'all' | 'reserved' | 'deducted' | 'released' | 'adjusted' | 'restored' | 'preorder_reserved' | 'preorder_deducted' | 'received' | 'transfer_out' | 'transfer_in';
+        movementType?: 'all' | 'reserved' | 'deducted' | 'released' | 'adjusted' | 'restored' | 'preorder_reserved' | 'preorder_deducted' | 'received' | 'transfer_out' | 'transfer_in' | 'transfer_lost';
         movementOrderId?: string;
         movementLocationId?: string;
         movementStartDate?: string;
@@ -57237,7 +57306,6 @@ export type PostApiV1AdminInventoryByVariantIdAdjustData = {
         delta: number;
         reason: 'received' | 'correction' | 'damage' | 'theft' | 'return' | 'other';
         notes?: string;
-        pool?: 'stock' | 'preorderStock';
         locationId?: string;
         /**
          * The SKU's stockVersion you read. Any stock change since is refused with 409 `stock_version_conflict` and nothing changes. Omit it to act on the stock as it is.
@@ -67099,14 +67167,14 @@ export type GetApiV1AdminSettingsSeoFeedDiagnosticsResponses = {
                 skippedRows: number;
             };
             reasons: Array<{
-                reason: 'feed_disabled' | 'storefront_url_unavailable' | 'product_feed_excluded' | 'inactive_deleted_unpublished' | 'non_physical_excluded' | 'inconsistent_option_axes' | 'no_buyer_sku' | 'non_positive_price' | 'missing_image' | 'unavailable_excluded';
+                reason: 'feed_disabled' | 'storefront_url_unavailable' | 'product_feed_excluded' | 'inactive_deleted_unpublished' | 'non_physical_excluded' | 'inconsistent_option_axes' | 'no_buyer_sku' | 'non_positive_price' | 'missing_image' | 'unavailable_excluded' | 'image_too_small';
                 products: number;
                 rows: number;
                 samples: Array<{
                     id: string;
                     name: string;
                     slug: string;
-                    reason: 'feed_disabled' | 'storefront_url_unavailable' | 'product_feed_excluded' | 'inactive_deleted_unpublished' | 'non_physical_excluded' | 'inconsistent_option_axes' | 'no_buyer_sku' | 'non_positive_price' | 'missing_image' | 'unavailable_excluded';
+                    reason: 'feed_disabled' | 'storefront_url_unavailable' | 'product_feed_excluded' | 'inactive_deleted_unpublished' | 'non_physical_excluded' | 'inconsistent_option_axes' | 'no_buyer_sku' | 'non_positive_price' | 'missing_image' | 'unavailable_excluded' | 'image_too_small';
                 }>;
             }>;
             /**
@@ -69379,6 +69447,10 @@ export type GetApiV1AdminSettingsAuthResponses = {
             whatsappPhoneNumberId: string;
             whatsappTemplateName: string;
             /**
+             * The language Meta approved the sign-in code template in, such as `en_US` or `bn`.
+             */
+            whatsappTemplateLanguage: string;
+            /**
              * Who sends WhatsApp messages: an empty string for the built-in Meta WhatsApp Cloud API, or an installed app's messaging provider that carries WhatsApp (`<plugin id>:<provider id>`).
              */
             whatsappProvider: string;
@@ -69406,6 +69478,7 @@ export type PostApiV1AdminSettingsAuthData = {
         whatsappAccessToken?: string;
         whatsappPhoneNumberId?: string | null;
         whatsappTemplateName?: string | null;
+        whatsappTemplateLanguage?: string;
         whatsappProvider?: string;
     };
     path?: never;
