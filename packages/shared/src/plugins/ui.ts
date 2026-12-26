@@ -23,7 +23,7 @@ import { z } from "zod";
 import { storefrontStorePathSchema } from "../storefront-theme/links";
 import { PLUGIN_KEY_PATTERN, PLUGIN_KEY_RULE, PLUGIN_URL_NAME_PATTERN, PLUGIN_URL_NAME_RULE } from "./manifest-patterns";
 import { APP_ROUTE_SUBPATH_MAX, APP_ROUTE_SUBPATH_PATTERN } from "./route-path";
-import { PURCHASE_OPTION_ID_MAX_LENGTH, PURCHASE_OPTION_ID_PATTERN } from "./ids";
+import { PLUGIN_FILE_ID_PATTERN, PLUGIN_FILE_ID_RULE, PURCHASE_OPTION_ID_MAX_LENGTH, PURCHASE_OPTION_ID_PATTERN } from "./ids";
 import { ADMIN_UPLOAD_TYPES, BUYER_UPLOAD_DECLARATION_LIMITS } from "../buyer-uploads";
 import { LINE_INPUT_CHANGE_KEY_PATTERN, LINE_INPUT_CHANGE_LIMITS } from "./line-input-change";
 import { isBlankWords, storeWordsIssues, type StoreWordsLabel } from "../store-words";

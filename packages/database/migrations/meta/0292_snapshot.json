@@ -1,13 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-<<<<<<<< HEAD:packages/database/migrations/meta/0289_snapshot.json
-  "id": "616bf2b0-af87-4c83-a69d-8ddf232e3f14",
-  "prevId": "14420eeb-43dd-429e-b63b-62c257a9e063",
-========
-  "id": "341ec897-904d-40ab-a749-646161325db8",
+  "id": "9186de3a-3ea2-49c4-9ca8-61db2153085c",
   "prevId": "00000000-0000-0000-0000-000000000000",
->>>>>>>> wt/build-two:packages/database/migrations/meta/0291_snapshot.json
   "tables": {
     "account": {
       "name": "account",

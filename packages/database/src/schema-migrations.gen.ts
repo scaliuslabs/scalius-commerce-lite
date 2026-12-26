@@ -239,5 +239,8 @@ export const SCHEMA_MIGRATIONS = [
   { version: 286, name: "0286_transfer_losses", sourceSha256: "7dc353e4739bb3b6b0f0eb46d420be1ead078d85746a793dc52198a5738a03b0" },
   { version: 287, name: "0287_purchase_order_extra_units", sourceSha256: "dae963055692874e1f4cb27b56abfc2d5365109dbd8f250f7ca4d95342a5cefd" },
   { version: 288, name: "0288_app_totals", sourceSha256: "87f854b8396b152d83c04bee37565b2c5f43738329c1222f9afae93fd0cb26e8" },
-  { version: 289, name: "0289_app_files", sourceSha256: "903926213f1cb4f35beea34c475f691c5305ce3532e8ea19314807bff76a4251" },
+  { version: 289, name: "0289_parcels_come_back", sourceSha256: "b3084104cfc4691c43fe65fd643ff3f6e466bccb198ba6615d8c071e1f530235" },
+  { version: 290, name: "0290_shipment_documents", sourceSha256: "c4644c68016f0315e90cb841bb510c2c13c5608ed78e23ba5a64dde50f72ac63" },
+  { version: 291, name: "0291_payment_settlement_fee", sourceSha256: "0c250b5c2da445960e3aae2f74d28e180a262db610620ae0c77c7d00c30af83e" },
+  { version: 292, name: "0292_app_files", sourceSha256: "903926213f1cb4f35beea34c475f691c5305ce3532e8ea19314807bff76a4251" },
 ] as const;

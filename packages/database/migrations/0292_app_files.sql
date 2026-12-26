@@ -24,4 +24,4 @@ CREATE INDEX `app_files_app_idx` ON `app_files` (`plugin_id`,`expires_at`,`size_
 --> statement-breakpoint
 CREATE INDEX `app_files_expiry_idx` ON `app_files` (`expires_at`);
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (289, '0289_app_files', '903926213f1cb4f35beea34c475f691c5305ce3532e8ea19314807bff76a4251');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (292, '0292_app_files', '903926213f1cb4f35beea34c475f691c5305ce3532e8ea19314807bff76a4251');

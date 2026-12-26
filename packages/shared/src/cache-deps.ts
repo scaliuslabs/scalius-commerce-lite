@@ -1301,7 +1301,7 @@ export const CACHE_DEP_EXEMPT_TABLES: Readonly<Record<string, string>> = {
   // by the admin app-content delete; no public read touches it.
   app_resource_owners: PRIVATE,
   plugin_customer_roles: PRIVATE,
-  // 0289: the files apps make; a feed among them is an app's own route, with its own Cache-Control.
+  // 0292: the files apps make; a feed among them is an app's own route, with its own Cache-Control.
   app_files: PRIVATE,
   user: PRIVATE,
   session: PRIVATE,
