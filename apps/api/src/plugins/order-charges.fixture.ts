@@ -9,9 +9,10 @@ import { sql } from "drizzle-orm";
 import { activatePlugin, installPlugin, listActiveCheckoutRegistrations, listPluginLogs, writePluginSettings } from "@scalius/core/modules/plugins";
 import { createCheckoutAppFunctions } from "./checkout-functions";
 import { createManualOrderAppFunctions } from "@scalius/core/modules/checkout";
-import { confirmManualOrderAmendment, createManualOrder, getOrderDetails, previewManualOrderAmendment, quoteManualOrderPlacement } from "@scalius/core/modules/orders";
+import { confirmManualOrderAmendment, createManualOrder, getOrderDetails, updateOrderStatus, previewManualOrderAmendment, quoteManualOrderPlacement } from "@scalius/core/modules/orders";
 import { buildGiftCardIssueStatements, deriveGiftCardKeys, sealGiftCardApplyHandle } from "@scalius/core/modules/gift-cards";
 import { processPaymentConfirmed, processRefund } from "@scalius/core/modules/payments";
+import { processCodAction, recordOrderFulfilment } from "@scalius/core/modules/fulfilment";
 import { checkoutDocument } from "@scalius/core/modules/settings";
 import { analyticsFactsDriftSql, factTotalSalesSql } from "@scalius/database/analytics-rollup";
 import { safeBatch } from "@scalius/database/client";
@@ -79,10 +80,11 @@ export function orderChargeTests(open: () => Promise<UnpaidCodeStore> | UnpaidCo
     const count = async (table: string) => Number((await db.all<{ n: number }>(sql.raw(`SELECT count(*) AS n FROM ${table}`)))[0]!.n);
     const order = async (id: string) => (await db.all<Record<string, number | string>>(sql`SELECT * FROM orders WHERE id = ${id}`))[0]!;
     const charges = async (id: string) => (await readOrderRepresentations(db, [id]))[0]!.charges;
-    /** The courier brought the order's cash. */
+    /** The courier handed the order over and brought its cash. */
     const collect = async (id: string) => {
-      await shop.run(`INSERT INTO order_payments (id, order_id, amount_minor, currency, payment_method, payment_type, status) SELECT 'pay_${id}', id, total_amount_minor, 'BDT', 'cod', 'full', 'succeeded' FROM orders WHERE id = '${id}'`);
-      await shop.run(`UPDATE orders SET payment_status = 'paid', paid_amount_minor = total_amount_minor, balance_due_minor = 0 WHERE id = '${id}'`);
+      await updateOrderStatus(db, id, "confirmed");
+      await recordOrderFulfilment(db, id, { kind: "ship", requestKey: `send-${crypto.randomUUID()}` }, { type: "admin", id: null });
+      await processCodAction(db, id, { action: "collected", collectedBy: "Rider", collectedAmountMinor: Number((await order(id)).total_amount_minor) });
     };
     const line = async (id: string) => String((await db.all<{ id: string }>(sql`SELECT id FROM order_items WHERE order_id = ${id}`))[0]!.id);
     const settings = async (rows: TestCharge[], fail = false) => {
@@ -308,6 +310,31 @@ export function orderChargeTests(open: () => Promise<UnpaidCodeStore> | UnpaidCo
     expect(await given(alone)).toEqual(["cash_fee", "gift_box"]);
     // Kept: nothing of the first and last, 180 of the second, 80 of the third.
     expect(await shop.sales()).toBe(18_000 + 8_000);
+  });
+
+  it("still owes the second item that came back after a refund of the first and the gift box", async () => {
+    const shop = await shopWith({ rows: [GIFT] });
+    const { placed } = await buy(shop, "cod", { items: [{ cartKey: "line:0", productId: "p_tea", variantId: "v_tea", quantity: 2, price: 500 }] });
+    const id = placed.orderId;
+    await shop.collect(id);
+    const line = await shop.line(id);
+    await shop.run(`INSERT INTO order_returns (id, order_id, status, reason, actor_type, source) VALUES ('ret', '${id}', 'completed', 'Size', 'admin', 'admin')`);
+    await shop.run(`INSERT INTO order_return_lines (id, return_id, order_id, order_item_id, inventory_tracked, requested_quantity, approved_quantity, received_quantity, untracked_quantity) VALUES ('ret_l', 'ret', '${id}', '${line}', 0, 2, 2, 2, 2)`);
+    expect((await getOrderDetails(shop.db, id))!.refundDue).toBe(1_000);
+    // ৳500 and the ৳100 box, more than the ৳60 delivery: the box settles none of the other tea.
+    await shop.refund(id, 60_000, { lines: [{ orderItemId: line, quantity: 1 }], charges: [{ appId: "acme.charges", key: "gift_box" }] });
+    expect((await getOrderDetails(shop.db, id))!.refundDue).toBe(500);
+  });
+
+  it("settles no returned goods with a refund of a charge alone", async () => {
+    const shop = await shopWith({ rows: [GIFT] });
+    const { placed } = await buy(shop, "cod");
+    const id = placed.orderId;
+    await shop.collect(id);
+    await shop.refund(id, 10_000, { charges: [{ appId: "acme.charges", key: "gift_box" }] });
+    await shop.run(`INSERT INTO order_returns (id, order_id, status, reason, actor_type, source) VALUES ('ret', '${id}', 'completed', 'Size', 'admin', 'admin')`);
+    await shop.run(`INSERT INTO order_return_lines (id, return_id, order_id, order_item_id, inventory_tracked, requested_quantity, approved_quantity, received_quantity, untracked_quantity) VALUES ('ret_l', 'ret', '${id}', '${await shop.line(id)}', 0, 1, 1, 1, 1)`);
+    expect((await getOrderDetails(shop.db, id))!.refundDue).toBe(500);
   });
 
   const STAFF = { customerName: "Rahim", customerPhone: "+8801712345601", customerEmail: null, notes: null, area: null, discountMinor: null, items: [{ productId: "p_tea", variantId: "v_tea", quantity: 1 }] };
