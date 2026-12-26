@@ -123,7 +123,7 @@ export async function sendPluginChat(context: PluginMessagingContext, input: Cha
       id: from.providerId,
       send: ({ fill, key }) => provider.send({
         channel: from.channel, to: from.address,
-        ...(asTemplate ? { template: { ...template!, parameters: template!.parameters.map(fill) } } : { text: `${fill(words!)}${footer}` }),
+        ...(asTemplate ? { template: { ...template!, parameters: template!.parameters.map((value) => fill(value)) } } : { text: `${fill(words!)}${footer}` }),
         ...(key ? { idempotencyKey: key } : {}),
       }, { signal: AbortSignal.timeout(SEND_TIMEOUT_MS) }),
     };
@@ -135,7 +135,7 @@ export async function sendPluginChat(context: PluginMessagingContext, input: Cha
     if (sender.ready) {
       return {
         id: sender.provider,
-        send: ({ fill, key }) => sender.sendTemplate({ to, templateName: template!.name, languageCode: template!.language, bodyParameters: template!.parameters.map(fill), ...(key ? { idempotencyKey: key } : {}) }),
+        send: ({ fill, key }) => sender.sendTemplate({ to, templateName: template!.name, languageCode: template!.language, bodyParameters: template!.parameters.map((value) => fill(value)), ...(key ? { idempotencyKey: key } : {}) }),
       };
     }
     // The buyer writes to a number an app carries, and the merchant chose no other sender: it goes from there.
