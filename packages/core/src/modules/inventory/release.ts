@@ -46,7 +46,6 @@ interface ReleaseMovementClaim extends InventoryLedgerV2EdgeFields {
   variantId: string;
   orderId: string;
   quantity: number;
-  notes: string;
 }
 
 interface StrictReleaseEntry {
