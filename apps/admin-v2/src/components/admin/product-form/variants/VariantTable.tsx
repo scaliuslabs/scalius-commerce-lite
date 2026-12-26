@@ -2,6 +2,9 @@
 // price, quantity, a "…" menu), grouped by an option with group-level edits,
 // bulk edits on the selection, and arrow keys between the price and quantity
 // fields. Rows are memoised, so typing re-renders only the row being edited.
+import { isCustomsCode, NO_SKU_CUSTOMS, type SkuCustoms } from "@scalius/shared/sku-customs";
+import { skuCustomsMessages } from "~/i18n/sku-customs";
+import { CustomsFields } from "./ShippingAbroad";
 import React from "react";
 import { useIsKitSku } from "../kits/kit-sku-ids";
 import { useNavigate } from "@tanstack/react-router";
@@ -104,7 +107,7 @@ type Money = ReturnType<typeof useCurrency> & {
   /** "৳12,692": a customer-facing amount without paisa when the currency is paid in whole units. */
   whole: (amount: number) => string;
 };
-type BulkPanel = "price" | "stock" | "sku" | "photo" | "cost" | null;
+type BulkPanel = "price" | "stock" | "sku" | "photo" | "cost" | "customs" | null;
 
 /** The variants' costs per item, kept by the page (a cost is not part of the variant draft). */
 export interface VariantCosts {
@@ -957,7 +960,8 @@ function BulkBar({ count, allSelected, printableIds, printingDisabled, canEditCo
 }) {
   const t = useMessages(productVariantMessages);
   const r = useMessages(resourceMessages);
-  const { fulfilmentMode } = useProductKindRules();
+  const a = useMessages(skuCustomsMessages);
+  const { fulfilmentMode, showWeight } = useProductKindRules();
   const canAdjustStock = usePermissions().hasPermission(PERMISSIONS.PRODUCTS_ADJUST_STOCK);
   const toggle = (next: BulkPanel) => onPanel(panel === next ? null : next);
   // The open menu keeps the keyboard until it has closed, then gives it to its button: a panel chosen in it takes it instead.
@@ -995,6 +999,7 @@ function BulkBar({ count, allSelected, printableIds, printingDisabled, canEditCo
           {canEditCosts ? <DropdownMenuItem onSelect={() => choose("cost")}>{t("editCosts")}</DropdownMenuItem> : null}
           <DropdownMenuItem onSelect={() => choose("sku")}>{t("setSkus")}</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => choose("photo")}>{t("setPhoto")}</DropdownMenuItem>
+          {showWeight ? <DropdownMenuItem onSelect={() => choose("customs")}>{a("title")}</DropdownMenuItem> : null}
           <DropdownMenuItem disabled={printableIds.length === 0} onSelect={() => onPrint(printableIds)}>
             <Printer aria-hidden="true" /> {printingDisabled ? t("saveBeforePrinting") : t("printLabels")}
           </DropdownMenuItem>
@@ -1031,6 +1036,9 @@ function BulkPanelRow({ panel, options, images, money, productName, selectedVari
   const [cost, setCost] = React.useState<number | null>(null);
   const [stock, setStock] = React.useState<number | null>(null);
   const [imageId, setImageId] = React.useState<string | null | undefined>(undefined);
+  const a = useMessages(skuCustomsMessages);
+  const [customs, setCustoms] = React.useState<SkuCustoms | null>(null);
+  const customsProblem = customs?.code && !isCustomsCode(customs.code) ? a("codeInvalid") : undefined;
   const [pattern, setPattern] = React.useState(() => defaultSkuPattern(productName, options));
   const count = selectedVariants.length;
   const kindRules = useProductKindRules();
@@ -1083,6 +1091,17 @@ function BulkPanelRow({ panel, options, images, money, productName, selectedVari
         </p>
       </div>
     );
+  } else if (panel === "customs") {
+    ready = customs !== null && !customsProblem;
+    const typed = Object.fromEntries(Object.entries(customs ?? {}).filter(([, value]) => value !== null));
+    apply = () => onApply((variant) => ({ customs: { ...NO_SKU_CUSTOMS, ...variant.customs, ...typed } }));
+    field = (
+      <div className="w-full">
+        <React.Suspense fallback={<div className="h-9" aria-hidden="true" />}>
+          <CustomsFields customs={customs} onChange={setCustoms} error={customsProblem} inset />
+        </React.Suspense>
+      </div>
+    );
   } else {
     ready = imageId !== undefined;
     apply = () => onApply({ imageId: imageId ?? null });
@@ -1093,6 +1112,7 @@ function BulkPanelRow({ panel, options, images, money, productName, selectedVari
     : panel === "cost" ? t("newCostFor", { count })
     : panel === "stock" ? t("newQuantityFor", { count: trackedCount })
       : panel === "sku" ? t("skuPattern")
+      : panel === "customs" ? a("bulkLabel", { count })
         : t("photoForSelected");
   return (
     // Inside the product form, so no form of its own: Enter applies the panel and stops here.

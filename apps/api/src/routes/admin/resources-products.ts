@@ -9,6 +9,7 @@
 // change one at a time (`variants.create`, `variants.update`,
 // `variants.restore`, below) or many prices at once
 // (`dashboard.resources.variants.bulk_set_prices`).
+import { skuCustomsInputSchema } from "@scalius/shared/sku-customs";
 import { nameSchema } from "@scalius/shared/name";
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
@@ -82,6 +83,8 @@ const variantInput = z.object({
   barcodeType: z.enum(barcodeTypes).nullable().optional().openapi({ description: "Required with `barcode`." }),
   trackInventory: z.boolean().default(true).openapi({ description: "Count its stock. It starts at 0: set quantities through inventory." }),
   weightGrams: z.number().min(0).max(1_000_000).nullable().optional(),
+  customs: skuCustomsInputSchema.nullable().optional()
+    .openapi({ description: "What customs asks when a parcel with it leaves the country: `{ \"code\": \"610910\", \"originCountry\": \"BD\", \"description\": \"Cotton T-shirt\" }`. A fact left out keeps its value; null clears them all." }),
 }).strict();
 
 const optionInput = z.object({
@@ -155,7 +158,7 @@ function editorCreateInput(body: CreateBody, places: number): unknown {
     return {
       ...base,
       price: major(variant.priceMinor),
-      defaultSku: { sku: variant.sku, trackInventory: variant.trackInventory, stock: 0, ...barcode(variant), weight: variant.weightGrams ?? null },
+      defaultSku: { sku: variant.sku, trackInventory: variant.trackInventory, stock: 0, ...barcode(variant), weight: variant.weightGrams ?? null, customs: variant.customs },
     };
   }
   const options = body.options.map((option, optionIndex) => {
@@ -200,6 +203,7 @@ function editorCreateInput(body: CreateBody, places: number): unknown {
       discountType: "percentage",
       discountPercentage: null,
       discountAmount: null,
+      customs: variant.customs,
     };
   });
   return {
@@ -412,6 +416,7 @@ const createVariantBody = z.object({
   trackInventory: variantInput.shape.trackInventory,
   weightGrams: variantInput.shape.weightGrams,
   mediaId: skuMediaId.openapi({ description: "Its own image: a file in the product's gallery. Omit or null to show the featured image." }),
+  customs: variantInput.shape.customs,
 }).strict();
 
 app.openapi(createRoute({
@@ -452,6 +457,7 @@ const updateVariantBody = z.object({
   trackInventory: z.boolean().optional(),
   weightGrams: variantInput.shape.weightGrams,
   mediaId: skuMediaId.openapi({ description: "Its own image, a file in the product's gallery; null shows the featured image." }),
+  customs: variantInput.shape.customs,
 }).strict().refine((value) => Object.keys(value).length > 1, "Send at least one field to change.");
 
 app.openapi(createRoute({
@@ -462,12 +468,12 @@ app.openapi(createRoute({
     revision: "required",
     batch: "forbidden",
   },
-  when: "Use when a PIM or ERP sync changes one SKU's code, price, barcode, weight, image or option values under the product's revision.",
+  when: "Use when a PIM or ERP sync changes one SKU's code, price, barcode, weight, customs facts, image or option values under the product's revision.",
   method: "patch",
   path: "/products/{id}/variants/{variantId}",
   tags: ["App API - Products"],
   summary: "Change a SKU under the product's revision",
-  description: "Patch semantics: fields left out keep their value. Changes a live SKU's code, price, barcode, weight, tracking, image or option values (another combination; a value an option lacks is added). SKU codes and barcodes are unique in the store, any case. Stock never changes here. Answers the product with its new revision.",
+  description: "Patch semantics: fields left out keep their value. Changes a live SKU's code, price, barcode, weight, customs facts, tracking, image or option values (another combination; a value an option lacks is added). SKU codes and barcodes are unique in the store, any case. Stock never changes here. Answers the product with its new revision.",
   request: { params: variantParams, headers: idempotencyKeyHeaderSchema, body: jsonBody(updateVariantBody) },
   responses: { 200: jsonResponse("The product", productEnvelope) },
   errors: [409],

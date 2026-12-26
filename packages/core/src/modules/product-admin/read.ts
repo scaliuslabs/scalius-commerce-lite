@@ -1,4 +1,5 @@
 // Dashboard product reads: list, picker lookups, detail and stats.
+import { withSkuCustoms } from "@scalius/shared/sku-customs";
 import { listCountCap } from "@scalius/shared/pagination";
 import {
     products,
@@ -747,7 +748,7 @@ export async function getProductDetails(
             ? requireProductTimestamp(result.deletedAt, "deleted timestamp")
             : null,
         variants: variants.map(({ isKit, ...variant }) => ({
-            ...presentCatalogPrice(variant, decimalPlaces),
+            ...presentCatalogPrice(withSkuCustoms(variant), decimalPlaces),
             isKit: Number(isKit) === 1,
             selectedOptions: selectedOptionsByVariant.get(variant.id) ?? [],
         })),

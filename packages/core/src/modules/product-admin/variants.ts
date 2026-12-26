@@ -1,5 +1,6 @@
 // src/modules/products/products.variants.ts
 // Variant-specific queries and mutations + barcode lookup.
+import { skuCustomsColumns, withSkuCustoms } from "@scalius/shared/sku-customs";
 import { buildBatchGuard, isBatchGuardError, isDatabaseError, CONSTRAINT_KINDS } from "@scalius/database/client";
 import type { Database } from "@scalius/database/types";
 import {
@@ -487,7 +488,7 @@ export async function getProductVariants(db: Database, productId: string) {
         variants.map((variant) => variant.id),
     );
     return variants.map((variant) => ({
-        ...presentCatalogPrice(variant, decimalPlaces),
+        ...presentCatalogPrice(withSkuCustoms(variant), decimalPlaces),
         selectedOptions: selectedOptionsByVariant.get(variant.id) ?? [],
     }));
 }
@@ -551,6 +552,7 @@ export async function createVariant(
         trackInventory: data.trackInventory ?? true,
         fulfillmentKind: data.fulfillmentKind ?? "physical",
         ...skuWarrantyColumns(data),
+        ...skuCustomsColumns(data.customs),
         barcode: barcodeIdentity.barcode,
         barcodeType: barcodeIdentity.barcodeType,
         discountType: data.discountType || "percentage",
@@ -796,6 +798,7 @@ export async function planVariantUpdate(
         // Omitted keeps the SKU's kind and warranty.
         ...(data.fulfillmentKind !== undefined ? { fulfillmentKind: data.fulfillmentKind } : {}),
         ...skuWarrantyColumns(data),
+        ...skuCustomsColumns(data.customs),
         barcode: barcodeIdentity.barcode,
         barcodeType: barcodeIdentity.barcodeType,
         discountType: existingIsSimpleSku ? "percentage" : data.discountType || "percentage",

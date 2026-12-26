@@ -118,9 +118,11 @@ export const courierCustomsSchema = z.object({
     /** What the buyer pays for all these units, after discounts and without tax, in minor units of the booking's `currency`. */
     valueMinor: providerMinorSchema,
   }).strict()).max(500),
-  /** What the buyer pays for the delivery, without tax, in minor units of the booking's `currency`. */
+  /** What the buyer pays for the order's delivery, without tax, in minor units of the booking's `currency`: the same on every parcel of the order. */
   shippingMinor: providerMinorSchema,
 }).strict();
+/** A courier's `customs` in its manifest entry. */
+export interface CourierCustomsRequirement { required: ReadonlyArray<(typeof COURIER_CUSTOMS_FACTS)[number]> }
 export type CourierCustoms = z.infer<typeof courierCustomsSchema>;
 
 export const courierShipmentInputSchema = z.object({

@@ -6,6 +6,7 @@
 // fields its subscription did not opt in to as null. A resource that no
 // longer exists is null.
 
+import { skuCustomsOf } from "@scalius/shared/sku-customs";
 import { readAbandonedCheckoutRepresentations, type CheckoutRecoveryRuntime } from "@scalius/core/modules/checkout";
 import type { Database } from "@scalius/database/client";
 import { inJsonArray } from "@scalius/core/utils/in-json-array";
@@ -523,6 +524,9 @@ export async function readProductRepresentations(db: Database, ids: readonly str
     trackInventory: productVariants.trackInventory,
     fulfillmentKind: productVariants.fulfillmentKind,
     isDefault: productVariants.isDefault,
+    customsCode: productVariants.customsCode,
+    originCountry: productVariants.originCountry,
+    customsDescription: productVariants.customsDescription,
   }).from(productVariants)
     .where(and(inArray(productVariants.productId, productIds), isNull(productVariants.deletedAt)))
     .orderBy(asc(productVariants.productId), asc(productVariants.createdAt), asc(productVariants.id));
@@ -590,13 +594,14 @@ export async function readProductRepresentations(db: Database, ids: readonly str
       imageUrl: resolveProductImageRepresentation(gallery)?.url ?? null,
       currency: currency.code,
       priceMinor: product.priceMinor,
-      variants: (variants.get(product.id) ?? []).map(({ productId: _productId, weight, imageId, ...variant }) => ({
+      variants: (variants.get(product.id) ?? []).map(({ productId: _productId, weight, imageId, customsCode, originCountry, customsDescription, ...variant }) => ({
         ...variant,
         barcode: variant.barcode ?? null,
         barcodeType: variant.barcodeType ?? null,
         weightGrams: weight ?? null,
         optionValues: optionValues.get(variant.id) ?? {},
         mediaId: imageId ? mediaIdByAssociation.get(imageId) ?? null : null,
+        customs: skuCustomsOf({ customsCode, originCountry, customsDescription }),
       })),
       createdAt: isoRequired(product.createdAt),
       updatedAt: isoRequired(product.updatedAt),

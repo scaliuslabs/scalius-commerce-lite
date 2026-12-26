@@ -8,6 +8,7 @@
 // (it becomes the product's protected default SKU). Money is decimal major
 // units here (as in the HTTP contract); the server converts it once.
 
+import { skuCustomsInputSchema } from "../sku-customs";
 import { z } from "zod";
 import { HANDLE_MAX_LENGTH, HANDLE_PATTERN } from "../handle-rules";
 import { PRODUCT_CONDITION_VALUES } from "../product-condition";
@@ -73,6 +74,8 @@ export const productImportVariantSchema = z.object({
   nonShippingKind: z.enum(["digital", "service"]).optional(),
   /** The variant's own image (one of the product's image URLs). */
   imageUrl: importUrlSchema.nullable(),
+  /** What customs asks about it. A fact the file leaves empty keeps the stored one. */
+  customs: skuCustomsInputSchema.nullable().optional(),
 });
 
 export const productImportOptionSchema = z.object({

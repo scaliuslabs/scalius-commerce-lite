@@ -3,6 +3,7 @@
 // the first row carries the product fields, each row with option values or a
 // SKU is a variant, and rows with only `Image Src` add images.
 
+import { CUSTOMS_DESCRIPTION_MAX, customsCodeDigits, skuCustomsInputSchema } from "../sku-customs";
 import type { CsvTable } from "./values";
 import {
   ColumnIndex,
@@ -68,6 +69,9 @@ export const SHOPIFY_PRODUCT_COLUMNS = [
   "Variant Weight Unit",
   "Cost per item",
   "Status",
+  "HS Code",
+  "COO",
+  "Customs Description",
 ] as const;
 
 /** Columns we read; anything else in a Shopify file is reported once as not imported. */
@@ -240,6 +244,19 @@ export function mapShopifyProducts(table: CsvTable, options: ProductMappingOptio
       if (quantity.ok && quantity.value !== null && quantity.value < 0) problems.push(["quantity_negative", "Variant Inventory Qty", "Negative quantities can't be imported; set 0 and adjust stock later."]);
       if (sku && (sku.length < SKU_MIN || sku.length > SKU_MAX)) problems.push(["sku_length", "Variant SKU", `SKU "${sku}" must be ${SKU_MIN} to ${SKU_MAX} characters.`]);
       if (barcode && isScientificNotation(barcode)) problems.push(["barcode_scientific", "Variant Barcode", `Barcode "${barcode}" was turned into scientific notation by a spreadsheet; format the column as text and export again.`]);
+      const customs = {
+        ...(at("HS Code") ? { code: customsCodeDigits(at("HS Code")) } : {}),
+        ...(at("COO") ? { originCountry: at("COO").toUpperCase() } : {}),
+        ...(at("Customs Description") ? { description: at("Customs Description") } : {}),
+      };
+      const checkedCustoms = skuCustomsInputSchema.safeParse(customs);
+      if (!checkedCustoms.success) {
+        const fact = checkedCustoms.error.issues[0]?.path[0];
+        const [column, says] = fact === "code" ? ["HS Code", "must be 6 to 14 digits"]
+          : fact === "originCountry" ? ["COO", "must be a two-letter country code, like BD"]
+          : ["Customs Description", `must be one line of at most ${CUSTOMS_DESCRIPTION_MAX} characters`];
+        problems.push(["customs_invalid", column!, `${column} "${at(column!).slice(0, 40)}" ${says}.`]);
+      }
       if (problems.length > 0) {
         for (const [code, column, message] of problems) context.error(row.line, code, message, { subject: sku || ref, column });
         rowFailed = true;
@@ -270,6 +287,7 @@ export function mapShopifyProducts(table: CsvTable, options: ProductMappingOptio
         barcode: barcode || null,
         requiresShipping: isGiftCard ? false : parseImportBoolean(at("Variant Requires Shipping")) !== false,
         imageUrl: at("Variant Image") || null,
+        ...(Object.keys(customs).length > 0 ? { customs } : {}),
       });
     }
 

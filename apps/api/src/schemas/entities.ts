@@ -4,6 +4,7 @@
 //
 // Entity schemas define strict shapes for OpenAPI documentation and SDK type generation.
 
+import { skuCustomsSchema } from "@scalius/shared/sku-customs";
 import { localizedHandleFields } from "./translations";
 import { z } from "@hono/zod-openapi";
 import { orderBillingAddressShape } from "./billing-address";
@@ -165,6 +166,8 @@ export const productVariantSchema = z.object({
   deletedAt: optionalNullableTimestampSchema,
   stockVersion: z.number().optional(),
   version: z.number().optional(),
+  /** What customs asks about it; null when the merchant gave nothing. */
+  customs: skuCustomsSchema.nullable().optional(),
 });
 
 /** Product variant returned by aggregate-mutating variant endpoints. */

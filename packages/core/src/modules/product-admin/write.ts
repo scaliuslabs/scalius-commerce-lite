@@ -1,4 +1,5 @@
 // Creating, updating and duplicating products under the aggregate revision.
+import { skuCustomsColumns } from "@scalius/shared/sku-customs";
 import { productRuleGuards, rethrowProductRuleViolation } from "./sellable-price";
 import {
     brands,
@@ -615,6 +616,7 @@ export async function createProduct(
         trackInventory: isGiftCard ? false : data.defaultSku?.trackInventory ?? false,
         weight: data.defaultSku?.weight ?? null,
         costMinor: costMinorOf(data.defaultSku?.cost, currency),
+        ...skuCustomsColumns(data.defaultSku?.customs),
         fulfillmentKind: isGiftCard ? "digital" as const : data.defaultSku?.fulfillmentKind ?? data.fulfillmentKind ?? "physical",
         ...(data.defaultSku?.barcode
             ? resolveNewVariantBarcode(baseDefaultVariant.id, data.defaultSku.barcode, data.defaultSku.barcodeType)
@@ -764,6 +766,7 @@ export async function createProduct(
                     : 0,
                 costMinor: costMinorOf(matrixVariant.cost, currency),
                 ...skuWarrantyColumns(matrixVariant),
+                ...skuCustomsColumns(matrixVariant.customs),
                 version: 1,
                 stockVersion: 1,
                 allowPreorder: false,
@@ -1752,6 +1755,7 @@ export async function duplicateProduct(
                         discountPercentage: variant.discountType === "flat" ? null : variant.discountPercentage,
                         discountAmount: variant.discountType === "flat" ? variant.discountAmount : null,
                         fulfillmentKind: variant.fulfillmentKind,
+                        customs: variant.customs,
                         ...(variant.warrantyMode === "policy" && !livePolicies.has(variant.warrantyPolicyId ?? "")
                             ? { warrantyMode: "none" as const, warrantyPolicyId: null }
                             : { warrantyMode: variant.warrantyMode, warrantyPolicyId: variant.warrantyPolicyId }),
@@ -1764,6 +1768,7 @@ export async function duplicateProduct(
                     trackInventory: liveVariants[0]?.trackInventory ?? false,
                     stock: 0,
                     weight: liveVariants[0]?.weight ?? null,
+                    customs: liveVariants[0]?.customs,
                     fulfillmentKind: liveVariants[0]?.fulfillmentKind ?? "physical",
                 },
             }),

@@ -4,7 +4,7 @@
 // branches on which courier it is.
 import { cashForDueMinor } from "@scalius/shared/currency-policy";
 import { orderDueMinor } from "@scalius/shared/order-due";
-import { DEFAULT_SHIPPING_PROFILE_ID, deliveryProviders, deliveryShipments, orders, orderItems, products, productVariants, shippingProfiles, ShipmentStatus, type Order } from "@scalius/database/schema";
+import { DEFAULT_SHIPPING_PROFILE_ID, deliveryProviders, deliveryShipments, inventoryLocations, orders, orderItems, products, productVariants, shippingProfiles, ShipmentStatus, type Order } from "@scalius/database/schema";
 import { fromMinor } from "@scalius/shared/money";
 import { DELIVERY_HIERARCHY_COUNTRY } from "@scalius/shared/markets";
 import { takesCashAtDoor } from "@scalius/shared/order-admin-actions";
@@ -47,6 +47,7 @@ import type { DeliveryProviderReadinessSummary } from "./provider-readiness";
 import type { Courier, CourierCall, CourierRow, CourierSetup } from "./couriers/port";
 import { courierFor, type CourierProvidersSource } from "./couriers/registry";
 import { readinessMessages } from "@scalius/shared/readiness";
+import { readParcelCustoms } from "./customs";
 import { shippingWeightGrams } from "./profile-pricing";
 import { shipmentMove } from "./shipment-move";
 import { applyCourierReport } from "./courier-report";
@@ -597,10 +598,17 @@ export async function createShipment(
   encryptionKey?: string,
   internalOptions?: ShipmentInternalOptions,
 ): Promise<ShipmentResult & BroughtPaper> {
-  // Get order
+  // The order, and the place its parcel leaves from.
   const [order] = await db
-    .select({ ...getTableColumns(orders), paymentPlanStatus: orderPaymentPlanStatusSql(orderId) })
+    .select({
+      ...getTableColumns(orders),
+      paymentPlanStatus: orderPaymentPlanStatusSql(orderId),
+      originId: inventoryLocations.id,
+      originCountry: inventoryLocations.countryCode,
+      originPostalCode: inventoryLocations.postalCode,
+    })
     .from(orders)
+    .leftJoin(inventoryLocations, sql`${inventoryLocations.id} = coalesce(${orders.fulfillmentLocationId}, (SELECT home.id FROM ${inventoryLocations} AS home WHERE home.is_default = 1))`)
     .where(eq(orders.id, orderId));
 
   if (!order) {
@@ -641,10 +649,15 @@ export async function createShipment(
     throw error;
   }
 
-  const [{ itemCount, itemDescription, weightGrams }, earlier] = await Promise.all([
+  const abroad = order.originId && order.originCountry && recipient.countryCode && recipient.countryCode !== order.originCountry
+    ? { locationId: order.originId, country: order.originCountry, postalCode: order.originPostalCode }
+    : null;
+  const [{ itemCount, itemDescription, weightGrams }, earlier, declared] = await Promise.all([
     readParcel(db, orderId),
     db.select({ id: deliveryShipments.id }).from(deliveryShipments).where(eq(deliveryShipments.orderId, orderId)),
+    courier.customs && abroad ? readParcelCustoms(db, { label: courier.label, customs: courier.customs }, order, abroad) : null,
   ]);
+  if (declared && "refusal" in declared) return { success: false, code: "courier_customs", message: declared.refusal };
 
   // The local shipment id is the booking's idempotency key: a retry after a
   // lost answer names the same booking.
@@ -670,6 +683,7 @@ export async function createShipment(
     parcel: { weightGrams: options?.itemWeight === undefined ? weightGrams : Math.round(options.itemWeight * 1000), dimensionsCm: null },
     service: chosenService(order.shippingRate, courier.id),
     options: bookingOptions,
+    ...(declared ? { customs: declared.customs } : {}),
   };
 
   // 1. Insert a "creating" placeholder shipment FIRST

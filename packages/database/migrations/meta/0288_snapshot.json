@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "50edb941-46cf-47d2-9d1c-712a044917a1",
-  "prevId": "00000000-0000-0000-0000-000000000000",
+  "id": "d413036f-9ee8-402b-9f8f-e7fec6e3d6e4",
+  "prevId": "50edb941-46cf-47d2-9d1c-712a044917a1",
   "tables": {
     "account": {
       "name": "account",
@@ -3764,6 +3764,27 @@
         },
         "warranty_policy_id": {
           "name": "warranty_policy_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "customs_code": {
+          "name": "customs_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "origin_country": {
+          "name": "origin_country",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "customs_description": {
+          "name": "customs_description",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

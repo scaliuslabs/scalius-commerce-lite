@@ -24,6 +24,7 @@
 // query limit, and says how many items it processed so the caller sends the
 // rest again.
 
+import { NO_SKU_CUSTOMS, type SkuCustoms, type SkuCustomsInput } from "@scalius/shared/sku-customs";
 import type { Database } from "@scalius/database/client";
 import { products, productVariants } from "@scalius/database/schema";
 import { and, eq, isNull, sql } from "drizzle-orm";
@@ -356,6 +357,7 @@ function buildCreateInput(
           weight: first.weightGrams,
           fulfillmentKind: item.isGiftCard ? "digital" as const : fulfillmentKindFor(first),
           cost: first.cost,
+          customs: first.customs,
         },
       }
       : {
@@ -387,6 +389,7 @@ function buildCreateInput(
               discountAmount: price.discountAmount > 0 ? price.discountAmount : null,
               fulfillmentKind: item.isGiftCard ? "digital" as const : fulfillmentKindFor(variant),
               cost: variant.cost,
+              customs: variant.customs,
             };
           }),
         },
@@ -410,6 +413,13 @@ function zodIssues(error: { issues: ReadonlyArray<{ message: string; path: Reado
 }
 
 // ── Update ─────────────────────────────────────────────────────────────────
+
+/** The file's customs facts when they differ from the stored ones (what the file leaves empty stays), else undefined. */
+function newCustoms(stored: SkuCustoms | null | undefined, file: SkuCustomsInput | null | undefined): SkuCustomsInput | undefined {
+  if (!file) return undefined;
+  const now = stored ?? NO_SKU_CUSTOMS;
+  return (["code", "originCountry", "description"] as const).some((fact) => file[fact] !== undefined && file[fact] !== now[fact]) ? file : undefined;
+}
 
 const same = (a: number | null | undefined, b: number | null | undefined) => Math.abs((a ?? 0) - (b ?? 0)) < 1e-9;
 
@@ -559,7 +569,8 @@ async function applyUpdate(
     const weight = fileVariant.weightGrams ?? stored.weight;
     const trackInventory = stored.trackInventory || (fileVariant.trackInventory && !details.isGiftCard);
     const fulfillmentKind = stored.fulfillmentKind === "digital" ? "digital" : fulfillmentKindFor(fileVariant);
-    if (sku !== stored.sku || barcode.barcode !== stored.barcode || !same(weight, stored.weight)
+    const customs = newCustoms(stored.customs, fileVariant.customs);
+    if (customs || sku !== stored.sku || barcode.barcode !== stored.barcode || !same(weight, stored.weight)
       || trackInventory !== stored.trackInventory || fulfillmentKind !== stored.fulfillmentKind) {
       const result = await updateVariant(db, details.id, stored.id, {
         selectedOptionValueIds: [],
@@ -570,6 +581,7 @@ async function applyUpdate(
         trackInventory,
         ...barcode,
         fulfillmentKind,
+        customs,
         expectedAggregateRevision: revision,
       }, actorId);
       changed = true;
@@ -668,6 +680,7 @@ function mergeMatrix(
     discountAmount: variant.discountType === "flat" ? variant.discountAmount || null : null,
     fulfillmentKind: variant.fulfillmentKind,
     stock: undefined as number | undefined,
+    customs: undefined as SkuCustomsInput | undefined,
   }));
   const original = JSON.stringify(rows);
   const bySku = new Map(rows.map((row) => [identityKey(row.sku), row]));
@@ -713,6 +726,7 @@ function mergeMatrix(
         discountAmount: price.discountAmount > 0 ? price.discountAmount : null,
         fulfillmentKind: details.isGiftCard ? "digital" as const : fulfillmentKindFor(variant),
         stock: !details.isGiftCard && variant.trackInventory ? variant.stock ?? 0 : 0,
+        customs: variant.customs ?? undefined,
       };
       rows.push(newRow as (typeof rows)[number]);
       byCombination.set(combinationOf(valueIds), newRow as (typeof rows)[number]);
@@ -731,6 +745,7 @@ function mergeMatrix(
       if (variant.sku && identityKey(variant.sku) !== identityKey(row.sku)) row.sku = variant.sku;
       if (variant.barcode && variant.barcode !== row.barcode) Object.assign(row, barcodeFields(variant.barcode));
       if (variant.weightGrams !== null) row.weight = variant.weightGrams;
+      row.customs = newCustoms(stored?.customs, variant.customs);
       if (variant.trackInventory && !details.isGiftCard) row.trackInventory = true;
       if (row.fulfillmentKind !== "digital") row.fulfillmentKind = fulfillmentKindFor(variant);
     }

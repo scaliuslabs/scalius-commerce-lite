@@ -1,5 +1,6 @@
 // src/modules/products/products.types.ts
 // Zod schemas and TypeScript interfaces shared across product modules.
+import { skuCustomsInputSchema } from "@scalius/shared/sku-customs";
 import type { CatalogChannelId } from "@scalius/shared/sales-channels";
 import { z } from "zod";
 import type { BuyerPriceRange } from "./buyer-projection";
@@ -77,6 +78,8 @@ const variantMutationSchema = z.object({
     /** Omit to keep (a new SKU is physical). */
     fulfillmentKind: editableFulfillmentKindSchema.optional(),
     ...skuWarrantyInputShape,
+    /** Omit to keep its customs facts; null clears them. */
+    customs: skuCustomsInputSchema.nullable().optional(),
 });
 
 export const createVariantSchema = variantMutationSchema.extend({

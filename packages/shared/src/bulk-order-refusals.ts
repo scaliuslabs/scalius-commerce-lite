@@ -25,6 +25,7 @@ export const ORDER_RUN_REFUSALS = [
   "courier_options",
   "courier_country",
   "courier_places",
+  "courier_customs",
   "courier_refused",
   "courier_busy",
   "courier_no_answer",
@@ -45,4 +46,17 @@ export function refusalOfBlock(block: OrderActionBlock | null): OrderRunRefusal 
 export function unsendableStatus(status: string): OrderRunRefusal {
   if (["shipped", "delivered", "completed"].includes(status)) return "already_sent";
   return ["cancelled", "returned", "refunded"].includes(status) ? "order_closed" : "not_confirmed";
+}
+
+const WITHOUT_FACTS = "SKUs without them: ";
+
+/** `courier_customs` in words: which facts a parcel abroad lacks, on which SKUs. */
+export function missingCustomsFacts(courier: string, facts: readonly string[], skus: readonly string[]): string {
+  return `This parcel leaves the country, and ${courier} needs its customs facts (${facts.join(", ")}). Fill them in on each product, under Shipping abroad. ${WITHOUT_FACTS}${skus.join(", ")}`;
+}
+
+/** The SKUs of `missingCustomsFacts`, for a surface that words the rest itself. */
+export function skusWithoutCustomsFacts(sentence: string): string {
+  const at = sentence.indexOf(WITHOUT_FACTS);
+  return at < 0 ? sentence : sentence.slice(at + WITHOUT_FACTS.length);
 }

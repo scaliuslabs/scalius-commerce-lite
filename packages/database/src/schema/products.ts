@@ -332,6 +332,12 @@ export const productVariants = sqliteTable("product_variants", {
     /** The SKU's own warranty policy, set exactly when `warranty_mode` is `policy`. */
     warrantyPolicyId: text("warranty_policy_id")
         .references(() => warrantyPolicies.id, { onDelete: "restrict" }),
+    /** What customs asks when a parcel with it leaves the country (`@scalius/shared/sku-customs`): the HS code, 6 to 14 digits. */
+    customsCode: text("customs_code"),
+    /** Where the goods were made (ISO 3166-1 alpha-2). */
+    originCountry: text("origin_country"),
+    /** What it is, in English. */
+    customsDescription: text("customs_description"),
     createdAt: integer("created_at", { mode: "timestamp" })
         .notNull()
         .default(UNIX_NOW),
