@@ -23,6 +23,7 @@ import { isPhysicalLine } from "./order-line-properties";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { fromMinor } from "@scalius/shared/money";
 import { deliveryZonesQuery, type DeliveryZones, type ShippingZone } from "~/lib/api-query-options/shipping";
+import { lazy } from "~/lib/lazy";
 import { useMessages } from "~/i18n";
 import { orderFormMessages } from "~/i18n/order-form";
 import { resourceMessages } from "~/i18n/resource";
@@ -30,7 +31,7 @@ import { resolveDestinationZoneId } from "@scalius/core/modules/delivery/browser
 import { Field, FieldRow } from "~/components/ui/field";
 
 /** Asked only once an order's address moves to another delivery method. */
-const DeliveryChargeChoice = React.lazy(() => import("./DeliveryChargeChoice").then((module) => ({ default: module.DeliveryChargeChoice })));
+const DeliveryChargeChoice = lazy(() => import("./DeliveryChargeChoice").then((module) => ({ default: module.DeliveryChargeChoice })));
 
 const discountGuidanceId = "manual-order-discount-guidance";
 const discountErrorId = "manual-order-discount-error";

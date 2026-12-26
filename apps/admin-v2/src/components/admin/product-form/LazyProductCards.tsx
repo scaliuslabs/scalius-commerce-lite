@@ -1,9 +1,10 @@
-import { lazy, Suspense, type ComponentProps } from "react";
+import { Suspense, type ComponentProps } from "react";
 import { useWatch } from "react-hook-form";
 import type { DigitalDeliveryCard as DigitalDeliveryCardType } from "./DigitalDeliveryCard";
 import type { GiftCardProductCard as GiftCardProductCardType } from "./GiftCardProductCard";
 import type { AttributesSection as AttributesSectionType } from "./AttributesSection";
 import type { ProductSearchListing as ProductSearchListingType } from "./ProductSearchListing";
+import { lazy } from "~/lib/lazy";
 
 // The cards under the variants (digital delivery, gift card, attributes, search
 // listing) sit below everything a product needs first. Their code and words

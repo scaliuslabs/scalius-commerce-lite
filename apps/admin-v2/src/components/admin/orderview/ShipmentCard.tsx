@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { orderRunRefusalText } from "~/i18n/order-run-refusals";
 import { addressCountry } from "@scalius/shared/place-fields";
 import { Link } from "@tanstack/react-router";
@@ -49,7 +49,6 @@ import { getOrderItemName } from "./order-returns/shared";
 import { CancelBooking, cancellableCourier } from "./CancelBooking";
 import { asksForStaff, canBeBack, canSendAgain, silentDays } from "./parcel-asks";
 import { ParcelMenuButton } from "./ParcelMenuButton";
-import { ParcelPart } from "./ParcelPart";
 import { useMarkDelivered } from "./MarkDelivered";
 import { OperationalReadNotice } from "./OperationalReadNotice";
 import { formatCurrencyAmount, formatOrderDate } from "./formatters";
@@ -58,10 +57,16 @@ import { isPartSent, type OrderActionRequest } from "./primary-action";
 import { listedActions } from "./order-actions";
 import { Field } from "~/components/ui/field";
 import { saidByCourier } from "~/lib/courier-words";
+import { lazy } from "~/lib/lazy";
 import { courierStatusKey, isSettledShipment } from "@scalius/shared/shipment-state";
 
 // The courier check: its form loads when the merchant first opens it.
 const CourierCheckDialog = lazy(() => import("./CourierCheckDialog").then((module) => ({ default: module.CourierCheckDialog })));
+// What a parcel asks, with its words: only for one that does.
+const ParcelBack = lazy(() => import("./parcel-parts").then((module) => ({ default: module.ParcelBack })));
+const ParcelWaits = lazy(() => import("./parcel-parts").then((module) => ({ default: module.ParcelWaits })));
+const CourierReportDecision = lazy(() => import("./parcel-parts").then((module) => ({ default: module.CourierReportDecision })));
+
 /** The room of a question and its buttons while they load, so what stands below stays where it is. */
 const AskRoom = () => <div aria-hidden="true" className="h-40 sm:h-20" />;
 
@@ -188,7 +193,7 @@ function ShipmentRecoveryNotice({ order, canManage, onCourierCheck }: {
         </div>
       ) : null}
       {asksReport ? (
-        <ParcelPart waiting={<AskRoom />}>{({ CourierReportDecision }) => (
+        <Suspense fallback={<AskRoom />}>
           <CourierReportDecision
             order={order}
             items={shipmentLines(shipmentId, order.fulfillments ?? [], order.items).map((line) => `${formatNumber(line.quantity)} × ${line.name}`)}
@@ -203,7 +208,7 @@ function ShipmentRecoveryNotice({ order, canManage, onCourierCheck }: {
               report: { status: asksReport.reportedStatus, rawStatus: asksReport.rawStatus },
             })}
           />
-        )}</ParcelPart>
+        </Suspense>
       ) : null}
     </div>
   );
@@ -275,9 +280,9 @@ function ShipmentRow({
         </span>
       </div>
       {waiting ? (
-        <ParcelPart waiting={<div aria-hidden="true" className="h-10 sm:h-5" />}>{({ ParcelWaits }) => (
+        <Suspense fallback={<div aria-hidden="true" className="h-10 sm:h-5" />}>
           <ParcelWaits waiting={waiting} press={press} />
-        )}</ParcelPart>
+        </Suspense>
       ) : null}
       {failureNote ? <p className="whitespace-pre-wrap text-muted-foreground">{failureNote}</p> : null}
       {words ? <p className="break-words text-muted-foreground">{t("shipments.courierSays", { courier: provider ?? t("fulfill.defaultCourier"), words })}</p> : null}
@@ -327,9 +332,9 @@ function ShipmentRow({
       ) : null}
       {cancel ? <CancelBooking orderId={shipment.orderId} shipmentId={shipment.id} {...cancel} /> : null}
       {back && asksForStaff(shipment) ? (
-        <ParcelPart waiting={<AskRoom />}>{({ ParcelBack }) => (
+        <Suspense fallback={<AskRoom />}>
           <ParcelBack order={order} shipment={shipment} again={back.again} courier={provider ?? t("fulfill.defaultCourier")} lines={lines} askedFor={askedFor} />
-        )}</ParcelPart>
+        </Suspense>
       ) : null}
     </li>
   );

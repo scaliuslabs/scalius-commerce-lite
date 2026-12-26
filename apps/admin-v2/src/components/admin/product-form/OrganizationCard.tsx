@@ -1,4 +1,4 @@
-import { lazy, memo, Suspense, useMemo, useRef, useState } from "react";
+import { memo, Suspense, useMemo, useRef, useState } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { UseFormReturn } from "react-hook-form";
 import { ChevronsUpDown } from "lucide-react";
@@ -16,6 +16,7 @@ import type { Category, ProductFormValues } from "./types";
 import { Field, ReadOnlyValue } from "~/components/ui/field";
 import { useFieldControl } from "~/components/ui/field";
 import { LazyPart } from "~/components/admin/states/loading-sign";
+import { lazy } from "~/lib/lazy";
 
 interface OrganizationCardProps {
   form: UseFormReturn<ProductFormValues>;

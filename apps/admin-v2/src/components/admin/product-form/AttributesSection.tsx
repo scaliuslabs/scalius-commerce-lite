@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
 import type { UseFormReturn } from "react-hook-form";
 import { FormField } from "@/components/ui/form";
 import { LoadingFallback } from "@/components/admin/shared/LoadingFallback";
@@ -7,6 +7,7 @@ import { productMessages } from "~/i18n/products";
 import { CollapsibleCard } from "./CollapsibleCard";
 import type { ProductFormValues } from "./types";
 import { Field } from "~/components/ui/field";
+import { lazy } from "~/lib/lazy";
 
 const AttributeManager = lazy(() => import("./AttributeManager").then((module) => ({ default: module.AttributeManager })));
 

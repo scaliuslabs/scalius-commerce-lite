@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from "react";
+import { Suspense, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, Laptop, MonitorSmartphone, Smartphone, Tablet } from "lucide-react";
 import { toast } from "~/lib/toast";
@@ -21,6 +21,7 @@ import { formatDateTime, useMessages } from "~/i18n";
 import { accountMessages } from "~/i18n/account";
 import { accountFailureMessage, type AccountMessage } from "./account-error";
 import { useCommand } from "~/lib/use-command";
+import { lazy } from "~/lib/lazy";
 
 /** Only someone signed in to an app on another device has any. */
 const MyAppDevices = lazy(() => import("~/components/admin/app-devices/AppDeviceList").then((module) => ({ default: module.MyAppDevices })));

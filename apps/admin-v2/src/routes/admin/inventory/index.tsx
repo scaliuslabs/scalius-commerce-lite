@@ -1,5 +1,5 @@
 import { createFileRoute, Link, stripSearchParams, useNavigate } from "@tanstack/react-router";
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import { Button } from "~/components/ui/button";
 import { Skeleton } from "~/components/ui/skeleton";
 import { IndexTabs } from "~/components/admin/resource/IndexTabs";
@@ -22,6 +22,7 @@ import { inventoryQueryOptions } from "~/lib/api-query-options/inventory";
 import { inventoryValuationQueryOptions } from "~/lib/api-query-options/inventory-costs";
 import { adoptListSearch, useListSearch } from "~/lib/list-search";
 import { RouteErrorComponent } from "~/lib/route-error";
+import { lazy } from "~/lib/lazy";
 import { useMessages } from "~/i18n";
 import { inventoryMessages } from "~/i18n/inventory";
 import { pageHead } from "~/i18n/page-titles";

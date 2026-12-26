@@ -23,15 +23,17 @@ import {
 } from "~/lib/api-query-options/sales-channels";
 import { useCommand } from "~/lib/use-command";
 
-export function PublicationsDialog({ action, target, filter, bulk, onClose, onDone }: {
+export function PublicationsDialog({ action, target, filter, bulk, open, onOpenChange, onDone }: {
   action: "publish" | "unpublish";
   target: BulkTarget<{ id: string }>;
   /** The list's filter, for a `matching` target. */
   filter: Record<string, unknown>;
   bulk: BulkRun;
-  onClose: () => void;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   onDone: () => void;
 }) {
+  const onClose = () => onOpenChange(false);
   const t = useMessages(salesChannelsMessages);
   const queryClient = useQueryClient();
   const { data: channels, isError } = useQuery(salesChannelsQueryOptions());
@@ -63,7 +65,7 @@ export function PublicationsDialog({ action, target, filter, bulk, onClose, onDo
   });
 
   return (
-    <Dialog open onOpenChange={run.guardClose((open) => { if (!open) onClose(); })}>
+    <Dialog open={open} onOpenChange={run.guardClose((open) => { if (!open) onClose(); })}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{t(action === "publish" ? "publishTitle" : "unpublishTitle", { count })}</DialogTitle>

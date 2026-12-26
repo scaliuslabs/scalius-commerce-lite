@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { seededName } from "~/lib/seeded-names";
 import { Link } from "@tanstack/react-router";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
@@ -28,6 +28,7 @@ import { inventoryMessages } from "~/i18n/inventory";
 import { toDate } from "./AlertsTab";
 import { describeMovementNote } from "./movement-note";
 import { formatOrderNumber } from "~/lib/order-number";
+import { lazy } from "~/lib/lazy";
 import {
   MOVEMENT_PAGE_SIZE,
   MOVEMENT_TYPES,

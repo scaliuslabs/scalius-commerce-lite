@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { seededName } from "~/lib/seeded-names";
 import { RowLink } from "~/components/admin/data-table/RowLink";
 import { FilterControl } from "~/components/admin/data-table/FilterControl";
@@ -36,6 +36,7 @@ import { inventoryMessages } from "~/i18n/inventory";
 import { resourceMessages } from "~/i18n/resource";
 import { putApiV1AdminInventoryByVariantIdAlertLevel } from "@scalius/api-client/sdk";
 import { apiData } from "~/lib/api";
+import { lazy } from "~/lib/lazy";
 import {
   STOCK_FILTERS,
   variantsQuery,
@@ -483,7 +484,7 @@ export function VariantsTab({ filters, onFiltersChange, onSelectionChange }: Var
             levels={levels}
             initialLocationId={locationId || null}
             open={adjustOpen && permissions.canAdjustStock}
-            onClose={() => setAdjustOpen(false)}
+            onOpenChange={setAdjustOpen}
             onCloseAutoFocus={(event) => {
               if (adjustOpener.current?.isConnected) {
                 event.preventDefault();
@@ -503,7 +504,7 @@ export function VariantsTab({ filters, onFiltersChange, onSelectionChange }: Var
             key={costSession}
             variants={selectedRows}
             open={costOpen && canEditCosts}
-            onClose={() => setCostOpen(false)}
+            onOpenChange={setCostOpen}
             onSaved={() => void queryClient.invalidateQueries({ queryKey: queryKeys.inventory.all })}
             onReload={async () => (await queryClient.fetchQuery({ ...listQuery, staleTime: 0 })).variants ?? []}
           />

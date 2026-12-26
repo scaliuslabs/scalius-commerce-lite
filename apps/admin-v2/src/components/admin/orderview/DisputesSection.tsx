@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from "react";
+import { Suspense, useState } from "react";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { lostDisputeNextStep } from "@scalius/shared/order-admin-actions";
 import { Badge } from "~/components/ui/badge";
@@ -10,6 +10,7 @@ import { useOpenedOnce } from "~/hooks/use-opened-once";
 import { useResolveOrderDispute } from "~/lib/api-mutations/orders";
 import type { OrderDisputesPayload, OrderPaymentsPayload } from "~/lib/api-query-options/orders";
 import { formatSavedMinorAmount } from "~/lib/order-money-format";
+import { lazy } from "~/lib/lazy";
 import { formatOrderDate } from "./formatters";
 import { unitsWithCourier } from "./cancel-order";
 import type { Order } from "./types";
@@ -176,7 +177,7 @@ export function DisputesSection({
           <RecordDisputeDialog
             key={recordSession}
             open={recordOpen}
-            onClose={() => setRecordOpen(false)}
+            onOpenChange={setRecordOpen}
             orderId={orderId}
             payments={recordable}
             methodLabel={methodLabel}

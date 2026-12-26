@@ -1,9 +1,10 @@
-import { lazy, Suspense, useEffect, useMemo } from "react";
+import { Suspense, useEffect, useMemo } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { GO_KEY, goKeys, matchesShortcut, SEQUENCE_MS, typingIn } from "./shortcuts";
 import { useStaffShortcuts } from "./staff-shortcuts";
 import { useShell } from "./shell";
 import type { GlobalSearchProps } from "./GlobalSearchDialog";
+import { lazy } from "~/lib/lazy";
 
 // cmdk loads in its own chunk after the shell; the dialogs themselves stay mounted.
 const GlobalSearchDialog = lazy(() =>
@@ -63,10 +64,10 @@ export function GlobalSearch(props: Omit<GlobalSearchProps, "goKeys">) {
   return (
     <>
       <Suspense fallback={null}>
-        <GlobalSearchDialog {...props} goKeys={keys} open={searchOpen} setOpen={setSearchOpen} />
+        <GlobalSearchDialog {...props} goKeys={keys} open={searchOpen} onOpenChange={setSearchOpen} />
       </Suspense>
       <Suspense fallback={null}>
-        <ShortcutsDialog {...props} open={helpOpen} setOpen={setHelpOpen} />
+        <ShortcutsDialog {...props} open={helpOpen} onOpenChange={setHelpOpen} />
       </Suspense>
     </>
   );

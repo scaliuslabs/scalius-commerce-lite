@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { orderRunRefusalText } from "~/i18n/order-run-refusals";
 import { formatOrderNumber } from "~/lib/order-number";
 import { Button } from "~/components/ui/button";
@@ -14,6 +14,7 @@ import { useOrderActionPermissions } from "~/hooks/use-order-action-permissions"
 import type { OrderActionBlock } from "@scalius/shared/order-admin-actions";
 import type { OrderDetailMessageKey } from "~/i18n/order-detail";
 import { clearOrderNotice } from "~/lib/order-notice";
+import { lazy } from "~/lib/lazy";
 import { useCancelRequestGuard } from "./CancelRequestGuard";
 import { restockedUnits, shippedCancelReason, unitsHandedOverForGood } from "./cancel-order";
 import { bookingsCanBeCancelled } from "./CancelBooking";

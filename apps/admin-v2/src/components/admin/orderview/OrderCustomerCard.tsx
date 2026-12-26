@@ -1,4 +1,4 @@
-import { Suspense, lazy, useState } from "react";
+import { Suspense, useState } from "react";
 import { cashCollectionPoint } from "@scalius/shared/order-payment-methods";
 import { Link } from "@tanstack/react-router";
 import { Pencil } from "lucide-react";
@@ -16,6 +16,7 @@ import { shownText } from "~/lib/erased-text";
 import { formatBillingAddressLines, formatShippingAddress } from "~/lib/location-presentation";
 import { countryName } from "~/lib/country-name";
 import { formatPhone } from "~/lib/phone-display";
+import { lazy } from "~/lib/lazy";
 import { customerContactLinks } from "./contact-links";
 import { formatOrderTimestamp, orderTimestampIso } from "./formatters";
 import type { Order, OrderAppRiskCheck, OrderHold } from "./types";

@@ -1,5 +1,5 @@
 import { InlineError } from "~/components/admin/states/InlineError";
-import { lazy, Suspense, useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 import { pollWhileOffline } from "~/lib/admin-query-client";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "~/components/ui/button";
@@ -17,6 +17,7 @@ import {
   getRemainingReturnableQuantities,
   type OrderReturnDto,
 } from "~/lib/order-return-workflow";
+import { lazy } from "~/lib/lazy";
 import type { Order } from "./types";
 import { hasReturnsCard } from "./card-rules";
 import { KeepRest } from "./KeepRest";

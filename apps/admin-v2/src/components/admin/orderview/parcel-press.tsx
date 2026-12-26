@@ -1,10 +1,11 @@
-import { lazy, Suspense, useState } from "react";
+import { Suspense, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useMessages } from "~/i18n";
 import { orderDetailMessages } from "~/i18n/order-detail";
 import { parcelMessages } from "~/i18n/parcel";
 import { useParcelBack } from "~/lib/api-mutations/parcels";
 import { orderReturnsQueryOptions } from "~/lib/api-query-options/orders";
+import { lazy } from "~/lib/lazy";
 import { ORDER_DETAIL_PREFETCH_STALE_MS } from "~/lib/order-detail-prefetch";
 import type { OrderReturnDto } from "~/lib/order-return-workflow";
 import { formatOrderDate } from "./formatters";

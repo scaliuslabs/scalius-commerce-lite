@@ -1,5 +1,5 @@
 import { InlineError } from "~/components/admin/states/InlineError";
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { MessagesSquare } from "lucide-react";
@@ -20,6 +20,7 @@ import { statusBadgeVariant } from "./status-badges";
 import type { Order, OrderSupportRequest } from "./types";
 import { resolutionsFor } from "./request-resolutions";
 import { orderThreadQueryOptions } from "~/lib/api-query-options/inbox";
+import { lazy } from "~/lib/lazy";
 import type { ConversationFollowRequest } from "../inbox/ConversationMessages";
 import { useMarkRead } from "../inbox/inbox-api";
 
