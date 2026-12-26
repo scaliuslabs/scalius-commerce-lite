@@ -271,6 +271,7 @@ const onlineStoreCopy = defineMessages({
     dealNoPromotion: "No countdown",
     searchPromotions: "Search discounts",
     noPromotions: "No running discounts with an end date.",
+    createPromotion: "Create discount",
     promotionEnds: "Ends {date}",
     cardTitle: "Card {number} name",
 
@@ -752,6 +753,7 @@ const onlineStoreCopy = defineMessages({
     dealNoPromotion: "কাউন্টডাউন নেই",
     searchPromotions: "ডিসকাউন্ট খুঁজুন",
     noPromotions: "শেষ তারিখসহ সক্রিয় কোনো ডিসকাউন্ট নেই।",
+    createPromotion: "ডিসকাউন্ট তৈরি করুন",
     promotionEnds: "শেষ হবে {date}",
     cardTitle: "কার্ড {number} এর নাম",
 
