@@ -227,11 +227,15 @@ function enqueueUploadTasks(
   `).onConflictDoNothing() as unknown as SQLiteBatchItem;
 }
 
-/** The kept papers of their parcels (a label prints name, phone and address): one `delete_file` task each, before the batch deletes their rows. */
+/**
+ * The papers of their parcels (a label prints name, phone and address): one
+ * `delete_file` task each, before the batch deletes their rows. A file still
+ * on its way to the storage may land after its row went, so its task waits.
+ */
 function enqueuePaperTasks(db: Database, subjectId: string, theirShipment: (column: SQLWrapper) => SQL): SQLiteBatchItem {
   return db.insert(customerErasureTasks).select(sql`
     SELECT 'paper:' || ${shipmentDocuments.shipmentId} || ':' || ${shipmentDocuments.position}, ${subjectId}, 'delete_file', NULL, ${shipmentDocuments.objectKey},
-      0, unixepoch(), NULL, unixepoch()
+      0, unixepoch() + CASE WHEN ${shipmentDocuments.missing} IS NULL THEN 0 ELSE ${LATE_FILE_SECONDS} END, NULL, unixepoch()
     FROM ${shipmentDocuments}
     WHERE ${shipmentDocuments.objectKey} IS NOT NULL AND ${theirShipment(shipmentDocuments.shipmentId)}
   `).onConflictDoNothing() as unknown as SQLiteBatchItem;
@@ -571,6 +575,8 @@ export const ERASURE_FILE_KEYS_PER_DRAIN = 1_000;
 export const ERASURE_DETACHES_PER_DRAIN = 2;
 /** How long a claimed task is held before another drain may take it over. */
 export const ERASURE_TASK_LEASE_SECONDS = 120;
+/** By then a file that was on its way has landed, or never will. */
+const LATE_FILE_SECONDS = 60 * 60;
 const MAX_BACKOFF_SECONDS = 6 * 60 * 60;
 const ERROR_CODE = /^[a-z][a-z0-9_.-]{0,63}$/;
 
