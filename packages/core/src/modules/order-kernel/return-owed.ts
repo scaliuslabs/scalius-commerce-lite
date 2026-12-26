@@ -208,7 +208,7 @@ function returnedValueSql(): SQL {
  * `returnedMinor`, never the part a failed goodwill refund left; an entry
  * without it was all for returned goods); with `until`, by then.
  */
-function keptMinorSql(until?: SQL): SQL {
+export function keptMinorSql(until?: SQL): SQL {
   return sql`COALESCE((
     SELECT SUM(CAST(COALESCE(json_extract(${qualifiedColumn(orderEvents.data)}, '$.returnedMinor'), json_extract(${qualifiedColumn(orderEvents.data)}, '$.amountMinor')) AS INTEGER)) FROM ${orderEvents}
     WHERE ${qualifiedColumn(orderEvents.orderId)} = ${qualifiedColumn(orders.id)} AND ${qualifiedColumn(orderEvents.kind)} = 'refund_kept'${until ? sql` AND ${qualifiedColumn(orderEvents.createdAt)} <= ${until}` : sql``}

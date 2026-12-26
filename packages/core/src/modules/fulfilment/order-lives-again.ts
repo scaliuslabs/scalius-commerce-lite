@@ -20,7 +20,7 @@ import { isOrderOver } from "@scalius/shared/order-due";
 import { refundLineValueMinor } from "@scalius/shared/refund-line-value";
 import { inJsonArray } from "../../utils/in-json-array";
 import { unitsCountedOut } from "../inventory";
-import { assertNoRefundLocksOrder, noRefundLocksOrderForIdCondition, orderFulfilmentStatusSql, owesLessForReturnedGoods, parcelUnpaidForSql, unitsLeftSql, validateTransition } from "../order-kernel";
+import { assertNoRefundLocksOrder, noRefundLocksOrderForIdCondition, orderFulfilmentStatusSql, parcelUnpaidForSql, unitsLeftSql, validateTransition } from "../order-kernel";
 import { buildOrderEventInsert, newOrderEventId } from "../orders";
 import { giftCardsTakenBack, prepareMoneyAskedAgain } from "../payments";
 import { howParcelEnded, type ParcelEnd } from "./parcel-back";
@@ -34,7 +34,7 @@ export interface ClosedOrderQuestion {
     orderStatus: string;
     /** The money the buyer had back, in the order's currency. */
     returnedAmount: number;
-    /** What the order then asks for: the units that left, at their share of the price, and the delivery. */
+    /** What the order then asks for, the very sum the answer writes: the units he has, at their share of the price, and the delivery, less what is paid and every goodwill. Of units taken in, the order's price. */
     totalAmount: number;
     /** Units that never left: given up with the order, not charged, not waiting to be sent. */
     neverLeft: Array<{ orderItemId: string; quantity: number }>;
@@ -57,11 +57,10 @@ export async function readClosedOrderQuestion(db: Database, orderId: string, shi
     if (!order) return null;
     const takenIn = await unitsTakenIn(db, orderId, shipmentId, order.status);
     if (!takenIn && !order.unpaidFor) return null;
-    const refunds = await refundsOf(db, orderId, shipmentId, isOrderOver(order));
-    const [{ returnedMinor }, kept] = await Promise.all([prepareMoneyAskedAgain(db, { id: orderId, ...order }, refunds.ids), onlyWhatLeft(db, orderId, shipmentId, order, refunds.items)]);
+    const { kept, returnedMinor, state } = await onceHeHasIt(db, orderId, shipmentId, order);
     return {
         orderStatus: order.status, returnedAmount: takenIn ? 0 : fromMinor(returnedMinor, order.currencyDecimalPlaces), takenIn,
-        totalAmount: fromMinor(kept.amounts.totalAmountMinor, order.currencyDecimalPlaces), neverLeft: takenIn ? [] : kept.neverLeft,
+        totalAmount: fromMinor(takenIn ? order.totalAmountMinor : state.balanceDueMinor, order.currencyDecimalPlaces), neverLeft: takenIn ? [] : kept.neverLeft,
     };
 }
 
@@ -87,13 +86,11 @@ export async function giveOrderItsLifeBack(db: Database, input: { orderId: strin
         throw new ConflictError("Your staff already took this parcel's items back, so the customer can't have them. If that was a mistake, make a new order for the customer: it takes the items off the shelf and records the cash.", { reason: "parcel_taken_in" });
     }
     if (!order.unpaidFor) return null;
-    const refunds = await refundsOf(db, orderId, shipmentId, isOrderOver(order));
     await assertNoRefundLocksOrder(db, orderId);
-    const kept = await onlyWhatLeft(db, orderId, shipmentId, order, refunds.items);
+    const { refunds, kept, amounts, returnedMinor, state, statements } = await onceHeHasIt(db, orderId, shipmentId, order);
     // An open order with more to send goes on waiting for it, and a completed one stays so.
     const status = kept.waits || order.status === OrderStatus.COMPLETED ? order.status : OrderStatus.DELIVERED;
     validateTransition("order", order.status, status);
-    const { returnedMinor, state, statements } = await prepareMoneyAskedAgain(db, { id: orderId, ...order, ...kept.amounts }, refunds.ids);
     const countedOut = (await countedOutOf(db, orderId, shipmentId)).reduce((sum, line) => sum + line.quantity, 0);
     const held = and(eq(deliveryShipments.id, shipmentId), eq(deliveryShipments.orderId, orderId), eq(deliveryShipments.status, ShipmentStatus.RECONCILE_REQUIRED));
     const unchanged = and(eq(orders.id, orderId), eq(orders.version, order.version), noRefundLocksOrderForIdCondition(orderId))!;
@@ -102,13 +99,13 @@ export async function giveOrderItsLifeBack(db: Database, input: { orderId: strin
             buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${unchanged}) AND EXISTS (SELECT 1 FROM ${deliveryShipments} WHERE ${held})`, LIVES_AGAIN_GUARD),
             ...statements,
             // The money went back, the units did not: they are the order's again, at their price.
-            db.update(orderRefunds).set({ priceReduction: true }).where(and(eq(orderRefunds.orderId, orderId), refunds.ids ? inJsonArray(orderRefunds.id, refunds.ids) : ne(orderRefunds.status, "failed"))),
+            db.update(orderRefunds).set({ priceReduction: true }).where(and(eq(orderRefunds.orderId, orderId), refunds.ids ? inJsonArray(orderRefunds.id, refunds.ids) : ne(orderRefunds.status, "failed"), eq(orderRefunds.goodwill, false))),
             ...kept.statements,
             db.update(orders).set({
                 status,
                 // Its units leave with this parcel, or left with it: the hand-over takes only what is not out yet.
                 ...(kept.waits ? {} : { inventoryAction: "deducted" }),
-                ...(kept.statements.length > 0 ? { ...kept.amounts, ...orderShopAmounts(kept.amounts, order) } : {}),
+                ...(amounts.totalAmountMinor !== order.totalAmountMinor || kept.statements.length > 0 ? { ...amounts, ...orderShopAmounts(amounts, order) } : {}),
                 paidAmountMinor: state.paidAmountMinor,
                 balanceDueMinor: state.balanceDueMinor,
                 paymentStatus: state.paymentStatus,
@@ -117,8 +114,6 @@ export async function giveOrderItsLifeBack(db: Database, input: { orderId: strin
                 updatedAt: sql`unixepoch()`,
             }).where(unchanged),
             db.update(orders).set({ fulfillmentStatus: orderFulfilmentStatusSql(orderId) }).where(eq(orders.id, orderId)),
-            // What came back since the money did is not part of the price.
-            owesLessForReturnedGoods(db, orderId),
             // The buyer is asked for nothing by itself, a review included.
             db.update(orderReviewRequests).set({ status: "skipped", updatedAt: sql`unixepoch()` }).where(and(eq(orderReviewRequests.orderId, orderId), eq(orderReviewRequests.status, "scheduled"))),
             buildOrderEventInsert(db, {
@@ -140,6 +135,16 @@ const pricedOrder = {
     taxAmountMinor: orders.taxAmountMinor, totalAmountMinor: orders.totalAmountMinor,
 };
 type PricedOrder = Pick<typeof orders.$inferSelect, keyof typeof pricedOrder>;
+
+/** What the order becomes once the buyer has the parcel, its money last: the question names it and the answer writes it. */
+async function onceHeHasIt(db: Database, orderId: string, shipmentId: string, order: PricedOrder) {
+    const refunds = await refundsOf(db, orderId, shipmentId, isOrderOver(order));
+    const kept = await onlyWhatLeft(db, orderId, shipmentId, order, refunds.items);
+    const { goodwillMinor, ...money } = await prepareMoneyAskedAgain(db, { id: orderId, ...order, ...kept.amounts }, refunds.ids, kept.lines);
+    // A goodwill given over a payment that went back whole is a lower price now.
+    const amounts = { ...kept.amounts, discountAmountMinor: kept.amounts.discountAmountMinor + goodwillMinor, totalAmountMinor: kept.amounts.totalAmountMinor - goodwillMinor };
+    return { refunds, kept, amounts, ...money };
+}
 
 /**
  * The refunds the buyer owes again because he has their goods: every one of an
@@ -220,7 +225,7 @@ async function onlyWhatLeft(db: Database, orderId: string, shipmentId: string, o
             FROM ${orderItems} WHERE "order_items"."order_id" = ${orderId} AND ${inJsonArray(sql`"order_items"."id"`, nothingOf)}`)] : []),
     ];
     // Of an order that is over nothing waits: what never left was given up with it.
-    return { amounts, neverLeft, statements, waits: only !== null && items.some((item) => item.left > (again.get(item.id) ?? 0) || (item.left > 0 && !again.has(item.id))) };
+    return { amounts, neverLeft, statements, lines: new Map(lines.map((line) => [line.i, { quantity: line.q, lineSubtotalMinor: line.s, discountAmountMinor: line.d, taxAmountMinor: line.t }])), waits: only !== null && items.some((item) => item.left > (again.get(item.id) ?? 0) || (item.left > 0 && !again.has(item.id))) };
 }
 
 /** Of the units this parcel is about to hand over again, those a count took off the shelf meanwhile. */
