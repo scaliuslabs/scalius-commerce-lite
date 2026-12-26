@@ -859,7 +859,7 @@ function renderAddOnRows(subtotal: HTMLElement, addOns: AddOnTotals, currency: s
 function renderChargeRows(charges: NonNullable<CheckoutTaxQuote["charges"]>, currency: string): void {
   const container = document.getElementById("chargeRows");
   if (!container) return;
-  container.replaceChildren(...charges.map((charge) => {
+  redraw(container, charges.map((charge) => {
     const row = document.createElement("div");
     row.className = "flex justify-between gap-3 text-sm text-muted-foreground";
     const title = document.createElement("span");

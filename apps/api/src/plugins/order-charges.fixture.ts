@@ -79,11 +79,10 @@ export function orderChargeTests(open: () => Promise<UnpaidCodeStore> | UnpaidCo
     const count = async (table: string) => Number((await db.all<{ n: number }>(sql.raw(`SELECT count(*) AS n FROM ${table}`)))[0]!.n);
     const order = async (id: string) => (await db.all<Record<string, number | string>>(sql`SELECT * FROM orders WHERE id = ${id}`))[0]!;
     const charges = async (id: string) => (await readOrderRepresentations(db, [id]))[0]!.charges;
-    /** The courier handed the order over and brought its cash. */
+    /** The courier brought the order's cash. */
     const collect = async (id: string) => {
-      await shop.run(`UPDATE order_items SET fulfilled_quantity = quantity WHERE order_id = '${id}'`);
       await shop.run(`INSERT INTO order_payments (id, order_id, amount_minor, currency, payment_method, payment_type, status) SELECT 'pay_${id}', id, total_amount_minor, 'BDT', 'cod', 'full', 'succeeded' FROM orders WHERE id = '${id}'`);
-      await shop.run(`UPDATE orders SET status = 'delivered', fulfillment_status = 'complete', payment_status = 'paid', paid_amount_minor = total_amount_minor, balance_due_minor = 0 WHERE id = '${id}'`);
+      await shop.run(`UPDATE orders SET payment_status = 'paid', paid_amount_minor = total_amount_minor, balance_due_minor = 0 WHERE id = '${id}'`);
     };
     const line = async (id: string) => String((await db.all<{ id: string }>(sql`SELECT id FROM order_items WHERE order_id = ${id}`))[0]!.id);
     const settings = async (rows: TestCharge[], fail = false) => {

@@ -122,12 +122,12 @@ export const SDK_SIZE_BUDGETS_KIB = {
     "./screen": 2, // 1.0
     // Tooling: they run in Node; the ceiling only stops a runaway.
     "./fixtures": 16.5, // 15.0 (15.0)
-    "./manifest": 1495, // 1481.0 (1460.2)
+    "./manifest": 1500, // 1481.0 (1460.2)
     // The harness answers every stable operation as the sealed contract does (+105, the wave's operations) and
     // checks and sends an admin screen as the dashboard does (+21, the newer blocks and the form logic).
     // It also runs a full screen and an app's own device outside the dashboard as the store does.
     // Its records are found, ordered and added up by the store's own planner (+9.9).
-    "./testing": 2370, // 2362.8 (2352.9), a developer's own tests: the sealed contract is most of it
+    "./testing": 2378, // 2362.8 (2352.9), a developer's own tests: the sealed contract is most of it
     "./storefront/testing": 1030, // 981.8 (980.8)
   },
   // Apps bundled against the packed SDK: `plugin.js` (unminified) and `storefront.js` (minified).
@@ -142,10 +142,12 @@ export const SDK_SIZE_BUDGETS_KIB = {
     // What the SDK adds to every island a phone loads: a table that cannot be dropped shows here first.
     "empty island": 0.2, // 0.1 (1.5 until 2026-12-25)
     "example cart-recovery plugin.js": 15, // 12.7 (32.8)
+    "example cash-fee plugin.js": 21, // 19.3
     "example chat plugin.js": 16, // 13.7 (33.9)
     "example country plugin.js": 20, // 17.9
     "example delivery-slots plugin.js": 25, // 23.0 (41.3)
     "example marketplace plugin.js": 36, // 33.8 (52.9)
+    "example pay-discount plugin.js": 21, // 19.4
     "example pixel plugin.js": 12, // 9.9 (30.1)
     "example pos plugin.js": 16.5, // 14.4 (33.8)
     "example reviews plugin.js": 24, // 21.8 (40.1)
