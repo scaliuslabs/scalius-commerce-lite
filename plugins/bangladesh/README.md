@@ -6,7 +6,7 @@ Every service is a **feature** (`manifest.features`, `packages/plugin-sdk/docs/a
 
 | Part | What it gives | Features | Code |
 |------|---------------|----------|------|
-| Payments | bKash (Tokenized Checkout: execute on return, status query, refunds), Nagad (unverified: no refunds) and SSLCommerz (sessions, IPN and return validation, transaction query, refunds) as hosted payment providers | `bkash`, `nagad`, `sslcommerz` | `src/bkash/`, `src/nagad/`, `src/sslcommerz.ts` |
+| Payments | bKash (Tokenized Checkout V2: execute on return, status query, refunds), Nagad (unverified: no refunds) and SSLCommerz (sessions, IPN and return validation, transaction query, refunds) as hosted payment providers | `bkash`, `nagad`, `sslcommerz` | `src/bkash/`, `src/nagad/`, `src/sslcommerz.ts` |
 | Couriers | Pathao and Steadfast as courier providers: booking, tracking, Steadfast's lookup by order number, tracking pushes | `pathao`, `steadfast` | `src/couriers.ts` |
 | SMS | SMS.net.bd, BDBulkSMS (GreenWeb), MIM SMS and GenNet iSMS as SMS providers | `smsnetbd`, `bdbulksms`, `mimsms`, `gennet` | `src/sms.ts` |
 | Fraud checks | FraudBD, eCourier Fraud Alert and the custom fraudchecker.link API as courier-history providers (`courier_history`), for Bangladesh buyers only | `fraudbd`, `ecourier`, `fraudchecker` | `src/fraud.ts` |
@@ -83,12 +83,16 @@ Every key is in the pack's settings. Secrets are sealed with `CREDENTIAL_ENCRYPT
 
 ## bKash
 
-- Tokenized Checkout v1.2.0-beta (`src/bkash/`). `createSession` creates one bKash payment per checkout attempt and sends the buyer to bKash's page. A retried session gets the same payment.
-- On the return, the pack completes the payment with its own server-to-server Execute call; bKash charges nothing before it. A cancelled, failed or repeated return is settled with Query Payment. The return's parameters only name the payment to ask about.
-- No webhooks: bKash's merchant notifications travel through AWS SNS and add nothing, since a payment completes only when the pack executes it.
-- Refunds go to bKash's refund API at most once per idempotency key, and a lost answer is probed, never sent again.
-- The grant token is cached in the pack's KV (`bkash:token:<environment>:<account hash>`), keyed by environment, app key and username, never a secret.
-- Storage: `bkash-payments` (by attempt) and `bkash-refunds` (unique bKash refund id).
+- Tokenized Checkout V2, without agreement (`src/bkash/`, [bKash's documents](https://developer.bka.sh/docs/tokenized-without-agreement)): `https://tokenized.sandbox.bka.sh/v2/tokenized-checkout`, live `https://tokenized.pay.bka.sh/v2/tokenized-checkout`. Where the documents contradict each other or the sandbox, `src/bkash/client.ts` and `mock-bkash.ts` say what was seen.
+- `createSession` creates one bKash payment per checkout attempt. bKash's page opens only once, so each time the buyer chooses to pay there is a new attempt (`pageOpensOnce`), and the one before takes no money.
+- On the return the pack asks bKash first, and executes the payment (the call that takes the money) only when bKash says the buyer finished it and nobody executed it. An Execute sent earlier would end the payment. One without an answer is asked about, never repeated while it may still be running. The payment's id, invoice number, currency and amount in paisa must be the ones asked for.
+- bKash lets a store sign in (grant and refresh together) twice an hour, and blocks it for an hour after a third time. `src/bkash/token.ts` keeps one token for all runs, encrypted, in the pack's KV (`bkash-token:<hash of the saved keys>`), refreshes it in its last ten minutes, and never asks a third time. Another website with the same keys spends the same two sign-ins: it needs keys of its own.
+- A refund is sent at most once per idempotency key. bKash refunds a payment at most 10 times, within 60 days, and never the part a bKash coupon paid. bKash's list of the payment's refunds is read before (what bKash could not do is refused in words) and when an answer was lost; a refund the list does not show after ten minutes was not made.
+- bKash's error codes are sentences in English and Bangla (`src/bkash/words.ts`), for staff and the pack's log. The storefront shows a buyer its own words for a payment that did not go through, never an app's.
+- **No webhook.** bKash's notice (IPN) tells only of completed payments, and a checkout payment completes only when the pack executes it, so a buyer who closes the page has paid nothing. A lost answer is found by asking (the receipt page, and the store before it gives up on a session). A webhook would need: the listener URL registered by bKash's support for each merchant; `sns.<region>.amazonaws.com` as an allowed host, to confirm the subscription and read the signing certificate; Amazon SNS's signature check, for which a Worker must take the public key out of the X.509 certificate itself; and a lookup by invoice number, as the notice names no paymentId and also tells of QR, app and USSD payments to the same wallet.
+- A payment opened with the version before (v1.2.0-beta) and not executed cannot be finished: nothing was taken, and the buyer pays again. Refund one that was paid in bKash's merchant portal if bKash does not find it.
+- **Test connection** asks for a payment that does not exist, which bKash answers only with working keys; it signs in only when there is no token.
+- Storage: `bkash_payments` (by attempt) and `bkash_refunds` (unique bKash refund id).
 
 ## Nagad (unverified)
 
@@ -146,7 +150,7 @@ Every key is in the pack's settings. Secrets are sealed with `CREDENTIAL_ENCRYPT
 pnpm exec vitest run plugins/bangladesh apps/api/src/plugins/bangladesh-pack.e2e.test.ts apps/api/src/plugins/bangladesh-couriers.e2e.test.ts apps/api/src/plugins/bangladesh-couriers.outcome.d1.test.ts apps/api/src/plugins/bangladesh-sslcommerz.e2e.test.ts apps/api/src/plugins/bangladesh-bkash.e2e.test.ts
 ```
 
-- `src/*.test.ts` run the app over the SDK harness with scripted gateway and service answers. The cases script the gateway and service answers.
+- `src/*.test.ts` run the app over the SDK harness with scripted gateway and service answers (bKash: `src/bkash/mock-bkash.ts`, its sandbox as seen on 26 December 2026). The cases script the gateway and service answers.
 - `bangladesh-pack.e2e.test.ts` runs the bundled pack on the migrated schema. It covers activation with only the places, BDBulkSMS and FraudBD features on (only their ports and jobs are registered; an off feature's provider says which switch turns it on), the 11,550-place seed, a sign-in code sent from its references, a fraud check, a second activation and an uninstall.
 - `bangladesh-couriers.e2e.test.ts` covers the couriers' fail-closed state before activation, the webhook URLs, Pathao's place ids and once-only bulk booking. `bangladesh-couriers.outcome.d1.test.ts` runs core's booking-outcome cases (lost answers, refusals, Steadfast's lookup) through the pack.
 - `bangladesh-bkash.e2e.test.ts` takes an order through checkout, a bKash session, the return and the payment-event row (`webhook_events`: applied at once, retried by the scheduled drain) with only the bKash feature on.

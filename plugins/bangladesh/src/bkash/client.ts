@@ -1,265 +1,223 @@
-// The bKash Tokenized Checkout API (v1.2.0-beta) over `ctx.http`: the saved
-// credentials, the cached grant token, one JSON POST per call, and every way
-// a call can fail mapped onto the port's `ProviderError`. Nothing here knows
-// about orders or refunds; payments.ts and refunds.ts decide what an answer
-// means.
+// bKash Tokenized Checkout V2 (developer.bka.sh) over `ctx.http`: the saved
+// keys, one JSON POST per call with the shared token (token.ts), and every way
+// a call can fail as the port's `ProviderError`. Nothing here knows about
+// orders or refunds; payments.ts and refunds.ts decide what an answer means.
 //
-// bKash answers most refusals with HTTP 200 and a non-"0000" `statusCode`
-// (older endpoints: `errorCode`), so a reply is either an answer or a
-// rejection carrying bKash's code. Transport failures throw: `retryable`, and
-// `uncertain` when a mutating call (create, execute, refund) may have reached
-// bKash before its answer was lost.
+// Where the documents contradict each other, this follows what the sandbox
+// does (seen on 26 December 2026): the page is `bkashURL`, the buyer's return
+// says `paymentID`, refund status takes the payment's own trxId. The token
+// goes without "Bearer", as in every sample request of the documents. The live
+// host is the sandbox's with `pay` for `sandbox`; it serves the V2 paths.
+//
+// A refusal is a JSON answer with `externalCode` (a sign-in's: `statusCode`).
+// Code 9999 is no refusal: bKash says it for a fault of its own, for a payment
+// it does not know and for a refund above what is left, so what happened is
+// asked. A lost answer throws, `uncertain` when the call may have done something.
 
 import { ProviderError, type PluginContext, type PluginHttpResponse } from "@scalius/plugin-sdk";
-import { sha256Hex } from "./hash";
-
-type Settings = PluginContext["settings"];
+import { optionalText, parseJsonObject, platformErrorCode } from "../common";
+import { keysRefused, usableToken, type GrantedToken, type RefreshRefused } from "./token";
+import {
+  KEYS_MISSING, NO_ANSWER, PAYMENT_WORDS, REFUND_WORDS, UNAVAILABLE, UNREACHABLE, UNREADABLE, refusalWords,
+} from "./words";
 
 export const BKASH_HOSTS = { sandbox: "tokenized.sandbox.bka.sh", live: "tokenized.pay.bka.sh" } as const;
 export type BkashEnvironment = keyof typeof BKASH_HOSTS;
 
-type BkashPath = "token/grant" | "create" | "execute" | "payment/status" | "payment/refund";
+/** The calls, and whether a lost answer may have done something. */
+const CALLS = {
+  "payment/create": { changes: true, words: PAYMENT_WORDS },
+  "payment/execute": { changes: true, words: PAYMENT_WORDS },
+  "query/payment": { changes: false, words: PAYMENT_WORDS },
+  "refund/payment/transaction": { changes: true, words: REFUND_WORDS },
+  "refund/payment/status": { changes: false, words: REFUND_WORDS },
+} as const;
+type BkashCall = keyof typeof CALLS;
 
-/** bKash's paymentIDs, trxIDs and refundTrxIDs: short alphanumerics. Anything else is not one. */
+/** bKash's payment and transaction ids: short alphanumerics. Anything else is not one. */
 export const BKASH_ID = /^[A-Za-z0-9_-]{1,128}$/;
 
 const SUCCESS_CODE = "0000";
-/** bKash's own codes for "down or busy, ask again": maintenance and system error. */
+/** bKash is under maintenance, or names no reason: the call may or may not have done something. */
 const TRANSIENT_CODES = new Set(["503", "9999"]);
-/** Codes that mean the saved credentials are wrong (an invalid app key). */
-const CREDENTIAL_CODES = new Set(["2001"]);
-/** bKash's short messages are shown to the merchant only without digits, so never with a wallet number or a token. */
+/** The keys are wrong: an invalid app key, an invalid app token. */
+const KEY_CODES = new Set(["2001", "2079"]);
+/** A payment bKash has no record of; the documents say 2002, the sandbox 9999 with this `internalCode`. */
+const UNKNOWN_PAYMENT = { external: "2002", internal: "INVALID_PAYMENT_ID_FOUND" };
+/** bKash's own descriptions are shown only without digits, so never with a wallet number or a token. */
 const SAFE_MESSAGE = /^[A-Za-z][A-Za-z ,.'()/-]{0,119}$/;
-/** A cached token is dropped this long before bKash expires it. */
-const TOKEN_MARGIN_SECONDS = 300;
-/** A call is not started with less time than this left in the operation's budget. */
+/** A call is not started with less time than this left. */
 const MIN_CALL_MS = 500;
-/** The platform's ceiling for one outbound request. */
+/** The platform's ceiling for one outside request, and bKash's own time limit. */
 const MAX_CALL_MS = 30_000;
 
-export interface BkashCredentials {
-  environment: BkashEnvironment;
-  appKey: string;
-  appSecret: string;
-  username: string;
-  password: string;
-}
+/**
+ * The time of a run a buyer waits for: under the 10 s a run may take at small
+ * capacity, where a bKash that hangs would otherwise have the whole pack
+ * stopped, and under the 12 s the platform waits for a buyer's return.
+ */
+export const BUYER_RUN_MS = 9_500;
 
-/** One bKash JSON answer. */
 export type BkashAnswer = Readonly<Record<string, unknown>>;
 
-/** bKash refused the request: nothing was done. */
+/** bKash answered, and did not do it. */
 export interface BkashRejection {
-  /** bKash's `statusCode` (or `errorCode`), such as "2023". */
   code: string;
-  /** bKash's own short description when it is safe to show, else null. */
-  message: string | null;
-  /** bKash is down or busy: the same request may succeed later. */
-  transient: boolean;
+  error: ProviderError;
+  unknownPayment: boolean;
 }
-
 export type BkashReply = { ok: true; answer: BkashAnswer } | { ok: false; rejection: BkashRejection };
 
 export interface BkashClient {
   readonly environment: BkashEnvironment;
-  /** Grants a fresh token (and caches it): proves the saved credentials. */
-  authenticate(): Promise<void>;
-  /** One authorized call. Throws `ProviderError` when bKash could not be asked or its answer could not be read. */
-  post(path: Exclude<BkashPath, "token/grant">, body: Record<string, string>, options: { mutating: boolean }): Promise<BkashReply>;
+  /** One call. `leaveMs` of the run's time is kept for the calls after it. Throws `ProviderError` when bKash's answer could not be had. */
+  post(call: BkashCall, body: Record<string, string>, leaveMs?: number): Promise<BkashReply>;
 }
 
-/** A field of an answer as trimmed text ("" when absent): bKash sends amounts and ids as strings, sometimes as numbers. */
+/** A field of an answer as trimmed text ("" when absent): bKash sends amounts and ids as text, sometimes as numbers. */
 export function field(answer: BkashAnswer, name: string): string {
   const value = answer[name];
   if (typeof value === "string") return value.trim();
   return typeof value === "number" && Number.isFinite(value) ? String(value) : "";
 }
 
-export function isCompleted(answer: BkashAnswer): boolean {
-  return field(answer, "transactionStatus") === "Completed";
-}
-
-/**
- * A bKash amount ("125.50", "125.5", "125") in paisa, exactly: the digits are
- * joined as text, never multiplied as a float. Null for anything else,
- * including a third decimal that is not zero.
- */
-export function takaToMinor(amount: string): number | null {
-  const match = /^(\d{1,15})(?:\.(\d{1,2})0*)?$/.exec(amount);
+/** bKash's times ("2026-12-26T06:27:12:237 GMT+0600"; in a refund list without the zone, in Bangladesh's), in milliseconds. */
+export function bkashTime(text: string): number | null {
+  const match = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?::(\d{3}))?(?: ?GMT([+-]\d\d):?(\d\d))?$/.exec(text);
   if (!match) return null;
-  const minor = Number(`${match[1]}${(match[2] ?? "").padEnd(2, "0")}`);
-  return Number.isSafeInteger(minor) ? minor : null;
+  const at = Date.parse(`${match[1]}.${match[2] ?? "000"}${match[3] ? `${match[3]}:${match[4]}` : "+06:00"}`);
+  return Number.isNaN(at) ? null : at;
 }
 
-/** The stable code of a platform refusal (`http_timeout`, `object_unique_violation`), as the SDK runtime raises it. */
-export function platformErrorCode(error: unknown): string | null {
-  if (!(error instanceof Error) || !("code" in error)) return null;
-  return typeof error.code === "string" ? error.code : null;
+/** Query Payment: bKash's current record of a payment, or null when it has none. */
+export async function paymentStatus(client: BkashClient, paymentId: string): Promise<BkashAnswer | null> {
+  const reply = await client.post("query/payment", { paymentId });
+  if (reply.ok) return reply.answer;
+  if (reply.rejection.unknownPayment) return null;
+  throw reply.rejection.error;
 }
 
-/** A rejection as the port's error: `retryable` while bKash is busy, `misconfigured` for bad credentials, else `declined`. */
-export function rejectionError(rejection: BkashRejection, action: string, options: { mutating: boolean }): ProviderError {
-  const detail = rejection.message ? `${rejection.code}: ${rejection.message}` : rejection.code;
-  const message = `${action} (bKash code ${detail}).`;
-  const code = `bkash_${rejection.code.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 32) || "rejected"}`;
-  if (rejection.transient) return new ProviderError("retryable", message, { uncertain: options.mutating, code });
-  if (CREDENTIAL_CODES.has(rejection.code)) return new ProviderError("misconfigured", message, { code });
-  return new ProviderError("declined", message, { code });
-}
-
-/** Query Payment: bKash's current record of a payment. A refusal (an unknown paymentID) throws. */
-export async function paymentStatus(client: BkashClient, paymentId: string): Promise<BkashAnswer> {
-  const reply = await client.post("payment/status", { paymentID: paymentId }, { mutating: false });
-  if (!reply.ok) throw rejectionError(reply.rejection, "bKash could not report the payment", { mutating: false });
-  return reply.answer;
-}
-
-function settingText(settings: Settings, key: string): string {
-  const value = settings[key];
-  return typeof value === "string" ? value.trim() : "";
-}
-
-/** The saved settings; fails closed when any credential is missing. Anything but "live" is the sandbox. */
-export function credentialsOf(settings: Settings): BkashCredentials {
-  const credentials: BkashCredentials = {
-    environment: settings.bkash_environment === "live" ? "live" : "sandbox",
-    appKey: settingText(settings, "bkash_app_key"),
-    appSecret: settingText(settings, "bkash_app_secret"),
-    username: settingText(settings, "bkash_username"),
-    password: settingText(settings, "bkash_password"),
-  };
-  if (!credentials.appKey || !credentials.appSecret || !credentials.username || !credentials.password) {
-    throw new ProviderError("misconfigured", "Enter the bKash app key, app secret, username and password in the bKash settings.", { code: "bkash_settings" });
-  }
-  return credentials;
-}
-
-function answerOf(text: string): BkashAnswer | null {
-  try {
-    const value: unknown = JSON.parse(text);
-    return typeof value === "object" && value !== null && !Array.isArray(value) ? value as BkashAnswer : null;
-  } catch {
-    return null;
-  }
-}
-
-function rejectionOf(answer: BkashAnswer): BkashRejection | null {
-  const code = field(answer, "statusCode") || field(answer, "errorCode");
-  if (!code || code === SUCCESS_CODE) return null;
-  const message = field(answer, "statusMessage") || field(answer, "errorMessage");
-  return { code, message: SAFE_MESSAGE.test(message) ? message : null, transient: TRANSIENT_CODES.has(code) };
-}
-
-/** A request that failed before bKash answered. Only a request that may have left is uncertain. */
-function unreachable(error: unknown, mutating: boolean): ProviderError {
+/** A request that got no answer. Only one that may have left is uncertain. */
+function unanswered(error: unknown, uncertain: boolean): ProviderError {
   const code = platformErrorCode(error);
-  if (code === "rate_limited") {
-    return new ProviderError("retryable", "This store is sending bKash too many requests; try again in a minute.", { code: "bkash_rate_limited" });
-  }
+  if (code === "rate_limited") return new ProviderError("retryable", UNAVAILABLE, { code: "bkash_rate_limited" });
   if (code === "http_not_allowed" || code === "http_invalid_request") {
     return new ProviderError("misconfigured", "The bKash app could not send its request.", { code: "bkash_request" });
   }
-  if (code === "http_timeout") {
-    return new ProviderError("retryable", "bKash did not answer in time.", { uncertain: mutating, code: "bkash_timeout" });
-  }
-  return new ProviderError("retryable", "bKash could not be reached.", { uncertain: mutating, code: "bkash_unreachable" });
+  return code === "http_timeout"
+    ? new ProviderError("retryable", NO_ANSWER, { uncertain, code: "bkash_timeout" })
+    : new ProviderError("retryable", UNREACHABLE, { uncertain, code: "bkash_unreachable" });
 }
 
-const credentialsRefused = () =>
-  new ProviderError("misconfigured", "bKash rejected the app key, app secret, username or password.", { code: "bkash_credentials" });
-
 /**
- * A client for one operation. `timeBudgetMs` is the whole operation's time:
- * every call (a token grant included) gets what is left of it, so together
- * they finish inside what the platform allows.
+ * A client for one operation. `runMs` is the whole operation's time: every
+ * call (a sign-in included) gets what is left of it.
  */
-export function createBkashClient(ctx: PluginContext, timeBudgetMs: number): BkashClient {
-  const credentials = credentialsOf(ctx.settings);
-  const base = `https://${BKASH_HOSTS[credentials.environment]}/v1.2.0-beta/tokenized/checkout`;
-  const endsAt = Date.now() + timeBudgetMs;
+export function createBkashClient(ctx: PluginContext, runMs: number): BkashClient {
+  const environment: BkashEnvironment = ctx.settings.bkash_environment === "live" ? "live" : "sandbox";
+  const [appKey, appSecret, username, password] = ["bkash_app_key", "bkash_app_secret", "bkash_username", "bkash_password"].map((key) => optionalText(ctx, key));
+  if (!appKey || !appSecret || !username || !password) throw new ProviderError("misconfigured", KEYS_MISSING, { code: "bkash_settings" });
+  const credentials = [environment, appKey, appSecret, username, password];
+  const endsAt = Date.now() + runMs;
 
-  function timeLeft(): number {
-    const left = Math.floor(endsAt - Date.now());
-    if (left < MIN_CALL_MS) throw new ProviderError("retryable", "bKash did not answer in time.", { code: "bkash_timeout" });
+  function timeLeft(leaveMs = 0): number {
+    const left = Math.floor(endsAt - Date.now()) - leaveMs;
+    if (left < MIN_CALL_MS) throw new ProviderError("retryable", NO_ANSWER, { code: "bkash_timeout" });
     return Math.min(left, MAX_CALL_MS);
   }
 
-  // Keyed by environment, app key and username (never a secret), so new credentials get a new token.
-  async function tokenKey(): Promise<string> {
-    const account = await sha256Hex(`${credentials.appKey}\n${credentials.username}`);
-    return `bkash:token:${credentials.environment}:${account.slice(0, 32)}`;
-  }
-
-  /** One POST. "unauthorized" when bKash refused the token or credentials outright (HTTP 401/403). */
-  async function send(path: BkashPath, body: Record<string, string>, headers: Record<string, string>, mutating: boolean): Promise<BkashReply | "unauthorized"> {
+  /** One POST: bKash's JSON answer, or "unauthorized" (HTTP 401), which did nothing. */
+  async function send(path: string, body: Record<string, string>, headers: Record<string, string>, timeoutMs: number, uncertain: boolean): Promise<BkashAnswer | "unauthorized"> {
     let response: PluginHttpResponse;
     try {
-      response = await ctx.http.fetch(`${base}/${path}`, {
+      response = await ctx.http.fetch(`https://${BKASH_HOSTS[environment]}/v2/tokenized-checkout/${path}`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json", ...headers },
         body: JSON.stringify(body),
-        timeoutMs: timeLeft(),
+        timeoutMs,
       });
     } catch (error) {
-      throw error instanceof ProviderError ? error : unreachable(error, mutating);
+      throw unanswered(error, uncertain);
     }
-    if (response.status === 401 || response.status === 403) return "unauthorized";
-    if (response.status === 429) {
-      throw new ProviderError("retryable", "bKash is limiting requests; try again shortly.", { code: "bkash_rate_limited" });
+    if (response.status === 401) return "unauthorized";
+    // bKash's answer to wrong keys holds a bare line break inside its text, which no JSON parser takes.
+    const answer = parseJsonObject((await response.text()).replace(/[\r\n\t]/g, " "));
+    // Nothing was done: the keys may not do this, or the firewall before bKash (it answers with a web page) turned the call away.
+    if (response.status === 403 && answer) throw keysRefused();
+    if (response.status === 403) throw new ProviderError("retryable", UNAVAILABLE, { code: "bkash_turned_away" });
+    if (response.status === 429) throw new ProviderError("retryable", UNAVAILABLE, { code: "bkash_busy" });
+    if (!answer || (!response.ok && !field(answer, "externalCode"))) {
+      const down = response.status >= 500;
+      throw new ProviderError("retryable", down ? UNAVAILABLE : UNREADABLE, { uncertain, code: down ? "bkash_unavailable" : "bkash_unreadable" });
     }
-    if (response.status >= 500) {
-      throw new ProviderError("retryable", `bKash is unavailable (HTTP ${response.status}).`, { uncertain: mutating, code: "bkash_unavailable" });
-    }
-    const answer = answerOf(await response.text());
-    const rejection = answer ? rejectionOf(answer) : null;
-    if (rejection) return { ok: false, rejection };
-    if (!answer || !response.ok) {
-      throw new ProviderError("retryable", "bKash's answer could not be read.", { uncertain: mutating, code: "bkash_unreadable" });
-    }
-    return { ok: true, answer };
+    return answer;
   }
 
-  async function grant(): Promise<string> {
-    const reply = await send(
-      "token/grant",
-      { app_key: credentials.appKey, app_secret: credentials.appSecret },
-      { username: credentials.username, password: credentials.password },
+  async function signIn(refreshToken: string | null, timeoutMs: number): Promise<GrantedToken | RefreshRefused> {
+    try {
+      return await askForToken(refreshToken, timeoutMs);
+    } catch (error) {
+      // An answer that refuses the refresh is followed by a grant; no answer is not.
+      if (!refreshToken || !(error instanceof ProviderError)) throw error;
+      const blamesKeys = error.category === "misconfigured";
+      if (!blamesKeys && error.code !== "bkash_9999") throw error;
+      return { blamesKeys };
+    }
+  }
+
+  async function askForToken(refreshToken: string | null, timeoutMs: number): Promise<GrantedToken> {
+    const answer = await send(
+      refreshToken ? "auth/refresh-token" : "auth/grant-token",
+      { app_key: appKey!, app_secret: appSecret!, ...(refreshToken ? { refresh_token: refreshToken } : {}) },
+      { username: username!, password: password! },
+      timeoutMs,
       false,
     );
-    if (reply === "unauthorized") throw credentialsRefused();
-    if (!reply.ok) {
-      // A grant fails only for its credentials, unless bKash itself is down.
-      if (reply.rejection.transient) throw rejectionError(reply.rejection, "bKash could not grant a token", { mutating: false });
-      throw credentialsRefused();
+    if (answer === "unauthorized") throw keysRefused();
+    const idToken = field(answer, "id_token");
+    if (idToken) {
+      const life = Number(field(answer, "expires_in"));
+      return { idToken, refreshToken: field(answer, "refresh_token") || null, lifeSeconds: life > 0 ? life : 3600 };
     }
-    const token = field(reply.answer, "id_token");
-    if (!token) throw new ProviderError("retryable", "bKash's answer could not be read.", { code: "bkash_unreadable" });
-    const ttlSeconds = Math.floor(Number(field(reply.answer, "expires_in"))) - TOKEN_MARGIN_SECONDS;
-    if (Number.isSafeInteger(ttlSeconds) && ttlSeconds >= 60) await ctx.kv.set(await tokenKey(), token, { ttlSeconds, secret: true });
-    return token;
+    const code = field(answer, "statusCode") || field(answer, "externalCode");
+    const message = field(answer, "statusMessage") || field(answer, "errorMessageEn");
+    if (!code || code === SUCCESS_CODE) throw new ProviderError("retryable", UNREADABLE, { code: "bkash_unreadable" });
+    // bKash says 9999 for wrong keys too, and tells them apart only in words.
+    if (TRANSIENT_CODES.has(code) && !/credential|username|password|app.?key|secret/i.test(message)) {
+      throw new ProviderError("retryable", UNAVAILABLE, { code: `bkash_${code}` });
+    }
+    throw keysRefused();
   }
 
-  const authorized = (token: string) => ({ Authorization: token, "X-APP-Key": credentials.appKey });
+  function rejectionOf(call: BkashCall, answer: BkashAnswer): BkashRejection | null {
+    const code = (field(answer, "externalCode") || field(answer, "statusCode")).replace(/[^A-Za-z0-9]/g, "").slice(0, 32);
+    if (!code || code === SUCCESS_CODE) return null;
+    const { changes, words } = CALLS[call];
+    const description = field(answer, "errorMessageEn") || field(answer, "statusMessage");
+    const transient = TRANSIENT_CODES.has(code);
+    const unknownPayment = code === UNKNOWN_PAYMENT.external || field(answer, "internalCode") === UNKNOWN_PAYMENT.internal;
+    const error = KEY_CODES.has(code) ? keysRefused() : new ProviderError(
+      transient ? "retryable" : "declined",
+      refusalWords(words, code, SAFE_MESSAGE.test(description) ? description : null),
+      { uncertain: transient && changes, code: `bkash_${code.toLowerCase()}` },
+    );
+    return { code, error, unknownPayment };
+  }
+
+  const token = (rejected?: string) => usableToken(ctx, credentials, signIn, timeLeft, rejected);
 
   return {
-    environment: credentials.environment,
-
-    async authenticate() {
-      await grant();
-    },
-
-    async post(path, body, { mutating }) {
-      const key = await tokenKey();
-      const cached = await ctx.kv.get<string>(key);
-      const fromCache = typeof cached === "string" && cached.length > 0;
-      const reply = await send(path, body, authorized(fromCache ? cached : await grant()), mutating);
-      if (reply !== "unauthorized") return reply;
-      if (!fromCache) throw credentialsRefused();
-      // bKash refused a cached token (expired or revoked early) before doing anything: grant a new one and send once more.
-      await ctx.kv.delete(key);
-      const retried = await send(path, body, authorized(await grant()), mutating);
-      if (retried === "unauthorized") throw credentialsRefused();
-      return retried;
+    environment,
+    async post(call, body, leaveMs = 0) {
+      const ask = (idToken: string) =>
+        send(call, body, { Authorization: idToken, "X-App-Key": appKey }, timeLeft(leaveMs), CALLS[call].changes);
+      const first = await token();
+      let answer = await ask(first);
+      // The token ended early: bKash did nothing, so the call is sent once more with a new one.
+      if (answer === "unauthorized") answer = await ask(await token(first));
+      if (answer === "unauthorized") throw keysRefused();
+      const rejection = rejectionOf(call, answer);
+      return rejection ? { ok: false, rejection } : { ok: true, answer };
     },
   };
 }
