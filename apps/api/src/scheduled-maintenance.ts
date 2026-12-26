@@ -1,4 +1,6 @@
 import { getDb } from "@scalius/database/client";
+import { sellableChanges } from "@scalius/database/schema";
+import { gt } from "drizzle-orm";
 import { runCountingDatabaseCalls, runWithReadObserver, type DatabaseCalls } from "@scalius/database/read-observer";
 import { createEventWriteObserver } from "./middleware/event-dispatch";
 import { publishRealtime, tableChanges } from "./realtime/publish";
@@ -835,6 +837,13 @@ export const BACKGROUND_DRAINS: ReadonlyArray<BackgroundDrain> = [
         return drainNotificationOutbox(db, env, executionCtx, notificationsPerTick - notificationsPerDrain, room);
       },
     },
+  },
+  {
+    // SKUs whose sellable units moved (0298) become events; the drain after this one sends them. The probe walks the key.
+    name: "sellable_changes_drain",
+    cost: { own: 2 },
+    due: (db) => [db.select({ id: sellableChanges.variantId }).from(sellableChanges).where(gt(sellableChanges.variantId, "")).limit(1)],
+    run: async ({ db }) => (await import("@scalius/core/modules/products")).tellSellableChanges(db, storeLimits().background.eventsPerDrain),
   },
   {
     name: "event_drain",

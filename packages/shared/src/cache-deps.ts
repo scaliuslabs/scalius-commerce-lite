@@ -1257,6 +1257,9 @@ export const CACHE_DEP_EXEMPT_TABLES: Readonly<Record<string, string>> = {
   marketing_opt_outs: PRIVATE,
   order_phone_doubts: PRIVATE,
   customer_tag_links: PRIVATE,
+  order_tag_links: PRIVATE,
+  // SKUs an app is about to be told of; what a buyer sees of them moves by the SKU itself.
+  sellable_changes: PRIVATE,
   customer_segments: PRIVATE,
   customer_order_stats: PRIVATE,
   // A buyer account's orders and spend per currency (0225): the signed-in account summary only.

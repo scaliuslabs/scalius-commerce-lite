@@ -31,6 +31,7 @@ import {
   orderReturns,
   orders,
   orderSupportRequests,
+  orderTagLinks,
   paymentDisputes,
   refundAttempts,
 } from "@scalius/database/schema";
@@ -253,6 +254,8 @@ export function scrubOrderText(db: Database, scope: ErasureTextScope): SQLiteBat
     db.update(conversationCartShares).set({ linesJson: "[]", withdrawnAt: now, version: sql`${conversationCartShares.version} + 1` })
       .where(and(inTheirConversations(conversationCartShares.conversationId), ne(conversationCartShares.linesJson, "[]"))),
     db.delete(customerTagLinks).where(inIds(customerTagLinks.customerId)),
+    // Staff's own words about the buyer may stand in a tag.
+    db.delete(orderTagLinks).where(orderIdSet(orderTagLinks.orderId)),
     db.delete(customFieldValues).where(and(
       eq(customFieldValues.ownerType, "order"), orderIdSet(customFieldValues.ownerId),
       sql`${customFieldValues.definitionId} IN (SELECT ${customFieldDefinitions.id} FROM ${customFieldDefinitions} WHERE ${inArray(customFieldDefinitions.type, [...WORD_FIELD_TYPES])})`,

@@ -87,6 +87,8 @@ export const STABLE_APP_OPERATIONS = {
   "orders.release_hold": "dashboard.resources.orders.release_hold",
   // ── Order edits: an order-editing or address-checking app corrects the contact and addresses ──
   "orders.update": "dashboard.resources.orders.update",
+  "orders.set_tags": "dashboard.resources.orders.set_tags",
+  "orders.bulk_tag": "dashboard.resources.orders.bulk_tag",
   "order_margins.list": "dashboard.resources.order_margins.list",
   "order_timeline.list": "dashboard.orders.timeline",
   "order_uploads.list": "dashboard.orders.uploads",

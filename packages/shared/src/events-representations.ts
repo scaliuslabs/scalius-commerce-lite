@@ -356,6 +356,8 @@ export const orderRepresentationSchema = z.object({
   createdAt: iso,
   updatedAt: iso,
   deletedAt: iso.nullable(),
+  /** Labels staff and apps gave the order (`orders.set_tags`), lower-case, in alphabetical order. */
+  tags: z.array(text),
 });
 
 export const returnRepresentationSchema = z.object({
@@ -468,6 +470,12 @@ export const variantRepresentationSchema = z.object({
   barcode: text.nullable(),
   /** When it was retired from its product (`variants.retire`; `variants.restore` brings it back); null while it sells. */
   retiredAt: iso.nullable(),
+  /**
+   * The units a buyer could order now, in all: those on hand less those promised to orders, never below 0; a kit's
+   * from its items. Null when nothing limits it (stock is not tracked). Never a promise: two buyers of the last unit
+   * still meet at the order. Whether the product is published is its own matter.
+   */
+  sellable: z.number().int().nullable(),
 });
 
 export const customerRepresentationSchema = z.object({

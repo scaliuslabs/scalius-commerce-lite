@@ -376,6 +376,22 @@ export const variantComponents = sqliteTable("variant_components", {
 ]);
 
 /**
+ * SKUs whose sellable units moved since an app was last told (0298): one row
+ * a SKU, however many orders moved it, and only while somebody listens to
+ * `variant.sellable_changed`. `beforeUnits` is what could be sold when the row
+ * was written: -1 without a limit, -2 when it is not known (a kit). The drain
+ * (products/sellable-changes.ts) reads the number and takes the row away.
+ */
+export const sellableChanges = sqliteTable("sellable_changes", {
+    variantId: text("variant_id").primaryKey(),
+    productId: text("product_id").notNull(),
+    beforeUnits: integer("before_units").notNull(),
+    units: integer("units"),
+    sellable: integer("sellable"),
+    state: text("state", { enum: ["waiting", "read", "told"] }).notNull().default("waiting"),
+});
+
+/**
  * Offers on a product page (0224): SKUs of other products the page shows
  * under its own, in order (a kit, a cross-sold SKU). A placed SKU that is
  * gone, hidden or unavailable is simply not shown.

@@ -17,6 +17,7 @@ const TABLE_TOPICS = {
   order_events: "orders",
   order_support_requests: "orders",
   order_holds: "orders",
+  order_tag_links: "orders",
   order_invoices: "orders",
   digital_entitlements: "orders",
   cod_tracking: "orders",

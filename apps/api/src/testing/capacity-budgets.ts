@@ -148,6 +148,10 @@
  * cases land within those ranges. order-3-line-commit-subscribers-8 reads 98 or 101 rows by the
  * run (both within one case); its worst run is 101. Standard capacity is unchanged.
  *
+ * What rules start from (2026-12-26): the three subscribers of order-3-line-commit hear every topic, so an
+ * order notes each of its three SKUs once (`sellable_changes`, +3 rows written). A store where nobody listens
+ * writes what it wrote: order-3-line-commit-subscribers-0 is unchanged.
+ *
  * Set-based checkout writes (2026-12-14): a commit's reservation is three statements over one JSON row set
  * of its claims (the movement insert, the counter update, the final guard), and its lines and their tax
  * snapshots one statement each over one JSON row set of its lines, instead of one statement a SKU and
@@ -635,8 +639,8 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "event-drain-lapsed-backlog": { d1Calls: 21, d1Statements: 32, externalFetches: 2, rowsWritten: 12, rowsRead: 16, fullScans: 0 },
     "event-drain-lapsed-backlog-5-apps-3-webhooks": { d1Calls: 30, d1Statements: 48, externalFetches: 3, rowsWritten: 39, rowsRead: 53, fullScans: 0 },
     "order-3-line-commit-subscribers-0": { d1Calls: 12, d1Statements: 59, externalFetches: 0, rowsWritten: 54, rowsRead: 53, fullScans: 19 },
-    "order-3-line-commit-subscribers-3": { d1Calls: 25, d1Statements: 77, externalFetches: 2, rowsWritten: 72, rowsRead: 77, fullScans: 19 },
-    "order-3-line-commit-subscribers-8": { d1Calls: 23, d1Statements: 76, externalFetches: 2, rowsWritten: 82, rowsRead: 97, fullScans: 19 },
+    "order-3-line-commit-subscribers-3": { d1Calls: 25, d1Statements: 77, externalFetches: 2, rowsWritten: 75, rowsRead: 77, fullScans: 19 },
+    "order-3-line-commit-subscribers-8": { d1Calls: 23, d1Statements: 76, externalFetches: 2, rowsWritten: 85, rowsRead: 97, fullScans: 19 },
     "order-status-change-subscribers-1": { d1Calls: 23, d1Statements: 42, externalFetches: 1, rowsWritten: 15, rowsRead: 37, fullScans: 0 },
     "order-refund-subscribers-1": { d1Calls: 35, d1Statements: 64, externalFetches: 2, rowsWritten: 51, rowsRead: 53, fullScans: 2 },
     "order-status-change-subscribers-3": { d1Calls: 26, d1Statements: 47, externalFetches: 2, rowsWritten: 20, rowsRead: 44, fullScans: 0 },
@@ -776,8 +780,8 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "event-drain-lapsed-backlog": { d1Calls: 94, d1Statements: 137, externalFetches: 10, rowsWritten: 60, rowsRead: 90, fullScans: 0 },
     "event-drain-lapsed-backlog-5-apps-3-webhooks": { d1Calls: 161, d1Statements: 237, externalFetches: 25, rowsWritten: 225, rowsRead: 304, fullScans: 0 },
     "order-3-line-commit-subscribers-0": { d1Calls: 12, d1Statements: 59, externalFetches: 0, rowsWritten: 54, rowsRead: 53, fullScans: 19 },
-    "order-3-line-commit-subscribers-3": { d1Calls: 39, d1Statements: 100, externalFetches: 6, rowsWritten: 84, rowsRead: 96, fullScans: 19 },
-    "order-3-line-commit-subscribers-8": { d1Calls: 69, d1Statements: 150, externalFetches: 16, rowsWritten: 124, rowsRead: 156, fullScans: 19 },
+    "order-3-line-commit-subscribers-3": { d1Calls: 39, d1Statements: 100, externalFetches: 6, rowsWritten: 87, rowsRead: 96, fullScans: 19 },
+    "order-3-line-commit-subscribers-8": { d1Calls: 69, d1Statements: 150, externalFetches: 16, rowsWritten: 127, rowsRead: 156, fullScans: 19 },
     "order-status-change-subscribers-1": { d1Calls: 23, d1Statements: 42, externalFetches: 1, rowsWritten: 15, rowsRead: 37, fullScans: 0 },
     "order-refund-subscribers-1": { d1Calls: 52, d1Statements: 92, externalFetches: 6, rowsWritten: 63, rowsRead: 78, fullScans: 2 },
     "order-status-change-subscribers-3": { d1Calls: 29, d1Statements: 52, externalFetches: 3, rowsWritten: 23, rowsRead: 47, fullScans: 0 },

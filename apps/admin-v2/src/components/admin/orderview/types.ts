@@ -226,6 +226,7 @@ export interface Order {
   paymentTerms?: { kind: "net"; days: number; dueAt: string; overdue: boolean } | null;
   attributes?: Record<string, string>;
   /** The words of the apps the answers belong to (`presentCheckoutAttributes`). */
+  tags?: string[];
   attributeApps?: import("@scalius/shared/plugins/checkout-attribute-text").CheckoutAttributeApp[];
   id: string;
   version: number;

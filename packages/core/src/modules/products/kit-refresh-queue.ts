@@ -23,6 +23,7 @@ import { advanceCacheDeps } from "@scalius/database/cache-dep-writes";
 import { cacheDep } from "@scalius/shared/cache-deps";
 import { and, asc, eq, gt, lt, or, sql } from "drizzle-orm";
 import { catalogProjectionRefreshStatements } from "./catalog-projections";
+import { noteKitsSellable } from "./sellable-changes";
 
 export const KIT_ITEMS_QUEUE_PREFIX = "catalog:kit-items:";
 /** The first key after the queue's range (`;` follows `:`), so the queue is one primary-key range. */
@@ -81,7 +82,7 @@ export async function refreshQueuedKitItems(
     const productIds = [...fresh];
     const statements = [
         ...catalogProjectionRefreshStatements(db, productIds, { facets: false }),
-        ...(productIds.length > 0 ? [advanceCacheDeps(db, productIds.map((id) => cacheDep.product(id)))] : []),
+        ...(productIds.length > 0 ? [advanceCacheDeps(db, productIds.map((id) => cacheDep.product(id))), noteKitsSellable(db, productIds)] : []),
         ...(done.size > 0
             ? [db.delete(systemKv).where(or(...[...done].map(([key, cursor]) => and(eq(systemKv.key, key), eq(systemKv.value, cursor))))!)]
             : []),

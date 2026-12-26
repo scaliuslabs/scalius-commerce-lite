@@ -752,8 +752,9 @@ export const orderDetailSchema = z.object({
   activeRefundOperation: activeRefundOperationSchema.nullable(),
   ...orderListFactsShape,
   returnDeliveryShare: z.number().optional().openapi({ description: "Returned items' share of the delivery charge." }),
-  overpaid: z.number().optional().openapi({ description: "Of `moneyToReturn`: paid beyond the total." }),
-  failedRefund: z.number().optional().openapi({ description: "Of it, a failed refund." }),
+  overpaid: z.number().optional().openapi({ description: "Of `moneyToReturn`, beyond the total." }),
+  failedRefund: z.number().optional(),
+  tags: z.array(z.string()).optional(),
   returnedNotCharged: z.number().optional().openapi({ description: "Worth of items back unpaid for." }),
   editReadiness: orderEditReadinessSchema,
   /** The order's own fulfilment location; null means the store default. */

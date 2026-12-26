@@ -1,0 +1,76 @@
+-- What an app's rule can start from: an order is delivered, a tag came or went, and what can still be sold moved.
+-- `sellable_changes` holds one row a SKU however many orders moved it, and only while somebody listens; the drain
+-- reads the number, tells it once and takes the row away. A store nobody listens in pays the comparison in the
+-- trigger's WHEN and writes nothing. Orders get tags as customers have them.
+CREATE TABLE `sellable_changes` (
+	`variant_id` text PRIMARY KEY NOT NULL,
+	`product_id` text NOT NULL,
+	`before_units` integer NOT NULL,
+	`units` integer,
+	`sellable` integer,
+	`state` text DEFAULT 'waiting' NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE `order_tag_links` (
+	`order_id` text NOT NULL,
+	`tag` text NOT NULL,
+	`created_at` integer DEFAULT (cast(strftime('%s','now') as int)) NOT NULL,
+	PRIMARY KEY(`order_id`, `tag`),
+	FOREIGN KEY (`order_id`) REFERENCES `orders`(`id`) ON UPDATE no action ON DELETE cascade,
+	CONSTRAINT "order_tag_links_tag_shape" CHECK(length("order_tag_links"."tag") BETWEEN 1 AND 40 AND "order_tag_links"."tag" = trim("order_tag_links"."tag") AND "order_tag_links"."tag" = lower("order_tag_links"."tag") AND instr("order_tag_links"."tag", '  ') = 0 AND instr("order_tag_links"."tag", ',') = 0)
+);
+--> statement-breakpoint
+CREATE INDEX `order_tag_links_tag_idx` ON `order_tag_links` (`tag`,`order_id`);
+--> statement-breakpoint
+CREATE TRIGGER `product_variants_sellable_moved`
+AFTER UPDATE OF `stock`, `reserved_stock`, `track_inventory`, `deleted_at` ON `product_variants`
+WHEN (CASE WHEN OLD.`deleted_at` IS NOT NULL THEN 0 WHEN OLD.`track_inventory` = 0 THEN -1 WHEN OLD.`stock` > OLD.`reserved_stock` THEN OLD.`stock` - OLD.`reserved_stock` ELSE 0 END) <> (CASE WHEN NEW.`deleted_at` IS NOT NULL THEN 0 WHEN NEW.`track_inventory` = 0 THEN -1 WHEN NEW.`stock` > NEW.`reserved_stock` THEN NEW.`stock` - NEW.`reserved_stock` ELSE 0 END)
+  AND EXISTS (SELECT 1 FROM event_demand WHERE filter IN ('*', 'variant.*', 'variant.sellable_changed'))
+BEGIN
+  INSERT INTO `sellable_changes` (`variant_id`, `product_id`, `before_units`) VALUES (NEW.`id`, NEW.`product_id`, (CASE WHEN OLD.`deleted_at` IS NOT NULL THEN 0 WHEN OLD.`track_inventory` = 0 THEN -1 WHEN OLD.`stock` > OLD.`reserved_stock` THEN OLD.`stock` - OLD.`reserved_stock` ELSE 0 END))
+  ON CONFLICT (`variant_id`) DO NOTHING;
+END;
+--> statement-breakpoint
+CREATE TRIGGER `evt_orders_delivered` AFTER UPDATE ON `orders`
+WHEN (NEW.`status` = 'delivered' AND OLD.`status` <> 'delivered') AND EXISTS (SELECT 1 FROM event_demand WHERE filter IN ('*', 'order.*', 'order.delivered'))
+BEGIN
+  INSERT INTO `event_outbox` (`id`, `topic`, `resource_type`, `resource_id`, `data`) VALUES ('evt_' || CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER) || lower(hex(randomblob(6))), 'order.delivered', 'order', NEW.`id`, json_object('orderId', NEW.`id`, 'previousStatus', OLD.`status`));
+END;
+--> statement-breakpoint
+CREATE TRIGGER `evt_orders_delivered_insert` AFTER INSERT ON `orders`
+WHEN NEW.`status` = 'delivered' AND EXISTS (SELECT 1 FROM event_demand WHERE filter IN ('*', 'order.*', 'order.delivered'))
+BEGIN
+  INSERT INTO `event_outbox` (`id`, `topic`, `resource_type`, `resource_id`, `data`) VALUES ('evt_' || CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER) || lower(hex(randomblob(6))), 'order.delivered', 'order', NEW.`id`, json_object('orderId', NEW.`id`, 'previousStatus', NULL));
+END;
+--> statement-breakpoint
+CREATE TRIGGER `evt_order_tag_links_added` AFTER INSERT ON `order_tag_links`
+WHEN EXISTS (SELECT 1 FROM event_demand WHERE filter IN ('*', 'order.*', 'order.tags_changed'))
+BEGIN
+  INSERT INTO `event_outbox` (`id`, `topic`, `resource_type`, `resource_id`, `data`) VALUES ('evt_' || CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER) || lower(hex(randomblob(6))), 'order.tags_changed', 'order', NEW.`order_id`, json_object('orderId', NEW.`order_id`, 'added', json_array(NEW.`tag`), 'removed', json_array()));
+END;
+--> statement-breakpoint
+CREATE TRIGGER `evt_order_tag_links_removed` AFTER DELETE ON `order_tag_links`
+WHEN (SELECT `customer_name` FROM `orders` WHERE `id` = OLD.`order_id`) <> '[erased]' AND EXISTS (SELECT 1 FROM event_demand WHERE filter IN ('*', 'order.*', 'order.tags_changed'))
+BEGIN
+  INSERT INTO `event_outbox` (`id`, `topic`, `resource_type`, `resource_id`, `data`) VALUES ('evt_' || CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER) || lower(hex(randomblob(6))), 'order.tags_changed', 'order', OLD.`order_id`, json_object('orderId', OLD.`order_id`, 'added', json_array(), 'removed', json_array(OLD.`tag`)));
+END;
+--> statement-breakpoint
+CREATE TRIGGER `evt_customer_tag_links_added` AFTER INSERT ON `customer_tag_links`
+WHEN EXISTS (SELECT 1 FROM event_demand WHERE filter IN ('*', 'customer.*', 'customer.tags_changed'))
+BEGIN
+  INSERT INTO `event_outbox` (`id`, `topic`, `resource_type`, `resource_id`, `data`) VALUES ('evt_' || CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER) || lower(hex(randomblob(6))), 'customer.tags_changed', 'customer', NEW.`customer_id`, json_object('customerId', NEW.`customer_id`, 'added', json_array(NEW.`tag`), 'removed', json_array()));
+END;
+--> statement-breakpoint
+CREATE TRIGGER `evt_customer_tag_links_removed` AFTER DELETE ON `customer_tag_links`
+WHEN ((SELECT `id` FROM `customers` WHERE `id` = OLD.`customer_id`) IS NOT NULL AND (SELECT `erased_at` FROM `customers` WHERE `id` = OLD.`customer_id`) IS NULL) AND EXISTS (SELECT 1 FROM event_demand WHERE filter IN ('*', 'customer.*', 'customer.tags_changed'))
+BEGIN
+  INSERT INTO `event_outbox` (`id`, `topic`, `resource_type`, `resource_id`, `data`) VALUES ('evt_' || CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER) || lower(hex(randomblob(6))), 'customer.tags_changed', 'customer', OLD.`customer_id`, json_object('customerId', OLD.`customer_id`, 'added', json_array(), 'removed', json_array(OLD.`tag`)));
+END;
+--> statement-breakpoint
+CREATE TRIGGER `evt_sellable_changes_told` AFTER UPDATE ON `sellable_changes`
+WHEN (NEW.`state` = 'told' AND OLD.`state` <> 'told') AND EXISTS (SELECT 1 FROM event_demand WHERE filter IN ('*', 'variant.*', 'variant.sellable_changed'))
+BEGIN
+  INSERT INTO `event_outbox` (`id`, `topic`, `resource_type`, `resource_id`, `data`) VALUES ('evt_' || CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER) || lower(hex(randomblob(6))), 'variant.sellable_changed', 'variant', NEW.`variant_id`, json_object('variantId', NEW.`variant_id`, 'productId', NEW.`product_id`, 'sellable', NEW.`sellable`));
+END;
+--> statement-breakpoint
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (298, '0298_what_rules_start_from', 'c150fef50ba973ad9599d5977e78b1a964526b490ee06332d6168edea312033f');

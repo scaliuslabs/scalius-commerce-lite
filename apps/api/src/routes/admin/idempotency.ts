@@ -138,6 +138,7 @@ const RERUN_SAFE_POSTS: ReadonlySet<string> = new Set([
   "dashboard.resources.customers.bulk_tag",
   // A target state: the same consent again changes nothing.
   "dashboard.resources.customer_consents.create",
+  "dashboard.resources.orders.bulk_tag",
   // One entitlement per order line and item, and a revoke sets a target state.
   "dashboard.resources.digital_access.grant",
   "dashboard.resources.digital_access.revoke",

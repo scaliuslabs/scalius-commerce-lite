@@ -34,6 +34,8 @@ export function changesForEvent(event: Pick<OutboxEvent, "topic" | "resourceId" 
     case "order.updated":
     case "order.cancelled":
     case "order.expired":
+    case "order.delivered":
+    case "order.tags_changed":
       return [{ topic: "orders", kind: event.topic, id: event.resourceId, ...(status ? { status } : {}) }];
     case "order.paid":
     case "order.refunded":
@@ -56,7 +58,8 @@ export function changesForEvent(event: Pick<OutboxEvent, "topic" | "resourceId" 
     case "product.deleted":
     case "product.publication_changed":
       return [{ topic: "products", kind: event.topic, id: event.resourceId, ...(rev !== undefined ? { rev } : {}) }];
-    case "variant.inventory_changed": {
+    case "variant.inventory_changed":
+    case "variant.sellable_changed": {
       const productId = typeof facts.productId === "string" ? facts.productId : undefined;
       return [{ topic: "inventory", kind: event.topic, id: productId ?? event.resourceId }];
     }
@@ -66,6 +69,7 @@ export function changesForEvent(event: Pick<OutboxEvent, "topic" | "resourceId" 
     case "customer.created":
     case "customer.updated":
     case "customer.consent_changed":
+    case "customer.tags_changed":
       return [{ topic: "customers", kind: event.topic, id: event.resourceId }];
     default:
       return [];

@@ -46,6 +46,8 @@ export type EventExpr =
   | { kind: "int"; value: number }
   | { kind: "null" }
   | { kind: "negate"; expr: EventExpr }
+  /** A JSON array of these values. */
+  | { kind: "list"; values: readonly EventExpr[] }
   /** The text from the 1-based position `from` (`substr` in both dialects). */
   | { kind: "substr"; expr: EventExpr; from: number }
   /** One value of a JSON object column, by its keys (null when missing). */
@@ -81,6 +83,7 @@ const text = (value: string): EventExpr => ({ kind: "text", value });
 const int = (value: number): EventExpr => ({ kind: "int", value });
 const NULL: EventExpr = { kind: "null" };
 const negate = (expr: EventExpr): EventExpr => ({ kind: "negate", expr });
+const list = (...values: EventExpr[]): EventExpr => ({ kind: "list", values });
 const substr = (expr: EventExpr, from: number): EventExpr => ({ kind: "substr", expr, from });
 const lookup = (table: string, select: string, key: string, value: EventExpr): EventExpr =>
   ({ kind: "lookup", table, select, key, value });
@@ -863,6 +866,31 @@ const ORDER_EXPIRED_EVENT_TRIGGER_SPECS: EventTriggerSpec[] = [{
   facts: [["orderId", NEW("id")]],
 }];
 
+/**
+ * What rules start from: the buyer has the order, a tag came or went (one
+ * event for each tag row, so a tag set twice says nothing), and what can still
+ * be sold moved. A SKU's change is a row of `sellable_changes`, one however
+ * many orders moved it; the drain writes the number it reads then
+ * (products/sellable-changes.ts), and that write is the event.
+ */
+const DELIVERED_FACTS = (previous: EventExpr): EventTriggerSpec["facts"] => [["orderId", NEW("id")], ["previousStatus", previous]];
+const tagEvents = (table: "order_tag_links" | "customer_tag_links", topic: "order.tags_changed" | "customer.tags_changed", owner: "order_id" | "customer_id", fact: "orderId" | "customerId"): EventTriggerSpec[] => [
+  { name: `${table}_added`, table, event: "insert", topic, resourceId: NEW(owner), facts: [[fact, NEW(owner)], ["added", list(NEW("tag"))], ["removed", list()]] },
+  // Not for an owner that is gone, nor for a customer or an order that was erased: a tag may hold words about the buyer.
+  { name: `${table}_removed`, table, event: "delete", when: table === "order_tag_links" ? ne(lookup("orders", "customer_name", "id", OLD(owner)), text("[erased]")) : and(notNull(lookup("customers", "id", "id", OLD(owner))), isNull(lookup("customers", "erased_at", "id", OLD(owner)))), topic, resourceId: OLD(owner), facts: [[fact, OLD(owner)], ["added", list()], ["removed", list(OLD("tag"))]] },
+];
+const RULE_START_EVENT_TRIGGER_SPECS: EventTriggerSpec[] = [
+  { name: "orders_delivered", table: "orders", event: "update", when: and(eq(NEW("status"), text("delivered")), ne(OLD("status"), text("delivered"))), topic: "order.delivered", resourceId: NEW("id"), facts: DELIVERED_FACTS(OLD("status")) },
+  { name: "orders_delivered_insert", table: "orders", event: "insert", when: eq(NEW("status"), text("delivered")), topic: "order.delivered", resourceId: NEW("id"), facts: DELIVERED_FACTS(NULL) },
+  ...tagEvents("order_tag_links", "order.tags_changed", "order_id", "orderId"),
+  ...tagEvents("customer_tag_links", "customer.tags_changed", "customer_id", "customerId"),
+  {
+    name: "sellable_changes_told", table: "sellable_changes", event: "update", when: and(eq(NEW("state"), text("told")), ne(OLD("state"), text("told"))),
+    topic: "variant.sellable_changed", resourceId: NEW("variant_id"),
+    facts: [["variantId", NEW("variant_id")], ["productId", NEW("product_id")], ["sellable", NEW("sellable")]],
+  },
+];
+
 export const EVENT_TRIGGER_SPECS: readonly EventTriggerSpec[] = [
   ...LEGACY_EVENT_TRIGGER_SPECS,
   ...BETA_EVENT_TRIGGER_SPECS,
@@ -872,6 +900,7 @@ export const EVENT_TRIGGER_SPECS: readonly EventTriggerSpec[] = [
   ...WARRANTY_EVENT_TRIGGER_SPECS,
   ...LINE_CHANGE_EVENT_TRIGGER_SPECS,
   ...ORDER_EXPIRED_EVENT_TRIGGER_SPECS,
+  ...RULE_START_EVENT_TRIGGER_SPECS,
 ];
 
 /**
@@ -1112,6 +1141,10 @@ const LINE_AMENDMENTS_BEFORE_0263: readonly EventAmendmentSpec[] = EVENT_AMENDME
 export const PAYMENT_FEE_MIGRATION = "0291_payment_settlement_fee";
 const EVENT_WHEN_BEFORE_PAYMENT_FEE: Readonly<Record<string, EventCondition>> = { payments_update: changed("status") };
 
+/** 0298 installed what rules start from (no earlier form exists). */
+const RULE_START_MIGRATION = "0298_what_rules_start_from";
+const INSTALLED_IN_0298: ReadonlySet<string> = new Set(RULE_START_EVENT_TRIGGER_SPECS.map((spec) => spec.name));
+
 const current = (spec: EventTriggerSpec): RenderedSpec => ({ ...spec, resourceType: EVENT_TOPIC_RESOURCE[spec.topic] });
 const earlierWhen = (name: string) => EVENT_WHEN_BEFORE_0179[name] ?? EVENT_WHEN_BEFORE_0254[name] ?? EVENT_WHEN_BEFORE_PAYMENT_FEE[name];
 /** A spec as the migrations before its guard changed installed it: with its earlier guard. */
@@ -1136,6 +1169,7 @@ export const EVENT_TRIGGER_MIGRATIONS: Readonly<Record<string, string>> = Object
 
 /** The migration file name (without `.sql`) that installs the current trigger. */
 export function eventTriggerMigration(spec: Pick<EventTriggerSpec, "name">): string {
+  if (INSTALLED_IN_0298.has(spec.name)) return RULE_START_MIGRATION;
   if (EVENT_WHEN_BEFORE_PAYMENT_FEE[spec.name]) return PAYMENT_FEE_MIGRATION;
   if (INSTALLED_IN_0263.has(spec.name)) return ONE_HANDOVER_EVENT_MIGRATION;
   if (INSTALLED_IN_0255.has(spec.name)) return ORDER_EXPIRED_MIGRATION;
@@ -1171,6 +1205,8 @@ function renderExpr(dialect: Dialect, expr: EventExpr): string {
       return "NULL";
     case "negate":
       return `-${renderExpr(dialect, expr.expr)}`;
+    case "list":
+      return `${dialect === "sqlite" ? "json_array" : "jsonb_build_array"}(${expr.values.map((value) => renderExpr(dialect, value)).join(", ")})`;
     case "substr":
       if (!Number.isSafeInteger(expr.from) || expr.from < 1) throw new Error(`Invalid substr position ${expr.from}.`);
       return `substr(${renderExpr(dialect, expr.expr)}, ${expr.from})`;
@@ -1398,6 +1434,9 @@ function exprColumns(table: string, expr: EventExpr, trigger: string, event: Eve
     case "substr":
     case "json":
       exprColumns(table, expr.expr, trigger, event);
+      return;
+    case "list":
+      for (const value of expr.values) exprColumns(table, value, trigger, event);
       return;
     case "lookup":
       assertColumn(expr.table, expr.select, trigger);

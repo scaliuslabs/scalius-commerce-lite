@@ -26762,7 +26762,11 @@
    "payout.updated": "payout",
    "payout.reversal_updated": "payout",
    "warranty.issued": "warranty",
-   "warranty.voided": "warranty"
+   "warranty.voided": "warranty",
+   "order.delivered": "order",
+   "order.tags_changed": "order",
+   "customer.tags_changed": "customer",
+   "variant.sellable_changed": "variant"
   },
   "facts": {
    "order.created": {
@@ -28861,6 +28865,153 @@
      "orderItemId",
      "appId",
      "quantity"
+    ],
+    "additionalProperties": false
+   },
+   "order.delivered": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "orderId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+     },
+     "previousStatus": {
+      "anyOf": [
+       {
+        "anyOf": [
+         {
+          "type": "string",
+          "enum": [
+           "pending",
+           "processing",
+           "confirmed",
+           "shipped",
+           "delivered",
+           "completed",
+           "cancelled",
+           "returned",
+           "refunded",
+           "incomplete"
+          ]
+         },
+         {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+         }
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "orderId",
+     "previousStatus"
+    ],
+    "additionalProperties": false
+   },
+   "order.tags_changed": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "orderId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+     },
+     "added": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 40
+      }
+     },
+     "removed": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 40
+      }
+     }
+    },
+    "required": [
+     "orderId",
+     "added",
+     "removed"
+    ],
+    "additionalProperties": false
+   },
+   "customer.tags_changed": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "customerId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+     },
+     "added": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 40
+      }
+     },
+     "removed": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 40
+      }
+     }
+    },
+    "required": [
+     "customerId",
+     "added",
+     "removed"
+    ],
+    "additionalProperties": false
+   },
+   "variant.sellable_changed": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "variantId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+     },
+     "productId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+     },
+     "sellable": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "variantId",
+     "productId",
+     "sellable"
     ],
     "additionalProperties": false
    }

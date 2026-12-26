@@ -26,7 +26,7 @@ import { fromMinor, MAX_MINOR_AMOUNT } from "@scalius/shared/money";
 import { keysetOrderBy, readListCursor } from "@scalius/core/utils/keyset";
 import { inJsonArray } from "@scalius/core/utils/in-json-array";
 import { ForbiddenError, NotFoundError, ValidationError } from "../../utils/api-error";
-import { placeOrderSchema, manualOrderPaymentMethodSchema, pointOfSaleInputSchema, pointOfSaleQuoteInputSchema, quoteManualOrderPlacementSchema, overdueOrderCondition, redeemedCodeCondition, releaseAppOrderHold } from "@scalius/core/modules/orders";
+import { placeOrderSchema, manualOrderPaymentMethodSchema, orderHasTagCondition, pointOfSaleInputSchema, pointOfSaleQuoteInputSchema, quoteManualOrderPlacementSchema, overdueOrderCondition, redeemedCodeCondition, releaseAppOrderHold } from "@scalius/core/modules/orders";
 import { AppError } from "@scalius/core/errors";
 import { recordOrderPayment } from "@scalius/core/modules/payments";
 import { PaymentResource, RECORD_PAYMENT } from "../../openapi/operation-registry/operations/payments";
@@ -69,6 +69,8 @@ import {
 import { readStoreCurrency } from "@scalius/core/modules/markets";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { MAX_PRICE_LIST_QUANTITY_BREAKS, MAX_PRICE_LISTS, PRICE_LIST_KINDS, PRICE_LIST_MIN_QUANTITY_MAX } from "@scalius/shared/market-pricing";
+import { salesChannelIdSchema } from "../../schemas/sales-channels";
+import { getSalesChannel } from "@scalius/core/modules/sales-channels";
 import { createPriceListSchema, newPriceListInput, priceListEditInput, updatePriceListSchema } from "../../schemas/price-lists";
 import { assertContactFilterAllowed } from "./contact-access";
 import { handOverOrderLines, type HandOverInput } from "./orders/fulfilments";
@@ -158,6 +160,7 @@ const ordersQuery = z.object({
   phone: z.string().trim().regex(/^\+[1-9]\d{6,14}$/u, "Use the E.164 number, such as +8801712345678.").optional()
     .openapi({ description: "The buyer's phone in E.164, matched whole. Needs read_customer_phones." }),
   trashed: z.enum(["true", "false"]).optional().openapi({ description: "true lists trashed orders instead." }),
+  tag: z.string().trim().min(1).max(40).optional().openapi({ description: "Orders with this tag (any case)." }),
   overdue: z.enum(["true"]).optional().openapi({
     description: "true lists only overdue invoices: deferred (net terms) orders whose `paymentTerms.dueAt` has passed with money still due.",
   }),
@@ -192,6 +195,7 @@ app.openapi(createRoute({
   if (query.orderNumber) where.push(eq(orders.orderNumber, query.orderNumber));
   if (query.email) where.push(sql`lower(trim(${orders.customerEmail})) = ${query.email.toLowerCase()}`);
   if (query.phone) where.push(eq(orders.customerPhone, query.phone));
+  if (query.tag) where.push(orderHasTagCondition(query.tag));
   if (query.overdue === "true") where.push(overdueOrderCondition());
   if (query.discountCode) where.push(redeemedCodeCondition(query.discountCode));
   const order = updatedOrder(orders.updatedAt, orders.id);
@@ -957,11 +961,13 @@ app.openapi(createRoute({
   path: "/variants/{id}",
   tags: ["App API - Products"],
   summary: "Get a SKU's stock",
-  description: "The SKU's on-hand units in total and per location, as `variant.inventory_changed` carries it.",
-  request: { params: idParam },
+  description: "The SKU's units on hand, in total and per location, and `sellable`: the units a buyer could order now, null when nothing limits it. With `salesChannelId`, `sellable` counts only the units at the places that channel sells from, less every promise; whether the product is published there is not looked at.",
+  request: { params: idParam, query: z.object({ salesChannelId: salesChannelIdSchema.optional().openapi({ description: "Count `sellable` for this sales channel." }) }) },
   responses: { 200: jsonResponse("The SKU", successEnvelope(z.object({ variant: VariantResource }))) },
 }), async (c) => {
-  const variant = await readVariantRepresentation(c.get("db"), c.req.valid("param").id);
+  const { salesChannelId } = c.req.valid("query");
+  if (salesChannelId) await getSalesChannel(c.get("db"), salesChannelId);
+  const variant = await readVariantRepresentation(c.get("db"), c.req.valid("param").id, salesChannelId);
   if (!variant) throw new NotFoundError("Variant not found");
   return ok(c, { variant });
 });

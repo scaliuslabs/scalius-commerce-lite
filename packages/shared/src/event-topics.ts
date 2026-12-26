@@ -48,6 +48,10 @@ export const EVENT_TOPICS = [
   "payout.reversal_updated",
   "warranty.issued",
   "warranty.voided",
+  "order.delivered",
+  "order.tags_changed",
+  "customer.tags_changed",
+  "variant.sellable_changed",
 ] as const;
 
 /** What an event is about; `resourceId` is that resource's id. */
@@ -119,6 +123,10 @@ export const EVENT_TOPIC_RESOURCE: Readonly<Record<EventTopic, EventResourceType
   "payout.reversal_updated": "payout",
   "warranty.issued": "warranty",
   "warranty.voided": "warranty",
+  "order.delivered": "order",
+  "order.tags_changed": "order",
+  "customer.tags_changed": "customer",
+  "variant.sellable_changed": "variant",
 };
 
 export function isEventTopic(value: unknown): value is EventTopic {

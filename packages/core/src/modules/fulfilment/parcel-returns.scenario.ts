@@ -88,7 +88,7 @@ export function walkClock(): () => number {
 
 /** The shelf as full as at first: a store that many seeds share runs dry after some hundred of them, and a late seed then says nothing of parcels. */
 async function fullShelf(db: Database, seed: string): Promise<void> {
-  for (const { id, free } of await db.select({ id: productVariants.id, free: sql<number>`${productVariants.stock} - ${productVariants.reservedStock}`.mapWith(Number) }).from(productVariants).orderBy(productVariants.id).all()) {
+  for (const { id, free } of await db.select({ id: productVariants.id, free: sql<number>`${productVariants.stock} - ${productVariants.reservedStock}`.mapWith(Number) }).from(productVariants).where(eq(productVariants.trackInventory, true)).orderBy(productVariants.id).all()) {
     if (free < 1_000) await adjustStock(db, id, 1_000 - free, `full-shelf-${seed}-${id}`, "Found");
   }
 }

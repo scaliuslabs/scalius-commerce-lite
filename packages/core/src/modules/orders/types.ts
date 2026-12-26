@@ -316,6 +316,7 @@ export interface OrderDetails extends OrderListItem, OrderBillingAddressFields {
     /** On top of `refundDue` and `overpaid`: a refund that did not go through, and that nobody decided anew (major units). */
     failedRefund?: number;
     /** Items that came back before they were paid for: no part of what the buyer pays (major units). */
+    tags?: string[];
     returnedNotCharged?: number;
     /** The order was placed to be paid in cash at the door, or by a payment plan: a courier may have been told to collect its balance. Stays true once an online payment changes its method. */
     cashAtDoor?: boolean;
