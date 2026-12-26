@@ -45,9 +45,12 @@ export interface AppObjectCommit {
   expectedRevision: number | null;
   /** The record as JSON, at most the storage record size. */
   dataJson: string;
-  /** The record's index columns under the collection's declaration, and that part of the declaration as the store keeps it: the commit holds only while it does. */
+  /** What the record fills under the type as the store keeps it (core modules/objects/slots.ts): the commit holds only while it is so, and fills it anew when it is not. */
   columns: Record<string, string | null>;
-  shape: { indexesJson: string; uniqueJson: string; totalsJson: string | null };
+  type: { fieldsJson: string; slotsJson: string; buildJson?: string | null };
+  /** The indexes and totals the app's own version declares, and slots of another version the record cannot fill. */
+  own: string[];
+  unfilled: string[];
 }
 
 /** A typed code an app gave out for a store discount (`checkout.discounts` `claims`): the discount applies as with its own code. */
@@ -171,6 +174,8 @@ export interface ManualOrderAppFunctions {
   price(input: ManualOrderAppInput): Promise<ManualOrderAppOutcome>;
   /** The order batch's guarded writes of `appObjectCommits` (a hold another order took fails the batch). */
   commitStatements?(commits: readonly AppObjectCommit[], orderId: string): readonly unknown[];
+  /** Fills the commits anew after an update of their app met them, and says whether they may run again. */
+  refreshCommits?(commits: readonly AppObjectCommit[], error: unknown): Promise<boolean>;
   /** The staff's refusal when a failed batch lost a hold's race (`app_offer_changed`), else null. */
   commitConflict?(error: unknown): Promise<Error | null>;
   /** The purchase options the active apps offer, `<app id>.<key>` → title: what a line's `purchaseOptions` may name. */

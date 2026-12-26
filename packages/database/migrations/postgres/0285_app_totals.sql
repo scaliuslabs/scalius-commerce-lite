@@ -2,7 +2,8 @@
 -- move `object_totals` by the difference, whoever writes the record; a row no record is behind goes. A deleted type takes
 -- both along by its cascade, so its records then move nothing. `object_types.build_json` says what the maintenance drain still
 -- fills; a public type's filtered reads leave such an index out, so its trigger sees the column.
--- rewrites object_types: no index entry is written, build_json is null in every row there is
+-- `object_types.slots_json` names each index column by the index it holds; the types there are hold theirs in the declared places.
+-- rewrites object_types: one row a type, at most 100 a store
 CREATE TABLE "object_totals" (
 	"type_id" text COLLATE "C" NOT NULL,
 	"total" text COLLATE "C" NOT NULL,
@@ -27,7 +28,12 @@ ALTER TABLE "object_types" ADD "totals_json" text COLLATE "C";
 --> statement-breakpoint
 ALTER TABLE "object_types" ADD "build_json" text COLLATE "C";
 --> statement-breakpoint
+ALTER TABLE "object_types" ADD "slots_json" text COLLATE "C" DEFAULT '{}' NOT NULL;
+--> statement-breakpoint
 CREATE INDEX "object_types_building" ON "object_types" ("id") WHERE "object_types"."build_json" IS NOT NULL;
+--> statement-breakpoint
+UPDATE "object_types" SET "slots_json" = '{' || (SELECT string_agg(held.slot, ',' ORDER BY held.place) FROM (SELECT 0 + entry.at AS place, '"k' || entry.at || '":"' || CASE WHEN jsonb_typeof(entry.value) = 'array' THEN (SELECT string_agg(part.value, '+' ORDER BY part.at) FROM jsonb_array_elements_text(entry.value) WITH ORDINALITY AS part(value, at)) ELSE entry.value #>> '{}' END || '"' AS slot FROM jsonb_array_elements("object_types"."indexes_json"::jsonb) WITH ORDINALITY AS entry(value, at) UNION ALL SELECT 10 + entry.at AS place, '"u' || entry.at || '":"' || CASE WHEN jsonb_typeof(entry.value) = 'array' THEN (SELECT string_agg(part.value, '+' ORDER BY part.at) FROM jsonb_array_elements_text(entry.value) WITH ORDINALITY AS part(value, at)) ELSE entry.value #>> '{}' END || '"' AS slot FROM jsonb_array_elements("object_types"."unique_json"::jsonb) WITH ORDINALITY AS entry(value, at)) AS held) || '}'
+WHERE "indexes_json" <> '[]' OR "unique_json" <> '[]';
 --> statement-breakpoint
 CREATE OR REPLACE FUNCTION scalius_compat."object_records_totals_insert_fn"()
 RETURNS trigger
@@ -127,7 +133,7 @@ CREATE CONSTRAINT TRIGGER "cdep_object_types_upd"
 AFTER UPDATE ON "object_types"
 DEFERRABLE INITIALLY DEFERRED
 FOR EACH ROW
-WHEN ((OLD."id" IS DISTINCT FROM NEW."id" OR OLD."namespace" IS DISTINCT FROM NEW."namespace" OR OLD."type" IS DISTINCT FROM NEW."type" OR OLD."name" IS DISTINCT FROM NEW."name" OR OLD."description" IS DISTINCT FROM NEW."description" OR OLD."fields_json" IS DISTINCT FROM NEW."fields_json" OR OLD."indexes_json" IS DISTINCT FROM NEW."indexes_json" OR OLD."display_field" IS DISTINCT FROM NEW."display_field" OR OLD."storefront" IS DISTINCT FROM NEW."storefront" OR OLD."handle" IS DISTINCT FROM NEW."handle" OR OLD."build_json" IS DISTINCT FROM NEW."build_json") AND NEW."storefront" = 1)
+WHEN ((OLD."id" IS DISTINCT FROM NEW."id" OR OLD."namespace" IS DISTINCT FROM NEW."namespace" OR OLD."type" IS DISTINCT FROM NEW."type" OR OLD."name" IS DISTINCT FROM NEW."name" OR OLD."description" IS DISTINCT FROM NEW."description" OR OLD."fields_json" IS DISTINCT FROM NEW."fields_json" OR OLD."indexes_json" IS DISTINCT FROM NEW."indexes_json" OR OLD."display_field" IS DISTINCT FROM NEW."display_field" OR OLD."storefront" IS DISTINCT FROM NEW."storefront" OR OLD."handle" IS DISTINCT FROM NEW."handle" OR OLD."slots_json" IS DISTINCT FROM NEW."slots_json" OR OLD."build_json" IS DISTINCT FROM NEW."build_json") AND NEW."storefront" = 1)
 EXECUTE FUNCTION scalius_compat."cdep_object_types_upd_fn"();
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (285, '0285_app_totals', 'c6eebf54479b22ab874d10509063e0e73564ff18020e062f35df03b644471e16');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (285, '0285_app_totals', '87f854b8396b152d83c04bee37565b2c5f43738329c1222f9afae93fd0cb26e8');

@@ -180,8 +180,11 @@ export async function tursoEngineStoreFrom(source: DatabaseSync, path = ":memory
   return database;
 }
 
-/** The application's Database over a Turso engine database, through the production adapter. */
-export function createTursoEngineDatabase(engine: TursoEngineDatabase): Database {
+/**
+ * The application's Database over a Turso engine database, through the production adapter. `concurrent` runs its write
+ * batches as `write_mode=concurrent` does (the store in `PRAGMA journal_mode=mvcc`); `beforeCommit` holds one at its commit.
+ */
+export function createTursoEngineDatabase(engine: TursoEngineDatabase, { concurrent = false, beforeCommit }: { concurrent?: boolean; beforeCommit?: () => Promise<void> } = {}): Database {
   return createTursoDatabase(
     { url: "turso://engine-test.turso.io", authToken: "test" },
     {
@@ -206,9 +209,10 @@ export function createTursoEngineDatabase(engine: TursoEngineDatabase): Database
             return results;
           };
           if (options?.mode === undefined) return run();
-          await engine.exec(options.mode === "read" ? "BEGIN" : "BEGIN IMMEDIATE");
+          await engine.exec(options.mode === "read" ? "BEGIN" : options.mode === "concurrent" ? "BEGIN CONCURRENT" : "BEGIN IMMEDIATE");
           try {
             const results = await run();
+            if (options.mode !== "read") await beforeCommit?.();
             await engine.exec("COMMIT");
             return results;
           } catch (error) {
@@ -217,7 +221,7 @@ export function createTursoEngineDatabase(engine: TursoEngineDatabase): Database
           }
         },
       }),
-      writeBatchMode: "immediate",
+      writeBatchMode: concurrent ? "concurrent" : "immediate",
     },
   );
 }

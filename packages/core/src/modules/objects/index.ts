@@ -1,6 +1,7 @@
 export * from "./errors";
 export * from "./index-encoding";
 export * from "./records";
+export * from "./slots";
 export * from "./totals";
 export * from "./build";
 export * from "./types";

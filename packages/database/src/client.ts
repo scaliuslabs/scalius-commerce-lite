@@ -5,6 +5,7 @@ import { createD1Database } from "./d1-adapter";
 export { withD1Errors } from "./d1-adapter";
 import {
   registeredDatabaseProvider,
+  registerSnapshotWrites,
   resolveDatabaseConfiguration,
   type DatabaseEnvironment,
   type DatabaseProvider,
@@ -48,7 +49,7 @@ export function getDb(env?: DatabaseEnvironment): Database {
 
   if (config.provider === "turso") {
     const { url, authToken, writeBatchMode } = config;
-    return whenFirstQueried("turso", async () => (await import("./turso-adapter")).tursoCallbacks({ url, authToken }, { writeBatchMode }));
+    return registerSnapshotWrites(whenFirstQueried("turso", async () => (await import("./turso-adapter")).tursoCallbacks({ url, authToken }, { writeBatchMode })), writeBatchMode === "concurrent");
   }
 
   if (config.provider === "postgres") {

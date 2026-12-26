@@ -10,8 +10,8 @@
 //   `type_id = ? AND id IN (json_each(?))`, the primary key;
 // - one statement per hop, the source record's field read in a subquery;
 // - one statement per (app, owner type) of custom-field reads;
-// - one statement per type read by a list (is its index built), and one per
-//   list read: the app's own records through one declared index (as ctx.objects.query reads), at most
+// - one statement per list read: the app's own records through one declared
+//   index, whichever column holds it (`indexedRecords`, as ctx.objects.query reads), at most
 //   its `limit`, from the run's clock when it says `from: "now"`. A `where`
 //   the platform fills (`{ key: "customer" }`) names one thing; when it
 //   names nothing here (a guest) the list is empty and no statement is sent.
@@ -51,7 +51,7 @@ import { normalizeDiscountCode } from "@scalius/shared/discount-code";
 import type { BundleParent } from "@scalius/shared/line-properties";
 import type { PluginRunPoint } from "@scalius/shared/plugins";
 import { storeCurrencyCodeSql, storeCurrencyFromCode, storeDecimalPlacesFromCode } from "../settings";
-import { isBuilt, objectTypeState, planCondition, planList, type ObjectTypeState } from "../objects";
+import { indexedRecords, planList, type IndexedRow } from "../objects";
 
 /** One app's reads at one point, with the declarations they name. */
 export interface AppFunctionReadRequest {
@@ -93,7 +93,8 @@ export interface AppReadCommitTarget {
 
 export type AppFunctionReadResult =
   | { ok: true; reads: FunctionReads; targets: Record<string, AppReadCommitTarget> }
-  | { ok: false; reason: string };
+  /** `waits`: the store is not done with an index the app's update added; no fault of the app's. */
+  | { ok: false; reason: string; waits?: true };
 
 /** Resolved reads of one context, by `appReadKey(pluginId, point)`. */
 export interface AppFunctionReadSet {
@@ -263,9 +264,7 @@ export function planAppFunctionReads(requests: readonly AppFunctionReadRequest[]
   });
   const objectTypes = [...objectIds.keys()].sort();
   const fieldGroups = [...groups.keys()].sort();
-  const listQueries = lists.map((list) => listQuery(list, now));
-  // A list is read only through an index its type has built.
-  const listTypes = unique(lists.filter((_list, at) => listQueries[at]?.column).map((list) => list.typeId));
+  const listPlans = lists.map((list) => listPlan(list, now));
   const contextKey = appReadContextKey(context);
 
   return {
@@ -289,12 +288,11 @@ export function planAppFunctionReads(requests: readonly AppFunctionReadRequest[]
             .from(sql`(SELECT 1) AS hop_scope`)
             .leftJoin(objectRecords, and(eq(objectRecords.typeId, hop.typeId), eq(objectRecords.id, hopId)));
         }),
-        ...listTypes.map((typeId) => objectTypeState(db, typeId)),
-        ...listQueries.map((query) => {
-          const columns = { id: objectRecords.id, revision: objectRecords.revision, dataJson: objectRecords.dataJson, currencyCode: currency };
-          return query
-            ? db.select(columns).from(objectRecords).where(query.where).orderBy(...query.orderBy).limit(query.limit)
-            : db.select(columns).from(objectRecords).where(sql`0`).limit(0);
+        ...listPlans.map((plan, at) => {
+          const { typeId, list } = lists[at]!;
+          if (plan?.index) return indexedRecords(db, typeId, plan, { descending: list.direction === "desc", limit: list.limit });
+          return db.select({ id: objectRecords.id, revision: objectRecords.revision, dataJson: objectRecords.dataJson, currencyCode: currency })
+            .from(objectRecords).where(plan ? eq(objectRecords.typeId, typeId) : sql`0`).orderBy(list.direction === "desc" ? desc(objectRecords.id) : asc(objectRecords.id)).limit(plan ? list.limit : 0);
         }),
         ...fieldGroups.map((name) => {
           const group = groups.get(name)!;
@@ -326,9 +324,7 @@ export function planAppFunctionReads(requests: readonly AppFunctionReadRequest[]
         }
       }
       const hopRows = hops.map(() => ((rows[cursor++] ?? []) as Array<{ hopId: string | null; revision: number | null; dataJson: string | null; currencyCode: unknown }>)[0] ?? null);
-      const typeStates = new Map(listTypes.map((typeId) => [typeId, ((rows[cursor++] ?? []) as ObjectTypeState[])[0]]));
-      const listBuilt = lists.map((list, at) => !listQueries[at]?.column || isBuilt(typeStates.get(list.typeId), list.declaration, listQueries[at].column));
-      const listRows = listQueries.map(() => (rows[cursor++] ?? []) as Array<{ id: string; revision: number; dataJson: string; currencyCode: unknown }>);
+      const listRows = listPlans.map(() => (rows[cursor++] ?? []) as IndexedRow[]);
       const fieldRows = new Map<string, Map<string, Record<string, unknown>>>();
       for (const name of fieldGroups) {
         const byOwner = new Map<string, Record<string, unknown>>();
@@ -349,9 +345,9 @@ export function planAppFunctionReads(requests: readonly AppFunctionReadRequest[]
           results.set(fn.key, { ok: false, reason: fn.exceeded });
           continue;
         }
-        const waits = fn.reads.find((read) => read.kind === "list" && read.list >= 0 && !listBuilt[read.list]);
+        const waits = fn.reads.find((read) => read.kind === "list" && read.list >= 0 && listPlans[read.list]?.index && !listRows[read.list]![0]?.slot);
         if (waits) {
-          results.set(fn.key, { ok: false, reason: `Read ${waits.as} goes through a new index the store is still building.` });
+          results.set(fn.key, { ok: false, waits: true, reason: `Read ${waits.as} goes through a new index the store is still building.` });
           continue;
         }
         const reads: FunctionReads = {};
@@ -381,7 +377,7 @@ export function planAppFunctionReads(requests: readonly AppFunctionReadRequest[]
             continue;
           }
           if (read.kind === "list") {
-            reads[read.as] = (listRows[read.list] ?? []).map((row) => ({
+            reads[read.as] = (listRows[read.list] ?? []).filter((row): row is IndexedRow & { id: string } => row.id !== null).map((row) => ({
               id: row.id,
               ...decode(read.object, { revision: Number(row.revision), dataJson: row.dataJson, context: codecOf(row.currencyCode) }),
             }));
@@ -423,28 +419,13 @@ export function planAppFunctionReads(requests: readonly AppFunctionReadRequest[]
   };
 }
 
-/**
- * One list read as a query: the app's records of one type through the
- * declared index `ctx.objects.query` would use (equality on its leading
- * fields, ordered by its next), from the run's clock when it says so, at
- * most `limit` rows. Null when the declaration no longer plans it (the read
- * then answers no records).
- */
-function listQuery(list: PlannedList, now: string) {
-  let plan: ReturnType<typeof planList>;
+/** One list read through the declared index `ctx.objects.query` would use; null when the declaration no longer plans it (the read then answers no records). */
+function listPlan(list: PlannedList, now: string) {
   try {
-    plan = planList(list.declaration, list.list, now);
+    return planList(list.declaration, list.list, now);
   } catch {
     return null;
   }
-  const column = plan.ordered ? objectRecords[plan.column!] : null;
-  const order = list.list.direction === "desc" ? desc : asc;
-  return {
-    column: plan.column,
-    where: and(eq(objectRecords.typeId, list.typeId), planCondition(plan)),
-    orderBy: column ? [order(column), order(objectRecords.id)] : [order(objectRecords.id)],
-    limit: list.list.limit,
-  };
 }
 
 /** The reads in a batch of their own (a path that did not preload them). */

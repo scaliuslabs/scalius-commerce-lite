@@ -8,7 +8,7 @@ import { and, eq, gte, lt, sql, type AnyColumn } from "drizzle-orm";
 import { storeCurrencyFromCode } from "../settings";
 import { ObjectError } from "./errors";
 import { addTotals, planTotals } from "./index-encoding";
-import { readThrough, readWhere, totalSlot, type ObjectWhere } from "./records";
+import { readTotal, readWhere, type ObjectWhere } from "./records";
 
 export async function readObjectTotals(
   db: Database, namespace: string, object: string, declaration: ObjectTypeDeclaration, name: string,
@@ -19,7 +19,7 @@ export async function readObjectTotals(
   const typeId = objectTypeId(namespace, object);
   // As text: a driver rounds a number past 2^53, and such a sum is refused, never rounded.
   const amount = (column: AnyColumn) => sql<string>`CAST(${column} AS TEXT)`;
-  const { rows, state } = await readThrough(db, typeId, declaration, totalSlot(plan.id),
+  const { rows, state } = await readTotal(db, typeId, plan.id,
     db.select({ by: objectTotals.byJson, n: objectTotals.n, s1: amount(objectTotals.s1), s2: amount(objectTotals.s2), s3: amount(objectTotals.s3), s4: amount(objectTotals.s4) })
       .from(objectTotals)
       .where(and(eq(objectTotals.typeId, typeId), eq(objectTotals.total, plan.id), plan.range ? and(gte(objectTotals.key, plan.range.gte), lt(objectTotals.key, plan.range.lt)) : undefined))

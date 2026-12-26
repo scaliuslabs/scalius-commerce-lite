@@ -2,7 +2,8 @@
 -- move `object_totals` by the difference, whoever writes the record; a row no record is behind goes. A deleted type takes
 -- both along by its cascade, so its records then move nothing. `object_types.build_json` says what the maintenance drain still
 -- fills; a public type's filtered reads leave such an index out, so its trigger sees the column.
--- rewrites object_types: no index entry is written, build_json is null in every row there is
+-- `object_types.slots_json` names each index column by the index it holds; the types there are hold theirs in the declared places.
+-- rewrites object_types: one row a type, at most 100 a store
 CREATE TABLE `object_totals` (
 	`type_id` text NOT NULL,
 	`total` text NOT NULL,
@@ -27,7 +28,12 @@ ALTER TABLE `object_types` ADD `totals_json` text;
 --> statement-breakpoint
 ALTER TABLE `object_types` ADD `build_json` text;
 --> statement-breakpoint
+ALTER TABLE `object_types` ADD `slots_json` text DEFAULT '{}' NOT NULL;
+--> statement-breakpoint
 CREATE INDEX `object_types_building` ON `object_types` (`id`) WHERE "object_types"."build_json" IS NOT NULL;
+--> statement-breakpoint
+UPDATE `object_types` SET `slots_json` = '{' || (SELECT group_concat(held.slot, ',') FROM (SELECT 0 + CAST(entry.key AS INTEGER) AS place, '"k' || (CAST(entry.key AS INTEGER) + 1) || '":"' || CASE WHEN entry.type = 'array' THEN (SELECT group_concat(part.value, '+') FROM json_each(entry.value) AS part) ELSE entry.value END || '"' AS slot FROM json_each(`object_types`.`indexes_json`) AS entry UNION ALL SELECT 10 + CAST(entry.key AS INTEGER) AS place, '"u' || (CAST(entry.key AS INTEGER) + 1) || '":"' || CASE WHEN entry.type = 'array' THEN (SELECT group_concat(part.value, '+') FROM json_each(entry.value) AS part) ELSE entry.value END || '"' AS slot FROM json_each(`object_types`.`unique_json`) AS entry ORDER BY place) AS held) || '}'
+WHERE `indexes_json` <> '[]' OR `unique_json` <> '[]';
 --> statement-breakpoint
 CREATE TRIGGER `object_records_totals_insert` AFTER INSERT ON `object_records`
 WHEN NEW.`totals_json` IS NOT NULL
@@ -75,7 +81,7 @@ END;
 DROP TRIGGER `cdep_object_types_upd`;
 --> statement-breakpoint
 CREATE TRIGGER `cdep_object_types_upd` AFTER UPDATE ON `object_types`
-WHEN (OLD.`id` IS NOT NEW.`id` OR OLD.`namespace` IS NOT NEW.`namespace` OR OLD.`type` IS NOT NEW.`type` OR OLD.`name` IS NOT NEW.`name` OR OLD.`description` IS NOT NEW.`description` OR OLD.`fields_json` IS NOT NEW.`fields_json` OR OLD.`indexes_json` IS NOT NEW.`indexes_json` OR OLD.`display_field` IS NOT NEW.`display_field` OR OLD.`storefront` IS NOT NEW.`storefront` OR OLD.`handle` IS NOT NEW.`handle` OR OLD.`build_json` IS NOT NEW.`build_json`)
+WHEN (OLD.`id` IS NOT NEW.`id` OR OLD.`namespace` IS NOT NEW.`namespace` OR OLD.`type` IS NOT NEW.`type` OR OLD.`name` IS NOT NEW.`name` OR OLD.`description` IS NOT NEW.`description` OR OLD.`fields_json` IS NOT NEW.`fields_json` OR OLD.`indexes_json` IS NOT NEW.`indexes_json` OR OLD.`display_field` IS NOT NEW.`display_field` OR OLD.`storefront` IS NOT NEW.`storefront` OR OLD.`handle` IS NOT NEW.`handle` OR OLD.`slots_json` IS NOT NEW.`slots_json` OR OLD.`build_json` IS NOT NEW.`build_json`)
   AND NEW.`storefront` = 1
 BEGIN
   INSERT INTO `cache_dep` (`dep`, `seq`)
@@ -85,4 +91,4 @@ BEGIN
   ON CONFLICT (`dep`) DO UPDATE SET `seq` = excluded.`seq`;
 END;
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (285, '0285_app_totals', 'c6eebf54479b22ab874d10509063e0e73564ff18020e062f35df03b644471e16');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (285, '0285_app_totals', '87f854b8396b152d83c04bee37565b2c5f43738329c1222f9afae93fd0cb26e8');

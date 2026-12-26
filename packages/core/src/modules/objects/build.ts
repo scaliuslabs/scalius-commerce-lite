@@ -12,37 +12,29 @@
 // the page that misses its record, and one of the two runs again.
 import { buildBatchGuard, isBatchGuardError, isDatabaseError, safeBatch, type Database } from "@scalius/database/client";
 import { objectRecords, objectTypes } from "@scalius/database/schema";
-import { indexFields, OBJECT_INDEX_COLUMNS, objectTotalId, OBJECT_UNIQUE_COLUMNS } from "@scalius/shared/plugins/app-storage";
-import type { ObjectField, ObjectTypeDeclaration } from "@scalius/shared/plugins/objects";
+import { OBJECT_INDEX_COLUMNS, OBJECT_UNIQUE_COLUMNS } from "@scalius/shared/plugins/app-storage";
+import type { ObjectField } from "@scalius/shared/plugins/objects";
 import { and, asc, eq, gt, isNotNull, sql, type SQL } from "drizzle-orm";
 import { ObjectError } from "./errors";
-import { buildPercent, parseBuild, recordColumns, storedShape, totalSlot, type ObjectBuild, type ObjectShape } from "./records";
+import { buildPercent, fillSlots, parseBuild, type ObjectBuild, type ObjectSlots } from "./slots";
 
 /** Records one page holds; each is one database call. */
 export const OBJECT_BUILD_PAGE = 90;
-/** Text one page's statement binds: D1 takes 2 MB, which 90 long records would pass. */
+/** Bytes one page's statement binds: D1 takes 2 MB, which 90 long records would pass. One more record may follow (at most 64 KiB, quoted). */
 const PAGE_TEXT_MAX = 1_000_000;
 const MOVED = "object_build_moved";
 type Column = (typeof OBJECT_INDEX_COLUMNS)[number] | (typeof OBJECT_UNIQUE_COLUMNS)[number] | "totalsJson";
+const encoder = new TextEncoder();
 
-const entrySlots = (columns: readonly string[], before: ObjectShape["indexes"], after: ObjectShape["indexes"]) =>
-  columns.filter((_column, at) => after[at] !== undefined && JSON.stringify(before[at]) !== JSON.stringify(after[at]));
-const totalSlots = (shape: ObjectShape) => Object.values(shape.totals ?? {}).map((total) => totalSlot(objectTotalId(total)));
-
-/** What a type of the shape `after` lacks over records written under `before`, and what was still being built. */
-export function slotsToBuild(before: ObjectShape & { building?: readonly string[] | undefined }, after: ObjectShape): string[] {
-  const kept = new Set(totalSlots(before));
-  const all = [...OBJECT_INDEX_COLUMNS.slice(0, after.indexes.length), ...totalSlots(after), ...OBJECT_UNIQUE_COLUMNS.slice(0, after.unique.length)];
-  const missing = new Set([
-    ...entrySlots(OBJECT_INDEX_COLUMNS, before.indexes, after.indexes), ...totalSlots(after).filter((slot) => !kept.has(slot)),
-    ...entrySlots(OBJECT_UNIQUE_COLUMNS, before.unique, after.unique), ...before.building ?? [],
-  ]);
-  return [...new Set(all)].filter((slot) => missing.has(slot));
-}
-
-/** `build_json` of a type that lacks these: nothing to build where there are no records. */
-export function buildJsonSql(typeId: string, slots: string[], records: number): SQL<string | null> | null {
-  if (!slots.length) return null;
+/**
+ * `build_json` after a change of a type's slots: what `added` lacks its records, beside what was still being built and
+ * stands where it stood. A walk nothing joined goes on from where it is.
+ */
+export function buildJsonSql(typeId: string, before: string | null, from: ObjectSlots, to: ObjectSlots, added: readonly string[], records: number): SQL<string | null> | string | null {
+  const build = parseBuild(before);
+  const kept = (build?.slots ?? []).filter((slot) => !added.includes(slot) && (slot.startsWith("t:") ? to.t?.includes(slot.slice(2)) : to[slot as "k1"] === from[slot as "k1"] && to[slot as "k1"] !== undefined));
+  if (!added.length) return build && kept.length ? JSON.stringify({ ...build, slots: kept }) : null;
+  const slots = [...kept, ...added];
   const walks = new Set(slots.map((slot) => slot.startsWith("u"))).size;
   return sql<string | null>`CASE WHEN EXISTS (SELECT 1 FROM ${objectRecords} WHERE ${objectRecords.typeId} = ${typeId}) THEN ${JSON.stringify({ slots, after: "", done: 0, total: records * walks } satisfies ObjectBuild)} ELSE NULL END`;
 }
@@ -51,32 +43,29 @@ export function buildJsonSql(typeId: string, slots: string[], records: number): 
  * Refuses a change no walk could finish, before anything is written: records that share a value now to be
  * unique, or hold a text too long to index. One read of the type's records, only when something is new.
  */
-export async function assertBuildable(db: Database, typeId: string, fields: readonly ObjectField[], shape: ObjectShape, slots: readonly string[]): Promise<void> {
+export async function assertBuildable(db: Database, typeId: string, fields: readonly ObjectField[], slots: ObjectSlots, added: readonly string[]): Promise<void> {
   const value = (field: string) => sql.raw(`CAST(json_extract("object_records"."data_json", '$.${field}') AS TEXT)`);
   const refused = (condition: SQL | undefined, group?: SQL) => {
     const rows = db.select({ id: sql<string>`min(${objectRecords.id})` }).from(objectRecords).where(and(eq(objectRecords.typeId, typeId), condition));
     return group ? rows.groupBy(group).having(sql`count(*) > 1`).limit(1).get() : rows.get();
   };
-  for (const [at, column] of OBJECT_UNIQUE_COLUMNS.entries()) {
-    if (!slots.includes(column)) continue;
-    const keys = indexFields(shape.unique[at]!);
+  for (const column of OBJECT_UNIQUE_COLUMNS) {
+    if (!added.includes(column)) continue;
+    const keys = slots[column]!.split("+");
     const found = await refused(and(...keys.map((key) => sql`${value(key)} IS NOT NULL`)), sql.join(keys.map(value), sql`, `));
     if (found) throw new ObjectError("object_unique_violation", `Existing records share a value required to be unique (${keys.join(" + ")}), record ${found.id} among them.`, { fields: keys });
   }
-  const declared = [
-    ...shape.indexes.filter((_entry, at) => slots.includes(OBJECT_INDEX_COLUMNS[at]!)).map(indexFields),
-    ...shape.unique.filter((_entry, at) => slots.includes(OBJECT_UNIQUE_COLUMNS[at]!)).map(indexFields),
-    ...Object.values(shape.totals ?? {}).filter((total) => slots.includes(totalSlot(objectTotalId(total)))).map((total) => total.by),
-  ];
-  const texts = [...new Set(declared.flat())].filter((key) => /_text$|^url$/.test(fields.find((field) => field.key === key)?.type ?? ""));
+  const indexed = added.flatMap((slot) => (slot.startsWith("t:") ? slot.slice(2).split(":")[0]! : slots[slot as "k1"]!).split("+"));
+  const texts = [...new Set(indexed)].filter((key) => /_text$|^url$/.test(fields.find((field) => field.key === key)?.type ?? ""));
   if (!texts.length) return;
-  const found = await refused(sql`(${sql.join(texts.map((key) => sql`length(${value(key)}) > 256`), sql` OR `)})`);
+  // Bytes, as the encoding counts them: 100 letters of Bangla are 300.
+  const found = await refused(sql`(${sql.join(texts.map((key) => sql`octet_length(${value(key)}) > 256`), sql` OR `)})`);
   if (found?.id) throw new ObjectError("object_invalid_index_value", `Record ${found.id} holds more than 256 bytes in a field to be indexed (${texts.join(", ")}).`);
 }
 
 export const objectBuildDueProbes = (db: Database) => [db.select({ id: objectTypes.id }).from(objectTypes).where(isNotNull(objectTypes.buildJson)).limit(1)];
 
-interface BuildingType { id: string; revision: number; fieldsJson: string; indexesJson: string; uniqueJson: string; totalsJson: string | null; buildJson: string | null }
+interface BuildingType { id: string; revision: number; fieldsJson: string; slotsJson: string; buildJson: string | null }
 interface Room {
   /** Pages left, one database call each; a page of a unique set asks once more for each set. */
   pages: number;
@@ -102,18 +91,23 @@ export interface ObjectBuildResult {
 export async function buildObjectTypes(db: Database, room: Room, typeId?: string): Promise<ObjectBuildResult> {
   const result: ObjectBuildResult = { records: 0, rowsWritten: 0, blocked: [], progress: [], more: false };
   const left = { ...room };
+  let failure: unknown;
   const types = await db.select({
-    id: objectTypes.id, revision: objectTypes.revision, fieldsJson: objectTypes.fieldsJson, indexesJson: objectTypes.indexesJson,
-    uniqueJson: objectTypes.uniqueJson, totalsJson: objectTypes.totalsJson, buildJson: objectTypes.buildJson,
+    id: objectTypes.id, revision: objectTypes.revision, fieldsJson: objectTypes.fieldsJson, slotsJson: objectTypes.slotsJson, buildJson: objectTypes.buildJson,
   }).from(objectTypes).where(and(isNotNull(objectTypes.buildJson), typeId === undefined ? undefined : eq(objectTypes.id, typeId))).orderBy(asc(objectTypes.id)).all();
   for (const type of types) {
     try {
       if (!(await buildType(db, type, left, result))) result.more = true;
     } catch (error) {
       // The type changed, or another run is on it: that one goes on.
-      if (!isBatchGuardError(error, MOVED)) throw error;
+      if (isBatchGuardError(error, MOVED)) continue;
+      // One type's failure stops no other's walk; it is told once every type had its turn.
+      failure ??= error;
+      result.more = true;
     }
   }
+  if (failure !== undefined && result.records === 0) throw failure;
+  if (failure !== undefined) console.warn(`[objects] an index is built later (${failure instanceof Error ? failure.name : "error"})`);
   return result;
 }
 
@@ -124,7 +118,7 @@ type Fill = { id: string; data: string } & Partial<Record<Column, string | null>
 
 /** Whether the walk of one type ended (or stands still at a record). */
 async function buildType(db: Database, type: BuildingType, room: Room, result: ObjectBuildResult): Promise<boolean> {
-  const declaration = { fields: JSON.parse(type.fieldsJson) as ObjectTypeDeclaration["fields"], ...storedShape(type) };
+  const held = JSON.parse(type.slotsJson) as ObjectSlots;
   let text = type.buildJson!;
   let build = parseBuild(text)!;
   let page: PageRow[] | null = null;
@@ -145,14 +139,14 @@ async function buildType(db: Database, type: BuildingType, room: Room, result: O
     if (page) {
       const { blocked: _passed, ...at } = build;
       const past = (records: number) => ({ ...at, done: (build.done ?? 0) + records });
-      const planned = planPage(declaration, columns, page);
+      const planned = planPage(type, columns, page);
       fills = planned.fills;
-      const shared: Stop | undefined = slots === uniques ? await sharedValue(db, type.id, declaration.unique, columns, page, fills, room) : undefined;
+      const shared: Stop | undefined = slots === uniques ? await sharedValue(db, type.id, held, columns, page, fills, room) : undefined;
       const stop: Stop | undefined = shared ?? planned.stop;
       if (stop) {
         const before: PageRow[] = page.slice(0, stop.at);
         fills = fills.filter((fill) => before.some((row) => row.id === fill.id));
-        next = { ...past(before.length), after: before.at(-1)?.id ?? build.after, ...(room.day ? { blocked: stop.message } : {}) };
+        next = { ...past(before.length), after: before.at(-1)?.id ?? build.after, ...(room.day || stop.message === build.blocked ? { blocked: stop.message } : {}) };
         stands = true;
         if (stop.message !== build.blocked) result.blocked.push({ typeId: type.id, message: stop.message });
       } else if (planned.end < page.length || page.length === OBJECT_BUILD_PAGE) next = { ...past(planned.end), after: page[planned.end - 1]!.id };
@@ -189,27 +183,28 @@ async function buildType(db: Database, type: BuildingType, room: Room, result: O
 }
 
 /** The columns each record of the page lacks, up to one the type cannot take, or to as much as a statement holds. */
-function planPage(declaration: Pick<ObjectTypeDeclaration, "fields"> & ObjectShape, columns: readonly Column[], page: readonly PageRow[]): { fills: Fill[]; end: number; stop?: Stop } {
+function planPage(type: BuildingType, columns: readonly Column[], page: readonly PageRow[]): { fills: Fill[]; end: number; stop?: Stop } {
   const fills: Fill[] = [];
   let text = 0;
   for (const [at, row] of page.entries()) {
     let values: Record<string, string | null>;
     try {
-      values = recordColumns(declaration, JSON.parse(row.dataJson) as Record<string, unknown>);
+      values = fillSlots(type, JSON.parse(row.dataJson) as Record<string, unknown>).columns;
     } catch (error) {
       if (error instanceof ObjectError) return { fills, end: at, stop: { at, message: `Record ${row.id}: ${error.message}` } };
       throw error;
     }
     if (!columns.some((column) => values[column] !== row[column])) continue;
     fills.push({ id: row.id, data: row.dataJson, ...Object.fromEntries(columns.map((column) => [column, values[column] ?? null])) });
-    text += columns.reduce((length, column) => length + (values[column]?.length ?? 0), row.dataJson.length);
+    // The text is quoted once more inside the parameter: its quotes and backslashes count twice.
+    text += encoder.encode(JSON.stringify([row.dataJson, ...columns.map((column) => values[column])])).byteLength;
     if (text > PAGE_TEXT_MAX) return { fills, end: at + 1 };
   }
   return { fills, end: page.length };
 }
 
 /** The first record to fill whose unique value another record holds, in the page or outside it. */
-async function sharedValue(db: Database, typeId: string, unique: ObjectShape["unique"], columns: readonly Column[], page: readonly PageRow[], fills: readonly Fill[], room: Room): Promise<Stop | undefined> {
+async function sharedValue(db: Database, typeId: string, held: ObjectSlots, columns: readonly Column[], page: readonly PageRow[], fills: readonly Fill[], room: Room): Promise<Stop | undefined> {
   const holders = new Map<string, string>();
   for (const column of columns as Array<"u1" | "u2">) {
     const values = fills.flatMap((fill) => fill[column] ?? []);
@@ -224,7 +219,7 @@ async function sharedValue(db: Database, typeId: string, unique: ObjectShape["un
     if (!value) continue;
     const holder = holders.get(`${column}:${value}`);
     if (holder !== undefined && holder !== fill.id) {
-      return { at: page.findIndex((row) => row.id === fill.id), message: `Records ${holder} and ${fill.id} share their ${indexFields(unique[OBJECT_UNIQUE_COLUMNS.indexOf(column)]!).join(" + ")}, which the type says no two do. Change one, and the store builds the rest.` };
+      return { at: page.findIndex((row) => row.id === fill.id), message: `Records ${holder} and ${fill.id} share their ${held[column]!.split("+").join(" + ")}, which the type says no two do. Change one, and the store builds the rest.` };
     }
     holders.set(`${column}:${value}`, fill.id);
   }

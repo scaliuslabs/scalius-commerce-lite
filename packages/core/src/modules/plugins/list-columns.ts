@@ -26,7 +26,7 @@ import {
 import { and, eq, inArray, sql, type AnyColumn, type SQL } from "drizzle-orm";
 import { ValidationError } from "@scalius/core/errors";
 import { toPluginInstallation, type PluginInstallation } from "./installations";
-import { objectTypeState, planCondition, planQuery, requireBuilt } from "@scalius/core/modules/objects";
+import { indexBuilding, objectTypeState, planCondition, planQuery, slotsOfIndex } from "@scalius/core/modules/objects";
 import { objectTypeId } from "@scalius/shared/plugins/objects";
 
 /** One app column, as the dashboard shows it. */
@@ -159,8 +159,10 @@ export async function appListFilterCondition(
       throw new ValidationError(`${column.key} cannot filter by this value: ${error instanceof Error ? error.message.slice(0, 200) : "invalid"}`);
     }
     const typeId = objectTypeId(column.pluginId, column.source.object);
-    if (plan.column) requireBuilt((await objectTypeState(db, typeId))[0], declaration, plan.column);
-    return inArray(idColumn, sql`(SELECT ${objectRecords.id} FROM ${objectRecords} WHERE ${and(eq(objectRecords.typeId, typeId), planCondition(plan))})`);
+    const [state] = await objectTypeState(db, typeId);
+    const slot = state && slotsOfIndex(state, plan.index!).find((name) => plan.unique || name.startsWith("k"));
+    if (state && !slot) throw indexBuilding(state);
+    return inArray(idColumn, sql`(SELECT ${objectRecords.id} FROM ${objectRecords} WHERE ${and(eq(objectRecords.typeId, typeId), slot ? planCondition(plan, objectRecords[slot]) : sql`1 = 0`)})`);
   }));
   return conditions.length === 0 ? undefined : and(...conditions);
 }

@@ -7,28 +7,27 @@
 // was written since the read. A store without such a field reads no record.
 import { safeBatch, type Database } from "@scalius/database/client";
 import { objectRecords, objectTypes } from "@scalius/database/schema";
-import { OBJECT_INDEX_COLUMNS, OBJECT_UNIQUE_COLUMNS } from "@scalius/shared/plugins/app-storage";
 import type { ObjectTypeDeclaration } from "@scalius/shared/plugins/objects";
 import { compactPhone } from "@scalius/shared/phone-input";
 import { and, asc, eq, gt, gte, or, sql, type SQL } from "drizzle-orm";
 import { inJsonArray } from "../../utils/in-json-array";
-import { hasShape, recordColumns, shapeColumns, type ObjectShape } from "../objects";
+import { fillSlots, holdTypes, isStoredType, type ObjectSlots } from "../objects";
 
 const PAGE = 5_000;
 /** The longest country code: what a number typed without it may lack. */
 const COUNTRY_CODE_DIGITS = 3;
 
-type ContactType = { id: string } & Pick<ObjectTypeDeclaration, "fields" | "indexes" | "unique" | "totals">;
+type ContactType = { id: string; fieldsJson: string; slotsJson: string } & Pick<ObjectTypeDeclaration, "fields">;
 
 /** The types with a contact field as one scalar, for a statement the erasure sends anyway (`contactTypesOf`). */
 export function contactTypesSql(): SQL<string | null> {
-  return sql<string | null>`(SELECT json_group_array(json_object('id', marked.id, 'fields', marked.fields_json, 'indexes', marked.indexes_json, 'unique', marked.unique_json, 'totals', marked.totals_json))
+  return sql<string | null>`(SELECT json_group_array(json_object('id', marked.id, 'fields', marked.fields_json, 'slots', marked.slots_json))
     FROM ${objectTypes} AS marked WHERE instr(marked.fields_json, '"contact":{') > 0)`;
 }
 
 export function contactTypesOf(scalar: string | null | undefined): ContactType[] {
-  return (JSON.parse(scalar ?? "[]") as Array<{ id: string; fields: string; indexes: string; unique: string; totals: string | null }>)
-    .map((type) => ({ id: type.id, fields: JSON.parse(type.fields), indexes: JSON.parse(type.indexes), unique: JSON.parse(type.unique), ...(type.totals ? { totals: JSON.parse(type.totals) } : {}) }));
+  return (JSON.parse(scalar ?? "[]") as Array<{ id: string; fields: string; slots: string }>)
+    .map((type) => ({ id: type.id, fields: JSON.parse(type.fields), fieldsJson: type.fields, slotsJson: type.slots }));
 }
 
 /**
@@ -60,23 +59,6 @@ async function recordsOf(db: Database, typeId: string, field: string, contacts: 
   }
 }
 
-/**
- * What the record fills with a field less. Its values were indexed when the app wrote them; one an index or total still
- * being built cannot take (build.ts stands still there) stays outside that one, and never holds up the erasure.
- */
-function clearedColumns(type: ContactType, data: Record<string, unknown>): Record<string, string | null> {
-  const none = { fields: type.fields, indexes: [], unique: [] };
-  const filled = (part: Partial<ObjectShape>) => {
-    try { return recordColumns({ ...none, ...part }, data); } catch { return null; }
-  };
-  const totals = Object.entries(type.totals ?? {}).filter(([name, total]) => filled({ totals: { [name]: total } }));
-  return filled(type) ?? {
-    ...filled({ totals: Object.fromEntries(totals) }),
-    ...Object.fromEntries(type.indexes.map((entry, at) => [OBJECT_INDEX_COLUMNS[at], filled({ indexes: [entry] })?.k1 ?? null])),
-    ...Object.fromEntries(type.unique.map((entry, at) => [OBJECT_UNIQUE_COLUMNS[at], filled({ unique: [entry] })?.u1 ?? null])),
-  };
-}
-
 /** For the erasure's batch: each record that names the person goes, or loses only the field, as its type says. */
 export async function eraseRecordContacts(db: Database, types: readonly ContactType[], contacts: readonly string[]) {
   if (contacts.length === 0) return [];
@@ -97,12 +79,20 @@ export async function eraseRecordContacts(db: Database, types: readonly ContactT
     if (cleared.length === 0) continue;
     for (const row of await db.select({ id: objectRecords.id, dataJson: objectRecords.dataJson, revision: objectRecords.revision }).from(objectRecords).where(of(cleared)).all()) {
       const data = Object.fromEntries(Object.entries(JSON.parse(row.dataJson) as Record<string, unknown>).filter(([key]) => !emptied.get(row.id)!.includes(key)));
-      const { k1, k2, k3, k4, u1, u2, totalsJson } = clearedColumns(type, data);
+      // Its values were indexed when the app wrote them. One a slot still being built cannot take stays outside it
+      // (build.ts stands still there), and a unique set holds what it held, or nothing once a field of it is gone: no
+      // index ever holds up an erasure.
+      const { columns } = fillSlots(type, data, new Set());
+      const slots = JSON.parse(type.slotsJson) as ObjectSlots;
+      const lost = (index: string | undefined) => index !== undefined && emptied.get(row.id)!.some((field) => index.split("+").includes(field));
       // Only as it was read, and its type too: what the app wrote or changed since is found by the look after the commit
       // (eraseLateRecordContacts).
-      statements.push(db.update(objectRecords).set({ dataJson: JSON.stringify(data), revision: row.revision + 1, updatedAt: sql`unixepoch()`, k1, k2, k3, k4, u1, u2, totalsJson })
-        .where(and(eq(objectRecords.typeId, type.id), eq(objectRecords.id, row.id), eq(objectRecords.revision, row.revision), hasShape(type.id, shapeColumns(type)))));
+      statements.push(db.update(objectRecords).set({
+        dataJson: JSON.stringify(data), revision: row.revision + 1, updatedAt: sql`unixepoch()`, k1: columns.k1, k2: columns.k2, k3: columns.k3, k4: columns.k4, totalsJson: columns.totalsJson,
+        ...(lost(slots.u1) ? { u1: null } : {}), ...(lost(slots.u2) ? { u2: null } : {}),
+      }).where(and(eq(objectRecords.typeId, type.id), eq(objectRecords.id, row.id), eq(objectRecords.revision, row.revision), isStoredType(type.id, type))));
     }
+    statements.push(...holdTypes(db, [type.id]));
   }
   return statements;
 }

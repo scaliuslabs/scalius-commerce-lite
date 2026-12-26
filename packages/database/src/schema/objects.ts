@@ -19,6 +19,8 @@ export const objectTypes = sqliteTable("object_types", {
   revision: integer("revision").notNull().default(1),
   createdAt: integer("created_at").notNull().default(UNIX_NOW),
   updatedAt: integer("updated_at").notNull().default(UNIX_NOW),
+  /** Which column of `object_records` holds which index, by its fields, and the totals kept (core modules/objects/slots.ts). */
+  slotsJson: text("slots_json").notNull().default("{}"),
   /** The totals an app's type declares, by name; null: none. */
   totalsJson: text("totals_json"),
   /** What a change of the type added and the maintenance drain still fills: `{ slots, after, blocked? }`; null: nothing. */

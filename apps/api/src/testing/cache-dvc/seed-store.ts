@@ -27,7 +27,7 @@ import {
   type StorefrontSection,
 } from "@scalius/shared/storefront-theme";
 import { PLUGIN_API_VERSION, parsePluginManifest, pluginGrantKey, pluginGrantRequest } from "@scalius/shared/plugins";
-import { recordIndexColumns } from "@scalius/core/modules/objects";
+import { declaredSlots, recordIndexColumns, slotsText } from "@scalius/core/modules/objects";
 
 /** Seconds; 2026-09-21T14:13:20Z. Simulated time starts here. */
 export const DVC_SEED_EPOCH = 1_790_000_000;
@@ -158,9 +158,9 @@ function pluginSeedSql(): string {
     ('function', 'checkout.discounts', 'acme.dvc-active', 100),
     ('event', 'order.paid', 'acme.dvc-active', 100),
     ('function', 'checkout.discounts', 'acme.dvc-disabled', 200);
-  INSERT INTO object_types (id, namespace, type, name, fields_json, indexes_json, unique_json, admin, storefront, events, created_at, updated_at) VALUES
-    ('oty_acme.dvc-active.notes', 'acme.dvc-active', 'notes', 'Notes', ${q(active.objects.notes!.fields)}, ${q(active.objects.notes!.indexes)}, ${q(active.objects.notes!.unique)}, 'edit', 0, 0, ${T}, ${T}),
-    ('oty_acme.dvc-active.questions', 'acme.dvc-active', 'questions', 'Questions', ${q(questions.fields)}, ${q(questions.indexes)}, ${q(questions.unique)}, 'edit', 1, 0, ${T}, ${T});
+  INSERT INTO object_types (id, namespace, type, name, fields_json, indexes_json, unique_json, slots_json, admin, storefront, events, created_at, updated_at) VALUES
+    ('oty_acme.dvc-active.notes', 'acme.dvc-active', 'notes', 'Notes', ${q(active.objects.notes!.fields)}, ${q(active.objects.notes!.indexes)}, ${q(active.objects.notes!.unique)}, ${q(slotsText(declaredSlots(active.objects.notes!)))}, 'edit', 0, 0, ${T}, ${T}),
+    ('oty_acme.dvc-active.questions', 'acme.dvc-active', 'questions', 'Questions', ${q(questions.fields)}, ${q(questions.indexes)}, ${q(questions.unique)}, ${q(slotsText(declaredSlots(questions)))}, 'edit', 1, 0, ${T}, ${T});
   INSERT INTO object_records (type_id, id, status, data_json, pub, position, revision, k1, k2, k3, created_at, updated_at) VALUES
     ${question("q1", { product: "p_linen", question: "Does it shrink?", rank: 1 }, 1, T + 1)},
     ${question("q2", { product: "p_linen", question: "Is it lined?", rank: 2 }, 1, T + 2)},

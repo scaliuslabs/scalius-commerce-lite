@@ -438,6 +438,8 @@ A `where` takes values for an index's leading fields and then at most one range,
 await ctx.objects.expenses.query({ where: { account: "rent", day: { gte: "2026-12-01", lt: "2027-01-01" } } });
 ```
 
+A cursor holds a place in the order, not a copy of the list: a record whose place changes while you page can be skipped or come twice.
+
 A total is a count and sums the store keeps with the records, in the same write, so reading a year costs the same as reading a day. Declare what you group `by` (1 to 4 fields, the one you will give a value for first) and what you `sum` (up to 4 integer or money fields):
 
 ```ts fragment
@@ -458,8 +460,10 @@ const { rows } = await ctx.objects.expenses.totals("by_month", { where: { month:
 
 An update may add an index, a unique set or a total to a type that has records. The store builds it in the background: a few hundred records at once, the rest within minutes (a store at small capacity spends at most 24,000 written rows a day on it, about 8,000 records). Until it is built, a read through it fails with `object_index_building`, whose message (and `error.details.percent` of `ctx.api.call`) says how much is done; everything else goes on, and writes fill it at once. While a build lasts, the log on your app's page says once a day how far it is, and when it ended: show your users the same, not an error.
 
-- Add new indexes and unique sets **at the end** of their lists. The store knows them by their place, so one that moves up or down is built again. Totals are known by what they add up: name and order them as you like.
-- Records that already share a value of a new unique set, or hold more than 256 bytes in a text to be indexed, stop the update with the reason.
+- The store knows an index by its fields and a total by what it adds up, never by its place: order them as you like. An index an update drops keeps its records while a place is free, so undoing the update finds it ready.
+- An update of a running app whose checkout functions or buyer pages list records through a new index starts when that index is built. Until then the update is refused with `object_index_building`, the version before goes on, and the store builds the index beside its own (four in all, so drop one a release earlier when you use four).
+- While both versions run, a write of either fills what the other needs. A value the installed version cannot index or add up is refused.
+- Records that already share a value of a new unique set, or hold more than 256 bytes in a text to be indexed (about 85 letters of Bangla), stop the update with the reason.
 
 ### Another app's records
 

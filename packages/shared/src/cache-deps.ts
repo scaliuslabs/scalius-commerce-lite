@@ -959,7 +959,7 @@ const CACHE_DEP_TABLE_RULES = {
   object_types: {
     kinds: ["obj"],
     // The indexes are visible: a filtered read (`where`) finds its slot by them.
-    // So is what is being built: such a slot is not read, until it is ready.
+    // So are the columns they stand in (slots_json), and what is being built: such a slot is not read, until it is ready.
     noise: ["revision", "created_at", "updated_at", "admin", "events", "unique_json", "totals_json"],
     note: "A public type advances its type-wide `obj:<id>` and its own `obj:<id>:type`, which a filtered reader declares instead of the type-wide key.",
     rules: everyChange([{ prefix: "obj:", columns: ["id"] }, { prefix: "obj:", columns: ["id"], suffix: ":type" }])

@@ -44,8 +44,11 @@ export interface IndexRange { gte: string; lt: string }
 
 /** How a query finds its records: by id, or through one index column. */
 export interface ObjectQueryPlan {
-  /** Null: every record of the type, by id. */
+  /** Null: every record of the type, by id. The place the declaration gives the index; the store keeps its own (`index`). */
   column: ObjectColumn | null;
+  /** The index by what it holds (`objectIndexId`), and whether it is a unique set. */
+  index: string | null;
+  unique: boolean;
   /** The one encoding that matches, or the range that does; both null: every record. */
   equals: string | null;
   range: IndexRange | null;
@@ -64,6 +67,8 @@ export interface ObjectTotalsRow { key: Record<string, unknown>; count: number; 
 
 export const indexFields = (entry: string | readonly string[]): string[] => (typeof entry === "string" ? [entry] : [...entry]);
 
+/** An index or unique set is known by its fields, not by its place: one that only moved in a declaration is the same. */
+export const objectIndexId = (entry: string | readonly string[]): string => indexFields(entry).join("+");
 /**
  * A total is known by what it adds up, not by its name or place: an update
  * that keeps the definition keeps its rows, and a changed one shares none.
@@ -249,7 +254,13 @@ export function objectStorageRules(refuse: RefuseStorage<ObjectErrorCode>) {
     const totals = Object.values(declaration.totals ?? {});
     if (!totals.length) return null;
     return [...new Map(totals.map((total) => {
-      const amount = (at: number) => Number(data[total.sum?.[at] ?? ""] ?? 0);
+      const amount = (at: number) => {
+        const field = total.sum?.[at] ?? "";
+        const value = data[field] ?? 0;
+        // A run of the version before an update may still write what the field held then.
+        if (!Number.isSafeInteger(value)) refuse("object_invalid", `${field} is added up, so it holds a whole number.`);
+        return value as number;
+      };
       const id = objectTotalId(total);
       return [id, {
         t: id, k: encodeIndexTuple(total.by.map((field) => indexedValue(declaration, field, data[field])), total.by),
@@ -319,17 +330,17 @@ export function objectStorageRules(refuse: RefuseStorage<ObjectErrorCode>) {
    */
   function planQuery(declaration: Pick<ObjectTypeDeclaration, "fields" | "indexes" | "unique">, where: ObjectWhere = {}, orderBy?: { field: string }): ObjectQueryPlan {
     const order = orderBy?.field === "id" ? undefined : orderBy?.field;
-    const plan = (column: ObjectColumn | null, found: Pick<ObjectQueryPlan, "equals" | "range">, ordered = false): ObjectQueryPlan => ({
-      column, ...found, ordered, fingerprint: `${column ?? "id"}:${fnv1a(found.equals ?? `${found.range?.gte}-${found.range?.lt}`)}:${orderBy?.field ?? ""}`,
+    const plan = (column: ObjectColumn | null, index: string | null, found: Pick<ObjectQueryPlan, "equals" | "range">, ordered = false): ObjectQueryPlan => ({
+      column, index, unique: column?.startsWith("u") ?? false, ...found, ordered, fingerprint: `${index ?? "id"}:${fnv1a(found.equals ?? `${found.range?.gte}-${found.range?.lt}`)}:${orderBy?.field ?? ""}`,
     });
-    if (Object.keys(where).length === 0 && order === undefined) return plan(null, { equals: null, range: null });
+    if (Object.keys(where).length === 0 && order === undefined) return plan(null, null, { equals: null, range: null });
     for (const [slot, entry] of declaration.indexes.entries()) {
       const fields = indexFields(entry);
       const at = tupleRange(declaration, fields, where);
       if (!at || (at.ranged && orderBy?.field === "id")) continue;
       const exact = at.fixed === fields.length;
       if (order !== undefined && (exact ? !fields.includes(order) : fields[at.fixed] !== order)) continue;
-      return plan(OBJECT_INDEX_COLUMNS[slot]!, exact ? { equals: at.prefix, range: null } : { equals: null, range: { gte: at.gte, lt: at.lt } }, !exact && (at.ranged || order !== undefined));
+      return plan(OBJECT_INDEX_COLUMNS[slot]!, objectIndexId(entry), exact ? { equals: at.prefix, range: null } : { equals: null, range: { gte: at.gte, lt: at.lt } }, !exact && (at.ranged || order !== undefined));
     }
     // A unique set leaves out records missing any of its fields, so it answers
     // only an exact lookup with every value given.
@@ -337,7 +348,7 @@ export function objectStorageRules(refuse: RefuseStorage<ObjectErrorCode>) {
       const fields = indexFields(entry);
       const at = tupleRange(declaration, fields, where);
       if (!at || at.fixed !== fields.length || fields.some((field) => where[field] === null || where[field] === undefined) || (order !== undefined && !fields.includes(order))) continue;
-      return plan(OBJECT_UNIQUE_COLUMNS[slot]!, { equals: at.prefix, range: null });
+      return plan(OBJECT_UNIQUE_COLUMNS[slot]!, objectIndexId(entry), { equals: at.prefix, range: null });
     }
     const declared = [
       ...declaration.indexes.map((entry) => indexFields(entry).join("+")),
