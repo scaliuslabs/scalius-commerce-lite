@@ -53,10 +53,6 @@ export interface ShopCopy {
     differs: string;
     notListed: string;
     noSpecs: string;
-    /** The floating link to the comparison: "Compare (3)" (`count` in the page's digits). */
-    tray: (count: string) => string;
-    add: string;
-    added: string;
   };
   cart: {
     popularNow: string;
@@ -113,9 +109,6 @@ const EN: ShopCopy = {
     differs: "(differs)",
     notListed: "Not listed",
     noSpecs: "These products have no specifications listed yet.",
-    tray: (count) => `Compare (${count})`,
-    add: "Add to Compare",
-    added: "Added to Compare",
   },
   cart: {
     popularNow: "Popular now",
@@ -168,9 +161,6 @@ const BN: ShopCopy = {
     differs: "(আলাদা)",
     notListed: "দেওয়া নেই",
     noSpecs: "এই পণ্যগুলোর কোনো স্পেসিফিকেশন এখনো দেওয়া নেই।",
-    tray: (count) => `তুলনা (${count})`,
-    add: "তুলনায় যোগ করুন",
-    added: "তুলনায় যোগ হয়েছে",
   },
   cart: {
     popularNow: "এখন জনপ্রিয়",

@@ -6,6 +6,8 @@
 
 export interface ChromeCopy {
   skipToContent: string;
+  /** The close button of a box an app floats in (components/apps/AppFloat.astro). */
+  close: string;
   home: string;
   topBar: { trackOrder: string };
   header: {
@@ -87,6 +89,7 @@ export interface ChromeCopy {
 
 export const CHROME_EN: ChromeCopy = {
   skipToContent: "Skip to content",
+  close: "Close",
   home: "Home",
   topBar: { trackOrder: "Track your order" },
   header: {
@@ -162,6 +165,7 @@ export const CHROME_EN: ChromeCopy = {
 
 export const CHROME_BN: ChromeCopy = {
   skipToContent: "মূল অংশে যান",
+  close: "বন্ধ করুন",
   home: "হোম",
   topBar: { trackOrder: "অর্ডার ট্র্যাক করুন" },
   header: {
