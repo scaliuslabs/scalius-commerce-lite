@@ -16,12 +16,11 @@ export const isCustomsCode = (value: string): boolean => CODE.test(value);
 /** A fact left out keeps what the SKU has; null clears it. */
 export const skuCustomsInputSchema = z.object({
   code: z.string().regex(CODE, "Send the customs (HS) code as 6 to 14 digits, without dots.").nullable().optional()
-    .describe("The customs tariff (HS) code: 6 to 14 digits."),
-  originCountry: z.string().regex(COUNTRY, "Send the country as its ISO 3166-1 alpha-2 code (BD).").nullable().optional()
-    .describe("Where the goods were made (ISO 3166-1 alpha-2)."),
+    .describe("HS code"),
+  originCountry: z.string().regex(COUNTRY, "Send the country as its ISO 3166-1 alpha-2 code (BD).").nullable().optional(),
   description: z.string().trim().min(1).max(CUSTOMS_DESCRIPTION_MAX)
     .regex(/^\P{Cc}*$/u, "Write the customs description on one line.").nullable().optional()
-    .describe("What it is, in English, for customs."),
+    .describe("In English"),
 }).strict();
 export type SkuCustomsInput = z.infer<typeof skuCustomsInputSchema>;
 

@@ -4414,7 +4414,7 @@ Body:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `items` | { name: string, description?: string \| null, slug?: string, status?: "active" \| "draft", condition: "new" \| "refurbished" \| "used", categoryId?: string \| null, brandId?: string \| null, metaTitle?: string \| null, metaDescription?: string \| null, options?: { name, values, standardMapping?, swatches? }[], variants: { sku, priceMinor, optionValues?, barcode?, barcodeType?, trackInventory?, weightGrams? }[], mediaIds?: string[], salesChannelIds?: string[], attributes?: { attributeId, value }[], key: string }[] | yes | The items to create, each the single create's body plus `key`. At most the store's own bound per call: over it is refused with 400 and nothing is created; 1 to 20 items |
+| `items` | { name: string, description?: string \| null, slug?: string, status?: "active" \| "draft", condition: "new" \| "refurbished" \| "used", categoryId?: string \| null, brandId?: string \| null, metaTitle?: string \| null, metaDescription?: string \| null, options?: { name, values, standardMapping?, swatches? }[], variants: { sku, priceMinor, optionValues?, barcode?, barcodeType?, trackInventory?, weightGrams?, customs? }[], mediaIds?: string[], salesChannelIds?: string[], attributes?: { attributeId, value }[], key: string }[] | yes | The items to create, each the single create's body plus `key`. At most the store's own bound per call: over it is refused with 400 and nothing is created; 1 to 20 items |
 
 Response `data`:
 
@@ -4488,7 +4488,7 @@ Body:
 | `metaTitle` | string \| null |  | at most 200 characters |
 | `metaDescription` | string \| null |  | at most 500 characters |
 | `options` | { name: string, values: string[], standardMapping?: "size" \| "color" \| "material" \| "pattern" \| "none", swatches?: Record<string, { color, mediaId }> }[] |  | Merchant-named options (up to five). Leave empty for a product sold as one SKU; at most 5 items; default `[]` |
-| `variants` | { sku: string, priceMinor: integer, optionValues?: Record<string, string>, barcode?: string \| null, barcodeType?: "ean13" \| "upc" \| "isbn" \| "gtin" \| "code128" \| "custom" \| null \| null, trackInventory?: boolean, weightGrams?: number \| null }[] | yes | With options, one SKU per combination, each using every option's value; without options, exactly one; 1 to 150 items |
+| `variants` | { sku: string, priceMinor: integer, optionValues?: Record<string, string>, barcode?: string \| null, barcodeType?: "ean13" \| "upc" \| "isbn" \| "gtin" \| "code128" \| "custom" \| null \| null, trackInventory?: boolean, weightGrams?: number \| null, customs?: { code?, originCountry?, description? } \| null }[] | yes | With options, one SKU per combination, each using every option's value; without options, exactly one; 1 to 150 items |
 | `mediaIds` | string[] |  | Ready media library files (`media.import_url`), in gallery order; the first is featured; at most 50 items; default `[]` |
 | `salesChannelIds` | string[] |  | The sales channels to publish it to. Omit to publish it to every channel; at most 50 items |
 | `attributes` | { attributeId: string, value: string }[] |  | Its specification values (`product_specs.list` reads them, `product_specs.set` changes them), each attribute once; live attributes only; at most 90 items |
@@ -6479,6 +6479,7 @@ Body:
 | `trackInventory` | boolean |  | Count its stock. It starts at 0: set quantities through inventory; default `true` |
 | `weightGrams` | number \| null |  | 0 to 1000000 |
 | `mediaId` | string \| null |  | Its own image: a file in the product's gallery. Omit or null to show the featured image; 8 to 160 characters |
+| `customs` | { code?: string \| null, originCountry?: string \| null, description?: string \| null } \| null |  | What customs asks of a parcel abroad. A fact left out keeps its value. Null clears the three |
 
 Response `data`:
 
@@ -6597,6 +6598,7 @@ Body:
 | `trackInventory` | boolean |  |  |
 | `weightGrams` | number \| null |  | 0 to 1000000 |
 | `mediaId` | string \| null |  | Its own image, a file in the product's gallery; null shows the featured image; 8 to 160 characters |
+| `customs` | { code?: string \| null, originCountry?: string \| null, description?: string \| null } \| null |  | What customs asks of a parcel abroad. A fact left out keeps its value. Null clears the three |
 
 Response `data`:
 
@@ -7716,7 +7718,7 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `imageUrl` | string \| null | yes | at most 2048 characters |
 | `currency` | string | yes | 3 to 3 characters |
 | `priceMinor` | integer | yes |  |
-| `variants` | { id: string, sku: string, priceMinor: integer, barcode: string \| null, trackInventory: boolean, fulfillmentKind: string, isDefault: boolean, barcodeType: string \| null, weightGrams: number \| null, optionValues: Record<string, string>, mediaId: string \| null }[] | yes |  |
+| `variants` | { id: string, sku: string, priceMinor: integer, barcode: string \| null, trackInventory: boolean, fulfillmentKind: string, isDefault: boolean, barcodeType: string \| null, weightGrams: number \| null, optionValues: Record<string, string>, mediaId: string \| null, customs: { code, originCountry, description } \| null }[] | yes |  |
 | `createdAt` | string | yes | 1 to 40 characters; ISO 8601 date-time |
 | `updatedAt` | string | yes | 1 to 40 characters; ISO 8601 date-time |
 | `deletedAt` | string \| null | yes | 1 to 40 characters; ISO 8601 date-time |

@@ -33035,19 +33035,16 @@ export type PostApiV1AdminResourcesProductsData = {
             trackInventory?: boolean;
             weightGrams?: number | null;
             /**
-             * What customs asks when a parcel with it leaves the country: `{ "code": "610910", "originCountry": "BD", "description": "Cotton T-shirt" }`. A fact left out keeps its value; null clears them all.
+             * What customs asks of a parcel abroad. A fact left out keeps its value. Null clears the three.
              */
             customs?: {
                 /**
-                 * The customs tariff (HS) code: 6 to 14 digits.
+                 * HS code
                  */
                 code?: string | null;
-                /**
-                 * Where the goods were made (ISO 3166-1 alpha-2).
-                 */
                 originCountry?: string | null;
                 /**
-                 * What it is, in English, for customs.
+                 * In English
                  */
                 description?: string | null;
             } | null;
@@ -35277,19 +35274,16 @@ export type PostApiV1AdminResourcesProductsBatchData = {
                 trackInventory?: boolean;
                 weightGrams?: number | null;
                 /**
-                 * What customs asks when a parcel with it leaves the country: `{ "code": "610910", "originCountry": "BD", "description": "Cotton T-shirt" }`. A fact left out keeps its value; null clears them all.
+                 * What customs asks of a parcel abroad. A fact left out keeps its value. Null clears the three.
                  */
                 customs?: {
                     /**
-                     * The customs tariff (HS) code: 6 to 14 digits.
+                     * HS code
                      */
                     code?: string | null;
-                    /**
-                     * Where the goods were made (ISO 3166-1 alpha-2).
-                     */
                     originCountry?: string | null;
                     /**
-                     * What it is, in English, for customs.
+                     * In English
                      */
                     description?: string | null;
                 } | null;
@@ -35440,19 +35434,16 @@ export type PostApiV1AdminResourcesProductsByIdVariantsData = {
          */
         mediaId?: string | null;
         /**
-         * What customs asks when a parcel with it leaves the country: `{ "code": "610910", "originCountry": "BD", "description": "Cotton T-shirt" }`. A fact left out keeps its value; null clears them all.
+         * What customs asks of a parcel abroad. A fact left out keeps its value. Null clears the three.
          */
         customs?: {
             /**
-             * The customs tariff (HS) code: 6 to 14 digits.
+             * HS code
              */
             code?: string | null;
-            /**
-             * Where the goods were made (ISO 3166-1 alpha-2).
-             */
             originCountry?: string | null;
             /**
-             * What it is, in English, for customs.
+             * In English
              */
             description?: string | null;
         } | null;
@@ -35563,19 +35554,16 @@ export type PatchApiV1AdminResourcesProductsByIdVariantsByVariantIdData = {
          */
         mediaId?: string | null;
         /**
-         * What customs asks when a parcel with it leaves the country: `{ "code": "610910", "originCountry": "BD", "description": "Cotton T-shirt" }`. A fact left out keeps its value; null clears them all.
+         * What customs asks of a parcel abroad. A fact left out keeps its value. Null clears the three.
          */
         customs?: {
             /**
-             * The customs tariff (HS) code: 6 to 14 digits.
+             * HS code
              */
             code?: string | null;
-            /**
-             * Where the goods were made (ISO 3166-1 alpha-2).
-             */
             originCountry?: string | null;
             /**
-             * What it is, in English, for customs.
+             * In English
              */
             description?: string | null;
         } | null;
@@ -70573,15 +70561,12 @@ export type GetApiV1AdminSettingsStoreSetupSampleCatalogResponses = {
                     imageUrl: string | null;
                     customs?: {
                         /**
-                         * The customs tariff (HS) code: 6 to 14 digits.
+                         * HS code
                          */
                         code?: string | null;
-                        /**
-                         * Where the goods were made (ISO 3166-1 alpha-2).
-                         */
                         originCountry?: string | null;
                         /**
-                         * What it is, in English, for customs.
+                         * In English
                          */
                         description?: string | null;
                     } | null;
@@ -70649,15 +70634,12 @@ export type PostApiV1AdminSettingsStoreSetupSampleCatalogProductsData = {
                 imageUrl: string | null;
                 customs?: {
                     /**
-                     * The customs tariff (HS) code: 6 to 14 digits.
+                     * HS code
                      */
                     code?: string | null;
-                    /**
-                     * Where the goods were made (ISO 3166-1 alpha-2).
-                     */
                     originCountry?: string | null;
                     /**
-                     * What it is, in English, for customs.
+                     * In English
                      */
                     description?: string | null;
                 } | null;
@@ -85651,15 +85633,12 @@ export type PostApiV1AdminProductsData = {
                 warrantyPolicyId?: string | null;
                 customs?: {
                     /**
-                     * The customs tariff (HS) code: 6 to 14 digits.
+                     * HS code
                      */
                     code?: string | null;
-                    /**
-                     * Where the goods were made (ISO 3166-1 alpha-2).
-                     */
                     originCountry?: string | null;
                     /**
-                     * What it is, in English, for customs.
+                     * In English
                      */
                     description?: string | null;
                 } | null;
@@ -85693,15 +85672,12 @@ export type PostApiV1AdminProductsData = {
             weight?: number | null;
             customs?: {
                 /**
-                 * The customs tariff (HS) code: 6 to 14 digits.
+                 * HS code
                  */
                 code?: string | null;
-                /**
-                 * Where the goods were made (ISO 3166-1 alpha-2).
-                 */
                 originCountry?: string | null;
                 /**
-                 * What it is, in English, for customs.
+                 * In English
                  */
                 description?: string | null;
             } | null;
@@ -87785,15 +87761,12 @@ export type PutApiV1AdminProductsByIdData = {
                 warrantyPolicyId?: string | null;
                 customs?: {
                     /**
-                     * The customs tariff (HS) code: 6 to 14 digits.
+                     * HS code
                      */
                     code?: string | null;
-                    /**
-                     * Where the goods were made (ISO 3166-1 alpha-2).
-                     */
                     originCountry?: string | null;
                     /**
-                     * What it is, in English, for customs.
+                     * In English
                      */
                     description?: string | null;
                 } | null;
@@ -87821,15 +87794,12 @@ export type PutApiV1AdminProductsByIdData = {
             weight: number | null;
             customs?: {
                 /**
-                 * The customs tariff (HS) code: 6 to 14 digits.
+                 * HS code
                  */
                 code?: string | null;
-                /**
-                 * Where the goods were made (ISO 3166-1 alpha-2).
-                 */
                 originCountry?: string | null;
                 /**
-                 * What it is, in English, for customs.
+                 * In English
                  */
                 description?: string | null;
             } | null;
@@ -88234,15 +88204,12 @@ export type PostApiV1AdminProductsByIdVariantsData = {
         warrantyPolicyId?: string | null;
         customs?: {
             /**
-             * The customs tariff (HS) code: 6 to 14 digits.
+             * HS code
              */
             code?: string | null;
-            /**
-             * Where the goods were made (ISO 3166-1 alpha-2).
-             */
             originCountry?: string | null;
             /**
-             * What it is, in English, for customs.
+             * In English
              */
             description?: string | null;
         } | null;
@@ -88470,15 +88437,12 @@ export type PutApiV1AdminProductsByIdVariantsByVariantIdData = {
         warrantyPolicyId?: string | null;
         customs?: {
             /**
-             * The customs tariff (HS) code: 6 to 14 digits.
+             * HS code
              */
             code?: string | null;
-            /**
-             * Where the goods were made (ISO 3166-1 alpha-2).
-             */
             originCountry?: string | null;
             /**
-             * What it is, in English, for customs.
+             * In English
              */
             description?: string | null;
         } | null;
@@ -88662,15 +88626,12 @@ export type PutApiV1AdminProductsByIdOptionsMatrixData = {
             warrantyPolicyId?: string | null;
             customs?: {
                 /**
-                 * The customs tariff (HS) code: 6 to 14 digits.
+                 * HS code
                  */
                 code?: string | null;
-                /**
-                 * Where the goods were made (ISO 3166-1 alpha-2).
-                 */
                 originCountry?: string | null;
                 /**
-                 * What it is, in English, for customs.
+                 * In English
                  */
                 description?: string | null;
             } | null;
@@ -99881,15 +99842,12 @@ export type PostApiV1AdminImportProductsData = {
                 imageUrl: string | null;
                 customs?: {
                     /**
-                     * The customs tariff (HS) code: 6 to 14 digits.
+                     * HS code
                      */
                     code?: string | null;
-                    /**
-                     * Where the goods were made (ISO 3166-1 alpha-2).
-                     */
                     originCountry?: string | null;
                     /**
-                     * What it is, in English, for customs.
+                     * In English
                      */
                     description?: string | null;
                 } | null;

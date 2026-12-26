@@ -84,7 +84,7 @@ const variantInput = z.object({
   trackInventory: z.boolean().default(true).openapi({ description: "Count its stock. It starts at 0: set quantities through inventory." }),
   weightGrams: z.number().min(0).max(1_000_000).nullable().optional(),
   customs: skuCustomsInputSchema.nullable().optional()
-    .openapi({ description: "What customs asks when a parcel with it leaves the country: `{ \"code\": \"610910\", \"originCountry\": \"BD\", \"description\": \"Cotton T-shirt\" }`. A fact left out keeps its value; null clears them all." }),
+    .openapi({ description: "What customs asks of a parcel abroad. A fact left out keeps its value. Null clears the three." }),
 }).strict();
 
 const optionInput = z.object({

@@ -21347,6 +21347,34 @@
                 "nullable": true,
                 "minimum": 0,
                 "maximum": 1000000
+               },
+               "customs": {
+                "type": "object",
+                "nullable": true,
+                "properties": {
+                 "code": {
+                  "type": "string",
+                  "nullable": true,
+                  "pattern": "^\\d{6,14}$",
+                  "description": "HS code"
+                 },
+                 "originCountry": {
+                  "type": "string",
+                  "nullable": true,
+                  "pattern": "^[A-Z]{2}$",
+                  "description": "Made in"
+                 },
+                 "description": {
+                  "type": "string",
+                  "nullable": true,
+                  "minLength": 1,
+                  "maxLength": 100,
+                  "pattern": "^\\P{Cc}*$",
+                  "description": "In English"
+                 }
+                },
+                "additionalProperties": false,
+                "description": "What customs asks of a parcel abroad. A fact left out keeps its value. Null clears the three."
                }
               },
               "required": [
@@ -22030,6 +22058,34 @@
              "nullable": true,
              "minimum": 0,
              "maximum": 1000000
+            },
+            "customs": {
+             "type": "object",
+             "nullable": true,
+             "properties": {
+              "code": {
+               "type": "string",
+               "nullable": true,
+               "pattern": "^\\d{6,14}$",
+               "description": "HS code"
+              },
+              "originCountry": {
+               "type": "string",
+               "nullable": true,
+               "pattern": "^[A-Z]{2}$",
+               "description": "Made in"
+              },
+              "description": {
+               "type": "string",
+               "nullable": true,
+               "minLength": 1,
+               "maxLength": 100,
+               "pattern": "^\\P{Cc}*$",
+               "description": "In English"
+              }
+             },
+             "additionalProperties": false,
+             "description": "What customs asks of a parcel abroad. A fact left out keeps its value. Null clears the three."
             }
            },
            "required": [
@@ -30714,6 +30770,34 @@
           "minLength": 8,
           "maxLength": 160,
           "description": "Its own image: a file in the product's gallery. Omit or null to show the featured image."
+         },
+         "customs": {
+          "type": "object",
+          "nullable": true,
+          "properties": {
+           "code": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^\\d{6,14}$",
+            "description": "HS code"
+           },
+           "originCountry": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^[A-Z]{2}$",
+            "description": "Made in"
+           },
+           "description": {
+            "type": "string",
+            "nullable": true,
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "^\\P{Cc}*$",
+            "description": "In English"
+           }
+          },
+          "additionalProperties": false,
+          "description": "What customs asks of a parcel abroad. A fact left out keeps its value. Null clears the three."
          }
         },
         "required": [
@@ -31109,6 +31193,34 @@
           "minLength": 8,
           "maxLength": 160,
           "description": "Its own image, a file in the product's gallery; null shows the featured image."
+         },
+         "customs": {
+          "type": "object",
+          "nullable": true,
+          "properties": {
+           "code": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^\\d{6,14}$",
+            "description": "HS code"
+           },
+           "originCountry": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^[A-Z]{2}$",
+            "description": "Made in"
+           },
+           "description": {
+            "type": "string",
+            "nullable": true,
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "^\\P{Cc}*$",
+            "description": "In English"
+           }
+          },
+          "additionalProperties": false,
+          "description": "What customs asks of a parcel abroad. A fact left out keeps its value. Null clears the three."
          }
         },
         "required": [
@@ -40954,6 +41066,29 @@
         "nullable": true,
         "minLength": 1,
         "maxLength": 128
+       },
+       "customs": {
+        "type": "object",
+        "nullable": true,
+        "properties": {
+         "code": {
+          "type": "string",
+          "nullable": true
+         },
+         "originCountry": {
+          "type": "string",
+          "nullable": true
+         },
+         "description": {
+          "type": "string",
+          "nullable": true
+         }
+        },
+        "required": [
+         "code",
+         "originCountry",
+         "description"
+        ]
        }
       },
       "required": [
@@ -40967,7 +41102,8 @@
        "barcodeType",
        "weightGrams",
        "optionValues",
-       "mediaId"
+       "mediaId",
+       "customs"
       ]
      }
     },
