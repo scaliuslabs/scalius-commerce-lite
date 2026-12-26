@@ -1401,7 +1401,7 @@ export interface StorefrontSectionSkinData<Settings = Record<string, unknown>> {
   settings: Settings;
   /** Store data the section shows beyond its settings: a brand wall's brands. */
   tiles: StorefrontTile[];
-  /** A collections section's newest products when no collection has any; an endless grid's first page. */
+  /** A collections section's newest products when no collection has any; an endless grid's first page; the newest three of a hero without a slide. */
   cards: StorefrontProductCard[];
   /**
    * The section holds the first photos buyers see before scrolling (the

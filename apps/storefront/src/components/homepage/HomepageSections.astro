@@ -224,7 +224,7 @@ const root = only
           <CategoryTiles
             section={section}
             title={homepageCategoryTilesTitle(section, storeLanguage)}
-            categories={homepageCategoryTiles(section, content)}
+            categories={homepageCategoryTiles(section.settings.categoryIds, content)}
           />
         )}
 
