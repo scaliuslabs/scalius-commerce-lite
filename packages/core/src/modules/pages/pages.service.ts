@@ -686,7 +686,7 @@ export async function createPage(
   const content = await sanitizeRichText({ content: data.content });
   const serializedContent = content.html.content ?? "";
   const serializedFeaturedImage = data.featuredImage ?? null;
-  const mediaGuard = noDeletingMediaReferences(`${serializedContent}\u0000${JSON.stringify(serializedFeaturedImage)}`);
+  const mediaGuard = noDeletingMediaReferences(serializedContent, JSON.stringify(serializedFeaturedImage));
   const insertWithSlug = async (slug: string) => {
     const insert = db.insert(pages).values({
         id: pageId,
@@ -859,7 +859,7 @@ export async function updatePage(
     : null;
   const writesMediaReference = updateData.content !== undefined || updateData.featuredImage !== undefined;
   const updateMediaGuard = writesMediaReference
-    ? noDeletingMediaReferences(`${updateData.content ?? ""}\u0000${JSON.stringify(updateData.featuredImage ?? null)}`)
+    ? noDeletingMediaReferences(updateData.content, JSON.stringify(updateData.featuredImage ?? null))
     : undefined;
 
   let updated: { revision: number } | undefined;
@@ -897,7 +897,8 @@ export async function updatePage(
     await pageRevisions.assertCurrent(db, [{ id, expectedRevision: data.expectedRevision }], "active");
     if (updateMediaGuard && await hasDeletingMediaReference(
       db,
-      `${updateData.content ?? ""}\u0000${JSON.stringify(updateData.featuredImage ?? null)}`,
+      updateData.content,
+      JSON.stringify(updateData.featuredImage ?? null),
     )) {
       throw new ConflictError(MEDIA_REFERENCE_DELETING_MESSAGE);
     }
