@@ -93,6 +93,7 @@ A hosted provider must declare `verifyReturn` and `queryPayment`. A provider tha
 
 1. **`createSession(input, ctx)`** returns `{ providerRef, redirectUrl }` (https only).
    - `input.attemptKey` is your idempotency key. A retry of the same attempt must return the same provider session, so store it.
+   - A buyer who goes back and chooses to pay again is sent to the page they already have. If your provider's page opens only once (a reload shows an error), declare `pageOpensOnce: true`: they then get a new attempt, with a new `attemptKey`, and the attempt before takes no more money.
    - `input.correlationId` (at most 30 characters) is the merchant reference. The provider must echo it.
    - `input.wireAmount` (`{ minor, decimal }`) is the amount in your declared wire form. The platform refuses a charge your codec cannot carry exactly.
 2. **`verifyReturn` and `verifyWebhook(request, ctx)`** authenticate before anything changes: check a signature, or ask the provider server to server for the reference the request names. A query string is never authority. Answer `{ status: "event", event }`, `{ status: "ignored", reason }` (authentic, nothing to apply), `{ status: "invalid", reason }` (forged: nothing changes) or `{ status: "retry", reason }` (the provider could not be asked now). Every answer that applies nothing carries `reason` (1 to 300 characters, safe for a merchant: never a secret or buyer data): the store logs it, so the merchant can see why a push changed nothing.
