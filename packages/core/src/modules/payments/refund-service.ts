@@ -2307,7 +2307,7 @@ export async function prepareRefund(
         .filter((source) => isSetAside(source.payment.metadata))
         .reduce((sum, source) => sum + source.refundableMinor, 0));
     const isFullRefund = refundClosesOrder(order, ownRefundMinor);
-    const charges = await planRefundCharges(db, order, { charges: refundCharges, amountMinor: refundAmount, namesLines: namedLines.length > 0, everything: isFullRefund });
+    const charges = await planRefundCharges(db, order, { charges: refundCharges, amountMinor: refundAmount, namesLines: namedLines.length > 0, everything: isFullRefund, paidInFull: ledgerTotals.receivedMinor >= order.totalAmountMinor });
     // What is left for the lines once the named charges have theirs.
     const forLinesMinor = refundAmount - charges.namedMinor;
     const named = refundOfNamedUnits(namedLines, forLinesMinor, ownHeldMinor - charges.namedMinor, order.currencyCode);

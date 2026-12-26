@@ -1,4 +1,5 @@
 -- What went back of an order's charge is a sum, no mark on the charge: a refund of which a part failed gives back a part of it.
+-- rewrites order_refund_charges: one row and one index entry per charge a refund named, bounded by the charges orders ever gave back
 CREATE TABLE `order_refund_charges` (
 	`refund_id` text NOT NULL,
 	`order_id` text NOT NULL,
@@ -18,4 +19,4 @@ FROM order_charges c INNER JOIN order_refunds r ON r.id = c.refund_id INNER JOIN
 --> statement-breakpoint
 ALTER TABLE `order_charges` DROP COLUMN `refund_id`;
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (296, '0296_order_refund_charges', 'da444988213c207c796031f9901f3bee972baefa812daddf32dfbd70fee5044b');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (296, '0296_order_refund_charges', '73838682c157e4cbae3108de206ebebc0baaaa657418ec361275b1beb0668bb6');

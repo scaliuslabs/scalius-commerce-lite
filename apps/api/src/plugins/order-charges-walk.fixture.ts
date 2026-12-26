@@ -134,7 +134,7 @@ export function orderChargeWalks(open: () => Promise<UnpaidCodeStore> | UnpaidCo
         const left = n("tax_amount_minor") - (reversed.get(id) ?? 0);
         if (left < 0 || (Number(money!.refunded) === total && left !== 0)) say(`${id} ${left} of its ${n("tax_amount_minor")} tax was not reversed`);
       }
-      return { status: String(row.status), payment: String(row.payment_status), paid: n("paid_amount_minor"), due: n("balance_due_minor"), owed: Math.round(detail.refundDue * 100), over: Math.round((detail.overpaid ?? 0) * 100), refunded: Number(money!.refunded), kept: held.filter((one) => !one.refunded) };
+      return { status: String(row.status), payment: String(row.payment_status), paid: n("paid_amount_minor"), due: n("balance_due_minor"), owed: Math.round(detail.refundDue * 100), over: Math.round((detail.overpaid ?? 0) * 100), refunded: Number(money!.refunded), allBack: Number(money!.refunded) >= total, kept: held.filter((one) => !one.refunded) };
     };
 
     let twins = true; // The two went through the same steps, and nothing took the money the plain one still holds.
@@ -277,7 +277,7 @@ export function orderChargeWalks(open: () => Promise<UnpaidCodeStore> | UnpaidCo
       }
       if (move === "everything") { await both(move, (own) => shop.refund(own.id, undefined)); twins = false; }
       now = await compare(`${step} ${move}`);
-      if (now.payment === "refunded" && now.kept.length > 0) say("all the money is back, and a charge still reads kept");
+      if (now.allBack && now.kept.length > 0) say("all the money is back, and a charge still reads kept");
     }
     if (wrong.length === 0 && now.paid > 0) {
       await both("the rest", (own) => shop.refund(own.id, undefined));

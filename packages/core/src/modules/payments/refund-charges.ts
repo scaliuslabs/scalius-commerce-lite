@@ -38,13 +38,14 @@ export interface RefundedCharge { position: number; minor: number }
 /**
  * What the refund gives back of the order's charges: of the named ones all
  * that is left, checked against its amount; naming charges alone, the amount
- * is exactly that. One that closes the order gives back what is left of every
- * charge, named or not. An order without charges costs no read.
+ * is exactly that. One that closes the order (`everything`) gives back what is
+ * left of every charge, named or not; of an order never paid in full only as
+ * far as its money goes. An order without charges costs no read.
  */
 export async function planRefundCharges(
     db: Database,
     order: Parameters<typeof readChargesLeft>[1],
-    refund: { charges: readonly RefundChargeInput[]; amountMinor: number; namesLines: boolean; everything: boolean },
+    refund: { charges: readonly RefundChargeInput[]; amountMinor: number; namesLines: boolean; everything: boolean; paidInFull: boolean },
 ): Promise<{ gives: RefundedCharge[]; namedMinor: number }> {
     if (refund.charges.length === 0 && !refund.everything) return { gives: [], namedMinor: 0 };
     const all = await readChargesLeft(db, order);
@@ -62,7 +63,13 @@ export async function planRefundCharges(
     if (named.length > 0 && !refund.namesLines && refund.amountMinor !== namedMinor) {
         throw new ValidationError("A refund that names only charges gives back exactly what is left of them. Name the order lines the rest is for.", { reason: "charge_amount_mismatch", chargesMinor: namedMinor });
     }
-    return { gives: (refund.everything ? all.filter((charge) => charge.minor > 0) : named).map(({ position, minor }) => ({ position, minor })), namedMinor };
+    let money = refund.paidInFull ? Infinity : refund.amountMinor;
+    const gives = (refund.everything ? all : named).flatMap(({ position, minor: left }) => {
+        const minor = Math.min(left, money);
+        money -= minor;
+        return minor > 0 ? [{ position, minor }] : [];
+    });
+    return { gives, namedMinor };
 }
 
 /** The refund's charge rows, in its claim batch (after the refund's own). */
