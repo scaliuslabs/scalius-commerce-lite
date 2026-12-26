@@ -2,7 +2,7 @@
 
 # Stable app API reference
 
-Every operation an app may call with `ctx.api.call(name, { path, query, body, idempotencyKey })`: 277 operations in 67 areas, generated from the contract this SDK release is sealed with (`stableContract` in `@scalius/plugin-sdk/testing`, which `createContractApi` checks calls against). Each answers `{ ok, status, data, error }`; `data` is the response below. A scope listed is enough on its own: a `write_*` scope includes its `read_*`. An app gets the whole answer (buyer contact fields read `null` without their scope) or a refusal, never an answer with fields left out. Money is integer minor units beside a `currency`; every list takes `cursor` and `limit` and answers `nextCursor`.
+Every operation an app may call with `ctx.api.call(name, { path, query, body, idempotencyKey })`: 278 operations in 68 areas, generated from the contract this SDK release is sealed with (`stableContract` in `@scalius/plugin-sdk/testing`, which `createContractApi` checks calls against). Each answers `{ ok, status, data, error }`; `data` is the response below. A scope listed is enough on its own: a `write_*` scope includes its `read_*`. An app gets the whole answer (buyer contact fields read `null` without their scope) or a refusal, never an answer with fields left out. Money is integer minor units beside a `currency`; every list takes `cursor` and `limit` and answers `nextCursor`.
 
 ## Operations
 
@@ -22,6 +22,7 @@ Every operation an app may call with `ctx.api.call(name, { path, query, body, id
 | conversations | [`create_message`](#conversationscreate_message), [`get`](#conversationsget), [`list`](#conversationslist), [`list_messages`](#conversationslist_messages) |
 | custom_field_definitions | [`get`](#custom_field_definitionsget), [`list`](#custom_field_definitionslist) |
 | custom_fields | [`get_brand_values`](#custom_fieldsget_brand_values), [`get_category_values`](#custom_fieldsget_category_values), [`get_collection_values`](#custom_fieldsget_collection_values), [`get_customer_values`](#custom_fieldsget_customer_values), [`get_order_values`](#custom_fieldsget_order_values), [`get_page_values`](#custom_fieldsget_page_values), [`get_product_values`](#custom_fieldsget_product_values), [`get_variant_values`](#custom_fieldsget_variant_values), [`set_brand_values`](#custom_fieldsset_brand_values), [`set_category_values`](#custom_fieldsset_category_values), [`set_collection_values`](#custom_fieldsset_collection_values), [`set_customer_values`](#custom_fieldsset_customer_values), [`set_order_values`](#custom_fieldsset_order_values), [`set_page_values`](#custom_fieldsset_page_values), [`set_product_values`](#custom_fieldsset_product_values), [`set_variant_values`](#custom_fieldsset_variant_values) |
+| customer_consents | [`create`](#customer_consentscreate) |
 | customer_segments | [`create`](#customer_segmentscreate), [`get`](#customer_segmentsget), [`list`](#customer_segmentslist), [`list_members`](#customer_segmentslist_members), [`update`](#customer_segmentsupdate) |
 | customers | [`bulk_tag`](#customersbulk_tag), [`create`](#customerscreate), [`get`](#customersget), [`list`](#customerslist), [`set_tags`](#customersset_tags), [`update`](#customersupdate) |
 | delivery_locations | [`import`](#delivery_locationsimport), [`list`](#delivery_locationslist) |
@@ -1701,6 +1702,31 @@ Response `data`:
 | `ownerType` | "product" \| "variant" \| "customer" \| "order" \| "category" \| "collection" \| "brand" \| "page" | yes |  |
 | `ownerId` | string | yes |  |
 | `fields` | { definition: [AdminCustomFieldDefinition](#admincustomfielddefinition), value?: unknown \| null, updatedAt: string \| null }[] | yes |  |
+
+## customer_consents
+
+### customer_consents.create
+
+`POST /api/v1/admin/resources/customer-consents`. Scopes: any one of `write_marketing`. Risk: write.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+
+Body:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `customerId` | string |  | A customer the store knows: their own e-mail or phone gets the consent. Leave out when you send a contact; 1 to 128 characters |
+| `contact` | { phone?: string, email?: string } |  | Somebody the store may not know yet: one phone number or one e-mail address |
+| `name` | string |  | What to call a customer the store does not know yet. Never changes the name of one it knows; at most 120 characters |
+| `channel` | "email" \| "sms" \| "whatsapp" | yes |  |
+| `words` | string | yes | The sentence the person agreed to, as they read it (at most 500 characters). The box beside it starts empty |
+| `page` | string |  | Where they saw it: a path of the store (`/products/tee`), or a place ("Till 2"); at most 300 characters |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `consent` | { customerId: string, channel: "email" \| "sms" \| "whatsapp", status: "subscribed" \| "pending" \| "unsubscribed" \| "not_subscribed" } | yes |  |
 
 ## customer_segments
 

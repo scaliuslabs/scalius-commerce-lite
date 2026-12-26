@@ -5416,5 +5416,19 @@
   "change": "errors.object_conflict: the meaning changed.",
   "reason": "Pre-release (ranges and totals, Dec 26, 2026): `object_conflict` also answers when many writes reach one type at the same moment and yours could not be made in time, where the store said `internal_error`. Nothing was written: read and try again, as you do already.",
   "type": "break"
+ },
+ {
+  "snapshot": "./abi.manifest.snapshot.json",
+  "from": "fc0359917f50afff",
+  "change": "manifest storefront: the default changed from {\"sections\":[],\"components\":[],\"head\":false,\"scripts\":[],\"proxy\":false,\"extensions\":[],\"skins\":[],\"templates\":[],\"pagePresets\":[],\"islands\":[],\"stylesheet\":false,\"connect\":[]} to none.",
+  "reason": "Pre-release (after the purchase, Dec 26, 2026): nothing changes for an app: a part left out still reads as empty. An order slot's `fields` are cleaned as they are read, and a JSON Schema names no default for a part with such a field.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.manifest.snapshot.json",
+  "from": "fc0359917f50afff",
+  "change": "manifest storefront.extensions: the default changed from [] to none.",
+  "reason": "Pre-release (after the purchase, Dec 26, 2026): nothing changes for an app: a part left out still reads as empty. An order slot's `fields` are cleaned as they are read, and a JSON Schema names no default for a part with such a field.",
+  "type": "break"
  }
 ]

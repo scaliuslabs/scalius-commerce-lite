@@ -152,7 +152,7 @@ export const PLUGIN_SCOPES = {
   read_customers: { rbac: ["customers.view"], staff: "customers.view" },
   /** Create and edit customers, their tags and custom fields; save and change customer segments (not one a live discount or price list uses, without that area's write scope). */
   write_customers: { rbac: ["customers.view", "customers.create", "customers.edit"], staff: "customers.edit" },
-  /** Send marketing email and SMS to customers who agreed to receive it. The platform resolves the address; the app never sees it. */
+  /** Send marketing email and SMS to customers who agreed to receive it, and record a yes the app collected (`customer_consents.create`). The platform resolves the address; the app never sees it. */
   write_marketing: { rbac: ["marketing.send"], staff: "marketing.send" },
   /**
    * Email and text any address from the store's sender (`ctx.messaging` with

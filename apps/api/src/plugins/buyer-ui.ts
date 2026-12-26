@@ -26,7 +26,7 @@ export async function prepareBuyerUiBlocks(db: Database, blocks: BuyerUiBlock[],
     for (const node of pluginUiNodes(block.ui)) {
       // Computed choices: over free text, over a date (valid days) or over a declared choice (its own values only).
       if (node.type === "field") {
-        const attribute = block.attributes.find((field) => field.key === node.attribute);
+        const attribute = (block.inputs ?? []).find((field) => field.key === node.attribute) ?? block.attributes.find((field) => field.key === node.attribute);
         if (!attribute || (node.choices && !computedChoicesFit(attribute, node.choices))) return false;
       }
       if (node.type === "button") {

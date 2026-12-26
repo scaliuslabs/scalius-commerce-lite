@@ -29,6 +29,7 @@ import { adminResourceMarketRoutes } from "../routes/admin/resources-markets";
 import { adminResourceDigitalRoutes } from "../routes/admin/resources-digital";
 import { adminResourceWarrantyRoutes } from "../routes/admin/resources-warranties";
 import { adminResourceReviewRoutes } from "../routes/admin/resources-reviews";
+import { adminResourceCustomerConsentRoutes } from "../routes/admin/resources-customer-consents";
 import { adminResourceStaffRoutes } from "../routes/admin/resources-staff";
 
 export const adminSalesParts: RouteGroupParts<"admin-sales"> = {
@@ -54,6 +55,7 @@ export const adminSalesParts: RouteGroupParts<"admin-sales"> = {
     adminResourceDigitalRoutes,
     adminResourceWarrantyRoutes,
     adminResourceReviewRoutes,
+    adminResourceCustomerConsentRoutes,
     adminResourceStaffRoutes,
     adminCustomerMarketingRoutes,
     adminCustomerRoutes,

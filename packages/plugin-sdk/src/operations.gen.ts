@@ -597,6 +597,11 @@ export interface StableOperations {
     input: { path: { id: string }; query?: { cursor?: string; limit?: number } };
     data: { messages: Array<StableSchemas["ConversationMessageResource"]>; nextCursor: string | null };
   };
+  /** POST /api/v1/admin/resources/customer-consents */
+  "customer_consents.create": {
+    input: { body: { customerId?: string; contact?: { phone?: string; email?: string }; name?: string; channel: "email" | "sms" | "whatsapp"; words: string; page?: string }; idempotencyKey?: string };
+    data: { consent: { customerId: string; channel: "email" | "sms" | "whatsapp" | (string & {}); status: "subscribed" | "pending" | "unsubscribed" | "not_subscribed" | (string & {}) } };
+  };
   /** POST /api/v1/admin/resources/customer-segments */
   "customer_segments.create": {
     input: { body: { name: string; description?: string | null; definition: StableInputSchemas["CustomerSegmentRules"] }; idempotencyKey?: string };
