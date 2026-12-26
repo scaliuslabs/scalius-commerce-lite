@@ -217,7 +217,7 @@ function renderSupport(detail: AccountOrderDetail): void {
   }
   const requests = byId("orderSupportRequests");
   if (requests) {
-    const returnAddress = (request: { type: string; status: string }) => {
+    const returnAddress = (request: { goodsAwaited?: boolean }) => {
       const text = getOrderReceiptReturnAddressText(request, requests.dataset.storeAddress, copy);
       return text ? `<p class="mt-1 text-foreground">${escapeHtml(text)}</p>` : "";
     };

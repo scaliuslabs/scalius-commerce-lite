@@ -148,7 +148,10 @@ export interface PurchaseOrderSummary {
   reference: string | null;
   currency: string;
   quantity: number;
+  /** Every unit that arrived, extra ones included: take what is still to come from `openQuantity`. */
   receivedQuantity: number;
+  /** Units still to come, summed by line: extra units of one product hide none of another. */
+  openQuantity: number;
   /** Every line's quantity at its unit cost. */
   subtotalMinor: number;
   /** The subtotal with shipping, other costs and tax. */
@@ -176,6 +179,8 @@ export interface PurchaseOrderLineView {
   quantity: number;
   /** Every unit that arrived, those beyond the ordered quantity included. */
   receivedQuantity: number;
+  /** Units still to come. */
+  openQuantity: number;
   unitCostMinor: number;
   /** The SKU's unit cost now (null when it has none). */
   currentCostMinor: number | null;
@@ -229,6 +234,7 @@ const lineTotalsSql = {
   lineCount: lineAggregate("count(*)"),
   quantity: lineAggregate("SUM(po_line.quantity)"),
   receivedQuantity: lineAggregate("SUM(po_line.received_quantity + po_line.extra_quantity)"),
+  openQuantity: lineAggregate("SUM(po_line.quantity - po_line.received_quantity)"),
   subtotalMinor: lineAggregate("SUM(po_line.quantity * po_line.unit_cost_minor)"),
   // Open lines whose SKU is still live: a receipt refuses a retired SKU's line.
   openLiveLines: sql<number>`(SELECT count(*) FROM ${purchaseOrderLines} AS live_line
@@ -269,7 +275,7 @@ type HeaderRow = {
   destinationId: string; destinationName: string | null; supplierStatus: string | null; destinationStatus: string | null;
   expectedOn: string | null; reference: string | null; currencyCode: string; shippingMinor: number; otherCostsMinor: number; taxMinor: number; revision: number;
   orderedAt: Date | null; receivedAt: Date | null; cancelledAt: Date | null; createdAt: Date; updatedAt: Date;
-  lineCount: number; quantity: number; receivedQuantity: number; subtotalMinor: number; openLiveLines: number;
+  lineCount: number; quantity: number; receivedQuantity: number; openQuantity: number; subtotalMinor: number; openLiveLines: number;
 };
 
 function summaryFrom(row: HeaderRow): PurchaseOrderSummary {
@@ -286,6 +292,7 @@ function summaryFrom(row: HeaderRow): PurchaseOrderSummary {
     currency: row.currencyCode,
     quantity: Number(row.quantity),
     receivedQuantity: Number(row.receivedQuantity),
+    openQuantity: Number(row.openQuantity),
     subtotalMinor,
     totalMinor: subtotalMinor + row.shippingMinor + row.otherCostsMinor + row.taxMinor,
     revision: row.revision,
@@ -368,6 +375,7 @@ export async function getPurchaseOrder(db: Database, id: string): Promise<Purcha
       variantId: purchaseOrderLines.variantId,
       quantity: purchaseOrderLines.quantity,
       receivedQuantity: arrivedQuantitySql.as("po_line_arrived"),
+      openQuantity: sql<number>`${purchaseOrderLines.quantity} - ${purchaseOrderLines.receivedQuantity}`.mapWith(Number).as("po_line_open"),
       unitCostMinor: purchaseOrderLines.unitCostMinor,
       productId: productVariants.productId,
       productName: products.name,
@@ -976,7 +984,7 @@ export async function buildPurchaseOrderCsv(db: Database, id: string) {
     ["SKU", "Product", "Variant", "Barcode", "Quantity", "Received", "Open", "Unit cost", "Line total"],
     ...order.lines.map((line) => [
       line.sku, line.productName, line.optionLabel, line.barcode, line.quantity,
-      line.receivedQuantity, Math.max(0, line.quantity - line.receivedQuantity), money(line.unitCostMinor), money(line.quantity * line.unitCostMinor),
+      line.receivedQuantity, line.openQuantity, money(line.unitCostMinor), money(line.quantity * line.unitCostMinor),
     ]),
     [],
     ["Subtotal", money(order.subtotalMinor)],

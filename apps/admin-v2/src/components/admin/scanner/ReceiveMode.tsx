@@ -90,7 +90,7 @@ async function fetchChoices(locationId: string | null): Promise<{ purchaseOrders
         number: order.displayNumber,
         title: order.supplier?.name ?? null,
         destination: seededName(order.destination),
-        open: Math.max(0, order.quantity - order.receivedQuantity),
+        open: order.openQuantity,
       }))
       .filter((choice) => choice.open > 0),
     // `locationId` matches either end of a transfer: only those arriving here are received here.
@@ -126,7 +126,7 @@ function purchaseOrderToReceive(order: PurchaseOrder): ReceiveDocument {
       barcode: line.barcode,
       productName: line.productName,
       optionLabel: line.optionLabel,
-      open: line.quantity - line.receivedQuantity,
+      open: line.openQuantity,
       // A purchase order books only live SKUs.
       blocked: line.retired,
     }))),

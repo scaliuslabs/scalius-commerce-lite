@@ -14,7 +14,9 @@ import {
   orders,
   PaymentStatus,
   settings,
+  orderReturns,
 } from "@scalius/database/schema";
+import { qualifiedColumn } from "../../utils/qualified-column";
 import { ConflictError, ValidationError } from "@scalius/core/errors";
 import { listOrderRefundAttempts, summarizeActiveRefundOperation } from "../payments";
 import { buyerLineNames, noActiveRefundAttemptForOrderIdCondition } from "../order-kernel";
@@ -144,6 +146,8 @@ export interface SupportRequestRow {
   reason: string;
   activeKey: string | null;
   returnId: string | null;
+  /** An accepted return whose goods have not all come back yet (1). */
+  goodsAwaited?: number;
   submittedAt: number | null;
   resolvedAt: number | null;
   createdAt: number | null;
@@ -214,6 +218,10 @@ export const supportRequestSelectFields = {
   reason: orderSupportRequests.reason,
   activeKey: orderSupportRequests.activeKey,
   returnId: orderSupportRequests.returnId,
+  goodsAwaited: sql<number>`CASE WHEN ${orderSupportRequests.type} = 'return' AND ${orderSupportRequests.status} = 'approved' AND NOT EXISTS (
+    SELECT 1 FROM ${orderReturns} AS asked_return
+    WHERE asked_return.id = ${qualifiedColumn(orderSupportRequests.returnId)} AND asked_return.status NOT IN ('requested', 'approved', 'receiving')
+  ) THEN 1 ELSE 0 END`.mapWith(Number),
   submittedAt: sql<number | null>`CAST(${orderSupportRequests.submittedAt} AS INTEGER)`,
   resolvedAt: sql<number | null>`CAST(${orderSupportRequests.resolvedAt} AS INTEGER)`,
   createdAt: sql<number | null>`CAST(${orderSupportRequests.createdAt} AS INTEGER)`,
@@ -321,6 +329,7 @@ export function formatOrderSupportRequest(row: SupportRequestRow): OrderSupportR
     actionLabel: CUSTOMER_REQUEST_ACTION_COPY[type].requestLabel,
     reason: row.reason,
     returnId: row.returnId,
+    goodsAwaited: row.goodsAwaited === 1,
     submittedAt: timestampToIso(row.submittedAt),
     resolvedAt: timestampToIso(row.resolvedAt),
     createdAt: timestampToIso(row.createdAt),

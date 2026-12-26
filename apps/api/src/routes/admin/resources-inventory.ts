@@ -350,12 +350,14 @@ export const PurchaseOrderDetailResource = EVENT_REPRESENTATION_SCHEMAS.purchase
   destination: documentLocation,
   notes: documentNotes,
   quantity: z.number().int().openapi({ description: "Units ordered, every line." }),
-  receivedQuantity: z.number().int(),
+  receivedQuantity: z.number().int().openapi({ description: "Units that arrived, those beyond the ordered quantity included." }),
+  openQuantity: z.number().int().openapi({ description: "Units still to come, summed by line." }),
   subtotalMinor: cost("Every line's quantity at its unit cost"),
   totalMinor: cost("The subtotal with shipping, other costs and tax"),
   createdBy: z.string().nullable(),
   lines: z.array(poRepresentation.lines.element.extend({
     ...documentLineNames,
+    openQuantity: z.number().int(),
     currentCostMinor: cost("The SKU's unit cost now").nullable(),
   })),
   receipts: z.array(z.object({
@@ -547,7 +549,9 @@ app.openapi(createRoute({
   const db = c.get("db");
   const id = c.req.valid("param").id;
   const operationKey = await scopedRequestKey(c, "dashboard.resources.purchase_orders.receive", c.req.valid("header")["idempotency-key"]);
-  await receivePurchaseOrder(db, id, { ...c.req.valid("json"), operationKey }, actorId(c));
+  const body = c.req.valid("json");
+  // A scanner reads no costs, so it can't ask: its receipt moves them when its staff member may see them.
+  await receivePurchaseOrder(db, id, { ...body, updateCost: body.updateCost || c.get("scannerMovesCosts") === true, operationKey }, actorId(c));
   return ok(c, purchaseOrderAnswer(c, await getPurchaseOrder(db, id)));
 });
 

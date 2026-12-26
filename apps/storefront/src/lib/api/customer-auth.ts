@@ -576,6 +576,7 @@ interface CustomerOrderSupportRequest {
   label: string;
   actionLabel: string;
   reason: string;
+  goodsAwaited?: boolean;
   submittedAt: string | null;
   resolvedAt: string | null;
   createdAt: string | null;
