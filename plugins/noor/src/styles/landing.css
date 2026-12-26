@@ -82,7 +82,7 @@
 .noor-order-call:hover { background: color-mix(in oklab, var(--n-soft) 80%, var(--n-ink)); }
 
 /* The store's order form, in Noor's dress */
-.noor-order-form .scalius-order-form { --of-radius: var(--n-radius); --of-line: var(--n-line); --of-focus: var(--n-brand); gap: 0.875rem; }
+.noor-order-form .scalius-order-form { --of-radius: var(--n-radius); --of-line: var(--n-field); --of-focus: var(--n-brand); gap: 0.875rem; }
 /* The section's heading already says it: the form's own title stays for screen readers. */
 .noor-order-form .scalius-order-form-title { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .noor-order-form .scalius-order-form { position: relative; }

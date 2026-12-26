@@ -98,6 +98,14 @@ const linkAttributes = link
     text-wrap: balance;
   }
 
+  /* The link is as tall as the strip. */
+  .top-announcement a,
+  .top-utility-text a {
+    display: inline-block;
+    margin-block: -0.5rem;
+    padding-block: 0.5rem;
+  }
+
   .top-announcement a {
     color: inherit;
     text-underline-offset: 0.2em;

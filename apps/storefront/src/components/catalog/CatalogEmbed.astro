@@ -12,6 +12,7 @@
 import type { ComponentProps } from "astro/types";
 import CatalogBandTools from "./CatalogBandTools.astro";
 import CatalogFilters from "./CatalogFilters.astro";
+import ListingWait from "./ListingWait.astro";
 import CatalogPagination from "./CatalogPagination.astro";
 import type CatalogListing from "./CatalogListing.astro";
 import { STOREFRONT_FILTER_VALUES_IN_HTML } from "@scalius/shared/storefront-theme";
@@ -92,16 +93,19 @@ const groups = kind === "filters"
   />
 )}
 {kind === "pagination" && products.length > 0 && <CatalogPagination page={pagination.page} totalPages={pagination.totalPages} getPageUrl={pageUrl} />}
+{kind === "filters" || kind === "toolbar" ? <ListingWait /> : null}
 
 <script>
   import { setupCatalogFilters } from "@/lib/catalog-filters";
   import { setupCatalogSorts } from "@/lib/catalog-sort";
   import { returnListingFocus } from "@/lib/listing-focus";
+  import { watchListingLinks } from "@/lib/listing-wait";
 
   const setup = () => {
     setupCatalogFilters();
     setupCatalogSorts();
     returnListingFocus();
+    watchListingLinks();
   };
   document.addEventListener("DOMContentLoaded", setup);
   document.addEventListener("astro:page-load", setup);

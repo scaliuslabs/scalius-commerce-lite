@@ -3,8 +3,9 @@
 // every banner row: the heading (in the theme's heading font and case), the
 // supporting text (two lines) and the button (the shared Button, so it
 // follows the button shape and primary colour). `band` sits at the bottom of
-// the photo on a 70% black band with a short lead-in, so white words keep AA
-// contrast over any photo however many lines they wrap to (a merchant can
+// the photo on a 60% black shade no wider than the words, which fades out
+// around them: white words keep AA contrast over any photo however many lines
+// they wrap to, and the rest of the photo stays as it is (a merchant can
 // choose no shade); `editorial` is the wide-editorial layout's panel beside
 // the photo; `plain` is a colour banner without a photo (the secondary colour
 // behind the words). A banner's own `look` moves or recolours the band with
@@ -50,7 +51,6 @@ const styles = tone === "band" ? bannerCopyStyles(look, (await currentRequestThe
 
 {(eyebrow || heading || text || buttonLabel || price) && (
   <div class="hero-copy" data-tone={tone} data-size={size} data-words-bare={bare ? "" : undefined} data-edge={edge} style={styles?.box}>
-    {tone === "band" && !bare && !look?.placement && !look?.behind && <div class="hero-copy-lead" aria-hidden="true" />}
     <div class="hero-copy-body" style={styles?.body}>
       {eyebrow && <p class="hero-copy-text" style="font-size:var(--theme-text-small);font-weight:600;letter-spacing:var(--theme-label-tracking,.06em);text-transform:uppercase">{eyebrow}</p>}
       {heading && <Heading data-theme-field={previewFields ? "heading" : undefined} id={headingId} class="hero-copy-heading">{heading}</Heading>}
@@ -109,11 +109,6 @@ const styles = tone === "band" ? bannerCopyStyles(look, (await currentRequestThe
     }
   }
 
-  .site-root .hero-copy-lead {
-    block-size: 3rem;
-    background: linear-gradient(to top, var(--copy-shade, rgb(0 0 0 / 0.7)), transparent);
-  }
-
   .site-root .hero-copy-body {
     display: flex;
     flex-direction: column;
@@ -123,7 +118,20 @@ const styles = tone === "band" ? bannerCopyStyles(look, (await currentRequestThe
   }
 
   .site-root .hero-copy[data-tone="band"] .hero-copy-body {
-    background: var(--copy-shade, rgb(0 0 0 / 0.7));
+    position: relative;
+    isolation: isolate;
+    inline-size: fit-content;
+    max-inline-size: 100%;
+  }
+
+  /* The shade is whole behind the words and soft on every side: twice the blur past the words, so the fade begins where they end. */
+  .site-root .hero-copy[data-tone="band"] .hero-copy-body::before {
+    content: "";
+    position: absolute;
+    inset: calc(var(--copy-fade, 1.5rem) * -2);
+    z-index: -1;
+    background: var(--copy-shade, rgb(0 0 0 / 0.6));
+    filter: blur(var(--copy-fade, 1.5rem));
   }
 
   /* The pager sits under the copy: reserve its 44px row and a gap. */
@@ -164,6 +172,15 @@ const styles = tone === "band" ? bannerCopyStyles(look, (await currentRequestThe
   }
 
   @media (min-width: 48rem) {
+    /* The wider the picture, the longer the fade: a short one reads as a dark cloud. */
+    .site-root .hero-copy {
+      --copy-fade: clamp(2rem, 4vw, 4rem);
+    }
+
+    .site-root .hero-copy[data-size="lg"] {
+      --copy-fade: clamp(3.5rem, 6.5vw, 6.5rem);
+    }
+
     .site-root .hero-copy-body {
       padding: 0 var(--copy-end, 2.5rem) 2rem var(--copy-start, 2.5rem);
     }

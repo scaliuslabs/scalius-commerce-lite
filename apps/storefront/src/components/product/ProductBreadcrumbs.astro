@@ -16,7 +16,7 @@ const copy = catalogCopy((await currentRequestTheme(Astro.locals)).language).bre
 
 <Container
   as="nav"
-  class="pt-3 pb-1 lg:py-3"
+  class="lg:py-3 [&_a]:inline-flex [&_a]:min-h-11 [&_a]:items-center lg:[&_a]:min-h-0"
   aria-label={copy.label}
 >
   <ol

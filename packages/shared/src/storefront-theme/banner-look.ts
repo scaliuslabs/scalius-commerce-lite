@@ -1,6 +1,6 @@
 // How a banner (a hero's slides, a campaign banner) shows its words over the
 // picture, and how tall it stands. Optional everywhere: without a choice the
-// words sit on the strip along the bottom, white on a 70% black shade. Every
+// words sit along the bottom, white on a 60% black shade. Every
 // shade stays readable on any photo: the lightest keeps 4.5:1 for its text
 // over the worst pixel (banner-look.test.ts). `none` leaves the photo as it
 // is: the theme editor measures those words on it and warns below 4.5:1
@@ -20,7 +20,7 @@ export const storefrontBannerLookSchema = z.object({
   placement: z.enum(STOREFRONT_BANNER_PLACEMENTS).optional(),
   /** Unset: white words on a dark shade; `dark` words sit on a light one. */
   words: z.enum(["dark"]).optional(),
-  /** Unset: 70%. `none`: the words straight on the picture. */
+  /** Unset: 60%. `none`: the words straight on the picture. */
   shade: z.enum(["none", "light", "strong"]).optional(),
   /** What the shade covers. Unset: the words only. */
   behind: z.enum(["picture"]).optional(),
@@ -29,7 +29,7 @@ export const storefrontBannerLookSchema = z.object({
 }).strict();
 export type StorefrontBannerLook = z.infer<typeof storefrontBannerLookSchema>;
 
-const SHADE_PERCENT = { none: 0, light: 55, medium: 70, strong: 85 } as const;
+const SHADE_PERCENT = { none: 0, light: 55, medium: 60, strong: 85 } as const;
 const INK = { light: { ink: "#ffffff", shade: "#000000" }, dark: { ink: "#111111", shade: "#ffffff" } } as const;
 
 /** A look's text colour, shade colour and shade strength in percent. */

@@ -625,7 +625,7 @@ Every hook on this page that holds is in the store's sealed list `STOREFRONT_HOS
 - Only a product the section's own settings gave it orders.
 - It posts to the store's cash-on-delivery pipeline: stock, prices, the delivery quote, checkout functions and the order commit are the store's.
 - It renders only for products a form can order (active, in stock, no customization, not a gift card). When the store cannot take the order there, buyers get a link to the product page and the editor's preview says why.
-- Restyle it through `.scalius-order-form` and its parts; `--of-radius`, `--of-line` and `--of-focus` change the basics.
+- Restyle it through `.scalius-order-form` and its parts; `--of-radius`, `--of-line` and `--of-focus` change the basics. Its words take the colour of the ground you place it on; its fields keep the page's.
 
 ## Value lists you read
 

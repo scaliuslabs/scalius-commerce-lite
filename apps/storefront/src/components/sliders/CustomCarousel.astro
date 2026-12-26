@@ -55,7 +55,8 @@ const {
 } = Astro.props;
 const { language } = await currentRequestTheme(Astro.locals);
 const copy = storefrontCopy(language).home;
-const arrowsBelow = overlay !== "editorial" && (look?.placement === "start" || look?.placement === "end");
+// Beside the dots, under the words: at the photo's sides they covered a heading's first letters.
+const arrowsBelow = overlay !== "editorial";
 const corner = rounded ? " rounded-card" : "";
 const canRotate = autoRotate && images.length > 1;
 const presentation = HERO_SLIDE_PRESENTATION[type];
@@ -173,7 +174,7 @@ if (images.length === 0) return;
             >
               <span
                 data-nav-indicator
-                class={`block h-3 w-3 rounded-full transition-all ${
+                class={`block h-3 w-3 rounded-full shadow-float transition-all ${
                   index === 0
                     ? "bg-white scale-110 ring-2 ring-white/30"
                     : "bg-white/70 group-hover:bg-white group-hover:scale-110"
@@ -185,8 +186,7 @@ if (images.length === 0) return;
       )
     }
 
-    {/* Arrows on wider screens; phones swipe or use the dots, so nothing covers the headline. Words that stand in the
-        middle row at a side are where the arrows are: then both arrows go down beside the dots. */}
+    {/* Arrows on wider screens, one on each side of the dots; phones swipe or use the dots, so nothing covers the headline. */}
     {
       images.length > 1 && (
         <div class={arrowsBelow ? "absolute inset-x-0 bottom-2 z-10 mx-auto hidden justify-between md:flex" : "contents"} style={arrowsBelow ? `max-inline-size:${images.length * 2.75 + 7}rem;pointer-events:none` : undefined}>

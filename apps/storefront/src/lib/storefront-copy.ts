@@ -90,6 +90,8 @@ export interface StorefrontCopy {
     endsOn: (date: string) => string;
     previousProducts: (title: string) => string;
     nextProducts: (title: string) => string;
+    previousBrands: (title: string) => string;
+    nextBrands: (title: string) => string;
     shopByBrand: string;
     playVideo: (title: string) => string;
     questions: string;
@@ -184,6 +186,8 @@ const EN: StorefrontCopy = {
     endsOn: (date) => `Ends ${date}`,
     previousProducts: (title) => `Previous products in ${title}`,
     nextProducts: (title) => `Next products in ${title}`,
+    previousBrands: (title) => `Previous brands in ${title}`,
+    nextBrands: (title) => `Next brands in ${title}`,
     shopByBrand: "Shop by brand",
     playVideo: (title) => title ? `Play video: ${title}` : "Play video",
     questions: "Questions and answers",
@@ -278,6 +282,8 @@ const BN: StorefrontCopy = {
     endsOn: (date) => `শেষ ${date}`,
     previousProducts: (title) => `${title}: আগের পণ্য`,
     nextProducts: (title) => `${title}: পরের পণ্য`,
+    previousBrands: (title) => `${title}: আগের ব্র্যান্ড`,
+    nextBrands: (title) => `${title}: পরের ব্র্যান্ড`,
     shopByBrand: "ব্র্যান্ড অনুযায়ী কিনুন",
     playVideo: (title) => title ? `ভিডিও চালান: ${title}` : "ভিডিও চালান",
     questions: "প্রশ্ন ও উত্তর",

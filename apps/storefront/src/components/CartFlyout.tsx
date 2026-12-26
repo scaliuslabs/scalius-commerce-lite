@@ -617,7 +617,7 @@ export default function CartFlyout({ onReady }: Props) {
 
       <Dialog.Close
         aria-label={copy.close}
-        className="group -me-2 flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground transition-all hover:bg-muted hover:text-foreground active:scale-90 focus:outline-none sm:-me-2 sm:h-9 sm:w-9 cursor-pointer"
+        className="group -me-2 flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground transition-all hover:bg-muted hover:text-foreground active:scale-90 focus:outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:-me-2 sm:h-9 sm:w-9 cursor-pointer"
         data-part="drawer-close"
       >
         <X className="h-4 w-4 sm:h-5 sm:w-5" />
@@ -1179,14 +1179,14 @@ export default function CartFlyout({ onReady }: Props) {
         </Dialog.Description>
         {/*
           SWIPE ZONE (Mobile Only)
-          Visible drag handle with animation to suggest pulling down
+          Visible drag handle; its chevron says which way
         */}
         <div
           className="w-full flex flex-col items-center justify-center pt-2 pb-0 sm:hidden cursor-grab active:cursor-grabbing touch-none z-30 bg-card rounded-t-sheet"
           {...dragZone}
         >
           <div className="w-8 h-1 rounded-full bg-muted-foreground/30" />
-          <ChevronDown className="w-3 h-3 text-muted-foreground animate-bounce mt-0.5 opacity-60" />
+          <ChevronDown className="w-3 h-3 text-muted-foreground mt-0.5 opacity-60" />
         </div>
 
         {plan.layout ? themeDrawer(plan.layout) : (

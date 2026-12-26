@@ -37,7 +37,7 @@ const groups = [
         {logo.src ? (
           <img src={mediaImageUrl(logo.src, 480)} alt={brandName || copy.home} width={344} height={256} loading="lazy" decoding="async" class:list={[logo.darkSrc && "dark:hidden"]} />
         ) : (
-          <span>{brandName}</span>
+          <span class="shop-name">{brandName}</span>
         )}
         {logo.darkSrc && <img src={mediaImageUrl(logo.darkSrc, 480)} alt={brandName || copy.home} width={344} height={256} loading="lazy" decoding="async" class="hidden dark:inline" />}
       </a>
@@ -99,7 +99,6 @@ const groups = [
 
   .newsletter-logo span {
     font-size: var(--theme-text-section);
-    font-weight: 600;
   }
 
   .newsletter-menus {

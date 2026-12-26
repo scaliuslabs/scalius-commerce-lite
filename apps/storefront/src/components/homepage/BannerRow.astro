@@ -82,14 +82,14 @@ const columns = {
             target={external ? "_blank" : undefined}
             rel={external ? "noopener noreferrer" : undefined}
             class:list={[
-              "group relative block overflow-hidden rounded-card",
-              photo ? `${RATIO[layout]} bg-muted` : "flex min-h-40 flex-col justify-center bg-secondary p-6 md:min-h-56 md:p-10",
+              "group relative overflow-hidden rounded-card",
+              photo ? "banner-frame grid bg-muted" : "flex min-h-40 flex-col justify-center bg-secondary p-6 md:min-h-56 md:p-10",
             ]}
-            style={height && photo ? `aspect-ratio:auto;height:${HEIGHT[height]}` : undefined}
             data-home-section={grouped ? "banner" : undefined}
             data-section-id={grouped ? section.id : undefined}
             data-theme-section-id={grouped && previewMarks ? section.id : undefined}
           >
+            {photo && <span class:list={["banner-size", !height && RATIO[layout]]} style={height ? `height:${HEIGHT[height]}` : undefined} />}
             {photo && (
               <img
                 src={mediaImageUrl(photo.url, 960)}
@@ -121,3 +121,26 @@ const columns = {
     </div>
   </Container>
 </section>
+
+<style is:global>
+  /* The photo's frame is as tall as its shape says, and taller where the words need it: they are never cut. */
+  .site-root .banner-frame > :is(.banner-size, .hero-copy) {
+    position: relative;
+    grid-area: 1 / 1;
+    min-inline-size: 0;
+  }
+
+  .site-root .banner-frame > .hero-copy {
+    display: grid;
+    align-items: end;
+    justify-items: start;
+  }
+
+  .site-root .banner-frame :is(.hero-copy-heading, .hero-copy-text) {
+    display: block;
+  }
+
+  .site-root .banner-frame .hero-copy-body {
+    padding-block-start: 1.25rem;
+  }
+</style>

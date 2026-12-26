@@ -1,0 +1,47 @@
+---
+// What a buyer sees and hears while a filter, a sort or a page of the listing
+// is on its way (lib/listing-wait.ts): a line across the top of the screen and
+// a dimmed list, once the answer takes longer than a blink.
+import { catalogCopy } from "@/lib/catalog-copy";
+import { currentRequestTheme } from "@/lib/storefront-theme-context";
+
+const { language } = await currentRequestTheme(Astro.locals);
+---
+
+<div class="listing-wait" data-listing-wait={catalogCopy(language).paging.loading}><span class="sr-only" role="status"></span></div>
+
+<style is:global>
+  .listing-wait {
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: var(--scalius-z-overlay, 70);
+    block-size: 3px;
+    pointer-events: none;
+  }
+
+  [data-listing-waits] .listing-wait::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--primary);
+    box-shadow: 0 0 0 1px var(--background);
+    transform-origin: left;
+    animation: listing-wait 10s cubic-bezier(0.1, 0.7, 0.2, 1) 150ms both;
+  }
+
+  [dir="rtl"][data-listing-waits] .listing-wait::before { transform-origin: right; }
+
+  [data-listing-waits] main .product-grid-frame {
+    opacity: 0.45;
+    transition: opacity var(--theme-duration-base, 200ms) 150ms;
+  }
+
+  @keyframes listing-wait {
+    from { transform: scaleX(0); }
+    to { transform: scaleX(0.95); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    [data-listing-waits] .listing-wait::before { animation: none; }
+  }
+</style>

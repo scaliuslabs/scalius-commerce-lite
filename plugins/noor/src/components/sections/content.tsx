@@ -18,6 +18,21 @@ function paragraphs(value: string | null): string[] {
   return (value ?? "").split(/\n{2,}/).map((part) => part.trim()).filter(Boolean);
 }
 
+/** The merchant's text: a paragraph whose first line opens with "## " or "### " stands under that line as its heading. The marks never print. */
+function Prose({ blocks }: { blocks: readonly string[] }) {
+  return (
+    <div class="noor-prose">
+      {blocks.map((block) => {
+        const [first = "", ...rest] = block.split("\n");
+        const mark = /^#{2,3}(?:\s|$)/.exec(first);
+        const heading = mark ? first.slice(mark[0].length).trim() : "";
+        const body = mark ? rest.join("\n").trim() : block;
+        return <>{heading ? <h3 class="noor-h4">{heading}</h3> : null}{body ? <p>{body}</p> : null}</>;
+      })}
+    </div>
+  );
+}
+
 /** What stands above a section's own content, and its one link. */
 export interface Words {
   eyebrow: string | null;
@@ -104,7 +119,7 @@ export function Story({ settings, context }: SectionProps<StorySettings>) {
           : <div class="noor-split-copy">{title}</div>}
         <div class="noor-split-copy">
           {settings.image ? title : null}
-          {body.length > 0 ? <div class="noor-prose">{body.map((paragraph) => <p>{paragraph}</p>)}</div> : null}
+          {body.length > 0 ? <Prose blocks={body} /> : null}
           {points.length > 0 ? <ul class="noor-points">{points.map((point) => <li>{point}</li>)}</ul> : null}
           {stats.length > 0 ? <dl class={cx("noor-stats", `count-${stats.length}`)}>{stats.map((stat) => <div><dt>{stat.label}</dt><dd>{digits(context, stat.value!)}</dd></div>)}</dl> : null}
           <Onward words={settings} context={context} />
@@ -135,7 +150,7 @@ export function RichText({ settings, context }: SectionProps<RichTextSettings>) 
           {text(settings.eyebrow) ? <p class="noor-eyebrow">{settings.eyebrow}</p> : null}
           {heading ? <h2 class={cx(large ? "noor-display" : "noor-h2", hand(heading))}>{heading}</h2> : null}
         </div>
-        {body.length > 0 ? <div class="noor-prose">{body.map((paragraph) => <p>{paragraph}</p>)}</div> : null}
+        {body.length > 0 ? <Prose blocks={body} /> : null}
         <Onward words={settings} context={context} />
       </div>
     </Section>

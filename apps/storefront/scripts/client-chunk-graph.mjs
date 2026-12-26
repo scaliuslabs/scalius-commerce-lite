@@ -135,7 +135,7 @@ export const BUYER_PAGE_SCRIPTS = {
   home: [
     ...CHROME_SCRIPTS,
     "src/components/sliders/CustomCarousel.astro",
-    "src/components/homepage/ProductRail.astro",
+    "src/components/homepage/RailArrows.astro",
     "src/components/homepage/DealBlock.astro",
     "src/components/homepage/EndlessGrid.astro",
     "src/components/homepage/RecentlyViewed.astro",

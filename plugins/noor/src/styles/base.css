@@ -34,7 +34,8 @@
   --n-tint: var(--accent);
   --n-tint-ink: var(--accent-foreground);
   --n-sale: var(--destructive);
-  --n-star: var(--theme-rating);
+  /* The rating's amber, toward the ink of its ground until it shows (3 to 1). */
+  --n-star: color-mix(in srgb, var(--theme-rating) 72%, var(--n-ink));
   --n-focus: var(--n-ink);
   --n-table: var(--noor-table);
   --n-table-ink: var(--noor-table-ink);
@@ -166,6 +167,8 @@
 .noor-lede { max-inline-size: 36rem; font-size: var(--n-16); line-height: 1.6; color: var(--n-muted); text-wrap: pretty; }
 .noor-prose { display: grid; gap: 0.75rem; max-inline-size: 36rem; font-size: var(--n-16); line-height: 1.6; color: var(--n-muted); }
 .noor-prose p { text-wrap: pretty; }
+.noor-prose .noor-h4 { color: var(--n-ink); }
+.noor-prose p + .noor-h4 { margin-block-start: 0.75rem; }
 
 .noor-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 0.75rem 1.5rem; margin-block-end: var(--n-head); }
 .noor-head-copy { display: grid; gap: 0.5rem; min-inline-size: 0; max-inline-size: 44rem; }
