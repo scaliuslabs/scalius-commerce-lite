@@ -496,13 +496,13 @@ html {
 
 /* A short pick of products (ProductGrid `wholeRows`): two, three or four
    across. A last row with a hole (its first card has too few after it) is
-   not drawn, unless it is the only row. */
+   not drawn, unless it is the only row, or the third of three on a phone. */
 .product-grid-frame[data-whole-rows] .product-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 @container product-grid (width < 36rem) {
-  .product-grid-frame[data-whole-rows] .product-grid > :nth-child(2n + 3):last-child {
+  .product-grid-frame[data-whole-rows] .product-grid > :nth-child(2n + 5):last-child {
     display: none;
   }
 }
