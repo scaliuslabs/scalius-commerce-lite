@@ -898,8 +898,8 @@ function noorEntries(): GalleryEntry[] {
     scenario: { noor: "active", menu: "compact", product: "fashion", localization: true },
     widths: [320, 360],
     interact: [
-      { expectInside: ".noor-header.is-campaign [data-color-scheme-toggle]", container: ".noor-header.is-campaign .noor-header-bar" },
-      { expectSameRow: [".noor-header.is-campaign [data-noor-order-link]", ".noor-header.is-campaign [data-color-scheme-toggle]"] },
+      { expectInside: ".noor-header-shell.is-campaign [data-color-scheme-toggle]", container: ".noor-header-shell.is-campaign .noor-header-bar" },
+      { expectSameRow: [".noor-header-shell.is-campaign [data-noor-order-link]", ".noor-header-shell.is-campaign [data-color-scheme-toggle]"] },
       { expectInside: "[data-footer-localization]", container: ".noor-footer.is-campaign" },
     ],
   });
