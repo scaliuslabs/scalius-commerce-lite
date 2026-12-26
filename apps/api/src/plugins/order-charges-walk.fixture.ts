@@ -117,7 +117,7 @@ export function orderChargeWalks(open: () => Promise<UnpaidCodeStore> | UnpaidCo
         const left = n("tax_amount_minor") - (reversed.get(id) ?? 0);
         if (left < 0 || (Number(money!.refunded) === total && left !== 0)) say(`${id} ${left} of its ${n("tax_amount_minor")} tax was not reversed`);
       }
-      return { status: String(row.status), payment: String(row.payment_status), paid: n("paid_amount_minor"), due: n("balance_due_minor"), owed: Math.round(detail.refundDue * 100), over: Math.round(detail.overpaid * 100), kept: held.filter((one) => !one.refunded) };
+      return { status: String(row.status), payment: String(row.payment_status), paid: n("paid_amount_minor"), due: n("balance_due_minor"), owed: Math.round(detail.refundDue * 100), over: Math.round((detail.overpaid ?? 0) * 100), kept: held.filter((one) => !one.refunded) };
     };
 
     let twins = true; // The two went through the same steps, and nothing took the money the plain one still holds.

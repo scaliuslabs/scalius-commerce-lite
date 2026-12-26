@@ -9,7 +9,7 @@ import { sql } from "drizzle-orm";
 import { activatePlugin, installPlugin, listActiveCheckoutRegistrations, listPluginLogs, writePluginSettings } from "@scalius/core/modules/plugins";
 import { createCheckoutAppFunctions } from "./checkout-functions";
 import { createManualOrderAppFunctions } from "@scalius/core/modules/checkout";
-import { confirmManualOrderAmendment, createManualOrder, getOrderDetails, getInvoiceDocument, renderPrintableInvoice, updateOrderStatus, previewManualOrderAmendment, quoteManualOrderPlacement } from "@scalius/core/modules/orders";
+import { confirmManualOrderAmendment, createManualOrder, getOrderDetails, getInvoiceDocument, loadOrderExportDetails, renderPrintableInvoice, updateOrderStatus, previewManualOrderAmendment, quoteManualOrderPlacement } from "@scalius/core/modules/orders";
 import { buildGiftCardIssueStatements, deriveGiftCardKeys, sealGiftCardApplyHandle } from "@scalius/core/modules/gift-cards";
 import { processPaymentConfirmed, processRefund, recordOrderPayment } from "@scalius/core/modules/payments";
 import { giveOrderItsLifeBack, processCodAction, recordOrderFulfilment } from "@scalius/core/modules/fulfilment";
@@ -295,6 +295,8 @@ export function orderChargeTests(open: () => Promise<UnpaidCodeStore> | UnpaidCo
     ];
     expect([data.order.totalAmountMinor, data.order.charges]).toEqual([78_200, rows]);
     expect((await getOrderDetails(shop.db, placed.orderId))!.charges).toEqual(rows);
+    // Their sum is a column of the orders' export.
+    expect((await loadOrderExportDetails(shop.db, [placed.orderId])).get(placed.orderId)!.chargesAmount).toBe(120);
     // The e-mail and the invoice print each as its own row, in the total.
     const message = await findOrderMessageContext({ orderId: placed.orderId, type: "order_created" } as never, shop.db);
     expect(JSON.stringify(message)).toContain("Cash on delivery fee");
