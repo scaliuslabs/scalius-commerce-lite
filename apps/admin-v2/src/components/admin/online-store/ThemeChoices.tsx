@@ -401,6 +401,7 @@ export type CardFacts = ResolvedStorefrontThemeLayout["productCard"];
 export const SKETCH_RATIOS = {
   square: "aspect-square",
   portrait: "aspect-4/5",
+  phone: "aspect-3/4",
   landscape: "aspect-4/3",
 } as const satisfies Record<CardFacts["imageRatio"], string>;
 

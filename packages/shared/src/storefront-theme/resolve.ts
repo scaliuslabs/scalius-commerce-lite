@@ -45,9 +45,10 @@ import { STOREFRONT_SECTION_REGISTRY, storefrontVisibleSection, type StorefrontS
 import { STOREFRONT_PAGE_TEMPLATES, type StorefrontPageTemplateValue } from "./pages";
 import {
   STOREFRONT_DENSITY_SPECS,
+  storefrontPhotoFrame,
   type StorefrontDensity,
   type StorefrontDensitySpec,
-  type StorefrontImageRatio,
+  type StorefrontPhotoFrame,
   type StorefrontImageFit,
   type StorefrontThemeSurface,
   type StorefrontThemeTokens,
@@ -112,7 +113,7 @@ export interface ResolvedStorefrontThemeLayout {
   footer: StorefrontFooterRenderer;
   /** The card's settings with the tokens it draws its photo and surface with. */
   productCard: StorefrontCardRenderer & {
-    imageRatio: StorefrontImageRatio;
+    imageRatio: StorefrontPhotoFrame;
     imageFit: StorefrontImageFit;
     surface: StorefrontThemeSurface;
   };
@@ -360,7 +361,7 @@ export function resolveStorefrontTheme(document: StorefrontThemeDocument, shape:
       navigation: renders<StorefrontNavigationRenderer>("desktopNav", resolved.desktopNav),
       mobileNavigation: renders<StorefrontMobileNavigationRenderer>("mobileNav", resolved.mobileNav),
       footer: renders<StorefrontFooterRenderer>("footer", resolved.footer),
-      productCard: { ...card, imageRatio: tokens.imageRatio, imageFit: tokens.imageFit, surface: tokens.surface },
+      productCard: { ...card, imageRatio: storefrontPhotoFrame(tokens.imageRatio), imageFit: tokens.imageFit, surface: tokens.surface },
       density: tokens.density,
       grid: STOREFRONT_DENSITY_SPECS[tokens.density],
       productPage: renders<StorefrontGalleryRenderer>("gallery", resolved.gallery),

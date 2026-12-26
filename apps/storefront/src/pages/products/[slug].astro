@@ -59,7 +59,7 @@ import {
 import { reviewStructuredData } from "@/lib/review-structured-data";
 import { pickReviewCopy, readProductReviews } from "@/components/product/reviews/review-format";
 import { pickReviewFormCopy } from "@/lib/account-reviews";
-import { readStoreShape, resolveRequestTheme } from "@/lib/storefront-theme-context";
+import { readStoreShape, resolveRequestTheme, settlePhotoFrame } from "@/lib/storefront-theme-context";
 import { resourceBindingContext } from "@/lib/setting-bindings";
 import { resolveProductPageTheme } from "@/components/product/lib/product-page-theme";
 import { storeContactLinks } from "@/lib/store-contact";
@@ -146,6 +146,7 @@ const productData = productResult.data;
 const { product, category, media, variants, recommendations } = productData;
 
 const requestTheme = await resolveRequestTheme(Astro, layoutData, resourceBindingContext(product, `/products/${product.slug}`, media));
+settlePhotoFrame(requestTheme, recommendations);
 // The theme editor's preview marks the page's parts so a click selects them.
 const editorMarks = requestTheme.preview !== null;
 const shop = shopCopy(requestTheme.language);
@@ -296,7 +297,7 @@ const initialGalleryMedia = featuredGalleryItem(galleryItems, initialVariantMedi
 // within bounds), so a square photo never sits in a tall box with bands.
 const galleryLayout = {
   ...productPageLayout,
-  stageRatio: galleryStageRatio(productPageLayout, requestTheme.theme.tokens.imageRatio, initialGalleryMedia?.aspectRatio ?? null),
+  stageRatio: galleryStageRatio(productPageLayout, requestTheme.layout.productCard.imageRatio, initialGalleryMedia?.aspectRatio ?? null),
 };
 const galleryMainSlot = productGalleryMainSlot(productPageLayout, galleryItems.length > 1);
 const initialGalleryPreload =

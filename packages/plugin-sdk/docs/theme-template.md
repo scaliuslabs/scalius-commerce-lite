@@ -20,7 +20,7 @@ Every key of a template's `tokens` and `blocks` at `themeVersion` 16, its values
 | `radius` | `square`, `subtle`, `rounded`, `soft` | `subtle` | Corners of cards, fields and photos |
 | `buttonShape` | `square`, `radius`, `pill` | `radius` | Corners of buttons |
 | `surface` | `flat`, `hairline`, `raised` | `hairline` | Cards without an edge, with a line, or with a soft shadow |
-| `imageRatio` | `square`, `portrait`, `landscape` | `square` | The shape of a product photo on cards |
+| `imageRatio` | `auto`, `square`, `portrait`, `phone`, `landscape` | `square` | The frame of a product photo on cards; `auto` takes the shape most photos of the page have |
 | `imageFit` | `contain`, `cover` | `cover` | A photo shown whole, or cropped to fill its shape |
 | `headerTone` | `light`, `dark`, `brand` | `light` | The colours of the store's header |
 | `container` | `1200`, `1290`, `1360`, `1440`, `full` | `1200` | The widest the page's content gets, in px |
