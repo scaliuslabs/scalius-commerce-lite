@@ -22,7 +22,7 @@ const textLook = [
 
 export const skins = [
   {
-    id: "noor_header", target: "header", name: header.name, description: header.description,
+    id: "noor_header", target: "header", name: header.name, description: header.description, buyerPages: true,
     settings: [
       { key: "layout", label: header.logo, type: "select", default: "center", options: [{ value: "center", label: header.logoCentre }, { value: "start", label: header.logoFirst }] },
       { key: "menu_style", label: header.menus, type: "select", default: "mega", options: [{ value: "mega", label: header.mega }, { value: "simple", label: header.simple }] },
@@ -39,24 +39,23 @@ export const skins = [
     ],
   },
   {
-    id: "noor_footer", target: "footer", name: footer.name, description: footer.description,
+    id: "noor_footer", target: "footer", name: footer.name, description: footer.description, buyerPages: true,
     settings: [
       { key: "newsletter_heading", label: footer.signupHeading, type: "text", default: DEFAULTS.stayInTouch, maxLength: 80 },
       { key: "newsletter_text", label: footer.signupText, type: "text", maxLength: 160 },
       { key: "newsletter_button", label: footer.signupButton, type: "text", default: DEFAULTS.joinList, maxLength: 40 },
       { key: "tagline", label: footer.tagline, type: "text", maxLength: 160 },
       { key: "payments", label: footer.payments, type: "list", itemLabel: footer.payment, max: 8, fields: [{ key: "name", label: COMMON.name, type: "text", required: true, maxLength: 24 }] },
-      { key: "tone", label: COMMON.colours, type: "select", default: "ink", options: [{ value: "ink", label: COMMON.dark }, { value: "soft", label: COMMON.soft }, { value: "plain", label: COMMON.page }] },
+      { key: "tone", label: COMMON.colours, type: "select", default: "soft", options: [{ value: "soft", label: COMMON.soft }, { value: "ink", label: COMMON.dark }, { value: "plain", label: COMMON.page }] },
       { key: "landing_footer", label: header.onLanding, type: "select", default: "campaign", options: [{ value: "campaign", label: footer.campaign }, { value: "full", label: footer.full }] },
     ],
   },
   {
     id: "noor_card", target: "product_card", name: card.name, description: card.description,
     settings: [
-      { key: "ratio", label: card.ratio, type: "select", default: "portrait", options: [{ value: "portrait", label: card.portrait }, { value: "tall", label: card.tall }, { value: "square", label: card.square }] },
-      { key: "align", label: COMMON.align, type: "select", default: "start", options: [{ value: "start", label: COMMON.left }, { value: "center", label: COMMON.centre }] },
-      { key: "action", label: card.action, type: "select", default: "bar", options: [{ value: "bar", label: card.bar }, { value: "icon", label: card.round }, { value: "button", label: card.button }, { value: "none", label: COMMON.none }] },
+      { key: "action", label: card.action, type: "select", default: "icon", options: [{ value: "icon", label: card.round }, { value: "button", label: card.button }, { value: "none", label: COMMON.none }] },
       { key: "show_rating", label: card.rating, type: "boolean", default: true },
+      { key: "show_colours", label: card.colours, type: "boolean", default: true },
       { key: "show_hover", label: card.hover, type: "boolean", default: true },
     ],
   },

@@ -13,7 +13,7 @@ import {
   type StorefrontImage,
 } from "@scalius/plugin-sdk/storefront";
 import { ICON_NAMES, Icon, type IconName } from "../icons";
-import { Button, Rail, Section, SectionHead, Stars, choice, cx, ratingLabel, text, type Context } from "../ui";
+import { Button, Rail, Section, SectionHead, Stars, choice, cx, hand, ratingLabel, text, type Context } from "../ui";
 
 function iconOf(value: unknown): IconName {
   return typeof value === "string" && (ICON_NAMES as string[]).includes(value) ? value as IconName : "check";
@@ -124,14 +124,14 @@ export function Story({ settings, context }: SectionProps<StorySettings>) {
         {settings.image ? <div class="noor-split-media"><Image image={settings.image} sizes="(min-width: 768px) 50vw, 100vw" class="noor-cover" /></div> : null}
         <div class="noor-split-copy">
           {text(settings.eyebrow) ? <p class="noor-eyebrow" {...editable(context, "eyebrow")}>{settings.eyebrow}</p> : null}
-          <h2 class="noor-h2" {...editable(context, "heading")}>{heading}</h2>
+          <h2 class={cx("noor-h2", hand(heading))} {...editable(context, "heading")}>{heading}</h2>
           {body.length > 0 ? <div class="noor-prose" {...editable(context, "text")}>{body.map((paragraph) => <p>{paragraph}</p>)}</div> : null}
           {points.length > 0 ? <ul class="noor-checks">{points.map((point) => <li><Icon name="check" size={16} />{point}</li>)}</ul> : null}
           {stats.length > 0 ? (
             <dl class="noor-stats">{stats.map((stat) => <div><dt>{stat.label}</dt><dd>{stat.value}</dd></div>)}</dl>
           ) : null}
           {text(settings.cta_label) && text(settings.cta_link) ? (
-            <div class="noor-actions-row"><Button href={settings.cta_link!} variant="ink" editableKey="cta_label" context={context} icon>{settings.cta_label}</Button></div>
+            <div class="noor-actions-row"><Button href={settings.cta_link!} variant="solid" editableKey="cta_label" context={context} icon>{settings.cta_label}</Button></div>
           ) : null}
         </div>
       </div>
@@ -162,7 +162,7 @@ export function RichText({ settings, context }: SectionProps<RichTextSettings>) 
     <Section name="richtext" tone={settings.tone} space={settings.spacing}>
       <div class={cx("noor-richtext", `is-${align}`, `size-${choice(settings.size, ["m", "l"] as const, "m")}`)}>
         {text(settings.eyebrow) ? <p class="noor-eyebrow" {...editable(context, "eyebrow")}>{settings.eyebrow}</p> : null}
-        {heading ? <h2 class="noor-h2" {...editable(context, "heading")}>{heading}</h2> : null}
+        {heading ? <h2 class={cx("noor-h2", hand(heading))} {...editable(context, "heading")}>{heading}</h2> : null}
         {body.length > 0 ? <div class="noor-prose" {...editable(context, "text")}>{body.map((paragraph) => <p>{paragraph}</p>)}</div> : null}
         {text(settings.cta_label) && text(settings.cta_link) ? (
           <div class="noor-actions-row"><Button href={settings.cta_link!} editableKey="cta_label" context={context}>{settings.cta_label}</Button></div>
@@ -365,10 +365,10 @@ export function SignupCall({ settings, context }: SectionProps<SignupSettings>) 
         {settings.image ? <Image image={settings.image} alt="" class="noor-callout-image noor-cover" sizes="(min-width: 768px) 50vw, 100vw" /> : null}
         <div class="noor-callout-copy">
           {text(settings.eyebrow) ? <p class="noor-eyebrow" {...editable(context, "eyebrow")}>{settings.eyebrow}</p> : null}
-          <h2 class="noor-h2" {...editable(context, "heading")}>{heading}</h2>
+          <h2 class={cx("noor-h2", hand(heading))} {...editable(context, "heading")}>{heading}</h2>
           {text(settings.text) ? <p class="noor-lede" {...editable(context, "text")}>{settings.text}</p> : null}
           <div class="noor-actions-row">
-            <Button href={text(settings.link) ?? "/newsletter"} variant={settings.tone === "soft" || !settings.tone ? "solid" : "light"} editableKey="button" context={context} icon>
+            <Button href={text(settings.link) ?? "/newsletter"} editableKey="button" context={context} icon>
               {text(settings.button) ?? t(context, { en: "Sign up", bn: "সাইন আপ" })}
             </Button>
           </div>

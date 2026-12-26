@@ -21,6 +21,7 @@ import {
   type StorefrontThemeColors,
   type StorefrontThemeHeaderTone,
 } from "./contrast";
+import { STOREFRONT_IMAGE_RATIOS, STOREFRONT_PHOTO_FRAME_CSS, storefrontPhotoFrame } from "./photo-frame";
 
 /**
  * The rating colour: the amber every reference paints its stars and review
@@ -42,6 +43,7 @@ export const STOREFRONT_TYPE_PAIRINGS = [
   "beauty",
   "heritage",
   "tech",
+  "bilingual",
 ] as const;
 /** h1 and section-title size and weight relative to body text. */
 export const STOREFRONT_TYPE_SCALES = ["flat", "retail", "display"] as const;
@@ -57,7 +59,6 @@ export const STOREFRONT_THEME_RADII = ["square", "subtle", "rounded", "soft"] as
 export const STOREFRONT_THEME_BUTTON_SHAPES = ["square", "radius", "pill"] as const;
 /** flat: no border or shadow; hairline: a 1px border; raised: a soft shadow (never both a border and a shadow). */
 export const STOREFRONT_THEME_SURFACES = ["flat", "hairline", "raised"] as const;
-export const STOREFRONT_IMAGE_RATIOS = ["square", "portrait", "landscape"] as const;
 /** contain: catalogue photos on white; cover: lifestyle photos. */
 export const STOREFRONT_IMAGE_FITS = ["contain", "cover"] as const;
 export const STOREFRONT_HEADER_TONES = ["light", "dark", "brand"] as const;
@@ -78,7 +79,6 @@ export type StorefrontDensity = (typeof STOREFRONT_DENSITIES)[number];
 export type StorefrontThemeRadius = (typeof STOREFRONT_THEME_RADII)[number];
 export type StorefrontThemeButtonShape = (typeof STOREFRONT_THEME_BUTTON_SHAPES)[number];
 export type StorefrontThemeSurface = (typeof STOREFRONT_THEME_SURFACES)[number];
-export type StorefrontImageRatio = (typeof STOREFRONT_IMAGE_RATIOS)[number];
 export type StorefrontImageFit = (typeof STOREFRONT_IMAGE_FITS)[number];
 export type StorefrontHeaderTone = (typeof STOREFRONT_HEADER_TONES)[number];
 export type StorefrontContainer = (typeof STOREFRONT_CONTAINERS)[number];
@@ -200,7 +200,6 @@ const CONTAINER_TOKENS = {
   "1440": "90rem",
   full: "160rem",
 } as const satisfies Record<StorefrontContainer, string>;
-const IMAGE_RATIO_TOKENS = { square: "1 / 1", portrait: "3 / 4", landscape: "4 / 3" } as const satisfies Record<StorefrontImageRatio, string>;
 // ─── Fonts ────────────────────────────────────────────────────────────────
 
 /**
@@ -217,6 +216,9 @@ export const STOREFRONT_FONTS = {
   "dm-sans": { family: "DM Sans", fallback: '"DM Sans Fallback", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif' },
   "nunito-sans": { family: "Nunito Sans", fallback: '"Nunito Sans Fallback", "Avenir Next", Avenir, ui-sans-serif, system-ui, sans-serif' },
   "cormorant-garamond": { family: "Cormorant Garamond", fallback: '"Cormorant Garamond Fallback", Garamond, "Iowan Old Style", Georgia, serif' },
+  // These two hold Bangla as well, drawn with their Latin.
+  "tiro-bangla": { family: "Tiro Bangla", fallback: '"Tiro Bangla Fallback", Georgia, "Times New Roman", serif' },
+  "hind-siliguri": { family: "Hind Siliguri", fallback: '"Hind Siliguri Fallback", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif' },
 } as const;
 export type StorefrontFontKey = keyof typeof STOREFRONT_FONTS;
 
@@ -246,6 +248,8 @@ export const STOREFRONT_TYPE_PAIRING_SPECS = {
   heritage: { heading: "cormorant-garamond", body: "inter", bangla: "serif", headingWeight: 600, headingTracking: "0em", headingLeading: "1.1", bodyLeading: "1.7", labelTracking: "0.12em", scale: "1.05" },
   // Apple/Nothing/Linear: precise grotesque, tight tracking on dark.
   tech: { heading: "inter", body: "inter", bangla: "sans", headingWeight: 600, headingTracking: "-0.03em", headingLeading: "1.1", bodyLeading: "1.6", labelTracking: "0.08em", scale: "1" },
+  // Bangla and English from one hand each: a book face for headings, a plain sans for text and prices.
+  bilingual: { heading: "tiro-bangla", body: "hind-siliguri", bangla: "hind", headingWeight: 400, headingTracking: "0em", headingLeading: "1.12", bodyLeading: "1.6", labelTracking: "0em", scale: "1" },
 } as const satisfies Record<StorefrontTypePairing, {
   heading: StorefrontFontKey;
   body: StorefrontFontKey;
@@ -271,16 +275,24 @@ export function storefrontPairingFonts(pairing: StorefrontTypePairing): {
 /**
  * The storefront's local Bengali face (`apps/storefront/src/lib/theme-fonts.ts`):
  * the installed system Bengali font under one name, right after the Bengali
- * web family. Without it, the Taka sign of every price (outside the web
- * font's range) and Bangla text while that font loads fall to the platform's
- * font search on the first layout: about 35 ms on a laptop, 4x on a phone.
+ * web family. Without it, Bangla text while that font loads falls to the
+ * platform's font search on the first layout: about 35 ms on a laptop, 4x on
+ * a phone.
  */
 export const STOREFRONT_BENGALI_SYSTEM_FONT = "Bengali System";
+
+/**
+ * The Taka sign alone, right after the Bengali web family, whose range leaves
+ * it out so that a price never downloads that family on an English page. A
+ * family of its own: a face with another weight range inside the Bengali
+ * family would take its place, not add to it.
+ */
+export const STOREFRONT_TAKA_FONT = "Taka Sign";
 
 function fontStack(font: StorefrontFontKey, bangla: keyof typeof STOREFRONT_BANGLA_FONTS): string {
   const latin = STOREFRONT_FONTS[font];
   const bengali = STOREFRONT_BANGLA_FONTS[bangla];
-  return `"${latin.family}", "${bengali.family}", "${STOREFRONT_BENGALI_SYSTEM_FONT}", ${latin.fallback}, ${bengali.fallback}`;
+  return `"${latin.family}", "${bengali.family}", "${STOREFRONT_TAKA_FONT}", "${STOREFRONT_BENGALI_SYSTEM_FONT}", ${latin.fallback}, ${bengali.fallback}`;
 }
 
 // ─── Palettes ─────────────────────────────────────────────────────────────
@@ -728,7 +740,7 @@ export function buildStorefrontTokenCss(tokens: StorefrontThemeTokens): Record<s
     "theme-grid-gap-desktop": density.gap.desktop,
     "theme-section-gap-phone": density.section.phone,
     "theme-section-gap-desktop": density.section.desktop,
-    "theme-image-ratio": IMAGE_RATIO_TOKENS[tokens.imageRatio],
+    "theme-image-ratio": STOREFRONT_PHOTO_FRAME_CSS[storefrontPhotoFrame(tokens.imageRatio)],
     "theme-image-fit": tokens.imageFit,
     "theme-header-background": colors["theme-header-background"],
     "theme-header-foreground": colors["theme-header-foreground"],

@@ -181,10 +181,9 @@ export const PARTS = {
   },
   card: {
     name: say("Noor card", "নূর কার্ড"),
-    description: say("A quiet photo with a second photo on hover, small badges, and add to cart on the photo.", "শান্ত একটি ছবি, মাউস রাখলে দ্বিতীয় ছবি, ছোট ব্যাজ আর ছবির ওপরে কার্টে যোগ করার বাটন।"),
-    ratio: say("Photo shape", "ছবির আকার"), portrait: say("Portrait (3:4)", "লম্বাটে (৩:৪)"), tall: say("Tall (2:3)", "লম্বা (২:৩)"), square: say("Square", "চৌকো"),
-    action: say("Add to cart", "কার্টে যোগ"), bar: say("A bar on the photo", "ছবির ওপরে একটি বার"), round: say("A round button on the photo", "ছবির ওপরে গোল বাটন"), button: say("A button under the price", "দামের নিচে বাটন"),
-    rating: say("Show rating", "রেটিং দেখান"), hover: say("Second photo on hover", "মাউস রাখলে দ্বিতীয় ছবি"),
+    description: say("One frame for every photo, the name, the price and the colours, and one quiet button to add to the cart.", "সব ছবির জন্য একই ফ্রেম, নাম, দাম আর রং, সঙ্গে কার্টে যোগ করার একটি শান্ত বাটন।"),
+    action: say("Add to cart", "কার্টে যোগ"), round: say("A round button on the photo", "ছবির ওপরে গোল বাটন"), button: say("A button under the price", "দামের নিচে বাটন"),
+    rating: say("Show rating", "রেটিং দেখান"), hover: say("Second photo on hover", "মাউস রাখলে দ্বিতীয় ছবি"), colours: say("Show colours", "রং দেখান"),
   },
   product: {
     name: say("Noor product page", "নূর পণ্যের পেজ"),

@@ -2988,7 +2988,8 @@
        "fresh",
        "beauty",
        "heritage",
-       "tech"
+       "tech",
+       "bilingual"
       ]
      },
      "typeScale": {
@@ -3043,8 +3044,10 @@
      "imageRatio": {
       "type": "string",
       "enum": [
+       "auto",
        "square",
        "portrait",
+       "phone",
        "landscape"
       ]
      },

@@ -1,0 +1,34 @@
+/* ── Product page ──────────────────────────────────────────────────────────── */
+
+.noor-crumbs ol { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; margin: 0 0 1rem; font-size: var(--n-14); color: var(--n-muted); }
+/* A crumb never reaches past the column: at 320 px a long title ellipsizes
+   inside the row instead of pushing the page sideways. */
+.noor-crumbs li { display: inline-flex; align-items: center; gap: 0.25rem; min-inline-size: 0; max-inline-size: 100%; }
+.noor-crumbs li > :is(a, [aria-current]) { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.noor-crumbs li > svg { flex: none; }
+.noor-crumbs [aria-current] { color: var(--n-ink); max-width: min(40ch, 100%); }
+.noor-crumbs a:hover { color: var(--n-ink); text-decoration: underline; }
+.noor-pdp { display: grid; gap: clamp(1.25rem, 1rem + 2vw, 3rem); align-items: start; }
+.noor-pdp-media { min-inline-size: 0; }
+/* The store's gallery in Noor's corners, lines and photo ground, as Noor's own
+   gallery draws them (large photos at the large radius, thumbnails at the small). */
+.noor-pdp-media :is(.mobile-media-stage, [data-image-stage], [data-desktop-image-zoom], .gallery-list > li) { border-radius: 0; background-color: var(--n-table); }
+.noor-pdp-media [data-desktop-image-zoom] { border-color: transparent; }
+.noor-pdp-media :is(.thumbnail-btn, .thumb-ring) { border-radius: 0; }
+.noor-pdp-media .thumbnail-btn { border-color: var(--n-line); background-color: var(--n-table); }
+.noor-pdp-media .gallery-show-all-label { border-color: var(--n-line); border-radius: var(--n-radius); }
+.noor-pdp-buy { display: grid; gap: 0.75rem; align-content: start; }
+/* Real product names run long: the page title stays a headline, not a poster. */
+.noor-pdp-buy > .noor-h1 { font-size: var(--n-28-40); }
+/* The store's parts bring the page container; inside Noor's wrap they add no
+   second gutter, so every edge lines up at the wrap. */
+.site-root .noor-s-pdp .noor-wrap .sf-container { max-inline-size: none; padding-inline: 0; }
+.noor-pdp-more { margin-block-start: clamp(1.5rem, 1rem + 2vw, 3rem); }
+/* Every part below the fold stands between the same line and air. */
+.noor-pdp-more [data-product-module] { margin: 0; padding-block: 1.5rem; border-block-start: 1px solid var(--n-line); background: none; }
+@media (min-width: 64rem) { .noor-pdp-more [data-product-module] { padding-block: 2.5rem; } }
+@media (min-width: 48rem) {
+  .noor-pdp { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+  .noor-pdp.is-flipped .noor-pdp-media { order: 2; }
+  .noor-pdp-buy { position: sticky; inset-block-start: calc(var(--noor-sticky) + var(--sticky-column-shift, 0px)); }
+}
