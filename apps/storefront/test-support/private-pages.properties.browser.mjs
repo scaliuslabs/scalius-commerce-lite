@@ -695,7 +695,7 @@ const HYGIENE_CASES = {
   "a theme of pill buttons on soft surfaces: every button of the cart and its dialogs": { states: ["base", "lines"], request: { style: PILL }, privatePages: {} },
   "a square theme: every button and field of the cart": { states: ["base"], request: { style: SQUARE }, privatePages: {} },
   "a theme of pill buttons on soft surfaces: the drawer, empty and with lines": { states: ["empty", "base"], request: { style: PILL, page: "home" }, privatePages: {} },
-  "a theme of pill buttons on soft surfaces: the payment step in the customer's look": { request: { ...REFERENCE, style: PILL, page: "sample-checkout" }, privatePages: { tokens: { checkout: CHECKOUT_TOKENS } }, states: ["base"] },
+  "a theme of pill buttons on soft surfaces: the payment step in the customer's look": { request: { ...REFERENCE, style: PILL, page: "sample-checkout" }, privatePages: { tokens: { checkout: { ...CHECKOUT_TOKENS, submit: { ...CHECKOUT_TOKENS.submit, radius: undefined } } } }, states: ["base"] },
   // The receipt and the account (their sample pages) under round buttons and square corners.
   "a theme of pill buttons: the receipt": { request: { style: PILL, page: "sample-receipt" }, privatePages: {} },
   "a theme of pill buttons: the account": { request: { style: PILL, page: "sample-account" }, privatePages: {} },
@@ -971,7 +971,9 @@ function walk({ rows, anatomy, uiKinds, mandatory, scope, exempt, styleTargets }
     const style = getComputedStyle(element);
     const clear = /^rgba\(\d+, \d+, \d+, 0\)$|^transparent$/.test(style.backgroundColor);
     if (!clear && !row.gradient && style.backgroundColor !== parse(row.paint ?? "")) problems.push(`${name(element)}: paints ${style.backgroundColor} where its row (${row.key}) paints ${row.paint ?? "nothing"}`);
-    if (style.backgroundImage !== "none" && !row.gradient) problems.push(`${name(element)}: paints an image its row (${row.key}) does not`);
+    // A pull-down draws the store's one arrow (theme-foundation.css).
+    const arrow = element.matches("select") && /^url\("data:image\/svg\+xml/.test(style.backgroundImage);
+    if (style.backgroundImage !== "none" && !arrow && !row.gradient) problems.push(`${name(element)}: paints an image its row (${row.key}) does not`);
   };
   // The page itself: in token mode its row paints the body (the theme's page paint included); with no
   // tokens nothing may paint it but the page colour, or what stands on it would go unchecked at save. The drawer
