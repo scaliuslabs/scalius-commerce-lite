@@ -13,7 +13,7 @@
       "id": "scalius.noor",
       "version": "2.1.0",
       "source": "plugins/noor",
-      "sha256": "324074dfe686494ddc27c15de40c5190488d4e32b4d62910e7d86dc420c15caf",
+      "sha256": "1e1dedc03c4fbc585c5ee738a50ab29f0a6146a40218ea59a5fba235d47d7517",
       "draws": {
         "noor_hero": [
           "eyebrow"

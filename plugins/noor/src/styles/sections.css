@@ -54,6 +54,8 @@
 .noor-split { display: grid; gap: 1.5rem; align-items: center; }
 .noor-split-media { position: relative; display: block; aspect-ratio: 4 / 5; max-block-size: 68svh; inline-size: 100%; overflow: hidden; background: var(--n-table); }
 .noor-split-media .noor-cover { position: absolute; inset: 0; }
+/* A product's photo keeps the shop's own frame. */
+.noor-split-media.noor-table { aspect-ratio: var(--theme-image-ratio, 4 / 5); }
 .noor-split-copy { display: grid; gap: 1rem; align-content: center; justify-items: start; min-inline-size: 0; }
 .noor-split-copy .noor-head { margin-block-end: 0.25rem; }
 .noor-split-copy h2 a { color: inherit; text-decoration: none; }
