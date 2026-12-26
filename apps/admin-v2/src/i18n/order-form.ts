@@ -340,7 +340,7 @@ export const orderFormMessages = defineMessages({
     paymentHelp: "কাস্টমার এই অর্ডারের দাম কীভাবে দেবে।",
     paymentCod: "ক্যাশ অন ডেলিভারি",
     paymentInvoice: "ইনভয়েস (পরে পরিশোধ)",
-    paymentPaid: "পরিশোধিত (পরিশোধিত হিসেবে চিহ্নিত করুন)",
+    paymentPaid: "পরিশোধিত (টাকা পেয়েছি)",
     paymentTerms: "পরিশোধের সময়",
     paymentTermsHelp: "অর্ডারটি অপরিশোধিত হিসেবে তৈরি হবে। টাকা পেলে অর্ডারে পেমেন্ট রেকর্ড করুন।",
     paymentTermsStore: "স্টোরের শর্ত (সেটিংস → পেমেন্ট)",
