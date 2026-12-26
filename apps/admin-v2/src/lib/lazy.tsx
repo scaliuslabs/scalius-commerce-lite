@@ -1,6 +1,7 @@
 // eslint-disable-next-line no-restricted-syntax -- the one place that may: it is what the rule names
 import { lazy as reactLazy, type ComponentType, type LazyExoticComponent } from "react";
 import { InlineError } from "~/components/admin/states/InlineError";
+import { isRecoverableRouteLoadError, reloadPage } from "./recoverable-route-error";
 
 let kit: typeof import("./lazy-stand-in") | null = null;
 const loadKit = () => import("./lazy-stand-in").then((module) => (kit = module));
@@ -28,10 +29,12 @@ export const lazy = <T extends Any>(load: Load<T>): LazyExoticComponent<T> => or
 export const lazyQuiet = <T extends Any>(load: Load<T>): LazyExoticComponent<T> => orStandIn<T>(load, true);
 
 const orStandIn = <T extends Any>(load: () => Promise<{ default: T }>, quiet: boolean) => reactLazy<T>(() => load().catch(async (error: unknown) => {
+  // The file came and failed as it ran: a fault of ours, which only the console tells.
+  if (!isRecoverableRouteLoadError(error)) console.error(error);
   const ready = kit ?? await loadKit().catch(() => null);
   return { default: (ready ? ready.standIn(load, error, quiet) : plain(error, quiet)) as unknown as T };
 }));
 
 /** Not even the stand-in came: the sentence, and the page asked for again. */
 const plain = (error: unknown, quiet: boolean) => ({ open }: { open?: boolean }) =>
-  quiet || open === false ? null : <InlineError error={error} onRetry={() => window.location.reload()} />;
+  quiet || open === false ? null : <InlineError error={error} onRetry={reloadPage} />;
