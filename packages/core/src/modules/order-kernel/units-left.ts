@@ -115,14 +115,14 @@ export function statusWithNothingLeftSql(orderId: string, allMoneyBack = false):
  * does not, and one still to be sent does. Correlated to the row.
  *
  * An order that came back whole (`returned`) or whose money all went back
- * (`refunded`) sends nothing more.
+ * (`refunded`) sends nothing more; what its courier took out again all the same
+ * is out, and costs.
  */
 export function unitsCostedSql(): SQL<number> {
   const id = qualifiedColumn(orderItems.id);
   const left = qualifiedColumn(orderItems.fulfilledQuantity);
-  return sql<number>`(SELECT CASE unit.status WHEN 'returned' THEN unit.damaged ELSE
-      CASE WHEN ${left} > unit.back - unit.damaged THEN ${left} - unit.back + unit.damaged ELSE 0 END
-      + CASE WHEN unit.status = 'refunded' THEN 0 ELSE ${unitsLeftSql()} END END
+  return sql<number>`(SELECT CASE WHEN ${left} > unit.back - unit.damaged THEN ${left} - unit.back + unit.damaged ELSE 0 END
+      + CASE WHEN unit.status IN ('returned', 'refunded') THEN 0 ELSE ${unitsLeftSql()} END
     FROM (SELECT ${receivedUnitsSql(id)} AS back, ${damagedUnitsSql(id)} AS damaged,
       (SELECT sold.status FROM ${orders} AS sold WHERE sold.id = ${qualifiedColumn(orderItems.orderId)}) AS status) AS unit)`.mapWith(Number);
 }

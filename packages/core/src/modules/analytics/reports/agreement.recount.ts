@@ -165,9 +165,8 @@ export class Recount {
     const live = this.rows.returnLines.filter((line) => !["cancelled", "rejected"].includes(str(line.status)));
     const [back, damaged] = [sum(live, (line) => num(line.received_quantity)), sum(live, (line) => num(line.damaged_quantity))];
     const sent = num(item.fulfilled_quantity);
-    if (order.status === "returned") return damaged;
     const gone = Math.max(0, sent - (back - damaged));
-    if (order.status === "refunded") return gone;
+    if (["returned", "refunded"].includes(str(order.status))) return gone;
     const refunds = this.rows.refundLines.map((line) => ({ line, refund: this.rows.refunds.find((refund) => refund.id === line.refund_id)! })).filter(({ line, refund }) => line.order_item_id === item.id && refund.status !== "failed");
     const total = (of: (entry: (typeof refunds)[number]) => number) => refunds.reduce((units, entry) => units + of(entry), 0);
     // A price reduction leaves its units on the order, until all the money is back.

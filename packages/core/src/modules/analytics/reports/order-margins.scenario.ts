@@ -150,6 +150,7 @@ export async function compareUnitsKept(db: Database, run: (statement: string) =>
     { id: "return_called_off", why: "a return that never happened", sent: [2, 1], returns: [back("shirt", 1, 0, { status: "cancelled" })], kept: [2, 1] },
     { id: "all_back_refunded", why: "all of it came back, then the money", status: "refunded", allBack: true, sent: [2, 1], returns: [back("shirt", 2, 2), back("scarf", 1, 1)], kept: [0, 0] },
     { id: "returned", why: "the courier brought it all back", status: "returned", sent: [2, 1], returns: [back("shirt", 2, 2), back("scarf", 1, 1)], kept: [0, 0] },
+    { id: "returned_out_again", why: "a booking called off was carried after all: one shirt of an order that had come back is out", status: "returned", sent: [2, 1], returns: [back("shirt", 1, 1), back("scarf", 1, 1)], kept: [1, 0] },
     { id: "back_damaged", why: "both shirts came back and one cannot be sold again", sent: [2, 1], returns: [back("shirt", 2, 2, { damaged: 1 })], refunds: [refunded([["shirt", 2, 2]])], kept: [1, 1] },
     { id: "returned_damaged", why: "all of it came back, the scarf torn", status: "returned", sent: [2, 1], returns: [back("shirt", 2, 2), back("scarf", 1, 1, { damaged: 1 })], kept: [0, 1] },
     { id: "refunded_damaged", why: "the same once the money went back", status: "refunded", allBack: true, sent: [2, 1], returns: [back("shirt", 2, 2), back("scarf", 1, 1, { damaged: 1 })], kept: [0, 1] },
