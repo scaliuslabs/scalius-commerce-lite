@@ -197,7 +197,7 @@ async function reserveClaimThread(db: Database, claimId: string, warranty: Claim
     subject: claimSubject(warranty),
     status: "open",
     createdAt: now,
-    updatedAt: now,
+    updatedAt: sql`unixepoch()`,
   }).onConflictDoNothing();
   const created = await reservedThread(db, claimId);
   if (!created) throw new ConflictError("The claim could not be started. Please try again.");
@@ -392,7 +392,7 @@ export async function openWarrantyClaim(
         subject: claimSubject(warranty),
         status: "open",
         createdAt: now,
-        updatedAt: now,
+        updatedAt: sql`unixepoch()`,
       }) as unknown as BatchStatement);
     }
     statements.push(db.insert(warrantyClaims).values({

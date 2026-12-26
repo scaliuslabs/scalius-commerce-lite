@@ -298,7 +298,7 @@ export async function voidAppWarranties(
   if (toVoid.length > 0) {
     const now = options.now ?? nowSeconds();
     voided = (await db.update(orderItemWarranties)
-      .set({ voidedAt: now })
+      .set({ voidedAt: sql`unixepoch()` })
       .where(and(
         inArray(orderItemWarranties.id, sql`(SELECT value FROM json_each(${JSON.stringify(toVoid)}))`),
         isNull(orderItemWarranties.voidedAt),

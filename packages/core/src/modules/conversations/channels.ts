@@ -180,7 +180,7 @@ export async function receiveChannelMessage(
           channel: contact.channel,
           status: "open",
           createdAt: now,
-          updatedAt: now,
+          updatedAt: sql`unixepoch()`,
         }),
         db.insert(conversationChannelContacts).values({
           conversationId: id,

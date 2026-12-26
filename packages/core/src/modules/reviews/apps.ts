@@ -245,7 +245,7 @@ export async function createAppReview(db: Database, input: AppReviewInput): Prom
       checkFlags: encodeCheckFlags(check.flags),
       publishedAt: status === "published" ? createdAt : null,
       createdAt,
-      updatedAt: now,
+      updatedAt: sql`unixepoch()`,
     }).run();
   } catch (error) {
     if (isConstraintFailure(error, /review requires a fulfilled line/)) {
@@ -314,7 +314,7 @@ export async function setReviewStatus(db: Database, input: SetReviewStatusInput)
         moderationReason: reason,
         ...(input.status === "published" ? { publishedAt: sql`coalesce(${productReviews.publishedAt}, ${now})` } : {}),
         version: sql`${productReviews.version} + 1`,
-        updatedAt: now,
+        updatedAt: sql`unixepoch()`,
       })
       .where(and(
         eq(productReviews.id, input.reviewId),
@@ -369,7 +369,7 @@ export async function replyToReview(db: Database, input: ReplyToReviewInput): Pr
       replyUserId: null,
       repliedAt: text.value === null ? null : now,
       version: sql`${productReviews.version} + 1`,
-      updatedAt: now,
+      updatedAt: sql`unixepoch()`,
     })
     .where(and(eq(productReviews.id, input.reviewId), eq(productReviews.version, input.expectedRevision)))
     .returning({ id: productReviews.id });

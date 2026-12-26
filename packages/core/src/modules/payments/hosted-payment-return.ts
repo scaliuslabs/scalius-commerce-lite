@@ -138,7 +138,7 @@ export async function reconcileHostedPaymentReturn(
   )`;
   const orderUpdate = placed ? [] : [db
     .update(orders)
-    .set({ paymentStatus: PaymentStatus.FAILED, version: order.version + 1, updatedAt: sql`${nowSeconds}` })
+    .set({ paymentStatus: PaymentStatus.FAILED, version: order.version + 1, updatedAt: sql`unixepoch()` })
     .where(orderIsAsRead)];
 
   try {

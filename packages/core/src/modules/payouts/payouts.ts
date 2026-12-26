@@ -157,7 +157,7 @@ export async function applyPayoutAnswer(
             failureCode: failed ? payoutFailureCode(answer.failureCode) : null,
             failureMessage: failed ? payoutFailureMessage(answer.failureMessage) : null,
             version: row.version + 1,
-            updatedAt: now,
+            updatedAt: sql`unixepoch()`,
             settledAt: FINAL.has(answer.status) ? now : null,
         }).where(and(eq(payouts.id, row.id), eq(payouts.version, row.version))).returning();
         if (updated[0]) return { payout: updated[0], changed: true, skipped: null };

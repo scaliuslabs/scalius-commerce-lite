@@ -815,7 +815,7 @@ app.openapi(setAdminSuspensionRoute, async (c) => {
         await changeStaff(c, userId, (step) => safeBatch(db, [
             ...step,
             db.update(user)
-                .set({ banned: false, banReason: null, banExpires: null, updatedAt: changedAt })
+                .set({ banned: false, banReason: null, banExpires: null, updatedAt: sql`unixepoch()` })
                 .where(and(eq(user.id, userId), eq(user.banned, true))),
         ] as unknown as Parameters<typeof safeBatch>[1]));
 
@@ -883,7 +883,7 @@ app.openapi(setAdminSuspensionRoute, async (c) => {
                     banned: true,
                     banReason: "Store access suspended by an administrator",
                     banExpires: null,
-                    updatedAt: changedAt,
+                    updatedAt: sql`unixepoch()`,
                 })
                 .where(and(eq(user.id, userId), eq(user.banned, false))),
             ...endStaffSignIns(db, userId),
@@ -995,7 +995,7 @@ app.openapi(changePasswordRoute, async (c) => {
     const changedAt = new Date();
     await db.batch([
         db.update(user)
-            .set({ mustChangePassword: false, updatedAt: changedAt })
+            .set({ mustChangePassword: false, updatedAt: sql`unixepoch()` })
             .where(eq(user.id, sessionUser.id)),
         // Better Auth ended the other sessions; the devices in apps end with them.
         endStaffAppSignIns(db, sessionUser.id),
@@ -1574,7 +1574,7 @@ app.openapi(update2faMethodRoute, async (c) => {
                             twoFactorEnabled: true,
                             twoFactorMethod: "email",
                             mustEnrollTwoFactor: false,
-                            updatedAt: claimedAt,
+                            updatedAt: sql`unixepoch()`,
                         })
                         .where(eq(user.id, sessionUser.id)),
                     db.update(sessionTable)
@@ -1643,7 +1643,7 @@ app.openapi(update2faMethodRoute, async (c) => {
                         twoFactorEnabled: true,
                         twoFactorMethod: "totp",
                         mustEnrollTwoFactor: false,
-                        updatedAt: claimedAt,
+                        updatedAt: sql`unixepoch()`,
                     })
                     .where(eq(user.id, sessionUser.id)),
                 db.update(sessionTable)
@@ -1724,7 +1724,7 @@ app.openapi(update2faMethodRoute, async (c) => {
                     twoFactorEnabled: true,
                     twoFactorMethod: method,
                     mustEnrollTwoFactor: false,
-                    updatedAt: committedAt,
+                    updatedAt: sql`unixepoch()`,
                 })
                 .where(eq(user.id, sessionUser.id)),
             db.update(sessionTable)
@@ -1826,7 +1826,7 @@ app.openapi(disable2faRoute, async (c) => {
             stillAllowed,
             db.delete(twoFactorTable).where(eq(twoFactorTable.userId, sessionUser.id)),
             db.update(user)
-                .set({ twoFactorEnabled: false, twoFactorMethod: null, updatedAt: changedAt })
+                .set({ twoFactorEnabled: false, twoFactorMethod: null, updatedAt: sql`unixepoch()` })
                 .where(eq(user.id, sessionUser.id)),
             db.delete(verification).where(
                 eq(verification.identifier, getTwoFactorMethodChallengeIdentifier(sessionUser.id, session.id)),

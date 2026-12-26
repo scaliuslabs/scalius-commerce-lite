@@ -411,7 +411,7 @@ export async function performIdentityHandoff(
             isSuperAdmin: mapping.isSuperAdmin,
             mustChangePassword: false,
             mustEnrollTwoFactor: false,
-            updatedAt: now,
+            updatedAt: sql`unixepoch()`,
           })
           .where(eq(user.id, existing.id)),
       ];
@@ -446,7 +446,7 @@ export async function performIdentityHandoff(
         mustChangePassword: false,
         mustEnrollTwoFactor: false,
         createdAt: now,
-        updatedAt: now,
+        updatedAt: sql`unixepoch()`,
       }),
       db.insert(account).values({
         id: crypto.randomUUID(),
@@ -534,7 +534,7 @@ export async function performIdentityRevocation(
               banned: true,
               banReason: "Suspended by the identity provider",
               banExpires: null,
-              updatedAt: now,
+              updatedAt: sql`unixepoch()`,
             })
             .where(and(eq(user.id, target.id), eq(user.isSuperAdmin, false))),
         ]);

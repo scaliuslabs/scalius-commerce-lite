@@ -357,7 +357,7 @@ export async function submitReview(
     checkFlags: encodeCheckFlags(check.flags),
     publishedAt: status === "published" ? now : null,
     createdAt: now,
-    updatedAt: now,
+    updatedAt: sql`unixepoch()`,
   });
   const staffAlert = status === "pending" ? reviewPendingOutbox(db, { id, orderId: line.orderId, version: 1 }) : null;
   try {
@@ -446,7 +446,7 @@ export async function editReview(
       editDay: today,
       editedAt: now,
       version: nextVersion,
-      updatedAt: now,
+      updatedAt: sql`unixepoch()`,
     })
     .where(and(
       eq(productReviews.id, current.id),
@@ -479,7 +479,7 @@ export async function withdrawReview(
   }
   const now = nowSeconds();
   const updated = await db.update(productReviews)
-    .set({ status: "withdrawn", version: current.version + 1, updatedAt: now })
+    .set({ status: "withdrawn", version: current.version + 1, updatedAt: sql`unixepoch()` })
     .where(and(
       eq(productReviews.id, current.id),
       eq(productReviews.version, input.version),

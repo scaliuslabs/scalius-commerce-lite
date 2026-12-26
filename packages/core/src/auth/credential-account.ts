@@ -126,7 +126,7 @@ export async function createInvitedAdminCredentialAccount(
     mustChangePassword: true,
     mustEnrollTwoFactor: true,
     createdAt: credential.createdAt,
-    updatedAt: credential.createdAt,
+    updatedAt: sql`unixepoch()`,
   });
   const accountInsert = db.insert(account).values({
     id: credential.accountRowId,
@@ -224,7 +224,7 @@ export async function completeAdminSetupClaimWithCredentialIdentity(
         role: "admin",
         isSuperAdmin: true,
         createdAt: credential.createdAt,
-        updatedAt: credential.createdAt,
+        updatedAt: sql`unixepoch()`,
       }),
       db.insert(account).values({
         id: credential.accountRowId,
