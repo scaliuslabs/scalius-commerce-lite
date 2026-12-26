@@ -6,13 +6,13 @@ Every service is a **feature** (`manifest.features`, `packages/plugin-sdk/docs/a
 
 | Part | What it gives | Features | Code |
 |------|---------------|----------|------|
-| Payments | bKash (Tokenized Checkout: execute on return, status query, refunds), Nagad (unverified: no refunds) and SSLCommerz (sessions, IPN and return validation, transaction query, refunds) as hosted payment providers | `bkash`, `nagad`, `sslcommerz` | `src/bkash/`, `src/nagad/`, `src/sslcommerz.ts` |
+| Payments | bKash (Tokenized Checkout: execute on return, status query, refunds) and SSLCommerz (cards, mobile wallets such as Nagad, internet banking: sessions, IPN and return validation, transaction query, refunds) as hosted payment providers | `bkash`, `sslcommerz` | `src/bkash/`, `src/sslcommerz.ts` |
 | Couriers | Pathao and Steadfast as courier providers: booking, tracking, Steadfast's lookup by order number, tracking pushes | `pathao`, `steadfast` | `src/couriers.ts` |
-| SMS | SMS.net.bd, BDBulkSMS (GreenWeb), MIM SMS and GenNet iSMS as SMS providers | `smsnetbd`, `bdbulksms`, `mimsms`, `gennet` | `src/sms.ts` |
-| Fraud checks | FraudBD, eCourier Fraud Alert and the custom fraudchecker.link API as courier-history providers (`courier_history`), for Bangladesh buyers only | `fraudbd`, `ecourier`, `fraudchecker` | `src/fraud.ts` |
+| SMS | SMS.net.bd, BDBulkSMS (GreenWeb) and MIM SMS as SMS providers | `smsnetbd`, `bdbulksms`, `mimsms` | `src/sms.ts` |
+| Fraud checks | FraudBD, eCourier Fraud Alert and the fraudchecker.link API as courier-history providers (`courier_history`), for Bangladesh buyers only | `fraudbd`, `ecourier`, `fraudchecker` | `src/fraud.ts` |
 | Places | The City, Thana and Area list: 66 cities, 1,258 thanas, 10,226 areas from Pathao's delivery places (recommended during setup); Refresh from Pathao is part of the `pathao` feature | `places` | `src/places.ts`, `src/pathao-places.ts`, `places/` |
 
-RedX joins when RedX publishes API documentation that can be read (its developer page renders no documentation).
+A provider is in the pack only while its own API documentation can be read by anybody: the code and its tests follow that document. RedX joins when it publishes one (its developer page renders none). Nagad has none, so the pack has no direct Nagad: take it through SSLCommerz, whose page offers it.
 
 ## Install
 
@@ -46,37 +46,38 @@ Every key is in the pack's settings. Secrets are sealed with `CREDENTIAL_ENCRYPT
 | SMS.net.bd | API key (sender ID is optional) |
 | BDBulkSMS | Token |
 | MIM SMS | Username (email), API key, sender name |
-| GenNet iSMS | API token, account address (`https://<name>.gennet.com.bd`), SID |
 | FraudBD | API URL, API key |
 | eCourier Fraud Alert | API URL, API key, API secret, user ID |
-| FraudChecker (custom API) | API URL, bearer token |
+| FraudChecker (custom API) | API URL, API key |
 | SSLCommerz | Environment (sandbox by default), store ID, store password |
 | bKash | Environment (sandbox by default), app key, app secret, username, password |
-| Nagad (unverified) | Environment (sandbox by default), merchant ID, merchant private key (PKCS#8 PEM), Nagad public key; merchant number and server IP (`X-KM-IP-V4`, default `127.0.0.1`) are optional |
 | Pathao | API address (the sandbox by default), API token, store ID (and the refresh token, which a live key needs; for updates, a webhook secret; booking defaults: delivery type, item type, weight in kg) |
 | Steadfast | API address, API key, secret key (and, for updates, a webhook token; empty: the secret key) |
 
-- Every provider with a test system starts on it: bKash, Nagad and SSLCommerz on sandbox, Pathao on `https://courier-api-sandbox.pathao.com` (live: `https://courier-api.pathao.com`). Steadfast and the SMS and fraud services publish no test system. The other API URLs have the services' published addresses as defaults. A URL must be https on the service's own host (the app's allowed hosts).
-- A provider that offers a connection test (SSLCommerz, bKash, Nagad, Pathao, Steadfast) reads "Set up (not tested)" until **Test connection** passes with its current keys; saving a key resets it. Tests run only when the merchant asks, never on page load, and the outcome is kept in `system_kv` (`provider-test:<plugin id>:<provider id>`, with a hash of the stored settings it ran with).
+- Every provider with a test system starts on it: bKash and SSLCommerz on sandbox, Pathao on `https://courier-api-sandbox.pathao.com` (live: `https://courier-api.pathao.com`). Steadfast, the SMS services and the other fraud services publish no test system; FraudBD has a sandbox at `https://fraudbd.com/api/sandbox/check-courier-info`, with a key on its document page. The other API URLs have the services' published addresses as defaults. A URL must be https on the service's own host (the app's allowed hosts).
+- A provider that offers a connection test (SSLCommerz, bKash, Pathao, Steadfast) reads "Set up (not tested)" until **Test connection** passes with its current keys; saving a key resets it. Tests run only when the merchant asks, never on page load, and the outcome is kept in `system_kv` (`provider-test:<plugin id>:<provider id>`, with a hash of the stored settings it ran with).
 - A save refuses an obvious placeholder ("test", "your api key", "123456") in a provider's setting. A stored placeholder makes the provider not ready.
 
 ## Sending SMS
 
-- SMS.net.bd gets a multipart form. MIM SMS and GenNet get the number without `+`. BDBulkSMS gets it with `+`.
-- GenNet gets the message's receipt key as `csms_id` (20 characters). A duplicate (`4023`) counts as already sent.
-- A refusal throws a `ProviderError`: `declined` for that one message, `misconfigured` for the store's account (key, sender), so its messages wait, and `retryable` when it can pass later. The gateways say which only in words; `src/sms-diagnostics.ts` reads them.
-- A timeout or a network failure throws a retryable, uncertain `ProviderError`. The platform retries it only with the message's idempotency key.
+- Documents: SMS.net.bd [sms.bd/api](https://sms.bd/api) (the service's new name; its API host is unchanged), BDBulkSMS [bdbulksms.com](https://bdbulksms.com/bd-bulk-sms-api.php), MIM SMS API v2 [openapi.yaml](https://www.mimsms.com/files/openapi.yaml).
+- SMS.net.bd gets a multipart form. It and MIM SMS get the number without `+`. BDBulkSMS gets it with `+`.
+- MIM SMS takes calls only from an IP address and domain listed in its panel (Utility, Developer). A Worker has no fixed address, so ask MIM SMS before relying on it.
+- A refusal throws a `ProviderError`: `declined` for that one message, `misconfigured` for the store's account (key, sender), so its messages wait, and `retryable` when it can pass later. SMS.net.bd documents a code for each (`src/sms.ts`). The others say it only in words; `src/sms-diagnostics.ts` reads them.
+- A timeout or a network failure throws a retryable, uncertain `ProviderError`. None of these gateways dedupes on a key, so the platform never sends that message again.
 - Answers keep no phone number, e-mail address or credential. The app logs no request or response.
 - Sign-in codes are sent after the response from opaque references only. The platform derives the code at send time and gives the app the number and the text.
 - A provider operation's calls to its own gateway do not count against the app's outbound request limit, so a burst of sign-in codes is not throttled.
 
 ## SSLCommerz
 
-- A session per attempt (`src/sslcommerz.ts`) (`tran_id` is the platform's reference, `value_a`/`value_b` the payment type and the order), BDT only, 10 to 500,000 taka (`amountLimits`), the amount as sent (no codec).
+- A session per attempt (`src/sslcommerz.ts`) (`tran_id` is the platform's reference, `value_a`/`value_b` the payment type and the order; the buyer's name, address and city cut to its 50 characters), BDT only, 10 to 500,000 taka (`amountLimits`), the amount as sent (no codec).
 - SSLCommerz signs neither its IPN nor the buyer's return. A payment counts only after the validation API answers for its `val_id`, and only when that answer agrees with its transaction, order and payment type. A tampered or unfinished answer changes nothing.
 - A failed or cancelled return posts `tran_id` unsigned. The pack declares the field (`returnCorrelationField`); the platform releases the attempt it names without calling the pack.
 - `queryPayment` (the receipt page's "check payment") asks the transaction query by session key, then validates the payment it names, so the event is the IPN's.
-- A refund goes to the merchant refund API once per refund reference (`refund_trans_id`, at most 30 characters). An accepted refund is only initiated (SSLCommerz's `success`), so it stays pending until its refund query says `refunded`. A refusal or a lost answer is kept for reconciliation (`refundStatus` by `refund_ref_id`), never sent again.
+- A refund goes to the merchant refund API once per refund reference (`refund_trans_id`, at most 30 characters). An accepted refund is only initiated (SSLCommerz's `success`), so it stays pending until its refund query says `refunded`. `failed` ("failed to initiate") and a call SSLCommerz did not let in are certain refusals: no money moves and the attempt ends. A lost or unreadable answer is kept for reconciliation (`refundStatus` by `refund_ref_id`), never sent again.
+- **Live refunds need a registered IP address.** SSLCommerz takes a refund and a refund query on its live system only from a public IP address registered with it, and a Worker has none. **Test connection** cannot show this: the transaction query needs none. Refund live payments in SSLCommerz's merchant panel. Scalius does not see a refund made there.
+- The paid amount is `amount`. `store_amount` is what the merchant gets after commission: the event reports it as the settlement, with the difference as the fee.
 - New sessions use the platform's routes: IPN `/api/v1/webhooks/scalius.bangladesh:sslcommerz`, returns `/api/v1/payment/scalius.bangladesh:sslcommerz/{success,fail,cancel}`.
 - **Test connection** runs one transaction query for a reference no payment has; SSLCommerz answers it only with working credentials.
 - The SSLCommerz mark in Settings → Payments is the pack's (`assets/sslcommerz.png`); the storefront shows a copy.
@@ -90,17 +91,6 @@ Every key is in the pack's settings. Secrets are sealed with `CREDENTIAL_ENCRYPT
 - The grant token is cached in the pack's KV (`bkash:token:<environment>:<account hash>`), keyed by environment, app key and username, never a secret.
 - Storage: `bkash-payments` (by attempt) and `bkash-refunds` (unique bKash refund id).
 
-## Nagad (unverified)
-
-> [!WARNING]
-> **UNVERIFIED.** Built from Nagad's published Online Payment API documentation without access to a Nagad sandbox. The tests use only a mock Nagad server (`src/nagad/mock-nagad.ts`). Before real payments, verify it with a live merchant account: a small real payment, a cancelled one and a failed one.
-
-- Initialize and complete (RSA PKCS#1 v1.5 sealed, SHA256withRSA signed, challenge checked), then the buyer pays on Nagad's page. The return and status checks call Verify Payment and match the reference, order, merchant ID and amount; a forged return costs no Nagad call.
-- Nagad's order id is derived from the checkout attempt and a generation number, so a retry never makes a second payment.
-- No refunds (refund in the Nagad merchant portal, then record it in Scalius) and no webhooks. BDT only.
-- Create the merchant key pair with `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out merchant-private.pem`. **Test connection** checks the settings and both keys locally; only a real payment proves Nagad accepts them.
-- Storage: `nagad-payments` (by attempt and generation, and by Nagad's payment reference).
-
 ## Couriers
 
 - The code is `src/couriers.ts`. The transport is `ctx.http`.
@@ -109,6 +99,8 @@ Every key is in the pack's settings. Secrets are sealed with `CREDENTIAL_ENCRYPT
 - A booking Pathao marks `is_incomplete` reads "the city and zone were not found" on the order until the parcel moves on.
 - Pathao books by its own city, zone and area ids, which the places carry (`externalIds.pathao`). The pack declares this (`locations`), so the platform refuses a booking without a city or zone id before it writes anything and passes the ids to the pack. Cash on delivery must be whole taka; weight is in kg.
 - Steadfast takes the full address as text and cash in taka (with paisa). It takes an invoice once, so the platform gives each later booking of an order its own ID (`<order id>-<code>`). A lost booking answer is found again by that ID (`findShipment`, positive answers only).
+- A name over 100 characters, or an address over 220 (Pathao) or 250 (Steadfast, with area and city), is refused before booking and says what to shorten. It is never cut: the end of an address is where the parcel goes.
+- A courier's answer with the parcel's id and no status word is a booking whose status is unknown.
 - A booking that may have reached the courier without an answer is uncertain: the platform keeps it for reconciliation and never books twice. Only an explicit rejection (HTTP 400, 401, 403, 404, 422) is a certain refusal. Pathao's 401 renews the key and sends the booking once more.
 - Shipment details keep no buyer name, phone or address.
 - Tracking pushes go to the platform's courier route: `/api/v1/webhooks/couriers/scalius.bangladesh:pathao` and `…:steadfast`. The URLs from before the pack (`/api/v1/webhooks/pathao`, `/api/v1/webhooks/steadfast`) answer 404: enter the new one in the courier's portal.
@@ -120,6 +112,10 @@ Every key is in the pack's settings. Secrets are sealed with `CREDENTIAL_ENCRYPT
 
 - The phone goes out in national form (`01XXXXXXXXX`).
 - A check has 10 seconds. A refusal is a `ProviderError` with a merchant-safe message. It never carries the service's body or the buyer's phone.
+- Documents: [FraudBD](https://fraudbd.com/api-documentation), [eCourier Merchant API v5.5, 2.5](https://ecourier.com.bd/wp-content/uploads/eCourier_Merchant_API_Document_General_v5.5.pdf); FraudChecker's is the API page of its panel. Only their documented answers are read; anything else is an error, never a clean customer.
+- The risk is the worse of what the service says and what the counted parcels show: half cancelled is high, a fifth is medium. A customer the service does not know is unknown.
+- `status: false` or `success: false` with HTTP 200 is a refusal, about the number or about the store's account.
+- FraudChecker documents one form, GET with the API key in the address. The app never logs or quotes that address.
 - Answers are cut to the port's limits (status 80 characters, message 500).
 - `testConnection` looks up `+8801700000000`.
 
@@ -134,7 +130,6 @@ Every key is in the pack's settings. Secrets are sealed with `CREDENTIAL_ENCRYPT
 ## Limits and gaps
 
 - SSLCommerz's hash (`verify_sign`) is not checked: the validation API is the authority. EMI is not offered.
-- GenNet must be on a `gennet.com.bd` subdomain.
 - Delivery receipts, balance checks and per-message status are not implemented.
 - A courier's API address must be on its own host (`courier-api.pathao.com`, `courier-api-sandbox.pathao.com`, `portal.packzy.com`).
 - One Pathao and one Steadfast account per store (the pack's settings).

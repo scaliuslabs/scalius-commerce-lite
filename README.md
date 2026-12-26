@@ -56,7 +56,7 @@ This page is for operators who deploy a store and contributors who work on the c
 
 ## Stack
 
-A Turborepo monorepo. The dashboard is a React 19 SPA, the storefront is Astro 7 SSR, and the API is Hono with `@hono/zod-openapi` and Better Auth (optional TOTP and email OTP 2FA). Drizzle ORM runs on D1 (default), TursoDB or PostgreSQL/Neon. Built-in providers: Stripe, cash on delivery, Cloudflare Email, Resend, WhatsApp and FCM push; the Bangladesh pack app adds SSLCommerz, Pathao, Steadfast, four SMS providers and the fraud checkers. `@scalius/plugin-sdk` builds plugins.
+A Turborepo monorepo. The dashboard is a React 19 SPA, the storefront is Astro 7 SSR, and the API is Hono with `@hono/zod-openapi` and Better Auth (optional TOTP and email OTP 2FA). Drizzle ORM runs on D1 (default), TursoDB or PostgreSQL/Neon. Built-in providers: Stripe, cash on delivery, Cloudflare Email, Resend, WhatsApp and FCM push; the Bangladesh pack app adds SSLCommerz, Pathao, Steadfast, three SMS providers and the fraud checkers. `@scalius/plugin-sdk` builds plugins.
 
 ## Repository layout
 
@@ -73,7 +73,7 @@ packages/
   plugin-sdk/   Plugin authoring kit (bundled and sandboxed installs)
   shared/       Pure utilities shared by the Workers and the dashboard
   tsconfig/     Shared TypeScript configs
-plugins/        Bundled plugins: bangladesh (bKash, Nagad, SSLCommerz, couriers, places), noor (editorial theme)
+plugins/        Bundled plugins: bangladesh (bKash, SSLCommerz, couriers, places), noor (editorial theme)
 scripts/        Dev tooling, deploy pipeline, release and ops checks
 docs/           Architecture, capacity, database portability, performance, providers
 tests/          Cross-package tests (not in the public repository)
