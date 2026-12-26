@@ -282,7 +282,7 @@ export const createOrderObjectSchema = sellableOrderContentSchema.extend({
 export const createOrderSchema = createOrderObjectSchema.superRefine(refineDeliveryLine);
 
 /** A delivery charge: an amount, or `"store"`, what the store itself asks for the chosen option at the order's address. */
-export const deliveryChargeInputSchema = z.union([z.literal("store"), sellableOrderContentSchema.shape.shippingMinor]);
+export const deliveryChargeInputSchema = z.union([sellableOrderContentSchema.shape.shippingMinor, z.literal("store")]);
 /** An order placed through the app API (`orders.create`): its delivery charge may be the store's own. */
 export const placeOrderSchema = createOrderObjectSchema.extend({ shippingMinor: deliveryChargeInputSchema }).superRefine(refineDeliveryLine);
 export type CreateOrderInput = z.infer<typeof placeOrderSchema>;

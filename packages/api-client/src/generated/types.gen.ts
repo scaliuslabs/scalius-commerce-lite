@@ -31447,7 +31447,7 @@ export type PostApiV1AdminResourcesOrdersData = {
         /**
          * The delivery charge: an amount in minor units of the store currency, or `"store"`, what the store itself asks for the option in `shippingMethodId` at this address (what a buyer pays at checkout, free delivery over an amount included). Never left out.
          */
-        shippingMinor: 'store' | number;
+        shippingMinor: number | 'store';
         /**
          * An order discount set by hand, in minor units of the store currency.
          */
@@ -31918,7 +31918,7 @@ export type PostApiV1AdminResourcesOrdersQuoteData = {
         /**
          * The delivery charge: an amount in minor units of the store currency, or `"store"`, what the store itself asks for the option in `shippingMethodId` at this address (what a buyer pays at checkout, free delivery over an amount included). Never left out.
          */
-        shippingMinor: 'store' | number;
+        shippingMinor: number | 'store';
         /**
          * An order discount set by hand, in minor units of the store currency.
          */

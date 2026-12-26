@@ -177,12 +177,12 @@ const MessageCreateInput = z.object({
   }),
 }).strict().superRefine((value, ctx) => {
   const marked = value.body.includes(PAY_LINK_MARK);
-  const refuse = (path: "body" | "payLink", message: string) => ctx.addIssue({ code: "custom", path: [path], message });
+  const wrong = (path: "body" | "payLink", message: string) => ctx.addIssue({ code: "custom", path: [path], message });
   if (value.payLink === undefined) {
-    if (marked) refuse("payLink", `The words hold ${PAY_LINK_MARK}: name the order in payLink as well.`);
-  } else if (!marked) refuse("body", `Write ${PAY_LINK_MARK} where the link goes.`);
-  else if (value.visibility !== "public") refuse("payLink", "A note reaches nobody who could pay: leave payLink out.");
-  else if (value.body.length > PLUGIN_MESSAGE_LIMITS.chatChars) refuse("body", `A message with a pay link is at most ${PLUGIN_MESSAGE_LIMITS.chatChars} characters.`);
+    if (marked) wrong("payLink", `The words hold ${PAY_LINK_MARK}: name the order in payLink as well.`);
+  } else if (!marked) wrong("body", `Write ${PAY_LINK_MARK} where the link goes.`);
+  else if (value.visibility !== "public") wrong("payLink", "A note reaches nobody who could pay: leave payLink out.");
+  else if (value.body.length > PLUGIN_MESSAGE_LIMITS.chatChars) wrong("body", `A message with a pay link is at most ${PLUGIN_MESSAGE_LIMITS.chatChars} characters.`);
 });
 
 /** Who posts: an app (named on the line, standing on its approver) or the signed-in staff member. */

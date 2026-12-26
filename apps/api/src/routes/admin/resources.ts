@@ -256,7 +256,7 @@ const orderCreateObject = z.object({
   shippingMethodId: z.string().trim().min(1).max(180).nullable().optional().openapi({ description: "The delivery or pickup method; a physical line needs one with an address, or a pickup method." }),
   shippingAddress: addressInputSchema.nullable().optional().openapi({ description: "Where it ships; none for pickup, digital and service orders." }),
   billingAddress: orderBillingAddressInputSchema.nullable().optional().openapi({ description: "Omit or null when the shipping address bills." }),
-  shippingMinor: z.union([z.literal("store"), minorMoney(z.number().int().min(0).max(MAX_MINOR_AMOUNT))]).openapi({
+  shippingMinor: minorMoney(z.union([z.number().int().min(0).max(MAX_MINOR_AMOUNT), z.literal("store")])).openapi({
     description: "The delivery charge: an amount in minor units of the store currency, or `\"store\"`, what the store itself asks for the option in `shippingMethodId` at this address (what a buyer pays at checkout, free delivery over an amount included). Never left out.",
   }),
   discountMinor: minorMoney(z.number().int().min(0).max(MAX_MINOR_AMOUNT)).optional().openapi({ description: "An order discount set by hand, in minor units of the store currency." }),
