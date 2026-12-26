@@ -17,7 +17,7 @@ import { PLUGIN_ID_PATTERN, PLUGIN_URL_NAME_PATTERN } from "@scalius/shared/plug
 import { checkPluginAsset } from "@scalius/shared/plugins/assets";
 import { screenFrameDocument, screenScriptFile, screenStyleFile } from "@scalius/shared/plugins/screens";
 import { installedPluginAsset } from "../../plugins/listing";
-import { staffHoldsScope } from "../../plugins/staff-scope";
+import { staffInApp } from "../../plugins/staff-in-app";
 import { ForbiddenError, NotFoundError, ServiceUnavailableError } from "../../utils/api-error";
 import { errorResponses, serviceUnavailableResponse } from "../../schemas/responses";
 
@@ -26,7 +26,7 @@ const screenRoute = createRoute({
   path: "/{id}/screens/{screen}",
   operationId: "dashboard.apps.screen_get",
   // What an app's pages need; the calls the screen makes are each checked by the route they reach.
-  permission: PERMISSIONS.APPS_VIEW,
+  permission: { permission: PERMISSIONS.APPS_VIEW, orOfApp: true },
   agent: {
     exposure: "excluded",
     reason: "The document of an app's full screen, for the dashboard's sealed frame; agents call the app's routes and the stable API instead.",
@@ -34,7 +34,7 @@ const screenRoute = createRoute({
   },
   tags: ["Admin - Apps"],
   summary: "Read the document of an app's full screen",
-  description: "The app's own script and stylesheet in a page of the store, whose policy gives it an opaque origin and no network. Needs apps.view and, for a scope-gated screen, the scope's staff permission.",
+  description: "The app's own script and stylesheet in a page of the store, whose policy gives it an opaque origin and no network. Needs apps.view, or a right of the app that opens the screen, and the scope's staff permission when the screen names one.",
   request: {
     params: z.object({
       id: z.string().regex(PLUGIN_ID_PATTERN).openapi({ description: "The app's id (vendor.name)." }),
@@ -54,7 +54,7 @@ export function registerAppScreenRoutes(app: OpenAPIHono<{ Bindings: Env }>): vo
     const installation = await getActivePluginInstallation(c.get("db"), id);
     const screen = installation?.grant ? installation.manifest.admin.screens.find((entry) => entry.id === screenId) : undefined;
     if (!installation || !screen) throw new NotFoundError("This app has no such screen.");
-    if (!staffHoldsScope(installation, screen.scope, c.get("adminPermissions") as ReadonlySet<string> | undefined)) {
+    if (!staffInApp(installation, c.get("adminPermissions")).opens(screen, "GET")) {
       throw new ForbiddenError("You do not have permission to perform this action.");
     }
     const read = async (path: string, role: "screen-script" | "screen-style") => {

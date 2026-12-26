@@ -301,8 +301,12 @@ function operationRbac(path: string, { permission, appPermission, optionPermissi
     return { type: "public" };
   }
   if (!permission) return { type: "unmapped" };
-  const options = { ...(appPermission ? { app: appPermission } : {}), ...(optionPermissions ? { options: { ...optionPermissions } } : {}) };
   const routePermission: RoutePermission = typeof permission === "string" ? { permission } : permission;
+  const options = {
+    ...(appPermission ? { app: appPermission } : {}),
+    ...(optionPermissions ? { options: { ...optionPermissions } } : {}),
+    ...(routePermission.orOfApp ? { orOfApp: true as const } : {}),
+  };
   if (routePermission.allowAnyAdmin) return { type: "allowAnyAdmin" };
   if (routePermission.permission) {
     return { type: "permission", permission: routePermission.permission, ...options };

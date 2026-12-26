@@ -965,7 +965,7 @@ function paymentActionLabel(methodId: string): string {
 }
 
 /**
- * An app's wallet (bKash, Nagad, …) opens the provider's own page: the buyer
+ * An app's wallet (bKash, …) opens the provider's own page: the buyer
  * is told they are leaving the store to pay, and, when the page is slow to
  * open on a phone network, that it is still on its way (so they don't pay
  * twice). Built-in gateways keep their own copy.

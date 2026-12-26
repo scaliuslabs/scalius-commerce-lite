@@ -1386,6 +1386,11 @@
           "type": "string",
           "maxLength": 1024
          }
+        },
+        "buttonParameter": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 1024
         }
        },
        "required": [

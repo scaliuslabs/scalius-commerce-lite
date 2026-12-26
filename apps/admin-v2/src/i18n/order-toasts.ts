@@ -110,7 +110,7 @@ export const orderToastMessages = defineMessages({
     "toast.status.pending": "অর্ডার অপেক্ষমাণ",
     "toast.commentDeleted": "কমেন্ট মুছে ফেলা হয়েছে",
     "error.orderChanged": "অর্ডারটি এর মধ্যে বদলেছে। সর্বশেষ অবস্থা দেখানো হচ্ছে।",
-    "error.alreadyReturned": "এই অর্ডার আগেই ফেরত হিসেবে চিহ্নিত হয়েছে।",
+    "error.alreadyReturned": "এই অর্ডারের ফেরত আগেই লেখা হয়েছে।",
     "error.courierReportChanged": "আপনি দেখার পর কুরিয়ারের জানানো অবস্থা বদলে গেছে। সিদ্ধান্ত নেওয়ার আগে শিপমেন্টটি আবার দেখুন।",
     "error.codAlreadyCollectedBy": "এই অর্ডারের টাকা {name} আগেই সংগ্রহ করেছেন বলে রেকর্ড করা আছে।",
     "toast.pickedUp": "পিকআপ রেকর্ড হয়েছে",

@@ -54,13 +54,13 @@ export function appListColumnsOf(installations: Iterable<PluginInstallation>, re
     if (installation.status !== "active" || !installation.grant) continue;
     const titles = installation.manifest.translations?.bn?.listColumns ?? {};
     for (const column of installation.manifest.admin.listColumns) {
-      if (resource && column.resource !== resource) continue;
+      if (resource && column.target !== resource) continue;
       columns.push({
         key: `${installation.pluginId}/${column.id}`,
         pluginId: installation.pluginId,
         appName: installation.manifest.name,
         id: column.id,
-        resource: column.resource,
+        resource: column.target,
         title: column.title,
         titleBn: titles[column.id] ?? null,
         type: column.type,

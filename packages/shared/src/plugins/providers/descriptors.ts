@@ -131,6 +131,13 @@ export const paymentProviderDescriptorSchema = z.object({
    */
   returnCorrelationField: z.string().regex(/^[a-z][a-z0-9_]{0,31}$/).optional(),
   /**
+   * The provider's hosted page opens only once: a reload, or going back and
+   * paying again, shows an error there (bKash). The platform then never sends
+   * a buyer to the same page twice: each time they choose to pay, it opens a
+   * new session and stops taking money on the one before.
+   */
+  pageOpensOnce: z.boolean().optional(),
+  /**
    * What it can do beyond sessions (PAYMENT_CAPABILITIES): `vault` keeps
    * buyers' payment methods and charges them off-session
    * (`chargeSavedMethod`, `deleteSavedMethod`); `manualCapture` authorizes

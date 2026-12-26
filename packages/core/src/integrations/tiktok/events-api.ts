@@ -54,7 +54,7 @@ export interface TikTokPayload {
   data: TikTokEvent[];
 }
 
-/** Raw identifiers; hashing follows TikTok's normalization (trimmed lowercase email, E.164 phone). */
+/** Raw identifiers; hashing follows TikTok's normalization (trimmed lowercase email, E.164 phone, trimmed external id). */
 export async function tiktokUser(input: {
   email?: string | null;
   phone?: string | null;
@@ -69,7 +69,7 @@ export async function tiktokUser(input: {
   if (email) user.email = [await sha256Hex(email)];
   const phone = phoneOrNull(input.phone ?? null)?.replace(/[^\d+]/g, "");
   if (phone) user.phone = [await sha256Hex(phone.startsWith("+") ? phone : `+${phone}`)];
-  const externalId = input.externalId?.trim().toLowerCase();
+  const externalId = input.externalId?.trim();
   if (externalId) user.external_id = [await sha256Hex(externalId)];
   if (input.ttp) user.ttp = input.ttp;
   if (input.ttclid) user.ttclid = input.ttclid;
@@ -86,6 +86,21 @@ export function tiktokMatchSignals(user: TikTokUser): string[] {
   ];
   return names.filter(([key]) => user[key] !== undefined).map(([, name]) => name);
 }
+
+interface TikTokContent {
+  content_id: string;
+  content_name?: string;
+  quantity: number;
+  price?: number;
+}
+
+/** An event's items, by the product id the catalogue knows as `item_group_id`: Video Shopping Ads need `content_ids` beside `contents`. */
+export const tiktokItems = (contents: TikTokContent[]) => ({
+  content_type: "product_group",
+  content_ids: [...new Set(contents.map((item) => item.content_id))],
+  contents,
+  num_items: contents.reduce((total, item) => total + item.quantity, 0),
+});
 
 export function buildTikTokPurchaseEvent(input: {
   order: { id: string; currencyCode: string; currencyDecimalPlaces: number; totalAmountMinor: number; committedAt: number };
@@ -105,14 +120,13 @@ export function buildTikTokPurchaseEvent(input: {
     properties: {
       currency: input.order.currencyCode,
       value: amount(input.order.totalAmountMinor),
-      content_type: "product_group",
       order_id: input.order.id,
-      contents: input.lines.map((line) => ({
+      ...tiktokItems(input.lines.map((line) => ({
         content_id: line.productId,
         ...(line.productName ? { content_name: line.productName.slice(0, 100) } : {}),
         quantity: line.quantity,
         price: amount(line.unitPriceMinor),
-      })),
+      }))),
     },
     ...(input.limitedDataUse ? { limited_data_use: true } : {}),
   };

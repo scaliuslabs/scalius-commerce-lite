@@ -18,7 +18,7 @@ import { localizedSurfaces } from "../app-text";
 import type { AppSurfaces } from "./surfaces";
 
 type DeclaredColumn = AppSurfaces["listColumns"][number];
-export type AppListResource = DeclaredColumn["resource"];
+export type AppListResource = DeclaredColumn["target"];
 /** A column an app declares for a list; `title` is in the dashboard's language. */
 export type AppListColumn = DeclaredColumn & { appName: string };
 
@@ -31,7 +31,7 @@ const NO_EXTRA: ColumnDef<never, unknown>[] = [];
 /** A resource's columns across the active apps, in app order. */
 export function appListColumnsOf(apps: readonly AppSurfaces[], resource: AppListResource): AppListColumn[] {
   return apps.flatMap((app) =>
-    app.listColumns.filter((column) => column.resource === resource).map((column) => ({ ...column, appName: app.name })));
+    app.listColumns.filter((column) => column.target === resource).map((column) => ({ ...column, appName: app.name })));
 }
 
 /** The column key a filter value (`<app id>/<column id>:<value>`) names. */

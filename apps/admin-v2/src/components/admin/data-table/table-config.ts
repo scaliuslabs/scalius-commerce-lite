@@ -14,6 +14,11 @@ export interface ServerColumnMeta {
    * stepped aside to fit the width, like the title column.
    */
   money?: boolean;
+  /**
+   * The number says itself what it counts ("12 products"). A phone card, which
+   * has no headings, writes the column's name before every other number.
+   */
+  named?: boolean;
   /** The column's name in the column menu (needed when the header is not plain text). */
   label?: string;
   /**

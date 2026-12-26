@@ -6,6 +6,7 @@
 import { z } from "zod";
 import { MARKET_LOCALE_PATTERN } from "@scalius/shared/markets";
 import { defineSettingsDocument } from "../../settings-store";
+import { DEFAULT_WHATSAPP_TEMPLATE_LANGUAGE } from "../settings";
 import {
   NOTIFICATION_TYPES,
   TEMPLATED_NOTIFICATION_TYPES,
@@ -149,7 +150,7 @@ export const notificationsDocument = defineSettingsDocument<NotificationSettings
     adminChannels: DEFAULT_ADMIN_NOTIFICATION_CHANNELS,
     staffEmailRecipients: [],
     whatsappOrderTemplateName: "order_status_update",
-    whatsappOrderTemplateLanguage: "en_US",
+    whatsappOrderTemplateLanguage: DEFAULT_WHATSAPP_TEMPLATE_LANGUAGE,
     pushProvider: "",
     smsRulesChosen: false,
   },

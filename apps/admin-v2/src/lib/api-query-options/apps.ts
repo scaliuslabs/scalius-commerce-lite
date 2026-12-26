@@ -92,7 +92,8 @@ const APP_SURFACES_STALE_TIME_MS = 5 * 60 * 1000;
 /**
  * Every active app's dashboard surfaces: pages (navigation), resource cards,
  * actions and home widgets, plus the admin routes each app declares (a
- * button may only ever call one of those). Read only by staff with apps.view.
+ * button may only ever call one of those). Each person reads what they may
+ * open; staff who open no app read nothing (`opensApps`).
  */
 export const appSurfacesQueryOptions = () =>
   queryOptions({

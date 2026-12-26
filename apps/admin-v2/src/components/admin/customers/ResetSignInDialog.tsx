@@ -22,6 +22,7 @@ import { Input } from "~/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
 import { AdminPhoneInput, normalizeAdminPhone } from "~/components/admin/shared/AdminPhoneInput";
 import { useMessages } from "~/i18n";
+import { customerAccountMessages } from "~/i18n/customer-account";
 import { customerPageMessages } from "~/i18n/customer-page";
 import { formMessages } from "~/i18n/forms";
 import { phoneFieldMessages } from "~/i18n/phone-field";
@@ -68,7 +69,7 @@ interface ResetSignInDialogProps {
 }
 
 export function ResetSignInDialog({ customerId, name, phone, email, open, onOpenChange, onReset }: ResetSignInDialogProps) {
-  const t = useMessages(customerPageMessages);
+  const t = useMessages(customerAccountMessages);
   const queryClient = useQueryClient();
   const reset = useCommand({
     mutationFn: (body: ResetBody) => apiData(postApiV1AdminCustomersByIdResetSignIn({ path: { id: customerId }, body })),
@@ -117,7 +118,8 @@ function RecoveryContactForm({ savedPhone, savedEmail, pending, error, onEdit, o
   onEdit: () => void;
   onSubmit: (body: ResetBody) => void;
 }) {
-  const t = useMessages(customerPageMessages);
+  const t = useMessages(customerAccountMessages);
+  const c = useMessages(customerPageMessages);
   const tf = useMessages(formMessages);
   const tp = useMessages(phoneFieldMessages);
   const tr = useMessages(resourceMessages);
@@ -156,12 +158,12 @@ function RecoveryContactForm({ savedPhone, savedEmail, pending, error, onEdit, o
               edited();
             }}
           >
-            <ChoiceField id="reset-sign-in-phone" label={t("phone")} control={<RadioGroupItem id="reset-sign-in-phone" value="phone" />} />
-            <ChoiceField id="reset-sign-in-email" label={t("email")} control={<RadioGroupItem id="reset-sign-in-email" value="email" />} />
+            <ChoiceField id="reset-sign-in-phone" label={c("phone")} control={<RadioGroupItem id="reset-sign-in-phone" value="phone" />} />
+            <ChoiceField id="reset-sign-in-email" label={c("email")} control={<RadioGroupItem id="reset-sign-in-email" value="email" />} />
           </RadioGroup>
         </FieldSet>
         {kind === "phone" ? (
-          <Field label={t("phone")} error={fieldError}>
+          <Field label={c("phone")} error={fieldError}>
             <AdminPhoneInput
               value={phone}
               disabled={pending}
@@ -172,7 +174,7 @@ function RecoveryContactForm({ savedPhone, savedEmail, pending, error, onEdit, o
             />
           </Field>
         ) : (
-          <Field label={t("email")} error={fieldError}>
+          <Field label={c("email")} error={fieldError}>
             <Input
               type="email"
               autoComplete="off"
@@ -187,14 +189,14 @@ function RecoveryContactForm({ savedPhone, savedEmail, pending, error, onEdit, o
         )}
         {error && !taken ? (
           <Alert variant="destructive">
-            <AlertDescription>{isCustomerSignInChanged(error) ? t("signInChanged") : getServerFnError(error, t("resetSignInFailed"))}</AlertDescription>
+            <AlertDescription>{isCustomerSignInChanged(error) ? c("signInChanged") : getServerFnError(error, t("resetSignInFailed"))}</AlertDescription>
           </Alert>
         ) : null}
       </div>
       <AlertDialogFooter>
         <AlertDialogCancel disabled={pending}>{tr("cancel")}</AlertDialogCancel>
         <Button type="button" variant="destructive" loading={pending} onClick={submit}>
-          {pending ? t("resettingSignIn") : t("resetSignIn")}
+          {pending ? t("resettingSignIn") : c("resetSignIn")}
         </Button>
       </AlertDialogFooter>
     </>

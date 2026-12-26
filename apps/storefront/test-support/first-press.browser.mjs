@@ -72,7 +72,8 @@ const CASES = [
     await type(page, "#checkout-shippingPostalCode", "1205");
   }, "priced"],
   ["town", "GB", (page) => type(page, "#checkout-shippingLocality", "Leeds")],
-  ["country", "GB", async (page) => { await page.locator("#checkout-country").selectOption("BD"); await page.locator("#checkout-country").selectOption("GB"); }, "priced"],
+  // An address belongs to its country: after a look at another one the town is asked again, and the press says so.
+  ["country", "GB", async (page) => { await page.locator("#checkout-country").selectOption("BD"); await page.locator("#checkout-country").selectOption("GB"); }, "told"],
   // The answer lands under the finger: delivery is refused there while the button is down, then the press is heard and told why.
   ["an answer that switches the button off under the press", "GB", async (page, server) => {
     server.refuse = "9999";

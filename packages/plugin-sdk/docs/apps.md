@@ -178,9 +178,7 @@ Buyer contact data is protected field by field. `address` means the street: addr
 
 ### Rights
 
-> Not yet in this version: `validate` and every store refuse a manifest with `rights`. Until then, gate a route or a screen with its `scope`.
-
-A right is something in your app a merchant lets a person do. It is ticked by name for a role or a person, so a shop can give its cashier the till and nothing else:
+A right is something in your app a merchant lets a person do. It is ticked by name for a role or a person, so a shop can give its cashier the till and nothing else. That person signs in to the dashboard, starts on your screen or page, and finds every other part of the dashboard closed:
 
 ```ts fragment
 rights: [
@@ -191,11 +189,15 @@ routes: { admin: [{ name: "sell", methods: ["POST"], rights: ["sell"] }] },
 admin: { screens: [{ id: "till", title: "Till", rights: ["sell"] }] },
 ```
 
-- `rights` on a route or a screen names the rights that open it: any one of them. Pages, cards, actions and widgets follow their route. A route without `rights` is open to whoever may use the app.
+- `rights` on a route or a screen names the rights that open it: any one of them. Pages, cards, actions and widgets follow their route. A route without `rights` is open to whoever may use the app: staff who may use every app, and those given "Use" of yours, which the role editor lists for each app. Somebody given only a right does not open it, so give a route that everyone needs every right that needs it.
 - `request.rights` and `screen.rights` list the rights the person has. Ask your route for what no route of its own guards: `if (discount && !request.rights.includes("discount")) return { status: 403 }`. What a screen hides, its route still has to refuse.
 - `lends` names scopes of yours. For a person given that right by name, your admin routes may use them also where the person may not in the dashboard: the cashier's sale is placed, and the dashboard's orders stay closed to them. The merchant reads each beside the right and a Super Admin approves it; an update that lends more waits for that approval. Without `lends`, a route never does more than its person may.
+- Everything the person's rights lend is there in every route of yours they open. A buyer's name, email, phone and street in an answer that only lending opened read `null` unless you lend that contact scope too.
 - Staff who may use every app have every right, and are lent nothing: they do what they may do themselves.
-- Cron, events and jobs have no person, so no rights.
+- `ctx.api`, `ctx.orders`, `ctx.timeline`, `ctx.customers` and `ctx.messaging` ask at each call what the person may do now. A right taken away in the middle of a run ends it there, so send what belongs together in one call. Once the person may not use your app any more, `ctx.messaging` answers `messaging_not_allowed` and `ctx.jobs.start` `jobs_not_allowed`; your own records can still be written until the run ends.
+- A right your update drops is taken from everyone who had it. Bring it back under the same id and nobody has it until the merchant ticks it again; a new `name` keeps the ticks.
+- Cron, events and jobs have no person, so no rights. A job a route starts runs with all your app was granted: check the right before you start it.
+- Say each right's name and description in the merchant's languages: `translations.<tag>.rights.<id>`.
 
 ### Consent and approvals
 
@@ -387,7 +389,8 @@ What every handler but a checkout function gets:
   - `notification_templates.list`, `.get` (`read_settings`) and `.update` (Sensitive `write_notification_templates`): each customer email's and SMS's wording per message and language.
 - `http.fetch(url, init)`: https only, to `allowedHosts`, never localhost or an IP address: answer an outside service in your tests with the harness's `fetch`, or use its public sandbox. Each redirect hop (at most 5) is checked again. Request and response are at most 1 MiB. `timeoutMs` is 1-30,000 (default 10,000). Its requests a minute are in [Limits](#limits). `Set-Cookie` is dropped.
 - `customFields` (`get`, `set`): values of the app's own declared fields on one resource. The approved grant must cover the owner type. One lane per owner: your fields go through `ctx.customFields`, the merchant's (`custom` namespace) through `ctx.api.call("custom_fields.get_<owner>_values")` and `set_<owner>_values`, which never show an app another app's fields.
-- `messaging`: `email`, `sms`, `push` and `notifyStaff` ([Messaging](#messaging)).
+- `messaging`: `email`, `sms`, `push`, `chat` (not yet) and `notifyStaff` ([Messaging](#messaging)).
+- `files`: the files staff gave your forms ([Files](#files)).
 - `timeline.add`, `orders`: a line on an order's timeline; its buyer's history, your risk advice and a hold ([Order timeline and risk](#order-timeline-and-risk)).
 - `customers.roles`: roles your app gives customers ([Customer roles](#customer-roles)).
 - `jobs`: `start(name, { input?, key?, at? })`, `get(id)`, `list({ name?, limit? })`, `cancel(id)` ([Background jobs](#background-jobs)).
@@ -617,7 +620,8 @@ if (answer.status === 200) save((await answer.json()).token);
 Admin pages, cards, actions and widgets are drawn by the dashboard from a declarative UI tree your admin route answers. No app code runs in the dashboard's own page: no HTML, style or JavaScript of yours. Work a page of blocks cannot do is a [full screen](#full-screens).
 
 - **Pages** (10) appear under the navigation group their `placement` names (`apps` (default), `orders`, `products`, `customers`, `marketing`, `content`, `analytics`, `settings`), optionally with 2 to 8 tabs, each its own route.
-- **Cards** (20) and **actions** (20) appear on a resource's detail page: `product`, `variant`, `order`, `customer`, `category`, `collection`, `brand`, `page` or `return`. An action may be `bulk` (up to 250 ids) or `destructive`.
+- **Cards** (20) and **actions** (20) appear on the detail page their `target` names: `product`, `variant`, `order`, `customer`, `category`, `collection`, `brand`, `page` or `return` (`cards: [{ id: "points", target: "order", title: "Points", route: "order-points" }]`). Their route reads the same word: `adminContext(request)` answers `target` and `id`. An action may be `bulk` (up to 250 ids) or `destructive`.
+- **`target` is the one word** for where a part of your app attaches, in the dashboard and on the storefront: cards, actions, list columns, buyer extensions, skins and (as `targets`) components.
 - **Widgets** (5) appear on the dashboard home.
 - **The dashboard's language.** `adminLocale(request)` is `en` or `bn`; write your words for both, and numbers in your text with `adminNumber(value, locale)` ("1,250", "১,২৫০"), never `Intl` directly. Money and date cells of a `ui.table` are formatted by the dashboard.
 - Answer pages, cards and widgets with `ui.page(...)` or `ui.view(...)`, and buttons and forms with `ui.result(...)`. The builder covers layout (`stack`, `columns`, `section`, `card`, `divider`), text (`heading`, `text`, `badge`, `banner`, `richText`; `ui.text([{ text: "Synced. " }, { text: "Open the log", to: ui.to.page("log") }])` draws a link inside a sentence, underlined), data (`keyValue`, `stat`, `table`, `chart`, `progress`, `empty`, `image`, `link`), and forms (`form`, `textField`, `textarea`, `numberField`, `moneyField`, `select`, `multiSelect`, `checkbox`, `dateField`, `colorField`, `resourcePicker`, `fileField`, `button`). `adminContext(request)` reads the request, including the dashboard language.
@@ -626,7 +630,7 @@ Admin pages, cards, actions and widgets are drawn by the dashboard from a declar
 
 ### List columns
 
-`admin.listColumns: [{ id, resource, title, type, filterable?, source }]` adds columns to the orders, products or customers list. `type` is `text`, `number`, `money` (store integer minor units; the list shows the amount), `date` or `boolean`. `source` is `{ kind: "object", object, field }` (the record whose id is the row's id) or `{ kind: "customField", key }` (your field on that resource). `filterable` needs a declared index that starts with the field. Merchants pick the columns; a list shows at most 5.
+`admin.listColumns: [{ id, target, title, type, filterable?, source }]` adds columns to the list its `target` names: `order`, `product` or `customer`. `type` is `text`, `number`, `money` (store integer minor units; the list shows the amount), `date` or `boolean`. `source` is `{ kind: "object", object, field }` (the record whose id is the row's id) or `{ kind: "customField", key }` (your field on what the list holds). `filterable` needs a declared index that starts with the field. Merchants pick the columns; a list shows at most 5.
 
 ### Charts, rich text and tables
 
@@ -642,9 +646,17 @@ Admin pages, cards, actions and widgets are drawn by the dashboard from a declar
 - `ui.moneyField(name, label, { currency?, value?, min?, max? })`: typed and shown as the dashboard types money (the currency's symbol and decimals, the store's whole-unit rule for its own currency). `value`, `min` (default 0) and `max` are integer minor units of `currency` (default: the store's). Sends `{ amountMinor, currency }` or null.
 - `ui.colorField(name, label, { value? })`: a swatch that opens the system colour picker beside a `#rrggbb` field. Sends `#rrggbb` in lower case, or null.
 - `ui.resourcePicker(name, label, resource, { multiple?, max?, value?, placeholder? })`: products, variants (SKUs), customers, collections, categories or orders found through the dashboard's own search and named by the dashboard, never by your app. Sends the id or null; with `multiple: true` a list of up to `max` ids (at most 50). Staff who may not see that resource see the field read-only.
-- `ui.fileField(name, label, { accept?, maxBytes? })`: the dashboard uploads the file first and the form sends its upload id; read it with `ctx.uploads.read`.
+- `ui.fileField(name, label, { accept?, maxBytes? })`: the dashboard uploads the file first and the form sends its upload id; read it with `ctx.files.read`.
 - **`visibleWhen`.** Any input, and a `ui.section` inside a form, takes `visibleWhen: ui.when(field).equals(value)` (also `.notEquals(value)`, `.in([values])`, `.truthy()` and `.truthy(false)`), naming an input before it in the same form. While it does not hold, the input (or every input in the section) is not drawn, not checked and **not sent**: its key is absent from `values`, so your route never sees a stale answer staff could not see, and must not require it. Conditions compare the value the form would send: a list equals a value it holds and is `in` a list it shares one with, money compares its `amountMinor`, and a hidden input reads as null, so a chain of conditions hides together.
 - **Test it.** `adminUi(harness, route)` from `@scalius/plugin-sdk/testing` runs an admin route and checks its answer as the dashboard does (throwing with the issues staff would see); `nodes("chart")` finds blocks. `submitForm(harness, document, answers, { form?, resource? })` fills in a form, applies `visibleWhen` and the dashboard's checks, and sends exactly the body the dashboard would (or reports `problems` and sends nothing). `pressAction(harness, document, "Delete")` presses a button the same way.
+
+### Files
+
+`ctx.files` holds your app's own files, private to it: `get`, `read` and `delete` take an id. Today they are the files staff give your forms (`ui.fileField`), kept 72 hours.
+
+> Not yet in this version: `ctx.files.create` and `append`, which make a file, and `screen.download`. They throw `files_unavailable`; answer data as JSON until then.
+
+`create` will take text or bytes (`data`), or a request to one of your `allowedHosts` (`from`), so a PDF your service answers is fetched and kept by the store without passing through your code. A long export is written by a job, one `append` a step.
 
 ### Full screens
 
@@ -672,7 +684,7 @@ export default defineScreen(async (screen) => {
 - `screen.call(route, { method?, subpath?, query?, body?, id? })` calls one of your own `routes.admin` as the signed-in person, within their permissions. `subpath` is plain parts such as `orders/17` (letters, digits, `.`, `_`, `~`, `-`, none starting with a dot); anything else is refused. It resolves with `{ status, ok, body }`, your route's answer whatever its status, and rejects with an error whose `code` says why when your app did not answer: `offline`, `not_declared`, `app_timeout`.
 - `screen.queue.add(route, options)` is for work that must not be lost. The call is written to the device before the promise resolves, survives a closed browser, and is sent in order while a screen of your app is open, again under the same id until your app answers. Your route reads the id as `request.headers["idempotency-key"]`: do the work once per id. Answer 2xx when it is done; 429 or 503 makes it wait; any other 4xx, or your fifth 5xx, sets it aside as `refused` (`queue.list()`), to `retry(id)` or `remove(id)`; the dashboard's bar offers to try again too. While your app is off, crashes or does not answer, calls wait and none is set aside, except one that keeps crashing it while others get through. `remove` ends a call for good: one on its way may still reach your route, and is not sent again. `screen.on("answered", …)` hears each outcome. Queued work belongs to the person who queued it, and stays on the device when they sign out.
 - `screen.storage` keeps 100 values of 1 MiB on the device for this person, until they sign out: a catalogue to go on selling from. `screen.online()` and `screen.on("connection", …)` tell you about the line.
-- `screen.print(html)` prints a page of yours: styles and pictures, no scripts. `screen.scan()` opens the dashboard's camera and resolves with `{ code }`, or null when the person closes it; a barcode reader that types works without it. `screen.close()` leaves.
+- `screen.print(html)` prints a page of yours: styles and pictures, no scripts. `screen.scan()` opens the dashboard's camera and resolves with `{ code }`, or null when the person closes it; a barcode reader that types works without it. `screen.download(fileId)` is not yet in this version ([Files](#files)). `screen.close()` leaves.
 - An open screen goes on working without a connection. Opening or reloading one needs a connection.
 - Test it with `createScreenTestHarness(app, "till", screenModule, { root })` from `@scalius/plugin-sdk/testing`, in a DOM test environment: its calls run your routes in the plugin harness, `offline()` and `online()` cut and restore the line, `queued()`, `prints` and `scan(code)` do what they say. The [`pos` example](../examples/pos) is a complete till.
 
@@ -748,13 +760,17 @@ await ctx.messaging.sms({ to: { order: event.resource.id }, text: { en: "Your or
 | `{ order: id }` | The contact given with a placed order, a guest's too, never the parcel's recipient | `read_customers` and `read_orders` |
 | `{ address }` | A staff member's email | Nothing extra |
 | `{ address }` | An address a declared `messaging.recipients` field holds | The declaration; the consent screen lists it |
-| `{ address }` | Anyone else | `send_messages_any`; otherwise `messaging_recipient_not_allowed` |
+| `{ address }` | Anyone else | `send_messages_any`; otherwise `messaging_recipient_not_allowed`. In an admin route also the person's own right to send marketing, or a right of yours that lends `send_messages_any` |
 
 With `marketing: true` (`write_marketing`) a message goes only to a subscribed customer, or an order's subscribed customer, at the address they subscribed; email carries the unsubscribe footer. `push` takes a customer, or an order for its signed-in buyer (`delivered: false` for a guest).
 
 A service message or a push reaches everybody the store has dealt with: who ever placed an order, who has an account, and whom staff added. Anybody else is only a name somebody typed into a checkout or a form: `{ order }` of a checkout that waits for its payment or ended without it, and `{ customer }` known only from one, answer `no_contact` and `delivered: false`. To write to them is marketing and needs their consent.
 
 Write each text (`subject`, `html`, `text`, `title`, `body`) as `{ en: "…", bn: "…" }`, or as one string for everyone. The reader's language goes out, else English: that of the order for `{ order }`, of their latest order for `{ customer }`, the store's for `{ address }` and where there is no order. Every language is held to the limits. `html` is finished markup: escape what a buyer typed before you put it in.
+
+> Not yet in this version: `ctx.messaging.chat`, a message your app starts on WhatsApp, Messenger or Instagram, throws `messaging_unavailable`. Until then use `sms` or `email`, and answer a thread the buyer opened with `conversations.create_message`.
+
+A chat takes free words only for 24 hours after the buyer last wrote there. After that WhatsApp takes a template the merchant had approved in their own account, and the other channels take nothing. So `chat` takes `text`, a `template` or both, and the store sends the one that may go.
 
 A recipient field is a `single_line_text` field of your own object that leads an index or is unique alone, holding the address exactly as sent. Limits: subject 200 characters, HTML 100 KiB, text 50 KiB, SMS 1,000 characters.
 
@@ -831,7 +847,7 @@ await ctx.jobs.cancel({ name: "payment_reminder", key: `payment-reminder:${order
 - While its time has not come and its step has not run, a job is `waiting` (`dueAt` says until when) and does not count as running. An app may have [so many jobs](#limits) waiting and running together; one more is refused with `jobs_limit`, whose message names the limit.
 - Several of your jobs may run at the same moment, two reminders of one buyer included: a step must not assume it is the only one.
 - While the app is off, stopped or failed, its timed jobs wait; those whose time has passed run when it is back. When it is on but the store cannot run it, they wait too, staff are told, and they run within minutes of it working again. Uninstalling it ends them.
-- One job per buyer or order suits a message about that order. For many at once ("everyone who has not bought for 30 days"), use a cron job over an indexed `ctx.objects.query`, many buyers a step.
+- **Not one job for every order.** A waiting job counts against the [limit](#limits) until its time comes: 300 orders a day, each with a job two weeks ahead, are 4,200 waiting, and small capacity holds 1,000. A job of its own suits what few orders need (an unpaid invoice, a parcel that came back). For something every order gets ("ask for a review after two weeks"), keep a record with its due day and an index on it, and let a cron job work through those that are due, many a step.
 
 ## Cron
 
@@ -856,6 +872,7 @@ An order is read as it stands now, never as it was bought. Build for these from 
 - **`order.paid` can come again for one order**, with another `event.id`: an order that owes again is paid again. What may happen once per order or line (send a key, write a warranty, earn points) is keyed by the order's or the line's id, never by `event.id`. A line without its key is one still to deliver.
 - **Only a placed order is an order.** Drafts and quotes are not: `orders.get` and `orders.list` never return one, and no `order.*` event is sent for one (`orders.quote` answers a price and keeps nothing). A checkout still waiting for its online payment is an order at `status: "incomplete"`: the reads return it, and `order.created` is sent when it leaves that stage (never for one cancelled there).
 - **A location belongs to a fulfilment.** The units of one order may leave from several places, in several parcels: read `locationId` and `lines` on each of `fulfillments.list`, or on the `fulfillment.created` event. The order names no location of its own; an in-person sale names its counter in `pointOfSale`.
+- **`totalMinor` is what the order costs.** Read it, and never work it out from the subtotal, delivery, tax and discounts: a later version may put more between them, such as a charge for cash on delivery. What is still owed is `balanceDueMinor`.
 - **`paymentTerms.dueAt` is the final date**, when everything still owed is due. Part of it may be due earlier; what is owed is `balanceDueMinor`.
 
 ### Abandoned checkouts
@@ -927,7 +944,7 @@ Methods: `event`, `fn`, `commit`, `extension`, `route`, `cron`, `lifecycle`, `pr
 - `harness.fn(point, input)` is as strict as checkout: it is typed by point, parses the input with the point's schema (a mismatch throws) and checks the answer the way the host does. An invalid answer returns `ok: false` with `function_invalid_output`, which production skips (or, with `onError: "block"`, stops checkout on). Pass `reads` as the host would resolve them. `ctx.messaging` and `ctx.orders` refuse without the scopes the host requires.
 - `harness.records` holds each record as `ctx.objects` reads it: money as `{ amountMinor, currency }`, never bare minor units. Set a record directly (`harness.records.get("slots")!.set(id, data)`) in that same shape.
 - `harness.fn(point, input)` reads the function's declared reads from the harness's own records and custom fields, as checkout does, unless the input passes `reads` itself. `harness.commit(result)` then places that order: the answer's holds (`commit`) are written at the revision the function read, all or nothing, or the order is refused with `app_offer_changed`. Two checkouts racing for the last place: run `fn` twice on the same records, commit both, and the second loses (the [`delivery-slots` example](../examples/delivery-slots)).
-- `createScreenTestHarness(app, id, screen, { root?, person?, locale? })` runs a full screen as the dashboard does, its calls through your routes (`offline()`, `online()`, `queued()`, `prints`, `scan(code)`); see [Full screens](#full-screens).
+- `createScreenTestHarness(app, id, screen, { root?, person?, rights?, locale? })` runs a full screen as the dashboard does, its calls through your routes (`offline()`, `online()`, `queued()`, `prints`, `scan(code)`); see [Full screens](#full-screens).
 - `createDeviceTestHarness(app)` is the store as your own phone app or card reader speaks to it: `fetch` answers the sign-in calls and your `external` routes (`allow(code)`, `refuse(code)`, `endSignIns()`, `offline()`, `online()`, `calls`); see [Devices outside the dashboard](#devices-outside-the-dashboard).
 - `createPixelTestHarness(app, pixel, { settings?, consent?, visitorId? })` runs a pixel as the store's frame does (`emit(fixtures.buyerEvent(name, data?))`, `requests`, `running`); see [Pixels](storefront.md#pixels).
 

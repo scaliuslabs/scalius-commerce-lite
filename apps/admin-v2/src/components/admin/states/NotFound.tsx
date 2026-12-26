@@ -4,7 +4,7 @@ import { FileQuestion, Lock } from "lucide-react";
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { useMessages } from "~/i18n";
-import { statesMessages } from "~/i18n/states";
+import { noPageMessages } from "~/i18n/no-page";
 import { recordNounMessages } from "~/i18n/record-nouns";
 import { recordListHref, recordResource, type RecordResource } from "./record-resource";
 import { StateBlock } from "./StateBlock";
@@ -27,7 +27,7 @@ function PageCard({ fullPage, children }: { fullPage: boolean; children: ReactNo
  * current route (`record-resource.ts`); pass `resource` to name another.
  */
 export function RecordNotFound({ resource: given }: { resource?: RecordResource }) {
-  const t = useMessages(statesMessages);
+  const t = useMessages(noPageMessages);
   const n = useMessages(recordNounMessages);
   const match = useMatch({ strict: false, select: (current) => ({ fullPath: current.fullPath, params: current.params }) });
   const resource = given ?? recordResource(match.fullPath);
@@ -55,7 +55,7 @@ export function RecordNotFound({ resource: given }: { resource?: RecordResource 
 
 /** An address that is no page at all: the way out is Home. */
 export function PageNotFound({ fullPage = false }: { fullPage?: boolean }) {
-  const t = useMessages(statesMessages);
+  const t = useMessages(noPageMessages);
   return (
     <PageCard fullPage={fullPage}>
       <StateBlock
@@ -95,7 +95,7 @@ export function NoPermissionState({
   action?: ReactNode;
   fullPage?: boolean;
 }) {
-  const t = useMessages(statesMessages);
+  const t = useMessages(noPageMessages);
   const fetched = useStoreOwnerName(given === undefined && description === undefined);
   const ownerName = given === undefined ? fetched : given;
   return (

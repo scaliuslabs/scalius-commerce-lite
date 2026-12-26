@@ -174,7 +174,7 @@ interface Window {
   ttq?: {
     load?: (...args: unknown[]) => void;
     page?: (...args: unknown[]) => void;
-    track?: (eventName: string, parameters?: Record<string, unknown>) => void;
+    track?: (eventName: string, parameters?: Record<string, unknown>, options?: { event_id: string }) => void;
     [key: string]: unknown;
   };
   zaraz?: {

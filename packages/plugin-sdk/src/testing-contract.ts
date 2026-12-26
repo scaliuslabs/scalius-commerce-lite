@@ -191,11 +191,16 @@ function resolveRef(schema: unknown, contract: StableContract): ContractSchema |
 const describe = (value: unknown) => (value === null ? "null" : Array.isArray(value) ? "an array" : typeof value === "object" ? "an object" : `${typeof value} ${JSON.stringify(value)}`);
 const join = (path: string, key: string | number) => (typeof key === "number" ? `${path}[${key}]` : path ? `${path}.${key}` : key);
 
+/** Whether a schema takes null. A nullable reference is written `{ allOf: [{ $ref }, { nullable: true }] }`: one part that says so speaks for the whole. */
+const takesNull = (schema: Record<string, unknown>): boolean => schema.nullable === true
+  || (Array.isArray(schema.enum) && schema.enum.includes(null))
+  || (["allOf", "anyOf", "oneOf"] as const).some((key) => Array.isArray(schema[key]) && (schema[key] as unknown[]).some((part) => isRecord(part) && takesNull(part)));
+
 /** The first way `value` breaks `schema`, or null. Unknown keywords (format, examples) are not checked. */
 export function contractSchemaIssue(schemaInput: unknown, value: unknown, contract: StableContract = stableContract, path = ""): SchemaIssue | null {
   const schema = resolveRef(schemaInput, contract);
   if (!schema) return null;
-  if (value === null) return schema.nullable === true || (Array.isArray(schema.enum) && schema.enum.includes(null)) ? null : { path, message: "must not be null" };
+  if (value === null) return takesNull(schema) ? null : { path, message: "must not be null" };
   for (const key of ["allOf"] as const) {
     if (Array.isArray(schema[key])) {
       for (const part of schema[key] as unknown[]) {

@@ -1,5 +1,5 @@
 import { ValidationError } from "@scalius/core/errors";
-import { getBarcodeValidationError } from "@scalius/shared/barcode-identity";
+import { barcodeGtin, getBarcodeValidationError } from "@scalius/shared/barcode-identity";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { PRINT_ON_LOAD_SCRIPT } from "@scalius/shared/http-security";
 import { formatAmount, moneyLocale, moneyPrefix } from "@scalius/shared/money-format";
@@ -87,13 +87,7 @@ function barcodeBits(value: string, type: string): EncodedBarcode {
   }
 
   if (type === "isbn" && compact.length === 10) {
-    const base = `978${compact.slice(0, 9)}`;
-    const sum = [...base].reduce(
-      (total, digit, index) => total + Number(digit) * (index % 2 === 0 ? 1 : 3),
-      0,
-    );
-    const booklandEan = `${base}${(10 - (sum % 10)) % 10}`;
-    const encoded = barcodeBits(booklandEan, "ean13");
+    const encoded = barcodeBits(barcodeGtin(compact, type)!, "ean13");
     return { ...encoded, displayValue: value };
   }
 

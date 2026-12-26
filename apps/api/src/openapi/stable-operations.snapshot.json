@@ -7057,14 +7057,6 @@
           "type": "string",
           "maxLength": 500
          },
-         "pool": {
-          "type": "string",
-          "enum": [
-           "stock",
-           "preorderStock"
-          ],
-          "default": "stock"
-         },
          "locationId": {
           "type": "string",
           "minLength": 1,
@@ -7079,7 +7071,8 @@
         "required": [
          "delta",
          "reason"
-        ]
+        ],
+        "additionalProperties": false
        }
       }
      }

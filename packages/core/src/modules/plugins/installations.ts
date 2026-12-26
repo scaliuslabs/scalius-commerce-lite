@@ -23,9 +23,12 @@ import {
   pluginInstallations,
   webhookSubscriptions,
   bulkRuns,
+  permissions,
   pluginMigrations,
   pluginRegistrations,
+  rolePermissions,
   salesChannels,
+  userPermissions,
   type PluginInstallationRow,
   type PluginInstallationSource,
   type PluginInstallationStatus,
@@ -63,7 +66,9 @@ import {
   type PluginSettingValue,
   type PluginSettingValues,
 } from "@scalius/shared/plugins";
-import { and, asc, eq, inArray, ne, notInArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, notExists, notInArray, sql } from "drizzle-orm";
+import { accessMoved } from "../../auth/rbac/access-step";
+import { appPermission } from "../../auth/rbac/app-rights";
 import { appSalesChannelId } from "@scalius/shared/sales-channels";
 import { PluginError } from "./errors";
 import { openAppJobsCondition, releaseTimedAppJobsStatement } from "./app-jobs";
@@ -622,6 +627,42 @@ function salesChannelStatusStatements(db: Database, pluginId: string, manifest: 
     ))];
 }
 
+/**
+ * What a role may hold of an approved app: "use this app", and each of its
+ * rights, as rows of `permissions` (auth/rbac/app-rights.ts). Written with
+ * every grant and manifest, so a right the release drops goes in the same
+ * write and takes its grants to roles and people with it, as an uninstall
+ * does with all of them: another release, or another developer's app under
+ * this id, never finds them again. A personal denial stays, with the row it
+ * hangs on, and holds again when the right comes back: a denial that went
+ * would let its person in through a role ticked anew. Counted as a change of
+ * staff access, because what a right lends decides who may give it.
+ */
+function staffPermissionStatements(db: Database, pluginId: string, manifest: Pick<PluginManifest, "name" | "rights"> | null) {
+  const rows = manifest ? [
+    { name: appPermission(pluginId), displayName: manifest.name, description: null, action: "use" },
+    ...(manifest.rights ?? []).map((right) => ({
+      name: appPermission(pluginId, right.id), displayName: right.name, description: right.description ?? null, action: right.id,
+    })),
+  ].map((row) => ({ ...row, id: crypto.randomUUID(), resource: appPermission(pluginId), category: "Apps" })) : [];
+  const gone = and(
+    eq(permissions.resource, appPermission(pluginId)),
+    rows.length > 0 ? notInArray(permissions.name, rows.map((row) => row.name)) : undefined,
+  );
+  const goneIds = db.select({ id: permissions.id }).from(permissions).where(gone);
+  return [
+    accessMoved(db),
+    db.delete(rolePermissions).where(inArray(rolePermissions.permissionId, goneIds)),
+    db.delete(userPermissions).where(and(eq(userPermissions.granted, true), inArray(userPermissions.permissionId, goneIds))),
+    db.delete(permissions).where(and(gone, notExists(db.select({ id: userPermissions.id }).from(userPermissions).where(eq(userPermissions.permissionId, permissions.id))))),
+    ...chunkInsertRowsForD1(rows, (row) => db.insert(permissions).values(row)).map((chunk) =>
+      db.insert(permissions).values(chunk).onConflictDoUpdate({
+        target: permissions.name,
+        set: { displayName: sql`excluded.display_name`, description: sql`excluded.description`, updatedAt: sql`unixepoch()` },
+      })),
+  ];
+}
+
 /** Chunk registrations by their compiled row, including bound circuit defaults. */
 function registrationInserts(db: Database, pluginId: string, declared: PluginManifest, features: readonly string[], grant: PluginGrantRequest | null) {
   const rows = registrationRows(pluginId, runningPluginManifest(declared, features, grant));
@@ -805,6 +846,7 @@ export async function activatePlugin(
       }).where(eq(pluginInstallations.pluginId, pluginId)),
       db.delete(pluginRegistrations).where(eq(pluginRegistrations.pluginId, pluginId)),
       ...registrationInserts(db, pluginId, installation.declaredManifest, features, grant),
+      ...staffPermissionStatements(db, pluginId, installation.declaredManifest),
       // Its sales channels are on while it runs.
       ...salesChannelStatusStatements(db, pluginId, installation.manifest, true),
       // The events kept while it was off become due.
@@ -1129,6 +1171,8 @@ export async function updatePluginInstallation(
       }).where(eq(pluginInstallations.pluginId, pluginId)),
       db.delete(pluginRegistrations).where(eq(pluginRegistrations.pluginId, pluginId)),
       ...registrationInserts(db, pluginId, manifest, features, grant),
+      // An app nobody approved gives nobody anything to hold.
+      ...(grant ? staffPermissionStatements(db, pluginId, manifest) : []),
       ...salesChannelStatements(db, pluginId, manifest.salesChannels, status === "active", (current.manifest?.salesChannels.length ?? 1) > 0),
       // A failed app the update resumes receives the events kept while it was off.
       ...(status === "active" ? [releaseHeldPluginDeliveriesStatement(db, pluginId), releaseTimedAppJobsStatement(db, pluginId)] : []),
@@ -1204,6 +1248,7 @@ export async function restorePluginRelease(
         }).where(eq(pluginInstallations.pluginId, pluginId)),
         db.delete(pluginRegistrations).where(eq(pluginRegistrations.pluginId, pluginId)),
         ...registrationInserts(db, pluginId, declared, features, previous.grant && withoutContinued(previous.grant, current.checkoutContinues)),
+        ...(previous.grant ? staffPermissionStatements(db, pluginId, declared) : []),
         ...salesChannelStatements(db, pluginId, declared.salesChannels, status === "active", current.manifest.salesChannels.length > 0),
         ...(status === "active" ? [releaseHeldPluginDeliveriesStatement(db, pluginId), releaseTimedAppJobsStatement(db, pluginId)] : []),
       ] as never);
@@ -1261,6 +1306,8 @@ export async function uninstallPlugin(
       db.delete(pluginInstallations).where(eq(pluginInstallations.pluginId, pluginId)),
       // Its own webhook endpoints go with it, kept data or not (their deliveries cascade).
       db.delete(webhookSubscriptions).where(eq(webhookSubscriptions.pluginId, pluginId)),
+      // So does what roles and people hold of it.
+      ...staffPermissionStatements(db, pluginId, null),
       // Its channels go (or, when orders name them, stay switched off).
       ...salesChannelStatements(db, pluginId, [], false, hadChannels),
       // Its waiting and running jobs stop with it (kept or deleted below).

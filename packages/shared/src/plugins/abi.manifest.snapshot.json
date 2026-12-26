@@ -1168,6 +1168,9 @@
            "type": "string",
            "pattern": "^[a-z][a-z0-9_]{0,31}$"
           },
+          "pageOpensOnce": {
+           "type": "boolean"
+          },
           "capabilities": {
            "maxItems": 3,
            "type": "array",
@@ -4700,7 +4703,7 @@
          "type": "string",
          "pattern": "^[a-z][a-z0-9_]{0,47}$"
         },
-        "resource": {
+        "target": {
          "type": "string",
          "enum": [
           "product",
@@ -4775,7 +4778,7 @@
        },
        "required": [
         "id",
-        "resource",
+        "target",
         "title",
         "type",
         "source"

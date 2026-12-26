@@ -5162,14 +5162,14 @@
   "snapshot": "./abi.sdk.snapshot.txt",
   "from": "b694ad678310802b",
   "change": "sdk.packages/plugin-sdk/src/context.d.ts#InterfaceDeclaration:PluginObjectQuery: an existing signature changed or gained a required member.",
-  "reason": "Pre-release (the shapes of rights, totals and ranges, Dec 26, 2026): a `where` value may also be a range (`{ gte, lt }`). A query you write is unchanged; code that reads a `PluginObjectQuery` apart must expect one.",
+  "reason": "Pre-release (the shapes of rights, totals and ranges, Dec 26, 2026): a `where` value may also be a range (`{ gte, lt }`). A query you write is unchanged; code that reads a `PluginObjectQuery` apart must expect one. The store refuses a range until it can answer it.",
   "type": "break"
  },
  {
   "snapshot": "./abi.sdk.snapshot.txt",
   "from": "b694ad678310802b",
   "change": "sdk.packages/plugin-sdk/src/context.d.ts#InterfaceDeclaration:PluginObjectCollection: an existing signature changed or gained a required member.",
-  "reason": "Pre-release (the shapes of rights, totals and ranges, Dec 26, 2026): a collection has `totals(name, query)`. Only a stand-in you build for `ctx.objects.<type>` needs it: use `createPluginTestHarness` instead.",
+  "reason": "Pre-release (the shapes of rights, totals and ranges, Dec 26, 2026): a collection has `totals(name, query)`. Only a stand-in you build for `ctx.objects.<type>` needs it: use `createPluginTestHarness` instead. The store refuses the call until it keeps totals.",
   "type": "break"
  },
  {
@@ -5212,6 +5212,181 @@
   "from": "b694ad678310802b",
   "change": "sdk.packages/shared/src/plugins/storefront-protocol.d.ts#variable:STOREFRONT_COMPONENT_TARGETS: an existing signature changed or gained a required member.",
   "reason": "Pre-release (the shapes of rights, totals and ranges, Dec 26, 2026): the list has the three floating slots, and `page` now comes first, so that a later slot is only an addition at the end. Look a target up by name, never by its place in the list.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.manifest.snapshot.json",
+  "from": "fc0359917f50afff",
+  "change": "manifest admin.listColumns[].resource: the field is no longer accepted.",
+  "reason": "Pre-release (one name for one thing, Dec 26, 2026): `target` is the one word for where a part of an app attaches. Rename `resource` to `target` in `admin.listColumns`, and read `adminContext(request).target`; the dashboard sends `target` where it sent `resource`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.manifest.snapshot.json",
+  "from": "fc0359917f50afff",
+  "change": "manifest admin.listColumns[].target: a new required field.",
+  "reason": "Pre-release (one name for one thing, Dec 26, 2026): `target` is the one word for where a part of an app attaches. Rename `resource` to `target` in `admin.listColumns`, and read `adminContext(request).target`; the dashboard sends `target` where it sent `resource`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "fc49aa098964611c",
+  "change": "errors.uploads_invalid: the error code was removed.",
+  "reason": "Pre-release (one name for one thing, Dec 26, 2026): an app's files have one home, `ctx.files`, whether staff gave them or the app makes them. Write `ctx.files` for `ctx.uploads`, `PluginFile` for `PluginUpload` (`name` for `filename`), `PluginFileSlice` for `PluginUploadSlice`, and `files_invalid`, `files_not_found`, `files_unavailable` for the `uploads_` codes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "fc49aa098964611c",
+  "change": "errors.uploads_not_found: the error code was removed.",
+  "reason": "Pre-release (one name for one thing, Dec 26, 2026): an app's files have one home, `ctx.files`, whether staff gave them or the app makes them. Write `ctx.files` for `ctx.uploads`, `PluginFile` for `PluginUpload` (`name` for `filename`), `PluginFileSlice` for `PluginUploadSlice`, and `files_invalid`, `files_not_found`, `files_unavailable` for the `uploads_` codes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "fc49aa098964611c",
+  "change": "errors.uploads_unavailable: the error code was removed.",
+  "reason": "Pre-release (one name for one thing, Dec 26, 2026): an app's files have one home, `ctx.files`, whether staff gave them or the app makes them. Write `ctx.files` for `ctx.uploads`, `PluginFile` for `PluginUpload` (`name` for `filename`), `PluginFileSlice` for `PluginUploadSlice`, and `files_invalid`, `files_not_found`, `files_unavailable` for the `uploads_` codes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/plugin-sdk/src/context.d.ts#import:PluginUpload: the declaration was removed.",
+  "reason": "Pre-release (one name for one thing, Dec 26, 2026): an app's files have one home, `ctx.files`, whether staff gave them or the app makes them. Write `ctx.files` for `ctx.uploads`, `PluginFile` for `PluginUpload` (`name` for `filename`), `PluginFileSlice` for `PluginUploadSlice`, and `files_invalid`, `files_not_found`, `files_unavailable` for the `uploads_` codes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/plugin-sdk/src/context.d.ts#import:PluginUploadSlice: the declaration was removed.",
+  "reason": "Pre-release (one name for one thing, Dec 26, 2026): an app's files have one home, `ctx.files`, whether staff gave them or the app makes them. Write `ctx.files` for `ctx.uploads`, `PluginFile` for `PluginUpload` (`name` for `filename`), `PluginFileSlice` for `PluginUploadSlice`, and `files_invalid`, `files_not_found`, `files_unavailable` for the `uploads_` codes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/plugin-sdk/src/context.d.ts#export:PluginUpload: the declaration was removed.",
+  "reason": "Pre-release (one name for one thing, Dec 26, 2026): an app's files have one home, `ctx.files`, whether staff gave them or the app makes them. Write `ctx.files` for `ctx.uploads`, `PluginFile` for `PluginUpload` (`name` for `filename`), `PluginFileSlice` for `PluginUploadSlice`, and `files_invalid`, `files_not_found`, `files_unavailable` for the `uploads_` codes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/plugin-sdk/src/context.d.ts#export:PluginUploadSlice: the declaration was removed.",
+  "reason": "Pre-release (one name for one thing, Dec 26, 2026): an app's files have one home, `ctx.files`, whether staff gave them or the app makes them. Write `ctx.files` for `ctx.uploads`, `PluginFile` for `PluginUpload` (`name` for `filename`), `PluginFileSlice` for `PluginUploadSlice`, and `files_invalid`, `files_not_found`, `files_unavailable` for the `uploads_` codes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/plugin-sdk/src/context.d.ts#InterfaceDeclaration:PluginMessaging: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (one name for one thing, Dec 26, 2026): `ctx.messaging.chat` is there, and refused (`messaging_unavailable`) until the store can start a chat message for an app. Only a stand-in you build for `ctx.messaging` needs it.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/plugin-sdk/src/context.d.ts#InterfaceDeclaration:PluginUploads: the declaration was removed.",
+  "reason": "Pre-release (one name for one thing, Dec 26, 2026): an app's files have one home, `ctx.files`, whether staff gave them or the app makes them. Write `ctx.files` for `ctx.uploads`, `PluginFile` for `PluginUpload` (`name` for `filename`), `PluginFileSlice` for `PluginUploadSlice`, and `files_invalid`, `files_not_found`, `files_unavailable` for the `uploads_` codes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/plugin-sdk/src/context.d.ts#InterfaceDeclaration:PluginContext: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (one name for one thing, Dec 26, 2026): an app's files have one home, `ctx.files`, whether staff gave them or the app makes them. Write `ctx.files` for `ctx.uploads`, `PluginFile` for `PluginUpload` (`name` for `filename`), `PluginFileSlice` for `PluginUploadSlice`, and `files_invalid`, `files_not_found`, `files_unavailable` for the `uploads_` codes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/plugin-sdk/src/index.d.ts#FunctionDeclaration:readOne: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (one name for one thing, Dec 26, 2026): `readOne`, `readMany` and `readList` take an `interface` as their type too. Nothing to change.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/plugin-sdk/src/index.d.ts#FunctionDeclaration:readMany: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (one name for one thing, Dec 26, 2026): `readOne`, `readMany` and `readList` take an `interface` as their type too. Nothing to change.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/plugin-sdk/src/index.d.ts#FunctionDeclaration:readList: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (one name for one thing, Dec 26, 2026): `readOne`, `readMany` and `readList` take an `interface` as their type too. Nothing to change.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/plugin-sdk/src/pixel-testing.d.ts#FunctionDeclaration:createPixelTestHarness: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (one name for one thing, Dec 26, 2026): an app's files have one home, `ctx.files`, whether staff gave them or the app makes them. Write `ctx.files` for `ctx.uploads`, `PluginFile` for `PluginUpload` (`name` for `filename`), `PluginFileSlice` for `PluginUploadSlice`, and `files_invalid`, `files_not_found`, `files_unavailable` for the `uploads_` codes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/plugin-sdk/src/testing.d.ts#import:PluginUpload: the declaration was removed.",
+  "reason": "Pre-release (one name for one thing, Dec 26, 2026): an app's files have one home, `ctx.files`, whether staff gave them or the app makes them. Write `ctx.files` for `ctx.uploads`, `PluginFile` for `PluginUpload` (`name` for `filename`), `PluginFileSlice` for `PluginUploadSlice`, and `files_invalid`, `files_not_found`, `files_unavailable` for the `uploads_` codes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/plugin-sdk/src/testing.d.ts#FunctionDeclaration:createPluginTestHarness: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (one name for one thing, Dec 26, 2026): an app's files have one home, `ctx.files`, whether staff gave them or the app makes them. Write `ctx.files` for `ctx.uploads`, `PluginFile` for `PluginUpload` (`name` for `filename`), `PluginFileSlice` for `PluginUploadSlice`, and `files_invalid`, `files_not_found`, `files_unavailable` for the `uploads_` codes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/plugin-sdk/src/ui.d.ts#InterfaceDeclaration:PluginAdminContext: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (one name for one thing, Dec 26, 2026): `target` is the one word for where a part of an app attaches. Rename `resource` to `target` in `admin.listColumns`, and read `adminContext(request).target`; the dashboard sends `target` where it sent `resource`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/shared/src/buyer-uploads.d.ts#TypeAliasDeclaration:AdminUploadType: the declaration was removed.",
+  "reason": "Pre-release (one name for one thing, Dec 26, 2026): an app's files have one home, `ctx.files`, whether staff gave them or the app makes them. Write `ctx.files` for `ctx.uploads`, `PluginFile` for `PluginUpload` (`name` for `filename`), `PluginFileSlice` for `PluginUploadSlice`, and `files_invalid`, `files_not_found`, `files_unavailable` for the `uploads_` codes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/shared/src/plugins/manifest.d.ts#TypeAliasDeclaration:PluginManifest: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (one name for one thing, Dec 26, 2026): `target` is the one word for where a part of an app attaches. Rename `resource` to `target` in `admin.listColumns`, and read `adminContext(request).target`; the dashboard sends `target` where it sent `resource`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/shared/src/plugins/manifest.d.ts#TypeAliasDeclaration:PluginManifestInput: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (one name for one thing, Dec 26, 2026): `target` is the one word for where a part of an app attaches. Rename `resource` to `target` in `admin.listColumns`, and read `adminContext(request).target`; the dashboard sends `target` where it sent `resource`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/shared/src/plugins/translation-coverage.d.ts#TypeAliasDeclaration:Manifest: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (one name for one thing, Dec 26, 2026): `target` is the one word for where a part of an app attaches. Rename `resource` to `target` in `admin.listColumns`, and read `adminContext(request).target`; the dashboard sends `target` where it sent `resource`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/shared/src/plugins/uploads.d.ts#InterfaceDeclaration:PluginUpload: the declaration was removed.",
+  "reason": "Pre-release (one name for one thing, Dec 26, 2026): an app's files have one home, `ctx.files`, whether staff gave them or the app makes them. Write `ctx.files` for `ctx.uploads`, `PluginFile` for `PluginUpload` (`name` for `filename`), `PluginFileSlice` for `PluginUploadSlice`, and `files_invalid`, `files_not_found`, `files_unavailable` for the `uploads_` codes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/shared/src/plugins/uploads.d.ts#InterfaceDeclaration:PluginUploadSlice: the declaration was removed.",
+  "reason": "Pre-release (one name for one thing, Dec 26, 2026): an app's files have one home, `ctx.files`, whether staff gave them or the app makes them. Write `ctx.files` for `ctx.uploads`, `PluginFile` for `PluginUpload` (`name` for `filename`), `PluginFileSlice` for `PluginUploadSlice`, and `files_invalid`, `files_not_found`, `files_unavailable` for the `uploads_` codes.",
   "type": "break"
  },
  {

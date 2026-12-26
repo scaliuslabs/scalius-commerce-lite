@@ -23,7 +23,6 @@ import { user as userTable, PLUGIN_EVENT_DELIVERY_STATUSES } from "@scalius/data
 import {
   PLUGIN_DELIVERY_LIST_MAX_LIMIT,
   describePluginSettings,
-  effectivePluginPermissions,
   functionCircuitOpen,
   listFunctionCircuits,
   listRefusingFunctions,
@@ -47,7 +46,6 @@ import {
   type PluginInstallation,
   type UnreadablePluginInstallation,
 } from "@scalius/core/modules/plugins";
-import { PERMISSION_METADATA } from "@scalius/core/auth/rbac/permission-metadata";
 import {
   PLUGIN_ADMIN_TARGETS,
   PLUGIN_LIST_COLUMN_TYPES,
@@ -59,7 +57,6 @@ import {
   PLUGIN_SCOPE_NAMES,
   STOREFRONT_COMPONENT_TARGETS,
   STOREFRONT_UI_SLOTS,
-  isSensitivePluginScope,
   knownPluginFeatures,
   pluginFeatureOwners,
   pluginFeatureRequest,
@@ -68,10 +65,10 @@ import {
   pluginGrantKey,
   pluginGrantRequest,
   pluginHasStorefrontModule,
+  pluginLentScopeKey,
   appSettingsSections,
   providerOwnSettingKeys,
   providerSettingKeys,
-  type PluginGrantRequest,
   type PluginManifest,
   functionReadKey,
   type FunctionReadDeclaration,
@@ -107,7 +104,8 @@ import { providerUse, publishedThemeAppReferences, putServicesToUse, tryServices
 import { providerConnections, recordProviderConnectionTest } from "../../plugins/provider-connection";
 import { takesDevices } from "../../plugins/app-sign-in";
 import { staffLanguage } from "../../plugins/providers/runtime";
-import { staffHoldsScope } from "../../plugins/staff-scope";
+import { rightsFor, scopeRowSchema, scopeRows } from "../../plugins/scope-rows";
+import { staffInApp } from "../../plugins/staff-in-app";
 import { wordsIn, type AppWords } from "@scalius/shared/plugins/reader-text";
 
 import { canInstallLive } from "../../plugins/loaders/sandbox-availability";
@@ -122,6 +120,8 @@ import { registerRemovedAppDataRoutes } from "./apps-removed-data";
 import { registerFunctionOrderRoutes } from "./apps-function-order";
 import { registerAppScreenRoutes } from "./apps-screens";
 import { registerAppUploadRoutes } from "./apps-uploads";
+import { appPermission } from "@scalius/core/auth/rbac/app-rights";
+import { countPermissionHolders } from "@scalius/core/auth/rbac/helpers";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import { ANY_STAFF } from "@scalius/core/auth/rbac/route-permissions/shared";
 
@@ -211,7 +211,8 @@ const appTranslationsSchema = z.record(z.string(), z.object({
     })).optional(),
     customFields: z.record(z.string(), z.record(z.string(), z.object({ name: z.string().optional(), description: z.string().optional() }))).optional(),
     jobs: z.record(z.string(), z.string()).optional(),
-  })).nullable().openapi("AppTranslations", { description: "Name, tagline, description, surface titles, objects, custom fields, jobs and checkout words by BCP 47 language tag (null: English only)." });
+    rights: z.record(z.string(), z.object({ name: z.string().optional(), description: z.string().optional() })).optional(),
+  })).nullable().openapi("AppTranslations", { description: "Name, tagline, description, surface titles, objects, custom fields, jobs, rights and checkout words by BCP 47 language tag (null: English only)." });
 
 /** What every app card shows besides its name, before and after install. */
 const listingSummaryFields = {
@@ -307,10 +308,10 @@ const appProviderEntrySchema = z.object({
   icon: z.string().nullable().openapi({ description: "Same-origin address of the provider's own mark, else the app's icon." }),
 }).openapi("AppProviderEntry");
 
-const scopeRowSchema = z.object({
-  name: z.enum(PLUGIN_SCOPE_NAMES),
-  risk: z.enum(["read", "write", "destructive", "financial"]).openapi({ description: "The highest risk among the operations the scope lets this app call." }),
-  sensitive: z.boolean().openapi({ description: "The scope reaches sensitive data or settings." }),
+const rightHeldSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  holders: z.number().int().openapi({ description: "How many people hold it by name now: what it is approved to lend comes to them at once." }),
 });
 
 /** One part of the app a merchant turns on by itself (`manifest.features`). */
@@ -322,6 +323,8 @@ const appFeatureSchema = z.object({
   recommended: z.boolean().openapi({ description: "Suggested during setup; it still starts off." }),
   request: z.object({
     scopes: z.array(scopeRowSchema).openapi({ description: "Store access this feature adds, for its consent dialog." }),
+    lentScopes: z.array(z.object({ right: rightHeldSchema, scope: z.enum(PLUGIN_SCOPE_NAMES) }))
+      .openapi({ description: "Scopes of this feature that rights of the app lend, approved with it." }),
     allowedHosts: z.array(z.string()).openapi({ description: "Outside services this feature talks to." }),
     providers: z.array(z.object({ id: z.string(), kind: z.enum(PROVIDER_KINDS), name: z.string(), icon: z.string().nullable() })),
     events: z.array(z.string()),
@@ -362,6 +365,7 @@ const appDetailSchema = appSummarySchema.extend({
   added: grantSchema.openapi({ description: "What the request adds to the approved grant (everything before the first approval)." }),
   goneEvents: z.array(z.string()).openapi({ description: "Events the app lists that the platform no longer sends: the rest of the app runs." }),
   peopleAtMessageLimit: z.number().int().openapi({ description: "People this app sent the most messages it may send one person in the last 24 hours (marketing has its own limit). It reads that it may go on later." }),
+  rights: z.array(rightHeldSchema).openapi({ description: "The app's own rights a role may hold (dashboard.team.permissions.list has each with what it lends); `request.lentScopes` names them by id." }),
   requiredQuestions: z.array(z.object({ id: z.string(), label: z.string() })).openapi({ description: "The questions of `request.requiredQuestions` with the words buyers see." }),
   checkoutContinues: z.array(z.object({
     point: z.enum(PLUGIN_FUNCTION_POINTS),
@@ -594,33 +598,33 @@ function missingSettings(installation: PluginInstallation, described: ReturnType
     .map((field) => field.key);
 }
 
-/** Each requested scope with the highest risk among the operations it lets an app call. */
-async function scopeRows(request: Pick<PluginGrantRequest, "scopes">) {
-  const { derivePluginRiskCeiling } = await import("../../plugins/authority");
-  return request.scopes.map((name) => {
-    const permissions = effectivePluginPermissions({ scopes: [name] });
-    const risk = derivePluginRiskCeiling(permissions);
-    return {
-      name,
-      risk: (risk === "security" ? "financial" : risk) as "read" | "write" | "destructive" | "financial",
-      // Buyer contact data (a protected customer data scope) and mail to any address are always sensitive.
-      sensitive: isSensitivePluginScope(name)
-        || [...permissions].some((permission) => (PERMISSION_METADATA as Record<string, { isSensitive?: boolean }>)[permission]?.isSensitive === true),
-    };
-  });
-}
-
 function runtimeAvailable(c: Context<{ Bindings: Env }>, installation: PluginInstallation): boolean {
   if (installation.source === "bundled") return Object.prototype.hasOwnProperty.call(BUNDLED_PLUGINS, installation.pluginId);
   return liveInstalls(c);
 }
 
+/** The declared rights in the reader's words, with how many people hold each: read only for an approved app that lends something. */
+async function heldRights(db: Database, installation: PluginInstallation, reader: string | null) {
+  const rights = rightsFor(installation.declaredManifest, reader);
+  const holders = installation.grant && rights.some((right) => right.lends)
+    ? await countPermissionHolders(db, appPermission(installation.pluginId)) : new Map<string, number>();
+  return rights.map((right) => ({ ...right, holders: holders.get(appPermission(installation.pluginId, right.id)) ?? 0 }));
+}
+
 /** Each declared feature with its state and what turning it on asks for. */
-async function featureRows(installation: PluginInstallation) {
+async function featureRows(installation: PluginInstallation, rights: Awaited<ReturnType<typeof heldRights>>, reader: string | null) {
   const declared = installation.declaredManifest;
   const owners = pluginFeatureOwners(declared);
   const owned = (map: Map<string, string>, id: string) => [...map].filter(([, owner]) => owner === id).map(([key]) => key);
   const pageIds = new Set(declared.admin.pages.map((page) => page.id));
+  // A right may lend a scope only this feature brings: that is approved with it, so its dialog lists it.
+  const lentWith = (id: string) => {
+    const without = pluginGrantRequest(declared, installation.features.filter((feature) => feature !== id)).lentScopes;
+    const lent = pluginGrantRequest(declared, [...installation.features, id]).lentScopes;
+    return rights.flatMap(({ id: right, name, holders, lends = [] }) => lends
+      .filter((scope) => lent.includes(pluginLentScopeKey(right, scope)) && !without.includes(pluginLentScopeKey(right, scope)))
+      .map((scope) => ({ right: { id: right, name, holders }, scope })));
+  };
   return Promise.all(declared.features.map(async (feature) => {
     const enabled = installation.features.includes(feature.id);
     const request = pluginFeatureRequest(declared, feature.id)!;
@@ -632,7 +636,8 @@ async function featureRows(installation: PluginInstallation) {
       recommended: feature.recommended,
       request: {
         ...request,
-        scopes: await scopeRows(request),
+        scopes: await scopeRows(request.scopes, reader),
+        lentScopes: lentWith(feature.id),
         providers: request.providers.map((provider) => ({
           id: qualifiedProviderId(installation.pluginId, provider.id),
           kind: provider.kind as (typeof PROVIDER_KINDS)[number],
@@ -659,6 +664,7 @@ async function detail(c: Context<{ Bindings: Env }>, installation: PluginInstall
   const reader = staffLanguage(c.req.raw);
   // What approval would approve: blockings the store turned off are given back only by the store.
   const request = pluginApprovableRequest(installation, installation.features);
+  const rights = await heldRights(db, installation, reader);
   const described = describePluginSettings(installation);
   const caps = storeLimits().plugins;
   const [approver, lastRuns, scopes, registrySettings, features, uses, connections, usage, circuits, refusing, peopleAtMessageLimit] = await Promise.all([
@@ -666,9 +672,9 @@ async function detail(c: Context<{ Bindings: Env }>, installation: PluginInstall
       ? db.select({ id: userTable.id, name: userTable.name }).from(userTable).where(eq(userTable.id, installation.activatedBy)).get()
       : Promise.resolve(undefined),
     latestPluginCronRuns(db, installation.pluginId, manifest.cron.map((job) => job.name)),
-    scopeRows(request),
+    scopeRows(request.scopes, reader),
     installation.signerKeyId ? pluginRegistrySettingsDocument.read(db) : Promise.resolve({ registries: [], trustedKeys: [] }),
-    featureRows(installation),
+    featureRows(installation, rights, reader),
     providerUse(db, [installation]),
     providerConnections(db, installation, manifest.providers, reader),
     themeUsage(db, installation, reader),
@@ -689,6 +695,7 @@ async function detail(c: Context<{ Bindings: Env }>, installation: PluginInstall
     added: pluginGrantAdditions(installation.grant, request),
     goneEvents: goneEventsOf(installation.declaredManifest),
     peopleAtMessageLimit,
+    rights: rights.map(({ id, name, holders }) => ({ id, name, holders })),
     requiredQuestions: pluginRequiredQuestions(installation.declaredManifest),
     checkoutContinues: installation.checkoutContinues.map((entry) => ({ point: entry.point, at: new Date(entry.at * 1000).toISOString() })),
     scopes,
@@ -1013,12 +1020,13 @@ const appAdminSurfacesSchema = z.object({
     destructive: z.boolean(),
   })),
   widgets: z.array(z.object({ id: z.string(), title: z.string(), route: z.string() })),
+  rights: z.array(z.string()).openapi({ description: "The app's own rights the caller has, by id: what its full screens show them. Each route asks again." }),
   screens: z.array(appScreenSchema).openapi({ description: "Full screens (the app's own code in a sealed frame) the caller may open, each at /app-screen/<app id>/<screen id> of the dashboard." }),
   /** Columns (and filters) on the products, orders and customers lists; ask for them with appColumns / appFilter. */
   listColumns: z.array(z.object({
     key: z.string().openapi({ description: "<app id>/<column id>: what appColumns and appFilter name." }),
     id: z.string(),
-    resource: z.enum(PLUGIN_LIST_RESOURCES),
+    target: z.enum(PLUGIN_LIST_RESOURCES),
     title: z.string(),
     type: z.enum(PLUGIN_LIST_COLUMN_TYPES),
     filterable: z.boolean(),
@@ -1035,31 +1043,41 @@ const surfacesRoute = createRoute({
   method: "get",
   path: "/surfaces",
   operationId: "dashboard.apps.surfaces",
-  permission: PERMISSIONS.APPS_VIEW,
+  permission: { permission: PERMISSIONS.APPS_VIEW, orOfApp: true },
   agent: { limits: { response: 65_536 }, stability: "internal" },
   when: "Use when asked what pages, cards, actions or widgets active apps add to the dashboard.",
   tags: ["Admin - Apps"],
   summary: "List what active apps add to the dashboard",
-  description: "Pages (navigation entries, with their tabs), full screens, resource cards, actions, home widgets and providers of every active app, from their manifests. Their content comes from each app's own admin routes.",
+  description: "Pages (navigation entries, with their tabs), full screens, resource cards, actions, home widgets and providers of every active app, from their manifests, as far as the caller may open them. Their content comes from each app's own admin routes.",
   responses: { 200: jsonResponse("Dashboard surfaces of active apps", successEnvelope(z.object({ apps: z.array(appAdminSurfacesSchema) }))) },
   onlyErrors: [401, 403],
 });
 
 app.openapi(surfacesRoute, async (c) => {
   const installations = await listPluginInstallations(c.get("db"));
-  const staffPermissions = c.get("adminPermissions") as ReadonlySet<string> | undefined;
+  const held = c.get("adminPermissions");
+  const viewsApps = held.has(PERMISSIONS.APPS_VIEW);
   const media = resolveMediaUrl("image", c.env.CDN_DOMAIN_URL);
   const mediaHosts = URL.canParse(media) ? [new URL(media).host] : [];
   const apps = installations
     .filter((installation) => installation.status === "active" && installation.grant !== null)
     .map((installation) => {
       const { admin, routes, name, translations } = installation.manifest;
+      const staff = staffInApp(installation, held);
+      // What draws on a route follows it. An action stays listed for who may only look: the dashboard offers it to who may act.
+      const opens = (routeName: string, methods = ["GET"]) =>
+        routes.admin.some((route) => route.name === routeName && methods.some((method) => staff.opens(route, method)));
       return {
         id: installation.pluginId,
         name,
-        pages: admin.pages.map(pageEntry),
-        cards: admin.cards.map((card) => ({ id: card.id, target: card.target, title: card.title, route: card.route })),
-        actions: admin.actions.map((action) => ({
+        rights: staff.rights("GET"),
+        pages: admin.pages.map(pageEntry).flatMap((page) => {
+          if (!page.tabs) return opens(page.route) ? [page] : [];
+          const tabs = page.tabs.filter((tab) => opens(tab.route));
+          return tabs[0] ? [{ ...page, route: tabs[0].route, tabs }] : [];
+        }),
+        cards: admin.cards.filter((card) => opens(card.route)).map((card) => ({ id: card.id, target: card.target, title: card.title, route: card.route })),
+        actions: admin.actions.filter((action) => opens(action.route, ["GET", "POST"])).map((action) => ({
           id: action.id,
           target: action.target,
           label: action.label,
@@ -1067,18 +1085,18 @@ app.openapi(surfacesRoute, async (c) => {
           bulk: action.bulk,
           destructive: action.destructive,
         })),
-        widgets: admin.widgets.map((widget) => ({ id: widget.id, title: widget.title, route: widget.route })),
-        screens: admin.screens.filter((screen) => staffHoldsScope(installation, screen.scope, staffPermissions)).map(screenEntry),
-        listColumns: admin.listColumns.map((column) => ({
+        widgets: admin.widgets.filter((widget) => opens(widget.route)).map((widget) => ({ id: widget.id, title: widget.title, route: widget.route })),
+        screens: admin.screens.filter((screen) => staff.opens(screen, "GET")).map(screenEntry),
+        listColumns: (viewsApps ? admin.listColumns : []).map((column) => ({
           key: `${installation.pluginId}/${column.id}`,
           id: column.id,
-          resource: column.resource,
+          target: column.target,
           title: column.title,
           type: column.type,
           filterable: column.filterable,
         })),
         routes: routes.admin.map((route) => ({ name: route.name, methods: [...route.methods] })),
-        providers: installation.manifest.providers.map((provider) => providerEntry(installation, provider)),
+        providers: (viewsApps ? installation.manifest.providers : []).map((provider) => providerEntry(installation, provider)),
         imageHosts: [...installation.manifest.allowedHosts, ...mediaHosts],
         translations: translations ?? null,
       };
@@ -1339,7 +1357,7 @@ const featuresListRoute = createRoute({
 
 app.openapi(featuresListRoute, async (c) => {
   const installation = await loadApp(c, c.req.valid("param").id);
-  return ok(c, { revision: installation.revision, status: installation.status, features: await featureRows(installation) });
+  return ok(c, { revision: installation.revision, status: installation.status, features: await featureRows(installation, await heldRights(c.get("db"), installation, staffLanguage(c.req.raw)), staffLanguage(c.req.raw)) });
 });
 
 const featureEnableRoute = createRoute({

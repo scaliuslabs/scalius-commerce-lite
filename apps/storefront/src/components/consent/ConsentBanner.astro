@@ -3,27 +3,24 @@
  * The core consent banner (lead decision D6). Code-owned and theme-tokened:
  * the page's own background, text, border and primary colours. It is fixed
  * to the bottom, so showing it shifts nothing (CLS), and its text is small
- * so it never becomes the page's largest paint. The head boot script decides
- * on first paint whether it shows (`html[data-consent-banner]`); the runtime
- * script below wires the buttons. Without JavaScript no tag runs at all, so
- * the banner stays hidden and the defaults apply.
- *
- * The "Your privacy choices" link sits after the footer: it reopens the
- * banner with the buyer's current choices.
+ * so it never becomes the page's largest paint. It stands first in the page,
+ * after the skip link, so a keyboard meets it before the header. The head
+ * boot script decides on first paint whether it shows
+ * (`html[data-consent-banner]`); ConsentRuntime.astro, at the page's end,
+ * wires the buttons. Without JavaScript no tag runs at all, so the banner
+ * stays hidden and the defaults apply.
  */
 import type { ConsentRegime } from "@scalius/shared/tracking-consent";
 import { consentCopy } from "./consent-copy";
-import { CONSENT_BANNER_ID, CONSENT_HELD_CODE_SCRIPT, CONSENT_RUNTIME_SCRIPT } from "./consent-scripts";
+import { CONSENT_BANNER_ID } from "./consent-scripts";
 import type { StorefrontLanguage } from "@/lib/storefront-language";
 
 interface Props {
   regime: ConsentRegime;
   language: StorefrontLanguage;
-  /** The page holds pixels or custom code until their category is granted. */
-  holdsCode: boolean;
 }
 
-const { regime, language, holdsCode } = Astro.props;
+const { regime, language } = Astro.props;
 const copy = consentCopy(language);
 const optIn = regime === "opt_in";
 ---
@@ -63,9 +60,6 @@ const optIn = regime === "opt_in";
     <button type="button" class="consent-button consent-primary" data-consent-action="save">{copy.save}</button>
   </fieldset>
 </div>
-<p class="consent-open"><button type="button" class="consent-link" data-consent-action="open" hidden>{copy.privacyChoices}</button></p>
-{holdsCode && <script is:inline set:html={CONSENT_HELD_CODE_SCRIPT} />}
-<script is:inline set:html={CONSENT_RUNTIME_SCRIPT} />
 
 <style is:inline>
   .consent-banner {

@@ -392,7 +392,7 @@ async function planPaymentSession(
   if (!budgetReached && !rateExpired) {
     return { policy, currency, amountMinor, wire, settings, urls, change, processing: false, rateWindowEnded: false };
   }
-  const identity = await paymentSessionIdentity(db, planned, gateway.id, policy, input, urls);
+  const identity = await paymentSessionIdentity(db, planned, gateway, policy, input, urls);
   // A new session past the order's session budget is refused (a replay or retry of one never is).
   if (budgetReached && await paymentSessionsExhausted(db, order.id, identity.attemptKey)) {
     throw new AppError(409, "payment_attempts_exhausted", PAYMENT_ATTEMPTS_EXHAUSTED_MESSAGE);
@@ -515,7 +515,7 @@ async function startPaymentSession(
   await ensurePendingPaymentPlanForSession(db, order, policy);
   order = await applyGatewayChange(db, order, gateway.id, gateway.label, plan.change);
   const savePaymentMethod = await savePaymentMethodRequest(db, gateway, order, input.proof);
-  const attemptIdentity = await paymentSessionIdentity(db, order, gateway.id, policy, input, urls);
+  const attemptIdentity = await paymentSessionIdentity(db, order, gateway, policy, input, urls);
   // The writes may have moved the slot: the budget is checked again on the identity the claim uses.
   if (await paymentSessionsExhausted(db, order.id, attemptIdentity.attemptKey)) {
     throw new AppError(409, "payment_attempts_exhausted", PAYMENT_ATTEMPTS_EXHAUSTED_MESSAGE);
@@ -1130,17 +1130,17 @@ async function scheduleOrderRecoveryHint(
 async function paymentSessionIdentity(
   db: Database,
   order: Pick<PaymentSessionOrderRow, "id" | "version" | "currencyCode">,
-  gateway: string,
+  gateway: PaymentGateway,
   policy: PaymentSessionPolicy,
   input: CreatePaymentSessionInput,
   urls: ReturnType<typeof buildGatewayUrls>,
 ) {
   return currentPaymentSessionSlot(db, await buildPaymentSessionAttemptIdentity({
-    orderId: order.id, gateway, paymentType: policy.paymentType,
+    orderId: order.id, gateway: gateway.id, paymentType: policy.paymentType,
     amountMinor: policy.chargeAmountMinor, currency: order.currencyCode,
     ...identityProof(input.proof),
     requestContext: { amountMinor: policy.chargeAmountMinor, orderVersion: order.version, ...urls },
-  }));
+  }), gateway);
 }
 
 function identityProof(proof: PaymentSessionProof): Pick<Parameters<typeof buildPaymentSessionAttemptIdentity>[0], "receiptToken" | "proof"> {

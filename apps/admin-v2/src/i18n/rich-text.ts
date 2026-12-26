@@ -1,13 +1,10 @@
 import { defineMessages } from "./index";
 
-/** The rich-text editor: toolbar, link/image/video/table popovers, image controls, fullscreen. */
+/** The rich-text editor: toolbar, link/image/video/table popovers, image controls, fullscreen. It comes with the editor (what shows before that: rich-text-loading.ts). */
 export const richTextMessages = defineMessages({
   en: {
     toolbar: "Rich text formatting",
     toolbarFor: "{name} formatting",
-    loading: "Loading {name}",
-    loadFailed: "Editor couldn't load.",
-    retry: "Try again",
     apply: "Apply",
     textStyle: "Text style",
     paragraph: "Paragraph",
@@ -92,9 +89,6 @@ export const richTextMessages = defineMessages({
   bn: {
     toolbar: "লেখার ফরম্যাটিং",
     toolbarFor: "{name} ফরম্যাটিং",
-    loading: "{name} লোড হচ্ছে",
-    loadFailed: "এডিটর লোড হয়নি।",
-    retry: "আবার চেষ্টা করুন",
     apply: "প্রয়োগ করুন",
     textStyle: "লেখার ধরন",
     paragraph: "অনুচ্ছেদ",

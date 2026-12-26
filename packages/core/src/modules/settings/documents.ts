@@ -623,11 +623,16 @@ export function firebaseAccountStored(read: SettingsDocumentReadResult<FirebaseS
   return Boolean(read.value.serviceAccount) || Boolean(read.secretErrors.serviceAccount);
 }
 
+/** The language a WhatsApp template is asked for in until the merchant names another. */
+export const DEFAULT_WHATSAPP_TEMPLATE_LANGUAGE = "en_US";
+
 export interface WhatsAppSettings {
   accessToken: string;
   phoneNumberId: string;
   /** Empty means the default `auth_otp` template. */
   authTemplateName: string;
+  /** The language Meta approved it in (`en_US`, `bn`). */
+  authTemplateLanguage: string;
   /**
    * Who sends WhatsApp messages: "" for the built-in Meta Cloud API (the three
    * fields above), or an app messaging provider id (`<plugin id>:<provider id>`)
@@ -642,9 +647,10 @@ export const whatsappDocument = defineSettingsDocument<WhatsAppSettings>({
     accessToken: z.string().max(8_192),
     phoneNumberId: z.string(),
     authTemplateName: z.string(),
+    authTemplateLanguage: z.string(),
     provider: z.string().max(160),
   }),
-  defaults: { accessToken: "", phoneNumberId: "", authTemplateName: "", provider: "" },
+  defaults: { accessToken: "", phoneNumberId: "", authTemplateName: "", authTemplateLanguage: DEFAULT_WHATSAPP_TEMPLATE_LANGUAGE, provider: "" },
   secretFields: { accessToken: "WhatsApp Cloud API access token" },
 });
 

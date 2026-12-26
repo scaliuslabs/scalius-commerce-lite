@@ -7,6 +7,8 @@ import {
 } from "@scalius/core/auth/rbac/page-permissions";
 
 export const ADMIN_ACCESS_DENIED_PATH = "/admin/access-denied";
+/** Where staff start who may open no page of the store's own; its loader goes on to an app's (routes/admin/account.tsx). */
+export const ADMIN_ACCOUNT_PATH = "/admin/account";
 
 /**
  * Where an owner-only page sends anyone else: connecting a developer tool or

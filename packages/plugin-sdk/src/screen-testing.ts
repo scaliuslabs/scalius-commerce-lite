@@ -17,10 +17,18 @@ import { ScreenHostError, createScreenHost, memoryScreenStore } from "@scalius/s
 import type { ScreenAnswer, ScreenApi, ScreenCallOptions, ScreenModule, ScreenNotice, ScreenQueuedCall } from "@scalius/shared/plugins/screens";
 import type { PluginTestHarness } from "./testing";
 
+/** Whether a person with these rights of the app opens its admin route, as the store decides it. */
+export function appRouteOpens(manifest: PluginTestHarness["manifest"], name: string, rights: readonly string[]): boolean {
+  const asks = manifest.routes.admin.find((route) => route.name === name)?.rights;
+  return !asks || asks.some((right) => rights.includes(right));
+}
+
 export interface ScreenTestHarnessOptions {
   /** The element the screen draws in: from your DOM test environment (happy-dom, jsdom). */
   root?: HTMLElement;
   person?: { id: string; name: string };
+  /** The app's rights the person has, by id (default: every one, as staff who may use every app). A call to a route none of them opens answers 403 `forbidden`. */
+  rights?: readonly string[];
   locale?: string;
 }
 
@@ -39,6 +47,7 @@ export function createScreenTestHarness(app: PluginTestHarness, id: string, scre
   if (!app.manifest.admin.screens.some((entry) => entry.id === id)) throw new Error(`The manifest declares no screen ${id}.`);
   if (screen?.abi !== 1 || typeof screen.setup !== "function") throw new Error("The screen module has no defineScreen(...) default export.");
   const person = options.person ?? { id: "staff_test", name: "Test Cashier" };
+  const rights: readonly string[] = Object.freeze([...(options.rights ?? (app.manifest.rights ?? []).map((right) => right.id))]);
   const locale = options.locale ?? "en";
   const calls: ScreenTestCall[] = [];
   const prints: string[] = [];
@@ -52,6 +61,10 @@ export function createScreenTestHarness(app: PluginTestHarness, id: string, scre
     store: memoryScreenStore(),
     async request(route, call): Promise<ScreenAnswer> {
       if (!connected) throw new ScreenHostError("offline", "The device is offline.");
+      if (!appRouteOpens(app.manifest, route, rights)) {
+        calls.push({ route, options: call, answer: { status: 403, ok: false, body: { error: { code: "forbidden" } } } });
+        throw new ScreenHostError("forbidden", "You do not have permission to perform this action.", 403);
+      }
       const result = await app.route("admin", route, {
         method: call.method,
         subpath: call.subpath ?? "",
@@ -59,6 +72,7 @@ export function createScreenTestHarness(app: PluginTestHarness, id: string, scre
         body: call.body === undefined ? null : JSON.parse(JSON.stringify(call.body)) as unknown,
         headers: { "accept-language": locale, ...(call.id === undefined ? {} : { "idempotency-key": call.id }) },
         staffId: person.id,
+        rights,
       });
       if (!result.ok) {
         const code = result.error?.code ?? "app_failed";
@@ -94,13 +108,14 @@ export function createScreenTestHarness(app: PluginTestHarness, id: string, scre
     appId: app.manifest.id,
     screenId: id,
     person: Object.freeze({ ...person }),
-    rights: Object.freeze([]),
+    rights,
     locale,
     online: () => connected,
     call: ask("call"),
     queue: Object.freeze({ add: ask("queue.add"), list: ask("queue.list"), retry: ask("queue.retry"), remove: ask("queue.remove") }),
     storage: Object.freeze({ get: ask("storage.get"), set: ask("storage.set"), remove: ask("storage.remove"), keys: ask("storage.keys") }),
     print: ask("print"),
+    download: ask("download"),
     scan: ask("scan"),
     close: () => void host.handle("close", []),
     on: (event: string, listener: (data: never) => void) => {

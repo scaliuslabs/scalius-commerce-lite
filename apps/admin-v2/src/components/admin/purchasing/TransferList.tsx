@@ -72,7 +72,7 @@ export function TransferList({ tab, onTabChange }: { tab: TransferTab; onTabChan
     {
       id: "inTransit",
       header: t("colInTransit"),
-      meta: { numeric: true, mobile: "secondary", priority: 80, minWidth: 100 },
+      meta: { numeric: true, named: true, mobile: "secondary", priority: 80, minWidth: 100 },
       cell: ({ row }) => row.original.inTransitQuantity > 0
         ? t("inTransitSummary", { count: row.original.inTransitQuantity })
         : <span className="text-muted-foreground">—</span>,

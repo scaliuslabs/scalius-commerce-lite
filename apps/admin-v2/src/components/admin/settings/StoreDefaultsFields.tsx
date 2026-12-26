@@ -53,7 +53,7 @@ export function TimeZoneFields() {
   const { values, setValue } = useStoreDefaultsForm();
   const options = useMemo(() => timeZoneOptions(values.timeZone, getLocale()), [values.timeZone]);
   return (
-    <SettingsField id="store-time-zone" label={t("timeZoneRow")} help={t("timeZoneHelp")}>
+    <SettingsField id="store-time-zone" label={t("timeZoneTitle")} help={t("timeZoneHelp")}>
       <SearchableSelect
         id="store-time-zone"
         value={values.timeZone}
@@ -73,7 +73,7 @@ export function UnitFields() {
   const units = SYSTEM_WEIGHT_UNITS[values.unitSystem];
   return (
     <>
-      <SettingsField id="store-unit-system" label={t("unitSystemRow")}>
+      <SettingsField id="store-unit-system" label={t("unitsTitle")}>
         <RadioGroup
           id="store-unit-system"
           value={values.unitSystem}
@@ -105,7 +105,7 @@ export function UnitFields() {
   );
 }
 
-// ── Customer countries ──────────────────────────────────────────────────
+// ── Phone numbers accepted from ─────────────────────────────────────────
 
 function countryName(code: string): string {
   try {

@@ -8,12 +8,16 @@ import { SCALIUS_PLATFORM_VERSION } from "./api-version";
 
 const notYet = (what: string, instead: string) => `${what} not yet in this version of Scalius (${SCALIUS_PLATFORM_VERSION}). ${instead}`;
 
+/** What `ctx.files.create` and `append` (`files_unavailable`), `ctx.messaging.chat` (`messaging_unavailable`) and `screen.download` answer. */
+export const FILES_NOT_YET = notYet("Files an app makes are", "Answer the data as JSON, or show it on a page of yours that staff can print.");
+export const CHAT_NOT_YET = notYet("Messages an app starts on WhatsApp or Messenger are", "Send ctx.messaging.sms or email, or answer an open thread with conversations.create_message.");
+export const DOWNLOADS_NOT_YET = notYet("Downloads from a full screen are", "Print a page with screen.print, which can save it as a PDF.");
+
 type Issue = { path: string; message: string };
 
 /** Every use of something this store cannot do yet, each with what to write instead. */
 export function pluginNotYetIssues(manifest: PluginManifest): Issue[] {
   return [
-    ...(manifest.rights ? [{ path: "rights", message: notYet("An app's own rights are", "Leave rights out, and gate a route or screen with its scope.") }] : []),
     ...(manifest.readAppObjects ? [{ path: "readAppObjects", message: notYet("Reading another app's records is", "Leave readAppObjects out: an app reads its own types, and the merchant's with read_objects.") }] : []),
     ...manifest.storefront.components.flatMap(({ targets }, index) => targets.some((target) => target.startsWith("float."))
       ? [{ path: `storefront.components.${index}.targets`, message: notYet("The floating slots are", "Use header.actions, footer.columns or a product slot.") }] : []),

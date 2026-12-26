@@ -59,7 +59,8 @@ const SHOPPING_SYNONYMS: ReadonlyArray<readonly [terms: readonly string[], candi
   [["jewelry", "jewellery"], ["jewellery", "jewelry"]],
   [["সুগন্ধি", "আতর"], ["perfume", "attar", "fragrance"]],
   [["sofa", "couch"], ["sofa", "couch"]],
-  [["mug", "cup"], ["mug", "cup"]],
+  [["mug", "cup", "মগ", "কাপ", "পেয়ালা"], ["mug", "cup"]],
+  [["জগ"], ["jug", "pitcher"]],
 ];
 const SYNONYM_CANDIDATES = new Map<string, readonly string[]>(
   SHOPPING_SYNONYMS.flatMap(([terms, candidates]) =>
@@ -70,6 +71,17 @@ const SYNONYM_CANDIDATES = new Map<string, readonly string[]>(
 function singular(word: string): string {
   if (word.length <= 3 || word.endsWith("ss")) return word;
   return word.replace(/(?:(?<=s|x|ch|sh)es|s)$/, "");
+}
+
+/** Two catalog words written as one: "bedsheet" where the store says "bed sheet". */
+function splitWord(token: string, vocabulary: ReadonlyArray<{ word: string; count: number; folded: string }>): string[] | null {
+  for (const head of vocabulary) {
+    if (head.folded.length < 3 || !token.startsWith(head.folded)) continue;
+    const rest = singular(token.slice(head.folded.length));
+    const tail = rest.length < 3 ? undefined : vocabulary.find((entry) => singular(entry.folded) === rest);
+    if (tail) return [head.word, tail.word];
+  }
+  return null;
 }
 
 const BANGLA_VOWELS: Record<string, string> = {
@@ -221,6 +233,11 @@ export function correctSearchQuery(query: string, catalogNames: readonly string[
       .find(Boolean);
     if (synonym) {
       if (!corrected.includes(synonym.word)) corrected.push(synonym.word);
+      continue;
+    }
+    const parts = splitWord(folded, vocabulary);
+    if (parts) {
+      corrected.push(...parts.filter((part) => !corrected.includes(part)));
       continue;
     }
     const key = phoneticSearchKey(synonyms[0] ?? token);

@@ -100,6 +100,9 @@ export const CONSENT_RUNTIME_SCRIPT =
   `var clean=function(){var c=C(),R={marketing:${CONSENT_CATEGORY_COOKIES.marketing},analytics:${CONSENT_CATEGORY_COOKIES.analytics}},h=location.hostname.split(".");` +
   'd.cookie.split("; ").forEach(function(x){var n=x.split("=")[0],end=n+"=; path=/; max-age=-1";for(var k in R)if(!c[k]&&R[k].test(n)){' +
   'd.cookie=end;h.forEach(function(_,i){d.cookie=end+"; domain="+h.slice(i).join(".")})}})};' +
+  // Hidden, the banner gives the focus back: to the link that opened it, else to the page's content.
+  'var O,hide=function(){var inside=B.contains(d.activeElement);d.documentElement.removeAttribute("data-consent-banner");' +
+  'var to=O||d.getElementById("main-content");inside&&to&&to.focus({preventScroll:!0});O=null};' +
   "var apply=function(c,store){" +
   'c.source="banner";c.regime=C().regime;c.stored=true;' +
   'if(w.navigator&&w.navigator.globalPrivacyControl===true&&(c.marketing||c.saleOfData)){c.marketing=false;c.saleOfData=false;c.source="gpc"}' +
@@ -112,7 +115,7 @@ export const CONSENT_RUNTIME_SCRIPT =
   // Revoke only tags this page started: under Partytown `fbq` is a forwarding stub even while the
   // pixel never ran, and a call it forwards reaches a worker with no `fbq` (a TypeError there).
   'else if(started.marketing){try{typeof w.fbq==="function"&&w.fbq("consent","revoke");w.ttq&&w.ttq.revokeConsent&&w.ttq.revokeConsent()}catch(e){}}' +
-  'clean();d.documentElement.removeAttribute("data-consent-banner");' +
+  "clean();hide();" +
   'w.dispatchEvent(new CustomEvent("scalius:consent",{detail:c}))};' +
   "var sync=function(){var c=C();if(!P)return;" +
   '["analytics","marketing","saleOfData"].forEach(function(n){var i=P.querySelector("input[name="+n+"]");if(i)i.checked=!!c[n]})};' +
@@ -123,8 +126,8 @@ export const CONSENT_RUNTIME_SCRIPT =
   'else if(a==="reject")apply({analytics:false,marketing:false,saleOfData:false},true);' +
   'else if(a==="manage"){sync();if(P){P.hidden=!P.hidden;M&&M.setAttribute("aria-expanded",String(!P.hidden));P.hidden||(P.querySelector("input:not([disabled])")||P).focus()}}' +
   'else if(a==="save"&&P){var v=function(n){var i=P.querySelector("input[name="+n+"]");return!!(i&&i.checked)};apply({analytics:v("analytics"),marketing:v("marketing"),saleOfData:v("saleOfData")},true)}' +
-  'else if(a==="open"){d.documentElement.setAttribute("data-consent-banner","");sync();if(P){P.hidden=false;M&&M.setAttribute("aria-expanded","true")}var f=B.querySelector("button");f&&f.focus()}});' +
-  'd.addEventListener("keydown",function(e){if(e.key==="Escape"&&d.documentElement.hasAttribute("data-consent-banner")&&C().stored)d.documentElement.removeAttribute("data-consent-banner")});' +
+  'else if(a==="open"){O=t;d.documentElement.setAttribute("data-consent-banner","");sync();if(P){P.hidden=false;M&&M.setAttribute("aria-expanded","true")}var f=B.querySelector("button");f&&f.focus()}});' +
+  'd.addEventListener("keydown",function(e){if(e.key==="Escape"&&d.documentElement.hasAttribute("data-consent-banner")&&C().stored)hide()});' +
   'd.querySelectorAll("[data-consent-action=open]").forEach(function(b){b.hidden=false});' +
   'clean();start(["analytics","marketing","google"])' +
   "}(window,document);";
