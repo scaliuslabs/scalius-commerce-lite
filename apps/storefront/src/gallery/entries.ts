@@ -629,7 +629,7 @@ function appEntries(): GalleryEntry[] {
     ...([["one", { buttons: 1 }], ["two", { buttons: 2 }], ["three", { buttons: 3 }], ["bar", { buttons: 3, more: true }], ["bangla", { buttons: 3, more: true }], ["no tabs", { buttons: 1, more: true }]] as const).map(([name, floats]) => {
       const theme = clone(base);
       if (name !== "no tabs") theme.blocks.mobileNav = { variant: "bottom-tabs", settings: { tabs: [{ kind: "home" }, { kind: "categories" }, { kind: "account" }], drawer: "accordion" } };
-      theme.blocks.product = { ...theme.blocks.product, sticky: { ...theme.blocks.product.sticky, phoneBottom: "buy-bar" } };
+      theme.blocks.product = { ...theme.blocks.product, sticky: { ...theme.blocks.product.sticky, phone: "buy-bar" } };
       return { id: entryId("app", "floats", name), family: "app:floats", title: `Apps float over the page: ${name}`, page: "product" as const, theme, focus: WHOLE_PAGE, scenario: { product: "fashion" as const, floats, ...(name === "bangla" ? { locale: "bn" as const } : {}) } };
     }),
   ];

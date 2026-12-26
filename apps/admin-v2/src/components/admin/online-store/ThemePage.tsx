@@ -11,7 +11,7 @@
  * An app's new release of the template the draft is on is offered as a theme
  * update (`ThemeUpdateCard`).
  */
-import { Suspense, lazy, useMemo, useState, type ReactNode } from "react";
+import { Suspense, useMemo, useState, type ReactNode } from "react";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { toast } from "~/lib/toast";
