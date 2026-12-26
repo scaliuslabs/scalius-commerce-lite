@@ -217,6 +217,8 @@ export async function recordAppMarketingConsent(
         consentText: { text: words, version },
         doubleOptIn: channel === "email" && settings.emailDoubleOptIn,
     });
+    /** A named guest's number, for their e-mail: the two stand on one record already (`emailRecord`). An account's vouches for no e-mail it only typed. */
+    let guestPhone: string | null = null;
     let typed: { phone: string } | { email: string } | null = "customerId" in input ? null : input;
     if ("customerId" in input) {
         const customer = await db.select({
@@ -234,13 +236,14 @@ export async function recordAppMarketingConsent(
         }
         // Nobody proved it: whoever typed it on this record, it may be somebody else's.
         typed = channel === "email" ? { email: contact } : { phone: contact };
+        if (!customer.accountClaimedAt) guestPhone = marketingConsentContact("sms", customer);
     }
     const customerId = "customerId" in input ? input.customerId : null;
     const email = typed && "email" in typed ? normalizeEmail(typed.email) : null;
     if ((channel === "email") !== (email !== null)) throw new ValidationError(channel === "email" ? "Send an email address for the email channel." : "Send a phone number for this channel.", { field: "contact" });
     const phone = typed && "phone" in typed ? customerId ? typed.phone : await readTypedPhone(db, typed.phone) : null;
     await enforceNewsletterSignupRateLimits(db, { ip: null, contacts: [(email ?? phone)!], hashKey: runtime.rateLimitKey });
-    await applySubscriberChanges(db, { phone, email, name: "name" in input ? input.name?.trim() : "" }, [saidYes((email ?? phone)!)], runtime);
+    await applySubscriberChanges(db, { phone: phone ?? guestPhone, email, name: "name" in input ? input.name?.trim() : "" }, [saidYes((email ?? phone)!)], runtime);
     return { customerId, channel, status: email !== null && settings.emailDoubleOptIn ? "pending" : "received" };
 }
 
