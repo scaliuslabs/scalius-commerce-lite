@@ -23,6 +23,7 @@ import type {
 import { formatNumber, translate } from "../../../../i18n";
 import { productVariantMessages, type ProductVariantMessageKey } from "../../../../i18n/product-variants";
 import type { WeightUnit } from "@scalius/shared/store-defaults";
+import { sameFormValue } from "~/lib/form-values";
 import { formatWeight } from "./weight-format";
 import type { ProductFulfilmentMode } from "../fulfilment-mode";
 import { pairFromStored, storedFromPair } from "../compare-at";
@@ -455,7 +456,7 @@ export function materializeVariants(
           : firstProjection ? simpleStock : 0,
       trackInventory: shared("trackInventory") ?? seed.trackInventory ?? true,
       weight: shared("weight") ?? seed.weight ?? null,
-      customs: sourceRows.length > 0 && sourceRows.every((row) => JSON.stringify(row.customs) === JSON.stringify(sourceRows[0]!.customs))
+      customs: sourceRows.length > 0 && sourceRows.every((row) => sameFormValue(row.customs, sourceRows[0]!.customs))
         ? sourceRows[0]!.customs
         : seed.customs ?? null,
       barcode: keepsSimpleBarcode ? seed.barcode! : null,

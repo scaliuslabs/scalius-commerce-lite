@@ -9,8 +9,7 @@ import { DEFAULT_SHIPPING_PROFILE_ID, inventoryLocations, orderCharges, orderIte
 import { missingCustomsFacts } from "@scalius/shared/bulk-order-refusals";
 import { shareOfUnits } from "@scalius/shared/money-allocation";
 import type { CourierCustoms, CourierCustomsRequirement } from "@scalius/shared/plugins/providers";
-import { buyerLineNames } from "../order-kernel/buyer-lines";
-import { unitsLeftSql } from "../order-kernel/units-left";
+import { buyerLineNames, unitsLeftSql } from "../order-kernel";
 import { shippingWeightGrams } from "./profile-pricing";
 
 /** The place a parcel leaves from. */
