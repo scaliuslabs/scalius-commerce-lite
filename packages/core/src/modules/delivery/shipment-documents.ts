@@ -1,9 +1,11 @@
 // A parcel's papers (`shipment_documents`): a PDF a courier app sent with a
 // booking, kept in the store's private files, or why the store has none. The
-// parcel is booked at the courier whatever becomes of its paper, so nothing
-// here ever throws at a booking. A link the courier hosts stays where it was,
-// on the shipment (`label_url`); only staff download a kept PDF, through the
-// dashboard's API.
+// parcel is booked at the courier whatever becomes of its paper, so the booking
+// is written first, and with it the paper's row: it names the file and says
+// "missing" until the file is there. A Worker that ends in between leaves a
+// booked parcel and a paper that reads as missing, and the erasure finds every
+// file by its row. A link the courier hosts is the shipment's own (`label_url`);
+// only staff download a kept PDF, through the dashboard's API.
 import { deliveryShipments, orders, shipmentDocuments } from "@scalius/database/schema";
 import type { Database } from "@scalius/database/client";
 import type { CourierShipment } from "@scalius/shared/plugins/providers";
@@ -13,78 +15,70 @@ import {
   type ShipmentDocumentFault,
   type ShipmentDocumentKind,
 } from "@scalius/shared/shipment-documents";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, or, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { NotFoundError, ServiceUnavailableError } from "@scalius/core/errors";
 import type { Courier } from "./couriers/port";
 
-/** The label's place among a shipment's papers. */
-const LABEL = { position: 0, kind: "label", name: "Label" } as const;
+/** How long a booking waits for the storage; a file that lands later is still kept, or deleted when nobody waits for it. */
+const STORE_LIMIT_MS = 10_000;
 
-/**
- * Keeps the label a courier answered. The link it hosts comes back for the
- * shipment's own column; a PDF goes to the private files, once a shipment.
- * The row is written before the file: whatever happens between the two, the
- * erasure finds the file by its row. `shipment` is asked only when there is
- * something to keep.
- */
-export async function keepLabel(
-  db: Database,
-  courier: Pick<Courier, "id" | "files" | "reportPaper">,
-  label: CourierShipment["label"] | undefined,
-  shipment: () => string | Promise<string | null>,
-): Promise<string | undefined> {
-  if (!label) return undefined;
-  const paper = readShipmentPaper(label);
-  if ("url" in paper) return paper.url;
-  try {
-    const shipmentId = await shipment();
-    if (shipmentId) await keepPaper(db, courier.files, shipmentId, paper);
-    if ("missing" in paper) await courier.reportPaper?.(paper.missing);
-  } catch (error) {
-    console.error("[delivery] a parcel's label could not be recorded", { courier: courier.id, error: error instanceof Error ? error.name : typeof error });
-  }
-  return undefined;
+/** A paper on its way: what its row says until the file is stored. */
+export interface ParcelPaper {
+  position: number;
+  kind: ShipmentDocumentKind;
+  name: string;
+  objectKey: string | null;
+  missing: ShipmentDocumentFault;
+  pdf: Uint8Array<ArrayBuffer> | null;
+  courier: Pick<Courier, "id" | "files" | "reportPaper">;
 }
 
-async function keepPaper(
-  db: Database,
-  files: R2Bucket | undefined,
-  shipmentId: string,
-  paper: { pdf: Uint8Array<ArrayBuffer> } | { missing: ShipmentDocumentFault },
-): Promise<void> {
-  const kept = "pdf" in paper && files
-    ? { objectKey: `${SHIPMENT_DOCUMENT_R2_PREFIX}${nanoid(32)}`, missing: null }
-    : { objectKey: null, missing: "missing" in paper ? paper.missing : "not_stored" as const };
-  // One already kept stays; one that was missing may arrive after all.
-  const [row] = await db.insert(shipmentDocuments).values({ shipmentId, ...LABEL, ...kept })
+/** The label a courier answered: its own link, for the shipment, or a paper to keep. Writes nothing. */
+export function readLabel(courier: ParcelPaper["courier"], label: CourierShipment["label"] | undefined): { labelUrl?: string; paper?: ParcelPaper } {
+  if (!label) return {};
+  const read = readShipmentPaper(label);
+  if ("url" in read) return { labelUrl: read.url };
+  const pdf = "pdf" in read ? read.pdf : null;
+  return { paper: {
+    position: 0, kind: "label", name: "Label", pdf, courier,
+    objectKey: pdf && courier.files ? `${SHIPMENT_DOCUMENT_R2_PREFIX}${nanoid(32)}` : null,
+    missing: "missing" in read ? read.missing : "not_stored",
+  } };
+}
+
+/** The paper's row, for the batch that writes the booking. A stored one stays; a missing one keeps the name of the file it may have. */
+export function paperRow(db: Database, shipmentId: string, { position, kind, name, objectKey, missing }: ParcelPaper) {
+  return db.insert(shipmentDocuments).values({ shipmentId, position, kind, name, objectKey, missing })
     .onConflictDoUpdate({
       target: [shipmentDocuments.shipmentId, shipmentDocuments.position],
-      set: kept,
-      setWhere: sql`${shipmentDocuments.missing} IS NOT NULL`,
+      set: {
+        objectKey: sql`coalesce(${shipmentDocuments.objectKey}, excluded.object_key)`,
+        missing: sql`excluded.missing`,
+      },
+      setWhere: and(sql`${shipmentDocuments.missing} IS NOT NULL`, or(isNull(shipmentDocuments.objectKey), sql`excluded.object_key IS NOT NULL`)),
     })
     .returning({ objectKey: shipmentDocuments.objectKey });
-  if (!row?.objectKey || !("pdf" in paper)) return;
-  try {
-    await files!.put(row.objectKey, paper.pdf, { httpMetadata: { contentType: "application/pdf" } });
-  } catch (error) {
-    console.error("[delivery] a parcel's label could not be stored", { shipmentId, error: error instanceof Error ? error.name : typeof error });
-    await db.update(shipmentDocuments).set({ objectKey: null, missing: "not_stored" })
-      .where(and(eq(shipmentDocuments.shipmentId, shipmentId), eq(shipmentDocuments.position, LABEL.position)));
-  }
 }
 
-/** The shipment that waits for the booking a courier was asked about by its reference. */
-export async function shipmentAwaiting(db: Database, providerId: string, reference: string, codeLength: number): Promise<string | null> {
-  const { id, orderId, metadata } = deliveryShipments;
-  // A later booking's reference is the order's id and a code (`courierReference`).
-  const row = await db.select({ id }).from(deliveryShipments).where(and(
-    sql`${orderId} IN (${reference}, ${reference.slice(0, -(codeLength + 1))})`,
-    eq(deliveryShipments.providerId, providerId),
-    eq(deliveryShipments.status, "reconcile_required"),
-    sql`coalesce(CASE WHEN json_valid(${metadata}) THEN json_extract(${metadata}, '$.merchantOrderId') END, ${orderId}) = ${reference}`,
-  )).limit(1).get();
-  return row?.id ?? null;
+/** Stores the file its written row waits for, and tells the app's author of a paper nobody could use. Never throws: the booking stands. */
+export async function storePaper(db: Database, shipmentId: string, { position, objectKey, missing, pdf, courier }: ParcelPaper): Promise<void> {
+  const { files } = courier;
+  const failed = (error: unknown) => {
+    console.error("[delivery] a parcel's paper was not kept", { shipmentId, courier: courier.id, error: error instanceof Error ? error.name : typeof error });
+  };
+  if (missing !== "not_stored") return courier.reportPaper?.(missing).catch(failed);
+  if (!pdf || !objectKey || !files) return;
+  const stored = files.put(objectKey, pdf, { httpMetadata: { contentType: "application/pdf" } }).then(async () => {
+    const waiting = await db.update(shipmentDocuments).set({ missing: null })
+      .where(and(eq(shipmentDocuments.shipmentId, shipmentId), eq(shipmentDocuments.position, position), eq(shipmentDocuments.objectKey, objectKey)))
+      .returning({ position: shipmentDocuments.position });
+    // Its row went meanwhile (the customer was erased): the file goes after it.
+    if (waiting.length === 0) await files.delete(objectKey);
+  }).catch(failed);
+  let limit: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([stored, new Promise<void>((resolve) => { limit = setTimeout(resolve, STORE_LIMIT_MS); })]);
+  clearTimeout(limit);
 }
 
 /** A shipment's papers as staff read them, in their places. */

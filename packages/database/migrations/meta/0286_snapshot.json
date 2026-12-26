@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "51e2a900-9452-46e4-b888-663c8fae4dda",
+  "id": "621517e1-33b9-4c4e-b465-f919cddd1ef3",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "account": {
@@ -21057,7 +21057,7 @@
         },
         "shipment_documents_one_place": {
           "name": "shipment_documents_one_place",
-          "value": "(CASE WHEN \"shipment_documents\".\"object_key\" IS NULL THEN 0 ELSE 1 END) + (CASE WHEN \"shipment_documents\".\"url\" IS NULL THEN 0 ELSE 1 END) + (CASE WHEN \"shipment_documents\".\"missing\" IS NULL THEN 0 ELSE 1 END) = 1"
+          "value": "CASE WHEN \"shipment_documents\".\"missing\" IS NULL THEN (\"shipment_documents\".\"object_key\" IS NULL) <> (\"shipment_documents\".\"url\" IS NULL) ELSE \"shipment_documents\".\"url\" IS NULL AND (\"shipment_documents\".\"object_key\" IS NULL OR \"shipment_documents\".\"missing\" = 'not_stored') END"
         }
       }
     },

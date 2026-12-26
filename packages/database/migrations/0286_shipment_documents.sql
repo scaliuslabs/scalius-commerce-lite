@@ -16,7 +16,7 @@ CREATE TABLE `shipment_documents` (
 	CONSTRAINT "shipment_documents_name_length" CHECK(length("shipment_documents"."name") BETWEEN 1 AND 120),
 	CONSTRAINT "shipment_documents_object_key_private" CHECK("shipment_documents"."object_key" IS NULL OR substr("shipment_documents"."object_key", 1, 27) = 'private/shipment-documents/'),
 	CONSTRAINT "shipment_documents_missing_check" CHECK("shipment_documents"."missing" IS NULL OR "shipment_documents"."missing" IN ('too_large', 'not_pdf', 'bad_link', 'not_stored')),
-	CONSTRAINT "shipment_documents_one_place" CHECK((CASE WHEN "shipment_documents"."object_key" IS NULL THEN 0 ELSE 1 END) + (CASE WHEN "shipment_documents"."url" IS NULL THEN 0 ELSE 1 END) + (CASE WHEN "shipment_documents"."missing" IS NULL THEN 0 ELSE 1 END) = 1)
+	CONSTRAINT "shipment_documents_one_place" CHECK(CASE WHEN "shipment_documents"."missing" IS NULL THEN ("shipment_documents"."object_key" IS NULL) <> ("shipment_documents"."url" IS NULL) ELSE "shipment_documents"."url" IS NULL AND ("shipment_documents"."object_key" IS NULL OR "shipment_documents"."missing" = 'not_stored') END)
 );
 --> statement-breakpoint
 -- Erasure deletes these files too: its delete_file tasks may name any private
@@ -50,4 +50,4 @@ CREATE INDEX `customer_erasure_tasks_due_idx` ON `customer_erasure_tasks` (`next
 --> statement-breakpoint
 CREATE INDEX `customer_erasure_tasks_customer_idx` ON `customer_erasure_tasks` (`customer_id`);
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (286, '0286_shipment_documents', 'a313dd326c94206b696b2860bb0733689cb0f6017d9c8031b08e9979a343abc5');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (286, '0286_shipment_documents', 'c4644c68016f0315e90cb841bb510c2c13c5608ed78e23ba5a64dde50f72ac63');

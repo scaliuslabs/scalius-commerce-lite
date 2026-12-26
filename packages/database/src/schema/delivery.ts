@@ -264,11 +264,11 @@ export const shipmentDocuments = sqliteTable("shipment_documents", {
     position: integer("position").notNull(),
     kind: text("kind", { enum: SHIPMENT_DOCUMENT_KINDS }).notNull(),
     name: text("name").notNull(),
-    /** Its random key in the private files: never served but through the staff route. */
+    /** Its random key in the private files, written before the file: beside `not_stored` until the file is there. Never served but through the staff route. */
     objectKey: text("object_key"),
     /** The page of a paper the courier hosts (https). */
     url: text("url"),
-    /** Why there is neither. */
+    /** Why staff have none; null once the file is stored, or on a link. */
     missing: text("missing", { enum: SHIPMENT_DOCUMENT_FAULTS }),
 }, (table) => [
     primaryKey({ columns: [table.shipmentId, table.position] }),
@@ -277,7 +277,7 @@ export const shipmentDocuments = sqliteTable("shipment_documents", {
     check("shipment_documents_name_length", sql`length(${table.name}) BETWEEN 1 AND 120`),
     check("shipment_documents_object_key_private", sql`${table.objectKey} IS NULL OR substr(${table.objectKey}, 1, 27) = 'private/shipment-documents/'`),
     check("shipment_documents_missing_check", sql`${table.missing} IS NULL OR ${table.missing} IN ('too_large', 'not_pdf', 'bad_link', 'not_stored')`),
-    check("shipment_documents_one_place", sql`(CASE WHEN ${table.objectKey} IS NULL THEN 0 ELSE 1 END) + (CASE WHEN ${table.url} IS NULL THEN 0 ELSE 1 END) + (CASE WHEN ${table.missing} IS NULL THEN 0 ELSE 1 END) = 1`),
+    check("shipment_documents_one_place", sql`CASE WHEN ${table.missing} IS NULL THEN (${table.objectKey} IS NULL) <> (${table.url} IS NULL) ELSE ${table.url} IS NULL AND (${table.objectKey} IS NULL OR ${table.missing} = 'not_stored') END`),
 ]);
 
 export type Place = InferSelectModel<typeof places>;

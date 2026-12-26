@@ -11,6 +11,8 @@ import {
   createShipment,
   getDeliveryProviderActionReadiness,
   markShipmentReconciliationRequired,
+  paperRow,
+  storePaper,
   refusedBookingOptions,
   PROVIDER_OUTCOME_UNKNOWN,
   shipmentMove,
@@ -289,7 +291,7 @@ export async function bulkShipOrders(
                 continue;
             }
 
-            const shipment = await createShipment(
+            const { paper, ...shipment } = await createShipment(
                 db,
                 orderId,
                 validatedProviderId,
@@ -313,7 +315,7 @@ export async function bulkShipOrders(
             }
             try {
                 const { outboxIds = [], availabilityTransitionVariantIds } = await commitCourierBooking(db, {
-                    orderId, shipmentId: claimId, from: "creating", booking: shipment.booking, courierName: providerReadiness.courier.label, actorId,
+                    orderId, shipmentId: claimId, from: "creating", booking: shipment.booking, paper, courierName: providerReadiness.courier.label, actorId,
                 });
                 results.push({ orderId, success: true, shipment, outboxIds, availabilityTransitionVariantIds });
             } catch (error: unknown) {
@@ -321,12 +323,15 @@ export async function bulkShipOrders(
                 // When even that fails, the "creating" row still keeps a second booking away.
                 await markShipmentReconciliationRequired(db, claimId, BOOKING_NOT_FINISHED, shipment.data, error).catch(() => undefined);
                 await holdShipmentClaimForReconciliation(db, orderId, claimId);
+                if (paper) await paperRow(db, claimId, paper).catch(() => undefined);
                 results.push({
                     ...refusedOrder(orderId, "booking_to_finish", `The courier booked this parcel, but the order couldn't be marked sent${error instanceof AppError ? `: ${error.message}` : "."} Open the order to finish it.`),
                     shipmentId: claimId,
                     reconciliationRequired: true,
                 });
             }
+            // The booking stands whatever becomes of its paper.
+            if (paper) await storePaper(db, claimId, paper);
         } catch (error: unknown) {
             results.push(refusalOfError(orderId, error));
         }

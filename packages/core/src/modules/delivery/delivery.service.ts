@@ -49,13 +49,16 @@ import { readinessMessages } from "@scalius/shared/readiness";
 import { shippingWeightGrams } from "./profile-pricing";
 import { shipmentMove } from "./shipment-move";
 import { applyCourierReport } from "./courier-report";
-import { deleteShipmentDocuments, keepLabel, presentShipmentDocuments, shipmentAwaiting, shipmentDocumentsSql } from "./shipment-documents";
+import { deleteShipmentDocuments, type ParcelPaper, presentShipmentDocuments, readLabel, shipmentDocumentsSql } from "./shipment-documents";
 
 type ShipmentInternalOptions = {
   shipmentId?: string;
   /** The request's couriers (the active apps'); absent: none. */
   couriers?: CourierProvidersSource;
 };
+
+/** A paper to keep once the booking is written (`paperRow` with it, then `storePaper`). */
+type BroughtPaper = { paper?: ParcelPaper };
 
 type DeliveryProviderActionReadiness =
   | {
@@ -453,7 +456,7 @@ export async function lookupShipmentByMerchantOrderId(
   merchantOrderId: string,
   encryptionKey?: string,
   couriers?: CourierProvidersSource,
-): Promise<MerchantOrderShipmentLookup> {
+): Promise<MerchantOrderShipmentLookup & BroughtPaper> {
   const provider = await getDeliveryProvider(db, providerId);
   if (!provider) throw new NotFoundError("Delivery provider not found");
   const courier = await courierFor(couriers, provider.type);
@@ -490,16 +493,13 @@ export async function lookupShipmentByMerchantOrderId(
   }
   if (!found.found) return { confirmed: false, reason: "not_found", message: found.message };
   const trackingId = found.trackingId ?? found.externalId;
-  // A cancelled booking, or one in no known state, is not taken over: its label is nobody's.
-  const taken = found.tracking.status !== ShipmentStatus.CANCELLED && found.tracking.status !== ShipmentStatus.UNKNOWN;
-  const labelUrl = taken
-    ? await keepLabel(db, courier, found.label, () => shipmentAwaiting(db, providerId, merchantOrderId, COURIER_REFERENCE_CODE_LENGTH))
-    : undefined;
+  const { labelUrl, paper } = readLabel(courier, found.label);
   return {
     confirmed: true,
     courier: courier.label,
     status: found.tracking.status,
     rawStatus: found.tracking.rawStatus,
+    ...(paper ? { paper } : {}),
     booking: {
       ...(found.externalId ? { externalId: found.externalId } : {}),
       ...(trackingId ? { trackingId, ...(courier.trackingUrl ? { trackingUrl: courier.trackingUrl(trackingId) } : {}) } : {}),
@@ -589,7 +589,7 @@ export async function createShipment(
   options?: ShipmentOptions,
   encryptionKey?: string,
   internalOptions?: ShipmentInternalOptions,
-): Promise<ShipmentResult> {
+): Promise<ShipmentResult & BroughtPaper> {
   // Get order
   const [order] = await db
     .select({ ...getTableColumns(orders), paymentPlanStatus: orderPaymentPlanStatusSql(orderId) })
@@ -722,10 +722,11 @@ export async function createShipment(
   if (booked && shipmentResult.data) {
     const { trackingId } = shipmentResult.data;
     const trackingUrl = trackingId && courier.trackingUrl ? courier.trackingUrl(trackingId) : null;
-    const labelUrl = await keepLabel(db, courier, booked.label, () => shipmentId);
+    const { labelUrl, paper } = readLabel(courier, booked.label);
     return {
       ...shipmentResult,
       shipmentId,
+      ...(paper ? { paper } : {}),
       booking: {
         status: booked.status,
         rawStatus: booked.rawStatus || booked.status,

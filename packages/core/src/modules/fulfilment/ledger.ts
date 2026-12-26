@@ -62,7 +62,7 @@ import {
   type OpenOrderStock,
 } from "../inventory";
 import { onceTakenBack } from "./parcel-units";
-import { type BookedParcel, parcelWhereabouts, shipmentMove, shipmentMoveSources } from "../delivery";
+import { type BookedParcel, paperRow, type ParcelPaper, parcelWhereabouts, shipmentMove, shipmentMoveSources } from "../delivery";
 import { COURIER_HAS_PARCEL_STATUSES, isSettledShipment } from "@scalius/shared/shipment-state";
 import { timeId } from "../../utils/time-id";
 
@@ -951,6 +951,8 @@ export async function commitCourierBooking(
         /** The row still waits for the courier's answer, or for staff. */
         from: "creating" | "reconcile_required";
         booking: BookedParcel;
+        /** The paper it brought: its row commits with it, the file follows. */
+        paper?: ParcelPaper;
         courierName: string | null;
         actorId: string | null;
         /** `delivered` when the order already is. */
@@ -993,6 +995,7 @@ export async function commitCourierBooking(
                     updatedAt: sql`unixepoch()`,
                 }).where(claimed) as Statement,
                 requeueShipmentClaimParkedPaymentEvents(db, orderId) as Statement,
+                ...(input.paper ? [paperRow(db, shipmentId, input.paper) as unknown as Statement] : []),
             ],
         };
     };

@@ -35,6 +35,7 @@ import {
 // The states themselves live beside the shipment machine (zod-free), so an
 // app's code that reads them never carries this port's schemas.
 import { COURIER_SHIPMENT_STATUSES } from "../../shipment-state";
+import { asShipmentPaper } from "../../shipment-documents";
 
 export const courierShipmentStatusSchema = z.enum(COURIER_SHIPMENT_STATUSES);
 export type CourierShipmentStatus = z.infer<typeof courierShipmentStatusSchema>;
@@ -160,15 +161,16 @@ export const courierShipmentInputSchema = z.object({
 export type CourierShipmentInput = z.infer<typeof courierShipmentInputSchema>;
 
 /**
- * Any string passes here: a paper is never worth its parcel, so one the store
+ * Anything passes here: a paper is never worth its parcel, so one the store
  * cannot use is reported as missing (`../../shipment-documents.ts`) and the
- * booking stands. A usable link is https, at most 2048 characters; a usable
- * PDF begins with `%PDF-` and is at most 1 MiB before base64.
+ * booking stands. A usable link is https, at most 2048 characters, without a
+ * user name or password; a usable PDF begins with `%PDF-` and is at most
+ * 1 MiB before base64.
  */
-const courierLabelSchema = z.union([
+const courierLabelSchema = z.preprocess(asShipmentPaper, z.union([
   z.object({ url: z.string() }).strict(),
   z.object({ pdfBase64: z.string() }).strict(),
-]);
+]).nullable());
 
 /** A booking as the courier confirmed it. */
 export const courierShipmentSchema = z.object({
@@ -188,7 +190,7 @@ export const courierShipmentSchema = z.object({
    * in a request of its own, after the booking, and answer null when only the
    * label failed: raise here and staff must look for a parcel that is booked.
    */
-  label: courierLabelSchema.nullable(),
+  label: courierLabelSchema,
   /** The courier's own booking facts kept with the shipment for staff (fee, invoice): never contact data or secrets. */
   details: providerDetailsSchema.optional(),
 }).strict();
@@ -218,7 +220,7 @@ export const courierFindSchema = z.discriminatedUnion("found", [
     /** What `createShipment` would have answered, so a booking whose answer was lost ends as complete as any other. */
     trackingId: providerRefSchema.nullable().optional(),
     chargeMinor: providerMinorSchema.nullable().optional(),
-    label: courierLabelSchema.nullable().optional(),
+    label: courierLabelSchema.optional(),
   }).strict(),
   z.object({ found: z.literal(false), message: providerTextSchema }).strict(),
 ]);
