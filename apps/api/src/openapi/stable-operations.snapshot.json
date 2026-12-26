@@ -39217,6 +39217,10 @@
      "type": "integer",
      "description": "The tax of what was kept."
     },
+    "revenueMinor": {
+     "type": "integer",
+     "description": "All the order brought in, without tax: goods, delivery and any charge of its own, after discounts, returned goods and money given back. Work out a profit from this, never from its parts: a later version may add to them. 0 for an order that is not `counted`."
+    },
     "costMinor": {
      "type": "integer",
      "description": "What the kept units cost, as each item's cost stood when it was sold: only the units with a known cost (`unitsCosted`)."
@@ -39299,6 +39303,7 @@
     "netSalesMinor",
     "shippingMinor",
     "taxMinor",
+    "revenueMinor",
     "costMinor",
     "unitsKept",
     "unitsCosted",

@@ -7560,6 +7560,7 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `netSalesMinor` | integer | yes | The goods after discounts, returned goods and money given back; without tax. Money given back that names no item is taken off here and off no line, so the lines may add up to more |
 | `shippingMinor` | integer | yes | The delivery charge the buyer paid, less what was given back of it; without tax |
 | `taxMinor` | integer | yes | The tax of what was kept |
+| `revenueMinor` | integer | yes | All the order brought in, without tax: goods, delivery and any charge of its own, after discounts, returned goods and money given back. Work out a profit from this, never from its parts: a later version may add to them. 0 for an order that is not `counted` |
 | `costMinor` | integer | yes | What the kept units cost, as each item's cost stood when it was sold: only the units with a known cost (`unitsCosted`) |
 | `unitsKept` | integer | yes | Units that cost the store something. A sold unit does unless it is back on the shelf, or never left: one that came back damaged, or was refunded and never sent back, still counts, and so does one still to be sent |
 | `unitsCosted` | integer | yes | Those of `unitsKept` whose cost was known when they were sold. Fewer than `unitsKept`: `costMinor` is not the whole cost |
