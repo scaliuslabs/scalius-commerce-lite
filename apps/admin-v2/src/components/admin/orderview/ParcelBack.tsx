@@ -48,7 +48,7 @@ export function ParcelBack(props: ParcelBackProps) {
 function ParcelForm({ order, shipment, again, courier, lines, askedFor, countedFor }: ParcelBackProps & { countedFor: CountedFor }) {
   const t = useMessages(parcelMessages);
   const o = useMessages(orderDetailMessages);
-  const { pending, press, effect, ask, question } = useParcelPress({ order, shipmentId: shipment.id, courier });
+  const { pending, press, effect, before, ask, question } = useParcelPress({ order, shipmentId: shipment.id, courier });
   // To the first number it asks for, also when the press was there before this form.
   const form = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -83,6 +83,7 @@ function ParcelForm({ order, shipment, again, courier, lines, askedFor, countedF
         {silent === null && answered ? ` ${effect(back)}` : null}
         {again && !counting && silent === null ? ` ${t("parcelBack.againHelp")}` : null}
       </p>
+      {before(back) ? <p>{before(back)}</p> : null}
       {counting ? (
         <ul className="space-y-2">
           {lines.map((line) => {

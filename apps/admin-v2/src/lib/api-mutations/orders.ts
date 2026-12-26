@@ -197,7 +197,7 @@ async function onOrderError(
   error: unknown,
   { banner, refresh = false, explainConflict = false, refusal }: { banner: boolean; refresh?: boolean } & Pick<OrderCommandOptions<never, never>, "explainConflict" | "refusal">,
 ): Promise<void> {
-  const own = refusal ? (await refusal().catch(() => null))?.(error) : null;
+  const own = refusal && (await refusal().catch(() => null))?.(error);
   const words = own ?? orderErrorMessage(error);
   if (banner) showOrderNotice(orderId, words);
   const status = errorStatus(error);
