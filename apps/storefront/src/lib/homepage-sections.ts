@@ -207,7 +207,7 @@ export function collectionShowsProducts(collection: CollectionWithProducts): boo
 }
 
 /** A plain-text body as paragraphs: blank lines separate them. */
-export function richTextParagraphs(body: string): string[] {
+function richTextParagraphs(body: string): string[] {
   return body
     .split(/\n\s*\n/)
     .map((paragraph) => paragraph.trim())

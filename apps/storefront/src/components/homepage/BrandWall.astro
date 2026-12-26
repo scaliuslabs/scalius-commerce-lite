@@ -8,6 +8,7 @@ import type { StorefrontSectionOf } from "@scalius/shared/storefront-theme";
 import type { HomepageBrand } from "@/lib/api/storefront";
 import { homepageBrandHref } from "@/lib/homepage-sections";
 import { mediaImageUrl } from "@/lib/media-url";
+import RailArrows from "./RailArrows.astro";
 import SectionHeader from "@/components/ui/SectionHeader.astro";
 
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
@@ -29,7 +30,10 @@ const rail = section.settings.style === "rail";
 
 <section class="home-section w-full" aria-labelledby={headingId} data-brand-wall>
   <Container>
-    <SectionHeader id={headingId} title={title} words={section.settings} />
+    <SectionHeader id={headingId} title={title} words={section.settings}>
+      {/* Five across from 1024px, six from 1280px. */}
+      <Fragment slot="actions">{rail && brands.length > 5 && <RailArrows previous={copy.previousBrands(title)} next={copy.nextBrands(title)} fitsLg={false} fitsXl={brands.length <= 6} />}</Fragment>
+    </SectionHeader>
     <ul
       data-h-rail={rail ? "" : undefined}
       class:list={[

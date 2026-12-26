@@ -104,7 +104,7 @@ const copy = storefrontCopy(language).chrome;
       {logo.src ? (
         <img src={mediaImageUrl(logo.src, 320)} alt={brandName || copy.home} width="160" height="48" loading="lazy" decoding="async" class:list={[logo.darkSrc && "dark:hidden"]} />
       ) : (
-        <span>{brandName}</span>
+        <span class="shop-name">{brandName}</span>
       )}
       {logo.darkSrc && <img src={mediaImageUrl(logo.darkSrc, 320)} alt={brandName || copy.home} width="160" height="48" loading="lazy" decoding="async" class="hidden dark:block" />}
     </div>

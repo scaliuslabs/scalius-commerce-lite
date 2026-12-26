@@ -12,8 +12,8 @@ import {
   type StorefrontThemeTokens,
 } from "@scalius/shared/storefront-theme";
 
-/** A button in the theme's colour that is this close to the shade under it looks like bare words. */
-const MIN_BUTTON_CONTRAST = 1.6;
+/** A button in the theme's colour that is closer than this to the shade under it sinks into it (WCAG 1.4.11). */
+const MIN_BUTTON_CONTRAST = 3;
 
 const channels = (hex: string) => [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16)).join(" ");
 
@@ -40,10 +40,9 @@ export function bannerCopyStyles(look: StorefrontBannerLook | undefined, tokens:
     const sides = inline === "center" ? `max(${start},${end})` : `${start} ${end}`;
     box.push(`inset-block-start:0;display:flex;align-items:${block};justify-content:${inline};padding-block:1rem ${under};padding-inline:${sides}`);
     if (look?.behind === "picture" && percent > 0) box.push(`background:${paint}`);
-    body.push(
-      `max-inline-size:min(100%,36rem);padding:${wholePicture ? "0" : "1rem 1.25rem"};align-items:${inline};text-align:${inline}`,
-      wholePicture ? "background:none" : "border-radius:var(--theme-card-radius)",
-    );
+    body.push(`max-inline-size:min(100%,36rem);padding:${wholePicture ? "0" : "1rem 1.25rem"};align-items:${inline};text-align:${inline}`);
+    // The picture's own shade is enough.
+    if (wholePicture && percent > 0) body.push("--copy-shade:transparent");
   }
   return { box: box.join(";") || undefined, body: body.join(";") || undefined };
 }

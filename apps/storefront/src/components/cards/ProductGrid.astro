@@ -9,22 +9,24 @@
 // capped at a readable width, aligned to the section header, so a lone card
 // is neither stretched across the row nor left beside an empty row.
 // `wholeRows` is for a short pick of products (suggestions): two, three or
-// four across, and a last row that would stay unfilled is left out.
+// four across, and a last row that would stay unfilled is left out. A number
+// is the most columns on a computer.
 import type { ProductGridPhoneLayout } from "@/lib/product-card-layout";
 
 interface Props {
   class?: string;
   phoneLayout?: ProductGridPhoneLayout;
   sparse?: boolean;
-  wholeRows?: boolean;
+  wholeRows?: boolean | number;
   style?: string;
   [data: `data-${string}`]: string | undefined;
 }
 
+const DEFAULT_COLUMNS = 4;
 const { class: className, phoneLayout = "grid", sparse = false, wholeRows = false, ...frame } = Astro.props;
 ---
 
-<div class:list={["product-grid-frame", className]} data-sparse={sparse ? "" : undefined} data-whole-rows={wholeRows ? "" : undefined} {...frame}>
+<div class:list={["product-grid-frame", className]} data-sparse={sparse ? "" : undefined} data-whole-rows={wholeRows ? (wholeRows === true || wholeRows === DEFAULT_COLUMNS ? "" : String(wholeRows)) : undefined} {...frame}>
   <div class="product-grid" data-phone-layout={phoneLayout === "list-row" ? "list-row" : undefined}>
     <slot />
   </div>

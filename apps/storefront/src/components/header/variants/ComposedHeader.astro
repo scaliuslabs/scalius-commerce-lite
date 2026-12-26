@@ -141,7 +141,7 @@ const style = `--hdr-main: ${spec.mainHeight}rem; --hdr-menu: ${spec.menuHeight 
               decoding="async"
             />
           ) : (
-            <span class:list={["hdr-logo-text", logo.darkSrc && "dark:hidden"]}>{logo.alt}</span>
+            <span class:list={["hdr-logo-text shop-name", logo.darkSrc && "dark:hidden"]}>{logo.alt}</span>
           )
         }
         {/* Dark pages show the dark logo (CSS picks it: a hidden lazy image never loads). */}
@@ -434,8 +434,6 @@ const style = `--hdr-main: ${spec.mainHeight}rem; --hdr-menu: ${spec.menuHeight 
     overflow: hidden;
     text-overflow: ellipsis;
     font-size: var(--theme-text-section);
-    font-weight: 600;
-    letter-spacing: -0.01em;
     white-space: nowrap;
   }
 

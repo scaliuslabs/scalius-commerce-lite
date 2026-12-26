@@ -189,7 +189,8 @@
   overflow-wrap: anywhere;
 }
 
-/* The title link covers the card; its focus ring goes on the card (inset, so no scroller clips it). */
+/* The title link covers the card, photo and all: its focus ring is drawn on that cover (inset, so no scroller clips it;
+   a flat card's words touch its edge, so there it stands in the 4px every rail leaves). */
 .site-root .product-card-link::after {
   position: absolute;
   inset: 0;
@@ -201,9 +202,14 @@
   outline: none;
 }
 
-.site-root .product-card:has(.product-card-link:focus-visible) {
+.site-root .product-card-link:focus-visible::after {
   outline: var(--focus-ring-width, 2px) solid var(--focus-ring-color, var(--foreground));
   outline-offset: calc(var(--focus-ring-width, 2px) * -1);
+  border-radius: var(--theme-card-radius);
+}
+
+.site-root .product-card[data-surface="flat"] .product-card-link:focus-visible::after {
+  outline-offset: calc(4px - var(--focus-ring-width, 2px));
 }
 
 @media (hover: hover) and (pointer: fine) {

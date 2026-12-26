@@ -1,7 +1,7 @@
 ---
 // A horizontal product rail: CSS scroll-snap, so it scrolls by touch,
-// trackpad and keyboard with no script. The arrows are a small
-// progressive enhancement (from 1024px; phones swipe).
+// trackpad and keyboard with no script. The arrows (RailArrows) are a
+// small progressive enhancement (from 1024px; phones swipe).
 // - `collection`: a homepage carousel collection (72% of a phone, then 3, 4
 //   and 5 across).
 // - `shelf`: a section rail: 2.2 cards on a phone so the next card peeks in,
@@ -16,7 +16,7 @@ import ProductCard from "@/components/cards/ProductCard.astro";
 import ProductGrid from "@/components/cards/ProductGrid.astro";
 import Container from "@/components/ui/Container.astro";
 import SectionHeader from "@/components/ui/SectionHeader.astro";
-import Icon from "@/components/icons/Icon.astro";
+import RailArrows from "./RailArrows.astro";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
 
@@ -63,7 +63,7 @@ const itemClass = shelf
 ---
 
 {bare && (
-  <div data-h-rail class="home-rail-track -mx-1 flex snap-x snap-mandatory gap-3 overflow-x-auto px-1 py-2 [scrollbar-width:none] md:gap-4 [&::-webkit-scrollbar]:hidden">
+  <div data-h-rail data-boxed class="home-rail-track -mx-1 flex snap-x snap-mandatory gap-3 overflow-x-auto px-1 py-2 [scrollbar-width:none] md:gap-4 [&::-webkit-scrollbar]:hidden">
     {products.map((product, index) => (
       <div class={itemClass}>
         <ProductCard product={product} currencySymbol={currencySymbol} currencyCode={currencyCode} context="shelf" index={index} aboveFold={aboveFold} />
@@ -92,14 +92,7 @@ const itemClass = shelf
         <SectionHeader id={headingId} title={title} words={words} href={href} linkLabel={hrefLabel}>
           <Fragment slot="actions">
             {products.length > 1 && (
-              <div class="home-rail-arrows items-center gap-2" data-fits-lg={products.length <= 4 ? "" : undefined} data-fits-xl={products.length <= 5 ? "" : undefined}>
-                <button type="button" data-rail-direction="previous" class="home-rail-arrow" aria-label={copy.previousProducts(title)}>
-                  <Icon name="chevron-left" class="h-4 w-4" />
-                </button>
-                <button type="button" data-rail-direction="next" class="home-rail-arrow" aria-label={copy.nextProducts(title)}>
-                  <Icon name="chevron-right" class="h-4 w-4" />
-                </button>
-              </div>
+              <RailArrows previous={copy.previousProducts(title)} next={copy.nextProducts(title)} fitsLg={products.length <= 4} fitsXl={products.length <= 5} />
             )}
           </Fragment>
         </SectionHeader>
@@ -129,37 +122,6 @@ const itemClass = shelf
   )
 }
 
-<script>
-  function initializeProductRails() {
-    document.querySelectorAll<HTMLElement>("[data-product-rail]").forEach((rail) => {
-      if (rail.dataset.ready === "true") return;
-      rail.dataset.ready = "true";
-      const track = rail.querySelector<HTMLElement>("[data-product-rail-track]");
-      if (!track) return;
-      rail.querySelectorAll<HTMLButtonElement>("[data-rail-direction]").forEach((button) => {
-        button.addEventListener("click", () => {
-          // "Next" scrolls toward the line's end: leftward on a right-to-left page.
-          const forward = getComputedStyle(track).direction === "rtl" ? -1 : 1;
-          const direction = (button.dataset.railDirection === "previous" ? -1 : 1) * forward;
-          track.scrollBy({
-            left: direction * Math.max(240, track.clientWidth * 0.8),
-            behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
-              ? "auto"
-              : "smooth",
-          });
-        });
-      });
-    });
-  }
-
-  document.addEventListener("astro:page-load", initializeProductRails);
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", initializeProductRails, { once: true });
-  } else {
-    initializeProductRails();
-  }
-</script>
-
 <style>
   /* Cards across: 2.2 on a phone (the next one peeks in), then exactly 3, 4
      and 5 inside the container. SHELF_CARD_SIZES (lib/product-card-layout.ts)
@@ -176,6 +138,11 @@ const itemClass = shelf
     width: 44%;
   }
 
+  /* Inside a box (a deal block) the row is narrower: 1.6 cards, so the button's words and the stars are whole. */
+  @media (max-width: 39.99rem) {
+    [data-boxed] > .home-shelf-item { width: 62%; }
+  }
+
   @media (min-width: 40rem) {
     .home-shelf-item { width: calc((100% - 2 * var(--rail-gap)) / 3); }
   }
@@ -186,39 +153,5 @@ const itemClass = shelf
 
   @media (min-width: 80rem) {
     .home-shelf-item { width: calc((100% - 4 * var(--rail-gap)) / 5); }
-  }
-
-  /* From 1024px, only when the cards overflow the row. */
-  .home-rail-arrows {
-    display: none;
-  }
-
-  @media (min-width: 64rem) {
-    .home-rail-arrows:not([data-fits-lg]) { display: flex; }
-  }
-
-  @media (min-width: 80rem) {
-    .home-rail-arrows[data-fits-xl] { display: none; }
-  }
-
-  .home-rail-arrow {
-    display: grid;
-    place-items: center;
-    inline-size: 2.25rem;
-    block-size: 2.25rem;
-    border: 1px solid var(--border);
-    border-radius: 9999px;
-    background: var(--background);
-    color: var(--foreground);
-    cursor: pointer;
-    transition: border-color var(--theme-duration-base) var(--theme-ease);
-  }
-
-  @media (hover: hover) {
-    .home-rail-arrow:hover { border-color: var(--foreground); }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .home-rail-arrow { transition: none; }
   }
 </style>
