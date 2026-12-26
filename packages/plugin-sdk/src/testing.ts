@@ -69,13 +69,15 @@ import {
   type PluginJobErrorCode,
 } from "@scalius/shared/plugins/jobs";
 import {
-  PLUGIN_UPLOAD_ID_PATTERN,
   PLUGIN_UPLOAD_LIFETIME_SECONDS,
   pluginUploadReadBounds,
   pluginUploadSlice,
   type PluginFile,
+  type PluginFileType,
 } from "@scalius/shared/plugins/uploads";
-import { buyerUploadFilename, sniffAdminUploadType, type AdminUploadType } from "@scalius/shared/buyer-uploads";
+import { checkPluginFile, isTextFile, pluginFileBytes, pluginFileTypeProblem, pluginRouteAnswerProblem } from "@scalius/shared/plugins/app-files";
+import { PLUGIN_FILE_ID_PATTERN, PLUGIN_FILE_ID_RULE } from "@scalius/shared/plugins/ids";
+import { buyerUploadFilename, sniffAdminUploadType } from "@scalius/shared/buyer-uploads";
 import { CAPACITY_LIMITS, type Capacity } from "@scalius/shared/capacity";
 import { STOREFRONT_CORE_ROUTES } from "@scalius/shared/storefront-routes";
 import { localizePluginSettingValues, PLUGIN_SETTING_TRANSLATIONS_KEY, type PluginSettingTranslations } from "@scalius/shared/plugins/settings-schema";
@@ -351,25 +353,38 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
   type TestJob = { id: string; name: string; input: unknown; state: unknown; status: PluginJob["status"]; done: number; total: number; message: string | null; error: string | null; steps: number; attempts: number; dueAt: number | null; key: string | null; createdAt: string; updatedAt: string; finishedAt: string | null };
   const jobs = new Map<string, TestJob>();
   let jobSerial = 0;
-  /** Files staff gave the app's admin forms (`harness.upload`), by id; `ctx.files` reads them as the host does. */
-  type TestUpload = { id: string; bytes: Uint8Array; filename: string; mediaType: AdminUploadType; route: string; createdAtMs: number };
-  const uploads = new Map<string, TestUpload>();
-  let uploadSerial = 0;
-  const uploadView = (upload: TestUpload): PluginFile => ({
-    id: upload.id, name: upload.filename, mediaType: upload.mediaType, sizeBytes: upload.bytes.byteLength, route: upload.route,
-    createdAt: new Date(upload.createdAtMs).toISOString(),
-    expiresAt: new Date(upload.createdAtMs + PLUGIN_UPLOAD_LIFETIME_SECONDS * 1000).toISOString(),
+  /** The app's files by id: those staff gave its admin forms (`harness.upload`) and those it made (`ctx.files.create`); `ctx.files` reads them as the host does. */
+  type TestFile = { id: string; bytes: Uint8Array; name: string; mediaType: PluginFileType; route: string | null; createdAtMs: number; ttlSeconds: number; written?: { step: string; run: number; before: number } };
+  const files = new Map<string, TestFile>();
+  const addFile = (prefix: "bup" | "fil", file: Omit<TestFile, "id" | "createdAtMs">): PluginFile => {
+    fileSerial += 1;
+    const made = { ...file, id: `${prefix}_${fileSerial.toString(36).padStart(24, "0")}`, createdAtMs: clock() };
+    files.set(made.id, made);
+    return fileView(made);
+  };
+  let fileSerial = 0;
+  /** The job step that runs now: one run again drops what its run before wrote to a file. */
+  let fileRuns = 0;
+  let fileStep: { step: string; run: number } | null = null;
+  const fileView = (file: TestFile): PluginFile => ({
+    id: file.id, name: file.name, mediaType: file.mediaType, sizeBytes: file.bytes.byteLength, route: file.route,
+    createdAt: new Date(file.createdAtMs).toISOString(),
+    expiresAt: new Date(file.createdAtMs + file.ttlSeconds * 1000).toISOString(),
   });
-  /** The app's live upload (an expired one reads as gone, as after the platform's sweep). */
-  const liveUpload = (id: unknown): TestUpload | null => {
-    if (typeof id !== "string" || !PLUGIN_UPLOAD_ID_PATTERN.test(id)) refuse("files_invalid", "An upload id is bup_ and 24 characters.");
-    const upload = uploads.get(id);
-    if (!upload) return null;
-    if (clock() >= upload.createdAtMs + PLUGIN_UPLOAD_LIFETIME_SECONDS * 1000) {
-      uploads.delete(id);
+  /** The app's live file (an ended one reads as gone, as after the platform's sweep). */
+  const liveFile = (id: unknown): TestFile | null => {
+    if (typeof id !== "string" || !PLUGIN_FILE_ID_PATTERN.test(id)) refuse("files_invalid", PLUGIN_FILE_ID_RULE);
+    const file = files.get(id);
+    if (!file) return null;
+    if (clock() >= file.createdAtMs + file.ttlSeconds * 1000) {
+      files.delete(id);
       return null;
     }
-    return upload;
+    return file;
+  };
+  const requireFile = (id: unknown): TestFile => liveFile(id) ?? refuse("files_not_found", "The file was not found: it was deleted, it ended, or it is not this app's.");
+  const withinFileSize = (bytes: number) => {
+    if (bytes > caps.fileBytes) refuse("files_invalid", `The file is larger than the ${caps.fileBytes / 1024 ** 2} MiB an app's file may be on this store.`);
   };
   const jobWaits = (job: TestJob) => job.status === "running" && job.dueAt !== null;
   const jobDueIso = (job: TestJob) => (job.dueAt === null ? null : new Date(job.dueAt * 1000).toISOString());
@@ -837,27 +852,57 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       if (job.status === "running") finishJob(job, "failed", "cancelled");
       return jobView(job);
     },
-    // The host's checks (packages/core/src/modules/buyer-uploads/app-uploads.ts): the app's own live upload, bounded slices of whole lines.
+    // The host's checks (packages/core/src/modules/app-files): the app's own live file, bounded slices of whole lines.
+    filesCreate: async (input) => {
+      const checked = checkPluginFile(input);
+      if (!checked.ok) refuse("files_invalid", checked.message);
+      const { file } = checked;
+      let bytes = file.bytes;
+      if (file.from) {
+        const answer = await bridge.httpFetch(file.from.url, file.from.init) as { status: number; body: string };
+        if (answer.status < 200 || answer.status > 299) refuse("http_failed", `The address answered ${answer.status}, not a file.`);
+        bytes = new TextEncoder().encode(answer.body);
+        const problem = bytes.byteLength === 0 ? "The file is empty." : pluginFileTypeProblem(file.mediaType, bytes);
+        if (problem) refuse("files_invalid", problem);
+      }
+      withinFileSize(bytes!.byteLength);
+      return addFile("fil", { bytes: bytes!.slice(), name: file.name, mediaType: file.mediaType, route: null, ttlSeconds: file.ttlSeconds });
+    },
+    filesAppend: async (id, data) => {
+      const read = pluginFileBytes(data);
+      if (!read.ok) refuse("files_invalid", read.message);
+      const file = requireFile(id);
+      if (file.route !== null) refuse("files_invalid", "A file staff gave a form is theirs as they gave it: make a new one with ctx.files.create.");
+      const again = fileStep !== null && file.written?.step === fileStep.step ? file.written : null;
+      const kept = again && again.run !== fileStep!.run ? file.bytes.subarray(0, again.before) : file.bytes;
+      const bytes = new Uint8Array(kept.byteLength + read.bytes.byteLength);
+      withinFileSize(bytes.byteLength);
+      bytes.set(kept);
+      bytes.set(read.bytes, kept.byteLength);
+      file.bytes = bytes;
+      if (fileStep) file.written = { ...fileStep, before: again?.before ?? kept.byteLength };
+      else delete file.written;
+      return fileView(file);
+    },
     filesGet: async (id) => {
-      const upload = liveUpload(id);
-      return upload ? uploadView(upload) : null;
+      const file = liveFile(id);
+      return file ? fileView(file) : null;
     },
     filesRead: async (id, optionsInput) => {
-      const upload = liveUpload(id);
       const bounds = pluginUploadReadBounds(optionsInput);
       if (!bounds.ok) refuse("files_invalid", bounds.message);
-      if (!upload) refuse("files_not_found", "The upload was not found.");
-      const sizeBytes = upload.bytes.byteLength;
+      const { bytes, mediaType } = requireFile(id);
+      if (!isTextFile(mediaType)) refuse("files_invalid", `read answers text, and this is ${mediaType}: hand it out by its id (ui.to.file, a route's { file }).`);
+      const sizeBytes = bytes.byteLength;
       if (bounds.offset > sizeBytes) refuse("files_invalid", `offset is at most the file's ${sizeBytes} bytes.`);
-      const slice = pluginUploadSlice(upload.bytes.slice(bounds.offset, bounds.offset + bounds.length), bounds.offset, sizeBytes);
+      const slice = pluginUploadSlice(bytes.slice(bounds.offset, bounds.offset + bounds.length), bounds.offset, sizeBytes);
       if (!slice) refuse("files_invalid", "offset falls inside a character: pass 0 or the nextOffset a read answered.");
       return slice;
     },
     filesDelete: async (id) => {
-      const upload = liveUpload(id);
-      if (!upload) return false;
-      uploads.delete(upload.id);
-      return true;
+      const file = liveFile(id);
+      if (file) files.delete(file.id);
+      return file !== null;
     },
   };
 
@@ -1002,7 +1047,9 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     if (!job) throw new Error(`No job ${id}.`);
     if (job.status !== "running") throw new Error(`Job ${id} is ${job.status}.`);
     if (!jobIsDue(job)) throw new Error(`Job ${id} waits until ${jobDueIso(job)}: move the harness's \`clock\` there first.`);
+    fileStep = { step: `${id}:${job.steps + 1}`, run: (fileRuns += 1) };
     let result = await run({ kind: "job", name: job.name, job: { id, name: job.name, input: copy(job.input), state: copy(job.state), step: job.steps + 1, dueAt: jobDueIso(job) } });
+    fileStep = null;
     // Cancelled during the step: nothing commits.
     if (job.status !== "running") return { result, job: jobView(job) };
     // Stopped by a minute's limit before it sent anything: the same step later, no attempt spent.
@@ -1232,13 +1279,13 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
      * order or a sign-in never runs without it, as in the store: pass
      * `{ order: { id } }` or `{ customer: { id } }`, or the call is refused.
      */
-    route: async (surface: "admin" | "public" | "webhooks", name: string, request: PluginRouteTestRequest = {}) => {
+    route: async (surface: "admin" | "public" | "webhooks", name: string, request: PluginRouteTestRequest = {}): Promise<PluginInvocationResult> => {
       const { customer, ...rest } = request;
       const needs = surface === "public" ? manifest.routes.public.find((route) => route.name === name)?.needs : undefined;
       if (needs === "order" ? !rest.order : needs === "customer" && !customer) {
         throw new Error(`The store never runs public/${name} without ${needs === "order" ? "a proven order" : "a signed-in customer"} (needs: "${needs}"): pass ${needs === "order" ? "{ order: { id: \"ord_1\" } }" : "{ customer: { id: \"cus_1\" } }"}.`);
       }
-      return run({
+      const result = await run({
         kind: "route",
         surface,
         name,
@@ -1251,6 +1298,8 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
           ...(customer === undefined ? {} : { customer: customer === null ? null : { id: customer.id, roles: customer.roles ?? rolesOf(customer.id) } }),
         },
       });
+      const problem = result.ok ? pluginRouteAnswerProblem(surface, (result.value ?? {}) as Record<string, unknown>) : null;
+      return problem ? { ...result, ok: false, value: null, error: { code: "plugin_invalid_response", message: problem } } : result;
     },
     /**
      * Customer roles the app granted (`ctx.customers.roles`), by customer id:
@@ -1279,21 +1328,15 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       if (bytes.byteLength < 1 || bytes.byteLength > maxBytes) throw new Error(`upload_too_large: files must be ${maxBytes} bytes or smaller.`);
       const mediaType = sniffAdminUploadType(bytes);
       if (!mediaType) throw new Error("upload_type_not_accepted: this file type is not accepted here. Choose a CSV file.");
-      uploadSerial += 1;
-      const upload: TestUpload = {
-        id: `bup_${uploadSerial.toString(36).padStart(24, "0")}`,
-        bytes, mediaType, route: uploadOptions.route,
-        filename: buyerUploadFilename(uploadOptions.filename ?? "upload.csv", mediaType),
-        createdAtMs: clock(),
-      };
-      uploads.set(upload.id, upload);
-      return uploadView(upload);
+      return addFile("bup", { bytes, mediaType, route: uploadOptions.route, name: buyerUploadFilename(uploadOptions.filename ?? "upload.csv", mediaType), ttlSeconds: PLUGIN_UPLOAD_LIFETIME_SECONDS });
     },
     /** The app's live files, as `ctx.files.get` answers them (one the app deleted, or past its lifetime, is gone). */
-    files: (): PluginFile[] => [...uploads.keys()].flatMap((id) => {
-      const upload = liveUpload(id);
-      return upload ? [uploadView(upload)] : [];
+    files: (): PluginFile[] => [...files.keys()].flatMap((id) => {
+      const file = liveFile(id);
+      return file ? [fileView(file)] : [];
     }),
+    /** The bytes of one of the app's live files, as whoever saves it gets them; null when it is gone. */
+    fileBytes: (id: string): Uint8Array | null => liveFile(id)?.bytes.slice() ?? null,
     /** The limit breaches the app's runs caused (a run past its platform calls); the platform stops an app after five in an hour. */
     get breaches(): ReadonlyArray<{ kind: "subrequests"; at: number }> {
       return breaches.map((breach) => ({ ...breach }));

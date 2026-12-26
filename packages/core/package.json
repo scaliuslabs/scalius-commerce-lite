@@ -15,6 +15,7 @@
     "./modules/agent-storefront": "./src/modules/agent-storefront/index.ts",
     "./modules/analytics": "./src/modules/analytics/index.ts",
     "./modules/analytics/browser": "./src/modules/analytics/browser.ts",
+    "./modules/app-files": "./src/modules/app-files/index.ts",
     "./modules/attributes": "./src/modules/attributes/index.ts",
     "./modules/attributes/browser": "./src/modules/attributes/browser.ts",
     "./modules/brands": "./src/modules/brands/index.ts",

@@ -190,12 +190,14 @@ export const ui = {
     clearLineInput: (key: string, lineKeys?: string[]): PluginUiAction =>
       ({ kind: "cart", op: "set_line_input", key, value: null, ...(lineKeys ? { lineKeys } : {}) }),
   },
-  /** Where links go: a Scalius resource page, one of this app's pages or an https site (admin); a path on the store (buyer). */
+  /** Where links go: a Scalius resource page, one of this app's pages, an https site or one of its files, which is saved (admin); a path on the store (buyer). */
   to: {
     resource: (resource: Extract<PluginUiTarget, { kind: "resource" }>["resource"], id: string): PluginUiTarget => ({ kind: "resource", resource, id }),
     page: (page: string, query?: Record<string, string>): PluginUiTarget => ({ kind: "app-page", page, ...(query ? { query } : {}) }),
     external: (href: string): PluginUiTarget => ({ kind: "external", href }),
     store: (path: string): PluginUiTarget => ({ kind: "store", path }),
+    /** Saves one of the app's files (`ctx.files`, by its id) on the staff member's device. */
+    file: (id: string): PluginUiTarget => ({ kind: "file", file: id }),
   },
   /** What a button's or form's admin route answers. */
   result: (result: Omit<PluginUiActionResult, "toast"> & { toast?: string | PluginUiActionResult["toast"] }): PluginUiActionResult => {

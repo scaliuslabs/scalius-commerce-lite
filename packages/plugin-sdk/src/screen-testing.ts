@@ -15,6 +15,7 @@
 
 import { ScreenHostError, createScreenHost, memoryScreenStore } from "@scalius/shared/plugins/screen-host";
 import type { ScreenAnswer, ScreenApi, ScreenCallOptions, ScreenModule, ScreenNotice, ScreenQueuedCall } from "@scalius/shared/plugins/screens";
+import type { PluginFile } from "@scalius/shared/plugins/uploads";
 import type { PluginTestHarness } from "./testing";
 
 /** Whether a person with these rights of the app opens its admin route, as the store decides it. */
@@ -51,6 +52,7 @@ export function createScreenTestHarness(app: PluginTestHarness, id: string, scre
   const locale = options.locale ?? "en";
   const calls: ScreenTestCall[] = [];
   const prints: string[] = [];
+  const downloads: PluginFile[] = [];
   const scans: Array<{ code: string } | null> = [];
   const listeners = new Map<string, Array<(data: never) => void>>();
   let connected = true;
@@ -87,6 +89,11 @@ export function createScreenTestHarness(app: PluginTestHarness, id: string, scre
     },
     print: async (html) => void prints.push(html),
     scan: async () => scans.shift() ?? null,
+    async download(fileId) {
+      const file = app.files().find((entry) => entry.id === fileId);
+      if (!file) throw new ScreenHostError("not_found", "This file is not available any more.", 404);
+      downloads.push(file);
+    },
     close: () => { closed = true; },
     state: () => undefined,
     notify(notice: ScreenNotice) {
@@ -131,6 +138,8 @@ export function createScreenTestHarness(app: PluginTestHarness, id: string, scre
     calls,
     /** The pages it printed. */
     prints,
+    /** The files the person saved (`screen.download`); `app.fileBytes(id)` has what is in one. */
+    downloads,
     /** What the scanner reads next; without one, the person closed it. */
     scan: (code: string): void => void scans.push({ code }),
     /** The connection goes: calls fail with `offline`, queued ones wait. */

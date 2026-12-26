@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "0791736d-2931-483b-bccc-21e82a406288",
+  "id": "dbae42a3-eaed-4d03-ac35-44403f9f18f5",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "account": {
@@ -29704,6 +29704,146 @@
         "buyer_uploads_attach_shape": {
           "name": "buyer_uploads_attach_shape",
           "value": "(\"buyer_uploads\".\"order_id\" IS NULL AND \"buyer_uploads\".\"order_item_id\" IS NULL AND \"buyer_uploads\".\"attached_at\" IS NULL) OR (\"buyer_uploads\".\"order_id\" IS NOT NULL AND \"buyer_uploads\".\"attached_at\" IS NOT NULL AND \"buyer_uploads\".\"target\" <> 'admin' AND (\"buyer_uploads\".\"target\" = 'line') = (\"buyer_uploads\".\"order_item_id\" IS NOT NULL))"
+        }
+      }
+    },
+    "app_files": {
+      "name": "app_files",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "plugin_id": {
+          "name": "plugin_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "media_type": {
+          "name": "media_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "pieces_json": {
+          "name": "pieces_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'[]'"
+        },
+        "size_bytes": {
+          "name": "size_bytes",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "step": {
+          "name": "step",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "step_started_at": {
+          "name": "step_started_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "step_pieces": {
+          "name": "step_pieces",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(cast(strftime('%s','now') as int))"
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "app_files_app_idx": {
+          "name": "app_files_app_idx",
+          "columns": [
+            "plugin_id",
+            "expires_at",
+            "size_bytes"
+          ],
+          "isUnique": false
+        },
+        "app_files_expiry_idx": {
+          "name": "app_files_expiry_idx",
+          "columns": [
+            "expires_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "app_files_id_shape": {
+          "name": "app_files_id_shape",
+          "value": "substr(\"app_files\".\"id\", 1, 4) = 'fil_' AND length(\"app_files\".\"id\") = 28"
+        },
+        "app_files_app_shape": {
+          "name": "app_files_app_shape",
+          "value": "length(\"app_files\".\"plugin_id\") BETWEEN 3 AND 100"
+        },
+        "app_files_name_length": {
+          "name": "app_files_name_length",
+          "value": "length(\"app_files\".\"name\") BETWEEN 1 AND 120"
+        },
+        "app_files_pieces_shape": {
+          "name": "app_files_pieces_shape",
+          "value": "json_valid(\"app_files\".\"pieces_json\") AND json_type(\"app_files\".\"pieces_json\") = 'array' AND length(\"app_files\".\"pieces_json\") <= 32768"
+        },
+        "app_files_size_whole": {
+          "name": "app_files_size_whole",
+          "value": "\"app_files\".\"size_bytes\" >= 0 AND \"app_files\".\"revision\" >= 0"
+        },
+        "app_files_step_shape": {
+          "name": "app_files_step_shape",
+          "value": "(\"app_files\".\"step\" IS NULL) = (\"app_files\".\"step_started_at\" IS NULL) AND (\"app_files\".\"step\" IS NULL) = (\"app_files\".\"step_pieces\" IS NULL)"
         }
       }
     },

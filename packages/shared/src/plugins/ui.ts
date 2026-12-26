@@ -23,7 +23,7 @@ import { z } from "zod";
 import { storefrontStorePathSchema } from "../storefront-theme/links";
 import { PLUGIN_KEY_PATTERN, PLUGIN_KEY_RULE, PLUGIN_URL_NAME_PATTERN, PLUGIN_URL_NAME_RULE } from "./manifest-patterns";
 import { APP_ROUTE_SUBPATH_MAX, APP_ROUTE_SUBPATH_PATTERN } from "./route-path";
-import { PURCHASE_OPTION_ID_MAX_LENGTH, PURCHASE_OPTION_ID_PATTERN } from "./ids";
+import { PLUGIN_FILE_ID_PATTERN, PLUGIN_FILE_ID_RULE, PURCHASE_OPTION_ID_MAX_LENGTH, PURCHASE_OPTION_ID_PATTERN } from "./ids";
 import { ADMIN_UPLOAD_TYPES, BUYER_UPLOAD_DECLARATION_LIMITS } from "../buyer-uploads";
 import { LINE_INPUT_CHANGE_KEY_PATTERN, LINE_INPUT_CHANGE_LIMITS } from "./line-input-change";
 import { isBlankWords, storeWordsIssues, type StoreWordsLabel } from "../store-words";
@@ -136,7 +136,7 @@ export const PLUGIN_UI_SURFACES = {
   admin: {
     nodes: NODE_TYPES.filter((type) => type !== "field" && type !== "disclosure" && type !== "mark"),
     actions: ["route", "navigate"],
-    targets: ["app-page", "resource", "external"],
+    targets: ["app-page", "resource", "external", "file"],
     images: "url",
     maxNodes: 400,
     maxDepth: 10,
@@ -210,14 +210,15 @@ const json: z.ZodType<PluginUiJson> = z.lazy(() => jsonUnion).meta({ id: "Plugin
 
 /**
  * Where a link goes. Admin: one of this app's pages (by manifest page id), a
- * Scalius resource's detail page, or an https site (a new tab). Buyer: a
- * path on the store.
+ * Scalius resource's detail page, an https site (a new tab), or one of this
+ * app's files (`ctx.files`), which is saved. Buyer: a path on the store.
  */
 export const pluginUiTargetSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("app-page"), page: z.string().regex(PLUGIN_URL_NAME_PATTERN, PLUGIN_URL_NAME_RULE), query: query.optional() }).strict(),
   z.object({ kind: z.literal("resource"), resource: z.enum(PLUGIN_UI_RESOURCES), id: recordId }).strict(),
   z.object({ kind: z.literal("external"), href: httpsUrl }).strict(),
   z.object({ kind: z.literal("store"), path: storePath }).strict(),
+  z.object({ kind: z.literal("file"), file: z.string().regex(PLUGIN_FILE_ID_PATTERN, PLUGIN_FILE_ID_RULE) }).strict(),
 ]);
 export type PluginUiTarget = z.infer<typeof pluginUiTargetSchema>;
 

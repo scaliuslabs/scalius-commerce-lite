@@ -184,7 +184,11 @@ export function sniffAdminUploadType(bytes: Uint8Array): AdminUploadType | null 
  * the sniffed type (so the name never claims another type).
  */
 export function buyerUploadFilename(name: string | null | undefined, type: StoredUploadType): string {
-  const extension = BUYER_UPLOAD_EXTENSIONS[type];
+  return safeFilename(name, BUYER_UPLOAD_EXTENSIONS[type]);
+}
+
+/** The same for any type a file is kept as: `extension` is that type's. */
+export function safeFilename(name: string | null | undefined, extension: string): string {
   const base = (name ?? "").normalize("NFC").split(/[\\/]/u).pop() ?? "";
   let clean = "";
   for (const character of base) {

@@ -87,6 +87,7 @@ import type { Buyer, Person, PluginMessageHtml, PluginMessageResult } from "@sca
 import type { AppText } from "@scalius/shared/plugins/reader-text";
 import type { MessagingChannel } from "@scalius/shared/plugins/providers/channels";
 import type { PluginFile, PluginFileSlice, PluginFileType } from "@scalius/shared/plugins/uploads";
+import type { PluginRouteTextType } from "@scalius/shared/plugins/app-files";
 import type { StableOperations } from "./operations.gen";
 export type { StableInputSchemas, StableOperations, StableSchemas } from "./operations.gen";
 export type { PluginCustomerRole, PluginCustomerRoleGrant } from "@scalius/shared/plugins/customer-roles";
@@ -94,6 +95,7 @@ export type { PluginJob, PluginJobStatus, PluginJobStepInput, PluginJobStepResul
 export type { Buyer, Person, PluginMessageHtml, PluginMessageLater, PluginMessageRefusal, PluginMessageRefused, PluginMessageResult, PluginMessageSent } from "@scalius/shared/plugins/messaging";
 export type { MessagingChannel } from "@scalius/shared/plugins/providers/channels";
 export type { PluginFile, PluginFileSlice, PluginFileType } from "@scalius/shared/plugins/uploads";
+export type { PluginRouteTextType } from "@scalius/shared/plugins/app-files";
 export interface PluginStoreInfo {
     name: string;
     url: string | null;
@@ -462,6 +464,11 @@ export interface PluginRouteResponse {
     status?: number;
     headers?: Record<string, string>;
     body?: unknown;
+    file?: string;
+    text?: {
+        mediaType: PluginRouteTextType;
+        content: string;
+    };
 }
 
 // packages/plugin-sdk/src/device-testing.d.ts
@@ -2589,6 +2596,7 @@ export declare function invokePluginDefinition(module: unknown, invocation: Plug
 
 // packages/plugin-sdk/src/screen-testing.d.ts
 import type { ScreenAnswer, ScreenCallOptions, ScreenModule, ScreenQueuedCall } from "@scalius/shared/plugins/screens";
+import type { PluginFile } from "@scalius/shared/plugins/uploads";
 import type { PluginTestHarness } from "./testing";
 export declare function appRouteOpens(manifest: PluginTestHarness["manifest"], name: string, rights: readonly string[]): boolean;
 export interface ScreenTestHarnessOptions {
@@ -2609,6 +2617,7 @@ export declare function createScreenTestHarness(app: PluginTestHarness, id: stri
     ready: Promise<void>;
     calls: ScreenTestCall[];
     prints: string[];
+    downloads: PluginFile[];
     scan: (code: string) => void;
     offline(): void;
     online(): Promise<void>;
@@ -4748,6 +4757,7 @@ export declare function createPluginTestHarness(module: unknown, options?: Plugi
         filename?: string;
     }) => PluginFile;
     files: () => PluginFile[];
+    fileBytes: (id: string) => Uint8Array | null;
     readonly breaches: ReadonlyArray<{
         kind: "subrequests";
         at: number;
@@ -4881,6 +4891,7 @@ export declare const ui: {
         page: (page: string, query?: Record<string, string>) => PluginUiTarget;
         external: (href: string) => PluginUiTarget;
         store: (path: string) => PluginUiTarget;
+        file: (id: string) => PluginUiTarget;
     };
     result: (result: Omit<PluginUiActionResult, "toast"> & {
         toast?: string | PluginUiActionResult["toast"];
@@ -7098,11 +7109,11 @@ export declare const APP_ERROR_CODES: {
     };
     readonly files_invalid: {
         readonly status: 422;
-        readonly meaning: "The file's id, offset or length is malformed, or the offset falls inside a character.";
+        readonly meaning: "What was given for the file cannot be used: its id, type, size, offset or data. The message says which, and what to write.";
     };
     readonly files_not_found: {
         readonly status: 404;
-        readonly meaning: "The file does not exist, is another app's, or was deleted (by the app, or by the platform after its lifetime).";
+        readonly meaning: "The file does not exist, is another app's, or was deleted (by the app, or by the platform at its end).";
     };
     readonly files_unavailable: {
         readonly status: 501;
@@ -7132,6 +7143,9 @@ export interface AppErrorCodeEntry {
     readonly details?: Readonly<Record<string, unknown>>;
 }
 export declare function isAppErrorCode(value: unknown): value is AppErrorCode;
+
+// packages/shared/src/plugins/app-files.d.ts
+export type PluginRouteTextType = "text/csv" | "text/plain" | "application/xml";
 
 // packages/shared/src/plugins/buyer-events.d.ts
 export type AnyBuyerEvent = BuyerEvent<"page_viewed"> | BuyerEvent<"product_viewed"> | BuyerEvent<"collection_viewed"> | BuyerEvent<"search_submitted"> | BuyerEvent<"product_added_to_cart"> | BuyerEvent<"product_removed_from_cart"> | BuyerEvent<"cart_viewed"> | BuyerEvent<"checkout_started"> | BuyerEvent<"checkout_contact_submitted"> | BuyerEvent<"checkout_address_submitted"> | BuyerEvent<"checkout_shipping_submitted"> | BuyerEvent<"checkout_payment_submitted"> | BuyerEvent<"checkout_completed"> | BuyerEvent<"app_event">;
@@ -11614,8 +11628,8 @@ export declare const PLUGIN_UI_CHART_KINDS: readonly [
     "donut"
 ];
 export declare const PLUGIN_UI_VERSION: 1;
-export type PluginUiAction = { kind: "route"; route: string; subpath?: string | undefined; method?: "POST" | "PUT" | "PATCH" | "DELETE" | undefined; body?: Record<string, unknown> | undefined; } | { kind: "navigate"; to: { kind: "app-page"; page: string; query?: Record<string, string> | undefined; } | { kind: "resource"; resource: "page" | "order" | "brand" | "product" | "variant" | "customer" | "category" | "collection" | "return"; id: string; } | { kind: "external"; href: string; } | { kind: "store"; path: string; }; } | { kind: "cart"; op: "add_line"; variantId: string; quantity: number; purchaseOption?: string | undefined; } | { kind: "cart"; op: "apply_code"; code: string; } | { kind: "cart"; op: "set_attribute"; key: string; value: string; } | { key: string; value: string | null; kind: "cart"; op: "set_line_input"; lineKeys?: string[] | undefined; };
-export type PluginUiActionResult = { toast?: { message: string; tone?: "info" | "success" | "critical" | undefined; } | undefined; errors?: Record<string, string> | undefined; refresh?: boolean | undefined; navigate?: { kind: "app-page"; page: string; query?: Record<string, string> | undefined; } | { kind: "resource"; resource: "page" | "order" | "brand" | "product" | "variant" | "customer" | "category" | "collection" | "return"; id: string; } | { kind: "external"; href: string; } | { kind: "store"; path: string; } | undefined; ui?: { version: 1; root: PluginUiNode; } | undefined; };
+export type PluginUiAction = { kind: "route"; route: string; subpath?: string | undefined; method?: "POST" | "PUT" | "PATCH" | "DELETE" | undefined; body?: Record<string, unknown> | undefined; } | { kind: "navigate"; to: { kind: "app-page"; page: string; query?: Record<string, string> | undefined; } | { kind: "resource"; resource: "page" | "order" | "brand" | "product" | "variant" | "customer" | "category" | "collection" | "return"; id: string; } | { kind: "external"; href: string; } | { kind: "store"; path: string; } | { kind: "file"; file: string; }; } | { kind: "cart"; op: "add_line"; variantId: string; quantity: number; purchaseOption?: string | undefined; } | { kind: "cart"; op: "apply_code"; code: string; } | { kind: "cart"; op: "set_attribute"; key: string; value: string; } | { key: string; value: string | null; kind: "cart"; op: "set_line_input"; lineKeys?: string[] | undefined; };
+export type PluginUiActionResult = { toast?: { message: string; tone?: "info" | "success" | "critical" | undefined; } | undefined; errors?: Record<string, string> | undefined; refresh?: boolean | undefined; navigate?: { kind: "app-page"; page: string; query?: Record<string, string> | undefined; } | { kind: "resource"; resource: "page" | "order" | "brand" | "product" | "variant" | "customer" | "category" | "collection" | "return"; id: string; } | { kind: "external"; href: string; } | { kind: "store"; path: string; } | { kind: "file"; file: string; } | undefined; ui?: { version: 1; root: PluginUiNode; } | undefined; };
 export declare function pluginUiActions(root: PluginUiNode): PluginUiAction[];
 export interface PluginUiButton {
     type: "button";
@@ -11678,7 +11692,7 @@ export interface PluginUiTableRow {
     cells: Record<string, PluginUiCell>;
     to?: PluginUiTarget;
 }
-export type PluginUiTarget = { kind: "app-page"; page: string; query?: Record<string, string> | undefined; } | { kind: "resource"; resource: "page" | "order" | "brand" | "product" | "variant" | "customer" | "category" | "collection" | "return"; id: string; } | { kind: "external"; href: string; } | { kind: "store"; path: string; };
+export type PluginUiTarget = { kind: "app-page"; page: string; query?: Record<string, string> | undefined; } | { kind: "resource"; resource: "page" | "order" | "brand" | "product" | "variant" | "customer" | "category" | "collection" | "return"; id: string; } | { kind: "external"; href: string; } | { kind: "store"; path: string; } | { kind: "file"; file: string; };
 export type PluginUiTone = "neutral" | "info" | "success" | "warning" | "critical";
 
 // packages/shared/src/plugins/uploads.d.ts

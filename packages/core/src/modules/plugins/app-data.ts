@@ -48,6 +48,7 @@ import {
   type PluginInstallationSource,
 } from "@scalius/database/schema";
 import { and, asc, count, eq, ne, sql, type SQL } from "drizzle-orm";
+import { endAppFilesStatement } from "../app-files";
 import { listObjectTypes } from "../objects";
 import { startsWithText } from "../../utils/text-match";
 import { appJobKeyPrefix, appJobRowsCondition, openAppJobsKey } from "./app-jobs";
@@ -222,6 +223,8 @@ export function appDataDeleteStatements(db: Database, pluginId: string) {
     // Which catalogue items it created: the items themselves stay the store's.
     db.delete(appResourceOwners).where(eq(appResourceOwners.pluginId, pluginId)),
     db.delete(webhookSubscriptions).where(eq(webhookSubscriptions.pluginId, pluginId)),
+    // Its files end now; the sweep removes them and their bytes.
+    endAppFilesStatement(db, pluginId),
     forgetRetainedAppStatement(db, pluginId),
   ];
 }

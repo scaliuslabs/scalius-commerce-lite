@@ -8,7 +8,7 @@ import { SCREEN_CONNECT_MESSAGE, type ScreenInit, type ScreenReply, type ScreenR
 import { getLocale } from "~/i18n";
 import { AdminApiResponseError } from "~/lib/admin-api-error";
 import type { AppAdminSurfaces } from "~/lib/api-query-options/apps";
-import { fetchAppRoute } from "~/lib/app-route";
+import { downloadAppFile, fetchAppRoute } from "~/lib/app-route";
 import { printAppPage } from "~/lib/app-screen-print";
 import { appScreenStore } from "~/lib/app-screen-store";
 
@@ -19,6 +19,16 @@ const CALL_MS = 60_000;
 
 export type ScreenState = "opening" | "running" | "failed" | "stopped";
 export type Scanned = { code: string };
+
+/** Saves one of the app's files for a full screen, a refusal in the store's own code. */
+async function downloadForScreen(appId: string, fileId: string): Promise<void> {
+  try {
+    await downloadAppFile(appId, fileId);
+  } catch (error) {
+    if (error instanceof AdminApiResponseError) throw new ScreenHostError(error.code ?? "failed", error.message || "The file could not be saved.", error.status);
+    throw new ScreenHostError("offline", "The store did not answer.");
+  }
+}
 
 /** One of the app's admin routes, called as the person who opened the screen. */
 export function appScreenRequest(appId: string, personId: string): ScreenHostOptions["request"] {
@@ -81,6 +91,7 @@ export function useScreenFrame({ app, screenId, person, onClose }: {
         scanned.current = resolve;
         setScanning(true);
       }),
+      download: (fileId) => downloadForScreen(app.id, fileId),
       close: onClose,
       state: (next) => setState(next === "started" ? "running" : "failed"),
       notify: (notice) => channel.port1.postMessage(notice),

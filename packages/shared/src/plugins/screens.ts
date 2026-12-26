@@ -151,7 +151,7 @@ export interface ScreenApi {
   };
   /** Opens the browser's print dialog on a page of its own. No script in it runs; its pictures are `data:`, the store's media or the app's approved hosts. */
   print(html: string): Promise<void>;
-  /** Saves one of the app's files (`ctx.files`, by the id a route answered) on the device. Not yet in this version. */
+  /** Saves one of the app's files (`ctx.files`, by the id a route answered) on the device. The person sees it as any file they download. */
   download(fileId: string): Promise<void>;
   /** Opens the dashboard's camera scanner; null when the person closes it. */
   scan(): Promise<{ code: string } | null>;
