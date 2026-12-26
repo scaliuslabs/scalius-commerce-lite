@@ -6,7 +6,7 @@
 .noor-footer.tone-plain { background: var(--n-bg); border-block-start: 1px solid var(--n-line); }
 /* Phones: one column, menus two abreast. */
 .noor-footer-main { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2rem 1.5rem; padding-block: 3rem 2rem; }
-.noor-footer-brand, .noor-footer-contact, .noor-footer-letter, .noor-footer-menu:only-of-type { grid-column: 1 / -1; }
+.noor-footer-brand, .noor-footer-contact, .noor-footer-letter, :where(.noor-footer-menu:only-of-type) { grid-column: 1 / -1; }
 /* As many columns as there are parts, the shop's own first and widest. */
 @media (min-width: 64rem) {
   .noor-footer-main { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 3rem; padding-block: 4rem 3rem; }
