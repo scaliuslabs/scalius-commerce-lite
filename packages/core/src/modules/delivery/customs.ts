@@ -5,7 +5,7 @@
 // here.
 import { eq, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
-import { DEFAULT_SHIPPING_PROFILE_ID, inventoryLocations, orderItems, products, productVariants, shippingProfiles, type Order } from "@scalius/database/schema";
+import { DEFAULT_SHIPPING_PROFILE_ID, inventoryLocations, orderCharges, orderItems, products, productVariants, shippingProfiles, type Order } from "@scalius/database/schema";
 import { missingCustomsFacts } from "@scalius/shared/bulk-order-refusals";
 import { shareOfUnits } from "@scalius/shared/money-allocation";
 import type { CourierCustoms, CourierCustomsRequirement } from "@scalius/shared/plugins/providers";
@@ -56,6 +56,7 @@ export async function readParcelCustoms(
       code: productVariants.customsCode,
       originCountry: productVariants.originCountry,
       description: productVariants.customsDescription,
+      chargesTax: sql<number>`(SELECT coalesce(sum(charge.tax_minor), 0) FROM ${orderCharges} AS charge WHERE charge.order_id = ${order.id})`.mapWith(Number),
     })
     .from(orderItems)
     .leftJoin(products, eq(products.id, orderItems.productId))
@@ -83,7 +84,7 @@ export async function readParcelCustoms(
     return { refusal: missingCustomsFacts(courier.label, facts.map((fact) => FACT_WORDS[fact]), [...new Set(lacking.map((line) => line.sku ?? line.title))]) };
   }
 
-  // The order keeps its discount and tax as totals; what is not on a line is the delivery's.
+  // The order keeps its discount and tax as totals; what is not on a line or on an app's charge is the delivery's.
   const rest = (total: number, onLines: number[]) => Math.max(0, total - onLines.reduce((sum, amount) => sum + amount, 0));
   return {
     customs: {
@@ -92,7 +93,7 @@ export async function readParcelCustoms(
       shippingMinor: net(
         order.shippingAmountMinor,
         rest(order.discountAmountMinor, items.map((item) => item.discountMinor)),
-        rest(order.taxAmountMinor, items.map((item) => item.taxMinor)),
+        rest(order.taxAmountMinor, [...items.map((item) => item.taxMinor), items[0]?.chargesTax ?? 0]),
       ),
     },
   };
