@@ -6244,7 +6244,7 @@ Body:
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `title` | string | yes | 1 to 120 characters |
-| `slug` | string | yes | The page's address: `/pages/<slug>`. One that a page of the store has already is refused (`page_exists`); 1 to 100 characters |
+| `slug` | string | yes | The page's address: `/pages/<slug>`. One that a page of the store has already is refused (`page_exists`) |
 | `description` | string |  | The search-result description; at most 320 characters |
 | `noIndex` | boolean |  | Hidden from search engines, as a page for one campaign often is |
 | `sections` | { id?: string, type: string, version?: integer, hidden?: boolean, settings: Record<string, unknown> }[] | yes | 1 to 24 items |

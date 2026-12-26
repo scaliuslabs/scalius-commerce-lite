@@ -209,6 +209,8 @@ export const APP_ERROR_CODES = {
   object_not_found: { status: 404, meaning: "The record does not exist." },
   object_forbidden: { status: 403, meaning: "The app may not reach that object type." },
   object_read_only: { status: 403, meaning: "The record is another app's: an app reads those it names in readAppObjects and never writes them." },
+  page_exists: { status: 409, meaning: "The store has a page at that address; choose another slug." },
+  landing_page_limit: { status: 409, meaning: "The theme holds the most landing pages it may; ask staff to remove one." },
   object_out_of_range: { status: 400, meaning: "increment would leave the field's bounds; nothing changed." },
   kv_invalid_key: { status: 400, meaning: "The key is not valid." },
   kv_value_too_large: { status: 413, meaning: "The value is over the size limit." },

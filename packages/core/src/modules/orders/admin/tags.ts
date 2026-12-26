@@ -37,9 +37,11 @@ async function existing(db: Database, orderIds: readonly string[]): Promise<stri
 const moved = (db: Database, ids: readonly string[]) => db.update(orders).set({ updatedAt: sql`unixepoch()` }).where(inJsonArray(orders.id, ids));
 
 /** A row for each of these orders and tags. */
-const tagRows = (db: Database, ids: readonly string[], tags: readonly string[], when?: SQL) => db.select({
-    orderId: sql<string>`${orders.id}`.as("order_id"), tag: sql<string>`tag_list.value`.as("tag"), createdAt: sql<number>`unixepoch()`.as("created_at"),
-}).from(orders).innerJoin(sql`json_each(${JSON.stringify(tags)}) AS tag_list`, sql`true`).where(and(inJsonArray(orders.id, ids), when));
+function tagRows(db: Database, ids: readonly string[], tags: readonly string[], when?: SQL) {
+    return db.select({
+        orderId: sql<string>`${orders.id}`.as("order_id"), tag: sql<string>`tag_list.value`.as("tag"), createdAt: sql<number>`unixepoch()`.as("created_at"),
+    }).from(orders).innerJoin(sql`json_each(${JSON.stringify(tags)}) AS tag_list`, sql`true`).where(and(inJsonArray(orders.id, ids), when));
+}
 
 /** Replaces one order's tags with exactly these. */
 export async function setOrderTags(db: Database, orderId: string, inputs: readonly string[]): Promise<string[]> {

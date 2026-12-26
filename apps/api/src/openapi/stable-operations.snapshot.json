@@ -29650,8 +29650,6 @@
          },
          "slug": {
           "type": "string",
-          "minLength": 1,
-          "maxLength": 100,
           "description": "The page's address: `/pages/<slug>`. One that a page of the store has already is refused (`page_exists`)."
          },
          "description": {

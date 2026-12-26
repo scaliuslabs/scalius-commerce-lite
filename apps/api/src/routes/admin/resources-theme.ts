@@ -353,7 +353,8 @@ async function readNewSections(db: Database, sections: readonly NewSection[], ve
 
 const createPageBody = z.object({
   title: z.string().trim().min(1).max(STOREFRONT_LANDING_TITLE_MAX),
-  slug: storefrontLandingSlugSchema.openapi({ description: "The page's address: `/pages/<slug>`. One that a page of the store has already is refused (`page_exists`)." }),
+  // Piped: a shared schema may be older than the OpenAPI extension, and then has no `.openapi()` of its own.
+  slug: z.string().pipe(storefrontLandingSlugSchema).openapi({ description: "The page's address: `/pages/<slug>`. One that a page of the store has already is refused (`page_exists`)." }),
   description: z.string().trim().max(STOREFRONT_LANDING_DESCRIPTION_MAX).optional().openapi({ description: "The search-result description." }),
   noIndex: z.boolean().optional().openapi({ description: "Hidden from search engines, as a page for one campaign often is." }),
   sections: z.array(newSection).min(1).max(24).refine(withinPageSize, PAGE_SIZE_MESSAGE),

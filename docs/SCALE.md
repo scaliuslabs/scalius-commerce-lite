@@ -132,8 +132,8 @@ small capacity. The table is generated from `apps/api/src/testing/capacity-budge
 | `event-drain-lapsed-backlog` | 21 | 32 | 12 | 16 | 0 | - |
 | `event-drain-lapsed-backlog-5-apps-3-webhooks` | 30 | 48 | 39 | 53 | 0 | - |
 | `order-3-line-commit-subscribers-0` | 12 | 59 | 54 | 53 | 19 | - |
-| `order-3-line-commit-subscribers-3` | 25 | 77 | 72 | 77 | 19 | - |
-| `order-3-line-commit-subscribers-8` | 23 | 76 | 82 | 97 | 19 | - |
+| `order-3-line-commit-subscribers-3` | 25 | 77 | 75 | 77 | 19 | - |
+| `order-3-line-commit-subscribers-8` | 23 | 76 | 85 | 97 | 19 | - |
 | `order-status-change-subscribers-1` | 23 | 42 | 15 | 37 | 0 | - |
 | `order-refund-subscribers-1` | 35 | 64 | 51 | 53 | 2 | - |
 | `order-status-change-subscribers-3` | 26 | 47 | 20 | 44 | 0 | - |
