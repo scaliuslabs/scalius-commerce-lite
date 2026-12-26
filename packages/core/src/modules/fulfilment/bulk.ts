@@ -11,6 +11,8 @@ import {
   createShipment,
   getDeliveryProviderActionReadiness,
   markShipmentReconciliationRequired,
+  paperRow,
+  storePaper,
   refusedBookingOptions,
   PROVIDER_OUTCOME_UNKNOWN,
   shipmentMove,
@@ -205,6 +207,8 @@ export async function bulkShipOrders(
         return validatedOrderIds.map((orderId) => refusedOrder(orderId, "courier_options", refusedOptions));
     }
 
+    /** The papers on their way to the storage, side by side: one that hangs holds the run up once, not once a parcel. */
+    const papers: Promise<void>[] = [];
     for (const orderId of validatedOrderIds) {
         try {
             const order = await db.select({
@@ -289,7 +293,7 @@ export async function bulkShipOrders(
                 continue;
             }
 
-            const shipment = await createShipment(
+            const { paper, ...shipment } = await createShipment(
                 db,
                 orderId,
                 validatedProviderId,
@@ -313,7 +317,7 @@ export async function bulkShipOrders(
             }
             try {
                 const { outboxIds = [], availabilityTransitionVariantIds } = await commitCourierBooking(db, {
-                    orderId, shipmentId: claimId, from: "creating", booking: shipment.booking, courierName: providerReadiness.courier.label, actorId,
+                    orderId, shipmentId: claimId, from: "creating", booking: shipment.booking, paper, courierName: providerReadiness.courier.label, actorId,
                 });
                 results.push({ orderId, success: true, shipment, outboxIds, availabilityTransitionVariantIds });
             } catch (error: unknown) {
@@ -321,16 +325,21 @@ export async function bulkShipOrders(
                 // When even that fails, the "creating" row still keeps a second booking away.
                 await markShipmentReconciliationRequired(db, claimId, BOOKING_NOT_FINISHED, shipment.data, error).catch(() => undefined);
                 await holdShipmentClaimForReconciliation(db, orderId, claimId);
+                // A lookup may have found this booking first: its paper, or the name of its file, stays.
+                if (paper) paper.objectKey = (await paperRow(db, claimId, paper).catch(() => []))[0]?.objectKey ?? null;
                 results.push({
                     ...refusedOrder(orderId, "booking_to_finish", `The courier booked this parcel, but the order couldn't be marked sent${error instanceof AppError ? `: ${error.message}` : "."} Open the order to finish it.`),
                     shipmentId: claimId,
                     reconciliationRequired: true,
                 });
             }
+            // The booking stands whatever becomes of its paper, and the next one does not wait for it.
+            if (paper) papers.push(storePaper(db, claimId, paper));
         } catch (error: unknown) {
             results.push(refusalOfError(orderId, error));
         }
     }
+    await Promise.all(papers);
     return results;
 }
 

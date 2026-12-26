@@ -43,7 +43,7 @@ import { formatSavedMajorAmount, formatSavedMinorAmount } from "~/lib/order-mone
 import { useCancelRequestGuard } from "./CancelRequestGuard";
 import { useMarkDelivered } from "./MarkDelivered";
 import { LineProperties } from "./LineProperties";
-import { returnedQuantities } from "./OrderItemsCard";
+import { returnedQuantities } from "./order-returns/shared";
 import { BookCourier, CashInstead } from "./ShipmentCard";
 import { DeliveryMessagesCard } from "./DeliveryMessagesCard";
 import { DigitalLinesCard } from "./DigitalLinesCard";

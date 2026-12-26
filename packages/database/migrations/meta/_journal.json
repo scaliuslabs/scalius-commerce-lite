@@ -2001,14 +2001,28 @@
       "idx": 285,
       "version": "6",
       "when": 1798149600009,
-      "tag": "0285_parcels_come_back",
+      "tag": "0285_kit_item_fulfillment_queue",
       "breakpoints": true
     },
     {
       "idx": 286,
       "version": "6",
       "when": 1798149600010,
-      "tag": "0286_payment_settlement_fee",
+      "tag": "0286_parcels_come_back",
+      "breakpoints": true
+    },
+    {
+      "idx": 287,
+      "version": "6",
+      "when": 1798149600010,
+      "tag": "0287_shipment_documents",
+      "breakpoints": true
+    },
+    {
+      "idx": 288,
+      "version": "6",
+      "when": 1798149600011,
+      "tag": "0288_payment_settlement_fee",
       "breakpoints": true
     }
   ]

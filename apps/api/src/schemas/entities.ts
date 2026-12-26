@@ -10,6 +10,7 @@ import { orderBillingAddressShape } from "./billing-address";
 import { appOwnedField, protectedField as pii } from "./protected";
 import { PRODUCT_CONDITION_VALUES } from "@scalius/shared/product-condition";
 import { categoryStatusSchema } from "@scalius/shared/category-publication";
+import { SHIPMENT_DOCUMENT_FAULTS, SHIPMENT_DOCUMENT_KINDS } from "@scalius/shared/shipment-documents";
 import { SKU_WARRANTY_MODES } from "@scalius/core/modules/products";
 import { ORDER_SHIPMENT_RECOVERY_REASONS } from "@scalius/core/modules/orders/browser";
 import { ORDER_CHANNELS, ORDER_CHANNEL_SOURCE_MAX_LENGTH } from "@scalius/shared/order-channel";
@@ -1074,7 +1075,13 @@ export const deliveryShipmentSchema = z.object({
   lastChecked: nullableTimestampSchema,
   shipmentAmount: z.number().nullable(),
   courierCharge: z.number().nullable().openapi({ description: "What the courier charges the store for this parcel, as it answered the booking." }),
-  labelUrl: z.string().nullable().openapi({ description: "The courier's printable label." }),
+  labelUrl: z.string().nullable().openapi({ description: "The courier's printable label: its own page, or this API's address of the PDF the store keeps (a path)." }),
+  documents: z.array(z.object({
+    kind: z.enum(SHIPMENT_DOCUMENT_KINDS),
+    name: z.string(),
+    url: z.string().nullable(),
+    missing: z.enum(SHIPMENT_DOCUMENT_FAULTS).nullable(),
+  })).openapi({ description: "The papers the courier sent for the store to keep. One with `missing` could not be kept (the parcel is booked all the same): get it from the courier's own page." }),
   isFinalShipment: z.boolean().nullable(),
   pickedUpAt: z.number().int().nullable().openapi({ description: "The courier has the parcel, since then (Unix seconds)." }),
   returningAt: z.number().int().nullable().openapi({ description: "The parcel, or the rest of a partly delivered one, is on its way back, since then (Unix seconds). Empty once staff have it." }),

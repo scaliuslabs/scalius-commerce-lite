@@ -9,6 +9,7 @@ import {
     livedAgain,
     lookupUnknownOrderShipment,
     markOrderDelivered,
+    PARCEL_COUNTED_FOR,
     processCodAction,
     reconcileOrderShipment,
     readClosedOrderQuestion,
@@ -33,6 +34,7 @@ import {
     getShipment,
     deleteShipmentRecord,
     getLatestShipment,
+    openShipmentDocument,
     PARCEL_WAITS_FOR,
     whatWaits,
 } from "@scalius/core/modules/delivery";
@@ -58,9 +60,10 @@ import { getOrderNotificationTypeForStatus, sendOrderNotificationsForStatus } fr
 import { checkAndSyncShipmentStatus } from "./shipment-status-sync";
 import { requestCourierProviders } from "../../plugins/providers/courier";
 import { notificationSender } from "../../background/notification-sender";
-import { requestStaffId, requireRecordPayment } from "./request-actor";
+import { requestStaffId, requireRecordPayment, requireStaffId } from "./request-actor";
 import { principalBodyKey } from "./idempotency-key";
 import { minorMoney } from "@scalius/shared/money-field";
+import { contentDispositionAttachment } from "@scalius/shared/digital";
 
 const app = adminRouter();
 
@@ -581,6 +584,41 @@ app.openapi(getShipmentRoute, async (c) => {
     return ok(c, shipment);
 });
 
+// ─── GET /:id/shipments/:shipmentId/documents/:position ───────────────────────
+// A courier app wrote this file and it names a buyer: staff save it, nothing opens or keeps it on the way.
+
+app.openapi(createRoute({
+    operationId: "dashboard.orders.shipment_document",
+    permission: PERMISSIONS.ORDERS_VIEW,
+    agent: { exposure: "excluded", sensitive: true, reason: "A courier's label shows the buyer's name, phone and address and is printed by staff; agents read the shipment and its tracking." },
+    when: "Use when printing the label or another paper of a courier shipment.",
+    method: "get",
+    path: "/{id}/shipments/{shipmentId}/documents/{position}",
+    tags: ["Admin - Orders"],
+    summary: "Download a paper the store keeps for a shipment",
+    request: { params: z.object({ id: z.string(), shipmentId: z.string(), position: z.coerce.number().int().min(0).max(4) }) },
+    responses: {
+        200: { description: "The PDF, as an attachment", content: { "application/pdf": { schema: z.string().openapi({ format: "binary" }) } } },
+    },
+    onlyErrors: [401, 403, 404],
+}), (async (c: Context<{ Bindings: Env }>) => {
+    requireStaffId(c, "Sign in to download this paper.");
+    const { id: orderId, shipmentId, position } = c.req.param() as { id: string; shipmentId: string; position: string };
+    const paper = await openShipmentDocument(c.get("db"), c.env.BUCKET, { orderId, shipmentId, position: Number(position) });
+    return new Response(paper.body, {
+        headers: {
+            "Content-Type": "application/pdf",
+            "Content-Length": String(paper.size),
+            "Content-Disposition": contentDispositionAttachment(paper.filename),
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "private, no-store",
+            "Content-Security-Policy": "default-src 'none'; sandbox",
+            "Referrer-Policy": "no-referrer",
+            "Cross-Origin-Resource-Policy": "same-site",
+        },
+    });
+}) as never);
+
 // ─── DELETE /:id/shipments/:shipmentId ───────────────────────────────────────
 
 const deleteShipmentRoute = createRoute({
@@ -606,7 +644,7 @@ app.openapi(deleteShipmentRoute, async (c) => {
     if (shipment.orderId !== orderId) throw new NotFoundError("Shipment not found on this order");
 
     await assertShipmentDeletable(db, shipmentId);
-    await deleteShipmentRecord(db, shipmentId);
+    await deleteShipmentRecord(db, shipmentId, c.env.BUCKET);
     return ok(c, {});
 });
 
@@ -708,11 +746,15 @@ const shipmentBackRoute = createRoute({
             }).strict()).min(1).max(500).optional().openapi({
                 description: "Only when something is not as expected. Left out, every unit is back and good. A partly delivered parcel needs it: its courier does not say how many units the buyer kept.",
             }),
+            countedFor: z.enum(PARCEL_COUNTED_FOR).optional().openapi({
+                description: "Beside `lines`, and only there: the parcel they were counted for. `kept_in_part` when the parcel is `partial_delivered` (the numbers say what came back), else `coming_back` (every unit is back, the numbers say what is good). If the courier has moved it on since, the answer is 409 `parcel_moved` with `now`, and nothing is written.",
+            }),
             notes: z.string().trim().max(500).optional(),
             sendAgain: z.boolean().optional().openapi({
                 description: "The units stay this order's, to be sent to the same customer again: the order goes back to confirmed, nothing is returned or put on sale, and the customer is told nothing. Not with `lines`, and not for a delivered, cancelled or refunded order.",
             }),
-        }).strict().refine((body) => !(body.sendAgain && body.lines), { message: "Send the parcel again whole, or say what came back; not both." })),
+        }).strict().refine((body) => !(body.sendAgain && body.lines), { message: "Send the parcel again whole, or say what came back; not both." })
+            .refine((body) => Boolean(body.lines) === Boolean(body.countedFor), { path: ["countedFor"], message: "Say with `lines`, and only with them, which parcel they were counted for." })),
     },
     responses: {
         200: jsonResponse("The parcel is back", successEnvelope(z.object({
@@ -729,11 +771,11 @@ const shipmentBackRoute = createRoute({
 
 app.openapi(shipmentBackRoute, async (c) => {
     const { id: orderId, shipmentId } = c.req.valid("param");
-    const { lines, notes, sendAgain } = c.req.valid("json");
+    const { lines, countedFor, notes, sendAgain } = c.req.valid("json");
     const actorId = requestStaffId(c);
     const { outcome, ended, returnId, orderStatus, restockedQuantity, outboxIds } = sendAgain
         ? await sendParcelAgain(c.get("db"), { orderId, shipmentId, actorId })
-        : await takeParcelBack(c.get("db"), { orderId, shipmentId, actorId, lines, notes: notes || null });
+        : await takeParcelBack(c.get("db"), { orderId, shipmentId, actorId, lines, countedFor, notes: notes || null });
     await sendCommittedNotifications(c, outboxIds);
     return ok(c, { outcome, ended, returnId, orderStatus, restockedQuantity });
 });

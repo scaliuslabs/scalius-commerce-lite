@@ -2,6 +2,7 @@ import { lazy, Suspense, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Button } from "~/components/ui/button";
 import { useOpenedOnce } from "~/hooks/use-opened-once";
+import { useOrderActionPermissions } from "~/hooks/use-order-action-permissions";
 import { useOrderMoney } from "~/hooks/use-order-currency";
 import { formatDateTime, formatNumber, useMessages } from "~/i18n";
 import { parcelMessages } from "~/i18n/parcel";
@@ -26,6 +27,8 @@ export function ClosedOrderQuestion({ order, closed, items, pending, decide }: {
 }) {
   const t = useMessages(parcelMessages);
   const { fmt } = useOrderMoney(order);
+  // The order becomes delivered again: the server takes that only from who may change its status.
+  const { canChangeOrderStatus } = useOrderActionPermissions();
   const [asked, setAsked] = useState<"apply" | "back">("back");
   const [open, setOpen] = useState(false);
   const opened = useOpenedOnce(open);
@@ -36,12 +39,12 @@ export function ClosedOrderQuestion({ order, closed, items, pending, decide }: {
   return (
     <div className="space-y-2">
       <p className="text-muted-foreground">
-        {!takenIn ? t("closedOrder.question")
+        {!takenIn ? [t("closedOrder.question"), canChangeOrderStatus ? null : t("closedOrder.hasNotYours")].filter(Boolean).join(" ")
           : !time ? t("closedOrder.takenIn")
             : takenIn.by ? t("closedOrder.takenInBy", { name: takenIn.by, time }) : t("closedOrder.takenInAt", { time })}
       </p>
       <div className="flex flex-wrap gap-2">
-        {takenIn ? null : (
+        {takenIn || !canChangeOrderStatus ? null : (
           <Button type="button" size="sm" loading={pending && asked === "apply"} disabled={pending} onClick={() => ask("apply")}>{t("closedOrder.has")}</Button>
         )}
         <Button type="button" size="sm" variant="outline" loading={pending && asked === "back"} disabled={pending} onClick={() => ask("back")}>{t("closedOrder.back")}</Button>

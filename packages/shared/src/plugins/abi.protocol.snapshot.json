@@ -16299,9 +16299,7 @@
            "type": "object",
            "properties": {
             "url": {
-             "type": "string",
-             "maxLength": 2048,
-             "format": "uri"
+             "type": "string"
             }
            },
            "required": [
@@ -16313,10 +16311,7 @@
            "type": "object",
            "properties": {
             "pdfBase64": {
-             "type": "string",
-             "minLength": 8,
-             "maxLength": 1400000,
-             "pattern": "^[A-Za-z0-9+/]+={0,2}$"
+             "type": "string"
             }
            },
            "required": [
@@ -16583,9 +16578,7 @@
              "type": "object",
              "properties": {
               "url": {
-               "type": "string",
-               "maxLength": 2048,
-               "format": "uri"
+               "type": "string"
               }
              },
              "required": [
@@ -16597,10 +16590,7 @@
              "type": "object",
              "properties": {
               "pdfBase64": {
-               "type": "string",
-               "minLength": 8,
-               "maxLength": 1400000,
-               "pattern": "^[A-Za-z0-9+/]+={0,2}$"
+               "type": "string"
               }
              },
              "required": [
@@ -29278,6 +29268,7 @@
       "confirmed",
       "shipped",
       "cancelled",
+      "returned",
       "refunded"
      ],
      "to": "delivered"

@@ -1,7 +1,7 @@
 // src/db/schema/delivery.ts
 // Delivery domain tables: places (the place directory), deliveryZones (+ their
 // regions and Bangladesh places), shippingMethods (a zone's delivery rates and local
-// pickup), deliveryProviders, deliveryShipments.
+// pickup), deliveryProviders, deliveryShipments, shipmentDocuments.
 
 import { sql } from "drizzle-orm";
 import { sqliteTable, text, integer, index, uniqueIndex, primaryKey, check } from "drizzle-orm/sqlite-core";
@@ -9,6 +9,7 @@ import type { InferSelectModel } from "drizzle-orm";
 import { UNIX_NOW } from "./shared";
 import { orders } from "./orders";
 import { ShipmentStatus } from "./enums";
+import { SHIPMENT_DOCUMENT_FAULTS, SHIPMENT_DOCUMENT_KINDS } from "@scalius/shared/shipment-documents";
 
 /**
  * The place directory (docs/PLACES.md): the delivery places of any country,
@@ -247,6 +248,36 @@ export const deliveryShipments = sqliteTable("delivery_shipments", {
     // The order list's search by the courier's tracking or consignment id.
     index("delivery_shipments_tracking_lookup_idx").on(sql`lower(${table.trackingId})`),
     index("delivery_shipments_external_lookup_idx").on(sql`lower(${table.externalId})`),
+]);
+
+/**
+ * A parcel's papers (`@scalius/shared/shipment-documents`): a PDF its courier
+ * app sent, in the store's private files, or why the store has none. The
+ * label is position 0 and the only kind written today; a label the courier
+ * hosts stays in `delivery_shipments.label_url`. The row is the only name of
+ * its file, so it never goes by a cascade: a shipment with papers is deleted
+ * after them, and customer erasure turns each file into a delete task.
+ */
+export const shipmentDocuments = sqliteTable("shipment_documents", {
+    shipmentId: text("shipment_id").notNull().references(() => deliveryShipments.id, { onDelete: "restrict" }),
+    /** 0 is the label; the courier's other papers follow in its order. */
+    position: integer("position").notNull(),
+    kind: text("kind", { enum: SHIPMENT_DOCUMENT_KINDS }).notNull(),
+    name: text("name").notNull(),
+    /** Its random key in the private files, written before the file: beside `not_stored` until the file is there. Never served but through the staff route. */
+    objectKey: text("object_key"),
+    /** The page of a paper the courier hosts (https). */
+    url: text("url"),
+    /** Why staff have none; null once the file is stored, or on a link. */
+    missing: text("missing", { enum: SHIPMENT_DOCUMENT_FAULTS }),
+}, (table) => [
+    primaryKey({ columns: [table.shipmentId, table.position] }),
+    check("shipment_documents_position_check", sql`${table.position} BETWEEN 0 AND 4 AND (${table.position} = 0) = (${table.kind} = 'label')`),
+    check("shipment_documents_kind_check", sql`${table.kind} IN ('label', 'commercial_invoice', 'customs_declaration', 'other')`),
+    check("shipment_documents_name_length", sql`length(${table.name}) BETWEEN 1 AND 120`),
+    check("shipment_documents_object_key_private", sql`${table.objectKey} IS NULL OR substr(${table.objectKey}, 1, 27) = 'private/shipment-documents/'`),
+    check("shipment_documents_missing_check", sql`${table.missing} IS NULL OR ${table.missing} IN ('too_large', 'not_pdf', 'bad_link', 'not_stored')`),
+    check("shipment_documents_one_place", sql`CASE WHEN ${table.missing} IS NULL THEN (${table.objectKey} IS NULL) <> (${table.url} IS NULL) ELSE ${table.url} IS NULL AND (${table.objectKey} IS NULL OR ${table.missing} = 'not_stored') END`),
 ]);
 
 export type Place = InferSelectModel<typeof places>;

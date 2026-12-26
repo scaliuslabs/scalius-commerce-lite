@@ -75755,9 +75755,18 @@ export type GetApiV1AdminOrdersByIdShipmentsResponses = {
              */
             courierCharge: number | null;
             /**
-             * The courier's printable label.
+             * The courier's printable label: its own page, or this API's address of the PDF the store keeps (a path).
              */
             labelUrl: string | null;
+            /**
+             * The papers the courier sent for the store to keep. One with `missing` could not be kept (the parcel is booked all the same): get it from the courier's own page.
+             */
+            documents: Array<{
+                kind: 'label' | 'commercial_invoice' | 'customs_declaration' | 'other';
+                name: string;
+                url: string | null;
+                missing: 'too_large' | 'not_pdf' | 'bad_link' | 'not_stored' | null;
+            }>;
             isFinalShipment: boolean | null;
             /**
              * The courier has the parcel, since then (Unix seconds).
@@ -75883,9 +75892,18 @@ export type PostApiV1AdminOrdersByIdShipmentsResponses = {
              */
             courierCharge: number | null;
             /**
-             * The courier's printable label.
+             * The courier's printable label: its own page, or this API's address of the PDF the store keeps (a path).
              */
             labelUrl: string | null;
+            /**
+             * The papers the courier sent for the store to keep. One with `missing` could not be kept (the parcel is booked all the same): get it from the courier's own page.
+             */
+            documents: Array<{
+                kind: 'label' | 'commercial_invoice' | 'customs_declaration' | 'other';
+                name: string;
+                url: string | null;
+                missing: 'too_large' | 'not_pdf' | 'bad_link' | 'not_stored' | null;
+            }>;
             isFinalShipment: boolean | null;
             /**
              * The courier has the parcel, since then (Unix seconds).
@@ -75999,9 +76017,18 @@ export type GetApiV1AdminOrdersByIdShipmentsByShipmentIdResponses = {
              */
             courierCharge: number | null;
             /**
-             * The courier's printable label.
+             * The courier's printable label: its own page, or this API's address of the PDF the store keeps (a path).
              */
             labelUrl: string | null;
+            /**
+             * The papers the courier sent for the store to keep. One with `missing` could not be kept (the parcel is booked all the same): get it from the courier's own page.
+             */
+            documents: Array<{
+                kind: 'label' | 'commercial_invoice' | 'customs_declaration' | 'other';
+                name: string;
+                url: string | null;
+                missing: 'too_large' | 'not_pdf' | 'bad_link' | 'not_stored' | null;
+            }>;
             isFinalShipment: boolean | null;
             /**
              * The courier has the parcel, since then (Unix seconds).
@@ -76018,6 +76045,43 @@ export type GetApiV1AdminOrdersByIdShipmentsByShipmentIdResponses = {
 };
 
 export type GetApiV1AdminOrdersByIdShipmentsByShipmentIdResponse = GetApiV1AdminOrdersByIdShipmentsByShipmentIdResponses[keyof GetApiV1AdminOrdersByIdShipmentsByShipmentIdResponses];
+
+export type GetApiV1AdminOrdersByIdShipmentsByShipmentIdDocumentsByPositionData = {
+    body?: never;
+    path: {
+        id: string;
+        shipmentId: string;
+        position?: number | null;
+    };
+    query?: never;
+    url: '/api/v1/admin/orders/{id}/shipments/{shipmentId}/documents/{position}';
+};
+
+export type GetApiV1AdminOrdersByIdShipmentsByShipmentIdDocumentsByPositionErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+};
+
+export type GetApiV1AdminOrdersByIdShipmentsByShipmentIdDocumentsByPositionError = GetApiV1AdminOrdersByIdShipmentsByShipmentIdDocumentsByPositionErrors[keyof GetApiV1AdminOrdersByIdShipmentsByShipmentIdDocumentsByPositionErrors];
+
+export type GetApiV1AdminOrdersByIdShipmentsByShipmentIdDocumentsByPositionResponses = {
+    /**
+     * The PDF, as an attachment
+     */
+    200: Blob | File;
+};
+
+export type GetApiV1AdminOrdersByIdShipmentsByShipmentIdDocumentsByPositionResponse = GetApiV1AdminOrdersByIdShipmentsByShipmentIdDocumentsByPositionResponses[keyof GetApiV1AdminOrdersByIdShipmentsByShipmentIdDocumentsByPositionResponses];
 
 export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdRefreshData = {
     body?: never;
@@ -76084,9 +76148,18 @@ export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdRefreshResponses = {
              */
             courierCharge: number | null;
             /**
-             * The courier's printable label.
+             * The courier's printable label: its own page, or this API's address of the PDF the store keeps (a path).
              */
             labelUrl: string | null;
+            /**
+             * The papers the courier sent for the store to keep. One with `missing` could not be kept (the parcel is booked all the same): get it from the courier's own page.
+             */
+            documents: Array<{
+                kind: 'label' | 'commercial_invoice' | 'customs_declaration' | 'other';
+                name: string;
+                url: string | null;
+                missing: 'too_large' | 'not_pdf' | 'bad_link' | 'not_stored' | null;
+            }>;
             isFinalShipment: boolean | null;
             /**
              * The courier has the parcel, since then (Unix seconds).
@@ -76186,6 +76259,10 @@ export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdBackData = {
              */
             good: number;
         }>;
+        /**
+         * Beside `lines`, and only there: the parcel they were counted for. `kept_in_part` when the parcel is `partial_delivered` (the numbers say what came back), else `coming_back` (every unit is back, the numbers say what is good). If the courier has moved it on since, the answer is 409 `parcel_moved` with `now`, and nothing is written.
+         */
+        countedFor?: 'coming_back' | 'kept_in_part';
         notes?: string;
         /**
          * The units stay this order's, to be sent to the same customer again: the order goes back to confirmed, nothing is returned or put on sale, and the customer is told nothing. Not with `lines`, and not for a delivered, cancelled or refunded order.

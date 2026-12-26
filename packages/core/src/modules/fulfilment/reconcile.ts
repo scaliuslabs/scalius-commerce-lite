@@ -15,9 +15,12 @@ import {
   COURIER_REPORT_HELD,
   courierReportLine,
   ORDER_SYNC_FAILED,
+  paperRow,
+  type ParcelPaper,
   parcelWhereabouts,
   PROVIDER_OUTCOME_UNKNOWN,
   shipmentMove,
+  storePaper,
   takeKeptWords,
   waitingParcel,
   type PassedState,
@@ -202,6 +205,7 @@ async function persistConfirmedExistingShipment(
     providerStatus: string,
     rawProviderStatus: string,
     booking: Pick<BookedParcel, "externalId" | "trackingId" | "trackingUrl" | "courierChargeMinor" | "labelUrl">,
+    paper?: ParcelPaper,
 ): Promise<void> {
     // The lookup is the courier's newest word: what it said before gives way where a push of it would.
     const { waitingParcel: parcel, ...facts } = target.metadata;
@@ -217,7 +221,7 @@ async function persistConfirmedExistingShipment(
         },
         unknownOutcomeResolution: evidence,
     };
-    const result = await db.update(deliveryShipments).set({
+    const update = db.update(deliveryShipments).set({
         externalId: booking.externalId,
         trackingId: booking.trackingId,
         trackingUrl: booking.trackingUrl,
@@ -237,9 +241,13 @@ async function persistConfirmedExistingShipment(
               AND ${orders.shipmentClaimId} = ${target.shipment.id}
         )`,
     )).returning({ id: deliveryShipments.id });
+    // The paper's row with it: a parcel is never confirmed without a word of its label.
+    const [result, papers] = paper ? await db.batch([update, paperRow(db, target.shipment.id, paper)]) : [await update, []];
     if (result.length === 0) {
         throw new ConflictError("Order or shipment changed. Reload before resolving shipment recovery.");
     }
+    // An earlier try may have named the file already, or stored it.
+    if (paper) paper.objectKey = papers[0]?.objectKey ?? null;
 }
 
 /** The booking staff found in the courier's own panel, with the courier's page for it. */
@@ -339,8 +347,14 @@ export async function lookupUnknownOrderShipment(
         lookup.status,
         lookup.rawStatus,
         lookup.booking,
+        lookup.paper,
     );
-    return finishConfirmedExistingShipment(db, input.orderId, input.shipmentId, "provider_confirmed_existing");
+    try {
+        return await finishConfirmedExistingShipment(db, input.orderId, input.shipmentId, "provider_confirmed_existing");
+    } finally {
+        // The booking stands whatever becomes of its paper.
+        if (lookup.paper) await storePaper(db, input.shipmentId, lookup.paper);
+    }
 }
 
 export async function resolveUnknownOrderShipment(
@@ -679,7 +693,7 @@ export async function reconcileOrderShipment(
     if (kept.length === 0) return result;
     for (const word of kept) {
         const applied = await applyCourierReport(db, shipmentId, word);
-        if (applied.outcome === "applied") await followParcel(db, shipmentId, applied.status);
+        if (applied.outcome === "applied") await followParcel(db, shipmentId, applied.status, []);
     }
     const now = await db.select({ shipmentStatus: deliveryShipments.status, orderStatus: orders.status }).from(deliveryShipments)
         .innerJoin(orders, eq(orders.id, deliveryShipments.orderId)).where(eq(deliveryShipments.id, shipmentId)).get();

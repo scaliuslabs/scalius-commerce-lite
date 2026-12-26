@@ -1,4 +1,4 @@
--- See ../0286_payment_settlement_fee.sql.
+-- See ../0288_payment_settlement_fee.sql.
 ALTER TABLE "order_payments" ADD COLUMN "settlement_fee_minor" bigint;
 --> statement-breakpoint
 DROP TRIGGER IF EXISTS "evt_payments_update" ON "order_payments";
@@ -21,4 +21,4 @@ FOR EACH ROW
 WHEN ((OLD."status" IS DISTINCT FROM NEW."status" OR OLD."settlement_fee_minor" IS DISTINCT FROM NEW."settlement_fee_minor"))
 EXECUTE FUNCTION scalius_compat."evt_payments_update_fn"();
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (286, '0286_payment_settlement_fee', '0c250b5c2da445960e3aae2f74d28e180a262db610620ae0c77c7d00c30af83e');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (288, '0288_payment_settlement_fee', '0c250b5c2da445960e3aae2f74d28e180a262db610620ae0c77c7d00c30af83e');
