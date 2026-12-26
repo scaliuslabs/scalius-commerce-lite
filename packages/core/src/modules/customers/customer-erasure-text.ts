@@ -16,6 +16,7 @@ import {
   customFieldDefinitions,
   customFieldValues,
   deliveryShipments,
+  eventOutbox,
   giftCards,
   notificationDeliveryReceipts,
   notificationOutbox,
@@ -256,6 +257,9 @@ export function scrubOrderText(db: Database, scope: ErasureTextScope): SQLiteBat
     db.delete(customerTagLinks).where(inIds(customerTagLinks.customerId)),
     // Staff's own words about the buyer may stand in a tag.
     db.delete(orderTagLinks).where(orderIdSet(orderTagLinks.orderId)),
+    // And in what was said of a tag before: waiting, or kept for a new try, it would still be sent.
+    db.delete(eventOutbox).where(and(eq(eventOutbox.topic, "order.tags_changed"), eq(eventOutbox.resourceType, "order"), orderIdSet(eventOutbox.resourceId))),
+    db.delete(eventOutbox).where(and(eq(eventOutbox.topic, "customer.tags_changed"), eq(eventOutbox.resourceType, "customer"), inIds(eventOutbox.resourceId))),
     db.delete(customFieldValues).where(and(
       eq(customFieldValues.ownerType, "order"), orderIdSet(customFieldValues.ownerId),
       sql`${customFieldValues.definitionId} IN (SELECT ${customFieldDefinitions.id} FROM ${customFieldDefinitions} WHERE ${inArray(customFieldDefinitions.type, [...WORD_FIELD_TYPES])})`,

@@ -6,7 +6,7 @@
 // that was removed are found too. After the commit it looks once more at what
 // was written since the read. A store without such a field reads no record.
 import { safeBatch, type Database } from "@scalius/database/client";
-import { objectRecords, objectTypes } from "@scalius/database/schema";
+import { eventOutbox, objectRecords, objectTypes } from "@scalius/database/schema";
 import type { ObjectTypeDeclaration } from "@scalius/shared/plugins/objects";
 import { compactPhone } from "@scalius/shared/phone-input";
 import { and, asc, eq, gt, gte, or, sql, type SQL } from "drizzle-orm";
@@ -74,7 +74,11 @@ export async function eraseRecordContacts(db: Database, types: readonly ContactT
       }
     }
     const of = (ids: string[]) => and(eq(objectRecords.typeId, type.id), inJsonArray(objectRecords.id, ids));
-    if (gone.size > 0) statements.push(db.delete(objectRecords).where(of([...gone])));
+    // An app may have made the phone the record's id: what waits to be told of it goes too. `object.deleted` alone names it once more, so whoever keeps a copy can erase it.
+    if (gone.size > 0) statements.push(
+      db.delete(eventOutbox).where(and(eq(eventOutbox.resourceType, "object"), inJsonArray(eventOutbox.resourceId, [...gone]), sql`json_extract(${eventOutbox.data}, '$.objectType') = ${type.id}`)),
+      db.delete(objectRecords).where(of([...gone])),
+    );
     const cleared = [...emptied.keys()].filter((id) => !gone.has(id));
     if (cleared.length === 0) continue;
     for (const row of await db.select({ id: objectRecords.id, dataJson: objectRecords.dataJson, revision: objectRecords.revision }).from(objectRecords).where(of(cleared)).all()) {
