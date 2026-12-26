@@ -5469,9 +5469,9 @@ export type OrderQuoteResource = {
      */
     discountMinor: number;
     /**
-     * Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
+     * Delivery; null while the buyer has yet to choose one of `deliveryOptions`: tax and the total then hold no delivery. Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
      */
-    shippingMinor: number;
+    shippingMinor: number | null;
     /**
      * Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
      */
@@ -5506,6 +5506,18 @@ export type OrderQuoteResource = {
          */
         dueMinor: number;
     } | null;
+    /**
+     * What the store offers at the address, when the quote asked with `shippingMinor: "store"` and no `shippingMethodId`: as checkout shows them, the apps' changes included. Empty: the store does not deliver there. Null otherwise.
+     */
+    deliveryOptions: Array<{
+        shippingMethodId: string;
+        name: string;
+        kind: 'delivery' | 'pickup';
+        /**
+         * What the buyer pays for it with these lines, in minor units of the store currency.
+         */
+        amountMinor: number;
+    }> | null;
 };
 
 export type PaymentResource = {
@@ -31721,9 +31733,9 @@ export type PostApiV1AdminResourcesOrdersData = {
             name?: string | null;
         } | null;
         /**
-         * The delivery charge, in minor units of the store currency.
+         * The delivery charge: an amount in minor units of the store currency, or `"store"`, what the store itself asks for the option in `shippingMethodId` at this address (what a buyer pays at checkout, free delivery over an amount included). Never left out.
          */
-        shippingMinor: number;
+        shippingMinor: number | 'store';
         /**
          * An order discount set by hand, in minor units of the store currency.
          */
@@ -32192,9 +32204,9 @@ export type PostApiV1AdminResourcesOrdersQuoteData = {
             name?: string | null;
         } | null;
         /**
-         * The delivery charge, in minor units of the store currency.
+         * The delivery charge: an amount in minor units of the store currency, or `"store"`, what the store itself asks for the option in `shippingMethodId` at this address (what a buyer pays at checkout, free delivery over an amount included). Never left out.
          */
-        shippingMinor: number;
+        shippingMinor: number | 'store';
         /**
          * An order discount set by hand, in minor units of the store currency.
          */
@@ -37446,6 +37458,10 @@ export type PostApiV1AdminResourcesConversationsByIdMessagesData = {
          * `internal`: a staff note the buyer never sees.
          */
         visibility?: 'public' | 'internal';
+        /**
+         * An order of this thread's buyer: the store writes its private pay link where `body` says `{payLink}`, as the reply leaves. Only in a chat-channel thread; needs read_orders. The link is never answered: the line reads back with a word in its place.
+         */
+        payLink?: string;
     };
     headers?: {
         /**
