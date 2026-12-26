@@ -1,7 +1,7 @@
 // Draws an app's declarative UI document (packages/shared/src/plugins/ui.ts)
 // with the dashboard's own components. No app code runs here and nothing an
 // app sends is ever HTML: every string becomes a React text node. Links go
-// only to this app's pages, Scalius resource pages or https sites (a new
+// only to this app's pages and files, Scalius resource pages or https sites (a new
 // tab); buttons and forms call only routes the app declared.
 //
 // One tree can sit in three places: an app page (the root `page` draws the
@@ -11,7 +11,7 @@
 import { createContext, Fragment, useContext, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "~/lib/toast";
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, ExternalLink, Info, Search, TriangleAlert, type LucideIcon } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, Download, ExternalLink, Info, Search, TriangleAlert, type LucideIcon } from "lucide-react";
 import {
   pluginUiRouteActions,
   type PluginUiButton,
@@ -61,7 +61,7 @@ import { lazy } from "~/lib/lazy";
 import { formatFileSize } from "~/components/admin/media-manager/utils/formatters";
 import { appUiMessages } from "~/i18n/app-ui";
 import { fieldMessages } from "~/i18n/field";
-import { actionProblem, appErrorMessage, hasActionEffect, openTarget, runAppRoute, showActionToast } from "./run-action";
+import { actionProblem, appErrorMessage, hasActionEffect, openTarget, runAppRoute, saveAppFile, showActionToast } from "./run-action";
 import { usePermissions } from "~/contexts/PermissionContext";
 import { canUseApp, targetLocation, type AppSurfaces } from "./surfaces";
 import { ColorFieldControl, MoneyFieldControl, MultiSelectControl, ResourcePickerControl } from "./app-form-controls";
@@ -158,6 +158,14 @@ function PluginLink({ to, className, children }: { to: PluginUiTarget; className
   const t = useMessages(appUiMessages);
   const location = targetLocation(host.app, to);
   if (!location) return <span className={className}>{children}</span>;
+  if (location.kind === "file") {
+    return (
+      <button type="button" className={className} onClick={() => void saveAppFile(host.app.id, location.file)}>
+        {children}
+        <Download aria-hidden="true" className="ms-1 inline size-3.5" />
+      </button>
+    );
+  }
   if (location.kind === "external") {
     return (
       <a href={location.href} target="_blank" rel="noopener noreferrer" className={className}>

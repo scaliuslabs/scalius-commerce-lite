@@ -25,7 +25,7 @@ import type { PrivatePageArrangement } from "./private-arrangement";
 export const privateTokensSchema = z.record(
   z.string().regex(/^[a-zA-Z]{1,24}$/),
   z.record(z.string().regex(/^(?:@[a-z][a-z0-9-]{0,40}|[a-z][a-z0-9-]{0,40}|ui\.[a-z]{1,12}(?:\.[a-z]{1,12})?(?:@[a-z0-9][a-z0-9.-]{0,63})?(?:\/[a-z_.]{1,64})?)$/), z.record(z.string().regex(/^[a-z][a-z-]{0,23}$/), z.unknown())),
-).refine((tokens) => Object.keys(tokens).every((page) => (PRIVATE_PAGE_KEYS as readonly string[]).includes(page)), "Tokens are set per private page: cart.") as unknown as z.ZodType<PrivateTokens>;
+).refine((tokens) => Object.keys(tokens).every((page) => (PRIVATE_PAGE_KEYS as readonly string[]).includes(page)), "Tokens are set per private page: cart.") as unknown as z.ZodType<PrivateTokens, PrivateTokens>;
 export type PrivateTokens = Partial<Record<PrivatePageKey, Record<string, Partial<Record<PrivateTokenName, unknown>>>>>;
 
 /**

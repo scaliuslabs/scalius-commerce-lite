@@ -5,7 +5,7 @@
 // answer to the platform's own call, a verified callback), forward only:
 // pending → processing → paid | failed, each move a compare-and-set on
 // `version`. The triggers refuse anything else.
-import { and, asc, eq, gte, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, sql, type SQL } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import type { Database } from "@scalius/database/client";
 import { payoutReversals, payouts, type Payout, type PayoutReversal, type PayoutStatus } from "@scalius/database/schema";
@@ -158,7 +158,7 @@ export async function applyPayoutAnswer(
             failureCode: failed ? payoutFailureCode(answer.failureCode) : null,
             failureMessage: failed ? payoutFailureMessage(answer.failureMessage) : null,
             version: row.version + 1,
-            updatedAt: now,
+            updatedAt: sql`unixepoch()`,
             settledAt: FINAL.has(answer.status) ? now : null,
         }).where(and(eq(payouts.id, row.id), eq(payouts.version, row.version))).returning();
         if (updated[0]) return { payout: updated[0], changed: true, skipped: null };
@@ -203,13 +203,11 @@ export function getAppPayout(db: Database, appId: string, payoutId: string): Pro
 export function listAppPayouts(db: Database, options: {
     appId: string;
     status?: PayoutStatus;
-    updatedSinceSeconds?: number;
     after?: SQL;
     limit: number;
 }): Promise<Payout[]> {
     const where: SQL[] = [eq(payouts.appId, options.appId)];
     if (options.status) where.push(eq(payouts.status, options.status));
-    if (options.updatedSinceSeconds !== undefined) where.push(gte(payouts.updatedAt, options.updatedSinceSeconds));
     if (options.after) where.push(options.after);
     return db.select().from(payouts).where(and(...where))
         .orderBy(asc(payouts.updatedAt), asc(payouts.id))

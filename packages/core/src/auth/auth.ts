@@ -2,7 +2,7 @@
 import { betterAuth } from "better-auth/minimal";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { twoFactor, admin } from "better-auth/plugins";
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import { getDb, safeBatch } from "@scalius/database/client";
 import * as schema from "@scalius/database/schema";
 import {
@@ -239,7 +239,7 @@ export function createAuth(env: Env, options: CreateAuthOptions = {}) {
           await retryTransientD1(
             () => safeBatch(db, [
               db.update(schema.user)
-                .set({ mustChangePassword: false, updatedAt: acceptedAt })
+                .set({ mustChangePassword: false, updatedAt: sql`unixepoch()` })
                 .where(eq(schema.user.id, user.id)),
               // Only a pending invitation is accepted: a later reset keeps the first acceptance.
               db.update(schema.adminInvitations)

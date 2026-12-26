@@ -76,6 +76,8 @@ export interface ConversationNotificationClaim {
   conversationId: string;
   notificationType: "conversation_reply" | "conversation_message";
   seq: number;
+  /** The order whose private pay link the reply takes as it leaves (`conversations.create_message`). */
+  payLink?: string;
 }
 
 export interface ConversationNotificationOptions {
@@ -83,6 +85,8 @@ export interface ConversationNotificationOptions {
   env: Env;
   /** The app providers a saved SMS or email choice may name. */
   appProviders?: AppProviders;
+  /** The reply's words with a fresh pay link of `orderId`, made now, and what to note once they left; null when there is none to send any more. */
+  withPayLink?: (input: { orderId: string; words: string; channel: string; address: string; customerId: string | null }) => Promise<{ words: string; left: () => Promise<void> } | null>;
 }
 
 export type ConversationNotificationResult =
@@ -339,7 +343,7 @@ export async function sendConversationNotification(
   const buyerLine = thread.authorType === "customer" || thread.authorType === "guest_receipt";
   if (claim.notificationType === "conversation_reply") {
     if (thread.authorType !== "staff" && !isBuyerStatusEvent(thread)) return { kind: "nothing_to_send", reason: "not_a_staff_reply" };
-    if (thread.channel) return { kind: "dispatched", result: await sendReplyOnChannel(db, thread, options) };
+    if (thread.channel) return { kind: "dispatched", result: await sendReplyOnChannel(db, thread, options, claim.payLink) };
     // It says that something waits to be read: untrue once the buyer read it.
     if (thread.customerReadSeq >= thread.seq) return { kind: "nothing_to_send", reason: "already_read" };
     return { kind: "dispatched", result: await sendReplyToBuyer(db, claim, thread, options) };
@@ -441,7 +445,7 @@ const CHANNEL_SEND_TIMEOUT_MS = 15_000;
  * the message id as the provider's idempotency key; a send that was refused or
  * may have gone ends the line `failed` for staff to resend.
  */
-async function sendReplyOnChannel(db: Database, thread: ThreadFacts, options: ConversationNotificationOptions): Promise<OrderNotificationDispatchResult> {
+async function sendReplyOnChannel(db: Database, thread: ThreadFacts, options: ConversationNotificationOptions, payLink?: string): Promise<OrderNotificationDispatchResult> {
   const row = await db
     .select({ status: conversationChannelMessages.status, providerId: conversationChannelMessages.providerId, to: conversationChannelContacts.contactKey })
     .from(conversationChannelMessages)
@@ -467,8 +471,12 @@ async function sendReplyOnChannel(db: Database, thread: ThreadFacts, options: Co
   if (!choice.provider) return fail("The messaging app that carries this chat is not available. Set it up, then send the reply again.");
   const provider = choice.provider;
   const language = (await readStoreIdentity(db)).language;
-  const text = (displayBody(thread, language) ?? "").slice(0, 4096);
-  if (!text) return fail("The reply has no text to send.");
+  const words = displayBody(thread, language) ?? "";
+  if (!words) return fail("The reply has no text to send.");
+  // The link is in the words that leave and nowhere else: not in the thread, the outbox or a log.
+  const linked = payLink ? await options.withPayLink?.({ orderId: payLink, words, channel: thread.channel!, address: row.to, customerId: thread.customerId }) : { words, left: async () => {} };
+  if (!linked) return fail("The reply was not sent: its order can't be paid by a link any more.");
+  const text = linked.words.slice(0, 4096);
   let sent: MessageSent;
   try {
     sent = await provider.send({
@@ -495,10 +503,12 @@ async function sendReplyOnChannel(db: Database, thread: ThreadFacts, options: Co
     // The reply is out: a line left pending would send it again.
     return fail(REPLY_UNCONFIRMED);
   }
+  await linked.left();
   return buildDispatchResult([outcome("accepted", false)]);
 }
 
-const REPLY_UNCONFIRMED = "The channel may not have delivered this reply. Check with the buyer before sending it again.";
+/** What a thread says of a chat message whose send may not have arrived. */
+export const REPLY_UNCONFIRMED = "The channel may not have delivered this reply. Check with the buyer before sending it again.";
 
 async function sendReplySms(
   db: Database,

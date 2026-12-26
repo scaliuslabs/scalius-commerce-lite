@@ -19,7 +19,7 @@
 // Reads of the settings document also answer read_settings.
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
-import { and, gte, inArray, isNull, type SQL, type SQLWrapper } from "drizzle-orm";
+import { and, inArray, isNull, type SQL, type SQLWrapper } from "drizzle-orm";
 import { adminRouter } from "./admin-router";
 import type { Database } from "@scalius/database/client";
 import { brands, categories, collections, pages, products, urlRedirects } from "@scalius/database/schema";
@@ -46,7 +46,7 @@ import { created, ok } from "../../utils/api-response";
 import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { isoTimestampSchema } from "../../schemas/timestamps";
 import { nextCursorSchema } from "../../utils/bounded-page";
-import { epochSeconds, keysetRowsPage, resourcePage, resourcePageQuery, resourceRowFields, updatedOrder } from "../../utils/resource-page";
+import { keysetRowsPage, resourcePage, resourcePageQuery, resourceRowFields, updatedOrder } from "../../utils/resource-page";
 import type { ListCursorShape } from "@scalius/shared/pagination";
 import { projectSeoSettings, saveSeoSchema, seoSettingsSchema } from "../../schemas/seo-settings";
 import { idempotencyKeyHeaderSchema } from "./idempotency";
@@ -145,12 +145,11 @@ app.openapi(createRoute({
   const query = c.req.valid("query");
   const where: SQL[] = [];
   if (query.search) where.push(redirectSearchCondition(query.search));
-  if (query.updatedSince) where.push(gte(urlRedirects.updatedAt, new Date(epochSeconds(query.updatedSince) * 1000)));
   const order = updatedOrder(urlRedirects.updatedAt, urlRedirects.id);
   const page = await resourcePage({
     order,
-    cursor: query.cursor,
-    limit: query.limit,
+    db,
+    query,
     where,
     ids: (fields, condition, limit) => db.select(fields).from(urlRedirects).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: async (ids) => {
@@ -379,13 +378,13 @@ app.openapi(createRoute({
     if (ids.length === 0 || ids.length > 50) throw new ValidationError("Name 1 to 50 ids.", { field: "ids" });
     where.push(inArray(table.id, ids));
   }
-  if (query.updatedSince) where.push(gte(table.updatedAt, new Date(epochSeconds(query.updatedSince) * 1000)));
   const order = updatedOrder(table.updatedAt, table.id);
   const page = await keysetRowsPage({
     shape: UPDATED_CURSOR,
     after: (cursor) => keysetCondition(order, cursor),
-    cursor: query.cursor,
-    limit: query.limit,
+    db,
+    query,
+    updated: table.updatedAt,
     where,
     rows: (condition, limit) => db.select(resourceRowFields(order)).from(table).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: (rows) => readSeoFields(db, query.resourceType, rows.map((row) => row.id)),

@@ -4,7 +4,7 @@ import { lowercaseHandleRedirect } from "@/lib/lowercase-route";
 // src/pages/categories/[slug].astro
 import { localizedPaths } from "@/lib/localized-paths";
 import Layout from "@/layouts/Layout.astro";
-import { resolveRequestTheme } from "@/lib/storefront-theme-context";
+import { resolveRequestTheme, settlePhotoFrame } from "@/lib/storefront-theme-context";
 import { resourceBindingContext } from "@/lib/setting-bindings";
 import {
   getProductsByCategory,
@@ -201,7 +201,7 @@ const collectionJsonLd =
         ...(pagination.totalIsCapped ? {} : { numberOfItems: pagination.total }),
       })
     : null;
-await resolveRequestTheme(Astro, layoutData, resourceBindingContext(category, `/categories/${category.slug}`));
+settlePhotoFrame(await resolveRequestTheme(Astro, layoutData, resourceBindingContext(category, `/categories/${category.slug}`)), productsResponse);
 
 ---
 

@@ -14,11 +14,11 @@ const HTTP_METHODS: readonly HttpMethod[] = ["GET", "POST", "PUT", "PATCH", "DEL
 
 /**
  * An app's own dashboard routes (`/api/v1/plugins/<id>/admin/<route>/...`), at
- * any depth: apps declare them, so the contract does not. Reading an app's
+ * any depth, and its files (`/files/<id>`): apps declare them, so the contract does not. Reading an app's
  * pages needs apps.view; its mutating actions also need apps.use; either way
  * a permission of this one app will do, as far as its manifest lets it.
  */
-const APP_ADMIN_ROUTE = /^\/api\/v1\/plugins\/([^/]+)\/admin\/./;
+const APP_ADMIN_ROUTE = /^\/api\/v1\/plugins\/([^/]+)\/(?:admin|files)\/./;
 const APP_ADMIN_READ: RoutePermission = { permission: PERMISSIONS.APPS_VIEW };
 const APP_ADMIN_WRITE: RoutePermission = { allOf: [PERMISSIONS.APPS_VIEW, PERMISSIONS.APPS_USE] };
 

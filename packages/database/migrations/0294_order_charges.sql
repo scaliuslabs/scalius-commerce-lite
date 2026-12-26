@@ -44,4 +44,4 @@ BEGIN
   UPDATE analytics_order_facts SET charge_sum = charge_sum - OLD.amount_minor, charge_tax_sum = charge_tax_sum - OLD.tax_minor WHERE order_id = OLD.order_id;
 END;
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (292, '0292_order_charges', '3e1a909af09a00c2dd1ff947d50d231f4416e35b08755f30fff2cae04b420c3d');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (294, '0294_order_charges', '3e1a909af09a00c2dd1ff947d50d231f4416e35b08755f30fff2cae04b420c3d');

@@ -264,6 +264,7 @@ export type StorefrontHomepageSections = {
         description: string | null;
         imageUrl: string | null;
         canonicalPath: string | null;
+        top?: true;
     }>;
     collections: Array<{
         id: string;
@@ -511,14 +512,14 @@ export type StorefrontThemeDocument = {
         colorScheme: 'light' | 'dark' | 'system';
         darkColors: StorefrontThemeColors | null;
         colorSchemeToggle: boolean;
-        typography: 'retail' | 'market' | 'editorial' | 'fresh' | 'beauty' | 'heritage' | 'tech';
+        typography: 'retail' | 'market' | 'editorial' | 'fresh' | 'beauty' | 'heritage' | 'tech' | 'bilingual';
         typeScale: 'flat' | 'retail' | 'display';
         headingCase: 'sentence' | 'uppercase';
         density: 'dense' | 'compact' | 'comfortable' | 'airy';
         radius: 'square' | 'subtle' | 'rounded' | 'soft';
         buttonShape: 'square' | 'radius' | 'pill';
         surface: 'flat' | 'hairline' | 'raised';
-        imageRatio: 'square' | 'portrait' | 'landscape';
+        imageRatio: 'auto' | 'square' | 'portrait' | 'phone' | 'landscape';
         imageFit: 'contain' | 'cover';
         headerTone: 'light' | 'dark' | 'brand';
         container: '1200' | '1290' | '1360' | '1440' | 'full';
@@ -2569,6 +2570,9 @@ export type PluginUiNode = {
             } | {
                 kind: 'store';
                 path: string;
+            } | {
+                kind: 'file';
+                file: string;
             };
         } | {
             kind: 'cart';
@@ -2647,6 +2651,9 @@ export type PluginUiNode = {
             } | {
                 kind: 'store';
                 path: string;
+            } | {
+                kind: 'file';
+                file: string;
             };
         } | {
             kind: 'cart';
@@ -2712,6 +2719,9 @@ export type PluginUiNode = {
         } | {
             kind: 'store';
             path: string;
+        } | {
+            kind: 'file';
+            file: string;
         };
     }>;
     tone?: 'neutral' | 'info' | 'success' | 'warning' | 'critical';
@@ -2756,6 +2766,9 @@ export type PluginUiNode = {
             } | {
                 kind: 'store';
                 path: string;
+            } | {
+                kind: 'file';
+                file: string;
             };
         } | {
             kind: 'cart';
@@ -2834,6 +2847,9 @@ export type PluginUiNode = {
                 } | {
                     kind: 'store';
                     path: string;
+                } | {
+                    kind: 'file';
+                    file: string;
                 };
             } | {
                 amountMinor: number;
@@ -2858,6 +2874,9 @@ export type PluginUiNode = {
         } | {
             kind: 'store';
             path: string;
+        } | {
+            kind: 'file';
+            file: string;
         };
     }>;
     pagination?: {
@@ -2903,6 +2922,9 @@ export type PluginUiNode = {
             } | {
                 kind: 'store';
                 path: string;
+            } | {
+                kind: 'file';
+                file: string;
             };
         } | {
             kind: 'cart';
@@ -2963,6 +2985,9 @@ export type PluginUiNode = {
     } | {
         kind: 'store';
         path: string;
+    } | {
+        kind: 'file';
+        file: string;
     };
 } | {
     type: 'divider';
@@ -2996,6 +3021,9 @@ export type PluginUiNode = {
         } | {
             kind: 'store';
             path: string;
+        } | {
+            kind: 'file';
+            file: string;
         };
     } | {
         kind: 'cart';
@@ -3314,6 +3342,9 @@ export type PluginUiNode = {
             } | {
                 kind: 'store';
                 path: string;
+            } | {
+                kind: 'file';
+                file: string;
             };
         }>;
     } | {
@@ -3339,6 +3370,9 @@ export type PluginUiNode = {
             } | {
                 kind: 'store';
                 path: string;
+            } | {
+                kind: 'file';
+                file: string;
             };
         }>;
     } | {
@@ -3364,6 +3398,9 @@ export type PluginUiNode = {
             } | {
                 kind: 'store';
                 path: string;
+            } | {
+                kind: 'file';
+                file: string;
             };
         }>;
     } | {
@@ -3390,6 +3427,9 @@ export type PluginUiNode = {
             } | {
                 kind: 'store';
                 path: string;
+            } | {
+                kind: 'file';
+                file: string;
             };
         }>>;
     }>;
@@ -3693,6 +3733,9 @@ export type CustomerAccountSummary = {
                     } | {
                         kind: 'store';
                         path: string;
+                    } | {
+                        kind: 'file';
+                        file: string;
                     };
                 } | {
                     kind: 'cart';
@@ -3771,6 +3814,9 @@ export type CustomerAccountSummary = {
                     } | {
                         kind: 'store';
                         path: string;
+                    } | {
+                        kind: 'file';
+                        file: string;
                     };
                 } | {
                     kind: 'cart';
@@ -3836,6 +3882,9 @@ export type CustomerAccountSummary = {
                 } | {
                     kind: 'store';
                     path: string;
+                } | {
+                    kind: 'file';
+                    file: string;
                 };
             }>;
             tone?: 'neutral' | 'info' | 'success' | 'warning' | 'critical';
@@ -3880,6 +3929,9 @@ export type CustomerAccountSummary = {
                     } | {
                         kind: 'store';
                         path: string;
+                    } | {
+                        kind: 'file';
+                        file: string;
                     };
                 } | {
                     kind: 'cart';
@@ -3958,6 +4010,9 @@ export type CustomerAccountSummary = {
                         } | {
                             kind: 'store';
                             path: string;
+                        } | {
+                            kind: 'file';
+                            file: string;
                         };
                     } | {
                         amountMinor: number;
@@ -3982,6 +4037,9 @@ export type CustomerAccountSummary = {
                 } | {
                     kind: 'store';
                     path: string;
+                } | {
+                    kind: 'file';
+                    file: string;
                 };
             }>;
             pagination?: {
@@ -4027,6 +4085,9 @@ export type CustomerAccountSummary = {
                     } | {
                         kind: 'store';
                         path: string;
+                    } | {
+                        kind: 'file';
+                        file: string;
                     };
                 } | {
                     kind: 'cart';
@@ -4087,6 +4148,9 @@ export type CustomerAccountSummary = {
             } | {
                 kind: 'store';
                 path: string;
+            } | {
+                kind: 'file';
+                file: string;
             };
         } | {
             type: 'divider';
@@ -4120,6 +4184,9 @@ export type CustomerAccountSummary = {
                 } | {
                     kind: 'store';
                     path: string;
+                } | {
+                    kind: 'file';
+                    file: string;
                 };
             } | {
                 kind: 'cart';
@@ -4438,6 +4505,9 @@ export type CustomerAccountSummary = {
                     } | {
                         kind: 'store';
                         path: string;
+                    } | {
+                        kind: 'file';
+                        file: string;
                     };
                 }>;
             } | {
@@ -4463,6 +4533,9 @@ export type CustomerAccountSummary = {
                     } | {
                         kind: 'store';
                         path: string;
+                    } | {
+                        kind: 'file';
+                        file: string;
                     };
                 }>;
             } | {
@@ -4488,6 +4561,9 @@ export type CustomerAccountSummary = {
                     } | {
                         kind: 'store';
                         path: string;
+                    } | {
+                        kind: 'file';
+                        file: string;
                     };
                 }>;
             } | {
@@ -4514,6 +4590,9 @@ export type CustomerAccountSummary = {
                     } | {
                         kind: 'store';
                         path: string;
+                    } | {
+                        kind: 'file';
+                        file: string;
                     };
                 }>>;
             }>;
@@ -4542,6 +4621,24 @@ export type CustomerAccountSummary = {
             [key: string]: string;
         };
         lineKey?: string;
+        order?: string;
+        inputs?: Array<{
+            key: string;
+            label: string;
+            help?: string;
+            type: 'text' | 'multiline' | 'number' | 'boolean' | 'date' | 'choice' | 'file';
+            required?: boolean;
+            maxLength?: number;
+            min?: number;
+            max?: number;
+            choices?: Array<{
+                value: string;
+                label: string;
+            }>;
+            accept?: Array<'image/jpeg' | 'image/png' | 'image/webp' | 'application/pdf'>;
+            maxBytes?: number;
+            maxFiles?: number;
+        }>;
     }>;
 };
 
@@ -5434,9 +5531,9 @@ export type OrderQuoteResource = {
      */
     discountMinor: number;
     /**
-     * Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
+     * Delivery; null while the buyer has yet to choose one of `deliveryOptions`: tax and the total then hold no delivery. Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
      */
-    shippingMinor: number;
+    shippingMinor: number | null;
     /**
      * Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
      */
@@ -5481,6 +5578,18 @@ export type OrderQuoteResource = {
          */
         dueMinor: number;
     } | null;
+    /**
+     * What the store offers at the address, when the quote asked with `shippingMinor: "store"` and no `shippingMethodId`: as checkout shows them, the apps' changes included. Empty: the store does not deliver there. Null otherwise.
+     */
+    deliveryOptions: Array<{
+        shippingMethodId: string;
+        name: string;
+        kind: 'delivery' | 'pickup';
+        /**
+         * What the buyer pays for it with these lines, in minor units of the store currency.
+         */
+        amountMinor: number;
+    }> | null;
 };
 
 export type PaymentResource = {
@@ -18539,6 +18648,9 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                             } | {
                                 kind: 'store';
                                 path: string;
+                            } | {
+                                kind: 'file';
+                                file: string;
                             };
                         } | {
                             kind: 'cart';
@@ -18617,6 +18729,9 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                             } | {
                                 kind: 'store';
                                 path: string;
+                            } | {
+                                kind: 'file';
+                                file: string;
                             };
                         } | {
                             kind: 'cart';
@@ -18682,6 +18797,9 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                         } | {
                             kind: 'store';
                             path: string;
+                        } | {
+                            kind: 'file';
+                            file: string;
                         };
                     }>;
                     tone?: 'neutral' | 'info' | 'success' | 'warning' | 'critical';
@@ -18726,6 +18844,9 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                             } | {
                                 kind: 'store';
                                 path: string;
+                            } | {
+                                kind: 'file';
+                                file: string;
                             };
                         } | {
                             kind: 'cart';
@@ -18804,6 +18925,9 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                                 } | {
                                     kind: 'store';
                                     path: string;
+                                } | {
+                                    kind: 'file';
+                                    file: string;
                                 };
                             } | {
                                 amountMinor: number;
@@ -18828,6 +18952,9 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                         } | {
                             kind: 'store';
                             path: string;
+                        } | {
+                            kind: 'file';
+                            file: string;
                         };
                     }>;
                     pagination?: {
@@ -18873,6 +19000,9 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                             } | {
                                 kind: 'store';
                                 path: string;
+                            } | {
+                                kind: 'file';
+                                file: string;
                             };
                         } | {
                             kind: 'cart';
@@ -18933,6 +19063,9 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                     } | {
                         kind: 'store';
                         path: string;
+                    } | {
+                        kind: 'file';
+                        file: string;
                     };
                 } | {
                     type: 'divider';
@@ -18966,6 +19099,9 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                         } | {
                             kind: 'store';
                             path: string;
+                        } | {
+                            kind: 'file';
+                            file: string;
                         };
                     } | {
                         kind: 'cart';
@@ -19284,6 +19420,9 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                             } | {
                                 kind: 'store';
                                 path: string;
+                            } | {
+                                kind: 'file';
+                                file: string;
                             };
                         }>;
                     } | {
@@ -19309,6 +19448,9 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                             } | {
                                 kind: 'store';
                                 path: string;
+                            } | {
+                                kind: 'file';
+                                file: string;
                             };
                         }>;
                     } | {
@@ -19334,6 +19476,9 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                             } | {
                                 kind: 'store';
                                 path: string;
+                            } | {
+                                kind: 'file';
+                                file: string;
                             };
                         }>;
                     } | {
@@ -19360,6 +19505,9 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                             } | {
                                 kind: 'store';
                                 path: string;
+                            } | {
+                                kind: 'file';
+                                file: string;
                             };
                         }>>;
                     }>;
@@ -19388,6 +19536,24 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                     [key: string]: string;
                 };
                 lineKey?: string;
+                order?: string;
+                inputs?: Array<{
+                    key: string;
+                    label: string;
+                    help?: string;
+                    type: 'text' | 'multiline' | 'number' | 'boolean' | 'date' | 'choice' | 'file';
+                    required?: boolean;
+                    maxLength?: number;
+                    min?: number;
+                    max?: number;
+                    choices?: Array<{
+                        value: string;
+                        label: string;
+                    }>;
+                    accept?: Array<'image/jpeg' | 'image/png' | 'image/webp' | 'application/pdf'>;
+                    maxBytes?: number;
+                    maxFiles?: number;
+                }>;
             }>;
             appAnswers: {
                 [key: string]: string;
@@ -27835,6 +28001,9 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                                 } | {
                                     kind: 'store';
                                     path: string;
+                                } | {
+                                    kind: 'file';
+                                    file: string;
                                 };
                             } | {
                                 kind: 'cart';
@@ -27913,6 +28082,9 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                                 } | {
                                     kind: 'store';
                                     path: string;
+                                } | {
+                                    kind: 'file';
+                                    file: string;
                                 };
                             } | {
                                 kind: 'cart';
@@ -27978,6 +28150,9 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                             } | {
                                 kind: 'store';
                                 path: string;
+                            } | {
+                                kind: 'file';
+                                file: string;
                             };
                         }>;
                         tone?: 'neutral' | 'info' | 'success' | 'warning' | 'critical';
@@ -28022,6 +28197,9 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                                 } | {
                                     kind: 'store';
                                     path: string;
+                                } | {
+                                    kind: 'file';
+                                    file: string;
                                 };
                             } | {
                                 kind: 'cart';
@@ -28100,6 +28278,9 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                                     } | {
                                         kind: 'store';
                                         path: string;
+                                    } | {
+                                        kind: 'file';
+                                        file: string;
                                     };
                                 } | {
                                     amountMinor: number;
@@ -28124,6 +28305,9 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                             } | {
                                 kind: 'store';
                                 path: string;
+                            } | {
+                                kind: 'file';
+                                file: string;
                             };
                         }>;
                         pagination?: {
@@ -28169,6 +28353,9 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                                 } | {
                                     kind: 'store';
                                     path: string;
+                                } | {
+                                    kind: 'file';
+                                    file: string;
                                 };
                             } | {
                                 kind: 'cart';
@@ -28229,6 +28416,9 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                         } | {
                             kind: 'store';
                             path: string;
+                        } | {
+                            kind: 'file';
+                            file: string;
                         };
                     } | {
                         type: 'divider';
@@ -28262,6 +28452,9 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                             } | {
                                 kind: 'store';
                                 path: string;
+                            } | {
+                                kind: 'file';
+                                file: string;
                             };
                         } | {
                             kind: 'cart';
@@ -28580,6 +28773,9 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                                 } | {
                                     kind: 'store';
                                     path: string;
+                                } | {
+                                    kind: 'file';
+                                    file: string;
                                 };
                             }>;
                         } | {
@@ -28605,6 +28801,9 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                                 } | {
                                     kind: 'store';
                                     path: string;
+                                } | {
+                                    kind: 'file';
+                                    file: string;
                                 };
                             }>;
                         } | {
@@ -28630,6 +28829,9 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                                 } | {
                                     kind: 'store';
                                     path: string;
+                                } | {
+                                    kind: 'file';
+                                    file: string;
                                 };
                             }>;
                         } | {
@@ -28656,6 +28858,9 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                                 } | {
                                     kind: 'store';
                                     path: string;
+                                } | {
+                                    kind: 'file';
+                                    file: string;
                                 };
                             }>>;
                         }>;
@@ -28684,6 +28889,24 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                         [key: string]: string;
                     };
                     lineKey?: string;
+                    order?: string;
+                    inputs?: Array<{
+                        key: string;
+                        label: string;
+                        help?: string;
+                        type: 'text' | 'multiline' | 'number' | 'boolean' | 'date' | 'choice' | 'file';
+                        required?: boolean;
+                        maxLength?: number;
+                        min?: number;
+                        max?: number;
+                        choices?: Array<{
+                            value: string;
+                            label: string;
+                        }>;
+                        accept?: Array<'image/jpeg' | 'image/png' | 'image/webp' | 'application/pdf'>;
+                        maxBytes?: number;
+                        maxFiles?: number;
+                    }>;
                 }>;
                 appAnswers: {
                     [key: string]: string;
@@ -31414,7 +31637,7 @@ export type GetApiV1AdminResourcesOrdersData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
          */
         updatedSince?: string;
         status?: string;
@@ -31592,9 +31815,9 @@ export type PostApiV1AdminResourcesOrdersData = {
             name?: string | null;
         } | null;
         /**
-         * The delivery charge, in minor units of the store currency.
+         * The delivery charge: an amount in minor units of the store currency, or `"store"`, what the store itself asks for the option in `shippingMethodId` at this address (what a buyer pays at checkout, free delivery over an amount included). Never left out.
          */
-        shippingMinor: number;
+        shippingMinor: number | 'store';
         /**
          * An order discount set by hand, in minor units of the store currency.
          */
@@ -32063,9 +32286,9 @@ export type PostApiV1AdminResourcesOrdersQuoteData = {
             name?: string | null;
         } | null;
         /**
-         * The delivery charge, in minor units of the store currency.
+         * The delivery charge: an amount in minor units of the store currency, or `"store"`, what the store itself asks for the option in `shippingMethodId` at this address (what a buyer pays at checkout, free delivery over an amount included). Never left out.
          */
-        shippingMinor: number;
+        shippingMinor: number | 'store';
         /**
          * An order discount set by hand, in minor units of the store currency.
          */
@@ -33095,7 +33318,7 @@ export type GetApiV1AdminResourcesProductsData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
          */
         updatedSince?: string;
         /**
@@ -33613,7 +33836,7 @@ export type GetApiV1AdminResourcesCustomersData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
          */
         updatedSince?: string;
         /**
@@ -34281,7 +34504,7 @@ export type GetApiV1AdminResourcesOrderMarginsData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
          */
         updatedSince?: string;
         /**
@@ -35948,7 +36171,7 @@ export type GetApiV1AdminResourcesProductSpecsData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
          */
         updatedSince?: string;
         /**
@@ -36796,7 +37019,7 @@ export type GetApiV1AdminResourcesPayoutsData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
          */
         updatedSince?: string;
         /**
@@ -37135,7 +37358,7 @@ export type GetApiV1AdminResourcesConversationsData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
          */
         updatedSince?: string;
         /**
@@ -37324,6 +37547,10 @@ export type PostApiV1AdminResourcesConversationsByIdMessagesData = {
          * `internal`: a staff note the buyer never sees.
          */
         visibility?: 'public' | 'internal';
+        /**
+         * An order of this thread's buyer: the store writes its private pay link where `body` says `{payLink}`, as the reply leaves. Only in a chat-channel thread; needs read_orders. The link is never answered: the line reads back with a word in its place.
+         */
+        payLink?: string;
     };
     headers?: {
         /**
@@ -37983,7 +38210,7 @@ export type GetApiV1AdminResourcesDiscountsData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
          */
         updatedSince?: string;
         /**
@@ -38054,7 +38281,7 @@ export type GetApiV1AdminResourcesCustomerSegmentsData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
          */
         updatedSince?: string;
     };
@@ -38406,7 +38633,7 @@ export type GetApiV1AdminResourcesAbandonedCheckoutsData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
          */
         updatedSince?: string;
         /**
@@ -40264,7 +40491,7 @@ export type GetApiV1AdminResourcesProductShippingProfilesData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
          */
         updatedSince?: string;
         /**
@@ -40825,7 +41052,7 @@ export type GetApiV1AdminResourcesTaxClassesData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
          */
         updatedSince?: string;
     };
@@ -41180,7 +41407,7 @@ export type GetApiV1AdminResourcesTaxClassificationsData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
          */
         updatedSince?: string;
         kind?: 'product' | 'variant';
@@ -41496,7 +41723,7 @@ export type GetApiV1AdminResourcesDigitalAssetsData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
          */
         updatedSince?: string;
         /**
@@ -41619,7 +41846,7 @@ export type GetApiV1AdminResourcesDigitalAccessData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
          */
         updatedSince?: string;
         /**
@@ -41845,7 +42072,7 @@ export type GetApiV1AdminResourcesWarrantiesData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
          */
         updatedSince?: string;
         /**
@@ -42176,7 +42403,7 @@ export type GetApiV1AdminResourcesReviewsData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
          */
         updatedSince?: string;
         /**
@@ -42569,6 +42796,114 @@ export type PostApiV1AdminResourcesReviewsByIdReplyResponses = {
 
 export type PostApiV1AdminResourcesReviewsByIdReplyResponse = PostApiV1AdminResourcesReviewsByIdReplyResponses[keyof PostApiV1AdminResourcesReviewsByIdReplyResponses];
 
+export type PostApiV1AdminResourcesCustomerConsentsData = {
+    body: {
+        /**
+         * A customer the store knows: their own e-mail or phone gets the consent. Leave out when you send a contact.
+         */
+        customerId?: string;
+        /**
+         * Somebody the store may not know yet: one phone number or one e-mail address.
+         */
+        contact?: {
+            /**
+             * For sms and whatsapp, as the person typed it.
+             */
+            phone?: string;
+            /**
+             * For email, as the person typed it.
+             */
+            email?: string;
+        };
+        /**
+         * What to call a customer the store does not know yet. Never changes the name of one it knows.
+         */
+        name?: string;
+        channel: 'email' | 'sms' | 'whatsapp';
+        /**
+         * The sentence the person agreed to, as they read it (at most 500 characters). The box beside it starts empty.
+         */
+        words: string;
+        /**
+         * Where they saw it: a path of the store (`/products/tee`), or a place ("Till 2").
+         */
+        page?: string;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/resources/customer-consents';
+};
+
+export type PostApiV1AdminResourcesCustomerConsentsErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1AdminResourcesCustomerConsentsError = PostApiV1AdminResourcesCustomerConsentsErrors[keyof PostApiV1AdminResourcesCustomerConsentsErrors];
+
+export type PostApiV1AdminResourcesCustomerConsentsResponses = {
+    /**
+     * The consent as it now stands
+     */
+    200: {
+        success: true;
+        data: {
+            consent: {
+                /**
+                 * The customer you named; null for a `contact`.
+                 */
+                customerId: string | null;
+                channel: 'email' | 'sms' | 'whatsapp';
+                /**
+                 * How the consent of a customer you named now stands. For a `contact` the same for everybody: `received`, or `pending` when the store confirms by e-mail.
+                 */
+                status: 'subscribed' | 'pending' | 'unsubscribed' | 'not_subscribed' | 'received';
+            };
+        };
+    };
+};
+
+export type PostApiV1AdminResourcesCustomerConsentsResponse = PostApiV1AdminResourcesCustomerConsentsResponses[keyof PostApiV1AdminResourcesCustomerConsentsResponses];
+
 export type GetApiV1AdminResourcesStaffData = {
     body?: never;
     path?: never;
@@ -42582,7 +42917,7 @@ export type GetApiV1AdminResourcesStaffData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
          */
         updatedSince?: string;
         /**
@@ -53673,7 +54008,7 @@ export type GetApiV1AdminResourcesInventoryLevelsData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
          */
         updatedSince?: string;
         /**
@@ -53752,7 +54087,7 @@ export type GetApiV1AdminResourcesSuppliersData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
          */
         updatedSince?: string;
         /**
@@ -54035,7 +54370,7 @@ export type GetApiV1AdminResourcesPurchaseOrdersData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
          */
         updatedSince?: string;
         /**
@@ -54636,7 +54971,7 @@ export type GetApiV1AdminResourcesInventoryTransfersData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
          */
         updatedSince?: string;
         /**
@@ -55191,7 +55526,7 @@ export type GetApiV1AdminResourcesAttributesData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
          */
         updatedSince?: string;
         /**
@@ -55667,7 +56002,7 @@ export type GetApiV1AdminResourcesAttributesByIdValuesData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
          */
         updatedSince?: string;
     };
@@ -56028,7 +56363,7 @@ export type GetApiV1AdminResourcesAttributeGroupsData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
          */
         updatedSince?: string;
     };
@@ -60689,7 +61024,7 @@ export type GetApiV1AdminResourcesCategoriesData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
          */
         updatedSince?: string;
         /**
@@ -60816,7 +61151,7 @@ export type GetApiV1AdminResourcesCollectionsData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
          */
         updatedSince?: string;
         /**
@@ -60887,7 +61222,7 @@ export type GetApiV1AdminResourcesBrandsData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
          */
         updatedSince?: string;
         /**
@@ -60962,7 +61297,7 @@ export type GetApiV1AdminResourcesPagesData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
          */
         updatedSince?: string;
         /**
@@ -61892,7 +62227,7 @@ export type GetApiV1AdminResourcesUrlRedirectsData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
          */
         updatedSince?: string;
         search?: string;
@@ -62326,7 +62661,7 @@ export type GetApiV1AdminResourcesSeoFieldsData = {
          */
         limit?: number;
         /**
-         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed.
          */
         updatedSince?: string;
     };

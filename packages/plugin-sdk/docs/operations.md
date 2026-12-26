@@ -2,7 +2,7 @@
 
 # Stable app API reference
 
-Every operation an app may call with `ctx.api.call(name, { path, query, body, idempotencyKey })`: 278 operations in 68 areas, generated from the contract this SDK release is sealed with (`stableContract` in `@scalius/plugin-sdk/testing`, which `createContractApi` checks calls against). Each answers `{ ok, status, data, error }`; `data` is the response below. A scope listed is enough on its own: a `write_*` scope includes its `read_*`. An app gets the whole answer (buyer contact fields read `null` without their scope) or a refusal, never an answer with fields left out. Money is integer minor units beside a `currency`; every list takes `cursor` and `limit` and answers `nextCursor`.
+Every operation an app may call with `ctx.api.call(name, { path, query, body, idempotencyKey })`: 279 operations in 69 areas, generated from the contract this SDK release is sealed with (`stableContract` in `@scalius/plugin-sdk/testing`, which `createContractApi` checks calls against). Each answers `{ ok, status, data, error }`; `data` is the response below. A scope listed is enough on its own: a `write_*` scope includes its `read_*`. An app gets the whole answer (buyer contact fields read `null` without their scope) or a refusal, never an answer with fields left out. Money is integer minor units beside a `currency`; every list takes `cursor` and `limit` and answers `nextCursor`.
 
 ## Operations
 
@@ -22,6 +22,7 @@ Every operation an app may call with `ctx.api.call(name, { path, query, body, id
 | conversations | [`create_message`](#conversationscreate_message), [`get`](#conversationsget), [`list`](#conversationslist), [`list_messages`](#conversationslist_messages) |
 | custom_field_definitions | [`get`](#custom_field_definitionsget), [`list`](#custom_field_definitionslist) |
 | custom_fields | [`get_brand_values`](#custom_fieldsget_brand_values), [`get_category_values`](#custom_fieldsget_category_values), [`get_collection_values`](#custom_fieldsget_collection_values), [`get_customer_values`](#custom_fieldsget_customer_values), [`get_order_values`](#custom_fieldsget_order_values), [`get_page_values`](#custom_fieldsget_page_values), [`get_product_values`](#custom_fieldsget_product_values), [`get_variant_values`](#custom_fieldsget_variant_values), [`set_brand_values`](#custom_fieldsset_brand_values), [`set_category_values`](#custom_fieldsset_category_values), [`set_collection_values`](#custom_fieldsset_collection_values), [`set_customer_values`](#custom_fieldsset_customer_values), [`set_order_values`](#custom_fieldsset_order_values), [`set_page_values`](#custom_fieldsset_page_values), [`set_product_values`](#custom_fieldsset_product_values), [`set_variant_values`](#custom_fieldsset_variant_values) |
+| customer_consents | [`create`](#customer_consentscreate) |
 | customer_segments | [`create`](#customer_segmentscreate), [`get`](#customer_segmentsget), [`list`](#customer_segmentslist), [`list_members`](#customer_segmentslist_members), [`update`](#customer_segmentsupdate) |
 | customers | [`bulk_tag`](#customersbulk_tag), [`create`](#customerscreate), [`get`](#customersget), [`list`](#customerslist), [`set_tags`](#customersset_tags), [`update`](#customersupdate) |
 | delivery_locations | [`import`](#delivery_locationsimport), [`list`](#delivery_locationslist) |
@@ -109,7 +110,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `status` | query | "open" \| "abandoned" |  | Only checkouts in this state; omitted, both |
 
 Response `data`:
@@ -233,7 +234,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 
 Response `data`:
 
@@ -398,7 +399,7 @@ Parameters:
 | `id` | path | string | yes | 1 to 180 characters |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 100; default `50` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 
 Response `data`:
 
@@ -496,7 +497,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `groupId` | query | string |  | Only the attributes of this group; 1 to 180 characters |
 | `search` | query | string |  | Only attributes whose name or slug contains this text (any case); 1 to 120 characters |
 | `trashed` | query | "true" \| "false" |  | true lists trashed attributes instead |
@@ -667,7 +668,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `status` | query | "draft" \| "published" |  | Only brands in this status; `published` brands are public |
 | `trashed` | query | "true" \| "false" |  | true lists trashed brands instead |
 
@@ -900,7 +901,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `parentId` | query | string |  | Only the direct children of this category; `root` lists the top level; 1 to 180 characters |
 | `trashed` | query | "true" \| "false" |  | true lists trashed categories instead |
 
@@ -1082,7 +1083,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `trashed` | query | "true" \| "false" |  | true lists trashed collections instead |
 
 Response `data`:
@@ -1222,6 +1223,7 @@ Body:
 | --- | --- | --- | --- |
 | `body` | string | yes | The text. A public reply reaches the buyer by the thread's own way: email for storefront threads, the chat channel for channel threads; 1 to 5000 characters |
 | `visibility` | "public" \| "internal" |  | `internal`: a staff note the buyer never sees; default `"public"` |
+| `payLink` | string |  | An order of this thread's buyer: the store writes its private pay link where `body` says `{payLink}`, as the reply leaves. Only in a chat-channel thread; needs read_orders. The link is never answered: the line reads back with a word in its place; 1 to 128 characters |
 
 Response `data`:
 
@@ -1260,7 +1262,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `status` | query | "open" \| "pending" \| "closed" |  | Only threads in this status |
 | `channel` | query | "whatsapp" \| "messenger" \| "instagram" \| "telegram" \| "viber" \| string |  | Only this chat channel's threads: a built-in channel (whatsapp, messenger, instagram, telegram, viber) or an app's own `<app id>:<key>` |
 
@@ -1703,6 +1705,31 @@ Response `data`:
 | `ownerId` | string | yes |  |
 | `fields` | { definition: [AdminCustomFieldDefinition](#admincustomfielddefinition), value?: unknown \| null, updatedAt: string \| null }[] | yes |  |
 
+## customer_consents
+
+### customer_consents.create
+
+`POST /api/v1/admin/resources/customer-consents`. Scopes: any one of `write_marketing`. Risk: write.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+
+Body:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `customerId` | string |  | A customer the store knows: their own e-mail or phone gets the consent. Leave out when you send a contact; 1 to 128 characters |
+| `contact` | { phone?: string, email?: string } |  | Somebody the store may not know yet: one phone number or one e-mail address |
+| `name` | string |  | What to call a customer the store does not know yet. Never changes the name of one it knows; at most 120 characters |
+| `channel` | "email" \| "sms" \| "whatsapp" | yes |  |
+| `words` | string | yes | The sentence the person agreed to, as they read it (at most 500 characters). The box beside it starts empty |
+| `page` | string |  | Where they saw it: a path of the store (`/products/tee`), or a place ("Till 2"); at most 300 characters |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `consent` | { customerId: string \| null, channel: "email" \| "sms" \| "whatsapp", status: "subscribed" \| "pending" \| "unsubscribed" \| "not_subscribed" \| "received" } | yes |  |
+
 ## customer_segments
 
 ### customer_segments.create
@@ -1755,7 +1782,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 
 Response `data`:
 
@@ -1890,7 +1917,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `email` | query | string |  | The customer's email, matched whole; an account that did not prove it is left out, since it may be somebody else's. Needs read_customer_emails; at most 254 characters; email |
 | `phone` | query | string |  | The customer's phone in E.164, matched whole; an account that did not prove it is left out, since it may be somebody else's. Needs read_customer_phones; pattern `^\+[1-9]\d{6,14}$` |
 | `ids` | query | string |  | Only these records: up to 90 comma-separated ids. Ids that match nothing are left out; the rest page in the list's order; 1 to 11610 characters |
@@ -2047,7 +2074,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `orderId` | query | string |  | Only this order's access; 1 to 80 characters |
 | `customerId` | query | string |  | Only access given by this customer's orders; 1 to 80 characters |
 
@@ -2109,7 +2136,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `productId` | query | string |  | Only this product's files and pools; 1 to 80 characters |
 
 Response `data`:
@@ -2230,7 +2257,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `ids` | query | string |  | Only these records: up to 90 comma-separated ids. Ids that match nothing are left out; the rest page in the list's order; 1 to 11610 characters |
 | `status` | query | "draft" \| "active" \| "paused" \| "archived" |  | Only discounts in this status; omitted, every status (archived too) |
 
@@ -2598,7 +2625,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 250; default `100` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `variantIds` | query | string |  | Only these SKUs: 1 to 90 variant ids, comma separated |
 | `productId` | query | string |  | Only this product's SKUs; 1 to 128 characters |
 | `locationId` | query | string |  | Only this location (`inventory_locations.list`); 1 to 128 characters |
@@ -2715,7 +2742,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `status` | query | "draft" \| "in_transit" \| "partially_received" \| "received" \| "cancelled" |  | Only transfers in this status |
 | `locationId` | query | string |  | Only transfers from or to this location; 1 to 128 characters |
 
@@ -3462,7 +3489,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `50` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `ids` | query | string |  | Only these orders: up to 50 comma-separated ids. Ids that match nothing are left out; 1 to 6450 characters |
 
 Response `data`:
@@ -3536,7 +3563,7 @@ Body:
 | `shippingMethodId` | string \| null |  | The delivery or pickup method; a physical line needs one with an address, or a pickup method; 1 to 180 characters |
 | `shippingAddress` | { countryCode: string, company?: string \| null, line1: string, line2?: string \| null, dependentLocality?: string \| null, locality?: string \| null, adminArea?: string \| null, postalCode?: string \| null, placeIds?: { city?, zone?, area? } } \| null |  | Where it ships; none for pickup, digital and service orders |
 | `billingAddress` | { countryCode: string, company?: string \| null, line1?: string \| null, line2?: string \| null, dependentLocality?: string \| null, locality?: string \| null, adminArea?: string \| null, postalCode?: string \| null, placeIds?: { city?, zone?, area? }, name?: string \| null } \| null |  | Omit or null when the shipping address bills |
-| `shippingMinor` | integer | yes | The delivery charge, in minor units of the store currency; 0 to 9000000000000 |
+| `shippingMinor` | integer \| "store" | yes | The delivery charge: an amount in minor units of the store currency, or `"store"`, what the store itself asks for the option in `shippingMethodId` at this address (what a buyer pays at checkout, free delivery over an amount included). Never left out |
 | `discountMinor` | integer |  | An order discount set by hand, in minor units of the store currency; 0 to 9000000000000 |
 | `paymentMethod` | "cod" \| "net_terms" |  | How the buyer pays: `cod` (cash on delivery) or `net_terms` (an invoice paid later by its due date: the order is placed unpaid, its stock reserved, and its payments are recorded with payments.create); default `"cod"` |
 | `paymentTerms` | { kind: "net", days: integer } |  | An invoice's terms, `{ kind: "net", days }` (1 to 365): the order is due that many days after it is placed. Only with `net_terms`; omitted, the store's net days (Settings → Payments) |
@@ -3583,7 +3610,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `status` | query | string |  | 1 to 64 characters |
 | `paymentStatus` | query | string |  | 1 to 64 characters |
 | `fulfillmentStatus` | query | string |  | 1 to 64 characters |
@@ -3672,7 +3699,7 @@ Body:
 | `shippingMethodId` | string \| null |  | The delivery or pickup method; a physical line needs one with an address, or a pickup method; 1 to 180 characters |
 | `shippingAddress` | { countryCode: string, company?: string \| null, line1: string, line2?: string \| null, dependentLocality?: string \| null, locality?: string \| null, adminArea?: string \| null, postalCode?: string \| null, placeIds?: { city?, zone?, area? } } \| null |  | Where it ships; none for pickup, digital and service orders |
 | `billingAddress` | { countryCode: string, company?: string \| null, line1?: string \| null, line2?: string \| null, dependentLocality?: string \| null, locality?: string \| null, adminArea?: string \| null, postalCode?: string \| null, placeIds?: { city?, zone?, area? }, name?: string \| null } \| null |  | Omit or null when the shipping address bills |
-| `shippingMinor` | integer | yes | The delivery charge, in minor units of the store currency; 0 to 9000000000000 |
+| `shippingMinor` | integer \| "store" | yes | The delivery charge: an amount in minor units of the store currency, or `"store"`, what the store itself asks for the option in `shippingMethodId` at this address (what a buyer pays at checkout, free delivery over an amount included). Never left out |
 | `discountMinor` | integer |  | An order discount set by hand, in minor units of the store currency; 0 to 9000000000000 |
 | `paymentMethod` | "cod" \| "net_terms" |  | How the buyer pays: `cod` (cash on delivery) or `net_terms` (an invoice paid later by its due date: the order is placed unpaid, its stock reserved, and its payments are recorded with payments.create); default `"cod"` |
 | `paymentTerms` | { kind: "net", days: integer } |  | An invoice's terms, `{ kind: "net", days }` (1 to 365): the order is due that many days after it is placed. Only with `net_terms`; omitted, the store's net days (Settings → Payments) |
@@ -3839,7 +3866,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `contentType` | query | "page" \| "article" |  | `page` (About Us, policies) or `article` (blog posts); omit for both |
 | `trashed` | query | "true" \| "false" |  | true lists trashed pages instead |
 
@@ -4124,7 +4151,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `status` | query | "pending" \| "processing" \| "paid" \| "failed" |  | Only payouts in this status |
 
 Response `data`:
@@ -4346,7 +4373,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 250; default `100` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `productIds` | query | string |  | Only these products: 1 to 100 product ids, comma separated |
 | `shippingProfileId` | query | string |  | Only the products in this profile (the default profile's id: every product without another); 1 to 128 characters |
 
@@ -4390,7 +4417,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `productIds` | query | string |  | Only these records: up to 90 comma-separated ids. Ids that match nothing are left out; the rest page in the list's order; 1 to 11610 characters |
 | `trashed` | query | "true" \| "false" |  | true reads trashed products instead |
 
@@ -4554,7 +4581,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `status` | query | "active" \| "draft" \| "trashed" |  | Omit for active and draft products |
 | `ids` | query | string |  | Only these records: up to 90 comma-separated ids. Ids that match nothing are left out; the rest page in the list's order; 1 to 11610 characters |
 | `sku` | query | string |  | The product with this SKU (any case); 1 to 100 characters |
@@ -4759,7 +4786,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `status` | query | "draft" \| "ordered" \| "partially_received" \| "received" \| "cancelled" |  | Only purchase orders in this status |
 | `supplierId` | query | string |  | 1 to 128 characters |
 | `locationId` | query | string |  | Only purchase orders arriving at this location; 1 to 128 characters |
@@ -4878,7 +4905,6 @@ Body:
 | `amountMinor` | integer | yes | What goes back, in minor units of the order's `currency`; at most what was paid less what was refunded; 1 to 9000000000000 |
 | `lines` | { orderItemId: string, quantity: integer }[] |  | Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds took off the order. They set no amount. Units not sent yet stay in the store when the refund gives back what they cost the buyer; when it gives less it only lowers their price, and they are still sent. They say what the refund's documents show, not what the order owes: money for units that have not come back settles no returned goods, any other refund does unless it is marked `goodwill`; 1 to 99 items |
 | `goodwill` | boolean |  | True for money given for no item (a late delivery): items that come back later are still owed in full. Without it, a refund settles what the order owes for returned goods, now or later. Not together with lines |
-| `charges` | { appId: string, key: string }[] |  | Which of the order's charges (a cash on delivery fee, a gift box) go back, as the order's `charges` name them: each whole and once. They set no amount: `amountMinor` holds their `totalMinor` beside what the lines cost, and with charges alone is exactly theirs. Goods refunded without naming a charge leave it with the store; refunding everything paid gives every charge back unnamed. Not together with `goodwill`; 1 to 50 items |
 | `reason` | string | yes | Why, for the order timeline (staff read it); 1 to 300 characters |
 | `settlement` | "original" \| "store_credit" |  | `original`: back to the payments it came from. `store_credit`: one new gift card for the whole amount, sent to the order contact. An app or agent may give store credit only for money a provider captured (or gift-card value); over a cash-on-delivery or recorded payment it is refused with reason `store_credit_needs_staff`; default `"original"` |
 | `gateway` | string |  | Refund only payments taken by this method (`cod`, a gateway id or an app provider's `<plugin id>:<provider id>`); 1 to 160 characters |
@@ -5121,7 +5147,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `productId` | query | string |  | Only this product's reviews; 1 to 128 characters |
 | `status` | query | "pending" \| "published" \| "rejected" \| "withdrawn" |  | Only reviews in this status (`pending` is the moderation queue); omitted, every status |
 | `customerId` | query | string |  | Only this customer's reviews; 1 to 128 characters |
@@ -5225,7 +5251,7 @@ Parameters:
 | `ids` | query | string |  | Comma-separated resource ids, at most 50; at most 4000 characters |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 
 Response `data`:
 
@@ -5622,7 +5648,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `active` | query | "true" \| "false" |  | `true`: only staff who can work now; `false`: only suspended and removed ones. Omitted: everyone |
 
 Response `data`:
@@ -5686,7 +5712,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `status` | query | "active" \| "archived" |  | Only suppliers in this status |
 
 Response `data`:
@@ -5799,7 +5825,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 
 Response `data`:
 
@@ -5850,7 +5876,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `kind` | query | "product" \| "variant" |  | default `"product"` |
 | `productId` | query | string |  | Only this product (kind product) or its SKUs (kind variant); 1 to 180 characters |
 | `taxClassId` | query | string |  | Only products or SKUs put in this class; 1 to 180 characters |
@@ -6395,7 +6421,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `search` | query | string |  | 1 to 255 characters |
 
 Response `data`:
@@ -6684,7 +6710,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `50` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `orderId` | query | string |  | The order; leave it out to list the app's own records across the store; 1 to 80 characters |
 | `orderItemId` | query | string |  | Only this line's records; 1 to 80 characters |
 | `status` | query | "active" \| "expired" \| "voided" |  | `active`: not voided, lifetime or not yet ended; `expired`: a period that ended; `voided` |
@@ -7563,9 +7589,8 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `currency` | string | yes | The store's currency when the order was placed: every amount here is in it. An order in another currency is converted at the rate its checkout locked |
 | `netSalesMinor` | integer | yes | The goods after discounts, returned goods and money given back; without tax. Money given back that names no item is taken off here and off no line, so the lines may add up to more |
 | `shippingMinor` | integer | yes | The delivery charge the buyer paid, less what was given back of it; without tax |
-| `chargesMinor` | integer | yes | What apps charged beside goods and delivery (a fee for cash on delivery, a gift box), less what was given back of it; without tax |
 | `taxMinor` | integer | yes | The tax of what was kept |
-| `revenueMinor` | integer | yes | All the order brought in, without tax: goods, delivery and the apps' charges, after discounts, returned goods and money given back. Work out a profit from this, never from its parts: a later version may add to them. 0 for an order that is not `counted` |
+| `revenueMinor` | integer | yes | All the order brought in, without tax: goods, delivery and any charge of its own, after discounts, returned goods and money given back. Work out a profit from this, never from its parts: a later version may add to them. 0 for an order that is not `counted` |
 | `costMinor` | integer | yes | What the kept units cost, as each item's cost stood when it was sold: only the units with a known cost (`unitsCosted`) |
 | `unitsKept` | integer | yes | Units that cost the store something. A sold unit does unless it is back on the shelf, or never left: one that came back damaged, or was refunded and never sent back, still counts, and so does one still to be sent |
 | `unitsCosted` | integer | yes | Those of `unitsKept` whose cost was known when they were sold. Fewer than `unitsKept`: `costMinor` is not the whole cost |
@@ -7581,14 +7606,14 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `lines` | { productId: string, variantId: string, title: string, quantity: integer, unitPriceMinor: integer, totalMinor: integer }[] | yes |  |
 | `subtotalMinor` | integer | yes | at least 0 |
 | `discountMinor` | integer | yes | Every discount: the one set by hand and the store's apps'. Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency; at least 0 |
-| `shippingMinor` | integer | yes | Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency; at least 0 |
+| `shippingMinor` | integer \| null | yes | Delivery; null while the buyer has yet to choose one of `deliveryOptions`: tax and the total then hold no delivery. Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency; at least 0 |
 | `taxMinor` | integer | yes | Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency; at least 0 |
 | `totalMinor` | integer | yes | at least 0 |
 | `taxLabel` | string | yes |  |
 | `pricesIncludeTax` | boolean | yes |  |
 | `appDiscounts` | { appId: string, title: string, amountMinor: integer, shippingMinor: integer }[] | yes |  |
-| `charges` | { appId: string, key: string, title: string, amountMinor: integer, taxMinor: integer }[] | yes | Charges the store's apps add (a cash fee, a gift box), each in `totalMinor`; no discount reaches them |
 | `pointOfSale` | { locationId: string, tenderedMinor: integer, changeMinor: integer, dueMinor: integer } \| null | yes | An in-person sale: its counter and what its tenders pay; null otherwise |
+| `deliveryOptions` | { shippingMethodId: string, name: string, kind: "delivery" \| "pickup", amountMinor: integer }[] \| null | yes | What the store offers at the address, when the quote asked with `shippingMinor: "store"` and no `shippingMethodId`: as checkout shows them, the apps' changes included. Empty: the store does not deliver there. Null otherwise |
 
 ### OrderResource
 
@@ -7625,7 +7650,6 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `lines` | { id: string, productId: string, variantId: string \| null, title: string \| null, variantLabel: string \| null, buyer?: { title, variantLabel }, sku: string \| null, quantity: integer, fulfilledQuantity: integer, fulfillableQuantity?: integer, addedAt?: string, unitPriceMinor: integer, subtotalMinor: integer, discountMinor: integer, taxMinor: integer, purchaseOptions: string[], properties: { key, label, value, displayValue, priceMinor, appId, textRevision?, revision?, confirmation? }[], addOns: { appId, title, totalMinor, amountMinor, per, units }[], bundle?: { id, title, kind, parent, anchor, units, perUnit } \| null }[] | yes |  |
 | `attributes` | Record<string, string> | yes | its keys are `<app id>.<key>`; an app reads and writes only its own |
 | `discountApplications` | { source: "store" \| "app", discountId: string \| null, appId: string \| null, title: string, code: string \| null, method: "automatic" \| "code", amountMinor: integer, shippingAmountMinor: integer, lines: { orderItemId, amountMinor }[] }[] | yes |  |
-| `charges` | { appId: string, key: string, title: string, amountMinor: integer, taxMinor: integer, totalMinor: integer, taxable: boolean, refunded: boolean }[] | yes |  |
 | `pointOfSale` | { locationId: string, staffMemberId: string \| null, tenders: { via, amountMinor, reference }[], tenderedMinor: integer, changeMinor: integer } \| null | yes |  |
 | `placedAt` | string \| null | yes | 1 to 40 characters; ISO 8601 date-time |
 | `createdAt` | string | yes | 1 to 40 characters; ISO 8601 date-time |

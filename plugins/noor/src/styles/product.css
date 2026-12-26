@@ -1,0 +1,208 @@
+/* ── Product page ───────────────────────────────────────────────────────── */
+
+/* The way back: on phones the one step up, on computers the whole path. */
+.noor-crumbs ol { display: flex; align-items: center; gap: 0.25rem; min-block-size: 3rem; font-size: var(--n-14); line-height: 1.5; color: var(--n-muted); }
+.noor-crumbs li { display: inline-flex; align-items: center; gap: 0.25rem; min-inline-size: 0; }
+.noor-crumbs li:not(:last-child) { flex: none; }
+.noor-crumbs li > :is(a, [aria-current]) { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.noor-crumbs a { display: inline-flex; align-items: center; min-block-size: 2.75rem; }
+.noor-crumbs a:hover { color: var(--n-ink); text-decoration: underline; text-underline-offset: 0.2em; }
+@media (max-width: 63.99rem) {
+  .noor-crumbs li:not(:nth-last-child(2)) { display: none; }
+  .noor-crumbs li { flex-direction: row-reverse; }
+  .noor-crumbs .noor-icon.is-dir { scale: -1 1; }
+  [dir="rtl"] .noor-crumbs .noor-icon.is-dir { scale: 1 1; }
+}
+
+.noor-pdp { display: grid; gap: 1rem; align-items: start; }
+.noor-pdp-media, .noor-pdp-buy { min-inline-size: 0; }
+/* The store's parts bring the page's container; inside Noor's wrap they add no second gutter. */
+.site-root .noor-s-pdp .noor-wrap .sf-container { max-inline-size: none; padding-inline: 0; }
+
+/* ── The photos ─────────────────────────────────────────────────────────── */
+
+.noor-photos-island { position: relative; display: block; margin-inline: calc(var(--n-gutter) * -1); }
+.noor-photos { display: grid; grid-auto-flow: column; grid-auto-columns: 100%; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; touch-action: pan-x pan-y; }
+.noor-photos::-webkit-scrollbar { display: none; }
+.noor-photos > li { scroll-snap-align: start; scroll-snap-stop: always; }
+.noor-photos > li:only-child { aspect-ratio: var(--shape, var(--theme-image-ratio, 4 / 5)); }
+.noor-photos a { position: absolute; inset: 0; cursor: zoom-in; -webkit-tap-highlight-color: transparent; }
+/* A photo fills its frame to the edge, so its ring is drawn inside. */
+.noor-photos a:focus-visible { outline-offset: -4px; }
+.noor-photos video { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: contain; background: var(--n-table); }
+.noor-photos-play { position: absolute; inset-inline-start: 0.75rem; inset-block-end: 0.75rem; display: inline-flex; align-items: center; gap: 0.5rem; min-block-size: 2.75rem; padding-inline: 0.875rem 1rem; border-radius: 999px; background: var(--n-bg); color: var(--n-ink); font-size: var(--n-14); font-weight: 600; font-variant-numeric: tabular-nums; }
+.noor-photos-play:has(> :only-child) { padding-inline: 0.75rem; }
+.noor-photos-play .noor-icon { fill: currentColor; }
+.noor-photos a[data-video] { cursor: pointer; }
+.noor-photos-count { position: absolute; inset-inline-end: 0.75rem; inset-block-end: 0.75rem; padding: 0.125rem 0.5rem; border-radius: 999px; background: var(--n-bg); color: var(--n-ink); font-size: var(--n-12); line-height: 1.5; font-variant-numeric: tabular-nums; pointer-events: none; }
+/* A playing video has its own controls below. */
+.noor-photos-island:has(video) .noor-photos-count { inset-block: 0.75rem auto; }
+/* Without a photo a phone's page begins with the name, once; beside the column on a wider screen it stands on the plate. */
+.noor-pdp-media:has(> .noor-photos-none) { display: none; }
+
+@media (min-width: 48rem) {
+  .noor-pdp { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2rem; }
+  .noor-pdp.is-flipped .noor-pdp-media { order: 2; }
+  .noor-photos-island { margin-inline: 0; }
+  .noor-pdp-media:has(> .noor-photos-none) { display: block; }
+  .noor-photos-none { aspect-ratio: 4 / 3; }
+  .noor-photos-none .noor-plate { padding: 1.5rem; font-size: var(--n-40-64); }
+  /* The shorter of the two waits beside the longer. */
+  :is(.noor-pdp-media, .noor-pdp-buy) { position: sticky; inset-block-start: calc(var(--noor-sticky) + var(--sticky-column-shift, 0px)); }
+}
+@media (min-width: 64rem) {
+  .noor-pdp { grid-template-columns: minmax(0, 7fr) minmax(0, 4.4fr); gap: clamp(2.5rem, 6vw, 6rem); }
+  .noor-pdp.is-flipped { grid-template-columns: minmax(0, 4.4fr) minmax(0, 7fr); }
+  .noor-photos { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; overflow: visible; }
+  /* The first is large; an even number ends large, so no hole is left beside the last. */
+  .noor-photos > li:is(:first-child, :last-child:nth-child(even)) { grid-column: 1 / -1; aspect-ratio: var(--shape, var(--theme-image-ratio, 4 / 5)); }
+  .noor-photos-count { display: none; }
+}
+
+/* ── The buy column ─────────────────────────────────────────────────────── */
+
+.noor-pdp-buy { display: grid; align-content: start; }
+.noor-pdp-buy > .noor-eyebrow { margin-block-end: 0.25rem; }
+.noor-pdp-buy > .noor-eyebrow a:hover { text-decoration: underline; text-underline-offset: 0.2em; }
+.noor-pdp-buy > .noor-h1 { overflow-wrap: anywhere; }
+/* A very long name is a sentence, not a poster. */
+.noor-pdp-buy > .noor-h1.is-long { font-family: var(--n-text); font-size: var(--n-20); font-weight: 600; line-height: 1.35; text-wrap: pretty; }
+@media (min-width: 64rem) {
+  .noor-pdp-buy > .noor-h1.is-long { font-family: var(--n-display); font-size: var(--n-28); font-weight: var(--theme-heading-weight, 400); line-height: 1.2; }
+  .noor-pdp-buy > .noor-h1.is-long.is-bangla { line-height: 1.4; }
+}
+
+/* The store's form, by its hooks: one column, one distance, lines instead of boxes. */
+.noor-pdp-buy [data-product-summary] { font-size: var(--n-16); }
+.noor-pdp-buy :has(> [data-buy-part="price"]) { margin: 0; padding: 0.5rem 0 0; border: 0; }
+.noor-pdp-buy [data-buy-part="price"] { gap: 0 0.75rem; align-items: baseline; }
+.noor-pdp-buy [data-price-current] { font-size: var(--n-20); font-weight: 600; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.noor-pdp-buy [data-price-regular] { font-size: var(--n-16); font-variant-numeric: tabular-nums; }
+.noor-pdp-buy [data-buy-part="price"]:has([data-price-regular]:not(.hidden)) [data-price-current] { color: var(--n-sale); }
+.noor-pdp-buy [data-price-badge] { padding: 0; background: none; color: var(--n-sale); font-size: var(--n-14); font-weight: 600; }
+.noor-pdp-buy [data-buy-part="stock"] { margin-block-start: 0.25rem; }
+.noor-pdp-buy [data-stock-tone] { padding: 0; border: 0; font-size: var(--n-14); color: var(--n-muted); }
+.noor-pdp-buy [data-stock-tone] span { font-weight: 400; }
+
+.noor-pdp-buy [data-buy-part="options"] { display: grid; gap: 0.75rem; margin-block: 1rem 0; }
+.noor-pdp-buy [data-buy-part="options"] > * { margin: 0; }
+.noor-pdp-buy [data-buy-field-part="label"] { margin-block-end: 0.5rem; font-size: var(--n-14); font-weight: 600; line-height: 1.5; color: var(--n-ink); }
+.noor-pdp-buy [data-buy-field="option"] [data-buy-field-part="control"] { gap: 0.5rem; }
+.noor-pdp-buy [data-buy-field-part="value"] { block-size: auto; min-block-size: 2.75rem; min-inline-size: 2.75rem; padding: 0.5rem 0.875rem; border: 1px solid var(--n-line); border-radius: var(--n-radius); background: var(--n-bg); color: var(--n-ink); font-size: var(--n-14); font-weight: 400; line-height: 1.3; box-shadow: none; transition: border-color var(--n-press), box-shadow var(--n-press); }
+.noor-pdp-buy [data-buy-field-part="value"]:hover { border-color: var(--n-ink); }
+.noor-pdp-buy [data-buy-field-part="value"][aria-pressed="true"] { border-color: var(--n-ink); box-shadow: inset 0 0 0 1px var(--n-ink); }
+/* What cannot be bought stays, struck through; chosen, the form says it is sold out. */
+.noor-pdp-buy [data-option-availability]:not([data-option-availability="available"]) { color: var(--n-muted); }
+.noor-pdp-buy [data-option-availability="incompatible"] { border-style: dashed; }
+/* A colour: its dot and its name. */
+.noor-pdp-buy [data-option-swatch] { gap: 0.5rem; padding-inline: 0.625rem 0.875rem; }
+.noor-pdp-buy [data-option-swatch] > :first-child { flex: none; inline-size: 1.25rem; block-size: 1.25rem; min-inline-size: 0; }
+.noor-pdp-buy [data-option-swatch] [data-buy-field-part="name"] { position: static; inline-size: auto; block-size: auto; margin: 0; overflow: visible; clip-path: none; }
+
+.noor-pdp-buy [data-buy-part="quantity"] { display: flex; align-items: center; justify-content: space-between; margin-block-start: 1rem; }
+.noor-pdp-buy [data-buy-part="quantity"][hidden] { display: none; }
+.noor-pdp-buy [data-buy-part="quantity"] [data-buy-field-part="label"] { margin: 0; }
+.noor-pdp-buy [data-buy-part="quantity"] :is(button, input) { block-size: 2.75rem; border-color: var(--n-line); background: var(--n-bg); }
+.noor-pdp-buy [data-buy-part="quantity"] input { inline-size: 2.75rem; border-inline: 0; font-weight: 600; }
+
+/* One green button for the next step; the quicker way under it is a line. */
+.noor-pdp-buy [data-buy-part="actions"] { flex-direction: column; gap: 0.75rem; padding-block-start: 0.5rem; }
+.noor-pdp-buy [data-buy-part="actions"]::before { block-size: 0.75rem !important; }
+.noor-pdp-buy [data-action] { min-block-size: 3.25rem; font-size: var(--n-16); font-weight: 600; transition: background-color var(--n-press), border-color var(--n-press); }
+.noor-pdp-buy [data-action="add-to-cart"]:not(:disabled) { border-color: var(--n-brand); background: var(--n-brand); color: var(--n-brand-ink); }
+.noor-pdp-buy [data-action="add-to-cart"]:not(:disabled):hover { background: color-mix(in oklab, var(--n-brand) 88%, var(--n-ink)); }
+.noor-pdp-buy [data-action="add-to-cart"] svg { display: none; }
+.noor-pdp-buy [data-action="buy-now"]:not(:disabled) { border-color: var(--n-field); background: none; color: var(--n-ink); }
+.noor-pdp-buy [data-action="buy-now"]:not(:disabled):hover { border-color: var(--n-ink); }
+
+/* What the store promises, in as many quiet lines. */
+.noor-pdp-buy [data-product-facts] { margin-block-start: 0.75rem; }
+.noor-pdp-buy [data-product-facts] ul { display: grid; gap: 0.25rem; border: 0; background: none; font-size: var(--n-14); line-height: 1.5; }
+.noor-pdp-buy [data-product-facts] :is(li, li > *) { padding: 0; border: 0; }
+.noor-pdp-buy [data-fact-part="icon"] { display: none; }
+.noor-pdp-buy [data-fact-part="title"] { display: inline; color: var(--n-ink); }
+.noor-pdp-buy [data-fact-part="detail"] { display: inline; margin-inline-start: 0.375rem; color: var(--n-muted); }
+
+.noor-pdp-buy :is([data-kit-contents], [data-buy-part="warranty"] details) { border: 0; border-block: 1px solid var(--n-line); border-radius: 0; background: none; }
+/* What a set holds reads as one more fold. */
+.noor-pdp-buy [data-kit-contents] > * { border-color: var(--n-line); }
+.noor-pdp-buy :is([data-kit-contents] > :not(ul), [data-kit-part="item"], [data-buy-part="warranty"] summary) { padding-inline: 0; }
+.noor-pdp-buy [data-kit-part="summary"] { font-size: var(--n-16); }
+.noor-pdp-buy [data-kit-part="item"] > :first-child { border: 0; border-radius: 0; background: var(--n-table); }
+.noor-pdp-buy [data-kit-part="item"] > img:first-child { mix-blend-mode: multiply; }
+
+/* ── Folds ──────────────────────────────────────────────────────────────── */
+
+.noor-folds { margin-block-start: 1.5rem; border-block-end: 1px solid var(--n-line); }
+.noor-fold { border-block-start: 1px solid var(--n-line); interpolate-size: allow-keywords; }
+.noor-fold > summary, .noor-fold-link { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-block-size: 3.5rem; list-style: none; cursor: pointer; }
+.noor-fold > summary::-webkit-details-marker { display: none; }
+.noor-fold h2, .noor-fold-link { font-family: var(--n-text); font-size: var(--n-16); font-weight: 600; line-height: 1.4; letter-spacing: 0; text-transform: none; }
+.noor-fold-link { border-block-start: 1px solid var(--n-line); }
+.noor-fold > summary:hover h2, .noor-fold-link:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.3em; }
+.noor-fold > summary .noor-icon { transition: rotate var(--n-change); }
+.noor-fold[open] > summary .noor-icon { rotate: 180deg; }
+.noor-fold::details-content { block-size: 0; overflow: clip; transition: block-size var(--n-change), content-visibility var(--n-change); transition-behavior: allow-discrete; }
+.noor-fold[open]::details-content { block-size: auto; }
+.noor-fold-body { padding-block-end: 1.5rem; }
+
+/* The merchant's own text. */
+.noor-rich { font-size: var(--n-16); line-height: 1.6; color: var(--n-muted); overflow-wrap: anywhere; }
+.noor-rich > * + * { margin-block-start: 0.75rem; }
+.noor-rich :is(h1, h2, h3, h4, strong, th) { color: var(--n-ink); font-weight: 600; }
+.noor-rich :is(h1, h2, h3, h4) { font-family: var(--n-text); font-size: var(--n-16); line-height: 1.4; }
+.noor-rich :is(ul, ol) { padding-inline-start: 1.25rem; }
+.noor-rich ul { list-style: disc; }
+.noor-rich ol { list-style: decimal; }
+.noor-rich a { color: var(--n-ink); text-decoration: underline; text-underline-offset: 0.2em; }
+.noor-rich :is(img, video) { max-inline-size: 100%; block-size: auto; }
+.noor-rich table { display: block; overflow-x: auto; font-size: var(--n-14); }
+.noor-rich :is(th, td) { padding: 0.5rem 1.5rem 0.5rem 0; border-block-end: 1px solid var(--n-line); text-align: start; }
+
+.noor-facts { display: grid; font-size: var(--n-14); line-height: 1.5; }
+.noor-facts > div { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 1rem; padding-block: 0.5rem; border-block-start: 1px solid var(--n-line); }
+.noor-facts > div:first-child { border: 0; padding-block-start: 0; }
+.noor-facts dt { color: var(--n-muted); }
+.noor-facts .is-group { display: block; }
+.noor-facts .is-group dt { color: var(--n-ink); font-weight: 600; }
+.noor-answers { display: grid; gap: 1rem; }
+.noor-answers dt { font-weight: 600; }
+.noor-answers dd { color: var(--n-muted); white-space: pre-line; }
+
+/* ── Below: what others say, what else to look at ───────────────────────── */
+
+.noor-pdp-more { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--n-section); padding-block: var(--n-section); }
+.noor-pdp-more > *:empty { display: none; }
+.noor-pdp-more [data-product-module] { margin: 0; padding: 0; border: 0; background: none; }
+.noor-pdp-more [data-product-module] h2 { margin-block-end: var(--n-head); font-size: var(--n-28-40); }
+.noor-pdp-more [data-product-module="reviews"] h2 { margin: 0; }
+/* Three across, the eight the store sends would leave a hole. */
+@media (min-width: 48rem) and (max-width: 63.99rem) { .noor-pdp-more [data-recs-part="list"] > * > :nth-child(n + 7) { display: none; } }
+/* The store's row of what this browser saw, on the same table. */
+.noor-pdp-more [data-product-module="recently-viewed"] a > div { aspect-ratio: var(--theme-image-ratio, 4 / 5); border-radius: 0; background: var(--n-table); }
+/* No review yet is one line, not a room. */
+.noor-reviews.is-none [data-product-module] { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1.5rem; padding-block: 1rem; border-block: 1px solid var(--n-line); }
+.noor-reviews.is-none [data-product-module] > * { margin: 0; padding: 0; border: 0; }
+.noor-reviews.is-none [data-product-module] > p:last-of-type { order: -1; }
+.noor-reviews.is-none [data-product-module] h2 { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* ── The large view: the light table, as wide as the screen ─────────────── */
+
+.noor-zoom { position: fixed; inset: 0; inline-size: 100%; block-size: 100%; max-inline-size: none; max-block-size: none; margin: 0; padding: 0; border: 0; overflow: hidden; background: none; color: var(--n-table-ink); }
+.noor-zoom::backdrop { background: none; }
+.noor-zoom-ground { position: absolute; inset: 0; background: var(--n-table); }
+.noor-zoom > ul { position: absolute; inset: 0; display: flex; overflow-x: auto; overflow-y: hidden; overscroll-behavior: contain; scroll-snap-type: x mandatory; scrollbar-width: none; touch-action: pan-x; container-type: size; }
+.noor-zoom > ul::-webkit-scrollbar { display: none; }
+.noor-zoom[data-closer] > ul { overflow: hidden; touch-action: none; }
+.noor-zoom li { flex: none; display: grid; place-items: center; inline-size: 100%; block-size: 100%; scroll-snap-align: center; scroll-snap-stop: always; }
+.noor-zoom img { inline-size: min(100cqw, 100cqh * var(--shape)); block-size: auto; max-inline-size: none; aspect-ratio: var(--shape); object-fit: contain; mix-blend-mode: multiply; cursor: zoom-in; user-select: none; -webkit-touch-callout: none; will-change: transform; }
+.noor-zoom[data-closer] img { cursor: grab; }
+.noor-zoom .noor-round { --n-surface: var(--n-bg); position: absolute; }
+.noor-zoom .is-close { inset-block-start: max(0.75rem, env(safe-area-inset-top)); inset-inline-end: 0.75rem; }
+.noor-zoom-place { position: absolute; inset-block-start: max(0.75rem, env(safe-area-inset-top)); inset-inline-start: 0.75rem; min-inline-size: 2.75rem; padding: 0.125rem 0.625rem; margin-block: 0.625rem; border-radius: 999px; background: var(--n-bg); color: var(--n-ink); font-size: var(--n-14); line-height: 1.4; text-align: center; font-variant-numeric: tabular-nums; pointer-events: none; }
+.noor-zoom-place:empty, .noor-zoom[data-one] :is(.is-previous, .is-next) { display: none; }
+.noor-zoom :is(.is-previous, .is-next) { inset-block-start: calc(50% - 1.375rem); }
+.noor-zoom .is-previous { inset-inline-start: 0.75rem; }
+.noor-zoom .is-next { inset-inline-end: 0.75rem; }
+@media (hover: none) { .noor-zoom :is(.is-previous, .is-next) { opacity: 0; pointer-events: none; } }
+.noor-zoom :is(.is-previous, .is-next):focus-visible { opacity: 1; }

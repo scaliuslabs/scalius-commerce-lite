@@ -66,7 +66,7 @@ import {
 import { isoTimestampSchema } from "../../schemas/timestamps";
 import { nextCursorSchema } from "../../utils/bounded-page";
 import { created, ok } from "../../utils/api-response";
-import { epochSeconds, keysetRowsPage, resourcePage, resourcePageQueryWith, updatedOrder, updatedSeconds, type ResourceRowFields } from "../../utils/resource-page";
+import { keysetRowsPage, resourcePage, resourcePageQueryWith, updatedOrder, updatedSeconds, type ResourceRowFields } from "../../utils/resource-page";
 import { inventoryTransferActionsSchema, purchaseOrderActionsSchema } from "../../schemas/record-actions";
 import { costsVisible } from "./cost-access";
 import { requestActorId } from "./request-actor";
@@ -172,12 +172,12 @@ app.openapi(createRoute({
   if (query.variantIds) where.push(inJsonArray(inventoryLevels.variantId, query.variantIds));
   if (query.locationId) where.push(eq(inventoryLevels.locationId, query.locationId));
   if (query.productId) where.push(eq(productVariants.productId, query.productId));
-  if (query.updatedSince) where.push(gte(sql`${inventoryLevels.updatedAt}`, epochSeconds(query.updatedSince)));
   const page = await keysetRowsPage({
     shape: LEVEL_CURSOR,
     after: levelsAfter,
-    cursor: query.cursor,
-    limit: query.limit,
+    db,
+    query,
+    updated: inventoryLevels.updatedAt,
     where,
     rows: (condition, limit) => db.select({
       variantId: inventoryLevels.variantId,
@@ -251,13 +251,13 @@ app.openapi(createRoute({
   const db = c.get("db");
   const where: SQL[] = [];
   if (query.status) where.push(eq(suppliers.status, query.status));
-  if (query.updatedSince) where.push(gte(sql`${suppliers.updatedAt}`, epochSeconds(query.updatedSince)));
   const order = updatedOrder(suppliers.updatedAt, suppliers.id);
   const page = await keysetRowsPage({
     shape: { sort: "updatedAt", direction: "asc", kinds: ["number"] },
     after: (cursor) => keysetCondition(order, cursor),
-    cursor: query.cursor,
-    limit: query.limit,
+    db,
+    query,
+    updated: suppliers.updatedAt,
     where,
     rows: (condition, limit) => db.select().from(suppliers).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: (rows) => rows.map(supplierResource),
@@ -426,12 +426,11 @@ app.openapi(createRoute({
   if (query.status) where.push(eq(purchaseOrders.status, query.status));
   if (query.supplierId) where.push(eq(purchaseOrders.supplierId, query.supplierId));
   if (query.locationId) where.push(eq(purchaseOrders.destinationLocationId, query.locationId));
-  if (query.updatedSince) where.push(gte(sql`${purchaseOrders.updatedAt}`, epochSeconds(query.updatedSince)));
   const order = updatedOrder(purchaseOrders.updatedAt, purchaseOrders.id);
   const page = await resourcePage({
     order,
-    cursor: query.cursor,
-    limit: query.limit,
+    db,
+    query,
     where,
     ids: (fields, condition, limit) => db.select(fields).from(purchaseOrders).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: (ids) => readPurchaseOrderRepresentations(db, ids),
@@ -644,12 +643,11 @@ app.openapi(createRoute({
   const db = c.get("db");
   const where: SQL[] = [];
   if (query.status) where.push(eq(inventoryTransfers.status, query.status));
-  if (query.updatedSince) where.push(gte(sql`${inventoryTransfers.updatedAt}`, epochSeconds(query.updatedSince)));
   const order = updatedOrder(inventoryTransfers.updatedAt, inventoryTransfers.id);
   const page = await resourcePage({
     order,
-    cursor: query.cursor,
-    limit: query.limit,
+    db,
+    query,
     where,
     ids: (fields, condition, limit) => query.locationId
       ? transfersAtLocation(db, query.locationId, fields, condition, limit)

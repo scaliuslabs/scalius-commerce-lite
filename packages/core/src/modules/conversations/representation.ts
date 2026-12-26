@@ -17,7 +17,7 @@ import {
 } from "@scalius/database/schema";
 import { buildEventRepresentation, type EventRepresentation } from "@scalius/shared/events";
 import { allProtectedData } from "@scalius/shared/plugins/protected-data";
-import { and, asc, eq, gte, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, sql, type SQL } from "drizzle-orm";
 
 type ThreadRow = typeof conversations.$inferSelect;
 type MessageRow = typeof conversationMessages.$inferSelect;
@@ -157,14 +157,12 @@ export async function readConversationRepresentation(db: Database, conversationI
 export function listConversationRows(db: Database, options: {
   status?: ThreadRow["status"];
   channel?: string;
-  updatedSinceSeconds?: number;
   after?: SQL;
   limit: number;
 }): Promise<ThreadRow[]> {
   const where: SQL[] = [];
   if (options.status) where.push(eq(conversations.status, options.status));
   if (options.channel) where.push(eq(conversations.channel, options.channel));
-  if (options.updatedSinceSeconds !== undefined) where.push(gte(conversations.updatedAt, options.updatedSinceSeconds));
   if (options.after) where.push(options.after);
   return db.select().from(conversations).where(where.length ? and(...where) : undefined)
     .orderBy(asc(conversations.updatedAt), asc(conversations.id))

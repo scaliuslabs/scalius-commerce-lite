@@ -85,7 +85,14 @@ function uploadFieldNode(attribute: CheckoutAttribute, name: string, value: stri
   return wrapper;
 }
 
-function fieldNode(attribute: CheckoutAttribute, block: BuyerUiBlock, options: BuyerUiOptions, computed?: ReadonlyArray<{ value: string; label: string }>): HTMLElement {
+/** What the buyer filled in at an order or account slot, by key, from the block the button stands in; null while one of them needs another look. */
+function filledIn(button: HTMLElement): Record<string, string> | null {
+  const controls = [...(button.closest("[data-buyer-ui-app]")?.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>("[data-buyer-input]") ?? [])];
+  if (controls.some((control) => !control.reportValidity())) return null;
+  return Object.fromEntries(controls.map((control) => [control.dataset.buyerInput!, control instanceof HTMLInputElement && control.type === "checkbox" ? String(control.checked) : control.value]));
+}
+
+function fieldNode(attribute: CheckoutAttribute, block: BuyerUiBlock, options: BuyerUiOptions, computed?: ReadonlyArray<{ value: string; label: string }>, input = false): HTMLElement {
   const name = `${block.appId}.${attribute.key}`;
   const checkout = isCheckoutSlot(block.target);
   // A cart surface shows the buyer's current answer; an order page the one it kept.
@@ -95,8 +102,10 @@ function fieldNode(attribute: CheckoutAttribute, block: BuyerUiBlock, options: B
   const wrapper = element("div", "space-y-1");
   const label = element("label", "block text-sm font-medium text-foreground", attribute.label);
   const control = element(model.tag, model.tag === "input" && attribute.type === "boolean" ? "h-4 w-4 accent-primary" : controlClass);
-  control.id = `buyer-${block.target}-${name}`;
-  control.dataset.buyerAttribute = name;
+  // Under every line of an order the slot repeats: each control has a name of its own.
+  control.id = `buyer-${block.target}-${name}${input && block.lineKey ? `-${block.lineKey}` : ""}`;
+  if (input) control.dataset.buyerInput = attribute.key;
+  else control.dataset.buyerAttribute = name;
   label.htmlFor = control.id;
   for (const [key, input] of Object.entries(model.attributes)) {
     if (input === undefined || input === false) continue;
@@ -111,12 +120,14 @@ function fieldNode(attribute: CheckoutAttribute, block: BuyerUiBlock, options: B
   if (control instanceof HTMLTextAreaElement) control.rows = 2;
   control.value = value;
   if (control instanceof HTMLInputElement && attribute.type === "boolean") control.checked = model.checked;
-  if (!checkout) control.disabled = true;
+  if (!checkout && !input) control.disabled = true;
   wrapper.append(label, control);
   if (attribute.help) {
     const help = element("p", "text-sm text-muted-foreground", attribute.help);
     help.id = `${control.id}-help`; control.setAttribute("aria-describedby", help.id); wrapper.append(help);
   }
+  // The store keeps none of it: the button's route gets it.
+  if (input) return wrapper;
   onTextEdit(control, () => {
     const current = control instanceof HTMLInputElement && attribute.type === "boolean" ? String(control.checked) : control.value;
     control.setCustomValidity(writeBuyerAttribute(name, current) ? "" : "This answer could not be saved. Try again.");
@@ -167,6 +178,8 @@ function buttonNode(node: PluginUiButton, block: BuyerUiBlock, options: BuyerUiO
   button.disabled = node.disabled === true;
   const status = element("p", "text-sm text-muted-foreground"); status.setAttribute("role", "status");
   button.addEventListener("click", () => void (async () => {
+    const given = action.kind === "route" && block.inputs ? filledIn(button) : {};
+    if (!given) return;
     button.disabled = true; status.textContent = "";
     try {
       if (action.kind === "cart" && action.op === "set_attribute") {
@@ -184,7 +197,8 @@ function buttonNode(node: PluginUiButton, block: BuyerUiBlock, options: BuyerUiO
         if (result.ok && result.changed > 0) pendingFocus = { target: block.target, appId: block.appId, label: node.label, position: Math.max(0, mount ? mounts.indexOf(mount) : 0), scope, tries: 0 };
         return;
       } else {
-        const result = await runBuyerUiAction(action as RunnableAction, block);
+        // The app's own part of the body stands over a field of the same name.
+        const result = await runBuyerUiAction((action.kind === "route" && Object.keys(given).length > 0 ? { ...action, body: { ...given, ...action.body } } : action) as RunnableAction, block);
         if (result.message) status.textContent = result.message;
       }
       await options.onChange?.();
@@ -284,8 +298,9 @@ function drawNode(node: PluginUiNode, block: BuyerUiBlock, options: BuyerUiOptio
       link.href = href; return link;
     }
     case "field": {
-      const attribute = block.attributes.find((attribute) => attribute.key === node.attribute);
-      return attribute ? fieldNode(attribute, block, options, node.choices) : null;
+      const input = block.inputs?.find((attribute) => attribute.key === node.attribute);
+      const attribute = input ?? block.attributes.find((attribute) => attribute.key === node.attribute);
+      return attribute ? fieldNode(attribute, block, options, node.choices, input !== undefined) : null;
     }
     case "button": return buttonNode(node, block, options);
     // The browser's own disclosure: it opens with a click, Enter or Space, and without this script's help.

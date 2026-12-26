@@ -145,7 +145,7 @@ export class PluginBridge extends WorkerEntrypoint<Env, PluginBridgeProps> imple
     return (await this.#host()).messagingNotifyStaff(input);
   }
 
-  async messagingChat(input: unknown): Promise<PluginMessageResult> {
+  async messagingChat(input: Parameters<PluginBridgeApi["messagingChat"]>[0]): Promise<PluginMessageResult> {
     return (await this.#host()).messagingChat(input);
   }
 

@@ -1,157 +1,189 @@
-// Noor's heroes. One photo hero in two layouts (words over the photo, or
-// beside it) and a slideshow. Heights are bounded by the viewport and by a
-// cap, so the first screen always shows the hero and the start of what
-// follows; phones get their own crop (a separate phone photo when set).
+// The opening of a page: a photo with its words beside it, or over it on
+// computers; several photos as slides that a finger moves; and, for a shop
+// that has not chosen a photo yet, its own name beside its newest products.
+// On phones the words always stand under the photo, so they read on any photo.
 
-import { Image, Island, editable, t, type SectionProps, type StorefrontImage } from "@scalius/plugin-sdk/storefront";
+import { Image, Island, Price, t, type SectionProps, type StorefrontFocalPoint, type StorefrontImage, type StorefrontProductCard } from "@scalius/plugin-sdk/storefront";
 import { Icon } from "../icons";
-import { Button, Section, choice, cx, digits, text, type Context } from "../ui";
+import { ProductPhoto } from "../photo";
+import { Button, Section, choice, cx, digits, hand, text, type Context } from "../ui";
 
-export interface HeroSettings {
-  eyebrow: string | null;
-  heading: string | null;
-  text: string | null;
+export interface Opening {
   image: StorefrontImage | null;
   phone_image: StorefrontImage | null;
-  primary_label: string | null;
-  primary_link: string | null;
-  secondary_label: string | null;
-  secondary_link: string | null;
-  layout: string;
-  position: string;
-  height: string;
-  scrim: string;
-  tone: string;
+  focus?: StorefrontFocalPoint | null | undefined;
+  phone_focus?: StorefrontFocalPoint | null | undefined;
+  eyebrow?: string | null;
+  heading: string | null;
+  text: string | null;
+  label: string | null;
+  link: string | null;
+  second_label?: string | null;
+  second_link?: string | null;
+  /** The product the photo shows: its name and price, and the way to it. */
+  product?: StorefrontProductCard | null;
+  position?: string | null;
 }
 
-function Photo({ image, phone, eager, sizes }: { image: StorefrontImage | null; phone: StorefrontImage | null; eager: boolean; sizes: string }) {
-  if (!image && !phone) return <span class="noor-hero-blank" />;
+const LAYOUTS = ["split", "overlay"] as const;
+const HEIGHTS = ["s", "m", "l", "screen"] as const;
+const PLACES = ["start", "center", "end"] as const;
+
+const at = (point: StorefrontFocalPoint | null | undefined) => (point ? `${point.x}% ${point.y}%` : undefined);
+
+/** A photo that fills its frame around the point the merchant marked: the phone's own photo has its own point. */
+function Photo({ slide, sizes, eager }: { slide: Opening; sizes: string; eager: boolean }) {
+  const { image, phone_image: phone, focus, phone_focus: phoneFocus } = slide;
   return (
-    <picture>
+    <picture style={focus || phoneFocus ? { "--noor-focus": at(focus), "--noor-focus-phone": at(phoneFocus) } : undefined}>
       {image && phone ? <source media="(max-width: 47.99rem)" srcset={phone.srcset ?? phone.url} sizes="100vw" width={phone.width} height={phone.height} /> : null}
-      <Image image={image ?? phone} sizes={sizes} loading={eager ? "eager" : "lazy"} class="noor-hero-img" />
+      <Image image={image ?? phone} sizes={sizes} loading={eager ? "eager" : "lazy"} class="noor-open-img" />
     </picture>
   );
 }
 
-function Copy({ settings, context, light }: { settings: HeroSettings; context: Context; light: boolean }) {
-  const primary = text(settings.primary_label) && text(settings.primary_link);
-  const secondary = text(settings.secondary_label) && text(settings.secondary_link);
+function Copy({ slide, context }: { slide: Opening; context: Context }) {
+  const heading = text(slide.heading);
+  const [label, link, second, secondLink] = [text(slide.label), text(slide.link), text(slide.second_label), text(slide.second_link)];
   return (
-    <div class="noor-hero-copy">
-      {text(settings.eyebrow) ? <p class="noor-eyebrow" {...editable(context, "eyebrow")}>{settings.eyebrow}</p> : null}
-      {text(settings.heading) ? <h2 class="noor-display" {...editable(context, "heading")}>{settings.heading}</h2> : null}
-      {text(settings.text) ? <p class="noor-hero-text" {...editable(context, "text")}>{settings.text}</p> : null}
-      {primary || secondary ? (
+    <div class="noor-open-copy">
+      {text(slide.eyebrow) ? <p class="noor-eyebrow">{slide.eyebrow}</p> : null}
+      {heading ? <h2 class={headline(heading)}>{heading}</h2> : null}
+      {text(slide.text) ? <p class="noor-open-text">{slide.text}</p> : null}
+      {slide.product ? (
+        <a class="noor-open-product" href={slide.product.url}>
+          <span>{slide.product.title}</span>
+          <Price price={slide.product.price} compareAt={slide.product.compareAt} from={slide.product.priceVaries} context={context} class="noor-price" />
+        </a>
+      ) : null}
+      {(label && link) || (second && secondLink) ? (
         <div class="noor-actions-row">
-          {primary ? <Button href={settings.primary_link!} variant={light ? "light" : "solid"} size="large" editableKey="primary_label" context={context}>{settings.primary_label}</Button> : null}
-          {secondary ? <Button href={settings.secondary_link!} variant="outline" size="large" editableKey="secondary_label" context={context}>{settings.secondary_label}</Button> : null}
+          {label && link ? <Button href={link} context={context}>{label}</Button> : null}
+          {second && secondLink ? <Button href={secondLink} variant="outline" context={context}>{second}</Button> : null}
         </div>
       ) : null}
     </div>
   );
 }
 
-export function Hero({ settings, context }: SectionProps<HeroSettings>) {
-  const layout = choice(settings.layout, ["overlay", "split"] as const, "overlay");
-  const height = choice(settings.height, ["s", "m", "l", "screen"] as const, "l");
-  if (!settings.image && !settings.phone_image && !text(settings.heading)) return null;
-  // Section placements do not expose their page position to the theme.
-  const eager = true;
-  if (layout === "split") {
-    return (
-      <Section name="hero" tone={settings.tone} space="none" bleed>
-        <div class={cx("noor-hero is-split", `h-${height}`, choice(settings.position, ["start", "end"] as const, "start") === "end" && "is-flipped")}>
-          <div class="noor-hero-media"><Photo image={settings.image} phone={settings.phone_image} eager={eager} sizes="(min-width: 768px) 50vw, 100vw" /></div>
-          <div class="noor-hero-panel"><Copy settings={settings} context={context} light={false} /></div>
+/** A headline shouts in a few words; a sentence is set a size down. */
+const headline = (words: string) => cx([...words].length > 44 ? "noor-h1" : "noor-display", hand(words));
+
+/** Words the slide carries; without any the photo stands alone, and is itself the link. */
+const speaks = (slide: Opening) => Boolean(text(slide.eyebrow) || text(slide.heading) || text(slide.text) || text(slide.label) || text(slide.second_label) || slide.product);
+
+function Slide({ slide, context, layout, eager }: { slide: Opening; context: Context; layout: string; eager: boolean }) {
+  const words = speaks(slide);
+  const place = choice(slide.position, PLACES, "start");
+  const photo = <Photo slide={slide} eager={eager} sizes={words && layout === "split" ? "(min-width: 64rem) 58vw, (min-width: 48rem) 50vw, 100vw" : "100vw"} />;
+  return (
+    <div class={cx("noor-open", words ? `is-${layout}` : "is-photo", `at-${place}`)}>
+      {!words && text(slide.link) ? <a class="noor-open-media" href={slide.link!}>{photo}</a> : <div class="noor-open-media">{photo}</div>}
+      {words ? <Copy slide={slide} context={context} /> : null}
+    </div>
+  );
+}
+
+export interface OpeningsSettings {
+  slides: Opening[];
+  layout: string;
+  height: string;
+  tone?: string;
+  autoplay: boolean;
+  interval: number;
+}
+
+/** One photo, or several as slides. */
+export function Openings({ settings, context, instanceId, eager = true }: Pick<SectionProps<OpeningsSettings>, "settings" | "context" | "instanceId"> & { eager?: boolean }) {
+  const slides = settings.slides.filter((slide) => slide.image || slide.phone_image);
+  if (slides.length === 0) return null;
+  const layout = choice(settings.layout, LAYOUTS, "split");
+  const height = `h-${choice(settings.height, HEIGHTS, "l")}`;
+  const draw = (slide: Opening, index: number) => <Slide slide={slide} context={context} layout={layout} eager={eager && index === 0} />;
+  if (slides.length === 1) return <Section name="hero" tone={settings.tone} space="none" bleed><div class={height}>{draw(slides[0]!, 0)}</div></Section>;
+  return (
+    <Section name="hero" tone={settings.tone} space="none" bleed label={t(context, { en: "Featured", bn: "বিশেষ" })}>
+      <Island name="slideshow" hydrate="visible" props={{ autoplay: settings.autoplay, interval: settings.interval }} class={cx("noor-slideshow-island", height)}>
+        <ul class="noor-slides" data-track tabindex="0" aria-roledescription="carousel">
+          {slides.map((slide, index) => (
+            <li class="noor-slide" data-slide aria-roledescription="slide" aria-label={`${digits(context, index + 1)} / ${digits(context, slides.length)}`} id={`noor-${instanceId}-slide-${index}`}>
+              {draw(slide, index)}
+            </li>
+          ))}
+        </ul>
+        <div class="noor-wrap noor-slides-nav" data-controls hidden>
+          <ol class="noor-dots">
+            {slides.map((_, index) => (
+              <li><button type="button" data-dot={String(index)} aria-current={index === 0 ? "true" : "false"}
+                aria-label={t(context, { en: `Slide ${index + 1}`, bn: `স্লাইড ${digits(context, index + 1)}` })} /></li>
+            ))}
+          </ol>
+          {settings.autoplay ? (
+            <button type="button" class="noor-round" data-autoplay-toggle
+              data-pause-label={t(context, { en: "Pause slideshow", bn: "স্লাইডশো থামান" })}
+              data-play-label={t(context, { en: "Play slideshow", bn: "স্লাইডশো চালান" })}
+              aria-label={t(context, { en: "Pause slideshow", bn: "স্লাইডশো থামান" })}>
+              <span data-pause-icon><Icon name="pause" size={18} /></span>
+              <span data-play-icon hidden><Icon name="play" size={18} /></span>
+            </button>
+          ) : null}
+          <button type="button" class="noor-round" data-prev aria-label={t(context, { en: "Previous slide", bn: "আগের স্লাইড" })}><Icon name="back" size={18} /></button>
+          <button type="button" class="noor-round" data-next aria-label={t(context, { en: "Next slide", bn: "পরের স্লাইড" })}><Icon name="arrow" size={18} /></button>
         </div>
-      </Section>
-    );
-  }
+      </Island>
+    </Section>
+  );
+}
+
+export interface NamedOpeningSettings {
+  heading: string | null;
+  text: string | null;
+  label: string | null;
+  link: string | null;
+  height: string;
+  products: StorefrontProductCard[];
+}
+
+/** The opening of a shop without a photo of its own: its name and a sentence beside the photos of its newest products. */
+export function NamedOpening({ settings, context, eager = true }: { settings: NamedOpeningSettings; context: Context; eager?: boolean }) {
+  const heading = text(settings.heading) ?? context.store.name;
+  const products = settings.products.filter((product) => product.image).slice(0, 3);
+  const open = settings.products.length > 0;
   return (
     <Section name="hero" space="none" bleed>
-      <div class={cx("noor-hero is-overlay", `h-${height}`, `at-${choice(settings.position, ["start", "center", "end"] as const, "start")}`,
-        `scrim-${choice(settings.scrim, ["none", "soft", "strong"] as const, "soft")}`)}>
-        <div class="noor-hero-media"><Photo image={settings.image} phone={settings.phone_image} eager={eager} sizes="100vw" /></div>
-        <div class="noor-hero-over"><div class="noor-wrap"><Copy settings={settings} context={context} light /></div></div>
+      <div class={`h-${choice(settings.height, HEIGHTS, "l")}`}>
+        <div class={cx("noor-open is-named", `count-${products.length}`)}>
+          <div class="noor-open-copy">
+            <h2 class={headline(heading)}>{heading}</h2>
+            <p class="noor-open-text">{open
+              ? text(settings.text) ?? t(context, { en: "Everything we sell, in one place.", bn: "আমাদের সব পণ্য, এক জায়গায়।" })
+              : t(context, { en: "We are setting up the shop. Please come back soon.", bn: "দোকান সাজানো চলছে। শিগগিরই আবার আসুন।" })}</p>
+            {open ? <div class="noor-actions-row"><Button href={text(settings.link) ?? "/search"} context={context}>{text(settings.label) ?? t(context, { en: "See all products", bn: "সব পণ্য দেখুন" })}</Button></div> : null}
+          </div>
+          {products.length > 0 ? (
+            <ul class="noor-open-products">
+              {products.map((product, index) => (
+                <li><a class="noor-table" href={product.url} aria-label={product.title}>
+                  <ProductPhoto image={product.image} title={product.title} eager={!eager ? undefined : index === 0 ? "high" : "normal"}
+                    sizes={index === 0 ? "(min-width: 48rem) 36vw, 34vw" : "(min-width: 48rem) 22vw, 34vw"} />
+                </a></li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
       </div>
     </Section>
   );
 }
 
 export interface SlideshowSettings {
-  slides: Array<{
-    image: StorefrontImage | null;
-    phone_image: StorefrontImage | null;
-    eyebrow: string | null;
-    heading: string | null;
-    text: string | null;
-    label: string | null;
-    link: string | null;
-    position: string | null;
-  }>;
+  slides: Opening[];
   autoplay: boolean;
   interval: number;
   height: string;
-  scrim: string;
 }
 
+/** The section a merchant adds anywhere on a page: slides with their words over the photo. */
 export function Slideshow({ settings, context, instanceId }: SectionProps<SlideshowSettings>) {
-  const slides = settings.slides.filter((slide) => slide.image || slide.phone_image);
-  if (slides.length === 0) return null;
-  const height = choice(settings.height, ["s", "m", "l", "screen"] as const, "l");
-  const scrim = choice(settings.scrim, ["none", "soft", "strong"] as const, "soft");
-  return (
-    <Section name="slideshow" space="none" bleed label={t(context, { en: "Featured", bn: "বিশেষ" })}>
-      <Island name="slideshow" hydrate="visible" props={{ autoplay: settings.autoplay, interval: settings.interval }} class="noor-slideshow-island">
-        <div class={cx("noor-hero is-overlay is-slides", `h-${height}`, `scrim-${scrim}`)}>
-          <ul class="noor-slides" data-track tabindex="0" aria-roledescription="carousel">
-            {slides.map((slide, index) => {
-              const label = text(slide.label);
-              const link = text(slide.link);
-              return (
-                <li class={cx("noor-slide", `at-${choice(slide.position, ["start", "center", "end"] as const, "start")}`)} data-slide
-                  aria-roledescription="slide" aria-label={`${digits(context, index + 1)} / ${digits(context, slides.length)}`} id={`noor-${instanceId}-slide-${index}`}>
-                  <div class="noor-hero-media">
-                    <Photo image={slide.image} phone={slide.phone_image} eager={index === 0} sizes="100vw" />
-                  </div>
-                  <div class="noor-hero-over">
-                    <div class="noor-wrap">
-                      <div class="noor-hero-copy">
-                        {text(slide.eyebrow) ? <p class="noor-eyebrow">{slide.eyebrow}</p> : null}
-                        {text(slide.heading) ? (index === 0 ? <h2 class="noor-display">{slide.heading}</h2> : <p class="noor-display" role="heading" aria-level="2">{slide.heading}</p>) : null}
-                        {text(slide.text) ? <p class="noor-hero-text">{slide.text}</p> : null}
-                        {label && link ? <div class="noor-actions-row"><Button href={link} variant="light" size="large" context={context}>{label}</Button></div> : null}
-                      </div>
-                    </div>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-          {slides.length > 1 ? (
-            <div class="noor-slides-nav" data-controls hidden>
-              <button type="button" class="noor-round is-glass" data-prev aria-label={t(context, { en: "Previous slide", bn: "আগের স্লাইড" })}><Icon name="back" size={18} /></button>
-              <ol class="noor-dots">
-                {slides.map((_, index) => (
-                  <li><button type="button" data-dot={String(index)} aria-current={index === 0 ? "true" : "false"}
-                    aria-label={t(context, { en: `Slide ${index + 1}`, bn: `স্লাইড ${digits(context, index + 1)}` })} /></li>
-                ))}
-              </ol>
-              <button type="button" class="noor-round is-glass" data-next aria-label={t(context, { en: "Next slide", bn: "পরের স্লাইড" })}><Icon name="arrow" size={18} /></button>
-              {settings.autoplay ? (
-                <button type="button" class="noor-round is-glass" data-autoplay-toggle
-                  data-pause-label={t(context, { en: "Pause slideshow", bn: "স্লাইডশো থামান" })}
-                  data-play-label={t(context, { en: "Play slideshow", bn: "স্লাইডশো চালান" })}
-                  aria-label={t(context, { en: "Pause slideshow", bn: "স্লাইডশো থামান" })}>
-                  <span data-pause-icon><svg class="noor-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M9 5v14M15 5v14" /></svg></span>
-                  <span data-play-icon hidden><Icon name="play" size={18} /></span>
-                </button>
-              ) : null}
-            </div>
-          ) : null}
-        </div>
-      </Island>
-    </Section>
-  );
+  return <Openings settings={{ ...settings, layout: "overlay" }} context={context} instanceId={instanceId} />;
 }

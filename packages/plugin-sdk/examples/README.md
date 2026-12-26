@@ -14,5 +14,6 @@ Complete apps built only on `@scalius/plugin-sdk`, each with its tests. They shi
 | [`country`](country/src/index.ts) | An app for one country (Rwanda): `countries` puts it in the setup guide of a shop there, a payment provider with its own mark and words at checkout, a courier, an SMS provider, and all of it in a second language (`translations.fr`). |
 | [`cash-fee`](cash-fee/src/index.ts) | A charge of the order: a fee when cash is collected at the door (`checkout.charges`, `uses: ["paymentMethod"]`), a row of its own on every page and document. |
 | [`pay-discount`](pay-discount/src/index.ts) | Less for one way to pay: `checkout.discounts` reading `cart.paymentMethod`. |
+| [`returns`](returns/src/index.ts) | After the purchase: the buyer, a guest too, asks for a return on the order page. A form of the store's own inputs (`storefront.extensions[].fields`) at `account.order` and `order.confirmation`, and a public route with `needs: "order"`, which the store never runs without the proven order (`request.order`). |
 
 Run their tests from a Scalius checkout with `pnpm exec vitest run packages/plugin-sdk/examples`.

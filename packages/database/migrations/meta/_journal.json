@@ -2049,8 +2049,22 @@
     {
       "idx": 292,
       "version": "6",
-      "when": 1798253881164,
-      "tag": "0292_order_charges",
+      "when": 1798149600012,
+      "tag": "0292_customers_move_with_tags_and_consents",
+      "breakpoints": true
+    },
+    {
+      "idx": 293,
+      "version": "6",
+      "when": 1798149600013,
+      "tag": "0293_app_files",
+      "breakpoints": true
+    },
+    {
+      "idx": 294,
+      "version": "6",
+      "when": 1798149600014,
+      "tag": "0294_order_charges",
       "breakpoints": true
     }
   ]

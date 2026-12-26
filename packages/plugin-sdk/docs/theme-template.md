@@ -13,14 +13,14 @@ Every key of a template's `tokens` and `blocks` at `themeVersion` 16, its values
 | --- | --- | --- | --- |
 | `colorScheme` | `light`, `dark`, `system` | `light` | Which colours buyers see: these, the dark ones, or what their device asks for |
 | `colorSchemeToggle` | `true`, `false` | `false` | A switch between light and dark in the header |
-| `typography` | `retail`, `market`, `editorial`, `fresh`, `beauty`, `heritage`, `tech` | `retail` | The heading and text fonts, with a Bangla font for each |
+| `typography` | `retail`, `market`, `editorial`, `fresh`, `beauty`, `heritage`, `tech`, `bilingual` | `retail` | The heading and text fonts, with a Bangla font for each |
 | `typeScale` | `flat`, `retail`, `display` | `retail` | How large headings are beside the text |
 | `headingCase` | `sentence`, `uppercase` | `sentence` | Headings as written, or in capitals |
 | `density` | `dense`, `compact`, `comfortable`, `airy` | `compact` | Card width, gaps, control height and space between sections |
 | `radius` | `square`, `subtle`, `rounded`, `soft` | `subtle` | Corners of cards, fields and photos |
 | `buttonShape` | `square`, `radius`, `pill` | `radius` | Corners of buttons |
 | `surface` | `flat`, `hairline`, `raised` | `hairline` | Cards without an edge, with a line, or with a soft shadow |
-| `imageRatio` | `square`, `portrait`, `landscape` | `square` | The shape of a product photo on cards |
+| `imageRatio` | `auto`, `square`, `portrait`, `phone`, `landscape` | `square` | The frame of a product photo on cards; `auto` takes the shape most photos of the page have |
 | `imageFit` | `contain`, `cover` | `cover` | A photo shown whole, or cropped to fill its shape |
 | `headerTone` | `light`, `dark`, `brand` | `light` | The colours of the store's header |
 | `container` | `1200`, `1290`, `1360`, `1440`, `full` | `1200` | The widest the page's content gets, in px |

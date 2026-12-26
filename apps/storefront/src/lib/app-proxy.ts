@@ -15,7 +15,9 @@
 // subresource request from one of the buyer's own pages (its Referer) never
 // reaches the app at all: there only a theme's inert chrome could make one. The API resolves the
 // buyer and gives the app only `request.customer = { id }`; the app never
-// sees the cookie. No credential or other session crosses.
+// sees the cookie. An address that names an order (`?order=`) also carries the
+// receipt this browser holds for that one order, so a route may ask for a proven
+// order (`needs: "order"`). No other credential or session crosses.
 //
 // The response keeps the API's caching decision (no-store unless the app
 // opted into a short public max-age; private once a session was forwarded)
@@ -33,13 +35,15 @@ import { setOwnCsp } from "@/lib/middleware-helper/own-csp";
 import { ANSWER_CSP } from "@scalius/shared/http-security";
 import { readBoundedBytes, readBoundedText } from "@/lib/bounded-body";
 import { isPrivateStorefrontPathname } from "@/lib/cache-policy";
+import { readOrderReceiptCookie } from "@/lib/order-receipt-cookie";
+import { STOREFRONT_CORE_ROUTES } from "@scalius/shared/storefront-routes";
 
 /** `vendor.name` (the platform's plugin id pattern). */
 const PLUGIN_ID = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?\.[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?$/;
 const ROUTE_NAME = /^[a-z][a-z0-9_-]{0,47}$/;
 const METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"]);
 const FORWARDED_REQUEST_HEADERS = ["accept", "accept-language", "content-type", "if-none-match", "user-agent", "x-requested-with"];
-const FORWARDED_RESPONSE_HEADERS = ["content-type", "cache-control", "etag", "vary", "allow", "retry-after"];
+const FORWARDED_RESPONSE_HEADERS = ["content-type", "content-disposition", "cache-control", "etag", "vary", "allow", "retry-after"];
 export const APP_PROXY_MAX_BODY_BYTES = 256 * 1024;
 /** Largest app answer read to find a page or redirect; a larger one passes through unread. */
 const APP_PROXY_MAX_PAGE_ANSWER_BYTES = 512 * 1024;
@@ -138,6 +142,24 @@ export function appProxySessionCookie(request: Request): string | null {
   return `${SESSION_COOKIE}=${value}`;
 }
 
+/** The query name an app page and its forms carry the order in (`/apps/<id>/return?order=<order id>`). */
+const ORDER_PARAM = "order";
+
+/**
+ * The receipt this browser holds for the order the address names, for a route
+ * that asks for a proven order (`needs: "order"`); null without one. The same
+ * bounds as the session: never for a subresource, nor for an unsafe request
+ * from another site. A payment link's cookie has another name and never crosses.
+ */
+export function appProxyOrderReceipt(request: Request): string | null {
+  const orderId = new URL(request.url).searchParams.get(ORDER_PARAM);
+  if (!orderId || isSubresourceRequest(request)) return null;
+  const method = request.method.toUpperCase();
+  if (method !== "GET" && method !== "HEAD" && !isSameOriginAppRequest(request)) return null;
+  const receipt = readOrderReceiptCookie(request.headers.get("cookie"), orderId);
+  return /^chk_[A-Za-z0-9_-]{1,64}$/.test(receipt) ? receipt : null;
+}
+
 async function boundedBody(request: Request): Promise<ArrayBuffer | null | "too_large"> {
   if (!request.body || request.method === "GET" || request.method === "HEAD") return null;
   const read = await readBoundedBytes(request, APP_PROXY_MAX_BODY_BYTES);
@@ -172,6 +194,8 @@ export async function proxyAppRequest(
   if (clientIp) headers.set("cf-connecting-ip", clientIp);
   const session = appProxySessionCookie(request);
   if (session) headers.set("cookie", session);
+  const receipt = appProxyOrderReceipt(request);
+  if (receipt) headers.set("x-receipt-token", receipt);
   headers.set("x-scalius-app-proxy", "1");
 
   let upstream: Response;
@@ -195,7 +219,7 @@ export async function proxyAppRequest(
   setOwnCsp(responseHeaders, ANSWER_CSP);
   if (!responseHeaders.has("cache-control")) responseHeaders.set("Cache-Control", "no-store");
   // An answer for a signed-in buyer is that buyer's alone.
-  if (session) responseHeaders.set("Cache-Control", "private, no-store");
+  if (session || receipt) responseHeaders.set("Cache-Control", "private, no-store");
   responseHeaders.set("X-Content-Type-Options", "nosniff");
   return new Response(method === "HEAD" ? null : upstream.body, { status: upstream.status, headers: responseHeaders });
 }
@@ -235,6 +259,14 @@ async function readTextAtMost(stream: ReadableStream<Uint8Array>, max: number): 
 function isPlatformFailure(value: unknown): boolean {
   const { success, error } = (value ?? {}) as { success?: unknown; error?: { code?: unknown } | null };
   return success === false && typeof error?.code === "string";
+}
+
+/** Where a buyer proves what the app's page asks for (routes.ts `PROOF_NEEDED`): Track your order, with the order filled in, or sign-in; null for any other failure. */
+function proofPage(code: string, request: Request): string | null {
+  if (code === "sign_in_required") return STOREFRONT_CORE_ROUTES.signIn;
+  if (code !== "order_proof_required") return null;
+  const orderId = new URL(request.url).searchParams.get(ORDER_PARAM);
+  return `${STOREFRONT_CORE_ROUTES.trackOrder}${orderId && /^[A-Za-z0-9_-]{1,64}$/.test(orderId) ? `?order=${orderId}` : ""}`;
 }
 
 /** Where a buyer tries a failed page again: its own address, or, after a form post, the page of this store the form was on. */
@@ -277,19 +309,7 @@ export async function resolveAppProxyAnswer(request: Request, response: Response
   } catch {
     return passThrough();
   }
-  const failed = (status: number): AppProxyAnswer => {
-    void rest.cancel().catch(() => undefined);
-    return { kind: "failed", status };
-  };
-  const output = parsePluginPageOutput(value);
-  if (!output) {
-    if (response.status >= 400 && isPlatformFailure(value)) return failed(response.status);
-    // Meant as a page or a redirect, but none the store can use.
-    return typeof value === "object" && value !== null && ("page" in value || "redirect" in value) ? failed(502) : passThrough();
-  }
-  if ("redirect" in output) {
-    const location = sameStoreRedirectPath(output.redirect, new URL(request.url).origin);
-    if (!location) return failed(502);
+  const redirectTo = (location: string): AppProxyAnswer => {
     void rest.cancel().catch(() => undefined);
     return {
       kind: "response",
@@ -298,6 +318,25 @@ export async function resolveAppProxyAnswer(request: Request, response: Response
         headers: { Location: location, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
       }),
     };
+  };
+  const failed = (status: number): AppProxyAnswer => {
+    void rest.cancel().catch(() => undefined);
+    return { kind: "failed", status };
+  };
+  const output = parsePluginPageOutput(value);
+  if (!output) {
+    if (response.status >= 400 && isPlatformFailure(value)) {
+      const lead = proofPage((value as { error: { code: string } }).error.code, request);
+      return lead ? redirectTo(lead) : failed(response.status);
+    }
+    // Meant as a page or a redirect, but none the store can use.
+    return typeof value === "object" && value !== null && ("page" in value || "redirect" in value) ? failed(502) : passThrough();
+  }
+  if ("redirect" in output) {
+    const location = sameStoreRedirectPath(output.redirect, new URL(request.url).origin);
+    if (!location) return failed(502);
+    void rest.cancel().catch(() => undefined);
+    return redirectTo(location);
   }
   void rest.cancel().catch(() => undefined);
   // The app's status stays (a "not found" page is a 404); a redirect status is not a page's.

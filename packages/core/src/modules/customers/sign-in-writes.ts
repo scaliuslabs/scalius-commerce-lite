@@ -151,7 +151,7 @@ export function writeCustomerWhere(db: Database, where: SQL, set: CustomerFields
  * leave a session that a restore revives).
  */
 export function trashCustomers(db: Database, where: SQL): SQLiteBatchItem {
-    return db.update(customers).set({ deletedAt: sql`unixepoch()`, signInVersion: sql`${customers.signInVersion} + 1` })
+    return db.update(customers).set({ deletedAt: sql`unixepoch()`, signInVersion: sql`${customers.signInVersion} + 1`, updatedAt: sql`unixepoch()` })
         .where(where) as unknown as SQLiteBatchItem;
 }
 

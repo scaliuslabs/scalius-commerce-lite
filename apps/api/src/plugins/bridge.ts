@@ -18,7 +18,6 @@ import type {
 } from "@scalius/plugin-sdk";
 import { PluginError } from "@scalius/core/modules/plugins";
 import { ObjectError, type ObjectRecordVersion, type ObjectOperation, type ObjectQueryResult } from "@scalius/core/modules/objects";
-import { CHAT_NOT_YET, FILES_NOT_YET } from "@scalius/shared/plugins/not-yet";
 import type { ObjectTypeDeclaration } from "@scalius/shared/plugins/objects";
 import { checkOutboundUrl, describeOutboundUrlIssue } from "@scalius/shared/outbound-url";
 import { MAX_IN_REQUEST_TIMEOUT_MS, ProviderTimeoutError, providerFetch } from "@scalius/core/integrations/provider-fetch";
@@ -27,7 +26,10 @@ import type { PluginCustomerRoleGrant } from "@scalius/shared/plugins/customer-r
 import type { PluginJob } from "@scalius/shared/plugins/jobs";
 import type { PluginMessageResult } from "@scalius/shared/plugins/messaging";
 import type { EmailInput, PushInput, SmsInput } from "./messaging";
+import type { ChatInput } from "./messaging-chat";
 import type { PluginFile, PluginFileSlice } from "@scalius/shared/plugins/uploads";
+import { checkPluginFile, pluginFileBytes } from "@scalius/shared/plugins/app-files";
+import type { AppFileStep } from "@scalius/core/modules/app-files";
 import type { PluginPrincipal } from "../agent-access/types";
 import { lentRightsMetadata, pluginWithinRate, readLiveApproval, resolvePluginPrincipal } from "./authority";
 import { storeLimits } from "@scalius/shared/capacity";
@@ -57,6 +59,8 @@ export interface PluginBridgeProps {
   provider?: { kind: string };
   /** Private host metadata, never accepted from plugin input. */
   operator?: { userId: string };
+  /** The job step this run is, so a step run again writes its part of a file once. */
+  step?: AppFileStep;
   /**
    * The store's quotas for this run (packages/plugin-sdk/docs/apps.md, "Quotas"):
    * calls per run (counted here for bundled apps; the sandbox counts its
@@ -111,8 +115,8 @@ export interface PluginBridgeApi {
   messagingEmail(input: EmailInput): Promise<PluginMessageResult>;
   messagingSms(input: SmsInput): Promise<PluginMessageResult>;
   messagingNotifyStaff(input: { title: string; body?: string; url?: string }): Promise<void>;
-  /** A chat message the app starts: not yet (not-yet.ts). */
-  messagingChat(input: unknown): Promise<PluginMessageResult>;
+  /** A message to one buyer where they chat: their open thread, or a WhatsApp template. */
+  messagingChat(input: ChatInput): Promise<PluginMessageResult>;
   /** A push to one buyer (`customers.view`): Web Push or the store's app push provider. */
   messagingPush(input: PushInput): Promise<{ delivered: boolean }>;
   /** A typed line on an order's timeline (`orders.edit`, a declared kind). */
@@ -139,14 +143,15 @@ export interface PluginBridgeApi {
   jobsList(options?: { name?: string; limit?: number }): Promise<PluginJob[]>;
   /** Stops a waiting or running job (`cancelled`), by id or by the name and key it was started under (null when there is none). */
   jobsCancel(job: string | { name: string; key: string }): Promise<PluginJob | null>;
-  /** A file the app makes: not yet (not-yet.ts). */
+  /** A file the app makes, or the store fetches for it from an approved host. */
   filesCreate(file: unknown): Promise<PluginFile>;
+  /** Adds to the end of a file the app made. */
   filesAppend(id: string, data: unknown): Promise<PluginFile>;
-  /** One of the app's files (one staff gave its admin form), or null. */
+  /** One of the app's files (made by it, or given by staff), or null. */
   filesGet(id: string): Promise<PluginFile | null>;
-  /** One slice of the app's upload: at most 256 KiB from `offset`, ending after its last whole line. */
+  /** One slice of a file of text: at most 256 KiB from `offset`, ending after its last whole line. */
   filesRead(id: string, options?: { offset?: number; length?: number }): Promise<PluginFileSlice>;
-  /** Deletes the app's upload; false when there was none. */
+  /** Ends the file; false when there was none. */
   filesDelete(id: string): Promise<boolean>;
 }
 
@@ -180,7 +185,7 @@ function fail(code: ConstructorParameters<typeof PluginError>[0], message: strin
 export function toBridgeError(error: unknown, pluginId: string, method: string): Error {
   if (error instanceof ObjectError) return new Error(`[${error.objectCode}] ${error.message}`);
   if (error instanceof PluginError) return new Error(`[${error.pluginCode}] ${error.message}`);
-  if (error instanceof Error && error.name === "AppUploadError" && "uploadCode" in error) return new Error(`[${String(error.uploadCode)}] ${error.message}`);
+  if (error instanceof Error && error.name === "AppFileError" && "fileCode" in error) return new Error(`[${String(error.fileCode)}] ${error.message}`);
   // Never forward internals; log masked metadata only.
   const name = error instanceof Error ? error.name : typeof error;
   console.warn(`[plugins] ${pluginId} bridge ${method} failed (${name})`);
@@ -410,90 +415,96 @@ export class PluginBridgeHost implements PluginBridgeApi {
 
   async httpFetch(url: string, init: PluginHttpInit = {}): Promise<PluginHttpResult> {
     return this.guard("httpFetch", async () => {
-      const { allowedHosts } = this.props.authority;
-      if (allowedHosts.length === 0) fail("http_not_allowed", "This plugin declares no allowedHosts, so it has no network access.");
-      if (!isRecord(init)) fail("http_invalid_request", "init is an object with method, headers, body and timeoutMs.");
-      let method = typeof init.method === "string" ? init.method.toUpperCase() : "GET";
-      if (!HTTP_METHODS.has(method)) fail("http_invalid_request", `Unsupported method ${method}.`);
-      let headers: Record<string, string> = {};
-      if (init.headers !== undefined) {
-        if (!isRecord(init.headers)) fail("http_invalid_request", "headers is an object of strings.");
-        for (const [name, value] of Object.entries(init.headers)) {
-          if (typeof value !== "string" || !/^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,64}$/.test(name) || /[\r\n]/.test(value)) {
-            fail("http_invalid_request", `Invalid header ${name}.`);
-          }
-          if (FORBIDDEN_REQUEST_HEADERS.test(name)) fail("http_invalid_request", `The ${name} header is set by the platform.`);
-          headers[name] = value;
-        }
-      }
-      const rawBody: unknown = init.body;
-      if (rawBody !== undefined && typeof rawBody !== "string") fail("http_invalid_request", "body is a string.");
-      let body = rawBody as string | undefined;
-      if (body !== undefined && (method === "GET" || method === "HEAD")) fail("http_invalid_request", `${method} requests have no body.`);
-      if (body !== undefined && new TextEncoder().encode(body).byteLength > PLUGIN_HTTP_MAX_REQUEST_BYTES) {
-        fail("http_invalid_request", "Request bodies are at most 1 MiB.");
-      }
-      const rawTimeout: unknown = init.timeoutMs ?? PLUGIN_HTTP_DEFAULT_TIMEOUT_MS;
-      if (typeof rawTimeout !== "number" || !Number.isInteger(rawTimeout) || rawTimeout < 1 || rawTimeout > MAX_IN_REQUEST_TIMEOUT_MS) {
-        fail("http_invalid_request", `timeoutMs is 1 to ${MAX_IN_REQUEST_TIMEOUT_MS}.`);
-      }
-      const timeoutMs = rawTimeout as number;
-      // A provider operation runs only when the platform calls it (a send, a
-      // lookup, a booking), paced by the request or background run that needs it, so its
-      // calls to its own provider are not the app's to limit: an SMS gateway
-      // must keep up with a burst of sign-in codes.
-      const perMinute = storeLimits().plugins.callsPerMinute;
-      if (!this.props.provider && !(await pluginWithinRate(this.runtime.env, "http", this.pluginId, perMinute))) {
-        fail("rate_limited", `Over ${perMinute} outbound requests a minute; try again in a minute.`);
-      }
-
-      const deadline = Date.now() + timeoutMs;
-      let current = url;
-      for (let hop = 0; hop <= PLUGIN_HTTP_MAX_REDIRECTS; hop += 1) {
-        const target = this.checkTarget(current);
-        const remaining = deadline - Date.now();
-        if (remaining <= 0) fail("http_timeout", "The request timed out.");
-        let response: Response;
-        try {
-          // The app's run waits for the answer (its wall time ends it anyway), so up to the in-request limit.
-          response = await providerFetch(target.href, {
-            method,
-            headers,
-            ...(body === undefined ? {} : { body }),
-            redirect: "manual",
-          }, { timeoutMs: remaining, withinRequest: true });
-        } catch (error) {
-          const timedOut = error instanceof ProviderTimeoutError
-            || (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError"));
-          fail(timedOut ? "http_timeout" : "http_failed", timedOut ? "The request timed out." : `The request to ${target.host} failed.`);
-        }
-        const location = response.headers.get("Location");
-        if (response.status >= 300 && response.status < 400 && location) {
-          await response.body?.cancel().catch(() => undefined);
-          let next: URL;
-          try {
-            next = new URL(location, target);
-          } catch {
-            fail("http_failed", "The redirect location is invalid.");
-          }
-          if (next.origin !== target.origin) {
-            headers = Object.fromEntries(Object.entries(headers).filter(([name]) => !CREDENTIAL_HEADERS.test(name)));
-          }
-          if (response.status === 303 || ((response.status === 301 || response.status === 302) && method === "POST")) {
-            method = "GET";
-            body = undefined;
-          }
-          current = next.href;
-          continue;
-        }
-        return {
-          status: response.status,
-          headers: Object.fromEntries([...response.headers].filter(([name]) => !/^set-cookie$/i.test(name))),
-          body: await readBoundedText(response),
-        };
-      }
-      fail("http_too_many_redirects", `More than ${PLUGIN_HTTP_MAX_REDIRECTS} redirects.`);
+      const response = await this.request(url, init);
+      return {
+        status: response.status,
+        headers: Object.fromEntries([...response.headers].filter(([name]) => !/^set-cookie$/i.test(name))),
+        body: await readBoundedText(response),
+      };
     });
+  }
+
+  /** One request of the app, for its code (`ctx.http`) or for a file of its (`ctx.files.create({ from })`): every address on the way is checked, and the answer is the last one's, its body unread. */
+  private async request(url: string, init: PluginHttpInit): Promise<Response> {
+    const { allowedHosts } = this.props.authority;
+    if (allowedHosts.length === 0) fail("http_not_allowed", "This plugin declares no allowedHosts, so it has no network access.");
+    if (!isRecord(init)) fail("http_invalid_request", "init is an object with method, headers, body and timeoutMs.");
+    let method = typeof init.method === "string" ? init.method.toUpperCase() : "GET";
+    if (!HTTP_METHODS.has(method)) fail("http_invalid_request", `Unsupported method ${method}.`);
+    let headers: Record<string, string> = {};
+    if (init.headers !== undefined) {
+      if (!isRecord(init.headers)) fail("http_invalid_request", "headers is an object of strings.");
+      for (const [name, value] of Object.entries(init.headers)) {
+        if (typeof value !== "string" || !/^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,64}$/.test(name) || /[\r\n]/.test(value)) {
+          fail("http_invalid_request", `Invalid header ${name}.`);
+        }
+        if (FORBIDDEN_REQUEST_HEADERS.test(name)) fail("http_invalid_request", `The ${name} header is set by the platform.`);
+        headers[name] = value;
+      }
+    }
+    const rawBody: unknown = init.body;
+    if (rawBody !== undefined && typeof rawBody !== "string") fail("http_invalid_request", "body is a string.");
+    let body = rawBody as string | undefined;
+    if (body !== undefined && (method === "GET" || method === "HEAD")) fail("http_invalid_request", `${method} requests have no body.`);
+    if (body !== undefined && new TextEncoder().encode(body).byteLength > PLUGIN_HTTP_MAX_REQUEST_BYTES) {
+      fail("http_invalid_request", "Request bodies are at most 1 MiB.");
+    }
+    const rawTimeout: unknown = init.timeoutMs ?? PLUGIN_HTTP_DEFAULT_TIMEOUT_MS;
+    if (typeof rawTimeout !== "number" || !Number.isInteger(rawTimeout) || rawTimeout < 1 || rawTimeout > MAX_IN_REQUEST_TIMEOUT_MS) {
+      fail("http_invalid_request", `timeoutMs is 1 to ${MAX_IN_REQUEST_TIMEOUT_MS}.`);
+    }
+    const timeoutMs = rawTimeout as number;
+    // A provider operation runs only when the platform calls it (a send, a
+    // lookup, a booking), paced by the request or background run that needs it, so its
+    // calls to its own provider are not the app's to limit: an SMS gateway
+    // must keep up with a burst of sign-in codes.
+    const perMinute = storeLimits().plugins.callsPerMinute;
+    if (!this.props.provider && !(await pluginWithinRate(this.runtime.env, "http", this.pluginId, perMinute))) {
+      fail("rate_limited", `Over ${perMinute} outbound requests a minute; try again in a minute.`);
+    }
+
+    const deadline = Date.now() + timeoutMs;
+    let current = url;
+    for (let hop = 0; hop <= PLUGIN_HTTP_MAX_REDIRECTS; hop += 1) {
+      const target = this.checkTarget(current);
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) fail("http_timeout", "The request timed out.");
+      let response: Response;
+      try {
+        // The app's run waits for the answer (its wall time ends it anyway), so up to the in-request limit.
+        response = await providerFetch(target.href, {
+          method,
+          headers,
+          ...(body === undefined ? {} : { body }),
+          redirect: "manual",
+        }, { timeoutMs: remaining, withinRequest: true });
+      } catch (error) {
+        const timedOut = error instanceof ProviderTimeoutError
+          || (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError"));
+        fail(timedOut ? "http_timeout" : "http_failed", timedOut ? "The request timed out." : `The request to ${target.host} failed.`);
+      }
+      const location = response.headers.get("Location");
+      if (response.status >= 300 && response.status < 400 && location) {
+        await response.body?.cancel().catch(() => undefined);
+        let next: URL;
+        try {
+          next = new URL(location, target);
+        } catch {
+          fail("http_failed", "The redirect location is invalid.");
+        }
+        if (next.origin !== target.origin) {
+          headers = Object.fromEntries(Object.entries(headers).filter(([name]) => !CREDENTIAL_HEADERS.test(name)));
+        }
+        if (response.status === 303 || ((response.status === 301 || response.status === 302) && method === "POST")) {
+          method = "GET";
+          body = undefined;
+        }
+        current = next.href;
+        continue;
+      }
+      return response;
+    }
+    fail("http_too_many_redirects", `More than ${PLUGIN_HTTP_MAX_REDIRECTS} redirects.`);
   }
 
   /**
@@ -570,8 +581,13 @@ export class PluginBridgeHost implements PluginBridgeApi {
     });
   }
 
-  async messagingChat(_input: unknown): Promise<PluginMessageResult> {
-    return this.guard("messagingChat", async () => fail("messaging_unavailable", CHAT_NOT_YET));
+  async messagingChat(input: ChatInput): Promise<PluginMessageResult> {
+    return this.asking("messagingChat", "write", async (principal, undone) => {
+      const { sendPluginChat } = await import("./messaging-chat");
+      const answer = await sendPluginChat(this.messagingContext(principal), input);
+      if (answer.status !== "sent") undone(answer.status);
+      return withQueued(answer);
+    });
   }
 
   async messagingPush(input: PushInput): Promise<{ delivered: boolean }> {
@@ -788,34 +804,52 @@ export class PluginBridgeHost implements PluginBridgeApi {
     });
   }
 
-  // ── uploads (files staff gave the app's admin forms) ───────────────────
+  // ── files (made by the app, fetched for it, or given by staff) ─────────
 
-  async filesCreate(_file: unknown): Promise<PluginFile> {
-    return this.guard("filesCreate", async () => fail("files_unavailable", FILES_NOT_YET));
+  async filesCreate(input: unknown): Promise<PluginFile> {
+    return this.guard("filesCreate", async () => {
+      const checked = checkPluginFile(input);
+      if (!checked.ok) fail("files_invalid", checked.message);
+      const { file } = checked;
+      const { createAppFile } = await import("@scalius/core/modules/app-files");
+      const create = (source: Parameters<typeof createAppFile>[4]) => createAppFile(this.runtime.db(), this.runtime.env.BUCKET, this.pluginId, file, source);
+      if (!file.from) return create(file.bytes!);
+      const response = await this.request(file.from.url, { ...file.from.init, timeoutMs: MAX_IN_REQUEST_TIMEOUT_MS });
+      if (!response.ok || !response.body) {
+        await response.body?.cancel().catch(() => undefined);
+        fail("http_failed", `The address answered ${response.status}, not a file.`);
+      }
+      return create(chunksOf(response.body));
+    });
   }
 
-  async filesAppend(_id: string, _data: unknown): Promise<PluginFile> {
-    return this.guard("filesAppend", async () => fail("files_unavailable", FILES_NOT_YET));
+  async filesAppend(id: string, data: unknown): Promise<PluginFile> {
+    return this.guard("filesAppend", async () => {
+      const read = pluginFileBytes(data);
+      if (!read.ok) fail("files_invalid", read.message);
+      const { appendAppFile } = await import("@scalius/core/modules/app-files");
+      return appendAppFile(this.runtime.db(), this.runtime.env.BUCKET, this.pluginId, id, read.bytes, this.props.step ?? null);
+    });
   }
 
   async filesGet(id: string): Promise<PluginFile | null> {
     return this.guard("filesGet", async () => {
-      const { readAppUpload } = await import("@scalius/core/modules/buyer-uploads");
-      return readAppUpload(this.runtime.db(), this.pluginId, id);
+      const { getAppFile } = await import("@scalius/core/modules/app-files");
+      return getAppFile(this.runtime.db(), this.pluginId, id);
     });
   }
 
   async filesRead(id: string, options?: { offset?: number; length?: number }): Promise<PluginFileSlice> {
     return this.guard("filesRead", async () => {
-      const { readAppUploadSlice } = await import("@scalius/core/modules/buyer-uploads");
-      return readAppUploadSlice(this.runtime.db(), this.runtime.env.BUCKET, this.pluginId, id, options ?? {});
+      const { readAppFileSlice } = await import("@scalius/core/modules/app-files");
+      return readAppFileSlice(this.runtime.db(), this.runtime.env.BUCKET, this.pluginId, id, options ?? {});
     });
   }
 
   async filesDelete(id: string): Promise<boolean> {
     return this.guard("filesDelete", async () => {
-      const { deleteAppUpload } = await import("@scalius/core/modules/buyer-uploads");
-      return deleteAppUpload(this.runtime.db(), this.runtime.env.BUCKET, this.pluginId, id);
+      const { deleteAppFile } = await import("@scalius/core/modules/app-files");
+      return deleteAppFile(this.runtime.db(), this.runtime.env.BUCKET, this.pluginId, id);
     });
   }
 
@@ -823,7 +857,24 @@ export class PluginBridgeHost implements PluginBridgeApi {
     this.requireInApp(principal, "messaging_not_allowed");
     // The live grant decides who `to` reaches (a revoked scope or field applies at once).
     const { messaging } = principal;
-    return { pluginId: this.pluginId, permissions: principal.permissions, recipients: messaging ?? { anyAddress: false, recipients: [] }, objects: this.props.authority.objects, runtime: this.runtime };
+    return { pluginId: this.pluginId, approverId: principal.operator?.userId ?? principal.actorUserId, permissions: principal.permissions, recipients: messaging ?? { anyAddress: false, recipients: [] }, objects: this.props.authority.objects, runtime: this.runtime };
+  }
+}
+
+/** A fetched file as it arrives; one that stops halfway fails, and is never kept as if it were whole. */
+async function* chunksOf(body: ReadableStream<Uint8Array>): AsyncGenerator<Uint8Array> {
+  const reader = body.getReader();
+  try {
+    for (;;) {
+      const { done, value } = await reader.read().catch((error: unknown) => {
+        const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
+        return fail(timedOut ? "http_timeout" : "http_failed", timedOut ? "The file took too long to arrive." : "The file stopped arriving halfway.");
+      });
+      if (done) return;
+      yield value;
+    }
+  } finally {
+    await reader.cancel().catch(() => undefined);
   }
 }
 

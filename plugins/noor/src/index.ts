@@ -37,6 +37,7 @@ export const manifest = defineManifest({
       { name: "header", description: "Marks the header once the page scrolls, turns the announcements and keeps the phone menu's focus." },
       { name: "rail", description: "Previous and next buttons for scrolling rows." },
       { name: "slideshow", description: "Autoplay, arrows, dots and thumbnails for slideshows and photos." },
+      { name: "photos", description: "The product's photos: the count, the chosen one first, and the large view." },
       { name: "video", description: "Starts a muted video on screen, when the buyer allows motion." },
       { name: "countdown", description: "Counts down to an offer's end." },
       { name: "landing-link", description: "Points the campaign's order buttons at the order form on the page." },

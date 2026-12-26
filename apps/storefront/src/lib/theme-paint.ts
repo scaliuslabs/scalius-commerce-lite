@@ -10,6 +10,7 @@
  */
 import type { ResolvedStorefrontTheme, StorefrontColorScheme, StorefrontThemeDocument } from "@scalius/shared/storefront-theme";
 import {
+  STOREFRONT_PHOTO_FRAME_CSS,
   buildStorefrontColorCss,
   buildStorefrontThemeTokens,
   storefrontThemeColorsAreDark,
@@ -50,7 +51,7 @@ function darkBlock(root: string, colors: Record<string, string>, dark: boolean):
 export function themePaint(theme: StorefrontThemeDocument, resolved: ResolvedStorefrontTheme, canvas = false): ThemePaint {
   const layout = resolved.layout;
   const tokens = theme.tokens;
-  const productGrid = productGridSpec(layout.grid, tokens.imageRatio);
+  const productGrid = productGridSpec(layout.grid, layout.productCard.imageRatio);
   const fluidGrid = productGridFluidCss(productGrid);
   // The colours' tokens exactly as before colour schemes (the ink surface is the
   // text colour, the CSS default); colours that are dark themselves only ask
@@ -73,6 +74,10 @@ export function themePaint(theme: StorefrontThemeDocument, resolved: ResolvedSto
     if (tokens.colorScheme === "system") css += ` @media screen and (prefers-color-scheme: dark) { ${darkBlock(":root[data-color-scheme=system]", colors, dark)} }`;
   }
   if (canvas) css += ` ${sectionFrameCss(tokens)}`;
+  // An unsaved document's automatic photo frame is the one the framed page's own photos chose (Layout names it).
+  if (canvas && tokens.imageRatio === "auto") {
+    css += Object.entries(STOREFRONT_PHOTO_FRAME_CSS).map(([frame, ratio]) => ` .site-root[data-photo-frame=${frame}] { --theme-image-ratio: ${ratio}; }`).join("");
+  }
   return {
     css,
     attributes: {

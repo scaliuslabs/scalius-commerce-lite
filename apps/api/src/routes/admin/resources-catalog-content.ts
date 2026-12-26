@@ -11,7 +11,7 @@
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
-import { gte, inArray, isNotNull, isNull, eq, sql, type SQL } from "drizzle-orm";
+import { inArray, isNotNull, isNull, eq, sql, type SQL } from "drizzle-orm";
 import { brands, categories, collections, CONTENT_ENTRY_TYPES, pages } from "@scalius/database/schema";
 import { getBrandsByIds } from "@scalius/core/modules/brands";
 import { PAGE_READ_COLUMNS } from "@scalius/core/modules/pages";
@@ -26,7 +26,7 @@ import { ok } from "../../utils/api-response";
 import { jsonResponse, successEnvelope } from "../../schemas/responses";
 import { isoTimestampSchema, nullableIsoTimestampSchema } from "../../schemas/timestamps";
 import { nextCursorSchema } from "../../utils/bounded-page";
-import { epochSeconds, resourcePage, resourcePageQuery, updatedOrder } from "../../utils/resource-page";
+import { resourcePage, resourcePageQuery, updatedOrder } from "../../utils/resource-page";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
@@ -144,14 +144,13 @@ app.openapi(createRoute({
   const query = c.req.valid("query");
   const db = c.get("db");
   const where: SQL[] = [query.trashed === "true" ? isNotNull(categories.deletedAt) : isNull(categories.deletedAt)];
-  if (query.updatedSince) where.push(gte(sql`${categories.updatedAt}`, epochSeconds(query.updatedSince)));
   if (query.parentId === ROOT_PARENT) where.push(isNull(categories.parentId));
   else if (query.parentId) where.push(eq(categories.parentId, query.parentId));
   const order = updatedOrder(categories.updatedAt, categories.id);
   const page = await resourcePage({
     order,
-    cursor: query.cursor,
-    limit: query.limit,
+    db,
+    query,
     where,
     ids: (fields, condition, limit) => db.select(fields).from(categories).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: (ids) => readCategoryResources(db, ids),
@@ -280,12 +279,11 @@ app.openapi(createRoute({
   const query = c.req.valid("query");
   const db = c.get("db");
   const where: SQL[] = [query.trashed === "true" ? isNotNull(collections.deletedAt) : isNull(collections.deletedAt)];
-  if (query.updatedSince) where.push(gte(sql`${collections.updatedAt}`, epochSeconds(query.updatedSince)));
   const order = updatedOrder(collections.updatedAt, collections.id);
   const page = await resourcePage({
     order,
-    cursor: query.cursor,
-    limit: query.limit,
+    db,
+    query,
     where,
     ids: (fields, condition, limit) => db.select(fields).from(collections).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: (ids) => readCollectionResources(db, ids),
@@ -317,13 +315,12 @@ app.openapi(createRoute({
   const query = c.req.valid("query");
   const db = c.get("db");
   const where: SQL[] = [query.trashed === "true" ? isNotNull(brands.deletedAt) : isNull(brands.deletedAt)];
-  if (query.updatedSince) where.push(gte(sql`${brands.updatedAt}`, epochSeconds(query.updatedSince)));
   if (query.status) where.push(eq(brands.status, query.status));
   const order = updatedOrder(brands.updatedAt, brands.id);
   const page = await resourcePage({
     order,
-    cursor: query.cursor,
-    limit: query.limit,
+    db,
+    query,
     where,
     ids: (fields, condition, limit) => db.select(fields).from(brands).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: (ids) => getBrandsByIds(db, ids),
@@ -355,13 +352,12 @@ app.openapi(createRoute({
   const query = c.req.valid("query");
   const db = c.get("db");
   const where: SQL[] = [query.trashed === "true" ? isNotNull(pages.deletedAt) : isNull(pages.deletedAt)];
-  if (query.updatedSince) where.push(gte(sql`${pages.updatedAt}`, epochSeconds(query.updatedSince)));
   if (query.contentType) where.push(eq(pages.contentType, query.contentType));
   const order = updatedOrder(pages.updatedAt, pages.id);
   const page = await resourcePage({
     order,
-    cursor: query.cursor,
-    limit: query.limit,
+    db,
+    query,
     where,
     ids: (fields, condition, limit) => db.select(fields).from(pages).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: async (ids) => {

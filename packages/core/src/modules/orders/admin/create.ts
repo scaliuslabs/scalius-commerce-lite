@@ -32,7 +32,8 @@ import {
     markAdminOrderCreateAttemptFailed,
     resolveAdminOrderCreateAttempt,
 } from "./create-attempts";
-import { prepareManualOrderQuote, quotedCharges, type ManualOrderQuote } from "./quote";
+import { prepareManualOrderQuote, presentDeliveryOptions, quotedCharges, type ManualOrderQuote } from "./quote";
+import { DELIVERY_RATE_UNAVAILABLE_REASON, type CalculatedRateOptions } from "../../delivery";
 import type { AppProviders } from "../../../integrations/provider-port";
 import { orderShippingAddressColumns, resolveOrderAddress } from "../shipping-address";
 import { orderBillingAddressColumns, resolveStaffBillingAddress } from "../billing-address";
@@ -152,7 +153,7 @@ export function manualOrderPaymentMethod(data: Pick<CreateOrderInput, "paid" | "
     return data.paymentMethod === PaymentMethod.NET_TERMS ? PaymentMethod.NET_TERMS : PaymentMethod.COD;
 }
 
-type ManualOrderPricingOptions = { apps?: ManualOrderAppFunctions; appProviders?: AppProviders };
+type ManualOrderPricingOptions = { apps?: ManualOrderAppFunctions; appProviders?: AppProviders; calculatedRates?: CalculatedRateOptions };
 
 /**
  * Everything an order is priced and checked by before anything is written:
@@ -183,6 +184,7 @@ async function priceManualOrder(
     const prepared = await prepareManualOrderQuote(db, { ...data, paymentMethod }, undefined, undefined, {
         apps: options.apps,
         appProviders: options.appProviders,
+        ...(options.calculatedRates ? { calculatedRates: options.calculatedRates } : {}),
         // Apps see who places it and the channel it sells from, as the order records them.
         channel: data.channel ?? "admin",
         salesChannelId,
@@ -191,6 +193,11 @@ async function priceManualOrder(
         // A sale's counter is checked below.
         refusesShortStock: quoteOnly && !sale,
     });
+    if (prepared.deliveryOptions && !quoteOnly) {
+        throw new ValidationError("Name the delivery option the buyer chose in shippingMethodId: details.deliveryOptions lists them with their price.", {
+            reason: DELIVERY_RATE_UNAVAILABLE_REASON, deliveryOptions: presentDeliveryOptions(prepared.deliveryOptions),
+        });
+    }
     // A sale is refused before anything is written when its tenders do
     // not pay the total or its counter lacks the units.
     let salePlan: PointOfSaleTenderPlan | null = null;
@@ -207,11 +214,13 @@ export interface ManualOrderPlacementQuote {
     lines: Array<{ productId: string; variantId: string; title: string; quantity: number; unitPriceMinor: number; totalMinor: number }>;
     subtotalMinor: number;
     discountMinor: number;
-    shippingMinor: number;
+    shippingMinor: number | null;
     taxMinor: number;
     totalMinor: number;
     taxLabel: string;
     pricesIncludeTax: boolean;
+    /** The store's options for the address, while none is chosen (`shippingMinor` is then null and no total holds delivery); null otherwise. */
+    deliveryOptions: ReturnType<typeof presentDeliveryOptions> | null;
     appDiscounts: Array<{ appId: string; title: string; amountMinor: number; shippingMinor: number }>;
     charges: ManualOrderQuote["charges"];
     /** An in-person sale: its counter and what the tenders given so far pay. */
@@ -233,7 +242,7 @@ export async function quoteManualOrderPlacement(
     options: ManualOrderPricingOptions = {},
 ): Promise<ManualOrderPlacementQuote> {
     const paymentMethod = manualOrderPaymentMethod(data);
-    const { sale, salePlan, prepared: { taxQuote, trackedItems, appDiscounts } } = await priceManualOrder(db, data, paymentMethod, options, { quoteOnly: true });
+    const { sale, salePlan, prepared: { taxQuote, trackedItems, appDiscounts, deliveryOptions } } = await priceManualOrder(db, data, paymentMethod, options, { quoteOnly: true });
     const tenderedMinor = salePlan?.facts.tenderedMinor ?? 0;
     return {
         currency: taxQuote.currencyCode,
@@ -247,11 +256,12 @@ export async function quoteManualOrderPlacement(
         })),
         subtotalMinor: taxQuote.subtotalMinor,
         discountMinor: taxQuote.discountMinor,
-        shippingMinor: taxQuote.shippingMinor,
+        shippingMinor: deliveryOptions ? null : taxQuote.shippingMinor,
         taxMinor: taxQuote.taxMinor,
         totalMinor: taxQuote.totalMinor,
         taxLabel: taxQuote.displayLabel,
         pricesIncludeTax: taxQuote.pricesIncludeTax,
+        deliveryOptions: deliveryOptions && presentDeliveryOptions(deliveryOptions),
         appDiscounts: appDiscounts.map((discount) => ({
             appId: discount.pluginId,
             title: discount.title,
@@ -291,6 +301,7 @@ export async function createManualOrder(
     options: {
         apps?: ManualOrderAppFunctions;
         appProviders?: AppProviders;
+        calculatedRates?: CalculatedRateOptions;
         /**
          * An app or an agent places the order: an invoice (net terms) only
          * while the store offers invoices (Settings → Payments). Staff may
@@ -349,6 +360,7 @@ export async function createManualOrder(
                 requiresShipping,
                 deliveryMethodKind,
                 deliveryMethod: shippingMethod,
+                deliveryWaived,
                 appDiscounts,
                 appObjectCommits,
             },
@@ -395,7 +407,7 @@ export async function createManualOrder(
             shippingMethodName: method?.name ?? null,
             shippingMethodDescription: method?.description ?? null,
             shippingMethodBaseAmountMinor: method?.feeMinor ?? null,
-            shippingFeeWaived: null,
+            shippingFeeWaived: deliveryWaived,
             ...(method?.rateSource && method.rateService ? { shippingRate: JSON.stringify({ courier: method.rateSource, service: method.rateService }) } : {}),
             requiresShipping,
             shippingMethodKind: deliveryMethodKind,

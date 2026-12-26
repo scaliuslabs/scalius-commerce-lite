@@ -4,7 +4,7 @@ import type { BuyerOrderStatusWord } from "@scalius/shared/buyer-order-view";
 // template: nothing here names a colour or a font.
 
 /** One content width for every account page, so the nav never shifts. */
-export const ACCOUNT_CONTAINER = "mx-auto w-full max-w-5xl px-4 pb-16 pt-6 sm:px-6 sm:pt-8";
+export const ACCOUNT_CONTAINER = "mx-auto w-full max-w-5xl px-4 pb-16 pt-6 sm:px-6 sm:pt-8 lg:px-8";
 
 export const accountUi = {
   card: "rounded-xl border border-border bg-card text-card-foreground",

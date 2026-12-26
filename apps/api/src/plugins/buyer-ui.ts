@@ -13,9 +13,11 @@ import { STOREFRONT_UI_SLOT_PAGES, type StorefrontUiSlotPage } from "@scalius/sh
 const CART_SURFACES: ReadonlySet<StorefrontUiSlotPage> = new Set(["checkout", "cart_drawer", "cart"]);
 
 /** Validate references against the app's approved declaration before exposing a tree. */
-export async function prepareBuyerUiBlocks(db: Database, blocks: BuyerUiBlock[], registrations: readonly RegisteredPlugin[], mediaBase?: string): Promise<BuyerUiBlock[]> {
+export async function prepareBuyerUiBlocks(db: Database, blocks: BuyerUiBlock[], registrations: readonly RegisteredPlugin[], mediaBase?: string, orderId?: string | null): Promise<BuyerUiBlock[]> {
   const installations = new Map(registrations.map((item) => [item.installation.pluginId, item.installation]));
   const ids = new Set<string>();
+  /** Blocks with a button for a route that asks for a proven order: the page then names the order it shows (`BuyerUiBlock.order`). */
+  const onOrder = new Set<BuyerUiBlock>();
   const valid = blocks.filter((block) => {
     const installation = installations.get(block.appId);
     if (!installation) return false;
@@ -24,7 +26,7 @@ export async function prepareBuyerUiBlocks(db: Database, blocks: BuyerUiBlock[],
     for (const node of pluginUiNodes(block.ui)) {
       // Computed choices: over free text, over a date (valid days) or over a declared choice (its own values only).
       if (node.type === "field") {
-        const attribute = block.attributes.find((field) => field.key === node.attribute);
+        const attribute = (block.inputs ?? []).find((field) => field.key === node.attribute) ?? block.attributes.find((field) => field.key === node.attribute);
         if (!attribute || (node.choices && !computedChoicesFit(attribute, node.choices))) return false;
       }
       if (node.type === "button") {
@@ -37,7 +39,12 @@ export async function prepareBuyerUiBlocks(db: Database, blocks: BuyerUiBlock[],
         // A line under a purchase option names one of the app's own declared options.
         if (action.kind === "cart" && action.op === "add_line" && action.purchaseOption
           && !(installation.manifest.checkout?.purchaseOptions ?? []).some((option) => purchaseOptionId(installation.pluginId, option.key) === action.purchaseOption)) return false;
-        if (action.kind === "route" && (!proxy || !installation.manifest.routes.public.some((route) => route.name === action.route && route.methods.includes(action.method ?? "POST")))) return false;
+        if (action.kind === "route") {
+          const route = proxy ? installation.manifest.routes.public.find((entry) => entry.name === action.route && entry.methods.includes(action.method ?? "POST")) : undefined;
+          // A route that asks for a proven order has a button only where the page shows one.
+          if (!route || (route.needs === "order" && !orderId)) return false;
+          if (route.needs === "order") onOrder.add(block);
+        }
       }
       if (node.type === "image" && typeof node.src === "object" && "media" in node.src) ids.add(node.src.media);
     }
@@ -53,5 +60,5 @@ export async function prepareBuyerUiBlocks(db: Database, blocks: BuyerUiBlock[],
       if (/^https?:\/\//.test(url)) urls[row.id] = url;
     }
   }
-  return valid.map((block) => ({ ...block, ...(allIds.length ? { media: urls } : {}) }));
+  return valid.map((block) => ({ ...block, ...(allIds.length ? { media: urls } : {}), ...(onOrder.has(block) ? { order: orderId! } : {}) }));
 }

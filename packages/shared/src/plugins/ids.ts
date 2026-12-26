@@ -9,6 +9,10 @@ export const FIRST_PARTY_PLUGIN_VENDOR = "scalius";
 /** A name that is also a URL path segment: snake_case or kebab-case, at most 48 characters. */
 export const PLUGIN_URL_NAME_PATTERN = /^[a-z][a-z0-9_-]{0,47}$/;
 
+/** File ids, as `ctx.files` takes them: 24 URL-safe characters after `fil_` (the app made it) or `bup_` (staff gave it). */
+export const PLUGIN_FILE_ID_PATTERN = /^(?:fil|bup)_[A-Za-z0-9_-]{24}$/u;
+export const PLUGIN_FILE_ID_RULE = "A file id is the `id` ctx.files.create answered, or a file field's value.";
+
 /**
  * A key an app owns on a store resource: `<plugin id>.<key>`, a snake_case
  * key of at most 48 characters after the app id. Checkout attributes,

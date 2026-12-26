@@ -139,7 +139,8 @@ const quietButton = "inline-flex min-h-11 items-center justify-center rounded-lg
 const row = "flex justify-between gap-4";
 ---
 
-<Layout title={title} layoutData={layoutData} documentLanguage={languageCode} noindex hideNavigationSidebar analytics={false}>
+{/* Paying has one header everywhere: the checkout's. */}
+<Layout title={title} layoutData={layoutData} documentLanguage={languageCode} noindex hideNavigationSidebar hideHeader hideFooter privateHeader={{ copy, controls: "footer" }} analytics={false}>
   <meta slot="head" name="referrer" content="no-referrer" />
   {refresh && <meta slot="head" http-equiv="refresh" content={refresh} />}
   <section class="container mx-auto px-4 py-6 sm:py-10" data-pay={leaving ? "leaving" : message ?? "form"}>

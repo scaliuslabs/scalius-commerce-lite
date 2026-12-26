@@ -1,4 +1,4 @@
--- See ../0292_order_charges.sql.
+-- See ../0294_order_charges.sql.
 CREATE TABLE "order_charges" (
 	"order_id" text COLLATE "C" NOT NULL,
 	"position" bigint NOT NULL,
@@ -66,4 +66,4 @@ CREATE TRIGGER "analytics_charges_delete"
 AFTER DELETE ON "order_charges"
 FOR EACH ROW EXECUTE FUNCTION scalius_compat."analytics_charges_delete_fn"();
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (292, '0292_order_charges', '3e1a909af09a00c2dd1ff947d50d231f4416e35b08755f30fff2cae04b420c3d');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (294, '0294_order_charges', '3e1a909af09a00c2dd1ff947d50d231f4416e35b08755f30fff2cae04b420c3d');

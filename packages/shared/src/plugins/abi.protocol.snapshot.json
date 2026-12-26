@@ -8106,6 +8106,24 @@
                    "path"
                   ],
                   "additionalProperties": false
+                 },
+                 {
+                  "type": "object",
+                  "properties": {
+                   "kind": {
+                    "type": "string",
+                    "const": "file"
+                   },
+                   "file": {
+                    "type": "string",
+                    "pattern": "^(?:fil|bup)_[A-Za-z0-9_-]{24}$"
+                   }
+                  },
+                  "required": [
+                   "kind",
+                   "file"
+                  ],
+                  "additionalProperties": false
                  }
                 ]
                }
@@ -8596,6 +8614,24 @@
                    "path"
                   ],
                   "additionalProperties": false
+                 },
+                 {
+                  "type": "object",
+                  "properties": {
+                   "kind": {
+                    "type": "string",
+                    "const": "file"
+                   },
+                   "file": {
+                    "type": "string",
+                    "pattern": "^(?:fil|bup)_[A-Za-z0-9_-]{24}$"
+                   }
+                  },
+                  "required": [
+                   "kind",
+                   "file"
+                  ],
+                  "additionalProperties": false
                  }
                 ]
                }
@@ -9022,6 +9058,24 @@
                  "path"
                 ],
                 "additionalProperties": false
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "kind": {
+                  "type": "string",
+                  "const": "file"
+                 },
+                 "file": {
+                  "type": "string",
+                  "pattern": "^(?:fil|bup)_[A-Za-z0-9_-]{24}$"
+                 }
+                },
+                "required": [
+                 "kind",
+                 "file"
+                ],
+                "additionalProperties": false
                }
               ]
              }
@@ -9295,6 +9349,24 @@
                   "required": [
                    "kind",
                    "path"
+                  ],
+                  "additionalProperties": false
+                 },
+                 {
+                  "type": "object",
+                  "properties": {
+                   "kind": {
+                    "type": "string",
+                    "const": "file"
+                   },
+                   "file": {
+                    "type": "string",
+                    "pattern": "^(?:fil|bup)_[A-Za-z0-9_-]{24}$"
+                   }
+                  },
+                  "required": [
+                   "kind",
+                   "file"
                   ],
                   "additionalProperties": false
                  }
@@ -9803,6 +9875,24 @@
                     "path"
                    ],
                    "additionalProperties": false
+                  },
+                  {
+                   "type": "object",
+                   "properties": {
+                    "kind": {
+                     "type": "string",
+                     "const": "file"
+                    },
+                    "file": {
+                     "type": "string",
+                     "pattern": "^(?:fil|bup)_[A-Za-z0-9_-]{24}$"
+                    }
+                   },
+                   "required": [
+                    "kind",
+                    "file"
+                   ],
+                   "additionalProperties": false
                   }
                  ]
                 }
@@ -9948,6 +10038,24 @@
               "required": [
                "kind",
                "path"
+              ],
+              "additionalProperties": false
+             },
+             {
+              "type": "object",
+              "properties": {
+               "kind": {
+                "type": "string",
+                "const": "file"
+               },
+               "file": {
+                "type": "string",
+                "pattern": "^(?:fil|bup)_[A-Za-z0-9_-]{24}$"
+               }
+              },
+              "required": [
+               "kind",
+               "file"
               ],
               "additionalProperties": false
              }
@@ -10215,6 +10323,24 @@
                  "required": [
                   "kind",
                   "path"
+                 ],
+                 "additionalProperties": false
+                },
+                {
+                 "type": "object",
+                 "properties": {
+                  "kind": {
+                   "type": "string",
+                   "const": "file"
+                  },
+                  "file": {
+                   "type": "string",
+                   "pattern": "^(?:fil|bup)_[A-Za-z0-9_-]{24}$"
+                  }
+                 },
+                 "required": [
+                  "kind",
+                  "file"
                  ],
                  "additionalProperties": false
                 }
@@ -10585,6 +10711,24 @@
             "path"
            ],
            "additionalProperties": false
+          },
+          {
+           "type": "object",
+           "properties": {
+            "kind": {
+             "type": "string",
+             "const": "file"
+            },
+            "file": {
+             "type": "string",
+             "pattern": "^(?:fil|bup)_[A-Za-z0-9_-]{24}$"
+            }
+           },
+           "required": [
+            "kind",
+            "file"
+           ],
+           "additionalProperties": false
           }
          ]
         }
@@ -10782,6 +10926,24 @@
                "required": [
                 "kind",
                 "path"
+               ],
+               "additionalProperties": false
+              },
+              {
+               "type": "object",
+               "properties": {
+                "kind": {
+                 "type": "string",
+                 "const": "file"
+                },
+                "file": {
+                 "type": "string",
+                 "pattern": "^(?:fil|bup)_[A-Za-z0-9_-]{24}$"
+                }
+               },
+               "required": [
+                "kind",
+                "file"
                ],
                "additionalProperties": false
               }
@@ -12911,6 +13073,24 @@
                     "path"
                    ],
                    "additionalProperties": false
+                  },
+                  {
+                   "type": "object",
+                   "properties": {
+                    "kind": {
+                     "type": "string",
+                     "const": "file"
+                    },
+                    "file": {
+                     "type": "string",
+                     "pattern": "^(?:fil|bup)_[A-Za-z0-9_-]{24}$"
+                    }
+                   },
+                   "required": [
+                    "kind",
+                    "file"
+                   ],
+                   "additionalProperties": false
                   }
                  ]
                 }
@@ -13058,6 +13238,24 @@
                     "path"
                    ],
                    "additionalProperties": false
+                  },
+                  {
+                   "type": "object",
+                   "properties": {
+                    "kind": {
+                     "type": "string",
+                     "const": "file"
+                    },
+                    "file": {
+                     "type": "string",
+                     "pattern": "^(?:fil|bup)_[A-Za-z0-9_-]{24}$"
+                    }
+                   },
+                   "required": [
+                    "kind",
+                    "file"
+                   ],
+                   "additionalProperties": false
                   }
                  ]
                 }
@@ -13203,6 +13401,24 @@
                    "required": [
                     "kind",
                     "path"
+                   ],
+                   "additionalProperties": false
+                  },
+                  {
+                   "type": "object",
+                   "properties": {
+                    "kind": {
+                     "type": "string",
+                     "const": "file"
+                    },
+                    "file": {
+                     "type": "string",
+                     "pattern": "^(?:fil|bup)_[A-Za-z0-9_-]{24}$"
+                    }
+                   },
+                   "required": [
+                    "kind",
+                    "file"
                    ],
                    "additionalProperties": false
                   }
@@ -13357,6 +13573,24 @@
                     "required": [
                      "kind",
                      "path"
+                    ],
+                    "additionalProperties": false
+                   },
+                   {
+                    "type": "object",
+                    "properties": {
+                     "kind": {
+                      "type": "string",
+                      "const": "file"
+                     },
+                     "file": {
+                      "type": "string",
+                      "pattern": "^(?:fil|bup)_[A-Za-z0-9_-]{24}$"
+                     }
+                    },
+                    "required": [
+                     "kind",
+                     "file"
                     ],
                     "additionalProperties": false
                    }
@@ -19258,6 +19492,24 @@
                    "path"
                   ],
                   "additionalProperties": false
+                 },
+                 {
+                  "type": "object",
+                  "properties": {
+                   "kind": {
+                    "type": "string",
+                    "const": "file"
+                   },
+                   "file": {
+                    "type": "string",
+                    "pattern": "^(?:fil|bup)_[A-Za-z0-9_-]{24}$"
+                   }
+                  },
+                  "required": [
+                   "kind",
+                   "file"
+                  ],
+                  "additionalProperties": false
                  }
                 ]
                }
@@ -19747,6 +19999,24 @@
                    "path"
                   ],
                   "additionalProperties": false
+                 },
+                 {
+                  "type": "object",
+                  "properties": {
+                   "kind": {
+                    "type": "string",
+                    "const": "file"
+                   },
+                   "file": {
+                    "type": "string",
+                    "pattern": "^(?:fil|bup)_[A-Za-z0-9_-]{24}$"
+                   }
+                  },
+                  "required": [
+                   "kind",
+                   "file"
+                  ],
+                  "additionalProperties": false
                  }
                 ]
                }
@@ -20173,6 +20443,24 @@
                  "path"
                 ],
                 "additionalProperties": false
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "kind": {
+                  "type": "string",
+                  "const": "file"
+                 },
+                 "file": {
+                  "type": "string",
+                  "pattern": "^(?:fil|bup)_[A-Za-z0-9_-]{24}$"
+                 }
+                },
+                "required": [
+                 "kind",
+                 "file"
+                ],
+                "additionalProperties": false
                }
               ]
              }
@@ -20445,6 +20733,24 @@
                   "required": [
                    "kind",
                    "path"
+                  ],
+                  "additionalProperties": false
+                 },
+                 {
+                  "type": "object",
+                  "properties": {
+                   "kind": {
+                    "type": "string",
+                    "const": "file"
+                   },
+                   "file": {
+                    "type": "string",
+                    "pattern": "^(?:fil|bup)_[A-Za-z0-9_-]{24}$"
+                   }
+                  },
+                  "required": [
+                   "kind",
+                   "file"
                   ],
                   "additionalProperties": false
                  }
@@ -20953,6 +21259,24 @@
                     "path"
                    ],
                    "additionalProperties": false
+                  },
+                  {
+                   "type": "object",
+                   "properties": {
+                    "kind": {
+                     "type": "string",
+                     "const": "file"
+                    },
+                    "file": {
+                     "type": "string",
+                     "pattern": "^(?:fil|bup)_[A-Za-z0-9_-]{24}$"
+                    }
+                   },
+                   "required": [
+                    "kind",
+                    "file"
+                   ],
+                   "additionalProperties": false
                   }
                  ]
                 }
@@ -21098,6 +21422,24 @@
               "required": [
                "kind",
                "path"
+              ],
+              "additionalProperties": false
+             },
+             {
+              "type": "object",
+              "properties": {
+               "kind": {
+                "type": "string",
+                "const": "file"
+               },
+               "file": {
+                "type": "string",
+                "pattern": "^(?:fil|bup)_[A-Za-z0-9_-]{24}$"
+               }
+              },
+              "required": [
+               "kind",
+               "file"
               ],
               "additionalProperties": false
              }
@@ -21364,6 +21706,24 @@
                  "required": [
                   "kind",
                   "path"
+                 ],
+                 "additionalProperties": false
+                },
+                {
+                 "type": "object",
+                 "properties": {
+                  "kind": {
+                   "type": "string",
+                   "const": "file"
+                  },
+                  "file": {
+                   "type": "string",
+                   "pattern": "^(?:fil|bup)_[A-Za-z0-9_-]{24}$"
+                  }
+                 },
+                 "required": [
+                  "kind",
+                  "file"
                  ],
                  "additionalProperties": false
                 }
@@ -21734,6 +22094,24 @@
             "path"
            ],
            "additionalProperties": false
+          },
+          {
+           "type": "object",
+           "properties": {
+            "kind": {
+             "type": "string",
+             "const": "file"
+            },
+            "file": {
+             "type": "string",
+             "pattern": "^(?:fil|bup)_[A-Za-z0-9_-]{24}$"
+            }
+           },
+           "required": [
+            "kind",
+            "file"
+           ],
+           "additionalProperties": false
           }
          ]
         }
@@ -21930,6 +22308,24 @@
                "required": [
                 "kind",
                 "path"
+               ],
+               "additionalProperties": false
+              },
+              {
+               "type": "object",
+               "properties": {
+                "kind": {
+                 "type": "string",
+                 "const": "file"
+                },
+                "file": {
+                 "type": "string",
+                 "pattern": "^(?:fil|bup)_[A-Za-z0-9_-]{24}$"
+                }
+               },
+               "required": [
+                "kind",
+                "file"
                ],
                "additionalProperties": false
               }
@@ -24058,6 +24454,24 @@
                     "path"
                    ],
                    "additionalProperties": false
+                  },
+                  {
+                   "type": "object",
+                   "properties": {
+                    "kind": {
+                     "type": "string",
+                     "const": "file"
+                    },
+                    "file": {
+                     "type": "string",
+                     "pattern": "^(?:fil|bup)_[A-Za-z0-9_-]{24}$"
+                    }
+                   },
+                   "required": [
+                    "kind",
+                    "file"
+                   ],
+                   "additionalProperties": false
                   }
                  ]
                 }
@@ -24205,6 +24619,24 @@
                     "path"
                    ],
                    "additionalProperties": false
+                  },
+                  {
+                   "type": "object",
+                   "properties": {
+                    "kind": {
+                     "type": "string",
+                     "const": "file"
+                    },
+                    "file": {
+                     "type": "string",
+                     "pattern": "^(?:fil|bup)_[A-Za-z0-9_-]{24}$"
+                    }
+                   },
+                   "required": [
+                    "kind",
+                    "file"
+                   ],
+                   "additionalProperties": false
                   }
                  ]
                 }
@@ -24350,6 +24782,24 @@
                    "required": [
                     "kind",
                     "path"
+                   ],
+                   "additionalProperties": false
+                  },
+                  {
+                   "type": "object",
+                   "properties": {
+                    "kind": {
+                     "type": "string",
+                     "const": "file"
+                    },
+                    "file": {
+                     "type": "string",
+                     "pattern": "^(?:fil|bup)_[A-Za-z0-9_-]{24}$"
+                    }
+                   },
+                   "required": [
+                    "kind",
+                    "file"
                    ],
                    "additionalProperties": false
                   }
@@ -24506,6 +24956,24 @@
                      "path"
                     ],
                     "additionalProperties": false
+                   },
+                   {
+                    "type": "object",
+                    "properties": {
+                     "kind": {
+                      "type": "string",
+                      "const": "file"
+                     },
+                     "file": {
+                      "type": "string",
+                      "pattern": "^(?:fil|bup)_[A-Za-z0-9_-]{24}$"
+                     }
+                    },
+                    "required": [
+                     "kind",
+                     "file"
+                    ],
+                    "additionalProperties": false
                    }
                   ]
                  }
@@ -24618,7 +25086,8 @@
     "targets": [
      "app-page",
      "resource",
-     "external"
+     "external",
+     "file"
     ],
     "images": "url",
     "maxNodes": 400,
@@ -25619,6 +26088,21 @@
    "status": 422,
    "meaning": "The thread's chat channel has no installed, active, set-up messaging provider to carry a public reply; add an internal note or set the app up."
   },
+  "pay_link_refused": {
+   "status": 422,
+   "meaning": "The reply's pay link cannot go (details.reason): `not_their_order`, `nothing_to_pay` (paid or closed), `not_payable` (no online method, a held card, or a checkout that ran out), `links_off` (staff turned them off), or `no_chat_channel` (the buyer reads the thread on their order page). Nothing was posted.",
+   "details": {
+    "type": "object",
+    "properties": {
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "reason"
+    ]
+   }
+  },
   "sales_channel_product_unpublished": {
    "status": 422,
    "meaning": "An order or quote on an app's sales channel names a product not published to it (details.productIds); publish it to the channel first. Nothing was written.",
@@ -25951,11 +26435,11 @@
   },
   "files_invalid": {
    "status": 422,
-   "meaning": "The file's id, offset or length is malformed, or the offset falls inside a character."
+   "meaning": "What was given for the file cannot be used: its id, type, size, offset or data. The message says which, and what to write."
   },
   "files_not_found": {
    "status": 404,
-   "meaning": "The file does not exist, is another app's, or was deleted (by the app, or by the platform after its lifetime)."
+   "meaning": "The file does not exist, is another app's, or was deleted (by the app, or by the platform at its end)."
   },
   "files_unavailable": {
    "status": 501,
@@ -28480,7 +28964,8 @@
       "counter",
       "surcharge",
       "decrease",
-      "increase"
+      "increase",
+      "name"
      ],
      "data-action": [
       "add-to-cart",
@@ -28504,7 +28989,19 @@
      "data-stock-tone": [],
      "data-price-current": [],
      "data-price-regular": [],
-     "data-price-badge": []
+     "data-price-badge": [],
+     "data-option-swatch": []
+    },
+    "productFacts": {
+     "data-product-facts": [
+      "delivery",
+      "digital"
+     ],
+     "data-fact-part": [
+      "icon",
+      "title",
+      "detail"
+     ]
     },
     "placedOffers": {
      "data-placed-offers": [],
@@ -29490,6 +29987,14 @@
      "value": 52428800,
      "loosens": "up"
     },
+    "capacity.small.fileBytes": {
+     "value": 10485760,
+     "loosens": "up"
+    },
+    "capacity.small.filesBytes": {
+     "value": 524288000,
+     "loosens": "up"
+    },
     "capacity.small.invocationsPerMinute": {
      "value": 600,
      "loosens": "up"
@@ -29544,6 +30049,14 @@
     },
     "capacity.standard.storageBytes": {
      "value": 1073741824,
+     "loosens": "up"
+    },
+    "capacity.standard.fileBytes": {
+     "value": 104857600,
+     "loosens": "up"
+    },
+    "capacity.standard.filesBytes": {
+     "value": 524288000,
      "loosens": "up"
     },
     "capacity.standard.invocationsPerMinute": {
@@ -29716,6 +30229,10 @@
     },
     "messages.smsChars": {
      "value": 1000,
+     "loosens": "up"
+    },
+    "messages.chatChars": {
+     "value": 3500,
      "loosens": "up"
     },
     "messages.personPerDay": {

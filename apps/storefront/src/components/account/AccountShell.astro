@@ -65,7 +65,7 @@ const sideTab = "lg:min-h-11 lg:rounded-lg lg:after:inset-x-auto lg:after:inset-
 const tab = "relative inline-flex min-h-12 shrink-0 items-center gap-2 whitespace-nowrap px-3 text-sm font-medium transition-colors after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full";
 ---
 
-<div class={workspace ? "mx-auto flex w-full max-w-5xl flex-col px-4 pb-4 pt-3 sm:px-6" : ACCOUNT_CONTAINER} data-account-shell data-private="account" data-account-state={state} data-account-workspace={workspace ? "true" : undefined} data-account-navigation={sidebar ? "sidebar" : undefined}>
+<div class={workspace ? "mx-auto flex w-full max-w-5xl flex-col px-4 pb-4 pt-3 sm:px-6 lg:px-8" : ACCOUNT_CONTAINER} data-account-shell data-private="account" data-account-state={state} data-account-workspace={workspace ? "true" : undefined} data-account-navigation={sidebar ? "sidebar" : undefined}>
   <ConditionalWrap when={sidebar} class={workspace ? "flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-x-8" : "lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:items-start lg:gap-x-8"}>
   {state !== "signed_out" && (
     <nav aria-label={words.nav} data-part="navigation" class={sidebar

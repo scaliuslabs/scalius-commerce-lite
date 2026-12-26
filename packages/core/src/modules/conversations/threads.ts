@@ -144,7 +144,7 @@ export async function getOrCreateOrderThread(db: Database, orderId: string): Pro
     orderId,
     status: "open",
     createdAt: now,
-    updatedAt: now,
+    updatedAt: sql`unixepoch()`,
   }).onConflictDoNothing();
   const created = await readOrderThread(db, orderId);
   if (!created) throw new ConflictError("The conversation could not be started. Please try again.");
@@ -314,7 +314,7 @@ export function planConversationAppend(
   db: Database,
   thread: { id: string; lastSeq: number },
   lines: readonly ConversationLine[],
-  options: { notify: boolean; /** A topic the thread takes when it has none yet (`chosenConversationTopic`). */ topic?: string | null },
+  options: { notify: boolean; /** The order whose pay link the reply takes when it is sent: its id waits in the outbox, never the link. */ payLink?: string | null; /** A topic the thread takes when it has none yet (`chosenConversationTopic`). */ topic?: string | null },
 ): PlannedAppend {
   const statements: Statement[] = [];
   const planned: PlannedLine[] = [];
@@ -335,7 +335,7 @@ export function planConversationAppend(
       lastMessageAt: now,
       lastAuthorType: line.authorType,
       version: sql`${conversations.version} + 1`,
-      updatedAt: now,
+      updatedAt: sql`unixepoch()`,
       // The move's target, written only from its source states (a thread already there keeps its status).
       ...(status ? {
         status: sql`CASE WHEN ${inArray(conversations.status, [...status.from])} THEN ${status.to} ELSE ${conversations.status} END`,
@@ -385,7 +385,7 @@ export function planConversationAppend(
     planned.push(entry);
     const notification = options.notify ? notificationFor(thread.id, entry, statusInAppend) : null;
     if (notification) {
-      const insert = buildNotificationOutboxInsert(db, notification);
+      const insert = buildNotificationOutboxInsert(db, options.payLink ? { ...notification, data: { ...notification.data, payLink: options.payLink } } : notification);
       statements.push(insert.statement);
       outboxIds.push(insert.outboxId);
     }
@@ -503,6 +503,8 @@ export interface PostMessageInput {
   attachmentIds?: readonly string[];
   /** A staff line an app posts through the app API (`conversations.create_message`). */
   authorAppId?: string | null;
+  /** The order whose private pay link the words take as they leave on a chat channel; `body` holds a word for it. */
+  payLink?: string | null;
   /** A buyer's topic for a thread that has none yet (one of the merchant's keys). */
   topic?: unknown;
 }
@@ -572,7 +574,7 @@ export async function postConversationMessage(
 
   let current = thread;
   for (let attempt = 1; attempt <= POST_ATTEMPTS; attempt += 1) {
-    const plan = planConversationAppend(db, current, [line], { notify: true, topic });
+    const plan = planConversationAppend(db, current, [line], { notify: true, topic, payLink: input.payLink ?? null });
     if (channelReply) {
       plan.statements.push(planChannelReply(db, { conversationId: thread.id, messageId: plan.lines[0]!.id, providerId: channelReply.providerId }));
     }
@@ -735,7 +737,7 @@ export async function createStoreThread(
       topic,
       status: "open",
       createdAt: now,
-      updatedAt: now,
+      updatedAt: sql`unixepoch()`,
     }),
     ...plan.statements,
   ] as BatchStatements);
@@ -1023,7 +1025,7 @@ export async function closeBuyerThread(db: Database, thread: ThreadRow): Promise
     status: move.to,
     closedAt: now,
     version: sql`${conversations.version} + 1`,
-    updatedAt: now,
+    updatedAt: sql`unixepoch()`,
   }).where(and(eq(conversations.id, thread.id), inArray(conversations.status, [...move.from])))
     .returning();
   if (rows[0]) return rows[0];
@@ -1391,7 +1393,7 @@ export async function updateStaffThread(
     } : {}),
     ...(assigning ? { assigneeUserId: input.assigneeUserId } : {}),
     version: sql`${conversations.version} + 1`,
-    updatedAt: now,
+    updatedAt: sql`unixepoch()`,
   }).where(and(
     eq(conversations.id, conversationId),
     eq(conversations.version, input.version),

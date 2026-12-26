@@ -7,13 +7,84 @@
       "id": "scalius.bangladesh",
       "version": "2.3.0",
       "source": "plugins/bangladesh",
-      "sha256": "e6621eae43d905eba546d6e9417734557c97162c0b06ae42696fe9a8ddb538ac"
+      "sha256": "f4b48b5b098e9f47c5887ff9567a01481bbea9b92347499ef0a514da527ad75d"
     },
     {
       "id": "scalius.noor",
       "version": "2.1.0",
       "source": "plugins/noor",
-      "sha256": "5e1fc63a493d35ca24ce4e52ceaa16a351e259f657564c361fa191db3971c539"
+      "sha256": "fc9a1ea0911e02004f89e70b9c7ff3901324c48a97aed0c1e5384d9cc4b2c0ca",
+      "draws": {
+        "noor_hero": [
+          "eyebrow"
+        ],
+        "noor_products_tabs": [
+          "eyebrow",
+          "text",
+          "cta"
+        ],
+        "noor_products_grid": [
+          "eyebrow",
+          "text",
+          "cta"
+        ],
+        "noor_products_rail": [
+          "eyebrow",
+          "text",
+          "cta"
+        ],
+        "noor_tiles_categories": [
+          "eyebrow",
+          "text",
+          "cta"
+        ],
+        "noor_tiles_cards": [
+          "eyebrow",
+          "text",
+          "cta"
+        ],
+        "noor_promo_tiles": [
+          "heading",
+          "eyebrow",
+          "text",
+          "cta"
+        ],
+        "noor_look": [
+          "eyebrow",
+          "text",
+          "cta"
+        ],
+        "noor_sale": [
+          "eyebrow",
+          "text",
+          "cta"
+        ],
+        "noor_promises": [
+          "heading",
+          "eyebrow",
+          "text"
+        ],
+        "noor_story": [
+          "eyebrow",
+          "cta"
+        ],
+        "noor_text": [
+          "eyebrow",
+          "cta"
+        ],
+        "noor_specifications": [
+          "eyebrow",
+          "text"
+        ],
+        "noor_faq": [
+          "eyebrow",
+          "text",
+          "cta"
+        ],
+        "noor_signup": [
+          "eyebrow"
+        ]
+      }
     }
   ]
 }

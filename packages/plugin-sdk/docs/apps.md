@@ -69,7 +69,7 @@ Definition keys match the manifest. The host rejects an undeclared handler, and 
 
 - `events["order.paid"]`, `["order.*"]`, `["*"]`: `(event, ctx)`.
 - `functions["checkout.discounts"]`: `(input, settings)`. Pure, no `ctx`.
-- `routes.admin.<name>`, `routes.public.<name>`, `routes.webhooks.<name>`: `(request, ctx) => { status?, headers?, body? }`.
+- `routes.admin.<name>`, `routes.public.<name>`, `routes.webhooks.<name>`: `(request, ctx) => { status?, headers?, body? }`; a public route or webhook may answer `file` or `text` in place of `body` ([Routes](#routes)).
 - `cron.<name>`: `(ctx, { name, scheduledAt })`.
 - `jobs.<name>`: `(ctx, { id, name, input, state, step, dueAt })` => `{ state?, progress?, message?, done?, at? }`.
 - `providers.<id>`: `definePaymentProvider`, `defineCourierProvider`, `defineSmsProvider`, `defineEmailProvider`, `defineCourierHistoryProvider`, `defineTaxProvider`, `defineTranslationProvider`, `defineAiProvider`, `defineMessagingProvider`, `definePushProvider`, `defineSearchProvider`, `defineAddressProvider`, `defineFxProvider`, `defineIdentityProvider` or `definePayoutProvider`.
@@ -353,6 +353,8 @@ The store's capacity sets each app's ceilings. Your manifest's `limits` apply in
 | Wall time per run | 10 s | 30 s |
 | Platform calls per run | 50 | 1,000 |
 | Stored data (records and key/value) | 50 MiB | 1 GiB |
+| One file (`ctx.files`) | 10 MiB | 100 MiB |
+| Files together | 500 MiB | 500 MiB |
 | Event, route and cron runs per minute | 600 | 6,000 |
 | `ctx.api.call` calls per minute | 60 | 300 |
 | `ctx.http.fetch` requests per minute | 60 | 300 |
@@ -389,7 +391,7 @@ What every handler but a checkout function gets:
   - `notification_templates.list`, `.get` (`read_settings`) and `.update` (Sensitive `write_notification_templates`): each customer email's and SMS's wording per message and language.
 - `http.fetch(url, init)`: https only, to `allowedHosts`, never localhost or an IP address: answer an outside service in your tests with the harness's `fetch`, or use its public sandbox. Each redirect hop (at most 5) is checked again. Request and response are at most 1 MiB. `timeoutMs` is 1-30,000 (default 10,000). Its requests a minute are in [Limits](#limits). `Set-Cookie` is dropped.
 - `customFields` (`get`, `set`): values of the app's own declared fields on one resource. The approved grant must cover the owner type. One lane per owner: your fields go through `ctx.customFields`, the merchant's (`custom` namespace) through `ctx.api.call("custom_fields.get_<owner>_values")` and `set_<owner>_values`, which never show an app another app's fields.
-- `messaging`: `email`, `sms`, `push`, `chat` (not yet) and `notifyStaff` ([Messaging](#messaging)).
+- `messaging`: `email`, `sms`, `chat`, `push` and `notifyStaff` ([Messaging](#messaging)).
 - `files`: the files staff gave your forms ([Files](#files)).
 - `timeline.add`, `orders`: a line on an order's timeline; its buyer's history, your risk advice and a hold ([Order timeline and risk](#order-timeline-and-risk)).
 - `customers.roles`: roles your app gives customers ([Customer roles](#customer-roles)).
@@ -581,10 +583,24 @@ Declare versioned updates of your own data in `manifest.migrations` and one hand
 
 - `methods` lists each of `GET POST PUT PATCH DELETE` at most once. Admin and public route names are unique together.
 - A handler is `(request, ctx) => { status?, headers?, body? }`. Only active apps answer, and only declared routes and methods.
+- A public route or webhook may answer something other than JSON, in place of `body`: one of your app's [files](#files), streamed (`{ file: id }`, with an `ETag`, so who has it already gets 304), or up to 1 MiB of text you wrote now (`{ text: { mediaType: "application/xml", content } }`; also `text/csv` and `text/plain`). A browser saves both, whatever is in them. A file that is gone answers 404, and your app's log says why.
 - Cookies never reach a handler. Admin and public handlers see only `accept`, `accept-language`, `content-type`, `idempotency-key`, `if-none-match`, `user-agent` and `x-requested-with`. Webhook handlers see every header except credentials and network headers; `rawBody` holds the exact body for signature checks.
-- Responses are JSON. An app cannot set cookies, CSP, CORS, `content-type` or redirect headers. A public or webhook response is `no-store` unless it sets exactly `cache-control: public, max-age=N` with N at most 300.
+- Every other response is JSON. An app cannot set cookies, CSP, CORS, `content-type` or redirect headers. A public or webhook response is `no-store` unless it sets exactly `cache-control: public, max-age=N` with N at most 300.
 
 **Storefront proxy.** With `storefront.proxy`, `/apps/<id>/*` on the store's origin reaches your public routes. `request.customer` holds the signed-in customer's id and the roles your app gave them, never a session cookie, and only for a navigation or a script's fetch: an image, stylesheet, font or other subresource request (its `Sec-Fetch-Dest`) arrives with no customer, and one from a buyer's own page (account, receipt, checkout, …) never arrives. So a personalised `<img src="/apps/<your app>/…">` cannot show a signed-in buyer's own picture or count: fetch personal data from an island (`fetchApp`) instead. For a page navigation, answer `{ page: { title, description?, component, props, index? } }` (the store draws your `page` component from `props`, at most 64 KiB) or `{ redirect: "/a/store/path" }`. Proxy pages are `noindex` unless `index: true`.
+
+**A page or form for one order.** Write `needs: "order"` on the public route and the store lets in only the buyer of that order: the browser that placed it, or that opened it on Track your order with a code, or the account it is saved to. A guest counts too. The address names the order, `/apps/<id>/return?order=<order id>`; keep the query in your form's `action`.
+
+```ts fragment
+// manifest: storefront: { proxy: true }, routes: { public: [{ name: "return", methods: ["GET", "POST"], needs: "order" }] }
+return: async (request, ctx) => {
+  const { id } = request.order!; // proven; what a form says of an order is only the form's word
+  const { data } = await ctx.api.call("orders.get", { path: { id } }); // read_orders
+  // …
+},
+```
+
+Everybody else never reaches your code. A page leads them to Track your order, a script reads 401 `order_proof_required`. A payment link proves nothing: whoever holds it may be paying for somebody else. The order of a person whose data was erased, or one in the trash, is nobody's. `needs: "customer"` asks for a sign-in in the same way (401 `sign_in_required`). Answers of both are never cached. In a test pass the proof: `harness.route("public", "return", { method: "POST", order: { id: "ord_1" }, body })`. The [`returns` example](../examples/returns/src/index.ts) has it all.
 
 ### Devices outside the dashboard
 
@@ -628,7 +644,7 @@ Admin pages, cards, actions and widgets are drawn by the dashboard from a declar
 - **The dashboard's language.** `adminLocale(request)` is `en` or `bn`; write your words for both, and numbers in your text with `adminNumber(value, locale)` ("1,250", "১,২৫০"), never `Intl` directly. Money and date cells of a `ui.table` are formatted by the dashboard.
 - Answer pages, cards and widgets with `ui.page(...)` or `ui.view(...)`, and buttons and forms with `ui.result(...)`. The builder covers layout (`stack`, `columns`, `section`, `card`, `divider`), text (`heading`, `text`, `badge`, `banner`, `richText`; `ui.text([{ text: "Synced. " }, { text: "Open the log", to: ui.to.page("log") }])` draws a link inside a sentence, underlined), data (`keyValue`, `stat`, `table`, `chart`, `progress`, `empty`, `image`, `link`), and forms (`form`, `textField`, `textarea`, `numberField`, `moneyField`, `select`, `multiSelect`, `checkbox`, `dateField`, `colorField`, `resourcePicker`, `fileField`, `button`). `adminContext(request)` reads the request, including the dashboard language.
 - An `image` on an admin page loads only from your approved `allowedHosts` and the store's own media (a product's image address as `products.get` answers it). One from any other host shows its `alt` text: an address your app writes could otherwise carry a buyer's details to a host the merchant never approved.
-- **Links** (`ui.to.resource(resource, id)`) open every resource a card or action attaches to: `product`, `variant` (its product's page), `order`, `customer`, `category`, `collection`, `brand`, `page` and `return` (its order's page). `ui.to.page(id)` opens one of your pages; `ui.to.external(url)` an https site in a new tab.
+- **Links** (`ui.to.resource(resource, id)`) open every resource a card or action attaches to: `product`, `variant` (its product's page), `order`, `customer`, `category`, `collection`, `brand`, `page` and `return` (its order's page). `ui.to.page(id)` opens one of your pages; `ui.to.external(url)` an https site in a new tab. `ui.to.file(id)` saves one of your app's [files](#files).
 
 ### List columns
 
@@ -648,17 +664,63 @@ Admin pages, cards, actions and widgets are drawn by the dashboard from a declar
 - `ui.moneyField(name, label, { currency?, value?, min?, max? })`: typed and shown as the dashboard types money (the currency's symbol and decimals, the store's whole-unit rule for its own currency). `value`, `min` (default 0) and `max` are integer minor units of `currency` (default: the store's). Sends `{ amountMinor, currency }` or null.
 - `ui.colorField(name, label, { value? })`: a swatch that opens the system colour picker beside a `#rrggbb` field. Sends `#rrggbb` in lower case, or null.
 - `ui.resourcePicker(name, label, resource, { multiple?, max?, value?, placeholder? })`: products, variants (SKUs), customers, collections, categories or orders found through the dashboard's own search and named by the dashboard, never by your app. Sends the id or null; with `multiple: true` a list of up to `max` ids (at most 50). Staff who may not see that resource see the field read-only.
-- `ui.fileField(name, label, { accept?, maxBytes? })`: the dashboard uploads the file first and the form sends its upload id; read it with `ctx.files.read`.
+- `ui.fileField(name, label, { accept?, maxBytes? })`: the dashboard uploads the file first and the form sends its id; read it with `ctx.files.read` ([Files](#files)).
 - **`visibleWhen`.** Any input, and a `ui.section` inside a form, takes `visibleWhen: ui.when(field).equals(value)` (also `.notEquals(value)`, `.in([values])`, `.truthy()` and `.truthy(false)`), naming an input before it in the same form. While it does not hold, the input (or every input in the section) is not drawn, not checked and **not sent**: its key is absent from `values`, so your route never sees a stale answer staff could not see, and must not require it. Conditions compare the value the form would send: a list equals a value it holds and is `in` a list it shares one with, money compares its `amountMinor`, and a hidden input reads as null, so a chain of conditions hides together.
 - **Test it.** `adminUi(harness, route)` from `@scalius/plugin-sdk/testing` runs an admin route and checks its answer as the dashboard does (throwing with the issues staff would see); `nodes("chart")` finds blocks. `submitForm(harness, document, answers, { form?, resource? })` fills in a form, applies `visibleWhen` and the dashboard's checks, and sends exactly the body the dashboard would (or reports `problems` and sends nothing). `pressAction(harness, document, "Delete")` presses a button the same way.
 
 ### Files
 
-`ctx.files` holds your app's own files, private to it: `get`, `read` and `delete` take an id. Today they are the files staff give your forms (`ui.fileField`), kept 72 hours.
+`ctx.files` holds your app's own files: a CSV for the accountant, a payslip, a product feed, a courier's label. They are private to your app until you hand one out by its id. There are three ways in:
 
-> Not yet in this version: `ctx.files.create` and `append`, which make a file, and `screen.download`. They throw `files_unavailable`; answer data as JSON until then.
+```ts fragment
+// 1. Your app writes it.
+const file = await ctx.files.create({ name: "sales-2026-12.csv", mediaType: "text/csv", data: "order,total\n1001,500\n" });
 
-`create` will take text or bytes (`data`), or a request to one of your `allowedHosts` (`from`), so a PDF your service answers is fetched and kept by the store without passing through your code. A long export is written by a job, one `append` a step.
+// 2. The store fetches it from one of your allowedHosts: a PDF never passes through your code.
+const label = await ctx.files.create({
+  name: "label.pdf", mediaType: "application/pdf",
+  from: { url: "https://api.courier.example/labels/17", headers: { Authorization: `Bearer ${ctx.settings.api_key}` } },
+});
+
+// 3. Staff give it to a form: the value of a ui.fileField is a file's id.
+const { text, nextOffset, done } = await ctx.files.read(values.file, { offset: 0 });
+```
+
+and three ways out:
+
+```ts fragment
+// 1. To staff, from a page: a link, a button (ui.navigate) or a table's link saves it.
+ui.link("Save December's sales", ui.to.file(file.id))
+
+// 2. To staff, from a full screen.
+await screen.download(file.id);
+
+// 3. To the world, from a public route: https://<store>/apps/acme.feeds/feed never changes, the file behind it does.
+feed: async (_request, ctx) => ({ file: await ctx.kv.get<string>("feed"), headers: { "cache-control": "public, max-age=300" } })
+```
+
+A long file is written by a job, a piece each step:
+
+```ts fragment
+export_year: async (ctx, job) => {
+  const { id, cursor } = (job.state ?? { id: null, cursor: null }) as { id: string | null; cursor: string | null };
+  const { rows, next } = await readOrders(ctx, cursor); // your own: one page of orders.list as CSV lines
+  const file = id ? await ctx.files.append(id, rows) : await ctx.files.create({ name: "2026.csv", mediaType: "text/csv", data: `order,total\n${rows}` });
+  if (next) return { state: { id: file.id, cursor: next } };
+  await ctx.kv.set("export", file.id); // whole now: hand it out
+  return { done: true };
+},
+```
+
+- **Types:** `text/csv`, `text/plain`, `application/json`, `application/xml`, `application/pdf`, `.xlsx`, `image/png` and `image/jpeg`. Never a web page, an SVG or a script. A PDF, a picture and an `.xlsx` must start as one does, so an error page your service answered in place of a label is refused. Start a CSV in Bangla with `"\uFEFF"`, or Excel shows it broken.
+- **Always saved, never shown:** a browser that opens the address of a file or of a `text` answer downloads it.
+- **A public route is open to everyone.** A file with somebody's name, phone or pay goes to staff, never through a route. Staff who may open anything of your app can save a file whose id you gave them.
+- **An end.** A file lives `ttlSeconds`: 72 hours when you leave it out, from 60 seconds to a year. `delete(id)` ends it at once; whoever is reading it reads to its end, so swap a feed by making the next file, storing its id, then deleting the old one. All of them go with your app's data. When a customer is erased (`customer.erased`), delete the files that name them.
+- **Sizes:** one `create` or `append` takes 1 MiB, a file 500 pieces, and 10 MiB at small capacity or 100 MiB at standard. An app keeps 1,000 files and 500 MiB.
+- **One writer.** Write a file from one job. A step that runs again after a crash replaces the pieces it wrote before, so nothing is in the file twice.
+- `from` goes where `ctx.http.fetch` may, checked again at every redirect, and counts as one of its calls. The store keeps none of the address, the headers and the body. An answer that is not 2xx throws `http_failed`.
+- `read` answers text in slices of whole lines. A PDF is handed out, not read.
+- In a test, `harness.files()` lists them, `harness.fileBytes(id)` has what is in one, and a screen harness's `downloads` what the person saved.
 
 ### Full screens
 
@@ -686,7 +748,7 @@ export default defineScreen(async (screen) => {
 - `screen.call(route, { method?, subpath?, query?, body?, id? })` calls one of your own `routes.admin` as the signed-in person, within their permissions. `subpath` is plain parts such as `orders/17` (letters, digits, `.`, `_`, `~`, `-`, none starting with a dot); anything else is refused. It resolves with `{ status, ok, body }`, your route's answer whatever its status, and rejects with an error whose `code` says why when your app did not answer: `offline`, `not_declared`, `app_timeout`.
 - `screen.queue.add(route, options)` is for work that must not be lost. The call is written to the device before the promise resolves, survives a closed browser, and is sent in order while a screen of your app is open, again under the same id until your app answers. Your route reads the id as `request.headers["idempotency-key"]`: do the work once per id. Answer 2xx when it is done; 429 or 503 makes it wait; any other 4xx, or your fifth 5xx, sets it aside as `refused` (`queue.list()`), to `retry(id)` or `remove(id)`; the dashboard's bar offers to try again too. While your app is off, crashes or does not answer, calls wait and none is set aside, except one that keeps crashing it while others get through. `remove` ends a call for good: one on its way may still reach your route, and is not sent again. `screen.on("answered", …)` hears each outcome. Queued work belongs to the person who queued it, and stays on the device when they sign out.
 - `screen.storage` keeps 100 values of 1 MiB on the device for this person, until they sign out: a catalogue to go on selling from. `screen.online()` and `screen.on("connection", …)` tell you about the line.
-- `screen.print(html)` prints a page of yours: styles and pictures, no scripts. `screen.scan()` opens the dashboard's camera and resolves with `{ code }`, or null when the person closes it; a barcode reader that types works without it. `screen.download(fileId)` is not yet in this version ([Files](#files)). `screen.close()` leaves.
+- `screen.print(html)` prints a page of yours: styles and pictures, no scripts. `screen.scan()` opens the dashboard's camera and resolves with `{ code }`, or null when the person closes it; a barcode reader that types works without it. `screen.download(fileId)` saves one of your app's [files](#files) on the device. `screen.close()` leaves.
 - An open screen goes on working without a connection. Opening or reloading one needs a connection.
 - Test it with `createScreenTestHarness(app, "till", screenModule, { root })` from `@scalius/plugin-sdk/testing`, in a DOM test environment: its calls run your routes in the plugin harness, `offline()` and `online()` cut and restore the line, `queued()`, `prints` and `scan(code)` do what they say. The [`pos` example](../examples/pos) is a complete till.
 
@@ -750,7 +812,7 @@ A setting with `public: true` reaches your storefront components as `context.app
 
 ## Messaging
 
-`ctx.messaging` sends `email`, `sms` and `push`, and `notifyStaff`. It is refused inside a provider operation. `to` names one person; the platform finds the address and never returns it:
+`ctx.messaging` sends `email`, `sms`, `chat` and `push`, and `notifyStaff`. It is refused inside a provider operation. `to` names one person; the platform finds the address and never returns it:
 
 ```ts fragment
 await ctx.messaging.sms({ to: { order: event.resource.id }, text: { en: "Your order is ready.", bn: "আপনার অর্ডার তৈরি।" }, idempotencyKey: `ready-${event.resource.id}` });
@@ -764,19 +826,53 @@ await ctx.messaging.sms({ to: { order: event.resource.id }, text: { en: "Your or
 | `{ address }` | An address a declared `messaging.recipients` field holds | The declaration; the consent screen lists it |
 | `{ address }` | Anyone else | `send_messages_any`; otherwise `messaging_recipient_not_allowed`. In an admin route also the person's own right to send marketing, or a right of yours that lends `send_messages_any` |
 
+**A yes your app collects** (a pop-up, a chat, a till) goes to the store with the words the person saw, and `write_marketing`:
+
+```ts fragment
+const { data } = await ctx.api.call("customer_consents.create", {
+  body: { contact: { phone: form.phone }, channel: "sms", words: "Text me offers. I can stop any time.", page: "/products/tee" },
+});
+data?.consent.status; // "received", or "pending" when the store confirms by e-mail: the same for everybody
+```
+
+Somebody new becomes a customer; whoever said no before stays out, and the answer does not tell you: whether a number once said no is not a visitor's to learn. Name a customer you know with `customerId` instead and `status` says how it stands (`subscribed`, `pending`, `unsubscribed`). Start the box unticked, and record it only when they tick it. The customer's page shows staff your app, the page and the words.
+
 With `marketing: true` (`write_marketing`) a message goes only to a subscribed customer, or an order's subscribed customer, at the address they subscribed; email carries the unsubscribe footer. `push` takes a customer, or an order for its signed-in buyer (`delivered: false` for a guest).
 
 A service message or a push reaches everybody the store has dealt with: who ever placed an order, who has an account, and whom staff added. Anybody else is only a name somebody typed into a checkout or a form: `{ order }` of a checkout that waits for its payment or ended without it, and `{ customer }` known only from one, answer `no_contact` and `delivered: false`. To write to them is marketing and needs their consent.
 
 Write each text (`subject`, `html`, `text`, `title`, `body`) as `{ en: "…", bn: "…" }`, or as one string for everyone. The reader's language goes out, else English: that of the order for `{ order }`, of their latest order for `{ customer }`, the store's for `{ address }` and where there is no order. Every language is held to the limits. `html` is finished markup: escape what a buyer typed before you put it in.
 
-> Not yet in this version: `ctx.messaging.chat`, a message your app starts on WhatsApp, Messenger or Instagram, throws `messaging_unavailable`. Until then use `sms` or `email`, and answer a thread the buyer opened with `conversations.create_message`.
+### In a chat
 
-A chat takes free words only for 24 hours after the buyer last wrote there. After that WhatsApp takes a template the merchant had approved in their own account, and the other channels take nothing. So `chat` takes `text`, a `template` or both, and the store sends the one that may go.
+`chat` writes to a buyer on WhatsApp, Messenger or Instagram. Those channels take free words only for 24 hours after the buyer last wrote there. After that WhatsApp takes a template the merchant had approved in their own account, and the others take nothing. Give both, and the store sends the one that may go:
 
-A recipient field is a `single_line_text` field of your own object that leads an index or is unique alone, holding the address exactly as sent. Limits: subject 200 characters, HTML 100 KiB, text 50 KiB, SMS 1,000 characters.
+```ts fragment
+const answer = await ctx.messaging.chat({
+  to: { order: orderId },
+  text: { en: "Your order is waiting. Pay here: {payLink}", bn: "আপনার অর্ডার অপেক্ষায় আছে। টাকা দিন এখানে: {payLink}" },
+  template: { name: ctx.settings.reminder_template, language: "bn", parameters: ["{payLink}"] },
+  payLink: orderId,
+  idempotencyKey: `pay-reminder-${orderId}`,
+});
+if (answer.status === "refused" && answer.reason === "window_closed") { /* only text, and the 24 hours are over: try sms */ }
+```
 
-`email` and `sms` answer a `status`:
+- `channel` left out: where the buyer wrote last, else WhatsApp at their phone. Messenger and Instagram need a thread the buyer opened (`no_contact`), and never take a template.
+- `template`: ask the merchant for its `name` and `language` in a setting, as their WhatsApp account lists them. The store cannot know which are approved: one WhatsApp refuses answers `provider_failed`.
+- `marketing: true` needs the customer's WhatsApp subscription, and keeps the store's quiet hours and weekly limit. On every other channel it is always `no_consent`: nobody can subscribe there.
+- What goes is filed in the buyer's thread under your app's name. A buyer who never wrote has no thread, and a template does not open one.
+- It goes through the sender the merchant chose; with none, it throws `messaging_unavailable`. To answer a thread you are reading, `conversations.create_message` is enough.
+
+### A pay link
+
+`payLink: orderId` on `email`, `sms` or `chat`, and on `conversations.create_message`, writes that order's private pay link where your words say `{payLink}`, in every language. It needs `read_orders`. The store makes the link as the message leaves and your app never gets it: whoever holds one sees the order. A thread you read back shows "[payment link]" in its place. (An app that itself carries the channel is handed the finished words to deliver: keep none of them.)
+
+The reader must be the order's buyer. `refused` then says why there was no link: `nothing_to_pay` (paid or closed), `not_payable` (no online method on, a card already held, a checkout that ran out), `links_off` (staff turned them off), `not_their_order`. `conversations.create_message` answers these as 422 `pay_link_refused` with `details.reason`.
+
+A recipient field is a `single_line_text` field of your own object that leads an index or is unique alone, holding the address exactly as sent. Limits: subject 200 characters, HTML 100 KiB, text 50 KiB, SMS 1,000 characters, chat 3,500 characters.
+
+`email`, `sms` and `chat` answer a `status`:
 
 - `sent`: the provider took it (`duplicate: true`: under this key before);
 - `later`: it has not gone and may go from `at` on. Make the same call then: in a job's step, `return { at: answer.at }`;
@@ -792,12 +888,14 @@ A recipient field is a `single_line_text` field of your own object that leads an
 | `limit` | The person had 10 messages from your app in 24 hours; for marketing, the week's from every app together, or your app sent its messages of the minute (any other message throws `rate_limited`) |
 | `provider_failed` | The provider certainly did not take it: `refused` when it never takes this message, `later` when it may, for one once the merchant corrects the store's own sender |
 | `unconfirmed` | It may have gone, now or in an earlier send under this key, so it is not repeated |
+| `window_closed` | A chat takes free words no more, and there was no template that may go instead ([In a chat](#in-a-chat)) |
+| `nothing_to_pay`, `not_payable`, `links_off`, `not_their_order` | There is no link to send for the order of `payLink` ([A pay link](#a-pay-link)) |
 
-- One person gets at most 10 emails and SMS that are not marketing from your app in 24 hours, counted by their address: a customer, their orders and an address of theirs are one person, their mailbox and their phone two. The next one answers `later`. A message that surely did not go does not count, nor does one to staff, a push, or a reply in a conversation. Whoever must hear of more than ten things a day, such as a seller with many orders, gets one digest of them.
+- One person gets at most 10 emails, SMS and chat messages that are not marketing from your app in 24 hours, counted by their address: a customer, their orders and an address of theirs are one person, their mailbox and their phone two. The next one answers `later`. A message that surely did not go does not count, nor does one to staff, a push, or a reply in a conversation. Whoever must hear of more than ten things a day, such as a seller with many orders, gets one digest of them.
 - The store sets the quiet hours and the weekly limit (Settings, Customer accounts, Marketing) for all apps, so do not build your own. Quiet hours follow the clock of the customer's country, else the store's.
 - An event can reach your app late, after more has happened. When your words say how an order stands ("we are packing it"), read the order first. The store does this for its own messages, also those your provider carries; it does not know what yours say.
 - A marketing message needs an `idempotencyKey` made from what it is about (`cart_${id}:reminder_1`). It goes at most once under that key: a run that died while sending loses the message, and never doubles it.
-- In a test, `createPluginTestHarness(app, { refuseMessage })` answers these refusals.
+- In a test, `createPluginTestHarness(app, { refuseMessage })` answers these refusals, `chats: { [customerOrOrderId]: { channel, wroteAt } }` says when a buyer last wrote, and `harness.sent.chats` holds each chat message with what went (`went: { channel, as }`).
 
 ## Order timeline and risk
 

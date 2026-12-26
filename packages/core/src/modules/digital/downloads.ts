@@ -230,7 +230,7 @@ export async function mintDownloadTicket(
     const counted = await db.update(digitalEntitlements).set({
         downloadCount: sql`${digitalEntitlements.downloadCount} + 1`,
         lastDownloadAt: now,
-        updatedAt: now,
+        updatedAt: sql`unixepoch()`,
     }).where(and(
         eq(digitalEntitlements.id, input.entitlementId),
         isNull(digitalEntitlements.revokedAt),

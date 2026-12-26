@@ -309,6 +309,7 @@ export async function createDigitalAsset(
                             eq(productVariants.stock, 0),
                             eq(productVariants.reservedStock, 0),
                         )),
+                    db.update(products).set({ updatedAt: sql`unixepoch()` }).where(eq(products.id, productId)),
                     buildBatchGuard(db, sql`EXISTS (
                         SELECT 1 FROM ${productVariants}
                         WHERE ${productVariants.id} = ${variantId}

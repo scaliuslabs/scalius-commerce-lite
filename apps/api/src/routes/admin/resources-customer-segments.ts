@@ -18,7 +18,7 @@ import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import type { Context } from "hono";
-import { eq, gte, isNull, type SQL } from "drizzle-orm";
+import { eq, isNull, type SQL } from "drizzle-orm";
 import { customerSegments, priceLists } from "@scalius/database/schema";
 import type { Database } from "@scalius/database/client";
 import {
@@ -55,7 +55,7 @@ import {
 } from "../../schemas/responses";
 import { isoTimestampSchema } from "../../schemas/timestamps";
 import { nextCursorSchema } from "../../utils/bounded-page";
-import { epochSeconds, resourcePage, resourcePageQuery, updatedOrder } from "../../utils/resource-page";
+import { resourcePage, resourcePageQuery, updatedOrder } from "../../utils/resource-page";
 import { readCustomerRepresentations } from "../../events/representations";
 import { idempotencyKeyHeaderSchema } from "./idempotency";
 import { requestStaffId } from "./request-actor";
@@ -178,13 +178,12 @@ app.openapi(createRoute({
   const where: SQL[] = [isNull(customerSegments.deletedAt)];
   // An app never lists a segment on another app's customer field.
   if (c.get("pluginPrincipal")) where.push(segmentNamesOnlyMerchantFieldsSql());
-  if (query.updatedSince) where.push(gte(customerSegments.updatedAt, epochSeconds(query.updatedSince)));
   const order = updatedOrder(customerSegments.updatedAt, customerSegments.id);
   const currency = await storeCurrency(db);
   const page = await resourcePage({
     order,
-    cursor: query.cursor,
-    limit: query.limit,
+    db,
+    query,
     where,
     ids: (fields, condition, limit) => db.select(fields).from(customerSegments).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: async (ids) => (await getCustomerSegmentsByIds(db, ids)).map((record) => segmentResource(record, currency)),

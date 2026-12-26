@@ -26,6 +26,8 @@ import {
   readChannelContact,
   readConversationRepresentation,
   readThread,
+  replayConversationPost,
+  type ThreadRow,
 } from "@scalius/core/modules/conversations";
 import { keysetCondition } from "@scalius/core/utils/keyset";
 import { conversationMessageRepresentationSchema, EVENT_REPRESENTATION_SCHEMAS } from "@scalius/shared/events";
@@ -42,8 +44,10 @@ import {
 } from "../../schemas/responses";
 import { nextCursorSchema } from "../../utils/bounded-page";
 import { created, ok } from "../../utils/api-response";
-import { AppError, NotFoundError, UnauthorizedError } from "../../utils/api-error";
-import { epochSeconds, keysetRowsPage, resourcePageQueryWith, updatedOrder } from "../../utils/resource-page";
+import { AppError, ForbiddenError, NotFoundError, UnauthorizedError } from "../../utils/api-error";
+import { payLinkShownFor, readPayableOrder } from "../../notification-content/message-pay-link";
+import { PAY_LINK_MARK, PLUGIN_MESSAGE_LIMITS } from "@scalius/shared/plugins/messaging";
+import { keysetRowsPage, resourcePageQueryWith, updatedOrder } from "../../utils/resource-page";
 import { notificationSender } from "../../background/notification-sender";
 import { requestAppProviders } from "../../plugins/providers/app-providers";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
@@ -94,13 +98,13 @@ app.openapi(createRoute({
   const page = await keysetRowsPage({
     shape: LIST_CURSOR,
     after: (cursor) => keysetCondition(LIST_ORDER, cursor),
-    cursor: query.cursor,
-    limit: query.limit,
+    db,
+    query,
+    updated: conversations.updatedAt,
     where: [],
     rows: (after, limit) => listConversationRows(db, {
       ...(query.status ? { status: query.status } : {}),
       ...(query.channel ? { channel: query.channel } : {}),
-      ...(query.updatedSince ? { updatedSinceSeconds: epochSeconds(query.updatedSince) } : {}),
       ...(after ? { after } : {}),
       limit,
     }),
@@ -147,8 +151,7 @@ app.openapi(createRoute({
   const page = await keysetRowsPage({
     shape: MESSAGE_CURSOR,
     after: (cursor) => keysetCondition(MESSAGE_ORDER, cursor),
-    cursor: query.cursor,
-    limit: query.limit,
+    query,
     where: [],
     rows: (after, limit) => listConversationMessageRows(db, id, { ...(after ? { after } : {}), limit }),
     load: (rows) => conversationMessageRepresentations(db, rows),
@@ -168,7 +171,18 @@ const messageKeyHeaders = z.object({
 const MessageCreateInput = z.object({
   body: z.string().min(1).max(5000).openapi({ description: "The text. A public reply reaches the buyer by the thread's own way: email for storefront threads, the chat channel for channel threads." }),
   visibility: z.enum(["public", "internal"]).default("public").openapi({ description: "`internal`: a staff note the buyer never sees." }),
-}).strict();
+  payLink: z.string().trim().min(1).max(128).optional().openapi({
+    description: "An order of this thread's buyer: the store writes its private pay link where `body` says `{payLink}`, as the reply leaves. Only in a chat-channel thread; needs read_orders. The link is never answered: the line reads back with a word in its place.",
+  }),
+}).strict().superRefine((value, ctx) => {
+  const marked = value.body.includes(PAY_LINK_MARK);
+  const wrong = (path: "body" | "payLink", message: string) => ctx.addIssue({ code: "custom", path: [path], message });
+  if (value.payLink === undefined) {
+    if (marked) wrong("payLink", `The words hold ${PAY_LINK_MARK}: name the order in payLink as well.`);
+  } else if (!marked) wrong("body", `Write ${PAY_LINK_MARK} where the link goes.`);
+  else if (value.visibility !== "public") wrong("payLink", "A note reaches nobody who could pay: leave payLink out.");
+  else if (value.body.length > PLUGIN_MESSAGE_LIMITS.chatChars) wrong("body", `A message with a pay link is at most ${PLUGIN_MESSAGE_LIMITS.chatChars} characters.`);
+});
 
 /** Who posts: an app (named on the line, standing on its approver) or the signed-in staff member. */
 function poster(c: Context): { actor: { kind: "staff"; userId: string }; authorAppId: string | null } {
@@ -179,6 +193,23 @@ function poster(c: Context): { actor: { kind: "staff"; userId: string }; authorA
   return { actor: { kind: "staff", userId: approver }, authorAppId: appId };
 }
 
+/** Refuses a pay link the thread's buyer may not be sent; the reply notification makes the link. */
+async function assertPayLinkOfThread(c: Context, thread: ThreadRow, orderId: string): Promise<void> {
+  const db = c.get("db");
+  const contact = thread.channel ? await readChannelContact(db, thread.id) : null;
+  if (!contact) {
+    throw new AppError(422, "pay_link_refused", "The buyer reads this thread on their order page, which has its own way to pay: leave payLink out.", { reason: "no_chat_channel" });
+  }
+  const found = await readPayableOrder(db, orderId, { ...(thread.channel === "whatsapp" ? { phone: contact.contactKey } : {}), chatCustomerId: thread.customerId });
+  if ("refused" in found) throw new AppError(422, "pay_link_refused", PAY_LINK_REFUSED[found.refused], { reason: found.refused });
+}
+const PAY_LINK_REFUSED = {
+  not_their_order: "That order is not this buyer's.",
+  nothing_to_pay: "That order is paid or closed: there is nothing to pay.",
+  not_payable: "That order can't be paid by a link now: the store has no online payment method on, a card is held for it, or its checkout ran out.",
+  links_off: "Staff turned that order's payment links off.",
+} as const;
+
 app.openapi(createRoute({
   operationId: "dashboard.resources.conversations.messages_create",
   permission: PERMISSIONS.CONVERSATIONS_REPLY,
@@ -188,7 +219,7 @@ app.openapi(createRoute({
   path: "/conversations/{id}/messages",
   tags: [TAG],
   summary: "Reply in a thread or add a staff note",
-  description: "Posts one line for the store: a public reply (the thread then waits on the buyer) or an internal note. An app's line names the app. A reply in a chat-channel thread is sent as text through the thread's messaging provider once the line is saved; its `delivery.status` moves from pending to sent (or failed). A thread whose channel has no ready provider refuses a public reply with 422 conversation_channel_unavailable. Requires an Idempotency-Key: a repeat with the same body answers the first line; another body is 409.",
+  description: "Posts one line for the store: a public reply (the thread then waits on the buyer) or an internal note. An app's line names the app. A reply in a chat-channel thread is sent as text through the thread's messaging provider once the line is saved; its `delivery.status` moves from pending to sent (or failed). A thread whose channel has no ready provider refuses a public reply with 422 conversation_channel_unavailable. `payLink` puts an order's private pay link into a chat reply (422 pay_link_refused, details.reason, when there is none to send). Requires an Idempotency-Key: a repeat with the same body answers the first line; another body is 409.",
   request: { params: idParam, headers: messageKeyHeaders, body: jsonBody(MessageCreateInput) },
   responses: {
     200: jsonResponse("The line this key already posted", successEnvelope(z.object({ conversation: ConversationResource, message: ConversationMessageResource }))),
@@ -211,13 +242,23 @@ app.openapi(createRoute({
         choice?.issue ?? "This chat's messaging app is not available. Add an internal note, or set the app up first.", { conversationId: thread.id });
     }
   }
-  const posted = await postConversationMessage(db, thread, {
+  // An app sends a link under read_orders, as on ctx.messaging; staff under the right that sends one from the order page.
+  if (body.payLink !== undefined && !(c.get("adminPermissions") as ReadonlySet<string> | undefined)?.has(authorAppId ? PERMISSIONS.ORDERS_VIEW : PERMISSIONS.ORDERS_EDIT)) {
+    throw new ForbiddenError(authorAppId ? "A pay link needs the read_orders scope." : "You do not have permission to send a payment link.");
+  }
+  const reply = {
     actor,
     authorAppId,
-    body: body.body,
+    // The thread keeps a word where the link stands.
+    body: body.payLink === undefined ? body.body : body.body.replaceAll(PAY_LINK_MARK, await payLinkShownFor(db, body.payLink)),
+    ...(body.payLink === undefined ? {} : { payLink: body.payLink }),
     visibility: body.visibility,
     clientMessageKey: await scopedRequestKey(c, "dashboard.resources.conversations.messages_create", c.req.valid("header")["idempotency-key"]),
-  }, { send: notificationSender(c) });
+  };
+  // A repeat answers the line it posted, whatever became of its order since.
+  const replay = body.payLink === undefined ? null : await replayConversationPost(db, thread.id, reply);
+  if (body.payLink !== undefined && !replay) await assertPayLinkOfThread(c, thread, body.payLink);
+  const posted = replay ?? await postConversationMessage(db, thread, reply, { send: notificationSender(c) });
   const [conversation, line] = await Promise.all([
     readConversationRepresentation(db, thread.id),
     db.select().from(conversationMessages).where(eq(conversationMessages.id, posted.messageId)).get(),

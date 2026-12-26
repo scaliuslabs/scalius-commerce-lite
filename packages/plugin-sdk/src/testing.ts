@@ -4,7 +4,7 @@ import { customFieldsReadFields, functionClock, functionReadHop, functionReadKey
 import { recordId, recordKeyId } from "@scalius/shared/plugins/record-keys";
 import { kvStorageRules, OBJECT_BATCH_MAX_OPS, objectStorageRules, PLUGIN_KV_LIST_LIMIT, type ObjectQueryPlan, type StoredTotal } from "@scalius/shared/plugins/app-storage";
 import { pluginManifestGoneIssues, pluginManifestPolicyIssues } from "@scalius/shared/plugins/manifest-policy";
-import { PLUGIN_MARKETING_KEY_SECONDS, PLUGIN_MESSAGE_KEY_SECONDS, type Buyer, type Person } from "@scalius/shared/plugins/messaging";
+import { chatWindowOpen, PLUGIN_MARKETING_KEY_SECONDS, PLUGIN_MESSAGE_KEY_SECONDS, type Buyer, type Person } from "@scalius/shared/plugins/messaging";
 import { defaultPriceIncrementMinor } from "@scalius/shared/currency-policy";
 import { customFieldWireValue, isCustomFieldMoney, parseCustomFieldValidations, parseCustomFieldValue, type CustomFieldType } from "@scalius/shared/custom-fields";
 // `@scalius/plugin-sdk/testing`: run a plugin's handlers in a unit test with
@@ -49,7 +49,7 @@ import {
   type PluginSettingValue,
   type StorefrontUiSlot,
 } from "@scalius/shared/plugins";
-import { providerOperationSchemas } from "@scalius/shared/plugins/providers";
+import { appChatTemplateSchema, providerOperationSchemas, type MessagingChannel } from "@scalius/shared/plugins/providers";
 import {
   PLUGIN_CUSTOMER_ROLE_PATTERN,
   PLUGIN_CUSTOMER_ROLE_REF_PATTERN,
@@ -70,13 +70,15 @@ import {
   type PluginJobErrorCode,
 } from "@scalius/shared/plugins/jobs";
 import {
-  PLUGIN_UPLOAD_ID_PATTERN,
   PLUGIN_UPLOAD_LIFETIME_SECONDS,
   pluginUploadReadBounds,
   pluginUploadSlice,
   type PluginFile,
+  type PluginFileType,
 } from "@scalius/shared/plugins/uploads";
-import { buyerUploadFilename, sniffAdminUploadType, type AdminUploadType } from "@scalius/shared/buyer-uploads";
+import { checkPluginFile, isTextFile, pluginFileBytes, pluginFileTypeProblem, pluginRouteAnswerProblem } from "@scalius/shared/plugins/app-files";
+import { PLUGIN_FILE_ID_PATTERN, PLUGIN_FILE_ID_RULE } from "@scalius/shared/plugins/ids";
+import { buyerUploadFilename, sniffAdminUploadType } from "@scalius/shared/buyer-uploads";
 import { CAPACITY_LIMITS, type Capacity } from "@scalius/shared/capacity";
 import { STOREFRONT_CORE_ROUTES } from "@scalius/shared/storefront-routes";
 import { localizePluginSettingValues, PLUGIN_SETTING_TRANSLATIONS_KEY, type PluginSettingTranslations } from "@scalius/shared/plugins/settings-schema";
@@ -207,9 +209,14 @@ export interface PluginTestHarnessOptions {
    * customer is. A `marketing: true`
    * email or SMS to anyone else answers `refused` and sends
    * nothing, as on the platform (consent is per customer and channel). By
-   * default every customer is subscribed on both channels.
+   * default every customer is subscribed on every channel. A chat's marketing goes by `whatsapp`.
    */
-  subscribed?: { email?: string[]; sms?: string[] };
+  subscribed?: { email?: string[]; sms?: string[]; whatsapp?: string[] };
+  /**
+   * When a customer (or an order's buyer) last wrote in a chat, by their id: free words go for 24 hours
+   * after it, as on the platform. By default nobody wrote, so only a `template` goes.
+   */
+  chats?: Record<string, { channel: MessagingChannel; wroteAt: string }>;
   /**
    * Ids of orders never placed (a checkout that waits for its payment, or ended
    * without it) and of customers known only from one: a message to them answers
@@ -218,11 +225,11 @@ export interface PluginTestHarnessOptions {
    */
   neverOrdered?: string[];
   /**
-   * Answers an email or SMS the platform would refuse (quiet hours, the
-   * week's limit, a provider that is down): `{ status: "later", reason, at }`.
+   * Answers an email, SMS or chat message the platform would refuse (quiet hours, the
+   * week's limit, a provider that is down, an order with `nothing_to_pay`): `{ status: "later", reason, at }`.
    * Return nothing to let it go. A refused message is not in `harness.sent`.
    */
-  refuseMessage?: (channel: "email" | "sms", input: { to: Person; marketing?: boolean; idempotencyKey?: string }) => PluginMessageResult | undefined | void;
+  refuseMessage?: (channel: "email" | "sms" | "chat", input: { to: Person; marketing?: boolean; payLink?: string; idempotencyKey?: string }) => PluginMessageResult | undefined | void;
 }
 
 /** One `harness.runJob` / `harness.jobStep` step: the run and the job after it. */
@@ -341,7 +348,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
   const logs: PluginLogRecord[] = [];
   /** When each message's idempotency key ends, by channel and key. */
   const messageKeys = new Map<string, number>();
-  const sent = { emails: [] as unknown[], sms: [] as unknown[], notices: [] as unknown[], pushes: [] as unknown[], timeline: [] as unknown[], holds: [] as unknown[], releases: [] as unknown[], risks: [] as unknown[] };
+  const sent = { emails: [] as unknown[], sms: [] as unknown[], chats: [] as unknown[], notices: [] as unknown[], pushes: [] as unknown[], timeline: [] as unknown[], holds: [] as unknown[], releases: [] as unknown[], risks: [] as unknown[] };
   /** Customer roles the app granted, by customer id then role (the platform keeps them per app). */
   const roles = new Map<string, Map<string, { ref: string | null; grantedAt: string }>>();
   const liveCustomers = options.customers ? new Set(options.customers) : null;
@@ -352,25 +359,38 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
   type TestJob = { id: string; name: string; input: unknown; state: unknown; status: PluginJob["status"]; done: number; total: number; message: string | null; error: string | null; steps: number; attempts: number; dueAt: number | null; key: string | null; createdAt: string; updatedAt: string; finishedAt: string | null };
   const jobs = new Map<string, TestJob>();
   let jobSerial = 0;
-  /** Files staff gave the app's admin forms (`harness.upload`), by id; `ctx.files` reads them as the host does. */
-  type TestUpload = { id: string; bytes: Uint8Array; filename: string; mediaType: AdminUploadType; route: string; createdAtMs: number };
-  const uploads = new Map<string, TestUpload>();
-  let uploadSerial = 0;
-  const uploadView = (upload: TestUpload): PluginFile => ({
-    id: upload.id, name: upload.filename, mediaType: upload.mediaType, sizeBytes: upload.bytes.byteLength, route: upload.route,
-    createdAt: new Date(upload.createdAtMs).toISOString(),
-    expiresAt: new Date(upload.createdAtMs + PLUGIN_UPLOAD_LIFETIME_SECONDS * 1000).toISOString(),
+  /** The app's files by id: those staff gave its admin forms (`harness.upload`) and those it made (`ctx.files.create`); `ctx.files` reads them as the host does. */
+  type TestFile = { id: string; bytes: Uint8Array; name: string; mediaType: PluginFileType; route: string | null; createdAtMs: number; ttlSeconds: number; written?: { step: string; run: number; before: number } };
+  const files = new Map<string, TestFile>();
+  const addFile = (prefix: "bup" | "fil", file: Omit<TestFile, "id" | "createdAtMs">): PluginFile => {
+    fileSerial += 1;
+    const made = { ...file, id: `${prefix}_${fileSerial.toString(36).padStart(24, "0")}`, createdAtMs: clock() };
+    files.set(made.id, made);
+    return fileView(made);
+  };
+  let fileSerial = 0;
+  /** The job step that runs now: one run again drops what its run before wrote to a file. */
+  let fileRuns = 0;
+  let fileStep: { step: string; run: number } | null = null;
+  const fileView = (file: TestFile): PluginFile => ({
+    id: file.id, name: file.name, mediaType: file.mediaType, sizeBytes: file.bytes.byteLength, route: file.route,
+    createdAt: new Date(file.createdAtMs).toISOString(),
+    expiresAt: new Date(file.createdAtMs + file.ttlSeconds * 1000).toISOString(),
   });
-  /** The app's live upload (an expired one reads as gone, as after the platform's sweep). */
-  const liveUpload = (id: unknown): TestUpload | null => {
-    if (typeof id !== "string" || !PLUGIN_UPLOAD_ID_PATTERN.test(id)) refuse("files_invalid", "An upload id is bup_ and 24 characters.");
-    const upload = uploads.get(id);
-    if (!upload) return null;
-    if (clock() >= upload.createdAtMs + PLUGIN_UPLOAD_LIFETIME_SECONDS * 1000) {
-      uploads.delete(id);
+  /** The app's live file (an ended one reads as gone, as after the platform's sweep). */
+  const liveFile = (id: unknown): TestFile | null => {
+    if (typeof id !== "string" || !PLUGIN_FILE_ID_PATTERN.test(id)) refuse("files_invalid", PLUGIN_FILE_ID_RULE);
+    const file = files.get(id);
+    if (!file) return null;
+    if (clock() >= file.createdAtMs + file.ttlSeconds * 1000) {
+      files.delete(id);
       return null;
     }
-    return upload;
+    return file;
+  };
+  const requireFile = (id: unknown): TestFile => liveFile(id) ?? refuse("files_not_found", "The file was not found: it was deleted, it ended, or it is not this app's.");
+  const withinFileSize = (bytes: number) => {
+    if (bytes > caps.fileBytes) refuse("files_invalid", `The file is larger than the ${caps.fileBytes / 1024 ** 2} MiB an app's file may be on this store.`);
   };
   const jobWaits = (job: TestJob) => job.status === "running" && job.dueAt !== null;
   const jobDueIso = (job: TestJob) => (job.dueAt === null ? null : new Date(job.dueAt * 1000).toISOString());
@@ -444,28 +464,47 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     return manifest.messaging.recipients.some(({ object: type, field }) => [...(records.get(type)?.values() ?? [])].some((data) => data[field] === to));
   };
   /** Whom a message names, by the platform's own check. */
-  const checkPerson = (input: unknown, channel: "email" | "sms" | "push") => {
+  const checkPerson = (input: unknown, channel: "email" | "sms" | "push" | "chat") => {
     const problem = pluginMessageProblem(channel, (input ?? {}) as Record<string, unknown>, {
       customers: permissions.has("customers.view"), orders: permissions.has("orders.view"), marketing: permissions.has("marketing.send"),
     });
     if (problem) refuse(problem.code, problem.message);
   };
-  const checkTexts = (input: unknown, channel: "email" | "sms" | "push") => {
+  const checkTexts = (input: unknown, channel: "email" | "sms" | "push" | "chat") => {
     const read = pluginMessageTexts(channel, (input ?? {}) as Record<string, unknown>);
     if ("problem" in read) refuse("messaging_invalid", read.problem);
   };
-  const checkMessage = (input: unknown, channel: "email" | "sms") => {
+  const checkMessage = (input: unknown, channel: "email" | "sms" | "chat") => {
     checkTexts(input, channel);
     checkPerson(input, channel);
     const { to } = input as { to: Person };
-    if ("address" in to && !recipientAllowed(channel, to.address.trim())) refuse("messaging_recipient_not_allowed", PLUGIN_MESSAGE_RECIPIENT_RULE);
+    if (channel !== "chat" && "address" in to && !recipientAllowed(channel, to.address.trim())) refuse("messaging_recipient_not_allowed", PLUGIN_MESSAGE_RECIPIENT_RULE);
+  };
+
+  /** What of a chat message may go (apps/api/src/plugins/messaging-chat.ts): the words while the window is open, else the WhatsApp template. */
+  const chatRoute = (input: unknown): { goes: { channel: MessagingChannel; as: "text" | "template" } } | { refused: PluginMessageResult } => {
+    const { to, text, template, channel: only, marketing } = input as { to: Buyer; text?: unknown; template?: unknown; channel?: MessagingChannel; marketing?: boolean };
+    if (text === undefined && template === undefined) refuse("messaging_invalid", "Give text, a template, or both: text goes within 24 hours of the buyer's last message, the template after it.");
+    if (template !== undefined) {
+      const named = appChatTemplateSchema.safeParse(template);
+      if (!named.success) refuse("messaging_invalid", `template: ${named.error.issues[0]?.message}`);
+      if (text === undefined && only !== undefined && only !== "whatsapp") refuse("messaging_invalid", "Only WhatsApp takes a template: give text for this channel.");
+    }
+    const elsewhere = only !== undefined && only !== "whatsapp";
+    if (marketing === true && elsewhere) return { refused: { status: "refused", reason: "no_consent" } };
+    const wrote = options.chats?.["order" in to ? to.order : to.customer];
+    const thread = wrote && (only === undefined ? marketing !== true || wrote.channel === "whatsapp" : wrote.channel === only) ? wrote : undefined;
+    if (text !== undefined && thread && chatWindowOpen(thread.channel, Date.parse(thread.wroteAt) / 1000, clock() / 1000)) return { goes: { channel: thread.channel, as: "text" } };
+    if (template !== undefined && !elsewhere) return { goes: { channel: "whatsapp", as: "template" } };
+    return { refused: { status: "refused", reason: elsewhere && !thread ? "no_contact" : "window_closed" } };
   };
 
   const neverOrdered = (input: unknown) => Object.values((input as { to: Person }).to).some((id) => options.neverOrdered?.includes(id));
   const daysMessages = new Map<string, number[]>();
-  /** One email or SMS as the platform answers it: once per key, to a subscriber when it is marketing, unless the test refuses it. */
-  const sendMessage = (channel: "email" | "sms", input: unknown, outbox: unknown[]): PluginMessageResult => {
+  /** One email, SMS or chat message as the platform answers it: once per key, to a subscriber when it is marketing, unless the test refuses it. */
+  const sendMessage = (channel: "email" | "sms" | "chat", input: unknown, outbox: unknown[]): PluginMessageResult => {
     checkMessage(input, channel);
+    const route = channel === "chat" ? chatRoute(input) : null;
     const { idempotencyKey: key, marketing } = input as { idempotencyKey?: unknown; marketing?: unknown };
     const kept = `${channel}:${key}`;
     if (key !== undefined) {
@@ -475,6 +514,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     }
     if (!consented(input, channel)) return { status: "refused", reason: "no_consent" };
     if (marketing !== true && neverOrdered(input)) return { status: "refused", reason: "no_contact" };
+    if (route && "refused" in route) return route.refused;
     const refused = options.refuseMessage?.(channel, copy(input) as Parameters<NonNullable<typeof options.refuseMessage>>[1]);
     if (refused) return refused;
     const { to } = input as { to: Person };
@@ -486,15 +526,15 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       daysMessages.set(person, [...day, clock()]);
     }
     if (key !== undefined) messageKeys.set(kept, clock() + (marketing === true ? PLUGIN_MARKETING_KEY_SECONDS : PLUGIN_MESSAGE_KEY_SECONDS) * 1000);
-    outbox.push(copy(input));
+    outbox.push(route ? { ...(copy(input) as object), went: route.goes } : copy(input));
     return { status: "sent" };
   };
 
   /** A marketing message goes out only to a customer subscribed on its channel (apps/api/src/plugins/messaging.ts). */
-  const consented = (input: unknown, channel: "email" | "sms") => {
+  const consented = (input: unknown, channel: "email" | "sms" | "chat") => {
     const { marketing, to } = input as { marketing?: boolean; to: Buyer };
     if (marketing !== true) return true;
-    const list = options.subscribed?.[channel];
+    const list = options.subscribed?.[channel === "chat" ? "whatsapp" : channel];
     return list === undefined || list.includes("order" in to ? to.order : to.customer);
   };
 
@@ -699,6 +739,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     // An idempotency key sends once in 24 hours, a marketing message's in 90 days.
     messagingEmail: async (input) => sendMessage("email", input, sent.emails),
     messagingSms: async (input) => sendMessage("sms", input, sent.sms),
+    messagingChat: async (input) => sendMessage("chat", input, sent.chats),
     messagingNotifyStaff: async (input) => void sent.notices.push(copy(input)),
     messagingPush: async (input) => {
       checkPerson(input, "push");
@@ -838,27 +879,57 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       if (job.status === "running") finishJob(job, "failed", "cancelled");
       return jobView(job);
     },
-    // The host's checks (packages/core/src/modules/buyer-uploads/app-uploads.ts): the app's own live upload, bounded slices of whole lines.
+    // The host's checks (packages/core/src/modules/app-files): the app's own live file, bounded slices of whole lines.
+    filesCreate: async (input) => {
+      const checked = checkPluginFile(input);
+      if (!checked.ok) refuse("files_invalid", checked.message);
+      const { file } = checked;
+      let bytes = file.bytes;
+      if (file.from) {
+        const answer = await bridge.httpFetch(file.from.url, file.from.init) as { status: number; body: string };
+        if (answer.status < 200 || answer.status > 299) refuse("http_failed", `The address answered ${answer.status}, not a file.`);
+        bytes = new TextEncoder().encode(answer.body);
+        const problem = bytes.byteLength === 0 ? "The file is empty." : pluginFileTypeProblem(file.mediaType, bytes);
+        if (problem) refuse("files_invalid", problem);
+      }
+      withinFileSize(bytes!.byteLength);
+      return addFile("fil", { bytes: bytes!.slice(), name: file.name, mediaType: file.mediaType, route: null, ttlSeconds: file.ttlSeconds });
+    },
+    filesAppend: async (id, data) => {
+      const read = pluginFileBytes(data);
+      if (!read.ok) refuse("files_invalid", read.message);
+      const file = requireFile(id);
+      if (file.route !== null) refuse("files_invalid", "A file staff gave a form is theirs as they gave it: make a new one with ctx.files.create.");
+      const again = fileStep !== null && file.written?.step === fileStep.step ? file.written : null;
+      const kept = again && again.run !== fileStep!.run ? file.bytes.subarray(0, again.before) : file.bytes;
+      const bytes = new Uint8Array(kept.byteLength + read.bytes.byteLength);
+      withinFileSize(bytes.byteLength);
+      bytes.set(kept);
+      bytes.set(read.bytes, kept.byteLength);
+      file.bytes = bytes;
+      if (fileStep) file.written = { ...fileStep, before: again?.before ?? kept.byteLength };
+      else delete file.written;
+      return fileView(file);
+    },
     filesGet: async (id) => {
-      const upload = liveUpload(id);
-      return upload ? uploadView(upload) : null;
+      const file = liveFile(id);
+      return file ? fileView(file) : null;
     },
     filesRead: async (id, optionsInput) => {
-      const upload = liveUpload(id);
       const bounds = pluginUploadReadBounds(optionsInput);
       if (!bounds.ok) refuse("files_invalid", bounds.message);
-      if (!upload) refuse("files_not_found", "The upload was not found.");
-      const sizeBytes = upload.bytes.byteLength;
+      const { bytes, mediaType } = requireFile(id);
+      if (!isTextFile(mediaType)) refuse("files_invalid", `read answers text, and this is ${mediaType}: hand it out by its id (ui.to.file, a route's { file }).`);
+      const sizeBytes = bytes.byteLength;
       if (bounds.offset > sizeBytes) refuse("files_invalid", `offset is at most the file's ${sizeBytes} bytes.`);
-      const slice = pluginUploadSlice(upload.bytes.slice(bounds.offset, bounds.offset + bounds.length), bounds.offset, sizeBytes);
+      const slice = pluginUploadSlice(bytes.slice(bounds.offset, bounds.offset + bounds.length), bounds.offset, sizeBytes);
       if (!slice) refuse("files_invalid", "offset falls inside a character: pass 0 or the nextOffset a read answered.");
       return slice;
     },
     filesDelete: async (id) => {
-      const upload = liveUpload(id);
-      if (!upload) return false;
-      uploads.delete(upload.id);
-      return true;
+      const file = liveFile(id);
+      if (file) files.delete(file.id);
+      return file !== null;
     },
   };
 
@@ -1003,7 +1074,9 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     if (!job) throw new Error(`No job ${id}.`);
     if (job.status !== "running") throw new Error(`Job ${id} is ${job.status}.`);
     if (!jobIsDue(job)) throw new Error(`Job ${id} waits until ${jobDueIso(job)}: move the harness's \`clock\` there first.`);
+    fileStep = { step: `${id}:${job.steps + 1}`, run: (fileRuns += 1) };
     let result = await run({ kind: "job", name: job.name, job: { id, name: job.name, input: copy(job.input), state: copy(job.state), step: job.steps + 1, dueAt: jobDueIso(job) } });
+    fileStep = null;
     // Cancelled during the step: nothing commits.
     if (job.status !== "running") return { result, job: jobView(job) };
     // Stopped by a minute's limit before it sent anything: the same step later, no attempt spent.
@@ -1212,7 +1285,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       const notAllowed = async () => refuse("messaging_not_allowed", "Provider operations reach their provider with ctx.http, not the store's messaging.");
       const result = await run(
         { kind: "provider", provider: providerId, operation, input: checked.data },
-        { ...bridge, messagingEmail: notAllowed, messagingSms: notAllowed, messagingNotifyStaff: notAllowed, messagingPush: notAllowed },
+        { ...bridge, messagingEmail: notAllowed, messagingSms: notAllowed, messagingChat: notAllowed, messagingNotifyStaff: notAllowed, messagingPush: notAllowed },
       );
       if (!result.ok) return result;
       const answer = schemas.output.safeParse(result.value);
@@ -1232,9 +1305,18 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
         },
       };
     },
-    route: (surface: "admin" | "public" | "webhooks", name: string, request: PluginRouteTestRequest = {}) => {
+    /**
+     * Runs one of the app's routes. A public route that `needs` a proven
+     * order or a sign-in never runs without it, as in the store: pass
+     * `{ order: { id } }` or `{ customer: { id } }`, or the call is refused.
+     */
+    route: async (surface: "admin" | "public" | "webhooks", name: string, request: PluginRouteTestRequest = {}): Promise<PluginInvocationResult> => {
       const { customer, ...rest } = request;
-      return run({
+      const needs = surface === "public" ? manifest.routes.public.find((route) => route.name === name)?.needs : undefined;
+      if (needs === "order" ? !rest.order : needs === "customer" && !customer) {
+        throw new Error(`The store never runs public/${name} without ${needs === "order" ? "a proven order" : "a signed-in customer"} (needs: "${needs}"): pass ${needs === "order" ? "{ order: { id: \"ord_1\" } }" : "{ customer: { id: \"cus_1\" } }"}.`);
+      }
+      const result = await run({
         kind: "route",
         surface,
         name,
@@ -1247,6 +1329,8 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
           ...(customer === undefined ? {} : { customer: customer === null ? null : { id: customer.id, roles: customer.roles ?? rolesOf(customer.id) } }),
         },
       });
+      const problem = result.ok ? pluginRouteAnswerProblem(surface, (result.value ?? {}) as Record<string, unknown>) : null;
+      return problem ? { ...result, ok: false, value: null, error: { code: null, message: problem } } : result;
     },
     /**
      * Customer roles the app granted (`ctx.customers.roles`), by customer id:
@@ -1275,21 +1359,15 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       if (bytes.byteLength < 1 || bytes.byteLength > maxBytes) throw new Error(`upload_too_large: files must be ${maxBytes} bytes or smaller.`);
       const mediaType = sniffAdminUploadType(bytes);
       if (!mediaType) throw new Error("upload_type_not_accepted: this file type is not accepted here. Choose a CSV file.");
-      uploadSerial += 1;
-      const upload: TestUpload = {
-        id: `bup_${uploadSerial.toString(36).padStart(24, "0")}`,
-        bytes, mediaType, route: uploadOptions.route,
-        filename: buyerUploadFilename(uploadOptions.filename ?? "upload.csv", mediaType),
-        createdAtMs: clock(),
-      };
-      uploads.set(upload.id, upload);
-      return uploadView(upload);
+      return addFile("bup", { bytes, mediaType, route: uploadOptions.route, name: buyerUploadFilename(uploadOptions.filename ?? "upload.csv", mediaType), ttlSeconds: PLUGIN_UPLOAD_LIFETIME_SECONDS });
     },
     /** The app's live files, as `ctx.files.get` answers them (one the app deleted, or past its lifetime, is gone). */
-    files: (): PluginFile[] => [...uploads.keys()].flatMap((id) => {
-      const upload = liveUpload(id);
-      return upload ? [uploadView(upload)] : [];
+    files: (): PluginFile[] => [...files.keys()].flatMap((id) => {
+      const file = liveFile(id);
+      return file ? [fileView(file)] : [];
     }),
+    /** The bytes of one of the app's live files, as whoever saves it gets them; null when it is gone. */
+    fileBytes: (id: string): Uint8Array | null => liveFile(id)?.bytes.slice() ?? null,
     /** The limit breaches the app's runs caused (a run past its platform calls); the platform stops an app after five in an hour. */
     get breaches(): ReadonlyArray<{ kind: "subrequests"; at: number }> {
       return breaches.map((breach) => ({ ...breach }));

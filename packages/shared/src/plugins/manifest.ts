@@ -25,7 +25,7 @@ import { pluginProvidersSchema } from "./providers/descriptors";
 import { MESSAGING_CHANNEL_ID_MAX } from "./providers/channels";
 import { APP_LINE_INPUT_TEXT_LIMITS, CUSTOMIZATION_LIMITS, LINE_INPUT_CONFIRM_LIMITS } from "../line-properties";
 import { checkoutAttributeSchema, LINE_INPUTS_MAX, lineInputDeclarationSchema, PURCHASE_OPTIONS_MAX, purchaseOptionDeclarationSchema } from "./buyer-ui";
-import { STOREFRONT_COMPONENT_LIMITS, STOREFRONT_SECTION_SKIN_PREFIX, STOREFRONT_UI_SLOTS, type StorefrontUiSlot } from "./storefront-protocol";
+import { STOREFRONT_COMPONENT_LIMITS, STOREFRONT_SECTION_SKIN_PREFIX, STOREFRONT_UI_SLOT_PAGES, STOREFRONT_UI_SLOTS, type StorefrontUiSlot, type StorefrontUiSlotPage } from "./storefront-protocol";
 import { OBJECT_MERCHANT_NAMESPACE, objectTypeDeclarationSchema, OBJECT_TYPE_PATTERN, parseObjectTypeHandle, type ObjectTypeDeclaration } from "./objects";
 import { FUNCTION_READS_MAX, functionReadDeclarationSchema, functionReadIssues, isCustomFieldsRead, isListRead } from "./function-reads";
 import { PROVIDER_KINDS } from "./providers/kinds";
@@ -166,6 +166,27 @@ const routeSchemaOf = (defaultMethods: (typeof PLUGIN_HTTP_METHODS)[number][]) =
 }).strict();
 const routeSchema = routeSchemaOf(["GET"]);
 const webhookRouteSchema = routeSchemaOf(["POST"]);
+
+/** The most fields one order or account slot asks. */
+const EXTENSION_FIELDS_MAX = 10;
+/** The page groups of a buyer who has bought: their slots ask with `fields`. */
+const AFTER_PURCHASE_PAGES: ReadonlySet<StorefrontUiSlotPage> = new Set(["order", "account"]);
+
+/** What a buyer must prove before a public route runs (`needs`). */
+export const PLUGIN_ROUTE_PROOFS = ["order", "customer"] as const;
+export type PluginRouteProof = (typeof PLUGIN_ROUTE_PROOFS)[number];
+const publicRouteSchema = routeSchema.extend({
+  /**
+   * The route runs only for a buyer who proves this, on the store's own pages
+   * (`/apps/<id>/<name>?order=<order id>`, so `storefront.proxy` is on):
+   * `order`, the browser that placed the order or opened it with a code, or
+   * the account it is saved to (`request.order` is then that order);
+   * `customer`, anyone signed in (`request.customer` is never null). The
+   * store answers everybody else itself: a page leads to Track your order or
+   * to sign-in, other requests get 401. A payment link proves no order.
+   */
+  needs: z.enum(PLUGIN_ROUTE_PROOFS).optional(),
+});
 
 const scopeName = z.enum(PLUGIN_SCOPE_NAMES);
 
@@ -427,7 +448,18 @@ const storefrontSchema = z.object({
   extensions: z.array(z.object({
     target: z.enum(STOREFRONT_UI_SLOTS),
     reads: z.array(functionReadDeclarationSchema).max(FUNCTION_READS_MAX).default([]),
-  }).strict()).max(STOREFRONT_UI_SLOTS.length).default([]),
+    /**
+     * What the buyer fills in at an order or account slot, after the purchase
+     * (the reason of a return): `ui.field(key)` draws one, and the block's
+     * `ui.route` button sends them all, by key, in its JSON body. Nothing is
+     * kept by the store. A cart slot asks with `checkout.attributes`.
+     */
+    fields: z.array(checkoutAttributeSchema).min(1).max(EXTENSION_FIELDS_MAX)
+      .refine((fields) => new Set(fields.map((field) => field.key)).size === fields.length, "Field keys must be unique.")
+      .refine((fields) => fields.every((field) => field.type !== "file"), "A file field is not yet in this version of Scalius here. Ask for it on a page of the app.").optional(),
+  }).strict().refine((extension) => !extension.fields || AFTER_PURCHASE_PAGES.has(STOREFRONT_UI_SLOT_PAGES[extension.target]), {
+    path: ["fields"], message: "Fields are for the order and account slots. On the cart and at checkout, declare checkout.attributes.",
+  })).max(STOREFRONT_UI_SLOTS.length).default([]),
   // Storefront components (storefront-components.ts): components and skins
   // the storefront module draws, ready-made templates, client islands, the
   // stylesheet and the hosts islands reach.
@@ -649,6 +681,10 @@ const pluginTranslationSchema = z.object({
   rights: z.record(key, nameTranslation).optional(),
   /** Background job titles by job name. */
   jobs: z.record(key, title).optional(),
+  /** What a buyer fills in at an order or account slot (`storefront.extensions[].fields`), by field key; a key at two slots is worded once. */
+  storefront: z.object({
+    fields: z.record(key, z.object({ ...inputText(120, 500), choices: choiceLabels(500, 120) }).strict()).optional(),
+  }).strict().optional(),
 }).strict();
 export type PluginTranslation = z.infer<typeof pluginTranslationSchema>;
 
@@ -663,6 +699,7 @@ interface TranslatedSurfaces {
   customFields: ReadonlyArray<{ ownerType: string; key: string }>;
   jobs: ReadonlyArray<{ name: string }>;
   rights?: ReadonlyArray<{ id: string }> | undefined;
+  storefront: { extensions: ReadonlyArray<{ fields?: ReadonlyArray<{ key: string; choices?: ReadonlyArray<{ value: string }> }> }> };
 }
 
 /** A translation names only the checkout inputs, choices, objects, fields, custom fields, rights and jobs the manifest declares. */
@@ -681,6 +718,14 @@ function pluginTranslationIssues(manifest: TranslatedSurfaces, locale: string, t
   };
   inputs("attributes", "choices");
   inputs("lineInputs", "options");
+  const asked = manifest.storefront.extensions.flatMap((extension) => extension.fields ?? []);
+  for (const [fieldKey, text] of Object.entries(translation.storefront?.fields ?? {})) {
+    const own = asked.filter((field) => field.key === fieldKey);
+    if (own.length === 0) { issue(["storefront", "fields", fieldKey], `No field ${fieldKey} on an extension to translate.`); continue; }
+    for (const value of Object.keys(text.choices ?? {})) {
+      if (!own.some((field) => field.choices?.some((choice) => choice.value === value))) issue(["storefront", "fields", fieldKey, "choices", value], `No choice ${value} on ${fieldKey} to translate.`);
+    }
+  }
   for (const [inputKey, text] of Object.entries(translation.checkout?.lineInputs ?? {})) {
     const input = manifest.checkout?.lineInputs.find((entry) => entry.key === inputKey);
     if (!input) continue;
@@ -833,7 +878,7 @@ export const pluginManifestSchema = z.object({
     /** Dashboard-authenticated (`/api/v1/plugins/<id>/admin/<name>`). */
     admin: z.array(adminRouteSchema).max(40).default([]),
     /** Unauthenticated, rate-limited (`/api/v1/plugins/<id>/public/<name>`). */
-    public: z.array(routeSchema).max(20).default([]),
+    public: z.array(publicRouteSchema).max(20).default([]),
     /** Inbound provider webhooks (`/api/v1/plugins/<id>/webhooks/<name>`), raw body preserved; `methods` defaults to `["POST"]`. */
     webhooks: z.array(webhookRouteSchema).max(10).default([]),
   }).strict().default({ admin: [], public: [], webhooks: [] }),
@@ -1193,6 +1238,11 @@ export const pluginManifestSchema = z.object({
   manifest.storefront.components.forEach((component, index) => {
     if (component.targets.includes("page") && !manifest.storefront.proxy) {
       context.addIssue({ code: "custom", path: ["storefront", "components", index, "targets"], message: "A page component is drawn for the app's proxy routes: turn on storefront.proxy." });
+    }
+  });
+  manifest.routes.public.forEach((route, index) => {
+    if (route.needs && !manifest.storefront.proxy) {
+      context.addIssue({ code: "custom", path: ["routes", "public", index, "needs"], message: "A buyer proves an order or a sign-in on the store's own pages alone: turn on storefront.proxy." });
     }
   });
   if (manifest.storefront.proxy && publicRoutes.size === 0) {

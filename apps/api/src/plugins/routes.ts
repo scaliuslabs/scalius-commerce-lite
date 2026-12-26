@@ -6,25 +6,31 @@
 //                                                       takes a device signed in to the app (app-sign-in.ts)
 //   /api/v1/plugins/<id>/public/<route>[/<sub path>]    unauthenticated, rate-limited per client
 //   /api/v1/plugins/<id>/webhooks/<name>[/<sub path>]   provider callbacks, raw body preserved
+//   /api/v1/plugins/<id>/files/<file id>                one of the app's files, for staff who may open the app (`ui.to.file`, `screen.download`)
 //
 // The storefront mounts the public routes at `/apps/<id>/*` (its proxy sets
 // `x-scalius-app-proxy`), for plugins whose manifest asks for the proxy. A
 // proxied request may carry the store's own customer session cookie, which
 // the storefront forwards for this alone: the platform resolves it and the
 // plugin gets `request.customer = { id, roles }` (its own roles), never the cookie.
+// A public route that declares `needs` runs only for a buyer who proved it: the
+// order the page names, by the receipt this browser holds or the account it is
+// saved to (`request.order`), or a sign-in. The store answers everybody else.
 //
 // The platform owns the edges: only active plugins answer; only declared
 // routes and methods; bodies are capped; request headers are filtered (no
 // cookie or credential ever reaches a plugin, public and admin routes get a
-// small allowlist); responses are validated, always JSON, never set cookies
-// and carry a deny-all CSP. Caching is conservative: admin responses are
+// small allowlist); responses are validated and are JSON, one of the app's
+// files or text of a few types, never set cookies and carry a deny-all CSP. A
+// file and text are always saved (`attachment`, `nosniff`), never opened as a
+// page on the store's address, whatever is in them. Caching is conservative: admin responses are
 // private and never stored; a public or webhook response may opt in only
 // with exactly `public, max-age=N` (N ≤ 300), else it is `no-store`.
 
 import { Hono, type Context } from "hono";
 import type { Database } from "@scalius/database/client";
 import { getActivePluginInstallation, maskPluginLogText, type PluginInstallation } from "@scalius/core/modules/plugins";
-import { PLUGIN_ID_PATTERN, PLUGIN_URL_NAME_PATTERN, pluginPageOutputProblem } from "@scalius/shared/plugins";
+import { PLUGIN_ID_PATTERN, PLUGIN_URL_NAME_PATTERN, pluginPageOutputProblem, type PluginRouteProof } from "@scalius/shared/plugins";
 import {
   APP_FORM_TOKEN_FIELD,
   APP_FORM_TOKEN_PURPOSE,
@@ -35,6 +41,9 @@ import {
 import { deriveRuntimeSecret, readMasterSecret } from "@scalius/shared/runtime-secrets";
 import { STOREFRONT_CORE_ROUTES } from "@scalius/shared/storefront-routes";
 import { ANSWER_CSP } from "@scalius/shared/http-security";
+import { contentDispositionAttachment } from "@scalius/shared/digital";
+import { PLUGIN_FILE_ID_PATTERN } from "@scalius/shared/plugins/ids";
+import type { findAppFile } from "@scalius/core/modules/app-files";
 import type { PluginRouteRequest } from "@scalius/plugin-sdk";
 import type { PluginCustomerRole } from "@scalius/shared/plugins/customer-roles";
 import { adminAuthMiddleware } from "../middleware/admin-auth";
@@ -52,6 +61,13 @@ export type PluginRouteSurface = "admin" | "public" | "webhooks";
 
 /** Set by the storefront's `/apps/<id>/*` proxy (never forwarded from a browser). */
 const PLUGIN_APP_PROXY_HEADER = "x-scalius-app-proxy";
+/** The receipt the buyer's browser holds for the order the page names (`?order=`), from the storefront's httpOnly cookie. */
+const RECEIPT_TOKEN_HEADER = "x-receipt-token";
+/** What a buyer who proved nothing is told; the storefront leads a page to Track your order or to sign-in by the code. */
+const PROOF_NEEDED: Readonly<Record<PluginRouteProof, { code: string; message: string }>> = {
+  order: { code: "order_proof_required", message: "Open your order first: find it with its number and a code." },
+  customer: { code: "sign_in_required", message: "Sign in first." },
+};
 export const PLUGIN_ROUTE_BODY_LIMITS: Readonly<Record<PluginRouteSurface, number>> = {
   admin: 1024 * 1024,
   public: 256 * 1024,
@@ -311,6 +327,16 @@ export async function handlePluginRoute(c: Context<{ Bindings: Env }>, deps: Plu
   if (proxied && !(await appFormVerified(c.env as unknown as Record<string, unknown>, target.pluginId, method, c.req.header("cookie"), c.req.header("content-type"), parsed.body))) {
     return jsonError(403, "form_expired", "This form has expired. Reload the page and try again.");
   }
+  const customer = proxied ? await proxiedCustomer(c, db, target.pluginId) : null;
+  const needs = target.surface === "public" ? installation.manifest.routes.public.find((entry) => entry.name === target.name)?.needs : undefined;
+  let order: string | null = null;
+  if (needs) {
+    if (needs === "order" && proxied) {
+      const { proveBuyerOrder } = await import("@scalius/core/modules/orders");
+      order = await proveBuyerOrder(db, { orderId: url.searchParams.get("order"), receiptToken: c.req.header(RECEIPT_TOKEN_HEADER), customerId: customer?.id });
+    }
+    if (needs === "order" ? !order : !customer) return jsonError(401, PROOF_NEEDED[needs].code, PROOF_NEEDED[needs].message, { "Cache-Control": "private, no-store" });
+  }
   const request: PluginRouteRequest = {
     method,
     subpath: target.subpath,
@@ -320,7 +346,8 @@ export async function handlePluginRoute(c: Context<{ Bindings: Env }>, deps: Plu
     rawBody: target.surface === "webhooks" ? raw ?? "" : null,
     staffId: user?.id ?? null,
     rights,
-    customer: proxied ? await proxiedCustomer(c, db, target.pluginId) : null,
+    customer,
+    ...(order ? { order: { id: order } } : {}),
     routes: target.surface === "public" ? STOREFRONT_CORE_ROUTES : null,
   };
 
@@ -335,8 +362,8 @@ export async function handlePluginRoute(c: Context<{ Bindings: Env }>, deps: Plu
     return jsonError(failure.status, failure.code, message, retryAfter ? { "Retry-After": retryAfter } : {});
   }
 
-  const { status, headers: pluginHeaders, body } = outcome.value;
-  if (status < 300) {
+  const { status, headers: pluginHeaders, body, file: fileId, text } = outcome.value;
+  if (status < 300 && !fileId && !text) {
     // A full screen and a signed-in device read any JSON; the dashboard itself reads UI only.
     const drawn = target.surface === "admin" ? !c.get("appSignIn") && !c.req.header(APP_SCREEN_HEADER) : proxied && request.headers.accept?.includes("text/html");
     const problem = drawn ? await undrawableAnswer(target.surface, method, body) : null;
@@ -355,10 +382,62 @@ export async function handlePluginRoute(c: Context<{ Bindings: Env }>, deps: Plu
     headers.set(name, value);
   }
   headers.set("Content-Type", "application/json; charset=utf-8");
-  headers.set("Cache-Control", pluginResponseCacheControl(target.surface, requestedCache));
+  // What a proven buyer reads is theirs alone, whatever the app asked for.
+  headers.set("Cache-Control", needs ? "private, no-store" : pluginResponseCacheControl(target.surface, requestedCache));
   headers.set("Content-Security-Policy", ANSWER_CSP);
+  if (text) {
+    const extension = text.mediaType === "application/xml" ? "xml" : text.mediaType === "text/csv" ? "csv" : "txt";
+    savedNeverShown(headers, `${target.name}.${extension}`, text.mediaType);
+    return new Response(text.content, { status, headers });
+  }
+  if (fileId) {
+    const { findAppFile } = await import("@scalius/core/modules/app-files");
+    const file = await findAppFile(db, target.pluginId, fileId);
+    const answer = file && await fileResponse(c.env, file, { status, headers, seen: c.req.header("if-none-match") });
+    if (answer) return answer;
+    host.notice(installation, `route:${target.surface}/${target.name}`, [`The route answered the file ${fileId}, which was deleted, ended or never was. Make the next one before you delete it.`]);
+    return jsonError(404, "not_found", "This file is not available.");
+  }
   const empty = status === 204 || status === 205 || status === 304 || method === "HEAD";
   return new Response(empty ? null : JSON.stringify(body ?? null), { status, headers });
+}
+
+/** Whoever opens it saves it: nothing in it is drawn or run on this address. */
+function savedNeverShown(headers: Headers, name: string, mediaType: string): void {
+  headers.set("Content-Type", mediaType.startsWith("text/") || mediaType === "application/xml" ? `${mediaType}; charset=utf-8` : mediaType);
+  headers.set("Content-Disposition", contentDispositionAttachment(name));
+  headers.set("X-Content-Type-Options", "nosniff");
+}
+
+/** One of an app's files, streamed; null when its bytes are gone. */
+async function fileResponse(
+  env: Env,
+  file: NonNullable<Awaited<ReturnType<typeof findAppFile>>>,
+  { status, headers, seen }: { status: number; headers: Headers; seen: string | undefined },
+): Promise<Response | null> {
+  savedNeverShown(headers, file.name, file.mediaType);
+  headers.set("ETag", file.etag);
+  if (seen?.split(",").some((tag) => tag.trim().replace(/^W\//, "") === file.etag)) return new Response(null, { status: 304, headers });
+  const { openAppFile } = await import("@scalius/core/modules/app-files");
+  const body = await openAppFile(env.BUCKET, file);
+  return body && new Response(body, { status, headers });
+}
+
+/** A file of an app for staff in the dashboard who may open anything of the app. Its id is what the app gave them. */
+async function handleStaffFile(c: Context<{ Bindings: Env }>): Promise<Response> {
+  const { pluginId = "", fileId = "" } = c.req.param() as { pluginId?: string; fileId?: string };
+  const gone = () => jsonError(404, "not_found", "This file is not available any more.");
+  if (!PLUGIN_ID_PATTERN.test(pluginId) || !PLUGIN_FILE_ID_PATTERN.test(fileId)) return gone();
+  const db = c.get("db") as Database;
+  const installation = await getActivePluginInstallation(db, pluginId);
+  if (!installation?.grant) return gone();
+  if (!staffInApp(installation, c.get("adminPermissions") as ReadonlySet<string> | undefined).inApp) {
+    return jsonError(403, "forbidden", "You do not have permission to perform this action.");
+  }
+  const { findAppFile } = await import("@scalius/core/modules/app-files");
+  const file = await findAppFile(db, pluginId, fileId);
+  const headers = new Headers({ "Cache-Control": "private, no-store", "Content-Security-Policy": ANSWER_CSP });
+  return (file && await fileResponse(c.env, file, { status: 200, headers, seen: undefined })) ?? gone();
 }
 
 /** What the dashboard (a page, a card, an action's answer) or the store's layout (a proxy page) could not read of an answer, for the app's log. */
@@ -376,6 +455,8 @@ export function createPluginRoutes(deps: PluginRouteDependencies = {}) {
   app.use("/plugins/:pluginId/admin/*", appSignInAuth);
   app.use("/plugins/:pluginId/admin/*", unlessAppSignIn(dashboardOriginGuardMiddleware));
   app.use("/plugins/:pluginId/admin/*", unlessAppSignIn(adminAuthMiddleware));
+  app.use("/plugins/:pluginId/files/*", privateNoStore, dashboardOriginGuardMiddleware, adminAuthMiddleware);
+  app.get("/plugins/:pluginId/files/:fileId", handleStaffFile);
   app.all("/plugins/*", (c) => handlePluginRoute(c, deps));
   return app;
 }

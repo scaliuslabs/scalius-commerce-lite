@@ -1,8 +1,6 @@
 // Noor's building blocks: the section shell every section draws in (its
-// background tone and spacing), the section head, buttons, stars and the
-// product card every grid, rail and the card slot share. All styling is in
-// storefront.css (`noor-` classes) on the store's own tokens, so the
-// merchant's colours, fonts, radius, density and container width apply.
+// ground and spacing), the section head, buttons, stars and small marks. All
+// styling is in styles/ (`noor-` classes) on the store's own tokens.
 
 import {
   Island,
@@ -32,6 +30,11 @@ export function text(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value.trim() : null;
 }
 
+/** The class of a heading's words: Bangla letters need a taller line than Latin ones, whatever the page's language. */
+export function hand(words: string | null | undefined): string | false {
+  return /[\u0980-\u09ff]/.test(words ?? "") && "is-bangla";
+}
+
 /** One of `allowed`, else `fallback` (a select value from an older version of the schema). */
 export function choice<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
   return typeof value === "string" && (allowed as readonly string[]).includes(value) ? value as T : fallback;
@@ -41,9 +44,8 @@ export const TONES = ["plain", "soft", "ink", "accent"] as const;
 export const SPACES = ["none", "s", "m", "l"] as const;
 
 /**
- * A section's shell: its background tone (the page, a soft panel, the ink
- * colour or the brand colour) and its vertical spacing, from the density's
- * section gap so Noor's sections sit in the same rhythm as the store's own.
+ * A section's shell: its ground (the page, the soft ground, the store's ink
+ * or the brand colour) and its vertical spacing.
  * `bleed` sections draw edge to edge; the rest sit in the store's container.
  */
 export function Section({ name, tone, space, bleed = false, label, children, id }: {
@@ -107,7 +109,7 @@ export function SectionHead({ eyebrow, heading, body, link, linkLabel, align = "
     <header class={cx("noor-head", align === "center" && "is-center")}>
       <div class="noor-head-copy">
         {eyebrow ? <p class="noor-eyebrow" {...editable(context, "eyebrow")}>{eyebrow}</p> : null}
-        {heading ? <Heading class="noor-h2" {...editable(context, "heading")}>{heading}</Heading> : null}
+        {heading ? <Heading class={cx("noor-h2", hand(heading))} {...editable(context, "heading")}>{heading}</Heading> : null}
         {body ? <p class="noor-lede" {...editable(context, "text")}>{body}</p> : null}
       </div>
       {children || (link && linkLabel) ? (
@@ -128,9 +130,9 @@ export function SectionHead({ eyebrow, heading, body, link, linkLabel, align = "
 export function Button({ href, children, variant = "solid", size, editableKey, context, icon, attrs = {} }: {
   href: string;
   children: Renderable;
-  /** solid: the brand colour; ink: the text colour; outline; light: white on photos. */
-  variant?: "solid" | "ink" | "outline" | "light";
-  size?: "small" | "large";
+  /** solid: the brand colour, or the ground's own words on a dark ground; outline; light: white on photos. */
+  variant?: "solid" | "outline" | "light";
+  size?: "small";
   editableKey?: string;
   context: Context;
   icon?: boolean;
@@ -169,8 +171,8 @@ export function percent(context: Context, value: number): string {
 }
 
 /** The one sale badge ("−20%"): a left-to-right run, so a right-to-left page never reads it "20%−". */
-export function saleBadge(context: Context, percentOff: number, size?: "large") {
-  return <span class={size === "large" ? "noor-badge is-sale is-large" : "noor-badge is-sale"}><bdi dir="ltr">−{percent(context, percentOff)}</bdi></span>;
+export function saleBadge(context: Context, percentOff: number) {
+  return <span class="noor-badge is-sale"><bdi dir="ltr">−{percent(context, percentOff)}</bdi></span>;
 }
 
 export function ratingLabel(context: Context, average: number, count?: number): string {

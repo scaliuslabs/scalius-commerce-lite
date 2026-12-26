@@ -55,6 +55,9 @@ export {
 
 export {
   applyChannelReceipt,
+  buyerChatThreads,
+  fileSentChannelMessage,
+  type BuyerChatThread,
   channelMessageBody,
   findChannelThread,
   receiveChannelMessage,

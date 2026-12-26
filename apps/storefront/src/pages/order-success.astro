@@ -6,7 +6,7 @@ import OrderConversationPanel from "@/components/conversation/OrderConversationP
 import ReceiptCards from "@/components/order/ReceiptCards.astro";
 import ReceiptStatusHeader from "@/components/order/ReceiptStatusHeader.astro";
 import { orderReceiptView } from "@/lib/order-receipt-view";
-import { resolveRequestTheme } from "@/lib/storefront-theme-context";
+import { resolveRequestTheme, settlePhotoFrame } from "@/lib/storefront-theme-context";
 import { privateRouteLook } from "@/lib/private-pages/look";
 import Layout from "@/layouts/Layout.astro";
 import CheckoutProgress from "@/components/CheckoutProgress.astro";
@@ -285,6 +285,7 @@ const trackingShipments = (tracking?.shipments ?? []).map((shipment) => orderShi
 const orderRecommendations = order && showsSuccessHero && !statusView
   ? await getProductRecommendations(orderItemsFromApi.map((item) => item.productId), 4).catch(() => null)
   : null;
+settlePhotoFrame(receiptTheme, orderRecommendations);
 ---
 
 <Layout
@@ -296,7 +297,7 @@ const orderRecommendations = order && showsSuccessHero && !statusView
 >
   <meta slot="head" name="robots" content="noindex,nofollow" />
   <section
-    class={receiptBlock.layout === "split" ? "container mx-auto max-w-5xl px-4 py-6 sm:py-8" : "container mx-auto max-w-3xl px-4 py-6 sm:py-8"}
+    class={receiptBlock.layout === "split" ? "container mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8" : "container mx-auto max-w-3xl px-4 py-6 sm:py-8"}
     data-private="receipt"
     data-order-success-print={order ? "receipt" : undefined}
     data-fb-order-details={purchaseTrackingPayload ? JSON.stringify(purchaseTrackingPayload) : undefined}

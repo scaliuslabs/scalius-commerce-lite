@@ -5514,5 +5514,82 @@
     "change": "providers.courier.findShipment output [variant 0].label[variant 1].pdfBase64: pattern changed.",
     "reason": "Pre-release (a label is a PDF, Dec 26, 2026): `label.pdfBase64` may hold line breaks, and must be the base64 of a PDF of at most 1 MiB. A store keeps no other file; it books the parcel all the same and says that the label is missing.",
     "type": "break"
+  },
+  {
+    "snapshot": "./abi.manifest.snapshot.json",
+    "from": "fc0359917f50afff",
+    "change": "manifest storefront: the default changed from {\"sections\":[],\"components\":[],\"head\":false,\"scripts\":[],\"proxy\":false,\"extensions\":[],\"skins\":[],\"templates\":[],\"pagePresets\":[],\"islands\":[],\"stylesheet\":false,\"connect\":[]} to none.",
+    "reason": "Pre-release (after the purchase, Dec 26, 2026): nothing changes for an app: a part left out still reads as empty. An order slot's `fields` are cleaned as they are read, and a JSON Schema names no default for a part with such a field.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.manifest.snapshot.json",
+    "from": "fc0359917f50afff",
+    "change": "manifest storefront.extensions: the default changed from [] to none.",
+    "reason": "Pre-release (after the purchase, Dec 26, 2026): nothing changes for an app: a part left out still reads as empty. An order slot's `fields` are cleaned as they are read, and a JSON Schema names no default for a part with such a field.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.protocol.snapshot.json",
+    "from": "fc49aa098964611c",
+    "change": "tables.limits.capacity.small.fileBytes: a new limit on apps (10485760).",
+    "reason": "Pre-release (files of apps, Dec 26, 2026): `ctx.files.create` and `append` are new, and so is the size of one file. An app that makes none is not touched.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.protocol.snapshot.json",
+    "from": "fc49aa098964611c",
+    "change": "tables.limits.capacity.small.filesBytes: a new limit on apps (524288000).",
+    "reason": "Pre-release (files of apps, Dec 26, 2026): `ctx.files.create` and `append` are new, and so is what an app's files take together. An app that makes none is not touched.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.protocol.snapshot.json",
+    "from": "fc49aa098964611c",
+    "change": "tables.limits.capacity.standard.fileBytes: a new limit on apps (104857600).",
+    "reason": "Pre-release (files of apps, Dec 26, 2026): `ctx.files.create` and `append` are new, and so is the size of one file. An app that makes none is not touched.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.protocol.snapshot.json",
+    "from": "fc49aa098964611c",
+    "change": "tables.limits.capacity.standard.filesBytes: a new limit on apps (524288000).",
+    "reason": "Pre-release (files of apps, Dec 26, 2026): `ctx.files.create` and `append` are new, and so is what an app's files take together. An app that makes none is not touched.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "b694ad678310802b",
+    "change": "sdk.packages/plugin-sdk/src/screen-testing.d.ts#FunctionDeclaration:createScreenTestHarness: an existing signature changed or gained a required member.",
+    "reason": "Pre-release (files of apps, Dec 26, 2026): the screen harness also answers `downloads`, the files a person saved with `screen.download`. A test that reads its other parts stays as it is.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "b694ad678310802b",
+    "change": "sdk.packages/plugin-sdk/src/ui.d.ts#variable:ui: an existing signature changed or gained a required member.",
+    "reason": "Pre-release (files of apps, Dec 26, 2026): `ui.to` gains `file(id)`. Everything it had stays as it is.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.protocol.snapshot.json",
+    "from": "fc49aa098964611c",
+    "change": "tables.limits.messages.chatChars: a new limit on apps (3500).",
+    "reason": "Pre-release (selling in a chat, Dec 26, 2026): `ctx.messaging.chat` was refused until now, so no app sends one yet. Its free words are at most 3,500 characters, which leaves room for a pay link and the unsubscribe line.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "b694ad678310802b",
+    "change": "sdk.packages/shared/src/storefront-theme/app-templates.d.ts#TypeAliasDeclaration:StorefrontAppTemplateDeclaration: an existing signature changed or gained a required member.",
+    "reason": "A template's `typography` takes one more value, `bilingual` (Tiro Bangla with Hind Siliguri, which hold both scripts); every template written before still fits.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "b694ad678310802b",
+    "change": "sdk.packages/shared/src/storefront-theme/app-templates.d.ts#variable:storefrontAppTemplateThemeSchema: an existing signature changed or gained a required member.",
+    "reason": "A template's `privatePages.tokens` is typed by page, target and token. It was `unknown`, so the compiler refused every template that set one in a typed manifest; what a store takes is unchanged.",
+    "type": "break"
   }
 ]

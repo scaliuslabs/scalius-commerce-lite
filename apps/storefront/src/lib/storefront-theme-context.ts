@@ -13,6 +13,7 @@ import {
   STOREFRONT_SKIN_IMAGES_MAX,
   storefrontThemeSkinMediaCandidates,
   resolveStorefrontTheme,
+  storefrontPhotoFrameOf,
   resolveDocumentBindings,
   hasSettingBindings,
   readSentStoreShape,
@@ -347,6 +348,29 @@ export function applyRequestThemeBindings(requestTheme: RequestTheme, bindings: 
   requestTheme.theme = boundTheme(requestTheme.theme, requestTheme.bindingContext);
   requestTheme.resolved = resolveStorefrontTheme(requestTheme.theme, requestTheme.shape);
   requestTheme.layout = requestTheme.resolved.layout;
+}
+
+/** The `imageAspect` of every product card in what a page read, wherever its lists stand in it. */
+function photoAspects(read: unknown, found: number[] = []): number[] {
+  if (typeof read !== "object" || read === null) return found;
+  const aspect = (read as { imageAspect?: unknown }).imageAspect;
+  if (typeof aspect === "number") found.push(aspect);
+  for (const value of Object.values(read)) photoAspects(value, found);
+  return found;
+}
+
+/**
+ * Settles an automatic photo frame (Theme, Style, "Product photo shape") for
+ * the whole page, before anything of it draws: the shape most of its product
+ * photos have, from the sizes the page's own reads already carry. A page that
+ * lists products calls it with them; any other keeps the tall frame.
+ */
+export function settlePhotoFrame(requestTheme: RequestTheme, ...reads: unknown[]): void {
+  if (requestTheme.theme.tokens.imageRatio !== "auto") return;
+  const imageRatio = storefrontPhotoFrameOf(reads.flatMap((read) => photoAspects(read)));
+  requestTheme.theme = { ...requestTheme.theme, tokens: { ...requestTheme.theme.tokens, imageRatio } };
+  requestTheme.layout = { ...requestTheme.layout, productCard: { ...requestTheme.layout.productCard, imageRatio } };
+  requestTheme.resolved = { ...requestTheme.resolved, layout: requestTheme.layout };
 }
 
 function boundTheme(theme: StorefrontThemeDocument, context: SettingBindingContext): StorefrontThemeDocument {

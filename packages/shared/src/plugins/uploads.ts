@@ -1,21 +1,14 @@
 // Files of an app (`ctx.files`, packages/plugin-sdk/docs/apps.md, "Files").
-// Today: a file staff give one of the app's admin forms (a `file-field`, e.g. a CSV import). The
-// dashboard sends the file to the platform first, which types it from its
-// bytes, stores it privately (the buyer-uploads store, `private/buyer-uploads/`)
-// bound to the app, and answers an upload id; the form then sends the id as
-// the field's value. The app hands the id to a background job
-// (`ctx.jobs.start(name, { input: { uploadId } })`, the input stays small)
-// and reads the file in bounded slices (`ctx.files.read`), one slice per
-// step. An app reads only its own uploads. An upload lives until the app
-// deletes it (`ctx.files.delete`, e.g. when the import is done) or
-// `PLUGIN_UPLOAD_LIFETIME_SECONDS` after it was sent, when the platform's
-// sweep deletes it. Pure and free of zod: the sandbox wrapper bundles it.
-// Part of the versioned plugin API.
+// Three ways in: staff give one to an admin form (a `file-field`: the
+// dashboard sends it first, the platform types it from its bytes, and the form
+// sends its id), the app writes one (`create`, `append`), or the store fetches
+// one from the app's approved hosts (`create({ from })`). An app reads only its
+// own. Every file ends: at its `ttlSeconds`, with `ctx.files.delete`, or with
+// the app; the platform's sweep then removes it. Here are the shapes and the
+// slices of a read; what is checked when one is made is in app-files.ts. Free
+// of zod. Part of the versioned plugin API.
 
-import { BUYER_UPLOAD_ID_PATTERN, BUYER_UPLOAD_ORPHAN_SECONDS } from "../buyer-uploads";
-
-/** Upload ids, as `ctx.files` takes them: `bup_` and 24 URL-safe characters. */
-export const PLUGIN_UPLOAD_ID_PATTERN = BUYER_UPLOAD_ID_PATTERN;
+import { BUYER_UPLOAD_ORPHAN_SECONDS } from "../buyer-uploads";
 /** The most bytes one `ctx.files.read` answers (and its default `length`). */
 export const PLUGIN_UPLOAD_READ_MAX_BYTES = 256 * 1024;
 /** How long an upload the app never deleted is kept (the platform's sweep then deletes it). */

@@ -55,7 +55,7 @@ if (results === "list") {
   // candidates sized for that wider photo when the buyer has the switch.
   sizes = restoreView ? undefined : LIST_ROW_IMAGE_SIZES;
 } else if (results === "quick") {
-  const grid = quickGridSpec(productGridSpec(layout.grid, theme.tokens.imageRatio));
+  const grid = quickGridSpec(productGridSpec(layout.grid, layout.productCard.imageRatio));
   const fluid = productGridFluidCss(grid);
   sizes = restoreView ? LIST_ROW_IMAGE_SIZES : productCardImageSizes(grid, buildStorefrontThemeTokens(theme)["theme-container-width"]!, context, "grid", Infinity, columnPx);
   style = [

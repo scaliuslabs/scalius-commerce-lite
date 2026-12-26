@@ -41,7 +41,7 @@ const tiles = arranged ? arranged.variants.payment === "tiles" : block.paymentCh
 const narrow = arranged ? arranged.frame === "narrow" : top;
 ---
 
-  <div id="checkoutPageRoot" data-private="checkout" data-checkout-state={sample ? "loading" : "missing"} data-checkout-sample={sample ? "true" : undefined} class={narrow ? "group mx-auto w-full max-w-2xl px-4 py-5 sm:px-6 sm:py-7" : "group mx-auto w-full max-w-6xl px-4 py-5 sm:px-6 sm:py-7"}>
+  <div id="checkoutPageRoot" data-private="checkout" data-checkout-state={sample ? "loading" : "missing"} data-checkout-sample={sample ? "true" : undefined} class={narrow ? "group mx-auto w-full max-w-2xl px-4 py-5 sm:px-6 sm:py-7" : "group mx-auto w-full max-w-6xl px-4 py-5 sm:px-6 sm:py-7 lg:px-8"}>
     <CheckoutPageLayout
       layout={arranged?.layout ?? null}
       gridClass={top

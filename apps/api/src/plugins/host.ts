@@ -59,6 +59,7 @@ import {
 import { salvageProviderAnswer } from "@scalius/shared/plugins/providers/salvage";
 import { appTextIn, mapAppText, type AppText } from "@scalius/shared/plugins/reader-text";
 import { PROVIDER_PROTECTED_DATA, grantedProtectedData, projectProviderInput } from "@scalius/shared/plugins/protected-data";
+import { pluginRouteAnswerProblem, type PluginRouteTextType } from "@scalius/shared/plugins/app-files";
 import { checkPluginJobStep, type PluginJobStepInput } from "@scalius/shared/plugins/jobs";
 import type { PluginEvent, PluginRouteRequest, PluginRouteResponse, PluginStoreInfo } from "@scalius/plugin-sdk";
 import type { PluginBridgeAuthority, PluginBridgeEnvironment, PluginBridgeProps } from "./bridge";
@@ -153,11 +154,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /** A route handler's response, normalized; null when it is not a valid response. */
-export function validatePluginRouteResponse(value: unknown): { status: number; headers: Record<string, string>; body: unknown } | string {
+export function validatePluginRouteResponse(surface: "admin" | "public" | "webhooks", value: unknown): PluginRouteAnswer | string {
   const response = (value ?? {}) as PluginRouteResponse;
-  if (!isRecord(response)) return "A route returns { status?, headers?, body? }.";
-  const extra = Object.keys(response).find((key) => key !== "status" && key !== "headers" && key !== "body");
+  if (!isRecord(response)) return "A route returns { status?, headers?, body? }, or file or text in place of body.";
+  const extra = Object.keys(response).find((key) => !["status", "headers", "body", "file", "text"].includes(key));
   if (extra) return `Unknown route response property "${extra}".`;
+  const problem = pluginRouteAnswerProblem(surface, response);
+  if (problem) return problem;
   const status: unknown = response.status ?? 200;
   if (typeof status !== "number" || !Number.isInteger(status) || status < 200 || status > 599) return "status is an HTTP status from 200 to 599.";
   const headers: Record<string, string> = {};
@@ -181,7 +184,16 @@ export function validatePluginRouteResponse(value: unknown): { status: number; h
     if (new TextEncoder().encode(json).byteLength > PLUGIN_ROUTE_BODY_MAX_BYTES) return "body is at most 1 MiB of JSON.";
     body = JSON.parse(json) as unknown;
   }
-  return { status, headers, body };
+  return { status, headers, body, ...(response.file === undefined ? {} : { file: response.file as string }), ...(response.text === undefined ? {} : { text: response.text as PluginRouteAnswer["text"] }) };
+}
+
+/** A route's answer, checked: `body` as JSON, or one of the app's files, or text of another type. */
+export interface PluginRouteAnswer {
+  status: number;
+  headers: Record<string, string>;
+  body: unknown;
+  file?: string;
+  text?: { mediaType: PluginRouteTextType; content: string };
 }
 
 export class PluginHost {
@@ -329,7 +341,7 @@ export class PluginHost {
     options: {
       operator?: { userId: string };
     } = {},
-  ): Promise<PluginInvocationOutcome<{ status: number; headers: Record<string, string>; body: unknown }>> {
+  ): Promise<PluginInvocationOutcome<PluginRouteAnswer>> {
     const source = `route:${surface}/${name}`;
     // The person an admin route runs for: each call of the run asks what they may do now (bridge.ts, api-call.ts).
     const operator = surface === "admin" ? options.operator : undefined;
@@ -341,7 +353,7 @@ export class PluginHost {
       operator ? { operator } : {},
     );
     if (!outcome.ok) return failed(outcome);
-    const response = validatePluginRouteResponse(outcome.value);
+    const response = validatePluginRouteResponse(surface, outcome.value);
     if (typeof response === "string") {
       await this.incident(installation, source, `Invalid route response: ${response}`);
       return { ok: false, value: null, error: response, failure: "invalid" };
@@ -364,7 +376,7 @@ export class PluginHost {
     job: PluginJobStepInput,
   ): Promise<PluginInvocationOutcome<Extract<ReturnType<typeof checkPluginJobStep>, { ok: true }>["value"]>> {
     const source = `job:${job.name}`;
-    const outcome = await this.run(installation, { kind: "job", name: job.name, job }, source, installation.manifest.limits.wallMs);
+    const outcome = await this.run(installation, { kind: "job", name: job.name, job }, source, installation.manifest.limits.wallMs, { step: { step: `${job.id}:${job.step}`, startedAt: Date.now() } });
     if (!outcome.ok) return failed(outcome);
     const checked = checkPluginJobStep(outcome.value);
     if (!checked.ok) {
@@ -453,6 +465,7 @@ export class PluginHost {
       },
       ...(mode.provider ? { provider: mode.provider } : {}),
       ...(mode.operator ? { operator: mode.operator } : {}),
+      ...(mode.step ? { step: mode.step } : {}),
     };
   }
 
@@ -793,7 +806,7 @@ export function writePluginNotices(input: {
 }
 
 /** What a provider operation or a staff-invoked route is run as. */
-type BridgeMode = Pick<PluginBridgeProps, "provider" | "operator">;
+type BridgeMode = Pick<PluginBridgeProps, "provider" | "operator" | "step">;
 
 /** A `ProviderError` an operation raised, as it crossed the loader (message already masked). */
 interface RunProviderError {

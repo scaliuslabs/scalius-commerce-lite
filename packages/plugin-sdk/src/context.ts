@@ -12,6 +12,7 @@ import type { Buyer, Person, PluginMessageHtml, PluginMessageResult } from "@sca
 import type { AppText } from "@scalius/shared/plugins/reader-text";
 import type { MessagingChannel } from "@scalius/shared/plugins/providers/channels";
 import type { PluginFile, PluginFileSlice, PluginFileType } from "@scalius/shared/plugins/uploads";
+import type { PluginRouteTextType } from "@scalius/shared/plugins/app-files";
 import type { StableOperations } from "./operations.gen";
 
 export type { StableInputSchemas, StableOperations, StableSchemas } from "./operations.gen";
@@ -20,6 +21,7 @@ export type { PluginJob, PluginJobStatus, PluginJobStepInput, PluginJobStepResul
 export type { Buyer, Person, PluginMessageHtml, PluginMessageLater, PluginMessageRefusal, PluginMessageRefused, PluginMessageResult, PluginMessageSent } from "@scalius/shared/plugins/messaging";
 export type { MessagingChannel } from "@scalius/shared/plugins/providers/channels";
 export type { PluginFile, PluginFileSlice, PluginFileType } from "@scalius/shared/plugins/uploads";
+export type { PluginRouteTextType } from "@scalius/shared/plugins/app-files";
 
 /** Store facts every handler may read. */
 export interface PluginStoreInfo {
@@ -282,6 +284,13 @@ export interface PluginMessaging {
     text?: AppText;
     marketing?: boolean;
     /**
+     * An order of the reader's: the store writes its private pay link where `html` (and `text`) say
+     * `{payLink}`, while the message leaves. You never get the link: not in the answer, a log or the
+     * thread. `refused` with `nothing_to_pay`, `not_payable`, `links_off` or `not_their_order` when
+     * there is none to send. Needs `read_orders`; the same on `sms` and `chat`.
+     */
+    payLink?: string;
+    /**
      * Sends at most once per key (8 to 200 printable characters) within 24
      * hours: a repeat, e.g. a redelivered event's handler, answers
      * `duplicate: true` and sends nothing. A failed send releases the key.
@@ -296,17 +305,18 @@ export interface PluginMessaging {
    * store's SMS gateway gets a key of its own for it. A failed send releases
    * the key. Derive it from what the message is about (`pickup-ready-${orderId}`).
    */
-  sms(input: { to: Person; text: AppText; marketing?: boolean; idempotencyKey?: string }): Promise<PluginMessageResult>;
+  sms(input: { to: Person; text: AppText; marketing?: boolean; payLink?: string; idempotencyKey?: string }): Promise<PluginMessageResult>;
   /**
    * A message in a chat (WhatsApp, Messenger, Instagram) through the store's own sender for that
-   * channel. Not yet in this version.
+   * channel. What it sends is filed in the buyer's thread, so staff read it.
    *
    * The channels take free words (`text`) only for 24 hours after the buyer last wrote there. After
    * that, or when they never wrote, WhatsApp takes a `template` the merchant had approved in their own
    * account, and the others take nothing. Give both and the store sends the one that may go; give
    * `text` alone and a closed window is `refused` with `window_closed`. `channel` left out is the one
    * the buyer last wrote on, else WhatsApp at their phone. `marketing: true` goes to people subscribed
-   * on WhatsApp, with the store's quiet hours and weekly limit, as for `sms`.
+   * on WhatsApp, with the store's quiet hours and weekly limit, as for `sms`; on the other channels it
+   * is always `no_consent`. In a template `{payLink}` stands in one of the `parameters`.
    */
   chat(input: {
     to: Buyer;
@@ -315,6 +325,7 @@ export interface PluginMessaging {
     template?: { name: string; language: string; parameters?: string[] };
     channel?: MessagingChannel;
     marketing?: boolean;
+    payLink?: string;
     idempotencyKey?: string;
   }): Promise<PluginMessageResult>;
   /** A dashboard notification for staff. */
@@ -481,11 +492,18 @@ export interface PluginFiles {
    * Makes a file from `data` (text, or bytes), or from what one of your
    * `allowedHosts` answers (`from`): the store fetches it, bytes and all, so
    * a label or an invoice your service serves as a PDF never passes through
-   * your code. It lives `ttlSeconds` (left out: 72 hours). Not yet in this
-   * version.
+   * your code. It is kept when the answer is a 2xx and starts as its
+   * `mediaType` does. It lives `ttlSeconds` (left out: 72 hours; at most a
+   * year). `data` is at most 1 MiB; the store's size for one file bounds what
+   * is fetched and appended.
    */
   create(file: { name: string; mediaType: PluginFileType; ttlSeconds?: number } & ({ data: string | Uint8Array; from?: undefined } | { from: PluginFileSource; data?: undefined })): Promise<PluginFile>;
-  /** Adds to the end of a file the app made: a long export is written by a job, a piece each step. Not yet in this version. */
+  /**
+   * Adds to the end of a file the app made, at most 1 MiB a call: a long
+   * export is written by a job, a piece each step (at most 500). A step that
+   * runs again after a crash replaces the pieces it wrote before, so write a
+   * file from one job.
+   */
   append(id: string, data: string | Uint8Array): Promise<PluginFile>;
   /** One of the app's files (its name, type and size), or null. */
   get(id: string): Promise<PluginFile | null>;
@@ -498,7 +516,7 @@ export interface PluginFiles {
    * call; keep `nextOffset` in the job's state.
    */
   read(id: string, options?: { offset?: number; length?: number }): Promise<PluginFileSlice>;
-  /** Deletes the file once the app is done with it (true when there was one). A file staff gave goes by itself after 72 hours. */
+  /** Deletes the file once the app is done with it (true when there was one): nobody can open it from now on, and who is reading it already reads to its end. A file staff gave goes by itself after 72 hours. */
   delete(id: string): Promise<boolean>;
 }
 
@@ -623,6 +641,14 @@ export interface PluginRouteRequest {
    */
   customer?: { id: string; roles: PluginCustomerRole[] } | null;
   /**
+   * A public route with `needs: "order"`: the order this buyer proved, a
+   * guest's too. Never null there; absent on every other route. Work with this
+   * id, not with one the page or the form sent, and read the rest with
+   * `ctx.api.call("orders.get", { path: { id: request.order.id } })` if the
+   * app has `read_orders`.
+   */
+  order?: { id: string } | null;
+  /**
    * Public routes: the store's own pages to link and redirect to (never
    * hard-code `/account`). Root paths: on a market presence page the
    * platform keeps every link, form action and redirect inside the presence.
@@ -647,7 +673,10 @@ export interface PluginStorefrontRoutes {
 }
 
 /**
- * Responses are always JSON (`body`, or nothing for 204). A plugin may not
+ * A route answers one of: JSON (`body`, or nothing for 204), one of the app's
+ * files (`file`), or text of another type (`text`), the last two on public and
+ * webhook routes. A file and text are saved by a browser, never shown as a
+ * page, and a file answers `If-None-Match`. A plugin may not
  * set cookies, CSP, CORS, `content-type` or redirect `location` headers.
  * Admin responses are never cached. A public or webhook response is
  * `no-store` unless it sets exactly `cache-control: public, max-age=N` with
@@ -663,4 +692,8 @@ export interface PluginRouteResponse {
    * `{ redirect }` for a proxied page navigation.
    */
   body?: unknown;
+  /** The id of one of the app's files (`ctx.files`), streamed: a feed keeps this route's address and the app swaps the id. */
+  file?: string;
+  /** At most 1 MiB of text that is not JSON: a feed of one page, an answer to a service that reads XML. */
+  text?: { mediaType: PluginRouteTextType; content: string };
 }

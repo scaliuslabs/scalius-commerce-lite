@@ -32,6 +32,7 @@ import {
 import { AppError, NotFoundError, ValidationError } from "@scalius/core/errors";
 import {
     catalogProjectionRefreshStatements,
+    publicationsMoveProductsStatement,
     publishProductsStatement,
     setProductChannelsStatements,
     unpublishProductsStatement,
@@ -222,6 +223,7 @@ export async function setProductPublications(
     const channelIds = requireChannelIds(input.channelIds);
     await requireKnownChannels(db, channelIds);
     await safeBatch(db, [
+        publicationsMoveProductsStatement(db, productIds, channelIds, input.action),
         input.action === "publish"
             ? publishProductsStatement(db, productIds, channelIds)
             : unpublishProductsStatement(db, productIds, channelIds),
@@ -238,6 +240,7 @@ export async function setProductChannels(db: Database, productId: string, channe
     const product = await db.select({ id: products.id }).from(products).where(eq(products.id, productId)).get();
     if (!product) throw new NotFoundError("Product not found.");
     await safeBatch(db, [
+        publicationsMoveProductsStatement(db, [productId], ids, "exactly"),
         ...setProductChannelsStatements(db, productId, ids),
         ...catalogProjectionRefreshStatements(db, [productId], { facets: false }),
     ] as never);

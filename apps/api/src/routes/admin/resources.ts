@@ -15,7 +15,7 @@ import { adminRouter } from "./admin-router";
 import { MAX_LINE_QUANTITY, MAX_ORDER_LINES } from "@scalius/shared/order-limits";
 import { LINE_PROPERTY_INPUT_LIMITS } from "@scalius/shared/line-properties";
 import type { Context } from "hono";
-import { and, eq, gte, inArray, isNotNull, isNull, sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { customerTagLinks, customers, INVENTORY_LOCATION_KINDS, INVENTORY_LOCATION_STATUSES, orders, productVariants, products, salesChannelLocations } from "@scalius/database/schema";
 import { canViewLocationDetails, listInventoryLocations } from "@scalius/core/modules/inventory";
 import { isoTimestampSchema } from "../../schemas/timestamps";
@@ -26,7 +26,7 @@ import { fromMinor, MAX_MINOR_AMOUNT } from "@scalius/shared/money";
 import { keysetOrderBy, readListCursor } from "@scalius/core/utils/keyset";
 import { inJsonArray } from "@scalius/core/utils/in-json-array";
 import { NotFoundError, ValidationError } from "../../utils/api-error";
-import { createOrderSchema, manualOrderPaymentMethodSchema, pointOfSaleInputSchema, pointOfSaleQuoteInputSchema, quoteManualOrderPlacementSchema, overdueOrderCondition, redeemedCodeCondition, releaseAppOrderHold } from "@scalius/core/modules/orders";
+import { placeOrderSchema, manualOrderPaymentMethodSchema, pointOfSaleInputSchema, pointOfSaleQuoteInputSchema, quoteManualOrderPlacementSchema, overdueOrderCondition, redeemedCodeCondition, releaseAppOrderHold } from "@scalius/core/modules/orders";
 import { AppError } from "@scalius/core/errors";
 import { recordOrderPayment } from "@scalius/core/modules/payments";
 import { PaymentResource, RECORD_PAYMENT } from "../../openapi/operation-registry/operations/payments";
@@ -34,7 +34,7 @@ import { validatedRequest } from "../../openapi/operation-registry/define";
 import { paymentTermsSchema } from "@scalius/shared/payment-terms";
 import { placeManualOrder, quoteManualOrderPlacementOfRequest } from "./orders/create";
 import { created, ok } from "../../utils/api-response";
-import { epochSeconds, resourcePage, resourcePageQuery, updatedOrder } from "../../utils/resource-page";
+import { resourcePage, resourcePageQuery, updatedOrder } from "../../utils/resource-page";
 import {
   jsonBody,
   jsonResponse,
@@ -183,7 +183,6 @@ app.openapi(createRoute({
   if (query.phone) assertContactFilterAllowed(c, "phone", "phone");
   const db = c.get("db");
   const where: SQL[] = [trashFilter(orders.deletedAt, query.trashed === "true", query.ids !== undefined || query.discountCode !== undefined)];
-  if (query.updatedSince) where.push(gte(sql`${orders.updatedAt}`, epochSeconds(query.updatedSince)));
   if (query.status) where.push(eq(orders.status, query.status as typeof orders.$inferSelect.status));
   if (query.paymentStatus) where.push(eq(orders.paymentStatus, query.paymentStatus as typeof orders.$inferSelect.paymentStatus));
   if (query.fulfillmentStatus) where.push(eq(orders.fulfillmentStatus, query.fulfillmentStatus as typeof orders.$inferSelect.fulfillmentStatus));
@@ -198,8 +197,8 @@ app.openapi(createRoute({
   const order = updatedOrder(orders.updatedAt, orders.id);
   const page = await resourcePage({
     order,
-    cursor: query.cursor,
-    limit: query.limit,
+    db,
+    query,
     where,
     ids: (fields, condition, limit) => db.select(fields).from(orders).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: (ids) => readOrderRepresentations(db, ids),
@@ -256,7 +255,9 @@ const orderCreateObject = z.object({
   shippingMethodId: z.string().trim().min(1).max(180).nullable().optional().openapi({ description: "The delivery or pickup method; a physical line needs one with an address, or a pickup method." }),
   shippingAddress: addressInputSchema.nullable().optional().openapi({ description: "Where it ships; none for pickup, digital and service orders." }),
   billingAddress: orderBillingAddressInputSchema.nullable().optional().openapi({ description: "Omit or null when the shipping address bills." }),
-  shippingMinor: minorMoney(z.number().int().min(0).max(MAX_MINOR_AMOUNT)).openapi({ description: "The delivery charge, in minor units of the store currency." }),
+  shippingMinor: minorMoney(z.union([z.number().int().min(0).max(MAX_MINOR_AMOUNT), z.literal("store")])).openapi({
+    description: "The delivery charge: an amount in minor units of the store currency, or `\"store\"`, what the store itself asks for the option in `shippingMethodId` at this address (what a buyer pays at checkout, free delivery over an amount included). Never left out.",
+  }),
   discountMinor: minorMoney(z.number().int().min(0).max(MAX_MINOR_AMOUNT)).optional().openapi({ description: "An order discount set by hand, in minor units of the store currency." }),
   paymentMethod: manualOrderPaymentMethodSchema.default("cod").openapi({
     description: "How the buyer pays: `cod` (cash on delivery) or `net_terms` (an invoice paid later by its due date: the order is placed unpaid, its stock reserved, and its payments are recorded with payments.create).",
@@ -289,7 +290,7 @@ const orderCreateObject = z.object({
 });
 
 /** An in-person sale's own rule: a channel, nothing delivered, paid by its tenders. */
-const pointOfSaleBodyRule = (value: { pointOfSale?: unknown; salesChannelId?: string | null; paymentTerms?: unknown; paymentMethod?: string; shippingMinor: number; shippingMethodId?: string | null; shippingAddress?: unknown }) =>
+const pointOfSaleBodyRule = (value: { pointOfSale?: unknown; salesChannelId?: string | null; paymentTerms?: unknown; paymentMethod?: string; shippingMinor: number | "store"; shippingMethodId?: string | null; shippingAddress?: unknown }) =>
   !value.pointOfSale || Boolean(value.salesChannelId && !value.paymentTerms && value.paymentMethod !== "net_terms"
     && value.shippingMinor === 0 && !value.shippingMethodId && !value.shippingAddress);
 const pointOfSaleBodyIssue = {
@@ -398,7 +399,7 @@ app.openapi(createRoute({
       ? "An invoice order needs the buyer's phone."
       : "A cash-on-delivery order needs the buyer's phone.", { issues: [{ path: body.customerId ? ["customerId"] : ["contact", "phone"], message: "The buyer's phone is required." }] });
   }
-  const parsed = createOrderSchema.safeParse({
+  const parsed = placeOrderSchema.safeParse({
     ...input,
     requestKey: await orderRequestKey(c, c.req.valid("header")["idempotency-key"]),
     customerName: contact.name,
@@ -425,7 +426,7 @@ const OrderQuoteResource = z.object({
   })),
   subtotalMinor: z.number().int().min(0),
   discountMinor: minorMoney(z.number().int().min(0)).openapi({ description: "Every discount: the one set by hand and the store's apps'." }),
-  shippingMinor: minorMoney(z.number().int().min(0)),
+  shippingMinor: minorMoney(z.number().int().min(0)).nullable().openapi({ description: "Delivery; null while the buyer has yet to choose one of `deliveryOptions`: tax and the total then hold no delivery." }),
   taxMinor: minorMoney(z.number().int().min(0)),
   totalMinor: z.number().int().min(0),
   taxLabel: z.string(),
@@ -449,6 +450,14 @@ const OrderQuoteResource = z.object({
     changeMinor: z.number().int().min(0).openapi({ description: "Cash to give back once the tenders cover the total." }),
     dueMinor: z.number().int().min(0).openapi({ description: "What the tenders given so far leave unpaid." }),
   }).nullable().openapi({ description: "An in-person sale: its counter and what its tenders pay; null otherwise." }),
+  deliveryOptions: z.array(z.object({
+    shippingMethodId: z.string(),
+    name: z.string(),
+    kind: z.enum(["delivery", "pickup"]),
+    amountMinor: minorMoney(z.number().int().min(0)).openapi({ description: "What the buyer pays for it with these lines, in minor units of the store currency." }),
+  })).nullable().openapi({
+    description: "What the store offers at the address, when the quote asked with `shippingMinor: \"store\"` and no `shippingMethodId`: as checkout shows them, the apps' changes included. Empty: the store does not deliver there. Null otherwise.",
+  }),
 }).openapi("OrderQuoteResource");
 
 app.openapi(createRoute({
@@ -457,12 +466,12 @@ app.openapi(createRoute({
   permission: PERMISSIONS.ORDERS_CREATE,
   // Prices an order through the create's own path and writes nothing (a POST for its body).
   agent: { risk: "read" },
-  when: "Use when a till or an app needs an order's total, tax and discounts before placing it (a point-of-sale total before taking cash); writes nothing.",
+  when: "Use when a till, an app or a seller in a chat needs an order's total, tax and discounts, or the delivery options and prices of an address, before placing it; writes nothing.",
   method: "post",
   path: "/orders/quote",
   tags: ["App API - Orders"],
   summary: "Price an order without placing it",
-  description: "Prices an order exactly as orders.create would place it now, through the same path (channel, an in-person sale's counter, the store's apps' checkout functions, discounts and tax) and with the same refusals before a write (an archived or unlinked counter, an unknown cashier, a counter short of the units, change without cash), and writes nothing: a till shows the total before it takes money. A sale's tenders may be empty or short (`pointOfSale.dueMinor`). Send the quoted `totalMinor` as orders.create's `expectedTotalMinor` so a total that moved since is refused rather than charged. Amounts are minor units of the store currency.",
+  description: "Prices an order exactly as orders.create would place it now, through the same path (channel, an in-person sale's counter, the store's apps' checkout functions, discounts and tax) and with the same refusals before a write (an archived or unlinked counter, an unknown cashier, a counter short of the units, change without cash), and writes nothing: a till shows the total before it takes money. A sale's tenders may be empty or short (`pointOfSale.dueMinor`). For the delivery options of an address send `shippingMinor: \"store\"` and no `shippingMethodId`: `deliveryOptions` lists them with their price; quote again with the one the buyer chose, still `\"store\"`, for the total. Send the quoted `totalMinor` as orders.create's `expectedTotalMinor` so a total that moved since is refused rather than charged. Amounts are minor units of the store currency.",
   request: { body: jsonBody(orderQuoteBody) },
   responses: { 200: jsonResponse("The quote", successEnvelope(z.object({ quote: OrderQuoteResource }))) },
   errors: [409, 503],
@@ -884,7 +893,6 @@ app.openapi(createRoute({
     where.push(trashFilter(products.deletedAt, false, query.ids !== undefined));
     if (query.status) where.push(eq(products.isActive, query.status === "active"));
   }
-  if (query.updatedSince) where.push(gte(sql`${products.updatedAt}`, epochSeconds(query.updatedSince)));
   const productIds = idsCondition(products.id, query.ids);
   if (productIds) where.push(productIds);
   if (query.categoryId) where.push(eq(products.categoryId, query.categoryId));
@@ -903,8 +911,8 @@ app.openapi(createRoute({
   const order = updatedOrder(products.updatedAt, products.id);
   const page = await resourcePage({
     order,
-    cursor: query.cursor,
-    limit: query.limit,
+    db,
+    query,
     where,
     ids: (fields, condition, limit) => db.select(fields).from(products).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: (ids) => readProductRepresentations(db, ids),
@@ -1003,7 +1011,6 @@ app.openapi(createRoute({
   if (query.phone) assertContactFilterAllowed(c, "phone", "phone");
   const db = c.get("db");
   const where: SQL[] = [trashFilter(customers.deletedAt, query.trashed === "true", query.ids !== undefined)];
-  if (query.updatedSince) where.push(gte(sql`${customers.updatedAt}`, epochSeconds(query.updatedSince)));
   // An app acts for the person behind the contact (a chat, points, a call): never on an account that only typed it.
   if (query.email) where.push(inArray(customers.email, [...new Set([query.email, query.email.toLowerCase()])]), emailIsTheirs());
   if (query.phone) where.push(sql`${customers.phone} = ${query.phone}`, phoneIsTheirs());
@@ -1016,8 +1023,8 @@ app.openapi(createRoute({
   const order = updatedOrder(customers.updatedAt, customers.id);
   const page = await resourcePage({
     order,
-    cursor: query.cursor,
-    limit: query.limit,
+    db,
+    query,
     where,
     ids: (fields, condition, limit) => db.select(fields).from(customers).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: (ids) => readCustomerRepresentations(db, ids),
