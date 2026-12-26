@@ -531,8 +531,9 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     // The cards' delivery line, one row for the page, is a statement of its own in the cards' batch (1 more, and
     // the row it returns, here, with named products, and on the category and search pages; no round trip): inside each card
     // statement its subqueries took the homepage's over the CTE-expansion bound.
+    // One more statement of the home batch reads the top categories, only for category tiles whose merchant picked none (here one row).
     // The default home lists what is on sale besides the newest (Dec 26, 2026): 4 statements in the same batch, no round trip; 6 rows more, each scan of a one-row or empty table.
-    "page-home-miss": { d1Calls: 11, d1Statements: 30, externalFetches: 0, rowsWritten: 0, rowsRead: 51, fullScans: 17 },
+    "page-home-miss": { d1Calls: 11, d1Statements: 31, externalFetches: 0, rowsWritten: 0, rowsRead: 52, fullScans: 17 },
     "page-home-hit": { d1Calls: 1, d1Statements: 1, externalFetches: 0, rowsWritten: 0, rowsRead: 1, fullScans: 0 },
     // The same homepage, its hero naming two products and one that does not exist: the hero's image
     // and the named products' cards, photos and facts (4 statements, no round trip). The ids are a
@@ -540,7 +541,7 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     // scans come from the card projection every list runs (EXPLAIN: store_currency, one row, and
     // inventory_locations, the channel gap by covering index, in the cards statement; attribute_values,
     // the swatches, in the facts statement).
-    "page-home-miss-hero-products": { d1Calls: 11, d1Statements: 34, externalFetches: 0, rowsWritten: 0, rowsRead: 59, fullScans: 19 },
+    "page-home-miss-hero-products": { d1Calls: 11, d1Statements: 35, externalFetches: 0, rowsWritten: 0, rowsRead: 60, fullScans: 19 },
     "page-product-miss": { d1Calls: 19, d1Statements: 36, externalFetches: 0, rowsWritten: 0, rowsRead: 51, fullScans: 10 },
     "page-product-hit": { d1Calls: 1, d1Statements: 1, externalFetches: 0, rowsWritten: 0, rowsRead: 1, fullScans: 0 },
     "page-category-miss": { d1Calls: 6, d1Statements: 20, externalFetches: 0, rowsWritten: 0, rowsRead: 54, fullScans: 5 },
@@ -671,8 +672,9 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "order-refund-signed-in-300": { d1Calls: 23, d1Statements: 44, externalFetches: 0, rowsWritten: 22, rowsRead: 22, fullScans: 2 },
     // The seeded store publishes its theme (a store's own saved theme): the theme row is read by the
     // layout and the homepage, rowsRead 41 -> 43 here and 1 more on the product, category and search pages.
+    // One more statement of the home batch reads the top categories, only for category tiles whose merchant picked none (here one row).
     // The default home lists what is on sale besides the newest (Dec 26, 2026): 4 statements in the same batch, no round trip; 6 rows more, each scan of a one-row or empty table.
-    "page-home-miss": { d1Calls: 11, d1Statements: 30, externalFetches: 0, rowsWritten: 0, rowsRead: 51, fullScans: 17 },
+    "page-home-miss": { d1Calls: 11, d1Statements: 31, externalFetches: 0, rowsWritten: 0, rowsRead: 52, fullScans: 17 },
     "page-home-hit": { d1Calls: 1, d1Statements: 1, externalFetches: 0, rowsWritten: 0, rowsRead: 1, fullScans: 0 },
     // The same homepage, its hero naming two products and one that does not exist: the hero's image
     // and the named products' cards, photos and facts (4 statements, no round trip). The ids are a
@@ -680,7 +682,7 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     // scans come from the card projection every list runs (EXPLAIN: store_currency, one row, and
     // inventory_locations, the channel gap by covering index, in the cards statement; attribute_values,
     // the swatches, in the facts statement).
-    "page-home-miss-hero-products": { d1Calls: 11, d1Statements: 34, externalFetches: 0, rowsWritten: 0, rowsRead: 59, fullScans: 19 },
+    "page-home-miss-hero-products": { d1Calls: 11, d1Statements: 35, externalFetches: 0, rowsWritten: 0, rowsRead: 60, fullScans: 19 },
     "page-product-miss": { d1Calls: 19, d1Statements: 36, externalFetches: 0, rowsWritten: 0, rowsRead: 51, fullScans: 10 },
     "page-product-hit": { d1Calls: 1, d1Statements: 1, externalFetches: 0, rowsWritten: 0, rowsRead: 1, fullScans: 0 },
     "page-category-miss": { d1Calls: 6, d1Statements: 20, externalFetches: 0, rowsWritten: 0, rowsRead: 54, fullScans: 5 },
