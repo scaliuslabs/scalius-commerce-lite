@@ -572,7 +572,7 @@ function InputNode({ node }: { node: PluginUiInput }) {
           type="url"
           value={typeof value === "string" ? value : ""}
           placeholder={node.placeholder ?? "https://"}
-          maxLength={2048}
+          maxLength={2000}
           autoComplete="off"
           onKeyDown={onEnter}
           onChange={(event) => set(event.target.value)}

@@ -1081,6 +1081,7 @@ const appAdminSurfacesSchema = z.object({
   routes: z.array(surfaceRouteSchema),
   /** Its providers: dashboard search opens each one's setup where its capability lives. */
   providers: z.array(appProviderEntrySchema),
+  merchantHosts: z.array(z.string()).nullable().openapi({ description: "Hosts the store owner agreed the app sends to, for its forms' address fields; null: the app does not ask for any." }),
   imageHosts: z.array(z.string()).openapi({ description: "Hosts whose images the app's pages may draw: its approved outside hosts and the store's media." }),
   translations: appTranslationsSchema.optional(),
 }).openapi("AppAdminSurfaces");

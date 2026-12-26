@@ -127,7 +127,8 @@ export const SDK_SIZE_BUDGETS_KIB = {
     // checks and sends an admin screen as the dashboard does (+21, the newer blocks and the form logic).
     // It also runs a full screen and an app's own device outside the dashboard as the store does.
     // Its records are found, ordered and added up by the store's own planner (+9.9).
-    "./testing": 2370, // 2362.8 (2352.9), a developer's own tests: the sealed contract is most of it
+    // It reads another app's records and sends to an address the merchant types as the store does, and knows two more theme operations (+17).
+    "./testing": 2390, // 2362.8 (2352.9), a developer's own tests: the sealed contract is most of it
     "./storefront/testing": 1030, // 981.8 (980.8)
   },
   // Apps bundled against the packed SDK: `plugin.js` (unminified) and `storefront.js` (minified).

@@ -31,7 +31,6 @@ import { cleanAppLine, cleanAppText, stripBidiMarks } from "./app-text";
 import { PLUGIN_ADMIN_TARGETS } from "./admin-targets";
 import { nameKnownKeys } from "./unknown-keys";
 import { MAX_MINOR_AMOUNT } from "../money";
-import { OUTBOUND_URL_MAX_LENGTH } from "../outbound-url";
 
 export const PLUGIN_UI_VERSION = 1 as const;
 
@@ -741,7 +740,7 @@ const newerInputSchemas = [
   z.object({
     ...inputBase,
     type: z.literal("host-field"),
-    value: z.string().max(OUTBOUND_URL_MAX_LENGTH).nullable().optional(),
+    value: z.string().max(PLUGIN_UI_LIMITS.text).nullable().optional(),
     placeholder: optionalLabel.optional(),
   }).strict(),
 ] as const;

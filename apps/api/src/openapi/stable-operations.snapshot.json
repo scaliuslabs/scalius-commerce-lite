@@ -29002,6 +29002,307 @@
     ]
    }
   },
+  "theme.create_page": {
+   "method": "POST",
+   "path": "/api/v1/admin/resources/theme/pages",
+   "statuses": [
+    200
+   ],
+   "risk": "write",
+   "idempotency": "supported",
+   "revision": "required",
+   "scopes": [
+    "write_themes"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+         },
+         "slug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "The page's address: `/pages/<slug>`. One that a page of the store has already is refused (`page_exists`)."
+         },
+         "description": {
+          "type": "string",
+          "maxLength": 320,
+          "description": "The search-result description."
+         },
+         "noIndex": {
+          "type": "boolean",
+          "description": "Hidden from search engines, as a page for one campaign often is."
+         },
+         "sections": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "id": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 64,
+             "description": "Its id on the page (`theme.set_section_settings` names it); left out, one is made from its type."
+            },
+            "type": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 64,
+             "description": "The section type (`hero`, `product_grid`…), or `app` for an app's own section (`settings: { app: \"<app id>/<section type>\", values }`)."
+            },
+            "version": {
+             "type": "integer",
+             "minimum": 0,
+             "exclusiveMinimum": true,
+             "description": "The section type's version; left out, 1."
+            },
+            "hidden": {
+             "type": "boolean"
+            },
+            "settings": {
+             "type": "object",
+             "additionalProperties": {},
+             "description": "As a page preset has them (`StorefrontPresetSections` of the SDK): words as text or by language (`{ en, bn }`), catalogue content by id or handle."
+            }
+           },
+           "required": [
+            "type",
+            "settings"
+           ],
+           "additionalProperties": false
+          },
+          "minItems": 1,
+          "maxItems": 24
+         },
+         "themeVersion": {
+          "type": "integer",
+          "minimum": 0,
+          "exclusiveMinimum": true,
+          "description": "The theme document version the sections were written for (`documentVersion`); left out, the store's own."
+         },
+         "expectedRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The draft `revision` you read (`theme.draft.revision`); 0 when no draft was ever saved. A draft changed since is refused with 409 and nothing is saved."
+         },
+         "basePublishedRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The draft's `basePublishedRevision` you read: the live theme it was based on."
+         }
+        },
+        "required": [
+         "title",
+         "slug",
+         "sections",
+         "expectedRevision",
+         "basePublishedRevision"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "theme": {
+        "$ref": "#/components/schemas/ThemeResource"
+       }
+      },
+      "required": [
+       "theme"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "theme.create_section": {
+   "method": "POST",
+   "path": "/api/v1/admin/resources/theme/sections",
+   "statuses": [
+    200
+   ],
+   "risk": "write",
+   "idempotency": "supported",
+   "revision": "required",
+   "scopes": [
+    "write_themes"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "page": {
+          "type": "string",
+          "enum": [
+           "home",
+           "landing"
+          ],
+          "default": "home"
+         },
+         "slug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "The landing page's slug, with `page: \"landing\"`."
+         },
+         "section": {
+          "type": "object",
+          "properties": {
+           "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Its id on the page (`theme.set_section_settings` names it); left out, one is made from its type."
+           },
+           "type": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "The section type (`hero`, `product_grid`…), or `app` for an app's own section (`settings: { app: \"<app id>/<section type>\", values }`)."
+           },
+           "version": {
+            "type": "integer",
+            "minimum": 0,
+            "exclusiveMinimum": true,
+            "description": "The section type's version; left out, 1."
+           },
+           "hidden": {
+            "type": "boolean"
+           },
+           "settings": {
+            "type": "object",
+            "additionalProperties": {},
+            "description": "As a page preset has them (`StorefrontPresetSections` of the SDK): words as text or by language (`{ en, bn }`), catalogue content by id or handle."
+           }
+          },
+          "required": [
+           "type",
+           "settings"
+          ],
+          "additionalProperties": false
+         },
+         "position": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 24,
+          "description": "Its place on the page, 0 the first; left out, the last."
+         },
+         "themeVersion": {
+          "type": "integer",
+          "minimum": 0,
+          "exclusiveMinimum": true,
+          "description": "The theme document version the sections were written for (`documentVersion`); left out, the store's own."
+         },
+         "expectedRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The draft `revision` you read (`theme.draft.revision`); 0 when no draft was ever saved. A draft changed since is refused with 409 and nothing is saved."
+         },
+         "basePublishedRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The draft's `basePublishedRevision` you read: the live theme it was based on."
+         }
+        },
+        "required": [
+         "section",
+         "expectedRevision",
+         "basePublishedRevision"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "theme": {
+        "$ref": "#/components/schemas/ThemeResource"
+       },
+       "section": {
+        "$ref": "#/components/schemas/ThemeSection"
+       }
+      },
+      "required": [
+       "theme",
+       "section"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
   "theme.get": {
    "method": "GET",
    "path": "/api/v1/admin/resources/theme",

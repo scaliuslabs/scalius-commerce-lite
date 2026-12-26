@@ -2,7 +2,7 @@
 
 # Stable app API reference
 
-Every operation an app may call with `ctx.api.call(name, { path, query, body, idempotencyKey })`: 277 operations in 67 areas, generated from the contract this SDK release is sealed with (`stableContract` in `@scalius/plugin-sdk/testing`, which `createContractApi` checks calls against). Each answers `{ ok, status, data, error }`; `data` is the response below. A scope listed is enough on its own: a `write_*` scope includes its `read_*`. An app gets the whole answer (buyer contact fields read `null` without their scope) or a refusal, never an answer with fields left out. Money is integer minor units beside a `currency`; every list takes `cursor` and `limit` and answers `nextCursor`.
+Every operation an app may call with `ctx.api.call(name, { path, query, body, idempotencyKey })`: 279 operations in 67 areas, generated from the contract this SDK release is sealed with (`stableContract` in `@scalius/plugin-sdk/testing`, which `createContractApi` checks calls against). Each answers `{ ok, status, data, error }`; `data` is the response below. A scope listed is enough on its own: a `write_*` scope includes its `read_*`. An app gets the whole answer (buyer contact fields read `null` without their scope) or a refusal, never an answer with fields left out. Money is integer minor units beside a `currency`; every list takes `cursor` and `limit` and answers `nextCursor`.
 
 ## Operations
 
@@ -69,7 +69,7 @@ Every operation an app may call with `ctx.api.call(name, { path, query, body, id
 | tax_rates | [`create`](#tax_ratescreate), [`delete`](#tax_ratesdelete), [`get`](#tax_ratesget), [`update`](#tax_ratesupdate) |
 | tax_regions | [`create`](#tax_regionscreate), [`delete`](#tax_regionsdelete), [`get`](#tax_regionsget), [`list`](#tax_regionslist), [`update`](#tax_regionsupdate) |
 | tax_settings | [`get`](#tax_settingsget), [`update`](#tax_settingsupdate) |
-| theme | [`apply_template`](#themeapply_template), [`get`](#themeget), [`set_section_settings`](#themeset_section_settings) |
+| theme | [`apply_template`](#themeapply_template), [`create_page`](#themecreate_page), [`create_section`](#themecreate_section), [`get`](#themeget), [`set_section_settings`](#themeset_section_settings) |
 | translations | [`delete`](#translationsdelete), [`get`](#translationsget), [`list`](#translationslist), [`set`](#translationsset) |
 | url_redirects | [`batch_create`](#url_redirectsbatch_create), [`create`](#url_redirectscreate), [`delete`](#url_redirectsdelete), [`get`](#url_redirectsget), [`list`](#url_redirectslist), [`update`](#url_redirectsupdate) |
 | variants | [`bulk_set_prices`](#variantsbulk_set_prices), [`bulk_set_stock`](#variantsbulk_set_stock), [`create`](#variantscreate), [`get`](#variantsget), [`lookup`](#variantslookup), [`restore`](#variantsrestore), [`retire`](#variantsretire), [`update`](#variantsupdate) |
@@ -6130,6 +6130,58 @@ Response `data`:
 | `theme` | [ThemeResource](#themeresource) | yes |  |
 | `template` | string | yes |  |
 | `unresolved` | [ThemeUnresolvedHandle](#themeunresolvedhandle)[] | yes | at most 200 items |
+
+### theme.create_page
+
+`POST /api/v1/admin/resources/theme/pages`. Scopes: any one of `write_themes`. Risk: write.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+- Revision: required: pass the `revision` you read as `expectedRevision`; a changed resource answers 409.
+
+Body:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `title` | string | yes | 1 to 120 characters |
+| `slug` | string | yes | The page's address: `/pages/<slug>`. One that a page of the store has already is refused (`page_exists`); 1 to 100 characters |
+| `description` | string |  | The search-result description; at most 320 characters |
+| `noIndex` | boolean |  | Hidden from search engines, as a page for one campaign often is |
+| `sections` | { id?: string, type: string, version?: integer, hidden?: boolean, settings: Record<string, unknown> }[] | yes | 1 to 24 items |
+| `themeVersion` | integer |  | The theme document version the sections were written for (`documentVersion`); left out, the store's own; at least 0 |
+| `expectedRevision` | integer | yes | The draft `revision` you read (`theme.draft.revision`); 0 when no draft was ever saved. A draft changed since is refused with 409 and nothing is saved; at least 0 |
+| `basePublishedRevision` | integer | yes | The draft's `basePublishedRevision` you read: the live theme it was based on; at least 0 |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `theme` | [ThemeResource](#themeresource) | yes |  |
+
+### theme.create_section
+
+`POST /api/v1/admin/resources/theme/sections`. Scopes: any one of `write_themes`. Risk: write.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+- Revision: required: pass the `revision` you read as `expectedRevision`; a changed resource answers 409.
+
+Body:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `page` | "home" \| "landing" |  | default `"home"` |
+| `slug` | string |  | The landing page's slug, with `page: "landing"`; 1 to 100 characters |
+| `section` | { id?: string, type: string, version?: integer, hidden?: boolean, settings: Record<string, unknown> } | yes |  |
+| `position` | integer |  | Its place on the page, 0 the first; left out, the last; 0 to 24 |
+| `themeVersion` | integer |  | The theme document version the sections were written for (`documentVersion`); left out, the store's own; at least 0 |
+| `expectedRevision` | integer | yes | The draft `revision` you read (`theme.draft.revision`); 0 when no draft was ever saved. A draft changed since is refused with 409 and nothing is saved; at least 0 |
+| `basePublishedRevision` | integer | yes | The draft's `basePublishedRevision` you read: the live theme it was based on; at least 0 |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `theme` | [ThemeResource](#themeresource) | yes |  |
+| `section` | [ThemeSection](#themesection) | yes |  |
 
 ### theme.get
 
