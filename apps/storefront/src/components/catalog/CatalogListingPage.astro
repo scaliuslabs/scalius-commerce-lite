@@ -169,7 +169,7 @@ const listingEmbeds: EmbedRenderers = { filters: embed("filters"), toolbar: embe
       pills={(hero.links ?? []).map((link) => ({ id: link.href, label: link.label, href: link.href }))}
     >
       {projection.descriptionHtml && descriptionAbove && (
-        <section slot="description" class="mb-4" aria-label={copy.listing.about(projection.title)} data-catalog-content="above">
+        <section slot="description" class="mt-1 mb-4 max-w-text" aria-label={copy.listing.about(projection.title)} data-catalog-content="above">
           <CatalogDescription content={projection.descriptionHtml} name={projection.title} clamp />
         </section>
       )}

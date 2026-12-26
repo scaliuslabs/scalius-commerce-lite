@@ -53,13 +53,8 @@
   object-position: center;
 }
 
-/* Contain: catalogue photos on the card colour inside a 6% margin (the image `sizes` know it). */
-.site-root .product-card[data-fit="contain"] .product-card-media {
-  background: var(--card);
-}
-
+/* Contain: the whole photo on the muted ground, so its box and the words under it share an edge. */
 .site-root .product-card[data-fit="contain"] .product-card-photo {
-  padding: 6%;
   object-fit: contain;
 }
 
@@ -147,7 +142,7 @@
   opacity: 0.6;
 }
 
-/* The body: title, details, rating, facts, then the price and action pinned to the bottom. */
+/* The body: title, details, rating, facts, then the price. What is left of the row's height falls under the price, and the action stands at the foot. */
 .site-root .product-card-body {
   display: flex;
   flex: 1;
@@ -164,13 +159,12 @@
 
 .site-root .product-card[data-surface="flat"] .product-card-body {
   padding-inline: 0;
-  padding-block-end: 0;
+  padding-block-end: 0.5rem;
 }
 
-/* Product titles are never uppercase or in the display face: 14/500, two lines, both reserved. */
+/* Product titles are never uppercase or in the display face: 14/500, at most two lines. */
 .site-root .product-card-name {
   display: -webkit-box;
-  min-block-size: calc(2em * 1.35);
   margin: 0;
   overflow: hidden;
   -webkit-box-orient: vertical;
@@ -278,15 +272,16 @@
 .site-root .product-card-foot {
   display: flex;
   flex-direction: column;
+  flex: 1;
   gap: 0.5rem;
-  margin-block-start: auto;
-  padding-block-start: 0.375rem;
+  padding-block-start: 0.25rem;
 }
 
 /* The full action never wraps its words; a long label ends in an ellipsis. */
 .site-root .product-card-action {
   position: relative;
   z-index: 2;
+  margin-block-start: auto;
   overflow: hidden;
   text-overflow: ellipsis;
 }

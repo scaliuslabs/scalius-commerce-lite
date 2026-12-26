@@ -123,7 +123,7 @@ export const SDK_SIZE_BUDGETS_KIB = {
     "./screen": 2, // 1.0
     // Tooling: they run in Node; the ceiling only stops a runaway.
     "./fixtures": 16.5, // 15.0 (15.0)
-    "./manifest": 1495, // 1481.0 (1460.2)
+    "./manifest": 1496, // 1495.2 with the looks' styles beside the photo frames; 1481.0 (1460.2)
     // The harness answers every stable operation as the sealed contract does (+105, the wave's operations) and
     // checks and sends an admin screen as the dashboard does (+21, the newer blocks and the form logic).
     // It also runs a full screen and an app's own device outside the dashboard as the store does.

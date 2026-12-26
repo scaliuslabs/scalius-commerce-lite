@@ -270,6 +270,8 @@ const bandTools = {
   {!boutiqueBar && <CatalogBandTools {...bandTools} />}
 </div>}
 
+{!specRail && <slot name="description" />}
+
 {specRail && <CatalogChipLinks label={pillLabel} links={pillLinks} class={specSearch ? "catalog-spec-pills catalog-spec-search-pills mb-2 pb-1" : "catalog-spec-pills mb-3 pb-1"} />}
 
 {showPhoneBar && (
@@ -395,7 +397,7 @@ const bandTools = {
         </div>
       </div>
     )}
-    <slot name="description" />
+    {specRail && <slot name="description" />}
     {piece("applied-chips") && <AppliedCatalogFilters
       facets={filterFacets}
       currentFilters={currentFilters}
@@ -428,7 +430,7 @@ const bandTools = {
       <Fragment>
         {paging !== "numbered" && pagination.page > 1 && (
           <p class="mb-4">
-            <a href={pageUrl(pagination.page - 1)} class="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline">
+            <a href={pageUrl(pagination.page - 1)} class="inline-flex min-h-11 items-center text-sm font-semibold text-foreground underline underline-offset-4">
               {copy.listing.showPrevious}
             </a>
           </p>

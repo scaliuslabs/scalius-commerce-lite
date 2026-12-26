@@ -20,8 +20,8 @@ Every key of a template's `tokens` and `blocks` at `themeVersion` 17, its values
 | `radius` | `square`, `subtle`, `rounded` | `subtle` | Corners: a field, a card and a sheet, from one choice |
 | `buttonShape` | `radius`, `pill` | `radius` | Buttons with a field's corners, or round |
 | `surface` | `flat`, `hairline` | `hairline` | Cards without an edge, or with a line |
-| `imageRatio` | `auto`, `square`, `portrait`, `phone`, `landscape` | `square` | The frame of a product photo on cards; `auto` takes the shape most photos of the page have |
-| `imageFit` | `contain`, `cover` | `cover` | A photo shown whole, or cropped to fill its shape |
+| `imageRatio` | `auto`, `square`, `portrait`, `phone`, `landscape` | `auto` | The frame of a product photo on cards; `auto` takes the shape most photos of the page have |
+| `imageFit` | `contain`, `cover` | `contain` | A photo shown whole, or cropped to fill its shape |
 | `headerTone` | `light`, `dark`, `brand` | `light` | The colours of the store's header |
 | `colors`, `darkColors` | every colour below, as `#rrggbb`; `darkColors` may be `null` |  | The colours of light and of dark pages |
 | `pagePaint` | [a colour or a gradient](themes.md#templates) | none | The ground of every page the store draws |
@@ -111,7 +111,7 @@ Categories, collections, brands and search. With a listing skin only the keys ma
 | `listing.toolbar` | list of `breadcrumb`, `category-banner`, `subcategory-pills`, `facet-value-chips`, `popular-filter-chips`, `aspect-chips`, `result-count`, `sort`, `per-page`, `applied-chips`, `grid-list-toggle` | `["breadcrumb","result-count","sort","applied-chips"]` | What stands above the results; with a skin only `category-banner` counts: it fills `data.image` | counts |
 | `listing.phoneLayout` | `grid`, `list-row` | `grid` | Cards or rows on phones | no |
 | `listing.paging` | `numbered`, `load-more`, `infinite` | `numbered` | Page numbers, a button, or loading while scrolling | no |
-| `listing.surface` | `page`, `muted` | `muted` | The ground behind the whole listing | counts |
+| `listing.surface` | `page`, `muted` | `page` | The ground behind the whole listing | counts |
 | `listing.band` | `standard`, `inline`, `beside-filters` | `standard` | Where the title and the controls stand | no |
 | `listing.links` | `chips`, `tabs` | `chips` | Sub-categories as chips or as tabs | no |
 | `listing.phoneBanner` | `true`, `false` | `true` | The category banner on phones too | no |

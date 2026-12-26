@@ -57,16 +57,6 @@ function scaledLength(length: string, factor: number): string {
 }
 
 /**
- * `sizes` scaled by `factor`, conditions kept. A card photo drawn inside a
- * padded box (a contained photo with a margin) is narrower than the slot
- * the grid gives it; scaling by the share it fills keeps the chosen
- * rendition at the width actually drawn.
- */
-export function scaleSizes(sizes: string, factor: number): string {
-  return factor > 0 && factor < 1 ? scaled(sizes, () => factor) : sizes;
-}
-
-/**
  * `sizes` of a photo that covers a frame of another shape. A photo wider than
  * its frame is drawn as tall as the frame and cropped at the sides, so it
  * needs the frame's height times its own ratio, not the frame's width: asked

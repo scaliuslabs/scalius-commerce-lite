@@ -34,7 +34,7 @@ const SHELF_IMAGE_SIZES = "(max-width: 639px) 46vw, (max-width: 1023px) 32vw, (m
           {shelf.title}
         </h2>
         {shelf.href && (
-          <a href={shelf.href} class="inline-flex min-h-11 shrink-0 items-center text-sm font-semibold text-primary hover:underline" aria-label={namedActionLabel(copy.viewAll, shelf.title)}>
+          <a href={shelf.href} class="inline-flex min-h-11 shrink-0 items-center text-sm font-semibold text-foreground underline underline-offset-4" aria-label={namedActionLabel(copy.viewAll, shelf.title)}>
             {copy.viewAll}
           </a>
         )}
