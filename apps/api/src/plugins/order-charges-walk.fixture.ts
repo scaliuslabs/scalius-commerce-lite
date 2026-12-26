@@ -194,6 +194,8 @@ export function orderChargeWalks(open: () => Promise<UnpaidCodeStore> | UnpaidCo
       if ([...wants.values()].some(Boolean)) await both(what, run);
       else if (charges.length > 0) await attempt(what, () => run(charged));
       stripe.refund = "succeeded";
+      // The cash went back and the card refused its part: how much went differs, and so does what is owed.
+      if ((await db.all<{ n: number }>(sql`SELECT count(*) AS n FROM order_refunds WHERE status = 'partial'`))[0]!.n > 0) twins = false;
     };
 
     for (let step = 0; step < steps && wrong.length === 0; step += 1) {
