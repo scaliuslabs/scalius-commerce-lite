@@ -1,5 +1,5 @@
 import type { Database } from "@scalius/database/client";
-import { orderItems, orderPayments, orderRefundLines, orders, orderTaxSnapshots, taxDocumentCommands, type TaxDocumentCommand } from "@scalius/database/schema";
+import { orderCharges, orderItems, orderPayments, orderRefundLines, orderRefunds, orders, orderTaxSnapshots, taxDocumentCommands, type TaxDocumentCommand } from "@scalius/database/schema";
 import { and, asc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { ProviderError } from "@scalius/shared/plugins/providers";
 import { allocateMinorAmount } from "./money";
@@ -33,6 +33,9 @@ export async function allocateTaxDocumentRefund(db: Database, row: TaxDocumentCo
         db.select({
             totalMinor: orders.totalAmountMinor,
             taxMinor: orders.taxAmountMinor,
+            subtotalMinor: orders.subtotalAmountMinor,
+            shippingMinor: orders.shippingAmountMinor,
+            discountMinor: orders.discountAmountMinor,
             pricesIncludeTax: orderTaxSnapshots.pricesIncludeTax,
         }).from(orders).innerJoin(orderTaxSnapshots, eq(orderTaxSnapshots.orderId, orders.id)).where(eq(orders.id, row.orderId)),
         db.select({
@@ -65,6 +68,23 @@ export async function allocateTaxDocumentRefund(db: Database, row: TaxDocumentCo
         key: item.key, quantity: item.quantity, taxMinor: item.taxMinor,
         amountMinor: item.subtotalMinor - item.discountMinor + (sale.pricesIncludeTax ? 0 : item.taxMinor),
     }));
+    // The apps' charges, each taxed on its own: read only when the total holds some.
+    const hasCharges = sale.totalMinor > sale.subtotalMinor + sale.shippingMinor - sale.discountMinor + (sale.pricesIncludeTax ? 0 : sale.taxMinor);
+    const [charges, refunds] = hasCharges ? await db.batch([
+        db.select().from(orderCharges).where(eq(orderCharges.orderId, row.orderId)),
+        db.select({ id: orderRefunds.id, amountMinor: orderRefunds.amountMinor }).from(orderRefunds).where(eq(orderRefunds.orderId, row.orderId)),
+    ]) : [[], []];
+    const chargeKey = (charge: { appId: string; key: string }) => `charge:${charge.appId}:${charge.key}`;
+    const costOf = (charge: { amountMinor: number; taxMinor: number }) => charge.amountMinor + (sale.pricesIncludeTax ? 0 : charge.taxMinor);
+    buckets.push(...charges.map((charge) => ({ key: chargeKey(charge), quantity: 1, amountMinor: costOf(charge), taxMinor: charge.taxMinor })));
+    /** What a refund names: its lines with the charges it gives back, or those charges alone when they are all of it; nothing for the rest of the sale. */
+    const namedBy = (groupId: string | null) => {
+        if (groupId === null) return [];
+        const named = lines.filter((line) => line.refundId === groupId);
+        const given = charges.filter((charge) => charge.refundId === groupId);
+        const alone = given.length > 0 && refunds.find((refund) => refund.id === groupId)?.amountMinor === given.reduce((sum, charge) => sum + costOf(charge), 0);
+        return named.length > 0 || alone ? [...named, ...given.map((charge) => ({ orderItemId: chargeKey(charge), quantity: 1 }))] : [];
+    };
     // Shipping (or an old order without line snapshots) is the difference
     // from the original order. Never infer shipping tax from today's settings.
     const remainingAmount = sale.totalMinor - buckets.reduce((sum, bucket) => sum + bucket.amountMinor, 0);
@@ -87,7 +107,7 @@ export async function allocateTaxDocumentRefund(db: Database, row: TaxDocumentCo
         const groupId = groups.get(previous.refundId!) ?? null;
         const reconstructed = allocateRefundTax({
             amountMinor: previous.amountMinor!, groupId, buckets, prior,
-            lines: groupId === null ? [] : lines.filter((line) => line.refundId === groupId),
+            lines: namedBy(groupId),
         });
         const taxWeights = buckets.map((bucket) => ({
             key: bucket.key,
@@ -105,7 +125,7 @@ export async function allocateTaxDocumentRefund(db: Database, row: TaxDocumentCo
     for (const { allocation } of parsed) if (allocation.version === 1) prior.push(allocation);
     const allocation = allocateRefundTax({
         amountMinor: row.amountMinor!, groupId: currentGroup, buckets, prior,
-        lines: currentGroup === null ? [] : lines.filter((line) => line.refundId === currentGroup),
+        lines: namedBy(currentGroup),
     });
     const taxMinor = allocation.parts.reduce((sum, part) => sum + part.taxMinor, 0);
     const allocationSnapshot = JSON.stringify(allocation);
