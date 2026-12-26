@@ -24,7 +24,7 @@ import { ok, created } from "../../utils/api-response";
 import { UnauthorizedError, ForbiddenError, NotFoundError, ValidationError, ConflictError } from "../../utils/api-error";
 import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { changeAccess } from "./access-changes";
-import { delegatingUser, mayGiveAppPermission } from "./delegation";
+import { delegatingUser, mayChangeAppPermission } from "./delegation";
 import { appPermission } from "@scalius/core/auth/rbac/app-rights";
 import { listPluginInstallations } from "@scalius/core/modules/plugins";
 import { pluginTranslationFor } from "@scalius/shared/plugins/manifest-translation";
@@ -629,14 +629,17 @@ const listPermissionsRoute = createRoute({
             apps: z.array(z.object({
                 id: z.string(),
                 name: z.string(),
-                use: z.object({ permission: z.string(), mayGive: z.boolean() }).openapi({ description: "The use of this app: every page of it that asks for no right." }),
+                use: z.object({ permission: z.string(), mayGive: z.boolean(), mayTake: z.boolean() }).openapi({ description: "The use of this app: every page of it that asks for no right." }),
                 rights: z.array(z.object({
                     id: z.string(),
                     permission: z.string(),
                     name: z.string(),
                     description: z.string().nullable(),
-                    lends: z.array(scopeRowSchema).openapi({ description: "Access the app may use for a person given this right, in the app only, also where that person may not in the dashboard. All that its release declares: some of it may still wait for the store owner's approval or for a feature to be turned on, and then comes to whoever holds the right." }),
-                    mayGive: z.boolean().openapi({ description: "Whether you may give it: you hold it, or use every app and hold all it lends." }),
+                    lends: z.array(scopeRowSchema.extend({
+                        waits: z.boolean().openapi({ description: "Not lent yet: it waits for the store owner to approve an update or turn a feature on, and then comes to whoever holds the right." }),
+                    })).openapi({ description: "Access the app may use for a person given this right, in the app only, also where that person may not in the dashboard: all that its release declares." }),
+                    mayGive: z.boolean().openapi({ description: "Whether you may give it: you hold it, or use every app and hold all it lends, what waits included." }),
+                    mayTake: z.boolean().openapi({ description: "Whether you may take it away: as giving it, by what it lends now." }),
                 })),
             })).openapi({ description: "Approved apps in the reader's language, paused ones included (what a person holds of them waits with the app)." }),
         }))),
@@ -680,7 +683,8 @@ app.openapi(listPermissionsRoute, async (c) => {
     const apps = await Promise.all(approved.map(async (app) => {
         const giving = (right?: string) => {
             const permission = appPermission(app.pluginId, right);
-            return { permission, mayGive: isSuperAdmin || mayGiveAppPermission(app, permission, held) };
+            const may = (direction: "give" | "take") => isSuperAdmin || mayChangeAppPermission(app, permission, held, direction);
+            return { permission, mayGive: may("give"), mayTake: may("take") };
         };
         return {
             id: app.pluginId,
@@ -691,7 +695,10 @@ app.openapi(listPermissionsRoute, async (c) => {
                 ...giving(right.id),
                 name: right.name,
                 description: right.description,
-                lends: await scopeRows(right.lends ?? [], reader),
+                lends: (await scopeRows(right.lends ?? [], reader)).map((scope) => ({
+                    ...scope,
+                    waits: !app.manifest.rights?.find((running) => running.id === right.id)?.lends?.includes(scope.name),
+                })),
             }))),
         };
     }));

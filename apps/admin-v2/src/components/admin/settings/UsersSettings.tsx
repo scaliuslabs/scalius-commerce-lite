@@ -198,13 +198,16 @@ export function PermissionSection({ id, title, permissions, checked, disabled, c
 const AppPermissionSections = lazy(() => import("./AppPermissionSections"));
 
 /** The checklist's sections of apps, one each: what a role or person may hold of it. */
-export function AppPermissionChecklist({ id, ...boxes }: Omit<PermissionBoxes, "canGrant"> & { id: string }) {
+export function AppPermissionChecklist({ id, saved, denied, ...boxes }: Omit<PermissionBoxes, "canGrant"> & { id: string; saved: ReadonlySet<string>; denied?: readonly string[] }) {
   const { data: apps } = useQuery(appPermissionsQueryOptions());
   if (!apps || apps.length === 0) return null;
-  const mayGive = new Set(givable(apps));
+  // What is given already may be taken away, and ticked again before that is saved.
+  const takable = apps.flatMap((app) => [app.use, ...app.rights])
+    .filter((entry) => entry.mayTake && (boxes.checked.has(entry.permission) || saved.has(entry.permission)));
+  const mayChange = new Set([...givable(apps), ...takable.map((entry) => entry.permission)]);
   return (
     <Suspense fallback={null}>
-      <AppPermissionSections id={id} apps={apps} PermissionSection={PermissionSection} Badge={Badge} {...boxes} canGrant={(permission) => mayGive.has(permission)} />
+      <AppPermissionSections id={id} apps={apps} PermissionSection={PermissionSection} Badge={Badge} denied={denied} {...boxes} canGrant={(permission) => mayChange.has(permission)} />
     </Suspense>
   );
 }

@@ -714,7 +714,7 @@ app.openapi(deleteUserRoute, async (c) => {
               AND ${adminInvitations.userId} = ${userId}
               AND ${adminInvitations.status} = 'pending'
         )`, "ADMIN_INVITATION_REVOKE_CONFLICT");
-        await changeStaff(c, userId, (step) => safeBatch(db, [
+        await changeStaff(c, userId, "take", (step) => safeBatch(db, [
             ...step,
             stillPending,
             ...(liveLinks.length ? [
@@ -812,7 +812,7 @@ app.openapi(setAdminSuspensionRoute, async (c) => {
 
     const changedAt = new Date();
     if (!suspended) {
-        await changeStaff(c, userId, (step) => safeBatch(db, [
+        await changeStaff(c, userId, "give", (step) => safeBatch(db, [
             ...step,
             db.update(user)
                 .set({ banned: false, banReason: null, banExpires: null, updatedAt: changedAt })
@@ -875,7 +875,7 @@ app.openapi(setAdminSuspensionRoute, async (c) => {
     )`, "ADMIN_SUSPENSION_CONFLICT");
 
     try {
-        await changeStaff(c, userId, (step) => safeBatch(db, [
+        await changeStaff(c, userId, "take", (step) => safeBatch(db, [
             ...step,
             authorityGuard,
             db.update(user)
@@ -924,7 +924,7 @@ const removeStaffRoute = createRoute({
 app.openapi(removeStaffRoute, async (c) => {
     const { id: userId } = c.req.valid("param");
     const { removeStaffMember } = await import("@scalius/core/auth/rbac/staff-removal");
-    await changeStaff(c, userId, (step) => removeStaffMember(c.get("db"), { actorId: c.get("user").id, userId }, step));
+    await changeStaff(c, userId, "take", (step) => removeStaffMember(c.get("db"), { actorId: c.get("user").id, userId }, step));
     return ok(c, { message: "Staff member removed" });
 });
 

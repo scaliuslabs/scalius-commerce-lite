@@ -194,7 +194,7 @@ admin: { screens: [{ id: "till", title: "Till", rights: ["sell"] }] },
 - `lends` names scopes of yours. For a person given that right by name, your admin routes may use them also where the person may not in the dashboard: the cashier's sale is placed, and the dashboard's orders stay closed to them. The merchant reads each beside the right and a Super Admin approves it; an update that lends more waits for that approval. Without `lends`, a route never does more than its person may.
 - Everything the person's rights lend is there in every route of yours they open. A buyer's name, email, phone and street in an answer that only lending opened read `null` unless you lend that contact scope too.
 - Staff who may use every app have every right, and are lent nothing: they do what they may do themselves.
-- `ctx.api`, `ctx.orders`, `ctx.timeline`, `ctx.customers` and `ctx.messaging` ask at each call what the person may do now. A right taken away in the middle of a run ends it there, so send what belongs together in one call.
+- `ctx.api`, `ctx.orders`, `ctx.timeline`, `ctx.customers` and `ctx.messaging` ask at each call what the person may do now. A right taken away in the middle of a run ends it there, so send what belongs together in one call. Once the person may not use your app any more, `ctx.messaging` answers `messaging_not_allowed` and `ctx.jobs.start` `jobs_not_allowed`; your own records can still be written until the run ends.
 - A right your update drops is taken from everyone who had it. Bring it back under the same id and nobody has it until the merchant ticks it again; a new `name` keeps the ticks.
 - Cron, events and jobs have no person, so no rights. A job a route starts runs with all your app was granted: check the right before you start it.
 - Say each right's name and description in the merchant's languages: `translations.<tag>.rights.<id>`.
@@ -740,7 +740,7 @@ await ctx.messaging.sms({ to: { order: event.resource.id }, text: { en: "Your or
 | `{ order: id }` | The contact given with a placed order, a guest's too, never the parcel's recipient | `read_customers` and `read_orders` |
 | `{ address }` | A staff member's email | Nothing extra |
 | `{ address }` | An address a declared `messaging.recipients` field holds | The declaration; the consent screen lists it |
-| `{ address }` | Anyone else | `send_messages_any`; otherwise `messaging_recipient_not_allowed` |
+| `{ address }` | Anyone else | `send_messages_any`; otherwise `messaging_recipient_not_allowed`. In an admin route also the person's own right to send marketing, or a right of yours that lends `send_messages_any` |
 
 With `marketing: true` (`write_marketing`) a message goes only to a subscribed customer, or an order's subscribed customer, at the address they subscribed; email carries the unsubscribe footer. `push` takes a customer, or an order for its signed-in buyer (`delivered: false` for a guest).
 

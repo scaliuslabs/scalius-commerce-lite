@@ -226,7 +226,7 @@ export class PluginBridgeHost implements PluginBridgeApi {
   }
 
   /**
-   * A method on the app's own data (its records, keys, files, jobs, requests).
+   * A method on the app's own data (its records, keys, files, requests).
    * What its person may do in the store does not bear on it, but a run for a
    * person ends with the app: it is asked again whether the app still runs.
    */
@@ -244,9 +244,10 @@ export class PluginBridgeHost implements PluginBridgeApi {
    * A method that touches the store: as ctx.api's, its principal is resolved
    * at each call, so it ends with the app, with its person's access and with
    * the right that lent it, also from a `ctx` kept past the answer; and a call
-   * for a person is in the audit, with the rights it leaned on.
+   * for a person is in the audit, with the rights it leaned on. `undone` is
+   * for a call that answers and still did not do it: a message not sent.
    */
-  private async asking<T>(method: string, risk: "read" | "write", work: (principal: PluginPrincipal) => Promise<T>): Promise<T> {
+  private async asking<T>(method: string, risk: "read" | "write", work: (principal: PluginPrincipal, undone: (what: string) => void) => Promise<T>): Promise<T> {
     return this.bounded(method, async () => {
       const { operator } = this.props;
       const principal = await resolvePluginPrincipal(this.runtime.db(), this.pluginId, operator);
@@ -254,8 +255,8 @@ export class PluginBridgeHost implements PluginBridgeApi {
       let outcome: "success" | "denied" | "failed" = "failed";
       let errorClass: string | null = null;
       try {
-        const result = await work(principal);
-        outcome = "success";
+        const result = await work(principal, (what) => { errorClass = what; });
+        if (errorClass === null) outcome = "success";
         return result;
       } catch (error) {
         errorClass = error instanceof PluginError ? error.pluginCode : "internal_error";
@@ -272,6 +273,11 @@ export class PluginBridgeHost implements PluginBridgeApi {
         }
       }
     });
+  }
+
+  /** What reaches outside the run (a message, a job, which runs with the app's whole grant) ends for a person with their access to the app. */
+  private requireInApp({ operator }: PluginPrincipal, code: "messaging_not_allowed" | "jobs_not_allowed"): void {
+    if (operator && !operator.inApp) fail(code, "The person this run is for may not use the app any more.");
   }
 
   private object(name: string): ObjectTypeDeclaration {
@@ -534,16 +540,20 @@ export class PluginBridgeHost implements PluginBridgeApi {
   // ── messaging ──────────────────────────────────────────────────────────
 
   async messagingEmail(input: EmailInput): Promise<PluginMessageResult> {
-    return this.asking("messagingEmail", "write", async (principal) => {
+    return this.asking("messagingEmail", "write", async (principal, undone) => {
       const { sendPluginEmail } = await import("./messaging");
-      return withQueued(await sendPluginEmail(this.messagingContext(principal), input));
+      const answer = await sendPluginEmail(this.messagingContext(principal), input);
+      if (answer.status !== "sent") undone(answer.status);
+      return withQueued(answer);
     });
   }
 
   async messagingSms(input: SmsInput): Promise<PluginMessageResult> {
-    return this.asking("messagingSms", "write", async (principal) => {
+    return this.asking("messagingSms", "write", async (principal, undone) => {
       const { sendPluginSms } = await import("./messaging");
-      return withQueued(await sendPluginSms(this.messagingContext(principal), input));
+      const answer = await sendPluginSms(this.messagingContext(principal), input);
+      if (answer.status !== "sent") undone(answer.status);
+      return withQueued(answer);
     });
   }
 
@@ -555,9 +565,11 @@ export class PluginBridgeHost implements PluginBridgeApi {
   }
 
   async messagingPush(input: PushInput): Promise<{ delivered: boolean }> {
-    return this.asking("messagingPush", "write", async (principal) => {
+    return this.asking("messagingPush", "write", async (principal, undone) => {
       const { pushPluginBuyer } = await import("./messaging");
-      return pushPluginBuyer(this.messagingContext(principal), input);
+      const answer = await pushPluginBuyer(this.messagingContext(principal), input);
+      if (!answer.delivered) undone("undelivered");
+      return answer;
     });
   }
 
@@ -724,7 +736,7 @@ export class PluginBridgeHost implements PluginBridgeApi {
   // ── background jobs (the app's own) ───────────────────────────────────
 
   async jobsStart(name: string, options?: { input?: unknown; key?: string; at?: string }): Promise<{ id: string; status: PluginJob["status"] }> {
-    return this.guard("jobsStart", async () => {
+    const start = async () => {
       const { drainAfterJobStart, startPluginJob } = await import("./jobs");
       const db = this.runtime.db();
       const { job, created } = await startPluginJob(db, this.pluginId, this.props.authority.jobs ?? [], name, options);
@@ -736,6 +748,12 @@ export class PluginBridgeHost implements PluginBridgeApi {
         else this.runtime.ctx.waitUntil(work());
       }
       return { id: job.id, status: job.status };
+    };
+    // A run of the app's own starts its jobs as it writes its records; one for a person is checked as a message is.
+    if (!this.props.operator) return this.guard("jobsStart", start);
+    return this.asking("jobsStart", "write", (principal) => {
+      this.requireInApp(principal, "jobs_not_allowed");
+      return start();
     });
   }
 
@@ -784,9 +802,10 @@ export class PluginBridgeHost implements PluginBridgeApi {
   }
 
   private messagingContext(principal: PluginPrincipal) {
+    this.requireInApp(principal, "messaging_not_allowed");
     // The live grant decides who `to` reaches (a revoked scope or field applies at once).
-    const recipients = { anyAddress: principal.messaging?.anyAddress === true, fields: principal.messaging?.recipients ?? [] };
-    return { pluginId: this.pluginId, permissions: principal.permissions, recipients, objects: this.props.authority.objects, runtime: this.runtime };
+    const { messaging } = principal;
+    return { pluginId: this.pluginId, permissions: principal.permissions, recipients: messaging ?? { anyAddress: false, recipients: [] }, objects: this.props.authority.objects, runtime: this.runtime };
   }
 }
 

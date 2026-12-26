@@ -46,8 +46,12 @@ export interface PluginPrincipal {
    * fields of its own records. Absent: neither (staff and customers by id only).
    */
   messaging?: { anyAddress: boolean; recipients: ReadonlyArray<{ object: string; field: string }> };
-  /** Host-attested staff initiating this invocation; absent for background jobs. */
-  operator?: { userId: string };
+  /**
+   * Host-attested staff initiating this invocation; absent for background jobs.
+   * `inApp`: they may open something of the app now; false ends what a run for
+   * them would send or start.
+   */
+  operator?: { userId: string; inApp?: boolean };
   /**
    * What the app's rights lend the operator beyond their own permissions
    * (plugins/staff-in-app.ts), and `used`: the rights whose lending this call

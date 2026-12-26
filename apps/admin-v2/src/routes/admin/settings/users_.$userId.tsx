@@ -227,7 +227,7 @@ function StaffAccessForm({ member }: { member: AdminUser }) {
         rows={
           <>
             <PermissionChecklist {...boxes} canGrant={canGrant} />
-            <AppPermissionChecklist {...boxes} />
+            <AppPermissionChecklist {...boxes} saved={effectivePermissions(saved, roles)} denied={draft.denials} />
           </>
         }
       />

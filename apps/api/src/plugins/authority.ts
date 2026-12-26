@@ -27,6 +27,7 @@ import {
 import { grantedProtectedData } from "@scalius/shared/plugins/protected-data";
 import { PLUGIN_MESSAGE_ANY_SCOPE } from "@scalius/shared/plugins/messaging";
 import { pluginMessageRecipientKey } from "@scalius/shared/plugins/manifest";
+import { PLUGIN_SCOPES } from "@scalius/shared/plugins/scopes";
 import { eq } from "drizzle-orm";
 import { AGENT_OPERATION_POLICIES } from "../generated/agent-operation-policies.gen";
 import type { AgentOperationPolicy, AgentOperationRbac } from "../openapi/agent-operation-manifest";
@@ -185,11 +186,17 @@ export async function resolvePluginPrincipal(
     protectedData: grantedProtectedData(grant.scopes),
     riskCeiling: derivePluginRiskCeiling(permissions),
     messaging: {
-      anyAddress: grant.scopes.includes(PLUGIN_MESSAGE_ANY_SCOPE),
+      // For a person, the scope is theirs or lent, as every other; asked only for an address that needs it, so the audit names the right then.
+      get anyAddress() {
+        if (!staff) return grant.scopes.includes(PLUGIN_MESSAGE_ANY_SCOPE);
+        if (!staff.holdsScope(PLUGIN_MESSAGE_ANY_SCOPE)) return false;
+        if (!held!.has(PLUGIN_SCOPES[PLUGIN_MESSAGE_ANY_SCOPE].staff)) for (const right of lent?.scopes.get(PLUGIN_MESSAGE_ANY_SCOPE) ?? []) used.add(right);
+        return true;
+      },
       recipients: installation.manifest.messaging.recipients
         .filter((recipient) => grant.messageRecipients.includes(pluginMessageRecipientKey(recipient))),
     },
-    ...(operator ? { operator: { userId: operator.userId } } : {}),
+    ...(operator ? { operator: { userId: operator.userId, inApp: staff!.inApp } } : {}),
     ...(lent ? { lent } : {}),
   };
 }

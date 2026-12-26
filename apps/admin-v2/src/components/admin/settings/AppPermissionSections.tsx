@@ -13,9 +13,11 @@ import type { PermissionBoxes, PermissionSection as SectionType } from "./UsersS
  * files by who loads it (scripts/admin-chunk-plan.mjs), so importing it here
  * too would split files that every other page loads.
  */
-export default function AppPermissionSections({ id, apps, PermissionSection, Badge, ...boxes }: PermissionBoxes & {
+export default function AppPermissionSections({ id, apps, denied = [], PermissionSection, Badge, ...boxes }: PermissionBoxes & {
   id: string;
   apps: readonly AppPermissions[];
+  /** What was turned off for this one person, whatever their roles bring. */
+  denied?: readonly string[] | undefined;
   PermissionSection: typeof SectionType;
   Badge: typeof BadgeType;
 }) {
@@ -23,6 +25,13 @@ export default function AppPermissionSections({ id, apps, PermissionSection, Bad
   return apps.map((entry) => {
     const app = entry.name;
     const help = "block text-muted-foreground";
+    /** Why a box is unticked, or cannot be ticked, where that is not plain from the page. */
+    const reasons = (right: { permission: string; mayGive: boolean }, waits: boolean) => (
+      <>
+        {denied.includes(right.permission) ? <span className={help}>{t("denied")}</span> : null}
+        {right.mayGive || boxes.disabled ? null : <span className={help}>{t(waits ? "cannotGiveWaiting" : "cannotGive")}</span>}
+      </>
+    );
     return (
       <PermissionSection
         key={entry.id}
@@ -30,7 +39,7 @@ export default function AppPermissionSections({ id, apps, PermissionSection, Bad
         title={app}
         {...boxes}
         permissions={[
-          { name: entry.use.permission, content: <span className="min-w-0">{t("use", { app })}<span className={help}>{t("useHelp", { app })}</span></span> },
+          { name: entry.use.permission, content: <span className="min-w-0">{t("use", { app })}<span className={help}>{t("useHelp", { app })}</span>{reasons(entry.use, false)}</span> },
           ...entry.rights.map((right) => ({
             name: right.permission,
             content: (
@@ -44,6 +53,7 @@ export default function AppPermissionSections({ id, apps, PermissionSection, Bad
                       {right.lends.map((scope) => (
                         <span key={scope.name} role="listitem" className="flex flex-wrap items-center gap-x-2 gap-y-1">
                           {scope.label}
+                          {scope.waits ? <Badge variant="outline">{t("waits")}</Badge> : null}
                           {scope.sensitive ? <Badge variant="attention">{t("sensitive")}</Badge> : null}
                         </span>
                       ))}
@@ -51,6 +61,7 @@ export default function AppPermissionSections({ id, apps, PermissionSection, Bad
                     <span className={help}>{t("lendsOnly", { app })}</span>
                   </>
                 ) : null}
+                {reasons(right, right.mayTake && right.lends.some((scope) => scope.waits))}
               </span>
             ),
           })),

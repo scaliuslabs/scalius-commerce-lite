@@ -53,7 +53,7 @@ export interface PluginMessagingContext {
   pluginId: string;
   permissions: Pick<ReadonlySet<string>, "has">;
   /** Whom `to: { address }` may reach beyond staff: any address, or the granted recipient fields of the app's own records. */
-  recipients: { anyAddress: boolean; fields: ReadonlyArray<{ object: string; field: string }> };
+  recipients: { readonly anyAddress: boolean; recipients: ReadonlyArray<{ object: string; field: string }> };
   /** The app's object types (`manifest.objects`), for the recipient lookups. */
   objects: Readonly<Record<string, ObjectTypeDeclaration>>;
   runtime: PluginBridgeEnvironment;
@@ -128,7 +128,7 @@ async function requireRecipient(context: PluginMessagingContext, channel: "email
     .where(and(eq(user.email, to.toLowerCase()), eq(user.banned, false))).get()) return "staff";
   if (context.recipients.anyAddress) return "person";
   const { objectRecordExists } = await import("@scalius/core/modules/objects");
-  for (const { object, field } of context.recipients.fields) {
+  for (const { object, field } of context.recipients.recipients) {
     const declaration = context.objects[object];
     if (declaration && await objectRecordExists(db, context.pluginId, object, declaration, { [field]: to })) return "person";
   }

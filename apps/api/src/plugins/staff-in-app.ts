@@ -23,6 +23,8 @@ type AppAsRun = Pick<PluginInstallation, "pluginId" | "grant" | "manifest">;
 export interface LentAccess {
   /** Each lent permission with the rights that lend it. */
   permissions: ReadonlyMap<string, readonly string[]>;
+  /** Each lent scope with the rights that lend it: some confer no permission (`send_messages_any`). */
+  scopes: ReadonlyMap<PluginScope, readonly string[]>;
   /** The buyer contact a call that needs lending reads: what the rights lend, or the person may see anyway. */
   protectedData: ReadonlySet<ProtectedCustomerData>;
 }
@@ -32,6 +34,10 @@ export interface StaffInApp {
   rights(method: string): string[];
   /** Whether they may open a route or screen with this method. */
   opens(entry: { rights?: readonly string[] | undefined; scope?: PluginScope | undefined }, method: string): boolean;
+  /** Whether they may open anything of the app at all: without it a run for them reaches nobody outside itself. */
+  inApp: boolean;
+  /** Whether a scope of the app is theirs too: its staff permission, or lent. */
+  holdsScope(scope: PluginScope): boolean;
   /** What a run for them may do: grant ∩ (own ∪ lent). */
   permissions: Set<string>;
   lent: LentAccess | null;
@@ -51,20 +57,26 @@ export function staffInApp(app: AppAsRun, held: ReadonlySet<string> = new Set())
       if (!held.has(permission)) lentBy.set(permission, [...(lentBy.get(permission) ?? []), right.id]);
     }
   }
-  const lentScopes = new Set<PluginScope>(named.flatMap((right) => right.lends ?? []));
+  const lentScopes = new Map<PluginScope, string[]>();
+  for (const right of named) for (const scope of right.lends ?? []) lentScopes.set(scope, [...(lentScopes.get(scope) ?? []), right.id]);
   const permissions = new Set([...own, ...lentBy.keys()]);
+  const holdsScope = (scope: PluginScope) => {
+    const staff = PLUGIN_SCOPES[scope].staff;
+    return app.grant?.scopes.includes(scope) === true && (held.has(staff) || permissions.has(staff) || lentScopes.has(scope));
+  };
 
   return {
     rights: (method) => (usesEveryApp(method) ? declared : named).map((right) => right.id),
     opens({ rights, scope }, method) {
       const letIn = usesEveryApp(method) || (rights ? rights.some((id) => named.some((right) => right.id === id)) : usesThisApp);
-      if (!letIn || !scope) return letIn;
-      const staff = PLUGIN_SCOPES[scope].staff;
-      return app.grant?.scopes.includes(scope) === true && (held.has(staff) || permissions.has(staff) || lentScopes.has(scope));
+      return letIn && (!scope || holdsScope(scope));
     },
+    inApp: held.has(PERMISSIONS.APPS_VIEW) || usesThisApp || named.length > 0,
+    holdsScope,
     permissions,
-    lent: lentBy.size === 0 ? null : {
+    lent: lentScopes.size === 0 ? null : {
       permissions: lentBy,
+      scopes: lentScopes,
       protectedData: new Set([...grantedProtectedData(app.grant?.scopes ?? [])].filter((category) => {
         const scope = PROTECTED_DATA_SCOPES[category];
         return lentScopes.has(scope) || held.has(PLUGIN_SCOPES[scope].staff);

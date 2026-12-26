@@ -177,7 +177,7 @@ function RoleForm({ role, initial, readOnly = false }: {
           <>
             <PermissionChecklist {...boxes} canGrant={canGrant} />
             {/* A built-in role holds no app's permission, so there is nothing to show. */}
-            {readOnly ? null : <AppPermissionChecklist {...boxes} />}
+            {readOnly ? null : <AppPermissionChecklist {...boxes} saved={new Set(saved.permissions)} />}
           </>
         }
       />
