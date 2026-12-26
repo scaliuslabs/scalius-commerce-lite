@@ -22,6 +22,7 @@ import { buildBatchGuard, isBatchGuardError, safeBatch } from "@scalius/database
 import {
   COURIER_REPORT_HELD,
   PROVIDER_OUTCOME_UNKNOWN,
+  type BookedParcel,
   type MerchantOrderShipmentLookup,
   type ShipmentOptions,
   type ShipmentResult,
@@ -296,6 +297,8 @@ export async function markShipmentReconciliationRequired(
   reason: string,
   data?: ShipmentResult["data"],
   error?: unknown,
+  /** The parcel as the courier booked it: its charge, tracking page and label wait with it. */
+  booking?: BookedParcel,
 ): Promise<void> {
   const existing = await db
     .select({ metadata: deliveryShipments.metadata })
@@ -307,6 +310,9 @@ export async function markShipmentReconciliationRequired(
   await shipmentMove(db, ShipmentStatus.RECONCILE_REQUIRED, "store", eq(deliveryShipments.id, shipmentId), {
       ...(data?.externalId !== undefined ? { externalId: data.externalId } : {}),
       ...(data?.trackingId !== undefined ? { trackingId: data.trackingId } : {}),
+      ...(booking?.trackingUrl ? { trackingUrl: booking.trackingUrl } : {}),
+      ...(booking?.courierChargeMinor === undefined ? {} : { courierChargeMinor: booking.courierChargeMinor }),
+      ...(booking?.labelUrl ? { labelUrl: booking.labelUrl } : {}),
       rawStatus: reason,
       metadata: mergeShipmentMetadata(existing?.metadata, {
         ...(data?.metadata ?? {}),
@@ -314,6 +320,7 @@ export async function markShipmentReconciliationRequired(
           required: true,
           reason,
           ...(data?.status ? { providerStatus: data.status } : {}),
+          ...(booking ? { rawProviderStatus: booking.rawStatus } : {}),
           error: errorMessage,
           detectedAt: new Date().toISOString(),
         },

@@ -321,7 +321,7 @@ export async function bulkShipOrders(
             } catch (error: unknown) {
                 // Booked, and the order could not take it (stock gone meanwhile, a changed order): staff finish it.
                 // When even that fails, the "creating" row still keeps a second booking away.
-                await markShipmentReconciliationRequired(db, claimId, BOOKING_NOT_FINISHED, shipment.data, error).catch(() => undefined);
+                await markShipmentReconciliationRequired(db, claimId, BOOKING_NOT_FINISHED, shipment.data, error, shipment.booking).catch(() => undefined);
                 await holdShipmentClaimForReconciliation(db, orderId, claimId);
                 if (paper) await paperRow(db, claimId, paper).catch(() => undefined);
                 results.push({
