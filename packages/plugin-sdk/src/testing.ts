@@ -1227,8 +1227,17 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
         },
       };
     },
-    route: (surface: "admin" | "public" | "webhooks", name: string, request: PluginRouteTestRequest = {}) => {
+    /**
+     * Runs one of the app's routes. A public route that `needs` a proven
+     * order or a sign-in never runs without it, as in the store: pass
+     * `{ order: { id } }` or `{ customer: { id } }`, or the call is refused.
+     */
+    route: async (surface: "admin" | "public" | "webhooks", name: string, request: PluginRouteTestRequest = {}) => {
       const { customer, ...rest } = request;
+      const needs = surface === "public" ? manifest.routes.public.find((route) => route.name === name)?.needs : undefined;
+      if (needs === "order" ? !rest.order : needs === "customer" && !customer) {
+        throw new Error(`The store never runs public/${name} without ${needs === "order" ? "a proven order" : "a signed-in customer"} (needs: "${needs}"): pass ${needs === "order" ? "{ order: { id: \"ord_1\" } }" : "{ customer: { id: \"cus_1\" } }"}.`);
+      }
       return run({
         kind: "route",
         surface,

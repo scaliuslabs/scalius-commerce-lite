@@ -295,7 +295,7 @@ export function createCheckoutAppFunctions(options: CheckoutAppFunctionsOptions)
         bytes += encoder.encode(JSON.stringify(block)).byteLength;
         return bytes <= BUYER_UI_RESPONSE_MAX_BYTES;
       });
-      try { return await prepareBuyerUiBlocks(options.db, blocks, registrations, options.env.CDN_DOMAIN_URL); } catch { return []; }
+      try { return await prepareBuyerUiBlocks(options.db, blocks, registrations, options.env.CDN_DOMAIN_URL, input.order?.orderId); } catch { return []; }
     },
     async runOffers(appIds, given) {
       // Only the named apps' pricing, outside the order's path: never blocking, no circuit, no pace; a failure

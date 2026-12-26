@@ -162,6 +162,22 @@ const routeSchemaOf = (defaultMethods: (typeof PLUGIN_HTTP_METHODS)[number][]) =
 const routeSchema = routeSchemaOf(["GET"]);
 const webhookRouteSchema = routeSchemaOf(["POST"]);
 
+/** What a buyer must prove before a public route runs (`needs`). */
+export const PLUGIN_ROUTE_PROOFS = ["order", "customer"] as const;
+export type PluginRouteProof = (typeof PLUGIN_ROUTE_PROOFS)[number];
+const publicRouteSchema = routeSchema.extend({
+  /**
+   * The route runs only for a buyer who proves this, on the store's own pages
+   * (`/apps/<id>/<name>?order=<order id>`, so `storefront.proxy` is on):
+   * `order`, the browser that placed the order or opened it with a code, or
+   * the account it is saved to (`request.order` is then that order);
+   * `customer`, anyone signed in (`request.customer` is never null). The
+   * store answers everybody else itself: a page leads to Track your order or
+   * to sign-in, other requests get 401. A payment link proves no order.
+   */
+  needs: z.enum(PLUGIN_ROUTE_PROOFS).optional(),
+});
+
 const scopeName = z.enum(PLUGIN_SCOPE_NAMES);
 
 // ── Rights ────────────────────────────────────────────────────────────────
@@ -821,7 +837,7 @@ export const pluginManifestSchema = z.object({
     /** Dashboard-authenticated (`/api/v1/plugins/<id>/admin/<name>`). */
     admin: z.array(adminRouteSchema).max(40).default([]),
     /** Unauthenticated, rate-limited (`/api/v1/plugins/<id>/public/<name>`). */
-    public: z.array(routeSchema).max(20).default([]),
+    public: z.array(publicRouteSchema).max(20).default([]),
     /** Inbound provider webhooks (`/api/v1/plugins/<id>/webhooks/<name>`), raw body preserved; `methods` defaults to `["POST"]`. */
     webhooks: z.array(webhookRouteSchema).max(10).default([]),
   }).strict().default({ admin: [], public: [], webhooks: [] }),
@@ -1181,6 +1197,11 @@ export const pluginManifestSchema = z.object({
   manifest.storefront.components.forEach((component, index) => {
     if (component.targets.includes("page") && !manifest.storefront.proxy) {
       context.addIssue({ code: "custom", path: ["storefront", "components", index, "targets"], message: "A page component is drawn for the app's proxy routes: turn on storefront.proxy." });
+    }
+  });
+  manifest.routes.public.forEach((route, index) => {
+    if (route.needs && !manifest.storefront.proxy) {
+      context.addIssue({ code: "custom", path: ["routes", "public", index, "needs"], message: "A buyer proves an order or a sign-in on the store's own pages alone: turn on storefront.proxy." });
     }
   });
   if (manifest.storefront.proxy && publicRoutes.size === 0) {

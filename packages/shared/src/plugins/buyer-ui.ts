@@ -253,11 +253,13 @@ export interface BuyerUiBlock {
   appId: string; releaseId: string; target: StorefrontUiSlot; ui: PluginUiNode;
   attributes: CheckoutAttribute[]; values: Record<string, string>; media?: Record<string, string>;
   lineKey?: string;
+  /** The order the page shows, for a button whose route `needs` it: the press names it, and the store proves it again. */
+  order?: string;
 }
 export const buyerUiBlockSchema: z.ZodType<BuyerUiBlock> = z.object({
   appId: z.string(), releaseId: z.string(), target: z.enum(STOREFRONT_UI_SLOTS), ui: pluginUiTreeSchema("buyer"),
   attributes: z.array(checkoutAttributeSchema).max(10), values: checkoutAttributesSchema, media: z.record(z.string(), z.string().url()).optional(),
-  lineKey: z.string().min(1).max(256).optional(),
+  lineKey: z.string().min(1).max(256).optional(), order: z.string().min(1).max(64).optional(),
 }).strict();
 /** Blocks one answer carries at most: one per slot app, and the per-line slot's blocks under the lines. */
 export const BUYER_UI_BLOCKS_MAX = 12;
