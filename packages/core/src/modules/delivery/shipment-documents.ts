@@ -96,8 +96,8 @@ export function shipmentDocumentsSql() {
     FROM ${shipmentDocuments} AS paper WHERE paper.shipment_id = ${deliveryShipments.id})`;
 }
 
-export function presentShipmentDocuments(shipment: { id: string; orderId: string; documents: string }): ShipmentDocumentView[] {
-  const papers = JSON.parse(shipment.documents) as Array<ShipmentDocumentView & { position: number }>;
+export function presentShipmentDocuments(shipment: { id: string; orderId: string }, stored: string): ShipmentDocumentView[] {
+  const papers = JSON.parse(stored) as Array<ShipmentDocumentView & { position: number }>;
   return papers.sort((a, b) => a.position - b.position).map(({ position, kind, name, url, missing }) => ({
     kind,
     name,
