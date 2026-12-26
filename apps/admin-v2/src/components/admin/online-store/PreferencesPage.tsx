@@ -209,48 +209,64 @@ const EXPECTED_REASONS = new Set<FeedReason>(["feed_disabled", "inactive_deleted
 /**
  * One line with the number of products missing from the feed (counted like
  * Home: fixable reasons only), then every reason with its example products,
- * including the ones left out on purpose. "Show all" lists up to 50 per reason.
+ * including the ones left out on purpose. Products in the feed whose photo is
+ * too small have a line of their own. "Show all" lists up to 50 per reason.
  */
-function FeedLeftOut() {
+export function FeedIssues() {
   const t = useMessages(onlineStoreMessages);
   const [showAll, setShowAll] = useState(false);
   const preview = useQuery(feedDiagnosticsQueryOptions());
   const full = useQuery({ ...feedDiagnosticsQueryOptions(FEED_SAMPLE_MAX), enabled: showAll });
   const data = (showAll && full.data) || preview.data;
   if (!data) return null;
-  const reasons = data.reasons.filter(({ reason, products }) => products > 0 && !EXPECTED_REASONS.has(reason));
-  if (!reasons.length) return null;
+  const found = data.reasons.filter(({ reason, products }) => products > 0 && !EXPECTED_REASONS.has(reason));
+  const small = found.find(({ reason }) => reason === "image_too_small");
+  const reasons = found.filter((entry) => entry !== small);
+  const showAllButton = (hidden: boolean) => hidden && !showAll ? (
+    <Button type="button" variant="link" className="mt-1" onClick={() => setShowAll(true)}>
+      {t("showAllProducts")}
+    </Button>
+  ) : null;
   const { count, atLeast } = countFeedGaps(data);
   const leftOut = reasons.reduce((total, { products }) => total + products, 0) - count;
-  const hidden = reasons.some(({ products, samples }) => products > samples.length);
   return (
-    <details className="text-body">
-      <summary className="cursor-pointer">
-        {/* Past the scan's limit every count is a floor (countFeedGaps). */}
-        {count > 0
-          ? t(atLeast ? "feedMissingAtLeast" : count === 1 ? "feedMissingOne" : "feedMissing", { count })
-          : t(atLeast ? "feedLeftOutAtLeast" : leftOut === 1 ? "feedLeftOutOne" : "feedLeftOut", { count: leftOut })}
-      </summary>
-      <ul className="mt-2 space-y-2 ps-4">
-        {reasons.map(({ reason, products, samples }) => (
-          <li key={reason}>
-            <p>
-              {t(`feedReason_${reason as Exclude<FeedReason, "feed_disabled" | "inactive_deleted_unpublished">}`)}
-              <span className="text-muted-foreground"> · {t(products === 1 ? "oneProduct" : "productCount", { count: products })}</span>
-            </p>
-            <FeedSampleLine samples={samples} products={products} />
-          </li>
-        ))}
-      </ul>
-      {hidden && !showAll ? (
-        <Button type="button" variant="link" className="mt-1" onClick={() => setShowAll(true)}>
-          {t("showAllProducts")}
-        </Button>
+    <>
+      {small ? (
+        <details className="text-body">
+          <summary className="cursor-pointer">
+            {t(data.scan.truncated ? "feedSmallImagesAtLeast" : "feedSmallImages", { count: small.products })}
+          </summary>
+          <p className="mt-2 ps-4">{t("feedSmallImagesHelp")}</p>
+          <div className="ps-4"><FeedSampleLine samples={small.samples} products={small.products} /></div>
+          {showAllButton(small.products > small.samples.length)}
+        </details>
       ) : null}
-      {data.scan.truncated ? (
-        <p className="mt-2 text-muted-foreground">{t("feedScanLimit", { count: data.scan.limit })}</p>
+      {reasons.length ? (
+        <details className="text-body">
+          <summary className="cursor-pointer">
+            {/* Past the scan's limit every count is a floor (countFeedGaps). */}
+            {count > 0
+              ? t(atLeast ? "feedMissingAtLeast" : count === 1 ? "feedMissingOne" : "feedMissing", { count })
+              : t(atLeast ? "feedLeftOutAtLeast" : leftOut === 1 ? "feedLeftOutOne" : "feedLeftOut", { count: leftOut })}
+          </summary>
+          <ul className="mt-2 space-y-2 ps-4">
+            {reasons.map(({ reason, products, samples }) => (
+              <li key={reason}>
+                <p>
+                  {t(`feedReason_${reason as Exclude<FeedReason, "feed_disabled" | "inactive_deleted_unpublished" | "image_too_small">}`)}
+                  <span className="text-muted-foreground"> · {t(products === 1 ? "oneProduct" : "productCount", { count: products })}</span>
+                </p>
+                <FeedSampleLine samples={samples} products={products} />
+              </li>
+            ))}
+          </ul>
+          {showAllButton(reasons.some(({ products, samples }) => products > samples.length))}
+          {data.scan.truncated ? (
+            <p className="mt-2 text-muted-foreground">{t("feedScanLimit", { count: data.scan.limit })}</p>
+          ) : null}
+        </details>
       ) : null}
-    </details>
+    </>
   );
 }
 
@@ -369,7 +385,7 @@ function PreferencesCards() {
             />
             {origin ? (
               <div className="space-y-3">
-                <FeedLeftOut />
+                <FeedIssues />
                 <FeedLinks origin={origin} />
               </div>
             ) : (
