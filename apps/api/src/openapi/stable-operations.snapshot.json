@@ -23578,6 +23578,32 @@
           "type": "boolean",
           "description": "True for money given for no item (a late delivery): items that come back later are still owed in full. Without it, a refund settles what the order owes for returned goods, now or later. Not together with lines."
          },
+         "charges": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "appId": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 128
+            },
+            "key": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 40
+            }
+           },
+           "required": [
+            "appId",
+            "key"
+           ],
+           "additionalProperties": false
+          },
+          "minItems": 1,
+          "maxItems": 50,
+          "description": "Which of the order's charges (a cash on delivery fee, a gift box) go back, as the order's `charges` name them: each whole and once. They set no amount: `amountMinor` holds their `totalMinor` beside what the lines cost, and with charges alone is exactly theirs. Goods refunded without naming a charge leave it with the store; refunding everything paid gives every charge back unnamed. Not together with `goodwill`."
+         },
          "reason": {
           "type": "string",
           "minLength": 1,
@@ -39260,13 +39286,17 @@
      "type": "integer",
      "description": "The delivery charge the buyer paid, less what was given back of it; without tax."
     },
+    "chargesMinor": {
+     "type": "integer",
+     "description": "What apps charged beside goods and delivery (a fee for cash on delivery, a gift box), less what was given back of it; without tax."
+    },
     "taxMinor": {
      "type": "integer",
      "description": "The tax of what was kept."
     },
     "revenueMinor": {
      "type": "integer",
-     "description": "All the order brought in, without tax: goods, delivery and any charge of its own, after discounts, returned goods and money given back. Work out a profit from this, never from its parts: a later version may add to them. 0 for an order that is not `counted`."
+     "description": "All the order brought in, without tax: goods, delivery and the apps' charges, after discounts, returned goods and money given back. Work out a profit from this, never from its parts: a later version may add to them. 0 for an order that is not `counted`."
     },
     "costMinor": {
      "type": "integer",
@@ -39349,6 +39379,7 @@
     "currency",
     "netSalesMinor",
     "shippingMinor",
+    "chargesMinor",
     "taxMinor",
     "revenueMinor",
     "costMinor",
@@ -39488,6 +39519,39 @@
       ]
      }
     },
+    "charges": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "appId": {
+        "type": "string"
+       },
+       "key": {
+        "type": "string"
+       },
+       "title": {
+        "type": "string"
+       },
+       "amountMinor": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "taxMinor": {
+        "type": "integer",
+        "minimum": 0
+       }
+      },
+      "required": [
+       "appId",
+       "key",
+       "title",
+       "amountMinor",
+       "taxMinor"
+      ]
+     },
+     "description": "Charges the store's apps add (a cash fee, a gift box), each in `totalMinor`; no discount reaches them."
+    },
     "pointOfSale": {
      "type": "object",
      "nullable": true,
@@ -39530,6 +39594,7 @@
     "taxLabel",
     "pricesIncludeTax",
     "appDiscounts",
+    "charges",
     "pointOfSale"
    ]
   },
@@ -40315,6 +40380,52 @@
       ]
      }
     },
+    "charges": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "appId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+       },
+       "key": {
+        "type": "string",
+        "maxLength": 40
+       },
+       "title": {
+        "type": "string",
+        "maxLength": 4000
+       },
+       "amountMinor": {
+        "type": "integer"
+       },
+       "taxMinor": {
+        "type": "integer"
+       },
+       "totalMinor": {
+        "type": "integer"
+       },
+       "taxable": {
+        "type": "boolean"
+       },
+       "refunded": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "appId",
+       "key",
+       "title",
+       "amountMinor",
+       "taxMinor",
+       "totalMinor",
+       "taxable",
+       "refunded"
+      ]
+     }
+    },
     "pointOfSale": {
      "type": "object",
      "nullable": true,
@@ -40434,6 +40545,7 @@
     "lines",
     "attributes",
     "discountApplications",
+    "charges",
     "pointOfSale",
     "placedAt",
     "createdAt",
