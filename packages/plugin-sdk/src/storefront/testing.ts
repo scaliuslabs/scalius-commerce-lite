@@ -438,11 +438,14 @@ export function fixtureSearchSuggestions(store: FixtureStoreName, query: string,
 
 /** The sample shop's linen shirt as a card: the bare fixture card with the key specs the store sends. */
 function sampleCard(overrides: Partial<StorefrontProductCard> = {}): StorefrontProductCard {
-  return fixtureProductCard({ ...cardKeySpecs(SAMPLE_SPECIFICATIONS), cardFacts: SAMPLE_CARD_FACTS, ...overrides });
+  return fixtureProductCard({ ...cardKeySpecs(SAMPLE_SPECIFICATIONS), cardFacts: SAMPLE_CARD_FACTS, swatches: SAMPLE_SWATCHES, ...overrides });
 }
 
 /** The sample shop's facts beside a card's key specs. */
 const SAMPLE_CARD_FACTS: NonNullable<StorefrontProductCard["cardFacts"]> = [{ kind: "delivery", text: "Free delivery" }];
+
+/** The colours the sample shop's cards come in, and one more. */
+const SAMPLE_SWATCHES: NonNullable<StorefrontProductCard["swatches"]> = { values: [{ label: "White", swatch: "#f4f1ea" }, { label: "Indigo", swatch: "#2f3f6b" }], more: 1 };
 
 /** The sample shop's store warranty on its shirt's in-stock size; the sold-out size has none. */
 const SAMPLE_WARRANTY: StorefrontWarranty = {
@@ -471,7 +474,7 @@ const SAMPLE_STORE: FixtureStore = {
   name: "sample",
   description: "A sample shop: Acme Store, clothing, prices in BDT; its shirt has specifications and key specs.",
   context: (overrides) => fixtureContext(overrides),
-  productCards: () => fixtureSectionResolver.products({} as never).cards.map((card) => ({ ...card, ...cardKeySpecs(SAMPLE_SPECIFICATIONS), cardFacts: SAMPLE_CARD_FACTS })),
+  productCards: () => fixtureSectionResolver.products({} as never).cards.map((card) => ({ ...card, ...cardKeySpecs(SAMPLE_SPECIFICATIONS), cardFacts: SAMPLE_CARD_FACTS, swatches: SAMPLE_SWATCHES })),
   image: () => fixtureProductCard().image,
   productPage: (overrides) => {
     const page = fixtureProductPage({ specifications: SAMPLE_SPECIFICATIONS });
