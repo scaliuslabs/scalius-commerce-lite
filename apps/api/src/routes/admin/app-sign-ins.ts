@@ -34,6 +34,9 @@ const TAGS = ["Admin - App devices"];
 const TRIES_PER_ADDRESS = 20;
 const TRIES_PER_STORE = 60;
 
+/** Whoever opens an app may sign a device in to it; `typedDevice` asks for the app the device names. */
+const OPENS_APPS = { permission: PERMISSIONS.APPS_VIEW, orOfApp: true } as const;
+
 const signInId = z.string().max(40);
 const idBody = { body: jsonBody(z.object({ id: signInId }).strict()) };
 const humanOnly = (reason: string) => ({
@@ -56,7 +59,7 @@ const codeOver = () => new NotFoundError("This code is wrong or over. Read it fr
 const lookupRoute = createRoute({
   method: "post", path: "/lookup", tags: TAGS,
   operationId: "dashboard.app_sign_ins.lookup",
-  permission: PERMISSIONS.APPS_VIEW,
+  permission: OPENS_APPS,
   agent: humanOnly("Only a person types the code from the device in front of them."),
   summary: "Take the code a device shows",
   description: "The device names its app and itself with its next question, within seconds: read `/app-sign-ins/typed/{id}` until it did.",
@@ -76,7 +79,7 @@ app.openapi(lookupRoute, async (c) => {
 const typedRoute = createRoute({
   method: "get", path: "/typed/{id}", tags: TAGS,
   operationId: "dashboard.app_sign_ins.typed",
-  permission: PERMISSIONS.APPS_VIEW,
+  permission: OPENS_APPS,
   agent: humanOnly("Only a person types the code from the device in front of them."),
   summary: "Read which app and device a code you typed belongs to",
   request: { params: z.object({ id: signInId }) },
@@ -91,13 +94,13 @@ app.openapi(typedRoute, async (c) => {
   return ok(c, { device: await typedDevice(c, c.req.valid("param").id) });
 });
 
-/** The device behind a code this person typed, null until it asked again; its app is on and takes devices. */
+/** The device behind a code this person typed, null until it asked again; its app is on, takes devices and is one this person opens. */
 async function typedDevice(c: AdminContext, id: string): Promise<{ app: { id: string; name: string }; name: string } | null> {
   const typed = await readTypedAppSignIn(c.get("db"), { id, userId: c.get("user").id });
   if (!typed) throw codeOver();
   if (!typed.device) return null;
   const { pluginId, name } = typed.device;
-  const appName = await deviceAppName(c.get("db"), pluginId);
+  const appName = await deviceAppName(c.get("db"), pluginId, c.get("adminPermissions"));
   if (!appName) throw codeOver();
   return { app: { id: pluginId, name: appName }, name };
 }
@@ -105,7 +108,7 @@ async function typedDevice(c: AdminContext, id: string): Promise<{ app: { id: st
 const allowRoute = createRoute({
   method: "post", path: "/allow", tags: TAGS,
   operationId: "dashboard.app_sign_ins.allow",
-  permission: PERMISSIONS.APPS_VIEW,
+  permission: OPENS_APPS,
   agent: humanOnly("Only a person who holds the device lets it act as them."),
   summary: "Let the device act as you in its app",
   description: "Spends the code. The person gets a security message with the app's and the device's name.",
@@ -138,7 +141,7 @@ app.openapi(allowRoute, async (c) => {
 const refuseRoute = createRoute({
   method: "post", path: "/refuse", tags: TAGS,
   operationId: "dashboard.app_sign_ins.refuse",
-  permission: PERMISSIONS.APPS_VIEW,
+  permission: OPENS_APPS,
   agent: humanOnly("Only a person types the code from the device in front of them."),
   summary: "Refuse the device a code belongs to",
   request: idBody,

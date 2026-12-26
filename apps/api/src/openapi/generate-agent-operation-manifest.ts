@@ -157,8 +157,9 @@ export function generateRoutePermissionsSource(document: AgentOperationOpenApiDo
   for (const [path, item] of Object.entries(document.paths ?? {})) {
     for (const [method, operation] of Object.entries(item ?? {})) {
       const rbac = (operation as { "x-scalius-rbac"?: AgentOperationRbac } | undefined)?.["x-scalius-rbac"];
-      const rule = rbac?.type === "permission" ? rbac.permission
-        : rbac?.type === "anyOf" || rbac?.type === "allOf" ? { [rbac.type]: rbac.permissions }
+      const orOfApp = rbac && "orOfApp" in rbac && rbac.orOfApp ? { orOfApp: true } : null;
+      const rule = rbac?.type === "permission" ? orOfApp ? { permission: rbac.permission, ...orOfApp } : rbac.permission
+        : rbac?.type === "anyOf" || rbac?.type === "allOf" ? { [rbac.type]: rbac.permissions, ...orOfApp }
           : rbac?.type === "allowAnyAdmin" ? { allowAnyAdmin: true } : null;
       if (!rule) {
         if (/^\/api\/v1\/(?:admin|cache)(?:\/|$)/u.test(path)) throw new Error(`${method.toUpperCase()} ${path}: a dashboard route declares its \`permission\` in createRoute.`);

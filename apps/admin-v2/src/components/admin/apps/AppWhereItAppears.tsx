@@ -14,7 +14,7 @@ import { appSurfacesMessages } from "~/i18n/app-surfaces";
 import { shellMessages } from "~/i18n/shell";
 import type { AppDetail } from "~/lib/api-query-options/apps";
 import { APP_PLACEMENT_SECTION } from "../layout/AdminNav";
-import { appPagePath, appScreenPath } from "./ui/surfaces";
+import { appPagePath, appScreenPath } from "./ui/nav-pages";
 
 type Message = keyof (typeof appSurfacesMessages)["en"];
 type ShellKey = keyof (typeof shellMessages)["en"];

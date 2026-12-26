@@ -6,9 +6,8 @@
 //
 //   POST /api/v1/admin/apps/{id}/uploads    multipart: file, route
 //
-// The staff member needs what the form's own route needs: apps.use (route
-// permissions), and, for a scope-gated route, the scope granted to the app
-// and its staff permission. The route must be one the app declares for a
+// The staff member needs what the form's own route needs
+// (plugins/staff-in-app.ts). The route must be one the app declares for a
 // write. The file is read whole, bounded by the store's upload size, typed
 // from its bytes (UTF-8 text without control characters or markup: CSV) and
 // stored privately in the buyer-uploads store, bound to the app and route.
@@ -25,7 +24,7 @@ import { created } from "../../utils/api-response";
 import { ForbiddenError, NotFoundError, ValidationError } from "../../utils/api-error";
 import { requireWithinRateLimit } from "../../utils/rate-limit";
 import { jsonResponse, successEnvelope } from "../../schemas/responses";
-import { staffHoldsScope } from "../../plugins/staff-scope";
+import { staffInApp } from "../../plugins/staff-in-app";
 import { requireStaffId } from "./request-actor";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
@@ -46,8 +45,8 @@ const uploadRoute = createRoute({
   path: "/{id}/uploads",
   operationId: "dashboard.apps.uploads_create",
   // A file for one of an app's admin forms: what the form's own (mutating)
-  // route needs; the route also checks that route's scope.
-  permission: { allOf: [PERMISSIONS.APPS_VIEW, PERMISSIONS.APPS_USE] },
+  // route needs; the handler asks what opens that route.
+  permission: { allOf: [PERMISSIONS.APPS_VIEW, PERMISSIONS.APPS_USE], orOfApp: true },
   // A file staff choose in an app's admin form (a CSV import): a person's
   // upload from the dashboard, read only by that app (ctx.uploads).
   agent: {
@@ -58,7 +57,7 @@ const uploadRoute = createRoute({
   },
   tags: ["Admin - Apps"],
   summary: "Upload a file for one of an app's admin forms",
-  description: "Multipart form: `file` and `route`, the admin route the form posts to (one the app declares for POST, PUT or PATCH). Needs apps.use and, for a scope-gated route, the route's scope. The type is read from the bytes (CSV: UTF-8 text); the file stays private to the app, which reads it with ctx.uploads. Files the app does not delete are deleted after 72 hours.",
+  description: "Multipart form: `file` and `route`, the admin route the form posts to (one the app declares for POST, PUT or PATCH). Needs what the form's route needs of staff: apps.use, or a right of the app that opens it, and the route's scope when it names one. The type is read from the bytes (CSV: UTF-8 text); the file stays private to the app, which reads it with ctx.uploads. Files the app does not delete are deleted after 72 hours.",
   request: {
     params: z.object({ id: z.string().regex(PLUGIN_ID_PATTERN).openapi({ description: "The app's id (vendor.name)." }) }),
     body: {
@@ -106,8 +105,7 @@ export function registerAppUploadRoutes(app: OpenAPIHono<{ Bindings: Env }>): vo
     if (!installation?.grant) throw new NotFoundError("This app is not available.");
     const declared = installation.manifest.routes.admin.find((entry) => entry.name === route);
     if (!declared || !declared.methods.some((method) => WRITE_METHODS.has(method))) throw new NotFoundError("The app has no such form route.");
-    const staffPermissions = c.get("adminPermissions") as ReadonlySet<string> | undefined;
-    if (!staffHoldsScope(installation, declared.scope, staffPermissions)) {
+    if (!staffInApp(installation, c.get("adminPermissions")).opens(declared, "POST")) {
       throw new ForbiddenError("You do not have permission to perform this action.");
     }
     if (file.size > maxBytes) throw new AppError(400, "upload_too_large", "This file is too large.", { maxBytes });

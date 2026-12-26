@@ -17,6 +17,8 @@ import { appSurfacesMessages } from "~/i18n/app-surfaces";
 import { appUiMessages } from "~/i18n/app-ui";
 import { shellMessages } from "~/i18n/shell";
 import { titleHead } from "~/i18n/page-titles";
+import { usePermissions } from "~/contexts/PermissionContext";
+import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { appSurfacesQueryOptions } from "~/lib/api-query-options/apps";
 import { RouteErrorComponent } from "~/lib/route-error";
 
@@ -57,17 +59,20 @@ export const Route = createFileRoute("/admin/apps/$pluginId_/pages/$pageId")({
 /** An app page of an inactive app or feature: its own page is where it is turned on. */
 function Unavailable({ pluginId }: { pluginId: string }) {
   const t = useMessages(appUiMessages);
+  const canSeeApp = usePermissions().hasPermission(ADMIN_PERMISSIONS.APPS_VIEW);
   return (
     <>
       <PageHeader title={t("pageUnavailableTitle")} />
       <Card>
         <div className="flex flex-col items-center gap-1 px-4 py-8 text-center">
-          <p className="text-body text-muted-foreground">{t("pageUnavailableBody")}</p>
-          <div className="pt-3">
-            <Button variant="outline" asChild>
-              <Link to="/admin/apps/$pluginId" params={{ pluginId }}>{t("goToApp")}</Link>
-            </Button>
-          </div>
+          <p className="text-body text-muted-foreground">{t(canSeeApp ? "pageUnavailableBody" : "pageUnavailableAsk")}</p>
+          {canSeeApp ? (
+            <div className="pt-3">
+              <Button variant="outline" asChild>
+                <Link to="/admin/apps/$pluginId" params={{ pluginId }}>{t("goToApp")}</Link>
+              </Button>
+            </div>
+          ) : null}
         </div>
       </Card>
     </>

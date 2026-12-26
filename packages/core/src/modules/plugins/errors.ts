@@ -92,6 +92,7 @@ const STATUS: Partial<Record<PluginErrorCode, number>> = {
   "customers_not_found": 404,
   "customer_roles_limit": 409,
   "jobs_undeclared": 404,
+  "jobs_not_allowed": 403,
   "jobs_invalid": 422,
   "jobs_limit": 429,
   "jobs_not_found": 404,

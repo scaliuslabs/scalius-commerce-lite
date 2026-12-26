@@ -50,6 +50,8 @@ const SAFE_METADATA_KEYS = new Set([
 ]);
 /** Names a person gave (the connection's label, its client's name): kept as text, cleaned and bounded. */
 const TEXT_METADATA_KEYS = new Set(["client", "connection"]);
+/** The app's rights that lent the call access, by id. */
+const APP_RIGHTS = /^[a-z][a-z0-9_]*(?:,[a-z][a-z0-9_]*)*$/;
 const UNSAFE_TEXT = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu;
 
 function clampText(value: string | null | undefined, maximum: number): string | null {
@@ -70,6 +72,7 @@ function sanitizeMetadata(
       }
       continue;
     }
+    if (rawKey === "appRights" && typeof rawValue === "string" && APP_RIGHTS.test(rawValue)) sanitized[rawKey] = rawValue;
     if (!SAFE_METADATA_KEYS.has(rawKey)) continue;
     if (typeof rawValue === "string") {
       if (!/^[A-Za-z0-9_.:-]{1,40}$/.test(rawValue)) continue;
@@ -95,9 +98,11 @@ function isRolledUpAgentCall(input: Pick<AgentAuditInput, "risk" | "outcome">): 
   return input.risk === "read" && input.outcome === "success";
 }
 
-async function rollupEventId(input: AgentAuditInput, operationId: string, now: Date): Promise<string> {
+async function rollupEventId(input: AgentAuditInput, operationId: string, now: Date, appRights: unknown): Promise<string> {
   const window = Math.floor(now.getTime() / 1000 / AGENT_READ_ROLLUP_SECONDS);
-  const principal = [input.grantId ?? "", input.pluginId ?? "", input.credentialId ?? "", input.ownerUserId ?? ""].join("|");
+  const principal = [input.grantId ?? "", input.pluginId ?? "", input.credentialId ?? "", input.ownerUserId ?? "",
+    // A read somebody came to need a right for is another read, or its row would not name the right.
+    ...(appRights ? [appRights] : [])].join("|");
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${principal}|${operationId}|${window}`)));
   // The id shape every audit row has (`aae_` and 20 characters): 80 bits of the digest.
   return `aae_${Array.from(digest.slice(0, 10), (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
@@ -112,7 +117,7 @@ export async function writeAgentAuditEvent(
   const rolledUp = isRolledUpAgentCall(input);
   const metadata = sanitizeMetadata(input.metadata);
   const values = {
-    id: rolledUp ? await rollupEventId(input, operationId, now) : input.eventId ?? `aae_${nanoid(20)}`,
+    id: rolledUp ? await rollupEventId(input, operationId, now, metadata.appRights) : input.eventId ?? `aae_${nanoid(20)}`,
     grantId: input.grantId,
     pluginId: input.pluginId ?? null,
     credentialId: input.credentialId ?? null,
