@@ -479,6 +479,7 @@ export const ROUTE_PERMISSIONS: RoutePermissionTable = {
   "/api/v1/admin/resources/menus/*": { GET: "settings.header.edit", PATCH: "settings.header.edit" },
   "/api/v1/admin/resources/notification-templates": { GET: RULE_11 },
   "/api/v1/admin/resources/notification-templates/*": { GET: RULE_11, PATCH: RULE_12 },
+  "/api/v1/admin/resources/order-margins": { GET: {"allOf":["orders.view","products.view_costs"]} },
   "/api/v1/admin/resources/orders": { GET: "orders.view", POST: "orders.create" },
   "/api/v1/admin/resources/orders/*": { GET: "orders.view", PATCH: "orders.edit" },
   "/api/v1/admin/resources/orders/*/fulfillments": { GET: "orders.view", POST: "orders.manage_shipments" },
