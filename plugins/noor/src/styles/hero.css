@@ -48,15 +48,22 @@
 .count-2 > .noor-open-products { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .count-1 > .noor-open-products { grid-template-columns: minmax(0, 1fr); }
 .noor-open-products a { aspect-ratio: 4 / 5; }
+/* The opening is a picture of the shop: every photo fills its frame. */
+.noor-open-products .noor-photo { object-fit: cover; }
 .noor-open-products a:focus-visible { outline-offset: -4px; }
 @media (min-width: 48rem) {
   .noor-open.is-named.count-0 { min-block-size: min(var(--h), 30rem); grid-template-columns: minmax(0, 1fr); padding-inline-end: var(--n-gutter); }
+  .count-3 > .noor-open-products { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .count-3 > .noor-open-products li:first-child { grid-column: span 2; }
+  .count-3 > .noor-open-products li:first-child a { aspect-ratio: 1; }
+}
+@media (min-width: 64rem) {
   .noor-open-products { block-size: var(--h); grid-template-rows: repeat(2, minmax(0, 1fr)); }
   .count-3 > .noor-open-products { grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); }
   .count-2 > .noor-open-products { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
   .count-1 > .noor-open-products { grid-template-rows: minmax(0, 1fr); }
-  .noor-open-products a { aspect-ratio: auto; block-size: 100%; }
-  .count-3 > .noor-open-products li:first-child { grid-row: span 2; }
+  .noor-open-products li a, .count-3 > .noor-open-products li:first-child a { aspect-ratio: auto; block-size: 100%; }
+  .count-3 > .noor-open-products li:first-child { grid-area: span 2 / auto; }
 }
 
 /* Slides: the photos move under a finger, and their controls stand below them, on no photo. */

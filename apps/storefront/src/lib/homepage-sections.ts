@@ -38,7 +38,7 @@ export interface HomepageContent {
   /** The category tiles' published categories, by id. */
   categories: ReadonlyMap<string, HomepageCategory>;
   /** The store's own top categories, for tiles whose merchant picked none. */
-  topCategories: readonly HomepageCategory[];
+  topCategories?: readonly HomepageCategory[];
   /** The collections sections' active collections, by id. */
   collections: ReadonlyMap<string, CollectionWithProducts>;
   brands: readonly HomepageBrand[];
@@ -157,7 +157,7 @@ export function balancedColumns(count: number, max: number, min = 2): number {
 
 /** The categories tiles show: the picked ones in their order (ones that are not public are skipped), or the store's own top ones when none is picked. */
 export function homepageCategoryTiles(ids: readonly string[], content: HomepageContent): HomepageCategory[] {
-  if (ids.length === 0) return [...content.topCategories];
+  if (ids.length === 0) return [...content.topCategories ?? []];
   return ids.flatMap((id) => {
     const category = content.categories.get(id);
     return category ? [category] : [];

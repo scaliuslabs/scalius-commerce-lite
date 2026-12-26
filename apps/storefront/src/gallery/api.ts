@@ -35,6 +35,7 @@ import {
   homeCategory,
   mediaAsset,
   productDetail,
+  FIXTURE_CATEGORY_IDS,
 } from "./fixtures";
 import { fixtureObject, objectMediaIds } from "./objects";
 import { NOOR_EXTENSION, noorSectionSurfaces } from "./noor";
