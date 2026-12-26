@@ -460,7 +460,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
     data-physical-delivery={physicalDelivery ? undefined : "none"}
     data-summary="closed"
     data-app-blocks={cartAppBlocks || undefined}
-    class={cartPlan.frame === "narrow" ? "group container mx-auto max-w-3xl px-4 pb-6 pt-5 sm:px-6 sm:pt-7" : "group container mx-auto max-w-6xl px-4 pb-6 pt-5 sm:px-6 sm:pt-7"}
+    class={cartPlan.frame === "narrow" ? "group container mx-auto max-w-3xl px-4 pb-6 pt-5 sm:px-6 sm:pt-7 lg:px-8" : "group container mx-auto max-w-6xl px-4 pb-6 pt-5 sm:px-6 sm:pt-7 lg:px-8"}
     data-private="cart"
   >
     {/* Before first paint: with nothing saved, the server-rendered empty state

@@ -682,6 +682,8 @@ const pageStoreTimeZone = storeTimeZone();
       </div>
     </div>
 
+    {/* What a theme's chrome replaced of the store's controls, outside its shadow root: the theme's footer ends the page. */}
+    {(buyerHeader || buyerFooter) && <PrivateControlsStrip localization={buyerFooter ? footerLocalization : null} scheme={buyerHeader !== null} />}
     {
       !hideFooter && (
         <div data-theme-section-id={isThemePreview ? THEME_EDITOR_MARKS.footer : undefined}>
@@ -702,8 +704,6 @@ const pageStoreTimeZone = storeTimeZone();
       )
     }
     {privateHeader?.controls === "footer" && <PrivateControlsStrip localization={footerLocalization} />}
-    {/* What a theme's chrome replaced of the store's controls, outside its shadow root. */}
-    {(buyerHeader || buyerFooter) && <PrivateControlsStrip localization={buyerFooter ? footerLocalization : null} scheme={buyerHeader !== null} />}
 
     {/* Google accepts JSON-LD in body. Keep it in initial SSR HTML while
         placing machine-only bytes after buyer-visible content. */}

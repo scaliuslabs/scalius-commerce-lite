@@ -1,177 +1,213 @@
-/* ── Header ────────────────────────────────────────────────────────────────── */
+/* ── Announcements: a quiet line that scrolls away with the page ───────────── */
 
-.noor-header-shell { --noor-bar: 3.5rem; position: relative; z-index: var(--scalius-z-header, 50); color: var(--theme-header-foreground, var(--n-ink)); }
-.noor-header-shell.is-sticky { position: sticky; inset-block-start: 0; }
-.noor-header-island { display: block; }
-.noor-header {
-  position: relative;
-  background: var(--theme-header-background, var(--n-bg));
-  border-block-end: 1px solid var(--n-line);
-  transition: background-color var(--n-change), color var(--n-change);
-}
+/* The announcements and the store's cart drawer stand outside Noor's shells: the three sizes they take. */
+.noor-announce, [data-private="cart-drawer"] { --n-14: 0.875rem; --n-16: 1rem; --n-20: 1.25rem; }
 
 /* Every announcement stands in one cell, so the longest sets the height and turning them moves nothing. */
-.noor-announce { display: grid; margin: 0; padding: 0.5rem var(--n-gutter); background: var(--theme-ink, var(--n-ink)); color: var(--theme-ink-foreground, var(--n-bg)); font-size: var(--n-12); font-weight: 400; line-height: 1.6; text-align: center; text-wrap: balance; list-style: none; }
-.noor-announce li { grid-area: 1 / 1; align-self: center; transition: opacity var(--n-change), transform var(--n-change); }
-.noor-announce li[inert] { opacity: 0; transform: translateY(0.375rem); }
-.noor-announce a { color: inherit; text-decoration: none; }
-.noor-announce a:hover { text-decoration: underline; text-underline-offset: 0.2em; }
-.noor-announce .noor-icon { display: inline-block; vertical-align: -0.15em; }
+.noor-announce { display: grid; margin: 0; padding: 0.375rem 1rem; background: var(--secondary); color: var(--secondary-foreground); font-size: var(--n-14); line-height: 1.6; text-align: center; text-wrap: balance; list-style: none; }
+.noor-announce li { grid-area: 1 / 1; align-self: center; }
+.noor-announce li[inert] { opacity: 0; }
+.noor-announce a { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.25em; }
 
-/* The icons always fit; a long name gives way, never the icons. */
-.noor-header-bar { display: grid; grid-template: "start logo end" / minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr); align-items: center; column-gap: 0.75rem; min-block-size: var(--noor-bar); max-inline-size: var(--n-max); margin: 0 auto; padding-inline: calc(var(--n-gutter) - 0.5rem); }
-.noor-header.is-start .noor-header-bar { grid-template: "start logo nav end" / auto minmax(0, auto) minmax(0, 1fr) auto; }
-.noor-header.is-campaign .noor-header-bar { grid-template: "logo end" / minmax(0, 1fr) auto; }
-.noor-header-start { grid-area: start; }
-.noor-header-end { grid-area: end; }
-.noor-header-start, .noor-header-end { display: flex; align-items: center; justify-content: flex-end; gap: 0.25rem; }
-.noor-header-start { justify-content: flex-start; }
+/* ── The bar ───────────────────────────────────────────────────────────────── */
+
+.noor-header-shell { --noor-bar: 3.5rem; --noor-name: 1.5rem; position: relative; z-index: var(--scalius-z-header, 50); color: var(--theme-header-foreground, var(--n-ink)); }
+.noor-header-shell.is-sticky { position: sticky; inset-block-start: 0; }
+.noor-header-island { display: block; }
+.noor-header { position: relative; background: var(--theme-header-background, var(--n-bg)); transition: background-color var(--n-change), color var(--n-change), box-shadow var(--n-change); }
+/* A line only once something passes beneath the bar. */
+.noor-header-shell[data-scrolled] .noor-header { box-shadow: 0 1px 0 var(--n-line); }
+
+/* The glyphs of the outer icons stand on the page's margin; the icons always fit, a long name gives way. */
+.noor-header-bar { display: grid; grid-template: "menu logo end" minmax(var(--noor-bar), auto) / auto minmax(0, 1fr) auto; align-items: center; column-gap: 0.25rem; max-inline-size: var(--n-max); margin-inline: auto; padding-inline: calc(var(--n-gutter) - 0.875rem); }
+.is-center .noor-header-bar { grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr); }
+.is-campaign .noor-header-bar { grid-template: "logo end" minmax(var(--noor-bar), auto) / minmax(0, 1fr) auto; padding-inline: var(--n-gutter); }
+.noor-menu-btn { grid-area: menu; justify-self: start; }
+.noor-header-end { grid-area: end; display: flex; align-items: center; justify-content: flex-end; }
 /* It takes the room there is and asks for none: a long menu never widens the columns above it. */
 .noor-nav { grid-area: nav; inline-size: 0; min-inline-size: 100%; }
 @media (max-width: 63.99rem) { .noor-header-shell .noor-desk-only { display: none; } }
 @media (min-width: 64rem) {
-  .noor-header-shell { --noor-bar: 4.25rem; }
+  .noor-header-shell { --noor-bar: 4.5rem; }
   .noor-header-shell .noor-phone-only { display: none; }
-  .noor-header-bar { column-gap: 1.5rem; padding-inline: var(--n-gutter); }
-  .noor-header.is-start .noor-header-bar { grid-template: "logo nav end" / minmax(0, auto) minmax(0, 1fr) auto; }
-  .is-start .noor-header-start { display: none; }
-  /* Logo in the middle: the menu has a row of its own beneath it. */
-  .noor-header.is-center .noor-header-bar:has(.noor-nav) { grid-template: "start logo end" 1fr "nav nav nav" auto / minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr); }
-  .noor-header-shell:has(.is-center .noor-nav) { --noor-bar: 6.5rem; }
-  .noor-header.is-center .noor-nav-list { justify-content: center; }
+  .noor-header-bar { column-gap: 1.5rem; padding-inline: var(--n-gutter) calc(var(--n-gutter) - 0.875rem); }
+  .is-start .noor-header-bar { grid-template: "menu logo nav end" minmax(var(--noor-bar), auto) / auto minmax(0, auto) minmax(0, 1fr) auto; column-gap: 0; }
+  .is-start .noor-nav { margin-inline-start: 1.25rem; }
+  .is-start .noor-header-end { margin-inline-start: 1rem; }
+  /* The menu on a row of its own: under a logo in the middle, or where it does not fit beside the name. */
+  .has-nav.is-two-rows { --noor-bar: 6.75rem; }
+  .has-nav.is-two-rows .noor-header-bar { grid-template: "menu logo end" 4rem "nav nav nav" 2.75rem / auto minmax(0, 1fr) auto; }
+  .has-nav.is-center .noor-header-bar { grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr); }
+  .is-two-rows .noor-nav { margin-inline-start: -0.75rem; }
+  .is-center .noor-nav { margin-inline-start: 0; }
+  .is-center .noor-nav-list { justify-content: center; }
+}
+@media (min-width: 64rem) and (max-width: 79.99rem) {
+  .has-nav.fits-xl { --noor-bar: 6.75rem; }
+  .has-nav.fits-xl .noor-header-bar { grid-template: "menu logo end" 4rem "nav nav nav" 2.75rem / auto minmax(0, 1fr) auto; }
+  .fits-xl .noor-nav { margin-inline-start: -0.75rem; }
 }
 
-.noor-logo { grid-area: logo; justify-self: center; min-inline-size: 0; max-inline-size: 100%; color: inherit; text-decoration: none; }
-:is(.is-start, .is-campaign) .noor-logo { justify-self: start; }
-.noor-logo-img { display: block; inline-size: auto; max-inline-size: min(var(--noor-logo-width, 140px), 44vw, 100%); max-block-size: 2.25rem; object-fit: contain; }
-/* A name takes two lines at most, tall enough for Bangla's marks. */
-.noor-logo-text { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-family: var(--n-display); font-size: var(--n-28); line-height: 1.35; text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
-.noor-logo-text.is-long { font-size: var(--n-16); }
-:is(.is-start, .is-campaign) .noor-logo-text { text-align: start; }
-@media (min-width: 64rem) { .noor-logo-img { max-block-size: 2.75rem; } .noor-logo-text { font-size: var(--n-28); } .noor-logo-text.is-long { font-size: var(--n-20); } }
-/* The store's logo for dark pages, while the store paints its dark colours:
-   the dark scheme (or the buyer's switch), and the device's dark setting
-   under the `system` scheme before (or without) JavaScript. Screens only.
-   The header and the footer pick the same way. */
-:is(.noor-logo, .noor-footer-logo) .noor-logo-dark { display: none; }
+/* ── Logo: 28 px high on phones, 36 on computers; a near-square one 40 and 48 ── */
+
+.noor-logo { grid-area: logo; justify-self: start; min-inline-size: 0; max-inline-size: 100%; color: inherit; text-decoration: none; }
+.is-center .noor-logo { justify-self: center; }
+.noor-logo-img { display: block; inline-size: auto; block-size: auto; max-inline-size: min(var(--noor-logo-width, 160px), 160px, 100%); max-block-size: 1.75rem; object-fit: contain; }
+.noor-logo-img.is-boxy { max-block-size: 2.5rem; }
+/* A name takes two lines at most, tall enough for Bangla's marks; a long one speaks in the text face. */
+/* Its letters stand on the icons' middle. */
+.noor-logo .noor-logo-text { position: relative; inset-block-start: 0.07em; }
+.noor-logo-text { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-family: var(--n-display); font-size: var(--noor-name, var(--n-28)); line-height: 1.35; text-wrap: balance; overflow-wrap: anywhere; }
+.noor-logo-text.is-long { font-family: var(--n-text); font-size: var(--n-16); font-weight: 600; line-height: 1.3; }
+.is-center .noor-logo-text { text-align: center; }
+@media (min-width: 64rem) {
+  .noor-logo-img { max-inline-size: min(var(--noor-logo-width, 160px), 100%); max-block-size: 2.25rem; }
+  .noor-logo-img.is-boxy { max-block-size: 3rem; }
+  .noor-logo-text { font-size: var(--n-28); }
+  .noor-logo-text.is-long { max-inline-size: 24rem; font-size: var(--n-20); }
+}
+/* On a dark ground the logo made for one shows. Without one, the logo keeps
+   the light ground it was seen on: a small plate, whatever its colours are. */
+.noor-logo-light { display: var(--noor-logo-light, block); }
+.noor-logo-text.noor-logo-light { display: var(--noor-logo-light, -webkit-box); }
+.noor-logo-dark { display: var(--noor-logo-dark, none); }
+.noor-logo-img.is-plated-dark { padding: var(--noor-logo-plate-room, 0); background: var(--noor-logo-plate, transparent); }
+.noor-logo-img.is-plated { padding: 0.25rem 0.5rem; background: var(--n-photo-ink); }
+/* The page is dark: its scheme or the buyer's switch, and the device's setting before (or without) JavaScript. Screens only. */
 @media screen {
-  :root[data-color-scheme="dark"] :is(.noor-logo, .noor-footer-logo) .noor-logo-light, :host([data-color-scheme="dark"]) :is(.noor-logo, .noor-footer-logo) .noor-logo-light { display: none; }
-  :root[data-color-scheme="dark"] :is(.noor-logo, .noor-footer-logo) .noor-logo-dark, :host([data-color-scheme="dark"]) :is(.noor-logo, .noor-footer-logo) .noor-logo-dark { display: block; }
+  :root[data-color-scheme="dark"] :is(.noor-logo, .noor-footer-logo), :host([data-color-scheme="dark"]) :is(.noor-logo, .noor-footer-logo) { --noor-logo-light: none; --noor-logo-dark: block; --noor-logo-plate: var(--n-photo-ink); --noor-logo-plate-room: 0.25rem 0.5rem; }
 }
 @media screen and (prefers-color-scheme: dark) {
-  :root[data-color-scheme="system"] :is(.noor-logo, .noor-footer-logo) .noor-logo-light, :host([data-color-scheme="system"]) :is(.noor-logo, .noor-footer-logo) .noor-logo-light { display: none; }
-  :root[data-color-scheme="system"] :is(.noor-logo, .noor-footer-logo) .noor-logo-dark, :host([data-color-scheme="system"]) :is(.noor-logo, .noor-footer-logo) .noor-logo-dark { display: block; }
+  :root[data-color-scheme="system"] :is(.noor-logo, .noor-footer-logo), :host([data-color-scheme="system"]) :is(.noor-logo, .noor-footer-logo) { --noor-logo-light: none; --noor-logo-dark: block; --noor-logo-plate: var(--n-photo-ink); --noor-logo-plate-room: 0.25rem 0.5rem; }
 }
 
-.noor-search-trigger { display: inline-flex; align-items: center; gap: 0.5rem; min-block-size: 2.75rem; padding-inline: 0.75rem 1rem; border: 1px solid var(--n-line); border-radius: var(--n-radius); color: var(--n-muted); font-size: var(--n-14); text-decoration: none; transition: border-color var(--n-press), color var(--n-press); }
-.noor-search-trigger:hover { border-color: currentColor; color: inherit; }
+/* ── Actions ───────────────────────────────────────────────────────────────── */
+
 .noor-icon-btn { position: relative; display: inline-grid; flex: none; place-items: center; inline-size: 2.75rem; block-size: 2.75rem; border: 0; border-radius: 999px; background: transparent; color: inherit; cursor: pointer; transition: background-color var(--n-press); }
 .noor-icon-btn:hover { background: color-mix(in oklab, currentColor 8%, transparent); }
-.noor-cart-count { position: absolute; inset-block-start: 0.3rem; inset-inline-end: 0.2rem; display: grid; place-items: center; min-inline-size: 1.125rem; block-size: 1.125rem; padding: 0 0.25rem; border-radius: 999px; background: var(--n-brand); color: var(--n-brand-ink); font-size: var(--n-12); font-weight: 600; line-height: 1; }
+.noor-cart-count { position: absolute; inset-block-start: 0.25rem; inset-inline-end: 0.125rem; display: grid; place-items: center; min-inline-size: 1.125rem; block-size: 1.125rem; padding-inline: 0.25rem; border-radius: 999px; background: var(--n-brand); color: var(--n-brand-ink); font-size: var(--n-12); font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; }
 .noor-cart-count:empty { display: none; }
+/* Once, when the buyer's own press changed it. */
+.noor-cart-count[data-changed] { animation: noor-count var(--n-change); }
+@keyframes noor-count { from { transform: scale(1.35); } }
 
-/* The languages name themselves, in letters the page's own font may not have. */
-.noor-languages { display: flex; flex-wrap: wrap; gap: 0 1rem; font-family: ui-sans-serif, system-ui, sans-serif; font-size: var(--n-16); }
-.noor-languages > :not(input) { display: inline-flex; align-items: center; min-block-size: 2.75rem; padding: 0; border: 0; background: none; color: inherit; font: inherit; }
-.noor-languages > [aria-current] { font-weight: 600; }
-.noor-languages > button { opacity: 0.75; cursor: pointer; }
-.noor-languages > button:hover { opacity: 1; text-decoration: underline; text-underline-offset: 0.25em; }
-.noor-header-end .noor-languages { flex-wrap: nowrap; margin-inline-end: 0.75rem; font-size: var(--n-14); }
+/* The languages name themselves in the device's letters: a name never downloads the other script's font. */
+.noor-any-script, .noor-languages { font-family: ui-sans-serif, system-ui, sans-serif; }
+.noor-languages { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.noor-languages > :not(input) { display: inline-flex; align-items: center; min-block-size: 2.75rem; padding-inline: 0.75rem; border: 0; border-radius: var(--n-radius); background: none; color: var(--n-muted); font: inherit; font-size: var(--n-16); }
+.noor-languages > [aria-current] { background: var(--n-tint); color: var(--n-tint-ink); font-weight: 600; }
+.noor-languages > button { cursor: pointer; transition: color var(--n-press), background-color var(--n-press); }
+.noor-languages > button:hover { background: var(--n-soft); color: var(--n-ink); }
+.noor-countries { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 0.5rem; }
+.noor-countries label { display: grid; gap: 0.25rem; min-inline-size: 0; color: var(--n-muted); font-size: var(--n-14); }
+.noor-countries select { inline-size: 100%; min-inline-size: 0; min-block-size: 2.75rem; padding-inline: 0.75rem; border: 1px solid var(--n-field); border-radius: var(--n-radius); background: var(--n-bg); color: var(--n-ink); font: inherit; font-size: var(--n-16); }
+.noor-countries select:focus-visible { outline: 2px solid var(--n-focus); outline-offset: 2px; }
+.noor-market { position: relative; display: flex; }
+.noor-market > .noor-nav-link { gap: 0.25rem; cursor: pointer; }
+.noor-market > .noor-panel { display: grid; gap: 1rem; inset-block-start: calc(100% + 0.875rem); inset-inline-end: 0; inline-size: 22rem; padding: 1rem; }
+.noor-market > .noor-panel[hidden] { display: none; }
+.noor-market .noor-languages { margin-inline: -0.25rem; }
 
-/* The menu row on computers */
+/* ── The menu row on computers ─────────────────────────────────────────────── */
+
 .noor-nav, .noor-nav-list { block-size: 100%; }
-.noor-nav-list { display: flex; gap: 0.25rem; margin: 0; padding: 0; list-style: none; }
+.noor-nav-list { display: flex; margin: 0; padding: 0; list-style: none; }
 .noor-nav-list > li { display: flex; min-inline-size: 0; }
 /* The store's script moves what does not fit into "More"; until it runs, long names shorten. */
 :root[data-nav-disclosure] .noor-nav-list > li, .noor-nav-list > [data-nav-more] { flex: none; }
 .noor-nav-list > li[hidden] { display: none; }
-.noor-nav-link { position: relative; display: inline-flex; align-items: center; gap: 0.25rem; min-inline-size: 0; max-inline-size: 16rem; padding: 0.5rem 0.75rem; color: inherit; font-size: var(--n-14); font-weight: 400; text-decoration: none; white-space: nowrap; }
-.noor-nav-link > span { overflow: hidden; text-overflow: ellipsis; }
-.noor-nav-list > li > button { border: 0; background: transparent; color: inherit; font-family: inherit; line-height: inherit; cursor: pointer; }
+.noor-nav-link { position: relative; display: inline-flex; align-items: center; gap: 0.25rem; min-inline-size: 0; max-inline-size: 16rem; min-block-size: 2.75rem; padding-inline: 0.75rem; border: 0; background: transparent; color: inherit; font-family: inherit; font-size: var(--n-16); line-height: 1.35; text-decoration: none; white-space: nowrap; }
+.noor-nav-link > span:not(.noor-sr) { overflow: hidden; text-overflow: ellipsis; }
+button.noor-nav-link { cursor: pointer; }
 /* A link with a menu toggle ends close to its name and the toggle's box starts
    there: neither covers the other, so every pixel of the chevron opens the menu. */
 .noor-nav-link.has-toggle { padding-inline-end: 0.25rem; }
-.noor-nav-toggle { flex: none; min-inline-size: 1.75rem; padding: 0; }
+.noor-nav-toggle { flex: none; min-inline-size: 1.5rem; padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer; }
 .noor-nav-list > li > :focus-visible { outline: 2px solid currentColor; outline-offset: -2px; border-radius: var(--n-radius); }
-.noor-nav-link::after { content: ""; position: absolute; inset-inline: 0.75rem; inset-block-end: 0.25rem; block-size: 1px; background: currentColor; transform: scaleX(0); transform-origin: left; transition: transform var(--n-change); }
-.noor-nav-link.has-toggle::after { inset-inline-end: 0.25rem; }
-.noor-nav-list > li:is(:hover, :focus-within, :has(> [aria-expanded="true"])) > .noor-nav-link::after, .noor-nav-link[aria-current]::after { transform: scaleX(1); }
-.noor-nav .noor-icon { opacity: 0.6; transition: transform var(--n-press); }
+/* Where the hand or the page is: a line under the name. */
+.noor-nav-link > span:not(.noor-sr) { text-decoration: underline transparent 1px; text-underline-offset: 0.4em; transition: text-decoration-color var(--n-press); }
+.noor-nav-list > li:is(:hover, :has(> [aria-expanded="true"])) > .noor-nav-link > span, .noor-nav-link[aria-current] > span { text-decoration-color: currentColor; }
+.noor-header-shell .noor-icon { transition: transform var(--n-press); }
 [aria-expanded="true"] > .noor-icon { transform: rotate(180deg); }
 
 /* A menu's links: a list under its item, or columns across the page for a menu with groups. */
-.noor-panel { font-size: var(--n-14); }
+.noor-panel { position: absolute; inset-block-start: 100%; z-index: 30; max-block-size: calc(100dvh - 9rem); overflow-y: auto; overscroll-behavior: contain; padding: 0.5rem; border: 1px solid var(--n-line); background: var(--n-surface); color: var(--n-ink); box-shadow: var(--n-shadow); font-size: var(--n-16); animation: noor-menu-in var(--n-change); }
+@keyframes noor-menu-in { from { opacity: 0; transform: translateY(-0.25rem); } }
 .noor-panel ul { margin: 0; padding: 0; list-style: none; }
-.noor-panel li :is(a, .noor-menu-heading) { display: block; padding: 0.5rem 0.75rem; border-radius: var(--n-radius); color: var(--n-muted); text-decoration: none; overflow-wrap: anywhere; }
+.noor-panel li :is(a, .noor-menu-heading) { display: block; padding: 0.5rem 0.75rem; border-radius: var(--n-radius); color: var(--n-muted); line-height: 1.4; text-decoration: none; overflow-wrap: anywhere; transition: color var(--n-press), background-color var(--n-press); }
 .noor-panel li a:hover { background: var(--n-soft); color: var(--n-ink); }
 .noor-panel li > :is(.noor-menu-heading, [aria-current]) { color: var(--n-ink); font-weight: 600; }
 .noor-panel li li { margin-inline-start: 0.75rem; border-inline-start: 1px solid var(--n-line); }
-.noor-nav-list > li > .noor-panel { position: absolute; inset-block-start: 100%; z-index: 30; max-block-size: calc(100dvh - 9rem); overflow-y: auto; overscroll-behavior: contain; padding: 0.5rem; border: 1px solid var(--n-line); background: var(--n-surface); color: var(--n-ink); box-shadow: var(--n-shadow); animation: noor-menu-in var(--n-change); }
-@keyframes noor-menu-in { from { opacity: 0; transform: translateY(-0.25rem); } }
 .noor-nav-list > li:has(> .noor-panel:not(.is-wide)) { position: relative; }
 .noor-nav-list > li > .noor-panel:not(.is-wide) { inset-inline-start: 0; inline-size: max-content; min-inline-size: 13rem; max-inline-size: 22rem; }
 .noor-nav-list > li:nth-child(n+3):nth-last-child(-n+2) > .noor-panel:not(.is-wide) { inset-inline: auto 0; }
-.noor-nav-list > li > .noor-panel.is-wide { inset-inline: 0; padding-inline: 0; border-inline: 0; }
-.noor-nav-list > li > .is-wide > ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 1.5rem 1rem; max-inline-size: var(--n-max); margin-inline: auto; padding: 1rem calc(var(--n-gutter) - 0.75rem); }
-.noor-nav-list > li > .is-wide > ul > li > ul > li { margin: 0; border: 0; }
-.noor-nav-list > li > .is-wide > ul > li > :first-child, [data-nav-more-list] > li > :first-child { color: var(--n-ink); font-weight: 600; }
+/* Its first and last column stand on the page's margins. */
+.noor-nav-list > li > .noor-panel.is-wide { inset-inline: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2rem; align-items: start; padding: 1.5rem max(var(--n-gutter), calc((100% - var(--n-max)) / 2 + var(--n-gutter))) 2rem; border-inline: 0; }
+.noor-nav-list > li > .noor-panel.is-wide[hidden] { display: none; }
+.noor-panel.is-wide > ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 1.5rem 1rem; margin-inline-start: -0.75rem; }
+.noor-panel.is-wide > ul > li > ul > li { margin: 0; border: 0; }
+.noor-panel.is-wide > ul > li > :first-child, [data-nav-more-list] > li > :first-child { color: var(--n-ink); font-weight: 600; }
+.noor-panel-photo { inline-size: 12rem; aspect-ratio: 4 / 5; object-fit: cover; background: var(--n-table); }
 /* A row item the store's script moved into "More" reads as the others there: its name, then its links. */
-[data-nav-more-list] :is(.noor-nav-toggle, .noor-icon, .noor-nav-link::after) { display: none; }
+[data-nav-more-list] :is(.noor-nav-toggle, .noor-icon, .noor-panel-photo) { display: none; }
+[data-nav-more-list] .noor-panel { position: static; max-block-size: none; padding: 0; border: 0; box-shadow: none; animation: none; }
 [data-nav-more-list] .noor-nav-link { max-inline-size: none; inline-size: 100%; white-space: normal; text-align: start; }
-[data-nav-more-list] button.noor-nav-link { border: 0; background: none; pointer-events: none; }
+[data-nav-more-list] button.noor-nav-link { pointer-events: none; }
 
-/* Over the homepage's first photo, until the page scrolls or a menu is in
-   use. The bar's height is a constant, so nothing waits for a script; a photo
-   section that drew nothing takes it back (the host marks it). Written flat:
-   the buyer's own pages take no nested rule. */
-:root:not(:has(main [data-scalius-lead-empty])) .noor-header-shell.is-transparent { margin-block-end: calc(-1px - var(--noor-bar)); }
-:root:not(:has(main [data-scalius-lead-empty])) .noor-header-shell.is-transparent:not([data-scrolled], :has(.noor-nav:hover, .noor-nav :focus-visible, .noor-nav [aria-expanded="true"])) .noor-header { background: transparent; border-color: transparent; color: var(--n-photo-ink); }
-/* A shade as tall as the header, so the white words keep 4.5 to 1 even on a white photo. */
-:root:not(:has(main [data-scalius-lead-empty])) .noor-header-shell.is-transparent:not([data-scrolled], :has(.noor-nav:hover, .noor-nav :focus-visible, .noor-nav [aria-expanded="true"])) .noor-header::before { content: ""; position: absolute; inset: 0 0 -3rem; z-index: -1; background: linear-gradient(rgb(var(--n-photo-veil) / 0.62) calc(100% - 3rem), transparent); pointer-events: none; }
-:root:not(:has(main [data-scalius-lead-empty])) .noor-header-shell.is-transparent:not([data-scrolled], :has(.noor-nav:hover, .noor-nav :focus-visible, .noor-nav [aria-expanded="true"])) .noor-search-trigger { color: inherit; }
-:root:not(:has(main [data-scalius-lead-empty])) .noor-header-shell.is-transparent:not([data-scrolled], :has(.noor-nav:hover, .noor-nav :focus-visible, .noor-nav [aria-expanded="true"])) :is(.noor-languages > button, .noor-nav .noor-icon) { opacity: 1; }
-/* The logo for dark pages in either scheme, else the logo knocked out in white. */
-:root:not(:has(main [data-scalius-lead-empty])) .noor-header-shell.is-transparent:not([data-scrolled], :has(.noor-nav:hover, .noor-nav :focus-visible, .noor-nav [aria-expanded="true"])) .noor-logo-img:not(.noor-logo-light, .noor-logo-dark) { filter: brightness(0) invert(1); }
-:root:not(:has(main [data-scalius-lead-empty])) .noor-header-shell.is-transparent:not([data-scrolled], :has(.noor-nav:hover, .noor-nav :focus-visible, .noor-nav [aria-expanded="true"])) .noor-logo .noor-logo-light { display: none; }
-:root:not(:has(main [data-scalius-lead-empty])) .noor-header-shell.is-transparent:not([data-scrolled], :has(.noor-nav:hover, .noor-nav :focus-visible, .noor-nav [aria-expanded="true"])) .noor-logo .noor-logo-dark { display: block; }
+/* ── Over the homepage's first photo ───────────────────────────────────────── */
 
-/* The phone menu slides in from the start of the line. */
-.noor-drawer { --noor-off: -100%; inset: 0 auto 0 0; inline-size: min(22rem, 88vw); block-size: 100dvh; max-block-size: none; margin: 0; padding: 0; border: 0; background: var(--n-surface); color: var(--n-ink); overflow-y: auto; transform: translateX(var(--noor-off)); transition: transform var(--n-open), overlay var(--n-open) allow-discrete, display var(--n-open) allow-discrete; }
-[dir="rtl"] .noor-drawer { --noor-off: 100%; inset: 0 0 0 auto; }
-.noor-drawer:popover-open { transform: none; }
+/* Until the page scrolls or a menu is in use. The bar's height is a constant,
+   so nothing waits for a script; a photo section that drew nothing takes it
+   back (the host marks it). Written flat: the buyer's own pages take no nested rule. */
+:root:not(:has(main [data-scalius-lead-empty])) .noor-header-shell.is-transparent { margin-block-end: calc(-1 * var(--noor-bar)); }
+:root:not(:has(main [data-scalius-lead-empty])) .noor-header-shell.is-transparent:not([data-scrolled], :has(.noor-nav:hover, :focus-visible, [aria-expanded="true"])) .noor-header { background: transparent; color: var(--n-photo-ink); --noor-logo-light: none; --noor-logo-dark: block; --noor-logo-plate: var(--n-photo-ink); --noor-logo-plate-room: 0.25rem 0.5rem; }
+/* A shade behind the bar's own words, 4.5 to 1 even on a white photo, that ends in no edge. */
+:root:not(:has(main [data-scalius-lead-empty])) .noor-header-shell.is-transparent:not([data-scrolled], :has(.noor-nav:hover, :focus-visible, [aria-expanded="true"])) .noor-header::before { content: ""; position: absolute; inset: 0 0 -5rem; z-index: -1; background: linear-gradient(rgb(var(--n-photo-veil) / 0.66), rgb(var(--n-photo-veil) / 0.62) calc(100% - 6rem), rgb(var(--n-photo-veil) / 0.3) calc(100% - 3.25rem), rgb(var(--n-photo-veil) / 0.1) calc(100% - 1.5rem), transparent); pointer-events: none; }
+
+/* ── The phone menu ────────────────────────────────────────────────────────── */
+
+/* The menu scrolls between the name above it and what the thumb wants below it. On the buyer's own pages the store
+   draws the sheet around it, so only the popover itself moves. */
+.noor-drawer { display: flex; flex-direction: column; min-block-size: 100%; color: var(--n-ink); background: var(--n-surface); }
+.noor-drawer[popover] { --noor-off: -100%; position: fixed; inset: 0 auto 0 0; display: none; inline-size: min(22rem, 88vw); block-size: 100dvh; max-block-size: none; margin: 0; padding: 0; border: 0; overflow-y: auto; overscroll-behavior: contain; transform: translateX(var(--noor-off)); transition: transform var(--n-change), overlay var(--n-change) allow-discrete, display var(--n-change) allow-discrete; }
+[dir="rtl"] .noor-drawer[popover] { --noor-off: 100%; inset: 0 0 0 auto; }
+.noor-drawer:popover-open { display: flex; transform: none; transition: transform var(--n-open), overlay var(--n-open) allow-discrete, display var(--n-open) allow-discrete; }
 @starting-style { .noor-drawer:popover-open { transform: translateX(var(--noor-off)); } }
 .noor-drawer::backdrop { background: rgb(var(--n-photo-veil) / 0.45); }
-.noor-drawer-top { position: sticky; inset-block-start: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; padding-block: 0.375rem; padding-inline: 1.25rem 0.5rem; background: var(--n-surface); border-block-end: 1px solid var(--n-line); }
-.noor-drawer-title { min-inline-size: 0; font-family: var(--n-display); font-size: var(--n-20); line-height: 1.35; overflow-wrap: anywhere; }
-.noor-drawer .noor-field { margin: 1rem 1.25rem; }
+.noor-drawer-top { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 0.5rem; min-block-size: 3.5rem; padding-inline: 1rem 0.375rem; border-block-end: 1px solid var(--n-line); }
+.noor-drawer-title { min-inline-size: 0; font-size: var(--n-16); font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
 .noor-drawer ul { margin: 0; padding: 0; list-style: none; }
-.noor-drawer-nav { position: relative; padding-inline: 1.25rem; }
+.noor-drawer-nav { position: relative; display: flex; flex: 1 1 0; min-block-size: 14rem; }
+.noor-drawer:not([popover]) .noor-drawer-nav { flex: 1 0 auto; }
+.noor-drawer-list, .noor-drawer.is-drill details[open] { overflow-y: auto; overscroll-behavior: contain; }
+.noor-drawer .noor-drawer-list { flex: 1; min-inline-size: 0; padding-inline: 1rem; }
 .noor-drawer-nav li { border-block-end: 1px solid var(--n-line); }
-.noor-drawer-nav :is(a, summary, .noor-menu-heading) { display: flex; align-items: center; justify-content: space-between; min-block-size: 3.25rem; padding-block: 0.375rem; color: inherit; font-weight: 400; line-height: 1.4; text-decoration: none; overflow-wrap: anywhere; }
+.noor-drawer-list > li:last-child { border: 0; }
+.noor-drawer-nav :is(a, summary, .noor-menu-heading) { display: flex; align-items: center; justify-content: space-between; min-block-size: 3rem; padding-block: 0.375rem; color: inherit; font-size: var(--n-16); line-height: 1.4; text-decoration: none; overflow-wrap: anywhere; }
 .noor-drawer-nav summary { --noor-chev: 45deg; list-style: none; cursor: pointer; }
 .noor-drawer-nav summary::-webkit-details-marker { display: none; }
 [dir="rtl"] .noor-drawer-nav summary { --noor-chev: -45deg; }
-.noor-drawer-nav [aria-current] { font-weight: 600; }
+.noor-drawer-nav :is([aria-current], .noor-menu-heading) { font-weight: 600; }
+.noor-drawer-nav :is(a, summary):focus-visible { outline-offset: -2px; }
 /* A summary's chevron: two borders of a square turned by --noor-chev point down (logical sides, so the turn flips right to left). */
 .noor-drawer-nav summary::after, .noor-drawer.is-drill details[open] > summary::before {
   content: ""; flex: none; inline-size: 0.5rem; block-size: 0.5rem; margin-inline: 0.75rem 0.25rem;
-  border: solid currentColor; border-width: 0; border-block-end-width: 1.6px; border-inline-end-width: 1.6px; opacity: 0.75;
+  border: solid currentColor; border-width: 0; border-block-end-width: 1.5px; border-inline-end-width: 1.5px;
   transform: translateY(-25%) rotate(var(--noor-chev)); transition: transform var(--n-press);
 }
 .noor-drawer-nav details[open] > summary::after { transform: translateY(25%) rotate(calc(var(--noor-chev) + 180deg)); }
 /* In place: a level stands in under its parent. */
-.noor-drawer:not(.is-drill) details > ul { margin-block-end: 0.75rem; padding-inline-start: 0.75rem; border-inline-start: 1px solid var(--n-line); }
+.noor-drawer:not(.is-drill) details > ul { margin-block-end: 0.75rem; padding-inline-start: 1rem; border-inline-start: 1px solid var(--n-line); }
 .noor-drawer:not(.is-drill) details li { border: 0; }
-.noor-drawer:not(.is-drill) details ul :is(a, summary, .noor-menu-heading) { min-block-size: 2.75rem; font-size: var(--n-16); font-weight: 400; }
+.noor-drawer:not(.is-drill) details ul :is(a, summary, .noor-menu-heading) { min-block-size: 2.75rem; }
 /* One level at a time (the theme's phone navigation): an open level covers the one before, and its summary leads back. */
-.noor-drawer.is-drill .noor-drawer-nav { min-block-size: 24rem; }
-.noor-drawer.is-drill details[open] { position: absolute; inset: 0; z-index: 1; overflow-y: auto; padding-inline: 1.25rem; background: var(--n-surface); }
+.noor-drawer.is-drill details[open] { position: absolute; inset: 0; z-index: 1; padding-inline: 1rem; background: var(--n-surface); }
 .noor-drawer.is-drill summary::after { transform: rotate(calc(var(--noor-chev) * -1)); }
 .noor-drawer.is-drill details[open] > summary { justify-content: flex-start; gap: 0.5rem; font-weight: 600; border-block-end: 1px solid var(--n-line); }
 .noor-drawer.is-drill details[open] > summary::before { margin-inline: 0.25rem 0; transform: rotate(calc(var(--noor-chev) * 3)); }
 .noor-drawer.is-drill details[open] > summary::after { content: none; }
-.noor-drawer-foot { display: grid; justify-items: start; gap: 0.5rem; padding: 1rem 1.25rem 1.5rem; }
-.noor-drawer-foot > a { display: inline-flex; align-items: center; gap: 0.5rem; min-block-size: 2.75rem; color: inherit; font-size: var(--n-16); text-decoration: none; }
-
+.noor-drawer-foot { display: grid; flex: none; gap: 0.75rem; padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom, 0px)); border-block-start: 1px solid var(--n-line); }
+.noor-drawer-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: 0 0.75rem; }
+.noor-drawer-links a { display: flex; align-items: center; gap: 0.5rem; min-block-size: 2.75rem; color: inherit; font-size: var(--n-16); line-height: 1.3; text-decoration: none; }
 /* The drawer's search: a field-shaped link that opens the store's live search. */
-.noor-field { display: flex; align-items: center; gap: 0.625rem; min-block-size: 2.75rem; padding-inline: 0.875rem; border: 1px solid var(--n-field); border-radius: var(--n-radius); background: var(--n-bg); color: var(--n-muted); text-decoration: none; }
+.noor-field { display: flex; align-items: center; gap: 0.5rem; min-block-size: 2.75rem; padding-inline: 0.75rem; border: 1px solid var(--n-field); border-radius: var(--n-radius); background: var(--n-bg); color: var(--n-muted); font-size: var(--n-16); text-decoration: none; }

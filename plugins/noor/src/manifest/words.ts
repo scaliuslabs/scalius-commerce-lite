@@ -154,8 +154,8 @@ export const PARTS = {
   },
   header: {
     name: say("Noor header", "নূর হেডার"),
-    description: say("Announcements, a centred logo with full-width menus, search and a phone drawer; a campaign header on landing pages.", "ঘোষণা, মাঝখানে লোগো, পুরো চওড়া মেনু, সার্চ আর ফোনের মেনু; ল্যান্ডিং পেজে ক্যাম্পেইনের হেডার।"),
-    logo: say("Logo", "লোগো"), logoCentre: say("In the middle", "মাঝখানে"), logoFirst: say("First", "শুরুতে"),
+    description: say("Announcements, your logo, the menu, search, account and bag; a drawer on phones and a campaign header on landing pages.", "ঘোষণা, আপনার লোগো, মেনু, সার্চ, অ্যাকাউন্ট আর ব্যাগ; ফোনে পাশ থেকে খোলা মেনু, ল্যান্ডিং পেজে ক্যাম্পেইনের হেডার।"),
+    logo: say("Logo", "লোগো"), logoCentre: say("In the middle", "মাঝখানে"), logoFirst: say("At the start", "শুরুতে"),
     menus: say("Menus", "মেনু"), mega: say("Full-width panels", "পুরো চওড়া প্যানেল"), simple: say("Dropdowns", "ড্রপডাউন"),
     sticky: say("Stay on screen while scrolling", "স্ক্রল করলেও দেখা যাবে"), overHero: say("Over the first section on the homepage", "হোমপেজে প্রথম সেকশনের ওপরে"),
     search: say("Search", "সার্চ"), account: say("Account", "অ্যাকাউন্ট"), announcements: say("Announcements", "ঘোষণাগুলো"), announcement: say("Announcement", "ঘোষণা"),

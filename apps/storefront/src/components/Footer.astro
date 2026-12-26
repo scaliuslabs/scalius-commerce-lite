@@ -6,7 +6,7 @@
 // gets them where it places its `footer.columns` slot. On a buyer's own page a
 // footer skin that asks (`buyerPages`) draws inert in a shadow root
 // (`buyerChrome`, from Layout: components/private/PrivateChrome.astro); the
-// store's forms then sit after it, outside it (Layout's PrivateControlsStrip).
+// store's forms then sit before it, outside it (Layout's PrivateControlsStrip).
 import Skin from "@/components/apps/Skin.astro";
 import PrivateChrome from "@/components/private/PrivateChrome.astro";
 import type { StorefrontColorScheme } from "@scalius/shared/storefront-theme";

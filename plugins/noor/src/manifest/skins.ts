@@ -19,7 +19,7 @@ export const skins = [
   {
     id: "noor_header", target: "header", name: header.name, description: header.description, buyerPages: true,
     settings: [
-      { key: "layout", label: header.logo, type: "select", default: "center", options: [{ value: "center", label: header.logoCentre }, { value: "start", label: header.logoFirst }] },
+      { key: "layout", label: header.logo, type: "select", default: "start", options: [{ value: "start", label: header.logoFirst }, { value: "center", label: header.logoCentre }] },
       { key: "menu_style", label: header.menus, type: "select", default: "mega", options: [{ value: "mega", label: header.mega }, { value: "simple", label: header.simple }] },
       { key: "sticky", label: header.sticky, type: "boolean", default: true },
       { key: "transparent_home", label: header.overHero, type: "boolean", default: false, help: HELP.overHero },
