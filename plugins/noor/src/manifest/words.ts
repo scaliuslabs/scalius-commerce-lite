@@ -187,8 +187,10 @@ export const PARTS = {
   },
   product: {
     name: say("Noor product page", "নূর পণ্যের পেজ"),
-    description: say("The gallery beside the title and the buy form, which stays in view while the page scrolls, then the details, reviews and related products.", "গ্যালারির পাশে নাম ও কেনার ফর্ম, যা স্ক্রল করলেও চোখের সামনে থাকে; তারপর বিস্তারিত, রিভিউ ও কাছাকাছি পণ্য।"),
+    description: say("Large photos, and beside them one column that stays in view: the name, the price, the options and the buttons, then the description and details folded.", "বড় ছবি, আর পাশে একটি কলাম যা সব সময় চোখের সামনে থাকে: নাম, দাম, অপশন ও বাটন, তারপর ভাঁজ করা বিবরণ ও বিস্তারিত।"),
     breadcrumbs: say("Breadcrumbs", "পেজের পথ"), details: say("Description", "বিবরণ"), reviews: say("Reviews", "রিভিউ"), related: say("Related products", "কাছাকাছি পণ্য"),
+    sizeLink: say("Size help page", "সাইজ সহায়তার পেজ"), sizeHelp: say("Shown on products that come in sizes.", "যেসব পণ্যের সাইজ আছে, সেগুলোতে দেখা যায়।"),
+    questions: say("Questions on every product page", "প্রতিটি পণ্যের পেজে প্রশ্ন"), question: say("Question", "প্রশ্ন"), answer: say("Answer", "উত্তর"),
   },
   hero: {
     name: say("Noor hero", "নূর হিরো"),

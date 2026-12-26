@@ -74,7 +74,8 @@ const blocks = {
   product: {
     gallery: { variant: "stacked", settings: {} },
     buyBox: { variant: "classic", settings: { cta: "stack", features: false, details: "below", emi: false, whatsapp: false } },
-    below: ["description", "spec_table", "content_blocks", "reviews", "related", "recently_viewed"],
+    // The description and the details stand folded in the buy column (components/product.tsx).
+    below: ["about_bullets", "content_blocks", "reviews", "related", "recently_viewed"],
     sticky: { phoneTop: "none", phoneBottom: "buy-bar", desktop: "none" },
   },
   footer: { variant: "columns", settings: { tone: "muted", tagline: "", about: "", copyright: "" } },

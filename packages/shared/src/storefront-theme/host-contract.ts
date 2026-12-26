@@ -44,7 +44,7 @@ export const STOREFRONT_HOST_HOOKS = {
   buyForm: {
     "data-buy-part": ["price", "options", "inputs", "purchase-options", "quantity", "actions", "status", "warranty", "stock", "variant-title"],
     "data-buy-field": ["option", "input", "quantity"],
-    "data-buy-field-part": ["label", "control", "value", "error", "help", "counter", "surcharge", "decrease", "increase"],
+    "data-buy-field-part": ["label", "control", "value", "error", "help", "counter", "surcharge", "decrease", "increase", "name"],
     "data-action": ["add-to-cart", "buy-now"],
     "data-state": ["ready", "busy", "unavailable", "idle", "error"],
     "data-option-availability": ["available", "sold_out", "incompatible"],
@@ -55,6 +55,13 @@ export const STOREFRONT_HOST_HOOKS = {
     "data-price-current": [],
     "data-price-regular": [],
     "data-price-badge": [],
+    // A value drawn as its swatch; its `name` part is for assistive technology until a theme shows it.
+    "data-option-swatch": [],
+  },
+  /** What the buy form promises under its buttons: delivery, payment and return, or how a digital item arrives. */
+  productFacts: {
+    "data-product-facts": ["delivery", "digital"],
+    "data-fact-part": ["icon", "title", "detail"],
   },
   /** Offers placed under the product's own (storefront.md, "Placed offers and kits"). */
   placedOffers: {
