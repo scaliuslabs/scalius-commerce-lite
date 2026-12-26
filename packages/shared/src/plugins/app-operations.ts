@@ -250,6 +250,7 @@ export const STABLE_APP_OPERATIONS = {
   "customer_segments.create": "dashboard.resources.customer_segments.create",
   "customer_segments.update": "dashboard.resources.customer_segments.update",
   "customer_segments.list_members": "dashboard.resources.customer_segments.list_members",
+  "customer_consents.create": "dashboard.resources.customer_consents.create",
 
   // ── Reviews ──
   "reviews.list": "dashboard.resources.reviews.list",

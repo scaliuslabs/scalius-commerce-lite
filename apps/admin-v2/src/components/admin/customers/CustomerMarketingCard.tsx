@@ -93,6 +93,7 @@ function ConsentEvent({ event }: { event: CustomerConsentEvent }) {
         {[t(`source.${event.source}`), when(event.createdAt), actor].join(" · ")}
       </p>
       {event.note ? <p className="break-words text-muted-foreground">“{event.note}”</p> : null}
+      {event.consentText ? <p className="break-words text-muted-foreground">{t("agreedTo", { words: event.consentText })}</p> : null}
     </li>
   );
 }

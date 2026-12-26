@@ -126,6 +126,14 @@ The cart, checkout, the receipt and the account have no floating components: no 
 | Thank-you and order status | `order.confirmation`, `account.order` |
 | Account | `account.overview`, `account.profile` |
 
+An order or account slot can ask the buyer something. Declare `fields` on the extension (the same shape as `checkout.attributes`; no file field yet), draw each with `ui.field(key)`, and the block's `ui.route` button sends them all by key. The store keeps none of it. A button for a route with `needs: "order"` names the order the page shows by itself ([A page or form for one order](apps.md#routes)). Words in other languages go in `translations.<tag>.storefront.fields`.
+
+```ts fragment
+storefront: { proxy: true, extensions: [{ target: "account.order", fields: [{ key: "reason", label: "Why?", type: "text", required: true }] }] },
+// extensions["account.order"]:
+ui: ui.view([ui.field("reason"), ui.button("Ask for a return", ui.route("return"))]),
+```
+
 ## Components
 
 A component renders at each of its `targets`. Its props depend on the target, so narrow them with `switch (props.target)`:

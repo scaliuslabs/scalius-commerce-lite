@@ -156,7 +156,8 @@ export const ui = {
       ({ type: "list", ...options, items: items.map(pieces) }),
   },
   /**
-   * One of the app's checkout attributes, drawn by the store (buyer). `choices`
+   * One of the app's checkout attributes, or at an order or account slot one of the extension's own `fields`
+   * (the block's `ui.route` button sends those), drawn by the store (buyer). `choices`
    * (a `text` attribute only, at most 50) offers what the extension computed
    * now, such as the open delivery slots from a list read; the app's
    * `cart.validate` still checks the answer.

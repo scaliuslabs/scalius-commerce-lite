@@ -73,6 +73,12 @@ export function translationCoverage(manifest: Manifest, tag: string, words: Read
     if (field.help) need(`checkout.attributes.${field.key}.help`, own?.help);
     for (const choice of field.choices ?? []) need(`checkout.attributes.${field.key}.choices.${choice.value}`, own?.choices?.[choice.value]);
   }
+  for (const field of new Map((manifest.storefront?.extensions ?? []).flatMap((extension) => (extension.fields ?? []).map((field) => [field.key, field]))).values()) {
+    const own = text?.storefront?.fields?.[field.key];
+    need(`storefront.fields.${field.key}.label`, own?.label);
+    if (field.help) need(`storefront.fields.${field.key}.help`, own?.help);
+    for (const choice of field.choices ?? []) need(`storefront.fields.${field.key}.choices.${choice.value}`, own?.choices?.[choice.value]);
+  }
   for (const input of manifest.checkout?.lineInputs ?? []) {
     const own = text?.checkout?.lineInputs?.[input.key];
     need(`checkout.lineInputs.${input.key}.label`, own?.label);

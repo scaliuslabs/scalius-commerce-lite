@@ -623,6 +623,14 @@ export interface PluginRouteRequest {
    */
   customer?: { id: string; roles: PluginCustomerRole[] } | null;
   /**
+   * A public route with `needs: "order"`: the order this buyer proved, a
+   * guest's too. Never null there; absent on every other route. Work with this
+   * id, not with one the page or the form sent, and read the rest with
+   * `ctx.api.call("orders.get", { path: { id: request.order.id } })` if the
+   * app has `read_orders`.
+   */
+  order?: { id: string } | null;
+  /**
    * Public routes: the store's own pages to link and redirect to (never
    * hard-code `/account`). Root paths: on a market presence page the
    * platform keeps every link, form action and redirect inside the presence.

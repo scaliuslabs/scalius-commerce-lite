@@ -178,6 +178,8 @@ export const ROUTE_TABLE = [
   { mount: "/admin/resources", router: "adminResourceDigitalRoutes", group: "admin-sales" },
   { mount: "/admin/resources", router: "adminResourceWarrantyRoutes", group: "admin-sales" },
   { mount: "/admin/resources", router: "adminResourceReviewRoutes", group: "admin-sales" },
+  // A marketing consent an app collected (write_marketing).
+  { mount: "/admin/resources", router: "adminResourceCustomerConsentRoutes", group: "admin-sales" },
   // The staff directory an app reads to attribute work (read_staff).
   { mount: "/admin/resources", router: "adminResourceStaffRoutes", group: "admin-sales" },
   { mount: "/admin/categories", router: "adminCategoryRoutes", group: "admin-catalog" },
