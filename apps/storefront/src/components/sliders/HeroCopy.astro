@@ -172,8 +172,13 @@ const styles = tone === "band" ? bannerCopyStyles(look, (await currentRequestThe
   }
 
   @media (min-width: 48rem) {
+    /* The wider the picture, the longer the fade: a short one reads as a dark cloud. */
+    .site-root .hero-copy {
+      --copy-fade: clamp(2rem, 4vw, 4rem);
+    }
+
     .site-root .hero-copy[data-size="lg"] {
-      --copy-fade: 3.5rem;
+      --copy-fade: clamp(3.5rem, 6.5vw, 6.5rem);
     }
 
     .site-root .hero-copy-body {
