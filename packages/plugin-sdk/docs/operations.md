@@ -2,7 +2,7 @@
 
 # Stable app API reference
 
-Every operation an app may call with `ctx.api.call(name, { path, query, body, idempotencyKey })`: 281 operations in 69 areas, generated from the contract this SDK release is sealed with (`stableContract` in `@scalius/plugin-sdk/testing`, which `createContractApi` checks calls against). Each answers `{ ok, status, data, error }`; `data` is the response below. A scope listed is enough on its own: a `write_*` scope includes its `read_*`. An app gets the whole answer (buyer contact fields read `null` without their scope) or a refusal, never an answer with fields left out. Money is integer minor units beside a `currency`; every list takes `cursor` and `limit` and answers `nextCursor`.
+Every operation an app may call with `ctx.api.call(name, { path, query, body, idempotencyKey })`: 283 operations in 69 areas, generated from the contract this SDK release is sealed with (`stableContract` in `@scalius/plugin-sdk/testing`, which `createContractApi` checks calls against). Each answers `{ ok, status, data, error }`; `data` is the response below. A scope listed is enough on its own: a `write_*` scope includes its `read_*`. An app gets the whole answer (buyer contact fields read `null` without their scope) or a refusal, never an answer with fields left out. Money is integer minor units beside a `currency`; every list takes `cursor` and `limit` and answers `nextCursor`.
 
 ## Operations
 
@@ -45,7 +45,7 @@ Every operation an app may call with `ctx.api.call(name, { path, query, body, id
 | order_margins | [`list`](#order_marginslist) |
 | order_timeline | [`list`](#order_timelinelist) |
 | order_uploads | [`list`](#order_uploadslist) |
-| orders | [`create`](#orderscreate), [`get`](#ordersget), [`list`](#orderslist), [`mark_delivered`](#ordersmark_delivered), [`mark_pickup_ready`](#ordersmark_pickup_ready), [`quote`](#ordersquote), [`release_hold`](#ordersrelease_hold), [`set_status`](#ordersset_status), [`update`](#ordersupdate) |
+| orders | [`bulk_tag`](#ordersbulk_tag), [`create`](#orderscreate), [`get`](#ordersget), [`list`](#orderslist), [`mark_delivered`](#ordersmark_delivered), [`mark_pickup_ready`](#ordersmark_pickup_ready), [`quote`](#ordersquote), [`release_hold`](#ordersrelease_hold), [`set_status`](#ordersset_status), [`set_tags`](#ordersset_tags), [`update`](#ordersupdate) |
 | pages | [`create`](#pagescreate), [`get`](#pagesget), [`list`](#pageslist), [`update`](#pagesupdate) |
 | payment_methods | [`delete`](#payment_methodsdelete), [`list`](#payment_methodslist) |
 | payments | [`capture`](#paymentscapture), [`charge`](#paymentscharge), [`create`](#paymentscreate), [`list`](#paymentslist), [`void`](#paymentsvoid) |
@@ -3547,6 +3547,28 @@ Response `data`:
 
 ## orders
 
+### orders.bulk_tag
+
+`POST /api/v1/admin/resources/orders/bulk-tag`. Scopes: any one of `write_orders`. Risk: write.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+
+Body:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `orderIds` | string[] | yes | 1 to 500 items |
+| `add` | string[] |  | at most 10 items |
+| `remove` | string[] |  | at most 10 items |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `orders` | integer | yes | Orders the change was made on |
+| `notFound` | string[] | yes |  |
+| `full` | string[] | yes |  |
+
 ### orders.create
 
 `POST /api/v1/admin/resources/orders`. Scopes: any one of `write_orders`. Risk: write.
@@ -3621,6 +3643,7 @@ Parameters:
 | `email` | query | string |  | The buyer's email, matched whole. Needs read_customer_emails; at most 254 characters; email |
 | `phone` | query | string |  | The buyer's phone in E.164, matched whole. Needs read_customer_phones; pattern `^\+[1-9]\d{6,14}$` |
 | `trashed` | query | "true" \| "false" |  | true lists trashed orders instead |
+| `tag` | query | string |  | Orders with this tag (any case); 1 to 40 characters |
 | `overdue` | query | "true" |  | true lists only overdue invoices: deferred (net terms) orders whose `paymentTerms.dueAt` has passed with money still due |
 | `discountCode` | query | string |  | Only orders that redeemed this discount code at checkout (case and surrounding spaces ignored): an affiliate's or a campaign's orders. A code matches the orders of the discount that holds it now; each order's `discountApplications` names the codes it used; 1 to 64 characters |
 
@@ -3763,6 +3786,30 @@ Body:
 | `reason` | "customer_changed_mind" \| "unreachable" \| "fake_order" \| "out_of_stock" \| "other" |  |  |
 | `notifyCustomer` | boolean |  | False sends the customer no message about this change (a test or duplicate order). Default true |
 | `expectedRevision` | integer |  | The order's revision you read: `revision` in the order orders.get and every order write answer (the dashboard's order page calls it `version`). A change since is refused with 409 `order_revision_conflict` and nothing changes. Omit it to act on the order as it is; at least 1 |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `order` | [OrderResource](#orderresource) | yes |  |
+
+### orders.set_tags
+
+`PUT /api/v1/admin/resources/orders/{id}/tags`. Scopes: any one of `write_orders`. Risk: write.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | path | string | yes | 1 to 128 characters |
+
+Body:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `tags` | string[] | yes | at most 50 items |
 
 Response `data`:
 
@@ -6605,6 +6652,7 @@ Parameters:
 | Name | In | Type | Required | Notes |
 | --- | --- | --- | --- | --- |
 | `id` | path | string | yes | 1 to 128 characters |
+| `salesChannelId` | query | string |  | Count `sellable` for this sales channel; at most 160 characters |
 
 Response `data`:
 
@@ -6812,7 +6860,7 @@ Body:
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `url` | string | yes | HTTPS endpoint on one of the app's approved hosts (`allowedHosts`). Private, loopback and reserved addresses are refused; 1 to 2048 characters |
-| `topics` | ("*" \| "order.*" \| "return.*" \| "product.*" \| "variant.*" \| "purchase_order.*" \| "inventory_transfer.*" \| "customer.*" \| "fulfillment.*" \| "refund.*" \| "shipment.*" \| "payment.*" \| "checkout.*" \| "discount.*" \| "review.*" \| "gift_card.*" \| "gift_card_transaction.*" \| "object.*" \| "conversation.*" \| "payout.*" \| "warranty.*" \| "order.created" \| "order.updated" \| "order.paid" \| "order.cancelled" \| "order.expired" \| "order.refunded" \| "return.updated" \| "product.created" \| "product.updated" \| "product.deleted" \| "product.publication_changed" \| "variant.inventory_changed" \| "purchase_order.updated" \| "inventory_transfer.updated" \| "customer.created" \| "customer.updated" \| "customer.consent_changed" \| "fulfillment.created" \| "fulfillment.voided" \| "refund.created" \| "refund.updated" \| "shipment.updated" \| "payment.updated" \| "checkout.abandoned" \| "discount.created" \| "discount.updated" \| "discount.deleted" \| "discount.redeemed" \| "review.created" \| "review.updated" \| "gift_card.created" \| "gift_card.updated" \| "gift_card_transaction.created" \| "object.created" \| "object.updated" \| "object.deleted" \| "customer.erased" \| "conversation.message_received" \| "payout.created" \| "payout.updated" \| "payout.reversal_updated" \| "warranty.issued" \| "warranty.voided")[] | yes | 1 to 100 items |
+| `topics` | ("*" \| "order.*" \| "return.*" \| "product.*" \| "variant.*" \| "purchase_order.*" \| "inventory_transfer.*" \| "customer.*" \| "fulfillment.*" \| "refund.*" \| "shipment.*" \| "payment.*" \| "checkout.*" \| "discount.*" \| "review.*" \| "gift_card.*" \| "gift_card_transaction.*" \| "object.*" \| "conversation.*" \| "payout.*" \| "warranty.*" \| "order.created" \| "order.updated" \| "order.paid" \| "order.cancelled" \| "order.expired" \| "order.refunded" \| "return.updated" \| "product.created" \| "product.updated" \| "product.deleted" \| "product.publication_changed" \| "variant.inventory_changed" \| "purchase_order.updated" \| "inventory_transfer.updated" \| "customer.created" \| "customer.updated" \| "customer.consent_changed" \| "fulfillment.created" \| "fulfillment.voided" \| "refund.created" \| "refund.updated" \| "shipment.updated" \| "payment.updated" \| "checkout.abandoned" \| "discount.created" \| "discount.updated" \| "discount.deleted" \| "discount.redeemed" \| "review.created" \| "review.updated" \| "gift_card.created" \| "gift_card.updated" \| "gift_card_transaction.created" \| "object.created" \| "object.updated" \| "object.deleted" \| "customer.erased" \| "conversation.message_received" \| "payout.created" \| "payout.updated" \| "payout.reversal_updated" \| "warranty.issued" \| "warranty.voided" \| "order.delivered" \| "order.tags_changed" \| "customer.tags_changed" \| "variant.sellable_changed")[] | yes | 1 to 100 items |
 | `description` | string \| null |  | at most 200 characters |
 | `customerData` | ("name" \| "email" \| "phone" \| "address")[] |  | The buyer contact data deliveries include, within the app's protected data scopes; the rest read null. None by default; at most 4 items |
 
@@ -6883,7 +6931,7 @@ Body:
 | --- | --- | --- | --- |
 | `expectedRevision` | integer | yes | The subscription's `revision` you read; a stale one is refused with 409; at least 0 |
 | `url` | string |  | HTTPS endpoint on one of the app's approved hosts (`allowedHosts`). Private, loopback and reserved addresses are refused; 1 to 2048 characters |
-| `topics` | ("*" \| "order.*" \| "return.*" \| "product.*" \| "variant.*" \| "purchase_order.*" \| "inventory_transfer.*" \| "customer.*" \| "fulfillment.*" \| "refund.*" \| "shipment.*" \| "payment.*" \| "checkout.*" \| "discount.*" \| "review.*" \| "gift_card.*" \| "gift_card_transaction.*" \| "object.*" \| "conversation.*" \| "payout.*" \| "warranty.*" \| "order.created" \| "order.updated" \| "order.paid" \| "order.cancelled" \| "order.expired" \| "order.refunded" \| "return.updated" \| "product.created" \| "product.updated" \| "product.deleted" \| "product.publication_changed" \| "variant.inventory_changed" \| "purchase_order.updated" \| "inventory_transfer.updated" \| "customer.created" \| "customer.updated" \| "customer.consent_changed" \| "fulfillment.created" \| "fulfillment.voided" \| "refund.created" \| "refund.updated" \| "shipment.updated" \| "payment.updated" \| "checkout.abandoned" \| "discount.created" \| "discount.updated" \| "discount.deleted" \| "discount.redeemed" \| "review.created" \| "review.updated" \| "gift_card.created" \| "gift_card.updated" \| "gift_card_transaction.created" \| "object.created" \| "object.updated" \| "object.deleted" \| "customer.erased" \| "conversation.message_received" \| "payout.created" \| "payout.updated" \| "payout.reversal_updated" \| "warranty.issued" \| "warranty.voided")[] |  | 1 to 100 items |
+| `topics` | ("*" \| "order.*" \| "return.*" \| "product.*" \| "variant.*" \| "purchase_order.*" \| "inventory_transfer.*" \| "customer.*" \| "fulfillment.*" \| "refund.*" \| "shipment.*" \| "payment.*" \| "checkout.*" \| "discount.*" \| "review.*" \| "gift_card.*" \| "gift_card_transaction.*" \| "object.*" \| "conversation.*" \| "payout.*" \| "warranty.*" \| "order.created" \| "order.updated" \| "order.paid" \| "order.cancelled" \| "order.expired" \| "order.refunded" \| "return.updated" \| "product.created" \| "product.updated" \| "product.deleted" \| "product.publication_changed" \| "variant.inventory_changed" \| "purchase_order.updated" \| "inventory_transfer.updated" \| "customer.created" \| "customer.updated" \| "customer.consent_changed" \| "fulfillment.created" \| "fulfillment.voided" \| "refund.created" \| "refund.updated" \| "shipment.updated" \| "payment.updated" \| "checkout.abandoned" \| "discount.created" \| "discount.updated" \| "discount.deleted" \| "discount.redeemed" \| "review.created" \| "review.updated" \| "gift_card.created" \| "gift_card.updated" \| "gift_card_transaction.created" \| "object.created" \| "object.updated" \| "object.deleted" \| "customer.erased" \| "conversation.message_received" \| "payout.created" \| "payout.updated" \| "payout.reversal_updated" \| "warranty.issued" \| "warranty.voided" \| "order.delivered" \| "order.tags_changed" \| "customer.tags_changed" \| "variant.sellable_changed")[] |  | 1 to 100 items |
 | `description` | string \| null |  | at most 200 characters |
 | `customerData` | ("name" \| "email" \| "phone" \| "address")[] |  | The buyer contact data deliveries include, within the app's protected data scopes; the rest read null. None by default; at most 4 items |
 | `status` | "active" \| "disabled" |  |  |
@@ -7714,6 +7762,7 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `createdAt` | string | yes | 1 to 40 characters; ISO 8601 date-time |
 | `updatedAt` | string | yes | 1 to 40 characters; ISO 8601 date-time |
 | `deletedAt` | string \| null | yes | 1 to 40 characters; ISO 8601 date-time |
+| `tags` | string[] | yes |  |
 
 ### PageResource
 
@@ -8312,6 +8361,7 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `updatedAt` | string | yes | 1 to 40 characters; ISO 8601 date-time |
 | `barcode` | string \| null | yes | at most 4000 characters |
 | `retiredAt` | string \| null | yes | 1 to 40 characters; ISO 8601 date-time |
+| `sellable` | integer \| null | yes |  |
 
 ### WarrantyResource
 

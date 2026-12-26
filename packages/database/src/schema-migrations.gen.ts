@@ -248,5 +248,5 @@ export const SCHEMA_MIGRATIONS = [
   { version: 295, name: "0295_lists_by_change", sourceSha256: "3fb6e1eee9daaa9ca0f9cac2d3b8355d2b88d519e5d311efad48ae26adacf092" },
   { version: 296, name: "0296_order_refund_charges", sourceSha256: "73838682c157e4cbae3108de206ebebc0baaaa657418ec361275b1beb0668bb6" },
   { version: 297, name: "0297_sku_customs_facts", sourceSha256: "4a5e4fe20056e1faf87481ac46676671b78d66b3820dc73bc35112367bf3d2f3" },
-  { version: 298, name: "0298_what_rules_start_from", sourceSha256: "6d0b466a1f439530e8c2361f9a705ae6acbba7c282f9eceb7a4f190ff0fd698a" },
+  { version: 298, name: "0298_what_rules_start_from", sourceSha256: "c150fef50ba973ad9599d5977e78b1a964526b490ee06332d6168edea312033f" },
 ] as const;
