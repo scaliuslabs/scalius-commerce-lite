@@ -508,7 +508,21 @@ async function dispatchClaimedNotification(
       conversationId: claim.subjectId,
       notificationType: claim.notificationType,
       seq: Number(claim.data.seq),
-    }, messagingRuntime(db, env, ctx));
+      ...(typeof claim.data.payLink === "string" ? { payLink: claim.data.payLink } : {}),
+    }, {
+      ...messagingRuntime(db, env, ctx),
+      withPayLink: async ({ orderId, words, channel, address, customerId }) => {
+        const { makeMessagePayLink, withPayLinkShown } = await import("../notification-content/message-pay-link");
+        const link = await makeMessagePayLink(db, env.STOREFRONT_URL, orderId, channel === "whatsapp" ? { phone: address, chatCustomerId: customerId } : { chatCustomerId: customerId });
+        return "url" in link ? {
+          words: withPayLinkShown(words, link.url),
+          left: async () => {
+            const { recordOrderEvent } = await import("@scalius/core/modules/orders");
+            await recordOrderEvent(db, { orderId, kind: "payment_link", actorId: null, data: { change: "sent", via: "chat" }, requestKey: `sent:${claim.outboxId}` });
+          },
+        } : null;
+      },
+    });
     if (outcome.kind === "nothing_to_send") {
       // Ids only: the line's text never reaches a log.
       console.log(`[notifications] Conversation notification ${claim.outboxId} had nothing to send: ${outcome.reason}`);

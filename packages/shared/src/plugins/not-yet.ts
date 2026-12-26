@@ -8,9 +8,8 @@ import { SCALIUS_PLATFORM_VERSION } from "./api-version";
 
 const notYet = (what: string, instead: string) => `${what} not yet in this version of Scalius (${SCALIUS_PLATFORM_VERSION}). ${instead}`;
 
-/** What `ctx.files.create` and `append` (`files_unavailable`), `ctx.messaging.chat` (`messaging_unavailable`) and `screen.download` answer. */
+/** What `ctx.files.create` and `append` (`files_unavailable`) and `screen.download` answer. */
 export const FILES_NOT_YET = notYet("Files an app makes are", "Answer the data as JSON, or show it on a page of yours that staff can print.");
-export const CHAT_NOT_YET = notYet("Messages an app starts on WhatsApp or Messenger are", "Send ctx.messaging.sms or email, or answer an open thread with conversations.create_message.");
 export const DOWNLOADS_NOT_YET = notYet("Downloads from a full screen are", "Print a page with screen.print, which can save it as a PDF.");
 
 type Issue = { path: string; message: string };

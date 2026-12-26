@@ -164,7 +164,7 @@ export function describeTimelineEvent(
       }
       return {
         text: t(text(data.change) === "off" ? "timeline.paymentLinksOff"
-          : via === "email" ? "timeline.paymentLinkEmailed" : via === "sms" ? "timeline.paymentLinkTexted" : "timeline.paymentLinkCopied"),
+          : via === "email" ? "timeline.paymentLinkEmailed" : via === "sms" ? "timeline.paymentLinkTexted" : via === "chat" ? "timeline.paymentLinkChatted" : "timeline.paymentLinkCopied"),
         detail: null,
       };
     }

@@ -31,7 +31,7 @@ export const APP_ERROR_CODE_NAMES = [
   "payment_outcome_unknown", "payment_in_progress", "payment_not_possible", "payment_method_customer_mismatch",
   "provider_invalid_response", "app_gift_card_limit", "payout_provider_unavailable", "payout_reversal_unsupported",
   "payout_not_reversible", "payout_reversal_exceeds_payout", "payout_reversal_currency_mismatch",
-  "payout_reversal_outcome_unknown", "payout_outcome_unknown", "conversation_channel_unavailable",
+  "payout_reversal_outcome_unknown", "payout_outcome_unknown", "conversation_channel_unavailable", "pay_link_refused",
   "sales_channel_product_unpublished", "pos_sales_channel_not_owned", "pos_location_unavailable",
   "pos_location_not_on_channel", "pos_staff_unknown", "pos_tender_short", "pos_change_without_cash",
   "digital_access_order_unpaid", "digital_access_order_closed", "digital_access_order_on_hold",

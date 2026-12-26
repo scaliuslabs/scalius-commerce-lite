@@ -1221,6 +1221,7 @@ Body:
 | --- | --- | --- | --- |
 | `body` | string | yes | The text. A public reply reaches the buyer by the thread's own way: email for storefront threads, the chat channel for channel threads; 1 to 5000 characters |
 | `visibility` | "public" \| "internal" |  | `internal`: a staff note the buyer never sees; default `"public"` |
+| `payLink` | string |  | An order of this thread's buyer: the store writes its private pay link where `body` says `{payLink}`, as the reply leaves. Only in a chat-channel thread; needs read_orders. The link is never answered: the line reads back with a word in its place; 1 to 128 characters |
 
 Response `data`:
 
@@ -3511,7 +3512,7 @@ Body:
 | `shippingMethodId` | string \| null |  | The delivery or pickup method; a physical line needs one with an address, or a pickup method; 1 to 180 characters |
 | `shippingAddress` | { countryCode: string, company?: string \| null, line1: string, line2?: string \| null, dependentLocality?: string \| null, locality?: string \| null, adminArea?: string \| null, postalCode?: string \| null, placeIds?: { city?, zone?, area? } } \| null |  | Where it ships; none for pickup, digital and service orders |
 | `billingAddress` | { countryCode: string, company?: string \| null, line1?: string \| null, line2?: string \| null, dependentLocality?: string \| null, locality?: string \| null, adminArea?: string \| null, postalCode?: string \| null, placeIds?: { city?, zone?, area? }, name?: string \| null } \| null |  | Omit or null when the shipping address bills |
-| `shippingMinor` | integer | yes | The delivery charge, in minor units of the store currency; 0 to 9000000000000 |
+| `shippingMinor` | "store" \| integer | yes | The delivery charge: an amount in minor units of the store currency, or `"store"`, what the store itself asks for the option in `shippingMethodId` at this address (what a buyer pays at checkout, free delivery over an amount included). Never left out |
 | `discountMinor` | integer |  | An order discount set by hand, in minor units of the store currency; 0 to 9000000000000 |
 | `paymentMethod` | "cod" \| "net_terms" |  | How the buyer pays: `cod` (cash on delivery) or `net_terms` (an invoice paid later by its due date: the order is placed unpaid, its stock reserved, and its payments are recorded with payments.create); default `"cod"` |
 | `paymentTerms` | { kind: "net", days: integer } |  | An invoice's terms, `{ kind: "net", days }` (1 to 365): the order is due that many days after it is placed. Only with `net_terms`; omitted, the store's net days (Settings → Payments) |
@@ -3647,7 +3648,7 @@ Body:
 | `shippingMethodId` | string \| null |  | The delivery or pickup method; a physical line needs one with an address, or a pickup method; 1 to 180 characters |
 | `shippingAddress` | { countryCode: string, company?: string \| null, line1: string, line2?: string \| null, dependentLocality?: string \| null, locality?: string \| null, adminArea?: string \| null, postalCode?: string \| null, placeIds?: { city?, zone?, area? } } \| null |  | Where it ships; none for pickup, digital and service orders |
 | `billingAddress` | { countryCode: string, company?: string \| null, line1?: string \| null, line2?: string \| null, dependentLocality?: string \| null, locality?: string \| null, adminArea?: string \| null, postalCode?: string \| null, placeIds?: { city?, zone?, area? }, name?: string \| null } \| null |  | Omit or null when the shipping address bills |
-| `shippingMinor` | integer | yes | The delivery charge, in minor units of the store currency; 0 to 9000000000000 |
+| `shippingMinor` | "store" \| integer | yes | The delivery charge: an amount in minor units of the store currency, or `"store"`, what the store itself asks for the option in `shippingMethodId` at this address (what a buyer pays at checkout, free delivery over an amount included). Never left out |
 | `discountMinor` | integer |  | An order discount set by hand, in minor units of the store currency; 0 to 9000000000000 |
 | `paymentMethod` | "cod" \| "net_terms" |  | How the buyer pays: `cod` (cash on delivery) or `net_terms` (an invoice paid later by its due date: the order is placed unpaid, its stock reserved, and its payments are recorded with payments.create); default `"cod"` |
 | `paymentTerms` | { kind: "net", days: integer } |  | An invoice's terms, `{ kind: "net", days }` (1 to 365): the order is due that many days after it is placed. Only with `net_terms`; omitted, the store's net days (Settings → Payments) |
@@ -7533,13 +7534,14 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `lines` | { productId: string, variantId: string, title: string, quantity: integer, unitPriceMinor: integer, totalMinor: integer }[] | yes |  |
 | `subtotalMinor` | integer | yes | at least 0 |
 | `discountMinor` | integer | yes | Every discount: the one set by hand and the store's apps'. Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency; at least 0 |
-| `shippingMinor` | integer | yes | Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency; at least 0 |
+| `shippingMinor` | integer \| null | yes | Delivery; null while the buyer has yet to choose one of `deliveryOptions`: tax and the total then hold no delivery. Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency; at least 0 |
 | `taxMinor` | integer | yes | Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency; at least 0 |
 | `totalMinor` | integer | yes | at least 0 |
 | `taxLabel` | string | yes |  |
 | `pricesIncludeTax` | boolean | yes |  |
 | `appDiscounts` | { appId: string, title: string, amountMinor: integer, shippingMinor: integer }[] | yes |  |
 | `pointOfSale` | { locationId: string, tenderedMinor: integer, changeMinor: integer, dueMinor: integer } \| null | yes | An in-person sale: its counter and what its tenders pay; null otherwise |
+| `deliveryOptions` | { shippingMethodId: string, name: string, kind: "delivery" \| "pickup", amountMinor: integer }[] \| null | yes | What the store offers at the address, when the quote asked with `shippingMinor: "store"` and no `shippingMethodId`: as checkout shows them, the apps' changes included. Empty: the store does not deliver there. Null otherwise |
 
 ### OrderResource
 

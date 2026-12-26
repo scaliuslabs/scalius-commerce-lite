@@ -92,6 +92,12 @@ export const messagingTemplateSchema = z.object({
   buttonParameter: z.string().min(1).max(1024).optional(),
 }).strict();
 
+/** A template as an app names it in `ctx.messaging.chat`: sign-in codes, the one use of a button's value, are the store's own. */
+export const appChatTemplateSchema = messagingTemplateSchema.omit({ buttonParameter: true }).extend({
+  // WhatsApp refuses an empty value, and one with a line break or a tab.
+  parameters: z.array(z.string().max(1024).refine((value) => value.trim() !== "" && !/[\n\r\t]/.test(value), "Each of parameters is words on one line, never empty.")).max(10).default([]),
+}).strict();
+
 export const messagingSendInputSchema = z.object({
   channel: messagingChannelSchema,
   /** E.164 (`+8801XXXXXXXXX`) for WhatsApp and Viber; the channel's own recipient id otherwise. */

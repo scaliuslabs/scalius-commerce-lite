@@ -321,7 +321,7 @@ function createContext(seed: PluginContextSeed, bridge: PluginRuntimeBridge, log
       email: (input: unknown) => send(() => bridge.messagingEmail(input)),
       sms: (input: unknown) => send(() => bridge.messagingSms(input)),
       chat: (input: unknown) => send(() => {
-        if (!bridge.messagingChat) throw new Error("[messaging_unavailable] This platform does not start chat messages for apps yet: use sms or email for now.");
+        if (!bridge.messagingChat) throw new Error("[messaging_unavailable] This platform does not start chat messages for apps: use sms or email.");
         return bridge.messagingChat(input);
       }),
       notifyStaff: (input: unknown) => send(() => bridge.messagingNotifyStaff(input)),

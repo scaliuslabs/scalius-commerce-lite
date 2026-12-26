@@ -24528,6 +24528,21 @@
    "status": 422,
    "meaning": "The thread's chat channel has no installed, active, set-up messaging provider to carry a public reply; add an internal note or set the app up."
   },
+  "pay_link_refused": {
+   "status": 422,
+   "meaning": "The reply's pay link cannot go (details.reason): `not_their_order`, `nothing_to_pay` (paid or closed), `not_payable` (no online method, a held card, or a checkout that ran out), `links_off` (staff turned them off), or `no_chat_channel` (the buyer reads the thread on their order page). Nothing was posted.",
+   "details": {
+    "type": "object",
+    "properties": {
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "reason"
+    ]
+   }
+  },
   "sales_channel_product_unpublished": {
    "status": 422,
    "meaning": "An order or quote on an app's sales channel names a product not published to it (details.productIds); publish it to the channel first. Nothing was written.",
@@ -28625,6 +28640,10 @@
     },
     "messages.smsChars": {
      "value": 1000,
+     "loosens": "up"
+    },
+    "messages.chatChars": {
+     "value": 3500,
      "loosens": "up"
     },
     "messages.personPerDay": {

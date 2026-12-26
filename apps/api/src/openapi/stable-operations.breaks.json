@@ -4996,5 +4996,12 @@
   "change": "inventory.adjust input body: additional properties are no longer accepted.",
   "reason": "Pre-release (one stock, Dec 26, 2026): `inventory.adjust` moves the units on hand and nothing else. The separate pre-order stock leaves the platform before pre-orders are built, and no shop sells from it. Leave `pool` out; a key the operation does not know is refused with 400, because one that was ignored would still move the stock.",
   "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "8f1f6837b037cc34",
+  "change": "orders.quote output data.quote.shippingMinor: the response may now be null.",
+  "reason": "Pre-release (selling in a chat, Dec 26, 2026): null only answers `shippingMinor: \"store\"` without a `shippingMethodId`, which is new: the buyer has yet to choose one of `deliveryOptions`, and no total holds delivery. A quote with an amount, or with a method, answers a number as before.",
+  "type": "break"
  }
 ]

@@ -1,6 +1,9 @@
 // App messaging (`ctx.messaging`, COMMERCE-HOOKS H5 "Messaging"): the limits
 // the host and the SDK's test harness share. Part of the versioned plugin API.
 //
+// `payLink: orderId` puts that order's private pay link where the words say
+// `{payLink}`. The store makes it while the message leaves; the app never gets it.
+//
 // `to` names one person (`Person`), and the platform finds the address and
 // never returns it:
 //   - `{ customer }` needs `read_customers`;
@@ -29,7 +32,9 @@ export const PLUGIN_MESSAGE_LIMITS = {
   textBytes: 50 * 1024,
   /** SMS text, in characters. */
   smsChars: 1000,
-  /** Emails and SMS, marketing aside, one app sends one person (their address) in 24 hours; staff are not counted. */
+  /** Free words in a chat, in characters (room is left for a pay link and the unsubscribe line). */
+  chatChars: 3500,
+  /** Emails, SMS and chat messages, marketing aside, one app sends one person (their address) in 24 hours; staff are not counted. */
   personPerDay: 10,
 } as const;
 
@@ -37,6 +42,16 @@ export const PLUGIN_MESSAGE_LIMITS = {
 export const PLUGIN_MESSAGE_KEY_SECONDS = 24 * 60 * 60;
 /** A marketing message's key is remembered this long, claimed or sent: no buyer gets one message twice. */
 export const PLUGIN_MARKETING_KEY_SECONDS = 90 * 24 * 60 * 60;
+
+/** How long after a buyer's last message these channels take free words from the store: WhatsApp's, Messenger's and Instagram's own rule. */
+export const CHAT_WINDOW_SECONDS = 24 * 60 * 60;
+const CHAT_WINDOW_CHANNELS: ReadonlySet<string> = new Set(["whatsapp", "messenger", "instagram"]);
+/** Whether free words may go to a buyer who last wrote on `channel` at `lastInboundAt` (epoch seconds; null: never). */
+export const chatWindowOpen = (channel: string, lastInboundAt: number | null, now: number): boolean =>
+  lastInboundAt !== null && (!CHAT_WINDOW_CHANNELS.has(channel) || lastInboundAt > now - CHAT_WINDOW_SECONDS);
+
+/** Where a message's words take the pay link of the order its `payLink` names. */
+export const PAY_LINK_MARK = "{payLink}";
 
 /** The scope that lets an app message any address (`PLUGIN_SCOPES.send_messages_any`). */
 export const PLUGIN_MESSAGE_ANY_SCOPE = "send_messages_any" as const;
@@ -53,13 +68,20 @@ export const PLUGIN_MESSAGE_ANY_SCOPE = "send_messages_any" as const;
  *  - `provider_failed`: the provider certainly did not take it: `refused` when it never takes this
  *    message, `later` when it may, for one once the merchant corrects the store's own sender;
  *  - `unconfirmed`: it may have gone, now or in an earlier send under this key, so it is not
- *    sent again.
+ *    sent again;
+ *  - `window_closed`: a chat takes free words only for 24 hours after the buyer last wrote there, and
+ *    there was no `template` that may go instead;
+ *  - `nothing_to_pay`: the order of `payLink` is paid or closed;
+ *  - `not_payable`: it owes money that no link can take now: the store has no online method on, a card is
+ *    already held for it, or its checkout ran out;
+ *  - `links_off`: staff turned that order's links off;
+ *  - `not_their_order`: the order of `payLink` is not the reader's.
  */
-export const PLUGIN_MESSAGE_REFUSALS = ["no_consent", "no_contact", "quiet_hours", "limit", "provider_failed", "unconfirmed"] as const;
+export const PLUGIN_MESSAGE_REFUSALS = ["no_consent", "no_contact", "quiet_hours", "limit", "provider_failed", "unconfirmed", "window_closed", "nothing_to_pay", "not_payable", "links_off", "not_their_order"] as const;
 export type PluginMessageRefusal = (typeof PLUGIN_MESSAGE_REFUSALS)[number];
 
 /**
- * What `ctx.messaging.email` and `sms` answer. Read `status`:
+ * What `ctx.messaging.email`, `sms` and `chat` answer. Read `status`:
  *  - `sent`: the provider took it (`duplicate`: under this key before);
  *  - `later`: it has not gone and may go from `at` on (ISO 8601): make the same call then. A job
  *    step passes the time on: `return { at: answer.at }`;
@@ -98,7 +120,7 @@ export type PluginMessageHtml = string | { readonly en: string; readonly [locale
 
 type TextLimit = { chars: number } | { bytes: number };
 /** The texts of a message: the field, its limit, whether it must be there. */
-const MESSAGE_TEXTS: Record<"email" | "sms" | "push", ReadonlyArray<readonly [field: string, limit: TextLimit, required: boolean]>> = {
+const MESSAGE_TEXTS: Record<"email" | "sms" | "push" | "chat", ReadonlyArray<readonly [field: string, limit: TextLimit, required: boolean]>> = {
   email: [
     ["subject", { chars: PLUGIN_MESSAGE_LIMITS.subjectChars }, true],
     ["html", { bytes: PLUGIN_MESSAGE_LIMITS.htmlBytes }, true],
@@ -106,6 +128,7 @@ const MESSAGE_TEXTS: Record<"email" | "sms" | "push", ReadonlyArray<readonly [fi
   ],
   sms: [["text", { chars: PLUGIN_MESSAGE_LIMITS.smsChars }, true]],
   push: [["title", { chars: 120 }, true], ["body", { chars: 500 }, false]],
+  chat: [["text", { chars: PLUGIN_MESSAGE_LIMITS.chatChars }, false]],
 };
 
 /**
@@ -113,7 +136,7 @@ const MESSAGE_TEXTS: Record<"email" | "sms" | "push", ReadonlyArray<readonly [fi
  * them. Every language is held to the limit, so whom a message reaches never
  * decides whether it is refused. An empty translation is none: English then.
  */
-export function pluginMessageTexts(channel: "email" | "sms" | "push", message: Readonly<Record<string, unknown>>, language?: string | null): { texts: Record<string, string> } | { problem: string } {
+export function pluginMessageTexts(channel: "email" | "sms" | "push" | "chat", message: Readonly<Record<string, unknown>>, language?: string | null): { texts: Record<string, string> } | { problem: string } {
   const texts: Record<string, string> = {};
   for (const [field, limit, required] of MESSAGE_TEXTS[channel]) {
     const value = message[field];
@@ -144,6 +167,30 @@ function isPerson(value: unknown): value is Person {
     && (form === "address" ? name.trim() !== "" : (form === "customer" || form === "order") && name.length >= 1 && name.length <= 128);
 }
 
+/** Every sentence of an app's text, as the author wrote it (values unfilled). */
+function sentencesOf(text: unknown): string[] {
+  const words = typeof text === "object" && text !== null && "values" in text && "words" in text ? text.words : text;
+  return typeof words === "string" ? [words] : typeof words === "object" && words !== null ? Object.values(words).filter((value) => typeof value === "string") : [];
+}
+
+/** What is wrong with a message's pay link: the order is named in `payLink`, and `{payLink}` stands in the words, in every language. */
+function payLinkProblem(message: { payLink?: unknown; subject?: unknown; text?: unknown; html?: unknown; template?: unknown }): string | null {
+  const { payLink, subject, text, html, template } = message;
+  const parameters = typeof template === "object" && template !== null && "parameters" in template && Array.isArray(template.parameters) ? template.parameters : [];
+  const marked = (sentence: unknown) => typeof sentence === "string" && sentence.includes(PAY_LINK_MARK);
+  const inTemplate = parameters.some(marked);
+  if (payLink === undefined) {
+    return inTemplate || [subject, text, html].some((part) => sentencesOf(part).some(marked))
+      ? `The words hold ${PAY_LINK_MARK}: name the order in payLink as well, payLink: orderId.` : null;
+  }
+  if (typeof payLink !== "string" || payLink.length < 1 || payLink.length > 128) return "payLink is the id of the order to pay.";
+  if (sentencesOf(subject).some(marked)) return `${PAY_LINK_MARK} goes in html and text, never in the subject.`;
+  for (const [name, part] of [["html", html], ["text", text]] as const) {
+    if (part !== undefined && !sentencesOf(part).every(marked)) return `Write ${PAY_LINK_MARK} where the link goes, in every language of ${name}.`;
+  }
+  return html === undefined && text === undefined && !inTemplate ? `Write ${PAY_LINK_MARK} where the link goes, in template.parameters.` : null;
+}
+
 /** What the app's grant lets it do, as `pluginMessageProblem` asks. */
 export interface PluginMessageRights { customers: boolean; orders: boolean; marketing: boolean }
 
@@ -152,17 +199,22 @@ export interface PluginMessageRights { customers: boolean; orders: boolean; mark
  * null. Its words name the form of `to`, never what is in it.
  */
 export function pluginMessageProblem(
-  channel: "email" | "sms" | "push",
-  { to, marketing, idempotencyKey }: { to?: unknown; marketing?: unknown; idempotencyKey?: unknown },
+  channel: "email" | "sms" | "push" | "chat",
+  message: { to?: unknown; marketing?: unknown; idempotencyKey?: unknown; payLink?: unknown },
   may: PluginMessageRights,
 ): { code: "messaging_invalid" | "messaging_not_allowed"; message: string } | null {
+  const { to, marketing, idempotencyKey, payLink } = message;
   const invalid = (message: string) => ({ code: "messaging_invalid" as const, message });
   const denied = (message: string) => ({ code: "messaging_not_allowed" as const, message });
   if (marketing === true && !may.marketing) return denied("Marketing messages need the write_marketing scope.");
   if (!isPerson(to)) return invalid("to names one person: { customer: id }, { order: id } or { address }.");
+  const linkProblem = channel === "push" ? null : payLinkProblem(message);
+  if (linkProblem) return invalid(linkProblem);
+  if (payLink !== undefined && !may.orders) return denied("A pay link needs the read_orders scope.");
   if ("address" in to) {
+    if (payLink !== undefined) return invalid("A pay link goes to the order's own buyer: name them as { order: id } or { customer: id }.");
     if (marketing === true) return invalid("Marketing goes to a customer or an order: consent is per customer.");
-    return channel === "push" ? invalid("A push goes to a customer or an order.") : null;
+    return channel === "push" || channel === "chat" ? invalid(`A ${channel === "push" ? "push" : "chat message"} goes to a customer or an order.`) : null;
   }
   if (marketing === true && idempotencyKey === undefined) return invalid(PLUGIN_MESSAGE_KEY_RULE);
   if (marketing !== true && !may.customers) return denied("Sending to customers needs the read_customers scope.");

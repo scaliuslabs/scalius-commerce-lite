@@ -5416,5 +5416,12 @@
   "change": "errors.object_conflict: the meaning changed.",
   "reason": "Pre-release (ranges and totals, Dec 26, 2026): `object_conflict` also answers when many writes reach one type at the same moment and yours could not be made in time, where the store said `internal_error`. Nothing was written: read and try again, as you do already.",
   "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "fc49aa098964611c",
+  "change": "tables.limits.messages.chatChars: a new limit on apps (3500).",
+  "reason": "Pre-release (selling in a chat, Dec 26, 2026): `ctx.messaging.chat` was refused until now, so no app sends one yet. Its free words are at most 3,500 characters, which leaves room for a pay link and the unsubscribe line.",
+  "type": "break"
  }
 ]

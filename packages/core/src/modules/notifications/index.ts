@@ -116,6 +116,7 @@ export {
   CONVERSATION_SMS_COALESCE_SECONDS,
   renderConversationEmail,
   sendConversationNotification,
+  REPLY_UNCONFIRMED,
 } from "./conversation-notifications";
 export type {
   ConversationNotificationClaim,
