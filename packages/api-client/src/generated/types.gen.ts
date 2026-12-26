@@ -2554,6 +2554,9 @@ export type PluginUiNode = {
             } | {
                 kind: 'store';
                 path: string;
+            } | {
+                kind: 'file';
+                file: string;
             };
         } | {
             kind: 'cart';
@@ -2632,6 +2635,9 @@ export type PluginUiNode = {
             } | {
                 kind: 'store';
                 path: string;
+            } | {
+                kind: 'file';
+                file: string;
             };
         } | {
             kind: 'cart';
@@ -2697,6 +2703,9 @@ export type PluginUiNode = {
         } | {
             kind: 'store';
             path: string;
+        } | {
+            kind: 'file';
+            file: string;
         };
     }>;
     tone?: 'neutral' | 'info' | 'success' | 'warning' | 'critical';
@@ -2741,6 +2750,9 @@ export type PluginUiNode = {
             } | {
                 kind: 'store';
                 path: string;
+            } | {
+                kind: 'file';
+                file: string;
             };
         } | {
             kind: 'cart';
@@ -2819,6 +2831,9 @@ export type PluginUiNode = {
                 } | {
                     kind: 'store';
                     path: string;
+                } | {
+                    kind: 'file';
+                    file: string;
                 };
             } | {
                 amountMinor: number;
@@ -2843,6 +2858,9 @@ export type PluginUiNode = {
         } | {
             kind: 'store';
             path: string;
+        } | {
+            kind: 'file';
+            file: string;
         };
     }>;
     pagination?: {
@@ -2888,6 +2906,9 @@ export type PluginUiNode = {
             } | {
                 kind: 'store';
                 path: string;
+            } | {
+                kind: 'file';
+                file: string;
             };
         } | {
             kind: 'cart';
@@ -2948,6 +2969,9 @@ export type PluginUiNode = {
     } | {
         kind: 'store';
         path: string;
+    } | {
+        kind: 'file';
+        file: string;
     };
 } | {
     type: 'divider';
@@ -2981,6 +3005,9 @@ export type PluginUiNode = {
         } | {
             kind: 'store';
             path: string;
+        } | {
+            kind: 'file';
+            file: string;
         };
     } | {
         kind: 'cart';
@@ -3299,6 +3326,9 @@ export type PluginUiNode = {
             } | {
                 kind: 'store';
                 path: string;
+            } | {
+                kind: 'file';
+                file: string;
             };
         }>;
     } | {
@@ -3324,6 +3354,9 @@ export type PluginUiNode = {
             } | {
                 kind: 'store';
                 path: string;
+            } | {
+                kind: 'file';
+                file: string;
             };
         }>;
     } | {
@@ -3349,6 +3382,9 @@ export type PluginUiNode = {
             } | {
                 kind: 'store';
                 path: string;
+            } | {
+                kind: 'file';
+                file: string;
             };
         }>;
     } | {
@@ -3375,6 +3411,9 @@ export type PluginUiNode = {
             } | {
                 kind: 'store';
                 path: string;
+            } | {
+                kind: 'file';
+                file: string;
             };
         }>>;
     }>;
@@ -3649,6 +3688,9 @@ export type CustomerAccountSummary = {
                     } | {
                         kind: 'store';
                         path: string;
+                    } | {
+                        kind: 'file';
+                        file: string;
                     };
                 } | {
                     kind: 'cart';
@@ -3727,6 +3769,9 @@ export type CustomerAccountSummary = {
                     } | {
                         kind: 'store';
                         path: string;
+                    } | {
+                        kind: 'file';
+                        file: string;
                     };
                 } | {
                     kind: 'cart';
@@ -3792,6 +3837,9 @@ export type CustomerAccountSummary = {
                 } | {
                     kind: 'store';
                     path: string;
+                } | {
+                    kind: 'file';
+                    file: string;
                 };
             }>;
             tone?: 'neutral' | 'info' | 'success' | 'warning' | 'critical';
@@ -3836,6 +3884,9 @@ export type CustomerAccountSummary = {
                     } | {
                         kind: 'store';
                         path: string;
+                    } | {
+                        kind: 'file';
+                        file: string;
                     };
                 } | {
                     kind: 'cart';
@@ -3914,6 +3965,9 @@ export type CustomerAccountSummary = {
                         } | {
                             kind: 'store';
                             path: string;
+                        } | {
+                            kind: 'file';
+                            file: string;
                         };
                     } | {
                         amountMinor: number;
@@ -3938,6 +3992,9 @@ export type CustomerAccountSummary = {
                 } | {
                     kind: 'store';
                     path: string;
+                } | {
+                    kind: 'file';
+                    file: string;
                 };
             }>;
             pagination?: {
@@ -3983,6 +4040,9 @@ export type CustomerAccountSummary = {
                     } | {
                         kind: 'store';
                         path: string;
+                    } | {
+                        kind: 'file';
+                        file: string;
                     };
                 } | {
                     kind: 'cart';
@@ -4043,6 +4103,9 @@ export type CustomerAccountSummary = {
             } | {
                 kind: 'store';
                 path: string;
+            } | {
+                kind: 'file';
+                file: string;
             };
         } | {
             type: 'divider';
@@ -4076,6 +4139,9 @@ export type CustomerAccountSummary = {
                 } | {
                     kind: 'store';
                     path: string;
+                } | {
+                    kind: 'file';
+                    file: string;
                 };
             } | {
                 kind: 'cart';
@@ -4394,6 +4460,9 @@ export type CustomerAccountSummary = {
                     } | {
                         kind: 'store';
                         path: string;
+                    } | {
+                        kind: 'file';
+                        file: string;
                     };
                 }>;
             } | {
@@ -4419,6 +4488,9 @@ export type CustomerAccountSummary = {
                     } | {
                         kind: 'store';
                         path: string;
+                    } | {
+                        kind: 'file';
+                        file: string;
                     };
                 }>;
             } | {
@@ -4444,6 +4516,9 @@ export type CustomerAccountSummary = {
                     } | {
                         kind: 'store';
                         path: string;
+                    } | {
+                        kind: 'file';
+                        file: string;
                     };
                 }>;
             } | {
@@ -4470,6 +4545,9 @@ export type CustomerAccountSummary = {
                     } | {
                         kind: 'store';
                         path: string;
+                    } | {
+                        kind: 'file';
+                        file: string;
                     };
                 }>>;
             }>;
@@ -18382,6 +18460,9 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                             } | {
                                 kind: 'store';
                                 path: string;
+                            } | {
+                                kind: 'file';
+                                file: string;
                             };
                         } | {
                             kind: 'cart';
@@ -18460,6 +18541,9 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                             } | {
                                 kind: 'store';
                                 path: string;
+                            } | {
+                                kind: 'file';
+                                file: string;
                             };
                         } | {
                             kind: 'cart';
@@ -18525,6 +18609,9 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                         } | {
                             kind: 'store';
                             path: string;
+                        } | {
+                            kind: 'file';
+                            file: string;
                         };
                     }>;
                     tone?: 'neutral' | 'info' | 'success' | 'warning' | 'critical';
@@ -18569,6 +18656,9 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                             } | {
                                 kind: 'store';
                                 path: string;
+                            } | {
+                                kind: 'file';
+                                file: string;
                             };
                         } | {
                             kind: 'cart';
@@ -18647,6 +18737,9 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                                 } | {
                                     kind: 'store';
                                     path: string;
+                                } | {
+                                    kind: 'file';
+                                    file: string;
                                 };
                             } | {
                                 amountMinor: number;
@@ -18671,6 +18764,9 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                         } | {
                             kind: 'store';
                             path: string;
+                        } | {
+                            kind: 'file';
+                            file: string;
                         };
                     }>;
                     pagination?: {
@@ -18716,6 +18812,9 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                             } | {
                                 kind: 'store';
                                 path: string;
+                            } | {
+                                kind: 'file';
+                                file: string;
                             };
                         } | {
                             kind: 'cart';
@@ -18776,6 +18875,9 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                     } | {
                         kind: 'store';
                         path: string;
+                    } | {
+                        kind: 'file';
+                        file: string;
                     };
                 } | {
                     type: 'divider';
@@ -18809,6 +18911,9 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                         } | {
                             kind: 'store';
                             path: string;
+                        } | {
+                            kind: 'file';
+                            file: string;
                         };
                     } | {
                         kind: 'cart';
@@ -19127,6 +19232,9 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                             } | {
                                 kind: 'store';
                                 path: string;
+                            } | {
+                                kind: 'file';
+                                file: string;
                             };
                         }>;
                     } | {
@@ -19152,6 +19260,9 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                             } | {
                                 kind: 'store';
                                 path: string;
+                            } | {
+                                kind: 'file';
+                                file: string;
                             };
                         }>;
                     } | {
@@ -19177,6 +19288,9 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                             } | {
                                 kind: 'store';
                                 path: string;
+                            } | {
+                                kind: 'file';
+                                file: string;
                             };
                         }>;
                     } | {
@@ -19203,6 +19317,9 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                             } | {
                                 kind: 'store';
                                 path: string;
+                            } | {
+                                kind: 'file';
+                                file: string;
                             };
                         }>>;
                     }>;
@@ -27677,6 +27794,9 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                                 } | {
                                     kind: 'store';
                                     path: string;
+                                } | {
+                                    kind: 'file';
+                                    file: string;
                                 };
                             } | {
                                 kind: 'cart';
@@ -27755,6 +27875,9 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                                 } | {
                                     kind: 'store';
                                     path: string;
+                                } | {
+                                    kind: 'file';
+                                    file: string;
                                 };
                             } | {
                                 kind: 'cart';
@@ -27820,6 +27943,9 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                             } | {
                                 kind: 'store';
                                 path: string;
+                            } | {
+                                kind: 'file';
+                                file: string;
                             };
                         }>;
                         tone?: 'neutral' | 'info' | 'success' | 'warning' | 'critical';
@@ -27864,6 +27990,9 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                                 } | {
                                     kind: 'store';
                                     path: string;
+                                } | {
+                                    kind: 'file';
+                                    file: string;
                                 };
                             } | {
                                 kind: 'cart';
@@ -27942,6 +28071,9 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                                     } | {
                                         kind: 'store';
                                         path: string;
+                                    } | {
+                                        kind: 'file';
+                                        file: string;
                                     };
                                 } | {
                                     amountMinor: number;
@@ -27966,6 +28098,9 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                             } | {
                                 kind: 'store';
                                 path: string;
+                            } | {
+                                kind: 'file';
+                                file: string;
                             };
                         }>;
                         pagination?: {
@@ -28011,6 +28146,9 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                                 } | {
                                     kind: 'store';
                                     path: string;
+                                } | {
+                                    kind: 'file';
+                                    file: string;
                                 };
                             } | {
                                 kind: 'cart';
@@ -28071,6 +28209,9 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                         } | {
                             kind: 'store';
                             path: string;
+                        } | {
+                            kind: 'file';
+                            file: string;
                         };
                     } | {
                         type: 'divider';
@@ -28104,6 +28245,9 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                             } | {
                                 kind: 'store';
                                 path: string;
+                            } | {
+                                kind: 'file';
+                                file: string;
                             };
                         } | {
                             kind: 'cart';
@@ -28422,6 +28566,9 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                                 } | {
                                     kind: 'store';
                                     path: string;
+                                } | {
+                                    kind: 'file';
+                                    file: string;
                                 };
                             }>;
                         } | {
@@ -28447,6 +28594,9 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                                 } | {
                                     kind: 'store';
                                     path: string;
+                                } | {
+                                    kind: 'file';
+                                    file: string;
                                 };
                             }>;
                         } | {
@@ -28472,6 +28622,9 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                                 } | {
                                     kind: 'store';
                                     path: string;
+                                } | {
+                                    kind: 'file';
+                                    file: string;
                                 };
                             }>;
                         } | {
@@ -28498,6 +28651,9 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                                 } | {
                                     kind: 'store';
                                     path: string;
+                                } | {
+                                    kind: 'file';
+                                    file: string;
                                 };
                             }>>;
                         }>;

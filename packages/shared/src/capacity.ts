@@ -580,7 +580,7 @@ export const LIMITS = /* @__PURE__ */ (() => ({
       floor: 1, ceiling: 60, ceilingWhy: "more is abuse, not shopping",
     }),
     sweepPerRun: limit({
-      means: "Unused files one run removes.",
+      means: "Files one run removes: a buyer's that no order took, an app's that ended.",
       costs: { dbCallsPerRun: [30, 2] },
       from: TICK_TEST,
       floor: 1, ceiling: 50, ceilingWhy: TICK_WHY,
@@ -685,12 +685,6 @@ export const LIMITS = /* @__PURE__ */ (() => ({
       costs: {},
       from: "The same everywhere: they are in the file storage, not the database",
       floor: 500 * MIB, ceiling: 500 * MIB, ceilingWhy: "what is kept for good belongs with the merchant, not in an app",
-    }),
-    filesRemovedPerRun: limit({
-      means: "Files of apps one run removes once they ended.",
-      costs: { dbCallsPerRun: [30, 1] },
-      from: TICK_TEST,
-      floor: 1, ceiling: 50, ceilingWhy: TICK_WHY,
     }),
     invocationsPerMinute: limit({
       means: "Event, route and scheduled runs of one app a minute.",

@@ -5416,5 +5416,47 @@
   "change": "errors.object_conflict: the meaning changed.",
   "reason": "Pre-release (ranges and totals, Dec 26, 2026): `object_conflict` also answers when many writes reach one type at the same moment and yours could not be made in time, where the store said `internal_error`. Nothing was written: read and try again, as you do already.",
   "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "fc49aa098964611c",
+  "change": "tables.limits.capacity.small.fileBytes: a new limit on apps (10485760).",
+  "reason": "Pre-release (files of apps, Dec 26, 2026): `ctx.files.create` and `append` are new, and so is the size of one file. An app that makes none is not touched.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "fc49aa098964611c",
+  "change": "tables.limits.capacity.small.filesBytes: a new limit on apps (524288000).",
+  "reason": "Pre-release (files of apps, Dec 26, 2026): `ctx.files.create` and `append` are new, and so is what an app's files take together. An app that makes none is not touched.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "fc49aa098964611c",
+  "change": "tables.limits.capacity.standard.fileBytes: a new limit on apps (104857600).",
+  "reason": "Pre-release (files of apps, Dec 26, 2026): `ctx.files.create` and `append` are new, and so is the size of one file. An app that makes none is not touched.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "fc49aa098964611c",
+  "change": "tables.limits.capacity.standard.filesBytes: a new limit on apps (524288000).",
+  "reason": "Pre-release (files of apps, Dec 26, 2026): `ctx.files.create` and `append` are new, and so is what an app's files take together. An app that makes none is not touched.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/plugin-sdk/src/screen-testing.d.ts#FunctionDeclaration:createScreenTestHarness: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (files of apps, Dec 26, 2026): the screen harness also answers `downloads`, the files a person saved with `screen.download`. A test that reads its other parts stays as it is.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/plugin-sdk/src/ui.d.ts#variable:ui: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (files of apps, Dec 26, 2026): `ui.to` gains `file(id)`. Everything it had stays as it is.",
+  "type": "break"
  }
 ]

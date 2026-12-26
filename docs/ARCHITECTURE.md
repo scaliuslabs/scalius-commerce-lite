@@ -94,6 +94,7 @@ Other code reaches a domain only through these entries: `../<domain>` or `../<do
 | `agent-storefront` | Buyer-agent storefront workflows |
 | `analytics` | Analytics scripts, provider health, dashboard reports |
 | `attributes` | Attribute definitions, groups, values, category attribute sets |
+| `app-files` | Files apps make, have fetched or were given by staff: kept privately, handed out by id, removed at their end |
 | `brands` | Brand records and buyer reads |
 | `buyer-uploads` | Buyer file uploads for app line inputs and checkout attributes, private storage, signed reads |
 | `catalog` | Buyer reads: listings, facets, product page, collections, site search, feeds, sitemaps, recommendations |

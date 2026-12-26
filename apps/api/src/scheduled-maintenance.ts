@@ -888,10 +888,10 @@ export const BACKGROUND_DRAINS: ReadonlyArray<BackgroundDrain> = [
   {
     // Files of apps that ended: run only when the probe finds one.
     name: "app_file_sweep",
-    cost: { own: 3, limits: ["plugins.filesRemovedPerRun"] },
+    cost: { own: 3, limits: ["uploads.sweepPerRun"] },
     due: (db) => [appFileDueProbe(db)],
     async run({ db, env, share }) {
-      const removed = await sweepAppFiles(db, env.BUCKET, { limit: share.of("plugins.filesRemovedPerRun") });
+      const removed = await sweepAppFiles(db, env.BUCKET, { limit: share.of("uploads.sweepPerRun") });
       if (removed > 0) console.log(`[scheduled] App files removed: ${removed}`);
       return removed;
     },

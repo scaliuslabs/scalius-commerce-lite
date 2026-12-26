@@ -69,7 +69,7 @@ Definition keys match the manifest. The host rejects an undeclared handler, and 
 
 - `events["order.paid"]`, `["order.*"]`, `["*"]`: `(event, ctx)`.
 - `functions["checkout.discounts"]`: `(input, settings)`. Pure, no `ctx`.
-- `routes.admin.<name>`, `routes.public.<name>`, `routes.webhooks.<name>`: `(request, ctx) => { status?, headers?, body? }`.
+- `routes.admin.<name>`, `routes.public.<name>`, `routes.webhooks.<name>`: `(request, ctx) => { status?, headers?, body? }`; a public route or webhook may answer `file` or `text` in place of `body` ([Routes](#routes)).
 - `cron.<name>`: `(ctx, { name, scheduledAt })`.
 - `jobs.<name>`: `(ctx, { id, name, input, state, step, dueAt })` => `{ state?, progress?, message?, done?, at? }`.
 - `providers.<id>`: `definePaymentProvider`, `defineCourierProvider`, `defineSmsProvider`, `defineEmailProvider`, `defineCourierHistoryProvider`, `defineTaxProvider`, `defineTranslationProvider`, `defineAiProvider`, `defineMessagingProvider`, `definePushProvider`, `defineSearchProvider`, `defineAddressProvider`, `defineFxProvider`, `defineIdentityProvider` or `definePayoutProvider`.
@@ -353,6 +353,8 @@ The store's capacity sets each app's ceilings. Your manifest's `limits` apply in
 | Wall time per run | 10 s | 30 s |
 | Platform calls per run | 50 | 1,000 |
 | Stored data (records and key/value) | 50 MiB | 1 GiB |
+| One file (`ctx.files`) | 10 MiB | 100 MiB |
+| Files together | 500 MiB | 500 MiB |
 | Event, route and cron runs per minute | 600 | 6,000 |
 | `ctx.api.call` calls per minute | 60 | 300 |
 | `ctx.http.fetch` requests per minute | 60 | 300 |
@@ -581,8 +583,9 @@ Declare versioned updates of your own data in `manifest.migrations` and one hand
 
 - `methods` lists each of `GET POST PUT PATCH DELETE` at most once. Admin and public route names are unique together.
 - A handler is `(request, ctx) => { status?, headers?, body? }`. Only active apps answer, and only declared routes and methods.
+- A public route or webhook may answer something other than JSON, in place of `body`: one of your app's [files](#files), streamed (`{ file: id }`, with an `ETag`, so who has it already gets 304), or up to 1 MiB of text you wrote now (`{ text: { mediaType: "application/xml", content } }`; also `text/csv` and `text/plain`). A browser saves both, whatever is in them. A file that is gone answers 404, and your app's log says why.
 - Cookies never reach a handler. Admin and public handlers see only `accept`, `accept-language`, `content-type`, `idempotency-key`, `if-none-match`, `user-agent` and `x-requested-with`. Webhook handlers see every header except credentials and network headers; `rawBody` holds the exact body for signature checks.
-- Responses are JSON. An app cannot set cookies, CSP, CORS, `content-type` or redirect headers. A public or webhook response is `no-store` unless it sets exactly `cache-control: public, max-age=N` with N at most 300.
+- Every other response is JSON. An app cannot set cookies, CSP, CORS, `content-type` or redirect headers. A public or webhook response is `no-store` unless it sets exactly `cache-control: public, max-age=N` with N at most 300.
 
 **Storefront proxy.** With `storefront.proxy`, `/apps/<id>/*` on the store's origin reaches your public routes. `request.customer` holds the signed-in customer's id and the roles your app gave them, never a session cookie, and only for a navigation or a script's fetch: an image, stylesheet, font or other subresource request (its `Sec-Fetch-Dest`) arrives with no customer, and one from a buyer's own page (account, receipt, checkout, …) never arrives. So a personalised `<img src="/apps/<your app>/…">` cannot show a signed-in buyer's own picture or count: fetch personal data from an island (`fetchApp`) instead. For a page navigation, answer `{ page: { title, description?, component, props, index? } }` (the store draws your `page` component from `props`, at most 64 KiB) or `{ redirect: "/a/store/path" }`. Proxy pages are `noindex` unless `index: true`.
 
@@ -628,7 +631,7 @@ Admin pages, cards, actions and widgets are drawn by the dashboard from a declar
 - **The dashboard's language.** `adminLocale(request)` is `en` or `bn`; write your words for both, and numbers in your text with `adminNumber(value, locale)` ("1,250", "১,২৫০"), never `Intl` directly. Money and date cells of a `ui.table` are formatted by the dashboard.
 - Answer pages, cards and widgets with `ui.page(...)` or `ui.view(...)`, and buttons and forms with `ui.result(...)`. The builder covers layout (`stack`, `columns`, `section`, `card`, `divider`), text (`heading`, `text`, `badge`, `banner`, `richText`; `ui.text([{ text: "Synced. " }, { text: "Open the log", to: ui.to.page("log") }])` draws a link inside a sentence, underlined), data (`keyValue`, `stat`, `table`, `chart`, `progress`, `empty`, `image`, `link`), and forms (`form`, `textField`, `textarea`, `numberField`, `moneyField`, `select`, `multiSelect`, `checkbox`, `dateField`, `colorField`, `resourcePicker`, `fileField`, `button`). `adminContext(request)` reads the request, including the dashboard language.
 - An `image` on an admin page loads only from your approved `allowedHosts` and the store's own media (a product's image address as `products.get` answers it). One from any other host shows its `alt` text: an address your app writes could otherwise carry a buyer's details to a host the merchant never approved.
-- **Links** (`ui.to.resource(resource, id)`) open every resource a card or action attaches to: `product`, `variant` (its product's page), `order`, `customer`, `category`, `collection`, `brand`, `page` and `return` (its order's page). `ui.to.page(id)` opens one of your pages; `ui.to.external(url)` an https site in a new tab.
+- **Links** (`ui.to.resource(resource, id)`) open every resource a card or action attaches to: `product`, `variant` (its product's page), `order`, `customer`, `category`, `collection`, `brand`, `page` and `return` (its order's page). `ui.to.page(id)` opens one of your pages; `ui.to.external(url)` an https site in a new tab. `ui.to.file(id)` saves one of your app's [files](#files).
 
 ### List columns
 
@@ -648,17 +651,63 @@ Admin pages, cards, actions and widgets are drawn by the dashboard from a declar
 - `ui.moneyField(name, label, { currency?, value?, min?, max? })`: typed and shown as the dashboard types money (the currency's symbol and decimals, the store's whole-unit rule for its own currency). `value`, `min` (default 0) and `max` are integer minor units of `currency` (default: the store's). Sends `{ amountMinor, currency }` or null.
 - `ui.colorField(name, label, { value? })`: a swatch that opens the system colour picker beside a `#rrggbb` field. Sends `#rrggbb` in lower case, or null.
 - `ui.resourcePicker(name, label, resource, { multiple?, max?, value?, placeholder? })`: products, variants (SKUs), customers, collections, categories or orders found through the dashboard's own search and named by the dashboard, never by your app. Sends the id or null; with `multiple: true` a list of up to `max` ids (at most 50). Staff who may not see that resource see the field read-only.
-- `ui.fileField(name, label, { accept?, maxBytes? })`: the dashboard uploads the file first and the form sends its upload id; read it with `ctx.files.read`.
+- `ui.fileField(name, label, { accept?, maxBytes? })`: the dashboard uploads the file first and the form sends its id; read it with `ctx.files.read` ([Files](#files)).
 - **`visibleWhen`.** Any input, and a `ui.section` inside a form, takes `visibleWhen: ui.when(field).equals(value)` (also `.notEquals(value)`, `.in([values])`, `.truthy()` and `.truthy(false)`), naming an input before it in the same form. While it does not hold, the input (or every input in the section) is not drawn, not checked and **not sent**: its key is absent from `values`, so your route never sees a stale answer staff could not see, and must not require it. Conditions compare the value the form would send: a list equals a value it holds and is `in` a list it shares one with, money compares its `amountMinor`, and a hidden input reads as null, so a chain of conditions hides together.
 - **Test it.** `adminUi(harness, route)` from `@scalius/plugin-sdk/testing` runs an admin route and checks its answer as the dashboard does (throwing with the issues staff would see); `nodes("chart")` finds blocks. `submitForm(harness, document, answers, { form?, resource? })` fills in a form, applies `visibleWhen` and the dashboard's checks, and sends exactly the body the dashboard would (or reports `problems` and sends nothing). `pressAction(harness, document, "Delete")` presses a button the same way.
 
 ### Files
 
-`ctx.files` holds your app's own files, private to it: `get`, `read` and `delete` take an id. Today they are the files staff give your forms (`ui.fileField`), kept 72 hours.
+`ctx.files` holds your app's own files: a CSV for the accountant, a payslip, a product feed, a courier's label. They are private to your app until you hand one out by its id. There are three ways in:
 
-> Not yet in this version: `ctx.files.create` and `append`, which make a file, and `screen.download`. They throw `files_unavailable`; answer data as JSON until then.
+```ts fragment
+// 1. Your app writes it.
+const file = await ctx.files.create({ name: "sales-2026-12.csv", mediaType: "text/csv", data: "order,total\n1001,500\n" });
 
-`create` will take text or bytes (`data`), or a request to one of your `allowedHosts` (`from`), so a PDF your service answers is fetched and kept by the store without passing through your code. A long export is written by a job, one `append` a step.
+// 2. The store fetches it from one of your allowedHosts: a PDF never passes through your code.
+const label = await ctx.files.create({
+  name: "label.pdf", mediaType: "application/pdf",
+  from: { url: "https://api.courier.example/labels/17", headers: { Authorization: `Bearer ${ctx.settings.api_key}` } },
+});
+
+// 3. Staff give it to a form: the value of a ui.fileField is a file's id.
+const { text, nextOffset, done } = await ctx.files.read(values.file, { offset: 0 });
+```
+
+and three ways out:
+
+```ts fragment
+// 1. To staff, from a page: a link, a button (ui.navigate) or a table's link saves it.
+ui.link("Save December's sales", ui.to.file(file.id))
+
+// 2. To staff, from a full screen.
+await screen.download(file.id);
+
+// 3. To the world, from a public route: https://<store>/apps/acme.feeds/feed never changes, the file behind it does.
+feed: async (_request, ctx) => ({ file: await ctx.kv.get<string>("feed"), headers: { "cache-control": "public, max-age=300" } })
+```
+
+A long file is written by a job, a piece each step:
+
+```ts fragment
+export_year: async (ctx, job) => {
+  const { id, cursor } = (job.state ?? { id: null, cursor: null }) as { id: string | null; cursor: string | null };
+  const { rows, next } = await readOrders(ctx, cursor); // your own: one page of orders.list as CSV lines
+  const file = id ? await ctx.files.append(id, rows) : await ctx.files.create({ name: "2026.csv", mediaType: "text/csv", data: `order,total\n${rows}` });
+  if (next) return { state: { id: file.id, cursor: next } };
+  await ctx.kv.set("export", file.id); // whole now: hand it out
+  return { done: true };
+},
+```
+
+- **Types:** `text/csv`, `text/plain`, `application/json`, `application/xml`, `application/pdf`, `.xlsx`, `image/png` and `image/jpeg`. Never a web page, an SVG or a script. A PDF, a picture and an `.xlsx` must start as one does, so an error page your service answered in place of a label is refused. Start a CSV in Bangla with `"\uFEFF"`, or Excel shows it broken.
+- **Always saved, never shown:** a browser that opens the address of a file or of a `text` answer downloads it.
+- **A public route is open to everyone.** A file with somebody's name, phone or pay goes to staff, never through a route. Staff who may open anything of your app can save a file whose id you gave them.
+- **An end.** A file lives `ttlSeconds`: 72 hours when you leave it out, from 60 seconds to a year. `delete(id)` ends it at once; whoever is reading it reads to its end, so swap a feed by making the next file, storing its id, then deleting the old one. All of them go with your app's data. When a customer is erased (`customer.erased`), delete the files that name them.
+- **Sizes:** one `create` or `append` takes 1 MiB, a file 500 pieces, and 10 MiB at small capacity or 100 MiB at standard. An app keeps 1,000 files and 500 MiB.
+- **One writer.** Write a file from one job. A step that runs again after a crash replaces the pieces it wrote before, so nothing is in the file twice.
+- `from` goes where `ctx.http.fetch` may, checked again at every redirect, and counts as one of its calls. The store keeps none of the address, the headers and the body. An answer that is not 2xx throws `http_failed`.
+- `read` answers text in slices of whole lines. A PDF is handed out, not read.
+- In a test, `harness.files()` lists them, `harness.fileBytes(id)` has what is in one, and a screen harness's `downloads` what the person saved.
 
 ### Full screens
 
@@ -686,7 +735,7 @@ export default defineScreen(async (screen) => {
 - `screen.call(route, { method?, subpath?, query?, body?, id? })` calls one of your own `routes.admin` as the signed-in person, within their permissions. `subpath` is plain parts such as `orders/17` (letters, digits, `.`, `_`, `~`, `-`, none starting with a dot); anything else is refused. It resolves with `{ status, ok, body }`, your route's answer whatever its status, and rejects with an error whose `code` says why when your app did not answer: `offline`, `not_declared`, `app_timeout`.
 - `screen.queue.add(route, options)` is for work that must not be lost. The call is written to the device before the promise resolves, survives a closed browser, and is sent in order while a screen of your app is open, again under the same id until your app answers. Your route reads the id as `request.headers["idempotency-key"]`: do the work once per id. Answer 2xx when it is done; 429 or 503 makes it wait; any other 4xx, or your fifth 5xx, sets it aside as `refused` (`queue.list()`), to `retry(id)` or `remove(id)`; the dashboard's bar offers to try again too. While your app is off, crashes or does not answer, calls wait and none is set aside, except one that keeps crashing it while others get through. `remove` ends a call for good: one on its way may still reach your route, and is not sent again. `screen.on("answered", …)` hears each outcome. Queued work belongs to the person who queued it, and stays on the device when they sign out.
 - `screen.storage` keeps 100 values of 1 MiB on the device for this person, until they sign out: a catalogue to go on selling from. `screen.online()` and `screen.on("connection", …)` tell you about the line.
-- `screen.print(html)` prints a page of yours: styles and pictures, no scripts. `screen.scan()` opens the dashboard's camera and resolves with `{ code }`, or null when the person closes it; a barcode reader that types works without it. `screen.download(fileId)` is not yet in this version ([Files](#files)). `screen.close()` leaves.
+- `screen.print(html)` prints a page of yours: styles and pictures, no scripts. `screen.scan()` opens the dashboard's camera and resolves with `{ code }`, or null when the person closes it; a barcode reader that types works without it. `screen.download(fileId)` saves one of your app's [files](#files) on the device. `screen.close()` leaves.
 - An open screen goes on working without a connection. Opening or reloading one needs a connection.
 - Test it with `createScreenTestHarness(app, "till", screenModule, { root })` from `@scalius/plugin-sdk/testing`, in a DOM test environment: its calls run your routes in the plugin harness, `offline()` and `online()` cut and restore the line, `queued()`, `prints` and `scan(code)` do what they say. The [`pos` example](../examples/pos) is a complete till.
 
