@@ -11,7 +11,8 @@ import { roles, permissions, userRoles, user } from "@scalius/database/schema";
 import {
     getAllRolesWithPermissions,
     getUserPermissionContext,
-    getRolePermissions
+    getRolePermissions,
+    ROLE_PERMISSIONS_MAX,
 } from "@scalius/core/auth/rbac/helpers";
 import {
     PERMISSIONS,
@@ -23,10 +24,14 @@ import { ok, created } from "../../utils/api-response";
 import { UnauthorizedError, ForbiddenError, NotFoundError, ValidationError, ConflictError } from "../../utils/api-error";
 import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { changeAccess } from "./access-changes";
-import { delegatingUser } from "./delegation";
+import { delegatingUser, mayChangeAppPermission } from "./delegation";
+import { appPermission } from "@scalius/core/auth/rbac/app-rights";
+import { listPluginInstallations } from "@scalius/core/modules/plugins";
+import { pluginTranslationFor } from "@scalius/shared/plugins/manifest-translation";
+import { staffLanguage } from "../../plugins/providers/runtime";
+import { rightsFor, scopeRowSchema, scopeRows } from "../../plugins/scope-rows";
 const app = adminRouter();
 const ROLE_LIST_PAGE_LIMIT = 1;
-const ROLE_PERMISSION_LIMIT = 200;
 const ACCOUNT_ROLE_LIMIT = 10;
 const ACCOUNT_OVERRIDE_LIMIT = 100;
 
@@ -93,13 +98,13 @@ const createRoleSchema = z.object({
     name: z.string().min(1).max(50).regex(/^[a-z0-9_]+$/, "Name must be lowercase alphanumeric with underscores"),
     displayName: z.string().min(1).max(100),
     description: z.string().max(500).optional(),
-    permissions: z.array(z.string().max(150)).max(200).default([])
+    permissions: z.array(z.string().max(150)).max(ROLE_PERMISSIONS_MAX).default([])
 });
 
 const updateRoleSchema = z.object({
     displayName: z.string().min(1).max(100).optional(),
     description: z.string().max(500).optional(),
-    permissions: z.array(z.string().max(150)).max(200).optional()
+    permissions: z.array(z.string().max(150)).max(ROLE_PERMISSIONS_MAX).optional()
 });
 
 const userRoleSchema = z.object({
@@ -126,7 +131,7 @@ const roleSchema = z.object({
     displayName: z.string().max(100),
     description: z.string().max(500).nullable(),
     isSystem: z.boolean(),
-    permissions: z.array(z.string().max(150)).max(ROLE_PERMISSION_LIMIT),
+    permissions: z.array(z.string().max(150)).max(ROLE_PERMISSIONS_MAX),
     permissionsTruncated: z.boolean().optional(),
     /** Staff who hold this role; a role in use can't be deleted. */
     staffCount: z.number().int().min(0),
@@ -262,7 +267,7 @@ app.openapi(getRoleRoute, (async (c: AdminRouteContext<typeof getRoleRoute>) => 
     }
 
     const allPerms = await getRolePermissions(db, roleId);
-    const perms = allPerms.slice(0, ROLE_PERMISSION_LIMIT).map((name) => name.slice(0, 150));
+    const perms = allPerms.slice(0, ROLE_PERMISSIONS_MAX).map((name) => name.slice(0, 150));
     const counts = await staffCounts(db, [roleId]);
 
     return ok(c, {
@@ -603,6 +608,7 @@ const listPermissionsRoute = createRoute({
     when: "Use when listing every permission a role can hold.",
     tags: ["Admin - RBAC"],
     summary: "List all available permissions",
+    description: "The platform's own by area, and under `apps` what each approved app adds: its use, and its own rights with the access each lends inside that app alone.",
     responses: {
         200: jsonResponse("Permissions list", successEnvelope(z.object({
             permissions: z.array(z.object({
@@ -610,7 +616,7 @@ const listPermissionsRoute = createRoute({
                 name: z.string().max(150),
                 description: z.string().max(500).nullable(),
                 category: z.string().max(100),
-            })).max(ROLE_PERMISSION_LIMIT),
+            })).max(ROLE_PERMISSIONS_MAX),
             grouped: z.record(z.string().max(100), z.array(z.object({
                 name: z.string().max(150),
                 displayName: z.string().max(100),
@@ -620,6 +626,22 @@ const listPermissionsRoute = createRoute({
                 category: z.string().max(100),
                 isSensitive: z.boolean(),
             })).max(100)),
+            apps: z.array(z.object({
+                id: z.string(),
+                name: z.string(),
+                use: z.object({ permission: z.string(), mayGive: z.boolean(), mayTake: z.boolean() }).openapi({ description: "The use of this app: every page of it that asks for no right." }),
+                rights: z.array(z.object({
+                    id: z.string(),
+                    permission: z.string(),
+                    name: z.string(),
+                    description: z.string().nullable(),
+                    lends: z.array(scopeRowSchema.extend({
+                        waits: z.boolean().openapi({ description: "Not lent yet: it waits for the store owner to approve an update or turn a feature on, and then comes to whoever holds the right." }),
+                    })).openapi({ description: "Access the app may use for a person given this right, in the app only, also where that person may not in the dashboard: all that its release declares." }),
+                    mayGive: z.boolean().openapi({ description: "Whether you may give it: you hold it, or use every app and hold all it lends, what waits included." }),
+                    mayTake: z.boolean().openapi({ description: "Whether you may take it away: as giving it, by what it lends now." }),
+                })),
+            })).openapi({ description: "Approved apps in the reader's language, paused ones included (what a person holds of them waits with the app)." }),
         }))),
     },
 });
@@ -630,7 +652,8 @@ app.openapi(listPermissionsRoute, async (c) => {
 
     const db = c.get("db");
 
-    const allPermissions = (await db.select().from(permissions).limit(ROLE_PERMISSION_LIMIT)).map((permission) => ({
+    const rows = await db.select().from(permissions);
+    const allPermissions = rows.slice(0, ROLE_PERMISSIONS_MAX).map((permission) => ({
         id: permission.id.slice(0, 100),
         name: permission.name.slice(0, 150),
         description: null,
@@ -651,9 +674,39 @@ app.openapi(listPermissionsRoute, async (c) => {
         ]),
     );
 
+    const held: ReadonlySet<string> = c.get("adminPermissions");
+    const { isSuperAdmin } = delegatingUser(c);
+    const reader = staffLanguage(c.req.raw);
+    // An app approved before its permissions had rows gets them with its next approval or update: until then a tick has nothing to hold.
+    const written = new Set(rows.map((row) => row.name));
+    const approved = (await listPluginInstallations(db)).filter((app) => app.grant !== null && written.has(appPermission(app.pluginId)));
+    const apps = await Promise.all(approved.map(async (app) => {
+        const giving = (right?: string) => {
+            const permission = appPermission(app.pluginId, right);
+            const may = (direction: "give" | "take") => isSuperAdmin || mayChangeAppPermission(app, permission, held, direction);
+            return { permission, mayGive: may("give"), mayTake: may("take") };
+        };
+        return {
+            id: app.pluginId,
+            name: pluginTranslationFor(app.manifest.translations, reader)?.name ?? app.manifest.name,
+            use: giving(),
+            rights: await Promise.all(rightsFor(app.declaredManifest, reader).map(async (right) => ({
+                id: right.id,
+                ...giving(right.id),
+                name: right.name,
+                description: right.description,
+                lends: (await scopeRows(right.lends ?? [], reader)).map((scope) => ({
+                    ...scope,
+                    waits: !app.manifest.rights?.find((running) => running.id === right.id)?.lends?.includes(scope.name),
+                })),
+            }))),
+        };
+    }));
+
     return ok(c, {
         permissions: allPermissions,
-        grouped: groupedPermissions
+        grouped: groupedPermissions,
+        apps,
     });
 });
 
@@ -674,7 +727,7 @@ const myPermissionsRoute = createRoute({
             isSuperAdmin: z.boolean(),
             roles: z.array(z.object({ id: z.string().max(100), name: z.string().max(50), displayName: z.string().max(100) })).max(ACCOUNT_ROLE_LIMIT),
             rolesTruncated: z.boolean(),
-            permissions: z.array(z.string().max(150)).max(ROLE_PERMISSION_LIMIT),
+            permissions: z.array(z.string().max(150)).max(ROLE_PERMISSIONS_MAX),
             permissionsTruncated: z.boolean(),
             overrides: z.object({
                 grants: z.array(z.string().max(150)).max(ACCOUNT_OVERRIDE_LIMIT),
@@ -719,8 +772,8 @@ app.openapi(myPermissionsRoute, async (c) => {
         isSuperAdmin: context.isSuperAdmin,
         roles: accountRoles,
         rolesTruncated: context.roles.length > accountRoles.length,
-        permissions: accountPermissions.slice(0, ROLE_PERMISSION_LIMIT).map((name) => name.slice(0, 150)),
-        permissionsTruncated: accountPermissions.length > ROLE_PERMISSION_LIMIT,
+        permissions: accountPermissions.slice(0, ROLE_PERMISSIONS_MAX).map((name) => name.slice(0, 150)),
+        permissionsTruncated: accountPermissions.length > ROLE_PERMISSIONS_MAX,
         overrides: {
             grants: grants.map((name) => name.slice(0, 150)),
             denials: denials.map((name) => name.slice(0, 150)),

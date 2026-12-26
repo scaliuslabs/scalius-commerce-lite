@@ -6,7 +6,7 @@ import { AdminNavigationProgress } from "@/components/admin/layout/AdminNavigati
 import { GlobalSearch } from "@/components/admin/layout/GlobalSearch";
 import { ShellProvider } from "@/components/admin/layout/shell";
 import { SETTINGS_ITEM, visibleNav } from "@/components/admin/layout/AdminNav";
-import { useAppNavPages } from "@/components/admin/apps/ui/surfaces";
+import { opensApps, useAppNavPages } from "@/components/admin/apps/ui/nav-pages";
 import { PermissionProvider } from "@/contexts/PermissionContext";
 import { DeferredToaster } from "@/components/ui/deferred-toaster";
 import { setCreateDraftAccount } from "~/lib/create-draft-account";
@@ -17,6 +17,7 @@ import {
 } from "~/lib/admin-route-context";
 import {
   ADMIN_ACCESS_DENIED_PATH,
+  ADMIN_ACCOUNT_PATH,
   canAccessAdminPath,
   getDefaultAdminPath,
   shouldAllowAdminPath,
@@ -50,7 +51,8 @@ export const Route = createFileRoute("/admin")({
         if (defaultPath !== ADMIN_ACCESS_DENIED_PATH) {
           // `href` bypasses the router's base path handling; `to` is typed.
           // The scanner (a scanner-only role's start) loads as its own document, the one allowed the camera.
-          throw redirect({ href: withDashboardBasePath(defaultPath), ...(isCameraDocumentPath(defaultPath) ? { reloadDocument: true } : {}) });
+          // From the account page, staff whose whole access is an app's go on to it: its loader asks, so this guard, in every first download, need not.
+          throw redirect({ href: withDashboardBasePath(defaultPath === ADMIN_ACCOUNT_PATH ? `${defaultPath}?start` : defaultPath), ...(isCameraDocumentPath(defaultPath) ? { reloadDocument: true } : {}) });
         }
       }
       throw redirect({ to: ADMIN_ACCESS_DENIED_PATH });
@@ -85,8 +87,8 @@ function AdminLayout() {
     (to: string) => canAccessAdminPath(to, { permissions, isSuperAdmin }),
     [permissions, isSuperAdmin],
   );
-  // Active apps' pages join the section their placement names (apps.view only).
-  const appPages = useAppNavPages(canOpen("/admin/apps"));
+  // Active apps' pages join the section their placement names.
+  const appPages = useAppNavPages(opensApps(authContext));
   const nav = useMemo(() => visibleNav(canOpen, appPages), [canOpen, appPages]);
   // Search finds every page; the sidebar lists the advanced ones (Price lists,
   // Translate & adapt) once the store uses them.

@@ -28,13 +28,12 @@ import type { PluginJob } from "@scalius/shared/plugins/jobs";
 import type { PluginMessageResult } from "@scalius/shared/plugins/messaging";
 import type { EmailInput, PushInput, SmsInput } from "./messaging";
 import type { PluginUpload, PluginUploadSlice } from "@scalius/shared/plugins/uploads";
-import { pluginWithinRate, resolvePluginPrincipal } from "./authority";
+import type { PluginPrincipal } from "../agent-access/types";
+import { lentRightsMetadata, pluginWithinRate, readLiveApproval, resolvePluginPrincipal } from "./authority";
 import { storeLimits } from "@scalius/shared/capacity";
 
 /** What the host lets one installation do, derived from its manifest and approved grant. */
 export interface PluginBridgeAuthority {
-  /** Effective RBAC permissions: the granted scopes' (`PLUGIN_SCOPES`) ∩ the live, grantable catalog. */
-  permissions: string[];
   allowedHosts: string[];
   objects: Record<string, ObjectTypeDeclaration>;
   /** Declared custom fields (owner type + key), all in the plugin's own namespace. */
@@ -210,7 +209,7 @@ export class PluginBridgeHost implements PluginBridgeApi {
     fail(code, message);
   }
 
-  private async guard<T>(method: string, work: () => Promise<T>): Promise<T> {
+  private async bounded<T>(method: string, work: () => Promise<T>): Promise<T> {
     try {
       this.calls += 1;
       const limit = this.props.limits?.subrequests;
@@ -226,6 +225,61 @@ export class PluginBridgeHost implements PluginBridgeApi {
     }
   }
 
+  /**
+   * A method on the app's own data (its records, keys, files, requests).
+   * What its person may do in the store does not bear on it, but a run for a
+   * person ends with the app: it is asked again whether the app still runs.
+   */
+  private async guard<T>(method: string, work: () => Promise<T>): Promise<T> {
+    return this.bounded(method, async () => {
+      if (this.props.operator) {
+        const live = await readLiveApproval(this.runtime.db(), this.pluginId);
+        if (live?.installation.version !== this.props.version) fail("installation_inactive", "The app is not active.");
+      }
+      return work();
+    });
+  }
+
+  /**
+   * A method that touches the store: as ctx.api's, its principal is resolved
+   * at each call, so it ends with the app, with its person's access and with
+   * the right that lent it, also from a `ctx` kept past the answer; and a call
+   * for a person is in the audit, with the rights it leaned on. `undone` is
+   * for a call that answers and still did not do it: a message not sent.
+   */
+  private async asking<T>(method: string, risk: "read" | "write", work: (principal: PluginPrincipal, undone: (what: string) => void) => Promise<T>): Promise<T> {
+    return this.bounded(method, async () => {
+      const { operator } = this.props;
+      const principal = await resolvePluginPrincipal(this.runtime.db(), this.pluginId, operator);
+      if (!principal || principal.version !== this.props.version) fail("installation_inactive", "The app is not active.");
+      let outcome: "success" | "denied" | "failed" = "failed";
+      let errorClass: string | null = null;
+      try {
+        const result = await work(principal, (what) => { errorClass = what; });
+        if (errorClass === null) outcome = "success";
+        return result;
+      } catch (error) {
+        errorClass = error instanceof PluginError ? error.pluginCode : "internal_error";
+        if (errorClass.endsWith("_not_allowed")) outcome = "denied";
+        throw error;
+      } finally {
+        if (operator) {
+          const { writeAgentAuditEvent } = await import("../agent-access/audit");
+          // As in the dispatcher: a call that ran is not turned into a failure by its audit row.
+          await writeAgentAuditEvent(this.runtime.db(), {
+            grantId: null, credentialId: null, ownerUserId: operator.userId, resource: "dashboard", pluginId: this.pluginId,
+            operationId: `ctx.${method}`, risk, outcome, errorClass, metadata: lentRightsMetadata(principal),
+          }).catch(() => undefined);
+        }
+      }
+    });
+  }
+
+  /** What reaches outside the run (a message, a job, which runs with the app's whole grant) ends for a person with their access to the app. */
+  private requireInApp({ operator }: PluginPrincipal, code: "messaging_not_allowed" | "jobs_not_allowed"): void {
+    if (operator && !operator.inApp) fail(code, "The person this run is for may not use the app any more.");
+  }
+
   private object(name: string): ObjectTypeDeclaration {
     const declaration = typeof name === "string" && Object.prototype.hasOwnProperty.call(this.props.authority.objects, name)
       ? this.props.authority.objects[name]
@@ -237,7 +291,8 @@ export class PluginBridgeHost implements PluginBridgeApi {
   // ── api ────────────────────────────────────────────────────────────────
 
   async apiCall(operation: string, input?: unknown): Promise<PluginApiResult> {
-    return this.guard("apiCall", async () => {
+    // Resolves its principal, and writes its audit row, itself (api-call.ts).
+    return this.bounded("apiCall", async () => {
       const { callPluginOperation } = await import("./api-call");
       return callPluginOperation({
         pluginId: this.pluginId,
@@ -485,38 +540,44 @@ export class PluginBridgeHost implements PluginBridgeApi {
   // ── messaging ──────────────────────────────────────────────────────────
 
   async messagingEmail(input: EmailInput): Promise<PluginMessageResult> {
-    return this.guard("messagingEmail", async () => {
+    return this.asking("messagingEmail", "write", async (principal, undone) => {
       const { sendPluginEmail } = await import("./messaging");
-      return withQueued(await sendPluginEmail(await this.messagingContext(), input));
+      const answer = await sendPluginEmail(this.messagingContext(principal), input);
+      if (answer.status !== "sent") undone(answer.status);
+      return withQueued(answer);
     });
   }
 
   async messagingSms(input: SmsInput): Promise<PluginMessageResult> {
-    return this.guard("messagingSms", async () => {
+    return this.asking("messagingSms", "write", async (principal, undone) => {
       const { sendPluginSms } = await import("./messaging");
-      return withQueued(await sendPluginSms(await this.messagingContext(), input));
+      const answer = await sendPluginSms(this.messagingContext(principal), input);
+      if (answer.status !== "sent") undone(answer.status);
+      return withQueued(answer);
     });
   }
 
   async messagingNotifyStaff(input: { title: string; body?: string; url?: string }): Promise<void> {
-    return this.guard("messagingNotifyStaff", async () => {
+    return this.asking("messagingNotifyStaff", "write", async (principal) => {
       const { notifyPluginStaff } = await import("./messaging");
-      await notifyPluginStaff(await this.messagingContext(), input);
+      await notifyPluginStaff(this.messagingContext(principal), input);
     });
   }
 
   async messagingPush(input: PushInput): Promise<{ delivered: boolean }> {
-    return this.guard("messagingPush", async () => {
+    return this.asking("messagingPush", "write", async (principal, undone) => {
       const { pushPluginBuyer } = await import("./messaging");
-      return pushPluginBuyer(await this.messagingContext(), input);
+      const answer = await pushPluginBuyer(this.messagingContext(principal), input);
+      if (!answer.delivered) undone("undelivered");
+      return answer;
     });
   }
 
   // ── order timeline ─────────────────────────────────────────────────────
 
   async timelineAdd(input: { orderId: string; kind: string; message: string; fields?: Record<string, string | number | boolean>; idempotencyKey?: string }): Promise<{ id: string }> {
-    return this.guard("timelineAdd", async () => {
-      if (!this.props.authority.permissions.includes("orders.edit")) {
+    return this.asking("timelineAdd", "write", async (principal) => {
+      if (!principal.permissions.has("orders.edit")) {
         fail("timeline_not_allowed", "Writing to order timelines needs the write_orders scope.");
       }
       if (!isRecord(input) || typeof input.orderId !== "string" || input.orderId.length < 1 || input.orderId.length > 128) {
@@ -563,8 +624,8 @@ export class PluginBridgeHost implements PluginBridgeApi {
   }
 
   async ordersHold(input: { orderId: string; reason: string }): Promise<void> {
-    return this.guard("ordersHold", async () => {
-      if (!this.props.authority.permissions.includes("orders.edit")) fail("orders_not_allowed", "Holding orders needs the write_orders scope.");
+    return this.asking("ordersHold", "write", async (principal) => {
+      if (!principal.permissions.has("orders.edit")) fail("orders_not_allowed", "Holding orders needs the write_orders scope.");
       if (!isRecord(input) || typeof input.reason !== "string" || !input.reason.trim() || input.reason.length > 500) {
         fail("orders_invalid", "reason is text of 1 to 500 characters.");
       }
@@ -576,8 +637,8 @@ export class PluginBridgeHost implements PluginBridgeApi {
 
   /** The app's own hold, released as the stable `orders.release_hold` releases it (core `releaseAppOrderHold`). */
   async ordersRelease(input: { orderId: string; expectedRevision: number }): Promise<{ revision: number; replayed: boolean }> {
-    return this.guard("ordersRelease", async () => {
-      if (!this.props.authority.permissions.includes("orders.change_status")) fail("orders_not_allowed", "Releasing holds needs the write_orders scope.");
+    return this.asking("ordersRelease", "write", async (principal) => {
+      if (!principal.permissions.has("orders.change_status")) fail("orders_not_allowed", "Releasing holds needs the write_orders scope.");
       if (!isRecord(input) || typeof input.expectedRevision !== "number" || !Number.isSafeInteger(input.expectedRevision) || input.expectedRevision < 1) {
         fail("orders_invalid", "expectedRevision is the order revision you read.");
       }
@@ -613,8 +674,8 @@ export class PluginBridgeHost implements PluginBridgeApi {
   }
 
   async ordersAssessRisk(input: { orderId: string; level: "low" | "medium" | "high"; reasons: string[] }): Promise<void> {
-    return this.guard("ordersAssessRisk", async () => {
-      if (!this.props.authority.permissions.includes("orders.edit")) fail("orders_not_allowed", "Assessing orders needs the write_orders scope.");
+    return this.asking("ordersAssessRisk", "write", async (principal) => {
+      if (!principal.permissions.has("orders.edit")) fail("orders_not_allowed", "Assessing orders needs the write_orders scope.");
       if (!isRecord(input) || (input.level !== "low" && input.level !== "medium" && input.level !== "high")) fail("orders_invalid", "level is low, medium or high.");
       const reasons = input.reasons;
       if (!Array.isArray(reasons) || reasons.length > 5 || !reasons.every((reason) => typeof reason === "string" && reason.trim() && reason.length <= 200)) {
@@ -632,8 +693,8 @@ export class PluginBridgeHost implements PluginBridgeApi {
   }
 
   async ordersRiskHistory(orderId: string): Promise<{ orders: number; cancelled: number; returnedToSender: number }> {
-    return this.guard("ordersRiskHistory", async () => {
-      if (!this.props.authority.permissions.includes("orders.view")) fail("orders_not_allowed", "Reading order history needs the read_orders scope.");
+    return this.asking("ordersRiskHistory", "read", async (principal) => {
+      if (!principal.permissions.has("orders.view")) fail("orders_not_allowed", "Reading order history needs the read_orders scope.");
       const order = await this.orderOwners(orderId);
       const { readOrderRiskHistory } = await import("@scalius/core/modules/order-kernel");
       return readOrderRiskHistory(this.runtime.db(), { orderId: order.id, customerId: order.customerId, accountOwnerCustomerId: order.accountOwnerCustomerId });
@@ -642,31 +703,31 @@ export class PluginBridgeHost implements PluginBridgeApi {
 
   // ── customer roles (the app's own, `customers.view`) ──────────────────
 
-  private requireCustomers(): void {
-    if (!this.props.authority.permissions.includes("customers.view")) {
+  private requireCustomers(principal: PluginPrincipal): void {
+    if (!principal.permissions.has("customers.view")) {
       fail("customers_not_allowed", "Customer roles need the read_customers scope.");
     }
   }
 
   async customerRolesGrant(customerId: string, role: string, ref?: string | null): Promise<void> {
-    return this.guard("customerRolesGrant", async () => {
-      this.requireCustomers();
+    return this.asking("customerRolesGrant", "write", async (principal) => {
+      this.requireCustomers(principal);
       const { grantPluginCustomerRole } = await import("./customer-roles");
       await grantPluginCustomerRole(this.runtime.db(), this.pluginId, customerId, role, ref);
     });
   }
 
   async customerRolesRevoke(customerId: string, role: string): Promise<void> {
-    return this.guard("customerRolesRevoke", async () => {
-      this.requireCustomers();
+    return this.asking("customerRolesRevoke", "write", async (principal) => {
+      this.requireCustomers(principal);
       const { revokePluginCustomerRole } = await import("./customer-roles");
       await revokePluginCustomerRole(this.runtime.db(), this.pluginId, customerId, role);
     });
   }
 
   async customerRolesList(customerId: string): Promise<PluginCustomerRoleGrant[]> {
-    return this.guard("customerRolesList", async () => {
-      this.requireCustomers();
+    return this.asking("customerRolesList", "read", async (principal) => {
+      this.requireCustomers(principal);
       const { listPluginCustomerRoles } = await import("./customer-roles");
       return listPluginCustomerRoles(this.runtime.db(), this.pluginId, customerId);
     });
@@ -675,7 +736,7 @@ export class PluginBridgeHost implements PluginBridgeApi {
   // ── background jobs (the app's own) ───────────────────────────────────
 
   async jobsStart(name: string, options?: { input?: unknown; key?: string; at?: string }): Promise<{ id: string; status: PluginJob["status"] }> {
-    return this.guard("jobsStart", async () => {
+    const start = async () => {
       const { drainAfterJobStart, startPluginJob } = await import("./jobs");
       const db = this.runtime.db();
       const { job, created } = await startPluginJob(db, this.pluginId, this.props.authority.jobs ?? [], name, options);
@@ -687,6 +748,12 @@ export class PluginBridgeHost implements PluginBridgeApi {
         else this.runtime.ctx.waitUntil(work());
       }
       return { id: job.id, status: job.status };
+    };
+    // A run of the app's own starts its jobs as it writes its records; one for a person is checked as a message is.
+    if (!this.props.operator) return this.guard("jobsStart", start);
+    return this.asking("jobsStart", "write", (principal) => {
+      this.requireInApp(principal, "jobs_not_allowed");
+      return start();
     });
   }
 
@@ -734,15 +801,11 @@ export class PluginBridgeHost implements PluginBridgeApi {
     });
   }
 
-  private async messagingContext() {
-    const principal = await resolvePluginPrincipal(this.runtime.db(), this.pluginId);
-    if (!principal || principal.version !== this.props.version) {
-      fail("installation_inactive", "The plugin is not active.");
-    }
-    const permissions = this.props.authority.permissions.filter((permission) => principal.permissions.has(permission));
+  private messagingContext(principal: PluginPrincipal) {
+    this.requireInApp(principal, "messaging_not_allowed");
     // The live grant decides who `to` reaches (a revoked scope or field applies at once).
-    const recipients = { anyAddress: principal.messaging?.anyAddress === true, fields: principal.messaging?.recipients ?? [] };
-    return { pluginId: this.pluginId, permissions, recipients, objects: this.props.authority.objects, runtime: this.runtime };
+    const { messaging } = principal;
+    return { pluginId: this.pluginId, permissions: principal.permissions, recipients: messaging ?? { anyAddress: false, recipients: [] }, objects: this.props.authority.objects, runtime: this.runtime };
   }
 }
 

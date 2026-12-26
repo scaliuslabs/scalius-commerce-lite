@@ -185,14 +185,14 @@ export type AgentOperationMetadata = {
   grantScope?: AgentOperationGrantScope;
 };
 
-/** `app`: what an app needs beside the rule (`appPermission` in createRoute). `options`: what a body option needs beside it, by its top-level field (`optionPermissions`). */
+/** `app`: what an app needs beside the rule (`appPermission` in createRoute). `options`: what a body option needs beside it, by its top-level field (`optionPermissions`). `orOfApp`: also staff who hold a permission of an app; no agent or app does, so the manifest leaves it out. */
 export type AgentOperationRbac =
   | { type: "public" }
   | { type: "agentGrant" }
   | { type: "allowAnyAdmin" }
-  | { type: "permission"; permission: string; app?: string; options?: Record<string, string> }
-  | { type: "anyOf"; permissions: string[]; app?: string; options?: Record<string, string> }
-  | { type: "allOf"; permissions: string[]; app?: string; options?: Record<string, string> }
+  | { type: "permission"; permission: string; app?: string; options?: Record<string, string>; orOfApp?: true }
+  | { type: "anyOf"; permissions: string[]; app?: string; options?: Record<string, string>; orOfApp?: true }
+  | { type: "allOf"; permissions: string[]; app?: string; options?: Record<string, string>; orOfApp?: true }
   | { type: "unmapped" };
 
 export type AgentOperationManifestEntry = Omit<

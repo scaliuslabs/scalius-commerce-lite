@@ -46,7 +46,7 @@ export const APP_ERROR_CODE_NAMES = [
   "custom_fields_invalid", "messaging_not_allowed", "messaging_recipient_not_allowed", "messaging_invalid",
   "messaging_unavailable", "timeline_not_allowed", "timeline_undeclared", "timeline_invalid", "timeline_not_found",
   "orders_not_allowed", "orders_invalid", "orders_not_found", "orders_hold_not_found", "orders_conflict",
-  "customers_not_allowed", "customers_invalid", "customers_not_found", "customer_roles_limit", "jobs_undeclared",
+  "customers_not_allowed", "customers_invalid", "customers_not_found", "customer_roles_limit", "jobs_undeclared", "jobs_not_allowed",
   "jobs_invalid", "jobs_limit", "jobs_not_found", "jobs_key_reused", "jobs_unavailable", "uploads_invalid",
   "uploads_not_found", "uploads_unavailable", "customers_unavailable", "settings_key_unavailable", "quota_storage",
   "quota_subrequests",

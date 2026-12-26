@@ -51,9 +51,9 @@ import { storeTimeZoneOf } from "../utils/store-time-zone";
 
 export interface PluginMessagingContext {
   pluginId: string;
-  permissions: readonly string[];
+  permissions: Pick<ReadonlySet<string>, "has">;
   /** Whom `to: { address }` may reach beyond staff: any address, or the granted recipient fields of the app's own records. */
-  recipients: { anyAddress: boolean; fields: ReadonlyArray<{ object: string; field: string }> };
+  recipients: { readonly anyAddress: boolean; recipients: ReadonlyArray<{ object: string; field: string }> };
   /** The app's object types (`manifest.objects`), for the recipient lookups. */
   objects: Readonly<Record<string, ObjectTypeDeclaration>>;
   runtime: PluginBridgeEnvironment;
@@ -71,9 +71,10 @@ function requirePerson(context: PluginMessagingContext, channel: Channel | "push
   const to = customerId === undefined ? (typeof named === "string" ? { address: named } : named)
     : named === undefined || marketing === true ? { customer: customerId } : undefined;
   const problem = pluginMessageProblem(channel, { ...input, to }, {
-    customers: context.permissions.includes("customers.view"),
-    orders: context.permissions.includes("orders.view"),
-    marketing: context.permissions.includes("marketing.send"),
+    // Asked one by one: what a message does not need is not asked for, so the audit names no right for it.
+    get customers() { return context.permissions.has("customers.view"); },
+    get orders() { return context.permissions.has("orders.view"); },
+    get marketing() { return context.permissions.has("marketing.send"); },
   });
   if (problem) throw new PluginError(problem.code, problem.message);
   return to!;
@@ -127,7 +128,7 @@ async function requireRecipient(context: PluginMessagingContext, channel: "email
     .where(and(eq(user.email, to.toLowerCase()), eq(user.banned, false))).get()) return "staff";
   if (context.recipients.anyAddress) return "person";
   const { objectRecordExists } = await import("@scalius/core/modules/objects");
-  for (const { object, field } of context.recipients.fields) {
+  for (const { object, field } of context.recipients.recipients) {
     const declaration = context.objects[object];
     if (declaration && await objectRecordExists(db, context.pluginId, object, declaration, { [field]: to })) return "person";
   }

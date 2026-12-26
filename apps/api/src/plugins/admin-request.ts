@@ -3,7 +3,8 @@
 // the request must be a stable app operation within the risk ceiling,
 // and the route's own RBAC mapping must be satisfied by the plugin's grant.
 // Run by a staff member's admin-route request, the app acts as that person
-// within its grant (authority.ts, `resolvePluginPrincipal`); with no operator
+// within its grant, and with what its rights lend them (authority.ts,
+// `resolvePluginPrincipal`); with no operator
 // (cron, events, jobs) it acts as its approving Super Admin.
 
 import type { Context } from "hono";
@@ -12,10 +13,11 @@ import { resolveDirectAgentOperation } from "../agent-access/direct-operation";
 import { isAgentRiskAllowed, type PluginPrincipal } from "../agent-access/types";
 import { ForbiddenError, UnauthorizedError } from "../utils/api-error";
 import { routedApiPath } from "../utils/routed-path";
-import { isOperationAvailableToPlugins, resolvePluginPrincipal } from "./authority";
+import { isOperationAvailableToPlugins, principalForOperation, resolvePluginPrincipal } from "./authority";
 
 export async function authorizePluginAdminRequest(c: Context, dispatched: PluginPrincipal): Promise<void> {
-  const principal = await resolvePluginPrincipal(c.get("db"), dispatched.pluginId, dispatched.operator);
+  // The dispatcher's set of rights leaned on: its audit row names those the route asks for too.
+  const principal = await resolvePluginPrincipal(c.get("db"), dispatched.pluginId, dispatched.operator, dispatched.lent?.used);
   if (!principal || principal.version !== dispatched.version || principal.actorUserId !== dispatched.actorUserId) {
     throw new UnauthorizedError("Plugin authority is no longer active");
   }
@@ -34,7 +36,7 @@ export async function authorizePluginAdminRequest(c: Context, dispatched: Plugin
   if (routePermission.permission === "marketing.send" && !principal.operator) {
     throw new ForbiddenError("A staff member with marketing.send must approve this action.");
   }
-  c.set("pluginPrincipal", principal);
+  c.set("pluginPrincipal", principalForOperation(principal, operation));
   c.set("user", {
     id: principal.operator?.userId ?? principal.actorUserId,
     email: "",

@@ -235,6 +235,7 @@ export const APP_ERROR_CODES = {
   customers_not_found: { status: 404, meaning: "The customer does not exist." },
   customer_roles_limit: { status: 409, meaning: "The customer holds the most app roles they may." },
   jobs_undeclared: { status: 404, meaning: "The manifest declares no such job." },
+  jobs_not_allowed: { status: 403, meaning: "The person this run is for may not use the app any more." },
   jobs_invalid: { status: 422, meaning: "The job input is malformed." },
   jobs_limit: { status: 429, meaning: "The app has as many jobs running, or waiting for their time, as it may." },
   jobs_not_found: { status: 404, meaning: "The job does not exist." },

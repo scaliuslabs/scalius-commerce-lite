@@ -1,6 +1,7 @@
 // src/lib/rbac/page-permissions.ts
 // Maps admin page routes to their required permissions for UI filtering and middleware enforcement.
 import { PERMISSIONS } from "./permissions";
+import { holdsAppPermission } from "./app-rights";
 import { isScannerOnlyRole } from "./scanner-access";
 import { TRANSLATION_VIEW } from "./route-permissions/shared";
 
@@ -364,6 +365,9 @@ const DYNAMIC_PAGE_PERMISSIONS: Array<{
   },
 ];
 
+/** A page or a full screen of one app: a permission of that app opens it as well. Which of them it is, the API says. */
+const PAGE_OF_APP = /^\/(?:admin\/apps\/([^/]+)\/pages|app-screen\/([^/]+))\/[^/]+$/;
+
 const DEFAULT_ADMIN_PAGE_CANDIDATES = [
   "/admin",
   "/admin/products",
@@ -420,6 +424,8 @@ export function hasPageAccess(
   const config = getPagePermission(pathname);
   if (!config) return false;
   if (config.allowAnyAdmin) return true;
+  const app = PAGE_OF_APP.exec(pathname);
+  if (app && holdsAppPermission(permissions, (app[1] ?? app[2])!)) return true;
 
   if (config.permission) {
     return permissions.has(config.permission);

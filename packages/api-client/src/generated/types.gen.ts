@@ -9416,7 +9416,7 @@ export type AppSummary = {
 };
 
 /**
- * Name, tagline, description, surface titles, objects, custom fields, jobs and checkout words by BCP 47 language tag (null: English only).
+ * Name, tagline, description, surface titles, objects, custom fields, jobs, rights and checkout words by BCP 47 language tag (null: English only).
  */
 export type AppTranslations = {
     [key: string]: {
@@ -9529,6 +9529,12 @@ export type AppTranslations = {
         jobs?: {
             [key: string]: string;
         };
+        rights?: {
+            [key: string]: {
+                name?: string;
+                description?: string;
+            };
+        };
     };
 } | null;
 
@@ -9613,6 +9619,10 @@ export type AppAdminSurfaces = {
         title: string;
         route: string;
     }>;
+    /**
+     * The app's own rights the caller has, by id: what its full screens show them. Each route asks again.
+     */
+    rights: Array<string>;
     /**
      * Full screens (the app's own code in a sealed frame) the caller may open, each at /app-screen/<app id>/<screen id> of the dashboard.
      */
@@ -9761,6 +9771,17 @@ export type AppDetail = AppSummary & {
      */
     peopleAtMessageLimit: number;
     /**
+     * The app's own rights a role may hold (dashboard.team.permissions.list has each with what it lends); `request.lentScopes` names them by id.
+     */
+    rights: Array<{
+        id: string;
+        name: string;
+        /**
+         * How many people hold it by name now: what it is approved to lend comes to them at once.
+         */
+        holders: number;
+    }>;
+    /**
      * The questions of `request.requiredQuestions` with the words buyers see.
      */
     requiredQuestions: Array<{
@@ -9782,6 +9803,14 @@ export type AppDetail = AppSummary & {
      */
     scopes: Array<{
         name: 'read_products' | 'write_products' | 'read_inventory' | 'write_inventory' | 'read_orders' | 'write_orders' | 'write_payments' | 'write_payment_methods' | 'write_refunds' | 'write_fulfillments' | 'write_digital_access' | 'write_warranties' | 'read_customers' | 'write_customers' | 'write_marketing' | 'send_messages_any' | 'read_customer_names' | 'read_customer_emails' | 'read_customer_phones' | 'read_customer_addresses' | 'read_discounts' | 'write_discounts' | 'read_content' | 'write_content' | 'read_objects' | 'write_objects' | 'read_files' | 'write_files' | 'read_gift_cards' | 'write_gift_cards' | 'write_webhooks' | 'read_settings' | 'write_taxes' | 'write_markets' | 'write_themes' | 'write_navigation' | 'write_places' | 'write_shipping' | 'read_product_costs' | 'read_conversations' | 'write_conversations' | 'write_payouts' | 'read_staff' | 'read_reviews' | 'write_reviews' | 'read_analytics' | 'read_translations' | 'write_translations' | 'write_seo' | 'write_notification_templates';
+        /**
+         * Its short name, in the reader's language (Accept-Language).
+         */
+        label: string;
+        /**
+         * What it lets the app do, in the reader's language.
+         */
+        help: string;
         /**
          * The highest risk among the operations the scope lets this app call.
          */
@@ -10198,6 +10227,14 @@ export type AppFeature = {
         scopes: Array<{
             name: 'read_products' | 'write_products' | 'read_inventory' | 'write_inventory' | 'read_orders' | 'write_orders' | 'write_payments' | 'write_payment_methods' | 'write_refunds' | 'write_fulfillments' | 'write_digital_access' | 'write_warranties' | 'read_customers' | 'write_customers' | 'write_marketing' | 'send_messages_any' | 'read_customer_names' | 'read_customer_emails' | 'read_customer_phones' | 'read_customer_addresses' | 'read_discounts' | 'write_discounts' | 'read_content' | 'write_content' | 'read_objects' | 'write_objects' | 'read_files' | 'write_files' | 'read_gift_cards' | 'write_gift_cards' | 'write_webhooks' | 'read_settings' | 'write_taxes' | 'write_markets' | 'write_themes' | 'write_navigation' | 'write_places' | 'write_shipping' | 'read_product_costs' | 'read_conversations' | 'write_conversations' | 'write_payouts' | 'read_staff' | 'read_reviews' | 'write_reviews' | 'read_analytics' | 'read_translations' | 'write_translations' | 'write_seo' | 'write_notification_templates';
             /**
+             * Its short name, in the reader's language (Accept-Language).
+             */
+            label: string;
+            /**
+             * What it lets the app do, in the reader's language.
+             */
+            help: string;
+            /**
              * The highest risk among the operations the scope lets this app call.
              */
             risk: 'read' | 'write' | 'destructive' | 'financial';
@@ -10205,6 +10242,20 @@ export type AppFeature = {
              * The scope reaches sensitive data or settings.
              */
             sensitive: boolean;
+        }>;
+        /**
+         * Scopes of this feature that rights of the app lend, approved with it.
+         */
+        lentScopes: Array<{
+            right: {
+                id: string;
+                name: string;
+                /**
+                 * How many people hold it by name now: what it is approved to lend comes to them at once.
+                 */
+                holders: number;
+            };
+            scope: 'read_products' | 'write_products' | 'read_inventory' | 'write_inventory' | 'read_orders' | 'write_orders' | 'write_payments' | 'write_payment_methods' | 'write_refunds' | 'write_fulfillments' | 'write_digital_access' | 'write_warranties' | 'read_customers' | 'write_customers' | 'write_marketing' | 'send_messages_any' | 'read_customer_names' | 'read_customer_emails' | 'read_customer_phones' | 'read_customer_addresses' | 'read_discounts' | 'write_discounts' | 'read_content' | 'write_content' | 'read_objects' | 'write_objects' | 'read_files' | 'write_files' | 'read_gift_cards' | 'write_gift_cards' | 'write_webhooks' | 'read_settings' | 'write_taxes' | 'write_markets' | 'write_themes' | 'write_navigation' | 'write_places' | 'write_shipping' | 'read_product_costs' | 'read_conversations' | 'write_conversations' | 'write_payouts' | 'read_staff' | 'read_reviews' | 'write_reviews' | 'read_analytics' | 'read_translations' | 'write_translations' | 'write_seo' | 'write_notification_templates';
         }>;
         /**
          * Outside services this feature talks to.
@@ -65393,6 +65444,61 @@ export type GetApiV1AdminRbacPermissionsResponses = {
                     isSensitive: boolean;
                 }>;
             };
+            /**
+             * Approved apps in the reader's language, paused ones included (what a person holds of them waits with the app).
+             */
+            apps: Array<{
+                id: string;
+                name: string;
+                /**
+                 * The use of this app: every page of it that asks for no right.
+                 */
+                use: {
+                    permission: string;
+                    mayGive: boolean;
+                    mayTake: boolean;
+                };
+                rights: Array<{
+                    id: string;
+                    permission: string;
+                    name: string;
+                    description: string | null;
+                    /**
+                     * Access the app may use for a person given this right, in the app only, also where that person may not in the dashboard: all that its release declares.
+                     */
+                    lends: Array<{
+                        name: 'read_products' | 'write_products' | 'read_inventory' | 'write_inventory' | 'read_orders' | 'write_orders' | 'write_payments' | 'write_payment_methods' | 'write_refunds' | 'write_fulfillments' | 'write_digital_access' | 'write_warranties' | 'read_customers' | 'write_customers' | 'write_marketing' | 'send_messages_any' | 'read_customer_names' | 'read_customer_emails' | 'read_customer_phones' | 'read_customer_addresses' | 'read_discounts' | 'write_discounts' | 'read_content' | 'write_content' | 'read_objects' | 'write_objects' | 'read_files' | 'write_files' | 'read_gift_cards' | 'write_gift_cards' | 'write_webhooks' | 'read_settings' | 'write_taxes' | 'write_markets' | 'write_themes' | 'write_navigation' | 'write_places' | 'write_shipping' | 'read_product_costs' | 'read_conversations' | 'write_conversations' | 'write_payouts' | 'read_staff' | 'read_reviews' | 'write_reviews' | 'read_analytics' | 'read_translations' | 'write_translations' | 'write_seo' | 'write_notification_templates';
+                        /**
+                         * Its short name, in the reader's language (Accept-Language).
+                         */
+                        label: string;
+                        /**
+                         * What it lets the app do, in the reader's language.
+                         */
+                        help: string;
+                        /**
+                         * The highest risk among the operations the scope lets this app call.
+                         */
+                        risk: 'read' | 'write' | 'destructive' | 'financial';
+                        /**
+                         * The scope reaches sensitive data or settings.
+                         */
+                        sensitive: boolean;
+                        /**
+                         * Not lent yet: it waits for the store owner to approve an update or turn a feature on, and then comes to whoever holds the right.
+                         */
+                        waits: boolean;
+                    }>;
+                    /**
+                     * Whether you may give it: you hold it, or use every app and hold all it lends, what waits included.
+                     */
+                    mayGive: boolean;
+                    /**
+                     * Whether you may take it away: as giving it, by what it lends now.
+                     */
+                    mayTake: boolean;
+                }>;
+            }>;
         };
     };
 };

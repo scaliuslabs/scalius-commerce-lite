@@ -36,7 +36,7 @@ export function appScreenRequest(appId: string, personId: string): ScreenHostOpt
 }
 
 export function useScreenFrame({ app, screenId, person, onClose }: {
-  app: Pick<AppAdminSurfaces, "id" | "routes" | "imageHosts">;
+  app: Pick<AppAdminSurfaces, "id" | "rights" | "routes" | "imageHosts">;
   screenId: string;
   person: { id: string; name: string };
   onClose: () => void;
@@ -102,8 +102,7 @@ export function useScreenFrame({ app, screenId, person, onClose }: {
     };
     // The frame's origin is opaque, so no origin can be named: the port goes to this frame's window alone.
     frame.contentWindow?.postMessage({ type: SCREEN_CONNECT_MESSAGE }, "*", [channel.port2]);
-    // No installed app declares rights yet (not-yet.ts).
-    channel.port1.postMessage({ type: "init", appId: app.id, screenId, person, rights: [], locale: getLocale(), online: navigator.onLine } satisfies ScreenInit);
+    channel.port1.postMessage({ type: "init", appId: app.id, screenId, person, rights: app.rights, locale: getLocale(), online: navigator.onLine } satisfies ScreenInit);
     void opened.changed().catch(() => undefined);
     void opened.send();
   };
