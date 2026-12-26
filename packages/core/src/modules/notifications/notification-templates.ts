@@ -372,6 +372,8 @@ export interface OrderEmailFacts {
      */
     delivery: (OrderSummaryRow & { details?: readonly string[] }) | null;
     discounts: readonly OrderSummaryRow[];
+    /** The apps' charges, each under its own title. */
+    charges: readonly OrderSummaryRow[];
     tax: { label: string | null; amount: string; included: boolean } | null;
     total: string;
     returned: OrderSummaryRow | null;
@@ -490,7 +492,7 @@ export function renderOrderEmail(input: {
       summary.push({ label: addOn.title, value: addOn.amount, details: addOn.details.map((line) => line.replace(/\s+/g, " ").trim()).filter(Boolean) });
     }
     if (amounts.delivery) summary.push(amounts.delivery);
-    summary.push(...amounts.discounts);
+    summary.push(...amounts.discounts, ...amounts.charges);
     if (amounts.tax) {
       summary.push({
         label: `${amounts.tax.label || copy.tax}${amounts.tax.included ? ` (${copy.taxIncluded})` : ""}`,

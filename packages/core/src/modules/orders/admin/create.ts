@@ -32,7 +32,7 @@ import {
     markAdminOrderCreateAttemptFailed,
     resolveAdminOrderCreateAttempt,
 } from "./create-attempts";
-import { prepareManualOrderQuote, presentDeliveryOptions } from "./quote";
+import { prepareManualOrderQuote, presentDeliveryOptions, quotedCharges, type ManualOrderQuote } from "./quote";
 import { DELIVERY_RATE_UNAVAILABLE_REASON, type CalculatedRateOptions } from "../../delivery";
 import type { AppProviders } from "../../../integrations/provider-port";
 import { orderShippingAddressColumns, resolveOrderAddress } from "../shipping-address";
@@ -222,6 +222,7 @@ export interface ManualOrderPlacementQuote {
     /** The store's options for the address, while none is chosen (`shippingMinor` is then null and no total holds delivery); null otherwise. */
     deliveryOptions: ReturnType<typeof presentDeliveryOptions> | null;
     appDiscounts: Array<{ appId: string; title: string; amountMinor: number; shippingMinor: number }>;
+    charges: ManualOrderQuote["charges"];
     /** An in-person sale: its counter and what the tenders given so far pay. */
     pointOfSale: { locationId: string; tenderedMinor: number; changeMinor: number; dueMinor: number } | null;
 }
@@ -267,6 +268,7 @@ export async function quoteManualOrderPlacement(
             amountMinor: discount.amountMinor,
             shippingMinor: discount.shippingAmountMinor,
         })),
+        charges: quotedCharges(taxQuote),
         pointOfSale: sale ? {
             locationId: sale.locationId,
             tenderedMinor,

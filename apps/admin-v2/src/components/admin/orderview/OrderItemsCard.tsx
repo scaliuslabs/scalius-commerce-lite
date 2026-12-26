@@ -98,6 +98,7 @@ export function OrderSummaryRows({ order }: { order: Order }) {
       detail: delivery.details,
     }]),
     ...discounts,
+    ...(saved?.charges ?? []).map((charge) => ({ label: charge.title, value: minor(charge.amountMinor) })),
     ...(saved && saved.taxMinor > 0
       ? [{
           label: saved.pricesIncludeTax

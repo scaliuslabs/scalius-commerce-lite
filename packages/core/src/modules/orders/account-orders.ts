@@ -38,7 +38,7 @@ import { fromMinor } from "@scalius/shared/money";
 import { orderDueMinor } from "@scalius/shared/order-due";
 import { refundedOfTotalMinor } from "@scalius/shared/order-summary-rows";
 import { SETTLED_SHIPMENT_STATUSES } from "@scalius/shared/shipment-state";
-import { buyerLineNames, buyerLineUnitPrice, foldBuyerOrderLines, type ParcelItem, parcelItemsSql, readParcelItems, refundedMinorSql, returnedNotChargedMinorSql, unitsLeftSql } from "../order-kernel";
+import { buyerLineNames, buyerLineUnitPrice, foldBuyerOrderLines, pricedForMethodSql, type ParcelItem, parcelItemsSql, readParcelItems, refundedMinorSql, returnedNotChargedMinorSql, unitsLeftSql } from "../order-kernel";
 import { presentBuyerPaymentTerms } from "./payment-terms-columns";
 import { NotFoundError, ValidationError } from "@scalius/core/errors";
 import { storedObjectKeyUrl } from "../../integrations/storage";
@@ -782,6 +782,7 @@ export async function getCustomerOwnedOrderForDetail(
             updatedAt: sql<number>`CAST(${orders.updatedAt} AS INTEGER)`,
             holdExpired: checkoutHoldExpiredSql(),
             paymentHeld: paymentHeldSql(orderId),
+            pricedForMethod: pricedForMethodSql(orderId),
             // Whether the order may take a deposit plan (payment recovery), in this statement.
             lineTypes: orderLineTypesSql(),
             returnedMinor: returnedNotChargedMinorSql(),
@@ -807,7 +808,7 @@ export type CustomerOwnedOrderForDetail = Awaited<ReturnType<typeof getCustomerO
 export function getCustomerPaymentSessionOrderForDetail(order: Pick<CustomerOwnedOrderForDetail,
     | "id" | "totalAmountMinor" | "currencyCode" | "shopCurrency" | "fxLockedUntil" | "version"
     | "currencyDecimalPlaces" | "status" | "paymentStatus" | "paidAmountMinor" | "balanceDueMinor"
-    | "deletedAt" | "paymentMethod" | "shipmentClaimId" | "shipmentClaimExpiresAt" | "lineTypes" | "holdExpired" | "paymentHeld"
+    | "deletedAt" | "paymentMethod" | "shipmentClaimId" | "shipmentClaimExpiresAt" | "lineTypes" | "holdExpired" | "paymentHeld" | "pricedForMethod"
 >) {
     return {
         id: order.id,
@@ -829,6 +830,7 @@ export function getCustomerPaymentSessionOrderForDetail(order: Pick<CustomerOwne
         // An unpaid checkout past its longest hold (the database's clock): no new session.
         holdExpired: order.holdExpired,
         paymentHeld: order.paymentHeld,
+        pricedForMethod: order.pricedForMethod,
     };
 }
 

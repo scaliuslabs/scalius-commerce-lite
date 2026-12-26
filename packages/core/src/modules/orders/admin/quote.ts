@@ -70,6 +70,7 @@ import { DELIVERY_RATE_UNAVAILABLE_REASON, resolveActiveDeliveryLocationNames, t
 import { storeDeliveryOptions } from "./store-delivery";
 import type {
     AppliedAppDiscount,
+    AppliedOrderCharge,
     AppObjectCommit,
     CheckoutRateOption,
     ManualOrderAppFunctions,
@@ -252,6 +253,14 @@ export interface ManualOrderQuote {
         amountMinor: number;
         shippingMinor: number;
     }>;
+    /** Installed apps' charges (a cash fee, a gift box), each in `totalMinor` and a row of its own; no discount reaches them. */
+    charges: Array<{
+        appId: string;
+        key: string;
+        title: string;
+        amountMinor: number;
+        taxMinor: number;
+    }>;
 }
 
 interface PreparedManualOrderLine extends AdminOrderItemWithInventory<ManualOrderMoneyItem> {
@@ -301,6 +310,8 @@ export interface PreparedManualOrderQuote {
 }
 
 export interface ManualOrderQuoteOptions {
+    /** An amendment: the charges the order was placed with (`order_charges`), at their amounts; their tax follows today's rates as every line's does. */
+    retainedCharges?: readonly AppliedOrderCharge[];
     /**
      * An amendment keeps the order's delivery method: its kind decides the
      * type of new physical lines. `undefined` means "use shippingMethodId".
@@ -509,8 +520,13 @@ function projectManualOrderQuote(
             amountMinor: discount.amountMinor,
             shippingMinor: discount.shippingAmountMinor,
         })),
+        charges: quotedCharges(taxQuote),
     };
 }
+
+/** The apps' charges of a priced staff order, as its quote and its result show them. */
+export const quotedCharges = (taxQuote: Pick<TaxQuote, "charges">): ManualOrderQuote["charges"] =>
+    (taxQuote.charges ?? []).map(({ appId, key, title, amountMinor, taxMinor }) => ({ appId, key, title, amountMinor, taxMinor }));
 
 export async function prepareManualOrderQuote(
     db: Database,
@@ -732,6 +748,8 @@ export async function prepareManualOrderQuote(
         ...(billingLocation ? { addressSource: "billing" as const } : {}),
         lines: manualOrderTaxLines(trackedItems, allocationLineIds),
         shippingMinor: appPricing.shippingMinor,
+        // An amendment keeps the charges the order was placed with; a new order has its apps'.
+        charges: options.retainedCharges ?? appPricing.charges,
         // Tax follows every discount: the staff discount and the apps'.
         ...(appPricing.discountAllocation
             ? { promotionDiscountAllocation: appPricing.discountAllocation }

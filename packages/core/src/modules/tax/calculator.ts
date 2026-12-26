@@ -210,6 +210,9 @@ function assertInput(input: CalculateTaxQuoteInput): void {
     if (!Number.isSafeInteger(input.shippingMinor) || input.shippingMinor < 0) {
         throw new RangeError("Tax quote shipping amount is invalid.");
     }
+    for (const charge of input.charges ?? []) {
+        if (!Number.isSafeInteger(charge.amountMinor) || charge.amountMinor <= 0) throw new RangeError("Tax quote charge amount is invalid.");
+    }
     if (!Number.isSafeInteger(input.discountMinor) || input.discountMinor < 0) {
         throw new RangeError("Tax quote discount amount is invalid.");
     }
@@ -285,6 +288,9 @@ function cartKey(value: unknown): string {
     return `tax:${first.toString(16).padStart(8, "0")}${second.toString(16).padStart(8, "0")}`;
 }
 
+/** The id a charge is asked about by: a line of the provider's request beside the goods (a goods line's id is `cart:…`). */
+export const chargeTaxLineId = (charge: { appId: string; key: string }): string => `charge:${charge.appId}:${charge.key}`;
+
 interface PreparedPart {
     grossAmountMinor: number;
     discountMinor: number;
@@ -307,6 +313,7 @@ export interface PreparedTaxQuote {
     providerId: string | null;
     lines: PreparedPart[];
     shipping: PreparedPart;
+    charges: PreparedPart[];
     /** The provider's input; null when nothing is asked. */
     request: TaxCalculateInput | null;
 }
@@ -371,6 +378,12 @@ export function prepareTaxQuote(input: CalculateTaxQuoteInput): PreparedTaxQuote
         taxed: taxable(shippingClass),
     };
 
+    // A taxable charge is taxed as delivery is: in its class, at its place, and only where delivery is taxed.
+    const charges = (input.charges ?? []).map((charge): PreparedPart => {
+        const taxClass = charge.taxable ? shippingClass : null;
+        return { grossAmountMinor: charge.amountMinor, discountMinor: 0, netMinor: charge.amountMinor, taxClass, taxed: taxable(taxClass) };
+    });
+
     const pricesIncludeTax = input.pricesIncludeTax === true;
     const request: TaxCalculateInput | null = providerId === null ? null : {
         idempotencyKey: "",
@@ -378,9 +391,14 @@ export function prepareTaxQuote(input: CalculateTaxQuoteInput): PreparedTaxQuote
         pricesIncludeTax,
         destination: address,
         origin: input.originCountry ? { country: input.originCountry, adminArea: null, city: null, postalCode: null } : null,
-        lines: input.lines.flatMap((line, index) => lines[index]!.taxed
-            ? [{ lineId: line.lineId, taxCode: lines[index]!.taxClass!.id, quantity: line.quantity, amountMinor: lines[index]!.netMinor }]
-            : []),
+        lines: [
+            ...input.lines.flatMap((line, index) => lines[index]!.taxed
+                ? [{ lineId: line.lineId, taxCode: lines[index]!.taxClass!.id, quantity: line.quantity, amountMinor: lines[index]!.netMinor }]
+                : []),
+            ...(input.charges ?? []).flatMap((charge, index) => charges[index]!.taxed
+                ? [{ lineId: chargeTaxLineId(charge), taxCode: charges[index]!.taxClass!.id, quantity: 1, amountMinor: charge.amountMinor }]
+                : []),
+        ],
         shippingMinor: shipping.taxed ? shipping.netMinor : 0,
         ...(shipping.taxed ? { shippingTaxCode: shipping.taxClass!.id } : {}),
         // The buyer and their exemption (`taxExemptionApplies`); null: a guest.
@@ -404,6 +422,7 @@ export function prepareTaxQuote(input: CalculateTaxQuoteInput): PreparedTaxQuote
         providerId,
         lines,
         shipping,
+        charges,
         request,
     };
 }
@@ -513,17 +532,25 @@ export function completeTaxQuote(prepared: PreparedTaxQuote, calculation: TaxCal
         ...shippingTax,
     };
 
+    const charges = (input.charges ?? []).map((charge, index) => {
+        const part = prepared.charges[index]!;
+        const { taxRegionId: _region, ...tax } = partTax(part, answered.get(chargeTaxLineId(charge)));
+        return { ...charge, taxClassId: part.taxClass?.id ?? null, taxClassName: part.taxClass?.name ?? null, ...tax };
+    });
+
     // Whether rates apply to shipping: an included tax on free shipping has no
     // component, yet the system provider's rates still apply there.
     const shippingRatesApply = shipping.components.length > 0 || (
         isSystem && prepared.shipping.taxed
         && ratesForTaxClass(prepared.chain, input.rates, prepared.shipping.taxClass!.id, prepared.request?.customer).rates.length > 0
     );
-    const taxMinor = lines.reduce((sum, line) => sum + line.taxMinor, shipping.taxMinor);
-    const taxableMinor = lines.reduce((sum, line) => sum + line.taxableAmountMinor, shipping.taxableAmountMinor);
-    const totalMinor = prepared.subtotalMinor + input.shippingMinor - prepared.discountMinor + (
+    const taxMinor = [...lines, ...charges].reduce((sum, line) => sum + line.taxMinor, shipping.taxMinor);
+    const taxableMinor = [...lines, ...charges].reduce((sum, line) => sum + line.taxableAmountMinor, shipping.taxableAmountMinor);
+    const chargesMinor = charges.reduce((sum, charge) => sum + charge.amountMinor, 0);
+    const totalMinor = prepared.subtotalMinor + input.shippingMinor - prepared.discountMinor + chargesMinor + (
         prepared.pricesIncludeTax ? 0 : taxMinor
     );
+    if (!Number.isSafeInteger(totalMinor)) throw new RangeError("Tax quote total exceeds the safe integer range.");
     const destination = input.destination;
 
     return {
@@ -563,6 +590,7 @@ export function completeTaxQuote(prepared: PreparedTaxQuote, calculation: TaxCal
         exemption: input.customer?.exemption ? { exemptionId: input.customer.exemption.exemptionId ?? null } : null,
         lines,
         shipping,
+        ...(charges.length > 0 ? { charges } : {}),
     };
 }
 

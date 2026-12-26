@@ -119,7 +119,12 @@ export const PLUGIN_FUNCTION_POINTS = [
   "checkout.discounts",
   "checkout.shipping_rates",
   "checkout.payment_methods",
+  "checkout.charges",
 ] as const;
+/** What a function may ask for beside its cart: `paymentMethod` (`cart.paymentMethod`), at the points that price. */
+export const PLUGIN_FUNCTION_USES = ["paymentMethod"] as const;
+/** The points that may price by the payment method. */
+export const PAYMENT_METHOD_FUNCTION_POINTS = ["checkout.discounts", "checkout.charges"] as const satisfies readonly PluginFunctionPoint[];
 export type PluginFunctionPoint = (typeof PLUGIN_FUNCTION_POINTS)[number];
 
 /**
@@ -834,6 +839,13 @@ export const pluginManifestSchema = z.object({
      * spent twice).
      */
     reads: z.array(functionReadDeclarationSchema).max(FUNCTION_READS_MAX).default([]),
+    /**
+     * `["paymentMethod"]` fills `cart.paymentMethod` (checkout.discounts and
+     * checkout.charges only): checkout then prices the order again whenever
+     * the buyer changes how they pay, and an online order placed at that
+     * price is paid by that method alone.
+     */
+    uses: z.array(z.enum(PLUGIN_FUNCTION_USES)).max(PLUGIN_FUNCTION_USES.length).optional(),
   }).strict()).max(PLUGIN_FUNCTION_POINTS.length).default([]),
   /**
    * Providers the app implements, grouped by port (providers/descriptors.ts).
@@ -1261,6 +1273,9 @@ export const pluginManifestSchema = z.object({
     if (fn.onError === "block" && !(PLUGIN_BLOCKING_FUNCTION_POINTS as readonly string[]).includes(fn.point)) {
       context.addIssue({ code: "custom", path: ["functions", index, "onError"], message: `Only ${PLUGIN_BLOCKING_FUNCTION_POINTS.join(", ")} may block checkout.` });
     }
+    if (fn.uses?.includes("paymentMethod") && !(PAYMENT_METHOD_FUNCTION_POINTS as readonly string[]).includes(fn.point)) {
+      context.addIssue({ code: "custom", path: ["functions", index, "uses"], message: `Only ${PAYMENT_METHOD_FUNCTION_POINTS.join(" and ")} may use the payment method: leave uses out here.` });
+    }
     for (const issue of functionReadIssues(fn.reads, {
       id: manifest.id,
       objects: manifest.objects,
@@ -1495,6 +1510,11 @@ export const PLUGIN_GRANT_LIST_DIMENSIONS = [
 ] as const satisfies ReadonlyArray<keyof PluginGrantRequest>;
 /** The flag dimensions of a grant request, in key order. */
 export const PLUGIN_GRANT_FLAG_DIMENSIONS = ["adminScreens", "buyerFiles", "publicRoutes", "storefrontBuyerPages", "storefrontCode", "storefrontPixel", "storefrontSurfaces"] as const satisfies ReadonlyArray<keyof PluginGrantRequest>;
+
+/** Whether an app's function at `point` prices by how the buyer pays (`uses: ["paymentMethod"]`). */
+export function functionUsesPaymentMethod(manifest: Pick<PluginManifest, "functions">, point: string): boolean {
+  return manifest.functions.some((fn) => fn.point === point && fn.uses?.includes("paymentMethod") === true);
+}
 
 /** A grant request with every dimension at its default (asks for nothing). */
 export function emptyPluginGrantRequest(): PluginGrantRequest {

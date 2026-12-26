@@ -251,6 +251,7 @@ const row = "flex justify-between gap-4";
             <div class={row} data-summary-row="subtotal"><dt class="text-muted-foreground">{copy.subtotalText}</dt><dd>{money(order.subtotal)}</dd></div>
             {order.shipping > 0 && <div class={row} data-summary-row="delivery"><dt class="text-muted-foreground">{copy.shippingText}</dt><dd>{money(order.shipping)}</dd></div>}
             {order.discount > 0 && <div class={row} data-summary-row="discount"><dt class="text-muted-foreground">{copy.discountText}</dt><dd>−{money(order.discount)}</dd></div>}
+            {(order.charges ?? []).map((charge) => <div class={row} data-summary-row="charge"><dt class="text-muted-foreground">{charge.title}</dt><dd>{money(charge.amount)}</dd></div>)}
             {order.tax > 0 && <div class={row} data-summary-row="tax"><dt class="text-muted-foreground">{copy.taxText}</dt><dd>{money(order.tax)}</dd></div>}
             <div class={`${row} text-base font-semibold`} data-summary-row="total"><dt>{copy.totalText}</dt><dd>{money(order.total)}</dd></div>
             {(order.returnedNotCharged ?? 0) > 0 && <div class={row} data-summary-row="returned"><dt class="text-muted-foreground">{notChargedLabel(order, accountCopy(languageCode))}</dt><dd>−{money(order.returnedNotCharged!)}</dd></div>}

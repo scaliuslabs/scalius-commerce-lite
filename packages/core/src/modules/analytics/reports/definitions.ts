@@ -105,6 +105,7 @@ function orderBreakdownReport(breakdown: OrderBreakdown, row: (group: OverviewBr
               returns: group.returns,
               net_sales: group.netSales,
               shipping: group.shipping,
+              charges: group.charges,
               taxes: group.taxes,
               total_sales: group.totalSales,
               average_order_value: group.averageOrderValue,
@@ -182,6 +183,7 @@ const ORDER_MEASURE_FIELDS = [
   "returns",
   "net_sales",
   "shipping",
+  "charges",
   "taxes",
   "total_sales",
   "net_items_sold",
@@ -329,7 +331,7 @@ const salesByDiscount: SqlReport = {
       select: sql`select case when dl.manual = 1 then '__manual' else dl.promotion_id || '|' || dl.code end as id,
           max(dl.name) as discount, dl.code as code, max(dl.method) as method, count(*) as orders,
           sum(dl.amount) as discount_amount, sum(so.gross) as gross_sales, sum(so.gross - so.disc - so.returns) as net_sales,
-          sum(so.gross - so.disc - so.returns + so.shipping + so.taxes) as total_sales
+          sum(so.gross - so.disc - so.returns + so.shipping + so.charges + so.taxes) as total_sales
         from dl join so on so.id = dl.order_id
         group by dl.manual, dl.promotion_id, dl.code`,
     };
@@ -356,7 +358,7 @@ const customersTop: SqlReport = {
       ctes: sql`${rangeSalesOrders(ctx, requireRange(params))},
         cg as (
           select so.identity, count(*) as orders,
-            sum(so.gross - so.disc - so.returns + so.shipping + so.taxes) as total_sales,
+            sum(so.gross - so.disc - so.returns + so.shipping + so.charges + so.taxes) as total_sales,
             sum(so.gross - so.disc - so.returns) as net_sales,
             sum(so.gross - so.disc) * 1.0 / count(*) as average_order_value,
             max(so.created_at) as last_order
@@ -409,7 +411,7 @@ async function readCustomersByBucket(ctx: AnalyticsContext, range: AnalyticsRang
     select ${bucket} as bucket, count(distinct cf.identity) as customers,
       coalesce(sum(cf.is_first), 0) as new_customers, count(*) as orders,
       coalesce(sum(case when cf.is_first = 1
-        then cf.gross - cf.disc - cf.returns + cf.shipping + cf.taxes else 0 end), 0) as new_customer_sales
+        then cf.gross - cf.disc - cf.returns + cf.shipping + cf.charges + cf.taxes else 0 end), 0) as new_customer_sales
     from cf group by ${bucket}`, ["bucket", "customers", "new_customers", "orders", "new_customer_sales"]);
   return new Map(rows.map((row) => {
     const customers = num(row.customers);
@@ -746,7 +748,7 @@ const financeGiftCards: ReportImplementation = {
   },
 };
 
-/** Tax kept on the range's sales by line tax class, plus the tax on shipping; the sales column adds up to net sales plus shipping. */
+/** Tax kept on the range's sales by line tax class, plus the tax on shipping and on the apps' charges; the sales column adds up to net sales plus shipping plus charges. */
 const taxes: ReportImplementation = {
   kind: "rows",
   async rows(ctx, params) {
@@ -761,11 +763,14 @@ const taxes: ReportImplementation = {
       select '__shipping', coalesce(sum(so.shipping), 0), coalesce(sum(so.shipping_tax), 0)
       from so
       union all
+      select '__charges', coalesce(sum(so.charges), 0), coalesce(sum(so.charge_tax), 0)
+      from so
+      union all
       select '${sql.raw(BESIDE_GOODS)}', -1 * given.beside, given.tax
       from (select coalesce(sum(so.beside), 0) as beside, coalesce(sum(so.beside_tax), 0) as tax from so) as given where given.beside <> 0 or given.tax <> 0`, ["tax_class", "taxable_sales", "tax_collected"]);
     return {
       rows: rows
-        .filter((row) => String(row.tax_class) !== "__shipping" || num(row.taxable_sales) !== 0 || num(row.tax_collected) !== 0)
+        .filter((row) => !["__shipping", "__charges"].includes(String(row.tax_class)) || num(row.taxable_sales) !== 0 || num(row.tax_collected) !== 0)
         .map((row) => ({
           id: String(row.tax_class ?? ""),
           values: {

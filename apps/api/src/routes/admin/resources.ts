@@ -449,6 +449,13 @@ const OrderQuoteResource = z.object({
     amountMinor: minorMoney(z.number().int().min(0)).openapi({ description: "Off the items." }),
     shippingMinor: minorMoney(z.number().int().min(0)).openapi({ description: "Off delivery." }),
   })),
+  charges: z.array(z.object({
+    appId: z.string(),
+    key: z.string(),
+    title: z.string(),
+    amountMinor: z.number().int().min(0),
+    taxMinor: z.number().int().min(0),
+  })).openapi({ description: "Charges the store's apps add (a cash fee, a gift box), each in `totalMinor`; no discount reaches them." }),
   pointOfSale: z.object({
     locationId: z.string(),
     tenderedMinor: z.number().int().min(0),

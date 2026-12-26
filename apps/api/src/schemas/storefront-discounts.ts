@@ -37,6 +37,18 @@ export const quotedDiscountLineSchema = appliedDiscountLineSchema.extend({
   }),
 });
 
+/** A charge an app added to the order (`OrderCharge`): a row of its own under its title on every page and document. */
+export const orderChargeSchema = z.object({
+  appId: z.string().openapi({ description: "The app that added it." }),
+  key: z.string().openapi({ description: "The app's own name for it, which a refund names it by." }),
+  title: z.string().openapi({ description: "What the buyer read." }),
+  amountMinor: z.number().int().positive().openapi({ description: "In minor units of the order's currency, as charged: with its tax where prices include tax." }),
+  taxMinor: z.number().int().nonnegative(),
+  totalMinor: z.number().int().positive().openapi({ description: "What the buyer pays for it: `amountMinor`, and `taxMinor` where prices exclude tax." }),
+  taxable: z.boolean(),
+  refunded: z.boolean().openapi({ description: "A refund gave it back." }),
+}).openapi("OrderCharge");
+
 /** A discount an order used, as receipts and order pages show it. */
 export const orderDiscountLineSchema = appliedDiscountLineSchema.extend({
   kind: z.enum(["buy_x_get_y", "product", "order", "shipping"]).openapi({

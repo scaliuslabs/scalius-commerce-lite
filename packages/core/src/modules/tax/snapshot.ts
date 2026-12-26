@@ -108,6 +108,7 @@ export function orderTaxSnapshotColumns(quote: TaxQuote) {
                 totalMinor: quote.shipping.totalMinor,
                 components: quote.shipping.components,
             },
+            ...(quote.charges?.length ? { charges: quote.charges.map(({ appId, key, taxClassId, taxClassName, components }) => ({ appId, key, taxClassId, taxClassName, components })) } : {}),
         }),
         providerId: (quote.jurisdiction as TaxQuote["jurisdiction"] | undefined)?.providerId ?? SYSTEM_TAX_PROVIDER_ID,
         providerCalculationId: (quote.jurisdiction as TaxQuote["jurisdiction"] | undefined)?.calculationId ?? null,

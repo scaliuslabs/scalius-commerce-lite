@@ -1,3 +1,5 @@
+import type { AppliedOrderCharge } from "@scalius/shared/checkout-app-facts";
+
 /** A Bangladesh delivery location kind a tax region may be. */
 export type TaxPlaceType = "city" | "zone" | "area";
 
@@ -165,6 +167,17 @@ export interface TaxQuoteShipping {
     taxRegionId: string | null;
 }
 
+/** A charge an app added to the order (`checkout.charges`), taxed as delivery is when it is taxable. */
+export interface TaxQuoteCharge extends AppliedOrderCharge {
+    taxClassId: string | null;
+    taxClassName: string | null;
+    taxableAmountMinor: number;
+    taxMinor: number;
+    /** What the buyer pays for it: its amount, with its tax. */
+    totalMinor: number;
+    components: TaxComponentSnapshot[];
+}
+
 /** Where tax was decided and by whom. */
 export interface TaxJurisdiction {
     /** The country taxed: the address's, else where the store ships from. */
@@ -206,6 +219,8 @@ export interface TaxQuote {
     exemption?: TaxExemption | null;
     lines: TaxQuoteLine[];
     shipping: TaxQuoteShipping;
+    /** The apps' charges, in `totalMinor` and `taxMinor`; absent on an order without any. */
+    charges?: TaxQuoteCharge[];
 }
 
 export interface CalculateTaxQuoteInput {
@@ -230,6 +245,8 @@ export interface CalculateTaxQuoteInput {
     originCountry?: string | null;
     lines: TaxQuoteLineInput[];
     shippingMinor: number;
+    /** The apps' charges: no discount reaches them. */
+    charges?: readonly AppliedOrderCharge[];
     discountMinor: number;
     discountAllocation?: TaxDiscountAllocationInput;
     /** The buyer (`taxExemptionApplies`); absent or null: a guest. */

@@ -1,12 +1,12 @@
 // One signed-in customer order: claim a receipt, detail, support requests and payment sessions.
 import { checkoutAttributeAppsSchema } from "../../schemas/checkout-attribute-apps";
-import { readCheckoutAttributeApps } from "@scalius/core/modules/order-kernel";
+import { readCheckoutAttributeApps, readOrderCharges } from "@scalius/core/modules/order-kernel";
 import { OpenAPIHono, z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import { claimGuestOrderToAccount } from "@scalius/core/modules/orders";
 import { buyerUiOrderLines, getCustomerOrderDetailForOrder, getCustomerOwnedOrderForDetail, getCustomerPaymentSessionOrderForDetail } from "@scalius/core/modules/orders";
 import { listOrderDiscountLines } from "@scalius/core/modules/promotions";
-import { orderDiscountLineSchema, presentOrderDiscountLines } from "../../schemas/storefront-discounts";
+import { orderChargeSchema, orderDiscountLineSchema, presentOrderDiscountLines } from "../../schemas/storefront-discounts";
 import { buyerOrderProgressSchema, buyerOrderTimelineSchema, parcelItemsSchema } from "../../schemas/order-tracking";
 import {
     CUSTOMER_ORDER_SUPPORT_REQUEST_TYPES,
@@ -315,6 +315,8 @@ const customerOrderDetailSchema = z.object({
   timeline: buyerOrderTimelineSchema,
   /** Each discount the order used: `amount` off the items, `shippingAmount` off delivery. */
   discounts: z.array(orderDiscountLineSchema),
+  /** The charges apps added to the order, each a row under its own title. */
+  charges: z.array(orderChargeSchema),
   paymentRecovery: buyerPaymentRecoverySchema,
   /** What the buyer is shown of the order, decided here: the receipt sends the same. */
   buyerView: buyerOrderDetailViewSchema,
@@ -427,6 +429,7 @@ app.openapi(getCustomerOrderDetailRoute, async (c) => {
     giftCardTenders,
     items: detail.items.map((item) => withOrderLineExtras(item, lineExtras)),
     discounts: presentOrderDiscountLines(discountLines, order.currencyDecimalPlaces),
+    charges: await readOrderCharges(db, order),
     paymentRecovery,
     buyerView,
   });

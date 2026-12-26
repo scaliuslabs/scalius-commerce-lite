@@ -32,7 +32,8 @@ import {
     ruleErrorsOnBuyerLines,
     assertStorefrontLineFulfilment,
     presentCheckoutRateOptions,
-    priceStorefrontCheckout,
+    priceStorefrontCheckoutForMethod,
+    pricedPaymentMethod,
     quoteStorefrontGiftCardTender,
     NO_DEFERRED_ELIGIBILITY,
     offeredDeferredMethods,
@@ -40,6 +41,7 @@ import {
     orderPaymentFlow,
     orderDue,
     payableMethods,
+    paymentCountryIsStore,
     paymentCountryOf,
     resolveDeferredPaymentEligibility,
     storefrontLinePropertiesHashes,
@@ -68,7 +70,7 @@ import {
     linePurchaseOptionsSchema,
     orderLinePropertySchema,
 } from "../../schemas/order-lines";
-import { buildStorefrontTaxAllocationLineId } from "@scalius/core/modules/tax";
+import { buildStorefrontTaxAllocationLineId, readStorefrontTaxAuthority } from "@scalius/core/modules/tax";
 import { ValidationError } from "../../utils/api-error";
 import { getOptionalExecutionContext } from "../../utils/execution-context";
 import { enforceCheckoutStepLimit } from "../../utils/checkout-rate-limit";
@@ -92,6 +94,15 @@ const TAX_QUOTE_UI_SLOTS = storefrontUiSlotsOn("checkout");
 
 const taxQuoteItemSchema = buyerCartLineSchema;
 
+const quotedChargeSchema = z.object({
+  appId: z.string(),
+  key: z.string(),
+  title: z.string(),
+  amountMinor: z.number().int().positive(),
+  amount: z.number(),
+  taxMinor: z.number().int().nonnegative(),
+});
+
 const taxQuoteResponseSchema = z.object({
   buyerUi: storefrontBuyerUiSchema,
   valid: z.literal(true),
@@ -110,6 +121,12 @@ const taxQuoteResponseSchema = z.object({
   shippingAmount: z.number(),
   discountMinor: z.number().int(),
   discountAmount: z.number(),
+  charges: z.array(quotedChargeSchema).openapi({
+    description: "Charges installed apps add to the order (a cash on delivery fee, a gift box, a tip), each a row of its own under its title. They are in `totalMinor`; no discount reaches them.",
+  }),
+  paymentMethodPrices: z.boolean().openapi({
+    description: "An installed app prices the order by how the buyer pays: ask for the quote again, with `paymentMethod`, whenever the buyer picks another method, and place the order only at the total last shown. False: the method moves no price.",
+  }),
   taxMinor: z.number().int(),
   taxAmount: z.number(),
   totalMinor: z.number().int(),
@@ -209,6 +226,9 @@ export const taxQuoteBodySchema = z.object({
   attributes: checkoutAttributesSchema.optional(),
   shippingRateToken: z.string().min(1).max(2048).optional().nullable(),
   cod: z.boolean().optional().openapi({ description: "True when delivery requires cash collection, including the balance after an online deposit." }),
+  paymentMethod: z.string().min(1).max(128).optional().nullable().openapi({
+    description: "How the buyer means to pay (an id of `allowedPaymentMethods`), once chosen. It moves a price only where the quote answers `paymentMethodPrices: true`.",
+  }),
   /**
    * Where a cart with nothing physical is taxed: its billing country,
    * admin area and postal code (a cart that ships is taxed at its
@@ -335,7 +355,22 @@ export async function quoteContextCheckout(
   const buyerLineTypes = buyerView ? presentedLineTypes(buyerView, lineTypes) : lineTypes;
   const linePropertiesHashes = await storefrontLinePropertiesHashes(cartValidation);
   // Promotions or bundles, then the apps, then tax: the rule the order commits (pricing.ts).
-  const pricing = await priceStorefrontCheckout(db, {
+  const cashFits = delivery.fulfilment.allowsCashOnDelivery;
+  const quoteCurrencyCode = cartValidation.money?.currencyCode ?? currency.code;
+  const countryAtStore = paymentCountryIsStore(delivery.fulfilment);
+  const quoteFlow = (storeCountryCode: string | null) => orderPaymentFlow(paymentRules.settings, {
+    currencyCode: quoteCurrencyCode, shopCurrencyCode: currency.code,
+    paymentCountryCode: paymentCountryOf(delivery.fulfilment, delivery.address?.countryCode, storeCountryCode),
+  });
+  // An app that prices by the method hears of the advance too (its rest is cash): with a handover at the
+  // store that needs the store's country, so the tax authority is read before the price, not after.
+  const billing = billingTaxLocation(data);
+  const taxAuthority = apps.usesPaymentMethod && countryAtStore ? await readStorefrontTaxAuthority(db, [billing?.countryCode]) : undefined;
+  const { pricing, giftCardTender } = await priceStorefrontCheckoutForMethod(db, {
+    paymentMethod: apps.usesPaymentMethod
+      ? pricedPaymentMethod(data.paymentMethod, { flow: quoteFlow(taxAuthority?.originCountry ?? null), currencyCode: quoteCurrencyCode, cashFits }, paymentProviders)
+      : null,
+    ...(taxAuthority ? { taxAuthority } : {}),
     attributes,
     cartValidation,
     delivery,
@@ -353,7 +388,7 @@ export async function quoteContextCheckout(
     appProviders: requestAppProviders(c),
     channel: call.channel,
     // A cart with nothing physical is taxed at its billing address, as typed so far.
-    billing: billingTaxLocation(data),
+    billing,
     location: {
       countryCode: data.shippingCountryCode,
       city: data.city,
@@ -362,7 +397,16 @@ export async function quoteContextCheckout(
       adminArea: data.shippingAdminArea,
       postalCode: data.shippingPostalCode,
     },
-  });
+  }, (taxQuote) => quoteStorefrontGiftCardTender(db, {
+    // Gift cards pay what is left after discounts and tax, never gift-card lines (§4.3).
+    handles: (data.giftCards ?? []).map((card) => card.handle),
+    masterSecret: readMasterSecret(c.env),
+    taxQuote,
+    money: cartValidation.money,
+    giftCardLineIds: new Set(cartValidation.items
+      .filter((item) => item.isGiftCard)
+      .map((item) => buildStorefrontTaxAllocationLineId(item.index, item.variantId))),
+  }));
   // Every line's facts, as the cart check gives the cart's slots (no offer prices here).
   const quoteLines = async () => apps.points.has(PLUGIN_EXTENSION_RUN)
     ? await buyerUiCartLines({ apps, result: cartValidation, buyer: buyerView?.cart ?? cartValidation, appCart: pricing.appCart, lineInputs: checkoutLineInputs(apps), offerApps: new Set() })
@@ -375,16 +419,6 @@ export async function quoteContextCheckout(
   const quote = pricing.taxQuote;
   const discount = pricing.discount;
   const bundleDiscountMinor = pricing.bundleDiscountMinor;
-  // Gift cards pay what is left after discounts and tax, never gift-card lines (§4.3).
-  const giftCardTender = await quoteStorefrontGiftCardTender(db, {
-    handles: (data.giftCards ?? []).map((card) => card.handle),
-    masterSecret: readMasterSecret(c.env),
-    taxQuote: quote,
-    money: cartValidation.money,
-    giftCardLineIds: new Set(cartValidation.items
-      .filter((item) => item.isGiftCard)
-      .map((item) => buildStorefrontTaxAllocationLineId(item.index, item.variantId))),
-  });
   const coveredByGiftCards = giftCardTender.appliedTotalMinor > 0 && giftCardTender.amountDueMinor === 0;
   // Paying later (an invoice) reaches only a signed-in buyer it names: read
   // only when such a method is enabled and the buyer is signed in.
@@ -403,8 +437,7 @@ export async function quoteContextCheckout(
   // start apply the same rule (`payableMethods`), so what is offered here is never refused there.
   // Where the order is handed over: the delivery's country, else the store's (cash on delivery: Bangladesh).
   const paymentCountryCode = paymentCountryOf(delivery.fulfilment, delivery.address?.countryCode, pricing.storeCountryCode);
-  const flow = orderPaymentFlow(paymentRules.settings, { currencyCode: quote.currencyCode, shopCurrencyCode: currency.code, paymentCountryCode });
-  const cashFits = delivery.fulfilment.allowsCashOnDelivery;
+  const flow = quoteFlow(pricing.storeCountryCode);
   const due = orderDue({ flow, currencyCode: quote.currencyCode, totalMinor: quote.totalMinor, giftCardMinor: giftCardTender.appliedTotalMinor, cashFits });
   const payable = payableMethods(paymentMethods.enabledMethods, {
     flow,
@@ -454,6 +487,8 @@ export async function quoteContextCheckout(
     shippingAmount: toAmount(quote.shippingMinor),
     discountMinor: quote.discountMinor,
     discountAmount: toAmount(quote.discountMinor),
+    charges: (quote.charges ?? []).map(({ appId, key, title, amountMinor, taxMinor }) => ({ appId, key, title, amountMinor, amount: toAmount(amountMinor), taxMinor })),
+    paymentMethodPrices: pricing.usesPaymentMethod,
     taxMinor: quote.taxMinor,
     taxAmount: toAmount(quote.taxMinor),
     totalMinor: quote.totalMinor,

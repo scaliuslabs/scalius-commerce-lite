@@ -5,7 +5,7 @@ import type { AnalyticsContext } from "./context";
 import { overviewReadRanges, readSealedIntervals } from "./overview-buckets";
 import { bucketStartSql, merchantDaySql, orderMeasuresSql, scopeOffsets } from "./sales-sql";
 
-const MEASURES = ["order_count", "gross", "disc", "returns", "shipping", "taxes", "net_units"] as const;
+const MEASURES = ["order_count", "gross", "disc", "returns", "shipping", "taxes", "net_units", "charges"] as const;
 const intervalsJson = (ranges: readonly (readonly [number, number])[]) => JSON.stringify(ranges.map(([lo, hi]) => ({ lo, hi })));
 
 /** Exact merchant-day cuts share the overview's DST, fractional-offset, pre-epoch and sealed-day rules. */

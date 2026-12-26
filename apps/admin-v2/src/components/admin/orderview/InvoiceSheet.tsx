@@ -140,6 +140,8 @@ export function InvoiceSheet({ document, packingSlip = false, buyerCopy = false 
     ...(addOns?.rows ?? []).map((row): [string, string, string[]] => [row.title, row.amount, row.details]),
     [delivery.label, deliveryValue, deliveryDetails],
     ...discounts,
+    // The apps' charges (a cash fee, a gift box), each under its own title, as on the receipt.
+    ...(saved?.charges ?? []).map((charge): [string, string] => [charge.title, minor(charge.amountMinor)]),
     ...(saved && saved.taxMinor > 0
       ? [[
           saved.pricesIncludeTax ? t("summary.taxIncluded", { label: taxLabelText(saved.taxLabel, t) }) : taxLabelText(saved.taxLabel, t),

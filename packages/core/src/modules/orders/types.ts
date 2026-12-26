@@ -7,6 +7,7 @@ import type { TaxQuote } from "../tax/browser";
 import type { PromotionCheckoutSnapshot } from "../promotions/browser";
 import type { AppliedAppDiscount, AppObjectCommit, CheckoutRateOption } from "@scalius/shared/checkout-app-facts";
 import type { OrderDue } from "@scalius/shared/checkout-payment";
+import type { OrderCharge } from "@scalius/shared/order-charges";
 import type { FunctionCart } from "@scalius/shared/plugins";
 import type { CustomerRequestType } from "../settings/browser";
 import type { DeliveryMethodKind, FulfillmentType } from "@scalius/shared/fulfilment";
@@ -382,6 +383,8 @@ export interface OrderDetails extends OrderListItem, OrderBillingAddressFields {
     totalAmountMinor: number | null;
     taxLabel: string | null;
     pricesIncludeTax: boolean;
+    /** The charges apps added to the order, each a row under its own title. */
+    charges: OrderCharge[];
     /** Every discount applied at checkout: one entry per promotion, then one per app discount (major units). */
     discounts: Array<{
         source: "promotion" | "app";
@@ -773,6 +776,8 @@ export interface StorefrontOrderCommitPayload {
      * `app_discount` facts in the commit batch. Absent means none.
      */
     appDiscounts?: AppliedAppDiscount[];
+    /** An app priced the order by its payment method: this online method alone pays it. */
+    pricedForMethod?: string;
     /**
      * App snapshot writes (a loyalty balance the discount spends), written in
      * the commit batch at the revision each app saw: a concurrent change

@@ -6,7 +6,7 @@
 //   refund in flight each keep every other writer off the order (the refund
 //   attempt's own states and moves are ./refund-attempt-machine);
 // - the one writer of a payment record's status (./payment-record-move);
-// - the immutable facts apps record on an order (`order_events`);
+// - the immutable facts apps record on an order (`order_events`), and the charges they add to it (./order-charges);
 // - the buyer's rows of an order (./buyer-lines: a split kit item is one row);
 // - what each parcel carries (./parcel-contents), and the status an order ends in by where its units are (./order-end);
 // - what the store owes for returned goods (./return-owed), the units that may still leave (./units-left), and the money no order sum counts (./set-aside);
@@ -20,6 +20,7 @@ export * from "./refund-attempt-guard";
 export * from "./refund-attempt-machine";
 export * from "./payment-record-move";
 export * from "./app-facts";
+export * from "./order-charges";
 export * from "./stock-held";
 export * from "./attribute-apps";
 export * from "./buyer-lines";

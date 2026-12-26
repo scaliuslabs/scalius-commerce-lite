@@ -75,9 +75,10 @@ import { collectionMembershipForConfig } from "../collections";
 import { DEFAULT_SHIPPING_PROFILE_ID, summarizeDeliveryShares } from "../delivery/browser";
 import { orderMarketIdSql } from "../markets";
 import { allocateMinorAmount, type TaxDiscountAllocationInput } from "../tax";
-import type { AppDiscountTarget, AppliedAppDiscount, AppObjectCommit, CheckoutRateOption, DiscountCodeClaim } from "@scalius/shared/checkout-app-facts";
+import { storeAmountMinor, type StoreAmountConversion } from "@scalius/shared/market-pricing";
+import type { AppDiscountTarget, AppliedAppDiscount, AppliedOrderCharge, AppObjectCommit, CheckoutRateOption, DiscountCodeClaim } from "@scalius/shared/checkout-app-facts";
 import { planAppFunctionReads, type AppFunctionReadRequest, type AppReadsCache } from "./app-reads";
-export type { AppDiscountTarget, AppliedAppDiscount, AppObjectCommit, CheckoutRateOption, DiscountCodeClaim };
+export type { AppDiscountTarget, AppliedAppDiscount, AppliedOrderCharge, AppObjectCommit, CheckoutRateOption, DiscountCodeClaim };
 
 // ── The runner checkout is given ────────────────────────────────────────────
 
@@ -104,6 +105,13 @@ export interface CheckoutAppFunctionResult<P extends PluginRunPoint> {
  */
 export interface CheckoutAppFunctions {
   readonly points: ReadonlySet<PluginRunPoint>;
+  /**
+   * An active app prices by how the buyer pays (`uses: ["paymentMethod"]` at
+   * checkout.discounts or checkout.charges): the quote is asked again when
+   * the method changes, and an online order placed at that price is paid by
+   * that method alone. Absent: the method moves no price.
+   */
+  readonly usesPaymentMethod?: boolean;
   readonly attributes?: ReadonlyArray<{ appId: string; fields: CheckoutAttribute[] }>;
   /** The purchase options each active app declares (manifest `checkout.purchaseOptions`). */
   readonly purchaseOptions?: ReadonlyArray<{ appId: string; options: ReadonlyArray<PurchaseOptionDeclaration> }>;
@@ -159,6 +167,7 @@ const CART_POINTS: readonly PluginRunPoint[] = [
   "checkout.discounts",
   "checkout.shipping_rates",
   "checkout.payment_methods",
+  "checkout.charges",
   PLUGIN_EXTENSION_RUN,
 ];
 
@@ -945,6 +954,27 @@ export function combineDiscountAllocations(
     lines: [...lines].map(([lineId, amountMinor]) => ({ lineId, amountMinor })),
     shippingMinor: (platform?.shippingMinor ?? 0) + apps.reduce((total, discount) => total + discount.shippingAmountMinor, 0),
   };
+}
+
+// ── checkout.charges ────────────────────────────────────────────────────────
+
+/**
+ * The apps' charges as the order keeps them, apps in the merchant's order:
+ * each converted once when it is in the store's currency, rounded half up to
+ * the market's increment (a positive one never to nothing), a charge of 0
+ * left out. No discount reaches a charge; its tax is the tax quote's.
+ */
+export function resolveAppCharges(
+  results: ReadonlyArray<CheckoutAppFunctionResult<"checkout.charges">>,
+  conversion: StoreAmountConversion,
+): AppliedOrderCharge[] {
+  const { incrementMinor } = conversion.money;
+  return results.flatMap(({ pluginId, output }) => output.charges.flatMap((charge) => {
+    // Not an item's price, so the rate alone, as a delivery fee: none of the market's price adjustment.
+    const inCart = charge.currency === "store" ? storeAmountMinor(charge.amountMinor, conversion, "fee") : charge.amountMinor;
+    const amountMinor = charge.amountMinor === 0 ? 0 : Math.max(incrementMinor, roundToIncrementMinor(inCart, incrementMinor));
+    return amountMinor > 0 ? [{ appId: pluginId, key: charge.key, title: charge.title, amountMinor, taxable: charge.taxable }] : [];
+  }));
 }
 
 // ── checkout.shipping_rates ─────────────────────────────────────────────────

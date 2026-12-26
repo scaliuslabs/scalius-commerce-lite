@@ -13,7 +13,7 @@
 // lowercase snake_case aliases (PostgreSQL folds unquoted identifiers).
 import { sql, type SQL } from "drizzle-orm";
 import { orderItems } from "@scalius/database/schema";
-import { analyticsFactMeasureSql, factFxMultiplierSql, factItemReturnsSql } from "@scalius/database/analytics-rollup";
+import { analyticsFactMeasureSql, factChargeTaxSql, factFxMultiplierSql, factItemReturnsSql } from "@scalius/database/analytics-rollup";
 import { fxMultiplierText, NON_SALES_STATUSES, salesLinesCtesText } from "@scalius/database/analytics-sales-sql";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { zoneOffsetSchedule, type ZoneOffsetSchedule } from "@scalius/shared/commerce-time";
@@ -96,7 +96,7 @@ export function bucketStartSql(dayExpression: SQL, granularity: AnalyticsGranula
 }
 
 /** The measures of a sales order's fact `f` a report may read, by name. */
-const ORDER_MEASURES = ["gross", "disc", "returns", "shipping", "taxes", "net_units"] as const;
+const ORDER_MEASURES = ["gross", "disc", "returns", "shipping", "taxes", "net_units", "charges"] as const;
 
 /**
  * `so`: the sales orders of the scope, one row each, from the projection's
@@ -122,7 +122,8 @@ export function salesOrdersOfCte(facts: SQL, options: { costs?: boolean } = {}):
   return sql`so as materialized (
     select f.order_id as id, f.created_at, f.identity, f.reversed, f.incl,
       case when f.fx_shift is null then 0 else 1 end as fx, ${sql.raw(factFxMultiplierSql("f"))} as fxm,
-      f.order_discount, case when f.reversed = 1 then 0 else f.order_tax - f.line_tax_all end as shipping_tax,
+      f.order_discount, case when f.reversed = 1 then 0 else f.order_tax - f.line_tax_all - ${sql.raw(factChargeTaxSql("f"))} end as shipping_tax,
+      case when f.reversed = 1 then 0 else ${sql.raw(factChargeTaxSql("f"))} end as charge_tax,
       ${sql.raw(ORDER_MEASURES.map((name) => `${measure[name]} as ${name}`).join(", "))},
       ${sql.raw(measure.returns)} - ${sql.raw(factItemReturnsSql("f"))} as beside,
       ${sql.raw(measure.taxes)} - (case when f.reversed = 1 then f.line_rev_kept_tax else f.line_kept_tax + f.order_tax - f.line_tax_all end) as beside_tax${sql.raw(options.costs ? TOUCHED : "")}
@@ -158,8 +159,9 @@ export function orderMeasuresSql(alias = "so", grouped = false): SQL {
       coalesce(sum(${alias}.returns), 0) as returns,
       coalesce(sum(${alias}.gross - ${alias}.disc - ${alias}.returns), 0) as net_sales,
       coalesce(sum(${alias}.shipping), 0) as shipping,
+      coalesce(sum(${alias}.charges), 0) as charges,
       coalesce(sum(${alias}.taxes), 0) as taxes,
-      coalesce(sum(${alias}.gross - ${alias}.disc - ${alias}.returns + ${alias}.shipping + ${alias}.taxes), 0) as total_sales,
+      coalesce(sum(${alias}.gross - ${alias}.disc - ${alias}.returns + ${alias}.shipping + ${alias}.charges + ${alias}.taxes), 0) as total_sales,
       coalesce(sum(${alias}.net_units), 0) as net_items_sold`);
 }
 

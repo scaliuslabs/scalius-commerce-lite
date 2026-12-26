@@ -7,6 +7,7 @@
 import { localizedHandleFields } from "./translations";
 import { z } from "@hono/zod-openapi";
 import { orderBillingAddressShape } from "./billing-address";
+import { orderChargeSchema } from "./storefront-discounts";
 import { appOwnedField, protectedField as pii } from "./protected";
 import { PRODUCT_CONDITION_VALUES } from "@scalius/shared/product-condition";
 import { categoryStatusSchema } from "@scalius/shared/category-publication";
@@ -682,6 +683,8 @@ export const orderDetailSchema = z.object({
   totalAmountMinor: z.number().int().nullable(),
   taxLabel: z.string().nullable(),
   pricesIncludeTax: z.boolean(),
+  /** The charges apps added to the order (a cash fee, a gift box), each a row under its own title. */
+  charges: z.array(orderChargeSchema),
   discounts: z.array(z.object({
     /** `app`: a discount an installed app gave at checkout (after the store's own). */
     source: z.enum(["promotion", "app"]),

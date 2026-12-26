@@ -1322,6 +1322,36 @@ export const orderSupportRequests = sqliteTable("order_support_requests", {
  * account by its phone (`orderPhoneIs`), whatever became of the customer record;
  * a corrected or confirmed number takes the row away. Nearly always empty.
  */
+/**
+ * The charges apps added to an order (`checkout.charges`): a cash fee, a gift
+ * box, a tip. Written with the order and frozen; no row for an order without
+ * one. The order's total holds each amount (and its tax, where prices
+ * exclude it); the order row has no column for them: what its total holds
+ * beside goods, delivery, tax and discounts is its charges.
+ */
+export const orderCharges = sqliteTable("order_charges", {
+    orderId: text("order_id").notNull().references(() => orders.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    appId: text("app_id").notNull(),
+    /** The app's own name for it. */
+    key: text("key").notNull(),
+    /** As the buyer read it. */
+    title: text("title").notNull(),
+    /** In the order's currency, as charged: with its tax where prices include tax. */
+    amountMinor: integer("amount_minor").notNull(),
+    taxMinor: integer("tax_minor").notNull().default(0),
+    taxable: integer("taxable", { mode: "boolean" }).notNull(),
+    /** The refund that named it (`order_refunds`): given back once, unless that refund failed. */
+    refundId: text("refund_id"),
+}, (table) => [
+    primaryKey({ columns: [table.orderId, table.position] }),
+    uniqueIndex("order_charges_key_unique").on(table.orderId, table.appId, table.key),
+    check("order_charges_amount_positive", sql`${table.amountMinor} > 0`),
+    check("order_charges_tax_bounded", sql`${table.taxMinor} >= 0`),
+    check("order_charges_title_present", sql`length(trim(${table.title})) BETWEEN 1 AND 80`),
+]);
+export type OrderChargeRow = typeof orderCharges.$inferSelect;
+
 export const orderPhoneDoubts = sqliteTable("order_phone_doubts", {
     orderId: text("order_id").primaryKey().references(() => orders.id, { onDelete: "cascade" }),
 });

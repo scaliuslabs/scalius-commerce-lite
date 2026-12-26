@@ -1,3 +1,4 @@
+import type { AppliedOrderCharge } from "@scalius/shared/checkout-app-facts";
 import type { Database } from "@scalius/database/client";
 import { taxClasses, taxRates, taxRegions, taxSettings } from "@scalius/database/schema";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
@@ -343,6 +344,8 @@ export interface StorefrontTaxQuoteInput {
     pricingMarketCountry?: string | null;
     lines: StorefrontTaxQuoteLineInput[];
     shippingMinor: number;
+    /** The apps' charges (`checkout.charges`): in the total, no discount reaches them. */
+    charges?: readonly AppliedOrderCharge[];
     /** Manual order-level discount (admin orders), in minor units. */
     discountMinor?: number;
     /** Exact allocation of the applied storefront discount. */
@@ -469,6 +472,7 @@ export async function calculateStorefrontTaxQuote(
         originCountry: authority.originCountry,
         lines,
         shippingMinor: input.shippingMinor,
+        ...(input.charges?.length ? { charges: input.charges } : {}),
         discountMinor: discount.discountMinor,
         discountAllocation: discount.allocation,
         ...(input.customer ? { customer: input.customer } : {}),

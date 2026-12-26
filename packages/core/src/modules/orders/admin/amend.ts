@@ -16,6 +16,7 @@ import {
     codTracking,
     refundAttempts,
     paymentPlans,
+    orderCharges,
     orderDiscountAllocations,
     orderEvents,
     orderLineMessages,
@@ -33,7 +34,7 @@ import {
 } from "../../inventory";
 import { sql, eq, inArray, isNull, and } from "drizzle-orm";
 import { customerAddressColumns, guestRecordForContact, insertCustomer, trustOrderPhones, type ResolvedAddress } from "../../customers";
-import { orderLineBuyerText, readOrderLineBuyerText, nothingHandedOverCondition, orderWriteConflict } from "../../order-kernel";
+import { orderLineBuyerText, orderChargesMinor, readOrderLineBuyerText, nothingHandedOverCondition, orderWriteConflict, selectOrderCharges } from "../../order-kernel";
 import { orderShippingAddressColumns, resolveOrderAddress } from "../shipping-address";
 import {
     orderBillingAddressColumns,
@@ -157,6 +158,7 @@ async function buildManualOrderAmendmentQuoteFingerprint(
         totalMinor: taxQuote.totalMinor,
         lines: taxQuote.lines,
         shipping: taxQuote.shipping,
+        ...(taxQuote.charges?.length ? { charges: taxQuote.charges } : {}),
     }));
 }
 
@@ -207,6 +209,11 @@ async function amendmentTaxCustomer(db: Database, orderId: string, customerId: s
     const snapshot = await db.select({ taxExempt: orderTaxSnapshots.taxExempt, taxExemptionId: orderTaxSnapshots.taxExemptionId })
         .from(orderTaxSnapshots).where(eq(orderTaxSnapshots.orderId, orderId)).get();
     return { id: customerId, exemption: snapshot?.taxExempt ? { exemptionId: snapshot.taxExemptionId ?? null } : null };
+}
+
+/** The charges the order holds (its row says whether it has any: then one read). */
+async function retainedCharges(db: Database, order: typeof orders.$inferSelect) {
+    return orderChargesMinor(order) > 0 ? selectOrderCharges(db, [order.id]).all() : [];
 }
 
 /** An amendment keeps the order's one delivery method (Wave A §2.7). */
@@ -298,7 +305,7 @@ export async function previewManualOrderAmendment(
         amended,
         resolveOrderCurrencySnapshot(order),
         await loadRetainedUnitPrices(db, orderId),
-        { fixedDeliveryMethodKind: amendmentDeliveryMethodKind(order), presence: order.presence, appProviders: options.appProviders, taxCustomer: await amendmentTaxCustomer(db, orderId, order.customerId) },
+        { fixedDeliveryMethodKind: amendmentDeliveryMethodKind(order), presence: order.presence, appProviders: options.appProviders, taxCustomer: await amendmentTaxCustomer(db, orderId, order.customerId), retainedCharges: await retainedCharges(db, order) },
     );
     requireAmendmentAddress(data, prepared);
     resolveStaffBillingAddress(amended, { ships: prepared.requiresShipping, skipValidation: data.skipAddressValidation === true });
@@ -407,7 +414,7 @@ export async function confirmManualOrderAmendment(
         amended,
         resolveOrderCurrencySnapshot(order),
         await loadRetainedUnitPrices(db, orderId),
-        { fixedDeliveryMethodKind: amendmentDeliveryMethodKind(order), presence: order.presence, appProviders: options.appProviders, taxCustomer: await amendmentTaxCustomer(db, orderId, order.customerId) },
+        { fixedDeliveryMethodKind: amendmentDeliveryMethodKind(order), presence: order.presence, appProviders: options.appProviders, taxCustomer: await amendmentTaxCustomer(db, orderId, order.customerId), retainedCharges: await retainedCharges(db, order) },
     );
     const shippingAddress = requireAmendmentAddress(data, prepared);
     const billing = resolveStaffBillingAddress(amended, {
@@ -721,6 +728,9 @@ export async function confirmManualOrderAmendment(
             ...orderTaxSnapshotColumns(prepared.taxQuote),
             createdAt: sql`unixepoch()`,
         }).where(eq(orderTaxSnapshots.orderId, orderId)),
+        // The charges keep their amounts; their tax is the amended order's.
+        ...(prepared.taxQuote.charges ?? []).map((charge) => db.update(orderCharges).set({ taxMinor: charge.taxMinor })
+            .where(and(eq(orderCharges.orderId, orderId), eq(orderCharges.appId, charge.appId), eq(orderCharges.key, charge.key)))),
         db.update(codTracking).set({ updatedAt: sql`unixepoch()` })
             .where(and(eq(codTracking.orderId, orderId), eq(codTracking.codStatus, "pending"))),
         // A payment page the buyer left open asks for the old total: it closes with the change.

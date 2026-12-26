@@ -20,12 +20,12 @@ import {
 } from "./analytics-sales-sql";
 import { symmetricDifference } from "./derived-projections";
 
-export const ANALYTICS_MEASURES = ["order_count", "placed", "cancelled", "gross", "disc", "returns", "shipping", "taxes", "net_units", "cod", "rts", "cod_delivered", "refunded"] as const;
+export const ANALYTICS_MEASURES = ["order_count", "placed", "cancelled", "gross", "disc", "returns", "shipping", "taxes", "net_units", "cod", "rts", "cod_delivered", "refunded", "charges"] as const;
 export const ANALYTICS_BUCKET_KEYS = ["grain_seconds", "dimension_kind", "bucket_start", "shop_currency", "key1", "key2"] as const;
 const DIMENSIONS = ["created_at", "shop_currency", "channel", "channel_source", "payment_method", "city_name", "shipping_method_id", "shipping_method_kind", "requires_shipping", "fulfillment_location_id"] as const;
 const ORDER_COLUMNS = ["order_id", "created_at", "shop_currency", "identity", "channel", "channel_source", "payment_method", "city_name", "shipping_method_id", "shipping_method_kind", "requires_shipping", "fulfillment_location_id", "order_count", "placed", "cancelled", "reversed", "delivered", "incl", "fx_rate", "fx_shift", "order_shipping", "order_discount", "order_tax"] as const;
 const LINE_SUMS = ["line_gross", "line_disc", "line_returns", "line_kept_tax", "line_units", "line_rev_returns", "line_rev_kept_tax", "line_disc_all", "line_tax_all"] as const;
-export const ANALYTICS_FACT_COLUMNS = [...ORDER_COLUMNS, ...LINE_SUMS, "refund_sum", "cod_collected", "dispute_sum", "given_sum"] as const;
+export const ANALYTICS_FACT_COLUMNS = [...ORDER_COLUMNS, ...LINE_SUMS, "refund_sum", "cod_collected", "dispute_sum", "given_sum", "charge_sum", "charge_tax_sum"] as const;
 /** The columns without a default: an upsert that only moves sums still names them. */
 const REQUIRED = ["order_id", "created_at", "shop_currency", "identity", "channel", "payment_method", "requires_shipping"] as const;
 
@@ -152,8 +152,11 @@ export function analyticsFactMeasureSql(f: string): Record<(typeof ANALYTICS_MEA
   const kept = `${sale} and ${f}.reversed = 0`;
   const cod = `${sale} and ${f}.payment_method = 'cod'`;
   // Charged shipping less its discount (order discount − line discounts) and included shipping tax.
+  const chargeTax = shop(`${f}.charge_tax_sum`, f);
   const shipping = `(${f}.order_shipping - (${f}.order_discount - ${f}.line_disc_all)
-      - (case when ${f}.incl = 1 then ${f}.order_tax - ${f}.line_tax_all else 0 end))`;
+      - (case when ${f}.incl = 1 then ${f}.order_tax - ${f}.line_tax_all - ${chargeTax} else 0 end))`;
+  // The apps' charges, less the tax they include: a figure of their own, never goods and never delivery.
+  const charges = `(${shop(`${f}.charge_sum`, f)} - (case when ${f}.incl = 1 then ${chargeTax} else 0 end))`;
   const taxes = `(${f}.line_kept_tax + ${f}.order_tax - ${f}.line_tax_all)`;
   const givenBack = orderGivenBackText({
     reversed: `${f}.reversed`,
@@ -164,6 +167,7 @@ export function analyticsFactMeasureSql(f: string): Record<(typeof ANALYTICS_MEA
     // Refunds, and money a bank took in a dispute (`orderMoneyBackSql`).
     refund: shop(`${f}.given_sum`, f),
     shipping,
+    charges,
     taxes,
   });
   return {
@@ -183,6 +187,7 @@ export function analyticsFactMeasureSql(f: string): Record<(typeof ANALYTICS_MEA
     cod_delivered: `(case when ${cod} and (${f}.delivered = 1 or ${f}.cod_collected > 0) then 1 else 0 end)`,
     // Money that went back, on any placed order: a cancelled order's refund left the store too.
     refunded: `(case when ${f}.placed = 1 then ${shop(`${f}.refund_sum`, f)} else 0 end)`,
+    charges: `(case when ${kept} then ${charges} - ${givenBack.chargesBack} else 0 end)`,
   };
 }
 
@@ -191,10 +196,15 @@ export function factItemReturnsSql(f: string): string {
   return `(case when ${f}.reversed = 1 then ${f}.line_rev_returns else ${f}.line_returns end)`;
 }
 
-/** An order's total sales: net sales plus shipping plus taxes. */
+/** The tax on an order's charges, in shop-currency minor units (the rest of `order_tax` beside the lines' is the delivery's). */
+export function factChargeTaxSql(f: string): string {
+  return shop(`${f}.charge_tax_sum`, f);
+}
+
+/** An order's total sales: net sales plus shipping plus charges plus taxes. */
 export function factTotalSalesSql(f: string): string {
   const measure = analyticsFactMeasureSql(f);
-  return `(${measure.gross} - ${measure.disc} - ${measure.returns} + ${measure.shipping} + ${measure.taxes})`;
+  return `(${measure.gross} - ${measure.disc} - ${measure.returns} + ${measure.shipping} + ${measure.charges} + ${measure.taxes})`;
 }
 
 /** The measure expressions of `f` in ANALYTICS_MEASURES order, for a positional union with bucket columns. */
@@ -259,7 +269,7 @@ function bucketRange(alias: string, from: number, through: number): string {
 }
 
 function bucketContributions(source: string): string {
-  const salesMeasures = new Set<string>(["order_count", "gross", "disc", "returns", "shipping", "taxes", "net_units"]);
+  const salesMeasures = new Set<string>(["order_count", "gross", "disc", "returns", "shipping", "taxes", "net_units", "charges"]);
   const measures = (total: boolean) => ANALYTICS_MEASURES
     .map((c) => total || salesMeasures.has(c) ? `f.${c}` : `0 as ${c}`).join(", ");
   const parts = BUCKET_DIMENSIONS.map(([kind, k1, k2]) => `select 86400 as grain_seconds, '${kind}' as dimension_kind,
@@ -362,7 +372,11 @@ export function analyticsFactsSelect(orderScope: string): string {
     ${lineSumCtes(rows)}, ls as (${LINE_SUM_SELECT})
     select ${[...ORDER_COLUMNS.map((c) => `so.${c}`), ...LINE_SUMS.map((c) => `coalesce(ls.${c}, 0) as ${c}`),
       `${refunds} as refund_sum`, `${collected} as cod_collected`, `${disputed} as dispute_sum`,
-      `(select ${salesMoneyBackSql(orderMoneyBackSql("mo"), "mo.id")} from orders mo where mo.id = so.order_id) as given_sum`].join(", ")}
+      `(select ${salesMoneyBackSql(orderMoneyBackSql("mo"), "mo.id")} from orders mo where mo.id = so.order_id) as given_sum`,
+      ...(["amount_minor as charge_sum", "tax_minor as charge_tax_sum"] as const).map((column) => {
+        const [amount, name] = column.split(" as ");
+        return `(select cast(coalesce(sum(oc.${amount}), 0) as bigint) from order_charges oc where oc.order_id = so.order_id) as ${name}`;
+      })].join(", ")}
     from so left join ls on ls.order_id = so.order_id`;
 }
 
@@ -398,7 +412,7 @@ const changed = (columns: readonly string[]) => columns.map((c) => `OLD.${c} IS 
 const counted = (returnId: string) => `EXISTS (SELECT 1 FROM order_returns r WHERE r.id = ${returnId} AND r.status IN (${COUNTED}))`;
 const SIGNS = "(select 1 as sign union all select -1 as sign) as x";
 
-/** The maintenance triggers of the projection (migration 0146; those of an order's address and money again since). */
+/** The maintenance triggers of the projection (migration 0146; those of an order's address and money again since, the charges' in 0294). */
 export function generateAnalyticsRollupTriggers(): AnalyticsRollupTrigger[] {
   // A moved address changes no fact column, but the zone its day's buckets name: the write unseals the day.
   const orderColumns = ["created_at", "deleted_at", "status", "shop_currency", "currency_code", "currency_decimal_places", "fx_rate", "prices_include_tax", "shipping_amount_minor", "discount_amount_minor", "tax_amount_minor", "customer_id", "channel", "channel_source", "payment_method", "city_name", "shipping_method_id", "shipping_method_kind", "requires_shipping", "fulfillment_location_id", "area", "zone", "city", "shipping_country_code", "shipping_admin_area", "shipping_postal_code"];
@@ -489,6 +503,24 @@ export function generateAnalyticsRollupTriggers(): AnalyticsRollupTrigger[] {
     trigger("analytics_facts_unseal_insert", "INSERT", "analytics_order_facts", unseal(["NEW"]), sealed("NEW")),
     trigger("analytics_facts_unseal_update", "UPDATE", "analytics_order_facts", unseal(["OLD", "NEW"]), `${sealed("OLD")} OR ${sealed("NEW")}`),
     trigger("analytics_facts_unseal_delete", "DELETE", "analytics_order_facts", unseal(["OLD"]), sealed("OLD")),
+    ...chargeTriggers(),
+  ];
+}
+
+/**
+ * The projection's charge triggers: `charge_sum` and `charge_tax_sum` follow
+ * the order's `order_charges` rows. An order without a charge writes no row
+ * there, so none of these runs for it.
+ */
+function chargeTriggers(): AnalyticsRollupTrigger[] {
+  const move = (refs: ReadonlyArray<"NEW" | "OLD">) => {
+    const by = (column: string) => refs.map((ref) => `${ref === "NEW" ? "+" : "-"} ${ref}.${column}`).join(" ");
+    return `UPDATE analytics_order_facts SET charge_sum = charge_sum ${by("amount_minor")}, charge_tax_sum = charge_tax_sum ${by("tax_minor")} WHERE order_id = ${refs.at(-1)}.order_id`;
+  };
+  return [
+    trigger("analytics_charges_insert", "INSERT", "order_charges", move(["NEW"])),
+    trigger("analytics_charges_update", "UPDATE OF amount_minor, tax_minor", "order_charges", move(["OLD", "NEW"]), changed(["amount_minor", "tax_minor"])),
+    trigger("analytics_charges_delete", "DELETE", "order_charges", move(["OLD"])),
   ];
 }
 

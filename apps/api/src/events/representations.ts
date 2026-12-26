@@ -8,6 +8,7 @@
 
 import { readAbandonedCheckoutRepresentations, type CheckoutRecoveryRuntime } from "@scalius/core/modules/checkout";
 import type { Database } from "@scalius/database/client";
+import type { OrderCharge } from "@scalius/shared/order-charges";
 import { inJsonArray } from "@scalius/core/utils/in-json-array";
 import {
   customerMarketingConsents,
@@ -65,7 +66,7 @@ import { isLineInputEntry, readLinePurchaseOptions, readOrderLineBundle, readOrd
 import { buyerLineAddOns } from "@scalius/shared/add-on-folding";
 import { appScopedKeyAppId } from "@scalius/shared/plugins/ids";
 import { readCheckoutAttributes } from "@scalius/shared/plugins/buyer-ui";
-import { readOrderLineBuyerText, type OrderAppFactRow, placedAtSql, resolveOrderAppFacts, unitsLeftSql } from "@scalius/core/modules/order-kernel";
+import { readOrderLineBuyerText, type OrderAppFactRow, placedAtSql, readChargesOfOrders, resolveOrderAppFacts, unitsLeftSql } from "@scalius/core/modules/order-kernel";
 import { qualifiedColumn } from "@scalius/core/utils/qualified-column";
 import { POINT_OF_SALE_TENDER_VIAS } from "@scalius/shared/payment-terms";
 import { orderDueMinor } from "@scalius/shared/order-due";
@@ -208,9 +209,11 @@ export async function readOrderRepresentations(db: Database, ids: readonly strin
       .orderBy(asc(orderItems.orderId), asc(orderItems.createdAt), asc(orderItems.id)),
   ]);
   const lines = groupBy(lineRows, (line) => line.orderId);
+  // The apps' charges: read only when an order's total holds some.
+  const charges = await readChargesOfOrders(db, rows);
   return inIdOrder(ids, new Map(rows.map(({ discountAllocationsJson, appDiscountFactsJson, pointOfSaleJson, ...order }) => [
     order.id,
-    orderFrom(order, lines.get(order.id) ?? [], orderDiscountApplications(order.id, discountAllocationsJson, appDiscountFactsJson), pointOfSaleFacts(pointOfSaleJson)),
+    orderFrom(order, lines.get(order.id) ?? [], orderDiscountApplications(order.id, discountAllocationsJson, appDiscountFactsJson), pointOfSaleFacts(pointOfSaleJson), charges.get(order.id) ?? []),
   ])));
 }
 
@@ -366,6 +369,7 @@ function orderFrom(
   lines: readonly OrderLineRow[],
   discountApplications: readonly DiscountApplication[],
   pointOfSale: PointOfSaleFacts | null = null,
+  charges: readonly OrderCharge[] = [],
 ) {
   return sealed("order", {
     id: order.id,
@@ -415,6 +419,7 @@ function orderFrom(
     }),
     attributes: readCheckoutAttributes(order.attributes),
     discountApplications: [...discountApplications],
+    charges: [...charges],
     pointOfSale,
     placedAt: iso(order.placedAt),
     createdAt: isoRequired(order.createdAt),

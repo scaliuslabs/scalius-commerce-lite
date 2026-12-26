@@ -3,7 +3,7 @@ import { countryDisplayName, usesDeliveryHierarchy } from "@scalius/shared/addre
 import { addressRulesFor, formatAddressLines } from "@scalius/shared/address-metadata";
 import { safeBatch, type Database } from "@scalius/database/client";
 import { deliveryShipments, orderPayments, orderReturnLines, orders, orderItems, paymentPlans } from "@scalius/database/schema";
-import { asBuyerReads, buyerLineNames, cameBackSql, foldBuyerOrderLines, parcelItemsSql, type ParcelItem, readParcelItems, refundedMinorSql, returnedNotChargedMinorSql, returnOwedMinorSql, unitsLeftSql } from "../order-kernel";
+import { asBuyerReads, buyerLineNames, cameBackSql, foldBuyerOrderLines, parcelItemsSql, type ParcelItem, readOrderCharges, readParcelItems, refundedMinorSql, returnedNotChargedMinorSql, returnOwedMinorSql, unitsLeftSql } from "../order-kernel";
 import { orderGiftCardTendersColumn, orderGiftCardTendersFromJson } from "../gift-cards";
 import { orderDiscountLineStatements, resolveOrderDiscountLines } from "../promotions";
 import { normalizeSupportedCurrencyCode } from "@scalius/shared/currency";
@@ -402,6 +402,7 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
   const shipmentRows = input.type === "order_shipped" ? results[extrasAt] as unknown as Awaited<ReturnType<typeof shipmentStatement>> : null;
   const shipment = shipmentRows ? resolveShipment(shipmentRows, String(input.data?.shipmentId ?? ""), queuedTrackingId) : null;
   const { order, items, lines, discounts, giftCards } = facts;
+  const charges = await readOrderCharges(db, { ...order, id: input.orderId });
   const dueMinor = orderDueMinor(order);
   const returned = tellsOfReturn(input.type) ? (results.at(-1) as unknown as Awaited<ReturnType<typeof refundOwedStatement>>)[0] : undefined;
   const refundOwed = returned && returned.owedMinor > 0 ? returned : null;
@@ -474,6 +475,7 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
       methodFeeMinor: order.shippingMethodBaseAmountMinor,
       discountMinor: order.discountAmountMinor,
       discounts,
+      charges,
       giftCards,
       returnedMinor: order.returnedMinor,
       refundedMinor: refundedOfTotalMinor(order),
@@ -530,6 +532,7 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
           subtotal: money(addOns?.itemsSubtotalMinor ?? order.subtotalAmountMinor),
           addOns: (addOns?.rows ?? []).map(({ title, amount, details }) => ({ title, amount, details })),
           discounts: rows.discounts,
+          charges: rows.charges,
           delivery: rows.delivery && { ...rows.delivery, details: [order.shippingMethodDescription?.trim() ?? ""].filter(Boolean) },
           tax: order.taxAmountMinor > 0
             ? { label: order.taxLabel, amount: money(order.taxAmountMinor), included: Boolean(order.pricesIncludeTax) }

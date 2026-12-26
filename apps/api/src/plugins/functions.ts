@@ -100,6 +100,7 @@ import {
   BUYER_UI_ORDER_LINES_MAX_BYTES,
   fitBuyerUiOrderLines,
   functionInputProtectedPaths,
+  functionUsesPaymentMethod,
   pluginRunSchemas,
   pluginRunSource,
   type FunctionCart,
@@ -154,6 +155,18 @@ function withCustomerRoles(input: Record<string, unknown>, roles: readonly Plugi
   const cart = input.cart as { customer?: Record<string, unknown> | null } | null | undefined;
   if (!cart?.customer) return input;
   return { ...input, cart: { ...cart, customer: { ...cart.customer, roles: roles.map((entry) => ({ role: entry.role, ref: entry.ref })) } } };
+}
+
+/**
+ * `cart.paymentMethod` for the function that says it uses it, null while the
+ * buyer has not chosen; no such key for any other, so an app built before it
+ * is handed the cart it always was.
+ */
+function withPaymentMethod(input: Record<string, unknown>, uses: boolean): Record<string, unknown> {
+  const cart = input.cart as { paymentMethod?: unknown } | null | undefined;
+  if (!cart) return input;
+  const { paymentMethod = null, ...rest } = cart;
+  return { ...input, cart: uses ? { ...rest, paymentMethod } : rest };
 }
 
 /** One app's accepted checkout attributes (`<app id>.<key>`), out of every active app's. */
@@ -420,6 +433,8 @@ export async function runPluginFunctions<P extends PluginRunPoint>(
       // An app sees only its own buyer answers: `cart.attributes` keeps the
       // `<app id>.<key>` entries of this app, never another app's.
       let scopedInput = withOwnCartAttributes(checked.data as Record<string, unknown>, installation.pluginId);
+      // How the buyer pays reaches only a function that says it uses it.
+      scopedInput = withPaymentMethod(scopedInput, functionUsesPaymentMethod(installation.manifest, point));
       // An extension sees only the reads its own slot declares.
       let readNames: ReadonlySet<string> | null = null;
       if (point === PLUGIN_EXTENSION_RUN) {
@@ -617,6 +632,7 @@ const UNUSED_ANSWER: Record<PluginRunPoint, string> = {
   "checkout.discounts": "discounts are not applied",
   "checkout.shipping_rates": "delivery rates are not applied",
   "checkout.payment_methods": "payment rules are not applied",
+  "checkout.charges": "charges are not added",
   [PLUGIN_EXTENSION_RUN]: "parts of the store's pages are not shown",
 };
 

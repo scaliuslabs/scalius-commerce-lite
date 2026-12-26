@@ -77,6 +77,7 @@ const measuresSchema = z.object({
   returns: z.number(),
   netSales: z.number(),
   shipping: z.number(),
+  charges: z.number().openapi({ description: "Charges installed apps added to orders (a cash on delivery fee, a gift box), without tax." }),
   taxes: z.number(),
   totalSales: z.number(),
   netItemsSold: z.number().int(),
@@ -221,6 +222,7 @@ function measuresView(measures: SalesMeasures, decimals: number) {
     returns: money(measures.returns),
     netSales: money(measures.netSales),
     shipping: money(measures.shipping),
+    charges: money(measures.charges),
     taxes: money(measures.taxes),
     totalSales: money(measures.totalSales),
     netItemsSold: measures.netItemsSold,
@@ -229,7 +231,7 @@ function measuresView(measures: SalesMeasures, decimals: number) {
 }
 
 const ZERO_MEASURES: SalesMeasures = {
-  orders: 0, grossSales: 0, discounts: 0, returns: 0, netSales: 0, shipping: 0, taxes: 0, totalSales: 0,
+  orders: 0, grossSales: 0, discounts: 0, returns: 0, netSales: 0, shipping: 0, charges: 0, taxes: 0, totalSales: 0,
   netItemsSold: 0, averageOrderValue: 0,
 };
 

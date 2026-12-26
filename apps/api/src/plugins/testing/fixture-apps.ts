@@ -53,6 +53,9 @@
 // - acme.vouchers: one-use codes for a store discount (`claims`), marked used
 //   in the order's own write and given back when the order ends.
 //
+// - acme.charges: checkout.charges as its settings name them (the charge tests).
+// - acme.cash-fee, acme.pay-discount: the examples that price by the payment method.
+//
 // Each fingerprint is a fixed test value: an installation made from an entry
 // matches the "deployed" code, and a test that changes it sees an update.
 
@@ -79,6 +82,9 @@ import { manifest as affiliatesManifest } from "./apps/affiliates/src/index";
 import { manifest as posManifest } from "../../../../../packages/plugin-sdk/examples/pos/src/index";
 import { manifest as rwandaManifest } from "../../../../../packages/plugin-sdk/examples/country/src/index";
 import { manifest as vouchersManifest } from "./apps/vouchers/src/index";
+import { manifest as chargesManifest } from "./apps/charges/src/index";
+import { manifest as cashFeeManifest } from "../../../../../packages/plugin-sdk/examples/cash-fee/src/index";
+import { manifest as payDiscountManifest } from "../../../../../packages/plugin-sdk/examples/pay-discount/src/index";
 import type { BundledPluginEntry } from "../loaders/bundled";
 
 export const HELLO_BUNDLED: BundledPluginEntry = {
@@ -111,6 +117,9 @@ export const FIXTURE_APPS: Readonly<Record<string, BundledPluginEntry>> = {
   "acme.pos": { version: posManifest.version, sha256: "9050".repeat(16), load: () => import("../../../../../packages/plugin-sdk/examples/pos/src/index") },
   "acme.rwanda": { version: rwandaManifest.version, sha256: "42a0".repeat(16), load: () => import("../../../../../packages/plugin-sdk/examples/country/src/index") },
   "acme.vouchers": { version: vouchersManifest.version, sha256: "70c4".repeat(16), load: () => import("./apps/vouchers/src/index") },
+  "acme.charges": { version: chargesManifest.version, sha256: "c4a9".repeat(16), load: () => import("./apps/charges/src/index") },
+  "acme.cash-fee": { version: cashFeeManifest.version, sha256: "ca5f".repeat(16), load: () => import("../../../../../packages/plugin-sdk/examples/cash-fee/src/index") },
+  "acme.pay-discount": { version: payDiscountManifest.version, sha256: "9a7d".repeat(16), load: () => import("../../../../../packages/plugin-sdk/examples/pay-discount/src/index") },
 };
 
 /** The bundled registry with every fixture app added. */

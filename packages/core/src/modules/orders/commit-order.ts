@@ -41,7 +41,7 @@ import {
     type ReservationVariantState,
 } from "../inventory";
 import { orderMarketIdSql } from "../markets";
-import { buildAppDiscountFactInserts } from "../order-kernel";
+import { buildAppDiscountFactInserts, orderChargeInserts, pricedForMethodInserts } from "../order-kernel";
 import { createCODTrackingInsertValues } from "../payments";
 import {
     orderItemTaxSnapshotRowColumns,
@@ -110,6 +110,8 @@ export interface OrderPlan {
     taxQuote: TaxQuote;
     /** App discounts on the lines (checkout functions), recorded as immutable `app_discount` facts. */
     appDiscounts?: readonly AppliedAppDiscount[];
+    /** An app priced the order by its payment method: until it is paid, only that method pays it. */
+    pricedForMethod?: string | null;
     /** The stable identity of the order's ledger-v2 reservation movements. */
     reservationKey: string;
     /**
@@ -604,6 +606,12 @@ function orderRowStatements(db: Database, plan: OrderPlan, customer: OrderCustom
         ...orderTaxSnapshotColumns(plan.taxQuote),
         createdAt: sql`unixepoch()`,
     }));
+
+    // The apps' charges the total holds, and the method that priced it: nothing for an order without either.
+    writes.push(
+        ...orderChargeInserts(db, od.id, plan.taxQuote.charges) as SQLiteBatchItem[],
+        ...pricedForMethodInserts(db, od.id, plan.pricedForMethod) as SQLiteBatchItem[],
+    );
 
     // App discounts (checkout functions) on top of the platform's: the line
     // discount = platform part + app part, the app part as `app_discount` facts.

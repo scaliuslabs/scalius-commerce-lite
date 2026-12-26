@@ -36,6 +36,13 @@
 //   method apps see. An app that hides it refuses the quote and the order
 //   (`payment_method_unavailable`), as checkout refuses a hidden method.
 //
+// - `checkout.charges`: runs last, on every channel here (a staff order, an
+//   app's order, a counter sale), with the way the order is paid
+//   (`cart.paymentMethod`): the quote shows each charge as its own row and
+//   the create is refused at another total than the one staff reviewed. An
+//   app that charges only online buyers reads `cart.channel`. An amendment
+//   keeps the charges the order has (orders/admin/amend.ts).
+//
 // With no active app implementing a cart point there is no read and no call.
 
 import type { Database } from "@scalius/database/client";
@@ -63,6 +70,7 @@ import {
     combineDiscountAllocations,
     loadAppFunctionCartFacts,
     PAYMENT_METHOD_UNAVAILABLE_REASON,
+    resolveAppCharges,
     resolveAppDiscounts,
     wantsAppCart,
     type AppFunctionCartFacts,
@@ -76,6 +84,8 @@ import { readCheckoutCopy } from "./store-copy";
 import { appObjectCommitStatements, isAppObjectCommitConflict, refreshAppObjectCommits } from "../objects";
 import { DELIVERY_HIERARCHY_COUNTRY } from "@scalius/shared/markets";
 import { RECORDED_PAYMENT_METHOD } from "@scalius/shared/payment-terms";
+import { sameCurrencyConversion } from "@scalius/shared/market-pricing";
+import { BUILT_IN_PAYMENT_PROVIDERS } from "../payments";
 import { DELIVERY_RATE_UNAVAILABLE_REASON, listDeliveryRatesForDestination } from "../delivery";
 import { buildStorefrontDiscountAllocation, type TaxDiscountAllocationInput } from "../tax";
 
@@ -100,7 +110,7 @@ export function createManualOrderAppFunctions(db: Database, apps: CheckoutAppFun
     };
 }
 
-const PRICING_POINTS = ["cart.validate", "checkout.discounts", "checkout.shipping_rates", "checkout.payment_methods"] as const;
+const PRICING_POINTS = ["cart.validate", "checkout.discounts", "checkout.shipping_rates", "checkout.payment_methods", "checkout.charges"] as const;
 
 function parseLineInputs(serialized: string | null): Array<{ key: string; value: string }> {
     if (!serialized) return [];
@@ -273,10 +283,14 @@ export async function applyManualOrderAppFunctions(
     const paymentMethod = input.paymentMethod ?? MANUAL_ORDER_PAYMENT_METHOD;
     const methods = [{ methodId: paymentMethod, name: checkoutPaymentMethodName(paymentMethod) }];
 
+    const kind = apps.usesPaymentMethod ? BUILT_IN_PAYMENT_PROVIDERS.paymentKind(paymentMethod) : null;
+    // The way it is paid, for the points that may price by it.
+    const payingCart = kind ? { ...cart, paymentMethod: { id: paymentMethod, kind, cashOnDelivery: kind === "cash_on_delivery" } } : cart;
+
     // One wave of app calls: every point sees the same cart.
     const [validations, discounts, rates, payments] = await Promise.all([
         apps.points.has("cart.validate") ? apps.run("cart.validate", { cart, contact: null }) : Promise.resolve([]),
-        apps.points.has("checkout.discounts") ? apps.run("checkout.discounts", { cart }) : Promise.resolve([]),
+        apps.points.has("checkout.discounts") ? apps.run("checkout.discounts", { cart: payingCart }) : Promise.resolve([]),
         wantsRates && rateOptions.length > 0
             ? apps.run("checkout.shipping_rates", {
                 cart: itemCart,
@@ -366,11 +380,20 @@ export async function applyManualOrderAppFunctions(
     if (!appObjectCommits) {
         throw new ValidationError(await readCheckoutCopy(db, "checkoutAppUnavailableText"), { reason: CHECKOUT_APP_UNAVAILABLE_REASON, conflict: APP_COMMITS_CONFLICT_REASON });
     }
+    const subtotalMinor = input.lines.reduce((sum, line) => sum + line.unitPriceMinor * line.quantity, 0);
+    const discountMinor = input.manualDiscountMinor + (resolution?.merchandiseMinor ?? 0) + (resolution?.shippingMinor ?? 0);
+    const charges = apps.points.has("checkout.charges")
+        ? resolveAppCharges(
+            await apps.run("checkout.charges", { cart: payingCart, discountMinor, shippingMinor, dueMinor: Math.max(0, subtotalMinor + shippingMinor - discountMinor) }),
+            sameCurrencyConversion(input.currency.decimalPlaces, input.currency.priceIncrementMinor),
+        )
+        : [];
     return {
         shippingMinor,
         deliveryMethod,
         ...(storeRates ? { storeRates } : {}),
         appDiscounts,
+        ...(charges.length > 0 ? { charges } : {}),
         discountAllocation: appDiscounts.length > 0 ? combineDiscountAllocations(manual, appDiscounts) : undefined,
         ...(appObjectCommits.length > 0 ? { appObjectCommits } : {}),
     };

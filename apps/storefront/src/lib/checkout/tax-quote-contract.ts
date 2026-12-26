@@ -88,6 +88,8 @@ export interface TaxQuoteRequest {
   shippingMethodId?: string;
   shippingRateToken?: string;
   cod?: boolean;
+  /** How the buyer pays, once chosen: it moves the total where `paymentMethodPrices` says so. */
+  paymentMethod?: string;
   discountCodes: string[];
   /** Applied gift cards by apply handle (never a code); absent without cards. */
   giftCards?: Array<{ handle: string }>;
@@ -210,6 +212,10 @@ export interface CheckoutTaxQuote extends CheckoutDiscountFacts, CheckoutGiftCar
   shippingAmount: number;
   discountMinor: number;
   discountAmount: number;
+  /** The charges store apps add (a cash fee, a gift box), each its own row, in the total; absent, none. */
+  charges?: Array<{ title: string; amountMinor: number }>;
+  /** A store app prices the order by the payment method: the page asks for the quote again with each one chosen. */
+  paymentMethodPrices?: true;
   taxMinor: number;
   taxAmount: number;
   totalMinor: number;
@@ -350,6 +356,7 @@ export function normalizeTaxQuoteRequest(value: unknown): TaxQuoteRequest {
   const shippingRateToken = optionalString(value.shippingRateToken, 2048);
   if (value.cod !== undefined && typeof value.cod !== "boolean") fail();
   if (city && !shippingMethodId) fail();
+  const paymentMethod = optionalString(value.paymentMethod, MAX_PAYMENT_METHOD_ID_LENGTH);
   // Another country's delivery: its country, admin area and postal code, never Bangladesh's ids.
   const country = optionalString(value.shippingCountryCode, 2)?.toUpperCase();
   if (country !== undefined && !/^[A-Z]{2}$/.test(country)) fail();
@@ -383,6 +390,7 @@ export function normalizeTaxQuoteRequest(value: unknown): TaxQuoteRequest {
     ...(shippingMethodId ? { shippingMethodId } : {}),
     ...(shippingRateToken ? { shippingRateToken } : {}),
     ...(value.cod === undefined ? {} : { cod: value.cod as boolean }),
+    ...(paymentMethod ? { paymentMethod } : {}),
     discountCodes: [...new Set(discountCodes)],
     ...(giftCards ? { giftCards } : {}),
     ...(attributes ? { attributes } : {}),
@@ -560,10 +568,12 @@ export function parseTaxQuoteEnvelope(value: unknown): CheckoutTaxQuote {
   assertAmountMatchesMinor(taxAmount, taxMinor, decimalPlaces);
   assertAmountMatchesMinor(totalAmount, totalMinor, decimalPlaces);
 
+  const charges = parseQuotedCharges(data.charges);
   const expectedTotalMinor =
     subtotalMinor +
     shippingMinor -
     discountMinor +
+    charges.reduce((sum, charge) => sum + charge.amountMinor, 0) +
     (data.pricesIncludeTax ? 0 : taxMinor);
   if (!Number.isSafeInteger(expectedTotalMinor) || expectedTotalMinor !== totalMinor) fail();
   if (!shippingMethod || shippingMethod.feeWaived) {
@@ -620,6 +630,8 @@ export function parseTaxQuoteEnvelope(value: unknown): CheckoutTaxQuote {
     shippingAmount,
     discountMinor,
     discountAmount,
+    ...(charges.length > 0 ? { charges } : {}),
+    ...(data.paymentMethodPrices === true ? { paymentMethodPrices: true as const } : {}),
     taxMinor,
     taxAmount,
     totalMinor,
@@ -641,6 +653,17 @@ export function parseTaxQuoteEnvelope(value: unknown): CheckoutTaxQuote {
   };
 }
 
+
+const MAX_QUOTED_CHARGES = 100;
+/** The charges store apps add, each a title and an amount in the total: a malformed one refuses the quote, whose total it is part of. */
+function parseQuotedCharges(value: unknown): Array<{ title: string; amountMinor: number }> {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value) || value.length > MAX_QUOTED_CHARGES) fail();
+  return value.map((charge) => {
+    if (!isRecord(charge)) fail();
+    return { title: displayText(charge.title, MAX_NAME_LENGTH), amountMinor: nonNegativeSafeInteger(charge.amountMinor) };
+  });
+}
 
 function parseDue(value: unknown, decimalPlaces: number): CheckoutTaxQuote["due"] {
   if (!isRecord(value) || (value.type !== "full" && value.type !== "deposit" && value.type !== "balance")) fail();

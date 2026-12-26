@@ -15,6 +15,7 @@
 // The order a checkout asks them in: cart.transform (the lines), then
 // cart.line_prices (their unit prices), then cart.validate,
 // checkout.discounts and checkout.shipping_rates together, then
+// checkout.charges (once the goods, discounts and delivery are known) and
 // checkout.payment_methods. A reaction after the order commits is an event
 // handler (`ctx.orders.hold`, `ctx.orders.assessRisk`), not a function.
 // Part of the versioned plugin API.
@@ -36,6 +37,7 @@ import { ADD_ON_DETAILS_MAX } from "../add-on-totals";
 import { appTextSchema } from "./app-text";
 import { lineAddOnSchema } from "./line-add-on";
 import { adjustFunctionWords } from "./function-words";
+import { ORDER_PAYMENT_KINDS } from "../order-payment-methods";
 import { ONLINE_STORE_CHANNEL_ID, SALES_CHANNEL_ID_MAX_LENGTH, SALES_CHANNEL_ID_PATTERN } from "../sales-channels";
 
 const id = z.string().min(1).max(128);
@@ -282,6 +284,19 @@ export const functionCartSchema = z.object({
    * before a function or extension runs).
    */
   attributes: checkoutAttributesSchema,
+  /**
+   * How the buyer pays, for a `checkout.discounts` or `checkout.charges`
+   * function that declares `uses: ["paymentMethod"]`: the method's id, its
+   * kind, and whether cash is collected when the order is handed over (cash
+   * on delivery, or an advance whose rest is cash: ask this for a cash fee,
+   * never the id). Null while the buyer has not chosen; a function
+   * without that `uses` is not given it. Checkout prices the order again when the
+   * buyer changes it, and the order is placed only at the total last shown.    */
+  paymentMethod: z.object({
+    id,
+    kind: z.enum(ORDER_PAYMENT_KINDS),
+    cashOnDelivery: z.boolean(),
+  }).strict().nullable().optional(),
 }).strict();
 export type FunctionCart = z.infer<typeof functionCartSchema>;
 export type FunctionCartLine = z.infer<typeof functionCartLineSchema>;
@@ -434,6 +449,37 @@ export const checkoutDiscountsOutputSchema = z.object({
    * attribute or hop) cannot be committed.
    */
   commit: functionCommitSchema,
+}).strict();
+
+// ── checkout.charges ──────────────────────────────────────────────────────
+
+/** Charges one app adds to an order at most. */
+export const FUNCTION_CHARGES_MAX = 5;
+/** The largest charge, in minor units. */
+export const FUNCTION_CHARGE_MAX_MINOR = 1_000_000_000_000;
+const CHARGE_TAXABLE_MISSING = "Say whether the charge is taxed: `taxable: true` (as delivery is: a cash fee, a gift box) or `taxable: false` (a tip, a donation).";
+
+/**
+ * Charges of the order itself, beside its goods and its delivery: a cash on
+ * delivery fee, a gift box, a tip. Each is a row of its own under its title
+ * at checkout, on the receipt, the invoice, the e-mails and in the reports.
+ * Every app's charges apply. No discount reaches a charge, and a charge never
+ * takes money off (that is `checkout.discounts`).
+ */
+export const checkoutChargesOutputSchema = z.object({
+  charges: z.array(z.object({
+    /** Your name for it, once in an answer: what a refund and the order's `charges` name it by. */
+    key: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/, "A charge's key is lower-case letters, digits and _, such as cod_fee."),
+    /** What the buyer reads on its row, in their language. */
+    title: label,
+    /** Rounded half up to the market's price increment. 0 adds no row. */
+    amountMinor: nonNegativeMinor.max(FUNCTION_CHARGE_MAX_MINOR),
+    /** `store`: the amount is in the store's own currency and is converted once, at the order's rate. */
+    currency: z.enum(["cart", "store"]).optional(),
+    /** Whether it is taxed, as delivery is (its rate, its place, and only where delivery is taxed). */
+    taxable: z.boolean({ error: CHARGE_TAXABLE_MISSING }),
+  }).strict()).max(FUNCTION_CHARGES_MAX)
+    .refine((charges) => new Set(charges.map((charge) => charge.key)).size === charges.length, "Each charge has its own key."),
 }).strict();
 
 // ── checkout.shipping_rates ───────────────────────────────────────────────
@@ -700,6 +746,7 @@ export const PLUGIN_FUNCTION_COMPOSITION = {
   "checkout.discounts": "stack",
   "checkout.shipping_rates": "sequence",
   "checkout.payment_methods": "sequence",
+  "checkout.charges": "all",
 } as const satisfies Record<PluginFunctionPoint, "first" | "all" | "stack" | "sequence">;
 export type PluginFunctionComposition = (typeof PLUGIN_FUNCTION_COMPOSITION)[PluginFunctionPoint];
 
@@ -880,6 +927,19 @@ export const PLUGIN_FUNCTION_SCHEMAS = {
       reads, now, language,
     }).strict(),
     output: checkoutPaymentMethodsOutputSchema,
+  },
+  "checkout.charges": {
+    input: z.object({
+      cart: functionCartSchema,
+      /** What every discount takes off the goods and the delivery together. */
+      discountMinor: nonNegativeMinor,
+      /** The delivery charge, before discounts. */
+      shippingMinor: nonNegativeMinor,
+      /** The goods and the delivery after every discount: a share ("2% for a card") is of this. */
+      dueMinor: nonNegativeMinor,
+      reads, now, language,
+    }).strict(),
+    output: checkoutChargesOutputSchema,
   },
 } as const satisfies Record<PluginFunctionPoint, { input: z.ZodType; output: z.ZodType }>;
 

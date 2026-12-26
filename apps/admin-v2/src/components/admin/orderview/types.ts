@@ -6,6 +6,7 @@ import type { OrderOperationalReadState } from "@/lib/order-operational-read-sta
 import type { OrderShipmentRecoveryReason } from "@scalius/core/modules/orders/browser";
 import type { DeliveryMethodKind, FulfillmentRecordStatus, FulfillmentType } from "@scalius/shared/fulfilment";
 import type { LineInputFieldType } from "@scalius/shared/line-properties";
+import type { OrderCharge } from "@scalius/shared/order-charges";
 import type { OrderChannel } from "@scalius/shared/order-channel";
 import type { OrderAdminActions } from "@scalius/shared/order-admin-actions";
 import type { RelatedObjectRecord } from "@scalius/shared/plugins/objects";
@@ -304,6 +305,8 @@ export interface Order {
   taxLabel?: string | null;
   pricesIncludeTax?: boolean | null;
   discounts: OrderDiscount[];
+  /** The charges apps added to the order, each a row under its own title (absent on reads that predate them). */
+  charges?: OrderCharge[];
   /** Apps' advisory risk checks (never acted on automatically); empty when none. */
   appRiskChecks: OrderAppRiskCheck[];
   /** Apps' holds for staff review, open ones first (absent on reads that predate holds). */

@@ -855,11 +855,30 @@ function renderAddOnRows(subtotal: HTMLElement, addOns: AddOnTotals, currency: s
   else void import("@/lib/add-on-row").then((rows) => show(addOnRowsModule = rows));
 }
 
+/** The store apps' charges on the quoted total, each its own row; none hides them. */
+function renderChargeRows(charges: NonNullable<CheckoutTaxQuote["charges"]>, currency: string): void {
+  const container = document.getElementById("chargeRows");
+  if (!container) return;
+  redraw(container, charges.map((charge) => {
+    const row = document.createElement("div");
+    row.className = "flex justify-between gap-3 text-sm text-muted-foreground";
+    const title = document.createElement("span");
+    title.textContent = charge.title;
+    const amount = document.createElement("span");
+    amount.className = "text-end font-medium tabular-nums text-foreground";
+    amount.textContent = formatMoney(fromMinor(charge.amountMinor, getDecimalPlaces(currency)), { code: currency });
+    row.append(title, amount);
+    return row;
+  }));
+  container.hidden = charges.length === 0;
+}
+
 function renderAuthoritativeCartQuote(
   quote: CheckoutTaxQuote,
   elements: TotalsElements,
 ): void {
   elements.taxRow?.classList.toggle("hidden", quote.taxMinor === 0);
+  renderChargeRows(quote.charges ?? [], quote.currencyCode);
   renderAddOnRows(elements.subtotal, addOnRowsOver(quote.subtotalMinor, quote.addOns), quote.currencyCode, true);
   latestAllowedPaymentMethods = quote.allowedPaymentMethods;
   latestNoPaymentMethod = quote.noPaymentMethod && { ...quote.noPaymentMethod, currency: quote.currencyCode, amount: quote.due.now };
@@ -1755,6 +1774,7 @@ async function refreshTotals() {
   if (Object.keys(items).length === 0) {
     // Nothing left to buy: the total says so instead of keeping a stale amount.
     elements.taxRow?.classList.add("hidden");
+    renderChargeRows([], currency);
     if (Object.keys(cartItems).length > 0) showTotal(elements, 0);
     return;
   }
@@ -1777,6 +1797,7 @@ async function refreshTotals() {
       setLineDiscounts(cartLineDiscountsOf(previewLines, previewLines.map(([key]) => sharesByKey.get(key) ?? 0)));
     }
     elements.taxRow?.classList.add("hidden");
+    renderChargeRows([], currency);
     showTotal(elements, Math.max(0, totalAmount + shippingFee - discount));
     changesSinceTotal = 0;
     // No quote, so no buyer's methods: the cart page keeps its payment step.

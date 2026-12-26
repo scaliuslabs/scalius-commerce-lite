@@ -31,6 +31,7 @@ export async function buildStorefrontCheckoutQuoteFingerprint(
     discountMinor: quote.discountMinor,
     taxMinor: quote.taxMinor,
     totalMinor: quote.totalMinor,
+    ...(quote.charges?.length ? { charges: quote.charges.map((charge) => [charge.appId, charge.key, charge.amountMinor, charge.taxMinor]) } : {}),
     shippingMethod: shippingMethod
       ? [
         shippingMethod.id,

@@ -694,6 +694,8 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
             </div>
             <p id="shippingProgress" class="hidden text-sm text-primary" role="status"></p>
             <div id="discountLines" class="space-y-1" data-summary-row="discount"></div>
+            {/* The store apps' charges (a gift box): the quote fills them; none without one. */}
+            <div id="chargeRows" class="space-y-1" data-summary-row="charge" hidden></div>
             <div id="taxRow" data-summary-row="tax" class="hidden flex justify-between gap-3 text-sm text-muted-foreground">
               <span id="taxLabel">{copy.taxText}</span>
               <span id="taxAmount" class="text-end font-medium tabular-nums text-foreground">—</span>
