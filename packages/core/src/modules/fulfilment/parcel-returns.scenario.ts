@@ -313,19 +313,22 @@ async function wholeOf(db: Database, id: string) {
 export async function assertEitherWay(db: Database, open: (sql: string) => unknown, seed: number, seen: Set<string>): Promise<void> {
   const random = randomOf(seed + 104_729);
   const [kurta, mug, own, way] = [1 + random(3), random(2), random(2) === 0, PAID_WITH[random(PAID_WITH.length)]!];
+  // Of some the shop's own parcel is back before the two presses: that says nothing of the booked one. Half of those then end the order.
+  const ownBack = own && kurta > 1 && random(2) === 0, ends = ownBack && random(2) === 0;
   const names = Object.keys(EITHER_WAY);
-  const first = names[random(names.length)]!;
-  const second = names.filter((name) => name !== first)[random(names.length - 1)]!;
+  const first = (ends ? ["all the money goes back", "all the money goes back, no item named", "the goods' money goes back, the delivery kept"] : names)[random(ends ? 3 : names.length)]!;
+  const second = ends ? ["our cancel of the booking", "the courier's cancel"][random(2)]! : names.filter((name) => name !== first)[random(names.length - 1)]!;
   const words = [["delivered"], ["picked_up", "delivered"], ["returning", "delivered"], ["in_transit", "partial_delivered"], ["returning"]][random(5)] as Parameters<typeof push>[2][];
   const answer = (["apply", "back", "keep"] as const)[random(3)]!;
   const ids = [`e${seed}a`, `e${seed}b`] as const;
-  const log = `seed ${seed}: ${kurta} kurta, ${mug} mug, ${own && kurta > 1 ? "one sent before, " : ""}paid ${way}; ${first} / ${second}`;
+  const log = `seed ${seed}: ${kurta} kurta, ${mug} mug, ${own && kurta > 1 ? `one sent before${ownBack ? " and back" : ""}, ` : ""}paid ${way}; ${first} / ${second}`;
   const no = new Array<string>();
   await fullShelf(db, ids[0]);
   for (const [index, id] of ids.entries()) {
     await open(refundedUnitsOrder(id, { kurta, ...(mug ? { mug } : {}) }));
     await paidWith(db, open, id, way);
     if (own && kurta > 1) await send(db, id, { kurta: 1 });
+    if (ownBack) await EITHER_WAY["the own parcel is here"]!(db, id);
     await bookParcel(db, id);
     for (const name of index === 0 ? [first, second] : [second, first]) {
       try {
@@ -356,6 +359,9 @@ export async function assertEitherWay(db: Database, open: (sql: string) => unkno
     if (!report) continue;
     const answers = await Promise.all(ids.map(async (id) => resolveCourierReport(db, id, await parcelOf(db, id, true), answer, { status: word, rawStatus: word }).then(() => "done", (error: unknown) => { if (!(error instanceof AppError)) throw error; return error.message; })));
     expect(answers[0], `${log}, ${said.join(", ")}, ${answer}`).toBe(answers[1]);
+    // Nobody took the booked parcel in: whatever became of the rest of the order, its buyer can have it.
+    if (answer === "apply" && ![first, second].some((name) => name.startsWith("the booking is"))) expect(answers[0], `${log}, ${said.join(", ")}: he has it`).toBe("done");
+    if (answer === "apply" && ownBack) seen.add("lives again beside one that is back");
     said.push(answer);
     if ((await same(`then ${said.join(", ")}`)).status === "delivered" && answer === "apply") seen.add("lives again either way");
   }

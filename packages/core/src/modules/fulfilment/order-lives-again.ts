@@ -67,11 +67,12 @@ export async function readClosedOrderQuestion(db: Database, orderId: string, shi
 
 /** The units of the parcel came in, by a press or with the order itself: a buyer can't have them. */
 async function unitsTakenIn(db: Database, orderId: string, shipmentId: string, orderStatus: string): Promise<ParcelEnd | { at: null; by: null } | null> {
-    const handOver = await db.select({ id: orderFulfillments.id }).from(orderFulfillments)
-        .where(and(eq(orderFulfillments.shipmentId, shipmentId), eq(orderFulfillments.status, "active"))).get();
-    // Called off before the pick-up: its units went back by the books only.
-    if (!handOver && orderStatus !== OrderStatus.RETURNED) return null;
-    if (handOver && (await readCarried(db, orderId, shipmentId)).lines.some((line) => line.carried > 0)) return null;
+    const last = await db.select({ status: orderFulfillments.status }).from(orderFulfillments)
+        .where(eq(orderFulfillments.shipmentId, shipmentId)).orderBy(desc(orderFulfillments.createdAt), desc(orderFulfillments.id)).limit(1).get();
+    // Called off before the pick-up: its units went back by the books only, whatever the order reads because of its other
+    // parcels. Only of a parcel no hand-over tells of does the order's own return say it.
+    if (last ? last.status !== "active" : orderStatus !== OrderStatus.RETURNED) return null;
+    if (last && (await readCarried(db, orderId, shipmentId)).lines.some((line) => line.carried > 0)) return null;
     return await howParcelEnded(db, orderId, shipmentId) ?? { at: null, by: null };
 }
 

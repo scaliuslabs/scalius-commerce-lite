@@ -194,15 +194,17 @@ async function readHandOver(db: Database, orderId: string, shipmentId: string) {
  * The order and its stock follow a parcel's new state, whoever reported it.
  * The ledger goes first (the delivered gate reads it); a cancelled parcel is
  * one write of its own, and one the store has again is staff's
- * (`takeParcelBack`). `first`: states it passed while its order waited, which
- * the order follows before this one.
+ * (`takeParcelBack`). `repairs`: the states it passed while its order waited,
+ * which the order follows before this one. A push that fails for a reason of
+ * the machine's is sent again by the courier; a Repair is not, so whatever
+ * fails there holds the parcel with what is still to follow.
  */
-export async function followParcel(db: Database, shipmentId: string, status: string, first: readonly PassedState[] = []) {
+export async function followParcel(db: Database, shipmentId: string, status: string, repairs?: readonly PassedState[]) {
     // Staff have it: the press moved everything.
     if (status === ShipmentStatus.RETURNED) return null;
     let followed = 0;
     try {
-        for (const passed of first) {
+        for (const passed of repairs ?? []) {
             if (passed === ShipmentStatus.CANCELLED) await takeBackHandOver(db, shipmentId, undefined, true);
             else {
                 await syncCourierFulfilmentFromShipment(db, shipmentId, passed);
@@ -225,8 +227,10 @@ export async function followParcel(db: Database, shipmentId: string, status: str
         return synced;
     } catch (error) {
         // Its word is true whatever our side of it says (units the shelf no longer has, a refund in flight): that is ours to put right.
-        if (!(error instanceof AppError)) throw error;
-        await holdUnfollowed(db, shipmentId, status, error, first.slice(followed));
+        if (!(error instanceof AppError) && !repairs) throw error;
+        if (!(error instanceof AppError)) console.error(`[fulfilment] The order could not follow parcel ${shipmentId}:`, error);
+        const said = error instanceof AppError ? error : new ConflictError("Something went wrong while the order followed this parcel. Nothing is lost. Press Repair again.");
+        await holdUnfollowed(db, shipmentId, status, said, repairs?.slice(followed));
         return null;
     }
 }
