@@ -43,31 +43,29 @@ export async function prepareMoneyAskedAgain(db: Database, order: AskedOrder, re
         db.select({ refund: orderRefundLines.refundId, back: orderRefundLines.backQuantity, quantity: orderItems.quantity, lineSubtotalMinor: orderItems.lineSubtotalMinor, discountAmountMinor: orderItems.discountAmountMinor, taxAmountMinor: orderItems.taxAmountMinor })
             .from(orderRefundLines).innerJoin(orderItems, eq(orderItems.id, orderRefundLines.orderItemId)).where(and(eq(orderRefundLines.orderId, order.id), gt(orderRefundLines.backQuantity, 0))).all(),
     ]);
-    const forBack = new Map<string, number>();
-    for (const line of cameBack) forBack.set(line.refund, (forBack.get(line.refund) ?? 0) + refundLineValueMinor(line, line.back, order.pricesIncludeTax));
-    /** Of each refund row of these refunds, what it no longer lets the buyer off. */
-    const again = new Map<string, number>();
-    for (const { id, refund } of refunds) {
-        const row = payments.find((payment) => payment.id === id);
-        if (row?.status !== PaymentRecordStatus.REFUNDED) continue;
-        const kept = Math.min(row.amountMinor, forBack.get(refund) ?? 0);
-        forBack.set(refund, (forBack.get(refund) ?? 0) - kept);
-        again.set(id, Math.max(row.notForgivenMinor ?? 0, row.amountMinor - kept));
-    }
-    if (refundIds) return owedAgain(db, order, payments, disputes, again);
     const wentBack = (paymentId: string) => payments.filter((row) => row.paymentType === "refund" && row.status === PaymentRecordStatus.REFUNDED && refundSourcePaymentId(row.metadata) === paymentId)
         .reduce((sum, row) => sum + row.amountMinor, 0);
     let returnedMinor = 0;
     const marked = new Map<string, string>();
-    for (const row of payments) {
+    for (const row of refundIds ? [] : payments) {
         if (row.paymentType === "refund" || latePaymentOf(row.metadata)?.counts === "no") continue;
         // A gift card's own row says it: what it paid is on the card again.
         if (row.status !== PaymentRecordStatus.REFUNDED && !(row.status === PaymentRecordStatus.SUCCEEDED && wentBack(row.id) >= row.amountMinor)) continue;
         returnedMinor += row.amountMinor;
         marked.set(row.id, withLateMark(row.metadata, { reason: "Given back before the buyer had the parcel", counts: "no" }));
     }
-    // A refund of a payment that is marked goes with it.
-    for (const row of payments) if (marked.has(refundSourcePaymentId(row.metadata) ?? "")) again.delete(row.id);
+    const forBack = new Map<string, number>();
+    for (const line of cameBack) forBack.set(line.refund, (forBack.get(line.refund) ?? 0) + refundLineValueMinor(line, line.back, order.pricesIncludeTax));
+    /** Of each refund row of these refunds, what it no longer lets the buyer off. */
+    const again = new Map<string, number>();
+    for (const { id, refund } of refunds) {
+        const row = payments.find((payment) => payment.id === id);
+        // A refund of a payment that leaves the sums goes with it.
+        if (row?.status !== PaymentRecordStatus.REFUNDED || marked.has(refundSourcePaymentId(row.metadata) ?? "")) continue;
+        const kept = Math.min(row.amountMinor, forBack.get(refund) ?? 0);
+        forBack.set(refund, (forBack.get(refund) ?? 0) - kept);
+        again.set(id, Math.max(row.notForgivenMinor ?? 0, row.amountMinor - kept));
+    }
     const rest = owedAgain(db, order, payments.map((row) => ({ ...row, metadata: marked.get(row.id) ?? row.metadata })), disputes, again);
     return {
         ...rest, returnedMinor: returnedMinor + rest.returnedMinor,

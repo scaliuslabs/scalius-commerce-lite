@@ -122,7 +122,7 @@ export async function walkOrder(db: Database, id: string, seed: number, steps: n
         const partial = parcel.status === "partial_delivered";
         await tried(partial ? "counted" : "it is here", () => takeParcelBack(db, {
           orderId: id, shipmentId: parcel.id, actorId: null,
-          ...(partial ? { lines: lines.map((line) => { const quantity = random(line.carried + 1); return { orderItemId: line.orderItemId, quantity, good: quantity }; }) } : {}),
+          ...(partial ? { countedFor: "kept_in_part" as const, lines: lines.map((line) => { const quantity = random(line.carried + 1); return { orderItemId: line.orderItemId, quantity, good: quantity }; }) } : {}),
         }).then(({ outcome }) => outcome));
       }
     } else if (move === 13) {
