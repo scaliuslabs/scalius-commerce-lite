@@ -264,6 +264,7 @@ export type StorefrontHomepageSections = {
         description: string | null;
         imageUrl: string | null;
         canonicalPath: string | null;
+        top?: true;
     }>;
     collections: Array<{
         id: string;
@@ -511,14 +512,14 @@ export type StorefrontThemeDocument = {
         colorScheme: 'light' | 'dark' | 'system';
         darkColors: StorefrontThemeColors | null;
         colorSchemeToggle: boolean;
-        typography: 'retail' | 'market' | 'editorial' | 'fresh' | 'beauty' | 'heritage' | 'tech';
+        typography: 'retail' | 'market' | 'editorial' | 'fresh' | 'beauty' | 'heritage' | 'tech' | 'bilingual';
         typeScale: 'flat' | 'retail' | 'display';
         headingCase: 'sentence' | 'uppercase';
         density: 'dense' | 'compact' | 'comfortable' | 'airy';
         radius: 'square' | 'subtle' | 'rounded' | 'soft';
         buttonShape: 'square' | 'radius' | 'pill';
         surface: 'flat' | 'hairline' | 'raised';
-        imageRatio: 'square' | 'portrait' | 'landscape';
+        imageRatio: 'auto' | 'square' | 'portrait' | 'phone' | 'landscape';
         imageFit: 'contain' | 'cover';
         headerTone: 'light' | 'dark' | 'brand';
         container: '1200' | '1290' | '1360' | '1440' | 'full';
