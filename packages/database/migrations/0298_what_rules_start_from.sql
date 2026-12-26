@@ -45,8 +45,8 @@ END;
 --> statement-breakpoint
 CREATE TRIGGER `inventory_levels_sellable_added`
 AFTER INSERT ON `inventory_levels`
-WHEN NEW.`on_hand` <> 0 AND EXISTS (SELECT 1 FROM event_demand WHERE filter IN ('*', 'variant.*', 'variant.sellable_changed'))
-  AND EXISTS (SELECT 1 FROM sales_channels AS unlinked_channel WHERE NOT EXISTS (SELECT 1 FROM sales_channel_locations AS unlinked_link WHERE unlinked_link.channel_id = unlinked_channel.id AND unlinked_link.location_id = NEW.location_id))
+WHEN NEW.`on_hand` <> 0
+  AND (CASE WHEN EXISTS (SELECT 1 FROM event_demand WHERE filter IN ('*', 'variant.*', 'variant.sellable_changed')) THEN EXISTS (SELECT 1 FROM sales_channels AS unlinked_channel WHERE NOT EXISTS (SELECT 1 FROM sales_channel_locations AS unlinked_link WHERE unlinked_link.channel_id = unlinked_channel.id AND unlinked_link.location_id = NEW.location_id)) ELSE 0 END)
 BEGIN
   INSERT INTO `sellable_changes` (`variant_id`, `product_id`, `before_units`)
   SELECT `id`, `product_id`, -2 FROM `product_variants` WHERE `id` = NEW.`variant_id`
@@ -55,8 +55,8 @@ END;
 --> statement-breakpoint
 CREATE TRIGGER `inventory_levels_sellable_moved`
 AFTER UPDATE OF `on_hand` ON `inventory_levels`
-WHEN OLD.`on_hand` <> NEW.`on_hand` AND EXISTS (SELECT 1 FROM event_demand WHERE filter IN ('*', 'variant.*', 'variant.sellable_changed'))
-  AND EXISTS (SELECT 1 FROM sales_channels AS unlinked_channel WHERE NOT EXISTS (SELECT 1 FROM sales_channel_locations AS unlinked_link WHERE unlinked_link.channel_id = unlinked_channel.id AND unlinked_link.location_id = NEW.location_id))
+WHEN OLD.`on_hand` <> NEW.`on_hand`
+  AND (CASE WHEN EXISTS (SELECT 1 FROM event_demand WHERE filter IN ('*', 'variant.*', 'variant.sellable_changed')) THEN EXISTS (SELECT 1 FROM sales_channels AS unlinked_channel WHERE NOT EXISTS (SELECT 1 FROM sales_channel_locations AS unlinked_link WHERE unlinked_link.channel_id = unlinked_channel.id AND unlinked_link.location_id = NEW.location_id)) ELSE 0 END)
 BEGIN
   INSERT INTO `sellable_changes` (`variant_id`, `product_id`, `before_units`)
   SELECT `id`, `product_id`, -2 FROM `product_variants` WHERE `id` = NEW.`variant_id`
@@ -105,4 +105,4 @@ BEGIN
   INSERT INTO `event_outbox` (`id`, `topic`, `resource_type`, `resource_id`, `data`) VALUES ('evt_' || CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER) || lower(hex(randomblob(6))), 'variant.sellable_changed', 'variant', NEW.`variant_id`, json_object('variantId', NEW.`variant_id`, 'productId', NEW.`product_id`, 'sellable', NEW.`sellable`));
 END;
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (298, '0298_what_rules_start_from', '450224898742faad2c74ac90145f7e9ee6460cd47f4d9ee1ce13ff069d1275f1');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (298, '0298_what_rules_start_from', '6ea592275684359fe0f7e9eddd0379834b77a6b837f64a3db6138bd28fdb40e9');

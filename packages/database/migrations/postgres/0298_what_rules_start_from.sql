@@ -61,8 +61,8 @@ RETURNS trigger
 LANGUAGE plpgsql
 AS $trigger_function$
 BEGIN
-  IF NOT coalesce((NEW."on_hand" <> 0 AND EXISTS (SELECT 1 FROM event_demand WHERE filter IN ('*', 'variant.*', 'variant.sellable_changed'))
-  AND EXISTS (SELECT 1 FROM sales_channels AS unlinked_channel WHERE NOT EXISTS (SELECT 1 FROM sales_channel_locations AS unlinked_link WHERE unlinked_link.channel_id = unlinked_channel.id AND unlinked_link.location_id = NEW.location_id))), false) THEN
+  IF NOT coalesce((NEW."on_hand" <> 0
+  AND (CASE WHEN EXISTS (SELECT 1 FROM event_demand WHERE filter IN ('*', 'variant.*', 'variant.sellable_changed')) THEN EXISTS (SELECT 1 FROM sales_channels AS unlinked_channel WHERE NOT EXISTS (SELECT 1 FROM sales_channel_locations AS unlinked_link WHERE unlinked_link.channel_id = unlinked_channel.id AND unlinked_link.location_id = NEW.location_id)) ELSE false END)), false) THEN
     RETURN NEW;
   END IF;
   INSERT INTO "sellable_changes" ("variant_id", "product_id", "before_units")
@@ -80,8 +80,8 @@ RETURNS trigger
 LANGUAGE plpgsql
 AS $trigger_function$
 BEGIN
-  IF NOT coalesce((OLD."on_hand" <> NEW."on_hand" AND EXISTS (SELECT 1 FROM event_demand WHERE filter IN ('*', 'variant.*', 'variant.sellable_changed'))
-  AND EXISTS (SELECT 1 FROM sales_channels AS unlinked_channel WHERE NOT EXISTS (SELECT 1 FROM sales_channel_locations AS unlinked_link WHERE unlinked_link.channel_id = unlinked_channel.id AND unlinked_link.location_id = NEW.location_id))), false) THEN
+  IF NOT coalesce((OLD."on_hand" <> NEW."on_hand"
+  AND (CASE WHEN EXISTS (SELECT 1 FROM event_demand WHERE filter IN ('*', 'variant.*', 'variant.sellable_changed')) THEN EXISTS (SELECT 1 FROM sales_channels AS unlinked_channel WHERE NOT EXISTS (SELECT 1 FROM sales_channel_locations AS unlinked_link WHERE unlinked_link.channel_id = unlinked_channel.id AND unlinked_link.location_id = NEW.location_id)) ELSE false END)), false) THEN
     RETURN NEW;
   END IF;
   INSERT INTO "sellable_changes" ("variant_id", "product_id", "before_units")
@@ -222,4 +222,4 @@ FOR EACH ROW
 WHEN ((NEW."state" = 'told' AND OLD."state" <> 'told'))
 EXECUTE FUNCTION scalius_compat."evt_sellable_changes_told_fn"();
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (298, '0298_what_rules_start_from', '450224898742faad2c74ac90145f7e9ee6460cd47f4d9ee1ce13ff069d1275f1');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (298, '0298_what_rules_start_from', '6ea592275684359fe0f7e9eddd0379834b77a6b837f64a3db6138bd28fdb40e9');
