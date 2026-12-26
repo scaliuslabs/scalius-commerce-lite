@@ -24,11 +24,13 @@ import {
   notificationProviderPause,
   resumeNotificationProvider,
   sendChannelBlockedNotice,
+  sendCodeTemplateRefusedNotice,
 } from "@scalius/core/modules/notifications";
 import { sendEmail } from "@scalius/core/integrations/email";
 import { noSender, sendFailureOf, SENDER_NOT_SET_UP } from "@scalius/core/integrations/provider-port";
 import { ProviderError, type MessageSent } from "@scalius/shared/plugins/providers";
 import { getActiveSmsProvider, getSmsProviderReadiness } from "@scalius/core/integrations/sms";
+import { isWhatsAppTemplateRefusal } from "@scalius/core/integrations/whatsapp";
 import { resolveWhatsAppSender } from "@scalius/core/integrations/whatsapp-sender";
 import {
   deriveCustomerAuthOtpDeliveryCode,
@@ -285,6 +287,12 @@ export async function deliverAuthOtp(
     if (failure.category === "misconfigured" && failure.code !== SENDER_NOT_SET_UP) {
       await blockAuthOtpProvider(db, env, { channel: target.channel, provider, reason: failure.message });
     }
+    // Every code fails the same way, and order messages use another template: staff are told, the channel goes on.
+    if (isWhatsAppTemplateRefusal(failure.code)) {
+      await sendCodeTemplateRefusedNotice(db, env).catch((noticeError: unknown) => {
+        console.error("[otp] Staff notice of the refused code template failed:", noticeError instanceof Error ? noticeError.name : "error");
+      });
+    }
     await retryIdempotentWrite(() => markAuthOtpDeliveryReceiptSkipped(db, claim.receipt, failure.message, result));
     // The code of the failure alone: its words can carry a provider's echo of the recipient.
     console.warn(`[otp] Skipped delivery ${target.deliveryKey}: ${failure.code}`);
@@ -320,8 +328,10 @@ async function codeSender(
       send: () => sender.sendTemplate({
         to: payload.identifier,
         templateName: sender.authTemplateName,
-        languageCode: "en_US",
+        languageCode: sender.authTemplateLanguage,
+        // Meta refuses a sign-in code that is not in the body and in the button.
         bodyParameters: [code],
+        buttonParameter: code,
         idempotencyKey: createAuthOtpProviderClientReference(target),
       }),
     };

@@ -13,6 +13,7 @@ const STAFF_PUSH_PERMISSIONS = {
   goods_not_sent: PERMISSIONS.ORDERS_VIEW,
   conversation_message: PERMISSIONS.CONVERSATIONS_VIEW,
   message_channel_blocked: PERMISSIONS.SETTINGS_NOTIFICATIONS_EDIT,
+  code_template_refused: PERMISSIONS.SETTINGS_GENERAL_EDIT,
   // Who can correct the keys, and who acts on the orders that stay unpaid meanwhile.
   payment_callbacks_refused: [PERMISSIONS.SETTINGS_PAYMENT_KEYS_EDIT, PERMISSIONS.ORDERS_RECORD_PAYMENT, PERMISSIONS.ORDERS_REFUND],
   ad_purchases_held: PERMISSIONS.ANALYTICS_EDIT,

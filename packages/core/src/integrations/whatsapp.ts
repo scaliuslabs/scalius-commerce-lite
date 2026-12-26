@@ -1,7 +1,7 @@
 import { ProviderError, type MessageSent } from "@scalius/shared/plugins/providers";
 import { validateAndFormatPhone } from "@scalius/shared/customer-utils";
 import type { Database } from "@scalius/database/client";
-import { whatsappDocument } from "../modules/settings";
+import { DEFAULT_WHATSAPP_TEMPLATE_LANGUAGE, whatsappDocument } from "../modules/settings";
 import { META_GRAPH_API_VERSION } from "./meta/conversions-api";
 import { providerFetch, PROVIDER_TIMEOUT_MS } from "./provider-fetch";
 import { safeProviderText } from "./provider-text";
@@ -13,7 +13,8 @@ export interface SendWhatsAppTemplateMessageInput {
   templateName: string;
   languageCode?: string;
   bodyParameters?: string[];
-  buttonUrlParameter?: string;
+  /** The value of the template's button: a sign-in code's template carries the code there too. */
+  buttonParameter?: string;
 }
 
 interface WhatsAppMessageResponse {
@@ -53,6 +54,7 @@ export interface WhatsAppCloudApiSettings {
   accessTokenUnreadable?: boolean;
   phoneNumberId?: string;
   authTemplateName: string;
+  authTemplateLanguage: string;
   /** "" sends through the built-in Meta Cloud API; else an app messaging provider id (`<plugin id>:<provider id>`). */
   provider: string;
 }
@@ -119,6 +121,7 @@ export async function getWhatsAppCloudApiSettings(
       : looksLikeWhatsAppPlaceholderCredential(rawTemplateName)
         ? ""
         : rawTemplateName,
+    authTemplateLanguage: stored.authTemplateLanguage,
     provider: stored.provider,
   };
 }
@@ -140,7 +143,7 @@ export async function sendWhatsAppTemplateMessage(
   } catch {
     throw new ProviderError("declined", "The phone number is not one WhatsApp can reach.", { code: "whatsapp_invalid_recipient" });
   }
-  const languageCode = input.languageCode?.trim() || "en_US";
+  const languageCode = input.languageCode?.trim() || DEFAULT_WHATSAPP_TEMPLATE_LANGUAGE;
   const bodyParameters = input.bodyParameters
     ?.map((value) => String(value).trim())
     .filter((value) => value.length > 0) ?? [];
@@ -164,15 +167,16 @@ export async function sendWhatsAppTemplateMessage(
     ];
   }
 
-  const buttonUrlParameter = input.buttonUrlParameter?.trim();
-  if (buttonUrlParameter) {
+  // Meta turns a copy code or one-tap button into a `url` button when the template is created, so both are sent as one.
+  const buttonParameter = input.buttonParameter?.trim();
+  if (buttonParameter) {
     payload.template.components = [
       ...(payload.template.components ?? []),
       {
         type: "button",
         sub_type: "url",
         index: "0",
-        parameters: [{ type: "text", text: buttonUrlParameter }],
+        parameters: [{ type: "text", text: buttonParameter }],
       },
     ];
   }
@@ -231,18 +235,30 @@ const NOT_PROCESSED_GRAPH_CODES = new Set([4, 80007, 130429, 131016, 131048, 131
 /**
  * Graph error codes about the store's own token, permission, account or
  * number: 0 and 190 (the token), 3, 10 and 131005 (permission), 33, 131045
- * and 133010 (the sending number is gone or not registered), 368 and 131031
- * (the account is blocked or locked) and 131042 (its payment method). 200 to
- * 299 are permissions too. Every message fails while one of these stands.
+ * 133006 and 133010 (the sending number is gone, not verified or not
+ * registered), 131037 (its display name is not approved), 368 and 131031 (the
+ * account is blocked or locked), 131064 (it is held back for its templates'
+ * categories) and 131042 (its payment method). 200 to 299 are permissions
+ * too, and 100 with subcode 33 is a number this token cannot reach. Every
+ * message fails while one of these stands.
  */
-const SENDER_SETUP_GRAPH_CODES = new Set([0, 3, 10, 33, 190, 368, 131005, 131031, 131042, 131045, 133010]);
+const SENDER_SETUP_GRAPH_CODES = new Set([0, 3, 10, 33, 190, 368, 131005, 131031, 131037, 131042, 131045, 131064, 133006, 133010]);
+
+/**
+ * Refusals of the template itself, whoever the message is for: 131008, 132000,
+ * 132012 and 132018 (its variables or button are not the ones sent), 132001
+ * (no approved template of that name in that language), 132005, 132007, 132015
+ * and 132016 (too long, against policy, paused, disabled).
+ */
+const TEMPLATE_REFUSALS = new Set(["whatsapp_template_paused", ...[131008, 132000, 132001, 132005, 132007, 132012, 132015, 132016, 132018].map((code) => `whatsapp_${code}`)]);
+export const isWhatsAppTemplateRefusal = (code: string | undefined): boolean => code !== undefined && TEMPLATE_REFUSALS.has(code);
 
 /**
  * A refusal by Meta's own code: its HTTP status alone cannot tell a wrong
  * recipient from a wrong token, and says something only when it sent no code.
  */
 function metaRefusal(status: number, responseText: string): ProviderError {
-  let error: { code?: unknown; message?: unknown } | null | undefined;
+  let error: { code?: unknown; error_subcode?: unknown; message?: unknown } | null | undefined;
   try {
     error = (JSON.parse(responseText) as { error?: typeof error } | null)?.error;
   } catch {
@@ -256,7 +272,7 @@ function metaRefusal(status: number, responseText: string): ProviderError {
     { code: code === null ? `whatsapp_http_${status}` : `whatsapp_${code}`, uncertain },
   );
   if (status === 429 || status === 503 || (code !== null && NOT_PROCESSED_GRAPH_CODES.has(code))) return fail("retryable");
-  if (code === null ? [401, 402, 403].includes(status) : SENDER_SETUP_GRAPH_CODES.has(code) || (code >= 200 && code <= 299)) return fail("misconfigured");
+  if (code === null ? [401, 402, 403].includes(status) : SENDER_SETUP_GRAPH_CODES.has(code) || (code >= 200 && code <= 299) || (code === 100 && error?.error_subcode === 33)) return fail("misconfigured");
   // Any other server error, a 408 or a 409 may follow a message Meta sent.
   return status >= 500 || status === 408 || status === 409 ? fail("retryable", true) : fail("declined");
 }
