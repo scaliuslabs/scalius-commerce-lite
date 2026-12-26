@@ -29,7 +29,6 @@ import { LINE_INPUT_CHANGE_KEY_PATTERN, LINE_INPUT_CHANGE_LIMITS } from "./line-
 import { isBlankWords, storeWordsIssues, type StoreWordsLabel } from "../store-words";
 import { cleanAppLine, cleanAppText, stripBidiMarks } from "./app-text";
 import { PLUGIN_ADMIN_TARGETS } from "./admin-targets";
-import { PLUGIN_FILE_ID_PATTERN, PLUGIN_FILE_ID_RULE } from "./uploads";
 import { nameKnownKeys } from "./unknown-keys";
 import { MAX_MINOR_AMOUNT } from "../money";
 

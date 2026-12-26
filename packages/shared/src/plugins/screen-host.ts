@@ -15,7 +15,7 @@ import {
 } from "./screens";
 import { isAppRouteSubpath } from "./route-path";
 import type { PLUGIN_HTTP_METHODS } from "./manifest";
-import { PLUGIN_FILE_ID_PATTERN, PLUGIN_FILE_ID_RULE } from "./uploads";
+import { PLUGIN_FILE_ID_PATTERN, PLUGIN_FILE_ID_RULE } from "./ids";
 
 /** A request the screen's promise rejects with; `status` when the store answered. */
 export class ScreenHostError extends Error {

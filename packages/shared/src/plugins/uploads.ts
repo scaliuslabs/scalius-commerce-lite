@@ -8,10 +8,9 @@
 // harness both check is here. Free of zod. Part of the versioned plugin API.
 
 import { BUYER_UPLOAD_ORPHAN_SECONDS, safeFilename } from "../buyer-uploads";
+import { PLUGIN_FILE_ID_PATTERN, PLUGIN_FILE_ID_RULE } from "./ids";
 
-/** File ids, as `ctx.files` takes them: 24 URL-safe characters after `fil_` (the app made it) or `bup_` (staff gave it). */
-export const PLUGIN_FILE_ID_PATTERN = /^(?:fil|bup)_[A-Za-z0-9_-]{24}$/u;
-export const PLUGIN_FILE_ID_RULE = "A file id is the `id` ctx.files.create answered, or a file field's value.";
+export { PLUGIN_FILE_ID_PATTERN, PLUGIN_FILE_ID_RULE };
 /** The most bytes one `ctx.files.read` answers (and its default `length`). */
 export const PLUGIN_UPLOAD_READ_MAX_BYTES = 256 * 1024;
 /** How long an upload the app never deleted is kept (the platform's sweep then deletes it). */
