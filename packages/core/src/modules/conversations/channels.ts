@@ -30,7 +30,7 @@ import type {
   MessagingInboundMessage,
   MessagingReceipt,
 } from "@scalius/shared/plugins/providers";
-import { and, eq, inArray, notLike, or, sql } from "drizzle-orm";
+import { and, eq, inArray, notLike, sql } from "drizzle-orm";
 import { ConflictError } from "../../errors";
 import { setChannelDelivery, type NotificationSender } from "../notifications";
 import {
@@ -139,11 +139,11 @@ export interface BuyerChatThread { conversationId: string; channel: MessagingCha
 
 /** The chat threads of a customer, of a phone (E.164: its WhatsApp thread, whoever it is filed under) and the one named, the one written on last first. */
 export async function buyerChatThreads(db: Database, buyer: { customerId: string | null; phone: string | null; conversationId?: string | null }): Promise<BuyerChatThread[]> {
+  // One list of threads, each part read by its own index: an OR over them reads every contact on PostgreSQL.
   const whose = [
-    ...(buyer.customerId ? [inArray(conversationChannelContacts.conversationId,
-      db.select({ id: conversations.id }).from(conversations).where(eq(conversations.customerId, buyer.customerId)))] : []),
-    ...(buyer.phone ? [and(eq(conversationChannelContacts.channel, "whatsapp"), eq(conversationChannelContacts.contactKey, buyer.phone))] : []),
-    ...(buyer.conversationId ? [eq(conversationChannelContacts.conversationId, buyer.conversationId)] : []),
+    ...(buyer.customerId ? [sql`SELECT ${conversations.id} FROM ${conversations} WHERE ${conversations.customerId} = ${buyer.customerId}`] : []),
+    ...(buyer.phone ? [sql`SELECT whatsapp."conversation_id" FROM ${conversationChannelContacts} AS whatsapp WHERE whatsapp."channel" = 'whatsapp' AND whatsapp."contact_key" = ${buyer.phone}`] : []),
+    ...(buyer.conversationId ? [sql`SELECT named."id" FROM ${conversations} AS named WHERE named."id" = ${buyer.conversationId}`] : []),
   ];
   if (whose.length === 0) return [];
   const rows = await db.select({
@@ -154,7 +154,10 @@ export async function buyerChatThreads(db: Database, buyer: { customerId: string
     lastInboundAt: conversationChannelContacts.lastInboundAt,
   }).from(conversationChannelContacts)
     // An erased buyer's address is gone.
-    .where(and(or(...whose), notLike(conversationChannelContacts.contactKey, "erased:%"))).all();
+    .where(and(
+      sql`${conversationChannelContacts.conversationId} IN (${sql.join(whose, sql` UNION `)})`,
+      notLike(conversationChannelContacts.contactKey, "erased:%"),
+    )).all();
   return (rows as BuyerChatThread[]).sort((left, right) => (right.lastInboundAt ?? 0) - (left.lastInboundAt ?? 0));
 }
 

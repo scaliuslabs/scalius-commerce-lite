@@ -150,6 +150,7 @@ export const urlRedirects = sqliteTable(
   (table) => [
     uniqueIndex("url_redirects_from_path_unique").on(table.fromPath),
     index("url_redirects_to_path_idx").on(table.toPath),
+    index("url_redirects_updated_idx").on(table.updatedAt, table.id),
     check("url_redirects_paths", sql.raw(`substr("from_path", 1, 1) = '/' AND substr("to_path", 1, 1) = '/' AND "from_path" <> "to_path"`)),
   ],
 );

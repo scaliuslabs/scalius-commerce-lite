@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "07d5b7c1-786b-4304-91ba-a7354f40f812",
-  "prevId": "00000000-0000-0000-0000-000000000000",
+  "id": "1faf669f-b758-41c7-9eb7-1fe0d7159a28",
+  "prevId": "07d5b7c1-786b-4304-91ba-a7354f40f812",
   "tables": {
     "account": {
       "name": "account",
@@ -23630,6 +23630,14 @@
             "to_path"
           ],
           "isUnique": false
+        },
+        "url_redirects_updated_idx": {
+          "name": "url_redirects_updated_idx",
+          "columns": [
+            "updated_at",
+            "id"
+          ],
+          "isUnique": false
         }
       },
       "foreignKeys": {},
@@ -29156,6 +29164,14 @@
           "columns": [
             "variant_id",
             "status"
+          ],
+          "isUnique": false
+        },
+        "digital_assets_updated_idx": {
+          "name": "digital_assets_updated_idx",
+          "columns": [
+            "updated_at",
+            "id"
           ],
           "isUnique": false
         }

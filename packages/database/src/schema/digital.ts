@@ -42,6 +42,7 @@ export const digitalAssets = sqliteTable("digital_assets", {
 }, (table) => [
     index("digital_assets_product_status_idx").on(table.productId, table.status),
     index("digital_assets_variant_status_idx").on(table.variantId, table.status),
+    index("digital_assets_updated_idx").on(table.updatedAt, table.id),
     check("digital_assets_id_shape", sql`substr(${table.id}, 1, 4) = 'dga_' AND length(${table.id}) BETWEEN 12 AND 68`),
     check("digital_assets_kind_check", sql`${table.kind} IN ('file', 'licence_keys')`),
     check("digital_assets_status_check", sql`${table.status} IN ('draft', 'ready', 'archived')`),
