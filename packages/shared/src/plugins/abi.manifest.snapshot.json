@@ -316,10 +316,6 @@
      "pattern": "^(?:(?:\\*\\.)?(?=[a-z0-9.-]{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}|(?=[a-z0-9.-]{1,253}:)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}:(?:[1-9]\\d{0,3}|[1-5]\\d{4}|6[0-4]\\d{3}|65[0-4]\\d{2}|655[0-2]\\d|6553[0-5]))$"
     }
    },
-   "merchantHosts": {
-    "type": "boolean",
-    "const": true
-   },
    "events": {
     "default": [],
     "maxItems": 40,
@@ -423,10 +419,6 @@
                "join"
               ],
               "additionalProperties": false
-             },
-             {
-              "type": "string",
-              "pattern": "^line\\.input\\.[a-z][a-z0-9_-]{0,47}$"
              }
             ]
            },
@@ -505,10 +497,6 @@
                "join"
               ],
               "additionalProperties": false
-             },
-             {
-              "type": "string",
-              "pattern": "^line\\.input\\.[a-z][a-z0-9_-]{0,47}$"
              }
             ]
            },
@@ -7674,10 +7662,6 @@
                  "join"
                 ],
                 "additionalProperties": false
-               },
-               {
-                "type": "string",
-                "pattern": "^line\\.input\\.[a-z][a-z0-9_-]{0,47}$"
                }
               ]
              },
@@ -7756,10 +7740,6 @@
                  "join"
                 ],
                 "additionalProperties": false
-               },
-               {
-                "type": "string",
-                "pattern": "^line\\.input\\.[a-z][a-z0-9_-]{0,47}$"
                }
               ]
              },

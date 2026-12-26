@@ -3263,23 +3263,6 @@ export type PluginUiNode = {
     value?: string | Array<string> | null;
     placeholder?: string;
 } | {
-    name: string;
-    label: string;
-    help?: string;
-    required?: boolean;
-    error?: string;
-    disabled?: boolean;
-    visibleWhen?: {
-        field: string;
-        equals?: string | number | boolean | null;
-        notEquals?: string | number | boolean | null;
-        in?: Array<string | number | boolean | null>;
-        truthy?: boolean;
-    };
-    type: 'host-field';
-    value?: string | null;
-    placeholder?: string;
-} | {
     type: 'chart';
     kind: 'line' | 'area' | 'bar' | 'donut';
     title: string;
@@ -4373,23 +4356,6 @@ export type CustomerAccountSummary = {
             multiple?: boolean;
             max?: number;
             value?: string | Array<string> | null;
-            placeholder?: string;
-        } | {
-            name: string;
-            label: string;
-            help?: string;
-            required?: boolean;
-            error?: string;
-            disabled?: boolean;
-            visibleWhen?: {
-                field: string;
-                equals?: string | number | boolean | null;
-                notEquals?: string | number | boolean | null;
-                in?: Array<string | number | boolean | null>;
-                truthy?: boolean;
-            };
-            type: 'host-field';
-            value?: string | null;
             placeholder?: string;
         } | {
             type: 'chart';
@@ -5505,7 +5471,7 @@ export type ReturnResource = {
     orderId: string;
     status: 'requested' | 'approved' | 'receiving' | 'completed' | 'rejected' | 'cancelled';
     reason: string;
-    source: 'admin' | 'support_request' | 'cod_return_to_sender' | 'app';
+    source: 'admin' | 'support_request' | 'cod_return_to_sender' | 'app' | 'courier_return';
     appId: string | null;
     revision: number;
     requestedAt: string;
@@ -5702,6 +5668,85 @@ export type PriceListSku = {
          */
         compareAtMinor: number | null;
         minQuantity: number;
+    }>;
+};
+
+export type OrderMarginResource = {
+    orderId: string;
+    orderNumber: number | null;
+    /**
+     * When it was placed; null while it waits for its first payment, or when the store does not know.
+     */
+    placedAt: string | null;
+    updatedAt: string;
+    /**
+     * False for an unfinished or cancelled order: it sold nothing, so its sales, costs and units are 0 and it has no lines. What a courier or a payment provider charged for it all the same is still said.
+     */
+    counted: boolean;
+    /**
+     * The store's currency when the order was placed: every amount here is in it. An order in another currency is converted at the rate its checkout locked.
+     */
+    currency: string;
+    /**
+     * The goods after discounts, returned goods and money given back; without tax. Money given back that names no item is taken off here and off no line, so the lines may add up to more.
+     */
+    netSalesMinor: number;
+    /**
+     * The delivery charge the buyer paid, less what was given back of it; without tax.
+     */
+    shippingMinor: number;
+    /**
+     * The tax of what was kept.
+     */
+    taxMinor: number;
+    /**
+     * All the order brought in, without tax: goods, delivery and any charge of its own, after discounts, returned goods and money given back. Work out a profit from this, never from its parts: a later version may add to them. 0 for an order that is not `counted`.
+     */
+    revenueMinor: number;
+    /**
+     * What the kept units cost, as each item's cost stood when it was sold: only the units with a known cost (`unitsCosted`).
+     */
+    costMinor: number;
+    /**
+     * Units that cost the store something. A sold unit does unless it is back on the shelf, or never left: one that came back damaged, or was refunded and never sent back, still counts, and so does one still to be sent.
+     */
+    unitsKept: number;
+    /**
+     * Those of `unitsKept` whose cost was known when they were sold. Fewer than `unitsKept`: `costMinor` is not the whole cost.
+     */
+    unitsCosted: number;
+    /**
+     * What couriers charged for the order's parcels, as they answered the bookings, with what they keep for collecting cash when they say so. Null: some parcel left whose charge nobody said (the store's own rider, a courier that names none). 0: no parcel left, or they were free. A booking that was refused or cancelled counts as no parcel.
+     */
+    courierChargeMinor: number | null;
+    /**
+     * What payment providers kept of the order's payments. Null: a provider took money and has not said its fee, or said it in a currency with no known rate. 0: nothing went through a provider (cash, a payment recorded by hand, a gift card, nothing paid yet), or it was free. The fee of a disputed payment is not in it, as it is not in the store's own profit report.
+     */
+    paymentFeesMinor: number | null;
+    /**
+     * The goods and services sold. A gift card is no sale until it is spent, so its line is not here.
+     */
+    lines: Array<{
+        orderItemId: string;
+        productId: string;
+        variantId: string | null;
+        quantity: number;
+        /**
+         * Units whose sale was taken back: those of accepted returns; all of them once the whole order was returned or refunded.
+         */
+        returnedQuantity: number;
+        /**
+         * The line's part of the order's `unitsKept`: a sold unit counts unless it is back on the shelf, or never left. The line cost `unitCostMinor` times this.
+         */
+        unitsKept: number;
+        /**
+         * The line after its discount and its returned units; without tax.
+         */
+        netSalesMinor: number;
+        /**
+         * What one unit cost when it was sold; null when the item had no cost then.
+         */
+        unitCostMinor: number | null;
     }>;
 };
 
@@ -8959,19 +9004,18 @@ export type OrderAdminActions = {
     deliver: OrderActionState & unknown;
     pickupReady: OrderActionState & unknown;
     /**
-     * `POST /{id}/cod` actions: start (an unpaid online order becomes cash on delivery), collected, failed, returned.
+     * `POST /{id}/cod` actions: start (an unpaid online order becomes cash on delivery), collected, failed.
      */
     cod: {
         start: OrderActionState;
         collect: OrderActionState;
         fail: OrderActionState;
-        return: OrderActionState;
     };
     refund: OrderActionState & unknown;
     /**
-     * The one next step the order page offers: review_cancellation, confirm, send_rest, ship, mark_ready_for_pickup, mark_picked_up, mark_service_done, collect_cash, mark_delivered; null when nothing is waiting on staff (or a hold is).
+     * The one next step the order page offers: review_cancellation, count_returned (say how much of a partly delivered parcel came back), confirm, send_rest, ship, mark_ready_for_pickup, mark_picked_up, mark_service_done, collect_cash, mark_delivered; null when nothing is waiting on staff (or a hold is).
      */
-    next: 'review_cancellation' | 'confirm' | 'send_rest' | 'ship' | 'mark_ready_for_pickup' | 'mark_picked_up' | 'mark_service_done' | 'collect_cash' | 'mark_delivered' | null;
+    next: 'review_cancellation' | 'count_returned' | 'confirm' | 'send_rest' | 'ship' | 'mark_ready_for_pickup' | 'mark_picked_up' | 'mark_service_done' | 'collect_cash' | 'mark_delivered' | null;
 };
 
 export type OrderActionState = {
@@ -9844,17 +9888,6 @@ export type AppDetail = AppSummary & {
         holders: number;
     }>;
     /**
-     * The hosts the merchant typed and the store owner agreed to, oldest first.
-     */
-    merchantHosts: Array<{
-        host: string;
-        at: string;
-    }>;
-    /**
-     * The types of `request.readAppObjects`, each with its app and whether the store owner agreed to it.
-     */
-    appObjects: Array<AppObjectRead>;
-    /**
      * The questions of `request.requiredQuestions` with the words buyers see.
      */
     requiredQuestions: Array<{
@@ -10276,32 +10309,9 @@ export type AppGrant = {
      */
     lentScopes: Array<string>;
     /**
-     * Sends to addresses the merchant types into its forms; the store owner is asked about each host.
-     */
-    merchantHosts: boolean;
-    /**
      * Object types of other apps the app reads (<app id>.<type>). It never writes them.
      */
     readAppObjects: Array<string>;
-};
-
-export type AppObjectRead = {
-    /**
-     * The type's full name, <app id>.<type>, as `request.readAppObjects` has it.
-     */
-    name: string;
-    /**
-     * The name of the app that keeps it; null when it is not installed.
-     */
-    app: string | null;
-    /**
-     * What the type is called; null while there is none to read.
-     */
-    type: string | null;
-    /**
-     * agreed: the app reads it. asked: approving the app agrees to it. absent: there is no such type to read (its app is not installed, or keeps it to itself), and approving the app now does not agree to one that comes later.
-     */
-    state: 'agreed' | 'asked' | 'absent';
 };
 
 export type AppFeature = {
@@ -19157,23 +19167,6 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                     multiple?: boolean;
                     max?: number;
                     value?: string | Array<string> | null;
-                    placeholder?: string;
-                } | {
-                    name: string;
-                    label: string;
-                    help?: string;
-                    required?: boolean;
-                    error?: string;
-                    disabled?: boolean;
-                    visibleWhen?: {
-                        field: string;
-                        equals?: string | number | boolean | null;
-                        notEquals?: string | number | boolean | null;
-                        in?: Array<string | number | boolean | null>;
-                        truthy?: boolean;
-                    };
-                    type: 'host-field';
-                    value?: string | null;
                     placeholder?: string;
                 } | {
                     type: 'chart';
@@ -28471,23 +28464,6 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                         value?: string | Array<string> | null;
                         placeholder?: string;
                     } | {
-                        name: string;
-                        label: string;
-                        help?: string;
-                        required?: boolean;
-                        error?: string;
-                        disabled?: boolean;
-                        visibleWhen?: {
-                            field: string;
-                            equals?: string | number | boolean | null;
-                            notEquals?: string | number | boolean | null;
-                            in?: Array<string | number | boolean | null>;
-                            truthy?: boolean;
-                        };
-                        type: 'host-field';
-                        value?: string | null;
-                        placeholder?: string;
-                    } | {
                         type: 'chart';
                         kind: 'line' | 'area' | 'bar' | 'donut';
                         title: string;
@@ -34210,6 +34186,77 @@ export type PutApiV1AdminResourcesPriceListsByIdPricesResponses = {
 };
 
 export type PutApiV1AdminResourcesPriceListsByIdPricesResponse = PutApiV1AdminResourcesPriceListsByIdPricesResponses[keyof PutApiV1AdminResourcesPriceListsByIdPricesResponses];
+
+export type GetApiV1AdminResourcesOrderMarginsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * The `nextCursor` of the page before; leave it out for the first page.
+         */
+        cursor?: string;
+        /**
+         * At most this many records; a page may hold fewer to stay within the response budget.
+         */
+        limit?: number;
+        /**
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.
+         */
+        updatedSince?: string;
+        /**
+         * Only these orders: up to 50 comma-separated ids. Ids that match nothing are left out.
+         */
+        ids?: string;
+    };
+    url: '/api/v1/admin/resources/order-margins';
+};
+
+export type GetApiV1AdminResourcesOrderMarginsErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminResourcesOrderMarginsError = GetApiV1AdminResourcesOrderMarginsErrors[keyof GetApiV1AdminResourcesOrderMarginsErrors];
+
+export type GetApiV1AdminResourcesOrderMarginsResponses = {
+    /**
+     * A page of order margins
+     */
+    200: {
+        success: true;
+        data: {
+            margins: Array<OrderMarginResource>;
+            /**
+             * Pass it as `cursor` for the next page; null on the last page.
+             */
+            nextCursor: string | null;
+        };
+    };
+};
+
+export type GetApiV1AdminResourcesOrderMarginsResponse = GetApiV1AdminResourcesOrderMarginsResponses[keyof GetApiV1AdminResourcesOrderMarginsResponses];
 
 export type PostApiV1AdminResourcesVariantsBulkSetPricesData = {
     body: {
@@ -60242,239 +60289,6 @@ export type PostApiV1AdminResourcesThemeSectionSettingsResponses = {
 
 export type PostApiV1AdminResourcesThemeSectionSettingsResponse = PostApiV1AdminResourcesThemeSectionSettingsResponses[keyof PostApiV1AdminResourcesThemeSectionSettingsResponses];
 
-export type PostApiV1AdminResourcesThemePagesData = {
-    body: {
-        title: string;
-        /**
-         * The page's address: `/pages/<slug>`. One that a page of the store has already is refused (`page_exists`).
-         */
-        slug: string;
-        /**
-         * The search-result description.
-         */
-        description?: string;
-        /**
-         * Hidden from search engines, as a page for one campaign often is.
-         */
-        noIndex?: boolean;
-        sections: Array<{
-            /**
-             * Its id on the page (`theme.set_section_settings` names it); left out, one is made from its type.
-             */
-            id?: string;
-            /**
-             * The section type (`hero`, `product_grid`…), or `app` for an app's own section (`settings: { app: "<app id>/<section type>", values }`).
-             */
-            type: string;
-            /**
-             * The section type's version; left out, 1.
-             */
-            version?: number;
-            hidden?: boolean;
-            /**
-             * As a page preset has them (`StorefrontPresetSections` of the SDK): words as text or by language (`{ en, bn }`), catalogue content by id or handle.
-             */
-            settings: {
-                [key: string]: unknown;
-            };
-        }>;
-        /**
-         * The theme document version the sections were written for (`documentVersion`); left out, the store's own.
-         */
-        themeVersion?: number;
-        /**
-         * The draft `revision` you read (`theme.draft.revision`); 0 when no draft was ever saved. A draft changed since is refused with 409 and nothing is saved.
-         */
-        expectedRevision: number;
-        /**
-         * The draft's `basePublishedRevision` you read: the live theme it was based on.
-         */
-        basePublishedRevision: number;
-    };
-    headers?: {
-        /**
-         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
-         */
-        'idempotency-key'?: string;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/admin/resources/theme/pages';
-};
-
-export type PostApiV1AdminResourcesThemePagesErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type PostApiV1AdminResourcesThemePagesError = PostApiV1AdminResourcesThemePagesErrors[keyof PostApiV1AdminResourcesThemePagesErrors];
-
-export type PostApiV1AdminResourcesThemePagesResponses = {
-    /**
-     * The theme as it now reads, with the new page's sections
-     */
-    200: {
-        success: true;
-        data: {
-            theme: ThemeResource;
-        };
-    };
-};
-
-export type PostApiV1AdminResourcesThemePagesResponse = PostApiV1AdminResourcesThemePagesResponses[keyof PostApiV1AdminResourcesThemePagesResponses];
-
-export type PostApiV1AdminResourcesThemeSectionsData = {
-    body: {
-        page?: 'home' | 'landing';
-        /**
-         * The landing page's slug, with `page: "landing"`.
-         */
-        slug?: string;
-        section: {
-            /**
-             * Its id on the page (`theme.set_section_settings` names it); left out, one is made from its type.
-             */
-            id?: string;
-            /**
-             * The section type (`hero`, `product_grid`…), or `app` for an app's own section (`settings: { app: "<app id>/<section type>", values }`).
-             */
-            type: string;
-            /**
-             * The section type's version; left out, 1.
-             */
-            version?: number;
-            hidden?: boolean;
-            /**
-             * As a page preset has them (`StorefrontPresetSections` of the SDK): words as text or by language (`{ en, bn }`), catalogue content by id or handle.
-             */
-            settings: {
-                [key: string]: unknown;
-            };
-        };
-        /**
-         * Its place on the page, 0 the first; left out, the last.
-         */
-        position?: number;
-        /**
-         * The theme document version the sections were written for (`documentVersion`); left out, the store's own.
-         */
-        themeVersion?: number;
-        /**
-         * The draft `revision` you read (`theme.draft.revision`); 0 when no draft was ever saved. A draft changed since is refused with 409 and nothing is saved.
-         */
-        expectedRevision: number;
-        /**
-         * The draft's `basePublishedRevision` you read: the live theme it was based on.
-         */
-        basePublishedRevision: number;
-    };
-    headers?: {
-        /**
-         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
-         */
-        'idempotency-key'?: string;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/admin/resources/theme/sections';
-};
-
-export type PostApiV1AdminResourcesThemeSectionsErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type PostApiV1AdminResourcesThemeSectionsError = PostApiV1AdminResourcesThemeSectionsErrors[keyof PostApiV1AdminResourcesThemeSectionsErrors];
-
-export type PostApiV1AdminResourcesThemeSectionsResponses = {
-    /**
-     * The theme as it now reads (the section's page) and the section
-     */
-    200: {
-        success: true;
-        data: {
-            theme: ThemeResource;
-            section: ThemeSection;
-        };
-    };
-};
-
-export type PostApiV1AdminResourcesThemeSectionsResponse = PostApiV1AdminResourcesThemeSectionsResponses[keyof PostApiV1AdminResourcesThemeSectionsResponses];
-
 export type GetApiV1AdminResourcesMenusByMenuData = {
     body?: never;
     path: {
@@ -76031,8 +75845,6 @@ export type PostApiV1AdminOrdersByIdCodData = {
         action: 'failed';
         reason: 'not_home' | 'refused' | 'no_cash' | 'wrong_address' | 'other';
         notes?: string;
-    } | {
-        action: 'returned';
     };
     path: {
         id: string;
@@ -76126,13 +75938,53 @@ export type GetApiV1AdminOrdersByIdShipmentsResponses = {
              */
             courierCharge: number | null;
             /**
-             * The courier's printable label.
+             * The courier's printable label: its own page, or this API's address of the PDF the store keeps (a path).
              */
             labelUrl: string | null;
+            /**
+             * The papers the courier sent for the store to keep. One with `missing` could not be kept (the parcel is booked all the same): get it from the courier's own page.
+             */
+            documents: Array<{
+                kind: 'label' | 'commercial_invoice' | 'customs_declaration' | 'other';
+                name: string;
+                url: string | null;
+                missing: 'too_large' | 'not_pdf' | 'bad_link' | 'not_stored' | null;
+            }>;
             isFinalShipment: boolean | null;
+            /**
+             * The courier has the parcel, since then (Unix seconds).
+             */
+            pickedUpAt: number | null;
+            /**
+             * The parcel, or the rest of a partly delivered one, is on its way back, since then (Unix seconds). Empty once staff have it.
+             */
+            returningAt: number | null;
             createdAt: string | number;
             updatedAt: string | number;
             providerName: string | null;
+            /**
+             * Of a parcel that waits for staff (`reconcile_required`), both facts: where its courier says it is now, and what waits: staff's answer to a report (`courier_report`), the order that could not follow it (`order`) or its booking (`booking`). Null for any other.
+             */
+            waiting: {
+                parcelStatus: 'pending' | 'pickup_assigned' | 'picked_up' | 'pickup_failed' | 'in_transit' | 'out_for_delivery' | 'delivered' | 'partial_delivered' | 'delivery_failed' | 'on_hold' | 'returning' | 'failed' | 'cancelled' | 'returned' | 'unknown' | null;
+                waitsFor: 'courier_report' | 'order' | 'booking';
+            } | null;
+            /**
+             * Only on a parcel its courier delivered although the order was over, or staff have its items: who has it is staff's to say (shipment_reconcile).
+             */
+            closedOrder?: {
+                orderStatus: string;
+                returnedAmount: number;
+                totalAmount: number;
+                neverLeft: Array<{
+                    orderItemId: string;
+                    quantity: number;
+                }>;
+                takenIn: {
+                    at: NullableTimestamp;
+                    by: string | null;
+                } | null;
+            };
             [key: string]: unknown;
         }>;
     };
@@ -76223,10 +76075,27 @@ export type PostApiV1AdminOrdersByIdShipmentsResponses = {
              */
             courierCharge: number | null;
             /**
-             * The courier's printable label.
+             * The courier's printable label: its own page, or this API's address of the PDF the store keeps (a path).
              */
             labelUrl: string | null;
+            /**
+             * The papers the courier sent for the store to keep. One with `missing` could not be kept (the parcel is booked all the same): get it from the courier's own page.
+             */
+            documents: Array<{
+                kind: 'label' | 'commercial_invoice' | 'customs_declaration' | 'other';
+                name: string;
+                url: string | null;
+                missing: 'too_large' | 'not_pdf' | 'bad_link' | 'not_stored' | null;
+            }>;
             isFinalShipment: boolean | null;
+            /**
+             * The courier has the parcel, since then (Unix seconds).
+             */
+            pickedUpAt: number | null;
+            /**
+             * The parcel, or the rest of a partly delivered one, is on its way back, since then (Unix seconds). Empty once staff have it.
+             */
+            returningAt: number | null;
             createdAt: string | number;
             updatedAt: string | number;
             providerName: string | null;
@@ -76331,10 +76200,27 @@ export type GetApiV1AdminOrdersByIdShipmentsByShipmentIdResponses = {
              */
             courierCharge: number | null;
             /**
-             * The courier's printable label.
+             * The courier's printable label: its own page, or this API's address of the PDF the store keeps (a path).
              */
             labelUrl: string | null;
+            /**
+             * The papers the courier sent for the store to keep. One with `missing` could not be kept (the parcel is booked all the same): get it from the courier's own page.
+             */
+            documents: Array<{
+                kind: 'label' | 'commercial_invoice' | 'customs_declaration' | 'other';
+                name: string;
+                url: string | null;
+                missing: 'too_large' | 'not_pdf' | 'bad_link' | 'not_stored' | null;
+            }>;
             isFinalShipment: boolean | null;
+            /**
+             * The courier has the parcel, since then (Unix seconds).
+             */
+            pickedUpAt: number | null;
+            /**
+             * The parcel, or the rest of a partly delivered one, is on its way back, since then (Unix seconds). Empty once staff have it.
+             */
+            returningAt: number | null;
             createdAt: string | number;
             updatedAt: string | number;
         };
@@ -76342,6 +76228,43 @@ export type GetApiV1AdminOrdersByIdShipmentsByShipmentIdResponses = {
 };
 
 export type GetApiV1AdminOrdersByIdShipmentsByShipmentIdResponse = GetApiV1AdminOrdersByIdShipmentsByShipmentIdResponses[keyof GetApiV1AdminOrdersByIdShipmentsByShipmentIdResponses];
+
+export type GetApiV1AdminOrdersByIdShipmentsByShipmentIdDocumentsByPositionData = {
+    body?: never;
+    path: {
+        id: string;
+        shipmentId: string;
+        position?: number | null;
+    };
+    query?: never;
+    url: '/api/v1/admin/orders/{id}/shipments/{shipmentId}/documents/{position}';
+};
+
+export type GetApiV1AdminOrdersByIdShipmentsByShipmentIdDocumentsByPositionErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+};
+
+export type GetApiV1AdminOrdersByIdShipmentsByShipmentIdDocumentsByPositionError = GetApiV1AdminOrdersByIdShipmentsByShipmentIdDocumentsByPositionErrors[keyof GetApiV1AdminOrdersByIdShipmentsByShipmentIdDocumentsByPositionErrors];
+
+export type GetApiV1AdminOrdersByIdShipmentsByShipmentIdDocumentsByPositionResponses = {
+    /**
+     * The PDF, as an attachment
+     */
+    200: Blob | File;
+};
+
+export type GetApiV1AdminOrdersByIdShipmentsByShipmentIdDocumentsByPositionResponse = GetApiV1AdminOrdersByIdShipmentsByShipmentIdDocumentsByPositionResponses[keyof GetApiV1AdminOrdersByIdShipmentsByShipmentIdDocumentsByPositionResponses];
 
 export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdRefreshData = {
     body?: never;
@@ -76408,10 +76331,27 @@ export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdRefreshResponses = {
              */
             courierCharge: number | null;
             /**
-             * The courier's printable label.
+             * The courier's printable label: its own page, or this API's address of the PDF the store keeps (a path).
              */
             labelUrl: string | null;
+            /**
+             * The papers the courier sent for the store to keep. One with `missing` could not be kept (the parcel is booked all the same): get it from the courier's own page.
+             */
+            documents: Array<{
+                kind: 'label' | 'commercial_invoice' | 'customs_declaration' | 'other';
+                name: string;
+                url: string | null;
+                missing: 'too_large' | 'not_pdf' | 'bad_link' | 'not_stored' | null;
+            }>;
             isFinalShipment: boolean | null;
+            /**
+             * The courier has the parcel, since then (Unix seconds).
+             */
+            pickedUpAt: number | null;
+            /**
+             * The parcel, or the rest of a partly delivered one, is on its way back, since then (Unix seconds). Empty once staff have it.
+             */
+            returningAt: number | null;
             createdAt: string | number;
             updatedAt: string | number;
             providerName: string | null;
@@ -76486,9 +76426,107 @@ export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdCancelResponses = {
 
 export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdCancelResponse = PostApiV1AdminOrdersByIdShipmentsByShipmentIdCancelResponses[keyof PostApiV1AdminOrdersByIdShipmentsByShipmentIdCancelResponses];
 
+export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdBackData = {
+    body: {
+        /**
+         * Only when something is not as expected. Left out, every unit is back and good. A partly delivered parcel needs it: its courier does not say how many units the buyer kept.
+         */
+        lines?: Array<{
+            orderItemId: string;
+            /**
+             * Units that came back.
+             */
+            quantity: number;
+            /**
+             * Of them, those that can be sold again. The others count as damaged or missing.
+             */
+            good: number;
+        }>;
+        /**
+         * Beside `lines`, and only there: the parcel they were counted for. `kept_in_part` when the parcel is `partial_delivered` (the numbers say what came back), else `coming_back` (every unit is back, the numbers say what is good). If the courier has moved it on since, the answer is 409 `parcel_moved` with `now`, and nothing is written.
+         */
+        countedFor?: 'coming_back' | 'kept_in_part';
+        notes?: string;
+        /**
+         * The units stay this order's, to be sent to the same customer again: the order goes back to confirmed, nothing is returned or put on sale, and the customer is told nothing. Not with `lines`, and not for a delivered, cancelled or refunded order.
+         */
+        sendAgain?: boolean;
+    };
+    path: {
+        id: string;
+        shipmentId: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/orders/{id}/shipments/{shipmentId}/back';
+};
+
+export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdBackErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+};
+
+export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdBackError = PostApiV1AdminOrdersByIdShipmentsByShipmentIdBackErrors[keyof PostApiV1AdminOrdersByIdShipmentsByShipmentIdBackErrors];
+
+export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdBackResponses = {
+    /**
+     * The parcel is back
+     */
+    200: {
+        success: true;
+        data: {
+            outcome: 'taken' | 'already';
+            returnId: string | null;
+            orderStatus: string;
+            restockedQuantity: number;
+            /**
+             * With `already`: the end that won, when, and who pressed. Null when no press ended the parcel.
+             */
+            ended: {
+                as: 'returned' | 'sent_again';
+                at: string | number;
+                by: string | null;
+            } | null;
+        };
+    };
+};
+
+export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdBackResponse = PostApiV1AdminOrdersByIdShipmentsByShipmentIdBackResponses[keyof PostApiV1AdminOrdersByIdShipmentsByShipmentIdBackResponses];
+
 export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdReconcileData = {
     body: {
-        courierReport?: 'apply' | 'keep';
+        /**
+         * `apply`: what the courier says is true. A delivered parcel of a cancelled or refunded order makes the order delivered again, with the price of the units that left and the delivery due (units that never left are off it); nobody is told, and it needs the right to change an order's status. `keep`: the parcel stays as it was. `back`: as `keep`, and what the parcel carries is taken back into the shop.
+         */
+        courierReport?: 'apply' | 'keep' | 'back';
         report?: {
             status: string;
             rawStatus: string;
@@ -77740,7 +77778,7 @@ export type GetApiV1AdminOrdersByIdReturnsResponses = {
                 notes: string | null;
                 actorType: string;
                 actorId: string | null;
-                source: 'admin' | 'support_request' | 'cod_return_to_sender' | 'app';
+                source: 'admin' | 'support_request' | 'cod_return_to_sender' | 'app' | 'courier_return';
                 sourceReferenceId: string | null;
                 version: number;
                 requestedAt: string | null;
@@ -77941,7 +77979,7 @@ export type GetApiV1AdminOrdersByIdReturnsByReturnIdResponses = {
                 notes: string | null;
                 actorType: string;
                 actorId: string | null;
-                source: 'admin' | 'support_request' | 'cod_return_to_sender' | 'app';
+                source: 'admin' | 'support_request' | 'cod_return_to_sender' | 'app' | 'courier_return';
                 sourceReferenceId: string | null;
                 version: number;
                 requestedAt: string | null;
@@ -94477,10 +94515,6 @@ export type PostApiV1AdminAppsByIdActivateData = {
          */
         expectedRevision: number;
         grantKey: string;
-        /**
-         * The other apps' types that were shown as there to read (`appObjects`, asked or agreed): only these are agreed to. Left out: none.
-         */
-        appObjects?: Array<string>;
     };
     path: {
         /**
@@ -94550,118 +94584,6 @@ export type PostApiV1AdminAppsByIdActivateResponses = {
 };
 
 export type PostApiV1AdminAppsByIdActivateResponse = PostApiV1AdminAppsByIdActivateResponses[keyof PostApiV1AdminAppsByIdActivateResponses];
-
-export type PostApiV1AdminAppsByIdMerchantHostsData = {
-    body: {
-        address: string;
-    };
-    path: {
-        /**
-         * The app's id (vendor.name).
-         */
-        id: string;
-    };
-    query?: never;
-    url: '/api/v1/admin/apps/{id}/merchant-hosts';
-};
-
-export type PostApiV1AdminAppsByIdMerchantHostsErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-};
-
-export type PostApiV1AdminAppsByIdMerchantHostsError = PostApiV1AdminAppsByIdMerchantHostsErrors[keyof PostApiV1AdminAppsByIdMerchantHostsErrors];
-
-export type PostApiV1AdminAppsByIdMerchantHostsResponses = {
-    /**
-     * The hosts agreed to
-     */
-    200: {
-        success: true;
-        data: {
-            hosts: Array<string>;
-        };
-    };
-};
-
-export type PostApiV1AdminAppsByIdMerchantHostsResponse = PostApiV1AdminAppsByIdMerchantHostsResponses[keyof PostApiV1AdminAppsByIdMerchantHostsResponses];
-
-export type DeleteApiV1AdminAppsByIdMerchantHostsByHostData = {
-    body?: never;
-    path: {
-        /**
-         * The app's id (vendor.name).
-         */
-        id: string;
-        host: string;
-    };
-    query?: never;
-    url: '/api/v1/admin/apps/{id}/merchant-hosts/{host}';
-};
-
-export type DeleteApiV1AdminAppsByIdMerchantHostsByHostErrors = {
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-};
-
-export type DeleteApiV1AdminAppsByIdMerchantHostsByHostError = DeleteApiV1AdminAppsByIdMerchantHostsByHostErrors[keyof DeleteApiV1AdminAppsByIdMerchantHostsByHostErrors];
-
-export type DeleteApiV1AdminAppsByIdMerchantHostsByHostResponses = {
-    /**
-     * The hosts left
-     */
-    200: {
-        success: true;
-        data: {
-            hosts: Array<string>;
-        };
-    };
-};
-
-export type DeleteApiV1AdminAppsByIdMerchantHostsByHostResponse = DeleteApiV1AdminAppsByIdMerchantHostsByHostResponses[keyof DeleteApiV1AdminAppsByIdMerchantHostsByHostResponses];
 
 export type PostApiV1AdminAppsByIdDeactivateData = {
     body: {
