@@ -56,7 +56,7 @@ import {
 import { layoutCurrency } from "@/lib/currency";
 import { THEME_EDITOR_MARKS } from "@scalius/shared/theme-editor-bridge";
 import { shopCopy } from "@/lib/storefront-shop-copy";
-import { resolveRequestTheme } from "@/lib/storefront-theme-context";
+import { resolveRequestTheme, settlePhotoFrame } from "@/lib/storefront-theme-context";
 import { privateControlsPlace } from "@scalius/shared/storefront-theme";
 import { markRenderUncacheable } from "@/lib/cache-policy";
 import { getRuntimePresence } from "@/lib/api/runtime";
@@ -155,6 +155,7 @@ const allowedCountriesMode = checkoutConfig?.allowedCountriesMode || "include";
 // words, icons and typed tokens for the cart page (lib/private-pages); the cart takes
 // no template sections and no theme stylesheet. Read from the layout read: no query of its own.
 const cartRequestTheme = await resolveRequestTheme(Astro, layoutData);
+settlePhotoFrame(cartRequestTheme, popularProducts);
 const checkoutLanguage: CheckoutLanguageData = checkoutLanguageResponse || {
   id: "fallback",
   name: "English (Fallback)",

@@ -267,5 +267,5 @@ Each Latin face carries a Latin `unicode-range`, so Bangla text falls through to
 ## Craft
 
 - Motion is 150 ms ease-out for hover and press, 250 ms for fades and panels, and none under `prefers-reduced-motion` (the duration tokens are zero).
-- A store has one image aspect (`imageRatio`). A card photo zooms 1.03 on hover, or fades to the second photo where the card shows one. A pressed button scales to 0.98.
+- A page has one photo frame (`imageRatio`; `auto` is the shape most of its product photos have, `settlePhotoFrame`). A card photo zooms 1.03 on hover, or fades to the second photo where the card shows one. A pressed button scales to 0.98.
 - Loading skeletons mirror the final layout (the same aspect ratios and rows).

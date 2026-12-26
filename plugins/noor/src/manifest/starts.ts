@@ -31,9 +31,9 @@ const tokens = {
   radius: "subtle",
   buttonShape: "radius",
   surface: "flat",
-  // One frame for every product photo of the shop; the merchant may choose another for all of them.
-  imageRatio: "portrait",
-  imageFit: "cover",
+  // One frame for every product photo on a page, the shape most of them have; the merchant may choose one for good. No photo is cut.
+  imageRatio: "auto",
+  imageFit: "contain",
   headerTone: "light",
   container: "1360",
   // The merchant's own dark colours and switch stay: applying a light look never takes them away.

@@ -15,7 +15,7 @@
  * - Stacked and grid galleries fill the column left of the sticky info
  *   column (ProductPageLayout); on phones they are one swipeable row.
  */
-import type { ResolvedStorefrontThemeLayout } from "@scalius/shared/storefront-theme";
+import { STOREFRONT_PHOTO_FRAMES, type ResolvedStorefrontThemeLayout, type StorefrontPhotoFrame } from "@scalius/shared/storefront-theme";
 import { capSizesDensity, type ImageSlot } from "@/lib/responsive-image";
 
 export type ProductGalleryLayout = ResolvedStorefrontThemeLayout["productPage"];
@@ -51,12 +51,12 @@ export function boundedStageRatio(ratio: number): number {
  */
 export function galleryStageRatio(
   layout: ProductGalleryLayout,
-  imageRatio: "square" | "portrait" | "landscape",
+  imageRatio: StorefrontPhotoFrame,
   firstPhotoRatio: number | null = null,
 ): number {
   if (layout.stageRatio !== 1) return layout.stageRatio;
   if (firstPhotoRatio !== null && Number.isFinite(firstPhotoRatio) && firstPhotoRatio > 0) return boundedStageRatio(firstPhotoRatio);
-  return imageRatio === "portrait" ? 0.8 : imageRatio === "landscape" ? 4 / 3 : 1;
+  return STOREFRONT_PHOTO_FRAMES[imageRatio];
 }
 
 /** Below 1024px: full row width (12px gutters), capped at the 384px stage. */
