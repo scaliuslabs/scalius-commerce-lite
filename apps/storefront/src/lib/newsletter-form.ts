@@ -1,4 +1,4 @@
-import { type MARKETING_CONTACT_CHANNELS, NEWSLETTER_MARKETING_COPY } from "@scalius/shared/customer-marketing";
+import { type MARKETING_CONTACT_CHANNELS, newsletterMarketingConsentText } from "@scalius/shared/customer-marketing";
 // The newsletter signup form's model, shared by the homepage section, the
 // newsletter-grey footer and the /newsletter page: which fields it asks for
 // (the theme's newsletter section settings, else phone + optional e-mail),
@@ -36,7 +36,7 @@ export interface NewsletterFormModel {
   heading: string;
   text: string;
   buttonLabel: string;
-  /** The channels to choose from: only those the store can send by. The phone is asked for when one of them needs it. */
+  /** The channels the form signs up for: only those the store can send by, each taken when its contact is filled in. The phone is asked for when one of them needs it. */
   channels: readonly NewsletterChannel[];
   /** How the form asks for the e-mail. */
   email: StorefrontNewsletterEmailField;
@@ -62,6 +62,7 @@ export function newsletterFormModel(
   const copy = newsletterCopy(language);
   const phoneChannels: NewsletterChannel[] = [...(sendsSms ? ["sms" as const] : []), ...(settings?.whatsapp === true ? ["whatsapp" as const] : [])];
   const email = phoneChannels.length === 0 ? "required" : settings?.email ?? "optional";
+  const channels = [...phoneChannels.filter((channel) => channel === "sms"), ...(email === "hidden" ? [] : ["email" as const]), ...phoneChannels.filter((channel) => channel === "whatsapp")];
   return {
     language,
     copy,
@@ -69,8 +70,8 @@ export function newsletterFormModel(
     text: settings?.text?.trim() || copy.text,
     buttonLabel: settings?.buttonLabel?.trim() || copy.button,
     email,
-    channels: [...phoneChannels.filter((channel) => channel === "sms"), ...(email === "hidden" ? [] : ["email" as const]), ...phoneChannels.filter((channel) => channel === "whatsapp")],
-    consentLine: NEWSLETTER_MARKETING_COPY[language],
+    channels,
+    consentLine: newsletterMarketingConsentText(language, channels),
   };
 }
 

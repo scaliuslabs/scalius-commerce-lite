@@ -115,15 +115,15 @@ const ENGLISH: NewsletterCopy = {
   status: {
     subscribed: {
       title: "You're subscribed",
-      text: "Your selected channels are subscribed. You can unsubscribe anytime.",
+      text: "News and offers will reach you there. You can unsubscribe anytime.",
     },
     pending: {
       title: "Check your email",
-      text: "Confirm your email using the link we sent. Other selected channels are subscribed.",
+      text: "Confirm your email using the link we sent. If you gave a phone number, it is subscribed already.",
     },
     invalid: {
       title: "Check your details",
-      text: "Choose at least one channel, and enter a valid phone number or email address for it.",
+      text: "Enter a valid phone number or email address.",
     },
     rate_limited: {
       title: "Too many tries",
@@ -190,15 +190,15 @@ const BANGLA: NewsletterCopy = {
   status: {
     subscribed: {
       title: "সাবস্ক্রাইব হয়েছে",
-      text: "নির্বাচিত মাধ্যমগুলোতে সাবস্ক্রাইব হয়েছে। যেকোনো সময় আনসাবস্ক্রাইব করতে পারবেন।",
+      text: "এখন থেকে সেখানে খবর ও অফার পাবেন। যেকোনো সময় আনসাবস্ক্রাইব করতে পারবেন।",
     },
     pending: {
       title: "আপনার ইমেইল দেখুন",
-      text: "পাঠানো লিংকে ইমেইল নিশ্চিত করুন। অন্য নির্বাচিত মাধ্যমগুলোতে সাবস্ক্রাইব হয়েছে।",
+      text: "পাঠানো লিংকে ইমেইল নিশ্চিত করুন। ফোন নম্বর দিয়ে থাকলে সেটি সাবস্ক্রাইব হয়ে গেছে।",
     },
     invalid: {
       title: "তথ্য আবার দেখুন",
-      text: "অন্তত একটি মাধ্যম বাছুন, আর তার জন্য সঠিক মোবাইল নম্বর বা ইমেইল ঠিকানা দিন।",
+      text: "সঠিক মোবাইল নম্বর বা ইমেইল ঠিকানা দিন।",
     },
     rate_limited: {
       title: "অনেকবার চেষ্টা করা হয়েছে",

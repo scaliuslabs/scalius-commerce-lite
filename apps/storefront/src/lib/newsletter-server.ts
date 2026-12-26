@@ -77,22 +77,23 @@ export interface NewsletterSignup {
   /** The country the form's page reads a bare number in, null where its market has several; absent from a form that does not say. */
   phoneCountry?: string | null;
   email: string;
-  /** The form had an e-mail field (it posts one, empty or not). */
-  emailOffered: boolean;
-  whatsapp: boolean;
+  /** The form had a phone field (it posts one, empty or not). */
+  phoneOffered: boolean;
   channels: Array<(typeof MARKETING_CONTACT_CHANNELS)[number]>;
   language: NewsletterLanguage;
 }
 
+/** Filling in a field is choosing its channels: of those the form offers, the ones whose contact was given. */
 export function readNewsletterSignup(form: FormData): NewsletterSignup {
+  const phone = field(form, "phone", 32);
+  const email = field(form, "email", 254);
   return {
     honeypot: field(form, NEWSLETTER_HONEYPOT_FIELD, 200) !== "",
-    phone: field(form, "phone", 32),
+    phone,
     ...(form.has(NEWSLETTER_PHONE_COUNTRY_FIELD) ? { phoneCountry: normalizeMarketCountry(field(form, NEWSLETTER_PHONE_COUNTRY_FIELD, 2)) } : {}),
-    email: field(form, "email", 254),
-    emailOffered: form.has("email"),
-    whatsapp: form.getAll("channel").includes("whatsapp"),
-    channels: MARKETING_CONTACT_CHANNELS.filter((channel) => form.getAll("channel").includes(channel)),
+    email,
+    phoneOffered: form.has("phone"),
+    channels: MARKETING_CONTACT_CHANNELS.filter((channel) => (channel === "email" ? email : phone) && form.getAll("channel").includes(channel)),
     language: newsletterLanguage(field(form, "language", 16)),
   };
 }
@@ -157,15 +158,14 @@ function failure(answer: ApiAnswer | null, refused: NewsletterStatus): Newslette
 }
 
 /**
- * A signup: the honeypot answers like a success and calls nothing; an empty
- * phone is refused here when a chosen channel needs it, and so is one the form's page cannot read (never sent
+ * A signup: the honeypot answers like a success and calls nothing; a form with
+ * neither contact filled in is refused here, and so is a phone the form's page cannot read (never sent
  * on bare, `readPagePhone`); the rest goes to the API with only the fields it
  * accepts and the consent text the form showed.
  */
 export async function subscribeToNewsletter(request: Request, signup: NewsletterSignup): Promise<NewsletterOutcome> {
   if (signup.honeypot) return { status: "subscribed" };
-  if (!signup.channels.length) return { status: "invalid", field: "channel" };
-  if (!signup.phone && signup.channels.some((channel) => channel !== "email")) return { status: "invalid", field: "phone" };
+  if (!signup.channels.length) return { status: "invalid", field: signup.phoneOffered ? "phone" : "email" };
   let { phone } = signup;
   if (phone && signup.phoneCountry !== undefined && !phoneNamesItsCountry(phone)) {
     if (signup.phoneCountry === null) return { status: "country_missing", field: "phone" };

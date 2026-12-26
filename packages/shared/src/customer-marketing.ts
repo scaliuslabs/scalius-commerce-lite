@@ -34,14 +34,18 @@ export const ACCOUNT_MARKETING_COPY = {
   },
 } as const;
 
-export const NEWSLETTER_MARKETING_COPY = {
-  en: "Choose channels for news and offers. Unsubscribe anytime.",
-  bn: "খবর ও অফার পেতে মাধ্যম বেছে নিন। যেকোনো সময় আনসাবস্ক্রাইব করতে পারবেন।",
+/** A signup form's sentence beside its button: filling in a contact and pressing it is the consent. */
+const NEWSLETTER_MARKETING_COPY = {
+  en: { before: "Subscribing means we may send news and offers to the contacts you fill in, by ", join: " and ", after: ". Unsubscribe anytime." },
+  bn: { before: "সাবস্ক্রাইব করলে আপনার দেওয়া নম্বর বা ঠিকানায় খবর ও অফার পাঠাব: ", join: " ও ", after: "। যেকোনো সময় আনসাবস্ক্রাইব করতে পারবেন।" },
 } as const;
 
+/** The sentence for `channels`: what a form offers as it is read, and what a buyer chose as it is kept. */
 export function newsletterMarketingConsentText(language: unknown, channels: readonly (typeof MARKETING_CONTACT_CHANNELS)[number][]): string {
   const locale = checkoutLanguageBaseCode(language) === "bn" ? "bn" : "en";
-  return `${NEWSLETTER_MARKETING_COPY[locale]} [${channels.map((channel) => ACCOUNT_MARKETING_COPY[locale].channelLabel[channel]).join(", ")}]`;
+  const names = channels.map((channel) => locale === "en" && channel === "email" ? "email" : ACCOUNT_MARKETING_COPY[locale].channelLabel[channel]);
+  const { before, join, after } = NEWSLETTER_MARKETING_COPY[locale];
+  return `${before}${names.length > 1 ? `${names.slice(0, -1).join(", ")}${join}${names.at(-1)}` : names.join("")}${after}`;
 }
 
 /** The visible heading, explanation and selected channel, never the checkout label. */

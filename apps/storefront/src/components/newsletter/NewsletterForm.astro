@@ -2,14 +2,15 @@
 // The newsletter signup form (homepage section, newsletter-grey footer,
 // /newsletter). A plain POST to the storefront endpoint, so it works without
 // JavaScript: labelled phone (when a channel needs it) and e-mail (as the
-// theme asks) fields, a box per channel the store can send by, the consent line naming the channels, and an
+// theme asks) fields, the channels the store can send by (hidden: a filled field takes its own, an empty one
+// never does), the consent line naming them beside the button, and an
 // off-screen honeypot people never see or fill. The endpoint answers a 303 to
 // /newsletter?status=… (the outcome only, never a contact). With JavaScript
 // the same post goes by fetch (asking for JSON) and the outcome shows here in
 // a live region; the fields stay as typed when something needs fixing.
 // Nothing buyer-specific is rendered: the cached page carries the same form
 // for everyone.
-import { ACCOUNT_MARKETING_COPY, NEWSLETTER_HONEYPOT_FIELD } from "@scalius/shared/customer-marketing";
+import { NEWSLETTER_HONEYPOT_FIELD } from "@scalius/shared/customer-marketing";
 import { NEWSLETTER_PHONE_COUNTRY_FIELD, NEWSLETTER_SUBSCRIBE_ENDPOINT, type NewsletterFormModel } from "@/lib/newsletter-form";
 import { pagePhoneCountry } from "@/lib/phone-countries";
 
@@ -50,13 +51,14 @@ const inline = layout === "inline";
   data-newsletter-copy={scriptCopy}
 >
   <input type="hidden" name="language" value={model.language} />
+  {model.channels.map((channel) => <input type="hidden" name="channel" value={channel} />)}
   {/* The endpoint knows no market: which country a number typed here without its code is of; empty where the market has several. */}
   <input type="hidden" name={NEWSLETTER_PHONE_COUNTRY_FIELD} value={pagePhoneCountry() ?? ""} />
   <div
     data-newsletter-fields
     class:list={[
       "grid gap-3",
-      // The channels and the consent line come before the button, so a buyer
+      // The consent line comes before the button, so a buyer
       // reads what they agree to first (no visual reordering).
       inline && emailShown && phoneShown && "sm:grid-cols-2 sm:items-end",
     ]}
@@ -70,7 +72,7 @@ const inline = layout === "inline";
         data-phone-country-choice
         inputmode="tel"
         autocomplete="tel"
-        required
+        required={model.email !== "optional"}
         maxlength="32"
         placeholder={copy.phonePlaceholder}
         class={field}
@@ -92,12 +94,6 @@ const inline = layout === "inline";
         />
       </div>
     )}
-    {model.channels.map((channel) => (
-      <label class:list={["flex min-h-11 cursor-pointer items-center gap-2 text-sm", inline && "sm:col-span-full"]}>
-        <input name="channel" type="checkbox" value={channel} class="size-4 shrink-0 accent-primary" />
-        <span>{ACCOUNT_MARKETING_COPY[model.language].channelLabel[channel]}</span>
-      </label>
-    ))}
     <p id={ids.consent} class:list={["text-xs", inline && "sm:col-span-full"]}>{model.consentLine}</p>
     <button
       type="submit"
@@ -199,7 +195,7 @@ const inline = layout === "inline";
       return;
     }
     const invalid = status === "invalid" || status === "country_missing"
-      ? form.querySelector<HTMLInputElement>(`input[name="${outcome.field === "email" ? "email" : outcome.field === "channel" ? "channel" : "phone"}"]`)
+      ? form.querySelector<HTMLInputElement>(`input[name="${outcome.field === "email" ? "email" : "phone"}"]`)
       : null;
     if (invalid) {
       invalid.setAttribute("aria-invalid", "true");
