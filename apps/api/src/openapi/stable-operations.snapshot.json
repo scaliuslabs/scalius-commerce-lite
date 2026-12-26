@@ -14986,6 +14986,10 @@
           "type": "integer",
           "minimum": 1,
           "description": "The `revision` you read: a write to a record that changed since is refused with 409 and changes nothing."
+         },
+         "lost": {
+          "type": "boolean",
+          "description": "The units still in transit are gone: write them off instead of returning them to the origin."
          }
         },
         "required": [
@@ -23133,6 +23137,10 @@
          "updateCost": {
           "type": "boolean",
           "default": false
+         },
+         "acceptExtra": {
+          "type": "boolean",
+          "description": "Take units beyond the ordered quantity too. Ask the person first: without it a receipt of more than is still to come is refused (409 `quantity_exceeds_open`)."
          },
          "expectedRevision": {
           "type": "integer",
@@ -37605,6 +37613,9 @@
        "returnedQuantity": {
         "type": "integer"
        },
+       "lostQuantity": {
+        "type": "integer"
+       },
        "productId": {
         "type": "string"
        },
@@ -37639,6 +37650,7 @@
        "receivedQuantity",
        "shippedQuantity",
        "returnedQuantity",
+       "lostQuantity",
        "productId",
        "productName",
        "sku",
@@ -37747,6 +37759,10 @@
     "returnedQuantity": {
      "type": "integer"
     },
+    "lostQuantity": {
+     "type": "integer",
+     "description": "Shipped, never arrived, and written off when the transfer was cancelled."
+    },
     "inTransitQuantity": {
      "type": "integer",
      "description": "Shipped, not yet received or returned: out of both locations and of stock."
@@ -37785,8 +37801,13 @@
         "enum": [
          "ship",
          "receive",
-         "return"
+         "return",
+         "lose"
         ]
+       },
+       "currency": {
+        "type": "string",
+        "description": "`lose` only: the store currency its lines' costs are in."
        },
        "lines": {
         "type": "array",
@@ -37807,6 +37828,11 @@
           },
           "locationId": {
            "type": "string"
+          },
+          "unitCostMinor": {
+           "type": "integer",
+           "nullable": true,
+           "description": "`lose` only: what each unit had cost. Left out for a caller who may not see costs."
           }
          },
          "required": [
@@ -37828,7 +37854,7 @@
        "lines"
       ]
      },
-     "description": "Each shipment, receipt and return, the first one first."
+     "description": "Each shipment, receipt, return and loss, the first one first."
     },
     "actions": {
      "$ref": "#/components/schemas/InventoryTransferActions"
@@ -37856,6 +37882,7 @@
     "quantity",
     "receivedQuantity",
     "returnedQuantity",
+    "lostQuantity",
     "inTransitQuantity",
     "createdBy",
     "activity",
@@ -37927,6 +37954,9 @@
        },
        "returnedQuantity": {
         "type": "integer"
+       },
+       "lostQuantity": {
+        "type": "integer"
        }
       },
       "required": [
@@ -37935,7 +37965,8 @@
        "quantity",
        "receivedQuantity",
        "shippedQuantity",
-       "returnedQuantity"
+       "returnedQuantity",
+       "lostQuantity"
       ]
      }
     },

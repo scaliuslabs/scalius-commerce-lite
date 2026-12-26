@@ -587,6 +587,7 @@ export const InventoryTransferDetailResource = EVENT_REPRESENTATION_SCHEMAS.inve
   activity: z.array(z.object({
     ...documentStep,
     kind: z.enum(INVENTORY_TRANSFER_MOVEMENT_KINDS),
+    currency: z.string().optional().openapi({ description: "`lose` only: the store currency its lines' costs are in." }),
     lines: z.array(z.object({ lineId: z.string(), variantId: z.string(), sku: z.string(), quantity: z.number().int(), locationId: z.string(), unitCostMinor: z.number().int().nullable().optional().openapi({ description: "`lose` only: what each unit had cost. Left out for a caller who may not see costs." }) })),
   })).openapi({ description: "Each shipment, receipt, return and loss, the first one first." }),
   actions: inventoryTransferActionsSchema,
@@ -766,7 +767,7 @@ app.openapi(createRoute({
   operationId: "dashboard.resources.inventory_transfers.cancel",
   permission: INVENTORY_MANAGE,
   agent: { confirmation: "required", idempotency: "required", revision: "required" },
-  when: "Use when cancelling a stock transfer: units still in transit go back to the origin, or are written off when they were lost.",
+  when: "Use when cancelling a stock transfer: units in transit go back to the origin, or are written off as lost.",
   method: "post",
   path: "/inventory-transfers/{id}/cancel",
   tags: [TAG],

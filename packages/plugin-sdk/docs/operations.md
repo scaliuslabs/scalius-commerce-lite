@@ -2654,6 +2654,7 @@ Body:
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `expectedRevision` | integer | yes | The `revision` you read: a write to a record that changed since is refused with 409 and changes nothing; at least 1 |
+| `lost` | boolean |  | The units still in transit are gone: write them off instead of returning them to the origin |
 
 Response `data`:
 
@@ -4789,6 +4790,7 @@ Body:
 | --- | --- | --- | --- |
 | `lines` | { lineId: string, quantity: integer }[] | yes | 1 to 100 items |
 | `updateCost` | boolean |  | default `false` |
+| `acceptExtra` | boolean |  | Take units beyond the ordered quantity too. Ask the person first: without it a receipt of more than is still to come is refused (409 `quantity_exceeds_open`) |
 | `expectedRevision` | integer |  | The revision the units were counted against: a receipt booked since is refused with 409. Left out, the receipt is booked whatever happened since; at least 1 |
 
 Response `data`:
@@ -7340,7 +7342,7 @@ The resources and shapes the operations name.
 | `reference` | string \| null | yes | at most 4000 characters |
 | `expectedOn` | string \| null | yes | at most 4000 characters |
 | `revision` | integer | yes |  |
-| `lines` | { id: string, variantId: string, quantity: integer, receivedQuantity: integer, shippedQuantity: integer, returnedQuantity: integer, productId: string, productName: string \| null, sku: string, barcode: string \| null, optionLabel: string \| null, retired: boolean, inTransitQuantity: integer }[] | yes |  |
+| `lines` | { id: string, variantId: string, quantity: integer, receivedQuantity: integer, shippedQuantity: integer, returnedQuantity: integer, lostQuantity: integer, productId: string, productName: string \| null, sku: string, barcode: string \| null, optionLabel: string \| null, retired: boolean, inTransitQuantity: integer }[] | yes |  |
 | `shippedAt` | string \| null | yes | 1 to 40 characters; ISO 8601 date-time |
 | `receivedAt` | string \| null | yes | 1 to 40 characters; ISO 8601 date-time |
 | `cancelledAt` | string \| null | yes | 1 to 40 characters; ISO 8601 date-time |
@@ -7353,9 +7355,10 @@ The resources and shapes the operations name.
 | `quantity` | integer | yes | Units on the transfer, every line |
 | `receivedQuantity` | integer | yes |  |
 | `returnedQuantity` | integer | yes |  |
+| `lostQuantity` | integer | yes | Shipped, never arrived, and written off when the transfer was cancelled |
 | `inTransitQuantity` | integer | yes | Shipped, not yet received or returned: out of both locations and of stock |
 | `createdBy` | string \| null | yes |  |
-| `activity` | { operationKey: string, createdAt: string, actorName: string, actorType: "system" \| "admin" \| "former_admin" \| "app", kind: "ship" \| "receive" \| "return", lines: { lineId, variantId, sku, quantity, locationId }[] }[] | yes | Each shipment, receipt and return, the first one first |
+| `activity` | { operationKey: string, createdAt: string, actorName: string, actorType: "system" \| "admin" \| "former_admin" \| "app", kind: "ship" \| "receive" \| "return" \| "lose", currency?: string, lines: { lineId, variantId, sku, quantity, locationId, unitCostMinor? }[] }[] | yes | Each shipment, receipt, return and loss, the first one first |
 | `actions` | [InventoryTransferActions](#inventorytransferactions) | yes |  |
 
 ### InventoryTransferResource
@@ -7370,7 +7373,7 @@ The resources and shapes the operations name.
 | `reference` | string \| null | yes | at most 4000 characters |
 | `expectedOn` | string \| null | yes | at most 4000 characters |
 | `revision` | integer | yes |  |
-| `lines` | { id: string, variantId: string, quantity: integer, receivedQuantity: integer, shippedQuantity: integer, returnedQuantity: integer }[] | yes |  |
+| `lines` | { id: string, variantId: string, quantity: integer, receivedQuantity: integer, shippedQuantity: integer, returnedQuantity: integer, lostQuantity: integer }[] | yes |  |
 | `shippedAt` | string \| null | yes | 1 to 40 characters; ISO 8601 date-time |
 | `receivedAt` | string \| null | yes | 1 to 40 characters; ISO 8601 date-time |
 | `cancelledAt` | string \| null | yes | 1 to 40 characters; ISO 8601 date-time |

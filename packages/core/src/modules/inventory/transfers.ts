@@ -45,6 +45,7 @@ import {
   type InventoryTransferCommand,
 } from "@scalius/shared/record-lifecycles";
 import { QUANTITY_EXCEEDS_OPEN } from "./purchase-orders";
+import { readStoreCurrency } from "../markets";
 import { digitalStockError, isDigitalKind, variantOptionLabelSql } from "../products";
 import { inventoryOperationKeySchema } from "./inventory.validation";
 import { documentNumberFromQuery } from "./document-number-query";
@@ -194,7 +195,9 @@ export interface TransferActivityView {
   actorName: string;
   /** Which kind of actor `actorName` names (an app's is its id). */
   actorType: CommandActorType;
-  lines: Array<{ lineId: string; variantId: string; sku: string; quantity: number; locationId: string; unitCostMinor: number | null }>;
+  /** `lose` only: the store currency its lines' costs are in. */
+  currency?: string;
+  lines: Array<{ lineId: string; variantId: string; sku: string; quantity: number; locationId: string; /** `lose` only. */ unitCostMinor?: number | null }>;
 }
 
 export interface TransferDetail extends TransferSummary {
@@ -402,6 +405,7 @@ export async function getTransfer(db: Database, id: string): Promise<TransferDet
   const header = headers[0];
   if (!header) throw new NotFoundError("Transfer not found");
   const activity: TransferActivityView[] = [];
+  const currency = activityRows.some((row) => row.kind === "lose") ? (await readStoreCurrency(db)).code : undefined;
   for (const row of activityRows) {
     let entry = activity.find((candidate) => candidate.operationKey === row.operationKey);
     if (!entry) {
@@ -411,11 +415,12 @@ export async function getTransfer(db: Database, id: string): Promise<TransferDet
         createdAt: row.createdAt,
         actorName: commandActorName(row.createdBy, row.actorName),
         actorType: commandActorType(row.createdBy, row.actorName),
+        ...(row.kind === "lose" ? { currency } : {}),
         lines: [],
       };
       activity.push(entry);
     }
-    entry.lines.push({ lineId: row.lineId, variantId: row.variantId, sku: row.sku, quantity: row.quantity, locationId: row.locationId, unitCostMinor: row.unitCostMinor });
+    entry.lines.push({ lineId: row.lineId, variantId: row.variantId, sku: row.sku, quantity: row.quantity, locationId: row.locationId, ...(row.kind === "lose" ? { unitCostMinor: row.unitCostMinor } : {}) });
   }
   return {
     ...summaryFrom(header as HeaderRow),
@@ -904,7 +909,7 @@ export async function cancelTransfer(db: Database, id: string, input: CancelTran
           location,
           type: data.lost ? "transfer_lost" as const : "transfer_in" as const,
           quantity: entry.quantity,
-          notes: data.lost ? `Lost on transfer ${label}` : `Returned to origin: transfer ${label} cancelled`,
+          notes: data.lost ? `Lost on transfer ${label}: ${entry.quantity}` : `Returned to origin: transfer ${label} cancelled`,
           allowRetired: true,
         })),
         subjectGuard: subjectCondition(id, current.revision, INVENTORY_TRANSFER_MACHINE.moves.receive_part.from),

@@ -7891,6 +7891,10 @@ export type InventoryTransferDetailResource = {
         actorName: string;
         actorType: 'system' | 'admin' | 'former_admin' | 'app';
         kind: 'ship' | 'receive' | 'return' | 'lose';
+        /**
+         * `lose` only: the store currency its lines' costs are in.
+         */
+        currency?: string;
         lines: Array<{
             lineId: string;
             variantId: string;
@@ -13603,6 +13607,9 @@ export type GetApiV1StorefrontLayoutResponses = {
                     url: string;
                     iconUrl?: string;
                 }>;
+            };
+            messaging: {
+                sms: boolean;
             };
             seo: {
                 discovery: {
@@ -23643,7 +23650,7 @@ export type PostApiV1AbandonedCheckoutsRecoverResponse = PostApiV1AbandonedCheck
 
 export type PostApiV1MarketingSubscribeData = {
     body: {
-        phone: string;
+        phone?: string;
         email?: string;
         channels: Array<'email' | 'sms' | 'whatsapp'>;
         language?: string;

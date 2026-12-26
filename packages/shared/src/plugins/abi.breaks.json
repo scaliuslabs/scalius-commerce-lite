@@ -5213,5 +5213,12 @@
   "change": "sdk.packages/shared/src/plugins/storefront-protocol.d.ts#variable:STOREFRONT_COMPONENT_TARGETS: an existing signature changed or gained a required member.",
   "reason": "Pre-release (the shapes of rights, totals and ranges, Dec 26, 2026): the list has the three floating slots, and `page` now comes first, so that a later slot is only an addition at the end. Look a target up by name, never by its place in the list.",
   "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/shared/src/events-representations.d.ts#variable:EVENT_REPRESENTATION_SCHEMAS: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (units lost in a transfer, Dec 26, 2026): each line of a stock transfer gains `lostQuantity`, always sent: units written off when the transfer was cancelled, which went back to no location. A receiver that reads the rest of a cancelled transfer as returned reads `returnedQuantity` instead; a test that writes a transfer by hand adds the field.",
+  "type": "break"
  }
 ]
