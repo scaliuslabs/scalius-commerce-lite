@@ -18,7 +18,7 @@ import {
   type StorefrontProductCard,
 } from "@scalius/plugin-sdk/storefront";
 import { Icon } from "../icons";
-import { Button, Empty, Rail, Section, SectionHead, Stars, choice, cx, digits, zeroDigit, ratingLabel, ratingValue, reviewCount, saleBadge, text, type Context } from "../ui";
+import { Button, Empty, Rail, Section, SectionHead, Stars, choice, cx, digits, zeroDigit, ratingLabel, ratingValue, reviewCount, hand, saleBadge, text, type Context } from "../ui";
 import { Products, actionWords } from "../card";
 
 // ── Products with tabs ───────────────────────────────────────────────────
@@ -101,7 +101,7 @@ export function FeaturedProduct({ settings, context }: SectionProps<FeaturedSett
         </a>
         <div class="noor-split-copy">
           {text(settings.eyebrow) ? <p class="noor-eyebrow" {...editable(context, "eyebrow")}>{settings.eyebrow}</p> : null}
-          <h2 class="noor-h2"><a href={product.url} {...editable(context, "heading")}>{text(settings.heading) ?? product.title}</a></h2>
+          <h2 class={cx("noor-h2", hand(text(settings.heading) ?? product.title))}><a href={product.url} {...editable(context, "heading")}>{text(settings.heading) ?? product.title}</a></h2>
           {product.rating ? (
             <p class="noor-rating-line">
               <Stars value={product.rating.average} label={ratingLabel(context, product.rating.average, product.rating.count)} />
@@ -115,8 +115,8 @@ export function FeaturedProduct({ settings, context }: SectionProps<FeaturedSett
           ) : null}
           <div class="noor-actions-row">
             {product.soldOut
-              ? <span class="noor-badge is-muted is-inline">{t(context, { en: "Sold out", bn: "স্টক শেষ" })}</span>
-              : <a class="noor-btn is-solid is-large" {...quickAdd(product)}>
+              ? <span class="noor-badge is-inline">{t(context, { en: "Sold out", bn: "স্টক শেষ" })}</span>
+              : <a class="noor-btn is-solid" {...quickAdd(product)}>
                 <span {...editable(context, "button")}>{text(settings.button) ?? actionWords(product, context)}</span>
               </a>}
             <a class="noor-more" href={product.url}>{t(context, { en: "View details", bn: "বিস্তারিত দেখুন" })}<Icon name="arrow" size={16} /></a>
@@ -210,7 +210,7 @@ export function CollectionTiles({ settings, context }: SectionProps<TilesSetting
             sizes={layout === "circles" ? "160px" : layout === "mosaic" && index === 0 ? "(min-width: 768px) 50vw, 100vw" : "(min-width: 768px) 25vw, 50vw"} />
         </span>
         <span class="noor-tile-copy">
-          <span class="noor-tile-title">{item.title}</span>
+          <span class={cx("noor-tile-title", hand(item.title))}>{item.title}</span>
           {text(item.subtitle) && layout !== "circles" ? <span class="noor-tile-sub">{item.subtitle}</span> : null}
         </span>
       </>
@@ -249,7 +249,7 @@ export function PromoTiles({ settings }: SectionProps<PromosSettings>) {
               <Image image={item.image} alt={text(item.heading) || text(item.label) ? "" : item.image?.alt ?? ""} class="noor-cover" sizes={items.length === 1 ? "100vw" : "(min-width: 768px) 50vw, 100vw"} />
               <span class="noor-promo-copy">
                 {text(item.eyebrow) ? <span class="noor-eyebrow">{item.eyebrow}</span> : null}
-                {text(item.heading) ? <span class="noor-promo-title">{item.heading}</span> : null}
+                {text(item.heading) ? <span class={cx("noor-promo-title", hand(item.heading))}>{item.heading}</span> : null}
                 {text(item.label) ? <span class="noor-promo-link">{item.label}<Icon name="arrow" size={16} /></span> : null}
               </span>
             </>
@@ -319,12 +319,12 @@ export function PromoCountdown({ settings, context }: SectionProps<CountdownSett
         {settings.image ? <Image image={settings.image} alt="" class="noor-sale-image noor-cover" sizes="100vw" /> : null}
         <div class="noor-sale-copy">
           {text(settings.eyebrow) ? <p class="noor-eyebrow" {...editable(context, "eyebrow")}>{settings.eyebrow}</p> : null}
-          <h2 class="noor-h2" {...editable(context, "heading")}>{heading}</h2>
+          <h2 class={cx("noor-h2", hand(heading))} {...editable(context, "heading")}>{heading}</h2>
           {text(settings.text) ? <p class="noor-lede" {...editable(context, "text")}>{settings.text}</p> : null}
         </div>
         {settings.end ? <Countdown end={settings.end} context={context} /> : null}
         {text(settings.label) && text(settings.link) ? (
-          <Button href={settings.link!} variant={tone === "soft" ? "solid" : "light"} size="large" editableKey="label" context={context}>{settings.label}</Button>
+          <Button href={settings.link!} editableKey="label" context={context}>{settings.label}</Button>
         ) : null}
       </div>
     </Section>

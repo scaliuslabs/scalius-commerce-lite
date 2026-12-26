@@ -17,7 +17,7 @@ import type {
   StorefrontRenderContext,
 } from "@scalius/plugin-sdk/storefront";
 import type { IconName } from "./icons";
-import { Section, text } from "./ui";
+import { Section, cx, hand, text } from "./ui";
 import { Hero, Slideshow } from "./sections/hero";
 import { CollectionTiles, ProductShowcase, PromoCountdown, PromoTiles, ShopTheLook } from "./sections/commerce";
 import { Faq, Promises, RichText, SignupCall, Story } from "./sections/content";
@@ -64,6 +64,8 @@ export function HeroSkin({ settings, data, context, instanceId }: SectionSkinPro
         slides: slides.map((slide) => ({
           image: photo(slide.image, slide.alt),
           phone_image: photo(slide.phoneImage, slide.alt),
+          focus: slide.focalPoint,
+          phone_focus: slide.phoneFocalPoint,
           eyebrow: null,
           heading: none(slide.heading),
           text: none(slide.text),
@@ -86,6 +88,8 @@ export function HeroSkin({ settings, data, context, instanceId }: SectionSkinPro
       text: none(slide.text),
       image: photo(slide.image, slide.alt),
       phone_image: photo(slide.phoneImage, slide.alt),
+      focus: slide.focalPoint,
+      phone_focus: slide.phoneFocalPoint,
       primary_label: none(slide.buttonLabel),
       primary_link: slide.link,
       secondary_label: settings.secondary_label,
@@ -443,7 +447,7 @@ export function SpecificationsSkin({ settings, data }: SectionSkinProps<"specifi
   const fields = data.settings.objectFields ?? [];
   if (!rows.length && !fields.length) return null;
   return <Section name="specifications" tone={settings.tone} space={settings.spacing}>
-    {text(data.settings.heading) ? <h2 class="noor-h2">{data.settings.heading}</h2> : null}
+    {text(data.settings.heading) ? <h2 class={cx("noor-h2", hand(data.settings.heading))}>{data.settings.heading}</h2> : null}
     <dl class="noor-specifications">{fields.length ? fields.map((field) => <div>
       <dt>{field.name}</dt>
       <dd>{field.parts.map((part, index) => <span>

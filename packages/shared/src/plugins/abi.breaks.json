@@ -5213,5 +5213,12 @@
   "change": "sdk.packages/shared/src/plugins/storefront-protocol.d.ts#variable:STOREFRONT_COMPONENT_TARGETS: an existing signature changed or gained a required member.",
   "reason": "Pre-release (the shapes of rights, totals and ranges, Dec 26, 2026): the list has the three floating slots, and `page` now comes first, so that a later slot is only an addition at the end. Look a target up by name, never by its place in the list.",
   "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/shared/src/storefront-theme/app-templates.d.ts#TypeAliasDeclaration:StorefrontAppTemplateDeclaration: an existing signature changed or gained a required member.",
+  "reason": "A template's `typography` takes one more value, `bilingual` (Tiro Bangla with Hind Siliguri, which hold both scripts); every template written before still fits.",
+  "type": "break"
  }
 ]

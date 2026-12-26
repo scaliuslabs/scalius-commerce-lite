@@ -14,8 +14,11 @@ import nunitoSansLatin from "@fontsource-variable/nunito-sans/files/nunito-sans-
 import cormorantLatin from "@fontsource-variable/cormorant-garamond/files/cormorant-garamond-latin-wght-normal.woff2?url";
 import notoSansBengali from "@fontsource-variable/noto-sans-bengali/files/noto-sans-bengali-bengali-wght-normal.woff2?url";
 import notoSerifBengali from "@fontsource-variable/noto-serif-bengali/files/noto-serif-bengali-bengali-wght-normal.woff2?url";
+import tiroBanglaLatin from "@fontsource/tiro-bangla/files/tiro-bangla-latin-400-normal.woff2?url";
+import tiroBanglaBengali from "@fontsource/tiro-bangla/files/tiro-bangla-bengali-400-normal.woff2?url";
+import hindSiliguriLatin400 from "@fontsource/hind-siliguri/files/hind-siliguri-latin-400-normal.woff2?url";
 import hindSiliguri400 from "@fontsource/hind-siliguri/files/hind-siliguri-bengali-400-normal.woff2?url";
-import hindSiliguri700 from "@fontsource/hind-siliguri/files/hind-siliguri-bengali-700-normal.woff2?url";
+import hindSiliguri600 from "@fontsource/hind-siliguri/files/hind-siliguri-bengali-600-normal.woff2?url";
 import {
   STOREFRONT_BANGLA_FONTS,
   STOREFRONT_FONTS,
@@ -42,6 +45,11 @@ const LATIN_FILES: Record<StorefrontFontKey, PreviewFile[]> = {
   "dm-sans": [{ url: dmSansLatin, weights: "100 1000", unicodeRange: LATIN_RANGE }],
   "nunito-sans": [{ url: nunitoSansLatin, weights: "200 1000", unicodeRange: LATIN_RANGE }],
   "cormorant-garamond": [{ url: cormorantLatin, weights: "300 700", unicodeRange: LATIN_RANGE }],
+  "tiro-bangla": [
+    { url: tiroBanglaLatin, weights: "400", unicodeRange: LATIN_RANGE },
+    { url: tiroBanglaBengali, weights: "400", unicodeRange: BENGALI_RANGE },
+  ],
+  "hind-siliguri": [{ url: hindSiliguriLatin400, weights: "300 500", unicodeRange: LATIN_RANGE }],
 };
 
 const BANGLA_FILES: Record<keyof typeof STOREFRONT_BANGLA_FONTS, PreviewFile[]> = {
@@ -49,7 +57,7 @@ const BANGLA_FILES: Record<keyof typeof STOREFRONT_BANGLA_FONTS, PreviewFile[]> 
   serif: [{ url: notoSerifBengali, weights: "100 900", unicodeRange: BENGALI_RANGE }],
   hind: [
     { url: hindSiliguri400, weights: "300 500", unicodeRange: BENGALI_RANGE },
-    { url: hindSiliguri700, weights: "600 900", unicodeRange: BENGALI_RANGE },
+    { url: hindSiliguri600, weights: "600 900", unicodeRange: BENGALI_RANGE },
   ],
 };
 

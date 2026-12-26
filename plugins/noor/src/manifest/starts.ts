@@ -5,35 +5,82 @@
 // languages and never touches what the merchant wrote before.
 import { DEFAULTS, STARTS } from "./words";
 
-/** Warm paper, ink, a deep jade for actions, an editorial serif, quiet corners. */
+/**
+ * Daylight: a white page, a pale green-grey ground for photos and bands, ink,
+ * and one jade for the next step. The colour on the page is what the shop sells.
+ */
 const tokens = {
   colors: {
-    background: "#f7f3ec", foreground: "#1a1714",
-    card: "#ffffff", "card-foreground": "#1a1714",
-    popover: "#ffffff", "popover-foreground": "#1a1714",
-    primary: "#1f3d33", "primary-foreground": "#f7f3ec",
-    secondary: "#efe8dc", "secondary-foreground": "#1a1714",
-    muted: "#efe8dc", "muted-foreground": "#625a50",
-    accent: "#e8d9bf", "accent-foreground": "#3b2c16",
-    destructive: "#b42318", "destructive-foreground": "#ffffff",
-    // A field's border is its only edge: it shows (3:1) on the page and the card, where a divider need not.
-    border: "#e3dbce", input: "#90877b",
+    background: "#ffffff", foreground: "#18201c",
+    card: "#ffffff", "card-foreground": "#18201c",
+    popover: "#ffffff", "popover-foreground": "#18201c",
+    primary: "#17493a", "primary-foreground": "#ffffff",
+    secondary: "#f1f4f1", "secondary-foreground": "#18201c",
+    muted: "#f1f4f1", "muted-foreground": "#59635d",
+    accent: "#e3ede6", "accent-foreground": "#17493a",
+    destructive: "#b3261e", "destructive-foreground": "#ffffff",
+    // A field's border is its only edge: it shows (3:1) on the page and on the soft ground, where a divider need not.
+    border: "#dde3dd", input: "#7f8a83",
   },
-  typography: "editorial",
+  // One hand for English and Bangla: Tiro Bangla for headings, Hind Siliguri for text and prices.
+  typography: "bilingual",
   typeScale: "display",
   headingCase: "sentence",
-  density: "comfortable",
+  density: "airy",
   radius: "subtle",
   buttonShape: "radius",
   surface: "flat",
+  // One frame for every product photo of the shop; the merchant may choose another for all of them.
   imageRatio: "portrait",
-  imageFit: "contain",
+  imageFit: "cover",
   headerTone: "light",
   container: "1360",
   // The merchant's own dark colours and switch stay: applying a light look never takes them away.
   colorScheme: "light",
   darkColors: null,
   colorSchemeToggle: false,
+} as const;
+
+/**
+ * The store's own parts, each chosen: what Noor's skins leave to the store
+ * (filters, gallery, buy form), and the header, footer and cards the store
+ * draws where no skin may (the cart, the checkout, the payment page).
+ */
+const blocks = {
+  topBar: { variant: "announcement", settings: { text: "", link: null } },
+  header: { variant: "inline-nav", settings: { search: "icon", rowTone: "page", cartTotal: false } },
+  navigation: { source: "menu", maxTopItems: 7, linkBudget: 150 },
+  desktopNav: { variant: "mega-panel", settings: { promoImages: false } },
+  mobileNav: { variant: "accordion-drawer", settings: {} },
+  card: { variant: "standard", settings: { facts: "swatches", action: "quick-add", hoverImage: true } },
+  listing: {
+    layout: { variant: "grid", settings: {} },
+    searchLayout: "same",
+    descriptionPlacement: "above",
+    filters: {
+      style: "bar-dropdowns", openByDefault: false, order: ["category", "price", "availability", "brand", "rating", "other"],
+      column: 262, rowPitch: 36, label: 16, searchPlacement: "same", ruled: false,
+    },
+    toolbar: ["breadcrumb", "result-count", "sort", "applied-chips"],
+    phoneLayout: "grid",
+    paging: "numbered",
+    surface: "page",
+    band: "standard",
+    phoneBar: "standard",
+    links: "chips",
+    phoneBanner: false,
+    maxColumns: 4,
+  },
+  product: {
+    gallery: { variant: "stacked", settings: {} },
+    buyBox: { variant: "classic", settings: { cta: "stack", features: false, details: "below", emi: false, whatsapp: false } },
+    below: ["description", "spec_table", "content_blocks", "reviews", "related", "recently_viewed"],
+    sticky: { phoneTop: "none", phoneBottom: "buy-bar", desktop: "none" },
+  },
+  footer: { variant: "columns", settings: { tone: "muted", tagline: "", about: "", copyright: "" } },
+  checkout: { summary: "side", paymentChoices: "list" },
+  receipt: { layout: "split", sections: ["order", "delivery", "items"] },
+  account: { navigation: "sidebar" },
 } as const;
 
 export const templates = [{
@@ -43,7 +90,7 @@ export const templates = [{
   themeVersion: 16,
   theme: {
     tokens,
-    blocks: { navigation: { source: "menu", maxTopItems: 7, linkBudget: 150 } },
+    blocks,
     apps: {
       skins: {
         header: { app: "scalius.noor/noor_header", values: {} },

@@ -27,7 +27,7 @@ const SWATCHES_MAX = 5;
 /** Intrinsic `width`/`height` per image ratio token (the box's CSS ratio). */
 export const CARD_IMAGE_DIMENSIONS = {
   square: { width: 400, height: 400 },
-  portrait: { width: 400, height: 533 },
+  portrait: { width: 400, height: 500 },
   landscape: { width: 400, height: 300 },
 } as const satisfies Record<StorefrontImageRatio, { width: number; height: number }>;
 

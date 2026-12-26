@@ -38,14 +38,14 @@ function actionLabel({ title, quickAdd: adds, needsOptions }: StorefrontProductC
 }
 
 function Card({ product, context, look, slots = false }: { product: StorefrontProductCard; context: Context; look: CardLook; slots?: boolean }) {
-  const { ratio = "portrait", align, eager, sizes = "(min-width: 1280px) 300px, (min-width: 768px) 30vw, 48vw" } = look;
+  const { align, eager, sizes = "(min-width: 1280px) 300px, (min-width: 768px) 30vw, 48vw" } = look;
   const hover = look.show_hover !== false ? product.hoverImage : null;
   const rating = look.show_rating !== false ? product.rating : null;
   const action = product.soldOut ? "none" : look.action ?? "bar";
   const fact = cardFact(product, context);
   const act = { ...quickAdd(product), "aria-label": actionLabel(product, context) };
   return (
-    <article class={cx("noor-card", `ratio-${ratio}`, align === "center" && "is-center", product.soldOut && "is-sold-out", hover && "has-hover")}>
+    <article class={cx("noor-card", align === "center" && "is-center", product.soldOut && "is-sold-out", hover && "has-hover")}>
       <div class="noor-card-media">
         <a href={product.url} tabindex="-1" aria-hidden="true" class="noor-card-photo">
           {product.image
@@ -54,7 +54,7 @@ function Card({ product, context, look, slots = false }: { product: StorefrontPr
           {hover ? <Image image={hover} sizes={sizes} alt="" class="noor-card-img is-alt" /> : null}
         </a>
         {product.soldOut
-          ? <span class="noor-badge is-muted">{t(context, { en: "Sold out", bn: "স্টক শেষ" })}</span>
+          ? <span class="noor-badge">{t(context, { en: "Sold out", bn: "স্টক শেষ" })}</span>
           : product.percentOff ? saleBadge(context, product.percentOff) : null}
         {slots ? <div class="noor-card-apps"><Slot name="product_card.badges" /></div> : null}
         {action === "bar" || action === "icon" ? (
