@@ -18,6 +18,7 @@ import { customFieldWireValue, isCustomFieldMoney, parseCustomFieldValidations, 
 
 import {
   checkPluginFunctionOutput,
+  functionUsesPaymentMethod,
   isPluginHostAllowed,
   PLUGIN_EXTENSION_RUN,
   PLUGIN_EXTENSION_SCHEMAS,
@@ -1092,6 +1093,10 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     fn: async <P extends PluginFunctionPoint>(point: P, input: PluginFunctionInputDraft<P>): Promise<PluginFunctionTestResult<P>> => {
       const declaration = manifest.functions.find((fn) => fn.point === point);
       if (!declaration) throw new Error(`The manifest declares no ${point} function.`);
+      // Never a silent null: on the platform a function without `uses` reads none, whatever the buyer chose.
+      if ((input as { cart?: { paymentMethod?: unknown } }).cart?.paymentMethod && !functionUsesPaymentMethod(manifest, point)) {
+        throw new Error(`The ${point} function reads cart.paymentMethod as null: declare { point: "${point}", uses: ["paymentMethod"] } in the manifest to get it.`);
+      }
       const scoped = withRoles(input);
       const given = givenReads(input);
       const timed = { now: functionClock(clock()), language: options.language ?? "en", ...scoped };
