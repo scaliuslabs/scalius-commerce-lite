@@ -12,6 +12,8 @@ import type { PluginFunctionPoint } from "./manifest";
 import { STOREFRONT_UI_SLOT_PAGES, type StorefrontUiSlot } from "./storefront-protocol";
 
 export const ATTRIBUTE_RECORD_KEY = /^attribute\.[a-z][a-z0-9_-]{0,47}$/;
+/** The buyer's answers to one of the app's own line inputs: a seat, a time. */
+export const LINE_INPUT_RECORD_KEY = /^line\.input\.[a-z][a-z0-9_-]{0,47}$/;
 /** Attributes one composite key joins, and the separator between their values. */
 export const RECORD_KEY_JOIN_MAX = 4;
 export const RECORD_KEY_JOIN_SEPARATOR = ":";
@@ -74,6 +76,7 @@ const ORDER_CREATING_POINTS: readonly string[] = ["cart.validate", "checkout.dis
 export function recordKeyMisplaced(key: unknown, place: RecordKeyPlace, inList: boolean): string | null {
   const page = "slot" in place ? STOREFRONT_UI_SLOT_PAGES[place.slot] : null;
   if (key === "discountCode" && "slot" in place && (page === "order" || page === "account")) return `\`discountCode\` names no record on ${place.slot}: codes are typed at checkout.`;
+  if (typeof key === "string" && LINE_INPUT_RECORD_KEY.test(key) && page !== null && page !== "checkout") return `\`${key}\` names no record on ${(place as { slot: string }).slot}: line inputs are read at checkout.`;
   if (key !== "order") return null;
   if ("point" in place) {
     if (inList) return `\`order\` lists no record at ${place.point}: there is no order yet.`;

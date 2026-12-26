@@ -40,6 +40,8 @@ import {
   functionReadKey,
   isCustomFieldsRead,
   isListRead,
+  lineInputAnswers,
+  lineInputOfKey,
   resolveListRead,
   type FunctionReadDeclaration,
   type FunctionReadRecord,
@@ -72,6 +74,8 @@ export interface AppFunctionReadContext {
   attributes: Readonly<Record<string, string>>;
   /** The discount codes the buyer typed. */
   discountCodes: readonly string[];
+  /** What the lines answer to apps' line inputs, each distinct answer by `<app id>.<key>` (`lineInputAnswers`). */
+  lineInputs?: Readonly<Record<string, readonly string[]>>;
   /**
    * The run's clock (`functionClock`) a list read `from: "now"` starts at;
    * absent, the current minute. Not part of the context key: a request
@@ -124,6 +128,7 @@ export function appReadContextKey(context: AppFunctionReadContext): string {
     unique(context.productIds),
     Object.entries(context.attributes).sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)),
     unique(context.discountCodes.map(normalizeDiscountCode)),
+    Object.entries(context.lineInputs ?? {}).sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)),
   ]);
 }
 
@@ -133,10 +138,12 @@ export function appCartFactIds(items: ReadonlyArray<BundleParent & { bundle?: { 
   return { productIds: [...new Set(skus.map((sku) => sku.productId))], variantIds: [...new Set(skus.map((sku) => sku.variantId))] };
 }
 
+type InputLines = ReadonlyArray<Parameters<typeof appCartFactIds>[0][number] & { properties?: Record<string, string> }>;
+
 /** The context of a function input (a cart, or Buyer UI's order and customer). */
 export function appReadContextOfInput(input: unknown): AppFunctionReadContext {
   const value = (input ?? {}) as {
-    cart?: { customer?: { id?: string } | null; lines?: Parameters<typeof appCartFactIds>[0]; attributes?: Record<string, string>; discountCodes?: string[] } | null;
+    cart?: { customer?: { id?: string } | null; lines?: InputLines; attributes?: Record<string, string>; discountCodes?: string[] } | null;
     order?: { orderId?: string; lines?: Parameters<typeof appCartFactIds>[0] } | null;
     customer?: { id?: string } | null;
     attributes?: Record<string, string>;
@@ -147,6 +154,7 @@ export function appReadContextOfInput(input: unknown): AppFunctionReadContext {
     ...appCartFactIds(value.cart?.lines ?? value.order?.lines ?? []),
     attributes: value.cart?.attributes ?? value.attributes ?? {},
     discountCodes: value.cart?.discountCodes ?? [],
+    lineInputs: lineInputAnswers(value.cart?.lines ?? []),
   };
 }
 
@@ -199,6 +207,8 @@ export function planAppFunctionReads(requests: readonly AppFunctionReadRequest[]
       if (key === "line.variantId") return { ids: variantIds, perLine: true };
       if (key === "line.productId") return { ids: productIds, perLine: true };
       if (key === "discountCode") return { ids: codeIds, perLine: true };
+      const input = lineInputOfKey(key);
+      if (input !== null) return { ids: [...(context.lineInputs?.[`${request.pluginId}.${input}`] ?? [])], perLine: true };
       const id = key && (typeof key === "string" || "join" in key) ? recordKeyId(key, facts) : null;
       return { ids: id ? [id] : [], perLine: false };
     };

@@ -1,7 +1,7 @@
 import { normalizeDiscountCode } from "@scalius/shared/discount-code";
 import { OBJECT_HANDLE_PATTERN, prepareObjectData, objectDataWire, objectTypeDeclarationSchema, type ObjectTypeDeclaration } from "@scalius/shared/plugins/objects";
 import { appObjectAbsent, appObjectReader, appObjectReadOnly, type AppObjectReader } from "@scalius/shared/plugins/app-object-reads";
-import { customFieldsReadFields, functionClock, functionReadHop, functionReadKey, isCustomFieldsRead, isListRead, isKeyedRead, resolveListRead, type FunctionReadDeclaration, type FunctionReadRecord, type FunctionReads } from "@scalius/shared/plugins/function-reads";
+import { customFieldsReadFields, functionClock, functionReadHop, functionReadKey, isCustomFieldsRead, isListRead, isKeyedRead, lineInputAnswers, lineInputOfKey, resolveListRead, type FunctionReadDeclaration, type FunctionReadRecord, type FunctionReads } from "@scalius/shared/plugins/function-reads";
 import { recordId, recordKeyId } from "@scalius/shared/plugins/record-keys";
 import { kvStorageRules, OBJECT_BATCH_MAX_OPS, objectStorageRules, PLUGIN_KV_LIST_LIMIT, type ObjectQueryPlan, type StoredTotal } from "@scalius/shared/plugins/app-storage";
 import { pluginManifestGoneIssues, pluginManifestPolicyIssues } from "@scalius/shared/plugins/manifest-policy";
@@ -951,7 +951,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
    */
   const resolveReads = (declarations: readonly FunctionReadDeclaration[], input: unknown, given: FunctionReads | undefined) => {
     type Sku = { variantId: string; productId: string };
-    type Line = Sku & { bundle?: { parent?: Sku | null } | null };
+    type Line = Sku & { properties?: Record<string, string>; bundle?: { parent?: Sku | null } | null };
     const value = input as { cart?: { customer?: { id?: string } | null; lines?: Line[]; attributes?: Record<string, string>; discountCodes?: string[] } | null; order?: { orderId?: string; lines?: Line[] } | null; customer?: { id?: string } | null; attributes?: Record<string, string> };
     const customerId = value.cart?.customer?.id ?? value.customer?.id ?? null;
     // A bundle's own SKU and product (`bundle.parent`) are read beside its lines', as the host reads them.
@@ -973,6 +973,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       const ids = key === "line.variantId" ? unique(lines.map((line) => line.variantId))
         : key === "line.productId" ? unique(lines.map((line) => line.productId))
           : key === "discountCode" ? unique((value.cart?.discountCodes ?? []).map(normalizeDiscountCode)).filter((code) => recordId(code) !== null)
+            : lineInputOfKey(key) !== null ? lineInputAnswers(value.cart?.lines ?? [])[`${manifest.id}.${lineInputOfKey(key)}`] ?? []
             : key && (typeof key === "string" || "join" in key) ? [recordKeyId(key, facts)].filter((id): id is string => id !== null) : [];
       if (isListRead(read)) {
         // A list read, as the host reads it: one declared index, equality on its leading fields, from the run's clock.

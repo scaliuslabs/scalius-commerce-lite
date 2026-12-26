@@ -1222,6 +1222,7 @@ export const pluginManifestSchema = z.object({
       objects: manifest.objects,
       customFields: manifest.customFields,
       attributes: (manifest.checkout?.attributes ?? []).map((attribute) => attribute.key),
+      lineInputs: (manifest.checkout?.lineInputs ?? []).map((input) => input.key),
     }, { point: fn.point })) context.addIssue({ code: "custom", path: ["functions", index, "reads", ...issue.path], message: issue.message });
   });
   unique(manifest.providers.map((provider) => provider.id), ["providers"], "Provider ids");
@@ -1313,6 +1314,7 @@ export const pluginManifestSchema = z.object({
       objects: manifest.objects,
       customFields: manifest.customFields,
       attributes: (manifest.checkout?.attributes ?? []).map((attribute) => attribute.key),
+      lineInputs: (manifest.checkout?.lineInputs ?? []).map((input) => input.key),
     }, { slot: extension.target })) context.addIssue({ code: "custom", path: ["storefront", "extensions", index, "reads", ...issue.path], message: issue.message });
     extension.reads.forEach((read, readIndex) => {
       const declared = JSON.stringify(read);
