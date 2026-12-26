@@ -115,6 +115,7 @@ export function createScreenTestHarness(app: PluginTestHarness, id: string, scre
     queue: Object.freeze({ add: ask("queue.add"), list: ask("queue.list"), retry: ask("queue.retry"), remove: ask("queue.remove") }),
     storage: Object.freeze({ get: ask("storage.get"), set: ask("storage.set"), remove: ask("storage.remove"), keys: ask("storage.keys") }),
     print: ask("print"),
+    download: ask("download"),
     scan: ask("scan"),
     close: () => void host.handle("close", []),
     on: (event: string, listener: (data: never) => void) => {

@@ -10,7 +10,7 @@
 // Admin uploads (migration 0207) share the table: a file staff gave one of
 // an app's admin forms (`file-field`, target `admin`, CSV text). It is bound
 // to its app and the admin route (`<app id>.<route>`), never attached to an
-// order, read only by its app (`ctx.uploads`) and deleted by the app or by
+// order, read only by its app (`ctx.files`) and deleted by the app or by
 // the same 72-hour sweep.
 //
 // Triggers (migration 0201, recreated by 0207's rebuild):

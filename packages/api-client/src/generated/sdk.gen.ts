@@ -9170,7 +9170,7 @@ export const putApiV1AdminAppsFunctionOrder = <ThrowOnError extends boolean = fa
 /**
  * Upload a file for one of an app's admin forms
  *
- * Multipart form: `file` and `route`, the admin route the form posts to (one the app declares for POST, PUT or PATCH). Needs what the form's route needs of staff: apps.use, or a right of the app that opens it, and the route's scope when it names one. The type is read from the bytes (CSV: UTF-8 text); the file stays private to the app, which reads it with ctx.uploads. Files the app does not delete are deleted after 72 hours.
+ * Multipart form: `file` and `route`, the admin route the form posts to (one the app declares for POST, PUT or PATCH). Needs what the form's route needs of staff: apps.use, or a right of the app that opens it, and the route's scope when it names one. The type is read from the bytes (CSV: UTF-8 text); the file stays private to the app, which reads it with ctx.files. Files the app does not delete are deleted after 72 hours.
  */
 export const postApiV1AdminAppsByIdUploads = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminAppsByIdUploadsData, ThrowOnError>): RequestResult<PostApiV1AdminAppsByIdUploadsResponses, PostApiV1AdminAppsByIdUploadsErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminAppsByIdUploadsResponses, PostApiV1AdminAppsByIdUploadsErrors, ThrowOnError>({
     ...formDataBodySerializer,

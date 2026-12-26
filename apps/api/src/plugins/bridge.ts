@@ -18,7 +18,7 @@ import type {
 } from "@scalius/plugin-sdk";
 import { PluginError } from "@scalius/core/modules/plugins";
 import { ObjectError, type ObjectRecordVersion, type ObjectOperation, type ObjectQueryResult } from "@scalius/core/modules/objects";
-import { TOTALS_NOT_YET } from "@scalius/shared/plugins/not-yet";
+import { CHAT_NOT_YET, FILES_NOT_YET, TOTALS_NOT_YET } from "@scalius/shared/plugins/not-yet";
 import type { ObjectTypeDeclaration } from "@scalius/shared/plugins/objects";
 import { checkOutboundUrl, describeOutboundUrlIssue } from "@scalius/shared/outbound-url";
 import { MAX_IN_REQUEST_TIMEOUT_MS, ProviderTimeoutError, providerFetch } from "@scalius/core/integrations/provider-fetch";
@@ -27,7 +27,7 @@ import type { PluginCustomerRoleGrant } from "@scalius/shared/plugins/customer-r
 import type { PluginJob } from "@scalius/shared/plugins/jobs";
 import type { PluginMessageResult } from "@scalius/shared/plugins/messaging";
 import type { EmailInput, PushInput, SmsInput } from "./messaging";
-import type { PluginUpload, PluginUploadSlice } from "@scalius/shared/plugins/uploads";
+import type { PluginFile, PluginFileSlice } from "@scalius/shared/plugins/uploads";
 import type { PluginPrincipal } from "../agent-access/types";
 import { lentRightsMetadata, pluginWithinRate, readLiveApproval, resolvePluginPrincipal } from "./authority";
 import { storeLimits } from "@scalius/shared/capacity";
@@ -111,6 +111,8 @@ export interface PluginBridgeApi {
   messagingEmail(input: EmailInput): Promise<PluginMessageResult>;
   messagingSms(input: SmsInput): Promise<PluginMessageResult>;
   messagingNotifyStaff(input: { title: string; body?: string; url?: string }): Promise<void>;
+  /** A chat message the app starts: not yet (not-yet.ts). */
+  messagingChat(input: unknown): Promise<PluginMessageResult>;
   /** A push to one buyer (`customers.view`): Web Push or the store's app push provider. */
   messagingPush(input: PushInput): Promise<{ delivered: boolean }>;
   /** A typed line on an order's timeline (`orders.edit`, a declared kind). */
@@ -137,12 +139,15 @@ export interface PluginBridgeApi {
   jobsList(options?: { name?: string; limit?: number }): Promise<PluginJob[]>;
   /** Stops a waiting or running job (`cancelled`), by id or by the name and key it was started under (null when there is none). */
   jobsCancel(job: string | { name: string; key: string }): Promise<PluginJob | null>;
-  /** One of the app's uploads (a file staff gave its admin form), or null. */
-  uploadsGet(id: string): Promise<PluginUpload | null>;
+  /** A file the app makes: not yet (not-yet.ts). */
+  filesCreate(file: unknown): Promise<PluginFile>;
+  filesAppend(id: string, data: unknown): Promise<PluginFile>;
+  /** One of the app's files (one staff gave its admin form), or null. */
+  filesGet(id: string): Promise<PluginFile | null>;
   /** One slice of the app's upload: at most 256 KiB from `offset`, ending after its last whole line. */
-  uploadsRead(id: string, options?: { offset?: number; length?: number }): Promise<PluginUploadSlice>;
+  filesRead(id: string, options?: { offset?: number; length?: number }): Promise<PluginFileSlice>;
   /** Deletes the app's upload; false when there was none. */
-  uploadsDelete(id: string): Promise<boolean>;
+  filesDelete(id: string): Promise<boolean>;
 }
 
 /** Where the bridge runs: the Worker env and context of the current request. */
@@ -564,6 +569,10 @@ export class PluginBridgeHost implements PluginBridgeApi {
     });
   }
 
+  async messagingChat(_input: unknown): Promise<PluginMessageResult> {
+    return this.guard("messagingChat", async () => fail("messaging_unavailable", CHAT_NOT_YET));
+  }
+
   async messagingPush(input: PushInput): Promise<{ delivered: boolean }> {
     return this.asking("messagingPush", "write", async (principal, undone) => {
       const { pushPluginBuyer } = await import("./messaging");
@@ -780,22 +789,30 @@ export class PluginBridgeHost implements PluginBridgeApi {
 
   // ── uploads (files staff gave the app's admin forms) ───────────────────
 
-  async uploadsGet(id: string): Promise<PluginUpload | null> {
-    return this.guard("uploadsGet", async () => {
+  async filesCreate(_file: unknown): Promise<PluginFile> {
+    return this.guard("filesCreate", async () => fail("files_unavailable", FILES_NOT_YET));
+  }
+
+  async filesAppend(_id: string, _data: unknown): Promise<PluginFile> {
+    return this.guard("filesAppend", async () => fail("files_unavailable", FILES_NOT_YET));
+  }
+
+  async filesGet(id: string): Promise<PluginFile | null> {
+    return this.guard("filesGet", async () => {
       const { readAppUpload } = await import("@scalius/core/modules/buyer-uploads");
       return readAppUpload(this.runtime.db(), this.pluginId, id);
     });
   }
 
-  async uploadsRead(id: string, options?: { offset?: number; length?: number }): Promise<PluginUploadSlice> {
-    return this.guard("uploadsRead", async () => {
+  async filesRead(id: string, options?: { offset?: number; length?: number }): Promise<PluginFileSlice> {
+    return this.guard("filesRead", async () => {
       const { readAppUploadSlice } = await import("@scalius/core/modules/buyer-uploads");
       return readAppUploadSlice(this.runtime.db(), this.runtime.env.BUCKET, this.pluginId, id, options ?? {});
     });
   }
 
-  async uploadsDelete(id: string): Promise<boolean> {
-    return this.guard("uploadsDelete", async () => {
+  async filesDelete(id: string): Promise<boolean> {
+    return this.guard("filesDelete", async () => {
       const { deleteAppUpload } = await import("@scalius/core/modules/buyer-uploads");
       return deleteAppUpload(this.runtime.db(), this.runtime.env.BUCKET, this.pluginId, id);
     });

@@ -106,7 +106,7 @@ export type PluginUiActionMethod = (typeof PLUGIN_UI_ACTION_METHODS)[number];
 /**
  * Input node types: valid only inside a form (the buyer surface allows no
  * form). `file-field`: the dashboard uploads the chosen file first and the
- * form sends its upload id (`ctx.uploads`).
+ * form sends its upload id (`ctx.files`).
  */
 export const PLUGIN_UI_INPUT_TYPES = [
   "text-field", "textarea", "number-field", "select", "checkbox", "date-field", "file-field",
@@ -1267,8 +1267,8 @@ export function parsePluginUiActionResult(value: unknown):
 // ── What the dashboard sends ──────────────────────────────────────────────
 
 export interface PluginAdminActionBody {
-  /** The resource type the action is attached to. */
-  resource: string;
+  /** What the action is attached to: its `target` in the manifest. */
+  target: string;
   /** The resources it runs on: one for a detail-page action, up to 250 for a bulk action. */
   ids: string[];
   /** The manifest action id. */

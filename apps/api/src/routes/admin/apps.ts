@@ -1026,7 +1026,7 @@ const appAdminSurfacesSchema = z.object({
   listColumns: z.array(z.object({
     key: z.string().openapi({ description: "<app id>/<column id>: what appColumns and appFilter name." }),
     id: z.string(),
-    resource: z.enum(PLUGIN_LIST_RESOURCES),
+    target: z.enum(PLUGIN_LIST_RESOURCES),
     title: z.string(),
     type: z.enum(PLUGIN_LIST_COLUMN_TYPES),
     filterable: z.boolean(),
@@ -1090,7 +1090,7 @@ app.openapi(surfacesRoute, async (c) => {
         listColumns: (viewsApps ? admin.listColumns : []).map((column) => ({
           key: `${installation.pluginId}/${column.id}`,
           id: column.id,
-          resource: column.resource,
+          target: column.target,
           title: column.title,
           type: column.type,
           filterable: column.filterable,

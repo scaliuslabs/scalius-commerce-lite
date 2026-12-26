@@ -263,7 +263,7 @@ export function perOrderLine<Settings = Readonly<Record<string, PluginSettingVal
 }
 
 /** A single-key read (`customer`, `attribute.<key>`, a hop) from `input.reads`: the record, or null. */
-export function readOne<T extends Record<string, unknown> = Record<string, unknown>>(reads: FunctionReads | undefined, as: string): { revision: number; data: T } | null {
+export function readOne<T extends object = Record<string, unknown>>(reads: FunctionReads | undefined, as: string): { revision: number; data: T } | null {
   const value = reads?.[as];
   return value && typeof value === "object" && "data" in value && "revision" in value && typeof value.revision === "number"
     ? value as { revision: number; data: T }
@@ -271,7 +271,7 @@ export function readOne<T extends Record<string, unknown> = Record<string, unkno
 }
 
 /** A keyed read (`line.variantId`, `line.productId`, `discountCode`) from `input.reads`: the records that exist, by key. */
-export function readMany<T extends Record<string, unknown> = Record<string, unknown>>(reads: FunctionReads | undefined, as: string): Record<string, { revision: number; data: T }> {
+export function readMany<T extends object = Record<string, unknown>>(reads: FunctionReads | undefined, as: string): Record<string, { revision: number; data: T }> {
   const value = reads?.[as];
   return value && typeof value === "object" && !Array.isArray(value) && !("data" in value && "revision" in value && typeof value.revision === "number")
     ? value as Record<string, { revision: number; data: T }>
@@ -279,7 +279,7 @@ export function readMany<T extends Record<string, unknown> = Record<string, unkn
 }
 
 /** A list read (`list: { orderBy, from, limit }`) from `input.reads`: its records in index order, each with its id. */
-export function readList<T extends Record<string, unknown> = Record<string, unknown>>(reads: FunctionReads | undefined, as: string): Array<{ id: string; revision: number; data: T }> {
+export function readList<T extends object = Record<string, unknown>>(reads: FunctionReads | undefined, as: string): Array<{ id: string; revision: number; data: T }> {
   const value = reads?.[as];
   return Array.isArray(value) ? value as Array<{ id: string; revision: number; data: T }> : [];
 }

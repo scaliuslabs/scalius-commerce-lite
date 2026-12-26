@@ -2,10 +2,10 @@
 // forms (a `file-field`, e.g. a CSV import), kept in the buyer-uploads store
 // as target `admin`: bound to its app and the admin route the form posts to
 // (`<app id>.<route>`), never attached to an order. The app reads it in
-// bounded slices (`ctx.uploads.read`) and deletes it when it is done; the
+// bounded slices (`ctx.files.read`) and deletes it when it is done; the
 // 72-hour sweep deletes one it never did. Only its app reads it: another
 // app's id, an expired one and a buyer's upload are the same
-// `uploads_not_found`. Logs carry upload ids only, never names or bytes.
+// `files_not_found`. Logs carry upload ids only, never names or bytes.
 import type { Database } from "@scalius/database/client";
 import { buyerUploads } from "@scalius/database/schema";
 import {
@@ -22,23 +22,23 @@ import {
     PLUGIN_UPLOAD_ID_PATTERN,
     pluginUploadReadBounds,
     pluginUploadSlice,
-    type PluginUpload,
-    type PluginUploadSlice,
+    type PluginFile,
+    type PluginFileSlice,
 } from "@scalius/shared/plugins/uploads";
 import { and, eq, gte, isNull } from "drizzle-orm";
 import { AppError, RateLimitError } from "../../errors";
 import { newBuyerUploadId } from "./uploads";
 
 /**
- * A refusal of `ctx.uploads` (the bridge forwards `uploadCode` as the app's
+ * A refusal of `ctx.files` (the bridge forwards `uploadCode` as the app's
  * sealed error code). This domain is a leaf, so the plugin domain's own error
  * class is not imported here.
  */
 export class AppUploadError extends AppError {
-    readonly uploadCode: "uploads_invalid" | "uploads_not_found";
+    readonly uploadCode: "files_invalid" | "files_not_found";
 
-    constructor(code: "uploads_invalid" | "uploads_not_found", message: string) {
-        super(code === "uploads_not_found" ? 404 : 422, code, message);
+    constructor(code: "files_invalid" | "files_not_found", message: string) {
+        super(code === "files_not_found" ? 404 : 422, code, message);
         this.name = "AppUploadError";
         this.uploadCode = code;
     }
@@ -124,7 +124,7 @@ export async function stageAppUpload(db: Database, bucket: R2Bucket, input: Stag
 type AppUploadRow = { id: string; appId: string; fieldKey: string; r2Key: string; mediaType: string; sizeBytes: number; filename: string; createdAt: number };
 
 function uploadId(value: unknown): string {
-    if (typeof value !== "string" || !PLUGIN_UPLOAD_ID_PATTERN.test(value)) throw new AppUploadError("uploads_invalid", "An upload id is bup_ and 24 characters.");
+    if (typeof value !== "string" || !PLUGIN_UPLOAD_ID_PATTERN.test(value)) throw new AppUploadError("files_invalid", "An upload id is bup_ and 24 characters.");
     return value;
 }
 
@@ -147,13 +147,13 @@ async function ownUpload(db: Database, appId: string, id: string, now: number): 
 }
 
 const notFound = (): never => {
-    throw new AppUploadError("uploads_not_found", "The upload was not found.");
+    throw new AppUploadError("files_not_found", "The upload was not found.");
 };
 
-function view(row: AppUploadRow): PluginUpload {
+function view(row: AppUploadRow): PluginFile {
     return {
         id: row.id,
-        filename: row.filename,
+        name: row.filename,
         mediaType: row.mediaType as AdminUploadType,
         sizeBytes: row.sizeBytes,
         route: row.fieldKey.slice(row.appId.length + 1),
@@ -162,14 +162,14 @@ function view(row: AppUploadRow): PluginUpload {
     };
 }
 
-/** `ctx.uploads.get`: one of the app's uploads, or null. */
-export async function readAppUpload(db: Database, appId: string, idInput: unknown, now: number = Math.floor(Date.now() / 1000)): Promise<PluginUpload | null> {
+/** `ctx.files.get`: one of the app's uploads, or null. */
+export async function readAppUpload(db: Database, appId: string, idInput: unknown, now: number = Math.floor(Date.now() / 1000)): Promise<PluginFile | null> {
     const row = await ownUpload(db, appId, uploadId(idInput), now);
     return row ? view(row) : null;
 }
 
 /**
- * `ctx.uploads.read`: one slice of the app's upload, at most
+ * `ctx.files.read`: one slice of the app's upload, at most
  * `PLUGIN_UPLOAD_READ_MAX_BYTES` from `offset`, ending after its last whole
  * line (`pluginUploadSlice`). One ranged R2 read.
  */
@@ -180,12 +180,12 @@ export async function readAppUploadSlice(
     idInput: unknown,
     options: unknown,
     now: number = Math.floor(Date.now() / 1000),
-): Promise<PluginUploadSlice> {
+): Promise<PluginFileSlice> {
     const id = uploadId(idInput);
     const bounds = pluginUploadReadBounds(options);
-    if (!bounds.ok) throw new AppUploadError("uploads_invalid", bounds.message);
+    if (!bounds.ok) throw new AppUploadError("files_invalid", bounds.message);
     const row = await ownUpload(db, appId, id, now) ?? notFound();
-    if (bounds.offset > row.sizeBytes) throw new AppUploadError("uploads_invalid", `offset is at most the file's ${row.sizeBytes} bytes.`);
+    if (bounds.offset > row.sizeBytes) throw new AppUploadError("files_invalid", `offset is at most the file's ${row.sizeBytes} bytes.`);
     const length = Math.min(bounds.length, row.sizeBytes - bounds.offset);
     let window = new Uint8Array();
     if (length > 0) {
@@ -194,12 +194,12 @@ export async function readAppUploadSlice(
         window = new Uint8Array(await (object as R2ObjectBody).arrayBuffer()).subarray(0, length);
     }
     const slice = pluginUploadSlice(window, bounds.offset, row.sizeBytes);
-    if (!slice) throw new AppUploadError("uploads_invalid", "offset falls inside a character: pass 0 or the nextOffset a read answered.");
+    if (!slice) throw new AppUploadError("files_invalid", "offset falls inside a character: pass 0 or the nextOffset a read answered.");
     return slice;
 }
 
 /**
- * `ctx.uploads.delete`: the app is done with its upload (row first, then the
+ * `ctx.files.delete`: the app is done with its upload (row first, then the
  * object). False when there was none to delete.
  */
 export async function deleteAppUpload(db: Database, bucket: R2Bucket | undefined, appId: string, idInput: unknown): Promise<boolean> {

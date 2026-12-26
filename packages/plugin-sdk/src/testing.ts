@@ -73,7 +73,7 @@ import {
   PLUGIN_UPLOAD_LIFETIME_SECONDS,
   pluginUploadReadBounds,
   pluginUploadSlice,
-  type PluginUpload,
+  type PluginFile,
 } from "@scalius/shared/plugins/uploads";
 import { buyerUploadFilename, sniffAdminUploadType, type AdminUploadType } from "@scalius/shared/buyer-uploads";
 import { CAPACITY_LIMITS, type Capacity } from "@scalius/shared/capacity";
@@ -360,18 +360,18 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
   type TestJob = { id: string; name: string; input: unknown; state: unknown; status: PluginJob["status"]; done: number; total: number; message: string | null; error: string | null; steps: number; attempts: number; dueAt: number | null; key: string | null; createdAt: string; updatedAt: string; finishedAt: string | null };
   const jobs = new Map<string, TestJob>();
   let jobSerial = 0;
-  /** Files staff gave the app's admin forms (`harness.upload`), by id; `ctx.uploads` reads them as the host does. */
+  /** Files staff gave the app's admin forms (`harness.upload`), by id; `ctx.files` reads them as the host does. */
   type TestUpload = { id: string; bytes: Uint8Array; filename: string; mediaType: AdminUploadType; route: string; createdAtMs: number };
   const uploads = new Map<string, TestUpload>();
   let uploadSerial = 0;
-  const uploadView = (upload: TestUpload): PluginUpload => ({
-    id: upload.id, filename: upload.filename, mediaType: upload.mediaType, sizeBytes: upload.bytes.byteLength, route: upload.route,
+  const uploadView = (upload: TestUpload): PluginFile => ({
+    id: upload.id, name: upload.filename, mediaType: upload.mediaType, sizeBytes: upload.bytes.byteLength, route: upload.route,
     createdAt: new Date(upload.createdAtMs).toISOString(),
     expiresAt: new Date(upload.createdAtMs + PLUGIN_UPLOAD_LIFETIME_SECONDS * 1000).toISOString(),
   });
   /** The app's live upload (an expired one reads as gone, as after the platform's sweep). */
   const liveUpload = (id: unknown): TestUpload | null => {
-    if (typeof id !== "string" || !PLUGIN_UPLOAD_ID_PATTERN.test(id)) refuse("uploads_invalid", "An upload id is bup_ and 24 characters.");
+    if (typeof id !== "string" || !PLUGIN_UPLOAD_ID_PATTERN.test(id)) refuse("files_invalid", "An upload id is bup_ and 24 characters.");
     const upload = uploads.get(id);
     if (!upload) return null;
     if (clock() >= upload.createdAtMs + PLUGIN_UPLOAD_LIFETIME_SECONDS * 1000) {
@@ -855,22 +855,22 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       return jobView(job);
     },
     // The host's checks (packages/core/src/modules/buyer-uploads/app-uploads.ts): the app's own live upload, bounded slices of whole lines.
-    uploadsGet: async (id) => {
+    filesGet: async (id) => {
       const upload = liveUpload(id);
       return upload ? uploadView(upload) : null;
     },
-    uploadsRead: async (id, optionsInput) => {
+    filesRead: async (id, optionsInput) => {
       const upload = liveUpload(id);
       const bounds = pluginUploadReadBounds(optionsInput);
-      if (!bounds.ok) refuse("uploads_invalid", bounds.message);
-      if (!upload) refuse("uploads_not_found", "The upload was not found.");
+      if (!bounds.ok) refuse("files_invalid", bounds.message);
+      if (!upload) refuse("files_not_found", "The upload was not found.");
       const sizeBytes = upload.bytes.byteLength;
-      if (bounds.offset > sizeBytes) refuse("uploads_invalid", `offset is at most the file's ${sizeBytes} bytes.`);
+      if (bounds.offset > sizeBytes) refuse("files_invalid", `offset is at most the file's ${sizeBytes} bytes.`);
       const slice = pluginUploadSlice(upload.bytes.slice(bounds.offset, bounds.offset + bounds.length), bounds.offset, sizeBytes);
-      if (!slice) refuse("uploads_invalid", "offset falls inside a character: pass 0 or the nextOffset a read answered.");
+      if (!slice) refuse("files_invalid", "offset falls inside a character: pass 0 or the nextOffset a read answered.");
       return slice;
     },
-    uploadsDelete: async (id) => {
+    filesDelete: async (id) => {
       const upload = liveUpload(id);
       if (!upload) return false;
       uploads.delete(upload.id);
@@ -1285,7 +1285,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
      * to the store's upload size; anything else throws, naming the upload
      * route's refusal (`upload_type_not_accepted: …`, `upload_too_large: …`).
      */
-    upload: (content: string | Uint8Array, uploadOptions: { route: string; filename?: string }): PluginUpload => {
+    upload: (content: string | Uint8Array, uploadOptions: { route: string; filename?: string }): PluginFile => {
       const declared = manifest.routes.admin.find((entry) => entry.name === uploadOptions.route);
       if (!declared || !declared.methods.some((method) => method === "POST" || method === "PUT" || method === "PATCH")) {
         throw new Error(`The manifest declares no admin route ${uploadOptions.route} that takes a form.`);
@@ -1306,8 +1306,8 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       uploads.set(upload.id, upload);
       return uploadView(upload);
     },
-    /** The app's live uploads (an upload the app deleted, or one past its lifetime, is gone). */
-    uploads: (): PluginUpload[] => [...uploads.keys()].flatMap((id) => {
+    /** The app's live files, as `ctx.files.get` answers them (one the app deleted, or past its lifetime, is gone). */
+    files: (): PluginFile[] => [...uploads.keys()].flatMap((id) => {
       const upload = liveUpload(id);
       return upload ? [uploadView(upload)] : [];
     }),
@@ -1373,7 +1373,7 @@ export async function adminUi(harness: PluginTestHarness, name: string, request:
  * app's `value`. Inputs a `visibleWhen` hides are neither checked nor sent
  * (`hidden`); a shown input with a problem (`problems`: required, out of
  * range, …) sends nothing. Otherwise the form's route is called with the
- * dashboard's body (`{ ...action.body, values }`, plus `resource` and `ids`
+ * dashboard's body (`{ ...action.body, values }`, plus `target` and `ids`
  * on a resource card: `options.resource`) and its answer read as the
  * dashboard reads it, throwing when it cannot. `options.form` picks a form by its route when the
  * document has several.
@@ -1403,7 +1403,7 @@ export async function submitForm(
 
 /**
  * Presses one of a document's buttons as the dashboard does: the button with
- * these words sends its action's body (plus `resource` and `ids` on a
+ * these words sends its action's body (plus `target` and `ids` on a
  * resource card: `options.resource`) to its route, and the answer is read as
  * `submitForm` reads a form's. A `confirm` counts as confirmed; a disabled
  * button and one that only opens a page throw, as nothing would be sent.
@@ -1436,7 +1436,7 @@ async function sendAction(
     throw new Error(`The document sends ${method} to admin route ${action.route}, which the manifest does not declare: the dashboard sends nothing.`);
   }
   // The dashboard's own keys win over anything the app put in `body`.
-  const sent = { ...(action.body ?? {}), ...own, ...(resource ? { resource: resource.target, ids: [resource.id] } : {}) };
+  const sent = { ...(action.body ?? {}), ...own, ...(resource ? { target: resource.target, ids: [resource.id] } : {}) };
   const run = await harness.route("admin", action.route, { method, subpath: action.subpath ?? "", body: sent });
   const read = readActionResult((run.value as { body?: unknown } | null)?.body);
   if (!read.ok) throw new Error(`Admin route ${action.route} answered no action result the dashboard can read (ui.result): ${read.issues.map((issue) => `${issue.path}: ${issue.message}`).join("; ")}`);

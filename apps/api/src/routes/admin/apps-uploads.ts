@@ -2,7 +2,7 @@
 // form (a `file-field`, e.g. a CSV import). The dashboard sends it here
 // first, then posts the form with the upload id as the field's value; the
 // app hands the id to a background job and reads the file in slices
-// (`ctx.uploads`).
+// (`ctx.files`).
 //
 //   POST /api/v1/admin/apps/{id}/uploads    multipart: file, route
 //
@@ -48,7 +48,7 @@ const uploadRoute = createRoute({
   // route needs; the handler asks what opens that route.
   permission: { allOf: [PERMISSIONS.APPS_VIEW, PERMISSIONS.APPS_USE], orOfApp: true },
   // A file staff choose in an app's admin form (a CSV import): a person's
-  // upload from the dashboard, read only by that app (ctx.uploads).
+  // upload from the dashboard, read only by that app (ctx.files).
   agent: {
     exposure: "excluded",
     sensitive: true,
@@ -57,7 +57,7 @@ const uploadRoute = createRoute({
   },
   tags: ["Admin - Apps"],
   summary: "Upload a file for one of an app's admin forms",
-  description: "Multipart form: `file` and `route`, the admin route the form posts to (one the app declares for POST, PUT or PATCH). Needs what the form's route needs of staff: apps.use, or a right of the app that opens it, and the route's scope when it names one. The type is read from the bytes (CSV: UTF-8 text); the file stays private to the app, which reads it with ctx.uploads. Files the app does not delete are deleted after 72 hours.",
+  description: "Multipart form: `file` and `route`, the admin route the form posts to (one the app declares for POST, PUT or PATCH). Needs what the form's route needs of staff: apps.use, or a right of the app that opens it, and the route's scope when it names one. The type is read from the bytes (CSV: UTF-8 text); the file stays private to the app, which reads it with ctx.files. Files the app does not delete are deleted after 72 hours.",
   request: {
     params: z.object({ id: z.string().regex(PLUGIN_ID_PATTERN).openapi({ description: "The app's id (vendor.name)." }) }),
     body: {

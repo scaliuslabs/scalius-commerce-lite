@@ -502,7 +502,11 @@ export interface StorefrontProductCard {
   id: string;
   title: string;
   url: string;
-  /** What the buyer pays: one SKU's price, the cheapest buyable SKU's when `priceVaries`. */
+  /**
+   * What the buyer pays: one SKU's price, the cheapest buyable SKU's when `priceVaries`. Never null: a
+   * product whose price a buyer may not see (only after sign-in) is drawn by the store itself, and
+   * reaches no skin, section or component.
+   */
   price: StorefrontMoney;
   /** That same SKU's regular price while it is discounted, never another SKU's. */
   compareAt: StorefrontMoney | null;

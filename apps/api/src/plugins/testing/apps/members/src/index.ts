@@ -14,7 +14,7 @@
 //   (`ui.fileField`); the dashboard uploads the file first and the form
 //   sends its upload id. The route hands the id to `import_csv`
 //   (`ctx.jobs.start`, input `{ uploadId }`, keyed by it), whose steps read
-//   the file one slice at a time (`ctx.uploads.read`, the offset in the job
+//   the file one slice at a time (`ctx.files.read`, the offset in the job
 //   state), grant the role to each row's customer and delete the upload
 //   once the last slice is read.
 
@@ -74,10 +74,10 @@ export default definePlugin({
       "import-csv": async (request, ctx) => {
         if (request.method === "POST") {
           const { values } = (request.body ?? {}) as { values?: { file?: unknown } };
-          const upload = typeof values?.file === "string" ? await ctx.uploads.get(values.file) : null;
+          const upload = typeof values?.file === "string" ? await ctx.files.get(values.file) : null;
           if (!upload) return { status: 422, body: ui.result({ errors: { file: "Choose a CSV file." } }) };
           const job = await ctx.jobs.start("import_csv", { input: { uploadId: upload.id }, key: `csv-${upload.id}` });
-          return { body: { job, ...ui.result({ toast: `Importing ${upload.filename}`, refresh: true }) } };
+          return { body: { job, ...ui.result({ toast: `Importing ${upload.name}`, refresh: true }) } };
         }
         const [job] = await ctx.jobs.list({ name: "import_csv", limit: 1 });
         return {
@@ -111,10 +111,10 @@ export default definePlugin({
     import_csv: async (ctx, job) => {
       const { uploadId } = (job.input ?? {}) as { uploadId: string };
       const { offset = 0, imported = 0 } = (job.state ?? {}) as { offset?: number; imported?: number };
-      const slice = await ctx.uploads.read(uploadId, { offset, length: CSV_SLICE_BYTES });
+      const slice = await ctx.files.read(uploadId, { offset, length: CSV_SLICE_BYTES });
       const rows = csvRows(slice.text);
       for (const row of rows) await ctx.customers.roles.grant(row.customerId, "member", { ref: row.ref });
-      if (slice.done) await ctx.uploads.delete(uploadId);
+      if (slice.done) await ctx.files.delete(uploadId);
       const total = imported + rows.length;
       return {
         state: { offset: slice.nextOffset, imported: total },
