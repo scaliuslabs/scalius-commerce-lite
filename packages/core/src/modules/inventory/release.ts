@@ -46,7 +46,6 @@ interface ReleaseMovementClaim extends InventoryLedgerV2EdgeFields {
   variantId: string;
   orderId: string;
   quantity: number;
-  notes: string;
 }
 
 interface StrictReleaseEntry {
@@ -170,7 +169,6 @@ export async function prepareReservedStockReleaseBatch(
       variantId: entry.variantId,
       orderId,
       quantity: -entry.quantity,
-      notes: `Released ${entry.quantity} reserved units for order amendment ${orderId}`,
       ...edge,
     } satisfies ReleaseMovementClaim;
   }));
@@ -384,7 +382,7 @@ function buildReleaseMovementInsert(
         ${claim.quantity},
         ${claim.previousStock},
         ${claim.newStock},
-        ${claim.notes},
+        NULL,
         NULL,
         ${claim.ledgerVersion},
         ${claim.pool},

@@ -21,6 +21,7 @@ import {
 } from "drizzle-orm";
 import { setAsideRowSql } from "./late-mark";
 import type { PaymentType } from "./types";
+import { sessionReason } from "@scalius/shared/payment-session-state";
 import { PAYMENT_HOLDING_STATUSES, PAYMENT_IN_FLIGHT_STATUSES } from "@scalius/shared/payment-record-state";
 import { noActiveShipmentClaimCondition } from "../order-kernel";
 import { hostedSession, sessionTransition } from "./session-lifecycle";
@@ -146,9 +147,7 @@ export async function reconcileHostedPaymentReturn(
       await safeBatch(db, [
         buildBatchGuard(db, eligibility, HOSTED_PAYMENT_RETURN_GUARD),
         sessionTransition(db, "buyer_returned_failed", eq(paymentSessionAttempts.id, attempt.id), {
-          lastError: input.result === "cancelled"
-            ? "Hosted payment was cancelled before completion."
-            : "Hosted payment failed before completion.",
+          lastError: sessionReason(input.result === "cancelled" ? "left" : "refused"),
           updatedAt: sql`${nowSeconds}`,
         }),
         ...orderUpdate,

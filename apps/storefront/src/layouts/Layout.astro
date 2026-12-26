@@ -69,6 +69,7 @@ import { gateScriptByConsent, optimizeAnalyticsScriptDelivery, scriptNeedsConsen
 import { consentRegimeFor } from "@scalius/shared/tracking-consent";
 import { rumPageType } from "@scalius/shared/rum";
 import ConsentBanner from "../components/consent/ConsentBanner.astro";
+import ConsentRuntime from "../components/consent/ConsentRuntime.astro";
 import BuyerPixels from "../components/buyer-events/BuyerPixels.astro";
 import { readLayoutPixels } from "@/lib/buyer-events/pixel-frame";
 import { consentBootScript } from "../components/consent/consent-scripts";
@@ -645,6 +646,7 @@ const pageStoreTimeZone = storeTimeZone();
     >
       {chromeCopy.skipToContent}
     </a>
+    {consentNeeded && <ConsentBanner regime={consentRegime} language={themeLanguage} />}
 
     {themePreviewBar && <ThemePreviewBar copy={themePreviewBar} />}
     {severalPresences && !isThemePreview && <MarketSuggestion language={pageLanguage} returnTo={marketReturnTo} />}
@@ -724,7 +726,7 @@ const pageStoreTimeZone = storeTimeZone();
     {drawerPlan && <script is:inline type="application/json" id={CART_DRAWER_PLAN_ID} set:html={serializeJsonForInlineScript(drawerPlan)} />}
 
     {bodyEndScripts.map((script) => <Fragment set:html={script.config} />)}
-    {consentNeeded && <ConsentBanner regime={consentRegime} language={themeLanguage} holdsCode={storeAnalyticsScripts.some(scriptNeedsConsent)} />}
+    {consentNeeded && <ConsentRuntime language={themeLanguage} holdsCode={storeAnalyticsScripts.some(scriptNeedsConsent)} />}
     {appPixels.length > 0 && <BuyerPixels pixels={appPixels} />}
     {appBodyScripts.map((script) => <script is:inline async src={script.src} data-app-script={script.pluginId}></script>)}
 

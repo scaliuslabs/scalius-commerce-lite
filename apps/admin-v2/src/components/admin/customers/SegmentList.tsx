@@ -85,7 +85,7 @@ export function SegmentList() {
     {
       id: "customers",
       header: t("customers"),
-      meta: { numeric: true, keep: true, minWidth: localeWidth({ en: 180, bn: 200 }) },
+      meta: { numeric: true, named: true, keep: true, minWidth: localeWidth({ en: 180, bn: 200 }) },
       cell: ({ row }) => <SegmentMemberCount segmentId={row.original.id} name={row.original.name} />,
     },
     {

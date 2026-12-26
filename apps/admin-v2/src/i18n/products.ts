@@ -362,7 +362,7 @@ export const productMessages = defineMessages({
     "fulfilmentMode.service": "সার্ভিস (ডেলিভারি নেই)",
     "fulfilmentMode.mixed": "প্রতিটি ভ্যারিয়েন্টে আলাদা",
     fulfilmentPhysicalHelp: "কাস্টমারের কাছে পাঠানো হয় বা দোকান থেকে নেওয়া হয়।",
-    fulfilmentServiceHelp: "ইনস্টলেশন, ভিজিট বা বুকিং: ঠিকানা লাগে না। অর্ডারে সম্পন্ন হিসেবে চিহ্নিত করুন।",
+    fulfilmentServiceHelp: "ইনস্টলেশন, ভিজিট বা বুকিং: ঠিকানা লাগে না। কাজ শেষ হলে অর্ডারে তা জানিয়ে দিন।",
     fulfilmentMixedHelp: "ওপরের টেবিলে প্রতিটি ভ্যারিয়েন্টের জন্য পণ্য বা সার্ভিস বাছাই করুন।",
     "fulfilmentMode.digital": "ডিজিটাল (ডাউনলোড বা লাইসেন্স কী)",
     fulfilmentDigitalHelp: "ফাইল বা লাইসেন্স কী, পেমেন্টের পর নিজে থেকেই পৌঁছে যায়। ডিজিটাল ডেলিভারিতে যোগ করুন।",

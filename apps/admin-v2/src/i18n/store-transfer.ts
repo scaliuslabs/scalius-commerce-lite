@@ -411,7 +411,7 @@ export const importIssueMessages = defineMessages({
     price_invalid: "দাম সংখ্যা নয়।",
     price_missing: "দাম নেই।",
     number_unclear: "এই সংখ্যাটি দুইভাবে পড়া যায়।",
-    marked_out_of_stock: "স্টকে নেই হিসেবে চিহ্নিত, তাই স্টক ০ ধরে ইমপোর্ট হয়েছে।",
+    marked_out_of_stock: "ফাইলে লেখা ছিল স্টকে নেই, তাই স্টক ০ ধরে ইমপোর্ট হয়েছে।",
     stock_shared: "এর স্টক মূল পণ্যে গোনা ছিল; ০ হিসেবে ইমপোর্ট হয়েছে। প্রতিটি ভ্যারিয়েশনের আলাদা পরিমাণ দিন।",
     compare_at_invalid: "আগের দাম সংখ্যা নয়।",
     cost_invalid: "প্রতি পিসের খরচ সংখ্যা নয়।",

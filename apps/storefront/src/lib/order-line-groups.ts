@@ -205,16 +205,14 @@ export function orderLinePropertyRows(
 }
 
 /**
- * A support action's description in the store's language, naming the real
- * deadline for a cancellation: before it ships, before it's collected, or
- * before the service is done. Other actions keep the store's own words.
+ * What asking for a cancellation does, in the store's language, naming the
+ * real deadline: before it ships, before it's collected, or before the
+ * service is done.
  */
-export function supportActionDescription(
-  action: { type: string; description: string },
+export function cancellationRequestText(
   order: Omit<OrderFulfilmentView, "status">,
   copy: CheckoutLanguageData,
 ): string {
-  if (action.type !== "cancel_pre_shipment") return action.description;
   const mode = orderDeliveryMode(order);
   return mode === "pickup"
     ? copy.orderReceiptCancelRequestPickupDescriptionText

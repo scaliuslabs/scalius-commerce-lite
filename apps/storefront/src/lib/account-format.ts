@@ -6,6 +6,7 @@ import { formatMoney } from "@/lib/currency";
 import { countryName } from "@/lib/country-name";
 import { getOrderPaymentPresentation } from "@/lib/order-success-state";
 import { ENGLISH_CHECKOUT_LANGUAGE_DATA, type CheckoutLanguageData } from "@scalius/shared/checkout-language";
+import { addressPlaces } from "@scalius/shared/address";
 import { accountCopy } from "./account-copy";
 import type { CustomerOrderProgress, CustomerOrderTimelineEvent } from "./api/customer-auth";
 import { parcelContentsText } from "./order-tracking-markup";
@@ -75,8 +76,7 @@ export function formatAddressLines(address: {
   return [
     address.line1,
     address.line2,
-    [address.dependentLocality, address.locality].filter(Boolean).join(", "),
-    [address.adminArea, address.postalCode].filter(Boolean).join(" "),
+    addressPlaces(address).join(", "),
     countryName(address.countryCode, words),
   ].filter((line): line is string => Boolean(line?.trim()));
 }

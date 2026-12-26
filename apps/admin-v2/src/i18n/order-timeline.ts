@@ -174,7 +174,7 @@ const timelineCopy = defineMessages({
     "timeline.stockHeldReason.location_short": "লোকেশনে ফেরত নেওয়ার মতো ইউনিট ছিল না{skus}।",
     "timeline.stockHeldReason.stock_changed": "ফেরত রাখার সময় স্টক বদলে গেছে{skus}।",
     "timeline.stockHeldReason.refused": "স্টক ফেরত রাখা যায়নি{skus}।",
-    "timeline.serviceDone": "সার্ভিস সম্পন্ন হিসেবে চিহ্নিত ({count}টি আইটেম)",
+    "timeline.serviceDone": "সার্ভিস সম্পন্ন ({count}টি আইটেম)",
     "timeline.pickedUp": "কাস্টমার নিয়ে গেছেন ({count}টি আইটেম)",
     "timeline.handedOverDelivered": "{action}। অর্ডার ডেলিভারি হয়েছে।",
     "timeline.detailsEdited": "কাস্টমার বা ঠিকানা এডিট করা হয়েছে",
