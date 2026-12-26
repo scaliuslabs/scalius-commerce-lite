@@ -22,6 +22,10 @@ export const HOME_MAX_PRODUCT_LISTS = 8;
 export const HOME_MAX_MEDIA = 40;
 /** Categories the category tiles of one homepage read, all sections together. */
 export const HOME_MAX_CATEGORIES = 24;
+/** The store's own top categories that category tiles show while the merchant picked none. */
+export const HOME_TOP_CATEGORIES = 8;
+/** The newest products an app's design of a hero gets while the hero has no slide. */
+export const HOME_OPENING_PRODUCTS = 3;
 /** Collections the collections sections of one homepage read, all sections together. */
 export const HOME_MAX_COLLECTIONS = 8;
 /** A deal block's cards (Daraz shows 6 per row). */
@@ -58,6 +62,8 @@ export interface HomeSectionRequests {
   mediaIds: string[];
   /** The category tiles' categories, in document order. */
   categoryIds: string[];
+  /** How many of the store's own top categories tiles without a pick show (absent: none). */
+  topCategories?: number;
   /** The collections sections' collections, in document order. */
   collectionIds: string[];
   /** How many brands the brand wall reads (0: no brand wall). */
@@ -124,6 +130,9 @@ export function parseStorefrontProductSourceKey(key: string): StorefrontProductS
 /** The product lists a section shows (a tabbed block has one per tab), with how many products each needs. */
 export function homeSectionProductLists(section: StorefrontSection): Array<{ source: StorefrontProductSource; limit: number }> {
   switch (section.type) {
+    // An app's design opens the page without a photo: beside the newest products.
+    case "hero":
+      return section.skin && section.settings.slides.length === 0 ? [{ source: { kind: "newest" }, limit: HOME_OPENING_PRODUCTS }] : [];
     case "product_rail":
       return [{ source: section.settings.source, limit: section.settings.limit }];
     case "product_grid":
@@ -213,6 +222,7 @@ function readPage(sections: readonly StorefrontSection[], homeMode: StorefrontHo
   const objects = new Map<string, HomeObjectRequest>();
   const pickedIds = new Set<string>();
   let brandLimit = 0;
+  let topCategories = 0;
   for (const shown of sections) {
     if (shown.hidden) continue;
     // Hidden blocks read nothing (a hidden slide's image, a hidden tab's products).
@@ -238,6 +248,7 @@ function readPage(sections: readonly StorefrontSection[], homeMode: StorefrontHo
       if (pickedIds.size < HOME_MAX_PICKED_PRODUCTS) pickedIds.add(id);
     }
     if (section.type === "category_tiles") {
+      if (section.settings.categoryIds.length === 0) topCategories = HOME_TOP_CATEGORIES;
       for (const id of section.settings.categoryIds) if (fits(section.id, "categories", categoryIds, id)) categoryIds.add(id);
     }
     if (section.type === "collections") {
@@ -263,6 +274,7 @@ function readPage(sections: readonly StorefrontSection[], homeMode: StorefrontHo
     lists: [...lists.values(), ...picked],
     mediaIds: [...mediaIds],
     categoryIds: [...categoryIds],
+    ...(topCategories > 0 ? { topCategories } : {}),
     collectionIds: [...collectionIds],
     brandLimit,
     promotionIds: [...promotionIds],
@@ -277,7 +289,7 @@ function readPage(sections: readonly StorefrontSection[], homeMode: StorefrontHo
 /** Whether the page reads anything at all (a preview with none skips the database). */
 export function homeSectionRequestsEmpty(requests: HomeSectionRequests): boolean {
   return requests.lists.length === 0 && requests.mediaIds.length === 0
-    && requests.categoryIds.length === 0 && requests.collectionIds.length === 0
+    && requests.categoryIds.length === 0 && !requests.topCategories && requests.collectionIds.length === 0
     && requests.brandLimit === 0 && requests.promotionIds.length === 0
     && requests.homeProductId === null && (requests.apps ?? []).length === 0
     && (requests.objects ?? []).length === 0 && (requests.bindingObjects ?? []).length === 0;

@@ -85,8 +85,11 @@ export interface HomepageCategory {
   name: string;
   slug: string;
   description: string | null;
+  /** Its own photo, else one of its products'. */
   imageUrl: string | null;
   canonicalPath: string | null;
+  /** One of the store's own top categories, for tiles whose merchant picked none. */
+  top?: true;
 }
 
 /** The product a product homepage opens on, while it is public. */

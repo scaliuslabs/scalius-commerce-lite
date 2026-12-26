@@ -139,7 +139,7 @@ const heroPreloads = leadSection?.type === "hero" && !leadSection.skin && homepa
 const firstHero = homeSections.find((section) => section.type === "hero" && homepageSectionRenders(section, content));
 const firstHeroSlide = firstHero?.type === "hero" ? homepageHero(firstHero, content).desktop[0] ?? null : null;
 const phoneCategory = phoneLeadSection?.type === "category_tiles"
-  ? homepageCategoryTiles(phoneLeadSection, content).find((category) => category.imageUrl)
+  ? homepageCategoryTiles(phoneLeadSection.settings.categoryIds, content).find((category) => category.imageUrl)
   : null;
 const phoneCategoryImage = phoneCategory?.imageUrl ?? null;
 // The leading tiles' phone photo, at the width and sizes CategoryTiles draws

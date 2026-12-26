@@ -217,7 +217,7 @@ function sectionData(entry: GalleryEntry, sections: readonly StorefrontSection[]
     media: entry.scenario.missingSectionMedia ? [] : [...new Set([...requests.mediaIds, ...objectMediaIds(objects)])].map((id) => mediaAsset(id, `Photo: ${id.replace(/-/g, " ")}`)),
     brands: requests.brandLimit > 0 ? fixtureBrands(requests.brandLimit) : [],
     promotions: requests.promotionIds.map((id) => ({ id, endsAt: "2026-12-31T18:00:00.000Z" })),
-    categories: requests.categoryIds.map(homeCategory),
+    categories: [...requests.categoryIds.map(homeCategory), ...FIXTURE_CATEGORY_IDS.slice(0, requests.topCategories ?? 0).map((id) => ({ ...homeCategory(id), top: true as const }))],
     collections: requests.collectionIds.map((id, index) => catalogCollection(entry, id, index % 2 === 0 ? "carousel" : "grid")),
     homeProduct: null,
     objects,

@@ -30,6 +30,7 @@ import type {
 import { STOREFRONT_COMPONENT_LIMITS, STOREFRONT_PLACED_KIT_ITEMS_MAX, STOREFRONT_SECTION_SKIN_PROJECTIONS } from "@scalius/shared/plugins/storefront-protocol";
 import { STOREFRONT_SEARCH_SCOPE_PARAM as SEARCH_SCOPE_PARAM, storefrontThemeRoutes } from "@scalius/shared/storefront-routes";
 import {
+  HOME_OPENING_PRODUCTS,
   HOME_PRODUCT_LIST_LIMIT,
   coreSectionSkinSettings,
   homeSectionProductLists,
@@ -82,6 +83,7 @@ import { MARKET_SELECTION_PATH, type MarketMatrix } from "@scalius/shared/market
 import type { RequestTheme } from "@/lib/storefront-theme-context";
 import {
   collectionShowsProducts,
+  homepageCategoryTiles,
   homepageBrandHref,
   homepageCollectionsFallback,
   homepageMedia,
@@ -705,17 +707,13 @@ export function coreSectionSkinData<Type extends StorefrontSkinnableSection>(
       const list = found?.nothingSold ? null : found;
       return { title: list?.title ?? "", url: list?.href ?? null, cards: list ? cards(list.products) : [] };
     },
-    tiles: (kind, ids) => ids.flatMap((id): StorefrontTile[] => {
-      if (kind === "category") {
-        const category = content.categories.get(id);
-        return category ? [{
-          id,
-          title: category.name,
-          url: category.canonicalPath || `/categories/${encodeURIComponent(category.slug)}`,
-          image: category.imageUrl ? storefrontImageOf({ url: category.imageUrl, alt: category.name }) : null,
-          cards: [],
-        }] : [];
-      }
+    tiles: (kind, ids) => kind === "category" ? homepageCategoryTiles(ids, content).map((category): StorefrontTile => ({
+      id: category.id,
+      title: category.name,
+      url: category.canonicalPath || `/categories/${encodeURIComponent(category.slug)}`,
+      image: category.imageUrl ? storefrontImageOf({ url: category.imageUrl, alt: category.name }) : null,
+      cards: [],
+    })) : ids.flatMap((id): StorefrontTile[] => {
       const collection = content.collections.get(id);
       return collection && collectionShowsProducts(collection) ? [{
         id,
@@ -756,7 +754,8 @@ export function coreSectionSkinData<Type extends StorefrontSkinnableSection>(
         cards: [],
       }))
       : [],
-    cards: visible.type === "collections" ? cards(homepageCollectionsFallback(visible, content)) : [],
+    cards: visible.type === "collections" ? cards(homepageCollectionsFallback(visible, content))
+      : visible.type === "hero" && visible.settings.slides.length === 0 ? cards((content.lists.get("newest")?.products ?? []).slice(0, HOME_OPENING_PRODUCTS)) : [],
     aboveFold,
   };
 }
