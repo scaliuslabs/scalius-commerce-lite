@@ -2,7 +2,7 @@
 // the order, written in its commit. The tax quote that priced the order is
 // their one source, so the rows and the order's total cannot differ. A total
 // is never added up from them: `orders.total_amount_minor` already holds them.
-import { and, asc, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { asc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { orderCharges, orderEvents, orders } from "@scalius/database/schema";
 import type { AppliedOrderCharge } from "@scalius/shared/checkout-app-facts";
@@ -76,11 +76,5 @@ export function pricedForMethodInserts(db: Database, orderId: string, method: st
   })];
 }
 
-/** The one method that may pay the unpaid order, or null: any that fits. One read by its key. */
-export async function readPricedForMethod(db: Database, orderId: string): Promise<string | null> {
-  const row = await db.select({ data: orderEvents.data }).from(orderEvents)
-    .where(and(eq(orderEvents.id, pricedForMethodId(orderId)), eq(orderEvents.kind, ORDER_PRICED_FOR_METHOD_KIND))).get();
-  if (!row?.data) return null;
-  const { method } = JSON.parse(row.data) as { method?: unknown };
-  return typeof method === "string" ? method : null;
-}
+/** 1 when the unpaid order `orderId` may be paid by its own method alone: a field of the read that has the order anyway, by one key. */
+export const pricedForMethodSql = (orderId: string) => sql<number>`(EXISTS (SELECT 1 FROM ${orderEvents} AS priced_for WHERE priced_for.id = ${pricedForMethodId(orderId)}))`.mapWith(Number);

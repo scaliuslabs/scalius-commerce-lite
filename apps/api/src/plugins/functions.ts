@@ -100,6 +100,7 @@ import {
   BUYER_UI_ORDER_LINES_MAX_BYTES,
   fitBuyerUiOrderLines,
   functionInputProtectedPaths,
+  functionUsesPaymentMethod,
   pluginRunSchemas,
   pluginRunSource,
   type FunctionCart,

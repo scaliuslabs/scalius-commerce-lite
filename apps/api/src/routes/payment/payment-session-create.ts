@@ -50,7 +50,7 @@ import {
   type PaymentGateway,
   type PaymentProviders,
 } from "@scalius/core/modules/payments";
-import { assertNoActivePaymentSessionAttempt, noActivePaymentSessionAttemptForOrderSqlCondition, paymentMove } from "@scalius/core/modules/order-kernel";
+import { assertNoActivePaymentSessionAttempt, pricedForMethodSql, noActivePaymentSessionAttemptForOrderSqlCondition, paymentMove } from "@scalius/core/modules/order-kernel";
 import { PAYMENT_HOLDING_STATUSES } from "@scalius/shared/payment-record-state";
 import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
 import { RETURN_ATTEMPT_PARAM } from "./payment-return";
@@ -231,6 +231,8 @@ type PaymentSessionOrderRow = {
   holdExpired: number;
   /** 1 while a payment is held for the order (`paymentHeldSql`): it asks for no other. */
   paymentHeld: number;
+  /** 1 when an app priced the unpaid order by its method (`pricedForMethodSql`): no other method pays it. */
+  pricedForMethod: number;
 };
 
 function resolveAuthoritativeOrderCurrency(
@@ -253,6 +255,7 @@ type GatewayPayableOrder = Pick<
   | "deletedAt"
   | "shipmentClaimId"
   | "shipmentClaimExpiresAt"
+  | "pricedForMethod"
 >;
 
 export type CustomerPaymentSessionRecoveryOrder = Pick<
@@ -275,6 +278,7 @@ export type CustomerPaymentSessionRecoveryOrder = Pick<
   | "version"
   | "holdExpired"
   | "paymentHeld"
+  | "pricedForMethod"
 >;
 
 function createCurrentCurrencyReader(db: Database) {
@@ -803,6 +807,7 @@ async function loadPaymentSessionOrder(
       deletedAt: orders.deletedAt,
       holdExpired: checkoutHoldExpiredSql(),
       paymentHeld: paymentHeldSql(orderId),
+      pricedForMethod: pricedForMethodSql(orderId),
       shipmentClaimId: orders.shipmentClaimId,
       shipmentClaimExpiresAt: orders.shipmentClaimExpiresAt,
       // The claim's own attempt row: an expired claim with none (or a failed one) does not lock.
@@ -831,6 +836,10 @@ function assertOrderCanReachGatewayReadinessCheck(
   assertPaymentSessionOrderPayable(order);
   // A placed order (cash, an invoice, a balance) is paid by any online method and keeps its own until the money lands.
   if (isPlaced(order) || order.paymentMethod === expectedGateway) return;
+  // An app priced this unpaid order by its method (5% off with bKash): another one starts the checkout over, at its own price.
+  if (order.pricedForMethod) {
+    throw new ValidationError(`This order's total is for the payment method you chose. To pay with ${label}, start the checkout again.`, { reason: "priced_for_method" });
+  }
 
   if (
     !isOnlinePaymentMethod(order.paymentMethod) ||

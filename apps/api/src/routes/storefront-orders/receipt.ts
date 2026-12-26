@@ -1,6 +1,6 @@
 // Order lookup OTP, the guest receipt, and the account-owner receipt proof.
 import { checkoutAttributeAppsSchema } from "../../schemas/checkout-attribute-apps";
-import { buyerLineNames, buyerLineUnitPrice, foldBuyerOrderLines, readCheckoutAttributeApps, returnedNotChargedMinorSql, unitsLeftSql } from "@scalius/core/modules/order-kernel";
+import { buyerLineNames, buyerLineUnitPrice, foldBuyerOrderLines, orderChargesMinor, orderChargesOf, pricedForMethodSql, readCheckoutAttributeApps, returnedNotChargedMinorSql, selectOrderCharges, unitsLeftSql } from "@scalius/core/modules/order-kernel";
 import { OpenAPIHono, z } from "@hono/zod-openapi";
 import { refundedOfTotalMinor } from "@scalius/shared/order-summary-rows";
 import { createRoute } from "../../openapi/route";
@@ -627,6 +627,7 @@ app.openapi(getOrderReceiptRoute, async (c) => {
       shipmentClaimExpiresAt: orders.shipmentClaimExpiresAt,
       holdExpired: checkoutHoldExpiredSql(),
       paymentHeld: paymentHeldSql(id),
+      pricedForMethod: pricedForMethodSql(id),
       lineTypes: orderLineTypesSql(),
       returnedMinor: returnedNotChargedMinorSql(),
       ...buyerOrderViewSelection(),

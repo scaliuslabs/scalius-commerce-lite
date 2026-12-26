@@ -32,7 +32,7 @@ import {
     markAdminOrderCreateAttemptFailed,
     resolveAdminOrderCreateAttempt,
 } from "./create-attempts";
-import { prepareManualOrderQuote } from "./quote";
+import { prepareManualOrderQuote, quotedCharges, type ManualOrderQuote } from "./quote";
 import type { AppProviders } from "../../../integrations/provider-port";
 import { orderShippingAddressColumns, resolveOrderAddress } from "../shipping-address";
 import { orderBillingAddressColumns, resolveStaffBillingAddress } from "../billing-address";
@@ -213,6 +213,7 @@ export interface ManualOrderPlacementQuote {
     taxLabel: string;
     pricesIncludeTax: boolean;
     appDiscounts: Array<{ appId: string; title: string; amountMinor: number; shippingMinor: number }>;
+    charges: ManualOrderQuote["charges"];
     /** An in-person sale: its counter and what the tenders given so far pay. */
     pointOfSale: { locationId: string; tenderedMinor: number; changeMinor: number; dueMinor: number } | null;
 }
@@ -257,6 +258,7 @@ export async function quoteManualOrderPlacement(
             amountMinor: discount.amountMinor,
             shippingMinor: discount.shippingAmountMinor,
         })),
+        charges: quotedCharges(taxQuote),
         pointOfSale: sale ? {
             locationId: sale.locationId,
             tenderedMinor,

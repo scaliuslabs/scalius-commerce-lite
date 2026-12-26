@@ -2220,6 +2220,21 @@ export type StorefrontCheckoutQuote = {
     shippingAmount: number;
     discountMinor: number;
     discountAmount: number;
+    /**
+     * Charges installed apps add to the order (a cash on delivery fee, a gift box, a tip), each a row of its own under its title. They are in `totalMinor`; no discount reaches them.
+     */
+    charges: Array<{
+        appId: string;
+        key: string;
+        title: string;
+        amountMinor: number;
+        amount: number;
+        taxMinor: number;
+    }>;
+    /**
+     * An installed app prices the order by how the buyer pays: ask for the quote again, with `paymentMethod`, whenever the buyer picks another method, and place the order only at the total last shown. False: the method moves no price.
+     */
+    paymentMethodPrices: boolean;
     taxMinor: number;
     taxAmount: number;
     totalMinor: number;
@@ -9389,7 +9404,7 @@ export type AppSummary = {
      * The checkout function points the app implements (cart rules, prices, discounts, delivery options, payment methods).
      */
     functions: Array<{
-        point: 'cart.transform' | 'cart.line_prices' | 'cart.validate' | 'checkout.discounts' | 'checkout.shipping_rates' | 'checkout.payment_methods';
+        point: 'cart.transform' | 'cart.line_prices' | 'cart.validate' | 'checkout.discounts' | 'checkout.shipping_rates' | 'checkout.payment_methods' | 'checkout.charges';
         /**
          * Lower runs first among apps at the same point.
          */
@@ -9820,7 +9835,7 @@ export type AppDetail = AppSummary & {
      * Function points the app asks to block checkout at where the store lets checkout continue when they fail (dashboard.apps.function_blocking_update). Not part of `request` or `added`: only the store gives the blocking back.
      */
     checkoutContinues?: Array<{
-        point: 'cart.transform' | 'cart.line_prices' | 'cart.validate' | 'checkout.discounts' | 'checkout.shipping_rates' | 'checkout.payment_methods';
+        point: 'cart.transform' | 'cart.line_prices' | 'cart.validate' | 'checkout.discounts' | 'checkout.shipping_rates' | 'checkout.payment_methods' | 'checkout.charges';
         /**
          * When the store turned its blocking off (ISO 8601).
          */
@@ -10458,7 +10473,7 @@ export type RemovedAppData = {
 };
 
 export type AppFunctionPointOrder = {
-    point: 'cart.transform' | 'cart.line_prices' | 'cart.validate' | 'checkout.discounts' | 'checkout.shipping_rates' | 'checkout.payment_methods';
+    point: 'cart.transform' | 'cart.line_prices' | 'cart.validate' | 'checkout.discounts' | 'checkout.shipping_rates' | 'checkout.payment_methods' | 'checkout.charges';
     /**
      * How the apps' answers combine here, in this order. first: the first app that decides an item (a line's price, a line's bundle) wins it. all: every app's answer applies (any rule error blocks). stack: discounts in order, each from what the ones before left. sequence: operations in order, a later one over an earlier; a hide always wins.
      */
@@ -15288,6 +15303,10 @@ export type PostApiV1StorefrontAgentContextsByContextIdCheckoutQuoteData = {
          * True when delivery requires cash collection, including the balance after an online deposit.
          */
         cod?: boolean;
+        /**
+         * How the buyer means to pay (an id of `allowedPaymentMethods`), once chosen. It moves a price only where the quote answers `paymentMethodPrices: true`.
+         */
+        paymentMethod?: string | null;
         /**
          * The billing country (ISO 3166-1 alpha-2), one an active market sells to. An order that ships nothing needs one (absent: the store's only selling country); it is taxed and placed there.
          */
@@ -93903,7 +93922,7 @@ export type GetApiV1AdminAppsFunctionOrderResponse = GetApiV1AdminAppsFunctionOr
 
 export type PutApiV1AdminAppsFunctionOrderData = {
     body: {
-        point: 'cart.transform' | 'cart.line_prices' | 'cart.validate' | 'checkout.discounts' | 'checkout.shipping_rates' | 'checkout.payment_methods';
+        point: 'cart.transform' | 'cart.line_prices' | 'cart.validate' | 'checkout.discounts' | 'checkout.shipping_rates' | 'checkout.payment_methods' | 'checkout.charges';
         appIds: Array<string> | null;
         /**
          * The point's revision as read (GET /function-order).
@@ -94300,7 +94319,7 @@ export type PostApiV1AdminAppsByIdFunctionsByPointBlockingData = {
         /**
          * The function point (`cart.validate`, `cart.line_prices`, …).
          */
-        point: 'cart.transform' | 'cart.line_prices' | 'cart.validate' | 'checkout.discounts' | 'checkout.shipping_rates' | 'checkout.payment_methods';
+        point: 'cart.transform' | 'cart.line_prices' | 'cart.validate' | 'checkout.discounts' | 'checkout.shipping_rates' | 'checkout.payment_methods' | 'checkout.charges';
     };
     query?: never;
     url: '/api/v1/admin/apps/{id}/functions/{point}/blocking';

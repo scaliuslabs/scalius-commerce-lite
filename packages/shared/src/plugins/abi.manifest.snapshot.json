@@ -326,7 +326,7 @@
    },
    "functions": {
     "default": [],
-    "maxItems": 6,
+    "maxItems": 7,
     "type": "array",
     "items": {
      "type": "object",
@@ -339,7 +339,8 @@
         "cart.validate",
         "checkout.discounts",
         "checkout.shipping_rates",
-        "checkout.payment_methods"
+        "checkout.payment_methods",
+        "checkout.charges"
        ]
       },
       "priority": {
@@ -628,6 +629,16 @@
           ],
           "additionalProperties": false
          }
+        ]
+       }
+      },
+      "uses": {
+       "maxItems": 1,
+       "type": "array",
+       "items": {
+        "type": "string",
+        "enum": [
+         "paymentMethod"
         ]
        }
       }

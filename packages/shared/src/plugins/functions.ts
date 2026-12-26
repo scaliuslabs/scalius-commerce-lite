@@ -291,13 +291,15 @@ export const functionCartSchema = z.object({
    * on delivery, or an advance whose rest is cash: ask this for a cash fee,
    * never the id). Null while the buyer has not chosen, and always null for
    * a function without that `uses`. Checkout prices the order again when the
-   * buyer changes it, and the order is placed only at the total last shown.
+   * buyer changes it, and the order is placed only at the total last shown. The host
+   * always sends it; optional only so a cart an app's tests build by hand
+   * still reads.
    */
   paymentMethod: z.object({
     id,
     kind: z.enum(ORDER_PAYMENT_KINDS),
     cashOnDelivery: z.boolean(),
-  }).strict().nullable().default(null),
+  }).strict().nullable().optional(),
 }).strict();
 export type FunctionCart = z.infer<typeof functionCartSchema>;
 export type FunctionCartLine = z.infer<typeof functionCartLineSchema>;
