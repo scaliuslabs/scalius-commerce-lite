@@ -26,7 +26,7 @@ export function parcelRefusal(error: unknown): string | null {
 /** Takes a parcel back into the shop, whole and good unless `lines` say otherwise, or to send it to the same customer again. */
 export const useParcelBack = () => useOrderCommand({
   subject: ({ shipmentId }) => shipmentId, failure: "banner", explainConflict: true, stock: true, refusal: async () => parcelRefusal,
-  mutationFn: ({ orderId, shipmentId, ...body }: { orderId: string; shipmentId: string } & Pick<ApiBody<typeof postApiV1AdminOrdersByIdShipmentsByShipmentIdBack>, "lines" | "sendAgain"> & { countedFor?: "coming_back" | "kept_in_part" }) =>
+  mutationFn: ({ orderId, shipmentId, ...body }: { orderId: string; shipmentId: string } & Pick<ApiBody<typeof postApiV1AdminOrdersByIdShipmentsByShipmentIdBack>, "lines" | "countedFor" | "sendAgain">) =>
     apiData(postApiV1AdminOrdersByIdShipmentsByShipmentIdBack({ path: { id: orderId, shipmentId }, body })),
   onSuccess: ({ outcome, ended, restockedQuantity }, { sendAgain, lines }) => {
     if (outcome === "taken" && sendAgain) toast.success(msg("toast.parcelAgain"));
