@@ -601,7 +601,7 @@ export interface StableOperations {
   /** POST /api/v1/admin/resources/customer-consents */
   "customer_consents.create": {
     input: { body: { customerId?: string; contact?: { phone?: string; email?: string }; name?: string; channel: "email" | "sms" | "whatsapp"; words: string; page?: string }; idempotencyKey?: string };
-    data: { consent: { customerId: string; channel: "email" | "sms" | "whatsapp" | (string & {}); status: "subscribed" | "pending" | "unsubscribed" | "not_subscribed" | (string & {}) } };
+    data: { consent: { customerId: string | null; channel: "email" | "sms" | "whatsapp" | (string & {}); status: "subscribed" | "pending" | "unsubscribed" | "not_subscribed" | "received" | (string & {}) } };
   };
   /** POST /api/v1/admin/resources/customer-segments */
   "customer_segments.create": {

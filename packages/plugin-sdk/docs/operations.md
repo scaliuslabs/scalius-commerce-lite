@@ -1728,7 +1728,7 @@ Response `data`:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `consent` | { customerId: string, channel: "email" \| "sms" \| "whatsapp", status: "subscribed" \| "pending" \| "unsubscribed" \| "not_subscribed" } | yes |  |
+| `consent` | { customerId: string \| null, channel: "email" \| "sms" \| "whatsapp", status: "subscribed" \| "pending" \| "unsubscribed" \| "not_subscribed" \| "received" } | yes |  |
 
 ## customer_segments
 

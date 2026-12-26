@@ -919,6 +919,7 @@ export const policies = [
     allow: {
       "scripts/dev-ports.mjs": "the one port source: it defines the defaults",
       "scripts/check-source-policies.mjs": "states this policy and its sample",
+      "scripts/admin-perf-baseline.json": "generated: sizes in bytes, and one may be any number",
     },
     forbid: [/(?<![\w.])(?:8787|4322|4323)(?![\w.])/],
     sample: 'const apiBaseUrl = process.env.LOCAL_API_BASE_URL || "http://localhost:8787";',
