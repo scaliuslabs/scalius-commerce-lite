@@ -134,7 +134,7 @@ export async function runBuyerUiAction(action: RunnableAction, block: BuyerUiBlo
     || (action.subpath !== undefined && !/^[A-Za-z0-9_~-][A-Za-z0-9._~-]*(?:\/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)*$/.test(action.subpath))) {
     throw new Error(FAILED);
   }
-  const response = await fetch(`/apps/${block.appId}/${action.route}${action.subpath ? `/${action.subpath}` : ""}`, {
+  const response = await fetch(`/apps/${block.appId}/${action.route}${action.subpath ? `/${action.subpath}` : ""}${block.order ? `?order=${encodeURIComponent(block.order)}` : ""}`, {
     method: action.method ?? "POST", credentials: "same-origin", redirect: "error",
     headers: { "Content-Type": "application/json", Accept: "application/json" },
     body: JSON.stringify(action.body ?? {}), signal: AbortSignal.timeout(35_000),

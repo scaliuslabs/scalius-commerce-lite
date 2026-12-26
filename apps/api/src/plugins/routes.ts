@@ -12,6 +12,9 @@
 // proxied request may carry the store's own customer session cookie, which
 // the storefront forwards for this alone: the platform resolves it and the
 // plugin gets `request.customer = { id, roles }` (its own roles), never the cookie.
+// A public route that declares `needs` runs only for a buyer who proved it: the
+// order the page names, by the receipt this browser holds or the account it is
+// saved to (`request.order`), or a sign-in. The store answers everybody else.
 //
 // The platform owns the edges: only active plugins answer; only declared
 // routes and methods; bodies are capped; request headers are filtered (no
@@ -24,7 +27,7 @@
 import { Hono, type Context } from "hono";
 import type { Database } from "@scalius/database/client";
 import { getActivePluginInstallation, maskPluginLogText, type PluginInstallation } from "@scalius/core/modules/plugins";
-import { PLUGIN_ID_PATTERN, PLUGIN_URL_NAME_PATTERN, pluginPageOutputProblem } from "@scalius/shared/plugins";
+import { PLUGIN_ID_PATTERN, PLUGIN_URL_NAME_PATTERN, pluginPageOutputProblem, type PluginRouteProof } from "@scalius/shared/plugins";
 import {
   APP_FORM_TOKEN_FIELD,
   APP_FORM_TOKEN_PURPOSE,
@@ -52,6 +55,13 @@ export type PluginRouteSurface = "admin" | "public" | "webhooks";
 
 /** Set by the storefront's `/apps/<id>/*` proxy (never forwarded from a browser). */
 const PLUGIN_APP_PROXY_HEADER = "x-scalius-app-proxy";
+/** The receipt the buyer's browser holds for the order the page names (`?order=`), from the storefront's httpOnly cookie. */
+const RECEIPT_TOKEN_HEADER = "x-receipt-token";
+/** What a buyer who proved nothing is told; the storefront leads a page to Track your order or to sign-in by the code. */
+const PROOF_NEEDED: Readonly<Record<PluginRouteProof, { code: string; message: string }>> = {
+  order: { code: "order_proof_required", message: "Open your order first: find it with its number and a code." },
+  customer: { code: "sign_in_required", message: "Sign in first." },
+};
 export const PLUGIN_ROUTE_BODY_LIMITS: Readonly<Record<PluginRouteSurface, number>> = {
   admin: 1024 * 1024,
   public: 256 * 1024,
@@ -311,6 +321,16 @@ export async function handlePluginRoute(c: Context<{ Bindings: Env }>, deps: Plu
   if (proxied && !(await appFormVerified(c.env as unknown as Record<string, unknown>, target.pluginId, method, c.req.header("cookie"), c.req.header("content-type"), parsed.body))) {
     return jsonError(403, "form_expired", "This form has expired. Reload the page and try again.");
   }
+  const customer = proxied ? await proxiedCustomer(c, db, target.pluginId) : null;
+  const needs = target.surface === "public" ? installation.manifest.routes.public.find((entry) => entry.name === target.name)?.needs : undefined;
+  let order: string | null = null;
+  if (needs) {
+    if (needs === "order" && proxied) {
+      const { proveBuyerOrder } = await import("@scalius/core/modules/orders");
+      order = await proveBuyerOrder(db, { orderId: url.searchParams.get("order"), receiptToken: c.req.header(RECEIPT_TOKEN_HEADER), customerId: customer?.id });
+    }
+    if (needs === "order" ? !order : !customer) return jsonError(401, PROOF_NEEDED[needs].code, PROOF_NEEDED[needs].message, { "Cache-Control": "private, no-store" });
+  }
   const request: PluginRouteRequest = {
     method,
     subpath: target.subpath,
@@ -320,7 +340,8 @@ export async function handlePluginRoute(c: Context<{ Bindings: Env }>, deps: Plu
     rawBody: target.surface === "webhooks" ? raw ?? "" : null,
     staffId: user?.id ?? null,
     rights,
-    customer: proxied ? await proxiedCustomer(c, db, target.pluginId) : null,
+    customer,
+    ...(order ? { order: { id: order } } : {}),
     routes: target.surface === "public" ? STOREFRONT_CORE_ROUTES : null,
   };
 
@@ -355,7 +376,8 @@ export async function handlePluginRoute(c: Context<{ Bindings: Env }>, deps: Plu
     headers.set(name, value);
   }
   headers.set("Content-Type", "application/json; charset=utf-8");
-  headers.set("Cache-Control", pluginResponseCacheControl(target.surface, requestedCache));
+  // What a proven buyer reads is theirs alone, whatever the app asked for.
+  headers.set("Cache-Control", needs ? "private, no-store" : pluginResponseCacheControl(target.surface, requestedCache));
   headers.set("Content-Security-Policy", ANSWER_CSP);
   const empty = status === 204 || status === 205 || status === 304 || method === "HEAD";
   return new Response(empty ? null : JSON.stringify(body ?? null), { status, headers });

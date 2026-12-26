@@ -104,14 +104,15 @@ export function localizedLineInputs<T extends LineInputWords>(
   return localized.map((input) => (input.options?.some((option) => option.confirm) ? { ...input, textRevision: lineInputTextRevision(input) } : input));
 }
 
-/** An app's checkout attributes (`checkout.attributes`) in the chain's language: label, help and choice labels. */
+/** An app's checkout attributes (`checkout.attributes`), or an order slot's `fields`, in the chain's language: label, help and choice labels. */
 export function localizedCheckoutAttributes<T extends { key: string; label: string; help?: string; choices?: ReadonlyArray<{ value: string; label: string }> }>(
   fields: readonly T[],
   chain: readonly PluginTranslation[],
+  words: (each: PluginTranslation) => NonNullable<PluginTranslation["checkout"]>["attributes"] = (each) => each.checkout?.attributes,
 ): T[] {
   if (chain.length === 0) return [...fields];
   return fields.map((field) => {
-    const text = (each: PluginTranslation) => own(each.checkout?.attributes, field.key);
+    const text = (each: PluginTranslation) => own(words(each), field.key);
     return {
       ...field,
       label: word(chain, (each) => text(each)?.label, field.label),

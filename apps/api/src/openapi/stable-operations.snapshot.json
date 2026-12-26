@@ -12477,6 +12477,153 @@
     ]
    }
   },
+  "customer_consents.create": {
+   "method": "POST",
+   "path": "/api/v1/admin/resources/customer-consents",
+   "statuses": [
+    200
+   ],
+   "risk": "write",
+   "idempotency": "supported",
+   "revision": "none",
+   "scopes": [
+    "write_marketing"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "customerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "A customer the store knows: their own e-mail or phone gets the consent. Leave out when you send a contact."
+         },
+         "contact": {
+          "type": "object",
+          "properties": {
+           "phone": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "description": "For sms and whatsapp, as the person typed it."
+           },
+           "email": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 254,
+            "description": "For email, as the person typed it."
+           }
+          },
+          "additionalProperties": false,
+          "description": "Somebody the store may not know yet: one phone number or one e-mail address."
+         },
+         "name": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "What to call a customer the store does not know yet. Never changes the name of one it knows."
+         },
+         "channel": {
+          "type": "string",
+          "enum": [
+           "email",
+           "sms",
+           "whatsapp"
+          ]
+         },
+         "words": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "The sentence the person agreed to, as they read it (at most 500 characters). The box beside it starts empty."
+         },
+         "page": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Where they saw it: a path of the store (`/products/tee`), or a place (\"Till 2\")."
+         }
+        },
+        "required": [
+         "channel",
+         "words"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "consent": {
+        "type": "object",
+        "properties": {
+         "customerId": {
+          "type": "string"
+         },
+         "channel": {
+          "type": "string",
+          "enum": [
+           "email",
+           "sms",
+           "whatsapp"
+          ]
+         },
+         "status": {
+          "type": "string",
+          "enum": [
+           "subscribed",
+           "pending",
+           "unsubscribed",
+           "not_subscribed"
+          ]
+         }
+        },
+        "required": [
+         "customerId",
+         "channel",
+         "status"
+        ]
+       }
+      },
+      "required": [
+       "consent"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
   "customer_segments.create": {
    "method": "POST",
    "path": "/api/v1/admin/resources/customer-segments",

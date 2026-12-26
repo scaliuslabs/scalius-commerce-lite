@@ -26,6 +26,7 @@ export * from "./admin/archive";
 export * from "./status/lifecycle";
 export * from "./account-orders";
 export * from "./account-claims";
+export * from "./order-proof";
 export * from "./payment-recovery";
 export * from "./order-support-requests";
 export * from "./returns/returns";

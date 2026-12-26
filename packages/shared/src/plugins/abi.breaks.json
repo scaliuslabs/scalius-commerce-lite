@@ -5514,5 +5514,19 @@
     "change": "providers.courier.findShipment output [variant 0].label[variant 1].pdfBase64: pattern changed.",
     "reason": "Pre-release (a label is a PDF, Dec 26, 2026): `label.pdfBase64` may hold line breaks, and must be the base64 of a PDF of at most 1 MiB. A store keeps no other file; it books the parcel all the same and says that the label is missing.",
     "type": "break"
+  },
+  {
+    "snapshot": "./abi.manifest.snapshot.json",
+    "from": "fc0359917f50afff",
+    "change": "manifest storefront: the default changed from {\"sections\":[],\"components\":[],\"head\":false,\"scripts\":[],\"proxy\":false,\"extensions\":[],\"skins\":[],\"templates\":[],\"pagePresets\":[],\"islands\":[],\"stylesheet\":false,\"connect\":[]} to none.",
+    "reason": "Pre-release (after the purchase, Dec 26, 2026): nothing changes for an app: a part left out still reads as empty. An order slot's `fields` are cleaned as they are read, and a JSON Schema names no default for a part with such a field.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.manifest.snapshot.json",
+    "from": "fc0359917f50afff",
+    "change": "manifest storefront.extensions: the default changed from [] to none.",
+    "reason": "Pre-release (after the purchase, Dec 26, 2026): nothing changes for an app: a part left out still reads as empty. An order slot's `fields` are cleaned as they are read, and a JSON Schema names no default for a part with such a field.",
+    "type": "break"
   }
 ]

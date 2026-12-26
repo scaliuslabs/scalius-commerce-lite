@@ -274,7 +274,9 @@ export function createCheckoutAppFunctions(options: CheckoutAppFunctionsOptions)
           const installation = registrations.find((entry) => entry.installation.pluginId === result.pluginId)!.installation;
           const prefix = `${result.pluginId}.`;
           const values = Object.fromEntries(Object.entries(input.attributes ?? {}).filter(([key]) => key.startsWith(prefix)).map(([key, value]) => [key.slice(prefix.length), value]));
-          const block = { appId: result.pluginId, releaseId: installation.bundleSha256, target, attributes: attributeApps.get(result.pluginId)?.fields ?? [], values };
+          const asked = installation.manifest.storefront.extensions.find((extension) => extension.target === target)?.fields;
+          const inputs = asked && localizedCheckoutAttributes(asked, textOf(installation), (each) => each.storefront?.fields);
+          const block = { appId: result.pluginId, releaseId: installation.bundleSha256, target, attributes: attributeApps.get(result.pluginId)?.fields ?? [], values, ...(inputs ? { inputs } : {}) };
           if (!perLine) {
             if (result.output.ui) slotBlocks.push({ ...block, ui: result.output.ui.root });
             continue;
@@ -295,7 +297,7 @@ export function createCheckoutAppFunctions(options: CheckoutAppFunctionsOptions)
         bytes += encoder.encode(JSON.stringify(block)).byteLength;
         return bytes <= BUYER_UI_RESPONSE_MAX_BYTES;
       });
-      try { return await prepareBuyerUiBlocks(options.db, blocks, registrations, options.env.CDN_DOMAIN_URL); } catch { return []; }
+      try { return await prepareBuyerUiBlocks(options.db, blocks, registrations, options.env.CDN_DOMAIN_URL, input.order?.orderId); } catch { return []; }
     },
     async runOffers(appIds, given) {
       // Only the named apps' pricing, outside the order's path: never blocking, no circuit, no pace; a failure

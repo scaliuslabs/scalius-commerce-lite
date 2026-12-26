@@ -241,14 +241,17 @@ export const NEWSLETTER_IP_RATE_LIMIT = { attempts: 20, windowSeconds: 10 * 60 }
 
 export async function enforceNewsletterSignupRateLimits(
     db: Database,
-    input: { ip: string; contacts: string[]; hashKey?: string; nowSeconds?: number },
+    /** `ip` null: an app sends the sign-up (its own route already counts its visitors), so only the contact's count holds. */
+    input: { ip: string | null; contacts: string[]; hashKey?: string; nowSeconds?: number },
 ): Promise<void> {
     const nowSeconds = input.nowSeconds ?? currentUnixSeconds();
-    const ip = input.ip.trim() || "unknown";
-    const flood = await consumeRateLimitBucket(db, {
-        scope: "ip", subject: `newsletter|${ip}`, ...NEWSLETTER_IP_RATE_LIMIT, hashKey: input.hashKey, nowSeconds,
-    });
-    if ("retryAfterSeconds" in flood) throw new RateLimitError("Too many signups.", flood.retryAfterSeconds);
+    if (input.ip !== null) {
+        const ip = input.ip.trim() || "unknown";
+        const flood = await consumeRateLimitBucket(db, {
+            scope: "ip", subject: `newsletter|${ip}`, ...NEWSLETTER_IP_RATE_LIMIT, hashKey: input.hashKey, nowSeconds,
+        });
+        if ("retryAfterSeconds" in flood) throw new RateLimitError("Too many signups.", flood.retryAfterSeconds);
+    }
     for (const contact of [...new Set(input.contacts.map((value) => value.trim().toLowerCase()).filter(Boolean))]) {
         const bucket = await consumeRateLimitBucket(db, {
             scope: "identifier", subject: `newsletter|${contact}`, ...NEWSLETTER_CONTACT_RATE_LIMIT, hashKey: input.hashKey, nowSeconds,

@@ -586,6 +586,19 @@ Declare versioned updates of your own data in `manifest.migrations` and one hand
 
 **Storefront proxy.** With `storefront.proxy`, `/apps/<id>/*` on the store's origin reaches your public routes. `request.customer` holds the signed-in customer's id and the roles your app gave them, never a session cookie, and only for a navigation or a script's fetch: an image, stylesheet, font or other subresource request (its `Sec-Fetch-Dest`) arrives with no customer, and one from a buyer's own page (account, receipt, checkout, …) never arrives. So a personalised `<img src="/apps/<your app>/…">` cannot show a signed-in buyer's own picture or count: fetch personal data from an island (`fetchApp`) instead. For a page navigation, answer `{ page: { title, description?, component, props, index? } }` (the store draws your `page` component from `props`, at most 64 KiB) or `{ redirect: "/a/store/path" }`. Proxy pages are `noindex` unless `index: true`.
 
+**A page or form for one order.** Write `needs: "order"` on the public route and the store lets in only the buyer of that order: the browser that placed it, or that opened it on Track your order with a code, or the account it is saved to. A guest counts too. The address names the order, `/apps/<id>/return?order=<order id>`; keep the query in your form's `action`.
+
+```ts fragment
+// manifest: storefront: { proxy: true }, routes: { public: [{ name: "return", methods: ["GET", "POST"], needs: "order" }] }
+return: async (request, ctx) => {
+  const { id } = request.order!; // proven; what a form says of an order is only the form's word
+  const { data } = await ctx.api.call("orders.get", { path: { id } }); // read_orders
+  // …
+},
+```
+
+Everybody else never reaches your code. A page leads them to Track your order, a script reads 401 `order_proof_required`. A payment link proves nothing: whoever holds it may be paying for somebody else. The order of a person whose data was erased, or one in the trash, is nobody's. `needs: "customer"` asks for a sign-in in the same way (401 `sign_in_required`). Answers of both are never cached. In a test pass the proof: `harness.route("public", "return", { method: "POST", order: { id: "ord_1" }, body })`. The [`returns` example](../examples/returns/src/index.ts) has it all.
+
 ### Devices outside the dashboard
 
 Your app's phone app, card reader or till calls your admin routes as a staff member. Mark each route it needs `external: true`; every other route answers it 403. The merchant approves each such route by name, when they install the app and when an update opens another: until then it answers the dashboard only.
@@ -763,6 +776,17 @@ await ctx.messaging.sms({ to: { order: event.resource.id }, text: { en: "Your or
 | `{ address }` | A staff member's email | Nothing extra |
 | `{ address }` | An address a declared `messaging.recipients` field holds | The declaration; the consent screen lists it |
 | `{ address }` | Anyone else | `send_messages_any`; otherwise `messaging_recipient_not_allowed`. In an admin route also the person's own right to send marketing, or a right of yours that lends `send_messages_any` |
+
+**A yes your app collects** (a pop-up, a chat, a till) goes to the store with the words the person saw, and `write_marketing`:
+
+```ts fragment
+const { data } = await ctx.api.call("customer_consents.create", {
+  body: { contact: { phone: form.phone }, channel: "sms", words: "Text me offers. I can stop any time.", page: "/products/tee" },
+});
+data?.consent.status; // "received", or "pending" when the store confirms by e-mail: the same for everybody
+```
+
+Somebody new becomes a customer; whoever said no before stays out, and the answer does not tell you: whether a number once said no is not a visitor's to learn. Name a customer you know with `customerId` instead and `status` says how it stands (`subscribed`, `pending`, `unsubscribed`). Start the box unticked, and record it only when they tick it. The customer's page shows staff your app, the page and the words.
 
 With `marketing: true` (`write_marketing`) a message goes only to a subscribed customer, or an order's subscribed customer, at the address they subscribed; email carries the unsubscribe footer. `push` takes a customer, or an order for its signed-in buyer (`delivered: false` for a guest).
 

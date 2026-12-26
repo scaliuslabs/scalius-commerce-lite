@@ -27,6 +27,7 @@ export function pluginTestEnv(binding: D1Database, overrides: Record<string, unk
     JWT_SECRET: "plugin-bundled-test-jwt-secret-0123456789abcdef",
     BETTER_AUTH_SECRET: "plugin-bundled-test-auth-secret-0123456789abcdef",
     CREDENTIAL_ENCRYPTION_KEY: PLUGIN_TEST_CREDENTIAL_KEY,
+    SCALIUS_SECRET: "plugin-bundled-test-master-secret-0123456789abcdef",
     ...overrides,
   } as unknown as Env;
 }

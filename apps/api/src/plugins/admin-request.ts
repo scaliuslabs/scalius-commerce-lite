@@ -15,6 +15,9 @@ import { ForbiddenError, UnauthorizedError } from "../utils/api-error";
 import { routedApiPath } from "../utils/routed-path";
 import { isOperationAvailableToPlugins, principalForOperation, resolvePluginPrincipal } from "./authority";
 
+/** Operations behind `marketing.send` that send no marketing: a visitor's yes in an app's pop-up is written down with no staff member there. */
+const SENDS_NO_MARKETING: ReadonlySet<string> = new Set(["dashboard.resources.customer_consents.create"]);
+
 export async function authorizePluginAdminRequest(c: Context, dispatched: PluginPrincipal): Promise<void> {
   // The dispatcher's set of rights leaned on: its audit row names those the route asks for too.
   const principal = await resolvePluginPrincipal(c.get("db"), dispatched.pluginId, dispatched.operator, dispatched.lent?.used);
@@ -33,7 +36,7 @@ export async function authorizePluginAdminRequest(c: Context, dispatched: Plugin
   if (!routeRuleAllows(routePermission, principal.permissions, { anyAdmin: false })) throw new ForbiddenError("You do not have permission to perform this action");
   // A grant permits the app to offer marketing, not to send it unattended.
   // Scheduled jobs have no operator; their immutable approved runs use a separate consumer.
-  if (routePermission.permission === "marketing.send" && !principal.operator) {
+  if (routePermission.permission === "marketing.send" && !principal.operator && !SENDS_NO_MARKETING.has(operation.operationId)) {
     throw new ForbiddenError("A staff member with marketing.send must approve this action.");
   }
   c.set("pluginPrincipal", principalForOperation(principal, operation));
