@@ -15,7 +15,7 @@ import { adminRouter } from "./admin-router";
 import { MAX_LINE_QUANTITY, MAX_ORDER_LINES } from "@scalius/shared/order-limits";
 import { LINE_PROPERTY_INPUT_LIMITS } from "@scalius/shared/line-properties";
 import type { Context } from "hono";
-import { and, eq, gte, inArray, isNotNull, isNull, sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { customerTagLinks, customers, INVENTORY_LOCATION_KINDS, INVENTORY_LOCATION_STATUSES, orders, productVariants, products, salesChannelLocations } from "@scalius/database/schema";
 import { canViewLocationDetails, listInventoryLocations } from "@scalius/core/modules/inventory";
 import { isoTimestampSchema } from "../../schemas/timestamps";
@@ -34,7 +34,7 @@ import { validatedRequest } from "../../openapi/operation-registry/define";
 import { paymentTermsSchema } from "@scalius/shared/payment-terms";
 import { placeManualOrder, quoteManualOrderPlacementOfRequest } from "./orders/create";
 import { created, ok } from "../../utils/api-response";
-import { epochSeconds, resourcePage, resourcePageQuery, updatedOrder } from "../../utils/resource-page";
+import { resourcePage, resourcePageQuery, updatedOrder } from "../../utils/resource-page";
 import {
   jsonBody,
   jsonResponse,
@@ -183,7 +183,6 @@ app.openapi(createRoute({
   if (query.phone) assertContactFilterAllowed(c, "phone", "phone");
   const db = c.get("db");
   const where: SQL[] = [trashFilter(orders.deletedAt, query.trashed === "true", query.ids !== undefined || query.discountCode !== undefined)];
-  if (query.updatedSince) where.push(gte(sql`${orders.updatedAt}`, epochSeconds(query.updatedSince)));
   if (query.status) where.push(eq(orders.status, query.status as typeof orders.$inferSelect.status));
   if (query.paymentStatus) where.push(eq(orders.paymentStatus, query.paymentStatus as typeof orders.$inferSelect.paymentStatus));
   if (query.fulfillmentStatus) where.push(eq(orders.fulfillmentStatus, query.fulfillmentStatus as typeof orders.$inferSelect.fulfillmentStatus));
@@ -198,8 +197,8 @@ app.openapi(createRoute({
   const order = updatedOrder(orders.updatedAt, orders.id);
   const page = await resourcePage({
     order,
-    cursor: query.cursor,
-    limit: query.limit,
+    db,
+    query,
     where,
     ids: (fields, condition, limit) => db.select(fields).from(orders).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: (ids) => readOrderRepresentations(db, ids),
@@ -877,7 +876,6 @@ app.openapi(createRoute({
     where.push(trashFilter(products.deletedAt, false, query.ids !== undefined));
     if (query.status) where.push(eq(products.isActive, query.status === "active"));
   }
-  if (query.updatedSince) where.push(gte(sql`${products.updatedAt}`, epochSeconds(query.updatedSince)));
   const productIds = idsCondition(products.id, query.ids);
   if (productIds) where.push(productIds);
   if (query.categoryId) where.push(eq(products.categoryId, query.categoryId));
@@ -896,8 +894,8 @@ app.openapi(createRoute({
   const order = updatedOrder(products.updatedAt, products.id);
   const page = await resourcePage({
     order,
-    cursor: query.cursor,
-    limit: query.limit,
+    db,
+    query,
     where,
     ids: (fields, condition, limit) => db.select(fields).from(products).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: (ids) => readProductRepresentations(db, ids),
@@ -996,7 +994,6 @@ app.openapi(createRoute({
   if (query.phone) assertContactFilterAllowed(c, "phone", "phone");
   const db = c.get("db");
   const where: SQL[] = [trashFilter(customers.deletedAt, query.trashed === "true", query.ids !== undefined)];
-  if (query.updatedSince) where.push(gte(sql`${customers.updatedAt}`, epochSeconds(query.updatedSince)));
   // An app acts for the person behind the contact (a chat, points, a call): never on an account that only typed it.
   if (query.email) where.push(inArray(customers.email, [...new Set([query.email, query.email.toLowerCase()])]), emailIsTheirs());
   if (query.phone) where.push(sql`${customers.phone} = ${query.phone}`, phoneIsTheirs());
@@ -1009,8 +1006,8 @@ app.openapi(createRoute({
   const order = updatedOrder(customers.updatedAt, customers.id);
   const page = await resourcePage({
     order,
-    cursor: query.cursor,
-    limit: query.limit,
+    db,
+    query,
     where,
     ids: (fields, condition, limit) => db.select(fields).from(customers).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: (ids) => readCustomerRepresentations(db, ids),

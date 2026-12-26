@@ -18,7 +18,7 @@
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
-import { eq, gte, isNull, sql, type SQL } from "drizzle-orm";
+import { eq, isNull, sql, type SQL } from "drizzle-orm";
 import { digitalAssets, digitalEntitlements, orders } from "@scalius/database/schema";
 import { keysetOrderBy } from "@scalius/core/utils/keyset";
 import {
@@ -36,7 +36,7 @@ import { getCredentialEncryptionKey } from "../../utils/encryption-key";
 import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { isoTimestampSchema } from "../../schemas/timestamps";
 import { nextCursorSchema } from "../../utils/bounded-page";
-import { epochSeconds, resourcePage, resourcePageQuery, updatedOrder } from "../../utils/resource-page";
+import { resourcePage, resourcePageQuery, updatedOrder } from "../../utils/resource-page";
 import { afterResponse, executionContextOf } from "../../background/after-response";
 import { idempotencyKeyHeaderSchema } from "./idempotency";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
@@ -172,12 +172,11 @@ app.openapi(createRoute({
   const db = c.get("db");
   const where: SQL[] = [];
   if (query.productId) where.push(eq(digitalAssets.productId, query.productId));
-  if (query.updatedSince) where.push(gte(sql`${digitalAssets.updatedAt}`, epochSeconds(query.updatedSince)));
   const order = updatedOrder(digitalAssets.updatedAt, digitalAssets.id);
   const page = await resourcePage({
     order,
-    cursor: query.cursor,
-    limit: query.limit,
+    db,
+    query,
     where,
     ids: (fields, condition, limit) => db.select(fields).from(digitalAssets).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: async (ids) => (await readDigitalAssetViews(db, ids)).map(assetResource),
@@ -230,13 +229,12 @@ app.openapi(createRoute({
   const where: SQL[] = [isNull(orders.deletedAt)];
   if (query.orderId) where.push(eq(digitalEntitlements.orderId, query.orderId));
   if (query.customerId) where.push(eq(orders.customerId, query.customerId));
-  if (query.updatedSince) where.push(gte(sql`${digitalEntitlements.updatedAt}`, epochSeconds(query.updatedSince)));
   const order = updatedOrder(digitalEntitlements.updatedAt, digitalEntitlements.id);
   const now = Math.floor(Date.now() / 1000);
   const page = await resourcePage({
     order,
-    cursor: query.cursor,
-    limit: query.limit,
+    db,
+    query,
     where,
     ids: (fields, condition, limit) => db.select(fields).from(digitalEntitlements)
       .innerJoin(orders, eq(orders.id, digitalEntitlements.orderId))

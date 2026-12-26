@@ -18,7 +18,7 @@ import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import { characterText } from "../../schemas/text";
 import { adminRouter } from "./admin-router";
-import { eq, gte, type SQL } from "drizzle-orm";
+import { eq, type SQL } from "drizzle-orm";
 import { productReviews } from "@scalius/database/schema";
 import {
   APP_REVIEW_CREATE_STATUSES,
@@ -93,12 +93,11 @@ app.openapi(createRoute({
   if (query.productId) where.push(eq(productReviews.productId, query.productId));
   if (query.status) where.push(eq(productReviews.status, query.status));
   if (query.customerId) where.push(eq(productReviews.customerId, query.customerId));
-  if (query.updatedSince) where.push(gte(productReviews.updatedAt, epochSeconds(query.updatedSince)));
   const order = updatedOrder(productReviews.updatedAt, productReviews.id);
   const page = await resourcePage({
     order,
-    cursor: query.cursor,
-    limit: query.limit,
+    db,
+    query,
     where,
     ids: (fields, condition, limit) => db.select(fields).from(productReviews).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: (ids) => readReviewRepresentations(db, ids),

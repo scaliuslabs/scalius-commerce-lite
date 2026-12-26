@@ -8,14 +8,14 @@
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
-import { eq, gte, sql, type SQL } from "drizzle-orm";
+import { eq, sql, type SQL } from "drizzle-orm";
 import { promotions } from "@scalius/database/schema";
 import { EVENT_REPRESENTATION_SCHEMAS } from "@scalius/shared/events";
 import { keysetOrderBy } from "@scalius/core/utils/keyset";
 import { ok } from "../../utils/api-response";
 import { jsonResponse, namedSharedSchema, successEnvelope } from "../../schemas/responses";
 import { nextCursorSchema } from "../../utils/bounded-page";
-import { epochSeconds, resourcePage, resourcePageQuery, updatedOrder } from "../../utils/resource-page";
+import { resourcePage, resourcePageQuery, updatedOrder } from "../../utils/resource-page";
 import { readDiscountRepresentations } from "../../events/discount-representations";
 import { idsCondition, listIdsQuery } from "./resources";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
@@ -48,14 +48,13 @@ app.openapi(createRoute({
   const db = c.get("db");
   const where: SQL[] = [];
   if (query.status) where.push(eq(promotions.status, query.status));
-  if (query.updatedSince) where.push(gte(sql`${promotions.updatedAt}`, epochSeconds(query.updatedSince)));
   const named = idsCondition(promotions.id, query.ids);
   if (named) where.push(named);
   const order = updatedOrder(promotions.updatedAt, promotions.id);
   const page = await resourcePage({
     order,
-    cursor: query.cursor,
-    limit: query.limit,
+    db,
+    query,
     where,
     ids: (fields, condition, limit) => db.select(fields).from(promotions).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: (ids) => readDiscountRepresentations(db, ids),

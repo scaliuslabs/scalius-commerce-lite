@@ -42,7 +42,7 @@ import {
 import { nextCursorSchema } from "../../utils/bounded-page";
 import { ok } from "../../utils/api-response";
 import { AppError, NotFoundError, ValidationError } from "../../utils/api-error";
-import { epochSeconds, keysetRowsPage, resourcePageQueryWith, resourceRowFields } from "../../utils/resource-page";
+import { keysetRowsPage, resourcePageQueryWith, resourceRowFields } from "../../utils/resource-page";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
@@ -111,12 +111,12 @@ app.openapi(createRoute({
     where.push(sql`${orderItemWarranties.revisionId} IN (SELECT plan_revision.id FROM warranty_policy_revisions AS plan_revision
       JOIN warranty_policies AS plan ON plan.id = plan_revision.policy_id WHERE plan.app_key = ${query.policyKey}${owner})`);
   }
-  if (query.updatedSince) where.push(sql`${UPDATED} >= ${epochSeconds(query.updatedSince)}`);
   const page = await keysetRowsPage({
     shape: LIST_CURSOR,
     after: (cursor) => keysetCondition(LIST_ORDER, cursor),
-    cursor: query.cursor,
-    limit: query.limit,
+    db,
+    query,
+    updated: UPDATED,
     where,
     rows: (condition, limit) => db.select(resourceRowFields(LIST_ORDER)).from(orderItemWarranties)
       .where(condition ?? and(...where)).orderBy(UPDATED, orderItemWarranties.id).limit(limit).all(),

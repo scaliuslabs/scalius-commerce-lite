@@ -36,7 +36,7 @@ import { keysetCondition, keysetOrderBy } from "@scalius/core/utils/keyset";
 import type { ListCursorShape } from "@scalius/shared/pagination";
 import { isoTimestampSchema } from "../../schemas/timestamps";
 import { nextCursorSchema } from "../../utils/bounded-page";
-import { epochSeconds, keysetRowsPage, resourcePageQuery, resourceRowFields, updatedOrder } from "../../utils/resource-page";
+import { keysetRowsPage, resourcePageQuery, resourceRowFields, updatedOrder } from "../../utils/resource-page";
 import { idsCondition, listIdsQuery } from "./resources";
 import { ATTRIBUTE_VALUE_MAX_LENGTH } from "@scalius/shared/catalog-attributes";
 import { readStoreCurrency } from "@scalius/core/modules/markets";
@@ -52,7 +52,7 @@ import { readProductRepresentations } from "../../events/representations";
 import { refreshRecommendationsAfterWrite } from "../../background/catalog";
 import { products } from "@scalius/database/schema";
 import { isDatabaseError, type Database } from "@scalius/database/client";
-import { and, gte, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
+import { and, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import { LIMITS, storeLimits } from "@scalius/shared/capacity";
 import { idempotencyKeyHeaderSchema } from "./idempotency";
 import { registerAppContentRoutes } from "./resources-app-content";
@@ -572,13 +572,13 @@ app.openapi(createRoute({
     ? (trashed ? sql`+${products.deletedAt} IS NOT NULL` : sql`+${products.deletedAt} IS NULL`)
     : (trashed ? isNotNull(products.deletedAt) : isNull(products.deletedAt))];
   if (named) where.push(named);
-  if (query.updatedSince) where.push(gte(sql`${products.updatedAt}`, epochSeconds(query.updatedSince)));
   const order = updatedOrder(products.updatedAt, products.id);
   const page = await keysetRowsPage({
     shape: SPEC_CURSOR,
     after: (cursor) => keysetCondition(order, cursor),
-    cursor: query.cursor,
-    limit: query.limit,
+    db,
+    query,
+    updated: products.updatedAt,
     where,
     rows: (condition, limit) => db.select(resourceRowFields(order)).from(products).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: (rows) => readProductSpecResources(db, rows.map((row) => row.id)),

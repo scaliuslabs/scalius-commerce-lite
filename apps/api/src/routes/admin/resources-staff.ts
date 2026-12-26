@@ -33,7 +33,7 @@ import { NotFoundError } from "../../utils/api-error";
 import { jsonResponse, successEnvelope } from "../../schemas/responses";
 import { isoTimestampSchema } from "../../schemas/timestamps";
 import { nextCursorSchema } from "../../utils/bounded-page";
-import { epochSeconds, resourcePage, resourcePageQuery, updatedOrder } from "../../utils/resource-page";
+import { resourcePage, resourcePageQuery, updatedOrder } from "../../utils/resource-page";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
@@ -138,12 +138,11 @@ app.openapi(createRoute({
     const active = activeCondition(Math.floor(Date.now() / 1000));
     where.push(query.active === "true" ? active : sql`NOT ${active}`);
   }
-  if (query.updatedSince) where.push(sql`${user.updatedAt} >= ${epochSeconds(query.updatedSince)}`);
   const order = updatedOrder(user.updatedAt, user.id);
   const page = await resourcePage({
     order,
-    cursor: query.cursor,
-    limit: query.limit,
+    db,
+    query,
     where,
     ids: (fields, condition, limit) => db.select(fields).from(user).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: (ids) => readStaffMembers(db, ids),
