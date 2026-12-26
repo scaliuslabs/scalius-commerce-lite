@@ -199,7 +199,7 @@ const BOUTIQUE: Look = {
       toolbar: ["breadcrumb", "result-count", "sort", "applied-chips"],
       surface: "page", band: "inline",
     },
-    product: { gallery: ["portrait"], buyBox: { cta: "stack" }, below: ["description", "spec_table", "content_blocks", "policies", "reviews", "related"] },
+    product: { gallery: ["portrait"], buyBox: { cta: "stack", details: "buy-box" }, below: ["spec_table", "content_blocks", "policies", "reviews", "related"] },
     footer: ["columns"],
   },
   home: [

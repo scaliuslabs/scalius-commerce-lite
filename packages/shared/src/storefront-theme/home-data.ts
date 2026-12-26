@@ -222,8 +222,8 @@ function readPage(sections: readonly StorefrontSection[], homeMode: StorefrontHo
   const objects = new Map<string, HomeObjectRequest>();
   const pickedIds = new Set<string>();
   let brandLimit = 0;
-  // A product homepage that names no product opens on the newest.
-  if (homeMode.kind === "product" && homeMode.productId === null) lists.set("newest", { key: "newest", source: { kind: "newest" }, limit: 1 });
+  // A product homepage that names no product opens on the newest that can be bought.
+  if (homeMode.kind === "product" && homeMode.productId === null) lists.set("newest", { key: "newest", source: { kind: "newest" }, limit: HOME_COLLECTIONS_FALLBACK_LIMIT });
   let topCategories = 0;
   for (const shown of sections) {
     if (shown.hidden) continue;

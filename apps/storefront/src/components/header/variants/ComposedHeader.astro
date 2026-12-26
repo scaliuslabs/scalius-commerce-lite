@@ -620,6 +620,11 @@ const style = `--hdr-main: ${spec.mainHeight}rem; --hdr-menu: ${spec.menuHeight 
 
     .hdr-actions {
       gap: 0.25rem;
+      /* The last icon's drawing, not its 44px target, ends at the page's edge. */
+      margin-inline-end: -0.6875rem;
+    }
+
+    .hdr-actions:has(#cart-total-display) {
       margin-inline-end: 0;
     }
 
@@ -660,6 +665,11 @@ const style = `--hdr-main: ${spec.mainHeight}rem; --hdr-menu: ${spec.menuHeight 
       justify-content: center;
     }
 
+    /* A menu row starts where the logo and the page do: its first word, not the word's target. */
+    .hdr-menu-inner > :global(.desktop-nav[data-nav-align="start"]) {
+      margin-inline-start: -0.75rem;
+    }
+
     .hdr-menu-row {
       display: block;
       position: relative;
@@ -698,8 +708,8 @@ const style = `--hdr-main: ${spec.mainHeight}rem; --hdr-menu: ${spec.menuHeight 
       clip-path: none;
       display: flex;
       flex-direction: column;
-      min-inline-size: 4.5rem;
-      padding-inline-end: 0.5rem;
+      min-inline-size: 3.5rem;
+      align-items: flex-end;
       line-height: 1.15;
     }
 

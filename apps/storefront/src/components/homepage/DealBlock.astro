@@ -72,7 +72,7 @@ const line = endsAt ? lineAt(endsAt, Date.now()) : null;
       {products.length >= 4 ? (
         <ProductRail title={title} href={null} products={products} currencySymbol={currencySymbol} currencyCode={currencyCode} aboveFold={aboveFold} bare />
       ) : (
-        <ProductGrid>
+        <ProductGrid wholeRows>
           {products.map((product, index) => (
             <ProductCard product={product} currencySymbol={currencySymbol} currencyCode={currencyCode} index={index} aboveFold={aboveFold} />
           ))}

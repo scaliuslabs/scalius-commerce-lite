@@ -57,7 +57,9 @@ const copy = storefrontCopy(language).chrome;
 const label = labelProp ?? copy.nav.main;
 const items = (Array.isArray(navigation) ? navigation : []).filter((item) => item?.title);
 const moreId = `${id}-more`;
-const hasExtras = extras.length > 0 || allCategories;
+const hasExtras = extras.length > 0;
+// "All categories" alone is the row's last link, not a "More" that holds one; it moves in there with what does not fit.
+const allInRow = allCategories && !hasExtras;
 const link = (item: NavigationItem) => ({
   href: item.href,
   "aria-current": ariaCurrent(navigationCurrent(item, Astro.url)),
@@ -110,6 +112,11 @@ const link = (item: NavigationItem) => ({
         );
       })
     }
+    {allInRow && (
+      <li class="desktop-nav-item" data-nav-index={items.length}>
+        <a class="desktop-nav-link" href="/categories"><span class="nav-label">{copy.nav.allCategories}</span></a>
+      </li>
+    )}
     <li class="desktop-nav-item desktop-nav-more" data-nav-more data-disclosure-item hidden={!hasExtras}>
       <button
         type="button"
@@ -134,7 +141,7 @@ const link = (item: NavigationItem) => ({
               </li>
             );
           })}
-          {allCategories && (
+          {allCategories && !allInRow && (
             <li class="nav-more-extra nav-more-all">
               <a class="nav-dropdown-link" href="/categories">{copy.nav.allCategories}</a>
             </li>
@@ -143,7 +150,7 @@ const link = (item: NavigationItem) => ({
       </div>
     </li>
     {
-      allCategories && (
+      allCategories && !allInRow && (
         <li class="desktop-nav-item desktop-nav-nojs" data-nav-nojs-only>
           <a class="desktop-nav-link" href="/categories">{copy.nav.allCategories}</a>
         </li>

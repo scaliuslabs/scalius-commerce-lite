@@ -65,7 +65,7 @@ const named = photo && categories.every((category) => !category.imageUrl);
       {photo && !named && (
         <ul
           class="cat-photos"
-          style={columns(3, style === "photo-grid" ? 3 : 3, style === "photo-grid" ? 4 : 5)}
+          style={columns(3, 3, style === "photo-grid" ? 4 : 6)}
           data-heritage-departments={style === "photo-grid" ? "" : undefined}
         >
           {categories.map((category) => (
@@ -244,6 +244,7 @@ const named = photo && categories.every((category) => !category.imageUrl);
 
   @media (min-width: 64rem) {
     .cat-photos { grid-template-columns: repeat(var(--cols-desktop), minmax(0, 1fr)); }
+    .cat-photo { aspect-ratio: 1; }
   }
 
   /* Name cards: photo tiles when no category has a photo. */
