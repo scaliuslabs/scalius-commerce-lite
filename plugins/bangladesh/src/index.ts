@@ -95,7 +95,7 @@ const SETTINGS = [
   { key: "gennet_base_url", label: "Account address", type: "url" as const, group: "gennet" as const, help: "Your account's address, for example https://yourshop.gennet.com.bd." },
   text("gennet", "gennet_sid", "Sender ID (SID)", 128),
   url("fraudchecker", "fraudchecker_api_url", "API URL", "https://fraudchecker.link/api/v1/qc/"),
-  secret("fraudchecker", "fraudchecker_token", "Bearer token"),
+  secret("fraudchecker", "fraudchecker_api_key", "API key"),
   url("fraudbd", "fraudbd_api_url", "API URL", "https://fraudbd.com/api/check-courier-info"),
   secret("fraudbd", "fraudbd_api_key", "API key"),
   url("ecourier", "ecourier_api_url", "API URL", "https://backoffice.ecourier.com.bd/api/fraud-status-check"),
@@ -179,7 +179,6 @@ const BN_LABELS: Record<string, string> = {
   "App secret": "অ্যাপ সিক্রেট",
   "API address": "এপিআই ঠিকানা",
   "Account address": "অ্যাকাউন্টের ঠিকানা",
-  "Bearer token": "বেয়ারার টোকেন",
   "Default weight (kg)": "ডিফল্ট ওজন (কেজি)",
   "Delivery type": "ডেলিভারির ধরন",
   Environment: "পরিবেশ",
@@ -402,7 +401,7 @@ export const manifest = {
     courier_history: [
       { id: "fraudbd", name: "FraudBD", countries: ["BD"], operations: ["testConnection"], settings: ["fraudbd_api_url", "fraudbd_api_key"] },
       { id: "ecourier", name: "eCourier Fraud Alert", countries: ["BD"], operations: ["testConnection"], settings: ["ecourier_api_url", "ecourier_api_key", "ecourier_api_secret", "ecourier_user_id"] },
-      { id: "fraudchecker", name: "FraudChecker (custom API)", countries: ["BD"], operations: ["testConnection"], settings: ["fraudchecker_api_url", "fraudchecker_token"] },
+      { id: "fraudchecker", name: "FraudChecker (custom API)", countries: ["BD"], operations: ["testConnection"], settings: ["fraudchecker_api_url", "fraudchecker_api_key"] },
     ],
   },
   routes: {
