@@ -264,6 +264,7 @@ export type StorefrontHomepageSections = {
         description: string | null;
         imageUrl: string | null;
         canonicalPath: string | null;
+        top?: true;
     }>;
     collections: Array<{
         id: string;
