@@ -10,6 +10,8 @@ export const DIALOG_AFTER_MS = 10_000;
 export const PRESS_LASTS_MS = 5_000;
 /** How long the store's own drawer may take from being asked for to being there. */
 const DRAWER_COMES_MS = 3_000;
+/** A dialog that has just come takes no press yet: a finger already on its way was meant for the page. */
+export const DIALOG_DEAF_MS = 500;
 const DIALOG_SEEN = "scalius:float-dialog";
 const BAR_CLOSED = "scalius:float-bar-closed";
 
@@ -28,7 +30,9 @@ let acted = false;
 let pressing = false;
 /** When the store last began to open a drawer of its own. */
 let drawerAt = -Infinity;
-/** The buyer's last press inside each box; none once he closed it. */
+/** When a dialog last opened. */
+let dialogAt = -Infinity;
+/** The buyer's last press inside each box; none once he closed it, or went on to press elsewhere. */
 const pressed = new WeakMap<Element, number>();
 const listeners = new WeakMap<Element, Set<(open: boolean) => void>>();
 /** Where the focus was when a panel opened. */
@@ -74,6 +78,7 @@ function open(box: HTMLElement): boolean {
     if (pressing || now - drawerAt < DRAWER_COMES_MS || visit.get(DIALOG_SEEN) !== null || !(acted || now - began >= DIALOG_AFTER_MS)) return false;
     visit.set(DIALOG_SEEN, box.dataset.appFloatId ?? "");
     box.setAttribute("aria-label", nameOf(box));
+    dialogAt = now;
     box.showModal();
   } else {
     if (now - (pressed.get(box) ?? -Infinity) > PRESS_LASTS_MS) return false;
@@ -173,7 +178,26 @@ function keepClearOfBuying(strip: HTMLElement, root: Document): void {
 /** Hears the buyer's own presses, never one a script made. */
 function hearPresses(root: Document): void {
   let up: ReturnType<typeof setTimeout> | undefined;
-  root.addEventListener("pointerdown", () => { clearTimeout(up); pressing = true; }, { capture: true, passive: true });
+  const strip = root.querySelector("[data-app-floats]");
+  const boxOf = ({ target }: Event) => target instanceof Element ? target.closest("[data-app-float]") : null;
+  const deaf = () => performance.now() - dialogAt < DIALOG_DEAF_MS;
+  /** The press under way went down while its dialog was still deaf: its click is lost too, however late. */
+  let tooEarly = false;
+  root.addEventListener("pointerdown", (event) => {
+    clearTimeout(up);
+    pressing = true;
+    // He has gone on: a panel still loading would open under this finger.
+    for (const box of root.querySelectorAll("[data-app-float]")) if (box !== boxOf(event)) pressed.delete(box);
+    strip?.removeAttribute("data-tabbed");
+  }, { capture: true, passive: true });
+  // The keyboard's focus keeps its box in sight, and only the keyboard's: a text field a finger tapped shows its ring as well.
+  root.addEventListener("keydown", (event) => { if (event.key === "Tab" && event.isTrusted) strip?.setAttribute("data-tabbed", ""); }, { capture: true, passive: true });
+  for (const name of ["pointerdown", "click"]) addEventListener(name, (event) => {
+    if (name === "pointerdown") tooEarly = deaf();
+    if (!(tooEarly || deaf()) || !(boxOf(event) instanceof HTMLDialogElement)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }, { capture: true });
   // The click comes right after the finger leaves; a press that ends without one (a scroll) is over soon after.
   for (const name of ["pointerup", "pointercancel"]) root.addEventListener(name, () => { clearTimeout(up); up = setTimeout(() => { pressing = false; }, 400); }, { capture: true, passive: true });
   root.addEventListener("click", (event) => {

@@ -78,7 +78,7 @@ A chat button, a bar along the edge or a dialog stands over the page in a box th
 | --- | --- | --- |
 | `float.button` | As wide as what you draw, at most 14rem by 3.5rem. On a phone the buttons stand in one row, each at most an equal share of it; on a computer they stand on each other in the corner. At most three show, by app id. | A panel of at most 24rem by 36rem (a phone: the row's width), the only thing there |
 | `float.bar` | Open as the page arrives, one line of at most 4rem. On a phone it has the row to itself. One shows. | |
-| `float.dialog` | Closed and unseen | In the middle, over the dimmed page, with the store's close button. One in a visit over all apps, and `open()` answers false until the buyer has pressed something on the page or has had it for ten seconds, and while a press is under way: call it after something they do, or later. It closes when the store opens the cart, the search or the sign-in. |
+| `float.dialog` | Closed and unseen | In the middle, over the dimmed page, with the store's close button. One in a visit over all apps, and `open()` answers false until the buyer has pressed something on the page or has had it for ten seconds, and while a press is under way: call it after something they do, or later. For its first half second it takes no press: a finger already on its way was not meant for it. It closes when the store opens the cart, the search or the sign-in. |
 
 Nothing you position leaves the box: a `position: fixed; inset: 0` inside it fills the box. While the cookie question is up, or the page's own buy button passes underneath, the boxes stand aside.
 
@@ -94,7 +94,7 @@ On a phone your button's share can be as narrow as 100px. Let the words give way
 
 The box works without JavaScript: draw a link to a chat service, and it is one. An island in it gets `context.float`:
 
-- `open()` turns the button's box into a panel, shows the dialog, or brings back a bar you closed. A panel opens only by the buyer's own press inside your box (within five seconds of it, so you may load something first), never on arrival or from a timer; to speak first, use `float.dialog`. `open()` answers false, and nothing changes, without that press, when something else is open, when this visit has had its dialog, or when the buyer closed the bar; let the link do its work then.
+- `open()` turns the button's box into a panel, shows the dialog, or brings back a bar you closed. A panel opens only by the buyer's own press inside your box (within five seconds of it, so you may load something first, and only until they press elsewhere), never on arrival or from a timer; to speak first, use `float.dialog`. `open()` answers false, and nothing changes, without that press, when something else is open, when this visit has had its dialog, or when the buyer closed the bar; let the link do its work then.
 - `close()` closes it. The buyer can always do the same, with the store's button or Escape, and what they closed stays closed: a panel until their next press in your box, a bar for the visit.
 - `onChange(listener)` calls you now and whenever it opens or closes, whoever did it: show the button or the panel there.
 

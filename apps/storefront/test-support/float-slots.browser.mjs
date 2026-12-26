@@ -137,6 +137,30 @@ async function runCase(size, name) {
       must("a panel by a press in its box", await chat.evaluate((box) => box.hasAttribute("data-open")), true);
       await chat.locator("[data-app-float-close]").click();
       must("the close button over the app's own layer", await chat.evaluate((box) => box.hasAttribute("data-open")), false);
+      // A text field shows its focus after a tap too: the box stands aside for Buy now all the same, and not after a Tab.
+      await chat.evaluate((box) => {
+        const probe = Object.assign(document.createElement("input"), { className: "gf-probe" });
+        probe.style.cssText = "inline-size:24px;color:#000";
+        probe.addEventListener("click", (event) => { event.preventDefault(); event.stopPropagation(); });
+        box.querySelector(".gf-button").prepend(probe);
+      });
+      const underneath = () => page.evaluate(() => {
+        const { top, bottom } = document.querySelector("[data-app-floats] > *").getBoundingClientRect();
+        const buy = document.querySelector('[data-sx-buy="ctas"]').getBoundingClientRect();
+        scrollBy({ top: (buy.top + buy.bottom) / 2 - (top + bottom) / 2, behavior: "instant" });
+      });
+      const seenBox = () => chat.evaluate((box) => box.checkVisibility({ visibilityProperty: true }));
+      const aside = async () => { for (let time = 0; time < 3; time += 1) { await underneath(); await rest(); } return page.evaluate(() => document.querySelector("[data-app-floats]").hasAttribute("data-yield")); };
+      await chat.locator(".gf-probe").click();
+      if (await aside()) must("a tapped field over Buy now", await seenBox(), false);
+      await clear();
+      await chat.locator(".gf-button").focus();
+      await page.keyboard.press("Shift+Tab");
+      await page.keyboard.press("Tab");
+      if (await aside()) must("a box the keyboard is in", await seenBox(), await page.evaluate(() => document.activeElement?.closest("[data-app-float]") !== null));
+      await chat.evaluate((box) => { box.querySelector(".gf-probe").remove(); });
+      await page.mouse.click(4, 4);
+      await clear();
       must("opened again by the app alone", await page.evaluate(() => document.querySelector('[data-app-float="float.button"] scalius-island').float.open()), false);
     }
     // Down the whole page: the buy button passes under them, the buy bar comes and goes.
@@ -146,7 +170,13 @@ async function runCase(size, name) {
       await page.waitForTimeout(260);
       problems.push(...wrong(await standing(page), wide).map((each) => `scrolled to ${y}: ${each}`));
     }
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
     await holds("end");
+    // Nothing of the store's lies under them for good.
+    must("links under a box at the page's end", await page.evaluate(() => [...document.querySelectorAll("footer a, footer button, footer select, .consent-open button")].filter((node) => {
+      const { left, right, top, bottom } = node.getBoundingClientRect();
+      return right > left && bottom > top && [0.1, 0.5, 0.9].some((x) => document.elementFromPoint(left + (right - left) * x, (top + bottom) / 2)?.closest("[data-app-float]"));
+    }).map((node) => node.textContent.trim().slice(0, 30))), []);
     // Where the buy bar's button stood a moment ago, no app stands now.
     if (!wide) {
       const bottom = await page.evaluate(() => document.querySelector('[data-sx-buy="ctas"]').getBoundingClientRect().bottom + scrollY);

@@ -37,6 +37,8 @@ const { close } = Astro.props;
     ))}
   </div>
 )}
+{/* The page ends above them: at its very end nothing of the store's lies under a box for good. */}
+{standing.length > 0 && <div class="app-floats-end" style={`--app-standing:${standing.length}`}></div>}
 {boxes.filter(({ slot }) => slot === "float.dialog").map(({ slot, id, markup }) => (
   <dialog class="app-float app-float-dialog" data-app-float={slot} data-app-float-id={id}>
     <div class="app-float-in"><AppComponent markup={markup} /></div>
@@ -61,10 +63,12 @@ const { close } = Astro.props;
     /* The banner asks first; nothing of an app stands beside it. Nor over the page's own buy button, once it has come
        under them (scripts/app-float.ts), unless the keyboard is in the box. The clip holds an app's `visibility: visible` too. */
     html[data-consent-banner] .app-floats,
-    .app-floats[data-yield] > :not([data-app-float="float.button"][data-open], :has(:focus-visible)) { visibility: hidden; clip-path: inset(50%); }
+    .app-floats[data-yield]:not([data-tabbed]) > :not([data-app-float="float.button"][data-open]),
+    .app-floats[data-yield] > :not([data-app-float="float.button"][data-open], :focus-within) { visibility: hidden; clip-path: inset(50%); }
     /* Shown once, in its place, as the script knows it (which bar, what the buyer closed); without the script soon after. */
     @media (scripting: enabled) { .app-floats:not([data-live]) { animation: app-floats 3s step-end; } }
     @keyframes app-floats { from { visibility: hidden; clip-path: inset(50%); } }
+    .app-floats-end { flex: none; block-size: 4.5rem; }
     .app-float { contain: layout paint; box-sizing: border-box; }
     /* Whatever an app layers stays under the store's close button. */
     .app-float-in { isolation: isolate; position: relative; z-index: 0; min-inline-size: 0; }
@@ -132,6 +136,7 @@ const { close } = Astro.props;
     }
     /* A wide screen: they stand on each other in the corner, the bar below them. */
     @media (min-width: 64rem) {
+      .app-floats-end { block-size: calc(1.5rem + 4rem * var(--app-standing)); }
       .app-floats { flex-direction: column; inset-inline: 0.75rem; inset-block-end: calc(1.25rem + var(--page-bottom-room, 0px)); }
       [data-app-float="float.button"] { max-inline-size: 14.5rem; }
       [data-app-float="float.bar"] { flex: none; align-self: stretch; order: 1; margin: 0.25rem; }
