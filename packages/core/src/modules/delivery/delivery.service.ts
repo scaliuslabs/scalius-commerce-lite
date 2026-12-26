@@ -4,7 +4,7 @@
 // branches on which courier it is.
 import { cashForDueMinor } from "@scalius/shared/currency-policy";
 import { orderDueMinor } from "@scalius/shared/order-due";
-import { DEFAULT_SHIPPING_PROFILE_ID, deliveryProviders, deliveryShipments, inventoryLocations, orders, orderItems, products, productVariants, shippingProfiles, ShipmentStatus, type Order } from "@scalius/database/schema";
+import { DEFAULT_SHIPPING_PROFILE_ID, deliveryProviders, deliveryShipments, orders, orderItems, products, productVariants, shippingProfiles, ShipmentStatus, type Order } from "@scalius/database/schema";
 import { fromMinor } from "@scalius/shared/money";
 import { DELIVERY_HIERARCHY_COUNTRY } from "@scalius/shared/markets";
 import { takesCashAtDoor } from "@scalius/shared/order-admin-actions";
@@ -27,7 +27,7 @@ import {
   type ShipmentOptions,
   type ShipmentResult,
 } from "./types";
-import { and, eq, desc, getTableColumns, isNull, sql } from "drizzle-orm";
+import { and, eq, desc, getTableColumns, isNull, sql, type SQL } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { NotFoundError, ValidationError, ServiceUnavailableError, ConflictError } from "@scalius/core/errors";
 import {
@@ -47,7 +47,7 @@ import type { DeliveryProviderReadinessSummary } from "./provider-readiness";
 import type { Courier, CourierCall, CourierRow, CourierSetup } from "./couriers/port";
 import { courierFor, type CourierProvidersSource } from "./couriers/registry";
 import { readinessMessages } from "@scalius/shared/readiness";
-import { readParcelCustoms } from "./customs";
+import { parcelOriginSql, readParcelCustoms, type ParcelOrigin } from "./customs";
 import { shippingWeightGrams } from "./profile-pricing";
 import { shipmentMove } from "./shipment-move";
 import { applyCourierReport } from "./courier-report";
@@ -523,10 +523,16 @@ export async function lookupShipmentByMerchantOrderId(
  * `foldBuyerOrderLines`), and their weight as the checkout weighs them. Null
  * when no unit has a weight, its profile's or the store's default included.
  */
-export async function readParcel(db: Database, orderId: string): Promise<{ itemCount: number; itemDescription: string; weightGrams: number | null }> {
+export async function readParcel(
+  db: Database,
+  orderId: string,
+  /** Read with it for a courier that declares customs: the place the parcel leaves from (`parcelOriginSql`). */
+  from: SQL<string | null> = sql<string | null>`NULL`,
+): Promise<{ itemCount: number; itemDescription: string; weightGrams: number | null; origin: ParcelOrigin | null }> {
   const lines = await db
     .select({
       id: orderItems.id,
+      from,
       variantId: orderItems.variantId,
       properties: orderItems.properties,
       unitPriceMinor: orderItems.unitPriceMinor,
@@ -549,6 +555,7 @@ export async function readParcel(db: Database, orderId: string): Promise<{ itemC
     itemCount: rows.reduce((sum, row) => sum + row.quantity, 0),
     itemDescription: rows.map((row) => `${row.name} x${row.quantity}`).join(", "),
     weightGrams: Math.round(lines.reduce((sum, line) => sum + shippingWeightGrams(line.weight, line.defaultWeight) * line.left, 0)) || null,
+    origin: lines[0]?.from ? JSON.parse(lines[0].from) as ParcelOrigin : null,
   };
 }
 
@@ -598,17 +605,10 @@ export async function createShipment(
   encryptionKey?: string,
   internalOptions?: ShipmentInternalOptions,
 ): Promise<ShipmentResult & BroughtPaper> {
-  // The order, and the place its parcel leaves from.
+  // Get order
   const [order] = await db
-    .select({
-      ...getTableColumns(orders),
-      paymentPlanStatus: orderPaymentPlanStatusSql(orderId),
-      originId: inventoryLocations.id,
-      originCountry: inventoryLocations.countryCode,
-      originPostalCode: inventoryLocations.postalCode,
-    })
+    .select({ ...getTableColumns(orders), paymentPlanStatus: orderPaymentPlanStatusSql(orderId) })
     .from(orders)
-    .leftJoin(inventoryLocations, sql`${inventoryLocations.id} = coalesce(${orders.fulfillmentLocationId}, (SELECT home.id FROM ${inventoryLocations} AS home WHERE home.is_default = 1))`)
     .where(eq(orders.id, orderId));
 
   if (!order) {
@@ -649,14 +649,13 @@ export async function createShipment(
     throw error;
   }
 
-  const abroad = order.originId && order.originCountry && recipient.countryCode && recipient.countryCode !== order.originCountry
-    ? { locationId: order.originId, country: order.originCountry, postalCode: order.originPostalCode }
-    : null;
-  const [{ itemCount, itemDescription, weightGrams }, earlier, declared] = await Promise.all([
-    readParcel(db, orderId),
+  const [{ itemCount, itemDescription, weightGrams, origin }, earlier] = await Promise.all([
+    readParcel(db, orderId, courier.customs ? parcelOriginSql(order.fulfillmentLocationId) : undefined),
     db.select({ id: deliveryShipments.id }).from(deliveryShipments).where(eq(deliveryShipments.orderId, orderId)),
-    courier.customs && abroad ? readParcelCustoms(db, { label: courier.label, customs: courier.customs }, order, abroad) : null,
   ]);
+  const declared = courier.customs && origin && recipient.countryCode && recipient.countryCode !== origin.country
+    ? await readParcelCustoms(db, { label: courier.label, customs: courier.customs }, order, origin)
+    : null;
   if (declared && "refusal" in declared) return { success: false, code: "courier_customs", message: declared.refusal };
 
   // The local shipment id is the booking's idempotency key: a retry after a

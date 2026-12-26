@@ -1768,7 +1768,7 @@ export async function duplicateProduct(
                     trackInventory: liveVariants[0]?.trackInventory ?? false,
                     stock: 0,
                     weight: liveVariants[0]?.weight ?? null,
-                    customs: liveVariants[0]?.customs,
+                    customs: liveVariants[0]?.customs ?? undefined,
                     fulfillmentKind: liveVariants[0]?.fulfillmentKind ?? "physical",
                 },
             }),

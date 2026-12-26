@@ -5556,6 +5556,11 @@ export type ProductResource = {
             [key: string]: string;
         };
         mediaId: string | null;
+        customs: {
+            code: string | null;
+            originCountry: string | null;
+            description: string | null;
+        } | null;
     }>;
     createdAt: string;
     updatedAt: string;
@@ -33029,6 +33034,23 @@ export type PostApiV1AdminResourcesProductsData = {
              */
             trackInventory?: boolean;
             weightGrams?: number | null;
+            /**
+             * What customs asks when a parcel with it leaves the country: `{ "code": "610910", "originCountry": "BD", "description": "Cotton T-shirt" }`. A fact left out keeps its value; null clears them all.
+             */
+            customs?: {
+                /**
+                 * The customs tariff (HS) code: 6 to 14 digits.
+                 */
+                code?: string | null;
+                /**
+                 * Where the goods were made (ISO 3166-1 alpha-2).
+                 */
+                originCountry?: string | null;
+                /**
+                 * What it is, in English, for customs.
+                 */
+                description?: string | null;
+            } | null;
         }>;
         /**
          * Ready media library files (`media.import_url`), in gallery order; the first is featured.
@@ -35254,6 +35276,23 @@ export type PostApiV1AdminResourcesProductsBatchData = {
                  */
                 trackInventory?: boolean;
                 weightGrams?: number | null;
+                /**
+                 * What customs asks when a parcel with it leaves the country: `{ "code": "610910", "originCountry": "BD", "description": "Cotton T-shirt" }`. A fact left out keeps its value; null clears them all.
+                 */
+                customs?: {
+                    /**
+                     * The customs tariff (HS) code: 6 to 14 digits.
+                     */
+                    code?: string | null;
+                    /**
+                     * Where the goods were made (ISO 3166-1 alpha-2).
+                     */
+                    originCountry?: string | null;
+                    /**
+                     * What it is, in English, for customs.
+                     */
+                    description?: string | null;
+                } | null;
             }>;
             /**
              * Ready media library files (`media.import_url`), in gallery order; the first is featured.
@@ -35400,6 +35439,23 @@ export type PostApiV1AdminResourcesProductsByIdVariantsData = {
          * Its own image: a file in the product's gallery. Omit or null to show the featured image.
          */
         mediaId?: string | null;
+        /**
+         * What customs asks when a parcel with it leaves the country: `{ "code": "610910", "originCountry": "BD", "description": "Cotton T-shirt" }`. A fact left out keeps its value; null clears them all.
+         */
+        customs?: {
+            /**
+             * The customs tariff (HS) code: 6 to 14 digits.
+             */
+            code?: string | null;
+            /**
+             * Where the goods were made (ISO 3166-1 alpha-2).
+             */
+            originCountry?: string | null;
+            /**
+             * What it is, in English, for customs.
+             */
+            description?: string | null;
+        } | null;
     };
     headers?: {
         /**
@@ -35506,6 +35562,23 @@ export type PatchApiV1AdminResourcesProductsByIdVariantsByVariantIdData = {
          * Its own image, a file in the product's gallery; null shows the featured image.
          */
         mediaId?: string | null;
+        /**
+         * What customs asks when a parcel with it leaves the country: `{ "code": "610910", "originCountry": "BD", "description": "Cotton T-shirt" }`. A fact left out keeps its value; null clears them all.
+         */
+        customs?: {
+            /**
+             * The customs tariff (HS) code: 6 to 14 digits.
+             */
+            code?: string | null;
+            /**
+             * Where the goods were made (ISO 3166-1 alpha-2).
+             */
+            originCountry?: string | null;
+            /**
+             * What it is, in English, for customs.
+             */
+            description?: string | null;
+        } | null;
     };
     headers?: {
         /**
@@ -70498,6 +70571,20 @@ export type GetApiV1AdminSettingsStoreSetupSampleCatalogResponses = {
                     requiresShipping: boolean;
                     nonShippingKind?: 'digital' | 'service';
                     imageUrl: string | null;
+                    customs?: {
+                        /**
+                         * The customs tariff (HS) code: 6 to 14 digits.
+                         */
+                        code?: string | null;
+                        /**
+                         * Where the goods were made (ISO 3166-1 alpha-2).
+                         */
+                        originCountry?: string | null;
+                        /**
+                         * What it is, in English, for customs.
+                         */
+                        description?: string | null;
+                    } | null;
                 }>;
                 images?: Array<{
                     url: string;
@@ -70560,6 +70647,20 @@ export type PostApiV1AdminSettingsStoreSetupSampleCatalogProductsData = {
                 requiresShipping: boolean;
                 nonShippingKind?: 'digital' | 'service';
                 imageUrl: string | null;
+                customs?: {
+                    /**
+                     * The customs tariff (HS) code: 6 to 14 digits.
+                     */
+                    code?: string | null;
+                    /**
+                     * Where the goods were made (ISO 3166-1 alpha-2).
+                     */
+                    originCountry?: string | null;
+                    /**
+                     * What it is, in English, for customs.
+                     */
+                    description?: string | null;
+                } | null;
             }>;
             images?: Array<{
                 url: string;
@@ -80161,7 +80262,7 @@ export type PostApiV1AdminOrdersBulkShipResponses = {
                 /**
                  * Why the order was refused; `error` says it in English.
                  */
-                code?: 'refund_in_progress' | 'courier_check' | 'payment_in_progress' | 'on_hold' | 'order_changed' | 'order_gone' | 'order_closed' | 'not_new' | 'not_confirmed' | 'already_sent' | 'nothing_to_ship' | 'money_due' | 'stock_short' | 'courier_not_ready' | 'courier_options' | 'courier_country' | 'courier_places' | 'courier_refused' | 'courier_busy' | 'courier_no_answer' | 'booking_to_finish' | 'failed';
+                code?: 'refund_in_progress' | 'courier_check' | 'payment_in_progress' | 'on_hold' | 'order_changed' | 'order_gone' | 'order_closed' | 'not_new' | 'not_confirmed' | 'already_sent' | 'nothing_to_ship' | 'money_due' | 'stock_short' | 'courier_not_ready' | 'courier_options' | 'courier_country' | 'courier_places' | 'courier_customs' | 'courier_refused' | 'courier_busy' | 'courier_no_answer' | 'booking_to_finish' | 'failed';
                 error?: string;
                 [key: string]: unknown;
             }>;
@@ -80288,7 +80389,7 @@ export type PostApiV1AdminOrdersBulkConfirmResponses = {
                 /**
                  * Why the order was refused; `error` says it in English.
                  */
-                code?: 'refund_in_progress' | 'courier_check' | 'payment_in_progress' | 'on_hold' | 'order_changed' | 'order_gone' | 'order_closed' | 'not_new' | 'not_confirmed' | 'already_sent' | 'nothing_to_ship' | 'money_due' | 'stock_short' | 'courier_not_ready' | 'courier_options' | 'courier_country' | 'courier_places' | 'courier_refused' | 'courier_busy' | 'courier_no_answer' | 'booking_to_finish' | 'failed';
+                code?: 'refund_in_progress' | 'courier_check' | 'payment_in_progress' | 'on_hold' | 'order_changed' | 'order_gone' | 'order_closed' | 'not_new' | 'not_confirmed' | 'already_sent' | 'nothing_to_ship' | 'money_due' | 'stock_short' | 'courier_not_ready' | 'courier_options' | 'courier_country' | 'courier_places' | 'courier_customs' | 'courier_refused' | 'courier_busy' | 'courier_no_answer' | 'booking_to_finish' | 'failed';
                 error?: string;
             }>;
             /**
@@ -80416,7 +80517,7 @@ export type PostApiV1AdminOrdersBulkFulfillResponses = {
                 /**
                  * Why the order was refused; `error` says it in English.
                  */
-                code?: 'refund_in_progress' | 'courier_check' | 'payment_in_progress' | 'on_hold' | 'order_changed' | 'order_gone' | 'order_closed' | 'not_new' | 'not_confirmed' | 'already_sent' | 'nothing_to_ship' | 'money_due' | 'stock_short' | 'courier_not_ready' | 'courier_options' | 'courier_country' | 'courier_places' | 'courier_refused' | 'courier_busy' | 'courier_no_answer' | 'booking_to_finish' | 'failed';
+                code?: 'refund_in_progress' | 'courier_check' | 'payment_in_progress' | 'on_hold' | 'order_changed' | 'order_gone' | 'order_closed' | 'not_new' | 'not_confirmed' | 'already_sent' | 'nothing_to_ship' | 'money_due' | 'stock_short' | 'courier_not_ready' | 'courier_options' | 'courier_country' | 'courier_places' | 'courier_customs' | 'courier_refused' | 'courier_busy' | 'courier_no_answer' | 'booking_to_finish' | 'failed';
                 error?: string;
             }>;
             /**
@@ -81955,6 +82056,11 @@ export type GetApiV1AdminOrdersByIdFormDataResponses = {
                     deletedAt?: NullableTimestamp;
                     stockVersion?: number;
                     version?: number;
+                    customs?: {
+                        code: string | null;
+                        originCountry: string | null;
+                        description: string | null;
+                    } | null;
                 }>;
                 [key: string]: unknown;
             }>;
@@ -85543,6 +85649,20 @@ export type PostApiV1AdminProductsData = {
                  * The SKU's own live warranty policy (wrp_…), exactly when warrantyMode is policy.
                  */
                 warrantyPolicyId?: string | null;
+                customs?: {
+                    /**
+                     * The customs tariff (HS) code: 6 to 14 digits.
+                     */
+                    code?: string | null;
+                    /**
+                     * Where the goods were made (ISO 3166-1 alpha-2).
+                     */
+                    originCountry?: string | null;
+                    /**
+                     * What it is, in English, for customs.
+                     */
+                    description?: string | null;
+                } | null;
                 /**
                  * Cost per item in major units of the store currency. Omit or null for none.
                  */
@@ -85571,6 +85691,20 @@ export type PostApiV1AdminProductsData = {
              * Weight in grams.
              */
             weight?: number | null;
+            customs?: {
+                /**
+                 * The customs tariff (HS) code: 6 to 14 digits.
+                 */
+                code?: string | null;
+                /**
+                 * Where the goods were made (ISO 3166-1 alpha-2).
+                 */
+                originCountry?: string | null;
+                /**
+                 * What it is, in English, for customs.
+                 */
+                description?: string | null;
+            } | null;
             /**
              * physical: shipped or picked up. digital: delivered as files or licence keys after payment. service: performed, nothing delivered (no address needed).
              */
@@ -87435,6 +87569,11 @@ export type GetApiV1AdminProductsByIdResponses = {
                 deletedAt?: NullableTimestamp;
                 stockVersion?: number;
                 version?: number;
+                customs?: {
+                    code: string | null;
+                    originCountry: string | null;
+                    description: string | null;
+                } | null;
                 /**
                  * This SKU is a bundle (kit): made of other SKUs, it holds no stock of its own (`sections/kits`).
                  */
@@ -87644,6 +87783,20 @@ export type PutApiV1AdminProductsByIdData = {
                  * The SKU's own live warranty policy (wrp_…), exactly when warrantyMode is policy.
                  */
                 warrantyPolicyId?: string | null;
+                customs?: {
+                    /**
+                     * The customs tariff (HS) code: 6 to 14 digits.
+                     */
+                    code?: string | null;
+                    /**
+                     * Where the goods were made (ISO 3166-1 alpha-2).
+                     */
+                    originCountry?: string | null;
+                    /**
+                     * What it is, in English, for customs.
+                     */
+                    description?: string | null;
+                } | null;
             }>;
         };
         /**
@@ -87666,6 +87819,20 @@ export type PutApiV1AdminProductsByIdData = {
              * Weight in grams.
              */
             weight: number | null;
+            customs?: {
+                /**
+                 * The customs tariff (HS) code: 6 to 14 digits.
+                 */
+                code?: string | null;
+                /**
+                 * Where the goods were made (ISO 3166-1 alpha-2).
+                 */
+                originCountry?: string | null;
+                /**
+                 * What it is, in English, for customs.
+                 */
+                description?: string | null;
+            } | null;
         };
         /**
          * A product page template id from the theme, or null for the theme's default. Omit to keep.
@@ -88018,6 +88185,11 @@ export type GetApiV1AdminProductsByIdVariantsResponses = {
                 deletedAt?: NullableTimestamp;
                 stockVersion?: number;
                 version?: number;
+                customs?: {
+                    code: string | null;
+                    originCountry: string | null;
+                    description: string | null;
+                } | null;
             }>;
         };
     };
@@ -88060,6 +88232,20 @@ export type PostApiV1AdminProductsByIdVariantsData = {
          * The SKU's own live warranty policy (wrp_…), exactly when warrantyMode is policy.
          */
         warrantyPolicyId?: string | null;
+        customs?: {
+            /**
+             * The customs tariff (HS) code: 6 to 14 digits.
+             */
+            code?: string | null;
+            /**
+             * Where the goods were made (ISO 3166-1 alpha-2).
+             */
+            originCountry?: string | null;
+            /**
+             * What it is, in English, for customs.
+             */
+            description?: string | null;
+        } | null;
         expectedAggregateRevision: number;
     };
     path: {
@@ -88164,6 +88350,11 @@ export type PostApiV1AdminProductsByIdVariantsResponses = {
             deletedAt?: NullableTimestamp;
             stockVersion?: number;
             version?: number;
+            customs?: {
+                code: string | null;
+                originCountry: string | null;
+                description: string | null;
+            } | null;
             aggregateRevision: number;
         };
     };
@@ -88277,6 +88468,20 @@ export type PutApiV1AdminProductsByIdVariantsByVariantIdData = {
          * The SKU's own live warranty policy (wrp_…), exactly when warrantyMode is policy.
          */
         warrantyPolicyId?: string | null;
+        customs?: {
+            /**
+             * The customs tariff (HS) code: 6 to 14 digits.
+             */
+            code?: string | null;
+            /**
+             * Where the goods were made (ISO 3166-1 alpha-2).
+             */
+            originCountry?: string | null;
+            /**
+             * What it is, in English, for customs.
+             */
+            description?: string | null;
+        } | null;
         /**
          * The SKU stockVersion the new quantity was based on. Required with stock.
          */
@@ -88386,6 +88591,11 @@ export type PutApiV1AdminProductsByIdVariantsByVariantIdResponses = {
             deletedAt?: NullableTimestamp;
             stockVersion?: number;
             version?: number;
+            customs?: {
+                code: string | null;
+                originCountry: string | null;
+                description: string | null;
+            } | null;
             aggregateRevision: number;
         };
     };
@@ -88450,6 +88660,20 @@ export type PutApiV1AdminProductsByIdOptionsMatrixData = {
              * The SKU's own live warranty policy (wrp_…), exactly when warrantyMode is policy.
              */
             warrantyPolicyId?: string | null;
+            customs?: {
+                /**
+                 * The customs tariff (HS) code: 6 to 14 digits.
+                 */
+                code?: string | null;
+                /**
+                 * Where the goods were made (ISO 3166-1 alpha-2).
+                 */
+                originCountry?: string | null;
+                /**
+                 * What it is, in English, for customs.
+                 */
+                description?: string | null;
+            } | null;
         }>;
         expectedAggregateRevision: number;
     };
@@ -99655,6 +99879,20 @@ export type PostApiV1AdminImportProductsData = {
                 requiresShipping: boolean;
                 nonShippingKind?: 'digital' | 'service';
                 imageUrl: string | null;
+                customs?: {
+                    /**
+                     * The customs tariff (HS) code: 6 to 14 digits.
+                     */
+                    code?: string | null;
+                    /**
+                     * Where the goods were made (ISO 3166-1 alpha-2).
+                     */
+                    originCountry?: string | null;
+                    /**
+                     * What it is, in English, for customs.
+                     */
+                    description?: string | null;
+                } | null;
             }>;
             images?: Array<{
                 url: string;

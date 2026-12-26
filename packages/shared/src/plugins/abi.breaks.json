@@ -5304,5 +5304,12 @@
   "change": "providers.courier.findShipment output [variant 0].label[variant 1].pdfBase64: pattern changed.",
   "reason": "Pre-release (a label is a PDF, Dec 26, 2026): `label.pdfBase64` may hold line breaks, and must be the base64 of a PDF of at most 1 MiB. A store keeps no other file; it books the parcel all the same and says that the label is missing.",
   "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/shared/src/events-representations.d.ts#variable:EVENT_REPRESENTATION_SCHEMAS: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (customs facts of a SKU, Dec 26, 2026): every variant of a product carries `customs`, what customs asks when a parcel with it leaves the country, or null. An app that reads products reads them as before.",
+  "type": "break"
  }
 ]

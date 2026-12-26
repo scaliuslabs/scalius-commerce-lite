@@ -140,6 +140,7 @@ export const PARCEL_FIXTURE_MANIFEST = {
       name: "Acme Parcel",
       operations: ["findShipment", "verifyWebhook", "testConnection"],
       trackingUrl: "https://parcel.acme.test/t/{trackingId}",
+      customs: { required: ["code", "originCountry"] },
     }],
   },
 } as const;
@@ -171,7 +172,8 @@ export default {
           rawStatus: "Booked",
           chargeMinor: 6000,
           label: null,
-          details: { zone: input.recipient.placeNames.zone, codMinor: input.codAmountMinor, items: input.itemCount },
+          details: { zone: input.recipient.placeNames.zone, codMinor: input.codAmountMinor, items: input.itemCount,
+            ...(input.customs ? { declared: input.customs.lines.map((line) => [line.code, line.originCountry, line.valueMinor].join(" ")).join(", ") + " + " + input.customs.shippingMinor } : {}) },
         };
         await ctx.objects.bookings.put(input.idempotencyKey, { booking });
         await ctx.objects.orders.put(input.orderId, { booking });

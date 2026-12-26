@@ -3,9 +3,9 @@
 // lines as they are (nothing of it is frozen on them) before the booking is
 // written. A parcel at home, or a courier that declares nothing, reads nothing
 // here.
-import { eq, sql } from "drizzle-orm";
+import { eq, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
-import { DEFAULT_SHIPPING_PROFILE_ID, orderItems, products, productVariants, shippingProfiles, type Order } from "@scalius/database/schema";
+import { DEFAULT_SHIPPING_PROFILE_ID, inventoryLocations, orderItems, products, productVariants, shippingProfiles, type Order } from "@scalius/database/schema";
 import { missingCustomsFacts } from "@scalius/shared/bulk-order-refusals";
 import { shareOfUnits } from "@scalius/shared/money-allocation";
 import type { CourierCustoms, CourierCustomsRequirement } from "@scalius/shared/plugins/providers";
@@ -15,6 +15,12 @@ import { shippingWeightGrams } from "./profile-pricing";
 
 /** The place a parcel leaves from. */
 export type ParcelOrigin = CourierCustoms["origin"];
+
+/** That place as JSON, read with the parcel: the order's location, else the store's default. */
+export function parcelOriginSql(fulfillmentLocationId: string | null): SQL<string | null> {
+  const place = fulfillmentLocationId ? sql`place.id = ${fulfillmentLocationId}` : sql`place.is_default = 1`;
+  return sql<string | null>`(SELECT json_object('locationId', place.id, 'country', place.country_code, 'postalCode', place.postal_code) FROM ${inventoryLocations} AS place WHERE ${place})`;
+}
 
 const FACT_WORDS: Record<CourierCustomsRequirement["required"][number], string> = {
   code: "customs (HS) code",
