@@ -5,7 +5,7 @@
 // Noor draws the photos and the folds from the page's data.
 import { BuyForm, Image, Island, ProductModule, Recommendations, Reviews, formatNumber, raw, t, type ProductMainProps, type Renderable, type StorefrontProductMedia, type StorefrontSpecification } from "@scalius/plugin-sdk/storefront";
 import { Icon } from "./icons";
-import { ProductPhoto, lieWhole } from "./photo";
+import { ProductPhoto } from "./photo";
 import { cx, digits, hand, text, type Context, type SkinSettings } from "./ui";
 
 type Product = ProductMainProps["data"]["product"];
@@ -40,14 +40,14 @@ function Photos({ product, context }: { product: Product; context: Context }) {
   const frame = (item: StorefrontProductMedia, index: number, place: number) => {
     const number = formatNumber(context, index + 1);
     // A wide photo that has the row to itself lies in a frame of its own shape, not on an empty table.
-    const shape = item.width && item.height && item.width > item.height && lieWhole(item) ? { "--shape": `${item.width} / ${item.height}` } : undefined;
+    const shape = item.width && item.height && item.width > item.height ? { "--shape": `${item.width} / ${item.height}` } : undefined;
     return (
       <li class="noor-table" style={shape} data-photo={index} data-at={`${formatNumber(context, place + 1)} / ${total}`}>
         <a href={item.video?.url ?? item.url} {...(item.video ? { "data-video": "" } : { "data-zoom": "" })}
           aria-label={item.video
             ? t(context, { en: `Play the video of ${title}`, bn: `${title}: ভিডিও চালান` })
             : t(context, { en: `Photo ${number} of ${total}, open large`, bn: `${total}টি ছবির ${number} নম্বর, বড় করে দেখুন` })}>
-          <Image image={item} loading={place === 0 ? "eager" : "lazy"} class={cx("noor-photo", lieWhole(item) && "is-whole")}
+          <Image image={item} loading={place === 0 ? "eager" : "lazy"} class="noor-photo"
             sizes={place === 0 ? "(min-width: 1360px) 740px, (min-width: 1024px) 55vw, (min-width: 768px) 48vw, 100vw" : "(min-width: 1360px) 360px, (min-width: 1024px) 27vw, (min-width: 768px) 48vw, 100vw"} />
           {item.video ? <span class="noor-photos-play"><Icon name="play" size={20} />{item.video.durationMs ? clock(context, item.video.durationMs) : null}</span> : null}
         </a>

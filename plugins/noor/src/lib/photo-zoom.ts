@@ -122,7 +122,7 @@ export function photoZoom(host: HTMLElement, frames: () => HTMLElement[], words:
     const frame = sources[current]!.getBoundingClientRect();
     const { width, height } = size();
     if (!frame.width || !width || !height) return null;
-    const whole = sources[current]!.querySelector(".is-whole");
+    const whole = getComputedStyle(sources[current]!.querySelector("img")!).objectFit !== "cover";
     const scale = (whole ? Math.min : Math.max)(frame.width / width, frame.height / height);
     const cut = (drawn: number, seen: number) => `${Math.max(0, (1 - seen / drawn) * 50)}%`;
     const now = photo().parentElement!.getBoundingClientRect();
