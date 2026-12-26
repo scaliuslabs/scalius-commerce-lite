@@ -21,6 +21,9 @@ import {
   type StorefrontThemeColors,
   type StorefrontThemeHeaderTone,
 } from "./contrast";
+import { STOREFRONT_PHOTO_FRAMES, type StorefrontPhotoFrame } from "./photo-frames";
+
+export * from "./photo-frames";
 
 /**
  * The rating colour: the amber every reference paints its stars and review
@@ -85,8 +88,6 @@ export type StorefrontThemeRadius = (typeof STOREFRONT_THEME_RADII)[number];
 export type StorefrontThemeButtonShape = (typeof STOREFRONT_THEME_BUTTON_SHAPES)[number];
 export type StorefrontThemeSurface = (typeof STOREFRONT_THEME_SURFACES)[number];
 export type StorefrontImageRatio = (typeof STOREFRONT_IMAGE_RATIOS)[number];
-/** A frame as it is drawn. */
-export type StorefrontPhotoFrame = Exclude<StorefrontImageRatio, "auto">;
 export type StorefrontImageFit = (typeof STOREFRONT_IMAGE_FITS)[number];
 export type StorefrontHeaderTone = (typeof STOREFRONT_HEADER_TONES)[number];
 export type StorefrontContainer = (typeof STOREFRONT_CONTAINERS)[number];
@@ -208,8 +209,6 @@ const CONTAINER_TOKENS = {
   "1440": "90rem",
   full: "160rem",
 } as const satisfies Record<StorefrontContainer, string>;
-/** Each frame's width over its height. */
-export const STOREFRONT_PHOTO_FRAMES = { square: 1, portrait: 4 / 5, phone: 3 / 4, landscape: 4 / 3 } as const satisfies Record<StorefrontPhotoFrame, number>;
 /** Each frame as the `--theme-image-ratio` of the page. */
 export const STOREFRONT_PHOTO_FRAME_CSS = { square: "1 / 1", portrait: "4 / 5", phone: "3 / 4", landscape: "4 / 3" } as const satisfies Record<StorefrontPhotoFrame, string>;
 
