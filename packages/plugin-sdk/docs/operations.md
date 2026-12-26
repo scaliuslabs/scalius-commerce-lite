@@ -2536,7 +2536,6 @@ Body:
 | `delta` | integer | yes | -9007199254740991 to 9007199254740991 |
 | `reason` | "received" \| "correction" \| "damage" \| "theft" \| "return" \| "other" | yes |  |
 | `notes` | string |  | at most 500 characters |
-| `pool` | "stock" \| "preorderStock" |  | default `"stock"` |
 | `locationId` | string |  | 1 to 100 characters |
 | `expectedStockVersion` | integer |  | The SKU's stockVersion you read. Any stock change since is refused with 409 `stock_version_conflict` and nothing changes. Omit it to act on the stock as it is; at least 0 |
 

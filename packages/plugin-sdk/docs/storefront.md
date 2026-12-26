@@ -298,7 +298,7 @@ The keys of `sections`, `components` and `skins` match the manifest's section ty
 ### Primitives
 
 - `Image`: a responsive `<img>` with `srcset` and intrinsic size (no layout shift). Lazy unless `loading="eager"`, which also sets `fetchpriority="high"`; pass `fetchpriority="auto"` for the rest of an eager first row.
-- `Price`: the market's formatted price with an accessible compare-at (`from` for "From …"). A card's `price`, `compareAt` and `percentOff` are one SKU's: with `priceVaries`, the cheapest buyable SKU's price beside its own old price and saving ("From ৳650 ~~৳1,300~~ -50%"), or no old price when that SKU has none. It holds hidden words for screen readers, placed absolutely: a row of cards that scrolls sideways needs `position: relative`, or they widen the page.
+- `Price`: the market's formatted price with an accessible compare-at (`from` for "From …"). Every product you are handed has a price: one whose price a buyer may not see is drawn by the store itself and never reaches your code. A card's `price`, `compareAt` and `percentOff` are one SKU's: with `priceVaries`, the cheapest buyable SKU's price beside its own old price and saving ("From ৳650 ~~৳1,300~~ -50%"), or no old price when that SKU has none. It holds hidden words for screen readers, placed absolutely: a row of cards that scrolls sideways needs `position: relative`, or they widen the page.
 - `Island`: interactive markup (`hydrate`: `visible` (default), `idle`, `load`, `interaction`). Its `props` are JSON in the page, at most 16 KiB (`islandPropsBytes`).
 - `Deferred`: markup laid out only at its moment (below).
 - `Slot`: a unit's component slot, in place.

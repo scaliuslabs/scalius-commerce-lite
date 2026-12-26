@@ -57088,7 +57088,6 @@ export type PostApiV1AdminInventoryByVariantIdAdjustData = {
         delta: number;
         reason: 'received' | 'correction' | 'damage' | 'theft' | 'return' | 'other';
         notes?: string;
-        pool?: 'stock' | 'preorderStock';
         locationId?: string;
         /**
          * The SKU's stockVersion you read. Any stock change since is refused with 409 `stock_version_conflict` and nothing changes. Omit it to act on the stock as it is.

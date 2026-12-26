@@ -1306,8 +1306,8 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       uploads.set(upload.id, upload);
       return uploadView(upload);
     },
-    /** The app's live uploads (an upload the app deleted, or one past its lifetime, is gone). */
-    uploads: (): PluginFile[] => [...uploads.keys()].flatMap((id) => {
+    /** The app's live files, as `ctx.files.get` answers them (one the app deleted, or past its lifetime, is gone). */
+    files: (): PluginFile[] => [...uploads.keys()].flatMap((id) => {
       const upload = liveUpload(id);
       return upload ? [uploadView(upload)] : [];
     }),

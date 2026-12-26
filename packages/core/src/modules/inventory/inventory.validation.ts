@@ -21,8 +21,7 @@ const adjustInventoryFields = {
     delta: signedStockAdjustmentSchema,
     reason: z.enum(["received", "correction", "damage", "theft", "return", "other"]),
     notes: z.string().trim().max(500).optional(),
-    pool: z.enum(["stock", "preorderStock"]).optional().default("stock"),
-    /** On-hand stock only: the active location adjusted; the default location when omitted. */
+    /** The active location adjusted; the default location when omitted. */
     locationId: z.string().trim().min(1).max(100).optional(),
 } as const;
 
@@ -62,9 +61,10 @@ export const optionalStockVersionSchema = z.number().int().min(0).optional()
 /**
  * The stable app API's adjustment (`dashboard.inventory.adjust`): its retry
  * key is the Idempotency-Key header, from which the ledger's operation key
- * is derived.
+ * is derived. A key it does not know is refused, never ignored: what an
+ * adjustment left out would still move the stock.
  */
 export const adjustInventoryRequestSchema = z.object({
     ...adjustInventoryFields,
     expectedStockVersion: optionalStockVersionSchema,
-}).superRefine(validateAdjustmentReason);
+}).strict().superRefine(validateAdjustmentReason);

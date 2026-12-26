@@ -4686,7 +4686,7 @@ export declare function createPluginTestHarness(module: unknown, options?: Plugi
         route: string;
         filename?: string;
     }) => PluginFile;
-    uploads: () => PluginFile[];
+    files: () => PluginFile[];
     readonly breaches: ReadonlyArray<{
         kind: "subrequests";
         at: number;

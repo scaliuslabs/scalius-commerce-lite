@@ -344,7 +344,7 @@ export interface StableOperations {
   };
   /** POST /api/v1/admin/inventory/{variantId}/adjust */
   "inventory.adjust": {
-    input: { path: { variantId: string }; body: { delta: number; reason: "received" | "correction" | "damage" | "theft" | "return" | "other"; notes?: string; pool?: "stock" | "preorderStock"; locationId?: string; expectedStockVersion?: number }; idempotencyKey: string };
+    input: { path: { variantId: string }; body: { delta: number; reason: "received" | "correction" | "damage" | "theft" | "return" | "other"; notes?: string; locationId?: string; expectedStockVersion?: number }; idempotencyKey: string };
     data: { variantId: string; previousStock: number; newStock: number; delta: number; locationId?: string; locationPreviousStock?: number; locationNewStock?: number; variant: StableSchemas["VariantResource"]; [key: string]: unknown };
   };
   /** POST /api/v1/admin/inventory/stock-set */
