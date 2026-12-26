@@ -507,8 +507,8 @@ const REGRESSIONS = {
   } } } },
   "a line's details as its values on one line": { privatePages: { pages: { cart: { items: { line: [{ type: "part", part: "image" }, { type: "layout", layout: "stack", children: [{ type: "part", part: "details", variant: "values" }, { type: "part", part: "title" }, { type: "part", part: "inputs" }, { type: "target", target: "cart.line.after" }, { type: "part", part: "price" }, { type: "part", part: "quantity" }, { type: "part", part: "remove" }, { type: "part", part: "limit" }, { type: "part", part: "issue" }, { type: "part", part: "rule" }] }] } } } } },
   // Where the theme places the store's controls (`privatePages.controls`), in a store with the light or dark switch
-  // and two markets: in its checkout header, in a strip at the page's end, or not at all.
-  "the store's controls in its checkout header, no tokens": { request: { toggle: true, localization: true, scheme: "system" }, privatePages: { controls: "header" } },
+  // and two markets: in its checkout header, in a strip at the page's end, or not at all (a page the theme does not name: the strip).
+  "the store's controls in its checkout header, no tokens": { request: { toggle: true, localization: true, scheme: "system" }, privatePages: { controls: "header", tokens: { cart: {} } } },
   "the store's controls at the page's end, under per-scheme tokens": { request: { toggle: true, localization: true, scheme: "system" }, privatePages: { controls: "footer", tokens: { cart: {
     page: { background: SCHEMED("#ffffff", "#111111") }, chrome: { background: SCHEMED("#f5f3ff", "#1e1831"), text: SCHEMED("#111111", "#ffffff"), muted: SCHEMED("#3f3f46", "#d4d4d8"), link: SCHEMED("#5b21b6", "#c4b5fd") },
     scheme: { ring: SCHEMED("#5b21b6", "#c4b5fd") }, localization: { text: SCHEMED("#111111", "#ffffff") },
