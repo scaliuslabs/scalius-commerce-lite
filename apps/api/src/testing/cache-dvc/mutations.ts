@@ -302,24 +302,33 @@ export class RowMutator {
   private updateVariantOptionValue(): Mutation | null {
     const table = this.model.get("product_variant_option_values")!;
     const rows = this.rng.sample(this.rows("product_variant_option_values"), 12);
-    for (const row of rows) {
+    // Earlier writes may have moved every axis with a sibling to another product, and then no assignment is
+    // valid: the second round puts the axis back under the SKU's own product first, in one transaction.
+    for (const restore of [false, true]) for (const row of rows) {
       const siblings = this.sqlite.prepare(
         "SELECT id FROM product_option_values WHERE option_definition_id = ? AND id != ? ORDER BY id",
       ).all(row.option_definition_id as string, row.option_value_id as string) as Array<{ id: string }>;
       for (const sibling of this.rng.sample(siblings, siblings.length)) {
         const where = this.pkWhere(table, row);
+        this.sqlite.exec("SAVEPOINT dvc_assign");
         try {
+          if (restore) {
+            this.run("UPDATE product_option_definitions SET product_id = (SELECT product_id FROM product_variants WHERE id = ?) WHERE id = ?", [row.variant_id, row.option_definition_id] as SQLInputValue[]);
+          }
           const changes = this.run(`UPDATE "product_variant_option_values" SET "option_value_id" = ? WHERE ${where.sql}`, [sibling.id, ...where.values]);
-          if (changes === 0) continue;
+          if (changes === 0) throw new Error("row vanished");
+          this.sqlite.exec("RELEASE dvc_assign");
           const mutation: Mutation = {
             kind: "update",
             table: "product_variant_option_values",
             columns: ["option_value_id"],
-            description: `UPDATE product_variant_option_values SET option_value_id=${preview(sibling.id)} WHERE ${describeRow(table, row)}`,
+            description: `UPDATE product_variant_option_values SET option_value_id=${preview(sibling.id)} WHERE ${describeRow(table, row)}${restore ? ", its axis put back under its product" : ""}`,
+            ...(restore ? { statements: 2 } : {}),
           };
           this.coverage.record(mutation);
           return mutation;
         } catch (error) {
+          this.sqlite.exec("ROLLBACK TO dvc_assign; RELEASE dvc_assign");
           this.coverage.refused("product_variant_option_values", errorText(error));
         }
       }
