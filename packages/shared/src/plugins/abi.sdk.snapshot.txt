@@ -2916,8 +2916,10 @@ export interface MountIslandOptions {
 export declare function mountIsland<Props>(island: StorefrontIslandModule<Props>, html: string, options?: MountIslandOptions): {
     element: HTMLElement;
     choose(change: Partial<StorefrontProductState>): void;
-    isOpen(): boolean;
-    close(): void;
+    float: {
+        isOpen(): boolean;
+        close(): void;
+    };
     unmount(): void;
 };
 

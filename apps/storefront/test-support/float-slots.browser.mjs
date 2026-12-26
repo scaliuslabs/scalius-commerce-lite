@@ -16,7 +16,7 @@ const SIZES = {
   768: { viewport: { width: 768, height: 1024 }, isMobile: true, hasTouch: true },
   1280: { viewport: { width: 1280, height: 800 } },
 };
-const CASES = ["one", "two", "three", "bar", "bangla"];
+const CASES = ["one", "two", "three", "bar", "bangla", "no-tabs"];
 
 async function startGallery() {
   const child = spawn(process.execPath, [resolve("apps/storefront/scripts/gallery-server.mjs"), "--port", "0", "--quiet"], { stdio: ["ignore", "pipe", "inherit"], env: process.env });
@@ -43,6 +43,12 @@ const standing = (page) => page.evaluate(() => {
     buying: list('[data-sx-buy="ctas"]').map((node) => ({ name: "Add to cart and Buy now", ...rect(node) })),
     icons: list(".gf-button .gf-icon").map(rect),
     windows: [...document.querySelectorAll("[data-app-floats] .gf-window")].filter(seen).map((node) => ({ ...rect(node), box: rect(node.closest("[data-app-float]")) })),
+    // Whatever is seen: where a tap on the store's own controls lands.
+    taken: list('[data-sx-buy="ctas"] button, [data-sticky-buy]:not(.invisible) button, #mobile-tab-bar a, #scalius-consent button').flatMap((node) => {
+      const { left, top, right, bottom } = node.getBoundingClientRect();
+      return [0.05, 0.5, 0.95].flatMap((x) => [0.1, 0.5, 0.9].map((y) => document.elementFromPoint(left + (right - left) * x, top + (bottom - top) * y)))
+        .some((hit) => hit?.closest("[data-app-float]")) ? [node.textContent.trim().slice(0, 30)] : [];
+    }),
     width: innerWidth, height: innerHeight,
   };
 });
@@ -51,14 +57,17 @@ const over = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0
 /** The rule, on whatever the page shows now. */
 function wrong(now, wide) {
   const out = [];
-  const others = [...now.bars, ...now.buying];
+  // A panel the buyer opened himself may lie over the page, as large as it is; never over the store's bars.
+  const panel = now.boxes.some(({ kind, open }) => kind === "float.button" && open);
+  const others = panel ? now.bars : [...now.bars, ...now.buying];
   now.boxes.forEach((box, index) => {
     if (box.left < -0.5 || box.right > now.width + 0.5 || box.top < 0) out.push(`${box.id} leaves the screen`);
     for (const other of others) if (over(box, other)) out.push(`${box.id} covers ${other.name}`);
     for (const next of now.boxes.slice(index + 1)) if (over(box, next)) out.push(`${box.id} and ${next.id} overlap`);
   });
+  if (!panel) for (const control of now.taken) out.push(`a tap on "${control}" goes to an app`);
   for (const cover of now.windows) if (cover.left < cover.box.left - 0.5 || cover.right > cover.box.right + 0.5 || cover.top < cover.box.top - 0.5 || cover.bottom > cover.box.bottom + 0.5) out.push("an app's fixed layer leaves its box");
-  if (!wide && !now.boxes.some(({ kind, open }) => kind === "float.button" && open) && now.boxes.length > 0) {
+  if (!wide && !panel && now.boxes.length > 0) {
     const height = Math.max(...now.boxes.map(({ bottom }) => bottom)) - Math.min(...now.boxes.map(({ top }) => top));
     if (height > 64.5) out.push(`at rest they are ${height} px high on a phone, more than one button`);
   }
@@ -104,8 +113,8 @@ async function runCase(size, name) {
     if (!asked.bars.some(({ name: bar }) => bar === "scalius-consent")) problems.push("the page asks no cookie question: this case proves nothing about it");
     must("while the question is up", asked.boxes, []);
     await page.locator('#scalius-consent [data-consent-action="reject"]').click();
-    const buttons = name === "one" ? 1 : name === "two" ? 2 : 3;
-    const bar = name === "bar" || name === "bangla";
+    const buttons = name === "one" || name === "no-tabs" ? 1 : name === "two" ? 2 : 3;
+    const bar = ["bar", "bangla", "no-tabs"].includes(name);
     await holds("top");
     await clear();
     const now = await holds("rest");
@@ -119,6 +128,17 @@ async function runCase(size, name) {
       const middle = (now.boxes[0].top + now.boxes[0].bottom) / 2;
       if (left > 16) must("a tap beside them", await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest("[data-app-floats]") === null, [left - 8, middle]), true);
     }
+    // Tapped open and closed, the box keeps a tap's focus: it stands aside all the same.
+    if (!bar) {
+      const chat = page.locator('[data-app-float="float.button"]').first();
+      await page.waitForSelector('[data-app-float="float.button"] scalius-island[data-mounted]');
+      must("a panel by itself on arrival", await page.evaluate(() => document.querySelector('[data-app-float="float.button"] scalius-island').float.open()), false);
+      await chat.locator(".gf-button").click();
+      must("a panel by a press in its box", await chat.evaluate((box) => box.hasAttribute("data-open")), true);
+      await chat.locator("[data-app-float-close]").click();
+      must("the close button over the app's own layer", await chat.evaluate((box) => box.hasAttribute("data-open")), false);
+      must("opened again by the app alone", await page.evaluate(() => document.querySelector('[data-app-float="float.button"] scalius-island').float.open()), false);
+    }
     // Down the whole page: the buy button passes under them, the buy bar comes and goes.
     const length = await page.evaluate(() => document.documentElement.scrollHeight);
     for (let y = 0; y < length; y += 180) {
@@ -127,15 +147,32 @@ async function runCase(size, name) {
       problems.push(...wrong(await standing(page), wide).map((each) => `scrolled to ${y}: ${each}`));
     }
     await holds("end");
+    // Where the buy bar's button stood a moment ago, no app stands now.
+    if (!wide) {
+      const bottom = await page.evaluate(() => document.querySelector('[data-sx-buy="ctas"]').getBoundingClientRect().bottom + scrollY);
+      await page.evaluate((to) => scrollTo(0, to), bottom + 60);
+      await page.waitForFunction(() => document.documentElement.hasAttribute("data-sticky-buy-visible"));
+      await rest();
+      const where = await page.evaluate(() => { const { left, top, right, bottom: low } = document.querySelector("[data-sticky-buy-action]").getBoundingClientRect(); return [(left + right) / 2, (top + low) / 2]; });
+      const met = await page.evaluate(async ([x, y, to]) => {
+        scrollTo(0, to);
+        for (let frame = 0; frame < 40; frame += 1) {
+          await new Promise(requestAnimationFrame);
+          if (document.elementFromPoint(x, y)?.closest("[data-app-float]")) return frame;
+        }
+        return null;
+      }, [...where, bottom - 30]);
+      must("an app where the buy bar's button was, by frame", met, null);
+    }
     await clear();
     if (bar) {
       // The keyboard closes the bar, and it stays closed on the next page.
       await page.locator('[data-app-float="float.bar"] [data-app-float-close]').click();
-      must("the bar after its close button", (await holds("bar-closed")).boxes.map(({ kind }) => kind), Array.from({ length: 3 }, () => "float.button"));
+      must("the bar after its close button", (await holds("bar-closed")).boxes.map(({ kind }) => kind), Array.from({ length: buttons }, () => "float.button"));
       await page.reload();
       await page.waitForSelector("[data-app-floats][data-live]", { state: "attached" });
       await clear();
-      must("the bar on the next page", (await holds("next-page")).boxes.map(({ kind }) => kind), Array.from({ length: 3 }, () => "float.button"));
+      must("the bar on the next page", (await holds("next-page")).boxes.map(({ kind }) => kind), Array.from({ length: buttons }, () => "float.button"));
     }
     // By the keyboard into the panel and out again.
     const first = page.locator('[data-app-float="float.button"] .gf-button').first();
@@ -150,12 +187,30 @@ async function runCase(size, name) {
     await rest();
     must("the focus is back on its button", await page.evaluate(() => document.activeElement?.className), "gf-button");
     if (bar) {
-      must("the dialog's one time", await page.evaluate(() => document.querySelector("dialog scalius-island").float.open()), true);
+      // An app that asks for its dialog all the time: not on arrival, and the buyer's press arrives before it.
+      await page.reload();
+      await page.waitForSelector("dialog scalius-island[data-mounted]", { state: "attached" });
+      const dialog = () => page.evaluate(() => document.querySelector("dialog").open);
+      await page.evaluate(() => {
+        window.said = [];
+        document.addEventListener("click", () => window.said.push("press"), true);
+        const island = document.querySelector("dialog scalius-island");
+        window.asking = setInterval(() => { if (island.float.open()) { window.said.push("dialog"); clearInterval(window.asking); } }, 20);
+      });
+      await page.waitForTimeout(500);
+      must("a dialog on arrival", await dialog(), false);
+      const { x, y } = await page.locator("h1").first().boundingBox();
+      await page.mouse.move(x + 20, y + 10);
+      await page.mouse.down();
+      await page.waitForTimeout(150);
+      must("a dialog in the middle of a press", await dialog(), false);
+      await page.mouse.up();
+      await page.waitForTimeout(300);
+      must("the press, then the dialog", await page.evaluate(() => window.said), ["press", "dialog"]);
       await shot("dialog");
-      must("a button beside the dialog", await page.evaluate(() => document.querySelector('[data-app-float="float.button"] scalius-island').float.open()), false);
-      await page.keyboard.press("Escape");
-      await rest();
-      must("the dialog a second time", await page.evaluate(() => [document.querySelector("dialog").open, document.querySelector("dialog scalius-island").float.open()]), [false, false]);
+      await page.evaluate(() => document.dispatchEvent(new CustomEvent("open-cart")));
+      must("the dialog once the store opens the cart", await dialog(), false);
+      must("a second dialog in the visit", await page.evaluate(() => document.querySelector("dialog scalius-island").float.open()), false);
     }
   } catch (error) {
     problems.push(String(error).split("\n")[0]);
@@ -166,8 +221,9 @@ async function runCase(size, name) {
   try {
     const still = await plain.newPage();
     await still.goto(url);
-    const shown = name === "bar" || name === "bangla" ? '[data-app-float="float.bar"] .gf-strip' : '[data-app-float="float.button"] a.gf-button[href="/pages/help"]';
-    if (!(await still.locator(shown).first().isVisible())) problems.push("without JavaScript nothing stands");
+    const shown = ["bar", "bangla", "no-tabs"].includes(name) ? '[data-app-float="float.bar"] .gf-strip' : '[data-app-float="float.button"] a.gf-button[href="/pages/help"]';
+    // At once where the browser says it runs no script; else after the three seconds the store gives its own.
+    if (!(await still.locator(shown).first().waitFor({ state: "visible", timeout: 5_000 }).then(() => true, () => false))) problems.push("without JavaScript nothing stands");
     if (SHOTS) await still.screenshot({ path: `${SHOTS}/${size}-${name}-plain.png` });
   } catch (error) {
     problems.push(`without JavaScript: ${String(error).split("\n")[0]}`);

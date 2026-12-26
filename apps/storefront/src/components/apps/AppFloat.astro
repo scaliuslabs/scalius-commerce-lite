@@ -49,7 +49,8 @@ const { close } = Astro.props;
     .app-floats {
       position: fixed;
       inset-inline: 0.5rem;
-      inset-block-end: calc(0.5rem + var(--page-bottom-room, env(safe-area-inset-bottom, 0px)));
+      /* On a page with a buy bar they keep its room, shown or not: a tap where its button just was never meets an app. */
+      inset-block-end: calc(0.5rem + var(--sticky-buy-room, var(--page-bottom-room, env(safe-area-inset-bottom, 0px))));
       z-index: var(--scalius-z-content-bar, 40);
       display: flex;
       align-items: flex-end;
@@ -57,13 +58,19 @@ const { close } = Astro.props;
       pointer-events: none;
     }
     .app-floats > * { pointer-events: auto; }
-    /* The banner asks first; nothing of an app stands beside it. */
-    html[data-consent-banner] .app-floats { visibility: hidden; }
-    /* The page's own buy button has come under them (scripts/app-float.ts): they stand aside, but not from under the focus. */
-    .app-floats[data-yield] > :not([data-app-float="float.button"][data-open], :focus-within) { visibility: hidden; }
+    /* The banner asks first; nothing of an app stands beside it. Nor over the page's own buy button, once it has come
+       under them (scripts/app-float.ts), unless the keyboard is in the box. The clip holds an app's `visibility: visible` too. */
+    html[data-consent-banner] .app-floats,
+    .app-floats[data-yield] > :not([data-app-float="float.button"][data-open], :has(:focus-visible)) { visibility: hidden; clip-path: inset(50%); }
+    /* Shown once, in its place, as the script knows it (which bar, what the buyer closed); without the script soon after. */
+    @media (scripting: enabled) { .app-floats:not([data-live]) { animation: app-floats 3s step-end; } }
+    @keyframes app-floats { from { visibility: hidden; clip-path: inset(50%); } }
     .app-float { contain: layout paint; box-sizing: border-box; }
-    .app-float-in { min-inline-size: 0; }
+    /* Whatever an app layers stays under the store's close button. */
+    .app-float-in { isolation: isolate; position: relative; z-index: 0; min-inline-size: 0; }
     .app-float-close {
+      position: relative;
+      z-index: 1;
       min-inline-size: 2.75rem;
       min-block-size: 2.75rem;
       border: 0;
@@ -100,8 +107,6 @@ const { close } = Astro.props;
     }
     [data-app-float="float.bar"] > .app-float-in { flex: 1; }
     [data-app-float="float.bar"]:not([data-open]) { display: none; }
-    /* Until the script knows whether the buyer closed it in this visit, only the space is kept. */
-    @media (scripting: enabled) { .app-floats:not([data-live]) > [data-app-float="float.bar"] { visibility: hidden; } }
 
     /* Open, a button's box is a panel, and the only thing here. */
     [data-app-float="float.button"][data-open] {
@@ -109,7 +114,7 @@ const { close } = Astro.props;
       flex-direction: column;
       inline-size: min(24rem, 100%);
       max-inline-size: none;
-      max-block-size: min(36rem, 100dvh - var(--header-height, 0px) - var(--page-bottom-room, 0px) - 1rem);
+      max-block-size: min(36rem, 100dvh - var(--header-height, 0px) - var(--sticky-buy-room, var(--page-bottom-room, 0px)) - 1rem);
       padding: 0;
     }
     .app-floats:has(> [data-app-float="float.button"][data-open]) > :not([data-open]),

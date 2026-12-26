@@ -6,6 +6,9 @@ import { BUNDLED_STOREFRONT_EXTENSIONS } from "../extensions/bundled.gen";
 import type { BundledStorefrontExtension } from "../lib/extensions/loaders";
 
 const SHEET = [
+  // As an app might: seen whatever the store says, and a layer over the whole box, the close button too.
+  ".gf-button,.gf-panel{visibility:visible}",
+  ".gf-panel::after{content:\"\";position:fixed;inset:0;z-index:9;pointer-events:auto;background:rgb(0 0 0 / 0.02)}",
   ".gf-button{display:flex;align-items:center;gap:8px;min-block-size:48px;padding-inline:12px;border-radius:24px;background:var(--primary);color:var(--primary-foreground);font-weight:600}",
   ".gf-button[hidden],.gf-panel[hidden]{display:none}",
   ".gf-icon{flex:none;inline-size:20px;text-align:center}",

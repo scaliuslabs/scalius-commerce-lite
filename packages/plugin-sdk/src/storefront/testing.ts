@@ -831,16 +831,18 @@ export interface MountIslandOptions {
  *   page.unmount();
  *
  *   const chat = mountIsland(contact, renderComponent(storefront, "contact", "float.button"), { float: { slot: "float.button" } });
- *   chat.element.querySelector("a")!.click();   // chat.isOpen(), then chat.close() as the buyer does
+ *   chat.element.querySelector("a")!.click();   // chat.float.isOpen(), then chat.float.close() as the buyer does
  */
 export function mountIsland<Props>(island: StorefrontIslandModule<Props>, html: string, options: MountIslandOptions = {}): {
   element: HTMLElement;
   /** The buyer changes the buy form: `context.product.onChange` listeners hear the new state. */
   choose(change: Partial<StorefrontProductState>): void;
-  /** Whether the floating box is open (`float`). */
-  isOpen(): boolean;
-  /** The buyer closes the floating box, with the store's button or Escape: `context.float.onChange` listeners hear it. */
-  close(): void;
+  /** The floating box around it (`options.float`), as the buyer has it. */
+  float: {
+    isOpen(): boolean;
+    /** The buyer closes it, with the store's button or Escape: `context.float.onChange` listeners hear it, and `open()` is refused until his next press in the box. */
+    close(): void;
+  };
   /** The store removes the island: its cleanup runs, its listeners stop. */
   unmount(): void;
 } {
@@ -860,6 +862,9 @@ export function mountIsland<Props>(island: StorefrontIslandModule<Props>, html: 
     for (const listener of floatListeners) listener(open);
   };
   const { float } = options;
+  // As the store has it: a panel opens by a press in its own box, and nothing opens again by itself once the buyer closed it.
+  let mayOpen = float?.slot !== "float.button";
+  if (float?.slot === "float.button") element.addEventListener("click", () => { mayOpen = true; }, { capture: true });
   const render = fixtureContext();
   const cleanup = island.mount(element, (element.dataset.props ? JSON.parse(element.dataset.props) : undefined) as Props, {
     pluginId: "acme.app",
@@ -883,7 +888,7 @@ export function mountIsland<Props>(island: StorefrontIslandModule<Props>, html: 
       onChange: (listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
     } } : {}),
     ...(float ? { float: {
-      open: () => { if (!open && float.busy) return false; setOpen(true); return true; },
+      open: () => { if (!open && (float.busy || !mayOpen)) return false; setOpen(true); return true; },
       close: () => setOpen(false),
       onChange: (listener) => { floatListeners.add(listener); listener(open); return () => { floatListeners.delete(listener); }; },
     } } : {}),
@@ -891,8 +896,10 @@ export function mountIsland<Props>(island: StorefrontIslandModule<Props>, html: 
   });
   return {
     element,
-    isOpen: () => open,
-    close: () => setOpen(false),
+    float: {
+      isOpen: () => open,
+      close: () => { mayOpen = false; setOpen(false); },
+    },
     choose(change) {
       state = { ...state, ...change };
       for (const listener of listeners) listener(structuredClone(state));
