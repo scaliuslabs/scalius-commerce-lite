@@ -149,17 +149,21 @@ async function searchProducts(db: Database, term: string): Promise<GlobalSearchR
         ))
         .limit(GLOBAL_SEARCH_LIMIT);
     const skuByProduct = new Map(variantRows.map((row) => [row.productId, row.sku]));
-    const rowids = await ftsRowids(db, searchKeys(db, "products", term, { column: "name" }));
-    const match = anyOf([
-        skuByProduct.size ? inArray(products.id, [...skuByProduct.keys()]) : undefined,
-        textCondition(db, rowids, () => searchMatch(db, "products", term, { column: "name" }), "products"),
-    ]);
-    if (!match) return [];
-    const rows = await db.select({ id: products.id, name: products.name, isActive: products.isActive })
-        .from(products)
-        .where(and(live(products.deletedAt), match))
-        .orderBy(newestFirst(products.updatedAt))
-        .limit(GLOBAL_SEARCH_LIMIT);
+    /** The newest products a text condition finds. */
+    const find = async (options: { column: "name" } | undefined, also: SQL | undefined) => {
+        const text = textCondition(db, await ftsRowids(db, searchKeys(db, "products", term, options)), () => searchMatch(db, "products", term, options), "products");
+        const match = anyOf([also, text]);
+        return !match ? [] : db.select({ id: products.id, name: products.name, isActive: products.isActive })
+            .from(products)
+            .where(and(live(products.deletedAt), match))
+            .orderBy(newestFirst(products.updatedAt))
+            .limit(GLOBAL_SEARCH_LIMIT);
+    };
+    const named = await find({ column: "name" }, skuByProduct.size ? inArray(products.id, [...skuByProduct.keys()]) : undefined);
+    // Then what the product list finds by its other words: its text, options, choices and brand ("black bag").
+    const known = new Set(named.map((row) => row.id));
+    const worded = named.length < GLOBAL_SEARCH_LIMIT ? (await find(undefined, undefined)).filter((row) => !known.has(row.id)) : [];
+    const rows = [...named, ...worded].slice(0, GLOBAL_SEARCH_LIMIT);
     // An exact SKU or barcode leads.
     return rows
         .map((row) => ({ ...row, matchedSku: skuByProduct.get(row.id) ?? null }))
