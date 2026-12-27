@@ -61,7 +61,7 @@ small capacity. The table is generated from `apps/api/src/testing/capacity-budge
 | `admin-tax-rate` | 5 | 5 | 5 | 5 | 0 | - |
 | `admin-tax-region` | 4 | 8 | 5 | 13 | 1 | - |
 | `admin-tax-products` | 3 | 3 | 0 | 52 | 0 | - |
-| `admin-tax-product` | 5 | 16 | 10 | 12 | 2 | - |
+| `admin-tax-product` | 5 | 17 | 10 | 12 | 2 | - |
 | `admin-attributes-open` | 3 | 5 | 0 | 72 | 2 | - |
 | `admin-attribute-groups-open` | 2 | 2 | 0 | 5 | 0 | - |
 | `admin-attribute-save` | 6 | 7 | 5 | 26 | 1 | - |
@@ -104,12 +104,12 @@ small capacity. The table is generated from `apps/api/src/testing/capacity-budge
 | `admin-order-list-gift-cards` | 3 | 7 | 0 | 53 | 0 | - |
 | `admin-sku-picker` | 4 | 4 | 0 | 23 | 0 | - |
 | `admin-sku-picker-search` | 4 | 4 | 0 | 212 | 2 | - |
-| `admin-bulk-edit-20` | 15 | 51 | 335 | 441 | 15 | - |
-| `admin-product-save` | 14 | 33 | 30 | 249 | 4 | - |
+| `admin-bulk-edit-20` | 15 | 52 | 335 | 441 | 15 | - |
+| `admin-product-save` | 14 | 34 | 30 | 249 | 4 | - |
 | `order-status-change` | 15 | 30 | 8 | 27 | 0 | - |
 | `bulk-confirm` | 9 | 76 | 83 | 49 | 0 | - |
 | `bulk-confirm-repair` | 18 | 96 | 86 | 71 | 11 | - |
-| `bulk-cod-collect` | 35 | 57 | 10 | 22 | 0 | - |
+| `bulk-cod-collect` | 35 | 59 | 10 | 24 | 0 | - |
 | `parcel-back-1` | 18 | 49 | 30 | 27 | 3 | - |
 | `parcel-back-10` | 18 | 49 | 133 | 110 | 3 | - |
 | `parcel-back-200` | 18 | 49 | 2,368 | 1,840 | 3 | - |
@@ -121,11 +121,11 @@ small capacity. The table is generated from `apps/api/src/testing/capacity-budge
 | `market-currency-change` | 21 | 28 | 6,672 | 3,357 | 3 | - |
 | `cron-idle` | 10 | 19 | 92 | 7,020 | 7 | 0 / 1.65 |
 | `cron-nightly` | 25 | 49 | 197 | 20,313 | 38 | - |
-| `drain-busy` | 8 | 18 | 13 | 620 | 13 | - |
+| `drain-busy` | 8 | 19 | 13 | 620 | 13 | - |
 | `drain-idle-pages` | 10 | 12 | 2 | 3 | 0 | - |
 | `order-3-line-commit` | 12 | 59 | 54 | 53 | 19 | - |
 | `order-lifecycle` | 12 | 59 | 54 | 53 | 19 | - |
-| `bulk-run-chunk` | 6 | 194 | 460 | 276 | 2 | - |
+| `bulk-run-chunk` | 6 | 195 | 460 | 276 | 2 | - |
 | `order-3-line-commit-tracking` | 23 | 85 | 65 | 80 | 19 | - |
 | `payment-webhook-confirmed` | 27 | 52 | 17 | 35 | 0 | - |
 | `notification-order-created` | 9 | 20 | 10 | 14 | 3 | - |
