@@ -69,7 +69,7 @@ export interface ShopCopy {
     /** The product itself is gone from the storefront: no page to send the buyer to. */
     productUnavailable: string;
     viewProduct: string;
-    /** The button before the form knows the total (and without scripts): it places nothing. */
+    /** The button before the form knows the total: it places nothing. */
     seeTotal: string;
     /** On the review page: nothing is ordered yet, and `button` is what to press. */
     notPlaced: (button: string) => string;

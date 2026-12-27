@@ -299,12 +299,12 @@ const foreignLabels: Record<ForeignAddressField, string> = {
 const foreignErrors: Partial<Record<ForeignAddressField, string>> = {};
 
 // What this page asks of the buyer that an order form does not (it takes a
-// delivery in Bangladesh, its contact and its notes): with any of it the form
+// delivery in Bangladesh, its contact, its notes and the marketing box): with any of it the form
 // takes two steps, and its press places nothing.
 const reviewPageAsks = mode !== "delivery" || abroad || (offersPickup && offersDelivery)
   || lineInputs.fields.size > 0 || lineInputs.pendingConfirm || lineInputs.undecided
   || (lineInputCheck !== null && !lineInputCheck.success)
-  || buyerFields.length > 0 || marketingConsent !== null || agreement?.required === true
+  || buyerFields.length > 0 || agreement?.required === true
   || billingAsk.asked || (checkoutConfig.guestCheckoutEnabled === false && !customerSessionToken);
 if (reviewPageAsks && posted.get("from") === "order-form") form.intent = "review";
 

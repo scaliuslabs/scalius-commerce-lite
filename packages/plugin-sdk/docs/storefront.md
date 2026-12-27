@@ -623,7 +623,7 @@ Every hook on this page that holds is in the store's sealed list `STOREFRONT_HOS
 `<OrderForm product={settings.product} maxQuantity={5} />` places the store's own order form in your markup: option picker, quantity, name, phone, address. The buyer orders without leaving the page.
 
 - Only a product the section's own settings gave it orders.
-- With scripts it shows the delivery charge and total of the chosen place, and one press orders at that total; `submitLabel` words that button. Without scripts, or when the store has something more to ask (terms to accept, a consent box, an app's question, pickup), the press opens the store's review page first.
+- With scripts it shows the delivery charge and total of the chosen place, and one press orders at that total; `submitLabel` words that button. Without scripts, or when the store has something more to ask (terms to accept, an app's question, pickup), the press opens the store's review page first.
 - It posts to the store's cash-on-delivery pipeline: stock, prices, the delivery quote, checkout functions and the order commit are the store's.
 - It renders only for products a form can order (active, in stock, no customization, not a gift card). When the store cannot take the order there, buyers get a link to the product page and the editor's preview says why.
 - Restyle it through `.scalius-order-form` and its parts; `--of-radius`, `--of-line` and `--of-focus` change the basics. Its words take the colour of the ground you place it on; its fields keep the page's.

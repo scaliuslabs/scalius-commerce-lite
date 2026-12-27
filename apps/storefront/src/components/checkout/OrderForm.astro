@@ -4,7 +4,8 @@
 // landing page. The buyer picks an option and a quantity and fills in name,
 // phone and delivery address here; the form posts to the quick checkout, which
 // checks everything and places the cash-on-delivery order. Without JavaScript
-// it takes two steps (native selects, plain POST, the total on the next page).
+// it takes two or more steps (native selects, plain POST), so its button says only
+// "Continue": the thana, and so the total, is asked for on the next page.
 // With it the city and thana are searchable, the delivery charge and total
 // stand on the form (lib/checkout/order-form-total.ts) and one press orders at
 // that total, unless the review page has something to ask. The app styles it through
@@ -21,6 +22,8 @@ import { serverPagePath } from "@/lib/server-presence";
 import { shopCopy } from "@/lib/storefront-shop-copy";
 import { termsAgreement } from "@/lib/checkout/terms-text";
 import CheckoutTermsAgreement from "./CheckoutTermsAgreement.astro";
+import MarketingConsentField from "./MarketingConsentField.astro";
+import { marketingConsentCheckbox } from "@/lib/checkout/marketing-consent";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import LocationFields from "./LocationFields.astro";
 import BuyerField from "../apps/BuyerField.astro";
@@ -60,6 +63,8 @@ const showNotes = languageResponse?.fieldVisibility?.showOrderNotesField !== fal
 const ready = checkoutConfig.checkoutReadiness?.status !== "incomplete";
 // The terms sentence beside the button that orders; a box to tick is the review page's.
 const agreement = termsAgreement({ required: checkoutConfig.requireTermsAcceptance, policies: layoutData?.policies, copy });
+// The optional marketing box, unticked: its answer goes with the press.
+const marketingConsent = marketingConsentCheckbox(checkoutConfig, languageResponse?.code);
 const placeLabel = submitLabel?.trim() || copy.placeOrderText;
 // One price for every option: say it once (in the product's own price), not on each.
 const samePrice = options.every((option) => option.price === options[0]?.price);
@@ -137,13 +142,14 @@ const missing = !data
     {showNotes && (
       <BuyerField attribute={{ key: "notes", label: copy.orderNotesLabel, type: "multiline", maxLength: 500 }} name="notes" id={`${id}-notes`} placeholder={copy.orderNotesPlaceholder} class="scalius-order-form-field" />
     )}
+    <MarketingConsentField consent={marketingConsent} idPrefix={id} />
     <fieldset class="scalius-order-form-options scalius-order-form-delivery" data-order-rates hidden>
       <legend>{copy.shippingMethodLabel}</legend>
     </fieldset>
     <div class="scalius-order-form-summary" data-order-summary aria-live="polite" aria-atomic="true" data-calculating-text={copy.calculatingText} data-choose-text={copy.chooseAddressForDeliveryText}></div>
     {/* With one press offered: the way to the review page, where the discount code goes in. */}
     <button type="submit" name="intent" value="review" class="scalius-order-form-code" formnovalidate hidden data-order-code>{copy.discountCodePlaceholder}</button>
-    <button type="submit" name="intent" value="review" class="scalius-order-form-submit" data-order-submit data-place-label={placeLabel} data-total-label={fallbackWords.seeTotal} data-continue-label={copy.continueText}>{preview ? placeLabel : fallbackWords.seeTotal}</button>
+    <button type="submit" name="intent" value="review" class="scalius-order-form-submit" data-order-submit data-place-label={placeLabel} data-total-label={fallbackWords.seeTotal} data-continue-label={copy.continueText}>{preview ? placeLabel : copy.continueText}</button>
     <CheckoutTermsAgreement agreement={agreement?.required ? null : agreement} errorText="" />
   </form>
 ) : (
