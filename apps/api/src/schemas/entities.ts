@@ -505,7 +505,7 @@ export const orderSummarySchema = z.object({
   itemCount: z.number(),
   totalQuantity: z.number(),
   buyerUnpaidReturns: z.number().int().optional().openapi({ description: "Cash parcels of the buyer's other orders that came back unpaid; in lists." }),
-  latestShipment: orderShipmentSummarySchema.extend({ courierName: z.string().nullable().optional() }).nullable(),
+  latestShipment: orderShipmentSummarySchema.extend({ courierName: z.string().optional() }).nullable(),
   shipmentRecovery: orderShipmentRecoverySchema,
   paymentRecovery: orderPaymentRecoverySchema,
   activeRefundOperation: orderListActiveRefundOperationSchema.nullable(),

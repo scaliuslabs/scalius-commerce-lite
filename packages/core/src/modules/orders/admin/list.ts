@@ -1048,7 +1048,7 @@ export async function listOrders(db: Database, options: {
                 providerId: shipment.providerId,
                 providerType: shipment.providerType,
                 providerName: shipment.providerName,
-                courierName: shipment.courierName,
+                ...(shipment.courierName ? { courierName: shipment.courierName } : {}),
                 status: shipment.status,
                 rawStatus: shipment.rawStatus,
                 externalId: shipment.externalId,
@@ -1083,6 +1083,7 @@ export async function listOrders(db: Database, options: {
             ...publicOrder
         } = withoutActionFacts(order, ownColumns);
         const shipmentRecovery = buildShipmentRecoverySummary(order, latestShipment, nowSeconds);
+        const unpaidReturns = parseOrderRiskHistory(buyerHistoryData).returnedToSender;
         const paymentRecovery = buildPaymentRecoverySummary(order, attemptsByOrderId.get(order.id) ?? [], nowSeconds);
         const activeRefundOperation = activeRefundOperations.get(order.id) ?? null;
         const items = itemCountMap.get(order.id);
@@ -1090,8 +1091,8 @@ export async function listOrders(db: Database, options: {
             ...publicOrder,
             ...orderMoneyAmounts(order),
             ...presentOrderListFacts(order),
-            // The buyer's cash parcels that came back unpaid, this order's own aside.
-            buyerUnpaidReturns: parseOrderRiskHistory(buyerHistoryData).returnedToSender,
+            // The buyer's cash parcels that came back unpaid, this order's own aside: said only where there are some.
+            ...(unpaidReturns > 0 ? { buyerUnpaidReturns: unpaidReturns } : {}),
             ...(toReturn ? { moneyToReturn: fromMinor(toReturn.get(order.id)?.minor ?? 0, order.currencyDecimalPlaces) } : {}),
             createdAt: new Date(order.createdAt * 1000),
             updatedAt: new Date(order.updatedAt * 1000),

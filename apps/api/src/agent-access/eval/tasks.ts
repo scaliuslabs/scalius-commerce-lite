@@ -479,8 +479,9 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 16,
-    // The order list's `readyFor` filter (which orders can be confirmed, sent, archived) is 42 bytes of every search that offers the list.
-    budget: { calls: 7, describes: 1, resultBytes: 10_250 },
+    // The order list's `readyFor` filter (which orders can be confirmed, sent, archived) is 42 bytes of every search that offers the list,
+    // and whether a run of courier cash takes the order (`actions.cod.collectInBulk`) 49 of the order it reads.
+    budget: { calls: 7, describes: 1, resultBytes: 10_300 },
     prompt: (fx) => `Cancel order #${fx.orders.o1043.number} and put the stock back`,
     ops: ["dashboard.orders.update_status"],
     // The eval store has no Firebase account: the cancellation's staff push stops at the settings read and writes no push:fcm marker.

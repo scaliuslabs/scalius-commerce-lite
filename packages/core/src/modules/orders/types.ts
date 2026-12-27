@@ -60,7 +60,7 @@ export interface OrderShipmentSummary {
     providerType: string | null;
     providerName: string | null;
     /** In lists: who carries it, as staff typed it for their own courier. */
-    courierName?: string | null;
+    courierName?: string;
     status: string;
     rawStatus: string | null;
     /** Only on a shipment held for a courier's report (the order page reads it). */
@@ -293,7 +293,7 @@ export interface OrderListItem {
     refundDue: number;
     /** How much of the buyer's money the store still holds, for whatever reason (major units; admin/money-to-return.ts): on an order's own page, and of the lists on Money to return only. */
     moneyToReturn?: number;
-    /** In lists: the buyer's other orders' cash parcels that came back unpaid. */
+    /** In lists: the buyer's other orders' cash parcels that came back unpaid; absent without any. */
     buyerUnpaidReturns?: number;
     refundedAmount: number;
     /** Money banks withdrew in disputes and kept: the store's loss, never owed by the buyer (major units). */
