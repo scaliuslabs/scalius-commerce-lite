@@ -17,7 +17,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { Database } from "@scalius/database/client";
 import { richTextSearchText } from "@scalius/shared/search-text";
-import { fts5ColumnNames, fts5FormsDifferSql, fts5NewFormValuesSql, fts5OldFormValuesSql, fts5OldThroughKey } from "@scalius/database/search-index";
+import { SEARCH_SOURCES, fts5FormsDifferSql, fts5NewFormValuesSql, fts5OldFormValuesSql, fts5OldThroughKey } from "@scalius/database/search-index";
 import { rebuildCatalogProjections } from "@scalius/core/modules/products";
 import { refreshProductRecommendations, refreshProductSalesStats } from "@scalius/core/modules/catalog";
 import {
@@ -590,7 +590,7 @@ function seedRowsAwaitingTheFill(sqlite: DatabaseSync): void {
   }
   for (const [source, filledAhead] of [["products", "p_shoe"], ["categories", "cat_saree"], ["pages", "page_about"]] as const) {
     const table = `${source}_fts`;
-    const columns = fts5ColumnNames(source).map((column) => `"${column}"`).join(", ");
+    const columns = SEARCH_SOURCES[source].map((column) => `"${column}"`).join(", ");
     const median = sqlite.prepare(`SELECT rowid FROM "${source}" ORDER BY rowid LIMIT 1 OFFSET (SELECT (count(*) - 1) / 2 FROM "${source}")`).get() as { rowid: number };
     const ahead = sqlite.prepare(`SELECT rowid FROM "${source}" WHERE id = ?`).get(filledAhead) as { rowid: number };
     const boundary = Math.max(Number(median.rowid), Number(ahead.rowid));

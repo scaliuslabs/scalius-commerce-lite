@@ -17,7 +17,6 @@ import {
   FTS5_FILL_ROW_COST,
   FTS5_OLD_THROUGH_KEYS,
   SEARCH_SOURCES,
-  fts5ColumnNames,
   fts5FormsDifferSql,
   fts5NewFormValuesSql,
   fts5OldFormValuesSql,
@@ -131,7 +130,7 @@ function fillStatements(db: Database, source: SearchSource, low: number, oldThro
   if (!Number.isSafeInteger(low) || !Number.isSafeInteger(oldThrough)) throw new Error(`fts5 fill: bad rowid window for ${source}`);
   const table = `"${source}_fts"`;
   const key = `'${fts5OldThroughKey(source)}'`;
-  const columns = fts5ColumnNames(source).map((column) => `"${column}"`).join(", ");
+  const columns = SEARCH_SOURCES[source].map((column) => `"${column}"`).join(", ");
   // Applied only while the boundary is still the one this slice read.
   const unmoved = `EXISTS (SELECT 1 FROM settings WHERE key = ${key} AND category = 'maintenance' AND value = '${oldThrough}')`;
   // Only a row whose current form differs from its raw form is written again.

@@ -2040,6 +2040,51 @@ async function checkPublicApiReads(options, { fetchImpl, logger }) {
   return { reads };
 }
 
+/** The first word of a product name that search takes: two written characters or more (`isSearchableQuery`), each of any number of code points. */
+export function catalogueSearchWord(payload) {
+  const characters = (word) => [...new Intl.Segmenter().segment(word)].length;
+  const products = isRecord(payload) && isRecord(payload.data) && Array.isArray(payload.data.products)
+    ? payload.data.products
+    : [];
+  for (const product of products) {
+    const name = isRecord(product) && typeof product.name === "string" ? product.name : "";
+    const word = name.match(/[\p{L}\p{M}\p{N}]{3,60}/gu)?.find((each) => characters(each) >= 2);
+    if (word) return word;
+  }
+  // An empty catalogue: the search still runs its statements.
+  return "release";
+}
+
+/**
+ * The search box's own request (apps/storefront/src/lib/predictive-search.ts),
+ * categories and pages included, for a word the catalogue sells. Local D1
+ * accepted the text search statements hosted D1 refused, and nothing else asks
+ * for them after a deploy: the /search page reads the product list.
+ */
+export async function checkPredictiveSearch(options, { fetchImpl, logger }) {
+  const read = async (route, params) => {
+    const url = new URL(buildApiV1Url(options.apiBaseUrl, route));
+    url.search = new URLSearchParams(params).toString();
+    const response = await fetchJson(url.toString(), { fetchImpl, timeoutMs: options.timeoutMs });
+    requireStatus(response, `API ${route}${url.search}`, (status) => status === 200);
+    try {
+      return { url: url.toString(), payload: JSON.parse(response.body), durationMs: response.durationMs };
+    } catch {
+      throw new Error(`API ${route}${url.search} did not return JSON.`);
+    }
+  };
+  const word = catalogueSearchWord((await read("/products", { limit: "24" })).payload);
+  const { url, payload, durationMs } = await read("/search", { q: word, limit: "5", searchCategories: "true", searchPages: "true" });
+  const data = isRecord(payload) && isRecord(payload.data) ? payload.data : null;
+  // An empty `query` is the answer to a word too short to search: nothing ran.
+  if (payload?.success !== true || !data || !data.query
+    || ![data.products, data.categories, data.pages].every(Array.isArray)) {
+    throw new Error(`API search suggestions for "${word}" did not answer with products, categories and pages.`);
+  }
+  logger?.log(`PASS search suggestions: "${word}" answered with ${data.products.length} product(s), ${data.categories.length} category(ies) and ${data.pages.length} page(s).`);
+  return { url: redactUrl(url), word, products: data.products.length, durationMs };
+}
+
 /**
  * An app surface key in the theme document: `<plugin id>/<surface>`
  * (PLUGIN_SURFACE_KEY_PATTERN: a snake_case surface since theme version 11;
@@ -2703,6 +2748,8 @@ export async function runReleaseCheck(options, {
     checkStorefrontPages(options, { fetchImpl, logger }));
   await runStep(result, "publicApiReads", () =>
     checkPublicApiReads(options, { fetchImpl, logger }));
+  await runStep(result, "predictiveSearch", () =>
+    checkPredictiveSearch(options, { fetchImpl, logger }));
   await runStep(result, "themeApps", () =>
     checkThemeApps(options, { fetchImpl, logger }));
   await runStep(result, "storefrontCacheHeaders", () =>

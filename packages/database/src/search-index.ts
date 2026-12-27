@@ -55,27 +55,22 @@ export {
 export const SEARCH_INDEX_TABLE = "search_fts_terms";
 
 /**
- * Each FTS5 table's source and columns: `[fts5Column, sourceColumn]`. The
- * column position is the term's `col` and the bm25 weight index.
- * `fts5Column` is D1's FTS5 column name. Two differ from their source
- * column since 0000: pages_fts.content_col (pages.content) and
- * orders_fts.order_id (orders.id). Matching, inserts and FTS5 'delete' name
- * the FTS5 columns and work; anything that reads a column back through the
- * FTS5 table (a full count, snippet(), highlight(), 'rebuild', a rank-1
- * integrity check) fails on those two and is refused by a test. A schema
- * baseline squash is where their declaration gets corrected.
+ * Each search source's indexed columns. A column's position is the term's
+ * `col` and the bm25 weight index, and its name is also D1's FTS5 column
+ * name: the FTS5 tables are external content, so hosted D1 refuses every
+ * MATCH on a table that declares a column its source lacks (0299).
  */
 export const SEARCH_SOURCES = {
-  products: [["name", "name"], ["description", "description"]],
-  product_variants: [["sku", "sku"]],
-  categories: [["name", "name"], ["description", "description"]],
-  pages: [["title", "title"], ["content_col", "content"]],
-  orders: [["customer_name", "customer_name"], ["customer_phone", "customer_phone"], ["customer_email", "customer_email"], ["order_id", "id"]],
-  customers: [["name", "name"], ["phone", "phone"], ["email", "email"]],
-  abandoned_checkouts: [["customer_phone", "customer_phone"], ["checkout_id", "checkout_id"], ["checkout_data", "checkout_data"]],
-  navigation_menu_items: [["label", "label"], ["target_value", "target_value"], ["target_id", "target_id"]],
-  product_reviews: [["title", "title"], ["body", "body"], ["author_display_name", "author_display_name"]],
-} as const satisfies Record<string, ReadonlyArray<readonly [string, string]>>;
+  products: ["name", "description"],
+  product_variants: ["sku"],
+  categories: ["name", "description"],
+  pages: ["title", "content"],
+  orders: ["customer_name", "customer_phone", "customer_email", "id"],
+  customers: ["name", "phone", "email"],
+  abandoned_checkouts: ["customer_phone", "checkout_id", "checkout_data"],
+  navigation_menu_items: ["label", "target_value", "target_id"],
+  product_reviews: ["title", "body", "author_display_name"],
+} as const satisfies Record<string, readonly string[]>;
 
 export type SearchSource = keyof typeof SEARCH_SOURCES;
 
@@ -103,11 +98,6 @@ export const FTS5_MIGRATION_ROWS: Readonly<Record<SearchSource, number>> = {
 /** Rows written per row whose form the migration or the fill changes, an upper estimate (see FTS5_MIGRATION_ROWS). */
 export const FTS5_FILL_ROW_COST = 5;
 
-/** A D1 FTS5 table's column names, as its table declares them (`SEARCH_SOURCES`' first names). */
-export function fts5ColumnNames(source: SearchSource): string[] {
-  return SEARCH_SOURCES[source].map(([ftsColumn]) => ftsColumn);
-}
-
 /**
  * The `settings` key (category `maintenance`) of a table whose older rows
  * the fill has not reached: its value is the largest such rowid. Every row
@@ -133,12 +123,12 @@ export function fts5OldThroughSql(source: SearchSource): string {
 
 /** SQL: each column of row `row` as every trigger before 0219 indexed it, the raw value. */
 export function fts5OldFormValuesSql(source: SearchSource, row: string): string[] {
-  return SEARCH_SOURCES[source].map(([, column]) => `${row}.\`${column}\``);
+  return SEARCH_SOURCES[source].map((column) => `${row}.\`${column}\``);
 }
 
 /** SQL: each column of row `row` in the current form (`fts5ColumnValueSql`). */
 export function fts5NewFormValuesSql(source: SearchSource, row: string): string[] {
-  return SEARCH_SOURCES[source].map(([, column]) => fts5ColumnValueSql(source, column, row));
+  return SEARCH_SOURCES[source].map((column) => fts5ColumnValueSql(source, column, row));
 }
 
 /** SQL: whether row `row` indexes something else in the current form than in the raw form. */
@@ -187,7 +177,7 @@ const richIndexedText = (row: string, column: string, companion: string, raw = (
 
 /** The source columns a source's triggers watch: each indexed column and its companion. */
 export function searchWatchedColumns(source: SearchSource): string[] {
-  return [...new Set(SEARCH_SOURCES[source].flatMap(([, column]) => [column, ...(companionOf(source, column) ? [companionOf(source, column)!] : [])]))];
+  return [...new Set(SEARCH_SOURCES[source].flatMap((column) => [column, ...(companionOf(source, column) ? [companionOf(source, column)!] : [])]))];
 }
 
 const quote = (value: string) => `'${value.replaceAll("'", "''")}'`;
@@ -293,7 +283,7 @@ const CURRENT: Stage = { companions: true };
  */
 function sqliteTermRows(source: SearchSource, index: number, all: boolean, stage: Stage): string {
   const row = all ? "src" : "NEW";
-  const column = SEARCH_SOURCES[source][index]![1];
+  const column = SEARCH_SOURCES[source][index]!;
   const companion = stage.companions ? companionOf(source, column) : undefined;
   const from = all ? `${source} AS src, ` : "";
   const group = `GROUP BY ${all ? "src.id, " : ""}${TERM}`;
@@ -308,7 +298,7 @@ function sqliteTermRows(source: SearchSource, index: number, all: boolean, stage
 
 /** PostgreSQL: the words (doc_id, col, term) of column `index` of the row `row`. */
 function postgresWords(source: SearchSource, index: number, row: string, all: boolean, stage: Stage): string {
-  const column = SEARCH_SOURCES[source][index]![1];
+  const column = SEARCH_SOURCES[source][index]!;
   const companion = stage.companions ? companionOf(source, column) : undefined;
   const folded = `scalius_compat.${SEARCH_FOLD_TABLE}(substr(${row}.${column}, 1, ${companion ? SEARCH_RAW_MAX_LENGTH : SEARCH_PLAIN_MAX_LENGTH}))`;
   // coalesce reads its second argument only when the first is NULL: a search text is never folded again.
@@ -387,7 +377,7 @@ export function searchIndexTriggers(dialect: SearchIndexDialect, stage: Stage = 
   return (Object.keys(SEARCH_SOURCES) as SearchSource[]).flatMap((source) => {
     const body = (statements: string[]) => `BEGIN\n  ${statements.join(";\n  ")};\nEND`;
     const name = (event: string) => `${SEARCH_INDEX_TABLE}_${source}_${event}`;
-    const columns = SEARCH_SOURCES[source].map(([, column], index) => ({ column, index })).filter(({ column }) => column !== "id");
+    const columns = SEARCH_SOURCES[source].map((column, index) => ({ column, index })).filter(({ column }) => column !== "id");
     return [
       { name: name("insert"), sql: `CREATE TRIGGER ${name("insert")} AFTER INSERT ON ${source}\n${body(indexRowStatements(dialect, source, stage))}` },
       {
@@ -492,7 +482,7 @@ export function searchIndexSqliteMigrationStatements(): string[] {
 }
 
 /** Whether column `index` of `source` is a rich-text column (indexed from its companion). */
-const isRichText = (source: SearchSource, index: number) => Boolean(companionOf(source, SEARCH_SOURCES[source][index]![1]));
+const isRichText = (source: SearchSource, index: number) => Boolean(companionOf(source, SEARCH_SOURCES[source][index]!));
 
 /**
  * Migration 0219 on Turso: the fold table, every source's triggers again, and

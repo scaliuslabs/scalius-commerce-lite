@@ -11,7 +11,6 @@ import {
 import {
   SEARCH_INDEX_TABLE,
   SEARCH_SOURCES,
-  fts5ColumnNames,
   fts5OldThroughKey,
   searchTerms,
   type SearchSource,
@@ -90,12 +89,12 @@ interface IndexWord {
 /** The words of a query, all required (AND). */
 type IndexQuery = IndexWord[];
 
-/** A searchable column of a source, by its own name (D1's FTS5 table may declare it otherwise: `fts5ColumnNames`). */
-export type SearchColumn<S extends SearchSource> = (typeof SEARCH_SOURCES)[S][number][1];
+/** A searchable column of a source: its name on the source and on its FTS5 table. */
+export type SearchColumn<S extends SearchSource> = (typeof SEARCH_SOURCES)[S][number];
 
 function columnIndex(source: SearchSource, column: string | undefined): number | undefined {
   if (column === undefined) return undefined;
-  const index = SEARCH_SOURCES[source].findIndex(([, sourceColumn]) => sourceColumn === column);
+  const index = (SEARCH_SOURCES[source] as readonly string[]).indexOf(column);
   if (index < 0) throw new Error(`Invalid search column for ${source}: ${column}`);
   return index;
 }
@@ -169,7 +168,7 @@ export function searchKeys<S extends SearchSource>(db: Database, source: S, quer
     const sanitized = words.some(({ forms }) => forms.length > 0)
       ? words.map(({ token, forms }) => `(${[token, ...forms].map(ftsPrefix).join(" OR ")})`).join(" AND ")
       : typed;
-    const scoped = (expression: string) => col !== undefined ? `${fts5ColumnNames(source)[col]} : (${expression})` : expression;
+    const scoped = (expression: string) => col !== undefined ? `${options.column} : (${expression})` : expression;
     const fts = sql.raw(`${source}_fts`);
     const keys = sql`SELECT rowid FROM ${fts} WHERE ${fts} MATCH ${scoped(sanitized)}`;
     // Rows the FTS5 fill has not reached keep their raw-form entries (a word split at a joiner):
@@ -220,7 +219,7 @@ export function searchBestFirst<S extends SearchSource>(
   const fts = sql.raw(`${source}_fts`);
   return {
     from: sql`${fts} AS best_match`,
-    where: sql`best_match.${fts} MATCH ${col === undefined ? sanitized : `${fts5ColumnNames(source)[col]} : (${sanitized})`}
+    where: sql`best_match.${fts} MATCH ${col === undefined ? sanitized : `${options.column} : (${sanitized})`}
         AND best_match.rank MATCH ${`bm25(${options.weights.map((weight) => weight.toFixed(1)).join(", ")})`}`,
   };
 }

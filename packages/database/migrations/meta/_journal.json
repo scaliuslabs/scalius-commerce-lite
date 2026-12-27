@@ -2094,6 +2094,13 @@
       "when": 1798252267598,
       "tag": "0298_what_rules_start_from",
       "breakpoints": true
+    },
+    {
+      "idx": 299,
+      "version": "6",
+      "when": 1798335818119,
+      "tag": "0299_search_indexes_name_real_columns",
+      "breakpoints": true
     }
   ]
 }

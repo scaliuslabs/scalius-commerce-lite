@@ -1,106 +1,23 @@
 /**
- * The update triggers of D1's FTS5 tables (`<source>_fts`, external content):
- * the BEFORE trigger removes the row's indexed text and the AFTER trigger
- * adds it again. Their WHEN clause fires them only when the row identity or
- * an indexed column changes, so a write of any other column (a SKU's stock,
- * a product's revision, a checkout's progress) costs no FTS5 delete, insert
- * and segment merge. The pair shares one guard, so the index stays exactly
- * in step with the rows. Migration 0157 installed the `orders` pair and 0169
- * the rest, each verbatim (`__tests__/fts5-update-guards.test.ts`). Turso and
- * PostgreSQL keep `search_fts_terms`, whose triggers carry the same guard
- * (`src/search-index.ts`).
+ * The triggers of D1's FTS5 tables (`<source>_fts`, external content) and the
+ * migrations that install them: 0219 (every source) and 0299 (the orders' and
+ * pages' tables declared again). Each source has four: after insert, before
+ * delete, and a pair around an update that fires only when the row identity
+ * or an indexed column changes, so a write of any other column (a SKU's
+ * stock, a product's revision, a checkout's progress) costs no FTS5 delete,
+ * insert and segment merge. Turso and PostgreSQL keep `search_fts_terms`,
+ * whose triggers carry the same guard (`src/search-index.ts`).
  */
-import { FTS5_FILL_ROW_COST, FTS5_INDEX_WRITES_KEY, FTS5_MIGRATION_ROWS, SEARCH_SOURCES, fts5ColumnNames, fts5ColumnValueSql, fts5FormsDifferSql, fts5NewFormValuesSql, fts5OldFormValuesSql, fts5OldThroughKey, fts5OldThroughSql, searchColumnChangedSql, searchWatchedColumns, type SearchSource } from "../src/search-index";
-
-/** The sources 0169 guards (orders: 0157; categories and product reviews fire on `UPDATE OF` their columns). */
-export const FTS5_GUARDED_SOURCES = [
-  "products",
-  "product_variants",
-  "pages",
-  "customers",
-  "abandoned_checkouts",
-  "navigation_menu_items",
-] as const satisfies readonly SearchSource[];
-
-export const FTS5_UPDATE_GUARD_MIGRATION = "0169_fk_indexes_and_trigger_guards";
+import { FTS5_FILL_ROW_COST, FTS5_INDEX_WRITES_KEY, FTS5_MIGRATION_ROWS, SEARCH_SOURCES, fts5FormsDifferSql, fts5NewFormValuesSql, fts5OldFormValuesSql, fts5OldThroughKey, fts5OldThroughSql, searchColumnChangedSql, searchWatchedColumns, type SearchSource } from "../src/search-index";
 
 const id = (name: string) => `\`${name}\``;
+/** A source's FTS5 column list: its indexed columns, by their own names. */
+const columnList = (source: SearchSource) => SEARCH_SOURCES[source].map(id).join(", ");
 
-/** A source's FTS5 columns as its table declares them (`fts5ColumnNames`; two differ from their source column since 0000). */
-function fts5Columns(source: SearchSource): string[] {
-  return fts5ColumnNames(source);
-}
-
-export interface Fts5UpdateTrigger {
+export interface Fts5Trigger {
   name: string;
   source: SearchSource;
   sql: string;
-}
-
-/**
- * The value FTS5 indexes for a source column of the row `image`: from 0219
- * the value every provider reads (`fts5ColumnValueSql`: a rich-text column's
- * search text, or the raw column while it has none; any other column's first
- * 2,000 characters, normalised). `current: false` renders the column as 0157
- * and 0169 did.
- */
-function indexedValue(source: SearchSource, column: string, image: string, current: boolean): string {
-  return current ? fts5ColumnValueSql(source, column, image) : `${image}.${id(column)}`;
-}
-
-/** The guarded before/after update triggers of one source as 0157 and 0169 installed them. */
-export function fts5UpdateGuardTriggers(source: SearchSource, { current = true }: { current?: boolean } = {}): Fts5UpdateTrigger[] {
-  if (current) return fts5SearchTextTriggers(source).filter((trigger) => /_fts_(?:before|after)_update$/.test(trigger.name));
-  const columns = SEARCH_SOURCES[source];
-  const table = `${source}_fts`;
-  const sourceColumns = columns.map(([, column]) => column);
-  // The row identity first: rowid, then the id when a column indexes it (0157's order).
-  const guard = ["rowid", ...sourceColumns.filter((column) => column === "id"), ...sourceColumns.filter((column) => column !== "id")]
-    .map((column, index) => `${index === 0 ? "WHEN" : "  OR"} OLD.${id(column)} IS NOT NEW.${id(column)}`)
-    .join("\n");
-  const ftsColumns = fts5Columns(source).map(id).join(", ");
-  const values = (image: "OLD" | "NEW") => columns.map(([, column]) => indexedValue(source, column, image, false)).join(", ");
-  const before = `${source}_fts_before_update`;
-  const after = `${source}_fts_after_update`;
-  return [
-    {
-      name: before,
-      source,
-      sql: [
-        `CREATE TRIGGER ${id(before)}`,
-        `BEFORE UPDATE ON ${id(source)}`,
-        guard,
-        "BEGIN",
-        `  INSERT INTO ${id(table)} (${id(table)}, ${id("rowid")}, ${ftsColumns})`,
-        `  VALUES ('delete', OLD.${id("rowid")}, ${values("OLD")});`,
-        "END",
-      ].join("\n"),
-    },
-    {
-      name: after,
-      source,
-      sql: [
-        `CREATE TRIGGER ${id(after)}`,
-        `AFTER UPDATE ON ${id(source)}`,
-        guard,
-        "BEGIN",
-        `  INSERT INTO ${id(table)} (${id("rowid")}, ${ftsColumns})`,
-        `  VALUES (NEW.${id("rowid")}, ${values("NEW")});`,
-        "END",
-      ].join("\n"),
-    },
-  ];
-}
-
-/** Every statement 0169 runs for them: each source's old pair dropped, then the guarded pair. */
-export function fts5UpdateGuardStatements(): string[] {
-  return FTS5_GUARDED_SOURCES.flatMap((source) => {
-    const triggers = fts5UpdateGuardTriggers(source, { current: false });
-    return [
-      ...triggers.map((trigger) => `DROP TRIGGER ${id(trigger.name)};`),
-      ...triggers.map((trigger) => `${trigger.sql};`),
-    ];
-  });
 }
 
 /** Every FTS5 source on D1. */
@@ -126,10 +43,10 @@ export const FTS5_HTML_TEXT_MIGRATION = "0219_search_plain_text_and_unicode_fold
  * writes and the 'delete' command inside triggers (0000, 0157, 0169),
  * `UPDATE OF` (0036), a scalar subquery in a WHEN clause (0100).
  */
-export function fts5SearchTextTriggers(source: SearchSource): Fts5UpdateTrigger[] {
+export function fts5SearchTextTriggers(source: SearchSource): Fts5Trigger[] {
   const table = `${source}_fts`;
-  const ftsColumns = fts5Columns(source).map(id).join(", ");
-  const sourceColumns = [...new Set(SEARCH_SOURCES[source].map(([, column]) => column))];
+  const ftsColumns = columnList(source);
+  const sourceColumns: readonly string[] = SEARCH_SOURCES[source];
   const oldThrough = fts5OldThroughSql(source);
   const above = (image: "OLD" | "NEW") => `${image}.${id("rowid")} > ${oldThrough}`;
   const values = (image: "OLD" | "NEW") => {
@@ -143,7 +60,7 @@ export function fts5SearchTextTriggers(source: SearchSource): Fts5UpdateTrigger[
   // The boundary is read only once a column changed: a save that rewrites the same text reads nothing.
   const changed = (image: "OLD" | "NEW") => `((${changedCurrent})\n    AND ${above(image)})\n  OR ((${changedRaw})\n    AND ${image}.${id("rowid")} <= ${oldThrough})`;
   const event = `UPDATE OF ${searchWatchedColumns(source).map(id).join(", ")}`;
-  const trigger = (name: string, timing: string, when: string | undefined, body: string): Fts5UpdateTrigger => ({
+  const trigger = (name: string, timing: string, when: string | undefined, body: string): Fts5Trigger => ({
     name: `${source}_fts_${name}`,
     source,
     sql: [`CREATE TRIGGER ${id(`${source}_fts_${name}`)}`, `${timing} ON ${id(source)}`, ...(when ? [`WHEN ${when}`] : []), "BEGIN", body, "END"].join("\n"),
@@ -197,7 +114,7 @@ function oldThroughStatement(source: SearchSource): string {
 function fts5SourceStatements(source: SearchSource): string[] {
   const triggers = fts5SearchTextTriggers(source);
   const table = `${source}_fts`;
-  const ftsColumns = fts5Columns(source).map(id).join(", ");
+  const ftsColumns = columnList(source);
   const legacy = ["after_insert", "before_delete", "before_update", "after_update"].map((name) => `${source}_fts_${name}`);
   const dropped = [...new Set([...legacy, ...triggers.map((trigger) => trigger.name)])].map((name) => `DROP TRIGGER IF EXISTS ${id(name)};`);
   // Only a row above the boundary whose current form differs from its raw form is written again.
@@ -207,6 +124,58 @@ function fts5SourceStatements(source: SearchSource): string[] {
     oldThroughStatement(source),
     `INSERT INTO ${id(table)} (${id(table)}, ${id("rowid")}, ${ftsColumns}) SELECT 'delete', src.${id("rowid")}, ${fts5OldFormValuesSql(source, "src").join(", ")} FROM ${id(source)} AS src WHERE ${changed};`,
     `INSERT INTO ${id(table)} (${id("rowid")}, ${ftsColumns}) SELECT src.${id("rowid")}, ${fts5NewFormValuesSql(source, "src").join(", ")} FROM ${id(source)} AS src WHERE ${changed};`,
+    ...triggers.map((trigger) => `${trigger.sql};`),
+  ];
+}
+
+export const FTS5_REAL_COLUMNS_MIGRATION = "0299_search_indexes_name_real_columns";
+
+/** The sources 0299 declares again: since 0000 their tables had named a column the source lacks. */
+export const FTS5_REDECLARED_SOURCES = ["orders", "pages"] as const satisfies readonly SearchSource[];
+
+/**
+ * The statements 0299 fills one table with, each an equal slice of the rowids
+ * (the first and last open-ended), so no statement runs long on a large store.
+ */
+const FTS5_FILL_SLICES = 8;
+
+function fts5FillStatements(source: SearchSource): string[] {
+  const slice = `(SELECT max(${id("rowid")}) FROM ${id(source)}) / ${FTS5_FILL_SLICES}`;
+  return Array.from({ length: FTS5_FILL_SLICES }, (_, index) => {
+    const bounds = [
+      ...(index > 0 ? [`src.${id("rowid")} > ${slice} * ${index}`] : []),
+      ...(index < FTS5_FILL_SLICES - 1 ? [`src.${id("rowid")} <= ${slice} * ${index + 1}`] : []),
+    ].join(" AND ");
+    return `INSERT INTO ${id(`${source}_fts`)} (${id("rowid")}, ${columnList(source)}) SELECT src.${id("rowid")}, ${fts5NewFormValuesSql(source, "src").join(", ")} FROM ${id(source)} AS src WHERE ${bounds};`;
+  });
+}
+
+/**
+ * Every statement 0299 runs on D1. Hosted D1 refuses every MATCH on an
+ * external-content FTS5 table that declares a column its content lacks, so
+ * the orders' and pages' tables are declared again with their source's names
+ * and filled, every row in the current form (FTS5's `rebuild` would index the
+ * raw columns). The new tables hold no raw-form entry, so their old-through
+ * rows go: a boundary left behind would have a trigger delete what is not
+ * indexed. The triggers are absent while the tables are filled.
+ */
+export function fts5RealColumnsStatements(): string[] {
+  const triggers = FTS5_REDECLARED_SOURCES.flatMap((source) => fts5SearchTextTriggers(source));
+  const keys = FTS5_REDECLARED_SOURCES.map((source) => `'${fts5OldThroughKey(source)}'`).join(", ");
+  return [
+    ...triggers.map((trigger) => `DROP TRIGGER IF EXISTS ${id(trigger.name)};`),
+    ...FTS5_REDECLARED_SOURCES.map((source) => `DROP TABLE IF EXISTS ${id(`${source}_fts`)};`),
+    // The declarations of 0000 (same options and tokenizer), with the source's column names.
+    ...FTS5_REDECLARED_SOURCES.map((source) => [
+      `CREATE VIRTUAL TABLE ${source}_fts USING fts5(`,
+      ...SEARCH_SOURCES[source].map((column) => `  ${column},`),
+      `  content='${source}',`,
+      "  content_rowid='rowid',",
+      `  tokenize = "unicode61 categories 'L* N* Co Mc Mn' remove_diacritics 2"`,
+      ");",
+    ].join("\n")),
+    ...FTS5_REDECLARED_SOURCES.flatMap(fts5FillStatements),
+    `DELETE FROM ${id("settings")} WHERE ${id("category")} = 'maintenance' AND ${id("key")} IN (${keys});`,
     ...triggers.map((trigger) => `${trigger.sql};`),
   ];
 }
