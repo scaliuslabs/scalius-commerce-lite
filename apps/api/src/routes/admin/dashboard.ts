@@ -23,6 +23,9 @@ import { getSetupGuideFacts, getStoreSetupStatus } from "@scalius/core/modules/o
 import { getPaymentGatewaySettingsSnapshot } from "@scalius/core/modules/payments";
 import { FUNCTION_FAILURES, listPluginsNamingCountries, listRefusingFunctions, pluginNeedsApproval, type FunctionFailure, type PluginInstallation } from "@scalius/core/modules/plugins";
 import { dismissSetupGuide, readSetupGuideDismissed, showSetupGuide } from "@scalius/core/modules/settings";
+import { getEmailProviderReadiness } from "@scalius/core/integrations/email";
+import { withScopedReads } from "@scalius/core/settings-store";
+import { isReady } from "@scalius/shared/readiness";
 
 import { PLUGIN_CATALOG } from "../../plugins/catalog.gen";
 import { requestPaymentProviders } from "../../plugins/providers/payment";
@@ -313,6 +316,9 @@ const setupGuideSchema = z.object({
     waitingScripts: z.number().int().min(0).openapi({
         description: "The store's own tracking code that runs only for visitors who allow marketing, because nobody said what it is for.",
     }),
+    orderEmailsWaiting: z.boolean().openapi({
+        description: "Somebody is to get new orders by email and email cannot be sent yet: those emails wait (Settings → Notifications).",
+    }),
     refusingApps: z.array(z.object({
         appId: z.string(),
         name: z.string(),
@@ -360,9 +366,10 @@ async function readSetupSteps(c: Context<{ Bindings: Env }>) {
     const db = c.get("db");
     const encryptionKey = getCredentialEncryptionKey(c.env as Record<string, unknown>);
     // The store's setup carries its currency and web address: no read of their own.
+    const settingsReads = withScopedReads(db);
     const [facts, setup, providers, installations] = await Promise.all([
         getSetupGuideFacts(db),
-        getStoreSetupStatus(db),
+        getStoreSetupStatus(settingsReads),
         requestPaymentProviders(c),
         listPluginsNamingCountries(db),
     ]);
@@ -384,6 +391,10 @@ async function readSetupSteps(c: Context<{ Bindings: Env }>) {
             .map((id) => ({ id, flow: providers.get(id)?.flow, countries: providers.countries(id) })),
         setup.current.countryCode,
     );
+    // The documents the setup read, so the shared readiness reads nothing again.
+    const orderEmailsWaiting = setup.emailsNewOrders && !isReady(await getEmailProviderReadiness({
+        db: settingsReads, env: c.env as unknown as Record<string, unknown>, encryptionKey, appProviders: requestAppProviders(c),
+    }));
     const storefrontOrigin = trimTrailingCharacter(setup.storefrontUrl, "/");
     return {
         countryCode,
@@ -408,6 +419,7 @@ async function readSetupSteps(c: Context<{ Bindings: Env }>) {
         placesApp: placesAppOf(PLACE_ADDRESS_COUNTRY, installations),
         onlinePayment: { ready: onlinePaymentReady, blockedProducts: onlinePaymentReady === false ? facts.onlinePaidProducts : 0 },
         waitingScripts: facts.waitingScripts,
+        orderEmailsWaiting,
         oldRates: await nameOldRates(db, facts.oldAppRates),
     };
 }

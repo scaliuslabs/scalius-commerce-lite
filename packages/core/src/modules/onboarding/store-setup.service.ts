@@ -49,11 +49,13 @@ import { AppError, ConflictError, ValidationError } from "@scalius/core/errors";
 import {
     businessDocument,
     currencyDocument,
+    emailDocument,
     policiesDocument,
 } from "../settings";
 import { notificationsDocument } from "../notifications";
 import { platformDocument, storeDefaultsOf } from "../platform";
 import {
+    rememberSettingsDocuments,
     selectSettingsDocuments,
     writeSettingsDocuments,
     type SettingsStoreKv,
@@ -102,6 +104,8 @@ export interface StoreSetupStatus {
     contactSet: boolean;
     /** A page is linked as the return and refund policy. */
     refundPolicySet: boolean;
+    /** Somebody gets each new order by email (Settings → Notifications). */
+    emailsNewOrders: boolean;
 }
 
 export interface StoreSetupInput {
@@ -136,8 +140,13 @@ function storeIsNewSql() {
         AND (SELECT count(*) FROM ${markets}) = 1`;
 }
 
-/** Reads what the store has now and whether setup still applies. */
+/**
+ * Reads what the store has now and whether setup still applies. On a
+ * `withScopedReads` handle the documents it read serve the caller's next reads
+ * (the email readiness asked beside it reads nothing again).
+ */
 export async function getStoreSetupStatus(db: Database): Promise<StoreSetupStatus> {
+    const documents = [businessDocument, currencyDocument, platformDocument, policiesDocument, emailDocument, notificationsDocument];
     const [stateRows, marketRows, countryRows, presenceRows, documentRows] = await safeBatch(db, [
         db.select({
             hasOrders: sql<number>`EXISTS (SELECT 1 FROM ${orders})`,
@@ -149,7 +158,7 @@ export async function getStoreSetupStatus(db: Database): Promise<StoreSetupStatu
             .where(sql`${marketCountries.marketId} = ${BACKUP_MARKET_ID}`).orderBy(marketCountries.countryCode),
         db.select({ locale: marketPresences.locale }).from(marketPresences)
             .where(sql`${marketPresences.marketId} = ${BACKUP_MARKET_ID} AND ${marketPresences.kind} = 'subfolder' AND ${marketPresences.value} = ''`),
-        selectSettingsDocuments(db, [businessDocument, currencyDocument, platformDocument, policiesDocument]),
+        selectSettingsDocuments(db, documents),
     ] as never) as unknown as [
         Array<{ hasOrders: number; marketCount: number; currencyLocked: number }>,
         Array<{ name: string; revision: number; priceIncrementMinor: number | null }>,
@@ -157,11 +166,13 @@ export async function getStoreSetupStatus(db: Database): Promise<StoreSetupStatu
         Array<{ locale: string }>,
         Array<{ category: string; value: string; revision: number }>,
     ];
-    const [business, currency, platform, policies] = await Promise.all([
+    rememberSettingsDocuments(db, documents, documentRows);
+    const [business, currency, platform, policies, notifications] = await Promise.all([
         businessDocument.fromRows(documentRows),
         currencyDocument.fromRows(documentRows),
         platformDocument.fromRows(documentRows),
         policiesDocument.fromRows(documentRows),
+        notificationsDocument.fromRows(documentRows),
     ]);
     const state = stateRows[0];
     const backup = marketRows[0];
@@ -184,6 +195,7 @@ export async function getStoreSetupStatus(db: Database): Promise<StoreSetupStatu
         storefrontUrl: platform.value.storefrontUrl.trim(),
         contactSet: Boolean(business.value.phone.trim() || business.value.email.trim()),
         refundPolicySet: policies.value.refund !== null,
+        emailsNewOrders: notifications.value.staffEmailRecipients.length > 0,
     };
 }
 

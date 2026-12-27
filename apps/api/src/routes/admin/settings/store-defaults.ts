@@ -8,7 +8,9 @@ import { TIME_ZONE_MAX_LENGTH } from "@scalius/shared/commerce-time";
 import { SUPPORTED_CURRENCY_CODES } from "@scalius/shared/currency";
 import { UNIT_SYSTEMS, WEIGHT_UNITS } from "@scalius/shared/store-defaults";
 import { getStoreFormatting, saveStoreDefaults } from "@scalius/core/modules/platform";
-import { settingsMirror } from "@scalius/core/settings-store";
+import { settingsMirror, withScopedReads } from "@scalius/core/settings-store";
+import { getEmailProviderReadiness } from "@scalius/core/integrations/email";
+import { isReady } from "@scalius/shared/readiness";
 import {
   STORE_NAME_MAX_LENGTH,
   applyStoreSetup,
@@ -28,6 +30,8 @@ import {
   remoteMediaImporter,
 } from "../store-transfer";
 import { requestActorId, requestStaffUser } from "../request-actor";
+import { requestAppProviders } from "../../../plugins/providers/app-providers";
+import { getCredentialEncryptionKey } from "../../../utils/encryption-key";
 import { ok } from "../../../utils/api-response";
 import { rebuildCatalogProjectionsAfterWrite } from "../../../background/catalog";
 import {
@@ -133,6 +137,7 @@ const storeSetupStatusSchema = z.object({
   done: z.enum(["has_orders", "markets_configured"]).nullable(),
   current: storeSetupValuesSchema,
   currencyLocked: z.boolean().openapi({ description: "Products or delivery methods exist, so setup keeps the current currency." }),
+  emailReady: z.boolean().openapi({ description: "Email can be sent. False: order emails wait until it is set up (Settings → Notifications)." }),
 });
 
 const getStoreSetupRoute = createRoute({
@@ -140,7 +145,7 @@ const getStoreSetupRoute = createRoute({
   path: "/store-setup",
   tags: ["Admin - Settings"],
   summary: "Get store setup status",
-  description: "Whether the new-store setup step still applies, and the store's current name, country, currency, language, time zone and units.",
+  description: "Whether the new-store setup step still applies, the store's current name, country, currency, language, time zone and units, and whether email can be sent yet.",
   operationId: "dashboard.settings.store_setup_get",
   // The new-store setup step (country, currency, language, time zone, units).
   permission: PERMISSIONS.SETTINGS_GENERAL_VIEW,
@@ -150,8 +155,11 @@ const getStoreSetupRoute = createRoute({
 });
 
 app.openapi(getStoreSetupRoute, async (c) => {
-  const status = await getStoreSetupStatus(c.get("db"));
-  return ok(c, { needed: status.needed, done: status.done, current: status.current, currencyLocked: status.currencyLocked });
+  const db = withScopedReads(c.get("db"));
+  const env = c.env as unknown as Record<string, unknown>;
+  const status = await getStoreSetupStatus(db);
+  const email = await getEmailProviderReadiness({ db, env, encryptionKey: getCredentialEncryptionKey(env), appProviders: requestAppProviders(c) });
+  return ok(c, { needed: status.needed, done: status.done, current: status.current, currencyLocked: status.currencyLocked, emailReady: isReady(email) });
 });
 
 const applyStoreSetupRoute = createRoute({

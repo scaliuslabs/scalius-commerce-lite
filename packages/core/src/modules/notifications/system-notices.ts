@@ -11,6 +11,7 @@ import { staffPermissionSql } from "@scalius/core/auth/rbac/helpers";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import { and, eq } from "drizzle-orm";
 import { AD_PURCHASE_MAX_AGE_SECONDS, type AdDestination } from "../../integrations/tracking/held-purchases";
+import { EMAIL_NOT_SET_UP } from "../../integrations/email";
 import { SAVED_KEY_UNREADABLE, type AppProviders } from "../../integrations/provider-port";
 import { claimSystemKv } from "../../utils/system-kv";
 import { getAdminNotificationChannels } from "./channel-settings";
@@ -44,7 +45,7 @@ export async function sendWebhookDisabledNotice(
 
 /**
  * A message channel was blocked: the provider refused the store's own setup,
- * or its saved key cannot be opened, so buyers' messages wait. Once per block; best effort, like the others.
+ * its saved key cannot be opened, or email is not set up, so messages wait. Once per block; best effort, like the others.
  */
 export async function sendChannelBlockedNotice(
   db: Database,
@@ -57,7 +58,7 @@ export async function sendChannelBlockedNotice(
   const copy = MESSAGE_COPY[store.language].channelBlocked;
   await sendAdminPushNotice(db, env, {
     title: copy.title(copy.channel[block.channel]),
-    body: (taken.reason === SAVED_KEY_UNREADABLE ? copy.keyUnreadable : copy.body)(copy.channel[block.channel]),
+    body: (taken.reason === SAVED_KEY_UNREADABLE ? copy.keyUnreadable : taken.reason === EMAIL_NOT_SET_UP ? copy.notSetUp : copy.body)(copy.channel[block.channel]),
     link: resolveDashboardLink(env, "/admin/settings/notifications"),
     data: { channel: block.channel, notificationType: "message_channel_blocked" },
   });

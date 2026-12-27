@@ -167,6 +167,9 @@
  * statement reads what it counts (sample records, drafts, digital SKUs), never the catalogue
  * (setup-guide-rows-read.test.ts measures that with D1's own rows read).
  *
+ * New orders by email (2026-12-27): Home's setup guide reads who gets them beside its other settings documents, and
+ * says when email cannot send them: admin-setup-guide 2,125 -> 2,126 rows read, the same calls and statements.
+ *
  * The taxes screen on the app operations (2026-12-25): opening it reads one statement less (no screen used the delivery
  * places) and a country's page reads nothing of its own. A country's save reads its answer in the write's round trip:
  * 5 -> 4 calls, 6 -> 8 statements. One product's group: the same 5 calls, 14 -> 16 statements. The product list counts
@@ -608,7 +611,7 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "admin-transfer-ship": { d1Calls: 14, d1Statements: 66, externalFetches: 0, rowsWritten: 104, rowsRead: 173, fullScans: 2 },
     "admin-transfer-receive": { d1Calls: 12, d1Statements: 64, externalFetches: 0, rowsWritten: 104, rowsRead: 172, fullScans: 2 },
     "admin-transfer-cancel": { d1Calls: 13, d1Statements: 65, externalFetches: 0, rowsWritten: 104, rowsRead: 173, fullScans: 2 },
-    "admin-setup-guide": { d1Calls: 15, d1Statements: 19, externalFetches: 0, rowsWritten: 0, rowsRead: 2125, fullScans: 9 },
+    "admin-setup-guide": { d1Calls: 15, d1Statements: 19, externalFetches: 0, rowsWritten: 0, rowsRead: 2126, fullScans: 9 },
     "admin-order-list-deep": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 0 },
     "admin-order-list-gift-cards": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 0 },
     // The SKU picker (2026-11-23): a page walks the products' name index (no scan); a search reads its matches and scans the option values (no text index).
@@ -749,7 +752,7 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "admin-transfer-ship": { d1Calls: 14, d1Statements: 66, externalFetches: 0, rowsWritten: 104, rowsRead: 173, fullScans: 2 },
     "admin-transfer-receive": { d1Calls: 12, d1Statements: 64, externalFetches: 0, rowsWritten: 104, rowsRead: 172, fullScans: 2 },
     "admin-transfer-cancel": { d1Calls: 13, d1Statements: 65, externalFetches: 0, rowsWritten: 104, rowsRead: 173, fullScans: 2 },
-    "admin-setup-guide": { d1Calls: 15, d1Statements: 19, externalFetches: 0, rowsWritten: 0, rowsRead: 2125, fullScans: 9 },
+    "admin-setup-guide": { d1Calls: 15, d1Statements: 19, externalFetches: 0, rowsWritten: 0, rowsRead: 2126, fullScans: 9 },
     "admin-order-list-deep": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 0 },
     "admin-order-list-gift-cards": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 0 },
     // The SKU picker (2026-11-23): a page walks the products' name index (no scan); a search reads its matches and scans the option values (no text index).

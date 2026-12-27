@@ -19,6 +19,7 @@ import { useOrderCurrency } from "~/hooks/use-order-currency";
 import { canAccessAdminPath } from "~/lib/admin-access";
 import { homeSmsQueryOptions } from "~/lib/api-query-options/dashboard-home";
 import { databaseSizeVars, roomUntilMonth } from "~/lib/database-room";
+import { SENDING_DIALOG } from "~/components/admin/settings/sending-dialogs";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { RouteErrorComponent } from "~/lib/route-error";
 import { adminCalendarDateKey } from "~/lib/admin-time";
@@ -139,6 +140,8 @@ function HomePage() {
   const needsHeaderMenu = placements.data !== undefined && !placements.data.some(({ placement, menuDeletedAt, publicationItemCount }) =>
     placement.surface === "header" && placement.isEnabled && !menuDeletedAt && (publicationItemCount ?? 0) > 0);
   const smsBlocked = Boolean(sms.data?.activeProvider) && sms.data?.activeProviderConfigured === false;
+  // Order emails promised to staff wait until email is set up.
+  const orderEmailsWaiting = setupGuide.data?.orderEmailsWaiting === true && canOpen("/admin/settings/notifications");
   // Custom code saved before the store asked what it is for waits for the visitor's permission now:
   // whoever can answer hears it here, not only on the tracking page.
   const canAnswerScripts = isSuperAdmin || (permissions.has(ADMIN_PERMISSIONS.ANALYTICS_VIEW) && permissions.has(ADMIN_PERMISSIONS.ANALYTICS_EDIT));
@@ -159,7 +162,7 @@ function HomePage() {
   const checks = [homeOrders, lowStock, feed, placements, sms, setupGuide].filter((query) => query.isEnabled);
   const unchecked = checks.filter((query) => query.isError);
   const checking = checks.some((query) => query.data === undefined && !query.isError);
-  const caughtUp = !checking && unchecked.length === 0 && orderWork.length === 0 && disputeCount === 0 && lowProducts === 0 && feedGaps === 0 && newFeedLinks === 0 && !needsHeaderMenu && !smsBlocked && waitingScripts === 0 && onlinePaymentBlocked === 0 && refusingApps.length === 0 && oldRates.length === 0 && !storageFilling;
+  const caughtUp = !checking && unchecked.length === 0 && orderWork.length === 0 && disputeCount === 0 && lowProducts === 0 && feedGaps === 0 && newFeedLinks === 0 && !needsHeaderMenu && !smsBlocked && !orderEmailsWaiting && waitingScripts === 0 && onlinePaymentBlocked === 0 && refusingApps.length === 0 && oldRates.length === 0 && !storageFilling;
 
   return (
     <div className="space-y-4 pb-8">
@@ -304,6 +307,11 @@ function HomePage() {
                 {t("smsCannotSend", { reason: sms.data?.activeProviderError ?? "" })}
               </TodoLink>
             ) : null}
+            {orderEmailsWaiting ? (
+              <TodoLink to="/admin/settings/notifications" hash={SENDING_DIALOG.email} icon={<TriangleAlert className="h-4 w-4" />}>
+                {t("orderEmailsWait")}
+              </TodoLink>
+            ) : null}
             {waitingScripts > 0 ? (
               <TodoLink to="/admin/settings/integrations" search={{ part: "tracking" }} icon={<Code2 className="h-4 w-4" />}>
                 {t("scriptsWait", { count: waitingScripts })}
@@ -370,9 +378,9 @@ function Metric({ label, value, change }: { label: string; value: string; change
   );
 }
 
-function TodoLink({ to, search, icon, children }: { to: string; search?: Record<string, string>; icon: ReactNode; children: ReactNode }) {
+function TodoLink({ to, search, hash, icon, children }: { to: string; search?: Record<string, string>; hash?: string; icon: ReactNode; children: ReactNode }) {
   return (
-    <Link to={to} search={search as never} className="flex min-h-11 items-center gap-3 rounded-md px-2 text-body font-medium hover:bg-muted">
+    <Link to={to} search={search as never} hash={hash} className="flex min-h-11 items-center gap-3 rounded-md px-2 text-body font-medium hover:bg-muted">
       {icon}
       <span className="flex-1">{children}</span>
       <ChevronRight className="h-4 w-4 text-muted-foreground" />

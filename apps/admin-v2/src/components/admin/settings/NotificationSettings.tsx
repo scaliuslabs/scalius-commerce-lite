@@ -333,6 +333,9 @@ export function StaffNotificationsCard() {
             adminChannels: { ...draft.adminChannels, [event]: toggled(draft.adminChannels[event], channel) },
           }))}
       />
+      {isReady(values.email) ? null : (
+        <p className="text-body text-muted-foreground">{t("notReady", { channel: t("email") })}</p>
+      )}
       {/* Staff push is set up per person, on their own devices (My account): one place, open to every staff member. */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border pt-4">
         <p className="min-w-0 flex-1 basis-60 text-body text-muted-foreground">{push("settingsPointer")}</p>

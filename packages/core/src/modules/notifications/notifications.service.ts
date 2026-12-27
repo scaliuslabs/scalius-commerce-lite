@@ -62,8 +62,8 @@ export interface DeliveryReceiptSubject {
     orderId?: string | null;
     subjectType?: NotificationSubjectType;
     subjectId?: string;
-    /** A staff copy: skipped while its channel is blocked, never held (the staff bell already has the fact). */
-    forStaff?: boolean;
+    /** A staff push: skipped while its channel is blocked, never held (the staff bell already has the fact). */
+    neverHeld?: boolean;
 }
 
 interface OrderNotificationData {
@@ -87,6 +87,8 @@ interface OrderNotificationOptions {
     emailSettings?: () => Promise<EmailRuntimeSettings>;
     /** The channels on which an earlier message of the order is still to go: this one waits there. */
     waitsOn?: WaitsOn;
+    /** This message waited before (a blocked channel, an earlier one's turn). */
+    waited?: boolean;
 }
 
 /** Whether a message waits on a channel for an earlier one of its order. */
@@ -412,7 +414,7 @@ async function sendAdminFcmPush(
 ): Promise<OrderNotificationDispatchResult> {
     const outcomes: OrderNotificationChannelOutcome[] = [];
     const options = { outboxId: spec.outboxId };
-    const receiptFields = { ...spec.receipt, channel: "push" as const, provider: "fcm", forStaff: true };
+    const receiptFields = { ...spec.receipt, channel: "push" as const, provider: "fcm", neverHeld: true };
 
     try {
         let serviceAccountJson: string | undefined;
@@ -1120,7 +1122,8 @@ export async function sendOrderStaffNotifications(
  * Emails every staff recipient from the notifications settings about a new
  * order, after it committed (from the order notification queue). Each
  * recipient is its own delivery receipt, so a retried outbox row never
- * emails the same person twice. The dispatcher records the staff alert
+ * emails the same person twice. A copy that waited goes only while the order
+ * still stands as new (`overtaken`). The dispatcher records the staff alert
  * first (`sendOrderStaffNotifications`).
  */
 export async function sendStaffOrderEmails(
@@ -1143,6 +1146,8 @@ export async function sendStaffOrderEmails(
         composeStaffOrderEmail(await context(), resolveDashboardOrderLink(options.env, order.id));
     const emailContext = () => emailRuntime(db, options);
     const outcomes: OrderNotificationChannelOutcome[] = [];
+    // Cancelled or shipped while it waited, the order is no news to act on any more.
+    const overtaken = options.outboxId && options.waited ? (await context()).overtaken : null;
 
     for (const recipient of recipients) {
         const target = {
@@ -1160,7 +1165,11 @@ export async function sendStaffOrderEmails(
             }
             continue;
         }
-        const receipt = { db, outboxId: options.outboxId, orderId: order.id, notificationType: order.notificationType, forStaff: true, ...target };
+        const receipt = { db, outboxId: options.outboxId, orderId: order.id, notificationType: order.notificationType, ...target };
+        if (overtaken) {
+            outcomes.push(await recordSkippedDelivery({ ...receipt, reason: overtakenReason(overtaken) }));
+            continue;
+        }
         const blocked = await pausedDelivery(receipt);
         outcomes.push(blocked ?? await dispatchWithReceipt({
             ...receipt,
@@ -1258,8 +1267,9 @@ export async function dispatchWithReceipt(options: DeliveryReceiptTarget & {
 
 /**
  * What becomes of a message that did not go: refused for the store's own
- * account it blocks the channel and waits; with no sender set up, refused
- * itself or possibly sent already it ends here; anything else is tried again.
+ * account, or email not set up yet, it blocks the channel and waits; with no
+ * other sender set up, refused itself or possibly sent already it ends here;
+ * anything else is tried again.
  */
 async function failedSendOutcome(
     options: DeliveryReceiptTarget,
@@ -1269,12 +1279,13 @@ async function failedSendOutcome(
 ): Promise<OrderNotificationChannelOutcome> {
     if (failure.category === "retryable" && !failure.uncertain) return markFailedOutcome(options.db, target, receipt, failure);
     if (failure.category !== "misconfigured") return markSkippedOutcome(options.db, target, receipt, failure);
-    if (failure.code === SENDER_NOT_SET_UP) {
+    // Every store promises email (the buyer's default channel, the setup's order emails), so it waits to be set up.
+    if (failure.code === SENDER_NOT_SET_UP && options.channel !== "email") {
         await endBlock(options);
         return markSkippedOutcome(options.db, target, receipt, failure);
     }
     await blockChannel(options.db, { channel: options.channel, provider: options.provider, reason: failure.message });
-    if (options.forStaff) return markSkippedOutcome(options.db, target, receipt, failure);
+    if (options.neverHeld) return markSkippedOutcome(options.db, target, receipt, failure);
     // Best effort: a receipt left claimed is free again after its lease.
     await returnOrderNotificationDeliveryReceipt(options.db, receipt, buildProviderBlockedReason(failure.message)).catch((error: unknown) => {
         console.error(`[Notifications] Failed to return the ${target.channel} receipt:`, error instanceof Error ? error.name : "error");
@@ -1305,8 +1316,8 @@ export function redactSecrets(text: string, secrets: readonly string[]): string 
 
 /**
  * The outcome of a target whose channel is blocked, or null when it may be
- * sent. A buyer's message waits for the channel; a staff copy is recorded
- * skipped. A target the provider took before keeps that answer.
+ * sent. A message waits for the channel; a staff push is recorded skipped.
+ * A target the provider took before keeps that answer.
  */
 export async function pausedDelivery(options: DeliveryReceiptTarget): Promise<OrderNotificationChannelOutcome | null> {
     const block = await notificationProviderPause(options.db, {
@@ -1347,7 +1358,7 @@ async function endBlock({ db, channel, provider }: Pick<DeliveryReceiptTarget, "
 }
 
 async function blockedOutcome(options: DeliveryReceiptTarget, reason: string): Promise<OrderNotificationChannelOutcome> {
-    if (options.forStaff) return recordSkippedDelivery({ ...options, reason: buildProviderBlockedReason(reason) });
+    if (options.neverHeld) return recordSkippedDelivery({ ...options, reason: buildProviderBlockedReason(reason) });
     const target = await createOrderNotificationDeliveryTarget(options);
     const settled = await settledOrderNotificationDelivery(options.db, target.receiptKey);
     return settled ? outcomeFromUnclaimedReceipt(target, settled) : heldOutcome(target, reason);

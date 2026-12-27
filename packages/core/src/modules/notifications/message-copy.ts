@@ -91,6 +91,8 @@ export interface MessageCopy {
     body: (channel: string) => string;
     /** The provider was not asked: the saved key cannot be opened any more. */
     keyUnreadable: (channel: string) => string;
+    /** Nobody was asked: the channel was never set up. */
+    notSetUp: (channel: string) => string;
   };
   /** Staff push when Meta refuses the WhatsApp template of sign-in codes. */
   codeTemplateRefused: { title: string; body: string };
@@ -245,6 +247,7 @@ const EN: MessageCopy = {
     title: (channel) => `${channel} messages are not going out`,
     body: (channel) => `The ${channel} provider refused your store's settings. Customer messages are waiting and go out once it works again. Check it in Settings → Notifications.`,
     keyUnreadable: (channel) => `The saved ${channel} key can no longer be opened. Customer messages are waiting and go out once you save the key again. Start in Settings → Notifications.`,
+    notSetUp: (channel) => `${channel} isn't set up yet. Messages are waiting and go out once it is. Set it up in Settings → Notifications.`,
   },
   codeTemplateRefused: {
     title: "WhatsApp sign-in codes are not going out",
@@ -405,6 +408,7 @@ const BN: MessageCopy = {
     title: (channel) => `${channel} মেসেজ যাচ্ছে না`,
     body: (channel) => `${channel} সেবাদাতা আপনার স্টোরের সেটিংস গ্রহণ করেনি। কাস্টমারদের মেসেজ অপেক্ষায় আছে, আবার ঠিক হলে চলে যাবে। সেটিংস → নোটিফিকেশন থেকে দেখে নিন।`,
     keyUnreadable: (channel) => `সেভ করা ${channel} কী আর খোলা যাচ্ছে না। কাস্টমারদের মেসেজ অপেক্ষায় আছে, কী আবার সেভ করলে চলে যাবে। সেটিংস → নোটিফিকেশন থেকে শুরু করুন।`,
+    notSetUp: (channel) => `${channel} এখনো সেট আপ করা হয়নি। মেসেজগুলো অপেক্ষায় আছে, সেট আপ করলেই চলে যাবে। সেটিংস → নোটিফিকেশন থেকে সেট আপ করুন।`,
   },
   codeTemplateRefused: {
     title: "হোয়াটসঅ্যাপে সাইন-ইন কোড যাচ্ছে না",

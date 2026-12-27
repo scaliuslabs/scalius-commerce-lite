@@ -368,7 +368,6 @@ export async function sendStaffAlertNotification(
         provider: "email",
         // Distinct from a customer who uses the same address.
         recipient: `staff:${recipient}`,
-        forStaff: true,
         recipientMasked: `staff ${maskEmail(recipient)}`,
       };
       const blocked = await pausedDelivery(target);

@@ -4,8 +4,9 @@
 // with the store's settings, or an app provider through the context's
 // AppProviders, asked only when the choice names an app. While the chosen
 // sender cannot send (not configured, the app not ready), the other built-in
-// one takes the message when it can; with none, nothing is delivered and
-// `sendEmail` throws. Local development captures everything in Mailpit.
+// one takes the message when it can; with none, or with no sender address set,
+// nothing is delivered and `sendEmail` throws. Local development captures
+// everything in Mailpit.
 
 import type { ProviderError } from "@scalius/shared/plugins/providers";
 import { bindProvider, isAppProviderId, noSender, resolveAppProvider } from "../provider-port";
@@ -24,7 +25,7 @@ import {
   type SentEmail,
 } from "./provider";
 import { resendEmail } from "./resend";
-import { getEmailRuntimeSettings } from "./settings";
+import { getEmailRuntimeSettings, senderMissing } from "./settings";
 
 export type {
   BuiltInEmailProviderId,
@@ -49,6 +50,9 @@ const BUILT_IN_EMAIL_ADAPTERS: Record<BuiltInEmailProviderId, EmailAdapter> = {
   resend: resendEmail,
 };
 
+/** Email is not set up (no sender address, or no service that can send). */
+export const EMAIL_NOT_SET_UP = "No email sender is set up.";
+
 /** No sender can take the message: logged (never its words), and thrown. */
 function noEmailSender({ to, subject, html, from, text }: SendEmailOptions, settings: EmailRuntimeSettings): ProviderError {
   console.warn("[Email] No configured provider available; email was not delivered", {
@@ -60,7 +64,7 @@ function noEmailSender({ to, subject, html, from, text }: SendEmailOptions, sett
     textLength: text?.length ?? 0,
     contentLogged: false,
   });
-  return noSender("No email sender is set up.");
+  return noSender(EMAIL_NOT_SET_UP);
 }
 
 /** The senders a message may go through, in order: the merchant's choice, then the other built-in one. */
@@ -99,7 +103,8 @@ export async function sendEmail(
 ): Promise<SentEmail> {
   const settings = await getEmailRuntimeSettings(context);
   const { provider, unreadableKey } = await resolveEmailProvider(settings, context);
-  if (!provider) throw unreadableKey ? noSender("", true) : noEmailSender(options, settings);
+  if (!provider && unreadableKey) throw noSender("", true);
+  if (!provider || senderMissing(settings)) throw noEmailSender(options, settings);
 
   // Every sender gets the store's sender address and name, resolved once.
   const sender = resolveSender(options, settings);

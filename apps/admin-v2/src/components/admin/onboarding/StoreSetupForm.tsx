@@ -285,7 +285,7 @@ export function StoreSetupForm({ status, email }: { status: StoreSetupStatus; em
       <SettingsCheckbox
         id="setup-order-email"
         label={t("emailOrders")}
-        help={t("emailOrdersHelp", { email })}
+        help={t(status.emailReady ? "emailOrdersHelp" : "emailOrdersLaterHelp", { email })}
         checked={emailNewOrders}
         onCheckedChange={setEmailNewOrders}
       />

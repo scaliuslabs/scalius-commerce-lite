@@ -127,6 +127,7 @@ async function dispatchOrderNotification(
     notificationType: OrderNotificationType;
     data?: Record<string, unknown>;
     waitsOn?: WaitsOn;
+    waited?: boolean;
   },
 ): Promise<Dispatched> {
   const { encryptionKey, appProviders } = messagingRuntime(db, env, ctx);
@@ -151,6 +152,7 @@ async function dispatchOrderNotification(
   );
   const buyer = dispatched(customerNotificationResult);
   const retryableFailures = buyer.failures.map((failure) => `customer channels: ${failure}`);
+  const staffHeld: HeldChannel[] = [];
 
   // The staff side: the staff alert recorded once, then staff push and staff
   // emails. A failed order read fails only the channel that needed it.
@@ -160,6 +162,7 @@ async function dispatchOrderNotification(
       notificationType: input.notificationType,
     }, {
       ...shared,
+      waited: input.waited,
       onAdminPushSkipped: () => logOpsEvent("warn", "notification.order.admin_push_skipped", {
         orderId: input.orderId,
         notificationType: input.notificationType,
@@ -168,6 +171,7 @@ async function dispatchOrderNotification(
       }),
     });
     for (const { channel, result, error } of staff) {
+      staffHeld.push(...dispatched(result).held);
       if (error !== undefined) {
         console.error(`[notifications] ${channel} failed for ${input.orderId}:`, error instanceof Error ? error.name : "error");
         retryableFailures.push(channel === "staff email"
@@ -182,7 +186,7 @@ async function dispatchOrderNotification(
     retryableFailures.push("staff channels: settings read or staff alert failed");
   }
 
-  return { ...buyer, failures: retryableFailures };
+  return { ...buyer, failures: retryableFailures, staffHeld };
 }
 
 /** What a message's channels answered: why it is tried again, and where. */
@@ -191,6 +195,8 @@ interface Dispatched {
   /** The buyer's channels that failed. */
   failed: string[];
   held: HeldChannel[];
+  /** The channels a staff copy waits for: it holds no later message of the order back. */
+  staffHeld: HeldChannel[];
   /** The channels on which an earlier message goes first, or that wait for the order to be placed. */
   waiting: string[];
   /** It went to a provider, or tried to: not only let go. */
@@ -204,6 +210,7 @@ function dispatched(result: { outcomes: DispatchOutcome[]; hasRetryableFailure: 
     failures: hasRetryableFailure ? [summarizeNotificationFailures(outcomes)] : [],
     failed: outcomes.filter((outcome) => outcome.retryable).map(({ channel }) => channel),
     held: on("held").map(({ channel, provider }) => ({ channel: channel as NotificationProviderHealthChannel, provider })),
+    staffHeld: [],
     waiting: on("waits").map(({ channel }) => channel),
     sent: outcomes.some((outcome) => outcome.status !== "skipped"),
   };
@@ -293,20 +300,22 @@ async function sendOne(
       return "not_sent";
     }
     answered = outcome;
-    const { failures, held, waiting } = outcome;
+    const { failures, held, staffHeld, waiting } = outcome;
     if (failures.length > 0) {
       throw new Error(`Notification delivery failed for outbox ${claim.outboxId}: ${failures.join("; ")}`);
     }
-    if (held.length + waiting.length > 0) {
-      const channels = [...held.map(({ channel }) => channel), ...waiting];
+    const blocks = [...held, ...staffHeld];
+    if (blocks.length + waiting.length > 0) {
+      const buyer = [...held.map(({ channel }) => channel), ...waiting];
+      const channels = [...buyer, ...staffHeld.map(({ channel }) => channel)];
       // It goes when the last of those before it is tried again; behind a blocked channel, when that one is.
       // One that waits for its order's payment is looked at again after as long as it has waited: a few times a day at most.
       const now = Math.floor(Date.now() / 1000);
       const untils = earlier.length > 0 ? earlier.map(({ until }) => until) : [now + Math.max(PAYMENT_CHECK_SECONDS, now - claim.createdAt)];
-      const until = held.length > 0 || untils.includes(null) ? null : Math.max(...untils as number[]);
+      const until = blocks.length > 0 || untils.includes(null) ? null : Math.max(...untils as number[]);
       await holdNotificationOutbox(db, claim, channels, until);
-      stillOpen(channels, until);
-      for (const block of held) {
+      if (buyer.length > 0) stillOpen(buyer, until);
+      for (const block of blocks) {
         await sendChannelBlockedNotice(scoped, env, block).catch((error: unknown) => {
           console.error(`[notifications] Staff notice of the ${block.channel} block failed:`, error instanceof Error ? error.name : "error");
         });
@@ -476,6 +485,7 @@ async function dispatchClaimedNotification(
       notificationType: claim.notificationType,
       data: claim.data,
       waitsOn,
+      waited: claim.held !== null,
     });
     // A deleted order is dead-lettered, whatever its channels made of it.
     if (contextRead && await contextRead.catch(() => undefined) === null) return { kind: "unsupported", reason: "order_missing" };

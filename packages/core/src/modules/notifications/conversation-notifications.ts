@@ -631,7 +631,6 @@ async function sendMessageToStaff(
         channel: "email" as const,
         provider: "email",
         recipient: `staff:${recipient}`,
-        forStaff: true,
         recipientMasked: `staff ${maskEmail(recipient)}`,
       };
       const blocked = await pausedDelivery(target);
