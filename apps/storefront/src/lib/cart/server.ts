@@ -1,3 +1,4 @@
+import { checkoutTrackingSignals } from "@/lib/tracking/checkout-signals";
 import { countryName } from "@/lib/country-name";
 import { checkoutText } from "@/lib/checkout-text";
 import { buyerApiErrorText } from "../buyer-api-errors";
@@ -466,7 +467,9 @@ export async function processOrder(
       ...termsAcceptedOrderField(formData),
     };
 
-    const result = await createOrder(payload, {
+    // The buyer's consent choice goes with the order here as it does from the cart's checkout.
+    const trackingSignals = options.buyerHeaders ? checkoutTrackingSignals({ headers: options.buyerHeaders }) : null;
+    const result = await createOrder({ ...payload, trackingSignals }, {
       customerSessionToken: options.customerSessionToken,
       cookieHeader: options.buyerHeaders?.get("cookie") ?? null,
     });

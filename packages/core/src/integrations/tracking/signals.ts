@@ -46,11 +46,28 @@ const EMPTY_SIGNALS: BrowserTrackingSignals = {
 };
 
 /**
+ * The consent that holds for an order: the buyer's choice, else the default of
+ * the order's country (opt-in in the EEA, the UK and Switzerland); GPC applies
+ * to both.
+ */
+export function resolveOrderConsent(options: {
+  request: Pick<CheckoutTrackingRequest, "consent" | "gpc"> | null | undefined;
+  orderCountry: string | null | undefined;
+  consentSettings: TrackingConsentSettings;
+}): ConsentState {
+  const { request } = options;
+  return resolveConsent({
+    stored: request?.consent ? { ...request.consent, source: "banner" } : null,
+    regime: consentRegimeFor([options.orderCountry], options.consentSettings),
+    gpc: request?.gpc === true,
+  });
+}
+
+/**
  * The snapshot an order commits, or null when no server destination is on
- * (nothing is stored then). Consent is the buyer's choice, else the default
- * of the order's country (opt-in in the EEA, the UK and Switzerland); GPC
- * applies to both. Only the signals a granted category may use are kept:
- * advertising ids, IP and user agent with marketing, GA ids with analytics.
+ * (nothing is stored then), under the order's consent (`resolveOrderConsent`).
+ * Only the signals a granted category may use are kept: advertising ids, IP
+ * and user agent with marketing, GA ids with analytics.
  */
 export function resolveOrderTrackingSnapshot(options: {
   request: CheckoutTrackingRequest | null | undefined;
@@ -61,11 +78,7 @@ export function resolveOrderTrackingSnapshot(options: {
   const { destinations } = options;
   if (!destinations.meta && !destinations.ga4 && !destinations.tiktok) return null;
   const request = options.request;
-  const consent = resolveConsent({
-    stored: request?.consent ? { ...request.consent, source: "banner" } : null,
-    regime: consentRegimeFor([options.orderCountry], options.consentSettings),
-    gpc: request?.gpc === true,
-  });
+  const consent = resolveOrderConsent(options);
   const signals = signalsAllowedBy(consent, request?.signals ?? EMPTY_SIGNALS);
   return {
     consent,

@@ -56,7 +56,7 @@ import { paymentProvidersFromRegistrations } from "../../plugins/providers/payme
 import { requestProviderRuntime } from "../../plugins/providers/runtime";
 import { requestAppProviders } from "../../plugins/providers/app-providers";
 import { processTaxDocumentCommandsForOrder } from "@scalius/core/modules/tax";
-import { resolveOrderTrackingSnapshot } from "@scalius/core/integrations/tracking/signals";
+import { resolveOrderConsent, resolveOrderTrackingSnapshot } from "@scalius/core/integrations/tracking/signals";
 import { typedPhoneCountry } from "@scalius/core/utils/store-country";
 import type { Database } from "@scalius/database/client";
 import { DELIVERY_HIERARCHY_COUNTRY } from "@scalius/shared/markets";
@@ -765,32 +765,37 @@ export async function submitContextCheckout(
       { apps, channel: call.channel, paymentProviders, appProviders: requestAppProviders(c) },
     );
 
-    result.commitPayload.visit = browser ? visit : null;
+    const trackingRequest = data.trackingSignals
+      ? {
+        consent: data.trackingSignals.consent,
+        gpc: data.trackingSignals.gpc,
+        signals: {
+          fbp: data.trackingSignals.fbp,
+          fbc: data.trackingSignals.fbc,
+          ttp: data.trackingSignals.ttp,
+          ttclid: data.trackingSignals.ttclid,
+          gaClientId: data.trackingSignals.gaClientId,
+          gaSessionId: data.trackingSignals.gaSessionId,
+          gclid: data.trackingSignals.gclid,
+        },
+        clientIp: data.trackingSignals.clientIp,
+        userAgent: data.trackingSignals.userAgent,
+      }
+      : null;
+    const orderCountry = result.commitPayload.orderData.shippingCountryCode
+      ?? result.commitPayload.orderData.billingCountryCode
+      ?? null;
+    const consentSettings = checkoutAuthority.sideEffects.tracking.consent;
+    // Where the buyer came from is marketing's to keep, whatever the browser sent.
+    const keepsVisit = browser && resolveOrderConsent({ request: trackingRequest, orderCountry, consentSettings }).marketing;
+    result.commitPayload.visit = keepsVisit ? visit : null;
 
     // The consent snapshot and match signals the server tracking senders use
     // (audit spec S4): committed with the order, none when nothing is on.
     result.commitPayload.trackingSnapshot = resolveOrderTrackingSnapshot({
-      request: data.trackingSignals
-        ? {
-          consent: data.trackingSignals.consent,
-          gpc: data.trackingSignals.gpc,
-          signals: {
-            fbp: data.trackingSignals.fbp,
-            fbc: data.trackingSignals.fbc,
-            ttp: data.trackingSignals.ttp,
-            ttclid: data.trackingSignals.ttclid,
-            gaClientId: data.trackingSignals.gaClientId,
-            gaSessionId: data.trackingSignals.gaSessionId,
-            gclid: data.trackingSignals.gclid,
-          },
-          clientIp: data.trackingSignals.clientIp,
-          userAgent: data.trackingSignals.userAgent,
-        }
-        : null,
-      orderCountry: result.commitPayload.orderData.shippingCountryCode
-        ?? result.commitPayload.orderData.billingCountryCode
-        ?? null,
-      consentSettings: checkoutAuthority.sideEffects.tracking.consent,
+      request: trackingRequest,
+      orderCountry,
+      consentSettings,
       destinations: {
         meta: checkoutAuthority.sideEffects.metaPurchase,
         ga4: checkoutAuthority.sideEffects.tracking.ga4,

@@ -311,6 +311,9 @@ const consentRegime = consentRegimeFor(
   pageMarket(marketMatrix, marketPresence)?.countries ?? [],
   { otherRegions: layoutData?.tracking?.consentOtherRegions },
 );
+// Where the visit came from and its ad ids are kept only where the buyer can say no: a market that asks first,
+// on a page with nothing to ask for (no banner), keeps none.
+const keepsVisitSource = consentNeeded || consentRegime !== "opt_in";
 // Consent first in the head: Google's Consent Mode defaults precede every tag (components/consent).
 const consentBoot = consentNeeded
   ? consentBootScript(consentRegime, { google: storeAnalyticsScripts.some(isGoogleTagScript) })
@@ -728,7 +731,7 @@ const pageStoreTimeZone = storeTimeZone();
     {/* This script must precede deferred Astro modules and DOMContentLoaded,
         but keeping it after visible HTML lets the parser discover the buyer
         UI first. */}
-    {!libraryPreview && <script is:inline set:html={AD_CLICK_ID_SCRIPT} />}
+    {!libraryPreview && keepsVisitSource && <script is:inline set:html={AD_CLICK_ID_SCRIPT} />}
 
     {/* Stale-asset recovery, installed before deferred module execution. */}
     <script is:inline set:html={STALE_ASSET_RECOVERY_SCRIPT} />

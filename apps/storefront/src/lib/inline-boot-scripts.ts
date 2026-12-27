@@ -21,7 +21,9 @@ import { STALE_ASSET_EVENT } from "@/scripts/browser-events";
  *
  * Under the consent banner (components/consent) both are advertising
  * storage: until marketing is granted they stay in memory only
- * (`window.__scaliusClickIds`), and the banner writes them on consent.
+ * (`window.__scaliusClickIds`), and the banner writes them on consent. A page
+ * of a market that asks first, with no banner to ask, has no such script
+ * (Layout.astro).
  */
 export const AD_CLICK_ID_SCRIPT =
   'if(document.documentElement.dataset.themePreview!=="true")try{' +

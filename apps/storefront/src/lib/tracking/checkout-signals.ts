@@ -28,7 +28,7 @@ export interface CheckoutTrackingSignals {
 const IPV4 = /^(?:\d{1,3}\.){3}\d{1,3}$/;
 const IPV6 = /^[0-9a-f:.]{2,45}$/i;
 
-export function checkoutTrackingSignals(request: Request): CheckoutTrackingSignals {
+export function checkoutTrackingSignals(request: Pick<Request, "headers">): CheckoutTrackingSignals {
   const cookie = request.headers.get("cookie");
   const stored = parseConsentCookieValue(readCookie(cookie, CONSENT_COOKIE));
   const ip = request.headers.get("cf-connecting-ip")?.trim() ?? "";
@@ -45,7 +45,8 @@ export function checkoutTrackingSignals(request: Request): CheckoutTrackingSigna
 /**
  * Where the buyer's visit came from, as the boot script kept it, for the API
  * to read (order-visit.ts). Every checkout sends it, the form's too; none
- * where the buyer refused marketing.
+ * where the buyer refused marketing. The API keeps it only under the consent
+ * that holds for the order.
  */
 export function checkoutVisit(cookieHeader: string | null | undefined): string | null {
   const stored = parseConsentCookieValue(readCookie(cookieHeader, CONSENT_COOKIE));
