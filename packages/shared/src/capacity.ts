@@ -307,6 +307,18 @@ export const LIMITS = /* @__PURE__ */ (() => ({
       from: `${TICK_TEST}, autoFulfil: 11 for a plain order, 19 for the dearest`,
       floor: 1, ceiling: 50, ceilingWhy: TICK_WHY,
     }),
+    courierSilentHours: limit({
+      means: "Hours a courier parcel goes without news before the store asks its courier.",
+      costs: {},
+      from: "The same everywhere: couriers move a parcel by the day, so four asks a day lose none of them",
+      floor: 6, ceiling: 6, ceilingWhy: "buyers and staff should hear the same day",
+    }),
+    courierChecksPerDrain: limit({
+      means: "Silent courier parcels one tick asks about.",
+      costs: { dbCallsPerRun: [TICK, 20], outsideCallsPerRun: [20, 2] },
+      from: "apps/api/src/plugins/providers/courier.test.ts: 20 database calls for one parcel that moved, 15 each further one; a key renewal and the question outside",
+      floor: 1, ceiling: 10, ceilingWhy: "a courier's API is asked one parcel after another",
+    }),
     pluginCronPerRun: limit({
       means: "Apps whose due scheduled job one tick runs.",
       costs: { dbCallsPerRun: [REQUEST, 30] },

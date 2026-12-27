@@ -972,6 +972,24 @@ export const BACKGROUND_DRAINS: ReadonlyArray<BackgroundDrain> = [
     },
   },
   {
+    // Parcels their courier has said nothing of for a while (background/courier-checks.ts): a store with none
+    // reads one index entry. After everything else: an ask waits for somebody else's server.
+    name: "courier_silent_parcel_drain",
+    cost: { own: 6, limits: ["background.courierChecksPerDrain"] },
+    last: { everyMinutes: () => 1 },
+    due: async (db) => [(await import("@scalius/core/modules/delivery")).silentParcelDueProbe(db, Date.now() / 1000, storeLimits().background.courierSilentHours)],
+    async run({ db, env, executionCtx, share }) {
+      const [{ askSilentParcels }, { createAppProviderRuntime }, { loadCourierProviders }] = await Promise.all([
+        import("./background/courier-checks"), import("./plugins/providers/runtime"), import("./plugins/providers/courier"),
+      ]);
+      const runtime = createAppProviderRuntime({ env, db, ctx: executionCtx });
+      const couriers = () => loadCourierProviders(runtime);
+      const result = await askSilentParcels({ env, db, couriers, limit: share.of("background.courierChecksPerDrain") });
+      if (result.asked > 0) console.log(`[scheduled] Silent parcels: asked=${result.asked}, moved=${result.moved}`);
+      return result;
+    },
+  },
+  {
     // Search text of rows written before 0219 or by SQL outside the write path: a bounded
     // slice (rows and characters read), after everything else, every few minutes at small capacity.
     name: "search_text_backfill",

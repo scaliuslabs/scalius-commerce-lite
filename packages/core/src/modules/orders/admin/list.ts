@@ -29,6 +29,7 @@ import { ARCHIVABLE_ORDER_STATUSES } from "../archive-policy";
 import { overdueOrderCondition } from "../payment-terms-columns";
 import { containsText } from "../../../utils/text-match";
 import { inNamedSet, listTotal, planListRead, walkMatches, type ListSearch, type NamedSet } from "../../../utils/list-lead";
+import { orderHasParcelToLookAt, parcelToLookAt, parcelToLookAtOrderIds } from "../../delivery";
 import { inJsonArray } from "../../../utils/in-json-array";
 import { qualifiedColumn } from "../../../utils/qualified-column";
 import type { CursorValueKind } from "@scalius/shared/pagination";
@@ -174,6 +175,10 @@ export const ORDER_LIST_VIEWS = [
     "unfulfilled",
     "unpaid",
     "cod_to_collect",
+    /**
+     * Parcels to check: cash staff marked failed, or a parcel its courier reports
+     * failed or on hold or has said nothing of for a week (`parcelToLookAt`).
+     */
     "delivery_failed",
     "returned",
     "ready_for_pickup",
@@ -349,7 +354,10 @@ function orderListViewCondition(db: Database, view: OrderListView): SQL {
                 AND ${inArray(orders.status, [OrderStatus.SHIPPED, OrderStatus.DELIVERED])}
                 AND ${orders.balanceDueMinor} > 0`;
         case "delivery_failed":
-            return sql`${orders.status} = ${OrderStatus.SHIPPED}`;
+            // Parcels to check: cash staff marked failed, or a parcel its courier reports failed or on hold,
+            // or has said nothing of for a week. Named from their own indexes, never a walk of orders.
+            return sql`${ordersAmong(db, sql`${codTrackingOrderIds(COD_FAILED_STATUSES)} UNION ${parcelToLookAtOrderIds(db)}`)}
+                AND (+${orders.status} = ${OrderStatus.SHIPPED} OR ${orderHasParcelToLookAt()})`;
         case "returned":
             return sql`${orders.status} = ${OrderStatus.RETURNED}`;
         case "overdue":
@@ -387,8 +395,7 @@ function orderListViewSet(db: Database, view: OrderListView | undefined): NamedS
         // The view's own condition already asks it of a row.
         has: sql`1 = 1`,
     };
-    if (view === "cod_to_collect") return codTrackingOrders(db, COD_TO_COLLECT_STATUSES);
-    return view === "delivery_failed" ? codTrackingOrders(db, COD_FAILED_STATUSES) : undefined;
+    return view === "cod_to_collect" ? codTrackingOrders(db, COD_TO_COLLECT_STATUSES) : undefined;
 }
 
 /** How the order reaches the buyer: shipped, collected, or nothing physical. */
@@ -623,8 +630,8 @@ function orderListConditions(db: Database, filter: OrderListFilter): OrderListCo
         sets,
         search: found,
         rankExpression,
-        // Money to return and refunds to resolve name their own small sets (their indexes).
-        named: ids !== undefined || view === "money_to_return" || view === "refunds_to_resolve",
+        // Money to return, refunds to resolve and parcels to check name their own small sets (their indexes).
+        named: ids !== undefined || view === "money_to_return" || view === "refunds_to_resolve" || view === "delivery_failed",
     };
 }
 
@@ -642,7 +649,7 @@ function planOrderListRead(db: Database, list: OrderListConditions) {
 }
 
 /** The orders of a tab whose condition stands alone, for a count that stops at the lists' cap (Home counts these four). */
-export function orderViewWhere(db: Database, view: "unfulfilled" | "overdue" | "money_to_return" | "refunds_to_resolve"): SQL {
+export function orderViewWhere(db: Database, view: "unfulfilled" | "overdue" | "money_to_return" | "refunds_to_resolve" | "delivery_failed"): SQL {
     const list = orderListConditions(db, { view });
     return and(liveOrders(list.named), ...list.filters)!;
 }
@@ -972,7 +979,9 @@ export async function listOrders(db: Database, options: {
                     eq(deliveryShipments.providerId, deliveryProviders.id),
                 )
                 .where(inJsonArray(deliveryShipments.orderId, orderIds))
-                .orderBy(waitsForStaffFirst, desc(deliveryShipments.createdAt), desc(deliveryShipments.id))
+                // In Parcels to check, the row speaks of the parcel that put its order there.
+                .orderBy(waitsForStaffFirst, ...(view === "delivery_failed" ? [sql`CASE WHEN ${parcelToLookAt()} THEN 0 ELSE 1 END`] : []),
+                    desc(deliveryShipments.createdAt), desc(deliveryShipments.id))
             : db.select({
                 orderId: sql<string>`NULL`.as("orderId"),
                 id: sql<string>`NULL`.as("id"),

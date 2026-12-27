@@ -248,6 +248,10 @@ export const deliveryShipments = sqliteTable("delivery_shipments", {
     // The order list's search by the courier's tracking or consignment id.
     index("delivery_shipments_tracking_lookup_idx").on(sql`lower(${table.trackingId})`),
     index("delivery_shipments_external_lookup_idx").on(sql`lower(${table.externalId})`),
+    // Parcels a courier still carries, the longest without news first. A settled or own-courier parcel is not in it.
+    index("delivery_shipments_open_idx")
+        .on(sql`max(coalesce(${table.lastChecked}, 0), ${table.updatedAt})`)
+        .where(sql`${table.externalId} IS NOT NULL AND ${table.status} IN ('pending','pickup_assigned','picked_up','pickup_failed','in_transit','out_for_delivery','delivery_failed','on_hold','returning','unknown')`),
 ]);
 
 /**

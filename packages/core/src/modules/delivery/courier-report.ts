@@ -54,6 +54,11 @@ export interface CourierReport {
   details?: Record<string, unknown>;
   /** Columns a write sets beside the status (`lastChecked`, `updatedAt`). */
   set?: { [K in "lastChecked" | "updatedAt"]?: ShipmentColumns[K] };
+  /**
+   * For the answer to a question the store asked: written only while the shipment
+   * is still as it was read (`parcelUnchanged`), else `waiting` and nothing moves.
+   */
+  only?: SQL;
 }
 
 /** What became of a report. Each caller acts on every outcome. */
@@ -229,12 +234,13 @@ export async function applyCourierReport(db: Database, shipmentId: string, repor
     const row = await db.select({
       status: deliveryShipments.status, rawStatus: deliveryShipments.rawStatus, orderId: deliveryShipments.orderId,
       metadata: deliveryShipments.metadata, courierName: deliveryShipments.courierName, pickedUpAt: deliveryShipments.pickedUpAt,
-    }).from(deliveryShipments).where(eq(deliveryShipments.id, shipmentId)).get();
+    }).from(deliveryShipments).where(and(eq(deliveryShipments.id, shipmentId), report.only)).get();
+    if (!row && report.only) return { outcome: "waiting" };
     if (!row) throw new NotFoundError(`Shipment with ID ${shipmentId} not found`);
     const metadata = { ...parseMetadata(row.metadata), ...(report.details ?? {}) };
     // The row as read: its state and its facts (a write that raced another reads again).
     const unchanged = and(eq(deliveryShipments.id, shipmentId), eq(deliveryShipments.status, row.status),
-      sql`coalesce(${deliveryShipments.metadata}, '') = ${row.metadata ?? ""}`);
+      sql`coalesce(${deliveryShipments.metadata}, '') = ${row.metadata ?? ""}`, report.only);
 
     const waits = row.status === ShipmentStatus.RECONCILE_REQUIRED;
     const held = waits && row.rawStatus === COURIER_REPORT_HELD;
@@ -275,7 +281,7 @@ export async function applyCourierReport(db: Database, shipmentId: string, repor
       const { status } = landing;
       if (report.status === ShipmentStatus.RETURNED) metadata.courierSaysBack = true;
       // The machine judges it in the write, from the state read: a report that lost a race reads again.
-      const stands = and(waits ? unchanged : and(eq(deliveryShipments.id, shipmentId), eq(deliveryShipments.status, row.status)),
+      const stands = and(waits ? unchanged : and(eq(deliveryShipments.id, shipmentId), eq(deliveryShipments.status, row.status), report.only),
         row.pickedUpAt === null ? isNull(deliveryShipments.pickedUpAt) : isNotNull(deliveryShipments.pickedUpAt),
         // Over since it was read: read again.
         reachesBuyer ? sql`NOT EXISTS (SELECT 1 FROM ${orders} WHERE ${orders.id} = ${row.orderId} AND ${parcelUnpaidForSql(shipmentId)} = 1)` : undefined);

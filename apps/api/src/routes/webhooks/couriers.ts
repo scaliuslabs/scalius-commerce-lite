@@ -21,7 +21,7 @@ import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { deliveryProviders, deliveryShipments, ShipmentStatus } from "@scalius/database/schema";
 import { applyCourierReport, COURIER_REFERENCE_CODE_LENGTH, courierFor } from "@scalius/core/modules/delivery";
-import { followParcel, settleShipmentClaimForCourierPush } from "@scalius/core/modules/fulfilment";
+import { settleShipmentClaimForCourierPush } from "@scalius/core/modules/fulfilment";
 import {
   isQualifiedProviderId,
   providerErrorOf,
@@ -31,13 +31,14 @@ import {
 } from "@scalius/shared/plugins/providers";
 import { requestCourierProviders } from "../../plugins/providers/courier";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";
-import { sendOrderNotificationsForStatus, sendOrderStatusChangeNotification } from "../../utils/order-notifications";
+import { sendOrderNotificationsForStatus } from "../../utils/order-notifications";
 import {
   claimProviderEvent,
   markWebhookEventFailed,
   markWebhookEventProcessed,
 } from "../../utils/webhook-idempotency";
 import { notificationSender } from "../../background/notification-sender";
+import { followReportedParcel } from "../../background/courier-checks";
 
 type ShipmentRow = typeof deliveryShipments.$inferSelect;
 
@@ -291,12 +292,12 @@ async function handleCourierWebhook(c: Context<{ Bindings: Env }>, courierId: st
       return accepted(c, reply, { received: true, status: ShipmentStatus.RECONCILE_REQUIRED });
     }
 
-    const statusResult = await followParcel(db, shipment.id, applied.status);
-    await sendOrderStatusChangeNotification({
+    await followReportedParcel({
       db,
       send: notificationSender(c),
-      statusChange: statusResult?.statusChange ?? null,
-      parcel: { shipmentId: shipment.id, trackingId: shipment.trackingId },
+      shipmentId: shipment.id,
+      status: applied.status,
+      trackingId: shipment.trackingId,
       source: "courier-webhook",
     });
 

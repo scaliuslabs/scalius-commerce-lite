@@ -1,7 +1,7 @@
 import { Suspense, type ReactNode } from "react";
 import { createFileRoute, lazyRouteComponent, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarClock, ChevronRight, Code2, CreditCard, ImageOff, Inbox, Link2, Menu, Package, TriangleAlert } from "lucide-react";
+import { CalendarClock, ChevronRight, Code2, CreditCard, ImageOff, Inbox, Link2, Menu, Package, TriangleAlert, Truck } from "lucide-react";
 import { formatOrderNumber } from "~/lib/order-number";
 import { unixToDate } from "@scalius/shared/timestamps";
 import { Button } from "~/components/ui/button";
@@ -125,6 +125,7 @@ function HomePage() {
   // Order work: [orders tab, its count, the words for one and for more].
   const orderWork = orders ? ([
     ["unfulfilled", orders.toFulfil, "orderToFulfil", "ordersToFulfil", Inbox],
+    ["delivery_failed", orders.parcelsToCheck, "parcelToCheckOne", "parcelsToCheck", Truck],
     ["overdue", orders.overdueInvoices, "overdueInvoiceOne", "overdueInvoices", CalendarClock],
     ["money_to_return", orders.moneyToReturn, "moneyToReturnOne", "moneyToReturn", TriangleAlert],
     ["refunds_to_resolve", orders.refundsToResolve, "refundsToResolveOne", "refundsToResolve", TriangleAlert],

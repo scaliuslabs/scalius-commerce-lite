@@ -138,6 +138,13 @@ export async function sweepReviewRequests(
   return { queued: ask.length, skipped: skip.length };
 }
 
+/** An order's review request that has not gone yet never does: its buyer is not to be written to about its delivery. */
+export async function skipReviewRequest(db: Database, orderId: string): Promise<void> {
+  await db.update(orderReviewRequests)
+    .set({ status: "skipped", updatedAt: nowSeconds() })
+    .where(and(eq(orderReviewRequests.orderId, orderId), eq(orderReviewRequests.status, "scheduled")));
+}
+
 export interface ReviewRequestContent {
   /** Names of the lines still waiting for a review (at most five, in order). */
   productNames: string[];

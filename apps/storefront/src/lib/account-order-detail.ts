@@ -558,7 +558,8 @@ function renderDelivery(detail: AccountOrderDetail): void {
   const shipments = byId("orderShipments");
   if (shipments) {
     shipments.innerHTML = detail.shipments.map((shipment) => {
-      const updated = formatAccountDate(shipment.lastChecked || shipment.updatedAt || shipment.createdAt);
+      // Since when the courier says this: asking it again is no news to the buyer.
+      const updated = formatAccountDate(shipment.updatedAt || shipment.createdAt);
       return orderShipmentMarkup({
         statusLabel: accountShipmentStatusText(shipment.status),
         courier: shipment.providerName || shipment.courierName,

@@ -40,7 +40,7 @@ export function presentRecentOrders(rows: readonly RecentOrderRow[]) {
 }
 
 /** The order tabs Home counts. */
-const HOME_VIEWS = ["unfulfilled", "overdue", "money_to_return", "refunds_to_resolve"] as const satisfies readonly OrderListView[];
+const HOME_VIEWS = ["unfulfilled", "overdue", "money_to_return", "refunds_to_resolve", "delivery_failed"] as const satisfies readonly OrderListView[];
 
 export async function readHomeOrders(db: Database, recentLimit: number) {
     // Built outside a promise: a query is a thenable, and resolving to one would run it on its own.
@@ -65,6 +65,7 @@ export async function readHomeOrders(db: Database, recentLimit: number) {
         overdueInvoices: total("overdue"),
         moneyToReturn: total("money_to_return"),
         refundsToResolve: total("refunds_to_resolve"),
+        parcelsToCheck: total("delivery_failed"),
         disputes: disputesAwaitingResponse(disputed, nearest),
     };
 }

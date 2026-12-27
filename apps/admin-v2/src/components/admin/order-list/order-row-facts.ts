@@ -3,12 +3,13 @@
 import type { OrderListItem } from "@scalius/core/modules/orders/browser";
 import type { OrderNextStep } from "@scalius/shared/order-admin-actions";
 import { listedActions } from "~/components/admin/orderview/order-actions";
+import { silentDays } from "~/components/admin/orderview/parcel-asks";
 import { isClosedOrder } from "~/components/admin/orderview/status-badges";
 import type { OrderListMessageKey } from "~/i18n/order-list";
 import { shipmentStatusLabel, type ShipmentStatusMessageKey } from "~/i18n/shipment-status";
 import { deliveryMethodLabel, type OrderMessageKey } from "~/i18n/orders";
 import { cashForDue } from "~/lib/typed-money";
-import { shipmentState } from "@scalius/shared/shipment-state";
+import { shipmentState, SILENT_PARCEL_DAYS } from "@scalius/shared/shipment-state";
 
 type Vars = Record<string, string | number>;
 type ListT = (key: OrderListMessageKey, vars?: Vars) => string;
@@ -74,6 +75,13 @@ export function deliveryStatus(
   if (order.cod?.status === "failed") return { text: t("deliveryFailed", { count: order.cod.deliveryAttempts }), tone: "critical" };
   const shipment = order.latestShipment;
   if (!shipment) return null;
+  // Why an open courier parcel is in Parcels to check: its courier has said nothing new of it for a week.
+  const quiet = shipment.externalId && !["delivered", "completed"].includes(order.status.toLowerCase())
+    && shipmentState(shipment.status)?.settled === false && !["creating", "reconcile_required"].includes(shipment.status)
+    ? silentDays(shipment) : null;
+  if (quiet !== null && quiet >= SILENT_PARCEL_DAYS) {
+    return { text: t("silentParcel", { status: shipmentStatusLabel(s, shipment.status), count: quiet }), tone: "warning" };
+  }
   const tone = shipmentState(shipment.status)?.tone;
   return {
     text: shipmentStatusLabel(s, shipment.status),

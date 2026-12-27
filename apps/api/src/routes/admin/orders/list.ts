@@ -62,7 +62,7 @@ const paymentStatusQuerySchema = z.enum([
 ]);
 
 const orderListViewQuerySchema = z.enum(ORDER_LIST_VIEWS).openapi({
-    description: "Order tab: unfulfilled, unpaid (money still expected), overdue (invoices past their due date with money due), cod_to_collect, delivery_failed, returned, ready_for_pickup (marked ready, not collected yet), money_to_return (money the store holds and must give back, none of it already going back: a cancelled order's, a late payment's, or what a refund that failed did not return), disputes (orders with a payment dispute), or refunds_to_resolve (a refund in flight that waits on staff: accepted by the provider but not recorded on the order, unanswered past its window, or its status check needs a person).",
+    description: "Order tab: unfulfilled, unpaid (money still expected), overdue (invoices past their due date with money due), cod_to_collect, delivery_failed (parcels to check: cash marked failed, or a courier's parcel reported failed or on hold, or silent for a week), returned, ready_for_pickup (marked ready, not collected yet), money_to_return (money the store holds and must give back, none of it already going back: a cancelled order's, a late payment's, or what a refund that failed did not return), disputes (orders with a payment dispute), or refunds_to_resolve (a refund in flight that waits on staff: accepted by the provider but not recorded on the order, unanswered past its window, or its status check needs a person).",
 });
 
 const ORDER_LIST_SORTS = ["relevance", "customerName", "totalAmount", "createdAt", "updatedAt"] as const;

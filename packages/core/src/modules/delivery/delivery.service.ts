@@ -51,6 +51,7 @@ import { parcelOriginSql, readParcelCustoms, type ParcelOrigin } from "./customs
 import { shippingWeightGrams } from "./profile-pricing";
 import { shipmentMove } from "./shipment-move";
 import { applyCourierReport } from "./courier-report";
+import { parcelUnchanged } from "./silent-parcels";
 import { deleteShipmentDocuments, type ParcelPaper, presentShipmentDocuments, readLabel, shipmentDocumentsSql } from "./shipment-documents";
 
 type ShipmentInternalOptions = {
@@ -856,6 +857,13 @@ export async function getShipments(db: Database, orderId: string) {
   return rows.map(presentShipment);
 }
 
+/** What a parcel's courier says of it now; throws when it cannot be asked or does not answer. */
+export async function trackParcel(db: Database, provider: CourierRow, externalId: string, encryptionKey?: string, couriers?: CourierProvidersSource) {
+  const { courier, settings } = await requireCourierSettings(provider, encryptionKey, couriers);
+  const tracking = await courier.trackShipment({ externalId }, courierCall(settings, db));
+  return { status: tracking.status, rawStatus: tracking.rawStatus, details: tracking.details ?? {} };
+}
+
 /**
  * Check and update shipment status
  */
@@ -913,13 +921,11 @@ export async function checkShipmentStatus(
   }
 
   try {
-    const { courier, settings } = await requireCourierSettings(provider, encryptionKey, couriers);
-
     let statusResult: { status: CourierShipmentStatus; rawStatus: string; metadata: Record<string, unknown> };
     let answered = true;
     try {
-      const tracking = await courier.trackShipment({ externalId: shipment.externalId }, courierCall(settings, db));
-      statusResult = { status: tracking.status, rawStatus: tracking.rawStatus, metadata: tracking.details ?? {} };
+      const { status, rawStatus, details } = await trackParcel(db, provider, shipment.externalId, encryptionKey, couriers);
+      statusResult = { status, rawStatus, metadata: details };
     } catch (error: unknown) {
       const failure = providerErrorOf(error);
       if (!failure) throw error;
@@ -937,11 +943,12 @@ export async function checkShipmentStatus(
         status: statusResult.status,
         rawStatus: statusResult.rawStatus,
         details: statusResult.metadata,
+        only: parcelUnchanged(shipment),
       });
       stored = await storedStatus(db, shipmentId);
     } else {
       // No answer is no report: an open shipment reads `unknown`, a settled or held one keeps its last word.
-      const written = await shipmentMove(db, ShipmentStatus.UNKNOWN, "courier", eq(deliveryShipments.id, shipmentId), {
+      const written = await shipmentMove(db, ShipmentStatus.UNKNOWN, "courier", and(eq(deliveryShipments.id, shipmentId), parcelUnchanged(shipment)), {
         rawStatus: statusResult.rawStatus,
         metadata: mergeShipmentMetadata(shipment.metadata, statusResult.metadata),
       }).returning({ id: deliveryShipments.id });

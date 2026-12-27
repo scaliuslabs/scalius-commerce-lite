@@ -2101,6 +2101,13 @@
       "when": 1798335818119,
       "tag": "0299_search_indexes_name_real_columns",
       "breakpoints": true
+    },
+    {
+      "idx": 300,
+      "version": "6",
+      "when": 1798336541178,
+      "tag": "0300_open_parcels",
+      "breakpoints": true
     }
   ]
 }

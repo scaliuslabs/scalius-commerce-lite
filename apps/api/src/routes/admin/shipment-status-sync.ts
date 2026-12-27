@@ -9,14 +9,10 @@ import {
 } from "@scalius/core/modules/delivery";
 import { assertNoRefundLocksOrder, assertNoActivePaymentSessionAttempt } from "@scalius/core/modules/order-kernel";
 import { eq } from "drizzle-orm";
-import { followParcel } from "@scalius/core/modules/fulfilment";
 import { NotFoundError } from "../../utils/api-error";
 
-import {
-  sendOrderStatusChangeNotification,
-  type OrderNotificationResult,
-  type OrderStatusChange,
-} from "../../utils/order-notifications";
+import type { OrderNotificationResult, OrderStatusChange } from "../../utils/order-notifications";
+import { followReportedParcel } from "../../background/courier-checks";
 import { notificationSender } from "../../background/notification-sender";
 
 type RequestContext = {
@@ -71,17 +67,12 @@ export async function checkAndSyncShipmentStatus(options: {
     ? await getDeliveryProvider(db, updatedShipment.providerId)
     : null;
 
-  const orderSync = await followParcel(db, shipment.id, updatedShipment.status);
-  const orderStatusChange = orderSync?.statusChange ?? null;
-
-  const notificationResult = await sendOrderStatusChangeNotification({
+  const { statusChange: orderStatusChange, notificationResult } = await followReportedParcel({
     db,
     send: notificationSender(c),
-    statusChange: orderStatusChange,
-    parcel: {
-      shipmentId: shipment.id,
-      trackingId: updatedShipment.trackingId ?? checkedShipment.trackingId ?? shipment.trackingId,
-    },
+    shipmentId: shipment.id,
+    status: updatedShipment.status,
+    trackingId: updatedShipment.trackingId ?? checkedShipment.trackingId ?? shipment.trackingId,
     source,
   });
 

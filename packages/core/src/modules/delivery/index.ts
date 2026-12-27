@@ -3,6 +3,7 @@ export * from "./delivery.service";
 export * from "./tracking";
 export * from "./shipment-move";
 export * from "./courier-report";
+export * from "./silent-parcels";
 export { openShipmentDocument, paperRow, storePaper, type ParcelPaper } from "./shipment-documents";
 export * from "./places";
 export * from "./places-import";

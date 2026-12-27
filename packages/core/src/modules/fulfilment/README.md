@@ -35,7 +35,7 @@ Routes mount under `/api/v1/admin/orders` (`apps/api/src/routes/admin/orders/ful
 | Write, replace or remove a line's delivery message (`orders.manage_digital_access`) | `setOrderLineMessage()` | `PUT /{id}/items/{itemId}/delivery-message` |
 | Read it back to edit it (`orders.manage_digital_access`) | `revealStaffOrderLineMessage()` | `POST /{id}/items/{itemId}/delivery-message/reveal` |
 
-Courier status checks (`POST /{id}/shipments/{shipmentId}/refresh`) live in the API layer. They call `followParcel()`, as the courier's push does. Staff's "Cancel booking" (`POST /{id}/shipments/{shipmentId}/cancel`, `cancelCourierParcel()`) asks the courier first and writes only its "cancelled".
+Courier status checks (`POST /{id}/shipments/{shipmentId}/refresh`, and the scheduled ask of silent parcels in `apps/api/src/background/courier-checks.ts`) live in the API layer. They call `followParcel()`, as the courier's push does. Staff's "Cancel booking" (`POST /{id}/shipments/{shipmentId}/cancel`, `cancelCourierParcel()`) asks the courier first and writes only its "cancelled".
 
 ### Hand over (`recordOrderFulfilment`)
 

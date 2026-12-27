@@ -164,6 +164,7 @@ const dashboardHomeOrdersResponseSchema = successEnvelope(z.object({
     overdueInvoices: orderWorkSchema,
     moneyToReturn: orderWorkSchema,
     refundsToResolve: orderWorkSchema,
+    parcelsToCheck: orderWorkSchema,
     disputes: z.object({ awaitingResponse: z.number().int().min(0), nextEvidenceDueAt: nullableIsoTimestampSchema }),
 }));
 
