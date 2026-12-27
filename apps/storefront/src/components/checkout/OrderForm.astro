@@ -206,7 +206,7 @@ const missing = !data
     font-size: var(--theme-text-small);
     font-weight: 500;
   }
-  :where(.scalius-order-form) :where(input:not([type="radio"], [type="hidden"]), select, textarea) {
+  :where(.scalius-order-form) :where(input:not([type="radio"], [type="checkbox"], [type="hidden"]), select, textarea) {
     box-sizing: border-box;
     inline-size: 100%;
     min-block-size: 2.75rem;
@@ -218,7 +218,7 @@ const missing = !data
     font: inherit;
     font-size: var(--theme-text-body);
   }
-  :where(.scalius-order-form) :where([data-part="field-label"], [data-part="field-label"] > *, [data-location-retry]) { color: inherit; }
+  :where(.scalius-order-form) :where([data-part="field-label"], [data-part="field-label"] > *, [data-marketing-consent] *, [data-location-retry]) { color: inherit; }
   :where(.scalius-order-form) :where(textarea) { min-block-size: 4.5rem; resize: vertical; }
   :where(.scalius-order-form) :where(input, select, textarea):focus {
     border-color: var(--of-focus);
