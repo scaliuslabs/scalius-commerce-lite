@@ -116,7 +116,7 @@ export async function recordPluginBreach(
   const stopped = await stopPlugin(
     db,
     pluginId,
-    `Stopped automatically: it went over its limits ${row.count} times within an hour (last: ${label}). Check its log, then start it again.`,
+    `Stopped automatically: it went over its limits ${row.count} times, each within an hour of the last (last: ${label}). Check its log, then start it again.`,
   );
   return { counted: true, count: row.count, stopped };
 }

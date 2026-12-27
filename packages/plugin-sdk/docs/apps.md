@@ -261,7 +261,7 @@ A Super Admin reviews the access and activates the app. Required settings must b
 ### Pause and stop
 
 - **Deactivate** (staff) sets `disabled`. `lifecycle.deactivate` runs.
-- **Limit breaches.** Five breaches within an hour (at most one counted each minute) stop the app, and staff get a notice. A Super Admin starts it again by approving it.
+- **Limit breaches.** Five breaches, each within an hour of the last (at most one counted each minute), stop the app, and staff get a notice. A Super Admin starts it again by approving it. CPU time, calls per run and storage size count for every run; [wall time](#limits) counts only for a function.
 - **Emergency switch.** The Apps page stops one app, or every app not published by Scalius, at once. It runs no app code.
 - While an app is not running, its events wait (see [Events](#events)) and its running jobs fail with `app_inactive`.
 
@@ -366,6 +366,7 @@ The store's capacity sets each app's ceilings. Your manifest's `limits` apply in
 | Held events while not running | 7 days, 2,000 | 30 days, 50,000 |
 
 - A run past the runs-per-minute limit is refused (a route answers 429) and never counts toward stopping the app; the app's log says so at most once an hour.
+- A run past its wall time is ended and logged. Only a function's counts as a breach: a function reaches no outside service, so the time is its own. A provider operation, event, cron job, route or job step mostly waits for somebody else's server, so it never counts toward stopping the app; staff get a notice that a service is slow, at most once an hour per app.
 - A run over any other limit fails and the app's log records a breach. A function the merchant approved as blocking (`onError: "block"`) is the exception: its run over a limit, like its throw, refuses that checkout and is logged, but never counts as a breach, so a failing blocking app is never stopped for it; staff get a notice about it at most once an hour per app and function point.
 - Storage is measured once a day. Above the limit, writes that add data fail with `quota_storage`; deletes still work.
 - Checkout functions, provider operations and storefront output are paced by the platform and do not count against runs per minute.
@@ -1085,7 +1086,8 @@ With the Sensitive `write_webhooks` scope, an app keeps up to 5 webhook endpoint
 | Provider settings incomplete or unreadable | That provider is not ready; its siblings keep working |
 | Data update fails | The previous version is restored (bundled: `failed`) |
 | Runs per minute exceeded | The run is refused; it never counts toward stopping the app |
-| Any other limit exceeded | The run fails; five breaches in an hour stop the app |
+| Wall time exceeded outside a function | The run is ended and logged and staff hear that a service is slow; it never counts toward stopping the app |
+| Any other limit exceeded | The run fails; five breaches, each within an hour of the last, stop the app |
 | Storage over quota | Adding writes fail with `quota_storage`; deletes work |
 | Theme names parts of an app that is off, or that its update dropped | Buyers see the store's own design or nothing there; the merchant's words stay, and the dashboard lists the parts |
 

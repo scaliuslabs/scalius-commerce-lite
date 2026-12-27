@@ -12,7 +12,6 @@
 import type { Database } from "@scalius/database/client";
 import { getDb } from "@scalius/database/client";
 import {
-  effectivePluginPermissions,
   hasRecentPluginLogLine,
   PLUGIN_STAFF_NOTICE_PREFIX,
   markPluginFailed,
@@ -57,7 +56,7 @@ import {
   type ProviderConnection,
 } from "@scalius/shared/plugins/providers";
 import { salvageProviderAnswer } from "@scalius/shared/plugins/providers/salvage";
-import { appTextIn, mapAppText, type AppText } from "@scalius/shared/plugins/reader-text";
+import { appTextIn, mapAppText, wordsIn, type AppText, type AppWords } from "@scalius/shared/plugins/reader-text";
 import { PROVIDER_PROTECTED_DATA, grantedProtectedData, projectProviderInput } from "@scalius/shared/plugins/protected-data";
 import { pluginRouteAnswerProblem, type PluginRouteTextType } from "@scalius/shared/plugins/app-files";
 import { checkPluginJobStep, type PluginJobStepInput } from "@scalius/shared/plugins/jobs";
@@ -517,6 +516,20 @@ export class PluginHost {
   }
 
   /**
+   * A run past its wall time. Only a function's counts toward stopping the app:
+   * it reaches no outside service, so the time is its own. Every other kind of
+   * run mostly waits for somebody else's server, and a slow one must not take
+   * every gateway, courier and SMS service of the app with it: the run is ended
+   * and logged as ever, and staff hear it, once an hour per app.
+   */
+  private async overWallTime(installation: PluginInstallation, invocation: PluginInvocation, detail: string, lines: PluginLogInput[]): Promise<void> {
+    if (invocation.kind === "function") return this.overLimit(installation, invocation, "wall_time", detail, lines);
+    // A failed data update or load check stops or rolls back the app and says so itself.
+    if (invocation.kind === "migration" || invocation.kind === "check") return;
+    this.noticeStaff(installation, "wall_time", slowServiceNotice(installation.manifest.name));
+  }
+
+  /**
    * A run past a limit: a breach (repeated breaches stop the app), except a
    * function the merchant approved as blocking. Stopping that app would drop
    * a check the merchant asked to run on every order; its run fails (the
@@ -643,7 +656,7 @@ export class PluginHost {
       } else if (thrown instanceof PluginTimeoutError) {
         error = `${source} exceeded its ${wallMs} ms wall-time limit.`;
         failure = "timeout";
-        await this.overLimit(installation, invocation, "wall_time", `${source} ran longer than ${wallMs} ms`, lines);
+        await this.overWallTime(installation, invocation, `${source} ran longer than ${wallMs} ms`, lines);
       } else if (thrown instanceof PluginLoadError && thrown.outdated) {
         // The deployment carries a newer build: bring the installation in
         // step (bundled-sync.ts); the next call runs the new version under
@@ -728,23 +741,26 @@ export class PluginHost {
   }
 
   /**
-   * A staff notice about one app's function point (or its `jobs`), through the
-   * one notice limit (`writePluginNotices`): after the request, at most once per
-   * `repeatMs` (`PLUGIN_NOTICE_REPEAT_MS`) per app and line. The app's log line it writes
-   * is the record the limit reads across isolates; the push follows it.
+   * A staff notice about one app (its function point, its `jobs`, its slow
+   * runs), through the one notice limit (`writePluginNotices`): after the
+   * request, at most once per `repeatMs` (`PLUGIN_NOTICE_REPEAT_MS`) per app and
+   * line. The app's log line it writes (in English) is the record the limit reads
+   * across isolates; the push follows it, in the store's language where the
+   * notice has it.
    */
-  noticeStaff(installation: PluginInstallation, point: string, notice: { title: string; body: string; repeatMs?: number }, now = Date.now()): void {
+  noticeStaff(installation: PluginInstallation, point: string, notice: { title: AppWords; body: AppWords; repeatMs?: number }, now = Date.now()): void {
     writePluginNotices({
       db: this.db,
       pluginId: installation.pluginId,
-      lines: [{ level: "warn", source: "host", message: `${PLUGIN_STAFF_NOTICE_PREFIX}${notice.title} (${point}).` }],
+      lines: [{ level: "warn", source: "host", message: `${PLUGIN_STAFF_NOTICE_PREFIX}${wordsIn(notice.title)} (${point}).` }],
       waitUntil: (work) => this.ctx.waitUntil(work),
       write: async (fresh) => {
         await this.writeLogs(installation, fresh, []);
         const { resolveDashboardLink, sendAdminPushNotice } = await import("@scalius/core/modules/notifications");
+        const language = typeof notice.title === "string" ? null : (await this.store()).locale;
         await sendAdminPushNotice(this.db, this.env, {
-          title: notice.title,
-          body: notice.body,
+          title: wordsIn(notice.title, language),
+          body: wordsIn(notice.body, language),
           link: resolveDashboardLink(this.env, `/admin/apps/${installation.pluginId}`),
           data: { pluginId: installation.pluginId, notificationType: "plugin_function_failing", point },
         });
@@ -762,6 +778,17 @@ export class PluginHost {
       console.warn(`[plugins] ${installation.pluginId} log write failed`);
     }
   }
+}
+
+/** What staff are told when an app's run outlasted its wall time: the app stays on. */
+function slowServiceNotice(name: string) {
+  return {
+    title: { en: `${name}: its service is slow to answer`, bn: `${name}: সেবাটি উত্তর দিতে দেরি করছে` },
+    body: {
+      en: "A booking, payment or message may not have gone through. The app stays on. If this passes, you need to do nothing; if it keeps happening, check the app's log.",
+      bn: "কোনো বুকিং, পেমেন্ট বা মেসেজ নাও হয়ে থাকতে পারে। অ্যাপটি চালু আছে। ঠিক হয়ে গেলে আপনাকে কিছু করতে হবে না; বারবার হলে অ্যাপের লগ দেখুন।",
+    },
+  };
 }
 
 /** The same notice line is written again only after this long (per app, function point and words). */

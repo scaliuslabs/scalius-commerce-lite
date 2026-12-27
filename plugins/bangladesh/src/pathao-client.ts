@@ -31,7 +31,7 @@ const RENEW_EARLY_MS = 5 * MINUTE;
 /**
  * The new pair is in this one answer, so it is waited for, longer than a caller may (the platform holds the run).
  * After a renewal that ran out of time the pair is probably spent already: asking again stays inside a run's 10 s
- * at small capacity, or a Pathao that hangs would have the app stopped for its runs over the limit.
+ * at small capacity, so its caller hears that nothing was sent instead of timing out with a booking in doubt.
  */
 const RENEWAL_TIMEOUT_MS = 20_000;
 const RENEWAL_RETRY_TIMEOUT_MS = 8_000;
