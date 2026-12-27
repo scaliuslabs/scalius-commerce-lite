@@ -12,6 +12,7 @@ import type { FunctionCart } from "@scalius/shared/plugins";
 import type { CustomerRequestType } from "../settings/browser";
 import type { DeliveryMethodKind, FulfillmentType } from "@scalius/shared/fulfilment";
 import type { OrderChannel } from "@scalius/shared/order-channel";
+import type { OrderVisit } from "@scalius/shared/order-visit";
 import type { OrderAdminActions } from "@scalius/shared/order-admin-actions";
 import type { OrderTrackingSnapshot } from "@scalius/shared/tracking-consent";
 import type {
@@ -322,6 +323,8 @@ export interface OrderDetails extends OrderListItem, OrderBillingAddressFields {
     /** Items that came back before they were paid for: no part of what the buyer pays (major units). */
     tags?: string[];
     returnedNotCharged?: number;
+    /** What the link that brought a storefront buyer said (order-visit.ts): the buyer's own text. */
+    visit: { source: string | null; medium: string | null; campaign: string | null; referrer: string | null; ad: boolean } | null;
     /** The order was placed to be paid in cash at the door, or by a payment plan: a courier may have been told to collect its balance. Stays true once an online payment changes its method. */
     cashAtDoor?: boolean;
     /** An invoice's terms (pay later): null when the order is not paid by invoice. */
@@ -757,6 +760,8 @@ export interface StorefrontOrderCommitPayload {
      * batch when a server tracking destination is on (audit spec S4).
      */
     trackingSnapshot?: OrderTrackingSnapshot | null;
+    /** Where the buyer's browser said the visit came from: the order's source and its `order_visits` row. */
+    visit?: OrderVisit | null;
     /**
      * The store required the buyer's agreement to its terms and they gave
      * it: the commit batch records it on the order (`terms_accepted`).

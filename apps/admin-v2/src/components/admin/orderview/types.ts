@@ -353,6 +353,8 @@ export interface Order {
   channel: OrderChannel;
   /** Where it came in within the channel: a preset (`facebook`, `walk_in`) or the merchant's own slug. */
   channelSource: string | null;
+  /** What the link that brought a storefront buyer said: their own text. */
+  visit?: { source: string | null; medium: string | null; campaign: string | null; referrer: string | null; ad: boolean } | null;
   /** What is owed for returned goods (the server's one count). */
   refundDue: number;
   /** The delivery the received returns' items were charged: suggested with their refund. */

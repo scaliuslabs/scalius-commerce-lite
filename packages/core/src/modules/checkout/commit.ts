@@ -24,6 +24,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { defaultOrderSalesChannelId } from "@scalius/shared/sales-channels";
 import { readOrderLineBundle } from "@scalius/shared/line-properties";
+import { orderVisitSource } from "@scalius/shared/order-visit";
 import { ConflictError, ValidationError } from "../../errors";
 import type { PreparedStockReservationBatch } from "../inventory";
 import {
@@ -492,6 +493,8 @@ export async function commitStorefrontOrderPayload(
 
     return commitOrder(db, {
         channel,
+        channelSource: payload.visit ? orderVisitSource(payload.visit) : null,
+        visit: payload.visit,
         salesChannelId: defaultOrderSalesChannelId(channel),
         order: payload.orderData,
         marketCountry: payload.marketCountry,

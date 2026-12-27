@@ -96,6 +96,7 @@ import {
   orders,
   deliveryShipments,
   orderTrackingSignals,
+  orderVisits,
   pluginCustomerRoles,
   productReviews,
   pushSubscriptions,
@@ -447,6 +448,8 @@ function scrubStatements(db: Database, subjectId: string, scope: ErasureScope): 
     ...scrubOrderText(db, scope),
     ...scope.recordContacts,
     db.delete(orderTrackingSignals).where(orderIdSet(orderTrackingSignals.orderId)),
+    // What the buyer's link said is their own text; the named source (orders.channel_source) stays.
+    db.delete(orderVisits).where(orderIdSet(orderVisits.orderId)),
     // A courier's label prints the buyer's name, phone and address.
     db.update(deliveryShipments).set({ labelUrl: null }).where(and(orderIdSet(deliveryShipments.orderId), isNotNull(deliveryShipments.labelUrl))),
     // The delivery messages staff wrote for them (sealed sign-ins, instructions): deleted.

@@ -12,7 +12,7 @@ import { useOrderActionPermissions } from "~/hooks/use-order-action-permissions"
 import { useMessages } from "~/i18n";
 import { orderDetailMessages } from "~/i18n/order-detail";
 import { editLockMessageKey, orderEditLockMessages } from "~/i18n/order-edit-locks";
-import { orderChannelText, orderMessages } from "~/i18n/orders";
+import { orderMessages, orderOriginText } from "~/i18n/orders";
 import { formatOrderTimestamp } from "./orderview/formatters";
 import { useRestoreOrder, useUpdateOrderStatus } from "~/lib/api-mutations/orders";
 import { orderSkipReason } from "./order-list/order-bulk-actions";
@@ -136,7 +136,7 @@ export function OrderView({ order }: { order: Order }) {
   const placedAt = formatOrderTimestamp(order.createdAt);
   const orderMeta = [
     placedAt ? t("status.placedAt", { date: placedAt }) : null,
-    order.channel ? orderChannelText(o, order.channel, order.channelSource) : null,
+    order.channel ? orderOriginText(o, order.channel, order.channelSource, order.visit) : null,
   ].filter(Boolean).join(" · ") || undefined;
 
   return (

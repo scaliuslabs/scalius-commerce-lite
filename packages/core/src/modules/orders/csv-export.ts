@@ -10,11 +10,8 @@ import { ORDER_PAYMENT_WORDS_EN, orderPaymentWord } from "@scalius/shared/order-
 import { formatOrderNumber } from "@scalius/shared/order-utils";
 import { formatMoney } from "@scalius/shared/currency";
 import { fromMinor, toMinor } from "@scalius/shared/money";
-import {
-  isOrderChannelSourcePreset,
-  type OrderChannel,
-  type OrderChannelSourcePreset,
-} from "@scalius/shared/order-channel";
+import type { OrderChannel } from "@scalius/shared/order-channel";
+import { ORDER_SOURCE_WORDS_EN, orderSourceWordKey } from "@scalius/shared/order-source";
 import { spreadsheetSafeCsvCell } from "@scalius/shared/spreadsheet-csv";
 import { readOrderLineProperties } from "@scalius/shared/line-properties";
 import { formatOrderLinePropertiesText } from "./line-presentation";
@@ -148,13 +145,6 @@ const CHANNEL_LABELS: Record<OrderChannel, string> = {
   pos: "POS",
   agent: "AI agent",
   app: "App",
-};
-const CHANNEL_SOURCE_LABELS: Record<OrderChannelSourcePreset, string> = {
-  facebook: "Facebook",
-  instagram: "Instagram",
-  whatsapp: "WhatsApp",
-  phone: "Phone",
-  walk_in: "Walk-in",
 };
 const COD_STATUS_LABELS: Record<string, string> = {
   pending: "To collect",
@@ -319,7 +309,8 @@ function orderColumns(order: OrderCsvRow, timeZone: string, paymentMethodName?: 
 /** A preset reads as its name ("Walk-in"); the merchant's own source as they saved it. */
 function channelSourceLabel(source: string | null): string {
   if (!source) return "";
-  return isOrderChannelSourcePreset(source) ? CHANNEL_SOURCE_LABELS[source] : source;
+  const key = orderSourceWordKey(source);
+  return key ? ORDER_SOURCE_WORDS_EN[key] : source;
 }
 
 /**

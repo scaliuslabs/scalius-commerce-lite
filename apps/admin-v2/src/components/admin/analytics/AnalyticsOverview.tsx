@@ -263,7 +263,7 @@ export function breakdownRow(
   if (row.key === "__other") name = t("token.other");
   else if (kind === "channel") {
     name = word(`enum.channel.${row.key}`, row.key);
-    detail = row.label || null;
+    detail = row.label ? word(`source.${row.label}`, row.label) : null;
   } else if (kind === "paymentMethod") {
     // The one payment method label the reports use too.
     name = analyticsPaymentMethodLabel(row.key, t, paymentMethodNames);

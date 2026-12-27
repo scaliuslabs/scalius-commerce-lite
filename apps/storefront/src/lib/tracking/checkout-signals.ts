@@ -8,6 +8,7 @@ import {
   readCookie,
   readTrackingSignalCookies,
   requestHasGpc,
+  VISIT_COOKIE,
 } from "@scalius/shared/tracking-consent";
 
 export interface CheckoutTrackingSignals {
@@ -39,4 +40,16 @@ export function checkoutTrackingSignals(request: Request): CheckoutTrackingSigna
     clientIp: IPV4.test(ip) || (ip.includes(":") && IPV6.test(ip)) ? ip : null,
     userAgent: userAgent ? userAgent.slice(0, 512) : null,
   };
+}
+
+/**
+ * Where the buyer's visit came from, as the boot script kept it, for the API
+ * to read (order-visit.ts). Every checkout sends it, the form's too; none
+ * where the buyer refused marketing.
+ */
+export function checkoutVisit(cookieHeader: string | null | undefined): string | null {
+  const stored = parseConsentCookieValue(readCookie(cookieHeader, CONSENT_COOKIE));
+  if (stored && !stored.marketing) return null;
+  const visit = readCookie(cookieHeader, VISIT_COOKIE);
+  return visit ? encodeURIComponent(visit) : null;
 }

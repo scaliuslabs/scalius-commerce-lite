@@ -30,8 +30,3 @@ export const ORDER_CHANNEL_SOURCE_PRESETS = [
   "phone",
   "walk_in",
 ] as const;
-export type OrderChannelSourcePreset = (typeof ORDER_CHANNEL_SOURCE_PRESETS)[number];
-
-export function isOrderChannelSourcePreset(value: unknown): value is OrderChannelSourcePreset {
-  return typeof value === "string" && (ORDER_CHANNEL_SOURCE_PRESETS as readonly string[]).includes(value);
-}

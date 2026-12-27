@@ -9227,12 +9227,13 @@ export type OrderAdminActions = {
     deliver: OrderActionState & unknown;
     pickupReady: OrderActionState & unknown;
     /**
-     * `POST /{id}/cod` actions: start (an unpaid online order becomes cash on delivery), collected, failed.
+     * `POST /{id}/cod` actions: start (an unpaid online order becomes cash on delivery), collected, failed. collectInBulk: `POST /bulk-cod-collect` takes it, at the whole amount due.
      */
     cod: {
         start: OrderActionState;
         collect: OrderActionState;
         fail: OrderActionState;
+        collectInBulk: OrderActionState;
     };
     refund: OrderActionState & unknown;
     /**
@@ -9246,7 +9247,7 @@ export type OrderActionState = {
     /**
      * Why it can't be done now; null when it can. on_hold is an app's hold (cancelling stays possible), status means not from this status, handed_over that goods went out, payment_unsettled that a payment is still being processed. The commands accept exactly the actions listed as available.
      */
-    reason: 'refund_in_progress' | 'courier_check' | 'payment_in_progress' | 'on_hold' | 'status' | 'handed_over' | 'cancel_needs_refund' | 'payment_unsettled' | 'cash_not_collected' | 'money_due' | 'not_all_sent' | 'nothing_to_hand_over' | 'not_cash_on_delivery' | 'deposit_not_paid' | 'nothing_due' | 'cash_settled' | 'nothing_to_refund' | 'not_pickup' | 'already_ready' | null;
+    reason: 'refund_in_progress' | 'courier_check' | 'payment_in_progress' | 'on_hold' | 'status' | 'handed_over' | 'cancel_needs_refund' | 'payment_unsettled' | 'cash_not_collected' | 'money_due' | 'not_all_sent' | 'nothing_to_hand_over' | 'not_cash_on_delivery' | 'deposit_not_paid' | 'nothing_due' | 'cash_settled' | 'nothing_to_refund' | 'not_pickup' | 'already_ready' | 'open_request' | 'parcel_unsettled' | null;
 };
 
 /**
@@ -64685,6 +64686,10 @@ export type GetApiV1AdminDashboardHomeOrdersResponses = {
                 count: number;
                 atLeast: boolean;
             };
+            parcelsToCheck: {
+                count: number;
+                atLeast: boolean;
+            };
             disputes: {
                 awaitingResponse: number;
                 nextEvidenceDueAt: string | null;
@@ -79630,7 +79635,7 @@ export type GetApiV1AdminOrdersData = {
          */
         status?: string;
         /**
-         * Order tab: unfulfilled, unpaid (money still expected), overdue (invoices past their due date with money due), cod_to_collect, delivery_failed, returned, ready_for_pickup (marked ready, not collected yet), money_to_return (money the store holds and must give back, none of it already going back: a cancelled order's, a late payment's, or what a refund that failed did not return), disputes (orders with a payment dispute), or refunds_to_resolve (a refund in flight that waits on staff: accepted by the provider but not recorded on the order, unanswered past its window, or its status check needs a person).
+         * Order tab: unfulfilled, unpaid (money still expected), overdue (invoices past their due date with money due), cod_to_collect, delivery_failed (parcels to check: cash marked failed, or a courier's parcel reported failed or on hold, or silent for a week), returned, ready_for_pickup (marked ready, not collected yet), money_to_return (money the store holds and must give back, none of it already going back: a cancelled order's, a late payment's, or what a refund that failed did not return), disputes (orders with a payment dispute), or refunds_to_resolve (a refund in flight that waits on staff: accepted by the provider but not recorded on the order, unanswered past its window, or its status check needs a person).
          */
         view?: 'unfulfilled' | 'unpaid' | 'cod_to_collect' | 'delivery_failed' | 'returned' | 'ready_for_pickup' | 'overdue' | 'money_to_return' | 'disputes' | 'refunds_to_resolve';
         /**
@@ -79795,6 +79800,7 @@ export type GetApiV1AdminOrdersResponses = {
                     lastChecked: NullableTimestamp;
                     updatedAt: string | number;
                     createdAt: string | number;
+                    courierName?: string | null;
                 } | null;
                 shipmentRecovery: {
                     state: 'none' | 'creating' | 'needs_attention' | 'failed';
@@ -80133,7 +80139,7 @@ export type GetApiV1AdminOrdersExportData = {
          */
         status?: string;
         /**
-         * Order tab: unfulfilled, unpaid (money still expected), overdue (invoices past their due date with money due), cod_to_collect, delivery_failed, returned, ready_for_pickup (marked ready, not collected yet), money_to_return (money the store holds and must give back, none of it already going back: a cancelled order's, a late payment's, or what a refund that failed did not return), disputes (orders with a payment dispute), or refunds_to_resolve (a refund in flight that waits on staff: accepted by the provider but not recorded on the order, unanswered past its window, or its status check needs a person).
+         * Order tab: unfulfilled, unpaid (money still expected), overdue (invoices past their due date with money due), cod_to_collect, delivery_failed (parcels to check: cash marked failed, or a courier's parcel reported failed or on hold, or silent for a week), returned, ready_for_pickup (marked ready, not collected yet), money_to_return (money the store holds and must give back, none of it already going back: a cancelled order's, a late payment's, or what a refund that failed did not return), disputes (orders with a payment dispute), or refunds_to_resolve (a refund in flight that waits on staff: accepted by the provider but not recorded on the order, unanswered past its window, or its status check needs a person).
          */
         view?: 'unfulfilled' | 'unpaid' | 'cod_to_collect' | 'delivery_failed' | 'returned' | 'ready_for_pickup' | 'overdue' | 'money_to_return' | 'disputes' | 'refunds_to_resolve';
         openRequest?: 'true' | 'false';
@@ -80358,6 +80364,7 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                     lastChecked: NullableTimestamp;
                     updatedAt: string | number;
                     createdAt: string | number;
+                    courierName?: string | null;
                 } | null;
                 shipmentRecovery: {
                     state: 'none' | 'creating' | 'needs_attention' | 'failed';
@@ -81254,7 +81261,7 @@ export type PostApiV1AdminOrdersArchiveData = {
                 search?: string;
                 status?: string;
                 /**
-                 * Order tab: unfulfilled, unpaid (money still expected), overdue (invoices past their due date with money due), cod_to_collect, delivery_failed, returned, ready_for_pickup (marked ready, not collected yet), money_to_return (money the store holds and must give back, none of it already going back: a cancelled order's, a late payment's, or what a refund that failed did not return), disputes (orders with a payment dispute), or refunds_to_resolve (a refund in flight that waits on staff: accepted by the provider but not recorded on the order, unanswered past its window, or its status check needs a person).
+                 * Order tab: unfulfilled, unpaid (money still expected), overdue (invoices past their due date with money due), cod_to_collect, delivery_failed (parcels to check: cash marked failed, or a courier's parcel reported failed or on hold, or silent for a week), returned, ready_for_pickup (marked ready, not collected yet), money_to_return (money the store holds and must give back, none of it already going back: a cancelled order's, a late payment's, or what a refund that failed did not return), disputes (orders with a payment dispute), or refunds_to_resolve (a refund in flight that waits on staff: accepted by the provider but not recorded on the order, unanswered past its window, or its status check needs a person).
                  */
                 view?: 'unfulfilled' | 'unpaid' | 'cod_to_collect' | 'delivery_failed' | 'returned' | 'ready_for_pickup' | 'overdue' | 'money_to_return' | 'disputes' | 'refunds_to_resolve';
                 openRequest?: boolean;
@@ -81381,7 +81388,7 @@ export type PostApiV1AdminOrdersBulkShipData = {
                 search?: string;
                 status?: string;
                 /**
-                 * Order tab: unfulfilled, unpaid (money still expected), overdue (invoices past their due date with money due), cod_to_collect, delivery_failed, returned, ready_for_pickup (marked ready, not collected yet), money_to_return (money the store holds and must give back, none of it already going back: a cancelled order's, a late payment's, or what a refund that failed did not return), disputes (orders with a payment dispute), or refunds_to_resolve (a refund in flight that waits on staff: accepted by the provider but not recorded on the order, unanswered past its window, or its status check needs a person).
+                 * Order tab: unfulfilled, unpaid (money still expected), overdue (invoices past their due date with money due), cod_to_collect, delivery_failed (parcels to check: cash marked failed, or a courier's parcel reported failed or on hold, or silent for a week), returned, ready_for_pickup (marked ready, not collected yet), money_to_return (money the store holds and must give back, none of it already going back: a cancelled order's, a late payment's, or what a refund that failed did not return), disputes (orders with a payment dispute), or refunds_to_resolve (a refund in flight that waits on staff: accepted by the provider but not recorded on the order, unanswered past its window, or its status check needs a person).
                  */
                 view?: 'unfulfilled' | 'unpaid' | 'cod_to_collect' | 'delivery_failed' | 'returned' | 'ready_for_pickup' | 'overdue' | 'money_to_return' | 'disputes' | 'refunds_to_resolve';
                 openRequest?: boolean;
@@ -81515,7 +81522,7 @@ export type PostApiV1AdminOrdersBulkConfirmData = {
                 search?: string;
                 status?: string;
                 /**
-                 * Order tab: unfulfilled, unpaid (money still expected), overdue (invoices past their due date with money due), cod_to_collect, delivery_failed, returned, ready_for_pickup (marked ready, not collected yet), money_to_return (money the store holds and must give back, none of it already going back: a cancelled order's, a late payment's, or what a refund that failed did not return), disputes (orders with a payment dispute), or refunds_to_resolve (a refund in flight that waits on staff: accepted by the provider but not recorded on the order, unanswered past its window, or its status check needs a person).
+                 * Order tab: unfulfilled, unpaid (money still expected), overdue (invoices past their due date with money due), cod_to_collect, delivery_failed (parcels to check: cash marked failed, or a courier's parcel reported failed or on hold, or silent for a week), returned, ready_for_pickup (marked ready, not collected yet), money_to_return (money the store holds and must give back, none of it already going back: a cancelled order's, a late payment's, or what a refund that failed did not return), disputes (orders with a payment dispute), or refunds_to_resolve (a refund in flight that waits on staff: accepted by the provider but not recorded on the order, unanswered past its window, or its status check needs a person).
                  */
                 view?: 'unfulfilled' | 'unpaid' | 'cod_to_collect' | 'delivery_failed' | 'returned' | 'ready_for_pickup' | 'overdue' | 'money_to_return' | 'disputes' | 'refunds_to_resolve';
                 openRequest?: boolean;
@@ -81641,7 +81648,7 @@ export type PostApiV1AdminOrdersBulkFulfillData = {
                 search?: string;
                 status?: string;
                 /**
-                 * Order tab: unfulfilled, unpaid (money still expected), overdue (invoices past their due date with money due), cod_to_collect, delivery_failed, returned, ready_for_pickup (marked ready, not collected yet), money_to_return (money the store holds and must give back, none of it already going back: a cancelled order's, a late payment's, or what a refund that failed did not return), disputes (orders with a payment dispute), or refunds_to_resolve (a refund in flight that waits on staff: accepted by the provider but not recorded on the order, unanswered past its window, or its status check needs a person).
+                 * Order tab: unfulfilled, unpaid (money still expected), overdue (invoices past their due date with money due), cod_to_collect, delivery_failed (parcels to check: cash marked failed, or a courier's parcel reported failed or on hold, or silent for a week), returned, ready_for_pickup (marked ready, not collected yet), money_to_return (money the store holds and must give back, none of it already going back: a cancelled order's, a late payment's, or what a refund that failed did not return), disputes (orders with a payment dispute), or refunds_to_resolve (a refund in flight that waits on staff: accepted by the provider but not recorded on the order, unanswered past its window, or its status check needs a person).
                  */
                 view?: 'unfulfilled' | 'unpaid' | 'cod_to_collect' | 'delivery_failed' | 'returned' | 'ready_for_pickup' | 'overdue' | 'money_to_return' | 'disputes' | 'refunds_to_resolve';
                 openRequest?: boolean;
@@ -81757,6 +81764,94 @@ export type PostApiV1AdminOrdersBulkFulfillResponses = {
 };
 
 export type PostApiV1AdminOrdersBulkFulfillResponse = PostApiV1AdminOrdersBulkFulfillResponses[keyof PostApiV1AdminOrdersBulkFulfillResponses];
+
+export type PostApiV1AdminOrdersBulkCodCollectData = {
+    body: {
+        collectedBy: string;
+        orders: Array<{
+            orderId: string;
+            /**
+             * The order's currency.
+             */
+            currency: string;
+            /**
+             * Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
+             */
+            dueMinor: number;
+            /**
+             * Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
+             */
+            amountMinor: number;
+        }>;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/orders/bulk-cod-collect';
+};
+
+export type PostApiV1AdminOrdersBulkCodCollectErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+};
+
+export type PostApiV1AdminOrdersBulkCodCollectError = PostApiV1AdminOrdersBulkCodCollectErrors[keyof PostApiV1AdminOrdersBulkCodCollectErrors];
+
+export type PostApiV1AdminOrdersBulkCodCollectResponses = {
+    /**
+     * Per-order results
+     */
+    200: {
+        success: true;
+        data: {
+            results: Array<{
+                orderId: string;
+                orderNumber: number | null;
+                outcome: 'recorded' | 'already_recorded' | 'not_recorded';
+                /**
+                 * Why nothing was recorded; `error` says it in English.
+                 */
+                code?: 'not_delivered' | 'order_closed' | 'not_cash_on_delivery' | 'deposit_not_paid' | 'nothing_due' | 'cash_closed' | 'on_hold' | 'open_request' | 'parcel_unsettled' | 'refund_in_progress' | 'courier_check' | 'payment_in_progress' | 'order_gone' | 'order_changed' | 'amount_changed' | 'short' | 'over' | 'failed';
+                error?: string;
+                /**
+                 * The cash on the order's record, recorded now or before. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
+                 */
+                amountMinor?: number;
+                collectedBy?: string;
+                /**
+                 * What is due now, when the amount is why it was refused. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
+                 */
+                dueMinor?: number;
+            }>;
+            /**
+             * Orders not handled by this request (over the store's per-request size), in the order sent. Send them again in a next request.
+             */
+            remaining: Array<string>;
+        };
+    };
+};
+
+export type PostApiV1AdminOrdersBulkCodCollectResponse = PostApiV1AdminOrdersBulkCodCollectResponses[keyof PostApiV1AdminOrdersBulkCodCollectResponses];
 
 export type GetApiV1AdminOrdersByIdTimelineData = {
     body?: never;
@@ -82051,9 +82146,6 @@ export type GetApiV1AdminOrdersByIdResponses = {
                 phone: string | null;
                 kind: 'account' | 'guest' | 'merchant';
             } | null;
-            /**
-             * The same customer record's other orders, counted from its newest 100 (unpaid online checkouts and deleted orders left out): delivered or completed; cancelled; cash parcels that came back unpaid; not finished yet.
-             */
             buyerHistory?: {
                 orders: number;
                 delivered: number;
@@ -82324,6 +82416,19 @@ export type GetApiV1AdminOrdersByIdResponses = {
             shippingMethodKind: 'delivery' | 'pickup' | null;
             pickupReadyAt: NullableTimestamp;
             actions: OrderAdminActions;
+            /**
+             * What the link that brought the buyer said (utm, linking host). Null for apps; the source is `channelSource`.
+             */
+            visit: {
+                source: string | null;
+                medium: string | null;
+                campaign: string | null;
+                referrer: string | null;
+                /**
+                 * A click id proves an ad; false proves nothing.
+                 */
+                ad: boolean;
+            } | null;
             /**
              * Returned items' share of the delivery charge.
              */

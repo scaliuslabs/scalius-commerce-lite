@@ -13,7 +13,9 @@ import {
     orderItemTaxSnapshots,
     orders,
     orderTaxSnapshots,
+    orderVisits,
 } from "@scalius/database/schema";
+import type { OrderVisit } from "@scalius/shared/order-visit";
 import { eq, sql, type SQL } from "drizzle-orm";
 import { isMarketSubfolder } from "@scalius/shared/markets";
 import type { BatchItem } from "drizzle-orm/batch";
@@ -99,8 +101,10 @@ const ORDER_CUSTOMER_RETIRED = "ORDER_CUSTOMER_RETIRED";
 export interface OrderPlan {
     /** The surface that created the order (`orders.channel`; the orders trigger keeps it immutable). */
     channel: OrderChannel;
-    /** Where a staff or app order came in (facebook, walk_in, ...), normalized; null otherwise. */
+    /** Where the order came in (facebook, walk_in, ...), normalized: staff's or the app's word, or the buyer's link. */
     channelSource?: string | null;
+    /** What the buyer's link said, as `order_visits` keeps it (order-visit.ts): the buyer's own text. */
+    visit?: OrderVisit | null;
     /** The channel whose publications the order sold from and whose locations hold its stock (MARKETS-DESIGN D6). */
     salesChannelId: string;
     order: OrderFacts;
@@ -525,6 +529,8 @@ function orderRowStatements(db: Database, plan: OrderPlan, customer: OrderCustom
         updatedAt: sql`unixepoch()`,
     }));
     if (customer.phoneInDoubt) writes.push(doubtOrderPhone(db, od.id) as SQLiteBatchItem);
+    // One row, only for an order whose link said something.
+    if (plan.visit) writes.push(db.insert(orderVisits).values({ orderId: od.id, visit: JSON.stringify(plan.visit) }) as SQLiteBatchItem);
 
     // A COD order and its collection lifecycle are one durable fact.
     if (od.paymentMethod === "cod") {

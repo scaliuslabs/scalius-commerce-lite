@@ -1,4 +1,5 @@
-import { isOrderChannelSourcePreset, type OrderChannel } from "@scalius/shared/order-channel";
+import type { OrderChannel } from "@scalius/shared/order-channel";
+import { ORDER_SOURCE_WORDS_BN, ORDER_SOURCE_WORDS_EN, orderSourceWordKey } from "@scalius/shared/order-source";
 import { appPaymentMethodName } from "~/lib/app-payment-method";
 import { cashCollectionPoint, isBuiltInOrderPaymentMethod, type BuiltInOrderPaymentMethod, type CashCollectionPoint } from "@scalius/shared/order-payment-methods";
 import { defineMessages, hasMessage } from "./index";
@@ -66,11 +67,10 @@ export const orderMessages = defineMessages({
     "channel.pos": "POS",
     "channel.agent": "AI agent",
     "channel.app": "App",
-    "source.facebook": "Facebook",
-    "source.instagram": "Instagram",
-    "source.whatsapp": "WhatsApp",
-    "source.phone": "Phone",
-    "source.walk_in": "Walk-in",
+    ...ORDER_SOURCE_WORDS_EN,
+    "visit.ad": "{source} ad",
+    "visit.campaign": "Campaign: {campaign}",
+    "visit.medium": "Medium: {medium}",
     checkHistoryFor: "Check delivery history for {name}",
     // A customer's personal data was erased: the order keeps its money, lines and region.
     erasedCustomer: "Erased customer",
@@ -131,11 +131,10 @@ export const orderMessages = defineMessages({
     "channel.pos": "POS",
     "channel.agent": "AI এজেন্ট",
     "channel.app": "অ্যাপ",
-    "source.facebook": "ফেসবুক",
-    "source.instagram": "ইনস্টাগ্রাম",
-    "source.whatsapp": "হোয়াটসঅ্যাপ",
-    "source.phone": "ফোন",
-    "source.walk_in": "দোকানে এসে",
+    ...ORDER_SOURCE_WORDS_BN,
+    "visit.ad": "{source} বিজ্ঞাপন",
+    "visit.campaign": "ক্যাম্পেইন: {campaign}",
+    "visit.medium": "মাধ্যম: {medium}",
     checkHistoryFor: "{name}-এর ডেলিভারির ইতিহাস দেখুন",
     // A customer's personal data was erased: the order keeps its money, lines and region.
     erasedCustomer: "মুছে ফেলা কাস্টমার",
@@ -215,9 +214,33 @@ export const deliveryMethodLabel = (t: Translate, method: "delivery" | "pickup" 
   t(`delivery.${method}`);
 /** Where the order came from: "Online store", "Dashboard", "AI agent"… */
 export const orderChannelLabel = (t: Translate, channel: OrderChannel) => t(`channel.${channel}`);
-/** A preset source in the dashboard language; the merchant's own source as it was saved. */
-export const orderChannelSourceLabel = (t: Translate, source: string) =>
-  isOrderChannelSourcePreset(source) ? t(`source.${source}`) : source;
+/** A named source in the dashboard language; the merchant's own source as it was saved. */
+export const orderChannelSourceLabel = (t: Translate, source: string) => {
+  const key = orderSourceWordKey(source);
+  return key ? t(key) : source;
+};
 /** "Dashboard · Facebook", or just the channel when the order has no source. */
 export const orderChannelText = (t: Translate, channel: OrderChannel, source: string | null) =>
   source ? `${orderChannelLabel(t, channel)} · ${orderChannelSourceLabel(t, source)}` : orderChannelLabel(t, channel);
+
+/**
+ * The order page's line: where the order was placed and came in, with what the
+ * buyer's link said (their own text). "Ad" only where the link's click id says so.
+ * A website that is no known source reads by its address.
+ */
+export function orderOriginText(
+  t: Translate,
+  channel: OrderChannel,
+  source: string | null,
+  visit?: { source: string | null; medium: string | null; campaign: string | null; referrer: string | null; ad: boolean } | null,
+): string {
+  if (!visit) return orderChannelText(t, channel, source);
+  // An unknown utm_source reads as the link wrote it.
+  const name = source === "other" && visit.source ? visit.source : source ? orderChannelSourceLabel(t, source) : visit.referrer;
+  return [
+    orderChannelLabel(t, channel),
+    name && (visit.ad ? t("visit.ad", { source: name }) : name),
+    visit.campaign && t("visit.campaign", { campaign: visit.campaign }),
+    visit.medium && t("visit.medium", { medium: visit.medium }),
+  ].filter(Boolean).join(" · ");
+}

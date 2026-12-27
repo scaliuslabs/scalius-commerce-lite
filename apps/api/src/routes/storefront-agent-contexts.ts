@@ -34,6 +34,8 @@ import { cartValidationBodySchema, cartValidationResponseSchema, contextValidati
 import { quoteContextCheckout, storefrontCheckoutQuoteSchema, taxQuoteBodySchema } from "./storefront-orders/tax-quote";
 import { checkoutIdempotencyHeadersSchema, checkoutSubmitBodySchema, readStorefrontTrackingSignals, STOREFRONT_TRACKING_SIGNALS_HEADER, storefrontCheckoutSubmitSchema, submitContextCheckout } from "./storefront-orders/checkout";
 import { contextCheckoutCall } from "./storefront-orders/context-checkout";
+import { readOrderVisit } from "@scalius/shared/order-visit";
+import { STOREFRONT_VISIT_HEADER } from "@scalius/shared/storefront-context-checkout";
 import { checkoutPresenceSchema } from "./storefront-orders/shared";
 import { cartInputBudget } from "../schemas/order-lines";
 import { discountCodeListSchema } from "../schemas/storefront-discounts";
@@ -691,6 +693,7 @@ app.openapi(submitCheckoutRoute, async (c) => {
   return created(c, await submitContextCheckout(
     c, call, c.req.valid("json"), c.req.valid("header")["idempotency-key"],
     readStorefrontTrackingSignals(c.req.header(STOREFRONT_TRACKING_SIGNALS_HEADER)),
+    readOrderVisit(c.req.header(STOREFRONT_VISIT_HEADER)),
   ));
 });
 

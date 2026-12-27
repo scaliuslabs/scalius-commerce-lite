@@ -1,6 +1,7 @@
 import { normalizeDiscountCode } from "@scalius/shared/discount-code";
 import { FULFILLMENT_STATUSES, PAYMENT_STATUSES as ORDER_PAYMENT_STATUSES } from "@scalius/shared/order-state";
 import { ORDER_CHANNELS, type OrderChannel } from "@scalius/shared/order-channel";
+import { KNOWN_ORDER_SOURCES } from "@scalius/shared/order-source";
 import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/ids";
 import {
   createListSearchValidator,
@@ -51,6 +52,8 @@ export type OrderListSearch = Omit<ListSearchParams<OrderSort>, "trashed"> & {
   fulfillmentStatus?: (typeof FULFILLMENT_STATUSES)[number];
   deliveryMethod?: (typeof DELIVERY_METHODS)[number];
   channel?: OrderChannel;
+  /** A named source (facebook, google, walk_in): where the order came in. */
+  channelSource?: string;
   /** Orders that redeemed this discount code (the discount page's "Used N times" links here). */
   discountCode?: string;
   paymentRecovery?: (typeof PAYMENT_RECOVERY_STATES)[number];
@@ -96,6 +99,7 @@ export function validateOrderSearch(search: SearchValidatorInput<OrderListSearch
     fulfillmentStatus: normalizeOptionalEnumSearchParam(search.fulfillmentStatus, FULFILLMENT_STATUSES),
     deliveryMethod: normalizeOptionalEnumSearchParam(search.deliveryMethod, DELIVERY_METHODS),
     channel: normalizeOptionalEnumSearchParam(search.channel, SALES_CHANNELS),
+    channelSource: normalizeOptionalEnumSearchParam(search.channelSource, KNOWN_ORDER_SOURCES),
     discountCode: normalizeDiscountCodeFilter(search.discountCode),
     paymentRecovery: normalizeOptionalEnumSearchParam(search.paymentRecovery, PAYMENT_RECOVERY_STATES),
     startDate: normalizeDateSearchParam(search.startDate),
@@ -116,6 +120,7 @@ export function orderFilterQuery(search: OrderListSearch, term: string): Omit<Or
     fulfillmentStatus: search.fulfillmentStatus,
     deliveryMethod: search.deliveryMethod,
     channel: search.channel,
+    channelSource: search.channelSource,
     discountCode: search.discountCode,
     paymentRecovery: search.paymentRecovery,
     sort: search.sort,
@@ -144,6 +149,7 @@ export const CLEARED_ORDER_FILTERS: Partial<OrderListSearch> = {
   fulfillmentStatus: undefined,
   deliveryMethod: undefined,
   channel: undefined,
+  channelSource: undefined,
   discountCode: undefined,
   paymentRecovery: undefined,
   startDate: undefined,
@@ -190,6 +196,7 @@ export function countOrderFilters(search: OrderListSearch): number {
     search.fulfillmentStatus,
     search.deliveryMethod,
     search.channel,
+    search.channelSource,
     search.discountCode,
     search.paymentRecovery,
     search.startDate || search.endDate,

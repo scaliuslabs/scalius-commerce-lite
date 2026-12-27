@@ -2,6 +2,7 @@
 
 import { apiFetch } from "./transport";
 import { runStorefrontContextStep } from "../checkout/context-session";
+import { checkoutVisit } from "../tracking/checkout-signals";
 import { CUSTOMER_SESSION_ENDED_HEADER } from "@scalius/shared/customer-auth-policy";
 import type { BuyerUiBlock } from "@scalius/shared/plugins/buyer-ui";
 import { buyerUiLocaleHeaders } from "@/lib/buyer-ui/locale";
@@ -276,7 +277,8 @@ export async function createOrder(
     // order commits synchronously and a resubmit replays it by its key.
     const { response, setCookie } = await runStorefrontContextStep(
       "submit",
-      payload,
+      // Read here, where the page's script and its plain form meet.
+      { ...payload, visit: checkoutVisit(options.cookieHeader) },
       {
         cookieHeader: options.cookieHeader,
         headers: options.customerSessionToken ? { "X-Customer-Session": options.customerSessionToken } : {},

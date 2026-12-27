@@ -17,6 +17,7 @@ import {
   deliveryMethodLabel,
   fulfillmentStatusLabel,
   orderChannelLabel,
+  orderChannelSourceLabel,
   orderMessages,
   orderStatusLabel,
   paymentMethodLabel,
@@ -35,6 +36,7 @@ import {
   type OrderListSearch,
 } from "./order-list-search";
 import { Field, FieldSet } from "~/components/ui/field";
+import { KNOWN_ORDER_SOURCES } from "@scalius/shared/order-source";
 import { LazyPart } from "~/components/admin/states/loading-sign";
 
 const DateRangePickerWithPresets = lazy(() =>
@@ -212,6 +214,12 @@ export function OrderListFilters({ search, onChange, appFilterable }: {
         value={search.channel}
         onChange={(value) => filter({ channel: value as OrderListSearch["channel"] })}
         options={SALES_CHANNELS.map((channel) => ({ value: channel, label: orderChannelLabel(to, channel) }))}
+      />
+      <FilterSelect
+        label={t("source")}
+        value={search.channelSource}
+        onChange={(channelSource) => filter({ channelSource })}
+        options={KNOWN_ORDER_SOURCES.map((source) => ({ value: source, label: orderChannelSourceLabel(to, source) }))}
       />
       <DiscountCodeFilter value={search.discountCode} onChange={(discountCode) => filter({ discountCode })} />
       <FilterSelect

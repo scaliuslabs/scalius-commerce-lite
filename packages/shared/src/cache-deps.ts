@@ -1256,6 +1256,7 @@ export const CACHE_DEP_EXEMPT_TABLES: Readonly<Record<string, string>> = {
   customer_marketing_consent_events: PRIVATE,
   marketing_opt_outs: PRIVATE,
   order_phone_doubts: PRIVATE,
+  order_visits: PRIVATE,
   customer_tag_links: PRIVATE,
   order_tag_links: PRIVATE,
   // SKUs an app is about to be told of; what a buyer sees of them moves by the SKU itself.

@@ -1,4 +1,5 @@
 import { readCheckoutAttributes } from "@scalius/shared/plugins/buyer-ui";
+import { isAdVisit, parseStoredOrderVisit } from "@scalius/shared/order-visit";
 // The dashboard order detail read.
 import { orderShippingAddressSelection } from "../shipping-address";
 import { orderBillingAddressSelection } from "../billing-address";
@@ -16,6 +17,7 @@ import {
     orderEvents,
     orderSupportRequests,
     orderTagLinks,
+    orderVisits,
 } from "@scalius/database/schema";
 import { listOrderDiscountLines } from "../../promotions";
 import { beyondTotalMinorSql, orderLineBuyerName, readOrderCharges, loweredMinorSql, loweredUnitsSql, type OrderAppFactRow, refundedUnitsSql, resolveOrderAppFacts, returnedNotChargedMinorSql, returnOwedUnitsSql, orderRiskHistorySql, parseOrderRiskHistory, selectOrderAppFactRows, STOCK_HELD_REASONS, type StockHeldReason, unitsLeftSql } from "../../order-kernel";
@@ -70,6 +72,18 @@ const ORDER_EDIT_EVIDENCE_KEYS = [
     "hasCleanCodTracking",
 ] as const;
 type OrderEditEvidenceKey = (typeof ORDER_EDIT_EVIDENCE_KEYS)[number];
+
+/** What the link that brought the buyer said (`order_visits`). */
+function presentOrderVisit(stored: string | null): OrderDetails["visit"] {
+    const visit = parseStoredOrderVisit(stored);
+    return visit && {
+        source: visit.source ?? null,
+        medium: visit.medium ?? null,
+        campaign: visit.campaign ?? null,
+        referrer: visit.referrer ?? null,
+        ad: isAdVisit(visit),
+    };
+}
 
 function omitOrderEditEvidence<T extends Record<OrderEditEvidenceKey, unknown>>(
     order: T,
@@ -136,6 +150,8 @@ async function getOrderDetailsOnce(
             paymentRecoveryApplicable: paymentRecoveryLifecycleCondition(),
             ...orderEditEvidenceSelection(),
             ...orderListFactsSelection(),
+            // What the buyer's link said, inside this statement (most orders have none).
+            visitJson: sql<string | null>`(SELECT ${orderVisits.visit} FROM ${orderVisits} WHERE ${orderVisits.orderId} = ${sql`${orders.id}`})`,
         })
         .from(orders)
         .leftJoin(codTracking, eq(codTracking.orderId, orders.id))
@@ -370,6 +386,7 @@ async function getOrderDetailsOnce(
         refundedMinor: _refundedMinor,
         paymentTermsDays: _paymentTermsDays,
         paymentDueAt: _paymentDueAt,
+        visitJson,
         ...publicOrder
     } = omitOrderEditEvidence(order);
     const shopAmount = (minor: number) => fromMinor(minor, getDecimalPlaces(shopCurrency));
@@ -400,6 +417,7 @@ async function getOrderDetailsOnce(
             }
             : null,
         ...presentOrderListFacts(order),
+        visit: presentOrderVisit(visitJson),
         overpaid: fromMinor(toReturn.beyondMinor, order.currencyDecimalPlaces),
         failedRefund: fromMinor(toReturn.triedMinor, order.currencyDecimalPlaces),
         moneyToReturn: fromMinor(toReturn.minor, order.currencyDecimalPlaces),

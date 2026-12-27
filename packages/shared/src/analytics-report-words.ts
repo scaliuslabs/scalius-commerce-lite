@@ -3,6 +3,7 @@
 // spreads them and the exports (CSV and the printable HTML) print them, so a
 // report reads the same on the screen and in the file.
 import type { AnalyticsColumn } from "./analytics-reports";
+import { ORDER_SOURCE_WORDS_BN, ORDER_SOURCE_WORDS_EN } from "./order-source";
 
 export const ANALYTICS_REPORT_WORDS_EN = {
   totalRow: "Total",
@@ -171,6 +172,7 @@ export const ANALYTICS_REPORT_WORDS_EN = {
   "token.city": "No delivery address",
   "token.tax_class": "Not taxed",
   "token.source": "Direct",
+  ...ORDER_SOURCE_WORDS_EN,
 } as const;
 
 type ReportWordKey = keyof typeof ANALYTICS_REPORT_WORDS_EN;
@@ -342,6 +344,7 @@ export const ANALYTICS_REPORT_WORDS_BN: Record<ReportWordKey, string> = {
   "token.city": "ডেলিভারি ঠিকানা নেই",
   "token.tax_class": "ট্যাক্স নেই",
   "token.source": "সরাসরি",
+  ...ORDER_SOURCE_WORDS_BN,
 };
 
 export type AnalyticsReportWords = Readonly<Record<ReportWordKey, string>>;
@@ -371,6 +374,11 @@ export function reportTokenWordKey(column: string, value: string, row: Readonly<
   if (value.startsWith("__")) {
     const key = `token.${value}`;
     return isWordKey(key) ? key : "token.other";
+  }
+  // A named order source reads by its name; a merchant's or an app's own as saved.
+  if (column === "source") {
+    const key = `source.${value}`;
+    if (isWordKey(key)) return key;
   }
   if (value !== "") return null;
   if (column === "discount" && row.method === "manual") return "token.__manual";

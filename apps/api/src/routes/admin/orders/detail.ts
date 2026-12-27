@@ -435,7 +435,13 @@ app.openapi(getOrderRoute, (async (c: AdminRouteContext<typeof getOrderRoute>) =
         // The words of its app checkout answers (none: no read).
         readCheckoutAttributeApps(db, result.attributes ?? {}),
     ]);
-    return ok(c, { ...withRelatedObjects(result), attributeApps, items: result.items.map((item) => withOrderLineExtras(item, lineExtras)) });
+    return ok(c, {
+        ...withRelatedObjects(result),
+        // An app reads the order's source; the buyer's own link words stay with staff.
+        visit: c.get("pluginPrincipal") ? null : result.visit,
+        attributeApps,
+        items: result.items.map((item) => withOrderLineExtras(item, lineExtras)),
+    });
 }) as unknown as AdminRouteHandler<typeof getOrderRoute>);
 
 // ─── PUT /:id/details ───────────────────────────────────────────────────────

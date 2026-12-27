@@ -11,7 +11,15 @@ import { STALE_ASSET_EVENT } from "@/scripts/browser-events";
  * ttclid as `scalius_<name>`) is kept 90 days in a first-party cookie and in
  * session storage. Ids are trimmed and must match
  * [A-Za-z0-9._~-]{1,512}.
- * Under the consent banner (components/consent) the ids are advertising
+ *
+ * It keeps where the visit came from the same way, in `scalius_src`
+ * (`@scalius/shared/order-visit` reads it): a link with a click id or utm
+ * parameters as `[utm_source, utm_medium, utm_campaign, click id name,
+ * referrer host]`, which the last such link replaces; else another site's
+ * host alone, on a tab's first visit (a return from a payment or sign-in page
+ * is none), never over the former.
+ *
+ * Under the consent banner (components/consent) both are advertising
  * storage: until marketing is granted they stay in memory only
  * (`window.__scaliusClickIds`), and the banner writes them on consent.
  */
@@ -22,8 +30,12 @@ export const AD_CLICK_ID_SCRIPT =
   'r=n=>{const v=(q.get(n)||"").trim();return/^[A-Za-z0-9._~-]{1,512}$/.test(v)?v:""},' +
   'p=(c,k,v)=>{const g=window.__scaliusConsent;if(g&&g.marketing!==true){(window.__scaliusClickIds||(window.__scaliusClickIds={}))[c]=v;return}document.cookie=c+"="+encodeURIComponent(v)+s;try{sessionStorage.setItem(k,v)}catch{}},' +
   'f=r("fbclid");' +
+  'let k=f?"fbclid":"",h="";' +
   'f&&p("_fbc","scalius_fbc","fb.1."+Date.now()+"."+f);' +
-  'for(const n of["gclid","gbraid","wbraid","msclkid","ttclid"]){const v=r(n);v&&p("scalius_"+n,"scalius_"+n,v)}' +
+  'for(const n of["gclid","gbraid","wbraid","msclkid","ttclid"]){const v=r(n);v&&p("scalius_"+(k=n),"scalius_"+n,v)}' +
+  'const d="scalius_src",u=["source","medium","campaign"].map(n=>(q.get("utm_"+n)||"").slice(0,100));' +
+  'try{h=new URL(document.referrer).hostname}catch{}' +
+  'k||u.join("")?p(d,d,JSON.stringify([...u,k,h])):h&&h!==location.hostname&&!sessionStorage.getItem(d)&&!/scalius_src=%5B/.test(document.cookie)&&p(d,d,h)' +
   '}catch(e){console.warn("Could not process ad click id:",e)}';
 
 /**

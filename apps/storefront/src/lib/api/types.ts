@@ -38,6 +38,8 @@ type OrderPostRequest =
     shippingCharge?: number;
     /** The buyer's consent and tracking ids, set by the checkout proxy; they travel beside the order (a header), never in it. */
     trackingSignals?: object | null;
+    /** Set by `createOrder` from the buyer's cookies: where the visit came from. */
+    visit?: string | null;
   };
 
 export interface PaginatedResponse<T> {

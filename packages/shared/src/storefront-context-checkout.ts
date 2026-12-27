@@ -13,6 +13,8 @@
 export const STOREFRONT_CONTEXT_TOKEN_HEADER = "X-Storefront-Context-Token";
 /** A browser's consent and first-party tracking ids, beside its order (read by the API from a browser's submit only). */
 export const STOREFRONT_TRACKING_SIGNALS_HEADER = "X-Storefront-Tracking-Signals";
+/** Where a browser's buyer came from (order-visit.ts), percent-encoded. */
+export const STOREFRONT_VISIT_HEADER = "X-Storefront-Visit";
 
 const CONTEXTS_PATH = "/api/v1/storefront/agent-contexts";
 const CONTEXT_ID_PATTERN = /^asc_[A-Za-z0-9_-]{20}$/;
@@ -160,9 +162,13 @@ export async function runStorefrontContextCheckout(
       return fetchApi(stepPath, { method: "POST", headers, body: JSON.stringify({ ...input, ...state }) });
     }
     if (step === "submit") {
-      // The buyer's consent and tracking ids travel beside the order, never in it (an agent's submit has none).
-      const { trackingSignals, ...facts } = input;
-      const submitHeaders = trackingSignals ? { ...headers, [STOREFRONT_TRACKING_SIGNALS_HEADER]: JSON.stringify(trackingSignals) } : headers;
+      // The buyer's consent, tracking ids and visit travel beside the order, never in it (an agent's submit has none).
+      const { trackingSignals, visit, ...facts } = input;
+      const submitHeaders = {
+        ...headers,
+        ...(trackingSignals ? { [STOREFRONT_TRACKING_SIGNALS_HEADER]: JSON.stringify(trackingSignals) } : {}),
+        ...(typeof visit === "string" ? { [STOREFRONT_VISIT_HEADER]: visit } : {}),
+      };
       let expectedRevision = options.expectedRevision;
       if (created) {
         // A new context holds no cart yet: the order's own goes in first (the reviewed quote's fingerprint fences the price).

@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "3c4b39cd-86bd-42bd-bd5b-c0dbe8342dba",
-  "prevId": "8045e3c4-5b88-4755-8a27-57a3b1b9d700",
+  "id": "e24b7b37-1090-4dcb-bc65-f850f40d6912",
+  "prevId": "3c4b39cd-86bd-42bd-bd5b-c0dbe8342dba",
   "tables": {
     "account": {
       "name": "account",
@@ -13107,6 +13107,44 @@
           "value": "\"order_tax_snapshots\".\"settings_version\" >= 0"
         }
       }
+    },
+    "order_visits": {
+      "name": "order_visits",
+      "columns": {
+        "order_id": {
+          "name": "order_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "visit": {
+          "name": "visit",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "order_visits_order_id_orders_id_fk": {
+          "name": "order_visits_order_id_orders_id_fk",
+          "tableFrom": "order_visits",
+          "tableTo": "orders",
+          "columnsFrom": [
+            "order_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
     },
     "order_withheld_units": {
       "name": "order_withheld_units",

@@ -3,6 +3,7 @@ import { MAX_LINE_QUANTITY, MAX_ORDER_LINES } from "@scalius/shared/order-limits
 // Checkout: the idempotent storefront order commit.
 import { z } from "@hono/zod-openapi";
 import { minorMoney } from "@scalius/shared/money-field";
+import type { OrderVisit } from "@scalius/shared/order-visit";
 import { AgentStorefrontContextRevisionConflictError, assertContextCartNotOrdered } from "@scalius/core/modules/agent-storefront";
 import { contextBillingFallback } from "./tax-quote";
 import { contextCartFields, lazyCallCustomerId, type CheckoutHandlerContext, type ContextCheckoutCall } from "./context-checkout";
@@ -525,6 +526,8 @@ export async function submitContextCheckout(
   headerIdempotencyKey: string | undefined,
   /** A browser's consent and tracking ids (`STOREFRONT_TRACKING_SIGNALS_HEADER`); a buyer agent has none. */
   trackingSignals: ReturnType<typeof readStorefrontTrackingSignals> = null,
+  /** Where the browser's buyer came from (`STOREFRONT_VISIT_HEADER`); an agent's order has its own source. */
+  visit: OrderVisit | null = null,
 ): Promise<CheckoutCreatedPayload> {
   const db = c.get("db");
   const requestUrl = c.req.url;
@@ -761,6 +764,8 @@ export async function submitContextCheckout(
       { masterSecret: readMasterSecret(c.env) },
       { apps, channel: call.channel, paymentProviders, appProviders: requestAppProviders(c) },
     );
+
+    result.commitPayload.visit = browser ? visit : null;
 
     // The consent snapshot and match signals the server tracking senders use
     // (audit spec S4): committed with the order, none when nothing is on.

@@ -760,6 +760,15 @@ export const orderDetailSchema = z.object({
   refundAttempts: z.array(orderRefundAttemptSchema),
   activeRefundOperation: activeRefundOperationSchema.nullable(),
   ...orderListFactsShape,
+  visit: z.object({
+    source: buyerText(z.string().nullable()),
+    medium: buyerText(z.string().nullable()),
+    campaign: buyerText(z.string().nullable()),
+    referrer: buyerText(z.string().nullable()),
+    ad: z.boolean().openapi({ description: "A click id proves an ad; false proves nothing." }),
+  }).nullable().openapi({
+    description: "What the link that brought the buyer said (utm, linking host). Null for apps; the source is `channelSource`.",
+  }),
   returnDeliveryShare: z.number().optional().openapi({ description: "Returned items' share of the delivery charge." }),
   overpaid: z.number().optional().openapi({ description: "Of `moneyToReturn`, beyond the total." }),
   failedRefund: z.number().optional(),

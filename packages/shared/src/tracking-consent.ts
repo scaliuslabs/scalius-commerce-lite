@@ -153,6 +153,8 @@ export interface BrowserTrackingSignals {
 
 /** First-party cookies the storefront itself writes when consent allows (click ids from the landing URL). */
 export const CLICK_ID_COOKIES = { fbc: "_fbc", ttclid: "scalius_ttclid", gclid: "scalius_gclid" } as const;
+/** Where the buyer's visit came from (order-visit.ts), kept as the click ids are. */
+export const VISIT_COOKIE = "scalius_src";
 /** 90 days, Meta's `_fbc` lifetime. */
 export const CLICK_ID_COOKIE_MAX_AGE_SECONDS = 90 * 24 * 60 * 60;
 
@@ -162,7 +164,7 @@ export const CLICK_ID_COOKIE_MAX_AGE_SECONDS = 90 * 24 * 60 * 60;
  * runtime deletes them while the category is denied (its scripts only stop).
  */
 export const CONSENT_CATEGORY_COOKIES: Readonly<Record<ConsentCategory, RegExp>> = {
-  marketing: /^(?:_fbp|_fbc|_ttp|_tt_enable_cookie|ttcsid\w*|_gcl_\w+|scalius_(?:ttclid|gclid))$/,
+  marketing: /^(?:_fbp|_fbc|_ttp|_tt_enable_cookie|ttcsid\w*|_gcl_\w+|scalius_(?:ttclid|gclid|gbraid|wbraid|msclkid|src))$/,
   analytics: /^_(?:ga|gid|ga_\w+)$/,
 };
 

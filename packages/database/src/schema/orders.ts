@@ -1371,6 +1371,12 @@ export const orderPhoneDoubts = sqliteTable("order_phone_doubts", {
     orderId: text("order_id").primaryKey().references(() => orders.id, { onDelete: "cascade" }),
 });
 
+/** What the buyer's link said, a small JSON object written once by the checkout: no row when nothing is known or not allowed. */
+export const orderVisits = sqliteTable("order_visits", {
+    orderId: text("order_id").primaryKey().references(() => orders.id, { onDelete: "cascade" }),
+    visit: text("visit").notNull(),
+});
+
 export const orderEvents = sqliteTable("order_events", {
     id: text("id").primaryKey(),
     orderId: text("order_id")
