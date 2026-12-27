@@ -176,18 +176,23 @@ function planHomeCategories(db: Database, ids: readonly string[], top: number, t
     deps.anyCategory();
     deps.listMembership("all");
   }
+  // CROSS JOIN keeps each read starting at the category (and at the product's own photos below): without planner
+  // statistics SQLite starts at a flag (every public product, every image of the library) instead.
   const branch = sql`FROM "category_closure" AS branch
-      INNER JOIN "categories" AS branch_category ON branch_category."id" = branch."descendant_id"
-        AND branch_category."status" = 'published' AND branch_category."deleted_at" IS NULL
-      INNER JOIN "product_buyer_state" AS branch_product ON branch_product."is_public" = 1 AND branch_product."category_id" = branch."descendant_id"
-      WHERE branch."ancestor_id" = "categories"."id"`;
+      CROSS JOIN "categories" AS branch_category
+      CROSS JOIN "product_buyer_state" AS branch_product
+      WHERE branch."ancestor_id" = "categories"."id"
+        AND branch_category."id" = branch."descendant_id" AND branch_category."status" = 'published' AND branch_category."deleted_at" IS NULL
+        AND branch_product."category_id" = branch."descendant_id" AND branch_product."is_public" = 1`;
   const photos = sql<string | null>`CASE WHEN coalesce(trim("categories"."image_url"), '') = '' THEN (
       SELECT json_group_array(json_object('productId', candidate."product_id", 'mediaId', photo."id", 'objectKey', photo."object_key", 'variantWidth', photo."variant_width"))
       FROM (SELECT branch_product."product_id" ${branch} LIMIT ${sql.raw(String(CATEGORY_PHOTO_CANDIDATES))}) AS candidate
       LEFT JOIN "media" AS photo ON photo."id" = (
         SELECT gallery."media_id" FROM "product_media" AS gallery
-        INNER JOIN "media" AS file ON file."id" = gallery."media_id" AND file."kind" = 'image' AND file."status" NOT IN ('deleting', 'deleted')
-        WHERE gallery."product_id" = candidate."product_id" ORDER BY gallery."is_primary" DESC, gallery."sort_order" LIMIT 1)
+        CROSS JOIN "media" AS file
+        WHERE gallery."product_id" = candidate."product_id"
+          AND file."id" = gallery."media_id" AND file."kind" = 'image' AND file."status" NOT IN ('deleting', 'deleted')
+        ORDER BY gallery."is_primary" DESC, gallery."sort_order" LIMIT 1)
     ) END`.as("category_photos");
   const read = () => db
     .select({

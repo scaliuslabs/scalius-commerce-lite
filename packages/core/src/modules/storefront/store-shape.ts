@@ -136,8 +136,9 @@ export function selectStoreShapeCounts<Extra extends Record<string, SQL>>(db: Da
         WHERE spec."key_spec" = 1 AND spec."deleted_at" IS NULL
           AND EXISTS (
             SELECT 1 FROM "product_attribute_values" spec_value
+            -- "+" keeps the spec's own values outermost: a spec without one would otherwise read every public product.
             INNER JOIN "product_buyer_state" spec_product
-              ON spec_product."product_id" = spec_value."product_id" AND spec_product."is_public" = 1
+              ON spec_product."product_id" = spec_value."product_id" AND +spec_product."is_public" = 1
             WHERE spec_value."attribute_id" = spec."id"
           )
         LIMIT 1
