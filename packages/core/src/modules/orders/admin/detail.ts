@@ -18,7 +18,7 @@ import {
     orderTagLinks,
 } from "@scalius/database/schema";
 import { listOrderDiscountLines } from "../../promotions";
-import { beyondTotalMinorSql, orderLineBuyerName, readOrderCharges, loweredMinorSql, loweredUnitsSql, type OrderAppFactRow, refundedUnitsSql, resolveOrderAppFacts, returnedNotChargedMinorSql, returnOwedUnitsSql, selectOrderAppFactRows, STOCK_HELD_REASONS, type StockHeldReason, unitsLeftSql } from "../../order-kernel";
+import { beyondTotalMinorSql, orderLineBuyerName, readOrderCharges, loweredMinorSql, loweredUnitsSql, type OrderAppFactRow, refundedUnitsSql, resolveOrderAppFacts, returnedNotChargedMinorSql, returnOwedUnitsSql, orderRiskHistorySql, parseOrderRiskHistory, selectOrderAppFactRows, STOCK_HELD_REASONS, type StockHeldReason, unitsLeftSql } from "../../order-kernel";
 import { qualifiedColumn } from "../../../utils/qualified-column";
 import { listOrderHolds } from "../holds";
 import { sql, desc, eq, type SQL } from "drizzle-orm";
@@ -242,6 +242,7 @@ async function getOrderDetailsOnce(
                 recordPhone: customers.phone,
                 recordAccountClaimedAt: customers.accountClaimedAt,
                 recordOrigin: customers.origin,
+                buyerHistoryData: orderRiskHistorySql(),
                 inventoryAction: orders.inventoryAction,
                 beyondMinor: beyondTotalMinorSql(),
                 notChargedMinor: returnedNotChargedMinorSql(),
@@ -286,6 +287,7 @@ async function getOrderDetailsOnce(
         recordPhone,
         recordAccountClaimedAt,
         recordOrigin,
+        buyerHistoryData,
         effectiveFulfillmentLocationId,
         effectiveFulfillmentLocationName,
         shopCurrency,
@@ -464,6 +466,7 @@ async function getOrderDetailsOnce(
         customerRecord: customerRecord
             ? { id: customerRecord.id, name: customerRecord.name, phone: customerRecord.phone, kind: customerKind(customerRecord) }
             : null,
+        buyerHistory: parseOrderRiskHistory(buyerHistoryData),
         stockHeld: presentStockHeld(order.status, inventoryAction, stockHeldData),
         latestEventId,
     };

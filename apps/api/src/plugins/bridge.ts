@@ -14,6 +14,7 @@ import type {
   PluginApiResult,
   PluginObjectQuery,
   PluginTotalsQuery,
+  PluginOrders,
   PluginTotalsRow,
 } from "@scalius/plugin-sdk";
 import { PluginError } from "@scalius/core/modules/plugins";
@@ -134,7 +135,7 @@ export interface PluginBridgeApi {
   /** Risk advice on an order (`orders.edit`): one per order and app. */
   ordersAssessRisk(input: { orderId: string; level: "low" | "medium" | "high"; reasons: string[] }): Promise<void>;
   /** The buyer's earlier orders, counts only (`orders.view`). */
-  ordersRiskHistory(orderId: string): Promise<{ orders: number; cancelled: number; returnedToSender: number }>;
+  ordersRiskHistory(orderId: string): ReturnType<PluginOrders["riskHistory"]>;
   /** Grants one of the app's own roles to a customer (`customers.view`); re-granting updates `ref`. */
   customerRolesGrant(customerId: string, role: string, ref?: string | null): Promise<void>;
   /** Removes one of the app's roles from a customer (`customers.view`); idempotent. */
@@ -763,12 +764,12 @@ export class PluginBridgeHost implements PluginBridgeApi {
     });
   }
 
-  async ordersRiskHistory(orderId: string): Promise<{ orders: number; cancelled: number; returnedToSender: number }> {
+  async ordersRiskHistory(orderId: string): ReturnType<PluginOrders["riskHistory"]> {
     return this.asking("ordersRiskHistory", "read", async (principal) => {
       if (!principal.permissions.has("orders.view")) fail("orders_not_allowed", "Reading order history needs the read_orders scope.");
       const order = await this.orderOwners(orderId);
       const { readOrderRiskHistory } = await import("@scalius/core/modules/order-kernel");
-      return readOrderRiskHistory(this.runtime.db(), { orderId: order.id, customerId: order.customerId, accountOwnerCustomerId: order.accountOwnerCustomerId });
+      return (await readOrderRiskHistory(this.runtime.db(), [order.id])).get(order.id)!;
     });
   }
 

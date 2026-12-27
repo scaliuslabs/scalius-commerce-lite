@@ -5661,5 +5661,12 @@
     "change": "sdk.packages/shared/src/events-representations.d.ts#variable:EVENT_REPRESENTATION_SCHEMAS: an existing signature changed or gained a required member.",
     "reason": "Pre-release (what an app's rules start from, Dec 26, 2026): an order always carries `tags` and a SKU always carries `sellable`, the units a buyer could order now (null when nothing limits it). Only a test that writes out a whole record by hand adds them; an app that reads one gains two fields.",
     "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "b694ad678310802b",
+    "change": "sdk.packages/plugin-sdk/src/context.d.ts#InterfaceDeclaration:PluginOrders: an existing signature changed or gained a required member.",
+    "reason": "Pre-release (the buyer's own record, Dec 27, 2026): `ctx.orders.riskHistory` also answers `delivered` and `open`, and `returnedToSender` now counts only unpaid cash parcels that came back whole, not every order with the status returned (which a return after delivery also has). An app that reads the answer reads it as before; only a stand-in that writes the whole answer by hand adds the two.",
+    "type": "break"
   }
 ]

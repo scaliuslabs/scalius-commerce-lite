@@ -30,6 +30,9 @@ export const FULFILLMENT_STATUSES = [
   "refunded",
 ] as const;
 
+/** A buyer's history on an order counts their newest other orders up to this many ("100+" from there). */
+export const BUYER_HISTORY_LIMIT = 100;
+
 export type OrderStatusValue = (typeof ORDER_STATUSES)[number];
 export type PaymentStatusValue = (typeof PAYMENT_STATUSES)[number];
 export type FulfillmentStatusValue = (typeof FULFILLMENT_STATUSES)[number];

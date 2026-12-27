@@ -7,7 +7,7 @@
 
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { assertDatabaseWritable } from "@scalius/shared/database-migration-freeze";
-import type { PluginApiResult, PluginObjectQuery, PluginTotalsQuery, PluginTotalsRow } from "@scalius/plugin-sdk";
+import type { PluginApiResult, PluginObjectQuery, PluginOrders, PluginTotalsQuery, PluginTotalsRow } from "@scalius/plugin-sdk";
 import type { ObjectRecordVersion, ObjectOperation, ObjectQueryResult } from "@scalius/core/modules/objects";
 import type { PluginCustomerRoleGrant } from "@scalius/shared/plugins/customer-roles";
 import type { PluginJob } from "@scalius/shared/plugins/jobs";
@@ -169,7 +169,7 @@ export class PluginBridge extends WorkerEntrypoint<Env, PluginBridgeProps> imple
     return (await this.#host()).ordersAssessRisk(input);
   }
 
-  async ordersRiskHistory(orderId: string): Promise<{ orders: number; cancelled: number; returnedToSender: number }> {
+  async ordersRiskHistory(orderId: string): ReturnType<PluginOrders["riskHistory"]> {
     return (await this.#host()).ordersRiskHistory(orderId);
   }
 

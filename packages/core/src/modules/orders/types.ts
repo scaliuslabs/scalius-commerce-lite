@@ -290,6 +290,8 @@ export interface OrderListItem {
     refundDue: number;
     /** How much of the buyer's money the store still holds, for whatever reason (major units; admin/money-to-return.ts): on an order's own page, and of the lists on Money to return only. */
     moneyToReturn?: number;
+    /** In lists: the buyer's other orders' cash parcels that came back unpaid. */
+    buyerUnpaidReturns?: number;
     refundedAmount: number;
     /** Money banks withdrew in disputes and kept: the store's loss, never owed by the buyer (major units). */
     disputedAmount: number;
@@ -369,6 +371,8 @@ export interface OrderDetails extends OrderListItem, OrderBillingAddressFields {
     conversation: { id: string; unread: boolean } | null;
     /** The customer record the order is filed under; its title can differ from the order's own name. */
     customerRecord: { id: string; name: string; phone: string | null; kind: "account" | "guest" | "merchant" } | null;
+    /** The buyer's other orders in counts (order-kernel `orderRiskHistorySql`). */
+    buyerHistory?: { orders: number; delivered: number; cancelled: number; returnedToSender: number; open: number };
     deletedAt: Date | null;
     currencyCode: string;
     currencyDecimalPlaces: number;

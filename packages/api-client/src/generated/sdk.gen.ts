@@ -6767,7 +6767,7 @@ export const postApiV1AdminSettingsStoreDefaults = <ThrowOnError extends boolean
 /**
  * Get store setup status
  *
- * Whether the new-store setup step still applies, and the store's current name, country, currency, language, time zone and units.
+ * Whether the new-store setup step still applies, the store's current name, country, currency, language, time zone and units, and whether email can be sent yet.
  */
 export const getApiV1AdminSettingsStoreSetup = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminSettingsStoreSetupData, ThrowOnError>): RequestResult<GetApiV1AdminSettingsStoreSetupResponses, GetApiV1AdminSettingsStoreSetupErrors, ThrowOnError> => (options?.client ?? client).get<GetApiV1AdminSettingsStoreSetupResponses, GetApiV1AdminSettingsStoreSetupErrors, ThrowOnError>({ url: '/api/v1/admin/settings/store-setup', ...options });
 

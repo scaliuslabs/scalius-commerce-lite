@@ -8,10 +8,12 @@ import { Card } from "~/components/ui/card";
 import { standaloneLinkClassName } from "~/components/ui/link";
 import { LazyFraudCheckIndicator } from "~/components/admin/order-list/LazyFraudCheckIndicator";
 import { useOrderActionPermissions } from "~/hooks/use-order-action-permissions";
-import { useMessages } from "~/i18n";
+import { getLocale, useMessages } from "~/i18n";
 import { orderDetailMessages } from "~/i18n/order-detail";
 import { orderMessages } from "~/i18n/orders";
 import { isErasedText } from "@scalius/shared/customer-erasure";
+import { formatList } from "@scalius/shared/locale-words";
+import { BUYER_HISTORY_LIMIT } from "@scalius/shared/order-state";
 import { shownText } from "~/lib/erased-text";
 import { formatBillingAddressLines, formatShippingAddress } from "~/lib/location-presentation";
 import { countryName } from "~/lib/country-name";
@@ -41,6 +43,23 @@ function HoldReleased({ hold }: { hold: OrderHold }) {
       <time dateTime={orderTimestampIso(hold.releasedAt)}>{t("holds.releasedAt", { when })}</time>
     </p>
   ) : null;
+}
+
+/**
+ * What the shop itself knows of this buyer, in facts: nothing for a first order,
+ * and nothing here warns or acts (one phone can be a whole family).
+ */
+function useBuyerHistory(history: Order["buyerHistory"]): string | null {
+  const t = useMessages(orderDetailMessages);
+  if (!history || history.orders === 0) return null;
+  const head = t(history.orders >= BUYER_HISTORY_LIMIT ? "history.capped" : "history.orders", { count: history.orders });
+  const facts = ([
+    ["history.delivered", history.delivered],
+    ["history.returned", history.returnedToSender],
+    ["history.cancelled", history.cancelled],
+    ["history.open", history.open],
+  ] as const).filter(([, count]) => count > 0).map(([key, count]) => t(key, { count }));
+  return facts.length > 0 ? `${head}: ${formatList(facts, getLocale())}` : head;
 }
 
 /**
@@ -137,6 +156,7 @@ export function OrderCustomerCard({ order }: { order: Order }) {
   const orderedAs = record !== null && record.kind !== "guest" && !isErasedText(record.name) && !isErasedText(order.customerName)
     && !sameName(record.name, order.customerName);
   const released = (order.holds ?? []).filter((hold) => hold.releasedAt !== null);
+  const history = useBuyerHistory(order.buyerHistory);
 
   return (
     <Card>
@@ -155,15 +175,18 @@ export function OrderCustomerCard({ order }: { order: Order }) {
             <Link
               to="/admin/customers/$customerId/edit"
               params={{ customerId: record.id }}
-              className="flex min-h-11 min-w-6 items-center text-link hover:underline sm:pointer-fine:min-h-6"
+              className="flex min-h-11 min-w-6 flex-col items-start justify-center text-link hover:underline sm:pointer-fine:min-h-6"
             >
-              {isErasedText(record.name)
-                ? to("erasedCustomer")
-                : record.kind !== "guest"
-                ? record.name
-                : record.phone
-                  ? t("customer.guestRecord", { phone: formatPhone(record.phone) })
-                  : t("customer.guestRecordEmail", { email: order.customerEmail ?? "" })}
+              <span>
+                {isErasedText(record.name)
+                  ? to("erasedCustomer")
+                  : record.kind !== "guest"
+                  ? record.name
+                  : record.phone
+                    ? t("customer.guestRecord", { phone: formatPhone(record.phone) })
+                    : t("customer.guestRecordEmail", { email: order.customerEmail ?? "" })}
+              </span>
+              {history ? <span className="text-muted-foreground">{history}</span> : null}
             </Link>
           ) : null}
           {orderedAs ? <p className="text-muted-foreground">{t("customer.orderedAs", { name: order.customerName })}</p> : null}

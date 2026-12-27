@@ -112,7 +112,7 @@ export interface PluginRuntimeBridge {
   ordersHold?(input: unknown): Promise<void>;
   ordersRelease?(input: unknown): Promise<{ revision: number; replayed: boolean }>;
   ordersAssessRisk?(input: unknown): Promise<void>;
-  ordersRiskHistory?(orderId: unknown): Promise<{ orders: number; cancelled: number; returnedToSender: number }>;
+  ordersRiskHistory?(orderId: unknown): Promise<{ orders: number; delivered: number; cancelled: number; returnedToSender: number; open: number }>;
   /** Optional on older hosts (`ctx.customers.roles`): a clear refusal. */
   customerRolesGrant?(customerId: unknown, role: unknown, ref?: unknown): Promise<void>;
   customerRolesRevoke?(customerId: unknown, role: unknown): Promise<void>;

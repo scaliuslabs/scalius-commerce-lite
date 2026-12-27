@@ -64850,6 +64850,10 @@ export type GetApiV1AdminDashboardSetupGuideResponses = {
              */
             waitingScripts: number;
             /**
+             * Somebody is to get new orders by email and email cannot be sent yet: those emails wait (Settings → Notifications).
+             */
+            orderEmailsWaiting: boolean;
+            /**
              * Active apps keeping checkout from taking orders: a function approved as blocking that is failing, or a cart rule refusing every recent checkout (a delivery-slot app with no open slot); empty otherwise. One per app, a failing function first.
              */
             refusingApps: Array<{
@@ -71533,6 +71537,10 @@ export type GetApiV1AdminSettingsStoreSetupResponses = {
              * Products or delivery methods exist, so setup keeps the current currency.
              */
             currencyLocked: boolean;
+            /**
+             * Email can be sent. False: order emails wait until it is set up (Settings → Notifications).
+             */
+            emailReady: boolean;
         };
     };
 };
@@ -79771,6 +79779,10 @@ export type GetApiV1AdminOrdersResponses = {
                 areaName: string | null;
                 itemCount: number;
                 totalQuantity: number;
+                /**
+                 * Cash parcels of the buyer's other orders that came back unpaid; in lists.
+                 */
+                buyerUnpaidReturns?: number;
                 latestShipment: {
                     id: string;
                     providerId: string | null;
@@ -80330,6 +80342,10 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                 areaName: string | null;
                 itemCount: number;
                 totalQuantity: number;
+                /**
+                 * Cash parcels of the buyer's other orders that came back unpaid; in lists.
+                 */
+                buyerUnpaidReturns?: number;
                 latestShipment: {
                     id: string;
                     providerId: string | null;
@@ -82035,6 +82051,16 @@ export type GetApiV1AdminOrdersByIdResponses = {
                 phone: string | null;
                 kind: 'account' | 'guest' | 'merchant';
             } | null;
+            /**
+             * The same customer record's other orders, counted from its newest 100 (unpaid online checkouts and deleted orders left out): delivered or completed; cancelled; cash parcels that came back unpaid; not finished yet.
+             */
+            buyerHistory?: {
+                orders: number;
+                delivered: number;
+                cancelled: number;
+                returnedToSender: number;
+                open: number;
+            };
             totalAmount: number;
             shippingCharge: number;
             discountAmount: number;

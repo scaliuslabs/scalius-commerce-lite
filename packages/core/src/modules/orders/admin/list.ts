@@ -61,7 +61,7 @@ import {
   setAsideHeldSql,
     lateRefundMarkedSql,
 } from "../../payments";
-import { activePaymentSessionAttemptExistsCondition, noActiveRefundAttemptForOrderColumnCondition, noActiveShipmentClaimCondition, orderChargesMinor, refundsNeedingStaffOrderIds, shipUnitsLeftCondition, owesMoneyBackSql, settledRestSql } from "../../order-kernel";
+import { activePaymentSessionAttemptExistsCondition, noActiveRefundAttemptForOrderColumnCondition, noActiveShipmentClaimCondition, orderChargesMinor, refundsNeedingStaffOrderIds, shipUnitsLeftCondition, owesMoneyBackSql, settledRestSql, orderRiskHistorySql, parseOrderRiskHistory } from "../../order-kernel";
 import {
     onlinePaymentMethod,
     paymentRecoveryLifecycleCondition,
@@ -875,6 +875,7 @@ export async function listOrders(db: Database, options: {
         // compare exactly what the ORDER BY compared.
         keysetValue: sql<number | string>`${keysetSpec.column}`.as("keyset_value"),
         ...orderListFactsSelection(),
+        buyerHistoryData: orderRiskHistorySql().as("buyer_history"),
     };
     const dataQuery = db
         .select({
@@ -924,6 +925,7 @@ export async function listOrders(db: Database, options: {
         shipmentClaimId: string | null; shipmentClaimExpiresAt: Date | number | string | null;
         paymentRecoveryApplicable: number;
         keysetValue: number | string;
+        buyerHistoryData: string;
     } & OrderListFactsRow & OrderActionFactsRow)[];
     const { rows: results, pageInfo, pageStart } = plan.finish(fetched, positionWhere ? counted.at(-1) : Number.POSITIVE_INFINITY, positionCap);
     const total = listTotal(read.lead, { counted: counts ? counted[0] : undefined, walked, page: { start: pageStart, rows: results.length, more: pageInfo.hasNextPage } });
@@ -1064,6 +1066,7 @@ export async function listOrders(db: Database, options: {
             codDeliveryAttempts: _codDeliveryAttempts,
             returnOwedMinor: _returnOwedMinor,
             refundedMinor: _refundedMinor,
+            buyerHistoryData,
             ...publicOrder
         } = withoutActionFacts(order, ownColumns);
         const shipmentRecovery = buildShipmentRecoverySummary(order, latestShipment, nowSeconds);
@@ -1074,6 +1077,8 @@ export async function listOrders(db: Database, options: {
             ...publicOrder,
             ...orderMoneyAmounts(order),
             ...presentOrderListFacts(order),
+            // The buyer's cash parcels that came back unpaid, this order's own aside.
+            buyerUnpaidReturns: parseOrderRiskHistory(buyerHistoryData).returnedToSender,
             ...(toReturn ? { moneyToReturn: fromMinor(toReturn.get(order.id)?.minor ?? 0, order.currencyDecimalPlaces) } : {}),
             createdAt: new Date(order.createdAt * 1000),
             updatedAt: new Date(order.updatedAt * 1000),

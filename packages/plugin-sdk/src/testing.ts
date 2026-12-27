@@ -202,7 +202,7 @@ export interface PluginTestHarnessOptions {
    */
   api?: (operation: string, input: PluginApiCallInput | undefined, call: { scopes: readonly string[] }) => PluginApiResult | Promise<PluginApiResult>;
   /** Answers `ctx.orders.riskHistory`; by default a buyer with no earlier orders. */
-  riskHistory?: (orderId: string) => { orders: number; cancelled: number; returnedToSender: number };
+  riskHistory?: (orderId: string) => { orders: number; cancelled: number; returnedToSender: number; delivered?: number; open?: number };
   /**
    * The store's staff email addresses: `ctx.messaging.email({ to: { address } })` reaches
    * them without a recipient field or `send_messages_any`. Default none.
@@ -825,7 +825,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     ordersRiskHistory: async (orderId) => {
       if (!permissions.has("orders.view")) refuse("orders_not_allowed", "Reading order history needs the read_orders scope.");
       if (typeof orderId !== "string" || orderId.length < 1 || orderId.length > 128) refuse("orders_invalid", "orderId is an order id.");
-      return copy(options.riskHistory?.(orderId) ?? { orders: 0, cancelled: 0, returnedToSender: 0 });
+      return copy({ delivered: 0, open: 0, ...(options.riskHistory?.(orderId) ?? { orders: 0, cancelled: 0, returnedToSender: 0 }) });
     },
     // The host's checks (apps/api/src/plugins/customer-roles.ts): read_customers, a live customer, at most 10 roles per customer.
     customerRolesGrant: async (customerIdInput, roleInput, refInput) => {

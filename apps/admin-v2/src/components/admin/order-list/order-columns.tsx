@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Archive, ChevronRight, CircleAlert, Undo } from "lucide-react";
+import { Archive, ChevronRight, CircleAlert, PackageX, Undo } from "lucide-react";
 import type { OrderListItem } from "@scalius/core/modules/orders/browser";
 import type { RealtimePresence } from "@scalius/shared/realtime";
 import { RowPresence } from "~/components/admin/realtime/RowPresence";
@@ -153,6 +153,29 @@ function OrderCell({ order, people }: { order: OrderListItem; people?: readonly 
   );
 }
 
+/** A neutral mark where other cash parcels of this buyer came back unpaid, with the words in its label. */
+function CameBackMark({ count }: { count: number }) {
+  const t = useMessages(orderListMessages);
+  if (count === 0) return null;
+  const text = t("cameBackUnpaid", { count });
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span
+          data-part="came-back"
+          tabIndex={0}
+          role="img"
+          aria-label={text}
+          className="flex size-4 shrink-0 items-center justify-center rounded-sm text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <PackageX aria-hidden="true" className="size-4" />
+        </span>
+      </TooltipTrigger>
+      <TooltipContent>{text}</TooltipContent>
+    </Tooltip>
+  );
+}
+
 function CustomerCell({ order }: { order: OrderListItem }) {
   const o = useMessages(orderMessages);
   return (
@@ -166,6 +189,7 @@ function CustomerCell({ order }: { order: OrderListItem }) {
           <Line text={order.customerEmail ?? ""} className="text-muted-foreground" />
         )}
       </div>
+      <CameBackMark count={order.buyerUnpaidReturns ?? 0} />
       {/* The courier history check needs a phone; an order placed without one shows none. */}
       {order.customerPhone ? (
         <LazyFraudCheckIndicator phone={order.customerPhone} customerName={order.customerName} countryCode={order.shippingCountryCode} compact />

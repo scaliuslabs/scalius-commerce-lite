@@ -97,6 +97,7 @@ export const OrderMobileCard = memo(function OrderMobileCard({
           {[orderStatusBadge(order), ...paymentAndFulfilmentBadges(order)].map((badge) => (
             <Badge key={badge.key} data-part="value" variant={badge.variant}>{to(badge.key)}</Badge>
           ))}
+          {order.buyerUnpaidReturns ? <Badge data-part="came-back" variant="outline">{t("cameBackUnpaid", { count: order.buyerUnpaidReturns })}</Badge> : null}
         </span>
         {/* What holds the order up comes first; else where the parcel is, or how it's delivered.
             Cash still to collect keeps its own place at the end: a long line is cut before it, never through it.

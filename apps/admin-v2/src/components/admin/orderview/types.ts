@@ -315,6 +315,8 @@ export interface Order {
   customerId: string | null;
   /** The customer record the order is filed under (a guest record, an account or a merchant-added customer). */
   customerRecord?: OrderCustomerRecord | null;
+  /** The buyer's other orders in counts: this order, unpaid online checkouts and deleted orders aside. */
+  buyerHistory?: { orders: number; delivered: number; cancelled: number; returnedToSender: number; open: number };
   cityName?: string;
   zoneName?: string;
   areaName?: string | null;

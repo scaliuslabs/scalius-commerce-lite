@@ -13,11 +13,11 @@ export const manifest = {
   name: "Risk guard",
   version: "1.0.0",
   apiVersion: PLUGIN_API_VERSION,
-  description: "Rates every new order from the buyer's earlier cancellations and returns, and holds risky ones for review.",
+  description: "Rates every new order from the buyer's earlier cancellations and unpaid parcels sent back, and holds risky ones for review.",
   author: { name: "Acme" },
   scopes: ["read_orders", "write_orders"],
   events: ["order.created"],
-  settings: [{ key: "hold_after", label: "Hold after this many cancelled or returned orders", type: "number", integer: true, min: 1, max: 100, default: 2 }],
+  settings: [{ key: "hold_after", label: "Hold after this many cancelled orders or unpaid parcels sent back", type: "number", integer: true, min: 1, max: 100, default: 2 }],
 } satisfies PluginManifestInput;
 
 export default definePlugin({
@@ -29,7 +29,7 @@ export default definePlugin({
       const troubled = history.cancelled + history.returnedToSender;
       const holdAfter = typeof ctx.settings.hold_after === "number" ? ctx.settings.hold_after : 2;
       const level = troubled >= holdAfter ? "high" : troubled > 0 ? "medium" : "low";
-      const reasons = troubled > 0 ? [`${troubled} of ${history.orders} earlier orders were cancelled or returned.`] : [];
+      const reasons = troubled > 0 ? [`${troubled} of ${history.orders} earlier orders were cancelled or came back unpaid.`] : [];
       await ctx.orders.assessRisk({ orderId, level, reasons });
       if (level === "high") await ctx.orders.hold({ orderId, reason: reasons[0]! });
     },

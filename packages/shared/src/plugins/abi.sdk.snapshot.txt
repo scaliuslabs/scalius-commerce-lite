@@ -338,8 +338,10 @@ export interface PluginOrders {
     }): Promise<void>;
     riskHistory(orderId: string): Promise<{
         orders: number;
+        delivered: number;
         cancelled: number;
         returnedToSender: number;
+        open: number;
     }>;
 }
 export interface PluginCustomerRoles {
@@ -2574,8 +2576,10 @@ export interface PluginRuntimeBridge {
     ordersAssessRisk?(input: unknown): Promise<void>;
     ordersRiskHistory?(orderId: unknown): Promise<{
         orders: number;
+        delivered: number;
         cancelled: number;
         returnedToSender: number;
+        open: number;
     }>;
     customerRolesGrant?(customerId: unknown, role: unknown, ref?: unknown): Promise<void>;
     customerRolesRevoke?(customerId: unknown, role: unknown): Promise<void>;
@@ -3152,6 +3156,8 @@ export interface PluginTestHarnessOptions {
         orders: number;
         cancelled: number;
         returnedToSender: number;
+        delivered?: number;
+        open?: number;
     };
     staff?: string[];
     fetch?: (url: string, init: unknown) => {

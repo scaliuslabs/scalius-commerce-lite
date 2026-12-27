@@ -5,13 +5,15 @@
 // timeline leaves both out: the order summary shows the discounts, the
 // customer card shows the risk checks. Money is integer minor units.
 import { nanoid } from "nanoid";
-import { and, asc, eq, inArray, ne, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { chunkRowsForD1 } from "@scalius/database/client";
 import { orderEvents, orders } from "@scalius/database/schema";
 import type { AppliedAppDiscount, AppDiscountTarget } from "@scalius/shared/checkout-app-facts";
 import { sha256Hex } from "@scalius/shared/hash";
-import { filterNull } from "../../utils/in-json-array";
+import { BUYER_HISTORY_LIMIT } from "@scalius/shared/order-state";
+import { inJsonArray } from "../../utils/in-json-array";
+import { qualifiedColumn } from "../../utils/qualified-column";
 import { isRecord } from "@scalius/shared/record";
 
 export const ORDER_APP_FACT_KINDS = ["app_discount", "app_risk"] as const;
@@ -178,30 +180,56 @@ export async function listOrderAppFacts(db: Database, orderId: string) {
   return resolveOrderAppFacts(await selectOrderAppFactRows(db, [orderId]).all() as OrderAppFactRow[]);
 }
 
+/** A buyer's other orders in counts: what staff read on an order, and an app as `ctx.orders.riskHistory`. */
+export interface OrderRiskHistory {
+  orders: number;
+  delivered: number;
+  cancelled: number;
+  /** Unpaid cash parcels that came back whole (the cash record), never a return after delivery. */
+  returnedToSender: number;
+  open: number;
+}
+
+const NO_HISTORY: OrderRiskHistory = { orders: 0, delivered: 0, cancelled: 0, returnedToSender: 0, open: 0 };
+
 /**
- * The buyer's earlier orders, counts only (`ctx.orders.riskHistory`): orders
- * filed under the same customer record (a guest's phone record) or the same
- * account. Orders that never became sales (incomplete online payments) are
- * left out; a returned order counts as sent back.
+ * `OrderRiskHistory` of the outer select's `orders` row, as JSON
+ * (`parseOrderRiskHistory`): a column of the statement that already reads the
+ * order. The same buyer is the same customer record, which an account's orders
+ * are filed under too (customers/customer-identity.ts). The order itself,
+ * unpaid online checkouts and deleted orders do not count; archived ones do.
+ * An erased record has no history. It reads the buyer's newest
+ * `BUYER_HISTORY_LIMIT` orders from `orders_customer_activity_idx`, never more.
  */
-export async function readOrderRiskHistory(
-  db: Database,
-  input: { orderId: string; customerId: string | null; accountOwnerCustomerId: string | null },
-): Promise<{ orders: number; cancelled: number; returnedToSender: number }> {
-  const owners = [input.customerId, input.accountOwnerCustomerId].filter((id): id is string => Boolean(id));
-  if (owners.length === 0) return { orders: 0, cancelled: 0, returnedToSender: 0 };
-  const row = await db.select({
-    orders: sql<number>`COUNT(*)`,
-    cancelled: sql<number>`COALESCE(SUM(CASE WHEN ${orders.status} = 'cancelled' THEN 1 ELSE 0 END), 0)`,
-    returnedToSender: sql<number>`COALESCE(SUM(CASE WHEN ${orders.status} = 'returned' THEN 1 ELSE 0 END), 0)`,
-  }).from(orders).where(and(
-    ne(orders.id, input.orderId),
-    filterNull(orders.deletedAt),
-    ne(orders.status, "incomplete"),
-    or(inArray(orders.customerId, owners), inArray(orders.accountOwnerCustomerId, owners)),
-  )).get();
-  const count = (value: unknown) => Math.max(0, Number(value) || 0);
-  return { orders: count(row?.orders), cancelled: count(row?.cancelled), returnedToSender: count(row?.returnedToSender) };
+export function orderRiskHistorySql(): SQL<string> {
+  const buyer = qualifiedColumn(orders.customerId);
+  const count = (condition: SQL) => sql`COALESCE(SUM(CASE WHEN ${condition} THEN 1 ELSE 0 END), 0)`;
+  return sql<string>`(SELECT json_object(
+      'orders', COUNT(theirs.id),
+      'delivered', ${count(sql`theirs.status IN ('delivered', 'completed')`)},
+      'cancelled', ${count(sql`theirs.status = 'cancelled'`)},
+      'returnedToSender', ${count(sql`EXISTS (SELECT 1 FROM cod_tracking AS cash WHERE cash.order_id = theirs.id AND cash.cod_status = 'returned')`)},
+      'open', ${count(sql`theirs.status IN ('pending', 'processing', 'confirmed', 'shipped')`)}
+    ) FROM (
+      SELECT other.id AS id, other.status AS status FROM orders AS other
+      WHERE other.customer_id = ${buyer} AND other.deleted_at IS NULL AND other.status <> 'incomplete' AND other.id <> ${qualifiedColumn(orders.id)}
+        AND NOT EXISTS (SELECT 1 FROM customers AS erased WHERE erased.id = ${buyer} AND erased.erased_at IS NOT NULL)
+      ORDER BY other.created_at DESC LIMIT ${sql.raw(String(BUYER_HISTORY_LIMIT))}
+    ) AS theirs)`;
+}
+
+export function parseOrderRiskHistory(data: string | null): OrderRiskHistory {
+  const value = parseJson(data);
+  if (!isRecord(value)) return NO_HISTORY;
+  const count = (key: keyof OrderRiskHistory) => Math.max(0, Number(value[key]) || 0);
+  return { orders: count("orders"), delivered: count("delivered"), cancelled: count("cancelled"), returnedToSender: count("returnedToSender"), open: count("open") };
+}
+
+/** `orderRiskHistorySql` for a set of orders, in one statement. */
+export async function readOrderRiskHistory(db: Database, orderIds: readonly string[]): Promise<Map<string, OrderRiskHistory>> {
+  if (orderIds.length === 0) return new Map();
+  const rows = await db.select({ id: orders.id, history: orderRiskHistorySql() }).from(orders).where(inJsonArray(orders.id, orderIds)).all();
+  return new Map(rows.map((row) => [row.id, parseOrderRiskHistory(row.history)]));
 }
 
 /**

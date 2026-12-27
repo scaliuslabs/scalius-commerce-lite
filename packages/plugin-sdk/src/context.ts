@@ -399,8 +399,15 @@ export interface PluginOrders {
    * reasons (200 characters each). One per order and app: the first stands.
    */
   assessRisk(input: { orderId: string; level: "low" | "medium" | "high"; reasons: string[] }): Promise<void>;
-  /** The buyer's earlier orders, counts only: the same customer record or account, incomplete payments left out. */
-  riskHistory(orderId: string): Promise<{ orders: number; cancelled: number; returnedToSender: number }>;
+  /**
+   * The buyer's other orders (the same customer record or account), counts
+   * only, from their newest 100; this order, unpaid online checkouts and
+   * deleted orders are left out. `delivered`: delivered or completed now
+   * (kept in part counts, sent back whole or fully refunded does not).
+   * `returnedToSender`: unpaid cash parcels that came back whole, never a
+   * return after delivery. `open`: not finished yet.
+   */
+  riskHistory(orderId: string): Promise<{ orders: number; delivered: number; cancelled: number; returnedToSender: number; open: number }>;
 }
 
 /**
