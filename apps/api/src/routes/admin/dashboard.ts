@@ -317,8 +317,8 @@ const setupGuideSchema = z.object({
     waitingScripts: z.number().int().min(0).openapi({
         description: "The store's own tracking code that runs only for visitors who allow marketing, because nobody said what it is for.",
     }),
-    orderEmailsWaiting: z.boolean().openapi({
-        description: "Somebody is to get new orders by email and email cannot be sent yet: those emails wait (Settings → Notifications).",
+    orderEmailsNeedSetup: z.boolean().openapi({
+        description: "Somebody is to get new orders by email and email cannot be sent yet (Settings → Notifications). Those of orders placed meanwhile wait.",
     }),
     refusingApps: z.array(z.object({
         appId: z.string(),
@@ -393,7 +393,7 @@ async function readSetupSteps(c: Context<{ Bindings: Env }>) {
         setup.current.countryCode,
     );
     // The documents the setup read, so the shared readiness reads nothing again.
-    const orderEmailsWaiting = setup.emailsNewOrders && !isReady(await getEmailProviderReadiness({
+    const orderEmailsNeedSetup = setup.emailsNewOrders && !isReady(await getEmailProviderReadiness({
         db: settingsReads, env: c.env as unknown as Record<string, unknown>, encryptionKey, appProviders: requestAppProviders(c),
     }));
     const storefrontOrigin = trimTrailingCharacter(setup.storefrontUrl, "/");
@@ -420,7 +420,7 @@ async function readSetupSteps(c: Context<{ Bindings: Env }>) {
         placesApp: placesAppOf(PLACE_ADDRESS_COUNTRY, installations),
         onlinePayment: { ready: onlinePaymentReady, blockedProducts: onlinePaymentReady === false ? facts.onlinePaidProducts : 0 },
         waitingScripts: facts.waitingScripts,
-        orderEmailsWaiting,
+        orderEmailsNeedSetup,
         oldRates: await nameOldRates(db, facts.oldAppRates),
     };
 }

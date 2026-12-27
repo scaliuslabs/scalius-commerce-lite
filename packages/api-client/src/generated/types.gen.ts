@@ -64855,9 +64855,9 @@ export type GetApiV1AdminDashboardSetupGuideResponses = {
              */
             waitingScripts: number;
             /**
-             * Somebody is to get new orders by email and email cannot be sent yet: those emails wait (Settings → Notifications).
+             * Somebody is to get new orders by email and email cannot be sent yet (Settings → Notifications). Those of orders placed meanwhile wait.
              */
-            orderEmailsWaiting: boolean;
+            orderEmailsNeedSetup: boolean;
             /**
              * Active apps keeping checkout from taking orders: a function approved as blocking that is failing, or a cart rule refusing every recent checkout (a delivery-slot app with no open slot); empty otherwise. One per app, a failing function first.
              */
@@ -79800,7 +79800,7 @@ export type GetApiV1AdminOrdersResponses = {
                     lastChecked: NullableTimestamp;
                     updatedAt: string | number;
                     createdAt: string | number;
-                    courierName?: string | null;
+                    courierName?: string;
                 } | null;
                 shipmentRecovery: {
                     state: 'none' | 'creating' | 'needs_attention' | 'failed';
@@ -80364,7 +80364,7 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                     lastChecked: NullableTimestamp;
                     updatedAt: string | number;
                     createdAt: string | number;
-                    courierName?: string | null;
+                    courierName?: string;
                 } | null;
                 shipmentRecovery: {
                     state: 'none' | 'creating' | 'needs_attention' | 'failed';
