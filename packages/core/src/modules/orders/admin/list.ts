@@ -104,6 +104,7 @@ type OrderListShipmentRow = {
     id: string;
     providerId: string | null;
     providerType: string | null;
+    courierName: string | null;
     status: string;
     rawStatus: string | null;
     externalId: string | null;
@@ -955,6 +956,7 @@ export async function listOrders(db: Database, options: {
                     id: deliveryShipments.id,
                     providerId: deliveryShipments.providerId,
                     providerType: deliveryShipments.providerType,
+                    courierName: deliveryShipments.courierName,
                     status: deliveryShipments.status,
                     rawStatus: deliveryShipments.rawStatus,
                     externalId: deliveryShipments.externalId,
@@ -976,6 +978,7 @@ export async function listOrders(db: Database, options: {
                 id: sql<string>`NULL`.as("id"),
                 providerId: sql<string | null>`NULL`.as("providerId"),
                 providerType: sql<string | null>`NULL`.as("providerType"),
+                courierName: sql<string | null>`NULL`.as("courierName"),
                 status: sql<string>`NULL`.as("status"),
                 rawStatus: sql<string | null>`NULL`.as("rawStatus"),
                 externalId: sql<string | null>`NULL`.as("externalId"),
@@ -1036,6 +1039,7 @@ export async function listOrders(db: Database, options: {
                 providerId: shipment.providerId,
                 providerType: shipment.providerType,
                 providerName: shipment.providerName,
+                courierName: shipment.courierName,
                 status: shipment.status,
                 rawStatus: shipment.rawStatus,
                 externalId: shipment.externalId,

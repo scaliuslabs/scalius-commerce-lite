@@ -147,6 +147,10 @@ export interface OrderActionFacts extends OrderMoneyFacts {
   courierBooked: boolean;
   /** The buyer asked to cancel and staff haven't answered. */
   cancellationRequested: boolean;
+  /** A buyer's request of any kind waits for an answer. */
+  openRequest?: boolean;
+  /** A parcel is coming back, was kept in part, or waits for staff's word. */
+  parcelUnsettled?: boolean;
   /** The cash-on-delivery record's state; null when the order has none. */
   codStatus: string | null;
   /** No payment is still being processed and the payment rows hold no money (the cancel's ledger check). */
@@ -185,6 +189,8 @@ export const ORDER_ACTION_BLOCKS = [
   "nothing_to_refund",
   "not_pickup",
   "already_ready",
+  "open_request",
+  "parcel_unsettled",
 ] as const;
 export type OrderActionBlock = (typeof ORDER_ACTION_BLOCKS)[number];
 
@@ -220,8 +226,11 @@ export interface OrderAdminActions {
   deliver: OrderActionState;
   /** Mark a pickup order ready to collect (the buyer is told). */
   pickupReady: OrderActionState;
-  /** The cash at the door: an unpaid online order the buyer will pay in cash instead, collected, a failed attempt, returned to sender. */
-  cod: { start: OrderActionState; collect: OrderActionState; fail: OrderActionState };
+  /**
+   * The cash at the door: an unpaid online order the buyer will pay in cash instead, collected, a failed attempt.
+   * `collectInBulk`: recorded with other orders' in one go (a courier's payout), at the whole amount due.
+   */
+  cod: { start: OrderActionState; collect: OrderActionState; fail: OrderActionState; collectInBulk: OrderActionState };
   refund: OrderActionState;
   next: OrderNextStep | null;
 }
@@ -338,6 +347,19 @@ function codState(facts: OrderActionFacts, status: string, action: OrderCodActio
   return COD_MACHINE.can(facts.codStatus ?? "pending", action) ? OK : blocked("cash_settled");
 }
 
+/**
+ * Cash a courier paid for many orders at once: only of one the buyer has, with
+ * nothing about it still open. Anything else is recorded on the order itself.
+ */
+function collectInBulkState(facts: OrderActionFacts, status: string, collect: OrderActionState): OrderActionState {
+  if (!collect.available) return collect;
+  if (status !== "delivered" && status !== "completed") return blocked("status");
+  if (facts.onHold) return blocked("on_hold");
+  if (facts.openRequest) return blocked("open_request");
+  if (facts.parcelUnsettled) return blocked("parcel_unsettled");
+  return (facts.balanceDue ?? 0) > 0 ? OK : blocked("nothing_due");
+}
+
 function refundState(facts: OrderActionFacts): OrderActionState {
   // Another refund waits for every refund in flight, one on its way included.
   if (facts.refundInFlight || facts.refundLocksOrder) return blocked("refund_in_progress");
@@ -364,10 +386,12 @@ export function orderAdminActions(facts: OrderActionFacts): OrderAdminActions {
     : [];
   const handOver = handOverState(facts, status);
   const deliver = deliverState(facts, status);
+  const collect = codState(facts, status, "collected");
   const cod = {
     start: startCashState(facts, status),
-    collect: codState(facts, status, "collected"),
+    collect,
     fail: codState(facts, status, "failed"),
+    collectInBulk: collectInBulkState(facts, status, collect),
   };
   return {
     moves,

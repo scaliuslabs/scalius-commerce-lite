@@ -2,12 +2,14 @@ import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { toast } from "~/lib/toast";
 import {
   postApiV1AdminOrdersArchive,
+  postApiV1AdminOrdersBulkCodCollect,
   postApiV1AdminOrdersBulkConfirm,
   postApiV1AdminOrdersBulkFulfill,
   postApiV1AdminOrdersBulkShip,
   postApiV1AdminOrdersByIdRestore,
 } from "@scalius/api-client/sdk";
-import { apiData } from "~/lib/api";
+import { apiData, type ApiBody } from "~/lib/api";
+import { readAdminApiError } from "~/lib/admin-api-error";
 import { getServerFnError } from "~/lib/api-helpers";
 import { queryKeys } from "~/lib/query-keys";
 import { useCommand } from "~/lib/use-command";
@@ -218,3 +220,57 @@ export function useArchiveOrdersWithUndo({ canUndo }: { canUndo: boolean }) {
     onSettled: () => invalidateAfterOrderChange(queryClient),
   });
 }
+
+/** One order of a courier's cash: what the dialog showed as due, and what was paid for it. */
+export type CashEntry = ApiBody<typeof postApiV1AdminOrdersBulkCodCollect>["orders"][number];
+type CashAnswer = Awaited<ReturnType<typeof recordCashRequest>>["results"][number];
+/**
+ * What became of one order. `no_answer`: its request got none, or the server
+ * failed on it, and sending it again records nothing twice. `refused`: the
+ * server turned the whole request down, in the words of `error`.
+ */
+export type CashLine = Omit<CashAnswer, "outcome"> & { outcome: CashAnswer["outcome"] | "no_answer" | "refused" };
+
+const recordCashRequest = (body: ApiBody<typeof postApiV1AdminOrdersBulkCodCollect>) => apiData(postApiV1AdminOrdersBulkCodCollect({ body }));
+
+/**
+ * The courier's cash for many orders. Each request sends up to 90; the server
+ * handles its share and returns the rest as `remaining`, which go first in the
+ * next. A request that gets no answer reports its orders as such.
+ */
+export function useRecordCourierCash() {
+  const queryClient = useQueryClient();
+  return useCommand({
+    mutationFn: async ({ collectedBy, entries }: { collectedBy: string; entries: CashEntry[] }): Promise<CashLine[]> => {
+      const lines: CashLine[] = [];
+      const byId = new Map(entries.map((entry) => [entry.orderId, entry]));
+      const unanswered = (orderId: string): CashLine => ({ orderId, orderNumber: null, outcome: "no_answer" });
+      let queue = entries.map((entry) => entry.orderId);
+      while (queue.length > 0) {
+        const { sent, next } = nextBulkRequest(queue);
+        try {
+          const response = await recordCashRequest({ collectedBy, orders: sent.map((id) => byId.get(id)!) });
+          lines.push(...response.results);
+          lines.push(...unansweredBulkOrders(sent, response).map(unanswered));
+          const after = queueAfterBulkResponse(sent, next, response);
+          if (after) {
+            queue = after;
+          } else {
+            lines.push(...sent.map(unanswered));
+            queue = next;
+          }
+        } catch (error) {
+          const status = readAdminApiError(error)?.status ?? null;
+          const answered = status !== null && status >= 400 && status < 500;
+          lines.push(...sent.map((orderId): CashLine => answered
+            ? { orderId, orderNumber: null, outcome: "refused", error: getServerFnError(error) }
+            : unanswered(orderId)));
+          queue = next;
+        }
+      }
+      return lines;
+    },
+    onSettled: () => invalidateAfterOrderChange(queryClient),
+  });
+}
+

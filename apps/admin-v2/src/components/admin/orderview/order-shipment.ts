@@ -11,3 +11,9 @@ export function toOrderShipment(shipment: OrderShipmentDto, fallbackTimestamp: O
   const updatedAt = shipment.updatedAt ?? createdAt;
   return { ...shipment, createdAt, updatedAt, lastChecked: shipment.lastChecked ?? updatedAt };
 }
+
+/** Who carries a parcel: your rider's name, or the courier service; "" when nobody was named. */
+export function parcelCarrier(shipment: { providerType?: string | null; providerName?: string | null; courierName?: string | null } | null | undefined): string {
+  const name = shipment?.providerType === "manual" ? shipment.courierName : shipment?.providerName ?? shipment?.courierName;
+  return name?.trim() ?? "";
+}

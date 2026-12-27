@@ -10,7 +10,7 @@ const NO_ACTIONS: OrderAdminActions = {
   send: NONE,
   deliver: NONE,
   pickupReady: NONE,
-  cod: { start: NONE, collect: NONE, fail: NONE },
+  cod: { start: NONE, collect: NONE, fail: NONE, collectInBulk: NONE },
   refund: NONE,
   next: null,
 };

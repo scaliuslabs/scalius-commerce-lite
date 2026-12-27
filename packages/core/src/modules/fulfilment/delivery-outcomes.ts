@@ -40,7 +40,7 @@ import {
   shipmentClaimShipmentStatusSql,
   unitsLeftSql,
 } from "../order-kernel";
-import { sql, eq, and, inArray, isNull, ne } from "drizzle-orm";
+import { sql, eq, and, inArray, isNull, ne, type SQL } from "drizzle-orm";
 import { AppError, NotFoundError, ValidationError, ConflictError } from "@scalius/core/errors";
 import { fromMinor } from "@scalius/shared/money";
 import {
@@ -180,7 +180,12 @@ export async function processCodAction(
     db: Database,
     orderId: string,
     body: Record<string, unknown>,
-    context: { actorId?: string | null } = {},
+    /**
+     * `expectedVersion`: collect only while the order is at the revision the caller's amount was read at.
+     * `onlyWhile`: a condition of the caller's own that the cash's write batch must still find true, for
+     * facts that move without the order's revision (parcel reports, buyer requests, holds).
+     */
+    context: { actorId?: string | null; expectedVersion?: number; onlyWhile?: SQL } = {},
 ): Promise<{ message: string; availabilityTransitionVariantIds: string[]; outboxIds: string[]; returnId?: string }> {
     const plan = await prepareCodAction(db, orderId, body);
     switch (plan.action) {
@@ -195,11 +200,13 @@ export async function processCodAction(
             // and the customer message are one batch: a death between them
             // cannot leave a delivered order without its cash or its stock.
             const completed = order.status === OrderStatus.COMPLETED;
-            const result = await applyOrderStatusChange(db, orderId, completed ? OrderStatus.COMPLETED : OrderStatus.DELIVERED, undefined, {
+            const result = await applyOrderStatusChange(db, orderId, completed ? OrderStatus.COMPLETED : OrderStatus.DELIVERED, { expectedVersion: context.expectedVersion }, {
                 generic: false,
                 before: async () => {
                     const prepared = await prepareCODCollection(db, collected);
-                    return prepared.alreadyRecorded ? null : prepared;
+                    if (prepared.alreadyRecorded) return null;
+                    if (!context.onlyWhile) return prepared;
+                    return { ...prepared, statements: [buildBatchGuard(db, context.onlyWhile, CASH_PRECONDITION_GUARD), ...prepared.statements] };
                 },
                 // Delivered before its cash came in: the buyer already heard, and only the timeline has news.
                 recordUnchanged: true,
@@ -217,6 +224,9 @@ export async function processCodAction(
                         dedupeKey: `cod:${orderId}:collected`,
                     },
                 }),
+            }).catch((error: unknown) => {
+                if (isBatchGuardError(error, CASH_PRECONDITION_GUARD)) throw new ConflictError("This order changed. Reload to see the latest.");
+                throw error;
             });
             return {
                 message: "COD collection recorded",
@@ -238,6 +248,7 @@ export async function processCodAction(
 }
 
 const CASH_START_CONFLICT = "cash_start_conflict";
+const CASH_PRECONDITION_GUARD = "cash_precondition_lost";
 
 /**
  * An unpaid online order becomes a cash order, in one batch that holds only

@@ -56,6 +56,8 @@ export interface OrderActionReads {
     goodsRefunded?: boolean;
     /** The rest of a partly delivered parcel waits to be counted. */
     restUncounted?: boolean;
+    /** A parcel is coming back, was kept in part, or waits for staff. */
+    parcelUnsettled?: boolean;
     latestShipment: { status: string } | null;
     /** A refund locks the order (`locksOrder`): its outcome is open or its money is being recorded. */
     refundLocksOrder: boolean;
@@ -88,6 +90,8 @@ export function presentOrderActions(order: OrderActionRow, reads: OrderActionRea
         pickupReady: order.pickupReadyAt !== null && order.pickupReadyAt !== undefined,
         courierBooked: reads.latestShipment !== null && !CLOSED_SHIPMENT_STATUSES.has(reads.latestShipment.status.toLowerCase()),
         cancellationRequested: order.openRequestType === "cancel_pre_shipment",
+        openRequest: order.openRequestType !== null,
+        parcelUnsettled: reads.parcelUnsettled,
         codStatus: order.codStatus,
         ...reads.money,
         setAside: reads.money.setAsideMinor,

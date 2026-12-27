@@ -58,6 +58,8 @@ export interface OrderShipmentSummary {
     providerId: string | null;
     providerType: string | null;
     providerName: string | null;
+    /** In lists: who carries it, as staff typed it for their own courier. */
+    courierName?: string | null;
     status: string;
     rawStatus: string | null;
     /** Only on a shipment held for a courier's report (the order page reads it). */

@@ -108,6 +108,9 @@ export function nextBulkRequest(queue: readonly string[]): { sent: string[]; nex
   return { sent: queue.slice(0, BULK_REQUEST_MAX_ORDERS), next: queue.slice(BULK_REQUEST_MAX_ORDERS) };
 }
 
+/** Which orders a request answered for, and which it left for the next one. */
+type AnsweredOrders = { results: ReadonlyArray<{ orderId: string }>; remaining?: readonly string[] };
+
 /**
  * The queue after a request: what the server left (`remaining`, a per-request
  * limit) goes first, then the rest. Null when the request handled none of
@@ -116,7 +119,7 @@ export function nextBulkRequest(queue: readonly string[]): { sent: string[]; nex
 export function queueAfterBulkResponse(
   sent: readonly string[],
   next: readonly string[],
-  response: BulkRequestResult,
+  response: AnsweredOrders,
 ): string[] | null {
   const handled = new Set(response.results.map((result) => result.orderId));
   const asked = new Set(sent);
@@ -126,7 +129,7 @@ export function queueAfterBulkResponse(
 }
 
 /** Orders a request was sent but answered neither in `results` nor in `remaining`: not done. */
-export function unansweredBulkOrders(sent: readonly string[], response: BulkRequestResult): string[] {
+export function unansweredBulkOrders(sent: readonly string[], response: AnsweredOrders): string[] {
   const answered = new Set([...response.results.map((result) => result.orderId), ...(response.remaining ?? [])]);
   return sent.filter((orderId) => !answered.has(orderId));
 }

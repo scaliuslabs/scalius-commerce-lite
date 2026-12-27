@@ -240,6 +240,8 @@ const ofTheDay = (part: number, rows: number) => [0, rows / part] as const;
 const SLICE_SPACING = [0, 150] as const;
 /** Calls of one order's whole status change with its stock, history and message. */
 const ORDER_CHANGE = 28;
+/** Calls of recording one delivered order's cash: its own read, then the single order's command. */
+const CASH_COLLECTION = 16;
 
 const TICK_WHY = "a larger share finishes no sooner: the next tick is a minute away";
 const STATEMENT_WHY = "one statement binds at most 100 values";
@@ -549,6 +551,12 @@ export const LIMITS = /* @__PURE__ */ (() => ({
       means: "Orders one request marks as sent.",
       costs: { dbCallsPerRun: [REQUEST, ORDER_CHANGE] },
       from: `${TICK_TEST}, bookedClaims (the same status change)`,
+      floor: 1, ceiling: 30, ceilingWhy: "a longer request looks stuck",
+    }),
+    collect: limit({
+      means: "Orders one request records a courier's cash for.",
+      costs: { dbCallsPerRun: [REQUEST, CASH_COLLECTION] },
+      from: `${BUDGETS}, bulk-cod-collect: the single order's own command, one order after another`,
       floor: 1, ceiling: 30, ceilingWhy: "a longer request looks stuck",
     }),
     ship: limit({

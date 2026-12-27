@@ -114,6 +114,17 @@ function units(type: string | null, which: "left" | "handedOver" | "out"): SQL<n
         WHERE ${orderItems.orderId} = ${OUTER}${type ? sql` AND ${orderItems.fulfillmentType} = ${type}` : sql``})`.mapWith(Number);
 }
 
+/** A parcel of the order is coming back, was kept in part, or waits for staff's word. */
+export function unsettledParcelCondition(orderId: string | SQL): SQL {
+    return sql`EXISTS (SELECT 1 FROM ${deliveryShipments} WHERE ${deliveryShipments.orderId} = ${orderId}
+        AND (${deliveryShipments.returningAt} IS NOT NULL OR ${deliveryShipments.status} IN (${ShipmentStatus.RETURNING}, ${ShipmentStatus.PARTIAL_DELIVERED}, ${ShipmentStatus.RECONCILE_REQUIRED})))`;
+}
+
+/** The order's buyer requests that wait for an answer: a condition on their table. */
+export function openRequestCondition(orderId: string | SQL): SQL {
+    return sql`${orderSupportRequests.orderId} = ${orderId} AND ${orderSupportRequests.activeKey} IS NOT NULL`;
+}
+
 /**
  * Everything an order's actions are decided by, as columns of a select from
  * `orders` (each fact a subquery on the order's own rows). Each expression is
@@ -152,9 +163,9 @@ export function orderActionFactsSelection() {
         shipmentClaimExpiresAt: orders.shipmentClaimExpiresAt,
         shipmentClaimShipmentStatus: shipmentClaimShipmentStatusSql().as("action_shipment_claim_shipment_status"),
         onHold: sql<number>`NOT (${noOpenOrderHoldCondition(OUTER)})`.mapWith(Number).as("action_on_hold"),
-        cancellationRequested: sql<number>`EXISTS (SELECT 1 FROM ${orderSupportRequests}
-            WHERE ${orderSupportRequests.orderId} = ${OUTER} AND ${orderSupportRequests.type} = 'cancel_pre_shipment'
-              AND ${orderSupportRequests.activeKey} IS NOT NULL)`.mapWith(Number).as("action_cancellation_requested"),
+        openRequest: sql<string | null>`(SELECT ${orderSupportRequests.type} FROM ${orderSupportRequests}
+            WHERE ${openRequestCondition(OUTER)} LIMIT 1)`.as("action_open_request"),
+        parcelUnsettled: sql<number>`${unsettledParcelCondition(OUTER)}`.mapWith(Number).as("action_parcel_unsettled"),
         codStatus: sql<string | null>`(SELECT ${codTracking.codStatus} FROM ${codTracking} WHERE ${codTracking.orderId} = ${OUTER})`.as("action_cod_status"),
         shipLeft: units("ship", "left").as("action_ship_left"),
         pickupLeft: units("pickup", "left").as("action_pickup_left"),
@@ -213,7 +224,8 @@ export interface OrderActionFactsRow {
     shipmentClaimExpiresAt: unknown;
     shipmentClaimShipmentStatus: string | null;
     onHold: number;
-    cancellationRequested: number;
+    openRequest: string | null;
+    parcelUnsettled: number;
     codStatus: string | null;
     shipLeft: number;
     pickupLeft: number;
@@ -252,7 +264,7 @@ export function orderActionsFromFacts(facts: OrderActionFactsRow, nowSeconds = M
     return presentOrderActions({
         status: facts.status,
         onHold: facts.onHold,
-        openRequestType: facts.cancellationRequested ? "cancel_pre_shipment" : null,
+        openRequestType: facts.openRequest,
         codStatus: facts.codStatus,
         requiresShipping: facts.requiresShipping,
         pickupReadyAt: facts.pickupReadyAt,
@@ -275,6 +287,7 @@ export function orderActionsFromFacts(facts: OrderActionFactsRow, nowSeconds = M
         unitsOut: facts.out,
         goodsRefunded: Boolean(facts.goodsRefunded),
         restUncounted: Boolean(facts.restUncounted),
+        parcelUnsettled: Boolean(facts.parcelUnsettled),
         latestShipment: latestShipment && { status: latestShipment.status },
         refundLocksOrder: Boolean(facts.refundLocksOrder),
         refundInFlight: Boolean(facts.refundInFlight),

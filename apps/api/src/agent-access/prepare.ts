@@ -15,6 +15,7 @@
 //
 // Which writes need one, and why the others may wait for their own refusal:
 // prepare.census.test.ts.
+import { storeLimits } from "@scalius/shared/capacity";
 import type { Context } from "hono";
 import type { z } from "@hono/zod-openapi";
 import type { Database } from "@scalius/database/client";
@@ -71,6 +72,10 @@ export const OPERATION_PREPARES: Readonly<Record<string, Prepare>> = {
   "dashboard.orders.cod_update": async (_c, db, { param, json }) => {
     const { prepareCodAction } = await import("@scalius/core/modules/fulfilment");
     await prepareCodAction(db, param.id, json);
+  },
+  "dashboard.orders.bulk_cod_collect": async (_c, db, { json }) => {
+    const { prepareCashForOrders } = await import("@scalius/core/modules/fulfilment");
+    await prepareCashForOrders(db, json.orders, storeLimits().bulkOrders.collect);
   },
   "dashboard.orders.fulfillment_create": async (c, db, { param, json }) => {
     const [{ prepareOrderFulfilment }, { dashboardHandOver, fulfilmentInputOf }] = await Promise.all([

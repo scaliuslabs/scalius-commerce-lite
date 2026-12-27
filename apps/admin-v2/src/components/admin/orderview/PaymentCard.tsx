@@ -38,6 +38,7 @@ import { formatCurrencyAmount, formatOrderDate, formatOrderTimestamp } from "./f
 import type { CodAction } from "./CodDialogs";
 import { OperationalReadNotice } from "./OperationalReadNotice";
 import { paymentBadge, statusBadgeVariant } from "./status-badges";
+import { parcelCarrier } from "./order-shipment";
 import { resolveOrderPrimaryAction, type OrderActionRequest } from "./primary-action";
 import { isOffered, listedActions } from "./order-actions";
 import { giftCardTenderLines } from "./gift-card-tender-lines";
@@ -666,9 +667,7 @@ function latestCourierName(order: Pick<Order, "shipments">): string {
   const latest = [...(order.shipments ?? [])]
     .filter((shipment) => shipment.status.toLowerCase() !== "cancelled")
     .sort((a, b) => when(b.createdAt) - when(a.createdAt))[0];
-  if (!latest) return "";
-  const name = latest.providerType === "manual" ? latest.courierName : latest.providerName ?? latest.courierName;
-  return name?.trim() ?? "";
+  return parcelCarrier(latest);
 }
 
 function Row({ label, value }: { label: string; value: string }) {

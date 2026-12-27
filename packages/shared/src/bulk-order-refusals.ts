@@ -1,4 +1,4 @@
-import type { OrderActionBlock } from "./order-admin-actions";
+import type { OrderActionBlock, OrderActionState } from "./order-admin-actions";
 
 /**
  * Why confirming, sending or booking a courier left an order as it was, alone
@@ -59,4 +59,52 @@ export function missingCustomsFacts(courier: string, facts: readonly string[], s
 export function skusWithoutCustomsFacts(sentence: string): string {
   const at = sentence.indexOf(WITHOUT_FACTS);
   return at < 0 ? sentence : sentence.slice(at + WITHOUT_FACTS.length);
+}
+
+/** Why recording a courier's cash for many orders left one as it was: the order's own state, or the amount. */
+export const CASH_RUN_REFUSALS = [
+  "not_delivered",
+  "order_closed",
+  "not_cash_on_delivery",
+  "deposit_not_paid",
+  "nothing_due",
+  "cash_closed",
+  "on_hold",
+  "open_request",
+  "parcel_unsettled",
+  "refund_in_progress",
+  "courier_check",
+  "payment_in_progress",
+  "order_gone",
+  "order_changed",
+  "amount_changed",
+  "short",
+  "over",
+  "failed",
+] as const;
+export type CashRunRefusal = (typeof CASH_RUN_REFUSALS)[number];
+
+/** The refusal an order's `cod.collectInBulk` action is; null when it is available. */
+export function cashRunRefusal(status: string, state: OrderActionState): CashRunRefusal | null {
+  if (state.available) return null;
+  if (status === "cancelled" || status === "returned" || status === "refunded") return "order_closed";
+  switch (state.reason) {
+    case "status":
+    case "not_all_sent":
+      return "not_delivered";
+    case "cash_settled":
+      return "cash_closed";
+    case "not_cash_on_delivery":
+    case "deposit_not_paid":
+    case "nothing_due":
+    case "on_hold":
+    case "open_request":
+    case "parcel_unsettled":
+    case "refund_in_progress":
+    case "courier_check":
+    case "payment_in_progress":
+      return state.reason;
+    default:
+      return "order_changed";
+  }
 }

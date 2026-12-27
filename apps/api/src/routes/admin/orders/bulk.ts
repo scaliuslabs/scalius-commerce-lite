@@ -11,12 +11,14 @@ import {
     archiveOrdersSchema,
     bulkShipOrderSchema,
 } from "@scalius/core/modules/orders";
-import { bulkFulfillOrders, bulkShipOrders } from "@scalius/core/modules/fulfilment";
+import { bulkFulfillOrders, bulkShipOrders, recordCashForOrders } from "@scalius/core/modules/fulfilment";
 import { ok } from "../../../utils/api-response";
 import { AppError } from "../../../utils/api-error";
 import { matchingResultSchema, requireOneSelection, type MatchingResult } from "../../../schemas/bulk-matching";
 import { readMatchingCursor } from "@scalius/core/utils/bulk-matching";
-import { ORDER_RUN_REFUSALS } from "@scalius/shared/bulk-order-refusals";
+import { CASH_RUN_REFUSALS, ORDER_RUN_REFUSALS } from "@scalius/shared/bulk-order-refusals";
+import { MAX_MINOR_AMOUNT } from "@scalius/shared/money";
+import { minorMoney } from "@scalius/shared/money-field";
 import { storeLimits } from "@scalius/shared/capacity";
 import type { Database } from "@scalius/database/client";
 import { orderMatchingFilter, orderMatchingSchema, type OrderMatching } from "./list";
@@ -31,7 +33,8 @@ import {
   bulkRequestKeySchema,
 } from "./shared";
 import { notificationSender } from "../../../background/notification-sender";
-import { requestStaffId } from "../request-actor";
+import { requestStaffId, requireRecordPayment } from "../request-actor";
+import { afterCashCollected } from "../cash-collected";
 import { principalBodyKey } from "../idempotency-key";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
@@ -64,8 +67,8 @@ const remainingOrderIdsSchema = z.array(z.string()).openapi({
 });
 
 /** The orders this request handles, and the rest for the next one. */
-function sliceForRequest(orderIds: readonly string[], perRequest: number) {
-    return { handled: orderIds.slice(0, perRequest), remaining: orderIds.slice(perRequest) };
+function sliceForRequest<T>(orders: readonly T[], perRequest: number) {
+    return { handled: orders.slice(0, perRequest), remaining: orders.slice(perRequest) };
 }
 
 const bulkShipResponseSchema = successEnvelope(z.object({
@@ -341,6 +344,61 @@ app.openapi(bulkFulfillRoute, async (c) => {
     return ok(c, {
         remaining,
         ...matchingAnswer(slice, results.map(({ orderId, success, code, error }) => ({ orderId, success, ...(code ? { code, error } : {}) }))),
+    });
+});
+
+// ─── POST /bulk-cod-collect ──────────────────────────────────────────────────
+
+const cashRunResultSchema = z.object({
+    orderId: z.string(),
+    orderNumber: z.number().int().nullable(),
+    outcome: z.enum(["recorded", "already_recorded", "not_recorded"]),
+    code: z.enum(CASH_RUN_REFUSALS).optional().openapi({ description: "Why nothing was recorded; `error` says it in English." }),
+    error: z.string().optional(),
+    amountMinor: minorMoney(z.number().int(), "order").optional().openapi({ description: "The cash on the order's record, recorded now or before." }),
+    collectedBy: z.string().optional(),
+    dueMinor: minorMoney(z.number().int(), "order").optional().openapi({ description: "What is due now, when the amount is why it was refused." }),
+});
+
+const bulkCodCollectRoute = createRoute({
+    operationId: "dashboard.orders.bulk_cod_collect",
+    // Collected cash is a recorded payment, for one order or many.
+    permission: PERMISSIONS.ORDERS_RECORD_PAYMENT,
+    agent: { risk: "financial", openWorld: true, batch: "forbidden" },
+    when: "Use when a courier or rider paid the cash of several delivered cash on delivery orders at once: each order's whole amount due is recorded.",
+    method: "post",
+    path: "/bulk-cod-collect",
+    tags: ["Admin - Orders"],
+    summary: "Record the cash of several delivered orders",
+    description: "Records each listed order's cash by the same command as `POST /{id}/cod` `collected`, one after another: one order's refusal never stops another, and sending the same request again records nothing twice (`already_recorded`). Only a delivered order with nothing open on it is taken (`actions.cod.collectInBulk`), at exactly the whole amount due (the balance, on the currency's cash step): `dueMinor` is what you read as due, `amountMinor` what was paid. Collected cash is final. One request handles the store's number of orders; the rest come back in `remaining`.",
+    request: {
+        body: jsonBody(z.object({
+            collectedBy: z.string().trim().min(1, "Collector name is required").max(120),
+            orders: z.array(z.object({
+                orderId: z.string().trim().min(1).max(180),
+                currency: z.string().regex(/^[A-Z]{3}$/).openapi({ description: "The order's currency." }),
+                dueMinor: minorMoney(z.number().int().positive().max(MAX_MINOR_AMOUNT), "named"),
+                amountMinor: minorMoney(z.number().int().positive().max(MAX_MINOR_AMOUNT), "named"),
+            }).strict())
+                .min(1, "Select at least one order")
+                .max(90, "Select at most 90 orders at a time")
+                .refine((entries) => new Set(entries.map((entry) => entry.orderId)).size === entries.length, "Each order can appear only once"),
+        }).strict()),
+    },
+    responses: { 200: jsonResponse("Per-order results", successEnvelope(z.object({ results: z.array(cashRunResultSchema), remaining: remainingOrderIdsSchema }))) },
+    onlyErrors: [400, 401, 403],
+});
+
+app.openapi(bulkCodCollectRoute, async (c) => {
+    const db = c.get("db");
+    const { collectedBy, orders } = c.req.valid("json");
+    requireRecordPayment(c);
+    const { handled, remaining } = sliceForRequest(orders, storeLimits().bulkOrders.collect);
+    const results = await recordCashForOrders(db, handled, { collectedBy, actorId: requestStaffId(c) });
+    await afterCashCollected(c, db, results.filter((result) => result.handOver).map((result) => result.orderId), results.flatMap((result) => result.outboxIds));
+    return ok(c, {
+        results: results.map(({ outboxIds: _outboxIds, handOver: _handOver, ...result }) => result),
+        remaining: remaining.map((entry) => entry.orderId),
     });
 });
 

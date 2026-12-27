@@ -1,6 +1,6 @@
 import { Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Archive, Blocks, CircleCheck, Download, MoreHorizontal, Package, Printer, Send, ShoppingBag, Truck } from "lucide-react";
+import { Archive, Banknote, Blocks, CircleCheck, Download, MoreHorizontal, Package, Printer, Send, ShoppingBag, Truck } from "lucide-react";
 import type { OrderListItem } from "@scalius/core/modules/orders/browser";
 import { Button } from "~/components/ui/button";
 import {
@@ -45,6 +45,7 @@ import {
 import { OrderListToolbar, OrderSortMenu } from "./OrderListToolbar";
 import { OrderMobileCard } from "./OrderMobileCard";
 import { useOrderActions, type OrderSelection } from "./use-order-actions";
+import { listedActions } from "~/components/admin/orderview/order-actions";
 import { useLiveOrderList } from "./use-live-order-list";
 
 // The dialogs load the first time they open: the cancel confirmation (the
@@ -52,6 +53,7 @@ import { useLiveOrderList } from "./use-live-order-list";
 // status menu, the bulk preview from the bulk bar, export from its button.
 const OrderRowCancelDialog = lazy(() => import("./CancelOrderDialog").then((module) => ({ default: module.OrderRowCancelDialog })));
 const BulkOrdersDialog = lazy(() => import("./BulkOrdersDialog").then((module) => ({ default: module.BulkOrdersDialog })));
+const CashReceivedDialog = lazy(() => import("./CashReceivedDialog").then((module) => ({ default: module.CashReceivedDialog })));
 const ExportOrdersDialog = lazy(() => import("./ExportOrdersDialog").then((module) => ({ default: module.ExportOrdersDialog })));
 
 const selectOrders = createDataSelector<OrderListItem>("orders");
@@ -93,6 +95,8 @@ export function OrderList({
   const refetchRef = useRef<() => Promise<unknown>>(async () => undefined);
   const matchingRun = useMatchingRun();
   const actions = useOrderActions(orderActions, selection, matchingRun.matching);
+  // The ticked orders of an open "Record cash received" dialog; a session mounts it fresh.
+  const [cash, setCash] = useState<{ orders: OrderListItem[]; session: string } | null>(null);
   const { archive, restore, changeStatus, updatingStatusIds } = actions;
   const appActions = useAppActionRunner("order", true);
   const appCopy = useMessages(appActionMessages);
@@ -164,7 +168,7 @@ export function OrderList({
 
   const refreshPause = getOrderRefreshPause({
     selectedCount: selectedRows.length,
-    actionDialogOpen: actions.dialogOpen || exportDialog.open,
+    actionDialogOpen: actions.dialogOpen || exportDialog.open || cash !== null,
     mutationInFlight: actions.busy,
   });
   const live = useLiveOrderList({
@@ -245,8 +249,17 @@ export function OrderList({
       onSelectAllMatching={pageFullySelected && pagination.total > pageRows.length ? () => setAllMatchingKey(filtersKey) : undefined}
     />
   );
+  // Ticked rows only, never "all matching": staff compare each amount with what the courier paid.
+  const takesCash = !showArchived && orderActions.canRecordPayments && !allSelected
+    && (search.view === "cod_to_collect" || selectedRows.some((order) => listedActions(order).cod.collectInBulk.available));
   const bulkButtons = (
     <>
+      {takesCash ? (
+        <Button variant="outline" onClick={() => setCash({ orders: selectedRows, session: crypto.randomUUID() })} disabled={actions.busy}>
+          <Banknote className="h-4 w-4" />
+          {t("recordCash")}
+        </Button>
+      ) : null}
       {!showArchived && orderActions.canChangeOrderStatus ? (
         <Button variant="outline" onClick={() => openBulk("confirm")} disabled={actions.busy}>
           <CircleCheck className="h-4 w-4" />
@@ -376,6 +389,18 @@ export function OrderList({
               if (!open) actions.setCancelOrder(null);
             }}
             onConfirm={(order, reason, notifyCustomer) => actions.changeStatus(order, "cancelled", { confirmed: true, reason, notifyCustomer })}
+          />
+        </Suspense>
+      ) : null}
+
+      {cash ? (
+        <Suspense fallback={null}>
+          <CashReceivedDialog
+            key={cash.session}
+            open
+            orders={cash.orders}
+            onOpenChange={(open) => { if (!open) setCash(null); }}
+            onRecorded={deselectIds}
           />
         </Suspense>
       ) : null}

@@ -379,6 +379,7 @@ export const ROUTE_PERMISSIONS: RoutePermissionTable = {
   "/api/v1/admin/orders/*/warranty-claims": { POST: RULE_18 },
   "/api/v1/admin/orders/app-fields": { POST: "orders.create" },
   "/api/v1/admin/orders/archive": { POST: "orders.delete" },
+  "/api/v1/admin/orders/bulk-cod-collect": { POST: "orders.record_payment" },
   "/api/v1/admin/orders/bulk-confirm": { POST: "orders.change_status" },
   "/api/v1/admin/orders/bulk-fulfill": { POST: "orders.manage_shipments" },
   "/api/v1/admin/orders/bulk-ship": { POST: "orders.manage_shipments" },

@@ -55,7 +55,7 @@ import { optionalOrderRevisionSchema, orderResourceSchema, readOrderResource } f
 import { deliveryShipmentSchema } from "../../schemas/entities";
 import { nullableTimestampSchema, timestampSchema } from "../../schemas/timestamps";
 
-import { autoFulfilAfterResponse } from "../../background/auto-fulfil";
+import { afterCashCollected } from "./cash-collected";
 import { getOrderNotificationTypeForStatus, sendOrderNotificationsForStatus } from "../../utils/order-notifications";
 import { checkAndSyncShipmentStatus } from "./shipment-status-sync";
 import { requestCourierProviders } from "../../plugins/providers/courier";
@@ -433,12 +433,11 @@ app.openapi(postCodRoute, async (c) => {
     const result = await processCodAction(db, orderId, data, { actorId: requestStaffId(c) });
     const { availabilityTransitionVariantIds: _availabilityTransitionVariantIds, outboxIds, ...responseData } = result;
 
-    // Collected cash settles the order: hand over its automatic lines.
-    if (data.action === "collected") await autoFulfilAfterResponse(c, db, orderId, "orders-cod-action");
     if (data.action === "failed") {
         await recordOrderEvent(db, { orderId, kind: "cod_failed", actorId: requestStaffId(c), body: data.notes || null, data: { reason: data.reason } });
     }
-    await sendCommittedNotifications(c, outboxIds);
+    if (data.action === "collected") await afterCashCollected(c, db, [orderId], outboxIds);
+    else await sendCommittedNotifications(c, outboxIds);
 
     return ok(c, responseData);
 });
