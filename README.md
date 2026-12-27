@@ -232,12 +232,15 @@ The committed `apps/api/wrangler.jsonc` and `apps/storefront/wrangler.jsonc` hol
 |----------|--------|---------|
 | D1 database (`migrations_dir` is `packages/database/migrations`) | API | `DB` |
 | R2 bucket (media under `media/`, sealed agent artifacts under `private/agent-artifacts/`) | API | `BUCKET` |
-| Rate limiters: strict 5 per 60 s, standard 60 per 60 s (counters are account-wide per `namespace_id`: use your own IDs) | API | `RL_STRICT`, `RL_STANDARD` |
+| Strict rate limiter, 5 per 60 s | API | `RL_STRICT` |
+| Standard rate limiter, 6,000 per 60 s | API and storefront | `RL_STANDARD` |
 | Email sending | API | `EMAIL` |
 | Service binding to `scalius-api` | Storefront | `BACKEND_API` |
 | Static assets (`apps/admin-v2/dist`) | API | `ASSETS` |
 
-- The API config sets `placement.region` beside the D1 primary. Change it when your database lives elsewhere.
+- Rate limit counters are account-wide per `namespace_id`: use your own IDs, and the same `RL_STANDARD` ID in both configs.
+- The deploy sets up the other bindings, so there is nothing to create: the `REALTIME_HUB` Durable Object (API), the Analytics Engine datasets `AGENT_METRICS` (API) and `RUM` (storefront), and with `--capacity standard` the Worker Loader `LOADER` on both Workers, for apps added while the store runs.
+- Leave `placement` in the API config as it is: each deploy runs the API beside your database, or where Cloudflare chooses when it cannot tell the region. `--api-region aws:eu-central-1` names one yourself.
 - Both Workers set `workers_dev: false`, so each needs a custom domain. The storefront declares its domain in `routes`. The API host and the dashboard host are attached to `scalius-api` in step 2.
 - Attach a public custom domain to the media bucket. On that hostname, add a WAF rule that blocks `starts_with(url_decode(http.request.uri.path), "/private/")` (decoded, because the bucket also opens `private%2F…`): the bucket also holds purchased files and buyers' uploads. The deploy and `pnpm ops:check` fail until the rule answers 403. Add an R2 lifecycle rule that deletes `private/agent-artifacts/` objects after one day, as a backstop for the cron cleanup.
 - Keep the Wrangler configs to bindings only.
