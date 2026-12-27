@@ -133,7 +133,7 @@ export function LandingHero({ settings, context, instanceId }: SectionProps<Land
               ) : null}
             </div>
           )}
-          <p class="noor-cod-line"><Icon name="check" size={18} />{t(context, { en: "Review your order before placing it", bn: "অর্ডার দেওয়ার আগে বিস্তারিত দেখে নিন" })}</p>
+          <p class="noor-cod-line"><Icon name="check" size={18} />{t(context, { en: "See the full total before you order", bn: "অর্ডার দেওয়ার আগে মোট কত লাগবে দেখে নিন" })}</p>
         </div>
       </div>
     </Section>
