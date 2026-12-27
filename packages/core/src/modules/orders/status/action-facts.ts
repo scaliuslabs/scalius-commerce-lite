@@ -114,10 +114,13 @@ function units(type: string | null, which: "left" | "handedOver" | "out"): SQL<n
         WHERE ${orderItems.orderId} = ${OUTER}${type ? sql` AND ${orderItems.fulfillmentType} = ${type}` : sql``})`.mapWith(Number);
 }
 
+/** Written in, not bound: the order list reads these facts with every filter it has, near D1's 100 values a statement. */
+const UNSETTLED_PARCEL_STATUSES = sql.raw([ShipmentStatus.RETURNING, ShipmentStatus.PARTIAL_DELIVERED, ShipmentStatus.RECONCILE_REQUIRED].map((status) => `'${status}'`).join(", "));
+
 /** A parcel of the order is coming back, was kept in part, or waits for staff's word. */
 export function unsettledParcelCondition(orderId: string | SQL): SQL {
     return sql`EXISTS (SELECT 1 FROM ${deliveryShipments} WHERE ${deliveryShipments.orderId} = ${orderId}
-        AND (${deliveryShipments.returningAt} IS NOT NULL OR ${deliveryShipments.status} IN (${ShipmentStatus.RETURNING}, ${ShipmentStatus.PARTIAL_DELIVERED}, ${ShipmentStatus.RECONCILE_REQUIRED})))`;
+        AND (${deliveryShipments.returningAt} IS NOT NULL OR ${deliveryShipments.status} IN (${UNSETTLED_PARCEL_STATUSES})))`;
 }
 
 /** The order's buyer requests that wait for an answer: a condition on their table. */
