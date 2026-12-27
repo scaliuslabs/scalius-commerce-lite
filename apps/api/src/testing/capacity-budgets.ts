@@ -493,6 +493,10 @@
  * most in a tick (15 -> 18), where the six made 13 calls; standard capacity's sweep tick makes 12 calls less (cron-idle
  * 63 -> 51, drain-idle-pages 77 -> 65) with 3 statements more. A round takes 17 minutes at small capacity, not 22, so an
  * idle minute reads 1.64 rows, not 1.39.
+ *
+ * A product's search words name its option, attribute and brand values (2026-12-27): every facet refresh writes them
+ * with one statement more, in the same call (admin-product-save, admin-tax-product, bulk edit and run 1 more; the busy
+ * drain's rebuild 1 more at small capacity, 2 at standard).
  */
 import type { Capacity } from "@scalius/shared/capacity";
 
@@ -573,7 +577,7 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "admin-tax-rate": { d1Calls: 5, d1Statements: 5, externalFetches: 0, rowsWritten: 5, rowsRead: 5, fullScans: 0 },
     "admin-tax-region": { d1Calls: 4, d1Statements: 8, externalFetches: 0, rowsWritten: 5, rowsRead: 13, fullScans: 1 },
     "admin-tax-products": { d1Calls: 3, d1Statements: 3, externalFetches: 0, rowsWritten: 0, rowsRead: 52, fullScans: 0 },
-    "admin-tax-product": { d1Calls: 5, d1Statements: 16, externalFetches: 0, rowsWritten: 10, rowsRead: 12, fullScans: 2 },
+    "admin-tax-product": { d1Calls: 5, d1Statements: 17, externalFetches: 0, rowsWritten: 10, rowsRead: 12, fullScans: 2 },
     "admin-attributes-open": { d1Calls: 3, d1Statements: 5, externalFetches: 0, rowsWritten: 0, rowsRead: 72, fullScans: 2 },
     "admin-attribute-groups-open": { d1Calls: 2, d1Statements: 2, externalFetches: 0, rowsWritten: 0, rowsRead: 5, fullScans: 0 },
     "admin-attribute-save": { d1Calls: 6, d1Statements: 7, externalFetches: 0, rowsWritten: 5, rowsRead: 26, fullScans: 1 },
@@ -617,8 +621,8 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     // The SKU picker (2026-11-23): a page walks the products' name index (no scan); a search reads its matches and scans the option values (no text index).
     "admin-sku-picker": { d1Calls: 4, d1Statements: 4, externalFetches: 0, rowsWritten: 0, rowsRead: 23, fullScans: 0 },
     "admin-sku-picker-search": { d1Calls: 4, d1Statements: 4, externalFetches: 0, rowsWritten: 0, rowsRead: 212, fullScans: 2 },
-    "admin-bulk-edit-20": { d1Calls: 15, d1Statements: 51, externalFetches: 0, rowsWritten: 335, rowsRead: 441, fullScans: 15 },
-    "admin-product-save": { d1Calls: 14, d1Statements: 33, externalFetches: 0, rowsWritten: 30, rowsRead: 249, fullScans: 4 },
+    "admin-bulk-edit-20": { d1Calls: 15, d1Statements: 52, externalFetches: 0, rowsWritten: 335, rowsRead: 441, fullScans: 15 },
+    "admin-product-save": { d1Calls: 14, d1Statements: 34, externalFetches: 0, rowsWritten: 30, rowsRead: 249, fullScans: 4 },
     "order-status-change": { d1Calls: 15, d1Statements: 30, externalFetches: 0, rowsWritten: 8, rowsRead: 27, fullScans: 0 },
     "bulk-confirm": { d1Calls: 9, d1Statements: 76, externalFetches: 0, rowsWritten: 83, rowsRead: 49, fullScans: 0 },
     "bulk-confirm-repair": { d1Calls: 18, d1Statements: 96, externalFetches: 0, rowsWritten: 86, rowsRead: 71, fullScans: 11 },
@@ -634,11 +638,11 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "market-currency-change": { d1Calls: 21, d1Statements: 28, externalFetches: 0, rowsWritten: 6672, rowsRead: 3357, fullScans: 3 },
     "cron-idle": { d1Calls: 10, d1Statements: 19, externalFetches: 0, rowsWritten: 92, rowsRead: 7020, fullScans: 7, meanRowsWritten: 0, meanRowsRead: 1.65 },
     "cron-nightly": { d1Calls: 25, d1Statements: 49, externalFetches: 0, rowsWritten: 197, rowsRead: 20313, fullScans: 38 },
-    "drain-busy": { d1Calls: 8, d1Statements: 18, externalFetches: 0, rowsWritten: 13, rowsRead: 620, fullScans: 13 },
+    "drain-busy": { d1Calls: 8, d1Statements: 19, externalFetches: 0, rowsWritten: 13, rowsRead: 620, fullScans: 13 },
     "drain-idle-pages": { d1Calls: 10, d1Statements: 12, externalFetches: 0, rowsWritten: 2, rowsRead: 3, fullScans: 0 },
     "order-3-line-commit": { d1Calls: 12, d1Statements: 59, externalFetches: 0, rowsWritten: 54, rowsRead: 53, fullScans: 19 },
     "order-lifecycle": { d1Calls: 12, d1Statements: 59, externalFetches: 0, rowsWritten: 54, rowsRead: 53, fullScans: 19 },
-    "bulk-run-chunk": { d1Calls: 6, d1Statements: 194, externalFetches: 0, rowsWritten: 460, rowsRead: 276, fullScans: 2 },
+    "bulk-run-chunk": { d1Calls: 6, d1Statements: 195, externalFetches: 0, rowsWritten: 460, rowsRead: 276, fullScans: 2 },
     "order-3-line-commit-tracking": { d1Calls: 23, d1Statements: 85, externalFetches: 3, rowsWritten: 65, rowsRead: 80, fullScans: 19 },
     "payment-webhook-confirmed": { d1Calls: 27, d1Statements: 52, externalFetches: 1, rowsWritten: 17, rowsRead: 35, fullScans: 0 },
     "notification-order-created": { d1Calls: 9, d1Statements: 20, externalFetches: 0, rowsWritten: 10, rowsRead: 14, fullScans: 3 },
@@ -715,7 +719,7 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "admin-tax-rate": { d1Calls: 5, d1Statements: 5, externalFetches: 0, rowsWritten: 5, rowsRead: 5, fullScans: 0 },
     "admin-tax-region": { d1Calls: 4, d1Statements: 8, externalFetches: 0, rowsWritten: 5, rowsRead: 13, fullScans: 1 },
     "admin-tax-products": { d1Calls: 3, d1Statements: 3, externalFetches: 0, rowsWritten: 0, rowsRead: 52, fullScans: 0 },
-    "admin-tax-product": { d1Calls: 5, d1Statements: 16, externalFetches: 0, rowsWritten: 10, rowsRead: 12, fullScans: 2 },
+    "admin-tax-product": { d1Calls: 5, d1Statements: 17, externalFetches: 0, rowsWritten: 10, rowsRead: 12, fullScans: 2 },
     "admin-attributes-open": { d1Calls: 3, d1Statements: 5, externalFetches: 0, rowsWritten: 0, rowsRead: 72, fullScans: 2 },
     "admin-attribute-groups-open": { d1Calls: 2, d1Statements: 2, externalFetches: 0, rowsWritten: 0, rowsRead: 5, fullScans: 0 },
     "admin-attribute-save": { d1Calls: 6, d1Statements: 7, externalFetches: 0, rowsWritten: 5, rowsRead: 26, fullScans: 1 },
@@ -759,8 +763,8 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     // The SKU picker (2026-11-23): a page walks the products' name index (no scan); a search reads its matches and scans the option values (no text index).
     "admin-sku-picker": { d1Calls: 4, d1Statements: 4, externalFetches: 0, rowsWritten: 0, rowsRead: 23, fullScans: 0 },
     "admin-sku-picker-search": { d1Calls: 4, d1Statements: 4, externalFetches: 0, rowsWritten: 0, rowsRead: 212, fullScans: 2 },
-    "admin-bulk-edit-20": { d1Calls: 15, d1Statements: 96, externalFetches: 0, rowsWritten: 815, rowsRead: 501, fullScans: 15 },
-    "admin-product-save": { d1Calls: 14, d1Statements: 33, externalFetches: 0, rowsWritten: 30, rowsRead: 249, fullScans: 4 },
+    "admin-bulk-edit-20": { d1Calls: 15, d1Statements: 97, externalFetches: 0, rowsWritten: 815, rowsRead: 501, fullScans: 15 },
+    "admin-product-save": { d1Calls: 14, d1Statements: 34, externalFetches: 0, rowsWritten: 30, rowsRead: 249, fullScans: 4 },
     "order-status-change": { d1Calls: 15, d1Statements: 30, externalFetches: 0, rowsWritten: 8, rowsRead: 27, fullScans: 0 },
     "bulk-confirm": { d1Calls: 87, d1Statements: 438, externalFetches: 0, rowsWritten: 420, rowsRead: 265, fullScans: 0 },
     "bulk-confirm-repair": { d1Calls: 94, d1Statements: 278, externalFetches: 0, rowsWritten: 183, rowsRead: 167, fullScans: 11 },
@@ -776,11 +780,11 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "market-currency-change": { d1Calls: 21, d1Statements: 30, externalFetches: 0, rowsWritten: 20006, rowsRead: 10024, fullScans: 3 },
     "cron-idle": { d1Calls: 52, d1Statements: 75, externalFetches: 0, rowsWritten: 96, rowsRead: 7033, fullScans: 15, meanRowsWritten: 0, meanRowsRead: 1.7 },
     "cron-nightly": { d1Calls: 31, d1Statements: 345, externalFetches: 0, rowsWritten: 197, rowsRead: 20987, fullScans: 38 },
-    "drain-busy": { d1Calls: 9, d1Statements: 24, externalFetches: 0, rowsWritten: 15, rowsRead: 632, fullScans: 15 },
+    "drain-busy": { d1Calls: 9, d1Statements: 26, externalFetches: 0, rowsWritten: 15, rowsRead: 632, fullScans: 15 },
     "drain-idle-pages": { d1Calls: 66, d1Statements: 91, externalFetches: 0, rowsWritten: 116, rowsRead: 7613, fullScans: 15 },
     "order-3-line-commit": { d1Calls: 12, d1Statements: 59, externalFetches: 0, rowsWritten: 54, rowsRead: 53, fullScans: 19 },
     "order-lifecycle": { d1Calls: 12, d1Statements: 59, externalFetches: 0, rowsWritten: 54, rowsRead: 53, fullScans: 19 },
-    "bulk-run-chunk": { d1Calls: 6, d1Statements: 194, externalFetches: 0, rowsWritten: 460, rowsRead: 276, fullScans: 2 },
+    "bulk-run-chunk": { d1Calls: 6, d1Statements: 195, externalFetches: 0, rowsWritten: 460, rowsRead: 276, fullScans: 2 },
     "order-3-line-commit-tracking": { d1Calls: 23, d1Statements: 85, externalFetches: 3, rowsWritten: 65, rowsRead: 80, fullScans: 19 },
     "payment-webhook-confirmed": { d1Calls: 27, d1Statements: 52, externalFetches: 1, rowsWritten: 17, rowsRead: 35, fullScans: 0 },
     "notification-order-created": { d1Calls: 9, d1Statements: 20, externalFetches: 0, rowsWritten: 10, rowsRead: 14, fullScans: 3 },

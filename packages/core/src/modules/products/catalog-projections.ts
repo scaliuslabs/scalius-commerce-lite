@@ -46,6 +46,7 @@ import { productPublishedToChannelSql } from "./channel-publications";
 import { sellableUnitsSql } from "./kits";
 import { storeDefaultLowStockThresholdSql } from "./low-stock-policy";
 import { canonicalAttributeNumberSql } from "../../utils/attribute-number-sql";
+import { translatedNamesStatement } from "../../search/translated-names";
 
 type SQLiteBatchItem = BatchItem<"sqlite">;
 
@@ -368,7 +369,11 @@ function refreshStatementsForIds(
     const statements: SQLiteBatchItem[] = [];
     for (const chunk of chunkForD1(uniqueIds(ids), CATALOG_PROJECTION_PRODUCTS_PER_CALL)) {
         const scope = idScope(kind, chunk);
-        if (options.facets !== false) statements.push(...facetDiffRefreshStatements(db, scope));
+        if (options.facets !== false) {
+            statements.push(...facetDiffRefreshStatements(db, scope));
+            // The words search finds the products by name their option, attribute and brand values: read from those rows.
+            statements.push(translatedNamesStatement(db, "product", (id) => scope.on(sql`${id}`)) as unknown as SQLiteBatchItem);
+        }
         statements.push(buyerStateUpsert(db, scope));
     }
     return statements;

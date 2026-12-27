@@ -444,6 +444,10 @@ export async function updateAttribute(
             rewriteDisplay: plan.renamedEnumValueIds.length > 0,
         });
     }
+    // Only a filterable choice's values are words search finds its products by.
+    if (current.valueType === "enum" && data.filterable !== undefined && data.filterable !== current.filterable) {
+        await forEachAttributeProductChunk(db, eq(productAttributeValues.attributeId, id), refresh);
+    }
     // A number's display text carries its unit: a new unit goes through the
     // resumable conversion (values first, the unit last), so an interrupted
     // change resumes when the new unit is saved again. A save that keeps the

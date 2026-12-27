@@ -12,6 +12,7 @@ export type LiveAttributeDefinition = {
     name: string;
     slug: string;
     valueType: "text" | "number" | "boolean" | "enum";
+    filterable: boolean;
     unit: string | null;
     facetDisplay: "checkbox" | "range" | "swatch" | "search_list";
     revision: number;
@@ -28,6 +29,7 @@ export async function readLiveAttributeDefinition(
             name: productAttributes.name,
             slug: productAttributes.slug,
             valueType: productAttributes.valueType,
+            filterable: productAttributes.filterable,
             unit: productAttributes.unit,
             facetDisplay: productAttributes.facetDisplay,
             revision: productAttributes.revision,

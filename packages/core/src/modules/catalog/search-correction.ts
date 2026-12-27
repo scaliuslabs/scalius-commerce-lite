@@ -4,7 +4,7 @@ import { and, desc, eq } from "drizzle-orm";
 
 import { foldSearchText } from "@scalius/shared/search-text";
 import { publicCategoryConditions } from "../categories";
-import { sanitizeSearchTokens } from "../../search";
+import { sanitizeSearchTokens, searchTextSuffix } from "../../search";
 import { buyerState, publicBuyerStateCondition } from "./buyer-state";
 import { deps } from "./declare-deps";
 
@@ -267,8 +267,10 @@ export function correctSearchQuery(query: string, catalogNames: readonly string[
 }
 
 /**
- * Suggests a corrected query from public product and category names. Callers
- * run it only after the original query returned no results.
+ * Suggests a corrected query from public product and category names, and the
+ * words search finds those products by besides (`searchTextSuffix`: option,
+ * attribute and brand values, and translated names). Callers run it only after
+ * the original query returned no results.
  */
 export async function suggestSearchCorrection(db: Database, query: string): Promise<string | null> {
   if (sanitizeSearchTokens(query).length === 0) return null;
@@ -280,7 +282,7 @@ export async function suggestSearchCorrection(db: Database, query: string): Prom
   deps.anyCategory();
   const [productNames, categoryNames] = await Promise.all([
     db
-      .select({ name: products.name })
+      .select({ name: products.name, words: searchTextSuffix(products.descriptionSearchText) })
       .from(buyerState)
       .innerJoin(products, eq(products.id, buyerState.productId))
       .where(publicBuyerStateCondition())
@@ -293,5 +295,6 @@ export async function suggestSearchCorrection(db: Database, query: string): Prom
       .orderBy(categories.id)
       .limit(VOCABULARY_CATEGORY_LIMIT),
   ]);
-  return correctSearchQuery(query, [...productNames, ...categoryNames].map(({ name }) => name));
+  // The suffix one word at a time: one input is read for eight words at most.
+  return correctSearchQuery(query, [...productNames.flatMap(({ name, words }) => [name, ...words.split(" ")]), ...categoryNames.map(({ name }) => name)]);
 }

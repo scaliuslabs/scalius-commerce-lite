@@ -104,6 +104,7 @@ Differences from FTS5, by design:
 - Characters outside the Basic Multilingual Plane, such as emoji, stay inside a term (FTS5 splits on them), so a prefix still finds the word before them.
 - A rich-text column's text past its first 20,000 characters (of plain text from its first 40,000 of HTML; of raw text until its row has a search text), and any other column's past its first 2,000, is not indexed (on D1 too).
 - A term keeps its first 100 characters.
+- A product's option, attribute and brand words are lower-cased and split in SQL: a capital or accent beyond ASCII in one of them is matched only as written.
 - A query word that a separator splits (`ord_c`, `t’shirt`) is an FTS5 phrase. The index requires its terms in one column, without their adjacency, and scores each term as its own phrase.
 - `product_variants_fts` and `abandoned_checkouts_fts` keep FTS5's default tokenizer, which splits Bangla words at their vowel signs. The index keeps those words whole.
 

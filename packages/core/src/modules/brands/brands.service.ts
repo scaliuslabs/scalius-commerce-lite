@@ -32,6 +32,7 @@ import { brandLogoColumns, brandLogoJoinCondition, presentBrandLogo } from "./br
 import { recordRevisions } from "../../utils/record-revisions";
 import { buildUrlRedirectStatements, updateWithRedirects } from "../../utils/url-redirect-writes";
 import { truthfulUpdatedAt } from "../../utils/truthful-updated-at";
+import { refreshBrandSearchWords } from "../../search/translated-names";
 
 type SQLiteBatchItem = BatchItem<"sqlite">;
 
@@ -312,7 +313,7 @@ export async function updateBrand(
         .select({ description: sql<number | null>`length(${brands.description})` })
         .from(brands).where(eq(brands.id, id)).get().then((row) => row ?? {}))).html };
     const existing = await db
-        .select({ revision: brands.revision, deletedAt: brands.deletedAt, logoMediaId: brands.logoMediaId, slug: brands.slug })
+        .select({ revision: brands.revision, deletedAt: brands.deletedAt, logoMediaId: brands.logoMediaId, slug: brands.slug, name: brands.name, status: brands.status })
         .from(brands)
         .where(eq(brands.id, id))
         .get();
@@ -357,6 +358,8 @@ export async function updateBrand(
             if (newLogo) throw new ValidationError(LOGO_UNAVAILABLE_MESSAGE);
             throw new ConflictError("Brand could not be updated. Reload and try again.");
         }
+        // Search finds its products by the name the storefront shows.
+        if (data.name !== existing.name || data.status !== existing.status) await refreshBrandSearchWords(db, [id]);
         return { revision: updated.revision, status: data.status };
     } catch (error) {
         if (isBrandSlugConstraintError(error)) {
@@ -422,6 +425,7 @@ export async function updateBrandStatus(
         await brandRevisions.assertCurrent(db, [{ id, expectedRevision: data.expectedRevision }], "active");
         throw new ConflictError("Brand status could not be changed. Reload and try again.");
     }
+    await refreshBrandSearchWords(db, [id]);
     return { revision: updated.revision, status: data.status };
 }
 
@@ -442,6 +446,7 @@ export async function trashBrands(db: Database, revisionClaims: readonly BrandRe
         .where(brandRevisions.all(claims, "active"))
         .returning({ id: brands.id });
     await brandRevisions.assertWrote(db, claims, "active", updated);
+    await refreshBrandSearchWords(db, updated.map((brand) => brand.id));
 }
 
 /** Restores brands from trash as drafts (all or none). */
