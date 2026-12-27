@@ -84,6 +84,7 @@ export function OrderList({
   const exportDialog = useOrderExportDialog();
   const showArchived = search.archived;
   const showsMoneyToReturn = search.view === "money_to_return";
+  const explainsParcels = search.view === "delivery_failed";
   const dateField = search.sort === "updatedAt" ? "updatedAt" : "createdAt";
   // Apps' columns and filter: asked for only when an active app has them.
   const appList = useAppListColumns<OrderListItem>("order", search.appFilter);
@@ -108,6 +109,7 @@ export function OrderList({
         dateField,
         selectable: true,
         showsMoneyToReturn,
+        explainsParcels,
         orderActions,
         updatingStatusIds,
         presence,
@@ -119,7 +121,7 @@ export function OrderList({
       }, appExtra),
     // The locale re-labels the columns for the column menu.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [showArchived, dateField, showsMoneyToReturn, orderActions, updatingStatusIds, presence, archive, restore, changeStatus, locale, appExtra],
+    [showArchived, dateField, showsMoneyToReturn, explainsParcels, orderActions, updatingStatusIds, presence, archive, restore, changeStatus, locale, appExtra],
   );
 
   const cursored = Boolean(search.after || search.before);
@@ -184,12 +186,13 @@ export function OrderList({
         order={row.original}
         people={presence.get(row.original.id)}
         dateField={dateField}
+        explainsParcels={explainsParcels}
         selectable
         isSelected={row.getIsSelected()}
         onToggleSelection={row.toggleSelected}
       />
     ),
-    [dateField, presence],
+    [dateField, explainsParcels, presence],
   );
 
   const openBulk = (action: OrderBulkAction) =>

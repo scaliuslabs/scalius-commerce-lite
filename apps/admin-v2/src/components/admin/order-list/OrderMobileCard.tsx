@@ -31,6 +31,7 @@ export const OrderMobileCard = memo(function OrderMobileCard({
   order,
   people,
   dateField,
+  explainsParcels = false,
   selectable,
   isSelected,
   onToggleSelection,
@@ -38,6 +39,8 @@ export const OrderMobileCard = memo(function OrderMobileCard({
   order: OrderListItem;
   people?: readonly RealtimePresence[];
   dateField: "createdAt" | "updatedAt";
+  /** On Parcels to check: why the order is there has a line of its own, never cut. */
+  explainsParcels?: boolean;
   selectable: boolean;
   isSelected: boolean;
   onToggleSelection: () => void;
@@ -50,13 +53,14 @@ export const OrderMobileCard = memo(function OrderMobileCard({
   const collect = codToCollect(order);
   const sh = useMessages(shipmentStatusMessages);
   const delivery = deliveryStatus(order, t, sh);
-  const attention = orderAttention(order, t, to)[0] ?? null;
+  const reason = explainsParcels ? delivery : null;
+  const attention = orderAttention(order, t, to).find((item) => item.text !== reason?.text) ?? null;
   const dt = useMessages(dataTableMessages);
   const placed = unixToDate(order[dateField] as Date | string | number | null);
   // The whole line on hover, where a narrow phone cuts it (T7).
   const lineTitle = [
     placed ? listDateLabel(placed, new Date(), dt) : null,
-    attention ? attention.text : delivery ? delivery.text : deliveryMethod(order, to),
+    attention ? attention.text : delivery && !reason ? delivery.text : deliveryMethod(order, to),
   ].filter(Boolean).join(" · ");
   return (
     <div className="flex items-start gap-1 py-1 pe-3" data-part="order-card">
@@ -99,6 +103,7 @@ export const OrderMobileCard = memo(function OrderMobileCard({
           ))}
           {order.buyerUnpaidReturns ? <Badge data-part="came-back" variant="outline">{t("cameBackUnpaid", { count: order.buyerUnpaidReturns })}</Badge> : null}
         </span>
+        {reason ? <span data-part="parcel-reason" className={cn("block break-words text-body", TONE_TEXT[reason.tone])}>{reason.text}</span> : null}
         {/* What holds the order up comes first; else where the parcel is, or how it's delivered.
             Cash still to collect keeps its own place at the end: a long line is cut before it, never through it.
             On Money to return the amount has a line of its own, and what it is for the one under it. */}
@@ -108,7 +113,7 @@ export const OrderMobileCard = memo(function OrderMobileCard({
             {" · "}
             {attention ? (
               <span className={TONE_TEXT[attention.tone]}>{attention.text}</span>
-            ) : delivery ? (
+            ) : delivery && !reason ? (
               <span className={cn(TONE_TEXT[delivery.tone])}>{delivery.text}</span>
             ) : deliveryMethod(order, to)}
           </span>

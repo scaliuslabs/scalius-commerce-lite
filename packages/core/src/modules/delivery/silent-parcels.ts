@@ -31,10 +31,12 @@ export const openParcels = (db: Database): SQL => getDatabaseProviderForClient(d
 /**
  * A parcel staff should look at: its courier reports it failed or on hold, or has said nothing new of it for
  * `SILENT_PARCEL_DAYS`. By `updated_at` alone, as the order page counts: an ask that learns nothing is no news.
+ * Never the store's own rider's, whatever number staff gave it: they speak for him (the dashboard's `silentDays`).
  */
 export function parcelToLookAt(now = Date.now() / 1000): SQL {
   const silent = sql.raw(String(Math.floor(now - SILENT_PARCEL_DAYS * DAY_SECONDS)));
-  return sql`${openParcelCondition} AND (${deliveryShipments.status} IN ('delivery_failed', 'on_hold') OR ${deliveryShipments.updatedAt} <= ${silent})`;
+  return sql`${openParcelCondition} AND ${deliveryShipments.providerType} <> 'manual'
+    AND (${deliveryShipments.status} IN ('delivery_failed', 'on_hold') OR ${deliveryShipments.updatedAt} <= ${silent})`;
 }
 
 /** Orders that are with the buyer for good (or never were orders): a parcel left open on one asks nothing. */

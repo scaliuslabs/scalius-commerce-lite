@@ -49,6 +49,8 @@ export interface OrderRowHandlers {
   selectable: boolean;
   /** Money to return: how much goes back stands where the total does. */
   showsMoneyToReturn?: boolean;
+  /** On Parcels to check: the delivery status says why the order is there, so it always shows, whole. */
+  explainsParcels?: boolean;
   orderActions: OrderActionPermissions;
   updatingStatusIds: ReadonlySet<string>;
   presence?: ReadonlyMap<string, RealtimePresence[]>;
@@ -267,7 +269,9 @@ function DeliveryStatusCell({ order, handlers }: { order: OrderListItem; handler
   const refreshable = Boolean(shipment) && handlers.orderActions.canManageOrderShipments && canRefreshShipment(shipment!);
   return (
     <div data-part="delivery" className="flex items-center gap-1">
-      {status
+      {status && handlers.explainsParcels
+        ? <span data-part="value" className={cn("block min-w-0 flex-1 whitespace-normal break-words", TONE_TEXT[status.tone])}>{status.text}</span>
+        : status
         ? <Line text={status.text} className={cn("min-w-0 flex-1", TONE_TEXT[status.tone])} />
         : <span data-part="value" className="block min-w-0 flex-1 whitespace-nowrap text-muted-foreground" aria-hidden="true">—</span>}
       <span data-part="refresh" className="flex size-7 shrink-0 items-center justify-center">
@@ -398,7 +402,11 @@ export function getOrderColumns(handlers: OrderRowHandlers, extra: ColumnDef<Ord
     cell: ColumnDef<OrderListItem, unknown>["cell"],
   ): ColumnDef<OrderListItem, unknown> => ({
     id,
-    meta: { label: handlers.label?.(id), ...ORDER_COLUMN_LAYOUT[id], minWidth: localeWidth(ORDER_COLUMN_LAYOUT[id].minWidth) },
+    meta: {
+      label: handlers.label?.(id), ...ORDER_COLUMN_LAYOUT[id], minWidth: localeWidth(ORDER_COLUMN_LAYOUT[id].minWidth),
+      // Why each order is on Parcels to check: never stepped aside there.
+      ...(id === "deliveryStatus" && handlers.explainsParcels ? { keep: true } : {}),
+    },
     header: () => <Title k={id} />,
     cell,
   });
