@@ -3,8 +3,8 @@
  * storefront guide, "Core embeds"): the buyer picks an option and a
  * quantity and fills in name, phone and address on the landing page itself;
  * the form posts to the quick checkout (`/checkout/quick`), which checks
- * everything, quotes delivery, and places the cash-on-delivery order once
- * the buyer has seen the total. The lines are the same cart lines a product
+ * everything, quotes delivery, and places the cash-on-delivery order at a
+ * total the buyer has seen, on the form (order-form-total.ts) or on its page. The lines are the same cart lines a product
  * page's quick buy builds, priced by the same engine.
  */
 import type { ProductPageData } from "@/lib/api/products";

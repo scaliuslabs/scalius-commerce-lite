@@ -535,11 +535,13 @@ export async function submitContextCheckout(
   const contextId = call.state.row.id;
   // A browser's key is its checkout id (its abandoned-checkout snapshot ends with the order).
   const checkoutRequestId = browser ? idempotencyKey : `agent:${contextId}:${idempotencyKey}`;
+  // The context's delivery option and place, which its commit leaves as they were.
+  const { items: _items, inventoryPool: _pool, presence: _presence, discountCodes: _codes, ...delivery } = contextCartFields(call);
   const attemptIdentity = await buildContextCheckoutAttemptIdentity(
     { checkoutRequestId, customerWhatsapp: body.customerWhatsapp, customerPhone: body.customerPhone },
     // The revision is the submit's precondition, not what was asked: a retry
     // after the commit (the context moved on) still replays the order.
-    { contextId, body: (({ expectedRevision: _revision, ...asked }) => asked)(body) },
+    { contextId, delivery, body: (({ expectedRevision: _revision, ...asked }) => asked)(body) },
   );
   // A buyer agent's tracking signals mean nothing (the storefront reads them from its own buyer's cookies).
   const signals = browser ? trackingSignals : null;

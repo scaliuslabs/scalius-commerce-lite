@@ -2,11 +2,12 @@
 // The store's order form, placed by an app component (`<scalius-embed kind="order_form">`,
 // packages/plugin-sdk/docs/storefront.md "Core embeds"): the single-page order of a
 // landing page. The buyer picks an option and a quantity and fills in name,
-// phone and delivery address here; the form posts to the quick checkout,
-// which checks everything, prices delivery, shows the total and places the
-// cash-on-delivery order with one more tap. It works without JavaScript
-// (native selects, plain POST); with it, the city and thana are searchable
-// and a city's thanas load in place. The app styles it through
+// phone and delivery address here; the form posts to the quick checkout, which
+// checks everything and places the cash-on-delivery order. Without JavaScript
+// it takes two steps (native selects, plain POST, the total on the next page).
+// With it the city and thana are searchable, the delivery charge and total
+// stand on the form (lib/checkout/order-form-total.ts) and one press orders at
+// that total, unless the review page has something to ask. The app styles it through
 // `.scalius-order-form` and its parts; the words are the store's checkout
 // language. The page stays cacheable: nothing buyer-specific is in it.
 import { getActiveCheckoutLanguage, getCheckoutConfig, getCities, getLayoutData, getProductBySlug } from "@/lib/api";
@@ -18,6 +19,8 @@ import { ORDER_FORM_MAX_QUANTITY, orderFormOptionName, orderFormOptions } from "
 import { QUICK_CHECKOUT_PATH } from "@/lib/checkout/quick-checkout";
 import { serverPagePath } from "@/lib/server-presence";
 import { shopCopy } from "@/lib/storefront-shop-copy";
+import { termsAgreement } from "@/lib/checkout/terms-text";
+import CheckoutTermsAgreement from "./CheckoutTermsAgreement.astro";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import LocationFields from "./LocationFields.astro";
 import BuyerField from "../apps/BuyerField.astro";
@@ -29,7 +32,7 @@ interface Props {
   idPrefix: string;
   /** The most the quantity picker offers (1 hides it). */
   maxQuantity?: number;
-  /** The submit button's words; the checkout language's otherwise. */
+  /** The words of the button that orders; the checkout language's otherwise. */
   submitLabel?: string;
   /** The theme editor's preview: the form shows but never posts. */
   preview?: boolean;
@@ -55,6 +58,9 @@ const money = (amount: number) => formatMoney(amount, currency);
 const productHref = data ? `/products/${data.product.slug}` : null;
 const showNotes = languageResponse?.fieldVisibility?.showOrderNotesField !== false;
 const ready = checkoutConfig.checkoutReadiness?.status !== "incomplete";
+// The terms sentence beside the button that orders; a box to tick is the review page's.
+const agreement = termsAgreement({ required: checkoutConfig.requireTermsAcceptance, policies: layoutData?.policies, copy });
+const placeLabel = submitLabel?.trim() || copy.placeOrderText;
 // One price for every option: say it once (in the product's own price), not on each.
 const samePrice = options.every((option) => option.price === options[0]?.price);
 const optionName = data ? orderFormOptionName(data) ?? data.product.name : "";
@@ -77,6 +83,12 @@ const missing = !data
 {options.length > 0 && cod && ready ? (
   <form class="scalius-order-form" method="post" action={serverPagePath(QUICK_CHECKOUT_PATH)} data-order-form data-preview={preview ? "" : undefined} aria-labelledby={`${id}-title`}>
     <h2 id={`${id}-title`} class="scalius-order-form-title">{copy.checkoutSectionTitle}</h2>
+    {/* Enter in a field opens the review page; ordering is always a press on the button below. */}
+    <button type="submit" name="intent" value="review" class="sr-only" tabindex="-1" aria-hidden="true">{copy.continueText}</button>
+    <input type="hidden" name="from" value="order-form" />
+    <input type="hidden" name="checkoutId" value="" />
+    <input type="hidden" name="expectedQuoteFingerprint" value="" />
+    <input type="hidden" name="reviewedChoices" value="" />
     {options.length === 1 ? (
       <input type="hidden" name="cartItems" value={options[0]!.cartItems} />
     ) : (
@@ -125,8 +137,14 @@ const missing = !data
     {showNotes && (
       <BuyerField attribute={{ key: "notes", label: copy.orderNotesLabel, type: "multiline", maxLength: 500 }} name="notes" id={`${id}-notes`} placeholder={copy.orderNotesPlaceholder} class="scalius-order-form-field" />
     )}
-    <input type="hidden" name="intent" value="review" />
-    <button type="submit" class="scalius-order-form-submit">{submitLabel?.trim() || copy.placeOrderText}</button>
+    <fieldset class="scalius-order-form-options scalius-order-form-delivery" data-order-rates hidden>
+      <legend>{copy.shippingMethodLabel}</legend>
+    </fieldset>
+    <div class="scalius-order-form-summary" data-order-summary aria-live="polite" aria-atomic="true" data-calculating-text={copy.calculatingText} data-choose-text={copy.chooseAddressForDeliveryText}></div>
+    {/* With one press offered: the way to the review page, where the discount code goes in. */}
+    <button type="submit" name="intent" value="review" class="scalius-order-form-code" formnovalidate hidden data-order-code>{copy.discountCodePlaceholder}</button>
+    <button type="submit" name="intent" value="review" class="scalius-order-form-submit" data-order-submit data-place-label={placeLabel} data-total-label={fallbackWords.seeTotal} data-continue-label={copy.continueText}>{preview ? placeLabel : fallbackWords.seeTotal}</button>
+    <CheckoutTermsAgreement agreement={agreement?.required ? null : agreement} errorText="" />
   </form>
 ) : (
   <div class="scalius-order-form-unavailable">
@@ -139,15 +157,17 @@ const missing = !data
 )}
 
 <script>
-  // With JavaScript the city and thana are searchable and a city's thanas
-  // load in place; a preview never posts.
+  // With JavaScript the city and thana are searchable, a city's thanas load in
+  // place and the total stands on the form; a preview never posts.
   import { browserApiUrl } from "@/lib/api/browser-url";
   import { enhanceLocationSelects, fetchLocationOptions } from "@/lib/checkout/location-select";
+  import { enhanceOrderForm } from "@/lib/checkout/order-form-total";
 
   for (const form of document.querySelectorAll<HTMLFormElement>("form[data-order-form]")) {
     if (form.hasAttribute("data-preview")) form.addEventListener("submit", (event) => event.preventDefault());
     const root = form.querySelector<HTMLElement>("[data-location-fields]");
     if (root) enhanceLocationSelects(root, { load: (level, parentId) => fetchLocationOptions(browserApiUrl(""), level, parentId) });
+    if (!form.hasAttribute("data-preview")) enhanceOrderForm(form);
   }
 </script>
 
@@ -239,6 +259,32 @@ const missing = !data
   :where(.scalius-order-form-option) :where(input) { accent-color: var(--of-focus); inline-size: 1.125rem; block-size: 1.125rem; margin: 0; }
   :where(.scalius-order-form-option-label) { flex: 1; }
   :where(.scalius-order-form-option-price) { font-weight: 600; font-variant-numeric: tabular-nums; }
+  :where(.scalius-order-form-delivery[hidden]) { display: none; }
+  :where(.scalius-order-form-delivery) :where(small) { display: block; font-size: var(--theme-text-small); opacity: 0.75; }
+  /* A fee being priced again is not shown as today's. */
+  :where([data-order-stale]) :where(.scalius-order-form-delivery .scalius-order-form-option-price) { visibility: hidden; }
+  /* The script's rows: the goods, delivery and total of the chosen place. */
+  :where(.scalius-order-form-summary):empty { margin-block-start: -0.75rem; }
+  :where(.scalius-order-form-rows, .scalius-order-form-note, .scalius-order-form-due) { margin: 0; }
+  :where(.scalius-order-form-rows) { display: grid; gap: 0.375rem; font-variant-numeric: tabular-nums; }
+  :where(.scalius-order-form-row) { display: flex; justify-content: space-between; gap: 0.75rem; }
+  :where(.scalius-order-form-row) > :where(dd) { margin: 0; text-align: end; font-weight: 500; }
+  :where(.scalius-order-form-row[data-summary-row="total"]) { padding-block-start: 0.5rem; border-block-start: 1px solid var(--of-line); font-size: var(--theme-text-section); font-weight: 600; }
+  :where(.scalius-order-form-note, .scalius-order-form-due) { font-size: var(--theme-text-small); line-height: 1.5; }
+  :where(.scalius-order-form-code) {
+    justify-self: start;
+    min-block-size: 2.75rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: var(--theme-text-small);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+    cursor: pointer;
+  }
+  :where(.scalius-order-form-code[hidden]) { display: none; }
   :where(.scalius-order-form-submit) {
     min-block-size: 3.25rem;
     margin-block-start: 0.25rem;

@@ -109,19 +109,23 @@ export async function buildCheckoutAttemptIdentity(
 
 /**
  * A storefront context checkout's identity: its request id and the hash of
- * what the buyer sent, bound to the context. The context's cart is not
- * hashed: its revision fences it, and after the commit clears it a retry
- * still replays (the same key with other details is refused).
+ * what was ordered: what the buyer sent and the context's delivery option and
+ * place, bound to the context. The context's cart is not hashed: its revision
+ * fences it, and after the commit clears it a retry still replays (the same
+ * key with other details is refused). Nor is a courier's rate token: a price
+ * lock every quote makes anew, checked when the order is placed; the option,
+ * the place and the reviewed quote's fingerprint say what was ordered.
  */
 export async function buildContextCheckoutAttemptIdentity(
   input: { checkoutRequestId: string; customerWhatsapp?: string | null; customerPhone?: string | null },
-  submitted: { contextId: string; body: Record<string, unknown> },
+  submitted: { contextId: string; delivery: Record<string, unknown>; body: Record<string, unknown> },
 ): Promise<CheckoutAttemptIdentity> {
   const checkoutRequestId = normalizeCheckoutRequestId(input.checkoutRequestId);
   const requestKey = await checkoutAttemptRequestKey(checkoutRequestId);
+  const { shippingRateToken: _priceLock, ...body } = submitted.body;
   return {
     requestKey,
-    requestHash: `context-input:v1:${await sha256Hex(stableStringify(submitted))}`,
+    requestHash: `context-input:v1:${await sha256Hex(stableStringify({ ...submitted, body }))}`,
     customerWhatsapp: normalizeCheckoutWhatsapp(input as CreateStorefrontOrderInput),
     checkoutRequestId,
     statusToken: buildCheckoutStatusTokenFromRequestKey(requestKey),

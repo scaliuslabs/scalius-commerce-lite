@@ -69,6 +69,12 @@ export interface ShopCopy {
     /** The product itself is gone from the storefront: no page to send the buyer to. */
     productUnavailable: string;
     viewProduct: string;
+    /** The button before the form knows the total (and without scripts): it places nothing. */
+    seeTotal: string;
+    /** On the review page: nothing is ordered yet, and `button` is what to press. */
+    notPlaced: (button: string) => string;
+    /** This form's checkout already placed an order: `button` places another. */
+    alreadySent: (button: string) => string;
   };
 }
 
@@ -121,6 +127,9 @@ const EN: ShopCopy = {
     unavailable: "This product can't be ordered on this page right now. Its page has all its options and details.",
     productUnavailable: "This product isn't available right now.",
     viewProduct: "View product and options",
+    seeTotal: "Check delivery and total",
+    notPlaced: (button) => `Your order is not placed yet. Check it, then press “${button}” below.`,
+    alreadySent: (button) => `An order was already sent from this form. Press “${button}” again only if you want another one.`,
   },
 };
 
@@ -173,6 +182,9 @@ const BN: ShopCopy = {
     unavailable: "এই পণ্যটি এখন এই পেজ থেকে অর্ডার করা যাচ্ছে না। পণ্যের পেজে এর সব অপশন ও বিস্তারিত আছে।",
     productUnavailable: "এই পণ্যটি এখন পাওয়া যাচ্ছে না।",
     viewProduct: "পণ্য ও অপশন দেখুন",
+    seeTotal: "ডেলিভারি চার্জ ও মোট দেখুন",
+    notPlaced: (button) => `আপনার অর্ডার এখনো দেওয়া হয়নি। সব দেখে নিয়ে নিচের “${button}” বোতামে চাপুন।`,
+    alreadySent: (button) => `এই ফর্ম থেকে আগেই একটি অর্ডার পাঠানো হয়েছে। আরেকটি অর্ডার চাইলে তবেই আবার “${button}” বোতামে চাপুন।`,
   },
 };
 

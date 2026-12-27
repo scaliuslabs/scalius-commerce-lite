@@ -107,7 +107,7 @@ export function quickBuyNoScriptForm(
         </noscript>`;
 }
 
-function newQuickCheckoutId(): string {
+export function newQuickCheckoutId(): string {
   return `chk_session_${nanoid()}`;
 }
 
