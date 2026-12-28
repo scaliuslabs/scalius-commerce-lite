@@ -4,7 +4,7 @@
 // every check here has a guard trigger behind it (migration 0224), so a write
 // that races another is refused with the same reason.
 import type { BatchItem } from "drizzle-orm/batch";
-import { and, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "@scalius/database/client";
 import { productPageOffers, products, productVariants, variantComponents } from "@scalius/database/schema";
@@ -32,6 +32,8 @@ import {
     type ProductMediaProjection,
 } from "../products";
 import { readStoreCurrency } from "../markets";
+import { inJsonArray } from "../../utils/in-json-array";
+import { qualifiedColumn } from "../../utils/qualified-column";
 import { containsText } from "../../utils/text-match";
 import { sanitizeSearchTokens, searchKeyColumn, searchKeys } from "../../search";
 import { getBarcodeIdentityKey } from "@scalius/shared/barcode-identity";
@@ -116,7 +118,9 @@ async function readSkuFacts(db: Database, ids: readonly string[]): Promise<Map<s
  * (`KIT_REFUSALS`): more than `KIT_COMPONENTS_MAX` items, an item twice, the
  * SKU itself, a deleted SKU, a gift card, a kit inside a kit, a kit that is
  * another kit's item, or a kit SKU that still holds stock. A SKU that becomes
- * a kit stops tracking stock of its own. Null when the product is gone.
+ * a kit stops tracking stock of its own, and one that stops being a kit tracks
+ * it again, from none: it is sold only once the merchant counts it or says it
+ * has no limit. Null when the product is gone.
  */
 export async function buildProductKitReplaceStatements(
     db: Database,
@@ -146,19 +150,59 @@ export async function buildProductKitReplaceStatements(
         if (kit.stock !== 0 || kit.reservedStock !== 0 || kit.preorderStock !== 0) refuse("kit_has_stock", { field: "variantId" });
     }
     const statements: SQLiteBatchItem[] = [db.delete(variantComponents).where(eq(variantComponents.kitVariantId, input.variantId))];
-    if (components.length > 0) {
-        statements.push(db.insert(variantComponents).values(components.map((component, position) => ({
-            kitVariantId: input.variantId,
-            componentVariantId: component.variantId,
-            quantity: component.quantity,
-            position,
-        }))));
-        // A kit has no stock of its own: its items carry it.
-        statements.push(db.update(productVariants).set({ trackInventory: false, updatedAt: sql`unixepoch()` })
-            .where(and(eq(productVariants.id, input.variantId), eq(productVariants.trackInventory, true))));
-    }
+    if (components.length > 0) statements.push(...kitItemStatements(db, input.variantId, components));
+    else if (kit.isKit) statements.push(db.update(productVariants).set({ trackInventory: true, updatedAt: sql`unixepoch()` })
+        .where(and(eq(productVariants.id, input.variantId), ne(productVariants.fulfillmentKind, "digital"))));
     statements.push(noteSellable(db, eq(productVariants.id, input.variantId)) as unknown as SQLiteBatchItem);
     return statements;
+}
+
+/** Makes a SKU a kit of these items: it has no stock of its own, its items carry it. */
+function kitItemStatements(db: Database, kitVariantId: string, items: ReadonlyArray<{ variantId: string; quantity: number }>): SQLiteBatchItem[] {
+    return [
+        db.insert(variantComponents).values(items.map((item, position) => ({ kitVariantId, componentVariantId: item.variantId, quantity: item.quantity, position }))),
+        db.update(productVariants).set({ trackInventory: false, updatedAt: sql`unixepoch()` })
+            .where(and(eq(productVariants.id, kitVariantId), eq(productVariants.trackInventory, true))),
+    ];
+}
+
+/** Which of these SKUs are kits, each with its items in order. */
+export async function readKitItems(db: Database, variantIds: readonly string[]): Promise<Map<string, Array<{ variantId: string; quantity: number; live: boolean }>>> {
+    const rows = await db.select({
+        kitId: variantComponents.kitVariantId,
+        variantId: variantComponents.componentVariantId,
+        quantity: variantComponents.quantity,
+        live: sql<number>`EXISTS (SELECT 1 FROM product_variants AS item_sku WHERE item_sku.id = ${qualifiedColumn(variantComponents.componentVariantId)} AND item_sku.deleted_at IS NULL)`.mapWith(Number),
+    }).from(variantComponents)
+        .where(inJsonArray(variantComponents.kitVariantId, variantIds))
+        .orderBy(variantComponents.kitVariantId, variantComponents.position)
+        .all();
+    const kits = new Map<string, Array<{ variantId: string; quantity: number; live: boolean }>>();
+    for (const { kitId, live, ...item } of rows) kits.set(kitId, [...(kits.get(kitId) ?? []), { ...item, live: live === 1 }]);
+    return kits;
+}
+
+/**
+ * A product copy's kits, made of the same items, and its page's offers. The
+ * copy's kit SKUs were created tracking stock, with none: one whose kit lost
+ * an item since stays so, never a SKU sold without limit.
+ */
+export function buildKitCopyStatements(
+    db: Database,
+    source: { productId: string; kits: Awaited<ReturnType<typeof readKitItems>> },
+    copy: { productId: string; idOf: ReadonlyMap<string, string> },
+): SQLiteBatchItem[] {
+    return [
+        ...[...source.kits].flatMap(([kitId, items]) => {
+            const copyId = copy.idOf.get(kitId);
+            return copyId && items.every((item) => item.live) ? kitItemStatements(db, copyId, items) : [];
+        }),
+        db.insert(productPageOffers).select(sql`
+            SELECT ${copy.productId}, ${productPageOffers.variantId}, ${productPageOffers.position}, unixepoch() FROM ${productPageOffers}
+            WHERE ${productPageOffers.productId} = ${source.productId}
+              AND EXISTS (SELECT 1 FROM product_variants AS offer_sku WHERE offer_sku.id = ${productPageOffers.variantId} AND offer_sku.deleted_at IS NULL)
+        `) as unknown as SQLiteBatchItem,
+    ];
 }
 
 /** Replaces the page's offers (SKUs of other products, in order). Null when the product is gone. */
