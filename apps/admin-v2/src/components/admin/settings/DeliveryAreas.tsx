@@ -54,7 +54,7 @@ import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { useSaveBar, problemsAt } from "../shared/SaveBar";
 import { SettingsCard, SettingsDialog, SettingsField } from "./SettingsPage";
 import { SettingsCheckbox } from "./SettingsCheckbox";
-import { sameFormValue } from "~/lib/form-values";
+import { changedFields, hasChanges, sameFormValue } from "~/lib/form-values";
 import { useCommand } from "~/lib/use-command";
 
 const PAGE_SIZE = 20;
@@ -126,18 +126,12 @@ function LocationForm({ country, level, location }: { country: string; level: nu
   const under = location ? placesUnder(descendantsOf(location)) : null;
   const top = level === 1;
   const save = useCommand({
-    mutationFn: (): Promise<unknown> => {
-      // Courier ids (externalIds) come from imports, matched by name.
-      const fields = {
-        name: draft.name.trim(),
-        parentId: top ? null : draft.parentId || null,
-        externalIds: (location?.externalIds ?? {}) as Record<string, string | number>,
-        metadata: (location?.metadata ?? {}) as Record<string, string>,
-        isActive: draft.isActive,
-      };
-      return location
-        ? apiData(putApiV1AdminSettingsDeliveryLocationsById({ path: { id: location.id }, body: fields }))
-        : apiData(postApiV1AdminSettingsDeliveryLocations({ body: { ...fields, countryCode: country, level } }));
+    mutationFn: async (): Promise<unknown> => {
+      const bodyOf = (from: typeof draft) => ({ name: from.name.trim(), parentId: top ? null : from.parentId || null, isActive: from.isActive });
+      if (!location) return apiData(postApiV1AdminSettingsDeliveryLocations({ body: { ...bodyOf(draft), externalIds: {}, metadata: {}, countryCode: country, level } }));
+      // Courier ids (externalIds) come from imports, matched by name: an edit here leaves them alone.
+      const body = changedFields(bodyOf(draft), bodyOf(saved));
+      return hasChanges(body) ? apiData(putApiV1AdminSettingsDeliveryLocationsById({ path: { id: location.id }, body })) : undefined;
     },
     onSuccess: refresh,
   });
