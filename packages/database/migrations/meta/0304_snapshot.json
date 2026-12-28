@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "e24b7b37-1090-4dcb-bc65-f850f40d6912",
-  "prevId": "3c4b39cd-86bd-42bd-bd5b-c0dbe8342dba",
+  "id": "7c7371f4-0674-4a54-ab97-76567153e50a",
+  "prevId": "e24b7b37-1090-4dcb-bc65-f850f40d6912",
   "tables": {
     "account": {
       "name": "account",
@@ -33024,6 +33024,14 @@
             "owner_id"
           ],
           "isUnique": false
+        },
+        "custom_field_values_media_text_idx": {
+          "name": "custom_field_values_media_text_idx",
+          "columns": [
+            "definition_id"
+          ],
+          "isUnique": false,
+          "where": "instr(\"custom_field_values\".\"value\", 'media') > 0"
         }
       },
       "foreignKeys": {
@@ -35037,6 +35045,14 @@
           ],
           "isUnique": false
         },
+        "translations_media_text_idx": {
+          "name": "translations_media_text_idx",
+          "columns": [
+            "id"
+          ],
+          "isUnique": false,
+          "where": "instr(\"translations\".\"fields\", 'media') > 0"
+        },
         "translations_search_name_pending_idx": {
           "name": "translations_search_name_pending_idx",
           "columns": [
@@ -35589,6 +35605,15 @@
           ],
           "isUnique": true,
           "where": "\"object_records\".\"handle\" IS NOT NULL"
+        },
+        "object_records_media_text": {
+          "name": "object_records_media_text",
+          "columns": [
+            "type_id",
+            "id"
+          ],
+          "isUnique": false,
+          "where": "instr(\"object_records\".\"data_json\", 'media') > 0"
         },
         "object_records_public_position": {
           "name": "object_records_public_position",

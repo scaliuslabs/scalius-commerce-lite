@@ -119,6 +119,7 @@ export const customFieldValues = sqliteTable("custom_field_values", {
         foreignColumns: [customFieldDefinitions.id, customFieldDefinitions.ownerType],
     }).onDelete("cascade"),
     index("custom_field_values_owner_idx").on(table.ownerType, table.ownerId),
+    index("custom_field_values_media_text_idx").on(table.definitionId).where(sql`instr(${table.value}, 'media') > 0`),
     check("custom_field_values_owner_type_check", sql.raw(`"owner_type" IN (${OWNER_TYPES_SQL})`)),
     check("custom_field_values_owner_id_length", sql`length(${table.ownerId}) BETWEEN 1 AND 128`),
     check("custom_field_values_value_length", sql`length(${table.value}) BETWEEN 1 AND 65536`),

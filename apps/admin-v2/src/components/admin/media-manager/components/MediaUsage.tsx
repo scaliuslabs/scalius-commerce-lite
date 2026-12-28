@@ -23,6 +23,11 @@ const KIND_LABEL = {
   social_image: "usageSocialImage",
   video_cover: "usageVideoCover",
   staff_photo: "usageStaffPhoto",
+  translation: "usageTranslation",
+  custom_field: "usageCustomField",
+  app_record: "usageAppRecord",
+  app: "usageApp",
+  settings: "usageSettings",
 } as const satisfies Record<Reference["kind"], keyof typeof mediaMessages.en>;
 
 const LINK = "font-medium text-link underline-offset-4 hover:underline";
@@ -48,6 +53,8 @@ function referenceLink(reference: Reference, text: string): ReactNode {
       return <Link className={LINK} to="/admin/settings/store">{text}</Link>;
     case "social_image":
       return <Link className={LINK} to="/admin/online-store/preferences">{text}</Link>;
+    case "app":
+      return <Link className={LINK} to="/admin/apps/$pluginId" params={{ pluginId: id }}>{text}</Link>;
     case "staff_photo":
       return <Link className={LINK} to="/admin/settings/users/$userId" params={{ userId: id }}>{text}</Link>;
     default:
@@ -105,6 +112,7 @@ export function MediaUsage({ file }: { file: Pick<LibraryMediaFile, "id" | "vers
               {data.orderCount === 1 ? t("ordersOne") : t("ordersMany", { count: data.orderCount })}
             </p>
           ) : null}
+          <p className="text-muted-foreground">{t("usageNotChecked")}</p>
         </>
       )}
     </section>

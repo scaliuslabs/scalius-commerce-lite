@@ -53909,7 +53909,7 @@ export type GetApiV1AdminMediaByIdUsageResponses = {
         data: {
             count: number;
             references: Array<{
-                kind: 'product' | 'category' | 'collection' | 'brand' | 'page' | 'article' | 'theme' | 'invoice' | 'social_link' | 'social_image' | 'video_cover' | 'staff_photo';
+                kind: 'product' | 'category' | 'collection' | 'brand' | 'page' | 'article' | 'theme' | 'invoice' | 'social_link' | 'social_image' | 'video_cover' | 'staff_photo' | 'translation' | 'custom_field' | 'app_record' | 'app' | 'settings';
                 id: string | null;
                 name: string | null;
                 trashed: boolean;
