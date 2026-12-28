@@ -402,9 +402,15 @@ function LanguageForm({ language }: { language: Language | null }) {
     toDraft,
     revisionOf: (from) => from.revision,
     latest,
-    send: async (next, from) => {
+    send: async (next, from, changed) => {
+      const named = changed(({ name, code }) => ({ name, code }));
+      // Under another code the API starts from that language's own text, so all of this one goes with it.
+      const languageData = named.code === undefined ? changed((draft) => draft.languageData) as Record<string, string> : next.languageData;
       await (from
-        ? apiData(putApiV1AdminSettingsCheckoutLanguagesById({ path: { id: from.id }, body: { ...next, expectedRevision: from.revision } }))
+        ? apiData(putApiV1AdminSettingsCheckoutLanguagesById({
+            path: { id: from.id },
+            body: { ...named, ...(Object.keys(languageData).length > 0 ? { languageData } : {}), expectedRevision: from.revision },
+          }))
         : apiData(postApiV1AdminSettingsCheckoutLanguages({ body: next })));
       await refresh();
     },

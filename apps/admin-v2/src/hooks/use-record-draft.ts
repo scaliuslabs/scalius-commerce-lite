@@ -2,7 +2,7 @@ import { useRef, useState, type SetStateAction } from "react";
 import { SaveConflict, type SaveBarEntry } from "~/components/admin/shared/SaveBar";
 import { freshDraft, mergeUneditedFields, rebaseSettingsDraft, type SettingsDraft } from "~/lib/draft-rebase";
 import { isAdminApiConflictError } from "~/lib/admin-api-error";
-import { sameFormValue } from "~/lib/form-values";
+import { changedBody, sameFormValue, type ChangedBody } from "~/lib/form-values";
 import type { MergeOptions } from "~/lib/three-way-merge";
 import { toast } from "~/lib/toast";
 import { useCommand } from "~/lib/use-command";
@@ -34,12 +34,16 @@ export function useRecordDraft<Item, T extends object>(record: Item | null, {
 }: {
   /** The record as the form edits it; null for a new one. */
   toDraft: (record: Item | null) => T;
-  /** Grows with every save of the record. */
-  revisionOf: (record: Item) => number;
+  /** Grows with every save of the record. Left out for a record the API keeps no version of: a newer one is a read that says something else. */
+  revisionOf?: (record: Item) => number;
   /** Reads the record again after a refused save; null when it is gone. */
-  latest: () => Promise<Item | null | undefined>;
-  /** Saves the draft against the version it was made on (`base`), then refreshes the reads. */
-  send: (draft: T, base: Item | null) => Promise<unknown>;
+  latest?: () => Promise<Item | null | undefined>;
+  /**
+   * Saves the draft against the version it was made on (`base`), then refreshes
+   * the reads. `changed(toBody)` is the part of the body this person changed:
+   * what an update sends.
+   */
+  send: (draft: T, base: Item | null, changed: ChangedBody<T>) => Promise<unknown>;
   /** Fields that change together, as one choice (`MergeOptions.coupled`). */
   coupled?: MergeOptions["coupled"];
   /** A draft or API body path → control id. */
@@ -51,13 +55,19 @@ export function useRecordDraft<Item, T extends object>(record: Item | null, {
 }) {
   type State = SettingsDraft<T, Item | null>;
   const [stored, setState] = useState<State>(() => freshDraft<T, Item | null>(toDraft(record), record));
-  const newer = (state: State, than: Item | null | undefined) =>
-    Boolean(state.savedRevision && (!than || revisionOf(state.savedRevision) > revisionOf(than)));
+  const [read, setRead] = useState(record);
+  /** Without versions, a read is newer when it says something else than the one before it. */
+  const newer = (item: Item, than: Item | null | undefined) =>
+    !than || (revisionOf ? revisionOf(item) > revisionOf(than) : !sameFormValue(toDraft(item), toDraft(than)));
+  const onto = (now: State, item: Item) => rebaseSettingsDraft<T, Item | null>(now, toDraft(item), item, coupled);
   let state = stored;
   // Forward only: right after a merge the parent may still hold the older read.
-  if (record && (!stored.savedRevision || revisionOf(record) > revisionOf(stored.savedRevision))) {
-    state = rebaseSettingsDraft<T, Item | null>(stored, toDraft(record), record, coupled);
-    setState(state);
+  if (record && record !== read) {
+    setRead(record);
+    if (newer(record, revisionOf ? stored.savedRevision : read)) {
+      state = onto(stored, record);
+      setState(state);
+    }
   }
   const current = useRef(state);
   current.current = state;
@@ -66,13 +76,13 @@ export function useRecordDraft<Item, T extends object>(record: Item | null, {
     mutationFn: async (): Promise<{ sent: T; before: Item | null | undefined; merged: boolean }> => {
       const { values, base, baseRevision, savedRevision } = current.current;
       try {
-        await send(values, baseRevision ?? null);
+        await send(values, baseRevision ?? null, changedBody(values, base));
         return { sent: values, before: savedRevision, merged: false };
       } catch (error) {
-        if (!baseRevision || !isAdminApiConflictError(error)) throw error;
+        if (!baseRevision || !latest || !isAdminApiConflictError(error)) throw error;
         const found = await latest();
         // A 409 with nothing newer saved is a rule the draft breaks: its own words say which.
-        if (!found || revisionOf(found) <= revisionOf(baseRevision)) throw error;
+        if (!found || !newer(found, baseRevision)) throw error;
         const theirs = toDraft(found);
         const { mergeSettingsDraft } = await import("~/lib/merge-document");
         const merged = await mergeSettingsDraft(base, theirs, values, {
@@ -89,14 +99,14 @@ export function useRecordDraft<Item, T extends object>(record: Item | null, {
           values: mergeUneditedFields(now.values, values, merged),
           savedValues: theirs, savedRevision: found, base: theirs, baseRevision: found,
         }));
-        await send(merged, found);
+        await send(merged, found, changedBody(merged, theirs));
         return { sent: merged, before: found, merged: true };
       }
     },
     onSuccess: ({ sent, before, merged }) => {
       if (merged) void import("~/lib/merge-document").then(({ mergedMessage }) => toast.success(mergedMessage()));
       // What was sent is saved; what was typed meanwhile stays, and the server's own spelling of it comes back clean.
-      setState((now) => newer(now, before)
+      setState((now) => now.savedRevision && now.savedRevision !== before && newer(now.savedRevision, before)
         ? { ...freshDraft<T, Item | null>(now.savedValues, now.savedRevision), values: mergeUneditedFields(now.values, sent, now.savedValues) }
         : { ...now, base: sent, savedValues: sent });
     },
@@ -108,6 +118,11 @@ export function useRecordDraft<Item, T extends object>(record: Item | null, {
     fields: fields && ((path: string) => fields(path, state.values)),
     save: () => save.mutateAsync(),
     discard: () => setState((now) => freshDraft(now.savedValues, now.savedRevision)),
+    /** The latest saved version under the edits: a field nobody edited here takes it. */
+    reload: latest && (async () => {
+      const found = await latest();
+      if (found) setState((now) => onto(now, found));
+    }),
   } satisfies SaveBarEntry;
   return {
     draft: state.values,

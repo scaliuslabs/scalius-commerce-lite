@@ -81,18 +81,17 @@ export function AttributeDialog({ open, attribute, onOpenChange }: AttributeDial
     }),
     revisionOf: (from) => from.revision,
     latest,
-    send: ({ options, valueType: type, slug: handle, unit: typedUnit, ...fields }, from) => {
-      // The values are also edited in their own editor: sent only when changed here.
-      const changed = options.join("\u0000") !== (from?.options ?? []).join("\u0000");
-      const body = {
+    send: (next, from, changed) => {
+      const body = ({ options, valueType: type, slug: handle, unit: typedUnit, ...fields }: typeof next) => ({
         ...fields,
         name: fields.name.trim(),
+        slug: handle || undefined,
         unit: type === "number" ? typedUnit.trim() || null : null,
-        ...(changed && (type === "text" || type === "enum") ? { values: options } : {}),
-      };
+        ...((type === "text" || type === "enum") && (from || options.length > 0) ? { values: options } : {}),
+      });
       return from
-        ? apiData(patchApiV1AdminResourcesAttributesById({ path: { id: from.id }, body: { ...body, slug: handle, expectedRevision: from.revision } }))
-        : apiData(postApiV1AdminResourcesAttributes({ body: { ...body, valueType: type, slug: handle || undefined } }));
+        ? apiData(patchApiV1AdminResourcesAttributesById({ path: { id: from.id }, body: { ...changed(body), expectedRevision: from.revision } }))
+        : apiData(postApiV1AdminResourcesAttributes({ body: { ...body(next), valueType: next.valueType } }));
     },
     fields: (path) => CONTROLS[path.split(".")[0]!],
     show: (path, value) => path === "groupId"

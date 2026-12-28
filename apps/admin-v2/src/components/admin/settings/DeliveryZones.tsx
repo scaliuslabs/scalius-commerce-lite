@@ -16,6 +16,7 @@ import { Textarea } from "~/components/ui/textarea";
 import { useHasPermission } from "~/contexts/PermissionContext";
 import { useCurrency } from "~/hooks/use-currency";
 import { byKey, rowsOf, useRecordDraft } from "~/hooks/use-record-draft";
+import { changedFields, type ChangedBody } from "~/lib/form-values";
 import { useWholeUnitPrices } from "~/components/admin/shared/MoneyInput";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { useProviderPortAccess } from "~/lib/provider-port-access";
@@ -196,6 +197,22 @@ export function toRateInput(rate: RateDraft, currency: string): RateInput {
     ...(pickup ? { pickupAddress: rate.pickupAddress.trim(), pickupHours: rate.pickupHours.trim() || null } : {}),
     isActive: rate.isActive,
   };
+}
+
+/** A zone's whole rate list, as the API takes it. */
+const ratesBody = (currency: string) => ({ rates }: { rates: Record<string, RateDraft> }) =>
+  ({ rates: rowsOf(rates).map((rate) => toRateInput(rate, currency)) });
+
+/** The rate list when it changed: a rate the zone has is named, with the fields that changed; the API keeps the rest. */
+function changedRates(changed: ChangedBody<{ rates: Record<string, RateDraft> }>, zone: Zone, currency: string): { rates?: RateInput[] } {
+  const saved = ratesBody(currency)({ rates: byKey(zone.rates.map((rate) => toDraft(rate, zone.currency))) }).rates;
+  const { rates } = changed(ratesBody(currency));
+  return rates ? {
+    rates: rates.map((rate) => {
+      const before = saved.find(({ id }) => id !== undefined && id === rate.id);
+      return before ? { id: before.id, ...changedFields(rate, before) } : rate;
+    }),
+  } : {};
 }
 
 /** API body paths (`rates.0.feeMinor`) and draft paths (`rates.<key>.fee`) to the controls showing them. */
@@ -773,16 +790,18 @@ function ZoneForm({ zone, zones }: { zone: Zone | null; zones: Zone[] }) {
     }),
     revisionOf: (from) => from.revision,
     latest: async () => (await queryClient.fetchQuery({ ...deliveryZonesQuery, staleTime: 0 })).zones.find((other) => other.id === zone?.id),
-    send: async (next, from) => {
-      const body = {
+    send: async (next, from, changed) => {
+      const body = ({ name, countries, places }: typeof next) => ({
         // The seeded name shown in this language, untouched, stays stored as it was.
-        name: from ? savedSeededName(from, next.name) : next.name.trim(),
-        ...zoneRegionsBody(next.countries, next.places),
-        rates: rowsOf(next.rates).map((rate) => toRateInput(rate, currency)),
-      };
+        name: from ? savedSeededName(from, name) : name.trim(),
+        ...zoneRegionsBody(countries, places),
+      });
       await (from
-        ? apiData(patchApiV1AdminResourcesShippingZonesById({ path: { id: from.id }, body: { ...body, expectedRevision: from.revision } }))
-        : apiData(postApiV1AdminResourcesShippingZones({ body })));
+        ? apiData(patchApiV1AdminResourcesShippingZonesById({
+          path: { id: from.id },
+          body: { ...changed(body), ...changedRates(changed, from, currency), expectedRevision: from.revision },
+        }))
+        : apiData(postApiV1AdminResourcesShippingZones({ body: { ...body(next), ...ratesBody(currency)(next) } })));
       await refresh();
     },
     fields: fieldId,
@@ -914,10 +933,10 @@ function PickupForm({ pickup }: { pickup: Zone }) {
     toDraft: (from) => ({ rates: byKey((from?.rates ?? []).map((rate) => toDraft(rate, pickup.currency))) }),
     revisionOf: (from) => from.revision,
     latest: async () => (await queryClient.fetchQuery({ ...deliveryZonesQuery, staleTime: 0 })).pickup,
-    send: async (next, from) => {
+    send: async (_draft, from, changed) => {
       await apiData(patchApiV1AdminResourcesShippingZonesById({
         path: { id: pickup.id },
-        body: { rates: rowsOf(next.rates).map((rate) => toRateInput(rate, pickup.currency)), expectedRevision: from!.revision },
+        body: { ...changedRates(changed, from!, pickup.currency), expectedRevision: from!.revision },
       }));
       await refresh();
     },

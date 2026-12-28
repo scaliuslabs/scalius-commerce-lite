@@ -285,11 +285,11 @@ function GroupForm({ group, config }: { group: TaxClassRecord | null; config: Ta
     toDraft: (from) => ({ name: from?.name ?? "", isExempt: from?.isExempt ?? false }),
     revisionOf: (from) => from.revision,
     latest: async () => (await queryClient.fetchQuery({ ...configurationQuery, staleTime: 0 })).classes.find((other) => other.id === group?.id),
-    send: async (next, from) => {
-      const body = { name: next.name.trim(), isExempt: next.isExempt };
+    send: async (next, from, changed) => {
+      const body = ({ name, isExempt }: typeof next) => ({ name: name.trim(), isExempt });
       await (from
-        ? apiData(patchApiV1AdminResourcesTaxClassesById({ path: { id: from.id }, body: { ...body, expectedRevision: from.revision } }))
-        : apiData(postApiV1AdminResourcesTaxClasses({ body })));
+        ? apiData(patchApiV1AdminResourcesTaxClassesById({ path: { id: from.id }, body: { ...changed(body), expectedRevision: from.revision } }))
+        : apiData(postApiV1AdminResourcesTaxClasses({ body: body(next) })));
       await refresh();
     },
     fields: (path) => ({ name: "tax-group-name", isExempt: "tax-group-exempt" } as Record<string, string>)[path],

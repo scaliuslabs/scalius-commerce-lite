@@ -287,11 +287,12 @@ function PreferencesCards() {
     }),
     revisionOf: (from) => from.revision,
     latest: () => queryClient.fetchQuery({ ...seoSettingsQueryOptions(), staleTime: 0 }),
-    send: async ({ productCatalogEnabled, includeUnavailableProducts, ...listing }, from) => {
+    send: async (_draft, from, changed) => {
+      const feeds = changed(({ productCatalogEnabled, includeUnavailableProducts }) => ({ productCatalogEnabled, includeUnavailableProducts }));
       await apiData(postApiV1AdminSettingsSeo({
         body: {
-          ...listing,
-          discovery: { feeds: { productCatalogEnabled, includeUnavailableProducts } },
+          ...changed(({ homepageTitle, homepageMetaDescription, socialImage }) => ({ homepageTitle, homepageMetaDescription, socialImage })),
+          ...(Object.keys(feeds).length > 0 ? { discovery: { feeds } } : {}),
           expectedRevision: from!.revision,
         },
       }));
