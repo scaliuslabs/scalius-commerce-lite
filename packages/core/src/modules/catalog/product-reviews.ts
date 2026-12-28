@@ -6,9 +6,10 @@
 // reads these tables through its own selects, never through the reviews
 // domain (no catalog -> reviews edge).
 import { base64UrlToText, textToBase64Url } from "@scalius/shared/base64url";
-import { and, asc, desc, eq, gt, isNull, lt, or, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, lt, or, type SQL } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { productReviews, productReviewStats, products } from "@scalius/database/schema";
+import { publicProductBaseConditions } from "../products";
 import { reviewsEnabledSql } from "../settings";
 import { deps } from "./declare-deps";
 
@@ -206,7 +207,7 @@ async function readPublishedReviews(
 }
 
 /**
- * The public review list of a buyer-visible product (active, not deleted),
+ * The public review list of a product the online store shows,
  * with its summary; `null` when the product is not public or reviews are off
  * (the route answers 404).
  */
@@ -221,7 +222,7 @@ export async function getPublicProductReviews(
     .select({ id: products.id, ...reviewStatsSelection() })
     .from(products)
     .leftJoin(productReviewStats, eq(productReviewStats.productId, products.id))
-    .where(and(eq(products.id, productId), eq(products.isActive, true), isNull(products.deletedAt)))
+    .where(and(eq(products.id, productId), ...publicProductBaseConditions({ named: true })))
     .get();
   if (!product || Number(product.reviewsEnabled) !== 1) return null;
   const summary = presentReviewSummary(product);

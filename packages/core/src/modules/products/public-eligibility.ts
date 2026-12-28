@@ -1,5 +1,5 @@
 import { products } from "@scalius/database/schema";
-import { eq, isNull, sql, type SQL } from "drizzle-orm";
+import { and, eq, isNull, sql, type SQL } from "drizzle-orm";
 import { generateInternalCode128Barcode } from "@scalius/shared/barcode-identity";
 import { filterEquals, filterNull } from "../../utils/in-json-array";
 import { productPublishedToChannelSql } from "./channel-publications";
@@ -156,6 +156,11 @@ export function publicProductBaseConditions(options: { named?: boolean } = {}): 
         productPublishedToChannelSql(sql`${products.id}`),
         publicProductHasBuyerResolvableSku(),
     ];
+}
+
+/** Whether a product already named is one the online store shows, as a column: 1 or 0. */
+export function publicProductSql(): SQL<number> {
+    return sql<number>`CASE WHEN ${and(...publicProductBaseConditions({ named: true }))} THEN 1 ELSE 0 END`;
 }
 
 /** The public products among those `named` names (a collection's picked or featured ids). */

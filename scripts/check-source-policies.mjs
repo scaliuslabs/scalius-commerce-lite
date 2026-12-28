@@ -973,6 +973,20 @@ export const policies = [
     sample: "const memCache = new Map();",
   },
   {
+    rule: "a read decides whether the online store shows a product with publicProductBaseConditions or publicProductSql, never from the SKU condition by hand",
+    why: "conditions written out by hand forgot the sales channel: a product the merchant took off the online store kept its sections, its reviews and its menu links",
+    paths: ["packages/core/src", "apps/api/src"],
+    allow: {
+      "packages/core/src/modules/products/public-eligibility.ts": "the one definition",
+      "packages/core/src/modules/products/catalog-projections.ts": "stores the same answer per product, with the channel beside it",
+      "packages/core/src/modules/catalog/feed.ts": "a feed publishes to its own channel and says why a product is left out",
+      "packages/core/src/modules/catalog/feed-diagnostics.ts": "the same, for the feed's report",
+      "packages/core/src/modules/catalog/home-lists.ts": "its candidates come from the stored answer",
+    },
+    forbid: [/publicProductHasBuyerResolvableSku\b/],
+    sample: "hasPage: sql<number>`${publicProductHasBuyerResolvableSku()}`,",
+  },
+  {
     rule: "API requests establish the async media presentation context",
     why: "the public media URL is per request; without the context it falls back to module state",
     paths: ["apps/api/src/runtime/base-app.ts"],

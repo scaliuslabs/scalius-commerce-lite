@@ -8,7 +8,7 @@ import {
   presentCatalogPrice,
   type ProductMediaProjection,
   type ProductMediaProjectionRow,
-  publicProductHasBuyerResolvableSku,
+  publicProductBaseConditions,
   resolveProductImageRepresentation,
   resolveProductMediaProjectionRows,
   resolveSkuImageRepresentation,
@@ -146,9 +146,7 @@ async function readPublicProductIdentity(db: Database, slug: string, translation
         .where(and(
             // A localized handle names its product too (MARKETS-DESIGN D9).
             productBySlugCondition(slug, translation),
-            eq(products.isActive, true),
-            isNull(products.deletedAt),
-            publicProductHasBuyerResolvableSku(),
+            ...publicProductBaseConditions(),
         ))
         .get();
 }
