@@ -95,6 +95,7 @@ export {
     getStaffGiftCardSummary,
     giftCardLiabilitySummary,
     listGiftCardsForStaff,
+    liveGiftCardOpens,
     updateGiftCardForStaff,
     type GiftCardListFilter,
     type StaffGiftCardDetail,

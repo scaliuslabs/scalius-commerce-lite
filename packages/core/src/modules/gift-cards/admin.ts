@@ -13,7 +13,7 @@ import { customers, giftCards, giftCardTransactions, orders, user } from "@scali
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../errors";
 import type { GiftCardSource, GiftCardStatus, GiftCardTransactionKind } from "./browser";
 import { GIFT_CARD_MAX_AMOUNT_MINOR, giftCardKeyReused, giftCardWriteActor } from "./issue";
-import { giftCardIdFromRequestKey, giftCardBase64Url } from "./crypto";
+import { decryptGiftCardCode, deriveGiftCardKeys, giftCardIdFromRequestKey, giftCardBase64Url } from "./crypto";
 import { buildGiftCardTransactionInsert, isGiftCardIdempotencyConflict, isGiftCardLedgerError } from "./ledger";
 import { maskGiftCardRecipient } from "./mask";
 
@@ -497,4 +497,22 @@ export async function updateGiftCardForStaff(db: Database, input: GiftCardUpdate
         throw new ConflictError("This gift card changed since you opened it. Reload it and try again.");
     }
     return getStaffGiftCardSummary(db, input.giftCardId);
+}
+
+/** Cards one check opens: after a change of key, those sold under the earlier one stand among the first. */
+const CARDS_A_KEY_IS_TRIED_ON = 20;
+
+/**
+ * Whether this key opens the store's gift cards that still hold money; null
+ * when there is none. Its answer is false after the installed key was
+ * replaced, while putting the earlier one back still saves every card.
+ */
+export async function liveGiftCardOpens(db: Database, credentialEncryptionKey: string): Promise<boolean | null> {
+    // Word for word the condition of gift_cards_live_idx.
+    const cards = await db.select({ sealed: giftCards.codeCiphertext }).from(giftCards)
+        .where(sql`${giftCards.status} = 'active' AND ${giftCards.balanceMinor} > 0`)
+        .limit(CARDS_A_KEY_IS_TRIED_ON).all();
+    if (cards.length === 0) return null;
+    const keys = await deriveGiftCardKeys(credentialEncryptionKey);
+    return Promise.all(cards.map(({ sealed }) => decryptGiftCardCode(keys, sealed))).then(() => true, () => false);
 }
