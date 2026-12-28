@@ -5,7 +5,9 @@
 	"compatibility_flags": [
 		"nodejs_compat",
 		"global_fetch_strictly_public",
-		"disable_nodejs_process_v2"
+		"disable_nodejs_process_v2",
+		// The bindings arrive with each request; code that imports them past it finds nothing.
+		"disallow_importable_env"
 	],
 	// No `limits`: the small capacity config. A standard capacity deploy (`pnpm run deploy --capacity standard`)
 	// adds limits.cpu_ms 30000 to the generated build config (scripts/capacity.mjs).

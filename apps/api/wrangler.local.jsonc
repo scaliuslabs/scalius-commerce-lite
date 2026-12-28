@@ -5,7 +5,8 @@
   "compatibility_flags": [
     "nodejs_compat",
     "global_fetch_strictly_public",
-    "disable_nodejs_process_v2"
+    "disable_nodejs_process_v2",
+    "disallow_importable_env"
   ],
   // Part of every public cache key; `wrangler dev` assigns a fresh id on every
   // start and reload, so local caches never serve the previous code's payload.
