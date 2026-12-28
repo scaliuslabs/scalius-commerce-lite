@@ -20,6 +20,7 @@ import type {
   ValidatedAuthorizationRequest,
 } from "./types";
 import { cleanAgentLabelOrNull } from "@scalius/shared/agent-label";
+import { dashboardLink } from "../utils/dashboard-link";
 
 const AUTHORIZATION_TTL_MS = 10 * 60 * 1000;
 const COMPLETION_CLAIM_TTL_MS = 60 * 1000;
@@ -31,12 +32,6 @@ function getResourceFromCanonicalUrl(value: string, env: Env): AgentResource {
   if (value === `${origin}/api/v1/mcp/dashboard`) return "dashboard";
   if (value === `${origin}/api/v1/mcp/storefront`) return "storefront";
   throw new Error("OAuth request contains an unsupported protected resource");
-}
-
-function getDashboardAuthorizationUrl(requestId: string, env: Env): string {
-  const dashboardOrigin = env.BETTER_AUTH_URL?.trim();
-  if (!dashboardOrigin) throw new Error("BETTER_AUTH_URL is required for OAuth consent");
-  return `${new URL(dashboardOrigin).origin}/admin/settings/agent-access/authorize/${requestId}`;
 }
 
 function requireEncryptionKey(env: Env): string {
@@ -82,7 +77,7 @@ export async function beginAgentAuthorization(
 
   return {
     requestId,
-    dashboardUrl: getDashboardAuthorizationUrl(requestId, env),
+    dashboardUrl: dashboardLink(env, `/admin/settings/agent-access/authorize/${requestId}`),
     expiresAt: expiresAt.toISOString(),
   };
 }

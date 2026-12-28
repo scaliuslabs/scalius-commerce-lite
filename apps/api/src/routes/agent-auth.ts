@@ -25,6 +25,7 @@ import {
 } from "@scalius/core/modules/agent-access";
 import { cleanAgentLabel } from "@scalius/shared/agent-label";
 import { jsonBody, jsonResponse } from "../schemas/responses";
+import { dashboardLink } from "../utils/dashboard-link";
 
 const app = new OpenAPIHono<{ Bindings: Env }>();
 const DEVICE_TTL_SECONDS = 600;
@@ -49,12 +50,6 @@ function randomBase64Url(bytes: number): string {
 
 function randomUserCode(): string {
   return randomString(USER_CODE_ALPHABET, 8);
-}
-
-function verificationUri(env: Env): string {
-  const configured = env.BETTER_AUTH_URL?.trim();
-  if (!configured) throw new ValidationError("Dashboard pairing URL is not configured");
-  return `${new URL(configured).origin}/connect`;
 }
 
 const startRoute = createRoute({
@@ -131,7 +126,7 @@ app.openapi(startRoute, async (c) => {
   return c.json({
     deviceCode,
     userCode,
-    verificationUri: verificationUri(c.env),
+    verificationUri: dashboardLink(c.env, "/connect"),
     intervalSeconds: POLL_INTERVAL_SECONDS,
     expiresInSeconds: DEVICE_TTL_SECONDS,
     resource: body.resource,
