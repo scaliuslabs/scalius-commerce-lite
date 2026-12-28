@@ -45,10 +45,12 @@ const STANDS_BEHIND: Readonly<Record<string, readonly string[]>> = {
   product_attribute_values: ["product_attributes"],
   // Who shows a file in a text, and who claims one for deletion, write one row first (media-references/reference-guard.ts).
   media: ["checkout_fences"],
+  // An agent's key ends with its grant; one renewed in the same moment was used just before.
+  agent_credentials: ["agent_grants"],
   // Every change of who may do what moves one number (auth/rbac/access-step.ts).
   ...Object.fromEntries(["user_roles", "user_permissions", "role_permissions", "roles"].map((table) => [table, ["system_kv"]])),
   // How many there are: whoever adds one holds the row of the caps.
-  ...Object.fromEntries(["markets", "store_languages", "price_lists"].map((table) => [table, ["checkout_fences"]])),
+  ...Object.fromEntries(["markets", "store_languages", "price_lists", "delivery_zones"].map((table) => [table, ["checkout_fences"]])),
   plugin_customer_roles: ["customers"],
   // A change of the tax settings holds one row for them all (`holdNamed`).
   ...Object.fromEntries(["tax_settings", "tax_classes", "tax_regions", "tax_rates"].map((table) => [table, ["checkout_fences"]])),

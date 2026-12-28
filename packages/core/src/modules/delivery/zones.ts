@@ -26,7 +26,7 @@ import { leftOutLimit, leftOutLimitMessage } from "../../utils/list-limits";
 import { matchAdminArea } from "@scalius/shared/address";
 import { addressRulesFor } from "@scalius/shared/address-metadata";
 import { DELIVERY_HIERARCHY_COUNTRY, normalizeMarketCountry } from "@scalius/shared/markets";
-import {
+import { holdNamed,
   buildBatchGuard,
   isBatchGuardError,
   safeBatch,
@@ -1381,6 +1381,7 @@ export async function applyDeliveryZoneTemplate(
     try {
         await safeBatch(db, [
             // Two staff applying a template at once: only the first creates zones.
+            holdNamed(db, "caps"),
             buildBatchGuard(db, sql`NOT EXISTS (SELECT 1 FROM delivery_zones)`, TEMPLATE_GUARD),
             ...statements,
         ] as never);
