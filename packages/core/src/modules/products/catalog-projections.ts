@@ -32,12 +32,13 @@ import {
     productVariantOptionValues,
     products,
     productVariants,
+    systemKv,
 } from "@scalius/database/schema";
 import { chunkForD1, type Database, holdCacheClock, holdNamed, holdRow, safeBatch } from "@scalius/database/client";
 import { advanceCacheDeps } from "@scalius/database/cache-dep-writes";
 import { facetScopeCountsSelect } from "@scalius/database/derived-projections";
 import type { BatchItem } from "drizzle-orm/batch";
-import { and, asc, eq, gt, isNull, lte, sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import { and, asc, eq, gt, isNull, lt, lte, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { OPTION_FACET_KEY_PREFIX } from "@scalius/shared/catalog-attributes";
 import { buildBuyerCatalogPricingProjection } from "./buyer-projection";
@@ -46,6 +47,7 @@ import { productPublishedToChannelSql } from "./channel-publications";
 import { sellableUnitsSql } from "./kits";
 import { storeDefaultLowStockThresholdSql } from "./low-stock-policy";
 import { canonicalAttributeNumberSql } from "../../utils/attribute-number-sql";
+import { inJsonArray } from "../../utils/in-json-array";
 import { translatedNamesStatement } from "../../search/translated-names";
 
 type SQLiteBatchItem = BatchItem<"sqlite">;
@@ -417,34 +419,100 @@ export function catalogBuyerStateRefreshStatementsForSkus(
 }
 
 /**
- * Buyer-state refresh after a reservation took units of the given SKUs (each
- * checkout). Taking units changes a product's row only when a SKU just ran
- * out, or when its card SKU left its band: a SKU that still has units had
- * them before, and nothing else in the row reads stock. So a product is
- * recomputed from all its SKUs only then (or while it has no row yet).
+ * The products whose card a reservation of the given SKUs changed. Taking
+ * units changes a product's row only when a SKU just ran out, or when its card
+ * SKU left its band: a SKU that still has units had them before, and nothing
+ * else in the row reads stock. So a product is worked out again from all its
+ * SKUs only then (or while it has no row yet).
  */
+function soldProductsSource(ids: readonly string[]): { from: SQL; where: SQL } {
+    const units = sellableUnitsSql({
+        id: sql`taken_sku.id`, stock: sql`taken_sku.stock`, reservedStock: sql`taken_sku.reserved_stock`,
+        track: sql`taken_sku.track_inventory`, fulfillmentKind: sql`taken_sku.fulfillment_kind`,
+    });
+    const band = cardAvailabilityBandSql({ id: sql`taken.id`, lowStockThreshold: sql`taken.low_stock_threshold` }, sql`taken.units`);
+    return {
+        from: sql`(
+                SELECT taken_sku.id, taken_sku.product_id, taken_sku.low_stock_threshold, ${units} AS units
+                FROM product_variants AS taken_sku
+                WHERE taken_sku.id IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(ids)}))
+            ) AS taken
+            LEFT JOIN product_buyer_state AS kept_state ON kept_state.product_id = taken.product_id`,
+        where: sql`(kept_state.product_id IS NULL OR taken.units = 0
+               OR (kept_state.sku_id = taken.id AND kept_state.availability_band <> ${band}))`,
+    };
+}
+
+/** Buyer-state refresh in the batch of a reservation staff made (an amendment, an order brought back). */
 export function catalogBuyerStateRefreshStatementsAfterReservation(
     db: Database,
     skuIds: readonly string[],
 ): SQLiteBatchItem[] {
     return chunkForD1(uniqueIds(skuIds), CATALOG_PROJECTION_PRODUCTS_PER_CALL).flatMap((ids) => {
-        const units = sellableUnitsSql({
-            id: sql`taken_sku.id`, stock: sql`taken_sku.stock`, reservedStock: sql`taken_sku.reserved_stock`,
-            track: sql`taken_sku.track_inventory`, fulfillmentKind: sql`taken_sku.fulfillment_kind`,
-        });
-        const band = cardAvailabilityBandSql({ id: sql`taken.id`, lowStockThreshold: sql`taken.low_stock_threshold` }, sql`taken.units`);
-        const on = (column: SQL) => sql`${column} IN (
-            SELECT taken.product_id FROM (
-                SELECT taken_sku.id, taken_sku.product_id, taken_sku.low_stock_threshold, ${units} AS units
-                FROM product_variants AS taken_sku
-                WHERE taken_sku.id IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(ids)}))
-            ) AS taken
-            LEFT JOIN product_buyer_state AS kept_state ON kept_state.product_id = taken.product_id
-            WHERE kept_state.product_id IS NULL OR taken.units = 0
-               OR (kept_state.sku_id = taken.id AND kept_state.availability_band <> ${band})
-        )`;
+        const sold = soldProductsSource(ids);
+        const on = (column: SQL) => sql`${column} IN (SELECT taken.product_id FROM ${sold.from} WHERE ${sold.where})`;
         return buyerStateRefresh(db, { on, pricing: on(sql`${products.id}`) });
     });
+}
+
+/** The queue of products a checkout sold out of their band: `system_kv` key, with a version as its value. */
+export const SOLD_PRODUCTS_PREFIX = "catalog:cards:";
+
+/**
+ * The same for a checkout: it only notes the products, and `refreshSoldProducts`
+ * works them out once the order stands. The refresh is a large statement, and a
+ * database that plans it anew each time (PostgreSQL) spent most of an order's
+ * time on it with the SKU's row held, though all but one order in thousands
+ * change no card. The note commits with the order, so a runner that dies before
+ * the refresh leaves it to the projection drain.
+ */
+export function noteSoldProducts(db: Database, skuIds: readonly string[]): SQLiteBatchItem[] {
+    return chunkForD1(uniqueIds(skuIds), CATALOG_PROJECTION_PRODUCTS_PER_CALL).map((ids) => {
+        const sold = soldProductsSource(ids);
+        return db.insert(systemKv).select(db.selectDistinct({
+            key: sql<string>`${sql.raw(`'${SOLD_PRODUCTS_PREFIX}'`)} || taken.product_id`.as("key"),
+            value: sql<string>`'1'`.as("value"),
+            expiresAt: sql<number | null>`CAST(NULL AS INTEGER)`.as("expires_at"),
+        }).from(sold.from).where(sold.where) as never)
+            // Another sale before the refresh: a new version, so the refresh that read the old one leaves the note.
+            .onConflictDoUpdate({ target: systemKv.key, set: { value: sql`CAST(CAST(${systemKv.value} AS INTEGER) + 1 AS TEXT)` } })
+            .returning({ key: systemKv.key }) as unknown as SQLiteBatchItem;
+    });
+}
+
+/** The products a batch's `noteSoldProducts` noted, from its results. */
+export function soldProductsOf(statementResults: readonly unknown[]): string[] {
+    return statementResults.flatMap((rows) => (Array.isArray(rows) ? rows as Array<{ key?: unknown }> : []).flatMap(({ key }) =>
+        typeof key === "string" && key.startsWith(SOLD_PRODUCTS_PREFIX) ? [key.slice(SOLD_PRODUCTS_PREFIX.length)] : []));
+}
+
+/** The queue's rows, as a primary-key range (`;` follows `:`). */
+export function soldProductsQueued() {
+    return and(gt(systemKv.key, SOLD_PRODUCTS_PREFIX), lt(systemKv.key, "catalog:cards;"))!;
+}
+
+/**
+ * Works out the noted products again, `productIds` or the next chunk of all,
+ * and takes their notes away in the same batch. A sale that notes one of them
+ * meanwhile changes its version (or waits for this batch and notes it anew), so
+ * its note stays.
+ */
+export async function refreshSoldProducts(db: Database, productIds?: readonly string[]): Promise<{ processed: number; done: boolean }> {
+    const limit = CATALOG_PROJECTION_PRODUCTS_PER_CALL;
+    const notes = await db.select({ key: systemKv.key, value: systemKv.value }).from(systemKv)
+        .where(productIds ? inJsonArray(systemKv.key, productIds.slice(0, limit).map((id) => `${SOLD_PRODUCTS_PREFIX}${id}`)) : soldProductsQueued())
+        .orderBy(asc(systemKv.key)).limit(limit);
+    if (notes.length === 0) return { processed: 0, done: true };
+    const ids = notes.map(({ key }) => key.slice(SOLD_PRODUCTS_PREFIX.length));
+    const read = JSON.stringify(notes.map(({ key, value }) => `${value} ${key}`));
+    await safeBatch(db, [
+        ...buyerStateRefresh(db, idScope("product", ids)),
+        db.delete(systemKv).where(and(
+            inJsonArray(systemKv.key, notes.map(({ key }) => key)),
+            sql`${systemKv.value} || ' ' || ${systemKv.key} IN (SELECT CAST(value AS TEXT) FROM json_each(${read}))`,
+        )),
+    ] as never);
+    return { processed: notes.length, done: notes.length < limit };
 }
 
 /**

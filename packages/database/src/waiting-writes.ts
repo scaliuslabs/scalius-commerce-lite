@@ -24,6 +24,8 @@ export const WAITING_TABLES: ReadonlySet<string> = new Set([
   // What a sale leaves for the next drain to do, and the listing row it moves.
   "sellable_changes",
   "product_buyer_state",
+  // Every order's drain picks from the same due events.
+  "event_outbox",
   // One bell and one inbox for the whole staff.
   "staff_alert_state",
   "conversation_inbox_counts",

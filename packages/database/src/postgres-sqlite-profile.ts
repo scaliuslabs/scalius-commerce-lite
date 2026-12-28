@@ -466,6 +466,13 @@ const POSTGRES_JSON_VALUE_PARAMETER_HINT = "/* scalius:json-value */";
 const POSTGRES_INDEXED_JSON_HINT = "/* scalius:as-indexed */";
 
 /**
+ * After the LIMIT of a claim's own row pick: rows another claim holds are
+ * passed over instead of waited for. A comment to the databases that run one
+ * write at a time.
+ */
+export const PASS_OVER_TAKEN_ROWS = "/* scalius:pass-over-taken-rows */";
+
+/**
  * An inert comment opts a hot json_each() source into a JSONB-valued Postgres
  * table function. SQLite/Turso ignore the comment and retain their native JSON
  * subtype; PostgreSQL avoids reparsing the same nested object for every field.
@@ -1192,7 +1199,7 @@ export function compileSqliteStatementForPostgres(
   }
   return {
     ...compiled,
-    sql: typeJsonEditValues(compiled.sql, typeof parameters === "number" ? undefined : parameters),
+    sql: typeJsonEditValues(compiled.sql, typeof parameters === "number" ? undefined : parameters).replaceAll(PASS_OVER_TAKEN_ROWS, "FOR UPDATE SKIP LOCKED"),
   };
 }
 

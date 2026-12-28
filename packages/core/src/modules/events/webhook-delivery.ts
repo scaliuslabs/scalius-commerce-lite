@@ -39,7 +39,7 @@ import {
 import type { ProtectedCustomerData } from "@scalius/shared/plugins/protected-data";
 import { checkOutboundUrl } from "@scalius/shared/outbound-url";
 import { providerFetch } from "../../integrations/provider-fetch";
-import { and, asc, desc, eq, gte, inArray, lt, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, lte, or, sql, type SQL } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { ConflictError, NotFoundError, ValidationError } from "../../errors";
 import {
@@ -482,7 +482,12 @@ export async function processWebhookDelivery(options: {
       WEBHOOK_DELIVERY_QUEUE.finish(db, eq(webhookDeliveries.id, deliveryId), WEBHOOK_DELIVERY_QUEUE.heldBy(claimId), attemptColumns(result)),
       db.update(webhookSubscriptions)
         .set({ failureStreak: 0, failingSince: null, lastSuccessAt: sql`unixepoch()`, updatedAt: sql`unixepoch()` })
-        .where(eq(webhookSubscriptions.id, subscription.id)),
+        // Every delivery of a busy endpoint meets on this row: it is written when it ends a failure, else once a minute.
+        .where(and(eq(webhookSubscriptions.id, subscription.id), or(
+          gt(webhookSubscriptions.failureStreak, 0),
+          isNull(webhookSubscriptions.lastSuccessAt),
+          lte(webhookSubscriptions.lastSuccessAt, sql`unixepoch() - 60`),
+        ))),
       // The endpoint answers again: the rows that waited for it go on.
       ...(subscription.failureStreak > 0 ? [resumeEndpointDeliveries(db, subscription.id)] : []),
     ] as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);

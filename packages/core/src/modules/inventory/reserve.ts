@@ -1,6 +1,6 @@
 // Stock an order holds: `reserved_stock` goes up, `stock` stays until the units leave the shelf.
 
-import { catalogBuyerStateRefreshStatementsAfterReservation, channelUnlinkedOnHandSql, effectiveLowStockThresholdSql } from "../products";
+import { catalogBuyerStateRefreshStatementsAfterReservation, noteSoldProducts, channelUnlinkedOnHandSql, effectiveLowStockThresholdSql } from "../products";
 import { eq, and, sql, isNull, SQL, type SQLWrapper } from "drizzle-orm";
 import { inventoryMovements, products, productVariants } from "@scalius/database/schema";
 import { databaseError, isBatchGuardError, isDatabaseError, safeBatch, type Database } from "@scalius/database/client";
@@ -57,6 +57,11 @@ export interface ReserveStockBatchOptions {
    * caller's read batch. The batch asks the SKU itself again.
    */
   variantStates?: readonly ReservationVariantState[];
+  /**
+   * The products whose card this changes are noted in the batch and worked out by the caller once it is committed
+   * (`soldProductsOf`, `refreshSoldProducts`): a checkout, whose buyers wait for each other on the SKU's row.
+   */
+  cardsLater?: boolean;
   /**
    * The sales channel the order sells from (`orders.sales_channel_id`,
    * MARKETS-DESIGN D6): a regular reservation needs the units at its linked
@@ -233,8 +238,8 @@ export async function prepareStockReservationBatch(
         marker: INVENTORY_RESERVATION_CONFLICT,
         allowed: reservableSql(pool, options.salesChannelId),
       }),
-      // Buyer state reads the counters this batch just wrote.
-      ...catalogBuyerStateRefreshStatementsAfterReservation(db, trackedEntries.map((entry) => entry.variantId)),
+      // Buyer state reads the counters this batch just wrote; a checkout notes what it changed and works it out after.
+      ...(options.cardsLater ? noteSoldProducts : catalogBuyerStateRefreshStatementsAfterReservation)(db, trackedEntries.map((entry) => entry.variantId)),
     ] as SQLiteBatchItem[],
     resolveIdempotentReplay,
     availabilityTransitions: (statementResults) =>
