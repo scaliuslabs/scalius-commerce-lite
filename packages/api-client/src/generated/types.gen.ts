@@ -10382,6 +10382,7 @@ export type AppDetail = AppSummary & {
             src: string;
             placement: string;
             pages: Array<string>;
+            consent: 'necessary' | 'analytics' | 'marketing';
         }>;
         /**
          * Templates and page presets the store's theme cannot use after upgrading them from the version they were written for; the theme editor leaves them out.
@@ -14104,6 +14105,7 @@ export type GetApiV1StorefrontLayoutResponses = {
                 src: string;
                 placement: 'head' | 'body-end';
                 pages: Array<'all' | 'home' | 'product' | 'listing'>;
+                consent: 'necessary' | 'analytics' | 'marketing';
             }>;
             /**
              * Active apps' pixels (plugin-sdk docs/storefront.md#pixels): sandboxed, after `consent`.

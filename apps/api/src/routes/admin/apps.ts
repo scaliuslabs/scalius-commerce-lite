@@ -135,6 +135,7 @@ import { registerAppUploadRoutes } from "./apps-uploads";
 import { appPermission } from "@scalius/core/auth/rbac/app-rights";
 import { countPermissionHolders } from "@scalius/core/auth/rbac/helpers";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
+import { SCRIPT_CONSENTS, scriptConsent } from "@scalius/shared/plugins/script-consent";
 import { ANY_STAFF } from "@scalius/core/auth/rbac/route-permissions/shared";
 
 // The plugin host with its lifecycle hooks and the operation catalogue (risk
@@ -466,7 +467,7 @@ const appDetailSchema = appSummarySchema.extend({
     skins: z.array(z.object({ id: z.string(), name: z.string(), target: z.string() })),
     /** Ready-made looks the Theme page's template library offers while the app is active. */
     templates: z.array(z.object({ id: z.string(), name: z.string(), description: z.string().nullable() })),
-    scripts: z.array(z.object({ src: z.string(), placement: z.string(), pages: z.array(z.string()) })),
+    scripts: z.array(z.object({ src: z.string(), placement: z.string(), pages: z.array(z.string()), consent: z.enum(SCRIPT_CONSENTS) })),
     themeProblems: z.array(z.object({
       kind: z.enum(["template", "page-preset"]),
       id: z.string(),
@@ -825,7 +826,7 @@ async function detail(c: Context<{ Bindings: Env }>, installation: PluginInstall
       templates: manifest.storefront.templates
         .filter((template) => !themeProblems.some((problem) => problem.kind === "template" && problem.id === template.id))
         .map((template) => ({ id: template.id, name: said(template.name), description: template.description ? said(template.description) : null })),
-      scripts: manifest.storefront.scripts.map((script) => ({ src: script.src, placement: script.placement, pages: [...script.pages] })),
+      scripts: manifest.storefront.scripts.map((script) => ({ src: script.src, placement: script.placement, pages: [...script.pages], consent: scriptConsent(script.consent) })),
       // The first reason each; the app's developer sees every refused value in `scalius-plugin validate`.
       themeProblems: themeProblems.map(({ kind, id, name, problem }) => ({ kind, id, name, problem })),
     },

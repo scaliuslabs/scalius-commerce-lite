@@ -11,6 +11,7 @@ import { SVG_FILE_CSP } from "@scalius/shared/http-security";
 import { STOREFRONT_COMPONENT_TARGETS, STOREFRONT_UI_SLOTS } from "@scalius/shared/plugins/storefront-protocol";
 import { BUYER_CHROME_CHECKER_HEADER } from "@scalius/shared/plugins/buyer-chrome-mark";
 import { PLUGIN_STOREFRONT_SCRIPT_PAGES } from "@scalius/shared/plugins/manifest";
+import { SCRIPT_CONSENTS } from "@scalius/shared/plugins/script-consent";
 import { SCRIPT_CONSENT_TYPES } from "@scalius/shared/script-consent-type";
 import { PIXEL_CONSENT_CATEGORIES, PIXEL_EVENT_NAMES } from "@scalius/shared/plugins/buyer-events";
 import { PROTECTED_CUSTOMER_DATA } from "@scalius/shared/plugins/protected-data";
@@ -438,6 +439,7 @@ const layoutDataSchema = z.object({
     src: z.string(),
     placement: z.enum(["head", "body-end"]),
     pages: z.array(z.enum(PLUGIN_STOREFRONT_SCRIPT_PAGES)),
+    consent: z.enum(SCRIPT_CONSENTS),
   })),
   appPixels: z.array(z.object({
     pluginId: z.string(),
