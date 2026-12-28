@@ -429,9 +429,10 @@ export function pluginSettingIssues(schema: PluginSettingsSchema, stored: unknow
 
 /**
  * Stored values read against the schema as it is now (the app may have been
- * updated since they were saved): every valid value is kept, an unknown key
- * is dropped, a value never set or no longer valid falls back to the field's
- * default, `null` stays cleared (absent) and an empty text stays empty.
+ * updated since they were saved): every valid value is kept, a list without
+ * the entries that are not (`readableEntries`), an unknown key is dropped, a
+ * value never set or no longer valid falls back to the field's default, `null`
+ * stays cleared (absent) and an empty text stays empty.
  * Never fails; secrets are never resolved.
  */
 export function resolvePluginSettingValues(schema: PluginSettingsSchema, stored: unknown): PluginSettingValues {
@@ -450,7 +451,7 @@ export function resolvePluginSettingValues(schema: PluginSettingsSchema, stored:
       result[field.key] = "";
       continue;
     }
-    const parsed = valueSchema(field).safeParse(field.type === "list" ? withReadableItemLinks(field.fields, raw) : raw);
+    const parsed = valueSchema(field).safeParse(Array.isArray(raw) ? readableEntries(field, raw) : raw);
     if (parsed.success) result[field.key] = parsed.data;
     else if (fallback !== undefined) result[field.key] = fallback;
   }
@@ -458,21 +459,35 @@ export function resolvePluginSettingValues(schema: PluginSettingsSchema, stored:
 }
 
 /**
- * A list's items with each link the link rule refuses now (it once took any
- * `/` path) read as no link, or the item left out when its link is required,
- * so one stale link never drops the whole list. A save still refuses it.
+ * The entries of a stored list, choice of several or products that still
+ * parse, at most as many as the field takes now, so one that no longer does
+ * never drops the rest. In a list's item, an optional field that does not
+ * parse reads as unset, one the field no longer has is left out, and an item
+ * without a required one goes. A save still refuses them all.
  */
-function withReadableItemLinks(fields: readonly PluginSettingItemField[], raw: unknown): unknown {
-  const links = fields.filter((itemField) => itemField.type === "link");
-  if (links.length === 0 || !Array.isArray(raw)) return raw;
-  const refused = (value: unknown) => typeof value === "string" && value !== "" && !isPluginLinkValue(value);
+function readableEntries(field: PluginSettingField, raw: readonly unknown[]): unknown[] {
+  if (field.type === "multiselect") {
+    const options = new Set<unknown>(field.options.map((option) => option.value));
+    return raw.filter((entry) => options.has(entry)).slice(0, field.options.length);
+  }
+  if (field.type === "products") return raw.filter((entry) => typeof entry === "string" && PLUGIN_PRODUCT_ID.test(entry)).slice(0, PLUGIN_SETTING_PRODUCTS_MAX);
+  if (field.type !== "list") return [...raw];
   return raw.flatMap((item) => {
-    if (typeof item !== "object" || item === null || Array.isArray(item)) return [item];
-    const stale = links.filter((itemField) => refused((item as Record<string, unknown>)[itemField.key]));
-    if (stale.length === 0) return [item];
-    if (stale.some((itemField) => itemField.required)) return [];
-    return [{ ...item, ...Object.fromEntries(stale.map((itemField) => [itemField.key, null])) }];
-  });
+    if (typeof item !== "object" || item === null || Array.isArray(item)) return [];
+    const read: Record<string, unknown> = {};
+    for (const itemField of field.fields) {
+      const value = (item as Record<string, unknown>)[itemField.key];
+      if (value === undefined || ((value === null || value === "") && !itemField.required)) {
+        if (value !== undefined) read[itemField.key] = value;
+        else if (itemField.required) return [];
+        continue;
+      }
+      if (valueSchema(itemField).safeParse(value).success) read[itemField.key] = value;
+      else if (itemField.required) return [];
+      else read[itemField.key] = null;
+    }
+    return [read];
+  }).slice(0, field.max);
 }
 
 /**
