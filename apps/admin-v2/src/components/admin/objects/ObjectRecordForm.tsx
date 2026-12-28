@@ -2,7 +2,7 @@
 // field's type exactly as the Custom data card draws it, then its status and
 // handle. The page's save bar saves it under the revision the page loaded.
 // Publishing needs every required field.
-import { useCreateDraft } from "~/components/admin/shared/use-create-draft";
+import { LazyCreateDraft } from "~/components/admin/shared/LazyCreateDraft";
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -113,7 +113,6 @@ function EntryFormPage({ definition, initial }: { definition: ObjectType; initia
   const problems = entryProblems(definition, form, context);
   const base = entryFormOf(definition, saved);
   const edited = changedKeys(definition, form, base);
-  useCreateDraft({ enabled: !initial && canEdit, read: () => form, restore: setForm });
   const listUrl = `/admin/objects/${definition.handle}`;
 
   const problemText = (type: CustomFieldType, problem: DraftProblem): string => {
@@ -156,6 +155,7 @@ function EntryFormPage({ definition, initial }: { definition: ObjectType; initia
       />
       <div className="flex flex-col gap-4">
         <SaveErrorBanner />
+        <LazyCreateDraft enabled={!initial && canEdit} read={() => form} restore={setForm} />
         {canEdit ? null : <ReadOnlyNotice />}
         <fieldset disabled={!canEdit} className="min-w-0">
           <div className="grid gap-4 lg:grid-cols-3">

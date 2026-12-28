@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "~/lib/toast";
 import { Truck } from "lucide-react";
@@ -13,7 +13,11 @@ import { suppliersQueryOptions, useSupplierAction, type Supplier } from "~/lib/a
 import { DocumentList } from "./DocumentList";
 import { SUPPLIER_TABS, supplierListQuery, type SupplierTab } from "./purchasing-list-state";
 import { PurchasingProblemBanner, readPurchasingProblem, type PurchasingProblem } from "./purchasing-problem";
-import { SupplierDialog } from "./SupplierDialog";
+import { lazy } from "~/lib/lazy";
+import { useOpenedOnce } from "~/hooks/use-opened-once";
+
+/** Its fields load with the first Add or Edit. */
+const SupplierDialog = lazy(() => import("./SupplierDialog").then((module) => ({ default: module.SupplierDialog })));
 
 /** Who the store buys from: add, edit, archive (never delete: past purchase orders keep them). */
 export function SupplierList({ tab, onTabChange }: { tab: SupplierTab; onTabChange: (tab: SupplierTab) => void }) {
@@ -23,6 +27,7 @@ export function SupplierList({ tab, onTabChange }: { tab: SupplierTab; onTabChan
   // The last supplier opened stays set while its dialog closes, so the dialog never jumps.
   const [editing, setEditing] = useState<Supplier | null>(null);
   const [editOpen, setEditOpen] = useState(false);
+  const dialogUsed = useOpenedOnce(editOpen);
   const [session, setSession] = useState(0);
   const [archiving, setArchiving] = useState<Supplier | null>(null);
   const [problem, setProblem] = useState<{ kind: "archive" | "unarchive"; problem: PurchasingProblem } | null>(null);
@@ -148,7 +153,7 @@ export function SupplierList({ tab, onTabChange }: { tab: SupplierTab; onTabChan
           action: addButton ?? undefined,
         }}
       />
-      <SupplierDialog key={session} supplier={editing} open={editOpen && canEdit} onOpenChange={setEditOpen} />
+      {dialogUsed ? <Suspense fallback={null}><SupplierDialog key={session} supplier={editing} open={editOpen && canEdit} onOpenChange={setEditOpen} /></Suspense> : null}
       <ConfirmDialog
         open={archiving !== null && canEdit}
         onOpenChange={action.guardClose((open) => { if (!open) setArchiving(null); })}

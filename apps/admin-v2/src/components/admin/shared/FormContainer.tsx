@@ -7,7 +7,7 @@ import { Page } from "@/components/admin/resource/Page";
 import { ReadOnlyNotice } from "@/components/admin/resource/ReadOnlyNotice";
 import { SaveBarProvider, SaveErrorBanner, useSaveScope } from "./SaveBar";
 import { useFormSaveBar } from "./use-form-save-bar";
-import { useCreateDraft } from "./use-create-draft";
+import { LazyCreateDraft } from "./LazyCreateDraft";
 import { PresenceSlot, announceSave } from "~/lib/realtime/store";
 import { changedFieldNames } from "~/lib/realtime/changed-fields";
 import type { ChangedBody } from "~/lib/form-values";
@@ -104,12 +104,6 @@ function EditorForm<TFieldValues extends FieldValues, TTransformedValues extends
     takeNewerRecord(form, newer, true);
   });
   useFormSaveBar({ form, saving, locked: !canSave, save: announcingSave, savedValues, record, reload });
-  useCreateDraft({
-    enabled: creating && canSave,
-    read: () => form.getValues(),
-    // Restored values are unsaved changes against the empty form.
-    restore: (values) => form.reset(values as TFieldValues, { keepDefaultValues: true }),
-  });
   const scope = useSaveScope();
   // Read while rendering, so react-hook-form keeps the tree current for the presence calls.
   void form.formState.dirtyFields;
@@ -140,6 +134,12 @@ function EditorForm<TFieldValues extends FieldValues, TTransformedValues extends
       {/* A flex gap, so the banner's hidden placeholder adds no space. */}
       <div className="flex flex-col gap-4">
         <SaveErrorBanner />
+        <LazyCreateDraft
+          enabled={creating && canSave}
+          read={() => form.getValues()}
+          // Restored values are unsaved changes against the empty form.
+          restore={(values) => form.reset(values, { keepDefaultValues: true })}
+        />
         {canSave ? null : readOnlyNotice ?? <ReadOnlyNotice />}
         {/* Without the save permission the record opens read-only. */}
         <fieldset disabled={!canSave && disableFieldsWhenReadOnly} className="min-w-0">

@@ -1,7 +1,7 @@
 // Settings › Policies › Warranty policies (Wave B §5.3): the list with each
 // policy's summary, revision and "Used by N products"; add, edit (a new
 // revision), archive and restore.
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { MoreHorizontal } from "lucide-react";
 import { toast } from "~/lib/toast";
@@ -20,7 +20,11 @@ import { SettingsCard, SettingsCardLoading } from "../SettingsPage";
 import { SettingsLoadFailure } from "../SettingsLoadFailure";
 import { useArchiveWarrantyPolicy, warrantyPoliciesQueryOptions, type WarrantyPolicy } from "../../warranty/warranty-api";
 import { warrantySummary } from "../../warranty/warranty-format";
-import { WarrantyPolicyDialog } from "./WarrantyPolicyDialog";
+import { lazy } from "~/lib/lazy";
+import { useOpenedOnce } from "~/hooks/use-opened-once";
+
+/** Its fields load with the first Add or Edit. */
+const WarrantyPolicyDialog = lazy(() => import("./WarrantyPolicyDialog").then((module) => ({ default: module.WarrantyPolicyDialog })));
 
 export function WarrantyPoliciesManager() {
   const t = useMessages(warrantyMessages);
@@ -28,6 +32,7 @@ export function WarrantyPoliciesManager() {
   const [showArchived, setShowArchived] = useState(false);
   const { data, isError, refetch } = useQuery(warrantyPoliciesQueryOptions(showArchived));
   const [editing, setEditing] = useState<{ policy: WarrantyPolicy | null } | null>(null);
+  const dialogUsed = useOpenedOnce(editing !== null);
   const [archiving, setArchiving] = useState<WarrantyPolicy | null>(null);
   const archive = useArchiveWarrantyPolicy();
 
@@ -102,11 +107,15 @@ export function WarrantyPoliciesManager() {
           </>
         }
       />
-      <WarrantyPolicyDialog
-        policy={editing?.policy ?? null}
-        open={editing !== null}
-        onOpenChange={(open) => (open ? undefined : setEditing(null))}
-      />
+      {dialogUsed ? (
+        <Suspense fallback={null}>
+          <WarrantyPolicyDialog
+            policy={editing?.policy ?? null}
+            open={editing !== null}
+            onOpenChange={(open) => (open ? undefined : setEditing(null))}
+          />
+        </Suspense>
+      ) : null}
       <ConfirmDialog
         open={archiving !== null}
         onOpenChange={(open) => (open ? undefined : setArchiving(null))}

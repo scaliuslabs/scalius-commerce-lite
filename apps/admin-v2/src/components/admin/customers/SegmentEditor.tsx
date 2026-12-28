@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useCreateDraft } from "~/components/admin/shared/use-create-draft";
+import { LazyCreateDraft } from "~/components/admin/shared/LazyCreateDraft";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
@@ -114,7 +114,6 @@ function SegmentEditorPage({ segment }: { segment: CustomerSegment | null }) {
   const { definition, problems } = useMemo(() => definitionFromDraft(draft), [draft]);
   const nameProblem = segmentNameProblem(draft.name);
   const dirty = canEdit && entry.dirty && !sameSegmentDraft(draft, draftFromSegment(base));
-  useCreateDraft({ enabled: !segment && canEdit, read: () => draft, restore: setDraft });
   const hasCustomField = draft.conditions.some((condition) => condition.field === "custom_field");
   const definitions = useQuery({ ...customFieldDefinitionsQueryOptions(), enabled: hasCustomField });
   const customerFields = definitions.isError
@@ -174,6 +173,7 @@ function SegmentEditorPage({ segment }: { segment: CustomerSegment | null }) {
       />
       <div className="flex flex-col gap-4">
         <SaveErrorBanner />
+        <LazyCreateDraft enabled={!segment && canEdit} read={() => draft} restore={setDraft} />
         {canEdit ? null : <ReadOnlyNotice />}
         <fieldset disabled={!canEdit} className="min-w-0">
           <div className="grid gap-4 lg:grid-cols-3">

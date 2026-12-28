@@ -1,6 +1,6 @@
 // How a form's unsaved edits move onto a newer saved version: the rules the
 // settings form and the record draft share, apart from both.
-import { sameFormValue } from "~/lib/form-values";
+import { freshDraft, sameFormValue, type SettingsDraft } from "~/lib/form-values";
 import type { MergeOptions } from "~/lib/three-way-merge";
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -26,24 +26,6 @@ export function mergeUneditedFields<T extends object>(current: T, baseline: T, i
       : mine) as T[keyof T];
   }
   return next;
-}
-
-/**
- * A card's draft: what the merchant typed (`values`), the latest saved
- * version under it (`savedValues`, what Discard returns to), and the version
- * the edits were made against (`base`, `baseRevision`): the save asserts
- * `baseRevision`, so a refetch never moves the version an edit claims.
- */
-export interface SettingsDraft<T, R> {
-  values: T;
-  savedValues: T;
-  savedRevision: R | undefined;
-  base: T;
-  baseRevision: R | undefined;
-}
-
-export function freshDraft<T, R>(values: T, revision: R | undefined): SettingsDraft<T, R> {
-  return { values, savedValues: values, savedRevision: revision, base: values, baseRevision: revision };
 }
 
 /** Both saves changed the same value, differently (what `threeWayMerge` lists; that module loads only once a save is refused). */

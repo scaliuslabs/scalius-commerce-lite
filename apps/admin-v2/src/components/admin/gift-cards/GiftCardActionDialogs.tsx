@@ -21,10 +21,8 @@ import { Label } from "~/components/ui/label";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
 import { Textarea } from "~/components/ui/textarea";
-import { translate, useMessages } from "~/i18n";
-import { giftCardsMessages, type GiftCardMessageKey } from "~/i18n/gift-cards";
-import { isAdminApiConflictError } from "~/lib/admin-api-error";
-import { getServerFnError } from "~/lib/api-helpers";
+import { useMessages } from "~/i18n";
+import { giftCardsMessages } from "~/i18n/gift-cards";
 import { giftCardQueryOptions, type GiftCardDetail } from "~/lib/api-query-options/gift-cards";
 import { GiftCardCustomerPicker } from "./GiftCardCustomerPicker";
 import { Field, FieldRow } from "~/components/ui/field";
@@ -38,18 +36,9 @@ import {
   type AdjustDirection,
   type AdjustErrors,
 } from "./gift-card-format";
-import { useAdjustGiftCard, useUpdateGiftCard, type UpdateGiftCardInput } from "./use-gift-card-mutations";
+import { giftCardErrorText, useAdjustGiftCard, useUpdateGiftCard, type UpdateGiftCardInput } from "./use-gift-card-mutations";
 import { DateInput } from "~/components/ui/date-input";
 import { CommandKeyNotice } from "~/components/admin/shared/CommandKeyNotice";
-
-/**
- * What a failed gift-card write says. A 409 is the version check: someone
- * changed the card, which has been reloaded (the mutations refetch it).
- */
-export function giftCardErrorText(error: unknown, fallback: GiftCardMessageKey): string {
-  if (isAdminApiConflictError(error)) return translate(giftCardsMessages, "conflict");
-  return getServerFnError(error, translate(giftCardsMessages, fallback));
-}
 
 /**
  * The shell every card action shares: title, help, an error banner, the form and a

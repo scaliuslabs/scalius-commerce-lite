@@ -1,8 +1,7 @@
-import { useRef, useState, type SetStateAction } from "react";
+import { useEffect, useRef, useState, type SetStateAction } from "react";
 import type { SaveBarEntry } from "~/components/admin/shared/SaveBar";
-import { freshDraft, mergeUneditedFields, rebaseSettingsDraft, type SettingsDraft } from "~/lib/draft-rebase";
 import { isAdminApiConflictError } from "~/lib/admin-api-error";
-import { changedBody, sameFormValue, type ChangedBody } from "~/lib/form-values";
+import { changedBody, freshDraft, sameFormValue, type ChangedBody, type SettingsDraft } from "~/lib/form-values";
 import type { MergeOptions } from "~/lib/three-way-merge";
 import { useCommand } from "~/lib/use-command";
 
@@ -11,6 +10,15 @@ export const byKey = <Row extends { key: string }>(rows: readonly Row[]): Record
   Object.fromEntries(rows.map((row) => [row.key, row]));
 /** Those rows as a list again; a row the merge removed is gone. */
 export const rowsOf = <Row,>(rows: Record<string, Row>): Row[] => Object.values(rows).filter(Boolean);
+
+/**
+ * What moves edits onto a newer version. It loads with the first edit: a form
+ * without edits takes any version as it is. Until it is here the edits keep
+ * the version they were made on, so a save that met a colleague's is refused
+ * and merged, never written over it.
+ */
+let rules: typeof import("~/lib/draft-rebase") | undefined;
+const loadRules = async () => (rules ??= await import("~/lib/draft-rebase"));
 
 /**
  * The draft of one record its page or list already read (a delivery zone, a
@@ -64,18 +72,26 @@ export function useRecordDraft<Item, T extends object>(record: Item | null, {
   const [started, setStarted] = useState(session);
   // Forward only: right after a merge the parent may still hold the older read.
   const behind = (now: State, item: Item | null): item is Item => !!item && item !== now.savedRevision && newer(item, now.savedRevision);
+  const edited = (now: State) => !sameFormValue(now.values, now.savedValues);
   /** A newer version under the edits. */
   const onto = (now: State, item: Item): State => {
-    const next = rebaseSettingsDraft<T, Item | null>(now, toDraft(item), item, coupled);
+    if (!rules || !edited(now)) return fresh(item);
+    const next = rules.rebaseSettingsDraft<T, Item | null>(now, toDraft(item), item, coupled);
     // A save the API never refuses is made on the latest read, so it names this person's changes and none of a colleague's.
     return latest ? next : { ...next, base: next.savedValues, baseRevision: item };
   };
   let state = stored;
   if (session !== started) setStarted(session);
-  if (session !== started ? session : behind(stored, record)) {
+  if (session !== started ? session : behind(stored, record) && (rules || !edited(stored))) {
     state = session !== started ? fresh(record) : onto(stored, record!);
     setState(state);
   }
+  const dirty = edited(state);
+  const [, ruled] = useState(false);
+  useEffect(() => {
+    // Read again once they are here: a newer version may be waiting.
+    if (dirty && !rules) void loadRules().then(() => ruled(true), () => undefined);
+  }, [dirty]);
   const current = useRef(state);
   current.current = state;
 
@@ -87,7 +103,7 @@ export function useRecordDraft<Item, T extends object>(record: Item | null, {
         return { sent: values, before: savedRevision };
       } catch (error) {
         if (!baseRevision || !latest || !isAdminApiConflictError(error)) throw error;
-        const { mergeRefusedSave } = await import("~/lib/merge-document");
+        const [{ mergeRefusedSave }, { mergeUneditedFields }] = await Promise.all([import("~/lib/merge-document"), loadRules()]);
         return mergeRefusedSave<T, Item>(error, { values, base, baseRevision }, {
           toDraft, newer, latest, send, coupled, fields, describe, show,
           // What was typed since Save was pressed stays, on top of the merge.
@@ -97,19 +113,19 @@ export function useRecordDraft<Item, T extends object>(record: Item | null, {
     },
     // What was sent is saved; what was typed meanwhile stays, and the server's own spelling of it comes back clean.
     onSuccess: ({ sent, before }) => setState((now) => behind({ ...now, savedRevision: before }, now.savedRevision ?? null)
-      ? { ...freshDraft(now.savedValues, now.savedRevision), values: mergeUneditedFields(now.values, sent, now.savedValues) }
+      ? { ...freshDraft(now.savedValues, now.savedRevision), values: rules ? rules.mergeUneditedFields(now.values, sent, now.savedValues) : now.values }
       : { ...now, base: sent, savedValues: sent }),
   });
 
   const entry = {
-    dirty: !sameFormValue(state.values, state.savedValues),
+    dirty,
     saving: save.isPending,
     fields: fields && ((path: string) => fields(path, state.values)),
     save: () => save.mutateAsync(),
     discard: () => setState((now) => freshDraft(now.savedValues, now.savedRevision)),
     /** The latest saved version under the edits: a field nobody edited here takes it. */
     reload: latest && (async () => {
-      const found = await latest();
+      const [found] = await Promise.all([latest(), loadRules()]);
       if (found) setState((now) => onto(now, found));
     }),
   } satisfies SaveBarEntry;

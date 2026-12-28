@@ -51,7 +51,7 @@ import {
   type ServiceHealth,
   type ServiceItem,
 } from "./app-services";
-import { useAppMutationResult } from "./AppDialogs";
+import { useAppMutationResult } from "./use-app-mutation-result";
 import { AppIcon } from "./AppIcon";
 import { AppSettingControl, settingFieldId, type AppSettingsDraftApi } from "./AppSettingsForm";
 import { appPagePath } from "./ui/nav-pages";

@@ -9,8 +9,8 @@ import { translate } from "~/i18n";
 import { savedNotOnText } from "~/i18n/api-refusals";
 import { saveBarMessages } from "~/i18n/save-bar";
 import type { MergeOptions } from "~/lib/three-way-merge";
-import { freshDraft, mergeUneditedFields, rebaseSettingsDraft, type SettingsDraft } from "~/lib/draft-rebase";
-import { changedBody, sameFormValue, type ChangedBody } from "~/lib/form-values";
+import { mergeUneditedFields, rebaseSettingsDraft } from "~/lib/draft-rebase";
+import { changedBody, freshDraft, sameFormValue, type ChangedBody, type SettingsDraft } from "~/lib/form-values";
 import { useCommand } from "~/lib/use-command";
 
 /**

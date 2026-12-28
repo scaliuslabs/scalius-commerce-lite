@@ -7,7 +7,7 @@ import { Page } from "~/components/admin/resource/Page";
 import { PageHeader } from "~/components/admin/resource/PageHeader";
 import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
 import { UnsavedChangesGuard } from "~/components/admin/shared/UnsavedChangesGuard";
-import { useCreateDraft } from "~/components/admin/shared/use-create-draft";
+import { LazyCreateDraft } from "~/components/admin/shared/LazyCreateDraft";
 import { Button } from "~/components/ui/button";
 import { useMessages } from "~/i18n";
 import { purchasingMessages } from "~/i18n/purchasing";
@@ -98,7 +98,7 @@ export function useStockDocumentEditor<TDocument extends DocumentRef, TDraft ext
   // The revision the edits were made on: a newer one elsewhere is a conflict.
   const revision = form.base?.revision ?? null;
   // A new document's lines survive a reload (no save bar here: the page clears it).
-  const kept = useCreateDraft({ enabled: !document, dirty, read: () => draft, restore: (values: TDraft) => setDraft(() => values) });
+  const kept = useRef<{ clear: () => void }>(null);
   const addedIds = useMemo(() => new Set(draft.lines.map((line) => line.variantId)), [draft.lines]);
 
   const open = (id: string) => navigate({ ...DOCUMENT_KINDS[kind].detail(id), replace: true });
@@ -106,7 +106,7 @@ export function useStockDocumentEditor<TDocument extends DocumentRef, TDraft ext
   /** Saves the draft as it is now; the sent copy becomes the saved one. */
   const saveNow = async () => {
     await form.entry.save();
-    if (!document) kept.clear();
+    if (!document) kept.current?.clear();
     return saved.current!;
   };
 
@@ -122,7 +122,7 @@ export function useStockDocumentEditor<TDocument extends DocumentRef, TDraft ext
   return {
     kind, document, draft: effective, revision, dirty, busy, showErrors, reveal, addedIds, remove, confirmDelete, setConfirmDelete,
     navigationDirty: dirty && !leaving,
-    offer: kept.offer,
+    offer: <LazyCreateDraft handle={kept} enabled={!document} dirty={dirty} read={() => draft} restore={(values: TDraft) => setDraft(() => values)} />,
     problem: banner(failedAction === "act" ? text.actFailed : text.saveFailed),
     update: (patch: Partial<TDraft>) => setDraft((current) => ({ ...current, ...patch })),
     updateLine: (variantId: string, patch: Partial<TLine>) => setDraft((current) => ({
@@ -271,7 +271,7 @@ export function StockDocumentEditorPage({ editor, title, displayNumber, status, 
           </>
         )}
       />
-      {editor.offer ? <div className="mb-4">{editor.offer}</div> : null}
+      <div className="mb-4 empty:hidden">{editor.offer}</div>
       {notice}
       {editor.problem ? <div className="mb-4">{editor.problem}</div> : null}
       <DocumentColumns main={main} side={side} />

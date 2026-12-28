@@ -46,6 +46,24 @@ export type ChangedBody<T> = <B extends object>(toBody: (values: T) => B, needs?
 export const changedBody = <T,>(values: T, before: T): ChangedBody<T> =>
   (toBody, needs) => changedFields(toBody(values), toBody(before), needs);
 
+/**
+ * A card's draft: what the merchant typed (`values`), the latest saved
+ * version under it (`savedValues`, what Discard returns to), and the version
+ * the edits were made against (`base`, `baseRevision`): the save asserts
+ * `baseRevision`, so a refetch never moves the version an edit claims.
+ */
+export interface SettingsDraft<T, R> {
+  values: T;
+  savedValues: T;
+  savedRevision: R | undefined;
+  base: T;
+  baseRevision: R | undefined;
+}
+
+export function freshDraft<T, R>(values: T, revision: R | undefined): SettingsDraft<T, R> {
+  return { values, savedValues: values, savedRevision: revision, base: values, baseRevision: revision };
+}
+
 /** Use only for domain sets; ordered rows and payment methods must keep their order. */
 export function sortedUniqueStrings<T extends string>(values: readonly T[]): T[] {
   return [...new Set(values)].sort();

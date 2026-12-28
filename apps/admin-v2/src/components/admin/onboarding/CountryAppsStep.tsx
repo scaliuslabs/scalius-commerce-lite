@@ -8,7 +8,7 @@
 //   shows it.
 // A Bangladesh store also sees its starting delivery charges
 // (BangladeshDeliveryCharges: Inside and Outside Dhaka) once an app is on.
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Badge } from "~/components/ui/badge";
@@ -20,12 +20,16 @@ import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { appQueryOptions, appsQueryOptions, type AppListing, type AppSummary } from "~/lib/api-query-options/apps";
 import { countryName } from "~/lib/country-name";
 import { PLACE_ADDRESS_COUNTRY } from "@scalius/shared/places";
-import { ActivateAppDialog } from "../apps/AppDialogs";
+import { lazy } from "~/lib/lazy";
+import { useOpenedOnce } from "~/hooks/use-opened-once";
 import { localizedAppDetail } from "../apps/app-detail-text";
 import { localizedApp } from "../apps/app-text";
 import { FeatureChecklist } from "../apps/FeatureChecklist";
 import { AppIcon } from "../apps/AppIcon";
 import { BangladeshDeliveryCharges } from "./BangladeshDeliveryCharges";
+
+/** What the app may do, asked before it is turned on: loads with the first Activate. */
+const ActivateAppDialog = lazy(() => import("../apps/AppDialogs").then((module) => ({ default: module.ActivateAppDialog })));
 
 const isOn = (app: AppSummary) => app.status === "active" && !app.needsApproval;
 
@@ -56,6 +60,7 @@ function InstalledApp({ app }: { app: AppSummary }) {
   const { hasPermission, isSuperAdmin } = usePermissions();
   const detail = useQuery({ ...appQueryOptions(app.id), enabled: isSuperAdmin || hasPermission(ADMIN_PERMISSIONS.APPS_MANAGE) });
   const [activating, setActivating] = useState(false);
+  const dialogUsed = useOpenedOnce(activating);
   const name = localizedApp(app, locale).name;
   return (
     <section className="flex flex-col gap-3" aria-label={name}>
@@ -77,7 +82,7 @@ function InstalledApp({ app }: { app: AppSummary }) {
           ) : (
             <p className="text-body text-muted-foreground">{t("countryAppAsk", { app: name })}</p>
           )}
-          {detail.data ? <ActivateAppDialog app={detail.data} open={activating} onOpenChange={setActivating} /> : null}
+          {dialogUsed && detail.data ? <Suspense fallback={null}><ActivateAppDialog app={detail.data} open={activating} onOpenChange={setActivating} /></Suspense> : null}
         </>
       )}
     </section>

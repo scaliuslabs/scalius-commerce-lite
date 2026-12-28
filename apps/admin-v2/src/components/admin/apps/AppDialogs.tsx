@@ -28,12 +28,13 @@ import { useLocale, useMessages } from "~/i18n";
 import { installedAppsMessages } from "~/i18n/apps";
 import { appsLifecycleMessages } from "~/i18n/apps-lifecycle";
 import { type AppDetail } from "~/lib/api-query-options/apps";
-import { activateApp, appErrorCode, appFieldInTheme, deactivateApp, isAppChangedError, uninstallApp } from "~/lib/api-mutations/apps";
+import { activateApp, appErrorCode, appFieldInTheme, deactivateApp, uninstallApp } from "~/lib/api-mutations/apps";
 import { queryKeys } from "~/lib/query-keys";
 import { AppAccess } from "./AppAccess";
 import { providerConfigured } from "./app-settings-draft";
 import { ThemeAppFallbackNotice } from "./ThemeAppParts";
 import { useCommand } from "~/lib/use-command";
+import { useAppMutationResult } from "./use-app-mutation-result";
 
 interface DialogProps {
   app: AppDetail;
@@ -58,30 +59,6 @@ function AppServicesLost({ app }: { app: AppDetail }) {
       </AlertDescription>
     </Alert>
   );
-}
-
-/** Shared outcome handling: the fresh app, the list, and an app hook that failed without stopping the change. */
-export function useAppMutationResult(app: Pick<AppDetail, "id" | "name">) {
-  const t = useMessages(installedAppsMessages);
-  const queryClient = useQueryClient();
-  return {
-    applied(next: AppDetail | null, hookError: string | null, message: string) {
-      if (next) queryClient.setQueryData(queryKeys.apps.detail(app.id), next);
-      void queryClient.invalidateQueries({ queryKey: queryKeys.apps.list() });
-      // Activation, deactivation and removal change which pages, cards, actions and widgets show.
-      void queryClient.invalidateQueries({ queryKey: queryKeys.apps.surfaces() });
-      queryClient.removeQueries({ queryKey: queryKeys.apps.document(app.id) });
-      toast.success(message);
-      if (hookError) toast.warning(t("hookFailed", { name: app.name }), { description: hookError, duration: 10000 });
-    },
-    /** True when the app changed after the page loaded it: it reloads and says so. */
-    changed(error: unknown): boolean {
-      if (!isAppChangedError(error)) return false;
-      toast.error(t("changedReview"));
-      void queryClient.invalidateQueries({ queryKey: queryKeys.apps.detail(app.id) });
-      return true;
-    },
-  };
 }
 
 /** What a person agrees to by turning an app on: where it runs and who made it, then all it may do. */
