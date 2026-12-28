@@ -282,10 +282,28 @@ export function useImportSession(kind: ImportKind, currencyCode: string, priceIn
     });
   }, [plannable, preview.results]);
 
-  /** Images of products the file names that will be (or already are) in the store. */
+  /**
+   * The file's images with the product each belongs to: every product it names that is in the store,
+   * but in "Add new only" just the ones `written` by this import, since the store's own stay as they are.
+   */
+  const imageJobsFor = useCallback((written: readonly ItemResult[]) => {
+    if (!plannable || plannable.kind !== "products" || plannable.mode === "price") return [];
+    const inStore = plannable.mode === "create"
+      ? written.filter((result) => result.status === "created")
+      : [...preview.results, ...written].filter((result) => result.status !== "failed");
+    const productIds = new Map(inStore.flatMap((result) => (result.productId ? [[result.ref, result.productId] as const] : [])));
+    return plannable.items.flatMap((item) => {
+      const productId = productIds.get(item.ref);
+      return productId && item.images.length > 0 ? [{ productId, images: productImageJobs(item) }] : [];
+    });
+  }, [plannable, preview.results]);
+
+  /** Images of products the file names that will be (or already are) in the store; in "Add new only", of the new ones. */
   const imageCount = useMemo(() => {
     if (!plannable || plannable.kind !== "products" || plannable.mode === "price") return 0;
-    const importable = new Set(preview.results.filter((result) => result.status !== "failed").map((result) => result.ref));
+    const importable = new Set(preview.results
+      .filter((result) => (plannable.mode === "create" ? result.status === "would_create" : result.status !== "failed"))
+      .map((result) => result.ref));
     return plannable.items.reduce((sum, item) => sum + (importable.has(item.ref) ? item.images.length : 0), 0);
   }, [plannable, preview.results]);
 
@@ -346,6 +364,10 @@ export function useImportSession(kind: ImportKind, currencyCode: string, priceIn
     setRun({ ...IDLE_RUN, status: "running", total: writable.length });
     const send = sender(plannable, false, runId.current) as (batch: unknown[]) => Promise<BatchResponse<ItemResult>>;
     let results: ItemResult[] = [];
+    // The same file again leaves the products added so far as they are: their images are listed for a retry here.
+    const unfinishedImages = (written: readonly ItemResult[]): ImageFailure[] => (plannable.kind === "products" && plannable.mode === "create"
+      ? imageJobsFor(written).flatMap((job) => job.images.map((image) => ({ url: image.url, message: null })))
+      : []);
     try {
       const outcome = await runInBatches(writable as unknown[], {
         send,
@@ -355,26 +377,23 @@ export function useImportSession(kind: ImportKind, currencyCode: string, priceIn
       });
       results = outcome.results;
       if (!outcome.completed) {
-        setRun((current) => ({ ...current, status: "done", results, stopped: true, stopping: false }));
+        setRun((current) => ({ ...current, status: "done", results, imageFailures: unfinishedImages(results), stopped: true, stopping: false }));
         return;
       }
-      if (plannable.kind === "products" && plannable.mode !== "price") {
-        // Images of every product the file names that is now in the store.
-        const productIds = new Map<string, string>();
-        for (const result of [...preview.results, ...results]) {
-          if (result.productId && result.status !== "failed") productIds.set(result.ref, result.productId);
-        }
-        const jobs = plannable.items.flatMap((item) => {
-          const productId = productIds.get(item.ref);
-          return productId && item.images.length > 0 ? [{ productId, images: productImageJobs(item) }] : [];
-        });
-        if (jobs.length > 0) await attachImages(jobs, controller.signal);
-      }
+      const jobs = imageJobsFor(results);
+      if (jobs.length > 0) await attachImages(jobs, controller.signal);
       setRun((current) => ({ ...current, status: "done", results, stopped: controller.signal.aborted, stopping: false }));
     } catch (error) {
-      setRun((current) => ({ ...current, status: "done", results: current.results, error: errorMessage(error), stopping: false }));
+      setRun((current) => ({
+        ...current,
+        status: "done",
+        results: current.results,
+        imageFailures: current.phase === "items" ? unfinishedImages(current.results) : current.imageFailures,
+        error: errorMessage(error),
+        stopping: false,
+      }));
     }
-  }, [plannable, writable, preview.results, attachImages]);
+  }, [plannable, writable, imageJobsFor, attachImages]);
 
   const stop = useCallback(() => {
     runAbort.current?.abort();
@@ -382,14 +401,10 @@ export function useImportSession(kind: ImportKind, currencyCode: string, priceIn
   }, []);
 
   const retryImages = useCallback(async () => {
-    if (!plannable || plannable.kind !== "products") return;
     const failedUrls = new Set(run.imageFailures.map((failure) => failure.url));
-    const productIds = new Map<string, string>();
-    for (const result of [...preview.results, ...run.results]) if (result.productId) productIds.set(result.ref, result.productId);
-    const jobs = plannable.items.flatMap((item) => {
-      const productId = productIds.get(item.ref);
-      const images = productImageJobs(item).filter((image) => failedUrls.has(image.url));
-      return productId && images.length > 0 ? [{ productId, images }] : [];
+    const jobs = imageJobsFor(run.results).flatMap((job) => {
+      const images = job.images.filter((image) => failedUrls.has(image.url));
+      return images.length > 0 ? [{ ...job, images }] : [];
     });
     const controller = new AbortController();
     runAbort.current = controller;
@@ -404,7 +419,7 @@ export function useImportSession(kind: ImportKind, currencyCode: string, priceIn
       stopped: controller.signal.aborted,
       stopping: false,
     }));
-  }, [plannable, preview.results, run.results, run.imageFailures, run.imageAttached, attachImages]);
+  }, [imageJobsFor, run.results, run.imageFailures, run.imageAttached, attachImages]);
 
   const counts = useMemo<ImportCounts>(() => {
     const value = { created: 0, updated: 0, unchanged: 0, skipped: 0, failed: 0 };

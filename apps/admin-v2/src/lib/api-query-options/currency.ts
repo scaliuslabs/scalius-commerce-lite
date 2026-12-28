@@ -4,7 +4,9 @@ import {
   type postApiV1AdminSettingsCurrency,
 } from "@scalius/api-client/sdk";
 import { normalizeSupportedCurrencyCode } from "@scalius/shared/currency";
+import { DEFAULT_STORE_CURRENCY, DEFAULT_STORE_CURRENCY_SYMBOL } from "@scalius/shared/store-defaults";
 import { apiData, type ApiBody, type ApiResult } from "../api";
+import { AdminApiResponseError } from "../admin-api-error";
 import { queryKeys } from "../query-keys";
 
 const CONFIG_STALE_TIME_MS = 1000 * 60 * 30;
@@ -24,9 +26,21 @@ export function normalizeCurrencySettingsInput(
   return { ...input, currencyCode } as UpdateCurrencySettingsInput;
 }
 
+async function readCurrencySettings(): Promise<CurrencySettingsPayload> {
+  try {
+    return await apiData(getApiV1AdminSettingsCurrency());
+  } catch (error) {
+    // Staff whose whole access is an app's: the API refuses them the store's currency, and their app pages still open, in the launch market's.
+    if (!(error instanceof AdminApiResponseError) || error.status !== 403) throw error;
+    return { currencyCode: DEFAULT_STORE_CURRENCY, currencySymbol: DEFAULT_STORE_CURRENCY_SYMBOL } as CurrencySettingsPayload;
+  }
+}
+
 export const currencySettingsQueryOptions = () =>
   queryOptions({
     queryKey: queryKeys.settings.currency(),
-    queryFn: () => apiData(getApiV1AdminSettingsCurrency()),
+    queryFn: readCurrencySettings,
     staleTime: CONFIG_STALE_TIME_MS,
+    // Kept while the tab is open: dropped, the next dialog with an amount would hide the page while it is read again.
+    gcTime: Infinity,
   });

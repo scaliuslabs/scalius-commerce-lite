@@ -1,3 +1,5 @@
+import { anySignal } from "@scalius/shared/any-signal";
+
 export const ADMIN_API_READ_TIMEOUT_MS = 15_000;
 export const ADMIN_API_READ_TIMEOUT_CODE = "admin_api_read_timeout";
 
@@ -28,5 +30,5 @@ export function adminApiReadSignal(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(new AdminApiReadTimeoutError(timeoutMs)), timeoutMs);
   controller.signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
-  return parent ? AbortSignal.any([parent, controller.signal]) : controller.signal;
+  return anySignal([parent, controller.signal]);
 }

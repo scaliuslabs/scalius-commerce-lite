@@ -75,6 +75,8 @@ export const ALL: APIRoute = async ({ request, params }) => {
       method: request.method,
       headers,
       body: limited.body,
+      // "Continue with <app>" answers with redirects and cookies for the buyer's browser: never followed here.
+      redirect: "manual",
       // @ts-ignore — needed for streaming request bodies in non-service-binding path
       ...(target.viaServiceBinding ? {} : { duplex: "half" }),
     });

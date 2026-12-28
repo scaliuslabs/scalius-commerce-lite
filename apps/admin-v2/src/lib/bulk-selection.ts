@@ -37,6 +37,9 @@ export interface MatchingTotals {
   stopped: boolean;
 }
 
+/** Where the browser keeps the run a closing page cut short, for the next list to report (`bulk-run-open.ts`). */
+export const CUT_SHORT_KEY = "scalius:bulk-run-cut-short";
+
 /**
  * Runs a matching bulk action slice by slice, one request after another,
  * until the API has no next slice or `shouldStop` says so. `onProgress`

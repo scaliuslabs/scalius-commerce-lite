@@ -6,6 +6,7 @@
  * once the first page is up (`preloadRouteStateViews`).
  */
 import { Suspense, useEffect, type JSX, type ReactNode } from "react";
+import { useQueryErrorResetBoundary } from "@tanstack/react-query";
 import { useMatch, useRouter } from "@tanstack/react-router";
 import { ErrorState } from "~/components/admin/states/ErrorState";
 import { classifyFailure } from "~/components/admin/states/failure";
@@ -37,8 +38,12 @@ export function RouteErrorComponent({
   fullPage?: boolean;
 }): JSX.Element {
   const router = useRouter();
+  const queryErrors = useQueryErrorResetBoundary();
   const pageTitle = useMatch({ strict: false, select: (match) => titleFromHead(match.meta) });
   const kind = classifyFailure(error);
+
+  // A read the page itself waits for (useSuspenseQuery) is asked again by Retry and by the next page, not thrown again.
+  useEffect(() => queryErrors.reset(), [queryErrors]);
 
   useEffect(() => {
     // A deploy replaced the bundle this tab was using: reload once by itself.

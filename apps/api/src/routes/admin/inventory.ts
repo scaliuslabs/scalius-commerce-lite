@@ -385,8 +385,6 @@ app.openapi(listRoute, async (c) => {
     const query = c.req.valid("query");
     const movementStartDate = parseStoreDateOnlyBoundary(query.movementStartDate, "start", storeTimeZoneOf(c.env));
     const movementEndDate = parseStoreDateOnlyBoundary(query.movementEndDate, "end", storeTimeZoneOf(c.env));
-    if (query.movementStartDate && !movementStartDate) throw new ValidationError("Invalid movement start date");
-    if (query.movementEndDate && !movementEndDate) throw new ValidationError("Invalid movement end date");
     if (movementStartDate && movementEndDate && movementStartDate > movementEndDate) {
         throw new ValidationError("Movement start date must not be after end date");
     }
@@ -462,8 +460,6 @@ app.openapi(movementsExportRoute, async (c) => {
     const input = c.req.valid("json");
     const startDate = parseStoreDateOnlyBoundary(input.movementStartDate, "start", storeTimeZoneOf(c.env));
     const endDate = parseStoreDateOnlyBoundary(input.movementEndDate, "end", storeTimeZoneOf(c.env));
-    if (input.movementStartDate && !startDate) throw new ValidationError("Invalid movement start date");
-    if (input.movementEndDate && !endDate) throw new ValidationError("Invalid movement end date");
     if (startDate && endDate && startDate > endDate) {
         throw new ValidationError("Movement start date must not be after end date");
     }

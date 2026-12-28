@@ -143,6 +143,8 @@ function EditorPage({ type, discount }: { type: DiscountType; discount?: Discoun
   );
   const [draft, setDraft] = useState(initial);
   const [baseline, setBaseline] = useState(initial);
+  /** The saved rule behind `baseline`: an edit keeps what the form cannot show of it. */
+  const [stored, setStored] = useState(discount);
   const [revision, setRevision] = useState(discount?.revision ?? null);
   const [status, setStatus] = useState(discount?.status ?? "draft");
   const [conflict, setConflict] = useState(false);
@@ -239,10 +241,9 @@ function EditorPage({ type, discount }: { type: DiscountType; discount?: Discoun
   /** Runs inside the save bar: throws so the bar stays up and the banner explains. */
   async function save() {
     if (!canSave) return;
-    const input = draftToInput(draft, currencyCode);
     try {
-      if (!discount) {
-        const created = await createMutation.mutateAsync({ input, activate: canToggle });
+      if (!discount || !stored) {
+        const created = await createMutation.mutateAsync({ input: draftToInput(draft, currencyCode), activate: canToggle });
         await navigate({
           to: "/admin/discounts/$discountId",
           params: { discountId: created.id },
@@ -253,10 +254,11 @@ function EditorPage({ type, discount }: { type: DiscountType; discount?: Discoun
       }
       const result = await updateMutation.mutateAsync({
         id: discount.id,
-        input: { ...editInput(input, draft, baseline), expectedRevision: revision ?? discount.revision },
+        input: { ...editInput(draft, baseline, stored, currencyCode), expectedRevision: revision ?? discount.revision },
       });
       setRevision(result.revision);
       setStatus(result.status);
+      setStored(result);
       setBaseline(draft);
       if (key) announceSave(key, result.revision);
     } catch (error) {
@@ -294,6 +296,7 @@ function EditorPage({ type, discount }: { type: DiscountType; discount?: Discoun
       scope?.discardAll();
       setDraft(next);
       setBaseline(next);
+      setStored(latest);
       setRevision(latest.revision);
       setStatus(latest.status);
       setConflict(false);
@@ -319,6 +322,7 @@ function EditorPage({ type, discount }: { type: DiscountType; discount?: Discoun
       setRevision(result.revision);
       setStatus(result.status);
       // A toggle adopts this saved snapshot; a later permission grant must not revive a stale draft under its newer revision.
+      setStored(result);
       setBaseline(savedDraft);
       setDraft(savedDraft);
       if (key) announceSave(key, result.revision);

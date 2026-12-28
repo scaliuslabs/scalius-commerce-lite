@@ -60,7 +60,7 @@ export function ContentList({ type, search }: { type: ContentType; search: Retur
         await inChunks(target.rows, (chunk) => send({ pages: claims(chunk) }));
         return;
       }
-      await run.matching(t(live ? "publishing" : "unpublishing"), async (cursor) => {
+      return run.matching(t(live ? "publishing" : "unpublishing"), async (cursor) => {
         const result = await send(matchingSlice(cursor));
         return result.matching ?? { processed: 0, skipped: 0, next: null };
       });

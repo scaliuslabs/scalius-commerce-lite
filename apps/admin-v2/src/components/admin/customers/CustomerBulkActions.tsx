@@ -62,11 +62,10 @@ export function CustomerBulkActions({
     const changes = action === "add" ? { add: chosen } : { remove: chosen };
     if (target.kind === "matching") {
       setMode(null);
-      await run.matching(b(action === "add" ? "addingTags" : "removingTags"), async (cursor) => {
+      return run.matching(b(action === "add" ? "addingTags" : "removingTags"), async (cursor) => {
         const result = await bulkUpdateCustomerTags({ ...changes, matching: { filter, ...(cursor ? { cursor } : {}) } });
         return (result as { matching?: { processed: number; skipped: number; next: string | null } }).matching ?? { processed: 0, skipped: 0, next: null };
       });
-      return;
     }
     const ids = target.rows.map((row) => row.id);
     for (let start = 0; start < ids.length; start += BULK_TAG_CUSTOMERS) {

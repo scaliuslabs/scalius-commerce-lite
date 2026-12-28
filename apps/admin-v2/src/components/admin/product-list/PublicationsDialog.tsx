@@ -13,6 +13,7 @@ import { inChunks } from "~/components/admin/resource/ResourceListPage";
 import type { BulkRun } from "~/components/admin/data-table/BulkSelection";
 import type { BulkTarget } from "~/lib/bulk-selection";
 import { useMessages } from "~/i18n";
+import { resourceMessages } from "~/i18n/resource";
 import { salesChannelsMessages } from "~/i18n/sales-channels";
 import { getServerFnError } from "~/lib/api-helpers";
 import {
@@ -35,6 +36,7 @@ export function PublicationsDialog({ action, target, filter, bulk, open, onOpenC
 }) {
   const onClose = () => onOpenChange(false);
   const t = useMessages(salesChannelsMessages);
+  const r = useMessages(resourceMessages);
   const queryClient = useQueryClient();
   const { data: channels, isError } = useQuery(salesChannelsQueryOptions());
   const [chosen, setChosen] = useState<string[]>([]);
@@ -45,17 +47,18 @@ export function PublicationsDialog({ action, target, filter, bulk, open, onOpenC
     mutationFn: async () => {
       if (target.kind === "rows") {
         await inChunks(target.rows.map((row) => row.id), (chunk) => setProductPublications({ action, productIds: chunk, channelIds: chosen }));
-        return;
+        return null;
       }
       // Every matching product: the dialog closes and the bulk bar shows the progress.
       onClose();
-      await bulk.matching(t(action === "publish" ? "makingAvailable" : "makingUnavailable"), async (cursor) => {
+      return bulk.matching(t(action === "publish" ? "makingAvailable" : "makingUnavailable"), async (cursor) => {
         const result = await setProductPublications({ action, channelIds: chosen, matching: { filter, ...(cursor ? { cursor } : {}) } });
         return result.matching ?? { processed: 0, skipped: 0, next: null };
       });
     },
-    onSuccess: () => {
-      toast.success(t(action === "publish" ? "published" : "unpublished"));
+    onSuccess: (totals) => {
+      if (totals?.stopped) toast.warning(r("bulkStopped", { count: totals.processed }));
+      else toast.success(t(action === "publish" ? "published" : "unpublished"));
       onDone();
     },
     onError: (failure) => setError(getServerFnError(failure, t("saveFailed"))),

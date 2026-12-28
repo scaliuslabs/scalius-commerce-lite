@@ -21,7 +21,7 @@ import {
   resetCursorUnlessPaging,
   type ListSearchParams,
 } from "~/lib/list-helpers";
-import type { BulkTarget, MatchingSlice } from "~/lib/bulk-selection";
+import type { BulkTarget, MatchingSlice, MatchingTotals } from "~/lib/bulk-selection";
 import { listSearchKey, useListSearch } from "~/lib/list-search";
 import { useOpenedOnce } from "~/hooks/use-opened-once";
 import { getServerFnError } from "~/lib/api-helpers";
@@ -227,16 +227,14 @@ export function ResourceListPage<T extends { id: string }>(props: ResourceListPa
       return bulkRun.matching(label, (cursor) => lifecycle!.runMatching!(action, cursor));
     },
     onSuccess: (totals, { action, target }) => {
-      const description = totals?.stopped ? t("bulkStopped", { count: totals.processed }) : undefined;
-      if (action === "trash" && target.kind === "rows" && lifecycle?.undoTrash && lifecycle.canRestore) {
+      if (totals?.stopped) toast.warning(t("bulkStopped", { count: totals.processed }));
+      else if (action === "trash" && target.kind === "rows" && lifecycle?.undoTrash && lifecycle.canRestore) {
         toast.success(t("movedToTrash"), {
           duration: 10_000,
           action: { label: t("undo"), onClick: () => { mutation.mutate({ action: "restore", target }); } },
         });
       } else {
-        const message = t(action === "trash" ? "movedToTrash" : action === "restore" ? "restored" : "deleted");
-        if (description) toast.success(message, { description });
-        else toast.success(message);
+        toast.success(t(action === "trash" ? "movedToTrash" : action === "restore" ? "restored" : "deleted"));
       }
       clearAll();
     },
@@ -509,6 +507,7 @@ export function ResourceListPage<T extends { id: string }>(props: ResourceListPa
 /**
  * One mutation for a screen's extra actions (publish, activate, reorder…):
  * runs `fn`, shows the success toast or the server's error, refreshes `invalidate`.
+ * An `fn` that runs over every match returns its totals: one that was stopped says so instead.
  */
 export function useResourceMutation<V>(fn: (variables: V) => Promise<unknown>, invalidate: readonly QueryKey[]) {
   const t = useMessages(resourceMessages);
@@ -516,8 +515,10 @@ export function useResourceMutation<V>(fn: (variables: V) => Promise<unknown>, i
   return useCommand({
     subject: ({ variables }) => subjectOf(variables),
     mutationFn: ({ variables }: { variables: V; success?: string }) => fn(variables),
-    onSuccess: (_data, { success }) => {
-      if (success) toast.success(success);
+    onSuccess: (result, { success }) => {
+      const totals = result as Partial<MatchingTotals> | null | undefined;
+      if (totals?.stopped === true) toast.warning(t("bulkStopped", { count: totals.processed ?? 0 }));
+      else if (success) toast.success(success);
     },
     onError: (error) => toast.error(getServerFnError(error, t("actionFailed"))),
     onSettled: () => {

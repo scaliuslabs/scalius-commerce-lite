@@ -279,7 +279,9 @@ export function pluginUiFormSubmission(
       hidden.push(input.name);
       continue;
     }
-    const draft = drafts[input.name] ?? initialInputDraft(input);
+    // A cleared field's draft is null: only a field without a draft starts from the app's value.
+    const saved = drafts[input.name];
+    const draft = saved === undefined ? initialInputDraft(input) : saved;
     const problem = checkInputDraft(input, draft);
     if (problem) problems[input.name] = problem;
     values[input.name] = inputDraftToJson(input, draft, storeCurrency);

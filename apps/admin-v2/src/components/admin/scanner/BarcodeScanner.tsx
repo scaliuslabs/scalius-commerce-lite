@@ -20,7 +20,8 @@ const SCAN_CONFIG = {
   disableFlip: true,
 };
 
-const DEBOUNCE_MS = 2000;
+/** A label counts again only after it has been out of view this long. */
+const OUT_OF_VIEW_MS = 2000;
 const READER_ID = "barcode-scanner-reader";
 
 export function BarcodeScanner({
@@ -37,21 +38,18 @@ export function BarcodeScanner({
   const [showManual, setShowManual] = useState(false);
 
   const scannerRef = useRef<Html5QrcodeInstance | null>(null);
-  const lastScanRef = useRef<{ code: string; time: number }>({ code: "", time: 0 });
+  /** The label in view: its code and when a frame last showed it. */
+  const inViewRef = useRef<{ code: string; time: number }>({ code: "", time: 0 });
   const onScanRef = useRef(onScan);
   onScanRef.current = onScan;
 
-  // ---- Debounced scan handler ----
+  // ---- One scan per time a label comes into view ----
   const handleDecodedText = useCallback(
     (decodedText: string) => {
       const now = Date.now();
-      if (
-        decodedText === lastScanRef.current.code &&
-        now - lastScanRef.current.time < DEBOUNCE_MS
-      ) {
-        return;
-      }
-      lastScanRef.current = { code: decodedText, time: now };
+      const before = inViewRef.current;
+      inViewRef.current = { code: decodedText, time: now };
+      if (decodedText === before.code && now - before.time < OUT_OF_VIEW_MS) return;
       onScanRef.current(decodedText);
     },
     [],

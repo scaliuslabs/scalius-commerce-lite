@@ -288,6 +288,20 @@ function ButtonRow({ buttons, size }: { buttons?: PluginUiButton[]; size?: "sm" 
   );
 }
 
+/**
+ * Children with a key each: its type and its place among those of that type.
+ * A banner or a progress that comes or goes when the document is read again
+ * leaves the form after it, and what is typed in it, in place.
+ */
+function keyed(nodes: readonly PluginUiNode[]): Array<[string, PluginUiNode]> {
+  const seen = new Map<string, number>();
+  return nodes.map((node) => {
+    const place = seen.get(node.type) ?? 0;
+    seen.set(node.type, place + 1);
+    return [`${node.type}:${place}`, node];
+  });
+}
+
 // ── Forms ─────────────────────────────────────────────────────────────────
 
 interface FormState {
@@ -332,8 +346,9 @@ function FormNode({ node }: { node: Extract<PluginUiNode, { type: "form" }> }) {
   const formId = useId();
   const entries = useMemo(() => pluginUiFormInputs(node.children), [node.children]);
   const inputs = useMemo(() => entries.map((entry) => entry.input), [entries]);
-  const [values, setValues] = useState<Record<string, PluginUiInputDraft>>(() =>
-    Object.fromEntries(inputs.map((input) => [input.name, initialInputDraft(input)])));
+  // Only what staff changed: every other field follows the app's document when it is read again under them.
+  const [drafts, setDrafts] = useState<Record<string, PluginUiInputDraft>>({});
+  const values = useMemo(() => Object.fromEntries(inputs.map((input) => [input.name, drafts[input.name] === undefined ? initialInputDraft(input) : drafts[input.name]!])), [inputs, drafts]);
   // The app's own messages (on the tree, or from the last answer) stay until the field is edited.
   const [appErrors, setAppErrors] = useState<Record<string, string>>(() =>
     Object.fromEntries(inputs.flatMap((input) => (input.error ? [[input.name, input.error]] : []))));
@@ -419,7 +434,7 @@ function FormNode({ node }: { node: Extract<PluginUiNode, { type: "form" }> }) {
     hidden,
     holds: (condition) => pluginUiConditionHolds(condition, submission.values),
     setValue: (name, value) => {
-      setValues((current) => ({ ...current, [name]: value }));
+      setDrafts((current) => ({ ...current, [name]: value }));
       setAppErrors((current) => {
         if (!(name in current)) return current;
         const next = { ...current };
@@ -457,7 +472,7 @@ function FormNode({ node }: { node: Extract<PluginUiNode, { type: "form" }> }) {
   return (
     <FormContext.Provider value={state}>
       <div role="form" aria-label={node.submitLabel} className="space-y-4">
-        {node.children.map((child, index) => <Node key={index} node={child} />)}
+        {keyed(node.children).map(([key, child]) => <Node key={key} node={child} />)}
         <div aria-live="polite">
           {invalid ? <p className="text-body text-destructive">{t("fixFields")}</p> : null}
           {formError ? <p role="alert" className="text-body text-destructive">{formError}</p> : null}
@@ -734,7 +749,7 @@ function FileFieldControl({ node, form, field }: {
 // ── Content ───────────────────────────────────────────────────────────────
 
 function Children({ nodes, className = "space-y-4" }: { nodes: readonly PluginUiNode[]; className?: string }) {
-  return <div className={className}>{nodes.map((child, index) => <Node key={index} node={child} />)}</div>;
+  return <div className={className}>{keyed(nodes).map(([key, child]) => <Node key={key} node={child} />)}</div>;
 }
 
 function Heading({ text, level }: { text: string; level: 2 | 3 | 4 }) {
@@ -1204,7 +1219,7 @@ function Node({ node }: { node: PluginUiNode }) {
     case "stack":
       return node.direction === "horizontal" ? (
         <div className={`flex flex-wrap items-center ${ROW_GAP[node.gap ?? "md"]}`}>
-          {node.children.map((child, index) => <Node key={index} node={child} />)}
+          {keyed(node.children).map(([key, child]) => <Node key={key} node={child} />)}
         </div>
       ) : (
         <Children nodes={node.children} className={STACK_GAP[node.gap ?? "md"]} />
@@ -1212,7 +1227,7 @@ function Node({ node }: { node: PluginUiNode }) {
     case "columns":
       return (
         <div className={COLUMNS[Math.min(Math.max(node.children.length, 1), 4) as 1 | 2 | 3 | 4]}>
-          {node.children.map((child, index) => <div key={index} className="min-w-0"><Node node={child} /></div>)}
+          {keyed(node.children).map(([key, child]) => <div key={key} className="min-w-0"><Node node={child} /></div>)}
         </div>
       );
     case "heading":

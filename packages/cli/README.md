@@ -75,7 +75,7 @@ Global: --profile <name>  --output human|json  --select <pointers>  --jq <expres
 - Errors on stderr: `{ok:false, error:{code, message, status, retry, retryable, hint, current, field, requestId}}`. `retry` says when to send it again: `same` (as it is), `after_read` (reread, reapply), `after_approval` (once the merchant approves) or `no`.
 - `--select /items/*/id,/total` keeps only those JSON pointers (sent to the server for reads).
 - `--jq '<expr>'` filters `data` with a built-in jq subset (paths, `[]`, pipes, `select`, `map`, `length`, `keys`, `sort_by`, `group_by`, object and array construction, `@csv`, `@tsv` and more); strings print raw.
-- `read --all` follows `nextCursor` to the end and prints one record per line (NDJSON). A page cut to the byte budget is fetched again with fewer rows, so no row is skipped; `429` waits for `retryAfterMs`.
+- `read --all` follows `nextCursor`, or the list's own page, cursor or offset parameter, to the end and prints one record per line (NDJSON). If the store says more rows follow and the operation has no way to ask for them, it prints what it read and exits 8 (`more_pages_unread`). A page cut to the byte budget is fetched again with fewer rows, so no row is skipped; `429` waits for `retryAfterMs`.
 - `--help --json` prints the command tree, flags and exit codes.
 
 ## Changes and approval
