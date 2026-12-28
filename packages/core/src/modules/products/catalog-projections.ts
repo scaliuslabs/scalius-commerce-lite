@@ -228,6 +228,8 @@ function buyerStateUpsert(db: Database, scope: ProductScope): SQLiteBatchItem {
  * The refresh as a write sends it: the stored rows are held, then worked out.
  * Two buyers who take the last units of two sizes of one product each see only
  * their own: the second waits for the first here, and then sees both gone.
+ * Every product has its row from the write that makes it: one without has
+ * nothing to hold.
  */
 function buyerStateRefresh(db: Database, scope: ProductScope): SQLiteBatchItem[] {
     return [holdRowsWhere(db, productBuyerState, productBuyerState.productId, scope.on(sql`${productBuyerState.productId}`)), buyerStateUpsert(db, scope)];
@@ -469,7 +471,8 @@ export const SOLD_PRODUCTS_PREFIX = "catalog:cards:";
  * database that plans it anew each time (PostgreSQL) spent most of an order's
  * time on it with the SKU's row held, though all but one order in thousands
  * change no card. The note commits with the order, so a runner that dies before
- * the refresh leaves it to the projection drain.
+ * the refresh leaves it to the projection drain. The notes go in in one order,
+ * as every row does that two sales may both write.
  */
 export function noteSoldProducts(db: Database, taken: readonly TakenUnits[]): SQLiteBatchItem[] {
     return chunkForD1(taken, CATALOG_PROJECTION_PRODUCTS_PER_CALL).map((skus) => {
@@ -478,7 +481,7 @@ export function noteSoldProducts(db: Database, taken: readonly TakenUnits[]): SQ
             key: sql<string>`${sql.raw(`'${SOLD_PRODUCTS_PREFIX}'`)} || taken.product_id`.as("key"),
             value: sql<string>`'1'`.as("value"),
             expiresAt: sql<number | null>`CAST(NULL AS INTEGER)`.as("expires_at"),
-        }).from(sold.from).where(sold.where) as never)
+        }).from(sold.from).where(sold.where).orderBy(sql`1`) as never)
             // Another sale before the refresh: a new version, so the refresh that read the old one leaves the note.
             .onConflictDoUpdate({ target: systemKv.key, set: { value: sql`CAST(CAST(${systemKv.value} AS INTEGER) + 1 AS TEXT)` } })
             .returning({ key: systemKv.key }) as unknown as SQLiteBatchItem;
