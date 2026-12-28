@@ -507,7 +507,7 @@ async function restoreMedia(context: BackupContext, target: S3Store, manifest: B
   context.log(`media: ${missing.length} objects restored, ${manifest.media.length - missing.length} already there`);
 }
 
-function s3FromEnvironment(prefix: "BACKUP" | "MEDIA", env: NodeJS.ProcessEnv): S3Store | null {
+export function s3FromEnvironment(prefix: "BACKUP" | "MEDIA", env: NodeJS.ProcessEnv): S3Store | null {
   const url = env[`${prefix}_S3_URL`]?.trim();
   if (!url) return null;
   const required = (name: string) => {

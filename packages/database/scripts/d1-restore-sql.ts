@@ -10,7 +10,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import { D1_MIGRATIONS_LEDGER_DDL, splitD1MigrationLikeRemote } from "../src/migration-plan";
 import { loadCanonicalD1MigrationPlan } from "./print-migration-plan";
-import { createProviderSchemaDatabase, readApplicationTableNames } from "./sqlite-provider-schema";
+import { createProviderSchemaDatabase, isUniqueIndex, readApplicationTableNames } from "./sqlite-provider-schema";
 
 export const D1_MAX_STATEMENT_BYTES = 100_000;
 /** D1 takes an import file of at most 5 GiB; the next file starts at the first place that can after 2 GiB. */
@@ -116,6 +116,8 @@ export async function writeD1RestoreSql(
     for (const { sql } of objects.filter(({ type, name }) => type === "table" && applicationTables.includes(name))) writeSchema(sql);
     for (const { sql } of virtual) writeSchema(sql);
     for (const { sql } of objects.filter(fillsSearch)) writeSchema(sql);
+    // A foreign key that points at a unique index refuses every row until the index is there.
+    for (const { sql } of objects.filter(isUniqueIndex)) writeSchema(sql);
     write(`CREATE TABLE ${CHUNK_TABLE} (id INTEGER NOT NULL, part INTEGER NOT NULL, value TEXT NOT NULL, PRIMARY KEY (id, part))`);
 
     let chunkId = 0;
@@ -161,7 +163,7 @@ export async function writeD1RestoreSql(
       flush();
     }
     write(`DROP TABLE ${CHUNK_TABLE}`);
-    for (const { sql } of objects.filter(({ type }) => type === "index" || type === "view")) writeSchema(sql);
+    for (const { sql } of objects.filter((object) => (object.type === "index" && !isUniqueIndex(object)) || object.type === "view")) writeSchema(sql);
     for (const object of objects.filter(({ type }) => type === "trigger")) if (!fillsSearch(object)) writeSchema(object.sql);
 
     // Wrangler's ledger, so the next deploy sees the schema this file built.
