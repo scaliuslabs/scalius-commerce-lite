@@ -11,6 +11,7 @@ import {
     productAttributeValues,
     productFacetValues,
     products,
+    systemKv,
 } from "@scalius/database/schema";
 import { sql, eq, and, or, asc, desc, count, inArray, isNull, lte, type SQL } from "drizzle-orm";
 import { containsText } from "../../utils/text-match";
@@ -36,6 +37,7 @@ import {
 } from "@scalius/shared/catalog-attributes";
 import { POINT_DECIMAL } from "@scalius/shared/number-text";
 import { readStoreCountry } from "../../utils/store-country";
+import { getSystemKv, putSystemKv } from "../../utils/system-kv";
 import { canonicalAttributeNumberSql } from "../../utils/attribute-number-sql";
 import type { BatchItem } from "drizzle-orm/batch";
 
@@ -1031,6 +1033,9 @@ async function productValueTextUsed(db: Database, attributeId: string, value: st
     return productValueUsed(db, productValueTextMatch(attributeId, value));
 }
 
+/** How long a rename that was cut off can be finished by saying it again. */
+const RENAME_RESUMABLE_SECONDS = 30 * 24 * 60 * 60;
+
 /**
  * Renames a value across every product (and its preset). Enum values are
  * renamed on their attribute_values row and the products naming it follow;
@@ -1038,6 +1043,11 @@ async function productValueTextUsed(db: Database, attributeId: string, value: st
  * stored number (`productValueNumberMatch`). Products are
  * rewritten 90 per batch, each batch with their revision bump and projection
  * refresh.
+ *
+ * Cut off half-way, products hold the old value and the new one, and the same
+ * rename again finishes it. An enum's products still name the renamed row by
+ * its id; for the others a `system_kv` row says which rename was begun, or the
+ * new value would be refused as one that exists already.
  */
 export async function renameAttributeValue(
     db: Database,
@@ -1054,14 +1064,19 @@ export async function renameAttributeValue(
     const numberMatch = attribute.valueType === "number" ? productValueNumberMatch(attributeId, source) : null;
     const sourceMatch = numberMatch ?? productValueTextMatch(attributeId, source);
     const sourceUsed = await productValueUsed(db, sourceMatch);
-    if (!preset && !sourceUsed) {
+    const targetPreset = identityKey(source) === identityKey(target) ? undefined : await findPresetRow(db, attributeId, target);
+    if (attribute.valueType === "enum" && !preset && targetPreset
+        && await productValueUsed(db, and(sourceMatch, eq(productAttributeValues.valueId, targetPreset.id))!)) {
+        await refreshProductsReferencingValues(db, [targetPreset.id], refresh, { rewriteDisplay: true });
+        return;
+    }
+    const begunKey = `attribute-rename:${attributeId}:${identityKey(source).slice(0, 400)}`;
+    const begun = await getSystemKv(db, begunKey) === target;
+    if (!preset && !sourceUsed && !begun) {
         throw new NotFoundError(`Attribute value "${oldValue.trim()}" no longer exists`);
     }
-    if (identityKey(source) !== identityKey(target)) {
-        const clash = await findPresetRow(db, attributeId, target) ?? (
-            await productValueTextUsed(db, attributeId, target) ? { id: "" } : undefined
-        );
-        if (clash) throw new ConflictError(`Value "${target}" already exists for this attribute`);
+    if (!begun && identityKey(source) !== identityKey(target) && (targetPreset || await productValueTextUsed(db, attributeId, target))) {
+        throw new ConflictError(`Value "${target}" already exists for this attribute`);
     }
 
     if (attribute.valueType === "enum" && preset) {
@@ -1081,12 +1096,7 @@ export async function renameAttributeValue(
             { field: "newValue" },
         );
     }
-    if (preset) {
-        await db.update(attributeValues)
-            .set({ value: target, normalizedValue: sql`lower(trim(${target}))`, updatedAt: sql`unixepoch()`, revision: nextRevision("attribute_value") })
-            .where(and(eq(attributeValues.id, preset.id), isNull(attributeValues.deletedAt)))
-            .run();
-    }
+    await putSystemKv(db, begunKey, target, Math.floor(Date.now() / 1000) + RENAME_RESUMABLE_SECONDS);
     const match = sourceMatch;
     const value = numberMatch && encoded.valueNumber !== null ? renamedNumberText(encoded.valueNumber) : encoded.value;
     await forEachAttributeProductChunk(db, match, (productIds) => [
@@ -1096,6 +1106,14 @@ export async function renameAttributeValue(
         productRevisionBumpStatement(db, productIds),
         ...refresh(productIds),
     ]);
+    await safeBatch(db, [
+        ...(preset && !(begun && targetPreset)
+            ? [db.update(attributeValues)
+                .set({ value: target, normalizedValue: sql`lower(trim(${target}))`, updatedAt: sql`unixepoch()`, revision: nextRevision("attribute_value") })
+                .where(and(eq(attributeValues.id, preset.id), isNull(attributeValues.deletedAt)))]
+            : []),
+        db.delete(systemKv).where(eq(systemKv.key, begunKey)),
+    ] as never);
 }
 
 /**
