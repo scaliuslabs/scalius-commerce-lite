@@ -533,6 +533,7 @@ export async function bookOrderShipment(
         encryptionKey,
         requestCourierProviders(c),
         requestStaffId(c),
+        true,
     );
 
     if (!shipmentResult?.success) {

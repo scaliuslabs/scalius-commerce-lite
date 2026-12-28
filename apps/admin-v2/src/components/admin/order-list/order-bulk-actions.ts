@@ -7,7 +7,7 @@ import { listedActions } from "~/components/admin/orderview/order-actions";
 
 /** confirm: bulk Confirm · send: own courier "Mark as sent" · ship: book a courier · archive. */
 export type OrderBulkAction = "confirm" | "send" | "ship" | "archive";
-type OrderBlockReason = Extract<OrderRunRefusal, OrderActionBlock>;
+type OrderBlockReason = Extract<OrderRunRefusal, OrderActionBlock | "cancel_requested">;
 
 /** A list row or the order page's order: the work-in-progress facts may be missing. */
 interface PlannableOrder {
@@ -16,7 +16,11 @@ interface PlannableOrder {
   activeRefundOperation?: { active: boolean; locksOrder?: boolean } | null;
   paymentRecovery?: { state: string; activeProcessing?: boolean } | null;
   shipmentRecovery?: { activeLock?: boolean } | null;
+  openRequestType?: string | null;
 }
+
+/** The buyer waits for a cancellation: only the order's own page confirms or sends it, after a second yes. */
+export const cancelRequested = (order: Pick<PlannableOrder, "openRequestType">) => order.openRequestType === "cancel_pre_shipment";
 
 /** The server's block reasons that are work in progress on the order; any other is its status. */
 const IN_PROGRESS: ReadonlySet<OrderActionBlock> = new Set(["refund_in_progress", "courier_check", "payment_in_progress", "on_hold"]);
@@ -51,10 +55,12 @@ export function orderSkipReason(order: PlannableOrder, action: OrderBulkAction):
   if (action === "confirm") {
     const move = actions.moves.find((candidate) => candidate.status === "confirmed");
     if (!move) return { kind: "status", status: order.status };
-    return move.available ? null : skipFor(order, move.reason);
+    if (!move.available) return skipFor(order, move.reason);
+  } else {
+    if (order.status.toLowerCase() !== "confirmed") return { kind: "status", status: order.status };
+    if (!actions.send.available) return skipFor(order, actions.send.reason);
   }
-  if (order.status.toLowerCase() !== "confirmed") return { kind: "status", status: order.status };
-  return actions.send.available ? null : skipFor(order, actions.send.reason);
+  return cancelRequested(order) ? { kind: "block", reason: "cancel_requested" } : null;
 }
 
 export interface OrderBulkPlan<T> {

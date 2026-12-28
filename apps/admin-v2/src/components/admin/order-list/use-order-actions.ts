@@ -6,7 +6,8 @@ import { listedActions } from "~/components/admin/orderview/order-actions";
 import type { OrderActionPermissions } from "~/lib/order-action-permissions";
 import { useMessages } from "~/i18n";
 import { orderListMessages, pluralKey } from "~/i18n/order-list";
-import { planOrderBulkAction, type OrderBulkAction, type OrderBulkOutcome } from "./order-bulk-actions";
+import { orderRunRefusalText } from "~/i18n/order-run-refusals";
+import { cancelRequested, planOrderBulkAction, type OrderBulkAction, type OrderBulkOutcome } from "./order-bulk-actions";
 import type { BulkRunExtras } from "./BulkOrdersDialog";
 import type { CancelReason } from "./CancelOrderDialog";
 import type { BulkRun } from "~/components/admin/data-table/BulkSelection";
@@ -52,6 +53,10 @@ export function useOrderActions(
       // Cancelling asks first, with the same dialog as the order page.
       if (status === "cancelled" && !options.confirmed) {
         setCancelOrder(order);
+        return;
+      }
+      if (status === "confirmed" && cancelRequested(order)) {
+        toast.error(orderRunRefusalText("cancel_requested", null));
         return;
       }
       statusMutation.mutate(

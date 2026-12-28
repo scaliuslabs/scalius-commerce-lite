@@ -129,6 +129,15 @@ export function openRequestCondition(orderId: string | SQL): SQL {
 }
 
 /**
+ * Its buyer does not wait for a cancellation: what a run over many orders asks,
+ * in its write too, before it confirms or sends one. The order's own page asks
+ * staff for a second yes instead.
+ */
+export function noOpenCancelRequestCondition(orderId: string | SQL): SQL {
+    return sql`NOT EXISTS (SELECT 1 FROM ${orderSupportRequests} WHERE ${openRequestCondition(orderId)} AND ${orderSupportRequests.type} = 'cancel_pre_shipment')`;
+}
+
+/**
  * Everything an order's actions are decided by, as columns of a select from
  * `orders` (each fact a subquery on the order's own rows). Each expression is
  * named: D1 keys a batch's rows by column name.
