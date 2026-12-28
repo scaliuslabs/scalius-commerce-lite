@@ -228,4 +228,3 @@ export const reopenSlots = (db: Database, typeId: string, buildJson: string | nu
   const build = parseBuild(buildJson);
   return db.update(objectTypes).set({ buildJson: JSON.stringify({ ...build, slots: [...new Set([...build?.slots ?? [], ...unfilled])], after: "", done: 0 } satisfies ObjectBuild) }).where(eq(objectTypes.id, typeId));
 };
-

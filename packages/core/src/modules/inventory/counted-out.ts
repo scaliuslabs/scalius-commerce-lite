@@ -25,7 +25,8 @@ interface CountedUnits extends LeavingUnits {
     since: number; version: number;
 }
 
-const ATTEMPTS = 3;
+/** Parcels answered at the same moment each move the SKU twice: one of them may lose to every move of the others. */
+const ATTEMPTS = 8;
 /** Its key says which parcel put units back, and since when its order had left them alone. */
 const PUT_BACK = "counted-out:";
 const putBackKey = (shipmentId: string, { variantId, since, putBack }: CountedUnits) => `${PUT_BACK}${since}:${putBack}:${shipmentId}:${variantId}`;
@@ -104,6 +105,7 @@ export async function putCountedUnitsBack(db: Database, parcel: LeavingParcel): 
         } catch (error) {
             if (!(error instanceof StockVersionConflictError)) throw error;
             if (attempt >= ATTEMPTS) throw new ConflictError("The stock of this parcel's items kept changing. Try again.");
+            await new Promise((resolve) => setTimeout(resolve, Math.random() * 10 * attempt));
         }
     }
 }
