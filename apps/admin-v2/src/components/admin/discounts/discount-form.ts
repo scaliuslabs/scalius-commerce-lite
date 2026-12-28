@@ -476,18 +476,58 @@ function withEveryLimit<Part extends { kind: keyof typeof PROMOTION_LIMIT_FIELDS
   return { ...part, config: { ...config, ...(buy ? { buy: { ...none(PROMOTION_BUY_LIMIT_FIELDS), ...buy } } : {}) } };
 }
 
+const isConfig = (value: unknown): value is Config => typeof value === "object" && value !== null && !Array.isArray(value);
+
 /**
- * What an edit sends. Its lists replace the stored ones, so each condition
- * and effect says every limit. The codes go only when the code or the method
- * changed: the form shows the first code of a discount that can hold thousands.
+ * `next` over what is stored: a field the merchant left as the form showed it
+ * (`shown`) keeps its stored value, one the form cannot show included.
  */
-export function editInput(input: DiscountInput, draft: DiscountDraft, saved: DiscountDraft): Omit<DiscountUpdateInput, "expectedRevision"> {
-  const { codes, conditions, effects, ...rest } = input;
+function mergeStored(next: Config, shown: Config, stored: Config): Config {
+  const merged: Config = {};
+  for (const key of new Set([...Object.keys(stored), ...Object.keys(next)])) {
+    const value = sameFormValue(next[key], shown[key]) ? stored[key]
+      : isConfig(next[key]) && isConfig(shown[key]) && isConfig(stored[key]) ? mergeStored(next[key], shown[key], stored[key])
+        : next[key];
+    if (value !== undefined) merged[key] = value;
+  }
+  return merged;
+}
+
+const isShippingMinimum = (condition: { config: object }) => (condition.config as Config).shippingOnly === true;
+
+/** The conditions of an edit: the two minimums the form shows as it leaves them, and every other stored one as it is. */
+function mergeConditions(next: DiscountInput["conditions"] = [], shown: DiscountInput["conditions"] = [], stored: DiscountRecord["conditions"]) {
+  const left = [...next];
+  const kept = stored.flatMap((condition, index) => {
+    const same = (item: { config: object }) => isShippingMinimum(item) === isShippingMinimum(condition);
+    const form = shown.find(same);
+    // The form shows the first of each (`draftFromDiscount`).
+    if (!form || stored.findIndex(same) !== index) return [condition];
+    const at = left.findIndex(same);
+    return at < 0 ? [] : [mergeStored(left.splice(at, 1)[0]!, form, condition)];
+  });
+  return [...kept, ...left] as NonNullable<DiscountInput["conditions"]>;
+}
+
+/**
+ * What an edit sends: the fields the merchant changed, since the form shows
+ * less than a discount can hold (one minimum of several, the first code of
+ * thousands) and the API keeps what an edit leaves out. A list it does send
+ * replaces the stored one, so that one holds what the form cannot show and
+ * each condition and effect says every limit.
+ */
+export function editInput(draft: DiscountDraft, saved: DiscountDraft, stored: DiscountRecord, currencyCode: string): Omit<DiscountUpdateInput, "expectedRevision"> {
+  const input = draftToInput(draft, currencyCode);
+  const shown = draftToInput(saved, currencyCode);
+  const changed = Object.fromEntries(Object.entries(input).filter(([key, value]) => !sameFormValue(value, shown[key as keyof DiscountInput]))) as Partial<DiscountInput>;
   return {
-    ...rest,
-    conditions: conditions?.map(withEveryLimit),
-    effects: effects.map(withEveryLimit),
-    ...(draft.method !== saved.method || draft.code !== saved.code ? { codes } : {}),
+    ...changed,
+    ...(changed.conditions ? { conditions: mergeConditions(input.conditions, shown.conditions, stored.conditions).map(withEveryLimit) } : {}),
+    ...(changed.effects ? {
+      effects: input.effects.map((effect, index) => withEveryLimit(
+        (shown.effects[index] && stored.effects[index] ? mergeStored(effect, shown.effects[index], stored.effects[index]) : effect) as typeof effect,
+      )),
+    } : {}),
   };
 }
 
