@@ -58,7 +58,7 @@ After a move, an ordinary deploy needs `--database-provider postgres --database-
 | Concurrent writes | no | yes | yes |
 | Text search | FTS5 tables | search index (`search_fts_terms`) | search index (`search_fts_terms`) |
 | Write retries | none | busy and conflict failures only (8 attempts) | a row changed meanwhile, a deadlock, and once a row that somebody else made first |
-| Write isolation | D1 batch | immediate transaction; concurrent batch only on a `turso://…?write_mode=concurrent` URL | `REPEATABLE READ`; `READ COMMITTED` where unrelated writers share a row |
+| Write isolation | D1 batch | immediate transaction; concurrent batch only on a `turso://…?write_mode=concurrent` URL | `REPEATABLE READ`; `READ COMMITTED` where unrelated writers share a row, and for a write alone |
 
 ### Writes that meet
 
@@ -69,6 +69,8 @@ D1 and TursoDB run one write at a time. PostgreSQL runs them beside each other, 
 - **Every batch takes shared rows in one order:** customer, order, its own rows, app records, gift cards, licence-key pool, SKUs by id, a code's use. The cache clock comes at the commit.
 - **The test databases check it.** Each batch any D1 test sends is read, and one that breaks a rule fails the test (`packages/database/src/testing/batch-rules.ts`; what may be asked without a hold stands there, with why). It reads guards only: a write that decides in its own `WHERE`, or a trigger that asks about another table, needs its hold and its test by hand (`packages/core/src/testing/beside.postgres-native.test.ts`).
 - A write waits at most 5 seconds for a row, then the request gets 503 and may be repeated.
+- **A write alone that asks only about the rows it changes** needs none of this: PostgreSQL asks again of a row it waited for.
+- **A large statement that seldom has work to do** stays out of a batch others wait for: a checkout only notes a product whose card it changed, and works it out once the order stands (`noteSoldProducts`, `refreshSoldProducts`).
 
 Each D1 request uses one `first-primary` session: the first operation reads the primary, and later reads may use a replica.
 
