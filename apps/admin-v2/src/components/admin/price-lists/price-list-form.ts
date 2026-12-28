@@ -1,5 +1,3 @@
-import { sameFormValue } from "~/lib/form-values";
-import { resolveMerge, threeWayMerge } from "~/lib/three-way-merge";
 // A price list's editor values and the requests they save (docs/MARKETS-DESIGN.md
 // D5), and the price grid's rows: each SKU's price for one unit, its
 // compare-at price and its quantity breaks, as the merchant types them.
@@ -53,17 +51,6 @@ export interface PriceListForm {
   endTime: string;
 }
 
-export const EMPTY_PRICE_LIST_FORM: PriceListForm = {
-  name: "",
-  description: "",
-  status: "draft",
-  priority: "0",
-  startDate: "",
-  startTime: "",
-  endDate: "",
-  endTime: "",
-};
-
 function wallTime(iso: string | null): { date: string; time: string } {
   if (!iso) return { date: "", time: "" };
   return epochToStoreTime(Math.floor(new Date(iso).getTime() / 1_000));
@@ -91,29 +78,6 @@ function instant(date: string, time: string): string | null | undefined {
   return epoch === null ? undefined : new Date(epoch * 1_000).toISOString();
 }
 
-/** Compare what the PATCH means while keeping invalid dates distinct from cleared dates. */
-export function samePriceListForm(left: PriceListForm, right: PriceListForm): boolean {
-  const comparable = (form: PriceListForm) => {
-    const rawPriority = form.priority.trim();
-    const priority = rawPriority === "" ? "" : Number(rawPriority);
-    return {
-      name: form.name.trim(), description: form.description.trim(), status: form.status,
-      priority: Number.isInteger(priority) ? priority : form.priority,
-      start: instant(form.startDate, form.startTime) ?? (form.startDate ? [form.startDate, form.startTime] : null),
-      end: instant(form.endDate, form.endTime) ?? (form.endDate ? [form.endDate, form.endTime] : null),
-    };
-  };
-  return sameFormValue(comparable(left), comparable(right));
-}
-
-/** Keep each schedule's date and time together when preserving an in-flight edit. */
-export function rebasePriceListForm(current: PriceListForm, base: PriceListForm, incoming: PriceListForm): PriceListForm {
-  const merged = threeWayMerge(base, incoming, current, {
-    coupled: { start: ["startDate", "startTime"], end: ["endDate", "endTime"] },
-  });
-  return resolveMerge(merged, Object.fromEntries(merged.clashes.map((clash) => [clash.key, "mine"])));
-}
-
 export type PriceListFormProblems = Partial<Record<"name" | "priority" | "start" | "end", PriceListMessageKey>>;
 
 export function priceListFormProblems(form: PriceListForm): PriceListFormProblems {
@@ -129,10 +93,9 @@ export function priceListFormProblems(form: PriceListForm): PriceListFormProblem
   return problems;
 }
 
-/** The PATCH body: every editable field, under the revision the editor loaded. */
-export function priceListUpdateBody(form: PriceListForm, expectedRevision: number): UpdatePriceListBody {
+/** The details as the PATCH takes them; a save sends those that changed. */
+export function priceListFields(form: PriceListForm): Omit<UpdatePriceListBody, "expectedRevision"> {
   return {
-    expectedRevision,
     name: form.name.trim(),
     description: form.description.trim() || null,
     status: form.status,

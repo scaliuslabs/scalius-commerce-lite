@@ -4,7 +4,7 @@
 // under the revision it loaded; the price grid opens in a sheet (loaded on
 // first use) and saves the prices under the same revision.
 import { seededName } from "~/lib/seeded-names";
-import { Suspense, useRef, useState } from "react";
+import { Suspense, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
@@ -16,20 +16,20 @@ import { ReadOnlyNotice } from "~/components/admin/resource/ReadOnlyNotice";
 import { StatusBadge } from "~/components/admin/resource/StatusBadge";
 import { SettingsField } from "~/components/admin/settings/SettingsPage";
 import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
-import { SaveBarProvider, SaveConflict, SaveErrorBanner, useSaveBar, useSaveScope } from "~/components/admin/shared/SaveBar";
+import { SaveBarProvider, SaveErrorBanner, useSaveBar, useSaveScope } from "~/components/admin/shared/SaveBar";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { Input } from "~/components/ui/input";
 import { NumberTextInput } from "~/components/ui/number-input";
 import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
 import { Textarea } from "~/components/ui/textarea";
+import { useRecordDraft } from "~/hooks/use-record-draft";
 import { usePermissions } from "~/contexts/PermissionContext";
 import { formatNumber, useMessages } from "~/i18n";
 import { ReadOnlyValue } from "~/components/ui/field";
 import { announceSave, PresenceSlot, presenceKey } from "~/lib/realtime/store";
 import { priceListMessages } from "~/i18n/price-lists";
 import { saveBarMessages } from "~/i18n/save-bar";
-import { isAdminApiConflictError } from "~/lib/admin-api-error";
 import { getServerFnError } from "~/lib/api-helpers";
 import {
   priceListKeys,
@@ -40,12 +40,17 @@ import {
 } from "~/lib/api-query-options/price-lists";
 import { lazy } from "~/lib/lazy";
 import { PriceListPrices } from "./PriceListPrices";
-import { KIND_HELP, KIND_LABEL, scheduleText, priceListForm, samePriceListForm, rebasePriceListForm, priceListFormProblems, priceListUpdateBody, type PriceListForm } from "./price-list-form";
+import { KIND_HELP, KIND_LABEL, scheduleText, priceListForm, priceListFormProblems, priceListFields, type PriceListForm } from "./price-list-form";
 import { DateTimeInput } from "~/components/ui/date-time-input";
 import { Page } from "~/components/admin/resource/Page";
 
 // The grid is the heaviest part of the page and only staff who edit open it.
 const PriceGridSheet = lazy(() => import("./PriceGridSheet").then((module) => ({ default: module.PriceGridSheet })));
+
+const FIELD_IDS: Record<string, string> = {
+  name: "price-list-name", description: "price-list-description", priority: "price-list-priority",
+  startDate: "price-list-start", startTime: "price-list-start", endDate: "price-list-end", endTime: "price-list-end",
+};
 
 export function PriceListEditor({ priceList }: { priceList: PriceList }) {
   const t = useMessages(priceListMessages);
@@ -66,65 +71,38 @@ function PriceListEditorPage({ initial }: { initial: PriceList }) {
   const canEdit = usePermissions().hasPermission(PERMISSIONS.PRODUCTS_EDIT);
   const scope = useSaveScope();
   const revealed = Boolean(scope?.revealed);
-  // The saved list (its revision is what every save sends) and the draft of its details.
+  // The list as this page last saved it: the price grid and the delete name its revision.
   const live = useQuery({ ...priceListQueryOptions(initial.id), initialData: initial });
   const [saved, setSaved] = useState<PriceList>(initial);
-  const [{ base, draft }, setForm] = useState(() => {
-    const values = priceListForm(initial);
-    return { base: values, draft: values };
-  });
-  const formRef = useRef({ base, draft });
-  formRef.current = { base, draft };
-  const setDraft = (value: PriceListForm | ((current: PriceListForm) => PriceListForm)) => setForm((current) => ({
-    ...current, draft: typeof value === "function" ? value(current.draft) : value,
-  }));
   const [gridOpen, setGridOpen] = useState(false);
   const [gridLoaded, setGridLoaded] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const problems = priceListFormProblems(draft);
-  const dirty = canEdit && !samePriceListForm(draft, base);
-
-  const update = (patch: Partial<PriceListForm>) => setDraft((current) => ({ ...current, ...patch }));
   // A save of the prices advances the list's revision; the details draft stays.
   const adopt = (list: PriceList) => {
     setSaved(list);
     queryClient.setQueryData(priceListKeys.detail(list.id), list);
+    announceSave(key, list.revision);
   };
-
+  const { draft, setDraft, base: from, entry } = useRecordDraft<PriceList, PriceListForm>(live.data, {
+    toDraft: (list) => priceListForm(list!),
+    revisionOf: (list) => list.revision,
+    latest: () => queryClient.fetchQuery({ ...priceListQueryOptions(initial.id), staleTime: 0 }),
+    send: async (_values, list, changed) => {
+      adopt(await savePriceList(list!.id, { ...changed(priceListFields), expectedRevision: list!.revision }));
+      void queryClient.invalidateQueries({ queryKey: priceListKeys.list() });
+    },
+    coupled: { start: ["startDate", "startTime"], end: ["endDate", "endTime"] },
+    fields: (path) => FIELD_IDS[path],
+  });
+  const problems = priceListFormProblems(draft);
+  const dirty = canEdit && entry.dirty;
+  const update = (patch: Partial<PriceListForm>) => setDraft((current) => ({ ...current, ...patch }));
   useSaveBar({
+    ...entry,
     label: t("detailsTitle"),
     dirty,
     locked: !canEdit,
     problems: Object.values(problems).map((problem) => ({ message: t(problem) })),
-    save: async () => {
-      const sent = draft;
-      try {
-        const next = await savePriceList(saved.id, priceListUpdateBody(sent, saved.revision));
-        adopt(next);
-        announceSave(key, next.revision);
-        const acknowledged = priceListForm(next);
-        setForm((current) => ({ base: acknowledged, draft: rebasePriceListForm(current.draft, sent, acknowledged) }));
-        void queryClient.invalidateQueries({ queryKey: priceListKeys.list() });
-      } catch (error) {
-        if (isAdminApiConflictError(error)) throw new SaveConflict(t("listChanged"));
-        throw error;
-      }
-    },
-    discard: () => setDraft(base),
-    // After a conflict: the latest saved list becomes the base; these edits stay.
-    reload: async () => {
-      const current = await queryClient.fetchQuery({ ...priceListQueryOptions(saved.id), staleTime: 0 });
-      const incoming = priceListForm(current);
-      const snapshot = formRef.current;
-      const { mergeSettingsDraft } = await import("~/lib/merge-document");
-      const merged = await mergeSettingsDraft(snapshot.base, incoming, snapshot.draft, {
-        coupled: { start: ["startDate", "startTime"], end: ["endDate", "endTime"] },
-        fields: { name: "price-list-name", description: "price-list-description", priority: "price-list-priority", startDate: "price-list-start", startTime: "price-list-start", endDate: "price-list-end", endTime: "price-list-end" },
-      });
-      if (!merged) throw new SaveConflict(t("listChanged"));
-      adopt(current);
-      setForm((state) => ({ base: incoming, draft: rebasePriceListForm(state.draft, snapshot.draft, merged) }));
-    },
   });
 
   // Someone else's save shows its revision here; the next save then reports the conflict.
@@ -138,9 +116,9 @@ function PriceListEditorPage({ initial }: { initial: PriceList }) {
   return (
     <Page width="form" className="pb-6" data-presence-root={key}>
       <PageHeader
-        presence={<PresenceSlot presenceKey={key} revision={canEdit ? saved.revision : shown.revision} dirty={dirty} readOnly={!canEdit} />}
+        presence={<PresenceSlot presenceKey={key} revision={canEdit ? from!.revision : shown.revision} dirty={dirty} readOnly={!canEdit} />}
         backTo="/admin/price-lists"
-        title={canEdit ? base.name || saved.name : shown.name}
+        title={canEdit ? from!.name : shown.name}
         status={<StatusBadge status={shown.state}>{t(shown.state)}</StatusBadge>}
       />
       <div className="flex flex-col gap-4">
@@ -280,7 +258,7 @@ function PriceListEditorPage({ initial }: { initial: PriceList }) {
       </div>
       {canEdit && gridLoaded ? (
         <Suspense fallback={null}>
-          <PriceGridSheet open={gridOpen} onOpenChange={setGridOpen} list={saved} onSaved={(list) => { adopt(list); announceSave(key, list.revision); }} />
+          <PriceGridSheet open={gridOpen} onOpenChange={setGridOpen} list={saved} onSaved={adopt} />
         </Suspense>
       ) : null}
       {canEdit ? <DeletePriceList list={saved} open={deleting} onOpenChange={setDeleting} /> : null}
