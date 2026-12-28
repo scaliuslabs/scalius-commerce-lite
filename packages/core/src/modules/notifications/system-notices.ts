@@ -14,6 +14,11 @@ import { AD_PURCHASE_MAX_AGE_SECONDS, type AdDestination } from "../../integrati
 import { EMAIL_NOT_SET_UP } from "../../integrations/email";
 import { SAVED_KEY_UNREADABLE, type AppProviders } from "../../integrations/provider-port";
 import { claimSystemKv } from "../../utils/system-kv";
+import { selectSettingsDocuments, type SettingsDocument } from "../../settings-store";
+import * as tracking from "../../integrations/tracking/settings";
+import { platformDocument } from "../platform/document";
+import * as settingsDocuments from "../settings/documents";
+import { notificationsDocument, notificationTemplatesDocument } from "./documents";
 import { getAdminNotificationChannels } from "./channel-settings";
 import { MESSAGE_COPY } from "./message-copy";
 import { takeNotificationProviderBlockNotice, type NotificationProviderHealthChannel } from "./notification-provider-health";
@@ -153,6 +158,31 @@ export async function sendOldRateNotice(db: Database, env: Env, rate: { marketId
     link: resolveDashboardLink(env, `/admin/settings/markets/${encodeURIComponent(rate.marketId)}`),
     data: { marketId: rate.marketId, notificationType: "old_rate" },
   });
+}
+
+/** Every document of merchant settings; one that only one person's screen reads is left out. */
+const merchantDocuments = () => ([...Object.values(settingsDocuments), ...Object.values(tracking), platformDocument, notificationsDocument, notificationTemplatesDocument] as unknown[])
+  .filter((value): value is SettingsDocument<object> => typeof value === "object" && value !== null && "fromRows" in value);
+
+/**
+ * A saved setting does not parse, so its default stands in for it: the nightly
+ * pass says which, every night until somebody saves it again. The row keeps the
+ * value meanwhile (settings-store `keepStored`).
+ */
+export async function sendUnreadableSettingsNotice(db: Database, env: Env): Promise<string[]> {
+  const documents = merchantDocuments();
+  const rows = await selectSettingsDocuments(db, documents);
+  const read = await Promise.all(documents.map(async (document) => ({ key: document.key, ...await document.fromRows(rows) })));
+  const names = read.filter(({ invalid }) => invalid).map(({ key, unread }) => unread.length > 0 ? `${key}: ${unread.join(", ")}` : key);
+  if (names.length === 0) return names;
+  const copy = MESSAGE_COPY[(await readStoreIdentity(db)).language].settingsUnreadable;
+  await sendAdminPushNotice(db, env, {
+    title: copy.title,
+    body: copy.body(names.join("; ")),
+    link: resolveDashboardLink(env, "/admin/settings"),
+    data: { notificationType: "settings_unreadable" },
+  });
+  return names;
 }
 
 /**
