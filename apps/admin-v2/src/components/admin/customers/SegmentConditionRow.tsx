@@ -18,7 +18,7 @@ import { customersMessages } from "~/i18n/customers";
 import { customerSegmentMessages, type CustomerSegmentMessageKey } from "~/i18n/customer-segments";
 import type { CustomFieldDefinition } from "~/lib/api-query-options/custom-fields";
 import { LocationIdsPicker } from "./LocationIdsPicker";
-import { TagInput } from "./TagInput";
+import { CustomerTagField } from "./CustomerTagField";
 import {
   SEGMENT_CUSTOMER_TYPES,
   SEGMENT_DATE_OPS,
@@ -184,7 +184,7 @@ export function SegmentConditionRow({
               />
             </Field>
             <Field id={`${key}-tags`} label={name}>
-              <TagInput
+              <CustomerTagField
                 id={`${key}-tags`}
                 value={condition.tags}
                 max={CUSTOMER_TAGS_PER_CUSTOMER_MAX}

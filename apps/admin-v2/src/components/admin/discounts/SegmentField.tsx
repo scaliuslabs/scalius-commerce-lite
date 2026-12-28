@@ -1,8 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { X } from "lucide-react";
-
 import { MAX_CUSTOMER_SEGMENTS } from "./discount-form";
 import { SearchableSelect } from "~/components/ui/searchable-select";
+import { TagList } from "~/components/ui/tag-list";
 import { formatNumber, useMessages } from "~/i18n";
 import { discountsMessages } from "~/i18n/discounts";
 import { customerSegmentsQueryOptions } from "~/lib/api-query-options/customers";
@@ -67,28 +66,11 @@ export function SegmentField({
       />
       {query.isError ? <p className="text-body text-destructive">{t("loadFailed")}</p> : null}
       {error ? <p data-slot="field-error" className="text-body text-destructive">{error}</p> : null}
-      {ids.length > 0 ? (
-        <ul className="flex flex-wrap gap-2">
-          {ids.map((id) => {
-            const name = names.get(id) ?? (query.isPending ? "…" : t("segmentDeleted"));
-            return (
-              <li key={id} className="flex items-center gap-1 rounded-md border bg-muted px-2 py-1 text-body">
-                <span className="max-w-60 truncate">{name}</span>
-                {disabled ? null : (
-                  <button
-                    type="button"
-                    className="rounded-sm p-0.5 text-muted-foreground hover:text-foreground"
-                    aria-label={t("remove", { name })}
-                    onClick={() => onChange(ids.filter((item) => item !== id))}
-                  >
-                    <X className="size-4" />
-                  </button>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      ) : null}
+      <TagList
+        label={t("addSegment")}
+        items={ids.map((id) => ({ id, label: names.get(id) ?? (query.isPending ? "…" : t("segmentDeleted")) }))}
+        onRemove={disabled ? undefined : (id) => onChange(ids.filter((item) => item !== id))}
+      />
       <p className="text-body text-muted-foreground">{t("eligibilitySignInHelp")}</p>
     </div>
   );

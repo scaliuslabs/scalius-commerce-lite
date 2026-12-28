@@ -56,7 +56,6 @@ export const storeSettingsFieldMessages = defineMessages({
     allExceptSelected: "All except selected countries",
     countrySearch: "Search countries",
     countryNone: "No country found.",
-    removeCountry: "Remove {country}",
   },
   bn: {
     ...storeSettingsMessages.bn,
@@ -111,6 +110,5 @@ export const storeSettingsFieldMessages = defineMessages({
     allExceptSelected: "বাছাই করা দেশ ছাড়া সব",
     countrySearch: "দেশ খুঁজুন",
     countryNone: "কোনো দেশ পাওয়া যায়নি।",
-    removeCountry: "{country} সরান",
   },
 });

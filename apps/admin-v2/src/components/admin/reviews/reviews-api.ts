@@ -8,7 +8,7 @@ import {
   putApiV1AdminReviewsByIdReply,
   putApiV1AdminReviewsSettings,
 } from "@scalius/api-client/sdk";
-import { REVIEW_LIMITS, REVIEW_REQUEST_DELAY_DAYS, type ReviewRejectionReason } from "@scalius/shared/reviews";
+import { REVIEW_REQUEST_DELAY_DAYS, type ReviewRejectionReason } from "@scalius/shared/reviews";
 import type { SearchableSelectLoader } from "~/components/ui/searchable-select";
 import { AdminApiResponseError } from "~/lib/admin-api-error";
 import { apiData, type ApiBody, type ApiResult } from "~/lib/api";
@@ -105,8 +105,7 @@ export interface ReviewSettingsForm {
   requestsEnabled: boolean;
   /** As typed in the field. */
   requestDelayDays: string;
-  /** One word or phrase per line, as typed. */
-  blockWords: string;
+  blockWords: string[];
 }
 
 export function settingsForm(settings: ReviewSettings): ReviewSettingsForm {
@@ -115,24 +114,11 @@ export function settingsForm(settings: ReviewSettings): ReviewSettingsForm {
     moderation: settings.moderation,
     requestsEnabled: settings.requestsEnabled,
     requestDelayDays: String(settings.requestDelayDays),
-    blockWords: settings.blockWords.join("\n"),
+    blockWords: settings.blockWords,
   };
 }
 
-export function parseBlockWords(text: string): string[] {
-  const seen = new Set<string>();
-  const words: string[] = [];
-  for (const line of text.split(/\r?\n/)) {
-    const word = line.trim().replace(/\s+/g, " ");
-    const key = word.toLocaleLowerCase();
-    if (!word || seen.has(key)) continue;
-    seen.add(key);
-    words.push(word);
-  }
-  return words;
-}
-
-export type ReviewSettingsError = "delayInvalid" | "blockWordsTooMany" | "blockWordTooLong";
+export type ReviewSettingsError = "delayInvalid";
 
 /** The request body for the settings form, or the first thing to fix. */
 export function settingsBody(
@@ -144,9 +130,6 @@ export function settingsBody(
   if (!Number.isInteger(delay) || delay < REVIEW_REQUEST_DELAY_DAYS.min || delay > REVIEW_REQUEST_DELAY_DAYS.max) {
     return { ok: false, error: "delayInvalid" };
   }
-  const blockWords = parseBlockWords(form.blockWords);
-  if (blockWords.length > REVIEW_LIMITS.blockWords) return { ok: false, error: "blockWordsTooMany" };
-  if (blockWords.some((word) => Array.from(word).length > REVIEW_LIMITS.blockWordLength)) return { ok: false, error: "blockWordTooLong" };
   return {
     ok: true,
     body: {
@@ -154,7 +137,7 @@ export function settingsBody(
       moderation: form.moderation,
       requestsEnabled: form.requestsEnabled,
       requestDelayDays: delay,
-      blockWords,
+      blockWords: form.blockWords,
       expectedRevision,
     },
   };

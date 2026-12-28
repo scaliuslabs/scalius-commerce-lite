@@ -43,12 +43,14 @@ export function Field({ label, id, help, error, optional, hideLabel, labelAction
   const t = useMessages(fieldMessages);
   const ownId = React.useId();
   const controlId = id ?? ownId;
-  const hasError = error !== undefined && error !== null && error !== false && error !== "";
+  const [reported, report] = React.useState<string>();
+  const shownError = reported ?? error;
+  const hasError = shownError !== undefined && shownError !== null && shownError !== false && shownError !== "";
   const hasHelp = !hasError && help !== undefined && help !== null && help !== false && help !== "";
   const noteId = !hasError && !hasHelp ? undefined : fixedNoteId ?? (hasError ? `${controlId}-error` : `${controlId}-help`);
   const state = React.useMemo<FieldControlState>(
     // A field with no label (the card title names it) lends no id: a picker inside keeps its own name.
-    () => ({ id: label === undefined && id === undefined ? undefined : controlId, describedBy: noteId, invalid: hasError }),
+    () => ({ id: label === undefined && id === undefined ? undefined : controlId, describedBy: noteId, invalid: hasError, report }),
     [label, id, controlId, noteId, hasError],
   );
   const labelNode = label === undefined ? null : (
@@ -69,7 +71,7 @@ export function Field({ label, id, help, error, optional, hideLabel, labelAction
         <div data-slot="field-control">{children}</div>
       </FieldContext.Provider>
       {hasError ? (
-        <p data-slot="field-error" id={noteId} role={announceError ? "alert" : undefined} className="text-body text-destructive">{error}</p>
+        <p data-slot="field-error" id={noteId} role={announceError || reported ? "alert" : undefined} className="text-body text-destructive">{shownError}</p>
       ) : hasHelp ? (
         <p data-slot="field-help" id={noteId} className="text-body text-muted-foreground">{help}</p>
       ) : null}

@@ -3,6 +3,7 @@ import { useQueries } from "@tanstack/react-query";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import { customFieldItemType, isCustomFieldListType, type CustomFieldWireValue } from "@scalius/shared/custom-fields";
 import { numberFormatter } from "@scalius/shared/locale-format";
+import { Badge } from "~/components/ui/badge";
 import { ReadOnlyValue } from "~/components/ui/field";
 import { usePermissions } from "~/contexts/PermissionContext";
 import { useCurrency } from "~/hooks/use-currency";
@@ -17,18 +18,32 @@ import { moneyMajor } from "./custom-field-draft";
 const exactDecimals = numberFormatter("en", { useGrouping: false, maximumFractionDigits: 9 })
   .format("9007199254740993.000000001" as unknown as number) === "9007199254740993.000000001";
 
-function SavedReferences({ type, ids, list }: { type: "product_reference" | "collection_reference"; ids: string[]; list: boolean }) {
+/** Short list values side by side. */
+function SavedChips({ values }: { values: ReactNode[] }) {
+  return (
+    <ul className="flex flex-wrap gap-1.5">
+      {values.map((value, index) => <li key={index} className="min-w-0 max-w-full"><Badge variant="secondary" className="max-w-full whitespace-normal break-words">{value}</Badge></li>)}
+    </ul>
+  );
+}
+
+/** The names of the chosen products or collections this person may see, by id. */
+export function useReferenceNames(type: "product_reference" | "collection_reference", ids: readonly string[]): Map<string, string> {
   const canView = usePermissions().hasPermission(type === "product_reference" ? PERMISSIONS.PRODUCTS_VIEW : PERMISSIONS.COLLECTIONS_VIEW);
   const uniqueIds = [...new Set(ids)];
   const batches = canView ? Array.from({ length: Math.ceil(uniqueIds.length / 90) }, (_, index) => uniqueIds.slice(index * 90, (index + 1) * 90)) : [];
   const products = useQueries({ queries: type === "product_reference" ? batches.map(productsByIdsQueryOptions) : [] });
   const collections = useQueries({ queries: type === "collection_reference" ? batches.map(collectionsByIdsQueryOptions) : [] });
-  const names = new Map([
+  return new Map([
     ...products.flatMap((query) => query.isError ? [] : query.data?.products ?? []),
     ...collections.flatMap((query) => query.isError ? [] : query.data?.collections ?? []),
   ].map((record) => [record.id, record.name]));
+}
+
+function SavedReferences({ type, ids, list }: { type: "product_reference" | "collection_reference"; ids: string[]; list: boolean }) {
+  const names = useReferenceNames(type, ids);
   const values = ids.map((id) => names.get(id) || <code>{id}</code>);
-  return list ? <ul className="space-y-1">{values.map((value, index) => <li key={index}>{value}</li>)}</ul> : values[0];
+  return list ? <SavedChips values={values} /> : values[0];
 }
 
 /** Saved wire values only: drafts must not become facts when permission changes. */
@@ -66,6 +81,9 @@ export function SavedCustomFieldValue({ field, label, help }: { field: CustomFie
   const shown = empty ? null
     : type === "product_reference" || type === "collection_reference"
       ? <SavedReferences type={type} ids={items as string[]} list={list} />
-      : list ? <ul className="space-y-1">{items.map((saved, index) => <li key={index}>{item(saved)}</li>)}</ul> : item(value);
+      : !list ? item(value)
+        // Long texts keep a line each.
+        : type === "multi_line_text" || type === "json" ? <ul className="space-y-1">{items.map((saved, index) => <li key={index}>{item(saved)}</li>)}</ul>
+          : <SavedChips values={items.map(item)} />;
   return <ReadOnlyValue label={label} value={shown} help={help} numeric={type === "integer" || type === "decimal" || type === "money"} />;
 }

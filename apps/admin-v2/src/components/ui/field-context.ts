@@ -7,6 +7,11 @@ export interface FieldControlState {
   /** The help or the error under the control (never both). */
   describedBy?: string;
   invalid: boolean;
+  /**
+   * For a control that can refuse text before it is a value (a tag field):
+   * what it says takes the help's place, as the field's own error does.
+   */
+  report: (error: string | undefined) => void;
 }
 
 export const FieldContext = React.createContext<FieldControlState | null>(null);
