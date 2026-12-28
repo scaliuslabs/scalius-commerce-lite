@@ -16,7 +16,7 @@ import { Textarea } from "~/components/ui/textarea";
 import { useHasPermission } from "~/contexts/PermissionContext";
 import { useCurrency } from "~/hooks/use-currency";
 import { byKey, rowsOf, useRecordDraft } from "~/hooks/use-record-draft";
-import { changedFields, type ChangedBody } from "~/lib/form-values";
+import { changedFields, hasChanges, type ChangedBody } from "~/lib/form-values";
 import { useWholeUnitPrices } from "~/components/admin/shared/MoneyInput";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { useProviderPortAccess } from "~/lib/provider-port-access";
@@ -796,12 +796,9 @@ function ZoneForm({ zone, zones }: { zone: Zone | null; zones: Zone[] }) {
         name: from ? savedSeededName(from, name) : name.trim(),
         ...zoneRegionsBody(countries, places),
       });
-      await (from
-        ? apiData(patchApiV1AdminResourcesShippingZonesById({
-          path: { id: from.id },
-          body: { ...changed(body), ...changedRates(changed, from, currency), expectedRevision: from.revision },
-        }))
-        : apiData(postApiV1AdminResourcesShippingZones({ body: { ...body(next), ...ratesBody(currency)(next) } })));
+      const changes = from && { ...changed(body), ...changedRates(changed, from, currency) };
+      if (!changes) await apiData(postApiV1AdminResourcesShippingZones({ body: { ...body(next), ...ratesBody(currency)(next) } }));
+      else if (hasChanges(changes)) await apiData(patchApiV1AdminResourcesShippingZonesById({ path: { id: from.id }, body: { ...changes, expectedRevision: from.revision } }));
       await refresh();
     },
     fields: fieldId,
@@ -934,10 +931,8 @@ function PickupForm({ pickup }: { pickup: Zone }) {
     revisionOf: (from) => from.revision,
     latest: async () => (await queryClient.fetchQuery({ ...deliveryZonesQuery, staleTime: 0 })).pickup,
     send: async (_draft, from, changed) => {
-      await apiData(patchApiV1AdminResourcesShippingZonesById({
-        path: { id: pickup.id },
-        body: { ...changedRates(changed, from!, pickup.currency), expectedRevision: from!.revision },
-      }));
+      const changes = changedRates(changed, from!, pickup.currency);
+      if (hasChanges(changes)) await apiData(patchApiV1AdminResourcesShippingZonesById({ path: { id: pickup.id }, body: { ...changes, expectedRevision: from!.revision } }));
       await refresh();
     },
     fields: fieldId,

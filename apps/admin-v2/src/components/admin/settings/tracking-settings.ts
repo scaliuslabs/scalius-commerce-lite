@@ -12,7 +12,7 @@ import {
 import type { ConsentRegime } from "@scalius/shared/tracking-consent";
 import { apiData, type ApiBody, type ApiResult } from "~/lib/api";
 import type { SettingsPrivacyMessageKey } from "~/i18n/settings-privacy";
-import type { ChangedBody } from "~/lib/form-values";
+import { hasChanges, type ChangedBody } from "~/lib/form-values";
 import type { AnalyticsScriptType } from "~/lib/analytics-script-types";
 
 type TrackingSettings = ApiResult<typeof getApiV1AdminSettingsTracking>;
@@ -74,11 +74,10 @@ export function trackingSaveBody(values: PrivacyValues, changed: ChangedBody<Pri
     ...changed((form) => ({ ...form.tiktok, pixelCode: form.tiktok.pixelCode.trim(), testEventCode: form.tiktok.testEventCode.trim() })),
     ...(pixelCode === values.tiktok.pixelCode ? {} : { pixelCode }),
   };
-  const any = (section: object) => Object.keys(section).length > 0;
   return {
-    ...(any(changed(({ otherRegions }) => ({ otherRegions }))) ? { consent: { otherRegions: values.otherRegions, expectedRevision: revision.consent } } : {}),
-    ...(any(ga4) ? { ga4: { ...ga4, expectedRevision: revision.ga4 } } : {}),
-    ...(any(tiktok) ? { tiktok: { ...tiktok, expectedRevision: revision.tiktok } } : {}),
+    ...(hasChanges(changed(({ otherRegions }) => ({ otherRegions }))) ? { consent: { otherRegions: values.otherRegions, expectedRevision: revision.consent } } : {}),
+    ...(hasChanges(ga4) ? { ga4: { ...ga4, expectedRevision: revision.ga4 } } : {}),
+    ...(hasChanges(tiktok) ? { tiktok: { ...tiktok, expectedRevision: revision.tiktok } } : {}),
   };
 }
 

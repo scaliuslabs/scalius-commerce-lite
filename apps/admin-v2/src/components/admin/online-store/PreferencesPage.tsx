@@ -39,6 +39,7 @@ import { onlineStoreMessages } from "~/i18n/online-store";
 import { ImageField } from "./ImageField";
 import { Field, OnlineStorePage, SectionCard } from "./shared";
 import { useRecordDraft } from "~/hooks/use-record-draft";
+import { hasChanges } from "~/lib/form-values";
 import { useCommand } from "~/lib/use-command";
 
 interface Preferences {
@@ -292,7 +293,7 @@ function PreferencesCards() {
       await apiData(postApiV1AdminSettingsSeo({
         body: {
           ...changed(({ homepageTitle, homepageMetaDescription, socialImage }) => ({ homepageTitle, homepageMetaDescription, socialImage })),
-          ...(Object.keys(feeds).length > 0 ? { discovery: { feeds } } : {}),
+          ...(hasChanges(feeds) ? { discovery: { feeds } } : {}),
           expectedRevision: from!.revision,
         },
       }));

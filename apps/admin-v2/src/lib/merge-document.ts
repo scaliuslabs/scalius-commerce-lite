@@ -8,7 +8,7 @@ import { realtimeMergeMessages } from "~/i18n/realtime-merge";
 import { SaveConflict } from "~/components/admin/shared/save-errors";
 import { isAdminApiConflictError } from "~/lib/admin-api-error";
 import { toast } from "~/lib/toast";
-import { changedBody, type ChangedBody } from "./form-values";
+import { changedBody, sameFormValue, type ChangedBody } from "./form-values";
 import { mergeDisplayValue, requestMergeChoice, type MergeChoiceRow } from "./merge-choice";
 import { resolveMerge, threeWayMerge, type MergeClash, type MergeOptions } from "./three-way-merge";
 
@@ -131,7 +131,8 @@ export async function mergeRefusedSave<T extends object, Item>(
   // Not chosen yet: the edits stay, against the version they were made on.
   if (!merged) throw new SaveConflict();
   onMerged(merged, found);
-  await send(merged, found, changedBody(merged, theirs)).catch(async (again: unknown) => {
+  // Both made the same change, or the merchant kept theirs: it is all saved already, and the API refuses a save of nothing.
+  if (!sameFormValue(merged, theirs)) await send(merged, found, changedBody(merged, theirs)).catch(async (again: unknown) => {
     const newest = isAdminApiConflictError(again) && await latest();
     throw newest && newer(newest, found) ? new SaveConflict() : again;
   });

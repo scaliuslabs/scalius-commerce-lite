@@ -25,6 +25,7 @@ import { Textarea } from "~/components/ui/textarea";
 import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
 import { useHasPermission } from "~/contexts/PermissionContext";
 import { useRecordDraft } from "~/hooks/use-record-draft";
+import { hasChanges } from "~/lib/form-values";
 import { useSettingsForm } from "~/hooks/use-settings-form";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { apiData, type ApiResult } from "~/lib/api";
@@ -409,7 +410,7 @@ function LanguageForm({ language }: { language: Language | null }) {
       await (from
         ? apiData(putApiV1AdminSettingsCheckoutLanguagesById({
             path: { id: from.id },
-            body: { ...named, ...(Object.keys(languageData).length > 0 ? { languageData } : {}), expectedRevision: from.revision },
+            body: { ...named, ...(hasChanges(languageData) ? { languageData } : {}), expectedRevision: from.revision },
           }))
         : apiData(postApiV1AdminSettingsCheckoutLanguages({ body: next })));
       await refresh();

@@ -34,6 +34,13 @@ export function changedFields<B extends object>(body: B, before: B, needs: Parti
   return Object.fromEntries(keys.filter((key) => changed.some((other) => other === key || needs[other]?.includes(key))).map((key) => [key, body[key]])) as Partial<B>;
 }
 
+/**
+ * Whether `changedFields` left anything to send. A space typed after a name
+ * is an edit of the form and no change of the record, and some updates refuse
+ * a body that changes nothing.
+ */
+export const hasChanges = (body: object) => Object.keys(body).length > 0;
+
 /** `changedFields` of one save, by how its editor writes a body from the values it holds. */
 export type ChangedBody<T> = <B extends object>(toBody: (values: T) => B, needs?: Parameters<typeof changedFields<B>>[2]) => Partial<B>;
 export const changedBody = <T,>(values: T, before: T): ChangedBody<T> =>
