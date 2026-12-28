@@ -440,10 +440,11 @@ function soldProductsSource(taken: readonly TakenUnits[]): { from: SQL; where: S
                 SELECT taken_sku.id, taken_sku.product_id, COALESCE(taken_sku.low_stock_threshold, ${storeDefaultLowStockThresholdSql()}, 0) AS low_stock_threshold, ${units} AS units, CAST(json_extract(taken_units.value, '$.quantity') AS INTEGER) AS quantity
                 FROM json_each(${JSON.stringify(taken)}) AS taken_units
                 JOIN product_variants AS taken_sku ON taken_sku.id = CAST(json_extract(taken_units.value, '$.variantId') AS TEXT)
-            ) AS taken
-            LEFT JOIN product_buyer_state AS kept_state ON kept_state.product_id = taken.product_id`,
+            ) AS taken`,
         // Out of stock now, or low where it was not before these units went (`cardAvailabilityBandSql`; a level of 0 is none).
-        where: sql`(kept_state.product_id IS NULL OR taken.units = 0 OR (taken.units <= taken.low_stock_threshold AND taken.units + taken.quantity > taken.low_stock_threshold))`,
+        // The card is looked up by its key: joined, a kept plan reads every card of the store, with the sold SKU held meanwhile.
+        where: sql`(taken.units = 0 OR (taken.units <= taken.low_stock_threshold AND taken.units + taken.quantity > taken.low_stock_threshold)
+               OR (SELECT kept_state.product_id FROM product_buyer_state AS kept_state WHERE kept_state.product_id = taken.product_id) IS NULL)`,
     };
 }
 
