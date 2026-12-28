@@ -8,7 +8,7 @@
  * services.
  */
 
-import { PASS_OVER_TAKEN_ROWS } from "./waiting-writes";
+import { HOLD_IN_THIS_ORDER, PASS_OVER_TAKEN_ROWS } from "./waiting-writes";
 
 export interface CompiledPostgresStatement {
   sql: string;
@@ -1198,7 +1198,8 @@ export function compileSqliteStatementForPostgres(
   }
   return {
     ...compiled,
-    sql: typeJsonEditValues(compiled.sql, typeof parameters === "number" ? undefined : parameters).replaceAll(PASS_OVER_TAKEN_ROWS, "FOR UPDATE SKIP LOCKED"),
+    sql: typeJsonEditValues(compiled.sql, typeof parameters === "number" ? undefined : parameters)
+      .replaceAll(PASS_OVER_TAKEN_ROWS, "FOR UPDATE SKIP LOCKED").replaceAll(HOLD_IN_THIS_ORDER, "FOR NO KEY UPDATE"),
   };
 }
 

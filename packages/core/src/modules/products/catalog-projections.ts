@@ -35,7 +35,7 @@ import {
     productVariants,
     systemKv,
 } from "@scalius/database/schema";
-import { chunkForD1, type Database, holdCacheClock, holdNamed, holdRow, safeBatch } from "@scalius/database/client";
+import { chunkForD1, type Database, holdCacheClock, holdNamed, holdRowsWhere, safeBatch } from "@scalius/database/client";
 import { advanceCacheDeps } from "@scalius/database/cache-dep-writes";
 import { facetScopeCountsSelect } from "@scalius/database/derived-projections";
 import type { BatchItem } from "drizzle-orm/batch";
@@ -230,7 +230,7 @@ function buyerStateUpsert(db: Database, scope: ProductScope): SQLiteBatchItem {
  * their own: the second waits for the first here, and then sees both gone.
  */
 function buyerStateRefresh(db: Database, scope: ProductScope): SQLiteBatchItem[] {
-    return [holdRow(db, productBuyerState, scope.on(sql`${productBuyerState.productId}`)), buyerStateUpsert(db, scope)];
+    return [holdRowsWhere(db, productBuyerState, productBuyerState.productId, scope.on(sql`${productBuyerState.productId}`)), buyerStateUpsert(db, scope)];
 }
 
 /** The facet value key of a stored attribute value (`attributeFacetValueKey`). */
@@ -669,6 +669,8 @@ export async function refreshCatalogAvailabilityBands(
         LEFT JOIN "product_variants" AS "band_card_sku" ON ${cardSku.id} = "product_buyer_state"."sku_id"
             AND ${cardSku.productId} = "product_buyer_state"."product_id")`;
     await holdCacheClock(() => safeBatch(db, [
+        // The SKUs first, as a sale takes them.
+        ...restockRefresh(db, first, last),
         db.update(productBuyerState)
             .set({ availabilityBand: band as never })
             .where(and(
@@ -676,7 +678,6 @@ export async function refreshCatalogAvailabilityBands(
                 // The band is never NULL, so `<>` is null-safe here on every provider.
                 sql`"product_buyer_state"."availability_band" <> ${band}`,
             )),
-        ...restockRefresh(db, first, last),
     ] as never), { coarse: true });
     return rows.length < limit
         ? { processed: rows.length, nextAfterProductId: null, done: true }
@@ -692,7 +693,7 @@ function restockRefresh(db: Database, first: string, last: string): SQLiteBatchI
     const low = and(isNull(productVariants.deletedAt), eq(productVariants.trackInventory, true), buildNeedsRestockCondition())!;
     const listed = sql`EXISTS (SELECT 1 FROM ${inventoryRestock} WHERE ${inventoryRestock.variantId} = ${productVariants.id})`;
     return [
-        holdRow(db, productVariants, sql`${sku} AND ((${low} AND NOT ${listed}) OR (NOT (${low}) AND ${listed}))`),
+        holdRowsWhere(db, productVariants, productVariants.id, sql`${sku} AND ((${low} AND NOT ${listed}) OR (NOT (${low}) AND ${listed}))`),
         db.delete(inventoryRestock).where(sql`${inventoryRestock.variantId} IN (SELECT ${productVariants.id} FROM ${productVariants} WHERE ${sku} AND NOT (${low}))`),
         db.insert(inventoryRestock).select(db.select({ variantId: productVariants.id }).from(productVariants).where(sql`${sku} AND ${low} AND NOT ${listed}`)).onConflictDoNothing(),
     ];

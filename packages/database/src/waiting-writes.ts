@@ -21,6 +21,9 @@ import { RATE_COUNTER_TABLES, writtenTable } from "./read-observer";
  */
 export const PASS_OVER_TAKEN_ROWS = "/* scalius:pass-over-taken-rows */";
 
+/** After the ORDER BY of rows a write is about to hold: they are held in that order. A comment to the other databases, as above. */
+export const HOLD_IN_THIS_ORDER = "/* scalius:hold-in-this-order */";
+
 /** Rows that unrelated writers meet on. */
 const WAITING_TABLES: ReadonlySet<string> = new Set([
   // Every order, cancel, hand-over, receipt and price of a SKU.

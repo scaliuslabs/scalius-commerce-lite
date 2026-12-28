@@ -9,6 +9,7 @@ import type { SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
 import { registeredDatabaseProvider, registeredSnapshotWrites } from "./provider";
 import { WRITE_STATEMENT } from "./read-observer";
 import { cacheClock, checkoutFences } from "./schema/system";
+import { HOLD_IN_THIS_ORDER } from "./waiting-writes";
 
 type SQLiteBatchItem = BatchItem<"sqlite">;
 type DynamicBatchDatabase = Database & {
@@ -81,11 +82,19 @@ export function holdRows(db: Database, table: HoldableTable & { id: SQLiteColumn
   return [...new Set(typeof ids === "string" ? [ids] : ids)].sort().map((id) => holdRow(db, table, eq(table.id, id)));
 }
 
-/** `holdRows` for one row a condition on its key names. */
+/** `holdRows` for the one row a condition names. */
 export function holdRow(db: Database, table: HoldableTable, key: SQL): SQLiteBatchItem {
   const columns = getTableColumns(table);
   const name = HELD_COLUMNS.find((column) => column in columns)!;
   return hold(db.update(table).set({ [name]: sql`${columns[name]!}` } as never).where(key) as unknown as SQLiteBatchItem);
+}
+
+/**
+ * `holdRows` for every row a condition names, however many: in the order of `key`, too. A plain write of them holds each
+ * as its plan comes to it, and two such writes with another plan each would wait for one another.
+ */
+export function holdRowsWhere(db: Database, table: HoldableTable, key: SQLiteColumn, condition: SQL): SQLiteBatchItem {
+  return holdRow(db, table, sql`${key} IN (SELECT ${key} FROM ${table} WHERE ${condition} ORDER BY ${key} ${sql.raw(HOLD_IN_THIS_ORDER)})`);
 }
 
 /**

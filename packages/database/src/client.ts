@@ -109,6 +109,7 @@ export {
   holdNamed,
   holdRow,
   holdRows,
+  holdRowsWhere,
 } from "./batch-helper";
 export { PASS_OVER_TAKEN_ROWS } from "./waiting-writes";
 export {

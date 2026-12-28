@@ -2,15 +2,14 @@ import { products, productVariants } from "@scalius/database/schema";
 import type { Database } from "@scalius/database/client";
 import {
     buildBatchGuard,
-    holdRow,
     holdRows,
+    holdRowsWhere,
     isBatchGuardError,
     safeBatch,
 } from "@scalius/database/client";
-import { registeredSnapshotWrites } from "@scalius/database/provider";
 import { writtenTable } from "@scalius/database/read-observer";
 import type { BatchItem } from "drizzle-orm/batch";
-import { eq, sql, type SQL } from "drizzle-orm";
+import { eq, or, sql, type SQL } from "drizzle-orm";
 import { AppError, ConflictError } from "@scalius/core/errors";
 import {
   catalogProjectionRefreshStatements,
@@ -105,27 +104,24 @@ export function productPriceMinorSql(productId: string, fallback: SQL | number):
  * its options, prices and SKUs is final. `otherSkus`: SKUs of other products
  * the write decides on (a kit's items).
  */
-async function productWriteHolds(
+function productWriteHolds(
     db: Database,
     productIds: readonly string[],
     statements: readonly unknown[],
     otherSkus: readonly string[],
-): Promise<BatchItem<"sqlite">[]> {
+): BatchItem<"sqlite">[] {
     const writesSkus = statements.some((statement) => {
         const text = (statement as { toSQL?(): { sql: string } }).toSQL?.().sql ?? "";
         return writtenTable(text) === "product_variants" && !/^\s*insert/i.test(text);
     });
-    const ofProducts = inJsonArray(productVariants.productId, productIds);
     const skus = !writesSkus ? holdRows(db, productVariants, otherSkus)
-        : registeredSnapshotWrites(db)
-            ? holdRows(db, productVariants, [...otherSkus, ...(await db.select({ id: productVariants.id }).from(productVariants).where(ofProducts)).map((sku) => sku.id)])
-            : [holdRow(db, productVariants, ofProducts)];
+        : [holdRowsWhere(db, productVariants, productVariants.id, or(inJsonArray(productVariants.productId, productIds), otherSkus.length > 0 ? inJsonArray(productVariants.id, otherSkus) : undefined)!)];
     return [...skus, ...holdRows(db, products, productIds)];
 }
 
 /** One batch that writes these products, behind their holds (`productWriteHolds`); the statements' own results. */
 export async function writeProducts(db: Database, productIds: readonly string[], statements: readonly unknown[], otherSkus: readonly string[] = []): Promise<unknown[]> {
-    const holds = await productWriteHolds(db, productIds, statements, otherSkus);
+    const holds = productWriteHolds(db, productIds, statements, otherSkus);
     try {
         return (await safeBatch(db, [...holds, ...statements] as never) as unknown[]).slice(holds.length);
     } catch (error) {

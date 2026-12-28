@@ -1,4 +1,4 @@
-import { buildBatchGuard, holdRow, isBatchGuardError, type Database } from "@scalius/database/client";
+import { buildBatchGuard, holdRowsWhere, isBatchGuardError, type Database } from "@scalius/database/client";
 import { customFieldDefinitions, objectTypes, pluginInstallations } from "@scalius/database/schema";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -204,7 +204,7 @@ export function cardFieldsLive(db: Database, theme: StorefrontThemeDocument) {
   if (fields.length === 0) return [];
   const named = and(eq(customFieldDefinitions.ownerType, "product"),
     sql`${customFieldDefinitions.namespace} || '.' || ${customFieldDefinitions.key} IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(fields)}))`)!;
-  return [holdRow(db, customFieldDefinitions, named),
+  return [holdRowsWhere(db, customFieldDefinitions, customFieldDefinitions.id, named),
     buildBatchGuard(db, sql`(SELECT count(*) FROM ${customFieldDefinitions} WHERE ${named} AND ${customFieldDefinitions.storefrontVisible} = 1) = ${fields.length}`, CARD_FIELD_GONE)];
 }
 
