@@ -1,3 +1,5 @@
+import { anySignal } from "@scalius/shared/any-signal";
+
 /**
  * One request repeated after a failure in transit: no connection, a timeout,
  * a 5xx or a 429. A refusal (4xx) is the answer and is never repeated. A
@@ -19,7 +21,7 @@ export async function fetchWithTransientRetry(
   for (let attempt = 0; ; attempt += 1) {
     if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
     const attemptSignal = signal
-      ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)])
+      ? anySignal([signal, AbortSignal.timeout(timeoutMs)])
       : AbortSignal.timeout(timeoutMs);
     const delay = delays[attempt];
     try {

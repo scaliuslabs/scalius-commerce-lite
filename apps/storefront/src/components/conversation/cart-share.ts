@@ -3,6 +3,7 @@ import { cartItemVariantLabel } from "@/lib/cart/item-options";
 import { pagePath } from "@/lib/presence-url";
 import { formatCount, pageLanguage } from "@/lib/store-time-zone";
 import { formatConversationTime } from "@/lib/account-inbox";
+import { anySignal } from "@scalius/shared/any-signal";
 import { pluralCategory } from "@scalius/shared/locale-words";
 import {
   cartShareCopy, CART_SHARE_LIMIT, parseConversationCartShare, sameSharedCartLines,
@@ -130,7 +131,7 @@ function bind(root: HTMLElement): () => void {
         method, credentials: "same-origin", cache: "no-store",
         headers: { Accept: "application/json", ...(write ? { "Content-Type": "application/json" } : {}) },
         ...(write ? { body: JSON.stringify({ expectedVersion: write.expectedVersion, ...(write.method === "PUT" ? { lines: write.lines } : {}) }) } : {}),
-        signal: AbortSignal.any([lifetime.signal, AbortSignal.timeout(12_000)]),
+        signal: anySignal([lifetime.signal, AbortSignal.timeout(12_000)]),
       });
       const envelope = response.ok ? await response.json() as { success?: boolean; data?: { cartShare?: unknown } } : null;
       return { status: response.status, share: envelope?.success ? parseConversationCartShare(envelope.data?.cartShare) : undefined };
