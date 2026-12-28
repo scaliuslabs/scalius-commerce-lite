@@ -493,16 +493,20 @@ function mergeStored(next: Config, shown: Config, stored: Config): Config {
   return merged;
 }
 
+/** A stored condition or effect as an edit takes it: without the id the API answers with and refuses to be sent. */
+const withoutId = <Part extends { id: string }>({ id: _id, ...part }: Part) => part;
+
 const isShippingMinimum = (condition: { config: object }) => (condition.config as Config).shippingOnly === true;
 
 /** The conditions of an edit: the two minimums the form shows as it leaves them, and every other stored one as it is. */
 function mergeConditions(next: DiscountInput["conditions"] = [], shown: DiscountInput["conditions"] = [], stored: DiscountRecord["conditions"]) {
   const left = [...next];
-  const kept = stored.flatMap((condition, index) => {
+  const parts = stored.map(withoutId);
+  const kept = parts.flatMap((condition, index) => {
     const same = (item: { config: object }) => isShippingMinimum(item) === isShippingMinimum(condition);
     const form = shown.find(same);
     // The form shows the first of each (`draftFromDiscount`).
-    if (!form || stored.findIndex(same) !== index) return [condition];
+    if (!form || parts.findIndex(same) !== index) return [condition];
     const at = left.findIndex(same);
     return at < 0 ? [] : [mergeStored(left.splice(at, 1)[0]!, form, condition)];
   });
@@ -525,7 +529,7 @@ export function editInput(draft: DiscountDraft, saved: DiscountDraft, stored: Di
     ...(changed.conditions ? { conditions: mergeConditions(input.conditions, shown.conditions, stored.conditions).map(withEveryLimit) } : {}),
     ...(changed.effects ? {
       effects: input.effects.map((effect, index) => withEveryLimit(
-        (shown.effects[index] && stored.effects[index] ? mergeStored(effect, shown.effects[index], stored.effects[index]) : effect) as typeof effect,
+        (shown.effects[index] && stored.effects[index] ? mergeStored(effect, shown.effects[index], withoutId(stored.effects[index])) : effect) as typeof effect,
       )),
     } : {}),
   };

@@ -31,7 +31,6 @@ import {
   homeOrdersQueryOptions,
   setupGuideQueryOptions,
 } from "~/lib/api-query-options/dashboard-home";
-import { currencySettingsQueryOptions } from "~/lib/api-query-options/currency";
 import { countFeedGaps, feedDiagnosticsQueryOptions, navigationPlacementsQueryOptions } from "~/lib/api-query-options/online-store";
 import { formatDateTime, formatNumber, useMessages } from "~/i18n";
 import { shownText } from "~/lib/erased-text";
@@ -54,7 +53,6 @@ export const Route = createFileRoute("/admin/")({
       void queryClient.prefetchQuery(dashboardSummaryQueryOptions());
       void queryClient.prefetchQuery(dashboardActivityQueryOptions());
     }
-    void queryClient.prefetchQuery(currencySettingsQueryOptions());
     // The sales strip's code downloads with the navigation, then starts its read.
     const strip = canOpen("/admin/analytics")
       ? import("~/components/admin/analytics/HomeAnalytics")

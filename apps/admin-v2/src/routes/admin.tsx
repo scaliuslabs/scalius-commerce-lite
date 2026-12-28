@@ -25,6 +25,7 @@ import {
 import { withDashboardBasePath } from "~/lib/dashboard-base-path";
 import { isCameraDocumentPath } from "@scalius/shared/scanner-auth";
 import { storefrontUrlQueryOptions } from "~/lib/api-query-options/storefront-url";
+import { currencySettingsQueryOptions } from "~/lib/api-query-options/currency";
 import { storeDefaultsQueryOptions } from "~/lib/api-query-options/store-defaults";
 import { useWarmEverydayRouteCode } from "~/lib/use-warm-route-code";
 import { useSeveralLanguages, withoutUnusedPages } from "~/lib/store-reach";
@@ -64,10 +65,12 @@ export const Route = createFileRoute("/admin")({
   // the boot spinner stays; after that each page shows its own skeleton.
   pendingMs: Number.POSITIVE_INFINITY,
   // The navigation's "View store" eye and store row, and the store's
-  // units and a changed time zone: read alongside the page's own data.
+  // units, currency and a changed time zone: read alongside the page's own data.
   loader: ({ context: { queryClient } }) => {
     void queryClient.prefetchQuery(storefrontUrlQueryOptions());
     void queryClient.prefetchQuery(storeDefaultsQueryOptions());
+    // Every amount waits for it (`useCurrency`): asked here, a page opened directly does not wait twice.
+    void queryClient.prefetchQuery(currencySettingsQueryOptions());
   },
   component: AdminLayout,
 });
