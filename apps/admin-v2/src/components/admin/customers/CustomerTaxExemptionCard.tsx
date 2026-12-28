@@ -47,6 +47,8 @@ export function CustomerTaxExemptionCard({ customerId, taxExempt, taxExemptionId
       void queryClient.invalidateQueries({ queryKey: queryKeys.customers.list() });
       void queryClient.invalidateQueries({ queryKey: queryKeys.customers.history(customerId) });
     },
+    // A number without the exemption is nothing.
+    coupled: { exemption: ["taxExempt", "taxExemptionId"] },
     fields: (path) => ({ taxExempt: "customer-tax-exempt", taxExemptionId: "customer-tax-exemption-id" } as Record<string, string>)[path],
   });
   const save = useCommand({ mutationFn: entry.save, onSuccess: () => toast.success(t("saved")) });

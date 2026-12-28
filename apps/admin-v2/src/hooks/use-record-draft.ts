@@ -36,7 +36,7 @@ export function useRecordDraft<Item, T extends object>(record: Item | null, {
   toDraft: (record: Item | null) => T;
   /** Grows with every save of the record. Left out for a record the API keeps no version of: a newer one is a read that says something else. */
   revisionOf?: (record: Item) => number;
-  /** Reads the record again after a refused save; null when it is gone. */
+  /** Reads the record again after a refused save; null when it is gone. Left out where the API refuses none (tags, staff roles). */
   latest?: () => Promise<Item | null | undefined>;
   /**
    * Saves the draft against the version it was made on (`base`), then refreshes
@@ -65,7 +65,11 @@ export function useRecordDraft<Item, T extends object>(record: Item | null, {
   // Forward only: right after a merge the parent may still hold the older read.
   const behind = (now: State, item: Item | null): item is Item => !!item && item !== now.savedRevision && newer(item, now.savedRevision);
   /** A newer version under the edits. */
-  const onto = (now: State, item: Item) => rebaseSettingsDraft<T, Item | null>(now, toDraft(item), item, coupled);
+  const onto = (now: State, item: Item): State => {
+    const next = rebaseSettingsDraft<T, Item | null>(now, toDraft(item), item, coupled);
+    // A save the API never refuses is made on the latest read, so it names this person's changes and none of a colleague's.
+    return latest ? next : { ...next, base: next.savedValues, baseRevision: item };
+  };
   let state = stored;
   if (session !== started) setStarted(session);
   if (session !== started ? session : behind(stored, record)) {
