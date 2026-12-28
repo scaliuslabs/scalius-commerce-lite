@@ -34181,13 +34181,13 @@
        "productId": {
         "type": "string",
         "minLength": 1,
-        "maxLength": 128
+        "maxLength": 160
        },
        "variantId": {
         "type": "string",
         "nullable": true,
         "minLength": 1,
-        "maxLength": 128
+        "maxLength": 160
        },
        "title": {
         "type": "string",
@@ -35562,7 +35562,7 @@
     "body": {
      "type": "string",
      "nullable": true,
-     "maxLength": 4000,
+     "maxLength": 5000,
      "x-scalius-buyer-text": true
     },
     "eventKind": {
@@ -35637,7 +35637,7 @@
       "providerId": {
        "type": "string",
        "minLength": 1,
-       "maxLength": 128
+       "maxLength": 160
       }
      },
      "required": [
@@ -35731,7 +35731,7 @@
       "providerId": {
        "type": "string",
        "minLength": 1,
-       "maxLength": 128
+       "maxLength": 160
       }
      },
      "required": [
@@ -35800,7 +35800,7 @@
       "body": {
        "type": "string",
        "nullable": true,
-       "maxLength": 4000,
+       "maxLength": 5000,
        "x-scalius-buyer-text": true
       },
       "eventKind": {
@@ -35875,7 +35875,7 @@
         "providerId": {
          "type": "string",
          "minLength": 1,
-         "maxLength": 128
+         "maxLength": 160
         }
        },
        "required": [
@@ -41777,7 +41777,7 @@
     "providerId": {
      "type": "string",
      "minLength": 1,
-     "maxLength": 128
+     "maxLength": 160
     },
     "payeeRef": {
      "type": "string",
@@ -43725,7 +43725,7 @@
      "type": "string",
      "nullable": true,
      "minLength": 1,
-     "maxLength": 128
+     "maxLength": 160
     },
     "providerType": {
      "type": "string",

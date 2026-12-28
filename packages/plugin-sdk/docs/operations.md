@@ -7194,7 +7194,7 @@ The resources and shapes the operations name.
 | `visibility` | "public" \| "internal" | yes |  |
 | `author` | "customer" \| "staff" \| "app" \| "system" | yes |  |
 | `appId` | string \| null | yes | 1 to 128 characters |
-| `body` | string \| null | yes | at most 4000 characters |
+| `body` | string \| null | yes | at most 5000 characters |
 | `eventKind` | string \| null | yes | 1 to 64 characters |
 | `attachments` | { kind: string, mediaType: string \| null, name: string \| null, sizeBytes: integer \| null, ref: string \| null, url: string \| null }[] | yes | at most 10 items |
 | `delivery` | { direction: "inbound" \| "outbound", status: string, providerId: string } \| null | yes |  |
@@ -7835,7 +7835,7 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | --- | --- | --- | --- |
 | `id` | string | yes | 1 to 128 characters |
 | `appId` | string | yes | 1 to 128 characters |
-| `providerId` | string | yes | 1 to 128 characters |
+| `providerId` | string | yes | 1 to 160 characters |
 | `payeeRef` | string | yes | at most 4000 characters |
 | `payeeAccountRef` | string \| null | yes | at most 4000 characters |
 | `amountMinor` | integer | yes |  |
@@ -8092,7 +8092,7 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | --- | --- | --- | --- |
 | `id` | string | yes | 1 to 128 characters |
 | `orderId` | string | yes | 1 to 128 characters |
-| `providerId` | string \| null | yes | 1 to 128 characters |
+| `providerId` | string \| null | yes | 1 to 160 characters |
 | `providerType` | string | yes | 1 to 64 characters |
 | `status` | "pending" \| "pickup_assigned" \| "picked_up" \| "pickup_failed" \| "in_transit" \| "out_for_delivery" \| "delivered" \| "partial_delivered" \| "delivery_failed" \| "on_hold" \| "returning" \| "failed" \| "cancelled" \| "returned" \| "unknown" \| "creating" \| "reconcile_required" | yes |  |
 | `rawStatus` | string \| null | yes | at most 4000 characters |
