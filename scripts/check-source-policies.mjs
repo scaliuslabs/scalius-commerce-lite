@@ -106,6 +106,13 @@ const JSON_MEMBER_PATH_LITERAL = {
 
 export const policies = [
   {
+    rule: "a Worker's bindings arrive with the request (this.env, c.env, getWorkerEnv()), never by importing env from cloudflare:workers",
+    why: "an entrance that hands the store another env (a test, a wrapper, a host of its own) is passed by, and the code beside it talks to a different database or key",
+    paths: ["apps/api/src", storefront, "packages/core/src", "packages/shared/src", "packages/database/src"],
+    forbid: [/import\s*(?:type\s*)?\{[^}]*\benv\b[^}]*\}\s*from\s*["']cloudflare:workers["']/],
+    sample: 'import { WorkerEntrypoint, env as workerEnv } from "cloudflare:workers";',
+  },
+  {
     rule: "bytes and text become base64url, and come back, only through @scalius/shared/base64url",
     why: "every copy was the same five lines, and one that forgets the padding or the alphabet breaks a signature or a cursor on some values only",
     paths: ["apps/api/src", storefront, "apps/admin-v2/src", "packages/core/src", "packages/shared/src"],
@@ -1164,20 +1171,64 @@ function htmlSinks() {
   };
 }
 
-/** Worker isolates are shared across requests: no `let`/`var` at module scope. */
-function mutableModuleVariables() {
+/**
+ * What the API's process keeps from one request to the next, by file and name: what each entry is kept under, and so
+ * why no request reads another's answer. Memory saves work; it never decides.
+ */
+export const PROCESS_MEMORY = {
+  "apps/api/src/agent-access/mcp/areas.ts": { bySurface: "surface: worked out from the operations this release has" },
+  "apps/api/src/agent-access/mcp/search.ts": { indexes: "surface: the same" },
+  "apps/api/src/agent-access/mcp/trace.ts": { groupCache: "phase name in this release's code" },
+  "apps/api/src/agent-access/mcp/untrusted.ts": { pathsByOperation: "operation id: its schema in this release" },
+  "apps/api/src/agent-access/route-validation.ts": { routesById: "operation id: its route in this release", routesByPath: "the same, by path", probes: "the same: a router of one route" },
+  "apps/api/src/plugins/checkout-functions.ts": { offerBackoff: "Worker version, app and its installation's revision, for a minute" },
+  "apps/api/src/plugins/host.ts": { recentNotices: "Worker version, app and the notice's words: whether to look in the app's log, which decides" },
+  "apps/api/src/plugins/protected-response.ts": {
+    pathsByOperation: "operation id: its schema in this release",
+    projectorsByOperation: "the same",
+    appOwnedPathsByOperation: "the same",
+    loggedUndeclared: "operation and field: whether the Worker's log has said so",
+  },
+  "apps/api/src/runtime/route-limits.ts": { resolved: "method and path of a route in this release" },
+  "apps/api/src/runtime/route-table.ts": { EXACT: "path of a route in this release" },
+  "packages/core/src/auth/rbac/page-permissions.ts": { EXACT: "path of a dashboard page in this release" },
+  "packages/core/src/modules/objects/slots.ts": { seen: "Worker version and type: a first guess that the write's own guard proves" },
+  "packages/database/src/read-observer.ts": { TABLE_MEMO: "a statement's text: the tables it names" },
+};
+
+/**
+ * Worker isolates are shared across requests: no `let`/`var` at module scope, and no empty Map or Set to fill there
+ * unless `memory` names it. A WeakMap goes with the request it is kept under.
+ */
+export function processMemoryViolations(files, memory = PROCESS_MEMORY) {
   const violations = [];
-  for (const file of ["apps/api/src", "packages/core/src", "packages/database/src"]
-    .flatMap((path) => codeFiles(path, new Set([".ts", ".tsx"])))) {
-    const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
+  for (const { name, text } of files) {
+    const source = ts.createSourceFile(name, text, ts.ScriptTarget.Latest, true);
+    const known = new Set(Object.keys(memory[name] ?? {}));
     for (const statement of source.statements) {
-      if (ts.isVariableStatement(statement) && !(statement.declarationList.flags & ts.NodeFlags.Const)) {
-        const names = statement.declarationList.declarations.map((d) => d.name.getText(source)).join(", ");
-        violations.push(`${relative(root, file)}: mutable module variable ${JSON.stringify(names)}`);
+      if (!ts.isVariableStatement(statement)) continue;
+      for (const declaration of statement.declarationList.declarations) {
+        const variable = declaration.name.getText(source);
+        if (!(statement.declarationList.flags & ts.NodeFlags.Const)) violations.push(`${name}: mutable module variable ${JSON.stringify(variable)}`);
+        const value = declaration.initializer;
+        if (!value || !ts.isNewExpression(value) || !/^(?:Map|Set)$/.test(value.expression.getText(source)) || value.arguments?.length || /^Readonly(?:Map|Set)\b/.test(declaration.type?.getText(source) ?? "")) continue;
+        if (!known.delete(variable)) violations.push(`${name}: ${variable} outlives the request that fills it: keep it in the request, or say in PROCESS_MEMORY what it is kept under`);
       }
     }
+    for (const gone of known) violations.push(`${name}: ${gone} is in PROCESS_MEMORY but not in the file`);
   }
   return violations;
+}
+
+function collectProcessMemoryViolations() {
+  const files = ["apps/api/src", "packages/core/src", "packages/database/src"]
+    .flatMap((path) => codeFiles(path, new Set([".ts", ".tsx"])))
+    .filter((file) => !/\/testing\/|\.(?:gen|fixture|scenario|testing)\.tsx?$/.test(file))
+    .map((file) => ({ name: relative(root, file), text: readFileSync(file, "utf8") }));
+  return [
+    ...processMemoryViolations(files),
+    ...Object.keys(PROCESS_MEMORY).filter((name) => !files.some((file) => file.name === name)).map((name) => `${name}: listed in PROCESS_MEMORY but gone`),
+  ];
 }
 
 // ---------------------------------------------------------------------------
@@ -1898,7 +1949,7 @@ export function collectSourcePolicyViolations() {
     ...violations,
     ...collectBuyerEnglishViolations().map((v) => `storefront buyer words come from the en + bn catalogues (apps/storefront/src/lib/*-copy.ts), so a Bangla store never shows English\n    ${v}`),
     ...collectPhysicalUtilityViolations().map((v) => `dashboard and storefront classes use logical sides (ms-, pe-, inset-s-, text-start), so right-to-left pages mirror\n    ${v}`),
-    ...mutableModuleVariables().map((v) => `no mutable module state\n    ${v}`),
+    ...collectProcessMemoryViolations().map((v) => `what a process keeps between requests never decides an answer, and says what it is kept under\n    ${v}`),
     ...collectTypedGlobViolations().map((v) => `a glob import is called untyped and cast (import.meta.glob(...) as Record<...>), so Vitest's module cache never keeps a stale file list\n    ${v}`),
     ...collectWallClockBoundViolations().map((v) => `a test bounds counted work (statements, rows, iterations) or its growth (scripts/test-growth.mjs), never milliseconds on the clock\n    ${v}`),
     ...collectWholeModuleMockViolations().map((v) => `a test mock of an internal module spreads the real module (async (importOriginal) => ({ ...(await importOriginal()), ... })) or says why it replaces it (// whole-module mock: <reason>)\n    ${v}`),

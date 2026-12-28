@@ -1,12 +1,15 @@
 import * as schema from "./schema";
 import { sql, type SQL } from "drizzle-orm";
+import { readWorkerVersion } from "@scalius/shared/cache-generation";
 import { FIRST_ORDER_NUMBER } from "@scalius/shared/order-utils";
 import { createD1Database } from "./d1-adapter";
 export { withD1Errors } from "./d1-adapter";
 import {
+  registerDatabaseVersion,
   registeredDatabaseProvider,
   registerSnapshotWrites,
   resolveDatabaseConfiguration,
+  type DatabaseConfiguration,
   type DatabaseEnvironment,
   type DatabaseProvider,
 } from "./provider";
@@ -20,6 +23,7 @@ export type {
   DatabaseProvider,
 } from "./provider";
 export {
+  databaseVersion,
   getDatabaseProviderCapabilities,
   parseTursoDatabaseUrl,
   resolveDatabaseConfiguration,
@@ -46,7 +50,10 @@ function whenFirstQueried(provider: "turso" | "postgres", load: () => Promise<Re
  * DATABASE_PROVIDER explicitly pins one provider.
  */
 export function getDb(env?: DatabaseEnvironment): Database {
-  const config = resolveDatabaseConfiguration(env);
+  return registerDatabaseVersion(connectDatabase(resolveDatabaseConfiguration(env)), readWorkerVersion(env));
+}
+
+function connectDatabase(config: DatabaseConfiguration): Database {
 
   if (config.provider === "turso") {
     const { url, authToken, writeBatchMode } = config;

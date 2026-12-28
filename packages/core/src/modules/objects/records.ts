@@ -34,7 +34,7 @@ import { storeCurrencyCodeSql, storeCurrencyFromCode, storeDecimalPlacesFromCode
 import { OBJECT_BATCH_MAX_OPS, OBJECT_INDEX_COLUMNS, type ObjectQueryPlan, type ObjectWhere } from "@scalius/shared/plugins/app-storage";
 import { decodeCursor, encodeCursor, planQuery, requireRecord, requireRecordId, storedWhere } from "./index-encoding";
 import {
-  fillSlots, guessObjectType, indexBuilding, installedSlots, isStoredType, objectTypeState, ownSlots, parseBuild, reopenSlots, sawObjectType, SLOT_COLUMNS, slotSql, totalSlot,
+  declaredObjectType, fillSlots, guessObjectType, indexBuilding, installedSlots, isStoredType, objectTypeState, ownSlots, parseBuild, reopenSlots, sawObjectType, SLOT_COLUMNS, slotSql, totalSlot,
   type ObjectSlots, type ObjectTypeState, type SlotColumn, type StoredObjectType,
 } from "./slots";
 
@@ -354,7 +354,7 @@ export async function writeObjectRecords(
   const types = new Map<string, StoredObjectType>();
   const installed = new Map<string, ReadonlySet<string>>();
   const stored = (name: string) => {
-    const known = types.get(name) ?? guessObjectType(objectTypeId(namespace, name), objects(name));
+    const known = types.get(name) ?? guessObjectType(db, objectTypeId(namespace, name), objects(name));
     types.set(name, known);
     return known;
   };
@@ -363,7 +363,7 @@ export async function writeObjectRecords(
       const typeId = objectTypeId(namespace, name);
       const [state] = await objectTypeState(db, typeId);
       if (!state) throw new ObjectError("object_undeclared_type", `The store has no object type "${name}" of this app.`);
-      types.set(name, sawObjectType(typeId, state));
+      types.set(name, sawObjectType(db, typeId, state));
       installed.set(name, installedSlots(state));
     }
   };
@@ -381,6 +381,12 @@ export async function writeObjectRecords(
     results = (await safeBatch(db, [...planned.holds, ...planned.guards, ...planned.writes] as never) as unknown[]).slice(planned.holds.length);
     break;
   } catch (error) {
+    // Refused by a guess of the type, not by the type: what it is now decides.
+    const guessed = error instanceof ObjectError ? [...put].filter((name) => !installed.has(name)) : [];
+    if (guessed.length) {
+      await readTypes(guessed);
+      continue;
+    }
     if (isBatchGuardError(error, SHAPE_MARKER) && attempt < SHAPE_ATTEMPTS) {
       await readTypes(put);
       continue;
@@ -452,7 +458,7 @@ export const restateRecords = (db: Database, typeId: string, type: Pick<ObjectTy
  * the order commit only has to write it (a checkout.discounts or cart.validate `commit`).
  * Throws the storage refusal for a record that is too large or not indexable.
  */
-export function prepareAppObjectCommit(input: {
+export function prepareAppObjectCommit(db: Database, input: {
   pluginId: string;
   point: AppObjectCommit["point"];
   object: string;
@@ -468,6 +474,16 @@ export function prepareAppObjectCommit(input: {
   const checked = prepareObjectData(input.declaration, raw.data, input.context ?? { currencyCode: "USD", decimalPlaces: 2 });
   if (!checked.ok) throw new ObjectError("object_invalid", "Check the object fields.", checked.issues);
   const { data, json } = requireRecord(checked.data);
+  const own = ownSlots(input.declaration);
+  const fill = (type: StoredObjectType) => fillCommit(type, json, own);
+  let filled: ReturnType<typeof fill>;
+  try {
+    filled = fill(guessObjectType(db, objectTypeId(input.pluginId, input.object), input.declaration));
+  } catch (error) {
+    if (!(error instanceof ObjectError)) throw error;
+    // Refused by a guess of the type: the app's own declaration decides now, and the order's batch asks what it is (`refreshAppObjectCommits`).
+    filled = fill(declaredObjectType(input.declaration));
+  }
   return {
     pluginId: input.pluginId,
     point: input.point,
@@ -477,8 +493,8 @@ export function prepareAppObjectCommit(input: {
     id: input.id === null ? null : requireRecordId(input.id),
     expectedRevision: input.expectedRevision,
     dataJson: json,
-    own: [...ownSlots(input.declaration)],
-    ...fillCommit(guessObjectType(objectTypeId(input.pluginId, input.object), input.declaration), json, ownSlots(input.declaration)),
+    own: [...own],
+    ...filled,
   };
 }
 
@@ -497,7 +513,7 @@ export async function refreshAppObjectCommits(db: Database, commits: readonly Ap
     const typeId = objectTypeId(commit.pluginId, commit.object);
     const [state] = await objectTypeState(db, typeId);
     if (!state) return false;
-    Object.assign(commit, fillCommit(sawObjectType(typeId, state), commit.dataJson, new Set(commit.own)));
+    Object.assign(commit, fillCommit(sawObjectType(db, typeId, state), commit.dataJson, new Set(commit.own)));
   }
   return true;
 }

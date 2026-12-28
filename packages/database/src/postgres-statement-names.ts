@@ -7,11 +7,13 @@
  */
 import { sha256HexSync } from "@scalius/shared/hash";
 
-/** The most texts one copy of the Worker names. The server keeps a plan of each on every connection. */
-const MOST_NAMES = 1_000;
+/** A text is worth a kept plan once this copy of the Worker has sent it so often: a store with little to do keeps none. */
+const WORTH_A_NAME = 10;
+/** The most texts one copy names. The server keeps the plan of each on every connection, about 0.2 MB. */
+const MOST_NAMES = 500;
 
 export interface StatementNames {
-  /** The name of a text that was asked for before: most texts of a store that comes once are not worth a kept plan. */
+  /** The name of a text that is sent again and again; undefined for any other. */
   of(text: string): string | undefined;
   /** These are sent without a name from now on. */
   drop(texts: Iterable<string>): void;
@@ -23,21 +25,21 @@ export interface StatementNames {
  * A name is the digest of its text, so every copy of the Worker calls one text the same, and two texts never share
  * one. It says nothing of the values, or of whose they are.
  */
-export function createStatementNames(most = MOST_NAMES): StatementNames {
+export function createStatementNames({ after = WORTH_A_NAME, most = MOST_NAMES } = {}): StatementNames {
   const names = new Map<string, string | null>();
-  const once = new Set<string>();
+  const sent = new Map<string, number>();
   let stopped = false;
   return {
     of(text) {
-      if (stopped) return undefined;
       const known = names.get(text);
-      if (known !== undefined) return known ?? undefined;
-      if (names.size >= most) return undefined;
-      if (!once.delete(text)) {
-        if (once.size >= most) once.clear();
-        once.add(text);
+      if (known !== undefined || stopped || names.size >= most) return known ?? undefined;
+      const times = (sent.get(text) ?? 0) + 1;
+      if (times <= after) {
+        if (sent.size >= 2 * most) sent.clear();
+        sent.set(text, times);
         return undefined;
       }
+      sent.delete(text);
       const name = `s_${sha256HexSync(text).slice(0, 40)}`;
       names.set(text, name);
       return name;
@@ -48,7 +50,7 @@ export function createStatementNames(most = MOST_NAMES): StatementNames {
     stop() {
       stopped = true;
       names.clear();
-      once.clear();
+      sent.clear();
     },
   };
 }

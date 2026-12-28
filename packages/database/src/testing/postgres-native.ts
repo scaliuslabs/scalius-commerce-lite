@@ -28,6 +28,7 @@ import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
 import { Client, Pool, type PoolClient, types } from "pg";
 
 import { connectNativePostgres, createPostgresDatabase, type NativePostgresConnectionOptions, type PostgresConnection } from "../postgres-adapter";
+import { createStatementNames } from "../postgres-statement-names";
 import type { Database } from "../types";
 import "./statement-writers";
 import { specialSql } from "./plain-sql";
@@ -418,7 +419,8 @@ export async function createNativePostgres(options: NativePostgresOptions): Prom
     await client.connect();
     const own = plainSqlOnly(prepared.connection ?? (pooled = pooledConnection(reached)).connection);
     const connection = options.connection?.(own) ?? own;
-    return { db: createPostgresDatabase(connection), connection, client, url: reached, name, close };
+    // Every text sent twice gets a name, so the suites run on kept plans.
+    return { db: createPostgresDatabase(connection, { names: createStatementNames({ after: 1 }) }), connection, client, url: reached, name, close };
   } catch (error) {
     await close().catch(() => undefined);
     throw error;

@@ -27,6 +27,7 @@ import {
 } from "@scalius/core/modules/plugins";
 import { isGoneEvent } from "@scalius/shared/gone";
 import { MAX_IN_REQUEST_TIMEOUT_MS } from "@scalius/core/integrations/provider-fetch";
+import { readWorkerVersion } from "@scalius/shared/cache-generation";
 import { storeLimits } from "@scalius/shared/capacity";
 import { isWithinRateLimit } from "../utils/rate-limit";
 import { readStoreNameAndLanguage } from "@scalius/core/modules/notifications";
@@ -587,11 +588,12 @@ export class PluginHost {
         // that way. Its log says so once an hour, not once a refused call.
         const error = `${installation.manifest.name} is over its ${caps.invocationsPerMinute} runs a minute; try again shortly.`;
         writePluginNotices({
+          env: this.env,
           db: this.db,
           pluginId: installation.pluginId,
           lines: [{ level: "warn", source: "quota", message: `Runs past ${caps.invocationsPerMinute} a minute were refused. They do not count toward stopping the app.` }],
           waitUntil: (work) => this.ctx.waitUntil(work),
-          write: (fresh) => this.writeLogs(installation, fresh, []),
+          write: (fresh) => writePluginLogs(this.db, installation.pluginId, fresh).then(() => undefined),
         });
         return { ok: false, value: null, error, failure: "limited" };
       }
@@ -728,13 +730,14 @@ export class PluginHost {
    */
   notice(installation: PluginInstallation, source: string, messages: readonly string[], now = Date.now()): void {
     writePluginNotices({
+      env: this.env,
       db: this.db,
       pluginId: installation.pluginId,
       lines: messages.map((message) => ({ level: "warn" as const, source: "host", message: `${source}: ${message}` })),
       waitUntil: (work) => this.ctx.waitUntil(work),
       write: async (fresh) => {
         const { secrets } = await this.seed(installation, false);
-        await this.writeLogs(installation, fresh, secrets);
+        await writePluginLogs(this.db, installation.pluginId, fresh, { secrets });
       },
       now,
     });
@@ -750,12 +753,13 @@ export class PluginHost {
    */
   noticeStaff(installation: PluginInstallation, point: string, notice: { title: AppWords; body: AppWords; repeatMs?: number }, now = Date.now()): void {
     writePluginNotices({
+      env: this.env,
       db: this.db,
       pluginId: installation.pluginId,
       lines: [{ level: "warn", source: "host", message: `${PLUGIN_STAFF_NOTICE_PREFIX}${wordsIn(notice.title)} (${point}).` }],
       waitUntil: (work) => this.ctx.waitUntil(work),
       write: async (fresh) => {
-        await this.writeLogs(installation, fresh, []);
+        await writePluginLogs(this.db, installation.pluginId, fresh);
         const { resolveDashboardLink, sendAdminPushNotice } = await import("@scalius/core/modules/notifications");
         const language = typeof notice.title === "string" ? null : (await this.store()).locale;
         await sendAdminPushNotice(this.db, this.env, {
@@ -793,7 +797,7 @@ function slowServiceNotice(name: string) {
 
 /** The same notice line is written again only after this long (per app, function point and words). */
 export const PLUGIN_NOTICE_REPEAT_MS = 60 * 60 * 1000;
-/** How many notice lines an isolate remembers before it starts over (its log check still holds across). */
+/** How many notice lines an isolate remembers before it starts over (its log check still holds across), under the Worker version as every cache is. */
 const PLUGIN_NOTICES_REMEMBERED = 1_000;
 const recentNotices = new Map<string, number>();
 
@@ -803,11 +807,13 @@ const recentNotices = new Map<string, number>();
  * each line (app, its source, its words) at most once per
  * `PLUGIN_NOTICE_REPEAT_MS`, once per isolate by memory and across isolates
  * by the app's log itself (`hasRecentPluginLogLine`), written after the
- * request (`waitUntil`), never awaited by a checkout. A notice repeats on
+ * request (`waitUntil`), never awaited by a checkout. One that could not be
+ * written is forgotten again. A notice repeats on
  * every run while its cause stays; without this limit it would write a row
  * on every cart check and push the app's real incidents out of its log.
  */
 export function writePluginNotices(input: {
+  env: Env;
   db: Database;
   pluginId: string;
   lines: readonly PluginLogInput[];
@@ -818,8 +824,9 @@ export function writePluginNotices(input: {
 }): void {
   const now = input.now ?? Date.now();
   const repeatMs = input.repeatMs ?? PLUGIN_NOTICE_REPEAT_MS;
+  const keyOf = (line: PluginLogInput) => `${readWorkerVersion(input.env)}\n${input.pluginId}\n${line.source}\n${line.message}`;
   const lines = input.lines.map((line) => ({ ...line, message: line.message.slice(0, 500) })).filter((line) => {
-    const key = `${input.pluginId}\n${line.source}\n${line.message}`;
+    const key = keyOf(line);
     const last = recentNotices.get(key);
     if (last !== undefined && now - last < repeatMs) return false;
     if (recentNotices.size >= PLUGIN_NOTICES_REMEMBERED) recentNotices.clear();
@@ -831,7 +838,10 @@ export function writePluginNotices(input: {
     const fresh: PluginLogInput[] = [];
     for (const line of lines) if (!(await hasRecentPluginLogLine(input.db, input.pluginId, line, now - repeatMs))) fresh.push(line);
     if (fresh.length > 0) await input.write(fresh);
-  })().catch(() => console.warn(`[plugins] ${input.pluginId} notice write failed`)));
+  })().catch(() => {
+    for (const line of lines) recentNotices.delete(keyOf(line));
+    console.warn(`[plugins] ${input.pluginId} notice write failed`);
+  }));
 }
 
 /** What a provider operation or a staff-invoked route is run as. */

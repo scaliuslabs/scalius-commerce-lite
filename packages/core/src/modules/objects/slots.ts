@@ -10,7 +10,7 @@
 // writes, and commits only while the type still says so. It starts from what
 // this process last saw of the type; when that is old the guard refuses the
 // batch, and the write reads the type and runs again.
-import type { Database } from "@scalius/database/client";
+import { databaseVersion, type Database } from "@scalius/database/client";
 import { objectTypes } from "@scalius/database/schema";
 import { OBJECT_INDEX_COLUMNS, OBJECT_UNIQUE_COLUMNS, objectIndexId, objectTotalId } from "@scalius/shared/plugins/app-storage";
 import type { ObjectField, ObjectTypeDeclaration } from "@scalius/shared/plugins/objects";
@@ -197,17 +197,27 @@ export const ownSlots = (shape: ObjectShape): Set<string> => new Set([...shape.i
 /** What the version that is installed declares: a late run of the one before is refused what would leave a hole in it. */
 export const installedSlots = (state: ObjectTypeState): Set<string> => ownSlots({ indexes: JSON.parse(state.indexesJson), unique: JSON.parse(state.uniqueJson), ...(state.totalsJson ? { totals: JSON.parse(state.totalsJson) } : {}) });
 
-/** What this process last saw of a type: a first guess, which the write's guard proves or refuses. */
+/**
+ * What this process last saw of a type, under the Worker version as every cache is: a first guess that saves a read.
+ * The write's guard proves it or refuses it, and a value it cannot take is asked of the type as it stands.
+ */
 const seen = new Map<string, StoredObjectType>();
 const SEEN_MAX = 500;
-export function sawObjectType<T extends StoredObjectType>(typeId: string, type: T): T {
+const seenKey = (db: Database, typeId: string): string | null => {
+  const version = databaseVersion(db);
+  return version && `${version} ${typeId}`;
+};
+export function sawObjectType<T extends StoredObjectType>(db: Database, typeId: string, type: T): T {
+  const key = seenKey(db, typeId);
+  if (!key) return type;
   if (seen.size >= SEEN_MAX) seen.clear();
-  const kept = { fieldsJson: type.fieldsJson, slotsJson: type.slotsJson };
-  seen.set(typeId, kept);
+  seen.set(key, { fieldsJson: type.fieldsJson, slotsJson: type.slotsJson });
   return type;
 }
-export const guessObjectType = (typeId: string, declaration: Pick<ObjectTypeDeclaration, "fields"> & ObjectShape): StoredObjectType =>
-  seen.get(typeId) ?? { fieldsJson: JSON.stringify(declaration.fields), slotsJson: slotsText(declaredSlots(declaration)) };
+type DeclaredType = Pick<ObjectTypeDeclaration, "fields"> & ObjectShape;
+export const declaredObjectType = (declaration: DeclaredType): StoredObjectType => ({ fieldsJson: JSON.stringify(declaration.fields), slotsJson: slotsText(declaredSlots(declaration)) });
+export const guessObjectType = (db: Database, typeId: string, declaration: DeclaredType): StoredObjectType =>
+  seen.get(seenKey(db, typeId) ?? "") ?? declaredObjectType(declaration);
 
 /** Whether the stored type is still what the write filled its columns for; with `buildJson`, also what it still builds. */
 export const isStoredType = (typeId: string, { fieldsJson, slotsJson, buildJson }: StoredObjectType): SQL =>

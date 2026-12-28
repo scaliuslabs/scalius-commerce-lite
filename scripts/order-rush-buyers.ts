@@ -7,6 +7,7 @@
  */
 import { performance, type EventLoopUtilization } from "node:perf_hooks";
 import ApiWorker from "../apps/api/src/worker";
+import type { PostgresConnection } from "../packages/database/src/postgres-connection";
 import { runStorefrontContextCheckout, type StorefrontContextSession } from "../packages/shared/src/storefront-context-checkout";
 import { asked, closeConnections, openConnections, refused, type Plans, type Trips } from "./order-rush-connection";
 import { ADDRESSES, CREDENTIAL_ENCRYPTION_KEY, LISTENER_URL, PLACE, PRICE, SCALIUS_SECRET, productId, variantId } from "./order-rush-shop.mjs";
@@ -84,9 +85,8 @@ Object.assign(globalThis, { caches: { default: openCache("default"), open: async
 
 const pass = { limit: async () => ({ success: true }) };
 const nothing = { get: async () => null, head: async () => null, put: async () => null, delete: async () => undefined, list: async () => ({ objects: [], truncated: false }) };
-const envFor = ({ url }: Plan) => ({
-  DATABASE_PROVIDER: "postgres",
-  HYPERDRIVE: { connectionString: url },
+const envFor = (POSTGRES_CONNECTION: PostgresConnection) => ({
+  POSTGRES_CONNECTION,
   SCALIUS_SECRET,
   CREDENTIAL_ENCRYPTION_KEY,
   CF_VERSION_METADATA: { id: "order-rush", tag: "", timestamp: "" },
@@ -161,6 +161,7 @@ async function buy(plan: Plan, env: unknown): Promise<Outcome> {
 }
 
 let plan: Plan;
+let connection: PostgresConnection;
 
 /** Buyers arrive over `rampMs`, then each buys again and again until `until`. */
 async function rush(rampMs: number, from: number, until: number): Promise<void> {
@@ -174,7 +175,7 @@ async function rush(rampMs: number, from: number, until: number): Promise<void> 
     const used = process.cpuUsage(cpu);
     cpuMs = (used.user + used.system) / 1_000;
   }, until - Date.now());
-  const env = envFor(plan);
+  const env = envFor(connection);
   await Promise.all(Array.from({ length: plan.buyers }, async (_, index) => {
     await new Promise((resolve) => setTimeout(resolve, (rampMs * index) / plan.buyers));
     while (Date.now() < until) {
@@ -191,7 +192,7 @@ async function rush(rampMs: number, from: number, until: number): Promise<void> 
 process.on("message", async (message: { kind: "plan"; plan: Plan } | { kind: "go"; rampMs: number; from: number; until: number }) => {
   if (message.kind === "go") return rush(message.rampMs, message.from, message.until);
   plan = message.plan;
-  await openConnections(plan.url, plan.connections, plan.trips, plan.plans);
+  connection = await openConnections(plan.url, plan.connections, plan.trips, plan.plans);
   process.send!({ kind: "ready" });
 });
 process.on("disconnect", () => process.exit());

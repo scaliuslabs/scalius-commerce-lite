@@ -1,6 +1,6 @@
 /**
- * The connections of order-rush.mjs's buyers. The bundle puts this in place of packages/database/src/postgres-native.ts,
- * the transport of a store that runs beside its database, so that the way to the database does not cap the rate:
+ * The way to the database of order-rush.mjs's buyers, handed to the API Worker as a host hands over its own
+ * (`env.POSTGRES_CONNECTION`), so that it does not cap the rate:
  *
  * - a transaction (BEGIN, its statements, COMMIT) goes out whole, in one trip. The store's transactions are complete
  *   before they start, and PostgreSQL turns the COMMIT of a failed one into a rollback;
@@ -8,20 +8,15 @@
  *   many transactions the database works on at once is the number of connections.
  *
  * `--trips store` keeps the store's own transport on the same open connections: each transaction then has one to
- * itself for as many trips as the store takes.
+ * itself for as many trips as the store takes. `--plans new` leaves out the names the store gives its statements, so
+ * PostgreSQL plans each anew, as it must behind a way that keeps no connection.
  */
-import { createHash } from "node:crypto";
 import { Client, type Client as PgClient } from "pg";
-import type { PostgresFullResult, PostgresHttpConnection } from "../packages/database/src/postgres-callbacks";
-import { connectNativePostgres as storeTransport } from "../packages/database/src/postgres-native";
+import type { PostgresConnection, PostgresFullResult, PostgresStatement } from "../packages/database/src/postgres-connection";
+import { connectNativePostgres } from "../packages/database/src/postgres-native";
 
 export type Trips = "one" | "store";
 export type Plans = "new" | "kept";
-
-interface Statement {
-  text: string;
-  values: unknown[];
-}
 
 interface Session {
   client: PgClient;
@@ -29,7 +24,7 @@ interface Session {
   waiting: number;
 }
 
-/** What this process asked of the databases: calls (a transaction or a read alone), and the statements in them. */
+/** What this process asked of the databases: calls (a transaction or a read alone), and the store's statements in them. */
 export const asked = { calls: 0, statements: 0 };
 /** What they refused, by SQLSTATE and constraint. The store runs many of these again: a buyer may never hear of one. */
 export const refused: Record<string, number> = {};
@@ -37,7 +32,6 @@ export const refused: Record<string, number> = {};
 const sessions: Session[] = [];
 /** Transactions waiting for a connection of their own (`--trips store`). */
 const queue: Array<(session: Session) => void> = [];
-let connection: PostgresHttpConnection;
 
 async function openSession(url: string): Promise<Session> {
   const client = new Client({ connectionString: url, pipeline: true, keepAlive: true, application_name: "order-rush" });
@@ -52,25 +46,24 @@ async function openSession(url: string): Promise<Session> {
   return session;
 }
 
-/**
- * A statement's name on its connection (`--plans kept`): PostgreSQL then plans it once a connection, not once an
- * order. Null when it plans each statement anew, as a transport without lasting connections makes it do.
- */
-let nameOf: ((text: string) => string) | null = null;
-function keptNames(): (text: string) => string {
-  const names = new Map<string, string>();
-  return (text) => {
-    let name = names.get(text);
-    if (!name) names.set(text, name = `s${createHash("sha1").update(text).digest("hex")}`);
-    return name;
-  };
-}
-
 /** Opens the connections before the first buyer, so no order pays for one. */
-export async function openConnections(url: string, count: number, trips: Trips, plans: Plans = "new"): Promise<void> {
-  nameOf = plans === "kept" ? keptNames() : null;
+export async function openConnections(url: string, count: number, trips: Trips, plans: Plans): Promise<PostgresConnection> {
   sessions.push(...await Promise.all(Array.from({ length: count }, () => openSession(url))));
-  connection = trips === "one" ? inOneTrip() : inStoreTrips(url);
+  const connection = trips === "one" ? inOneTrip : inStoreTrips(url);
+  return {
+    async run(statements, how) {
+      asked.calls += 1;
+      asked.statements += statements.length;
+      try {
+        return await connection.run(plans === "kept" ? statements : statements.map(({ text, values }) => ({ text, values })), how);
+      } catch (error) {
+        const { code = "none", constraint } = error as { code?: string; constraint?: string };
+        const name = constraint ? `${code} ${constraint}` : code;
+        refused[name] = (refused[name] ?? 0) + 1;
+        throw error;
+      }
+    },
+  };
 }
 
 export async function closeConnections(): Promise<void> {
@@ -85,64 +78,34 @@ function leastBusy(): Session {
   return best;
 }
 
-/** Counts a refusal once: what follows it in the transaction is refused for its sake (25P02). */
-function counted(error: unknown): unknown {
-  const { code = "none", constraint } = error as { code?: string; constraint?: string };
-  if (code !== "25P02") {
-    const name = constraint ? `${code} ${constraint}` : code;
-    refused[name] = (refused[name] ?? 0) + 1;
-  }
-  return error;
-}
+const ISOLATION = { ReadCommitted: "READ COMMITTED", RepeatableRead: "REPEATABLE READ" } as const;
 
-/** Sends the statements together and answers with their results, or with the first refusal: the cause of the rest. */
-async function send(statements: readonly Statement[]): Promise<PostgresFullResult[]> {
-  const session = leastBusy();
-  session.waiting += 1;
-  asked.calls += 1;
-  asked.statements += statements.length;
-  // One write to the socket, not one a statement.
-  const { stream } = (session.client as unknown as { connection: { stream: { cork(): void; uncork(): void } } }).connection;
-  stream.cork();
-  const sent = statements.map((statement) => session.client.query({
-    ...statement, ...(nameOf && statement.values.length > 0 ? { name: nameOf(statement.text) } : {}), rowMode: "array",
-  }));
-  stream.uncork();
-  const settled = await Promise.allSettled(sent);
-  session.waiting -= 1;
-  return settled.map((result) => {
-    if (result.status === "rejected") throw counted(result.reason);
-    return { rows: result.value.rows as unknown[][], fields: result.value.fields };
-  });
-}
-
-const ISOLATION = { ReadCommitted: "READ COMMITTED", RepeatableRead: "REPEATABLE READ", Serializable: "SERIALIZABLE" } as const;
-
-function inOneTrip(): PostgresHttpConnection {
-  const statements = new WeakMap<object, Statement>();
-  return {
-    query(text, params) {
-      const statement = { text, values: [...params] };
-      let alone: Promise<PostgresFullResult> | undefined;
-      const query: PromiseLike<PostgresFullResult> = {
-        then: (done, failed) => (alone ??= send([statement]).then(([result]) => result!)).then(done, failed),
-      };
-      statements.set(query, statement);
-      return query;
-    },
-    async transaction(queries, { isolationLevel, readOnly }) {
-      const results = await send([
-        { text: `BEGIN ISOLATION LEVEL ${ISOLATION[isolationLevel]} ${readOnly ? "READ ONLY" : "READ WRITE"}`, values: [] },
-        ...queries.map((query) => statements.get(query as object)!),
-        { text: "COMMIT", values: [] },
-      ]);
-      return results.slice(1, -1);
-    },
-  };
-}
+/** Sends a transaction together and answers with its results, or with the first refusal: the cause of the rest. */
+const inOneTrip: PostgresConnection = {
+  async run(statements, { isolation, readOnly }) {
+    const session = leastBusy();
+    session.waiting += 1;
+    const whole: PostgresStatement[] = [
+      { text: `BEGIN ISOLATION LEVEL ${ISOLATION[isolation]} ${readOnly ? "READ ONLY" : "READ WRITE"}`, values: [] },
+      ...statements,
+      { text: "COMMIT", values: [] },
+    ];
+    // One write to the socket, not one a statement.
+    const { stream } = (session.client as unknown as { connection: { stream: { cork(): void; uncork(): void } } }).connection;
+    stream.cork();
+    const sent = whole.map(({ text, values, name }) => session.client.query({ text, values: [...values], name, rowMode: "array" }));
+    stream.uncork();
+    const settled = await Promise.allSettled(sent);
+    session.waiting -= 1;
+    return settled.map((result): PostgresFullResult => {
+      if (result.status === "rejected") throw result.reason;
+      return { rows: result.value.rows as unknown[][], fields: result.value.fields };
+    }).slice(1, -1);
+  },
+};
 
 /** The store's own transport; each transaction has a connection to itself until it ends. */
-function inStoreTrips(url: string): PostgresHttpConnection {
+function inStoreTrips(url: string): PostgresConnection {
   const createClient = () => {
     let session: Session;
     return {
@@ -151,26 +114,13 @@ function inStoreTrips(url: string): PostgresHttpConnection {
         session = free ?? await new Promise<Session>((resolve) => { queue.push(resolve); });
         session.waiting = 1;
       },
-      async query(config: Statement & { rowMode: "array" }) {
-        asked.statements += 1;
-        try {
-          return await session.client.query(config);
-        } catch (error) {
-          throw counted(error);
-        }
-      },
+      query: (config: object) => session.client.query(config as never),
       async end() {
-        asked.calls += 1;
         const next = queue.shift();
         if (next) next(session);
         else session.waiting = 0;
       },
     };
   };
-  return storeTransport(url, { createClient: createClient as never });
-}
-
-/** The store asks for its database by address on every request: a process has one. */
-export function connectNativePostgres(): PostgresHttpConnection {
-  return connection;
+  return connectNativePostgres(url, { createClient: createClient as never });
 }

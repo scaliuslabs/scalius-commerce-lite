@@ -57,14 +57,34 @@ export function registerDatabaseProvider<T extends object>(database: T, provider
  * scoped-read handle) reports its client's provider.
  */
 export function registeredDatabaseProvider(database: object): DatabaseProvider {
-  for (let current: object | null = database; current; current = Object.getPrototypeOf(current) as object | null) {
-    const provider = providerByDatabase.get(current);
-    if (provider) return provider;
-  }
-  return "d1";
+  return ofClient(providerByDatabase, database) ?? "d1";
 }
 
-const snapshotWriters = new WeakSet<object>();
+/** The nearest entry of a client or of the client it was derived from. */
+function ofClient<V>(entries: WeakMap<object, V>, database: object): V | undefined {
+  for (let current: object | null = database; current; current = Object.getPrototypeOf(current) as object | null) {
+    const entry = entries.get(current);
+    if (entry !== undefined) return entry;
+  }
+  return undefined;
+}
+
+const versionByDatabase = new WeakMap<object, string>();
+
+export function registerDatabaseVersion<T extends object>(database: T, version: string | null): T {
+  if (version) versionByDatabase.set(database, version);
+  return database;
+}
+
+/**
+ * The Worker version of the `env` a client was made from (`getDb`), or null. Whoever remembers rows of the store
+ * from one request to the next keeps them under it, as every cache does, and without it remembers nothing.
+ */
+export function databaseVersion(database: object): string | null {
+  return ofClient(versionByDatabase, database) ?? null;
+}
+
+const snapshotWriters = new WeakMap<object, true>();
 
 /**
  * Record a client whose write batches run beside each other (PostgreSQL, and Turso with `write_mode=concurrent`): the
@@ -72,15 +92,12 @@ const snapshotWriters = new WeakSet<object>();
  * it decides on (`holdRows`, batch-helper.ts).
  */
 export function registerSnapshotWrites<T extends object>(database: T, snapshot = true): T {
-  if (snapshot) snapshotWriters.add(database);
+  if (snapshot) snapshotWriters.set(database, true);
   return database;
 }
 
 export function registeredSnapshotWrites(database: object): boolean {
-  for (let current: object | null = database; current; current = Object.getPrototypeOf(current) as object | null) {
-    if (snapshotWriters.has(current)) return true;
-  }
-  return false;
+  return ofClient(snapshotWriters, database) ?? false;
 }
 
 export interface DatabaseEnvironment extends Record<string, unknown> {

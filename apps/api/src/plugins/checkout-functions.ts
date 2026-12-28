@@ -43,6 +43,7 @@ import { CHECKOUT_APP_BUDGET_MS, PLUGIN_FUNCTION_WALL_MS } from "@scalius/shared
 import { CHECKOUT_APP_CEILING_MS, checkoutAppShare, optionalAppBudget, createSandboxRuns, functionReadRequests, PluginFunctionsBlockedError, runPluginFunctions, type FunctionCustomerRoles } from "./functions";
 import type { PluginCustomerRole } from "@scalius/shared/plugins/customer-roles";
 import { withBuyerUploadBounds } from "@scalius/shared/buyer-uploads";
+import { readWorkerVersion } from "@scalius/shared/cache-generation";
 import { localizedCheckoutAttributes, localizedPurchaseOptions, pluginTextChain } from "@scalius/shared/plugins/manifest-text";
 import { appLineInputsInLanguage } from "@scalius/shared/plugins/line-input-text";
 import { isStoreLocale, presenceLocale } from "@scalius/shared/translations";
@@ -145,12 +146,16 @@ function contextOf(ctx: ExecutionContext | undefined): ExecutionContext {
  * Offer runs (a per-line slot's prices) back off on their own, apart from the
  * checkout circuit: after an app's offer run fails it is not asked again for
  * `OFFER_BACKOFF_MS` (per isolate), so a broken pricing app costs one run and
- * one log line a window, not one per cart check.
+ * one log line a window, not one per cart check. Kept for the installation as
+ * it failed, under the Worker version as every cache is: an app that was
+ * updated or set right is asked at once.
  */
 export const OFFER_BACKOFF_MS = 60_000;
 /** The most an offer run may take: its own slice, never more than a third of the request's budget left. */
 const OFFER_RUN_MS = 300;
 const offerBackoff = new Map<string, number>();
+const OFFER_BACKOFFS_MAX = 500;
+const offerBackoffKey = (env: Env, { pluginId, revision }: RegisteredPlugin["installation"]) => `${readWorkerVersion(env)} ${pluginId} ${revision}`;
 
 export function createCheckoutAppFunctions(options: CheckoutAppFunctionsOptions): CheckoutAppFunctions {
   const active = isResolved(options.registrations)
@@ -308,7 +313,7 @@ export function createCheckoutAppFunctions(options: CheckoutAppFunctionsOptions)
       // prices nothing. An app whose offer run failed lately is not asked again until its backoff ends.
       const now = Date.now();
       const owners = registrations.filter((registration) => registration.name === "cart.line_prices" && appIds.has(registration.installation.pluginId)
-        && (offerBackoff.get(registration.installation.pluginId) ?? 0) <= now);
+        && (offerBackoff.get(offerBackoffKey(options.env, registration.installation)) ?? 0) <= now);
       if (owners.length === 0) return [];
       // Its own slice: at most OFFER_RUN_MS and a third of what the request has left, so the blocks keep the rest.
       const left = Math.max(0, requestDeadline() - now);
@@ -324,7 +329,9 @@ export function createCheckoutAppFunctions(options: CheckoutAppFunctionsOptions)
       // An owner without an answer failed (or ran out of its slice): back off, so it is retried (and logged) once a window.
       const answered = new Set(results.map((result) => result.pluginId));
       for (const owner of owners) {
-        if (!answered.has(owner.installation.pluginId)) offerBackoff.set(owner.installation.pluginId, now + OFFER_BACKOFF_MS);
+        if (answered.has(owner.installation.pluginId)) continue;
+        if (offerBackoff.size >= OFFER_BACKOFFS_MAX) offerBackoff.clear();
+        offerBackoff.set(offerBackoffKey(options.env, owner.installation), now + OFFER_BACKOFF_MS);
       }
       return results;
     },
@@ -372,6 +379,7 @@ export function createCheckoutAppFunctions(options: CheckoutAppFunctionsOptions)
     report(pluginId, point, message) {
       // Through the host's one notice limit: a line repeats on every cart check while its cause stays.
       writePluginNotices({
+        env: options.env,
         db: options.db,
         pluginId,
         lines: [{ level: "warn", source: `function:${point}`, message }],

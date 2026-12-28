@@ -10,7 +10,7 @@ import {
 } from "./postgres-sqlite-profile";
 import { databaseError, postgresDatabaseError } from "./errors";
 import type { PostgresConnection, PostgresFullResult } from "./postgres-connection";
-import { createStatementNames } from "./postgres-statement-names";
+import { createStatementNames, type StatementNames } from "./postgres-statement-names";
 import { waitsForRows } from "./waiting-writes";
 
 /**
@@ -31,8 +31,8 @@ const LOCK_TIMEOUT_SQL = "SET LOCAL lock_timeout = '5s'";
 const PLAN_IS_OLD = "0A000";
 /** The server does not know the name, or knows it from somebody else: a pooler that hands connections around keeps no names. */
 const NAMES_ARE_LOST = new Set(["26000", "42P05"]);
-/** Keyed by a statement's text alone, which answers the same for every store and database. */
-const names = createStatementNames();
+/** Kept for the whole process: a name follows from the statement's text alone, never from a value or a database. */
+const processNames = createStatementNames();
 /** A statement the server can prepare: one command that reads or writes rows. */
 const isPreparable = (text: string) => /^\s*(?:select|with|insert|update|delete)\b/i.test(text) && !text.includes(";");
 
@@ -42,6 +42,8 @@ export interface PostgresAdapterOptions {
   maxSerializationAttempts?: number;
   sleep?: (delayMs: number) => Promise<void>;
   random?: () => number;
+  /** Which statements get a name; the process's own memory by default. */
+  names?: StatementNames;
   onSerializationRetry?: (retry: {
     attempt: number;
     delayMs: number;
@@ -206,6 +208,8 @@ export function postgresCallbacks(
   ) {
     throw new Error("PostgreSQL maxSerializationAttempts must be a positive safe integer.");
   }
+
+  const names = options.names ?? processNames;
 
   const observe = async <T>(
     kind: "statement" | "batch",

@@ -293,7 +293,7 @@ export async function prepareAppListIndexes(db: Database, pluginId: string, mani
     }
     await buildAtOnce(db, id);
     const now = await ready();
-    if (now.row) sawObjectType(id, now.row);
+    if (now.row) sawObjectType(db, id, now.row);
     if (now.row && now.missing.length) throw indexBuilding(now.row, `${manifest.name} ${manifest.version} reads its ${type} at checkout through a new index. ${until}`);
   }
 }

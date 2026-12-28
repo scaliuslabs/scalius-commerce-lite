@@ -554,7 +554,7 @@ export async function runPluginFunctions<P extends PluginRunPoint>(
       const result: PluginFunctionResult<P> = { pluginId: installation.pluginId, priority, output: outcome.value };
       const answer = outcome.value as CommittingAnswer;
       if (answer.commit?.length) {
-        const prepared = await prepareCommits(host, installation, point, read, answer, (checked.data as { cart: FunctionCart }).cart.storeCurrency);
+        const prepared = await prepareCommits(db, host, installation, point, read, answer, (checked.data as { cart: FunctionCart }).cart.storeCurrency);
         if (!prepared) {
           failed("invalid_answer");
           continue;
@@ -578,6 +578,7 @@ interface CommittingAnswer {
 
 /** The answer's commits as the order will write them, or null (logged) when the platform cannot take one. */
 async function prepareCommits(
+  db: Database,
   host: PluginHost,
   installation: RegisteredPlugin["installation"],
   point: PluginRunPoint,
@@ -606,7 +607,7 @@ async function prepareCommits(
     if (!declaration) return refuse(`Storage object ${target.object} is not declared.`);
     if (point !== "checkout.discounts" && point !== "cart.validate") return refuse(`${point} answers commit nothing.`);
     try {
-      prepared.push({ ...(target.typedCode ? { ofCode: true as const } : {}), ...prepareAppObjectCommit({
+      prepared.push({ ...(target.typedCode ? { ofCode: true as const } : {}), ...prepareAppObjectCommit(db, {
         pluginId: installation.pluginId,
         point,
         object: target.object,

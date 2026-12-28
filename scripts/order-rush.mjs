@@ -20,7 +20,7 @@
 //                          hear it is sold out, and none may be sold twice
 //   --connections <n>      connections to each database (twice its buyers, at most 100)
 //   --trips one|store      a transaction in one trip (order-rush-connection.ts), or the store's own transport
-//   --plans new|kept       PostgreSQL plans every statement anew (new), or once a connection (kept: named statements)
+//   --plans kept|new       PostgreSQL keeps the plans of the statements the store names, or plans each anew
 //   --json <file>          where the result goes (order-rush-<time>.json in the system's temporary folder)
 //   --fresh                build the store again in a database this tool prepared
 //   --any-store            use a store this tool did not prepare. It gets made-up orders: only ever a copy
@@ -43,7 +43,7 @@ const WARM_UP_SECONDS = 5;
 const NUMBERS = { "--orders-for": "seconds", "--buyers": "buyers", "--processes": "processes", "--lines": "lines", "--stock": "stock", "--connections": "connections" };
 
 export function parseArgs(argv, env = process.env) {
-  const options = { urls: [], seconds: null, buyers: null, products: "spread", processes: null, lines: 1, stock: 1_000_000, connections: null, trips: "one", plans: "new", json: null, fresh: false, anyStore: false };
+  const options = { urls: [], seconds: null, buyers: null, products: "spread", processes: null, lines: 1, stock: 1_000_000, connections: null, trips: "one", plans: "kept", json: null, fresh: false, anyStore: false };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     const value = () => argv[(index += 1)] ?? "";
@@ -168,9 +168,8 @@ async function roundTrip(client) {
   return Number(best.toFixed(1));
 }
 
-/** The API Worker and the buyers as one file, with order-rush-connection.ts for the store's own transport. */
+/** The API Worker and the buyers as one file. */
 async function bundleBuyers(folder) {
-  const own = join(root, "scripts", "order-rush-connection.ts");
   await build({
     entryPoints: [join(root, "scripts", "order-rush-buyers.ts")],
     outfile: join(folder, "buyers.mjs"),
@@ -183,9 +182,8 @@ async function bundleBuyers(folder) {
       setup(bundler) {
         bundler.onResolve({ filter: /^cloudflare:workers$/ }, () => ({ path: "workers", namespace: "order-rush" }));
         bundler.onLoad({ filter: /.*/, namespace: "order-rush" }, () => ({
-          contents: "export const env = {}; class Entry { constructor(ctx, env) { this.ctx = ctx; this.env = env; } } export { Entry as WorkerEntrypoint, Entry as DurableObject, Entry as RpcTarget, Entry as WorkflowEntrypoint };",
+          contents: "class Entry { constructor(ctx, env) { this.ctx = ctx; this.env = env; } } export { Entry as WorkerEntrypoint, Entry as DurableObject, Entry as RpcTarget, Entry as WorkflowEntrypoint };",
         }));
-        bundler.onResolve({ filter: /\/postgres-native$/ }, ({ importer }) => (importer === own ? undefined : { path: own }));
       },
     }],
   });
