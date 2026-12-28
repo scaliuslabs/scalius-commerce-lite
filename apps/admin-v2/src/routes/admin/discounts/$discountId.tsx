@@ -6,10 +6,11 @@ import { discountTypeOf } from "~/components/admin/discounts/discount-form";
 import { discountQueryOptions } from "~/lib/api-query-options/discounts";
 import { RouteErrorComponent } from "~/lib/route-error";
 import { recordHead } from "~/i18n/page-titles";
+import { loadEditorRecord } from "~/lib/route-query-warming";
 
 export const Route = createFileRoute("/admin/discounts/$discountId")({
   loader: async ({ context: { queryClient }, params }) =>
-    ({ name: (await queryClient.ensureQueryData(discountQueryOptions(params.discountId))).title }),
+    ({ name: (await loadEditorRecord(queryClient, discountQueryOptions(params.discountId))).title }),
   head: ({ loaderData }) => recordHead(loaderData?.name, "discounts"),
   errorComponent: RouteErrorComponent,
   component: DiscountPage,
