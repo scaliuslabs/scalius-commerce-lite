@@ -1,10 +1,10 @@
 # Bangladesh places
 
-The delivery places of Bangladesh: 66 cities, 1,258 thanas and 10,226 areas.
-Pathao's delivery locations are the source. The Scalius demo store exported
-them on 2026-10-07.
+The delivery places of Bangladesh: 66 cities, 1,258 thanas and 10,226 areas, from Pathao's delivery
+locations as of 2026-10-07. The Bangladesh pack owns the dataset and loads it when its `places` feature is
+turned on ([../README.md](../README.md)). Without the pack, `pnpm places:import` loads it into the local store.
 
-- `places.json` has one place per line. Each place has:
+- `places.json` has one place per line:
   - `key`: a stable source key, for example `pathao:area:13193`.
   - `level`: 1 is a city, 2 is a thana, 3 is an area.
   - `parent`: the key of the parent place.
@@ -12,30 +12,18 @@ them on 2026-10-07.
   - `externalIds`: the courier IDs of the place.
   - `active`: whether the courier delivers there.
   - `homeDelivery` and `pickup`: the availability flags, when Pathao gives them.
-  - `legacyId`: the place's row ID in stores that were set up before this
-    dataset existed.
-- `manifest.json` has the dataset id (`bd`, the source of the places it
-  creates), the level labels, the counts and the SHA-256 of `places.json` (the
-  dataset version).
+  - `legacyId`: the ID a new row takes when it is free, and the second thing an import matches by.
+- `manifest.json` has the dataset id (`bd`, the source of the places it creates), the level labels, the counts
+  and the SHA-256 of `places.json`, which is the dataset version.
 
-The import matches a place by `key`, then by `legacyId`, and never deletes or
-switches off a merchant's own places. The rules are in
-[docs/PLACES.md](../../../docs/PLACES.md).
+How an import matches a place, and what it leaves alone, is in [docs/PLACES.md](../../../docs/PLACES.md).
 
-- The Bangladesh pack (`scalius.bangladesh`) owns this dataset. The pack activates
-  with every feature off. Turning on its `places` feature starts the load into
-  the store; its hourly job finishes a load and loads a newer version after an
-  update.
-- Load it into the local store without the pack: `pnpm places:import`.
-- Do not edit a place by hand. Refresh the dataset from Pathao's location API
-  (`pnpm places:pathao-dataset --credentials <file.json>`), then review the
-  diff.
-- Pathao's feed carries a few rows that are not places (a test city typed
-  "Dhakaaaaaaaa", a city with no thana). The pack's place rules
-  (`src/place-rules.ts`) keep them with their courier ids but switched off:
-  a junk name, a sibling whose name differs only by case or accents, and a
-  city with nothing below it. A refresh refuses to write a dataset that still
-  offers one, `pnpm places:pathao-dataset --recheck` applies the rules to the
-  committed dataset without calling Pathao, and `place-rules.test.ts` checks
-  the committed dataset. A store refreshes its own places from Pathao's live list with "Refresh
-  from Pathao" on the pack's places page.
+## Change the dataset
+
+Do not edit a place by hand: refresh it from Pathao's location API with
+`pnpm places:pathao-dataset --credentials <file.json>` and review the diff.
+
+Pathao's feed carries a few rows that are not places. The rules in `src/place-rules.ts` keep them with their
+courier ids but switched off: a junk name ("Dhakaaaaaaaa"), a sibling whose name differs only by case or accents,
+and a city with nothing below it. A refresh refuses to write a dataset that still offers one.
+`pnpm places:pathao-dataset --recheck` applies the rules to the committed dataset without calling Pathao.

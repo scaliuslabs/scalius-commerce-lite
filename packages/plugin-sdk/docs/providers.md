@@ -1,8 +1,6 @@
 # Providers
 
-An app can fill a **port**, the typed interface the platform's own adapters implement (each `define<Port>Provider` types it). A provider's store id is `<plugin id>:<provider id>`. Declare providers in the manifest by port and implement each with the matching `define*Provider`.
-
-Declare each provider under its port in `manifest.providers` (`sms`, `payment`, `courier`, …) with an `id`, and implement it in `definePlugin({ providers: { <id>: define<Port>Provider({ … }) } })`, keyed by that id whatever its port. Each operation gets its port's input and `ctx`, and answers its port's output; `harness.provider(id, operation, input)` runs one as the store does. A complete SMS gateway:
+An app can fill a **port**: the typed interface the store's own adapters implement too. Declare each provider under its port in `manifest.providers` (`sms`, `payment`, `courier`, …) with an `id`, and implement it in `definePlugin({ providers: { <id>: define<Port>Provider({ … }) } })`, keyed by that id whatever its port. In the store it is named `<plugin id>:<provider id>`. Each operation gets its port's input and `ctx` and answers its port's output; the store checks both. `harness.provider(id, operation, input)` runs one as the store does. A complete SMS gateway:
 
 <!-- example:sms-gateway -->
 ```ts
@@ -63,110 +61,232 @@ export default definePlugin({
 ```
 <!-- /example:sms-gateway -->
 
-The [`chat` example](../examples/chat) implements the messaging port, inbound pushes included.
+The [`chat` example](../examples/chat) implements the messaging port, inbound messages included.
 
-Ports have a tier (`PROVIDER_PORT_TIERS`). `payment`, `courier`, `sms` and `courier_history` are **stable**: real providers implement them, and their schemas change only additively within the plugin API version. `email`, `tax`, `translation`, `ai`, `messaging`, `push`, `search`, `address`, `fx`, `identity` and `payout` are **beta** until a real provider proves them: you may implement them, the consent screen labels them Beta, and their schemas may still change. A port is promoted by changing its tier, never demoted.
+## Ports
 
-Each port has required operations, and optional ones that you list in `operations` (`PROVIDER_OPERATIONS` in `@scalius/plugin-sdk/manifest`). Required: `payment` needs `createSession` and `verifyWebhook`, `courier` needs `createShipment` and `trackShipment`, `sms`, `email`, `messaging` and `push` need `send`, `courier_history` needs `check`, `tax` needs `calculate`, `translation` needs `translate`, `ai` needs `generate`, `search` needs `search`, `address` needs `suggest` and `resolve`, `fx` needs `rates`, `identity` needs `authorize` and `exchange`, and `payout` needs `createPayout` and `payoutStatus`. The host dispatches only operations supported and declared by that port. Checkout calls courier `rates` for calculated shipping methods and tax `calculate` when configured; a provider failure follows its explicit fallback policy or fails checkout closed. The merchant picks a provider in Settings > Payments, Shipping and delivery, Notifications (SMS and email) or Integrations (fraud).
+| Port | Tier | Required operations | Optional operations |
+| --- | --- | --- | --- |
+| `payment` | stable | `createSession`, `verifyWebhook` | `verifyReturn`, `queryPayment`, `refund`, `refundStatus`, `listRefunds`, `cancelSession`, `chargeSavedMethod`, `deleteSavedMethod`, `capture`, `void` |
+| `courier` | stable | `createShipment`, `trackShipment` | `rates`, `findShipment`, `cancelShipment`, `verifyWebhook` |
+| `sms` | stable | `send` | |
+| `courier_history` | stable | `check` | |
+| `email`, `push` | beta | `send` | |
+| `messaging` | beta | `send` | `verifyWebhook` |
+| `tax` | beta | `calculate` | `commit`, `void`, `refund` |
+| `payout` | beta | `createPayout`, `payoutStatus` | `verifyWebhook`, `reversePayout`, `reversalStatus` |
+| `translation` | beta | `translate` | |
+| `ai` | beta | `generate` | |
+| `search` | beta | `search` | |
+| `address` | beta | `suggest`, `resolve` | |
+| `fx` | beta | `rates` | |
+| `identity` | beta | `authorize`, `exchange` | |
 
-The host validates every input and output on both sides. A provider runs only when it is ready: the app is active, approved for the port and runnable here, with complete settings and readable secrets. If you declare `testConnection`, the platform calls it before buyers meet your payment, SMS, e-mail or WhatsApp service and before new keys replace the ones in use, and refuses with your message when it answers `ok: false`: make one real call that sends and charges nothing. Throw a `retryable` `ProviderError` when your service is down or silent, which says nothing about the keys. Without `testConnection` nothing is tried, and Settings > Payments tells the merchant to place a test order. A setting named `environment` with the values `sandbox` or `live` marks the provider as test or live.
+Every port also takes the optional `testConnection`. List the optional operations you implement in the provider's `operations`: the store calls the required ones and those, and no others. `PROVIDER_OPERATIONS` and `PROVIDER_PORT_TIERS` in `@scalius/plugin-sdk/manifest` hold this table.
 
-An app with several providers names each provider's own settings: `{ id, name, settings: ["gateway_token", "gateway_sender"] }`. Those keys need not be `required` for the whole app. The provider is ready only when each one is set, readable and not an obvious placeholder ("test", "your api key"), and a save refuses such a placeholder. Only the provider's own unreadable secrets block it, so one gateway's broken key never stops another ([`bangladesh`](https://github.com/scaliuslabs/scalius-commerce-lite/tree/mono-repo/plugins/bangladesh)).
+A **stable** port has a real provider behind it and changes only additively within the contract version. A **beta** port may be implemented by any app, but its schemas may still change, and the consent screen labels it Beta. A port moves from beta to stable, never back.
 
-A provider operation's `ctx.http` calls to its provider do not count against the app's outbound limit: the platform paces the operations it calls.
+The merchant picks a provider in Settings > Payments, Shipping and delivery, Notifications (SMS and email) or Integrations (fraud).
 
-Fail with `ProviderError(category, message, { uncertain?, code? })`. The message is an [`AppText`](apps.md#a-sentence-in-several-languages): write `{ en: "Acme refused the API key.", bn: "…" }` and each staff member reads their own language, its values written by the store (in your own code `error.message` is the English words, `{marks}` unfilled); so may a connection test's `message`, a courier lookup's and a refund probe's `error`. `code` is yours, lower_snake and led by your service's name (`acme_key_refused`).
+## Rules for every provider
 
-- `declined`: the provider refused and nothing happened. The platform shows it and does not retry.
-- `retryable`: try again later. Add `uncertain: true` if the call may have reached the provider. The platform retries or reconciles, and never repeats an uncertain call blindly.
-- `misconfigured`: credentials or settings are wrong. The provider is not ready and the platform fails closed; messages wait.
+- **Contact data.** An input carries only the contact fields your approved scopes reveal, and a port that needs one refuses a manifest without its scope ([contact data](commerce-hooks.md#scopes-and-contact-data)).
+- **Ready.** A provider runs only when the app is active and approved for the port, and its settings are complete, readable and not an obvious placeholder ("test", "your api key"; a save refuses one too).
+- **Several providers in one app** each name their own settings: `{ id, name, settings: ["gateway_token", "gateway_sender"] }`. Those keys need not be `required` for the whole app, and one provider's missing or unreadable key never stops another ([`bangladesh`](https://github.com/scaliuslabs/scalius-commerce-lite/tree/mono-repo/plugins/bangladesh)).
+- **Test or live.** A setting named `environment` with the values `sandbox` and `live` marks the provider as test or live. Where providers of one app differ, each names its own select setting in `environmentSetting`.
+- **`testConnection`** is called before buyers meet your payment, SMS, e-mail or WhatsApp service and before new keys replace the ones in use. An answer of `ok: false` refuses the change with your message. Make one real call that sends and charges nothing, and throw a `retryable` error when your service is down, which says nothing about the keys. Without it nothing is tried, and Settings > Payments tells the merchant to place a test order.
+- **Outside calls** go through `ctx.http` to approved hosts. They do not count against the app's request limit. `ctx.messaging` is refused inside a provider operation.
+- **Checkout waits at most 2 seconds** for one provider decision (delivery rates, tax).
 
-A throw that is not a `ProviderError`, a timeout or an invalid answer counts as `retryable` and `uncertain`. A message is at most 300 characters and must be safe for a merchant: never a credential, a raw provider body or buyer contact data. `ctx.messaging` is refused inside a provider operation: reach your provider with `ctx.http`.
+### Errors
+
+Fail with `ProviderError(category, message, { uncertain?, code? })`:
+
+| Category | Means | The store |
+| --- | --- | --- |
+| `declined` | You refused, and nothing happened. | Shows it and does not retry. |
+| `retryable` | It can pass later. Add `uncertain: true` if the call may have reached the provider. | Retries or reconciles, and never repeats an uncertain call blindly. |
+| `misconfigured` | Credentials or settings are wrong. | Treats the provider as not ready; messages wait. |
+
+A throw that is not a `ProviderError`, a timeout or an invalid answer counts as `retryable` and `uncertain`.
+
+The message is at most 300 characters and safe for a merchant: no credential, raw provider body or buyer contact data. It is an [`AppText`](apps.md#a-sentence-in-several-languages): with `{ en: "Acme refused the API key.", bn: "…" }` each staff member reads their own language. The same holds for a connection test's `message` and a courier lookup's or refund probe's `error`. In your own code `error.message` is the English text with its `{marks}` unfilled. `code` is yours: lower_snake, led by your service's name (`acme_key_refused`).
 
 ## Build a payment provider
 
-Declare `{ id, name, icon?, checkoutName?, checkoutDescription?, flow: "hosted", chargeCurrencies, operations }` under `providers.payment`, plus optional `amountLimits: { currency, minMinor, maxMinor }` and `amountCodecs: { BDT: { wireExponent: 2 } }`. `hosted` redirects to the provider. `deferred` charges nothing at checkout: declare `dueInDays` (1 to 365) and the order is placed unpaid with that due date, its stock reserved; it is offered only to signed-in buyers, and only when your own `checkout.payment_methods` answers `{ op: "allow", methodId }` for that buyer (declare the function: a manifest with a deferred provider and none is refused). If your function fails or times out, the method stays hidden. Its payments arrive as your provider's verified events or are recorded with `payments.create` (scope `write_payments`). `chargeCurrencies` is a list such as `["BDT"]`, or `"any"`. Optional `countries` (default `"any"`) lists the shipping countries the method serves; checkout never offers it for a delivery to another country. Optional `paymentKind` says how the method is paid, for the merchant's reports: `online` for `hosted` (the default); `invoice` (the default), `cash_on_delivery` or `paid_to_store` for `deferred`. It is recorded on each order the method takes, so the order keeps its kind after the app is gone.
+Declare it under `providers.payment`:
 
-At checkout a buyer sees your `icon` as the method's mark, `checkoutName` (else `name`) and, under it, `checkoutDescription` ("Cards and mobile wallets"), in their language from `translations.<language>.providers`. The mark stands on white: an SVG or PNG of at most 16 KiB that is visible there, or packing refuses it. Without an icon a neutral wallet shows. When `checkoutName` does not say who takes the payment ("Pay online"), the button and the receipt name your `name` too. The [`country` example](../examples/country) does all of it.
+| Key | Meaning |
+| --- | --- |
+| `id`, `name`, `operations` | As every provider. A `hosted` one must have `verifyReturn` and `queryPayment`; one with `refund` must have `refundStatus`. |
+| `flow` | `hosted` (default): the buyer is sent to your page. `deferred`: nothing is charged at checkout (below). |
+| `chargeCurrencies` | A list such as `["BDT"]`, or `"any"`. |
+| `countries` | The shipping countries it serves (default `"any"`); checkout never offers it for a delivery elsewhere. |
+| `amountLimits` | `{ currency, minMinor, maxMinor }`. |
+| `amountCodecs` | Your wire form per currency, such as `{ BDT: { wireExponent: 2 } }`. |
+| `paymentKind` | How the method is paid, for reports: `online` for `hosted`; `invoice` (default), `cash_on_delivery` or `paid_to_store` for `deferred`. Each order keeps it, also after the app is gone. |
+| `checkoutName`, `checkoutDescription`, `icon` | What the buyer sees (below). |
+| `pageOpensOnce` | `true` when your page shows an error on a second visit: a buyer who pays again then gets a new attempt with a new `attemptKey`, and the attempt before takes no more money. Otherwise they return to the page they have. |
+| `returnCorrelationField` | The form field in which your page posts the merchant reference back, unsigned, on a failed or cancelled return. The store then releases that attempt without calling you. A success return always goes through `verifyReturn`. |
+| `capabilities` | `vault`, `manualCapture`, `disputes` (below). |
 
-A hosted provider must declare `verifyReturn` and `queryPayment`. A provider that declares `refund` must declare `refundStatus`, and may add `listRefunds` (see the refund steps below). For each session the platform builds the return URLs `/api/v1/payment/<provider id>/success|fail|cancel` and the webhook URL `/api/v1/webhooks/<provider id>`. `input.urls` holds them.
+**What the buyer sees.** Your `icon` as the method's mark, `checkoutName` (else `name`) and `checkoutDescription` ("Cards and mobile wallets") under it, in their language from `translations.<language>.providers`. The mark stands on white: an SVG or PNG of at most 16 KiB that is visible there, or packing refuses it. Without one a neutral wallet shows. When `checkoutName` does not say who takes the payment ("Pay online"), the button and the receipt name your `name` too. The [`country` example](../examples/country) does all of it.
+
+**A deferred method** declares `dueInDays` (1 to 365). The order is placed unpaid with that due date and its stock reserved. Only signed-in buyers are offered it, and only when your own `checkout.payment_methods` answers `{ op: "allow", methodId }` for that buyer; a manifest without that function is refused, and a function that fails leaves the method hidden. Payments arrive as your verified events, or are recorded with `payments.create` ([paying later](commerce-hooks.md#4-deferred-payment)).
+
+For each session the store builds the return URLs `/api/v1/payment/<provider id>/success|fail|cancel` and the webhook URL `/api/v1/webhooks/<provider id>`; `input.urls` holds them.
+
+### Take the payment
 
 1. **`createSession(input, ctx)`** returns `{ providerRef, redirectUrl }` (https only).
-   - `input.attemptKey` is your idempotency key. A retry of the same attempt must return the same provider session, so store it.
-   - A buyer who goes back and chooses to pay again is sent to the page they already have. If your provider's page opens only once (a reload shows an error), declare `pageOpensOnce: true`: they then get a new attempt, with a new `attemptKey`, and the attempt before takes no more money.
+   - `input.attemptKey` is your idempotency key: a retry of the same attempt must return the same provider session, so store it.
    - `input.correlationId` (at most 30 characters) is the merchant reference. The provider must echo it.
-   - `input.wireAmount` (`{ minor, decimal }`) is the amount in your declared wire form. The platform refuses a charge your codec cannot carry exactly.
-2. **`verifyReturn` and `verifyWebhook(request, ctx)`** authenticate before anything changes: check a signature, or ask the provider server to server for the reference the request names. A query string is never authority. Answer `{ status: "event", event }`, `{ status: "ignored", reason }` (authentic, nothing to apply), `{ status: "invalid", reason }` (forged: nothing changes) or `{ status: "retry", reason }` (the provider could not be asked now). Every answer that applies nothing carries `reason` (1 to 300 characters, safe for a merchant: never a secret or buyer data): the store logs it, so the merchant can see why a push changed nothing.
-   - If your provider takes the money only when you ask it to (an execute or capture call), make that call in `verifyReturn` and never in `queryPayment`. The platform calls `verifyReturn` only while the page may still be paid. For a page it has closed, or an order that takes no more money, it calls `queryPayment`, which must only read.
-   - A confirmed event carries the provider-authenticated `amountMinor` and `currency`.
-   - A webhook and a return for the same capture must give the same `eventType` and `eventId`, so the platform applies it once.
-   - Failed and cancelled events carry `correlationId`, so the platform releases the right attempt.
-   - A confirmed or authorized payment your provider flagged (a fraud or risk screen) carries `review: { reason }`, in the provider's own words. A confirmed payment still counts as paid; an authorized one records the held funds and credits nothing until it is captured. Either way the store holds the order for staff review and shows them the reason.
-3. **`queryPayment`** answers "did it go through?": `{ providerStatus, event? }`, with the same `event` a notice of that payment carries when the provider took the money. A buyer or staff may ask, and the store asks before it gives up on any session nobody reported paid (its order's hold ended, a newer session replaced it, or its page was left alone for 24 hours) and once more a day later. For a provider that sends no notices this is the only way the store learns that a buyer paid and closed the browser. So ask the provider each time, and raise `retryable` when it cannot say now: never answer "not paid" for "don't know".
-4. **`refund`** runs at most once per `input.idempotencyKey`. Store what you sent. If the answer is lost, raise `retryable` with `uncertain`: the platform then asks `refundStatus` instead of refunding twice.
-   - Answer `{ refundId, outcome: "accepted" }` only when your provider reports the refund completed. A refund it took but has not completed (initiated, pending, waiting on the buyer's bank details) is `outcome: "processing"`; an answer with no `outcome` counts as `processing` too. The store keeps such a refund pending, with the money still counted as paid, until `refundStatus` says `accepted` or `rejected`. A refund your provider says did not happen is a `declined` error.
-   - `refundId` is that refund's own id at your provider, never the payment's: the store matches later news of the refund by it. If your provider gives none, or the same one for every refund of a payment, leave it out. `harness.provider` refuses an id that repeats.
-   - **`refundStatus`** must answer about any refund you completed for as long as your provider can still fail it: `accepted`, `rejected` (it did not reach the buyer, even after you reported it completed), `processing`, or `unknown` (`manualReview` when a person must look).
-   - **`listRefunds({ sourceRef })`** lists every refund your provider knows for the captured transaction, each with its own `status` and `succeeded: true` only when completed. Page through your provider's list within a bounded number of requests (the event's whole handling shares one invocation's subrequests); when there are more than 100, put the ones not completed first. The store reads it once per event and never acts on a refund you did not list. The store reads it on each verified `refund_observed` event of yours: a completed refund it has no record of is imported (one made in your dashboard); for each refund you list as not completed that the store recorded as refunded, it asks `refundStatus` about that refund and acts on that answer alone. `rejected` ends the refund failed: its money counts as paid again, the buyer is told, and staff see it in Money to return. `processing` puts it back in flight until a later `refundStatus` settles it. `accepted` changes nothing; `unknown` makes the store try the event again. So report a refund your provider fails after completing it (a closed account, a returned transfer) as a `refund_observed` event for its transaction.
-   - A payment your provider is still completing (a bank debit that settles in days) may first be reported as a verified `processing` event (no amount): the store holds its order for it, for at most 14 days, until the `confirmed` or `failed` event.
-   - Optional **`cancelSession({ providerRef, orderId, idempotencyKey, requestTimeoutMs })`** closes a session the buyer never paid: when its order's hold ends, a newer session replaces it, staff record the payment by hand with "record anyway", or the buyer leaves a placed order's payment page untouched for 24 hours (the platform knows no expiry of your own; a page that must live longer, a voucher or a bank reference, reports `processing` once the buyer has it, which holds for up to 14 days): answer `{ status: "cancelled" }` (it can take no money now), `{ status: "paid" }` (the buyer already paid it; its confirmed event follows) or `{ status: "not_cancellable", reason }`. Without it the store asks `queryPayment` for about 45 minutes, then lets the order go and asks once more a day later; money the page took for a closed order is refunded automatically through your `refund`. A page that can be paid for longer than a day therefore needs `cancelSession`, or notices.
+   - `input.wireAmount` (`{ minor, decimal }`) is the amount in your declared wire form. The store refuses a charge your codec cannot carry exactly.
+2. **`verifyReturn` and `verifyWebhook(request, ctx)`** authenticate before anything changes: check a signature, or ask the provider server to server for the reference the request names. A query string is never proof. Answer one of:
+   - `{ status: "event", event }`;
+   - `{ status: "ignored", reason }`: authentic, nothing to apply;
+   - `{ status: "invalid", reason }`: forged, nothing changes;
+   - `{ status: "retry", reason }`: the provider could not be asked now.
 
-Saved methods and authorizations (subscriptions, "authorize at order, capture at ship") are two optional capabilities, each declared with its operations: `capabilities: ["vault"]` with `chargeSavedMethod` and `deleteSavedMethod`, `capabilities: ["manualCapture"]` with `capture` and `void`. The store keeps only your reference to a saved method and its display facts; never send a card number or CVC.
+   `reason` (1 to 300 characters, no secret or buyer data) is logged, so the merchant sees why a push changed nothing.
+3. **`queryPayment`** answers "did it go through?": `{ providerStatus, event? }`, with the same `event` a notice of that payment carries when the provider took the money. A buyer or staff may ask. The store asks before it gives up on a session nobody reported paid (its order's hold ended, a newer session replaced it, or its page was left alone for 24 hours), and once more a day later. For a provider without notices this is the only way the store learns that a buyer paid and closed the browser. So ask the provider each time, and raise `retryable` when it cannot say now: never answer "not paid" for "don't know".
 
-5. **Keeping a method.** A session for a signed-in account customer may carry `input.savePaymentMethod: { customerId, usage: "off_session" }`. Your confirmed (or authorized) event then names the kept method: `savedPaymentMethod: { ref, brand?, last4?, expiryMonth?, expiryYear?, label? }`. The store saves it for that customer with the payment.
-6. **`chargeSavedMethod({ attemptKey, correlationId, orderId, paymentType, amountMinor, currency, wireAmount, methodRef, capture, requestTimeoutMs })`** charges a kept method without the buyer. `attemptKey` is your provider idempotency key: a retry after a lost answer sends the same key and must get the first outcome. Answer `{ status: "event", event }` (`confirmed`, or `authorized` when `capture` is `"manual"`), `{ status: "pending" }` (a verified webhook follows) or `{ status: "declined", reason, code? }`. No answer is `retryable` with `uncertain`.
-7. **`capture({ providerRef, amountMinor, … })`** captures `amountMinor`, at most what was authorized and less when goods came back since, and answers the `confirmed` event under the authorization's `providerRef` with the `amountMinor` you took. If you can capture only the whole hold, do that: the store gives the rest back. **`void({ providerRef, … })`** answers `{ status: "voided" }`. Both take an `idempotencyKey`. A provider-side expiry of a hold is a verified `cancelled` event naming its `providerRef`.
-8. **`deleteSavedMethod({ ref, idempotencyKey })`** detaches the method at the provider: `{ status: "deleted" }` or `"not_found"`.
+If your provider takes the money only when you ask (an execute or capture call), make that call in `verifyReturn`, never in `queryPayment`. The store calls `verifyReturn` only while the page may still be paid. For a page it has closed, or an order that takes no more money, it calls `queryPayment`, which must only read.
+
+**Events.** A webhook and a return for the same capture must give the same `eventType` and `eventId`, so it is applied once.
+
+| `kind` | Carries | Effect |
+| --- | --- | --- |
+| `confirmed` | The provider-authenticated `amountMinor` and `currency` | The money is paid. |
+| `authorized` | The same; `heldUntil` when you know when the hold ends | The money is held and counts as nothing paid until a capture. |
+| `processing` | No amount | The provider is still completing it (a bank debit that settles in days). The order is held for it, for at most 14 days, until `confirmed` or `failed`. |
+| `failed`, `cancelled` | `correlationId`, or an authorization's `providerRef` | Releases that attempt or that hold. |
+| `refund_observed` | The transaction | See `listRefunds` below. |
+| `dispute` | `dispute` | See disputes below. |
+
+- **Review.** A confirmed or authorized payment your provider flagged (a fraud or risk screen) carries `review: { reason }` in the provider's own words. The payment counts as it otherwise would, and the store holds the order: nothing ships until staff release it.
+- **What it cost.** `settlement: { currency, amountMinor, feeMinor?, exchangeRate? }` on a confirmed event says what reaches the merchant and what you kept. The fee is what `order_margins.list` shows as payment fees. When you learn it later, send the `confirmed` event of the same `providerRef` again with it, under a new `eventId`. The first fee told is kept.
+- **Disputes.** Declare `capabilities: ["disputes"]` when your webhooks report chargebacks; otherwise staff record them by hand. A `dispute` event names the captured payment's `providerRef` and carries the provider's whole current view: `{ ref, status, amountMinor, currency, fundsWithdrawn, fundsReinstated, reason?, evidenceDueAt?, fee?, buyerMessage?, dashboardUrl? }`. `status` is `needs_response`, `under_review`, `won` or `lost`; an inquiry that closed without a chargeback is `won`. The store's money moves only by `fundsWithdrawn` and `fundsReinstated`.
+
+### Refund and cancel
+
+4. **`refund`** runs at most once per `input.idempotencyKey`. Store what you sent. If the answer is lost, raise `retryable` with `uncertain`: the store then asks `refundStatus` instead of refunding twice.
+   - Answer `{ refundId, outcome: "accepted" }` only when the provider reports the refund completed. One it took but has not completed is `outcome: "processing"`, and so is an answer with no `outcome`: the money still counts as paid until `refundStatus` settles it. A refund the provider says did not happen is a `declined` error.
+   - `refundId` is that refund's own id at your provider, never the payment's: later news is matched by it. If the provider gives none, or the same one for every refund of a payment, leave it out. `harness.provider` refuses an id that repeats.
+5. **`refundStatus`** must answer about any refund you completed for as long as your provider can still fail it: `accepted`, `rejected` (it did not reach the buyer, even after you reported it completed), `processing`, or `unknown` (`manualReview` when a person must look).
+6. **`listRefunds({ sourceRef })`** lists the refunds your provider knows for the captured transaction, each with its `status` and `succeeded: true` only when completed. At most 100: with more, put the ones not completed first. Page with a bounded number of requests, because handling the whole event shares one invocation's subrequests. The store reads it once for each verified `refund_observed` event and never acts on a refund you did not list:
+   - a completed refund it has no record of (one made in your dashboard) is imported;
+   - for one listed as not completed that the store recorded as refunded, it asks `refundStatus` and acts on that answer alone. `rejected` ends the refund failed: its money counts as paid again, the buyer is told, and staff see it in Money to return. `processing` puts it back in flight. `accepted` changes nothing. `unknown` makes the store try the event again.
+
+   So report a refund that fails after completing (a closed account, a returned transfer) as a `refund_observed` event for its transaction.
+7. **`cancelSession({ providerRef, orderId, idempotencyKey, requestTimeoutMs })`** (optional) closes a session the buyer never paid: its order's hold ended, a newer session replaced it, staff recorded the payment by hand with "record anyway", or the buyer left a placed order's payment page untouched for 24 hours. Answer `{ status: "cancelled" }` (it can take no money now), `{ status: "paid" }` (its confirmed event follows) or `{ status: "not_cancellable", reason }`.
+   - The store knows no expiry of your own. A page that must live longer (a voucher, a bank reference) reports `processing` once the buyer has it.
+   - Without `cancelSession` the store asks `queryPayment` for about 45 minutes, lets the order go, and asks once more a day later. Money the page took for a closed order is refunded automatically through your `refund`. So a page that can be paid for longer than a day needs `cancelSession` or notices.
+
+### Saved methods and authorizations
+
+Two capabilities come with their operations: `vault` (`chargeSavedMethod`, `deleteSavedMethod`) and `manualCapture` (`capture`, `void`). The store keeps only your reference to a saved method and its display facts: never send a card number or CVC. How an app charges through them is in [Commerce hooks](commerce-hooks.md#charging-without-the-buyer).
+
+- **Keeping a method.** A session may carry `input.savePaymentMethod: { customerId, usage: "off_session" }`: only for a signed-in buyer whose order has a purchase-option line. Your confirmed or authorized event then names `savedPaymentMethod: { ref, brand?, last4?, expiryMonth?, expiryYear?, label? }`.
+- **`chargeSavedMethod({ attemptKey, correlationId, orderId, paymentType, amountMinor, currency, wireAmount, methodRef, capture, requestTimeoutMs })`** charges it without the buyer. A retry after a lost answer sends the same `attemptKey` and must get the first outcome. Answer `{ status: "event", event }` (`confirmed`, or `authorized` when `capture` is `"manual"`), `{ status: "pending" }` (a verified webhook follows) or `{ status: "declined", reason, code? }`. No answer is `retryable` with `uncertain`.
+- **`capture({ providerRef, amountMinor, idempotencyKey, … })`** takes `amountMinor`: at most what was authorized, less when goods came back since. Answer the `confirmed` event under the authorization's `providerRef` with the `amountMinor` you took. If you can capture only the whole hold, do that: the store gives the rest back.
+- **`void({ providerRef, idempotencyKey, … })`** answers `{ status: "voided" }`. A hold that expires at the provider is a verified `cancelled` event naming its `providerRef`.
+- **`deleteSavedMethod({ ref, idempotencyKey })`** detaches it: `{ status: "deleted" }` or `"not_found"`.
 
 ## Build a courier
 
-Declare `{ id, name, countries?, trackingUrl?, statusWords?, locations?, bookingOptions?, customs?, icon?, settings?, operations }` under `providers.courier`. The Bangladesh pack's Pathao and Steadfast ([`couriers.ts`](https://github.com/scaliuslabs/scalius-commerce-lite/blob/mono-repo/plugins/bangladesh/src/couriers.ts)) are complete examples.
+Declare it under `providers.courier`. The Bangladesh pack's Pathao and Steadfast ([`couriers.ts`](https://github.com/scaliuslabs/scalius-commerce-lite/blob/mono-repo/plugins/bangladesh/src/couriers.ts)) are complete examples.
 
-- `trackingUrl` is an https template that contains `{trackingId}`, such as `https://track.acme.example/{trackingId}`. The platform saves the page with each shipment.
-- `statusWords`: what your courier's own status codes say to staff, by code and language: `{ in_review: { en: "Checking the booking", bn: "বুকিং যাচাই চলছে" } }` (at most 100, 120 characters each; `In-Review` finds `in_review`). The dashboard shows them wherever it would show your `rawStatus`, and never shows a code you left out.
-- `locations: { key, required, numeric }`: your courier books by its own location ids, kept on the store's delivery places ([Delivery places](commerce-hooks.md#event-payloads)) under `externalIds.<key>` (your app may load them with the place import). The platform refuses a booking whose city, zone or area lacks a `required` id before it writes anything, and passes the ids as `recipient.locationIds`.
-- `bookingOptions`: at most 10 of your courier's own choices per booking (a delivery speed, a parcel kind), each `{ key, label, type }`: `select` with `choices: [{ value, label }]`, `number` with optional `min` and `max`, or `boolean`. An app passes them to `shipments.create` as `options.bookingOptions` by your keys; the dashboard's booking form does not offer them, so a booking made there uses your defaults. A key you do not declare, or a value outside your declaration, refuses the booking before anything is written. The chosen values reach `createShipment` as `input.options.<key>`; an option left unset is absent, so use your own default.
-- `customs: { required }`: you book parcels abroad with their customs facts. For a parcel that leaves the country it is sent from, `createShipment` then gets `input.customs`: the place it leaves from (`origin`), its lines with `code` (the HS code), `originCountry` (where the goods were made), `description` in English, `weightGrams` and `valueMinor`, and `shippingMinor`. The values are what the buyer pays, without tax, in the booking's `currency`: over all parcels of an order they add up to its goods, and `shippingMinor` is the whole order's delivery on each. A parcel at home has no `customs`. The merchant gives the facts on the product, under Shipping abroad (or an app with `variants.update`: `{ customs: { code: "610910", originCountry: "BD", description: "Cotton T-shirt" } }`). A fact the merchant did not give is null; name the ones you cannot book without in `required` (`code`, `originCountry`, `description`, `weightGrams`), and the platform refuses the booking before anything is written, naming the SKUs.
+| Key | Meaning |
+| --- | --- |
+| `countries` | Where it delivers (default `"any"`). |
+| `trackingUrl` | An https template with `{trackingId}`, such as `https://track.acme.example/{trackingId}`. Each shipment keeps its page. |
+| `statusWords` | What your status codes say to staff, by code and language: `{ in_review: { en: "Checking the booking", bn: "বুকিং যাচাই চলছে" } }` (at most 100, 120 characters each; `In-Review` finds `in_review`). The dashboard never shows a code you left out. |
+| `locations` | `{ key, required, numeric }`, when you book by your own location ids. The store keeps them on its [delivery places](commerce-hooks.md#event-payloads) under `externalIds.<key>` (your app may load them with the place import), refuses a booking whose city, zone or area lacks a `required` id before it writes anything, and passes the ids as `recipient.locationIds`. |
+| `bookingOptions` | At most 10 choices per booking (a delivery speed, a parcel kind), each `{ key, label, type }`: `select` with `choices: [{ value, label }]`, `number` with optional `min` and `max`, or `boolean`. An app sends them to `shipments.create` as `options.bookingOptions`; the dashboard's form does not offer them. An undeclared key or value refuses the booking. A chosen value arrives as `input.options.<key>`; one left unset is absent, so use your default. |
+| `customs` | `{ required }`, when you book parcels abroad (below). |
+| `icon` | Your mark in the package (SVG or PNG). Without it, the app's icon. |
 
-  ```ts
-  customs: { required: ["code", "originCountry"] },
-  // in createShipment
-  const invoice = input.customs?.lines.map((line) => ({ hsCode: line.code, madeIn: line.originCountry, qty: line.quantity, value: line.valueMinor }));
-  ```
-- `icon` is your courier's own mark in the package (SVG or PNG, the app icon's checks). The dashboard shows it beside the courier; without it, the app's icon.
+**Customs.** For a parcel that leaves the country it is sent from, `createShipment` gets `input.customs`: `origin`, `shippingMinor` and its `lines`, each with `code` (the HS code), `originCountry` (where the goods were made), `description` in English, `weightGrams`, `quantity` and `valueMinor`. The values are what the buyer pays, without tax, in the booking's `currency`: over all parcels of an order they add up to its goods, and `shippingMinor` is the whole order's delivery on each. The merchant gives the facts on the product, under Shipping abroad (or an app with `variants.update`: `{ customs: { code: "610910", originCountry: "BD", description: "Cotton T-shirt" } }`). A fact nobody gave is null. Name those you cannot book without in `required` (`code`, `originCountry`, `description`, `weightGrams`): the store then refuses the booking before it writes anything and names the SKUs.
 
-1. **`createShipment(input, ctx)`.** The platform inserts its own shipment row first and passes its id as `input.idempotencyKey`. A retry after a lost answer reuses it, so book at most once per key.
+```ts fragment
+customs: { required: ["code", "originCountry"] },
+// in createShipment
+const invoice = input.customs?.lines.map((line) => ({ hsCode: line.code, madeIn: line.originCountry, qty: line.quantity, value: line.valueMinor }));
+```
+
+### Operations
+
+1. **`createShipment(input, ctx)`.** The store writes its shipment first and passes its id as `input.idempotencyKey`. A retry after a lost answer reuses it, so book at most once per key.
+   - `orderId` is this booking's reference for machines: send it as the courier's invoice as it is. It differs for each booking of an order. `orderNumber` is the number people use: put it on the label.
    - `codAmountMinor` is the cash to collect (0 for prepaid), in minor units of `currency`.
-   - `service` is the `service` of your rate the buyer chose and paid at checkout: book that one. Null when another courier, or a fixed charge, priced the order's delivery.
-   - `parcel.weightGrams`, `itemCount` and `itemDescription` are what this parcel holds: the units still to ship, weighed as `rates` was asked about them (an item without a weight counts with its shipping profile's default). The weight is null when the store knows none.
-   - Return `externalId`, `trackingId`, a normalized `status`, your `rawStatus` (100 characters: a sentence staff read beside the state, or a code with its `statusWords`), what you charge the store for it (`chargeMinor`, shown to staff), an optional `label` and flat `details` for staff.
-   - `label` is `{ url }`, an https page you host (at most 2048 characters, no user name or password in it), or `{ pdfBase64 }`, a PDF of at most 1 MiB before base64 (line breaks in it are fine). The store keeps the PDF privately and only staff download it; your app and the shipment your app reads do not get it back. A label that is larger, is no PDF, has no usable link or is of another shape is not kept: the parcel stays booked, and staff are told to get the label from your own page.
-   - The test harness refuses an answer that does not fit and names the field. A store cannot undo what your courier did: from `createShipment`, `findShipment`, `trackShipment` and a push it leaves out the fields it cannot use (a charge with decimals, words that are too long, a state that is not on the list) and names them in your app's log, at most once an hour. Without a usable `externalId`, or when a push names an order it cannot read, the answer counts as none.
-   - Ask the courier for the booking and for the label in two requests, the booking first, and answer the booking with `label: null` when only the label's request fails. `ctx.http` reads at most 1 MiB of an answer, as text: a courier that puts a larger label into its booking answer makes that request fail although the parcel is booked, and a label served as a PDF file cannot be read (answer its `url` instead). Whatever your app raises after the courier booked the parcel locks the order: nobody can send, book or cancel it until staff ask your `findShipment`, or look into the courier's account and say what they found.
-   - If the call may have reached the courier but you got no answer, raise `retryable` with `uncertain`. `orderId` differs for each booking of an order (a later one adds a code), so send it as the courier's invoice as it is. With `findShipment` (by that ID) the platform then finds the booking instead of booking twice: repeat there what `createShipment` would have answered (`trackingId`, `chargeMinor`, `label`), or the parcel stays without it. When you have no such booking, `message` is what staff read.
-2. **`trackShipment`** maps your courier's status onto `COURIER_SHIPMENT_STATUSES` with an ISO timestamp. The platform moves the order from it. Put why a delivery failed into `rawStatus` ("Customer did not answer the phone"): staff read it on the parcel and on the order's timeline. When a parcel turns back, say `returning` with the reason as soon as you know, and `returned` once you handed it over. Neither puts the units back on sale: staff do, once they have the parcel. `cancelled` calls a booking off while you have not picked the parcel up; after that it means that the parcel comes back.
-3. **`verifyWebhook`** authenticates a tracking push to `POST /api/v1/webhooks/couriers/<plugin id>:<provider id>`, the URL the merchant copies into the courier's settings. You get every header (with `authorization`) and the exact body. Answer:
-   - `{ status: "update", externalId, tracking, eventId?, orderId? }`: a new state. With `orderId` (the order number the courier echoes) the platform refuses a booking of another order and binds a booking `findShipment` confirmed without its id.
-   - `{ status: "note", externalId, eventId, details, orderId? }`: facts (a tracking message) without a state change.
-   - `{ status: "ignored", reason }` (authentic, about no shipment: an integration check) or `{ status: "invalid", reason, rejectStatus? }` (401; with `rejectStatus` 4xx for an authentic but malformed push). `reason` (1 to 300 characters) is what the store logs.
-   - Any accepted answer may carry `reply: { status (2xx), headers?, body? }`, what your courier expects back (Pathao checks a 202 and a secret header). The platform keeps it JSON, uncached and without cookies.
-   - Raise `misconfigured` when your secret is not set: the platform answers 503 and the courier sends again later.
+   - `service` is the `service` of your rate the buyer paid for at checkout: book that one. Null when you did not price the order's delivery.
+   - `parcel.weightGrams`, `itemCount` and `itemDescription` describe the units still to ship. An item without a weight counts with its shipping profile's default; the weight is null when the store knows none.
+   - Return `externalId`, `trackingId`, a normalized `status`, your `rawStatus` (100 characters: a sentence for staff, or a code with its `statusWords`), `chargeMinor` (what you charge the store, shown to staff), an optional `label` and flat `details` for staff.
+   - `label` is `{ url }`, an https page you host (at most 2048 characters, no user name or password), or `{ pdfBase64 }`, a PDF of at most 1 MiB before base64. The store keeps the PDF privately: only staff download it, and no app reads it back. A label that does not fit is dropped: the parcel stays booked, and staff are told to get the label from your page.
+   - Ask the courier for the booking and for the label in two requests, the booking first, and answer `label: null` when only the label failed. `ctx.http` reads at most 1 MiB of an answer, as text: a larger label inside the booking answer fails the whole request, and a label served as a PDF file cannot be read (answer its `url`).
+   - Whatever you raise after the courier booked the parcel locks the order: nobody can send, book or cancel it until staff ask your `findShipment`, or look into the courier's account and say what they found.
+2. **`findShipment({ orderId })`** (optional) finds a booking whose answer was lost, so the store does not book twice. Raise `retryable` with `uncertain` when `createShipment` may have reached the courier; then repeat here what it would have answered (`trackingId`, `chargeMinor`, `label`), or the parcel stays without it. When you have no such booking, `message` is what staff read.
+3. **`trackShipment`** maps your courier's status onto one of the states below, with an ISO timestamp. Put why a delivery failed into `rawStatus` ("Customer did not answer the phone"): staff read it on the parcel and the order's timeline.
+4. **`cancelShipment({ externalId, idempotencyKey, reason })`** (optional) asks you to stop a parcel. Answer `{ outcome, message? }`: `cancelled` (you will not carry it: its units go back on sale at once, so never guess), `refused` (it is still on its way and its cash is still collected) or `requested` (you decide later and say so by a push or in `trackShipment`). Without it staff are told to cancel in your account.
+5. **`rates(input)`** (optional) prices a parcel at checkout: `{ destination, origin, parcel, currency, decimalPlaces, cod }` in, with the region and the parcel's lines and weights, never contact or street. Answer at most 10 `rates`: `{ service, name, amountMinor, estimatedDays }`.
+   - Rates of one checkout share 2 seconds, and at most three calls are made (one per provider and parcel).
+   - An option without a usable rate costs its `fallbackFeeMinor`. Where the merchant set none, that option is left out.
+6. **`verifyWebhook`** authenticates a tracking push to `POST /api/v1/webhooks/couriers/<plugin id>:<provider id>`, the URL the merchant copies into the courier's settings. You get every header (with `authorization`) and the exact body. Answer:
+   - `{ status: "update", externalId, tracking, eventId?, orderId? }`: a new state. With `orderId` (the reference the courier echoes) the store refuses a booking of another order, and binds a booking `findShipment` confirmed without its id.
+   - `{ status: "note", externalId, eventId, details, orderId? }`: facts without a state change.
+   - `{ status: "ignored", reason }` (authentic, about no shipment) or `{ status: "invalid", reason, rejectStatus? }` (401; with `rejectStatus`, a 4xx for an authentic but malformed push).
+   - Any accepted answer may carry `reply: { status (2xx), headers?, body? }`, what your courier expects back (Pathao checks a 202 and a secret header). It stays JSON, uncached and without cookies.
+   - Raise `misconfigured` when your secret is not set: the store answers 503 and the courier sends again later.
 
-   Your courier never gets an error for a state of the store's own: an order that was cancelled, units already sold, a booking staff still have to settle. The push is recorded, held for staff and answered as accepted. Say what is true of the parcel, and leave what the store makes of it to the store.
+   A push is applied once, by `eventId` when you send one, and only when exactly one active delivery provider uses your courier. Your courier never gets an error for a state of the store's own (a cancelled order, units already sold): the push is recorded, held for staff and answered as accepted. Say what is true of the parcel, and leave the rest to the store.
 
-   The platform applies each push once (by `eventId` when you send one). It accepts a push only when exactly one active delivery provider uses your courier.
+**States:** `pending`, `pickup_assigned`, `picked_up`, `pickup_failed`, `in_transit`, `out_for_delivery`, `delivered`, `partial_delivered`, `delivery_failed`, `on_hold`, `returning`, `failed`, `cancelled`, `returned` and `unknown`. When a parcel turns back, say `returning` with the reason as soon as you know, and `returned` once you handed it over; staff put its units back on sale when they have it. `cancelled` calls a booking off before you picked the parcel up; after that it means that the parcel comes back.
+
+**Answers that do not fit.** The test harness refuses them and names the field. A live store cannot undo what your courier did, so from `createShipment`, `findShipment`, `trackShipment` and a push it leaves out the fields it cannot use (a charge with decimals, words that are too long, a state not in the list) and names them in your app's log, at most once an hour. Without a usable `externalId`, or when a push names an order it cannot read, the answer counts as none.
 
 ## SMS, email and courier history
 
-- **SMS and email.** Implement `send`. Every send port uses the same names: `to` (the recipient), `text` (plain text) and `idempotencyKey`; SMS is `send({ to, text, idempotencyKey? })`, email adds `subject` and `html`. Never send twice for one `idempotencyKey`. Answer `{ providerRef?, rawStatus? }` only when the provider took the message, and throw a `ProviderError` when it did not: `declined` for this one message (its number or text; final), `misconfigured` for the store's account (its key, its sender: the platform pauses the channel, tells the merchant, and buyers' messages wait), `retryable` when nothing went and it can pass later. When a send fails after the message may already have gone (`ProviderError("retryable", …, { uncertain: true })`, e.g. a timeout), the platform sends it again only if the provider's declaration sets `dedupesOnIdempotencyKey: true`, your promise that a repeat under the same `idempotencyKey` is applied once (the gateway dedupes on it, or you do). Left out, such a failure is final and the message is not repeated.
-- **Courier history.** Implement `check({ phone, orderId? })`: the parcels courier networks booked, delivered and cancelled for the phone. The merchant reads the answer on the order page as advice. It never blocks automatically. An app that must stop fulfilment handles `order.created` and calls `ctx.orders.hold`. A general order-risk port (`risk`) is planned as beta; until then `ctx.orders.assessRisk` records an app's risk assessment.
+- **SMS and email.** `send({ to, text, idempotencyKey? })`; email adds `subject` and `html`. Never send twice for one `idempotencyKey`. Answer `{ providerRef?, rawStatus? }` only when the provider took the message, else throw:
+  - `declined`: this one message (its number or text); final;
+  - `misconfigured`: the store's account (its key, its sender). The channel is paused, the merchant told, and buyers' messages wait;
+  - `retryable`: nothing went, and it can pass later.
+
+  With `uncertain: true` (a timeout: the message may have gone) it is sent again only if the provider declares `dedupesOnIdempotencyKey: true`, your promise that a repeat under the same key is applied once. Left out, such a failure is final.
+- **Courier history.** `check({ phone, orderId? })`: the parcels courier networks booked, delivered and cancelled for the phone. The merchant reads the answer on the order page as advice. It never blocks an order: an app that must stop one handles `order.created` and calls `ctx.orders.hold`, or records its own view with `ctx.orders.assessRisk` ([risk](apps.md#order-timeline-and-risk)).
 
 ## Service ports
 
-- **Messaging.** Declare the built-in `channels` you carry (`whatsapp`, `messenger`, `instagram`, `telegram`, `viber`) and your own in `customChannels` (`[{ key: "line", name: "LINE" }]`, at most 5): one of your own is `<app id>:<key>` on the wire (`acme.chat:line`), only your providers send or deliver on it, and its contact address is the channel's own id. Declare at least one channel in all. `send({ channel, to, text | template, idempotencyKey? })` answers like SMS, including `dedupesOnIdempotencyKey` (declare it only if a repeat under the same key is applied once; left out, a send that may already have gone is never repeated). A WhatsApp app replaces the built-in Meta sender when the merchant chooses it: `template` is `{ name, language, parameters, buttonParameter? }`, and a sign-in code comes with the code in `parameters` and again in `buttonParameter`, because Meta refuses an authentication template that lacks it in the button (`sub_type: "url"`, `index: "0"`). With `verifyWebhook` (list it in `operations`) the channel's pushes reach the store's inbox at `/api/v1/webhooks/messaging/{app id}:{provider id}`: answer `{ status: "events", events }` with buyer messages (`{ type: "message", channel, messageId, from: { address, name? }, text?, attachments? }`, filed once per provider and `messageId`) and receipts (`{ type: "status", providerRef, status }`), `{ status: "ignored", reason, reply? }` for a subscription check (echo `hub.challenge` with `reply: { status: 200, text }`), or `{ status: "invalid", reason, rejectStatus? }` (401, or your 4xx for an authentic but malformed push). As on every port, an answer that applies nothing carries `reason`. Staff and app replies in a chat thread go out through `send`, keyed by the message id.
-- **Payout.** `createPayout({ payoutId, payee: { ref, accountRef? }, amountMinor, currency, description? })` answers `{ status: "processing" | "paid" | "failed", providerRef, failureCode?, reason? }`; apply it once per `payoutId` (a retry of an unanswered payout sends the same id). `payoutStatus({ payoutId, providerRef? })` answers the same shape or `{ status: "unknown" }`. Optional `verifyWebhook` at `/api/v1/webhooks/payouts/{app id}:{provider id}` answers `{ status: "updates", updates: [{ payoutId?, providerRef, status, failureCode?, reason? }] }`; statuses only move forward. A marketplace app pays sellers with `payouts.create` (`write_payouts`).
-- **Push.** `send({ audience, to, notification, idempotencyKey? })`: `to` lists Scalius staff or customer ids; map them to your own subscribers. `dedupesOnIdempotencyKey` works as for SMS: left out, a push that may already have gone is not sent again. Web Push is built in; your app replaces it for buyers when chosen.
-- **Search.** `search({ query, locale, marketId, limit })` answers `{ productIds, correctedQuery? }`, best first. The platform reads, prices and filters the products itself and uses built-in search when you fail or take more than 1.5 s. Keep your index current from `product.*` events.
-- **Address.** `suggest({ query, country, locale, sessionToken })` answers up to 8 suggestions; `resolve({ id, … })` answers the canonical address fields. Declare `countries`. The form still validates the address.
-- **FX.** `rates({ base, quotes })` answers exact decimal rates (`"0.0084"`). The scheduled tick asks; buyers never wait on you; a failure keeps the last rate.
-- **Identity.** `authorize({ state, nonce, codeChallenge, redirectUri, locale })` answers the provider's https sign-in URL; `exchange({ code, codeVerifier, nonce, redirectUri })` checks the ID token and answers `{ subject, email?, emailVerified, phone?, phoneVerified, name? }`. Set `emailVerified` only when the provider verified it: only verified facts link to an existing account.
+### Messaging
+
+- Declare at least one channel: the built-in `channels` you carry (`whatsapp`, `messenger`, `instagram`, `telegram`, `viber`) and your own in `customChannels` (`[{ key: "line", name: "LINE" }]`, at most 5). One of your own is `<app id>:<key>` on the wire (`acme.chat:line`): only your providers use it, and its contact address is the channel's own id.
+- `send({ channel, to, text | template, idempotencyKey? })` answers like SMS, `dedupesOnIdempotencyKey` included. A WhatsApp app replaces the built-in Meta sender when the merchant chooses it. Its `template` is `{ name, language, parameters, buttonParameter? }`; a sign-in code comes in `parameters` and again in `buttonParameter`, because Meta refuses an authentication template without it in the button (`sub_type: "url"`, `index: "0"`).
+- With `verifyWebhook` the channel's messages reach the store's inbox. It pushes to `/api/v1/webhooks/messaging/{app id}:{provider id}` (GET for the subscription check, POST for pushes). Authenticate the push first, then answer one of:
+  - `{ status: "events", events }` with buyer messages, `{ type: "message", channel, messageId, from: { address, name? }, text?, attachments? }`, and receipts, `{ type: "status", providerRef, status }`. A message is filed once per provider and `messageId`, in the thread of its channel and contact. An attachment is a reference: `ref` or an https `url`. A receipt's `providerRef` is what `send` answered, and its status only moves forward. A message on a channel you do not declare is ignored.
+  - `{ status: "ignored", reason, reply? }` for a subscription check: echo `hub.challenge` with `reply: { status: 200, text }`.
+  - `{ status: "invalid", reason, rejectStatus? }`: 401, or your 4xx for an authentic but malformed push.
+- Staff and app replies in a chat thread go out through `send` once, as text, keyed by the message id.
+
+### Payout
+
+Money from the store to a payee, such as a marketplace's seller. Apps start one with `payouts.create` ([Payouts](commerce-hooks.md#what-the-stable-tier-covers)).
+
+- `createPayout({ payoutId, payee: { ref, accountRef? }, amountMinor, currency, description? })` answers `{ status: "processing" | "paid" | "failed", providerRef, failureCode?, reason? }`. The store records the payout before it calls you and sends the same `payoutId` on every retry: apply a payout once per id. When the answer is lost raise `retryable` with `uncertain`: the payout stays pending and is asked about.
+- `payoutStatus({ payoutId, providerRef? })` answers the same shape, or `{ status: "unknown" }` when it never arrived.
+- `reversePayout({ reversalId, payoutId, providerRef?, amountMinor, currency, reason? })` with `reversalStatus` (both optional) takes money back from a paid payout, in part or whole; apply it once per `reversalId`. They answer `processing`, `reversed` or `failed` in the shape above. Without them `payouts.reverse` is refused (`payout_reversal_unsupported`).
+- `verifyWebhook` (optional) at `/api/v1/webhooks/payouts/{app id}:{provider id}` authenticates the push and answers `{ status: "updates", updates?, reversals? }`, 1 to 50 in all. Each carries `providerRef`, `status`, `failureCode?` and `reason?`, and the `payoutId?` or `reversalId?` when the push echoes it.
+- Statuses only move forward.
+
+### Tax
+
+`calculate` gets the discounted taxable lines, the shipping charge, `pricesIncludeTax`, the destination and origin, and the `customer` (`exempt` buyers must be charged no tax). Answer `{ calculationId, lines: [{ lineId, taxes }], shipping }`, each tax `{ taxMinor, rateBps, jurisdiction, name?, rateRef? }`; `taxMinor` is what counts. The store rounds each amount to the market's price increment. `commit` follows the order, `void` a cancellation and `refund` a refund, each idempotent on its `idempotencyKey`. A provider that cannot answer refuses checkout with `tax_unavailable`.
+
+### Others
+
+- **Push.** `send({ audience, to, notification, idempotencyKey? })`: `to` lists staff or customer ids; map them to your own subscribers. `dedupesOnIdempotencyKey` works as for SMS. Web Push is built in; your app replaces it for buyers when chosen.
+- **Search.** `search({ query, locale, marketId, limit })` answers `{ productIds, correctedQuery? }`, best first. The store reads, prices and filters the products itself, and uses its own search when you fail or take more than 1.5 s. Keep your index current from `product.*` events.
+- **Address.** `suggest({ query, country, locale, sessionToken })` answers up to 8 suggestions; `resolve({ id, … })` the address fields. Declare `countries`. The form still validates the address.
+- **FX.** `rates({ base, quotes })` answers exact decimal rates (`"0.0084"`). A scheduled job asks, never a buyer's request; a failure keeps the last rate.
+- **Identity.** `authorize({ state, nonce, codeChallenge, redirectUri, locale })` answers the provider's https sign-in URL. `exchange({ code, codeVerifier, nonce, redirectUri })` checks the ID token and answers `{ subject, email?, emailVerified, phone?, phoneVerified, name? }`. Set `emailVerified` only when the provider verified it: only verified facts link to an existing account.
+- **Translation.** `translate({ sourceLocale, targetLocale, texts: [{ key, text, format }] })` (at most 100 texts) answers `{ texts: [{ key, text }] }`. With `format: "html"` keep the markup. A text you leave out keeps no translation. Nothing is saved until the merchant saves.
+- **AI.** `generate({ version, purpose, instructions, prompt, locale, schema, maxOutputTokens? })` answers `{ value }`, one JSON value that matches `schema`. The store validates it, and nothing is saved until the merchant saves.

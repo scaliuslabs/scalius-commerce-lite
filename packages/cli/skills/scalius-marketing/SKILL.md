@@ -12,17 +12,19 @@ Follow the loop in `scalius`. Recipes: [references/recipes.md](references/recipe
 
 - Each provider is one analytics entry (`dashboard.analytics.create`): created inactive, then switched on with `dashboard.analytics.set_active`. Ask for the real ID (Pixel ID, `G-` measurement ID, TikTok code); never enter a placeholder.
 - Cloudflare Web Analytics takes the real token or the official beacon snippet; the store rewrites it into its own beacon.
-- `dashboard.analytics.health` reports readiness without calling the providers.
+- `dashboard.analytics.health` reports the scripts' readiness without calling the providers.
 
-## Meta Conversions API
+## Server events
 
-- `dashboard.meta_conversions.update` stores the Pixel ID, access token and an optional test event code at the current revision. The token is a secret: the merchant pastes it, and you never repeat it.
-- Prove it with `dashboard.meta_conversions.logs_list` after a storefront visit, and with the test event code in Meta Events Manager. Remove the test code when the merchant is done testing.
-- Browser and server events share one event id, so Meta counts them once.
+- Meta: `dashboard.meta_conversions.update` stores the Pixel ID, access token and an optional test event code.
+- GA4 (`G-` ID and API secret) and TikTok (pixel code and access token): `dashboard.tracking.update`, each section at the revision `dashboard.tracking.get` returned.
+- Tokens and API secrets are secrets: the merchant pastes them, and you never repeat them.
+- Prove it with `dashboard.analytics.send_test_event`, or after a storefront visit with `dashboard.analytics.tracking_health` (all three, last 24 hours) and `dashboard.meta_conversions.logs_list` (Meta). Meta and TikTok show test events in their Events Manager while a test event code is set: remove it when the merchant is done testing.
+- Browser and server events share one event id, so each is counted once.
 
 ## Consent
 
-Tracking may need visitor consent in some markets (for example the EU). Search the store's tools for a consent setting and use it. If the store has none, say so plainly; never write consent code into a tracking snippet.
+The store has its own consent banner. Markets that sell to the EEA, the UK or Switzerland always ask before anything runs. For the others the merchant chooses `consent.otherRegions` in `dashboard.tracking.update`: `notice` (default), `opt_in` or `link_only`. Never write consent code into a tracking snippet.
 
 ## Feeds
 

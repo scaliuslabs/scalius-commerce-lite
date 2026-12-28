@@ -4,7 +4,7 @@ Build apps and themes for Scalius stores. An app declares what it may do (the ma
 
 ## Quick start
 
-An app is an ordinary npm package in a repository of its own. How it reaches a store depends on the store:
+An app is an ordinary npm package in a repository of its own. You need Node 24.21 or newer. How the app reaches a store depends on the store:
 
 - **With live installs**, a Super Admin uploads the ZIP that `pack` writes on the Apps page, and the app runs isolated.
 - **Without them** (every store at small capacity) the Apps page takes no upload: whoever operates the store runs `add` in its checkout and deploys, and the app runs there as trusted code.
@@ -25,7 +25,15 @@ npm run verify                                          # check the ZIP the way 
 npx scalius-plugin add --scalius ~/scalius              # install it in the store pnpm dev runs (it reloads by itself)
 ```
 
-The scaffold's npm scripts (`validate`, `build`, `preview`, `dev`, `pack`, `verify`) run `scalius-plugin` on the app; `npx scalius-plugin keygen ~/.scalius-keys` makes the Ed25519 signing key `--key` takes (once). An app made with the SDK's own CLI (`npx scalius-plugin create acme.other --dir ../acme-other`) vendors the same SDK build that CLI runs from. The checkout's `pnpm --dir ~/scalius plugin validate ~/code/acme-tally` gives the same answers, and packs an app to the same bytes.
+`npx scalius-plugin keygen ~/.scalius-keys` makes the Ed25519 signing key `--key` takes (once). An app made with the SDK's own CLI (`npx scalius-plugin create acme.other --dir ../acme-other`) vendors the same SDK build. The checkout's `pnpm --dir ~/scalius plugin validate ~/code/acme-tally` gives the same answers, and packs an app to the same bytes.
+
+`create` writes a small app with tests: an event, an object, an admin page and a data update, and an `AGENTS.md` for AI coding agents. A flag changes what it starts from:
+
+| Flag | You get |
+| --- | --- |
+| `--storefront` | The same app with a storefront section and its test |
+| `--product-block` | [A block on the product page](#a-block-on-the-product-page) |
+| `--theme` | The theme starter ([Build a theme](docs/themes.md)) |
 
 ### A block on the product page
 
@@ -33,20 +41,11 @@ The scaffold's npm scripts (`validate`, `build`, `preview`, `dev`, `pack`, `veri
 pnpm plugin create acme.fit-tips --product-block --dir ~/code/acme-fit-tips
 ```
 
-A whole small app: the merchant writes a tip for a size or a colour, the product page shows the product's tips, and the one the buyer chose is marked. Change it from there:
+The merchant writes a tip for a size or a colour, the product page shows the product's tips, and the one the buyer chose is marked. Change it from there: `src/index.ts` is the manifest, `src/storefront.tsx` the block drawn on the server, `src/islands/tips.ts` its browser part, `src/storefront.css` its look, `src/storefront.test.ts` tests both halves together, and `preview.json` holds the records the preview draws with.
 
-| File | What it is |
-| --- | --- |
-| `src/index.ts` | The manifest: one record type, the component that reads it, the island. Staff write the records in the dashboard under Content, Objects. |
-| `src/storefront.tsx` | The block, drawn on the server from the product and its records |
-| `src/islands/tips.ts` | Its browser part: follows the buy form |
-| `src/storefront.css` | Its look, on the store's own colours |
-| `src/storefront.test.ts` | Both halves together: `renderComponent` with `fixtureObjects`, then `mountIsland` on that markup |
-| `preview.json` | The records the preview draws with |
-
-An island follows the buyer's choice and cannot make it: to offer one, link to it, `` `${product.url}?variant=${variant.id}` ``.
-
-`npm run dev` draws it again in `dist/preview.html` after each save (the server's part; `npm test` runs the island). In a store, once the app is active and a record is published, place the block: Online store, Customize, the Products page, Product information, Added by apps, then Publish.
+- `npm run dev` draws it again in `dist/preview.html` after each save (the server's part; `npm test` runs the island).
+- An island follows the buyer's choice and cannot make it: to offer one, link to it, `` `${product.url}?variant=${variant.id}` ``.
+- In a store, once the app is active: staff write the records under Content, Objects and publish them, then place the block: Online store, Customize, the Products page, Product information, Added by apps, then Publish.
 
 ## A minimal app
 
@@ -94,25 +93,24 @@ await harness.event("order.paid", { type: "order", id: "ord_1" }, {}, { id: "evt
 harness.records.get("tally")?.get("paid"); // { count: 1 }
 ```
 
-## What `create` writes
-
-The scaffold writes `package.json` (no workspace protocol), its own `tsconfig.json`, `src/index.ts` (manifest and handlers: an event, an object, an admin page and a data update), `src/index.test.ts`, with `--storefront` also `src/storefront.tsx` (a section) and its test, an `AGENTS.md` for AI coding agents (with a `CLAUDE.md` pointing to it) and a `.gitignore` that keeps `*.pem` out of version control. `--product-block` writes the block above instead, and `--theme` the theme starter: a template, a section, header, footer and card skins, an island, a stylesheet, placeholder art and tests on three fixture stores ([Build a theme](docs/themes.md)). Inside this repository, `--dir plugins/<name>` (the default) makes a workspace package instead.
-
 ## Read on
+
+Every app needs [Apps](docs/apps.md); the rest depends on what yours does.
 
 | You want to | Read |
 | --- | --- |
 | Know what an app can declare, store, show staff and do in the background | [Apps](docs/apps.md) |
-| Draw on the storefront: blocks, sections, islands, pixels | [Storefront](docs/storefront.md) |
-| Build a theme that works in every store | [Build a theme](docs/themes.md) |
-| Change prices, discounts, delivery or payment methods at checkout, or show something in the cart | [Commerce hooks](docs/commerce-hooks.md) |
+| Change prices, discounts, delivery or payment methods at checkout, show something in the cart, or read and write the store's data | [Commerce hooks](docs/commerce-hooks.md) |
+| Look up an operation or an event | [Every operation](docs/operations.md), [every event](docs/events.md) (generated from the contract) |
 | Connect a payment service, courier, SMS gateway or another service | [Providers](docs/providers.md) |
-| Read and write the store's data | [Every operation](docs/operations.md), [every event](docs/events.md) |
+| Build a theme that works in every store | [Build a theme](docs/themes.md), then [every token and block key of a template](docs/theme-template.md) |
+| Draw on the storefront: blocks, sections, islands, pixels | [Storefront](docs/storefront.md) |
+| Arrange and style the cart, the payment step, the receipt and the account | [Private pages](docs/private-pages.md) and [its reference](docs/private-pages-reference.md) |
 | Install an app in a store, sign it, upgrade the SDK | [Commands, installing and upgrading](docs/cli.md) |
 | Copy from a complete app | [Examples](examples/README.md) |
 | Know what stays the same for years | [What we promise](docs/promise.md) |
 
-AI coding tools can read [docs/llms.txt](docs/llms.txt); every scaffolded app carries an `AGENTS.md`.
+AI coding tools can read [docs/llms.txt](docs/llms.txt). Which package entry point holds what: [Where the contract lives](docs/README.md#where-the-contract-lives).
 
 ## License
 

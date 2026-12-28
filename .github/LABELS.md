@@ -1,6 +1,6 @@
 # Issue taxonomy
 
-This page is for maintainers who triage issues. Scalius uses GitHub's native `Bug`, `Feature`, and `Task` issue types. The issue forms set the type (`Bug` or `Feature`) and the label `status: needs-triage`. Labels add routing metadata and must not repeat the issue type.
+For maintainers who triage issues. The issue forms set GitHub's native issue type (`Bug` or `Feature`; `Task` is set by hand) and the label `status: needs-triage`. Labels add routing and never repeat the type: no `bug` or `enhancement`.
 
 ## Status
 
@@ -21,7 +21,7 @@ Set one priority only after you understand the impact and likelihood:
 - `priority: p2`: meaningful user impact with a safe workaround or a limited scope.
 - `priority: p3`: low-impact improvement, polish, or an uncommon edge case.
 
-Priority does not measure how easy, interesting, or old an issue is. Leave `needs-info` and `needs-triage` issues unprioritized until the missing facts arrive.
+Priority does not measure how easy, interesting, or old an issue is. Leave `needs-info` and `needs-triage` issues without one.
 
 ## Product area
 
@@ -29,7 +29,7 @@ Set the fewest `area: *` labels that route the issue to its owning commerce doma
 
 `area: auth`, `area: catalog`, `area: checkout`, `area: content`, `area: customers`, `area: inventory`, `area: media`, `area: orders`, `area: payments`, `area: platform`, `area: promotions`, `area: settings`, `area: setup`.
 
-Code package names and UI surfaces are evidence, not ownership labels. Do not add `bug` or `enhancement`: the issue type already carries that.
+Code package names and UI surfaces are evidence, not ownership labels.
 
 ## Triage rules
 

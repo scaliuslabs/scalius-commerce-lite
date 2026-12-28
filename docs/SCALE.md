@@ -1,27 +1,27 @@
 # Scale and cost
 
-This document states what the platform costs per operation, how that cost is held in CI, and what it measures at catalogue scale on D1 and PostgreSQL. It is for contributors and operators. Page render budgets are in [STOREFRONT-PERFORMANCE.md](./STOREFRONT-PERFORMANCE.md); the capacity limits are in [HOSTING.md](./HOSTING.md).
+What each operation costs, how the maintainers' test suite holds that cost, and what the store measures at catalogue scale. Page render budgets are in [STOREFRONT-PERFORMANCE.md](./STOREFRONT-PERFORMANCE.md); the capacity limits are in [HOSTING.md](./HOSTING.md).
 
 ## What we count
 
-D1 bills rows written at $1 per million and rows read at $0.001 per million, so a write is 1,000 times the price of a read. The cost of a store is the rows its operations write, multiplied by how often they run. D1 counts every index entry of a written row, so a row costs more than one.
+D1 bills rows written at 1,000 times the price of rows read, so the cost of a store is the rows its operations write, multiplied by how often they run. D1 counts every index entry of a written row, so a row costs more than one.
 
 | Counter | Where | Exact? |
 | --- | --- | --- |
-| Rows written | SQLite `total_changes()` per operation, triggers' writes included | Exact for table rows. D1 bills index entries too: the scale proof below measures D1's own `rows_written` for a checkout |
+| Rows written | SQLite `total_changes()` per operation, triggers' writes included | Exact for table rows; index entries are not in it (the scale proof measures D1's own `rows_written`) |
 | Rows returned | The rows each statement returns | Exact |
-| Rows read | Rows returned plus, for each full scan in a statement's query plan (triggers included), the scanned table's row count | An estimate: SQLite reports no rows read, and the estimate ignores `LIMIT`. The scale proof measures D1's `rows_read` |
-| Full scans | `SCAN <table>` steps in the executed query plans | Exact and independent of table size: a new scan fails CI before the table is big enough to show it |
+| Rows read | Rows returned plus, for each full scan in a statement's query plan (triggers included), the scanned table's row count | An estimate that ignores `LIMIT` (the scale proof measures D1's `rows_read`) |
+| Full scans | `SCAN <table>` steps in the executed query plans | Exact and independent of table size: a new scan fails before the table is big enough to show it |
 
-## The three CI gates
+## What the suite holds
 
-1. **Operation budgets.** `apps/api/src/capacity-budget.test.ts` drives the real Worker through each key operation under both capacities and fails when D1 calls, statements, rows written, rows read or full scans grow past `apps/api/src/testing/capacity-budgets.ts`. A steady state (the idle cron tick) also carries a mean budget. Every budget is the measured value: each test starts from one checkpoint of a seeded store in steady state, the clock moves only between measured runs and randomness is seeded, so a case measures the same in any order or alone (`-t <case id>`), and one row more fails. Regenerate with `pnpm capacity:budget --record` and say why in the commit message when you raise one.
-2. **Write scaling.** `apps/api/src/write-scaling.test.ts` asserts that a checkout's rows written grow linearly with its lines (3, 33 and 99 lines, the API maximum), that D1 round trips do not grow with the lines, that a trigger does per-row work (100 SKUs write the same rows per SKU as 10), and that a product or category page returns the same rows and runs no more full scans when the catalogue is 20 times the size.
-3. **Trigger budget.** `packages/database/__tests__/trigger-budget.test.ts` bounds the longest trigger definition, the write statements of one trigger, the write statements all triggers of one table event run together, and the number of triggers per table, against `trigger-budget.json`. Synchronous projections cannot creep back into the write path unnoticed. Record a deliberate change with `TRIGGER_BUDGET_RECORD=1`.
+1. **Operation budgets.** Each key operation runs through the real Worker at both capacities and fails when D1 calls, statements, rows written, rows read or full scans pass `apps/api/src/testing/capacity-budgets.ts`. Every budget is the measured value, so one row more fails; a steady state (the idle cron tick) also has a mean budget. Record a deliberate change with `pnpm capacity:budget --record` and say why in the commit message.
+2. **Write scaling.** A checkout's rows written grow linearly with its lines (3, 33 and 99, the API maximum) and its D1 round trips do not grow with them; a trigger does per-row work; a product or category page returns the same rows and runs no more full scans when the catalogue is 20 times the size.
+3. **Trigger budget.** The longest trigger definition, the write statements of one trigger and of one table event, and the triggers per table are bounded, so a synchronous projection cannot creep back into the write path. Record a deliberate change with `TRIGGER_BUDGET_RECORD=1`.
 
 ## Recorded budgets
 
-small capacity. The table is generated from `apps/api/src/testing/capacity-budgets.ts`, the budgets `apps/api/src/capacity-budget.test.ts` enforces on a seeded store, so it cannot drift from them: `pnpm capacity:budget --docs-table --write` rewrites it and `scripts/capacity-budget.test.mjs` fails when it is stale. Each budget is the worst measured run of the case (first-run fills included). "Steady mean" is the mean over the warm runs of an idle state. Standard capacity budgets are in the same file.
+Small capacity; the standard budgets are in the same file. The table is generated (`pnpm capacity:budget --docs-table --write`). Each budget is the worst measured run of the case, first-run fills included. "Steady mean" is the mean over the warm runs of an idle state.
 
 <!-- capacity-budgets:start (generated by pnpm capacity:budget --docs-table --write) -->
 
@@ -149,31 +149,20 @@ small capacity. The table is generated from `apps/api/src/testing/capacity-budge
 
 <!-- capacity-budgets:end -->
 
-Read the `cron-idle` row with care: a small capacity store ticks 1,440 times a day, so one row written per tick is
-1,440 rows a day per store before any order (144 million a day across 100,000 stores). An idle tick
-writes 0 rows on both profiles; the worst counters include first-run, hourly and daily work. Work a new
-version does once (the projection rebuild, the private pages compile, the apps' buyer-page sheets) is a
-stage of one post-deploy settle (`requestPostDeployProjectionRebuild`): a settled version costs a sweep
-one read, and a once-per-deploy check never becomes a sweep of its own. A new sweep also shifts which job
-each small capacity minute runs, so it moves every case that measures a sweep minute.
-`CAPACITY_BUDGET_TRACE=1` prints every metered D1 call with its statements, which is how to find where
-calls go. The rows-read column is an estimate, but it catches real regressions (a full index scan of
-`cache_dep` on every render was found this way).
+Read the `cron-idle` row with care: a small store ticks 1,440 times a day, so one row written per tick is 1,440 rows a day before any order. An idle tick writes 0 rows at both capacities; the worst counters include first-run, hourly and daily work. Work a new version does once (the projection rebuild, the private pages compile, the apps' buyer-page sheets) is a stage of one post-deploy settle (`requestPostDeployProjectionRebuild`), never a sweep of its own: a settled version costs a sweep one read. A new sweep also shifts which job each small capacity minute runs, so it moves every case that measures a sweep minute.
+
+`CAPACITY_BUDGET_TRACE=1` prints every metered D1 call with its statements: use it to find where calls go.
 
 ## The scale proof
 
-`node scripts/scale-proof.mjs --state <dir>` measures a store of 1,000,000 orders and about 150,000 SKUs (`scripts/catalog-scale-seed.mjs --profile huge`) on D1 (the local SQLite engine of workerd, through Miniflare) and on a temporary native PostgreSQL cluster loaded from the same data. It runs locally, takes about 20 minutes once the store exists (`--seed` builds it: about 30 minutes and 6 GB), never runs in CI, and removes its clone, its cluster and every process it started.
+`node scripts/scale-proof.mjs --state <dir>` measures a store of 1,000,000 orders and about 150,000 SKUs (`scripts/catalog-scale-seed.mjs --profile huge`) on D1 (Miniflare) and on a temporary PostgreSQL cluster loaded from the same data. It runs locally and never in CI, takes about 20 minutes once the store exists (`--seed` builds it: about 30 minutes and 6 GB), and removes its clone, its cluster and every process it started. It measures the p50 and p95 of the main storefront reads over 20 runs, checkout throughput at 1 and 16 clients (3 lines over many SKUs, and every order on one hot SKU), and the rows one 3-line checkout reads and writes.
 
-It measures:
+How far to trust the numbers:
 
-- **Reads:** p50 and p95 over 20 timed runs of the main storefront reads, and the rows read by one metered run (D1 `meta.rows_read`; PostgreSQL tuples fetched).
-- **Checkout throughput:** tax quote, commit and after-response work, at 1 and at 16 concurrent clients, with 3-line orders spread over many SKUs and with every order on one hot SKU. PostgreSQL serialization retries are counted; an order that fails is counted, never hidden.
-- **Rows per order:** the rows one 3-line checkout reads and writes. On D1 this is D1's own accounting with index entries; on PostgreSQL it is the server's heap tuple counters.
-
-The tables between the markers are the last run the script wrote, with its date and commit. A finding
-below that is newer than that run gives the newer numbers: rerun the script before quoting a table.
-
-Notes on the method. The API runs in-process (`fetchRuntimeApiApp`), so network and the Worker runtime are not in the figures; PostgreSQL goes through a connection pool that stands in for Hyperdrive, and both engines run on one machine with the clients. Compare engines and runs on the same machine, not against production latency.
+- **Rerun it before you quote a table.** The blocks below are the last run the script wrote, with its date and commit. Findings 12 and 13 are newer: a checkout's reads now follow the cart, not the catalogue, and a feed page no longer sorts it.
+- **Rows read and written are exact and repeatable. Orders per second and latency are indicative.** Clients, engines and other jobs share one laptop (the load average is in each block), and the network and the Worker runtime are not in the figures. Compare engines within one block, and blocks by rows, never against production latency.
+- **Most of a D1 checkout's time here is the harness.** Miniflare's proxy costs about 3 ms a D1 call and a checkout makes about 50; a Worker's binding has no such cost. D1 serializes writes, so 16 clients wait on one writer.
+- **PostgreSQL is a local server**, analyzed after the load, with a connection pool in place of Hyperdrive and a smaller order history, because the full copy needs more disk than the host had. The reads follow the catalogue, which is the same.
 
 <!-- scale-proof:start -->
 ### 1,000,000 orders, 156,244 SKUs
@@ -247,59 +236,19 @@ Rows one 3-line checkout reads and writes (quote, commit, after-response work):
 | postgres | 53,138 | 55 | heap tuples read, inserted, updated, deleted; index entries not counted |
 <!-- scale-proof:end -->
 
-## Reading the results
-
-How far to trust the numbers:
-
-- **Rows read and written are exact and repeatable.** In the recorded D1 run a checkout's reads followed the customers (200,000) and SKUs (156,244), not the orders; since finding 12 they follow the cart.
-- **Orders per second and latency are indicative.** The runs share a 16 GB laptop with the clients and with other jobs (the load average is in each block). Compare engines within one block, and compare blocks by rows, not by seconds.
-- **D1 here is Miniflare, and the harness is most of a D1 checkout's time.** Its binding reaches workerd through the platform proxy, which costs about 2.6 ms of Node CPU per D1 call (measured: 3.1 ms a call, 200 calls). A checkout makes about 50 D1 calls, so about 150 ms of its 210 ms (one client) is the proxy; D1 itself spent 17 ms on the statements (D1 `meta.duration`) and the API about 45 ms of JS. Workers bindings have no such cost. A kept-alive connection the server has closed fails the next call with `ECONNRESET`; the harness retries it and counts it. D1 serializes writes, so 16 clients wait on one writer, and an order on a hot SKU also retries on the stock version check.
-- **PostgreSQL here is a local server** with a connection pool standing in for Hyperdrive, analyzed after the load (a bulk load leaves no planner statistics; a running store has autovacuum's). The 1,000,000-order copy needs more disk than the proof's host had, so PostgreSQL runs on a smaller order history: 50,000 orders on 2026-10-21 (the same catalogue, 50,000 products and 156,244 SKUs, which is what the reads follow). The D1 block was measured at `eab6aa4d0`; its reads, measured again at `523db6eaa` after the subtree change of finding 10, read the same rows.
-
 ## Findings
 
-What the proof and the gates found, and the design lesson each left. Numbers are in the commit history.
+What the proof and the budgets found, as rules for the next query. Code cites them by number.
 
-1. **Checkout read every live product on D1.** SQLite on D1 plans without statistics, so a read must
-   drive from the cart's ids, not a broad index; the event drain must take a few due rows, not read the
-   backlog. Plan guards: `checkout-read-plans.d1.test.ts`, `events.d1.test.ts`.
-2. **Listings and the product page read the catalogue.** Listings now read their page's ids from the
-   buyer state through the order's own index, then the cards; facets of a plain category, subtree or
-   brand come from trigger-maintained counts (`product_facet_scope_counts`, migration 0174). Limits left:
-   a subtree of many large categories sums its categories' facet rows, and a narrowed scope past the live
-   limit reads its scope once.
-3. **PostgreSQL checkout failed under 16 concurrent clients.** Ledger inserts now surface the stock race
-   as a retryable serialization failure; a write that still loses answers 503 (retry-safe; checkout is
-   idempotent), never 500. Order numbers come from a native sequence (migration 0154).
-4. **The homepage failed on PostgreSQL** (an unaliased derived table). Every derived table is named.
-5. **The idle cron tick wrote rows.** It writes none.
-6. **A meter returned a mutable counter**, so measurements leaked into each other. Each measurement is a
-   snapshot.
-7. **The `orders` insert seemed to slow as the table grew** (its bytecode held a scan of `order_holds`). That
-   scan was the foreign-key child check, which runs only while a violation is pending, and 0169 made the
-   hold index whole. Measured on 2026-11-13, the recorded checkout's `orders` insert costs the same at
-   1,000 and 1,000,000 orders and holds. Plan guard: `packages/database/__tests__/write-plans.test.ts`
-   (no single-row write scans a growing table, triggers included).
-8. **The catalogue rebuild never finished a lap at 100,000 products at small capacity.** A lap now keeps its
-   position; band-only changes run a bands-only lap; the nightly pass drift-checks a rotating window.
-9. **Market-priced listings ordered by the base price.** They order by the market's card prices, merging
-   the base price stream with each live list's amount stream.
-10. **PostgreSQL cannot turn a correlated `IN (... LIMIT n)` into a join.** Per-category ids travel as
-    one JSON list expanded by `json_each`; native tests fail any plan that tests a correlated subquery
-    as a filter.
-11. **Automatic-promotion eligibility parsed JSON per row** (millions of `json_each` calls per run on
-    PostgreSQL). Writes cap the automatic promotions that are on at 50 (`PROMOTION_AUTOMATIC_CAP`), so
-    checkout loads them all through `promotions_automatic_live_idx` (migration 0175) and the evaluator
-    decides which reach the cart; no rule is parsed in SQL. Open on PostgreSQL: search and the product page
-    read far more tuples than on D1.
-12. **Everyday actions read the catalogue again, through a flag's index.** Without statistics SQLite takes
-    `deleted_at` or `track_inventory` for about ten rows and enters a table by it before a cart's three SKUs;
-    the plan says `SEARCH`, so no scan check saw it. D1's rows read at 20,000 SKUs (2026-12-25, 1,000
-    orders), before and after: a three-line order 101,110 and 602, shipping it 40,617 and 421, a price edit
-    658,671 and 13,838, one recommendation sweep 1,750,519 and 20,910, the setup guide 40,260 and 56, an
-    uncached storefront home 4,422 and 428. Guard: `apps/api/src/catalogue-rows-read.test.ts` (the same
-    actions at 100 and 2,000 SKUs). Limits left: the inventory list and its totals read every SKU about five
-    times over, and the customer list and dashboard activity count customers.
-13. **A feed page sorted the whole catalogue on PostgreSQL and Turso.** It walks one index on every database. At
-    20,000 products its page statement read 352,644 rows in 354 ms on PostgreSQL, and reads 1,832 in 3 ms
-    (measured 2026-12-25; the table above is older). Plan guard: `feed-page-scale.postgres-native.test.ts`.
+| # | Rule | Limits left |
+| ---: | --- | --- |
+| 1 | SQLite on D1 plans without statistics: a read drives from the cart's ids, never a broad index, and the event drain takes a few due rows, never the backlog. | |
+| 2 | A listing reads its page's ids from the buyer state through the order's own index, then the cards. Facets of a plain category, subtree or brand come from trigger-kept counts (`product_facet_scope_counts`). | A subtree of many large categories sums its categories' facet rows; a narrowed scope past the live limit reads its scope once. |
+| 3 | On PostgreSQL a stock race surfaces as a retryable serialization failure; a write that still loses answers 503 (safe to retry: checkout is idempotent), never 500. Order numbers come from a native sequence. | |
+| 7 | No single-row write scans a growing table, triggers included. | |
+| 8 | A catalogue rebuild lap keeps its position; a change of bands only runs a bands-only lap; the nightly pass checks a rotating window for drift. | |
+| 9 | A market-priced listing orders by the market's card prices, merging the base price stream with each live list's amounts. | |
+| 10 | PostgreSQL cannot turn a correlated `IN (... LIMIT n)` into a join: per-category ids travel as one JSON list expanded by `json_each`. | |
+| 11 | No promotion rule is parsed in SQL: at most 50 automatic promotions are on at once (`PROMOTION_AUTOMATIC_CAP`), checkout loads them all through `promotions_automatic_live_idx`, and the evaluator decides which reach the cart. | On PostgreSQL, search and the product page read far more tuples than on D1. |
+| 12 | A flag's index is a trap: without statistics SQLite takes `deleted_at` or `track_inventory` for about ten rows and enters a table by it before the cart's three SKUs. The plan says `SEARCH`, so no scan check sees it; compare the rows read at two catalogue sizes. (At 20,000 SKUs a three-line order went from 101,110 rows read to 602.) | The inventory list and its totals read every SKU about five times over; the customer list and dashboard activity count customers. |
+| 13 | A feed page walks one index on every database and never sorts the catalogue. | |

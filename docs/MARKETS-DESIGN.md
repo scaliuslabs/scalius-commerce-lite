@@ -1,14 +1,13 @@
 # Markets, money, channels, addresses, tax and translations
 
-The nine decisions (D1 to D9) that code comments cite, each with what holds today. They follow the
-answers Shopify, Medusa, Vendure, Saleor and Stripe converged on. The schema and the code are the
-detail. Some comments cite the build step instead: step 1 is D1 to D3, 2 is D4, 3a D7, 3b "Shipping
-zones", 3c D8, 4a D5, 4b D9, 5 D6, 6 "A second currency".
+The nine decisions (D1 to D9) that code comments cite. The schema and the code are the detail. Some
+comments cite a build step instead: step 1 is D1 to D3, 2 is D4, 3a D7, 3b "Shipping zones", 3c D8,
+4a D5, 4b D9, 5 D6, 6 "A second currency".
 
 Terms:
 
 - **Market**: what a buyer is matched to: countries, currency, languages, URL presence, prices, tax
-  inclusivity, delivery and payment methods. Not a tenant, and not "one country, one currency".
+  inclusivity, delivery and payment methods. Not "one country, one currency".
 - **Sales channel**: where a product is published. `orders.channel` is something else: which surface
   created the order.
 - **Shop currency**: the backup market's currency, fixed. **Presentment currency**: what the buyer

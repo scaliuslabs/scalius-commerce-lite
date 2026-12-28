@@ -124,14 +124,14 @@ patchedDependencies:
   '@cloudflare/workers-oauth-provider@1.4.2': patches/@cloudflare__workers-oauth-provider@1.4.2.patch
   # htmlparser2 12.0.0 keeps its open-tag stack with unshift/shift and finds a closing tag's
   # element with indexOf, so deep nesting, stray close tags and nested forms parse in quadratic
-  # time (merchant rich text: rules/catalog/rich-text-sanitized.md). The patch keeps the stack's
+  # time (merchant rich text goes through it). The patch keeps the stack's
   # top at the end and counts open names; its events are unchanged. Drop it, with the patch file,
   # once upstream parses those in linear time; on an htmlparser2 move, re-make it with `pnpm patch`.
   htmlparser2@12.0.0: patches/htmlparser2@12.0.0.patch
   # Miniflare's dev registry heartbeat touches the Worker's entry with an unguarded utimesSync. A
   # same-named Worker that prunes the entry as stale after a sleep makes it throw ENOENT inside a
-  # timer, which exits `pnpm dev` and `wrangler dev`. The patch registers the Worker again instead
-  # (rules/platform/dev-registry-heartbeat-survives-vanished-entry.md). The key names one version:
+  # timer, which exits `pnpm dev` and `wrangler dev`. The patch registers the Worker again instead.
+  # The key names one version:
   # drop it, with the patch file, once Wrangler's Miniflare guards the touch (checked unfixed in 5.20261208.1,
   # 5.20261119.0-beta and 4.20260730.0); on a Miniflare move, re-make it with `pnpm patch`.
   miniflare@5.20261208.1: patches/miniflare@5.20261208.1.patch

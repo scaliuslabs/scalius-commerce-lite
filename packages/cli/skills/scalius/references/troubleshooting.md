@@ -18,7 +18,7 @@ A failed call returns `{ok:false, error:{code, status, message, retry, retryable
 | 429, `rate_limited` (exit 7) | Wait `retryAfterMs`, then retry. |
 | 503, `retry: "same"` | Retry once after a short wait. |
 | `dry_run_unsupported`, support `none` | The input is valid but nothing previews: read the resource first and show the merchant what will change. |
-| `page_too_large` | Add `select` pointers or a smaller `limit`. |
+| `page_too_large` (CLI), `response_too_large` (MCP) | Add `select` pointers or a smaller `limit`. |
 
 ## CLI exit codes
 

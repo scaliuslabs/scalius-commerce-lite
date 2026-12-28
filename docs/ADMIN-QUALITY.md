@@ -1,12 +1,11 @@
 # Dashboard quality harness
 
-`pnpm quality:admin` opens every screen of the merchant dashboard (`apps/admin-v2`) in headless Chromium (Playwright), at phone, tablet and desktop widths, in English and Bangla. It measures each screen and writes a report. It is the gate for the dashboard polish waves, and the dashboard counterpart of [the storefront harness](STOREFRONT-QUALITY.md).
-
-The harness starts nothing. It audits a stack that runs already.
+`pnpm quality:admin` opens every screen of the merchant dashboard in headless Chromium (Playwright), at phone, tablet and desktop widths, in English and Bangla, measures each one and writes a report. The storefront has [its own](STOREFRONT-QUALITY.md). The harness starts nothing: it audits a stack that runs already.
 
 ## Run it
 
 ```sh
+pnpm exec playwright install chromium                 # once
 pnpm quality:admin                                    # every route and surface, 390/768/1024/1440 px, en and bn
 pnpm quality:admin --widths 390,1440 --locales en     # fewer variants
 pnpm quality:admin --routes /admin/products*,orders   # routes by glob or by part of the path
@@ -17,25 +16,21 @@ pnpm quality:admin --list                             # print the plan and stop
 pnpm quality:admin --base-url http://localhost:4400/admin   # another dashboard (see UI preview below)
 ```
 
-Install the browser once: `pnpm exec playwright install chromium`.
+Other flags: `--out <dir>` (default `.quality/admin`, gitignored) and `--concurrency <n>` (default 3; use 1 for timing numbers you want to compare). It writes `index.html` (the report), `results.json`, `shots/<route>/<width>-<locale>.jpg` and `auth/state.json`, which holds the test admin's session cookies: delete the folder when you have read the report.
 
-Other flags: `--out <dir>` (default `.quality/admin`), `--concurrency <n>` (default 3).
+It exits 1 when a gating finding is not in `scripts/admin-quality/allowlist.json`.
 
-Output goes to `.quality/admin/` (gitignored): `index.html` (the report), `results.json` (the summary and every finding), `shots/<route>/<width>-<locale>.jpg` and `auth/state.json`. The state file holds the session cookies of the test admin. Delete the whole `.quality/` folder when you have read the report: the disk is limited.
+## What it audits
 
-Exit code 1 when a gating finding is not in `scripts/admin-quality/allowlist.json`.
+- **Routes** are read from `apps/admin-v2/src/routeTree.gen.ts`, so a new screen is audited with no list to edit. A route with a parameter opens with the first row the API lists (`params.mjs`); a store with no row of that kind skips it, with the reason. `SKIPPED_ROUTES` in `routes.mjs` names the pages that cannot be opened by address alone (token links, first-run setup, agent approvals, an app's own pages, the scanner, OAuth consent).
+- **Surfaces** (dialogs, sheets, menus) are listed in `scripts/admin-quality/surfaces.json`: a route, small named steps (`press`, `click`, `fill`, `wait`) and a `waitFor` selector. `measure` times a step as an interaction, `"modal": true` checks that Tab stays inside, `"locales": ["en"]` marks a selector that uses English text.
+- **Sign-in** uses the local test admin's defaults (`LOCAL_ADMIN_EMAIL` and `LOCAL_ADMIN_PASSWORD` override them) through the real endpoint. It never prints or stores the password.
 
-## What it does
-
-1. **Signs in.** It reads the local test admin's defaults from `scripts/dev-local-utils.mjs` when it starts (`LOCAL_ADMIN_EMAIL` and `LOCAL_ADMIN_PASSWORD` in the environment override them). It signs in through the real sign-in endpoint of the audited origin. It never prints or stores the password. Only the session is saved, as a Playwright storage state.
-2. **Finds the routes.** It reads `FileRoutesByTo` in `apps/admin-v2/src/routeTree.gen.ts`: one entry for each URL a person can open. A new screen is audited with no list to edit.
-3. **Fills the route parameters.** For `$productId`, `$orderId` and the others it reads one real id from the API list endpoint of the resource (`scripts/admin-quality/params.mjs`). When a store has no row of a kind, the route is listed as skipped with the reason. Routes that need a token or a live request are skipped on purpose (`SKIPPED_ROUTES` in `routes.mjs`).
-4. **Opens the surfaces.** `scripts/admin-quality/surfaces.json` lists dialogs, sheets and menus. Each item has a route, small named steps (`press`, `click`, `fill`, `wait`) and a `waitFor` selector. A step with `measure` is timed as an interaction. A surface with `"modal": true` also checks that Tab stays inside it. Add `"locales": ["en"]` to a surface whose selector uses English text.
-5. **Audits each page.** One page per route, width and language. The language is set in the browser storage before the page starts (`scalius.dashboard.locale`), and the test admin's own saved language (`GET /api/v1/admin/auth/language`, which a dashboard otherwise follows) answers "none chosen", so the run's language stands.
+A green run proves less than "every button works". It submits no form, so mutations, validation, dirty and revert, permission variants, conflicts, network failures and recovery are not covered: test those as named journeys ([UI-VERIFICATION.md](UI-VERIFICATION.md)).
 
 ## Rules
 
-Each finding has a stable rule id and names the rule of "The polish bar" in `apps/admin-v2/DESIGN.md` that it breaks (column "Polish bar"; the report shows it in brackets before the message). A **gating** finding fails the run: geometry and copy-leak rules gate. An **advisory** finding is a number to bring down: heuristics and timing stay advisory until the shared components carry the `data-slot` names (Wave B).
+Each finding has a stable rule id and names the rule of "The polish bar" in `apps/admin-v2/DESIGN.md` that it breaks. A **gating** finding fails the run. An **advisory** one is a number to bring down.
 
 | Rule | What | Polish bar | Gates |
 |---|---|---|---|
@@ -82,68 +77,28 @@ Each finding has a stable rule id and names the rule of "The polish bar" in `app
 
 ### Not yet automated
 
-These rules of the polish bar are `harness` rules in DESIGN.md that the harness does not check yet. They need a `data-slot` name that the shared components do not carry yet, a mocked or delayed API, a view-only session, or presence injection: `S4`, `S6`, `S8`, `S9`, `F8`, `C4`, `T4`, `T6`, `T8`, `T9`, `T10`, `T12`, `T13`, `P2`, `P4`, `E1`, `E2`, `L1 (cold load with a delayed API)`, `L2 (skeleton CLS with a delayed API)`, `L3`, `L4`, `R1 (mocked read failure)`, `R2`, `R3`, `R5`, `R6`, `M1 (delayed mutation)`, `Q2 (global shortcuts)`, `W1`, `W2`, `W4`, `N5`, `X1`. `S5`, `S7` and `O1` are checked as advisory findings (`field-misaligned`, `dialog-width`). Review the rest by hand until they land.
+DESIGN.md marks these rules `harness`, but the harness does not check them yet: `S4`, `S6`, `S8`, `S9`, `F8`, `C4`, `T4`, `T6`, `T8`, `T9`, `T10`, `T12`, `T13`, `P2`, `P4`, `E1`, `E2`, `L1` (cold load with a delayed API), `L2` (skeleton CLS with a delayed API), `L3`, `L4`, `R1` (mocked read failure), `R2`, `R3`, `R5`, `R6`, `M1` (delayed mutation), `Q2` (global shortcuts), `W1`, `W2`, `W4`, `N5`, `X1`. Review them by hand.
 
-### How the checks work
+### What the checks skip
 
-- **Facts and judgments are apart.** `page-facts.mjs` runs in the browser and returns plain data. `analysis.mjs` judges it. Unit tests run the judgments on fixtures.
-- **Control heights.** Fields in one section (form, card, dialog) must have one height. A field and a text button in one row must have one height. Icon-only buttons, controls in tables, menus, toolbars and navigation are skipped.
-- **Clipped text.** The harness looks at elements with their own text where `scrollWidth` is above `clientWidth` (or the same for height). Scroll containers and 2 px of rounding are ignored. Truncation is intended when `text-overflow: ellipsis` or a line clamp is set; then the full value must be available in `title`, `aria-label` or a tooltip.
-- **Wrong language.** In Bangla mode every visible text, placeholder, title and label is split into Latin words. A word is accepted when it is in `scripts/admin-quality/language-allowlist.json` (brands and technical terms, plus phrases and patterns), has digits, or is part of an email, URL or path. Table cells, rich content and code are data and are skipped.
-- **Load timing.** First contentful paint is the browser's own. Settled means no `.animate-pulse` or `aria-busy` element and text in `main`, for 300 ms.
-- **Interaction latency.** The time from the input event to the paint after the first DOM change. The set is small: typing in the list search, switching a tab, and the `measure` step of each surface.
-- **Layout shift.** The harness waits 3 s after the content settled, then reads CLS.
-- **Screenshots.** JPEG, one per route, width and language. The dashboard scrolls inside its canvas, so a screenshot shows the first screen of the page.
+- **Control heights:** icon-only buttons, and controls in tables, menus, toolbars and navigation.
+- **Clipped text:** scroll containers and 2 px of rounding. An ellipsis or line clamp is fine when the full value is in `title`, `aria-label` or a tooltip.
+- **Wrong language:** a word in `scripts/admin-quality/language-allowlist.json` (brands and technical terms), with digits, or part of an email, address or path; and table cells, rich content and code, which are data. It is a heuristic: a product name in a heading can be reported. Add only a brand or a technical word to the allowlist.
+- `focus-visible` and `control-height` can report a control that is styled on purpose: look at the screenshot first.
 
-## Allowlists
-
-- `scripts/admin-quality/allowlist.json`: `findings` (gating findings you accept: `entry` is a route glob, `rule` a rule glob, optional `widths` and `locales`, and a `reason`), `network` (expected 4xx/5xx by path glob and status) and `console` (messages to ignore, as regular expressions). Every item needs a `reason`.
-- `scripts/admin-quality/language-allowlist.json`: terms, phrases and regular expressions for `wrong-language`.
-
-## Coverage
-
-A green run proves less than "every button works". It loads each route of the route tree that it can open (`FileRoutesByTo`, less the redirects and the sign-in layout) and opens the surfaces named in `scripts/admin-quality/surfaces.json`. It does not submit forms, so mutations, validation, dirty and revert, permission variants, conflicts, network failures and recovery are not covered. Those are named journeys: component tests that render the composed screen with its queries (`docs/UI-VERIFICATION.md`), and browser checks on a local stack.
-
-What a run leaves out:
-
-- **Routes skipped on purpose** (`SKIPPED_ROUTES` in `routes.mjs`): reset password, two-factor, set up two-factor, first-run setup, the three agent-access pages (authorize, continue, approve), an app's declared page, the scanner and the OAuth consent page.
-- **Routes skipped for data.** A route with a parameter opens with the first row the API lists (`params.mjs`). A store with no row of that kind skips it, and only that one row's state is seen (one product, one order).
-- **Named surfaces, English only.** Four product-list surfaces find their trigger by English text: `products-sort`, `products-columns`, `products-filters` and `products-import`.
-
-## Known limits
-
-- Timing depends on the machine and on the number of pages in flight. Use `--concurrency 1` for timing numbers you want to compare.
-- `wrong-language` is a heuristic. Store data in headings (a product name in English) can be reported. Add the term to the allowlist only when it is a brand or a technical word.
-- `focus-visible` and `control-height` can report a control that is styled on purpose. Check the screenshot before you change a component.
-- A page can only be audited with the data in the store. A store with no gift cards has no gift card page to audit (listed as skipped).
+`scripts/admin-quality/allowlist.json` accepts gating `findings` (route glob, rule glob, optional widths and locales), expected `network` answers and `console` messages. Every item needs a `reason`.
 
 ## UI preview: a worktree dashboard on another port
 
-A polish worker in a git worktree has no secrets and must not create `.dev.vars`, so it cannot run the whole stack. It can run its own dashboard UI against the shared local API (port 8787, from the main stack):
+A git worktree without secrets cannot run the whole stack, but it can run its own dashboard against the main stack's API (port 8787):
 
 ```sh
-SCALIUS_DEV_ADMIN_PORT=4400 pnpm --filter ./apps/admin-v2 exec vite
+SCALIUS_DEV_ADMIN_PORT=4400 pnpm --filter ./apps/admin-v2 exec vite     # not pnpm dev
 pnpm quality:admin --base-url http://localhost:4400/admin --routes /admin/products*
 ```
 
-The worker edits `apps/admin-v2` and sees the change on `http://localhost:4400/admin`. Use `pnpm --filter ./apps/admin-v2 exec vite`, not `pnpm dev`.
-
-### Why a second port needs help
-
-The API trusts one dashboard origin: the Platform setting (`GET /api/v1/platform`, `dashboardUrl`, `http://localhost:4323` locally). Better Auth's trusted origins, the cookie-origin guard (`apps/api/src/middleware/cookie-origin-guard.ts`) and the realtime check all compare the browser's `Origin` header with it. A dashboard on port 4400 sends `Origin: http://localhost:4400`, so sign-in answers `INVALID_ORIGIN` and every cookie write answers 403.
-
 ### What the preview does
 
-The Vite dev proxy in `apps/admin-v2/vite.config.ts` presents the Platform dashboard origin as the `Origin` (and `Referer`) of requests that carry one (`previewProxyOrigin` in `scripts/dev-ports.mjs`). It reads that origin from `GET /api/v1/platform` before each such request (`platformOriginPresenter`), so a Platform change (`sync-platform`, setup, a settings save) holds for the next sign-in without restarting Vite.
+The API trusts one dashboard origin, the one in its Platform settings, so sign-in and every cookie write from port 4400 would answer 403. The Vite dev proxy therefore presents that origin as the `Origin` of the requests it forwards, reading it from `GET /api/v1/platform` before each one (`previewProxyOrigin` in `scripts/dev-ports.mjs`). It rewrites only when both origins are loopback, it exists only in the dev server, and the API still enforces every origin check.
 
-- It rewrites only when both origins are loopback (`localhost`, `127.0.0.1`, `[::1]` over `http`). It never rewrites toward a real domain.
-- It is in the Vite dev server only. It is not in a bundle, and `apps/api` is unchanged: the API still enforces every origin check.
-- It adds no environment variable and no secret. Ports come from `scripts/dev-ports.mjs` as before.
-- Cookies do not use the port, so the browser session of `localhost:4323` and `localhost:4400` is one session.
-
-Tests: `previewProxyOrigin` and `platformOriginPresenter` in `scripts/dev-ports.test.mjs`.
-
-### Limits
-
-- Links the API writes into mails, or Platform settings, still point at the main dashboard port.
-- It needs the shared API and its database to run on this machine (port 8787).
+Cookies do not use the port, so `localhost:4323` and `localhost:4400` share one session. Links the API writes into mails still point at the main dashboard port.

@@ -1,7 +1,5 @@
 # Security Policy
 
-This policy tells you how to report a vulnerability in Scalius Commerce Lite and what the maintainers do next.
-
 ## Supported versions
 
 Security fixes go to the default branch (`mono-repo`) and to the latest stable release. Reproduce a report against the default branch when you can.
