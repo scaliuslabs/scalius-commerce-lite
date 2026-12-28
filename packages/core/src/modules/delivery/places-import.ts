@@ -25,7 +25,9 @@
 // - A soft-deleted place stays deleted; a new place under one is created
 //   deleted, so a later import never revives what the merchant removed.
 // - `finish` makes the dataset's own places that this version did not list
-//   inactive. Nothing is ever deleted.
+//   inactive. Nothing is ever deleted. A call without a version is a live
+//   refresh (a courier's own list): the places it finds are the source's too,
+//   but no version of the dataset listed them, so none turns them off.
 // - A place whose name would collide with an active sibling keeps its old
 //   name and status and is reported (`name_taken`); its applied status is
 //   forgotten, so the next import retries it.
@@ -53,8 +55,8 @@ export interface PlaceImportInput {
   country: string;
   /** The dataset id (`bd`): the source of the places this import creates. */
   source: string;
-  /** The dataset version (its manifest sha256). */
-  version: string;
+  /** The dataset version (its manifest sha256); none for a live refresh, which is no version of the dataset. */
+  version?: string;
   places: readonly PlaceDatasetEntry[];
   /** After this call, make the source's places this version did not list inactive. */
   finish?: boolean;
@@ -159,7 +161,7 @@ function fail(message: string, path: Array<string | number>): never {
 export function parsePlaceImportInput(input: PlaceImportInput): {
   country: string;
   source: string;
-  version: string;
+  version: string | null;
   entries: ValidEntry[];
   finish: boolean;
 } {
@@ -168,9 +170,10 @@ export function parsePlaceImportInput(input: PlaceImportInput): {
   if (typeof input.source !== "string" || !PLACE_SOURCE_PATTERN.test(input.source)) {
     fail("The source is a dataset id: lower-case letters, digits, dots, dashes and underscores.", ["source"]);
   }
-  if (typeof input.version !== "string" || !input.version.trim() || input.version.length > 128) {
+  if (input.version !== undefined && (typeof input.version !== "string" || !input.version.trim() || input.version.length > 128)) {
     fail("The version is 1 to 128 characters.", ["version"]);
   }
+  if (input.finish === true && input.version === undefined) fail("Only a version of the dataset can be finished: send the version.", ["version"]);
   if (!Array.isArray(input.places) || input.places.length > PLACE_IMPORT_MAX_ENTRIES) {
     fail(`Send at most ${PLACE_IMPORT_MAX_ENTRIES} places per call.`, ["places"]);
   }
@@ -219,7 +222,7 @@ export function parsePlaceImportInput(input: PlaceImportInput): {
       ...(raw.legacyId !== undefined ? { legacyId: raw.legacyId } : {}),
     };
   });
-  return { country, source: input.source, version: input.version.trim(), entries, finish: input.finish === true };
+  return { country, source: input.source, version: input.version?.trim() ?? null, entries, finish: input.finish === true };
 }
 
 // ─────────────────────────────────────────
@@ -251,7 +254,7 @@ export async function importPlaces(db: Database, input: PlaceImportInput): Promi
     eq(places.countryCode, country),
     eq(places.source, source),
     isNull(places.deletedAt),
-    sql`(${places.sourceVersion} IS NULL OR ${places.sourceVersion} <> ${version})`,
+    sql`${places.sourceVersion} <> ${version}`,
   );
   if (finish) {
     writes.push(
@@ -328,7 +331,7 @@ async function readLevel(
 function planLevel(context: {
   country: string;
   source: string;
-  version: string;
+  version: string | null;
   level: number;
   group: readonly ValidEntry[];
   rows: Awaited<ReturnType<typeof readLevel>>;
@@ -457,7 +460,7 @@ function planLevel(context: {
     }
 
     const unchanged = match.sourceKey === entry.key
-      && match.sourceVersion === version
+      && (version === null || match.sourceVersion === version)
       && next.parentId === match.parentId
       && next.name === match.name
       && next.externalIds === match.externalIds
@@ -488,7 +491,7 @@ function planLevel(context: {
 }
 
 /** One level's new and changed places in one statement (one bound JSON parameter for the rows). */
-function upsertStatement(db: Database, country: string, level: number, version: string, rows: readonly PlannedRow[]): Statement {
+function upsertStatement(db: Database, country: string, level: number, version: string | null, rows: readonly PlannedRow[]): Statement {
   const field = (name: keyof PlannedRow) => sql.raw(`json_extract(entry.value, '$.${name}')`);
   const excluded = (column: string) => sql.raw(`excluded.${column}`);
   // Every column, in table order (an insert from a raw select names them all).
@@ -506,7 +509,7 @@ function upsertStatement(db: Database, country: string, level: number, version: 
       isActive: excluded("is_active"),
       source: excluded("source"),
       sourceKey: excluded("source_key"),
-      sourceVersion: excluded("source_version"),
+      sourceVersion: sql`COALESCE(${excluded("source_version")}, ${places.sourceVersion})`,
       sourceActive: excluded("source_active"),
       updatedAt: excluded("updated_at"),
     },
