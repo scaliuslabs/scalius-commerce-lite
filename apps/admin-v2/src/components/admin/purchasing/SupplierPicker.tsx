@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { Plus } from "lucide-react";
 import { getApiV1AdminInventorySuppliers } from "@scalius/api-client/sdk";
 import { Button } from "~/components/ui/button";
@@ -7,7 +7,11 @@ import { apiData } from "~/lib/api";
 import { purchasingKeys } from "~/lib/api-query-options/purchasing";
 import { useMessages } from "~/i18n";
 import { purchasingMessages } from "~/i18n/purchasing";
-import { SupplierDialog } from "./SupplierDialog";
+import { lazy } from "~/lib/lazy";
+import { useOpenedOnce } from "~/hooks/use-opened-once";
+
+/** Its fields load with the first Add supplier. */
+const SupplierDialog = lazy(() => import("./SupplierDialog").then((module) => ({ default: module.SupplierDialog })));
 
 export interface SupplierChoice {
   id: string;
@@ -47,6 +51,7 @@ export function SupplierPicker({
 }) {
   const t = useMessages(purchasingMessages);
   const [adding, setAdding] = useState(false);
+  const dialogUsed = useOpenedOnce(adding);
   const [session, setSession] = useState(0);
   // A name typed into the search that matched nobody starts the new supplier.
   const [typedName, setTypedName] = useState("");
@@ -88,14 +93,18 @@ export function SupplierPicker({
           <Plus />
         </Button>
       ) : null}
-      <SupplierDialog
-        key={session}
-        supplier={null}
-        initialName={typedName}
-        open={adding}
-        onOpenChange={setAdding}
-        onSaved={(supplier) => onChange({ id: supplier.id, name: supplier.name })}
-      />
+      {dialogUsed ? (
+        <Suspense fallback={null}>
+          <SupplierDialog
+            key={session}
+            supplier={null}
+            initialName={typedName}
+            open={adding}
+            onOpenChange={setAdding}
+            onSaved={(supplier) => onChange({ id: supplier.id, name: supplier.name })}
+          />
+        </Suspense>
+      ) : null}
     </div>
   );
 }

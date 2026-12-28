@@ -74,11 +74,11 @@ function useRefreshLocations() {
 export function useSaveInventoryLocation() {
   const refresh = useRefreshLocations();
   return useCommand({
-    mutationFn: (input: { id: string | null; version: number | null; body: InventoryLocationBody }) =>
-      input.id
+    mutationFn: (input: { id: null; body: InventoryLocationBody } | { id: string; version: number; body: Partial<InventoryLocationBody> & Pick<InventoryLocationBody, "name" | "code"> }) =>
+      input.id !== null
         ? apiData(patchApiV1AdminInventoryLocationsByLocationId({
           path: { locationId: input.id },
-          body: { ...input.body, expectedVersion: input.version ?? 0 },
+          body: { ...input.body, expectedVersion: input.version },
         }))
         : apiData(postApiV1AdminInventoryLocations({ body: input.body })),
     onSettled: refresh,

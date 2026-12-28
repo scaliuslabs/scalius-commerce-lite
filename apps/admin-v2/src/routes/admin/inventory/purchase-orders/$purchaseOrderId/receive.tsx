@@ -4,10 +4,11 @@ import { useDocumentSession } from "~/components/admin/purchasing/stock-document
 import { purchaseOrderQueryOptions } from "~/lib/api-query-options/purchasing";
 import { RouteErrorComponent } from "~/lib/route-error";
 import { pageHead } from "~/i18n/page-titles";
+import { loadEditorRecord } from "~/lib/route-query-warming";
 
 export const Route = createFileRoute("/admin/inventory/purchase-orders/$purchaseOrderId/receive")({
   loader: ({ context: { queryClient }, params }) =>
-    queryClient.ensureQueryData(purchaseOrderQueryOptions(params.purchaseOrderId)),
+    loadEditorRecord(queryClient, purchaseOrderQueryOptions(params.purchaseOrderId)),
   head: () => pageHead("receiveItems"),
   errorComponent: RouteErrorComponent,
   component: ReceivePurchaseOrderPage,

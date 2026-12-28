@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Star } from "lucide-react";
@@ -23,6 +23,8 @@ import { useHasPermission } from "~/contexts/PermissionContext";
 import { formatNumber, useMessages } from "~/i18n";
 import { reviewsMessages } from "~/i18n/reviews";
 import { getServerFnError } from "~/lib/api-helpers";
+import { lazy } from "~/lib/lazy";
+import { useOpenedOnce } from "~/hooks/use-opened-once";
 import {
   REVIEW_PAGE_SIZE,
   reviewListQueryOptions,
@@ -31,7 +33,6 @@ import {
   type ProductReviewStats,
 } from "~/lib/api-query-options/reviews";
 import { RejectReviewsDialog } from "./RejectReviewsDialog";
-import { ReviewSettingsDialog } from "./ReviewSettingsDialog";
 import { ReviewSheet } from "./ReviewSheet";
 import { FOCUS_RETURN_ATTRIBUTE } from "~/components/ui/dialog";
 import { CheckFlagChips, ProductThumb, ReviewStars } from "./review-parts";
@@ -44,6 +45,9 @@ import {
   type ModerationAction,
   type SeenReview,
 } from "./reviews-api";
+
+/** The store's review rules load with the first Settings. */
+const ReviewSettingsDialog = lazy(() => import("./ReviewSettingsDialog").then((module) => ({ default: module.ReviewSettingsDialog })));
 
 /**
  * Products › Reviews (Judge.me's layout, Shopify's index list): Pending,
@@ -84,6 +88,7 @@ export function ReviewsPage({ search, onSearchChange }: { search: ReviewSearch; 
   const setSelected = (update: (ids: string[]) => string[]) =>
     setSelection((current) => Object.fromEntries(update(Object.keys(current).filter((id) => current[id])).map((id) => [id, true])));
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const settingsUsed = useOpenedOnce(settingsOpen);
   const [rejecting, setRejecting] = useState<SeenReview[] | null>(null);
   const moderate = useModerateReviews();
 
@@ -308,7 +313,7 @@ export function ReviewsPage({ search, onSearchChange }: { search: ReviewSearch; 
         onOpenChange={(open) => !open && setRejecting(null)}
         onReject={(reason) => rejecting && run(rejecting, "reject", reason)}
       />
-      <ReviewSettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
+      {settingsUsed ? <Suspense fallback={null}><ReviewSettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} /></Suspense> : null}
     </div>
   );
 }

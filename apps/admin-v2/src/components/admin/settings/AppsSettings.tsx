@@ -297,14 +297,12 @@ export function MetaConnectionFields({ canEdit, tagPixelId }: { canEdit: boolean
   const { values: draft, savedValues, setValue: set, isLoaded } = useSettingsForm<MetaDraft>({
     queryKey: metaConnectionQuery.queryKey,
     fetchFn: metaConnectionQuery.queryFn,
-    // A key left as it was goes back as its mask, which keeps the saved one.
-    saveFn: (values, expectedRevision) =>
+    saveFn: (values, expectedRevision, changed) =>
       apiData(postApiV1AdminSettingsMetaConversions({
         body: {
-          pixelId: values.pixelId.trim() || tagPixelId || "",
-          isEnabled: values.isEnabled,
-          accessToken: values.accessToken.trim(),
-          testEventCode: values.testEventCode.trim(),
+          ...changed(({ pixelId, isEnabled, accessToken, testEventCode }) =>
+            ({ pixelId: pixelId.trim(), isEnabled, accessToken: accessToken.trim(), testEventCode: testEventCode.trim() })),
+          ...(tagPixelId && !values.pixelId.trim() ? { pixelId: tagPixelId } : {}),
           expectedRevision,
         },
       })),

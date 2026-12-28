@@ -189,7 +189,8 @@ export function OrderDetailsDialog({ order, open, onOpenChange }: {
       customerName: data.customerName.trim(),
       customerPhone: data.customerPhone,
       customerEmail: data.customerEmail.trim() || null,
-      ...(ships ? orderAddressInput(address) : {}),
+      // An address nobody edited here stays out: a colleague's newer one is never written over.
+      ...(ships && !sameFormValue(address, details.shipping) ? orderAddressInput(address) : {}),
       ...(billingDirty ? orderBillingInput(billing, ships && billingSame) : {}),
       ...(skipValidation ? { skipAddressValidation: true } : {}),
     };

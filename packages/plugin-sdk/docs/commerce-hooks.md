@@ -421,7 +421,7 @@ An app may call only `stable` operations, whose changes are additive. The apps S
 - **Shapes.** A `*.get` or `*.list` returns the shape a webhook's `data` has; a single resource answers `{ <singular>: Resource }`. Every instant is an ISO 8601 date-time string. Money is integer `*Minor` fields with an ISO 4217 `currency` beside them, in and out. Addresses are the `PostalAddress` shape.
 - **Errors.** Every code is lower_snake. `APP_ERROR_CODES` lists each with its HTTP status.
 - **One retry key.** Every stable mutation takes `idempotencyKey` (sent as the `Idempotency-Key` header, 8 to 200 printable characters). Where the reference says so it is required, such as for a payment or a stock move. No request body carries a key.
-  - A repeat by the same caller for the same operation within 24 hours returns the first response (`Idempotent-Replayed: true`).
+  - A repeat by the same caller for the same operation within 24 hours returns the first success (`Idempotent-Replayed: true`). A refusal is not kept: once what it named is put right, the same request runs again under the same key.
   - The same key for a different request is 422 `idempotency_key_reused`. One still running is 409 `idempotency_in_progress`.
   - If the first answer was lost, a repeat after two minutes never acts twice: a keyed write answers its first result, a revision-guarded write refuses as stale, and a create with no key of its own answers 409 `idempotency_outcome_unknown` (read to check, and create with a new key only if it is missing).
 - **The most is said in words.** A field you leave out never means the largest effect; a misspelled or `undefined` one reads as left out.

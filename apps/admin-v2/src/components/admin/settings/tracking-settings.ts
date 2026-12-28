@@ -12,7 +12,7 @@ import {
 import type { ConsentRegime } from "@scalius/shared/tracking-consent";
 import { apiData, type ApiBody, type ApiResult } from "~/lib/api";
 import type { SettingsPrivacyMessageKey } from "~/i18n/settings-privacy";
-import { sameFormValue } from "~/lib/form-values";
+import { hasChanges, type ChangedBody } from "~/lib/form-values";
 import type { AnalyticsScriptType } from "~/lib/analytics-script-types";
 
 type TrackingSettings = ApiResult<typeof getApiV1AdminSettingsTracking>;
@@ -60,29 +60,25 @@ export function loadedFrom(settings: TrackingSettings): Loaded {
 }
 
 /**
- * Only the sections that changed, each at its own revision; a secret goes
- * only when the merchant typed a new one (the masked value keeps it).
+ * Only the sections that changed, each with what changed in it at its own
+ * revision. An ID left empty is saved as the one the browser tag carries.
  */
-export function trackingSaveBody(values: PrivacyValues, saved: PrivacyValues, revision: Revisions): SaveBody {
-  const body: SaveBody = {};
-  if (values.otherRegions !== saved.otherRegions) {
-    body.consent = { otherRegions: values.otherRegions, expectedRevision: revision.consent };
-  }
-  if (!sameFormValue(values.ga4, saved.ga4)) {
-    const { apiSecret, ...rest } = values.ga4;
-    body.ga4 = { ...rest, measurementId: rest.measurementId.trim(), ...(apiSecret !== saved.ga4.apiSecret ? { apiSecret } : {}), expectedRevision: revision.ga4 };
-  }
-  if (!sameFormValue(values.tiktok, saved.tiktok)) {
-    const { accessToken, ...rest } = values.tiktok;
-    body.tiktok = {
-      ...rest,
-      pixelCode: rest.pixelCode.trim(),
-      testEventCode: rest.testEventCode.trim(),
-      ...(accessToken !== saved.tiktok.accessToken ? { accessToken } : {}),
-      expectedRevision: revision.tiktok,
-    };
-  }
-  return body;
+export function trackingSaveBody(values: PrivacyValues, changed: ChangedBody<PrivacyValues>, revision: Revisions, ids: TagIds = {}): SaveBody {
+  const measurementId = withTagIds(values, ids, "ga4").ga4.measurementId;
+  const pixelCode = withTagIds(values, ids, "tiktok").tiktok.pixelCode;
+  const ga4 = {
+    ...changed((form) => ({ ...form.ga4, measurementId: form.ga4.measurementId.trim() })),
+    ...(measurementId === values.ga4.measurementId ? {} : { measurementId }),
+  };
+  const tiktok = {
+    ...changed((form) => ({ ...form.tiktok, pixelCode: form.tiktok.pixelCode.trim(), testEventCode: form.tiktok.testEventCode.trim() })),
+    ...(pixelCode === values.tiktok.pixelCode ? {} : { pixelCode }),
+  };
+  return {
+    ...(hasChanges(changed(({ otherRegions }) => ({ otherRegions }))) ? { consent: { otherRegions: values.otherRegions, expectedRevision: revision.consent } } : {}),
+    ...(hasChanges(ga4) ? { ga4: { ...ga4, expectedRevision: revision.ga4 } } : {}),
+    ...(hasChanges(tiktok) ? { tiktok: { ...tiktok, expectedRevision: revision.tiktok } } : {}),
+  };
 }
 
 /**

@@ -5,7 +5,6 @@ import {
   withPrerequisites,
 } from "@scalius/core/auth/rbac/permissions";
 import type { PermissionName } from "@scalius/core/auth/rbac/types";
-import { sameFormValue } from "~/lib/form-values";
 import { trimCharacter } from "@scalius/shared/text-scan";
 
 // ── Permission groups (plain merchant words; keys stay exactly as stored) ──
@@ -163,12 +162,20 @@ export interface RolePermissions {
 
 const sorted = (values: Iterable<string>) => [...new Set(values)].sort();
 
-export function normalizeAccess(access: StaffAccess): StaffAccess {
-  return { roleIds: sorted(access.roleIds), grants: sorted(access.grants), denials: sorted(access.denials) };
+/** The access one mark at a time, so two people's changes to different roles or permissions both stay. */
+export interface AccessMarks {
+  roles: Record<string, true>;
+  overrides: Record<string, boolean>;
 }
 
-export function sameAccess(a: StaffAccess, b: StaffAccess): boolean {
-  return sameFormValue(normalizeAccess(a), normalizeAccess(b));
+export const accessMarks = (access: StaffAccess): AccessMarks => ({
+  roles: Object.fromEntries(access.roleIds.map((id) => [id, true as const])),
+  overrides: Object.fromEntries([...access.grants.map((key) => [key, true]), ...access.denials.map((key) => [key, false])]),
+});
+
+export function accessFromMarks({ roles, overrides }: AccessMarks): StaffAccess {
+  const marked = (granted: boolean) => sorted(Object.keys(overrides).filter((key) => overrides[key] === granted));
+  return { roleIds: sorted(Object.keys(roles).filter((id) => roles[id])), grants: marked(true), denials: marked(false) };
 }
 
 function rolePermissionSet(roleIds: readonly string[], roles: readonly RolePermissions[]): Set<string> {

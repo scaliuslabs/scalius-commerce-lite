@@ -184,13 +184,19 @@ export function marketFormProblems(form: MarketForm): MarketFormProblems {
   return problems;
 }
 
-/** The PATCH body: every editable field, under the revision the editor loaded. */
-export function marketUpdateBody(form: MarketForm, expectedRevision: number): UpdateMarketBody {
+/** A new currency resets the prices set in the old one, and a web address goes with its languages. */
+export const MARKET_BODY_NEEDS: Partial<Record<keyof UpdateMarketBody, Array<keyof UpdateMarketBody>>> = {
+  currencyCode: ["fxRate", "fxRateSource", "priceRounding", "priceEnding"],
+  presence: ["languages"],
+  languages: ["presence"],
+};
+
+/** The PATCH body of every editable field; a save sends the ones that changed. */
+export function marketBody(form: MarketForm): Partial<UpdateMarketBody> {
   const languages = form.languages.filter((language) => LOCALE_PATTERN.test(language));
   const locale = languages[0] ?? "en";
   if (form.isBackup) {
     return {
-      expectedRevision,
       name: form.storedName ? savedSeededName(form.storedName, form.name) : form.name.trim(),
       handle: form.handle.trim(),
       countries: form.countries,
@@ -201,7 +207,6 @@ export function marketUpdateBody(form: MarketForm, expectedRevision: number): Up
   }
   const own = sellsOwnCurrency(form);
   return {
-    expectedRevision,
     name: form.storedName ? savedSeededName(form.storedName, form.name) : form.name.trim(),
     handle: form.handle.trim(),
     status: form.status,

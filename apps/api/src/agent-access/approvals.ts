@@ -28,11 +28,11 @@ import { handoffActionOwner } from "./browser-handoffs";
 import { readAgentConnection } from "./audit";
 import {
   APPROVAL_OPERATION_PREFIX,
-  dashboardOrigin,
   grantAuthorityGuard,
   requireEncryptionKey,
 } from "./browser-handoffs";
 import { AgentDispatchError, agentConnectionInactive } from "./dispatch-error";
+import { dashboardLink } from "../utils/dashboard-link";
 import {
   SUMMARY_NOTE_CODES,
   SUMMARY_ROW_KINDS,
@@ -107,7 +107,7 @@ export class AgentApprovalTooLongError extends AgentDispatchError {
   constructor(env: Env) {
     super(
       "approval_text_too_long",
-      `Nothing ran and nobody was asked: a text in this change is too long for its owner to read whole on the approval page. Open it in the dashboard (${dashboardOrigin(env)}/admin) and make the change there, or send a shorter text.`,
+      `Nothing ran and nobody was asked: a text in this change is too long for its owner to read whole on the approval page. Open it in the dashboard (${dashboardLink(env, "/admin")}) and make the change there, or send a shorter text.`,
       422,
     );
   }
@@ -223,7 +223,7 @@ export class AgentApprovalPendingError extends AgentDispatchError {
 }
 
 function approvalUrlFor(env: Env, approvalId: string): string {
-  return `${dashboardOrigin(env)}/admin/settings/agent-access/approve/${approvalId}`;
+  return dashboardLink(env, `/admin/settings/agent-access/approve/${approvalId}`);
 }
 
 async function readPayload(approvalId: string, encrypted: string, env: Env): Promise<ApprovalPayload | null> {

@@ -33,7 +33,8 @@ import { catalogMessages } from "~/i18n/catalog";
 import { attributeTypeMessages } from "~/i18n/attribute-types";
 import { Field, FieldRow } from "~/components/ui/field";
 import { useRecordDraft } from "~/hooks/use-record-draft";
-import { SaveConflict } from "~/components/admin/shared/SaveBar";
+import { hasChanges } from "~/lib/form-values";
+import { SaveConflict } from "~/components/admin/shared/save-errors";
 
 const HANDLE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 /** While typing a handle: lowercase, spaces become dashes, nothing else outside a-z, 0-9 and "-". */
@@ -81,18 +82,17 @@ export function AttributeDialog({ open, attribute, onOpenChange }: AttributeDial
     }),
     revisionOf: (from) => from.revision,
     latest,
-    send: ({ options, valueType: type, slug: handle, unit: typedUnit, ...fields }, from) => {
-      // The values are also edited in their own editor: sent only when changed here.
-      const changed = options.join("\u0000") !== (from?.options ?? []).join("\u0000");
-      const body = {
+    send: async (next, from, changed) => {
+      const body = ({ options, valueType: type, slug: handle, unit: typedUnit, ...fields }: typeof next) => ({
         ...fields,
         name: fields.name.trim(),
+        slug: handle || undefined,
         unit: type === "number" ? typedUnit.trim() || null : null,
-        ...(changed && (type === "text" || type === "enum") ? { values: options } : {}),
-      };
-      return from
-        ? apiData(patchApiV1AdminResourcesAttributesById({ path: { id: from.id }, body: { ...body, slug: handle, expectedRevision: from.revision } }))
-        : apiData(postApiV1AdminResourcesAttributes({ body: { ...body, valueType: type, slug: handle || undefined } }));
+        ...((type === "text" || type === "enum") && (from || options.length > 0) ? { values: options } : {}),
+      });
+      if (!from) return apiData(postApiV1AdminResourcesAttributes({ body: { ...body(next), valueType: next.valueType } }));
+      const changes = changed(body);
+      if (hasChanges(changes)) await apiData(patchApiV1AdminResourcesAttributesById({ path: { id: from.id }, body: { ...changes, expectedRevision: from.revision } }));
     },
     fields: (path) => CONTROLS[path.split(".")[0]!],
     show: (path, value) => path === "groupId"

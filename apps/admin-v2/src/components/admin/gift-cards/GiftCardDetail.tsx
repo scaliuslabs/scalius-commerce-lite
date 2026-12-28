@@ -1,7 +1,7 @@
 import { formatOrderNumber } from "~/lib/order-number";
 import { PresenceSlot, presenceKey } from "~/lib/realtime/store";
 import { ReadOnlyNotice } from "~/components/admin/states/ReadOnlyNotice";
-import { useState, type ReactNode } from "react";
+import { Suspense, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "~/lib/toast";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
@@ -17,11 +17,18 @@ import { formatDateTime, useMessages } from "~/i18n";
 import { giftCardsMessages, type GiftCardMessageKey } from "~/i18n/gift-cards";
 import { giftCardIssuer, typedActor } from "~/lib/actor";
 import type { GiftCardDetail as GiftCardDetailRecord, GiftCardTransaction } from "~/lib/api-query-options/gift-cards";
-import { AdjustBalanceDialog, EditDetailsDialog, ExpiryDialog, giftCardErrorText } from "./GiftCardActionDialogs";
 import { GiftCardStatusBadge } from "./gift-card-fields";
 import { formatGiftCardLastDay, formatGiftCardMoney } from "./gift-card-format";
-import { useResendGiftCard, useUpdateGiftCard } from "./use-gift-card-mutations";
+import { giftCardErrorText, useResendGiftCard, useUpdateGiftCard } from "./use-gift-card-mutations";
 import { Page } from "~/components/admin/resource/Page";
+import { lazy } from "~/lib/lazy";
+import { useOpenedOnce } from "~/hooks/use-opened-once";
+
+/** The card's forms load with the first one opened. */
+const actionDialogs = () => import("./GiftCardActionDialogs");
+const AdjustBalanceDialog = lazy(() => actionDialogs().then((module) => ({ default: module.AdjustBalanceDialog })));
+const ExpiryDialog = lazy(() => actionDialogs().then((module) => ({ default: module.ExpiryDialog })));
+const EditDetailsDialog = lazy(() => actionDialogs().then((module) => ({ default: module.EditDetailsDialog })));
 
 type DialogName = "adjust" | "expiry" | "details" | "disable" | null;
 
@@ -117,6 +124,7 @@ export function GiftCardDetail({ card, transactions }: { card: GiftCardDetailRec
   const { hasPermission } = usePermissions();
   const canManage = hasPermission(PERMISSIONS.GIFT_CARDS_MANAGE);
   const [dialog, setDialog] = useState<DialogName>(null);
+  const formUsed = useOpenedOnce(dialog !== null && dialog !== "disable");
   const update = useUpdateGiftCard(card.id);
   const resend = useResendGiftCard(card.id);
   const closeDialog = (open: boolean) => { if (!open) setDialog(null); };
@@ -251,9 +259,13 @@ export function GiftCardDetail({ card, transactions }: { card: GiftCardDetailRec
 
       {canManage ? (
         <>
-          <AdjustBalanceDialog card={card} open={dialog === "adjust"} onOpenChange={closeDialog} />
-          <ExpiryDialog card={card} open={dialog === "expiry"} onOpenChange={closeDialog} />
-          <EditDetailsDialog card={card} open={dialog === "details"} onOpenChange={closeDialog} />
+          {formUsed ? (
+            <Suspense fallback={null}>
+              <AdjustBalanceDialog card={card} open={dialog === "adjust"} onOpenChange={closeDialog} />
+              <ExpiryDialog card={card} open={dialog === "expiry"} onOpenChange={closeDialog} />
+              <EditDetailsDialog card={card} open={dialog === "details"} onOpenChange={closeDialog} />
+            </Suspense>
+          ) : null}
           <ConfirmDialog
             open={dialog === "disable"}
             onOpenChange={update.guardClose((open) => { if (!open) setDialog(null); })}

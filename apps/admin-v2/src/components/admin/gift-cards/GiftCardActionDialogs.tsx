@@ -1,4 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useRecordDialog } from "~/hooks/use-record-dialog";
 import { toast } from "~/lib/toast";
 import { GIFT_CARD_LIMITS } from "@scalius/core/modules/gift-cards/browser";
 import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
@@ -19,11 +21,9 @@ import { Label } from "~/components/ui/label";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
 import { Textarea } from "~/components/ui/textarea";
-import { translate, useMessages } from "~/i18n";
-import { giftCardsMessages, type GiftCardMessageKey } from "~/i18n/gift-cards";
-import { isAdminApiConflictError } from "~/lib/admin-api-error";
-import { getServerFnError } from "~/lib/api-helpers";
-import type { GiftCardDetail } from "~/lib/api-query-options/gift-cards";
+import { useMessages } from "~/i18n";
+import { giftCardsMessages } from "~/i18n/gift-cards";
+import { giftCardQueryOptions, type GiftCardDetail } from "~/lib/api-query-options/gift-cards";
 import { GiftCardCustomerPicker } from "./GiftCardCustomerPicker";
 import { Field, FieldRow } from "~/components/ui/field";
 import {
@@ -36,18 +36,9 @@ import {
   type AdjustDirection,
   type AdjustErrors,
 } from "./gift-card-format";
-import { useAdjustGiftCard, useUpdateGiftCard } from "./use-gift-card-mutations";
+import { giftCardErrorText, useAdjustGiftCard, useUpdateGiftCard, type UpdateGiftCardInput } from "./use-gift-card-mutations";
 import { DateInput } from "~/components/ui/date-input";
 import { CommandKeyNotice } from "~/components/admin/shared/CommandKeyNotice";
-
-/**
- * What a failed gift-card write says. A 409 is the version check: someone
- * changed the card, which has been reloaded (the mutations refetch it).
- */
-export function giftCardErrorText(error: unknown, fallback: GiftCardMessageKey): string {
-  if (isAdminApiConflictError(error)) return translate(giftCardsMessages, "conflict");
-  return getServerFnError(error, translate(giftCardsMessages, fallback));
-}
 
 /**
  * The shell every card action shares: title, help, an error banner, the form and a
@@ -204,6 +195,27 @@ export function AdjustBalanceDialog({ card, open, onOpenChange }: {
   );
 }
 
+/** One change to a card, sent alone under the version it was made on. */
+function useCardDialog<T extends object>(card: GiftCardDetail, open: boolean, onOpenChange: (open: boolean) => void, { body, saved, ...options }: {
+  toDraft: (card: GiftCardDetail | null) => T;
+  body: (draft: T) => Omit<UpdateGiftCardInput, "version">;
+  saved: "expirySaved" | "detailsSaved";
+} & Pick<Parameters<typeof useRecordDialog<GiftCardDetail, T>>[1], "coupled" | "show">) {
+  const t = useMessages(giftCardsMessages);
+  const queryClient = useQueryClient();
+  const update = useUpdateGiftCard(card.id);
+  return useRecordDialog(card, {
+    ...options,
+    open,
+    onOpenChange,
+    revisionOf: (from) => from.version,
+    latest: async () => (await queryClient.fetchQuery({ ...giftCardQueryOptions(card.id), staleTime: 0 })).giftCard,
+    send: (_draft, from, changed) => update.mutateAsync({ ...changed(body), version: from!.version }),
+    fields: (path) => ({ mode: "gift-card-expiry-day", day: "gift-card-expiry-day", customer: "gift-card-edit-customer", note: "gift-card-edit-note" } as Record<string, string>)[path],
+    onSaved: () => toast.success(t(saved)),
+  });
+}
+
 /** Extend, change or remove the expiry (the card's `version` guards against a stale edit). */
 export function ExpiryDialog({ card, open, onOpenChange }: {
   card: GiftCardDetail;
@@ -211,64 +223,50 @@ export function ExpiryDialog({ card, open, onOpenChange }: {
   onOpenChange: (open: boolean) => void;
 }) {
   const t = useMessages(giftCardsMessages);
-  const [mode, setMode] = useState<"never" | "date">("never");
-  const [day, setDay] = useState("");
+  const form = useCardDialog(card, open, onOpenChange, {
+    toDraft: (from): { mode: "never" | "date"; day: string } => {
+      const day = giftCardLastDay(from!.expiresAt) ?? "";
+      return { mode: day ? "date" : "never", day };
+    },
+    body: ({ mode, day }) => ({ expiresAt: mode === "date" && isValidExpiryDay(day) ? giftCardExpiresAtFromDay(day) : null }),
+    // Whether it expires and the day are one choice.
+    coupled: { expiry: ["mode", "day"] },
+    saved: "expirySaved",
+  });
+  const { mode, day } = form.draft;
   const [invalid, setInvalid] = useState(false);
-  const mutation = useUpdateGiftCard(card.id);
-  const reset = mutation.reset;
-
-  useEffect(() => {
-    if (!open) return;
-    const lastDay = giftCardLastDay(card.expiresAt);
-    setMode(lastDay ? "date" : "never");
-    setDay(lastDay ?? "");
+  useEffect(() => { if (open) setInvalid(false); }, [open]);
+  const edit = (patch: Partial<typeof form.draft>) => {
+    form.setDraft((current) => ({ ...current, ...patch }));
     setInvalid(false);
-    reset();
-    // Each opening starts from the saved expiry.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, reset]);
+  };
 
   const submit = () => {
-    const expiresAt = mode === "never" ? null : isValidExpiryDay(day) ? giftCardExpiresAtFromDay(day) : null;
-    if (mode === "date" && expiresAt === null) {
-      setInvalid(true);
-      document.getElementById("gift-card-expiry-day")?.focus();
-      return;
-    }
-    mutation.mutate(
-      { version: card.version, expiresAt },
-      {
-        onSuccess: () => {
-          toast.success(t("expirySaved"));
-          onOpenChange(false);
-        },
-      },
-    );
+    if (mode === "never" || isValidExpiryDay(day)) return form.submit();
+    setInvalid(true);
+    document.getElementById("gift-card-expiry-day")?.focus();
   };
 
   const error = invalid ? t("expiryInvalid") : undefined;
-  const savedDay = giftCardLastDay(card.expiresAt) ?? "";
-  const dirty = savedDay ? mode !== "date" || day !== savedDay : mode !== "never";
   return (
     <ActionDialog
       open={open}
       onOpenChange={onOpenChange}
-      busy={mutation.isPending}
-      dirty={dirty}
+      busy={form.busy}
+      dirty={form.dirty}
       formId="gift-card-expiry-form"
       title={t("expiryTitle")}
       description={t("expiryDialogHelp")}
-      error={mutation.isError ? giftCardErrorText(mutation.error, "saveFailed") : null}
+      error={form.error ? giftCardErrorText(form.error, "saveFailed") : null}
       submitLabel={t("save")}
       onSubmit={submit}
     >
       <RadioGroup
         value={mode}
-        disabled={mutation.isPending}
+        disabled={form.busy}
         aria-label={t("expires")}
         onValueChange={(value) => {
-          setMode(value === "date" ? "date" : "never");
-          setInvalid(false);
+          edit(value === "date" ? { mode: "date" } : { mode: "never", day: giftCardLastDay(card.expiresAt) ?? "" });
         }}
       >
         <div className="flex items-center gap-3">
@@ -286,12 +284,9 @@ export function ExpiryDialog({ card, open, onOpenChange }: {
             id="gift-card-expiry-day"
             min={todayStoreDay()}
             value={day}
-            disabled={mutation.isPending}
+            disabled={form.busy}
             aria-invalid={invalid ? true : undefined}
-            onValueChange={(next) => {
-              setDay(next);
-              setInvalid(false);
-            }}
+            onValueChange={(next) => edit({ day: next })}
           />
         </Field>
       ) : null}
@@ -306,62 +301,35 @@ export function EditDetailsDialog({ card, open, onOpenChange }: {
   onOpenChange: (open: boolean) => void;
 }) {
   const t = useMessages(giftCardsMessages);
-  const [customer, setCustomer] = useState<{ id: string; name: string } | null>(card.customer);
-  const [note, setNote] = useState(card.note ?? "");
-  const mutation = useUpdateGiftCard(card.id);
-  const reset = mutation.reset;
-
-  useEffect(() => {
-    if (!open) return;
-    setCustomer(card.customer);
-    setNote(card.note ?? "");
-    reset();
-    // Each opening starts from the saved card.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, reset]);
-
-  const customerId = customer?.id ?? null;
-  const nextNote = note.trim() || null;
-  const changes = {
-    ...(customerId !== (card.customer?.id ?? null) ? { customerId } : {}),
-    ...(nextNote !== (card.note ?? null) ? { note: nextNote } : {}),
-  };
-  const submit = () => {
-    if (Object.keys(changes).length === 0) {
-      onOpenChange(false);
-      return;
-    }
-    mutation.mutate(
-      { version: card.version, ...changes },
-      {
-        onSuccess: () => {
-          toast.success(t("detailsSaved"));
-          onOpenChange(false);
-        },
-      },
-    );
-  };
+  const form = useCardDialog(card, open, onOpenChange, {
+    toDraft: (from) => ({ customer: from!.customer, note: from!.note ?? "" }),
+    body: ({ customer, note }) => ({ customerId: customer?.id ?? null, note: note.trim() || null }),
+    coupled: { customer: ["customer"] },
+    show: (_path, value) => (value as { name?: string } | null)?.name,
+    saved: "detailsSaved",
+  });
+  const { customer, note } = form.draft;
 
   return (
     <ActionDialog
       open={open}
       onOpenChange={onOpenChange}
-      busy={mutation.isPending}
-      dirty={Object.keys(changes).length > 0}
+      busy={form.busy}
+      dirty={form.dirty}
       formId="gift-card-details"
       title={t("editDetailsTitle")}
-      error={mutation.isError ? giftCardErrorText(mutation.error, "saveFailed") : null}
+      error={form.error ? giftCardErrorText(form.error, "saveFailed") : null}
       submitLabel={t("save")}
-      onSubmit={submit}
+      onSubmit={form.submit}
     >
       <Field id="gift-card-edit-customer" label={t("customer")} help={t("customerHelp")}>
         <GiftCardCustomerPicker
           id="gift-card-edit-customer"
           value={customer?.id ?? ""}
           selectedLabel={customer?.name}
-          disabled={mutation.isPending}
+          disabled={form.busy}
           describedBy="gift-card-edit-customer-help"
-          onChange={setCustomer}
+          onChange={(next) => form.setDraft((current) => ({ ...current, customer: next }))}
         />
       </Field>
       <Field id="gift-card-edit-note" label={t("note")} help={t("noteHelp")}>
@@ -370,9 +338,12 @@ export function EditDetailsDialog({ card, open, onOpenChange }: {
           value={note}
           rows={3}
           maxLength={GIFT_CARD_LIMITS.maxNoteLength}
-          disabled={mutation.isPending}
+          disabled={form.busy}
           aria-describedby="gift-card-edit-note-help"
-          onChange={(event) => setNote(event.target.value)}
+          onChange={(event) => {
+            const text = event.target.value;
+            form.setDraft((current) => ({ ...current, note: text }));
+          }}
         />
       </Field>
     </ActionDialog>

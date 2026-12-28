@@ -121,7 +121,6 @@ export const customerSegmentMessages = defineMessages({
     counting: "Counting…",
 
     segmentSaved: "Segment saved",
-    segmentChanged: "Someone else saved this segment first.",
   },
   bn: {
     segments: "সেগমেন্ট",
@@ -242,7 +241,6 @@ export const customerSegmentMessages = defineMessages({
     counting: "গোনা হচ্ছে…",
 
     segmentSaved: "সেগমেন্ট সেভ হয়েছে",
-    segmentChanged: "অন্য কেউ আগে এই সেগমেন্ট সেভ করেছেন।",
   },
 });
 

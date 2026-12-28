@@ -16,6 +16,7 @@ export function toPageFormValues(page: PageDto): PageFormValues {
     contentType: page.contentType,
     title: page.title,
     slug: page.slug,
+    savedSlug: page.slug,
     content: richTextOrEmpty(page.content),
     excerpt: page.excerpt,
     author: page.author,

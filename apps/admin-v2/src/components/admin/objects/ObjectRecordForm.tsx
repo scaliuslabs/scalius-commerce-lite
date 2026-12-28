@@ -2,7 +2,7 @@
 // field's type exactly as the Custom data card draws it, then its status and
 // handle. The page's save bar saves it under the revision the page loaded.
 // Publishing needs every required field.
-import { useCreateDraft } from "~/components/admin/shared/use-create-draft";
+import { LazyCreateDraft } from "~/components/admin/shared/LazyCreateDraft";
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -30,6 +30,7 @@ import { Field } from "~/components/ui/field";
 import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
 import { usePermissions } from "~/contexts/PermissionContext";
 import { useCurrency } from "~/hooks/use-currency";
+import { useRecordDraft } from "~/hooks/use-record-draft";
 import { hasMessage, useMessages } from "~/i18n";
 import { customFieldMessages, type CustomFieldMessageKey } from "~/i18n/custom-fields";
 import { objectMessages } from "~/i18n/objects";
@@ -52,7 +53,6 @@ import {
   entryFormOf,
   entryProblems,
   hasEntryProblems,
-  sameEntryForm,
   updateEntryBody,
   type EntryForm,
 } from "./object-entry-form";
@@ -85,14 +85,34 @@ function EntryFormPage({ definition, initial }: { definition: ObjectType; initia
   );
 
   const [recordId] = useState(() => initial?.id ?? `obj_${crypto.randomUUID()}`);
-  const [saved, setSaved] = useState<ObjectRecord | null>(initial);
-  const [base, setBase] = useState<EntryForm>(() => entryFormOf(definition, initial));
-  const [form, setForm] = useState<EntryForm>(base);
+  const saved = initial;
+  const { draft: form, setDraft: setForm, entry } = useRecordDraft(initial, {
+    toDraft: (from) => entryFormOf(definition, from),
+    revisionOf: (from) => from.revision,
+    latest: () => queryClient.fetchQuery({ ...objectRecordQueryOptions(definition.handle, initial!.id), staleTime: 0 }),
+    send: async (next, from) => {
+      if (!from) {
+        await createObjectRecord(definition.handle, createEntryBody(definition, next, context), recordId);
+        void queryClient.invalidateQueries({ queryKey: objectKeys.all });
+        // The leave guard stands down while the save runs.
+        await navigate({ to: "/admin/objects/$type", params: { type: definition.handle }, replace: true });
+        return;
+      }
+      const stored = await saveObjectRecord(definition.handle, from.id, updateEntryBody(definition, from, next, context));
+      queryClient.setQueryData(objectRecordQueryOptions(definition.handle, stored.id).queryKey, stored);
+      void queryClient.invalidateQueries({ queryKey: objectKeys.entries(definition.handle) });
+    },
+    fields: (path) => {
+      if (path === "handle") return "object-entry-handle";
+      const key = /^(?:data|fields)\.([^.]+)/.exec(path)?.[1];
+      return key && definition.fields.some((field) => field.key === key) ? `object-entry-${key}` : undefined;
+    },
+    describe: (path) => path === "status" ? t("entryStatus") : undefined,
+  });
   const [deleting, setDeleting] = useState(false);
   const problems = entryProblems(definition, form, context);
+  const base = entryFormOf(definition, saved);
   const edited = changedKeys(definition, form, base);
-  const dirty = canEdit && !sameEntryForm(definition, form, base);
-  useCreateDraft({ enabled: !initial && canEdit, read: () => form, restore: setForm });
   const listUrl = `/admin/objects/${definition.handle}`;
 
   const problemText = (type: CustomFieldType, problem: DraftProblem): string => {
@@ -105,8 +125,9 @@ function EntryFormPage({ definition, initial }: { definition: ObjectType; initia
   };
 
   useSaveBar({
+    ...entry,
     label: t("entryDetails"),
-    dirty,
+    dirty: canEdit && entry.dirty,
     locked: !canEdit,
     problems: problemsAt({
       "object-entry-handle": problems.handle && t("handleInvalid"),
@@ -115,43 +136,10 @@ function EntryFormPage({ definition, initial }: { definition: ObjectType; initia
         return [`object-entry-${field.key}`, found && (found.kind === "required" ? t("requiredToPublish") : problemText(objectFieldInputType(field.type), found.problem))];
       })),
     }),
-    fields: (path) => {
-      if (path === "handle") return "object-entry-handle";
-      const key = /^data\.([^.]+)/.exec(path)?.[1];
-      return key && definition.fields.some((field) => field.key === key) ? `object-entry-${key}` : undefined;
-    },
-    save: async () => {
-      const sent = form;
-      try {
-        if (!saved) {
-          await createObjectRecord(definition.handle, createEntryBody(definition, sent, context), recordId);
-          void queryClient.invalidateQueries({ queryKey: objectKeys.all });
-          // The leave guard stands down while the save runs.
-          setBase(sent);
-          await navigate({ to: "/admin/objects/$type", params: { type: definition.handle }, replace: true });
-          return;
-        }
-        const next = await saveObjectRecord(definition.handle, saved.id, updateEntryBody(definition, sent, base, saved.revision, context));
-        const fresh = entryFormOf(definition, next);
-        setSaved(next);
-        setBase(fresh);
-        // Edits typed while the save was on its way stay; otherwise the form shows what was stored.
-        setForm((current) => (sameEntryForm(definition, current, sent) ? fresh : current));
-        queryClient.setQueryData(objectRecordQueryOptions(definition.handle, next.id).queryKey, next);
-        void queryClient.invalidateQueries({ queryKey: objectKeys.entries(definition.handle) });
-      } catch (error) {
-        throwObjectSaveError(error, "entry");
-        throw error;
-      }
-    },
-    discard: () => setForm(base),
-    // After a conflict: the latest saved entry is the base; these edits stay.
-    reload: async () => {
-      if (!saved) return;
-      const latest = await queryClient.fetchQuery({ ...objectRecordQueryOptions(definition.handle, saved.id), staleTime: 0 });
-      setSaved(latest);
-      setBase(entryFormOf(definition, latest));
-    },
+    save: () => entry.save().catch((error: unknown) => {
+      throwObjectSaveError(error, "entry");
+      throw error;
+    }),
   });
 
   const title = saved ? saved.displayName || t("untitledEntry") : t("addEntryTitle");
@@ -167,6 +155,7 @@ function EntryFormPage({ definition, initial }: { definition: ObjectType; initia
       />
       <div className="flex flex-col gap-4">
         <SaveErrorBanner />
+        <LazyCreateDraft enabled={!initial && canEdit} read={() => form} restore={setForm} />
         {canEdit ? null : <ReadOnlyNotice />}
         <fieldset disabled={!canEdit} className="min-w-0">
           <div className="grid gap-4 lg:grid-cols-3">

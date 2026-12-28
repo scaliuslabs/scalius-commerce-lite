@@ -54,7 +54,7 @@ import { AdminApiResponseError } from "~/lib/admin-api-error";
 import { readPromotionRevisionConflict } from "~/lib/admin-api-conflicts";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { discountQueryOptions, discountsQueryOptions, type DiscountRecord } from "~/lib/api-query-options/discounts";
-import { useCreateDraft } from "~/components/admin/shared/use-create-draft";
+import { LazyCreateDraft } from "~/components/admin/shared/LazyCreateDraft";
 import { shippingProfilesQuery } from "~/lib/api-query-options/shipping";
 import { seededName } from "~/lib/seeded-names";
 import {
@@ -285,7 +285,6 @@ function EditorPage({ type, discount }: { type: DiscountType; discount?: Discoun
     save,
     discard: () => setDraft(baseline),
   });
-  useCreateDraft({ enabled: !discount && canSave, read: () => draft, restore: setDraft });
 
   async function loadTheirs() {
     if (!discount) return;
@@ -381,6 +380,7 @@ function EditorPage({ type, discount }: { type: DiscountType; discount?: Discoun
       {/* A flex gap, so the banner's hidden placeholder adds no space. */}
       <div className="flex flex-col gap-4">
         <SaveErrorBanner />
+        <LazyCreateDraft enabled={!discount && canSave} read={() => draft} restore={setDraft} />
         {conflict ? (
           <div>
             <Button type="button" variant="outline" onClick={() => void loadTheirs()}>{t("loadTheirs")}</Button>

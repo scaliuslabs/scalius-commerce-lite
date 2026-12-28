@@ -12,6 +12,8 @@ import { AdminApiResponseError } from "~/lib/admin-api-error";
 import { getServerFnError } from "~/lib/api-helpers";
 import { useMessages } from "~/i18n";
 import { inboxMessages } from "~/i18n/inbox";
+import { mergeUneditedFields } from "~/lib/draft-rebase";
+import { changedFields } from "~/lib/form-values";
 import { newRequestKey } from "./inbox-api";
 
 type SavedReply = ApiResult<typeof getApiV1AdminConversationsSavedRepliesByReplyId>;
@@ -51,13 +53,15 @@ export function SavedRepliesDialog({ open, onOpenChange, mode, onInsert }: { ope
     if (editing === "new") await apiData(postApiV1AdminConversationsSavedReplies({ body: { id: createId.current, title, body, mode: replyMode } }));
     else {
       try {
-        await apiData(patchApiV1AdminConversationsSavedRepliesByReplyId({ path: { replyId: editing.id }, body: { version: editing.version, title, body } }));
+        await apiData(patchApiV1AdminConversationsSavedRepliesByReplyId({ path: { replyId: editing.id }, body: { ...changedFields({ title, body }, { title: editing.title, body: editing.body }), version: editing.version } }));
       } catch (failure) {
         if (!(failure instanceof AdminApiResponseError) || failure.status !== 409) throw failure;
         const fresh = await apiData(getApiV1AdminConversationsSavedRepliesByReplyId({ path: { replyId: editing.id } }));
         if (!lifetime.current) return;
-        // Preserve this user's text. A second explicit Save uses the refreshed CAS version.
+        // What this user edited stays, over the newer reply. A second explicit Save uses its version.
         const available = fresh.archivedAt === null && fresh.mode === replyMode;
+        const kept = mergeUneditedFields({ title, body }, { title: editing.title, body: editing.body }, { title: fresh.title, body: fresh.body });
+        setTitle(kept.title); setBody(kept.body);
         setEditing(available ? fresh : null);
         setError(t(available ? "savedReplyConflict" : "savedReplyChanged"));
         void page.refetch();

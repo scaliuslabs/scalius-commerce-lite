@@ -13,7 +13,6 @@ import {
   postApiV1AdminCustomersTagsBulk,
   putApiV1AdminCustomersById,
   putApiV1AdminCustomersByIdMarketing,
-  putApiV1AdminCustomersByIdTags,
   putApiV1AdminCustomersSegmentsBySegmentId,
 } from "@scalius/api-client/sdk";
 import { apiData, type ApiBody } from "../api";
@@ -26,21 +25,17 @@ export type CustomerSegmentBody = ApiBody<typeof postApiV1AdminCustomersSegments
 export const bulkUpdateCustomerTags = (body: BulkCustomerTagsBody) =>
   apiData(postApiV1AdminCustomersTagsBulk({ body }));
 
-/** Replaces one customer's tags; resolves with the tags as stored. */
-export const saveCustomerTags = async (id: string, tags: string[]) => {
-  const { customer } = await apiData(putApiV1AdminCustomersByIdTags({ path: { id }, body: { tags } }));
-  return { tags: customer.tags };
-};
-
 /** Records consent a customer gave (or withdrew) outside the store; resolves with the new consent payload. */
 export const setCustomerConsent = (id: string, body: CustomerConsentBody) =>
   apiData(putApiV1AdminCustomersByIdMarketing({ path: { id }, body }));
 
 /**
- * Marks a customer tax exempt (or not). The number is kept only while exempt;
- * resolves with the exemption as stored.
+ * Marks a customer tax exempt (or not), only while the exemption is still the
+ * one named in `expected…` (409 otherwise). The number is kept only while
+ * exempt; resolves with the exemption as stored.
  */
-export const saveCustomerTaxExemption = async (id: string, body: { taxExempt: boolean; taxExemptionId: string | null }) => {
+export const saveCustomerTaxExemption = async (id: string, body: Pick<ApiBody<typeof putApiV1AdminCustomersById>,
+  "taxExempt" | "taxExemptionId" | "expectedTaxExempt" | "expectedTaxExemptionId">) => {
   const { customer } = await apiData(putApiV1AdminCustomersById({ path: { id }, body }));
   return { taxExempt: customer.taxExempt, taxExemptionId: customer.taxExemptionId };
 };
@@ -53,13 +48,16 @@ export const createCustomerSegment = (body: CustomerSegmentBody) =>
   apiData(postApiV1AdminCustomersSegments({ body }));
 
 /**
- * Saves a segment at the revision it was loaded at (409 when someone saved first). The rules sent
+ * Saves what changed in a segment at the revision it was loaded at (409 when someone saved first). Rules sent
  * replace the saved ones, so an end of a range the draft leaves open is sent as null: taken off.
  */
-export const updateCustomerSegment = (segmentId: string, expectedRevision: number, body: CustomerSegmentBody) => {
-  const conditions = body.definition.conditions.map((condition) =>
+export const updateCustomerSegment = (segmentId: string, expectedRevision: number, { definition, ...body }: Partial<CustomerSegmentBody>) => {
+  const conditions = definition?.conditions.map((condition) =>
     condition.field === "amount_spent" || condition.field === "orders_count" ? { min: null, max: null, ...condition } : condition);
-  return apiData(putApiV1AdminCustomersSegmentsBySegmentId({ path: { segmentId }, body: { expectedRevision, ...body, definition: { ...body.definition, conditions } } }));
+  return apiData(putApiV1AdminCustomersSegmentsBySegmentId({
+    path: { segmentId },
+    body: { expectedRevision, ...body, ...(definition && conditions ? { definition: { ...definition, conditions } } : {}) },
+  }));
 };
 
 /** Refused (409) while a discount is limited to the segment. */

@@ -86,7 +86,3 @@ export function transferBody(draft: TransferDraft): TransferBody {
     lines: draft.lines.map((line) => ({ variantId: line.variantId, quantity: line.quantity ?? 0 })),
   };
 }
-
-export function transferFingerprint(draft: TransferDraft): string {
-  return JSON.stringify(transferBody(draft));
-}

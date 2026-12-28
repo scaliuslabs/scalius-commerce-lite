@@ -38,7 +38,7 @@ A stable operation reads or changes one resource; it does not mirror a screen. T
   A write whose `x-scalius-agent.revision` is `none` takes none: creates, tags, custom field values,
   `customers.update` and others.
 - **One retry key**: the `Idempotency-Key` header (24 hours; a different request is 422, a running one
-  409; a 5xx is not stored). No request body carries a key. After the 120-second lease a repeat re-runs
+  409; only a success is stored). No request body carries a key. After the 120-second lease a repeat re-runs
   only an operation that cannot act twice; a create without a durable key answers 409
   `idempotency_outcome_unknown` (`retryAfterLostResponse` in `routes/admin/idempotency.ts`).
 - **Error codes are one lower_snake vocabulary**; what an app can branch on is sealed in

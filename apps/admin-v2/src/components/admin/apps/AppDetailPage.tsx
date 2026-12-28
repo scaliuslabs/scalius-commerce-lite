@@ -31,6 +31,7 @@ import { localizedAppDetail } from "./app-detail-text";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import type { AppDetail, AppFunction } from "~/lib/api-query-options/apps";
 import { lazy } from "~/lib/lazy";
+import { useOpenedOnce } from "~/hooks/use-opened-once";
 import { formatDuration, formatWhen } from "../settings/webhooks/webhook-format";
 import { AppAccess } from "./AppAccess";
 import { AppMerchantHosts } from "./AppMerchantHosts";
@@ -42,10 +43,8 @@ import { appSectionNav, appSectionPath, resolveAppSection, usesSections, type Ap
 import { SERVICE_HEALTH, serviceSettingKeys } from "./app-services";
 import { appFeaturesMessages } from "~/i18n/app-features";
 import { checkoutFunctions, isKnownFunctionPoint } from "./app-functions";
-import { AppActivity } from "./AppActivity";
 import { AppIcon } from "./AppIcon";
 import { AppListingFacts, AppScreenshots, Fact } from "./AppListingParts";
-import { ActivateAppDialog, DeactivateAppDialog, UninstallAppDialog } from "./AppDialogs";
 import { useAppSettingsDraft } from "./AppSettingsForm";
 import { AppSettingsSections } from "./AppSettingsSections";
 import { AppWhereItAppears } from "./AppWhereItAppears";
@@ -53,6 +52,12 @@ import { AppStatusBadge, pendingApprovalCount } from "./app-status";
 import { StorefrontProblemNotice } from "./StorefrontProblemNotice";
 import { appJobScheduleText } from "./app-job-schedule";
 
+// The questions before turning the app on, off or away load with the first one asked, its deliveries and log lines after the page.
+const appDialogs = () => import("./AppDialogs");
+const ActivateAppDialog = lazy(() => appDialogs().then((module) => ({ default: module.ActivateAppDialog })));
+const DeactivateAppDialog = lazy(() => appDialogs().then((module) => ({ default: module.DeactivateAppDialog })));
+const UninstallAppDialog = lazy(() => appDialogs().then((module) => ({ default: module.UninstallAppDialog })));
+const AppActivity = lazy(() => import("./AppActivity").then((module) => ({ default: module.AppActivity })));
 // The lifecycle additions (Stop now, why an app is stopped, a registry update, who signed it)
 // load after the page: none of them is needed to read it.
 const AppStopAction = lazy(() => import("./AppLifecycleParts").then((module) => ({ default: module.AppStopAction })));
@@ -357,7 +362,7 @@ function SinglePage({ app, canManage, isSuperAdmin, onDialog }: PageProps) {
         <AppWhereItAppears app={app} />
         <AppMore app={app} />
         <Devices app={app} canManage={canManage} />
-        <AppActivity appId={app.id} canManage={canManage} />
+        <Suspense fallback={null}><AppActivity appId={app.id} canManage={canManage} /></Suspense>
         {canManage ? <TurnOffCard app={app} onDialog={onDialog} /> : null}
       </div>
       <div className="flex min-w-0 flex-col gap-4">
@@ -376,7 +381,7 @@ function SectionContent({ app, section, canManage, isSuperAdmin, onDialog }: Pag
     case "settings":
       return <SettingsSection app={app} canManage={canManage} />;
     case "activity":
-      return <AppActivity appId={app.id} canManage={canManage} always />;
+      return <Suspense fallback={null}><AppActivity appId={app.id} canManage={canManage} always /></Suspense>;
     default:
       return (
         <>
@@ -398,6 +403,7 @@ function AppPage({ app, section }: { app: AppDetail; section: AppSection }) {
   const { hasPermission, isSuperAdmin } = usePermissions();
   const canManage = hasPermission(ADMIN_PERMISSIONS.APPS_MANAGE);
   const [dialog, setDialog] = useState<DialogName>(null);
+  const dialogUsed = useOpenedOnce(dialog !== null);
   const closeDialog = (open: boolean) => {
     if (!open) setDialog(null);
   };
@@ -518,12 +524,16 @@ function AppPage({ app, section }: { app: AppDetail; section: AppSection }) {
         )}
       </div>
 
-      {isSuperAdmin ? <ActivateAppDialog app={app} open={dialog === "activate"} onOpenChange={closeDialog} /> : null}
-      {canManage ? (
-        <>
-          <DeactivateAppDialog app={app} open={dialog === "deactivate"} onOpenChange={closeDialog} />
-          <UninstallAppDialog app={app} open={dialog === "uninstall"} onOpenChange={closeDialog} />
-        </>
+      {dialogUsed ? (
+        <Suspense fallback={null}>
+          {isSuperAdmin ? <ActivateAppDialog app={app} open={dialog === "activate"} onOpenChange={closeDialog} /> : null}
+          {canManage ? (
+            <>
+              <DeactivateAppDialog app={app} open={dialog === "deactivate"} onOpenChange={closeDialog} />
+              <UninstallAppDialog app={app} open={dialog === "uninstall"} onOpenChange={closeDialog} />
+            </>
+          ) : null}
+        </Suspense>
       ) : null}
     </Page>
   );

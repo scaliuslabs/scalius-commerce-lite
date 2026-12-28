@@ -11,12 +11,25 @@ import { apiData, type ApiBody } from "~/lib/api";
 import { giftCardKeys } from "~/lib/api-query-options/gift-cards";
 import { announceSave, presenceKey } from "~/lib/realtime/store";
 import { useCommand } from "~/lib/use-command";
+import { translate } from "~/i18n";
+import { giftCardsMessages, type GiftCardMessageKey } from "~/i18n/gift-cards";
+import { isAdminApiConflictError } from "~/lib/admin-api-error";
+import { getServerFnError } from "~/lib/api-helpers";
 
 // The command hook adds each request's `requestKey`.
 export type IssueGiftCardInput = Omit<ApiBody<typeof postApiV1AdminGiftCards>, "requestKey">;
 export type AdjustGiftCardInput = Omit<ApiBody<typeof postApiV1AdminGiftCardsByGiftCardIdAdjust>, "requestKey">;
 export type UpdateGiftCardInput = ApiBody<typeof patchApiV1AdminGiftCardsByGiftCardId>;
 export type GiftCardSettingsInput = ApiBody<typeof putApiV1AdminGiftCardsSettings>;
+
+/**
+ * What a failed gift-card write says. A 409 is the version check: someone
+ * changed the card, which has been reloaded (the mutations refetch it).
+ */
+export function giftCardErrorText(error: unknown, fallback: GiftCardMessageKey): string {
+  if (isAdminApiConflictError(error)) return translate(giftCardsMessages, "conflict");
+  return getServerFnError(error, translate(giftCardsMessages, fallback));
+}
 
 /** Saves what apps may add a day under the revision the dialog loaded (a 409 means someone changed it). */
 export function useSaveGiftCardSettings() {

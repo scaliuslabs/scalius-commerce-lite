@@ -41,6 +41,8 @@ export const PURCHASING_MAX_QUANTITY = 1_000_000;
 
 export type SupplierListQuery = ApiQuery<typeof getApiV1AdminInventorySuppliers>;
 export type Supplier = ApiResult<typeof getApiV1AdminInventorySuppliers>["suppliers"][number];
+/** A new record whole, or the changed fields of one with the revision they were edited on. */
+export type SaveInput<Body> = { id: null; revision?: null; body: Body } | { id: string; revision: number; body: Partial<Body> };
 export type SupplierBody = ApiBody<typeof postApiV1AdminResourcesSuppliers>;
 
 export type PurchaseOrderListQuery = ApiQuery<typeof getApiV1AdminInventoryPurchaseOrders>;
@@ -149,8 +151,8 @@ function showTransfer(queryClient: QueryClient, transfer: Transfer, created = fa
 export function useSaveSupplier() {
   const queryClient = useQueryClient();
   return useCommand({
-    mutationFn: async (input: { id: string | null; revision: number | null; body: SupplierBody }) => (await (input.id
-      ? apiData(patchApiV1AdminResourcesSuppliersById({ path: { id: input.id }, body: { ...input.body, expectedRevision: input.revision ?? 1 } }))
+    mutationFn: async (input: SaveInput<SupplierBody>) => (await (input.id !== null
+      ? apiData(patchApiV1AdminResourcesSuppliersById({ path: { id: input.id }, body: { ...input.body, expectedRevision: input.revision } }))
       : apiData(postApiV1AdminResourcesSuppliers({ body: input.body })))).supplier,
     onSuccess: (supplier, input) => {
       if (input.id) announceSave(presenceKey("supplier", input.id), supplier.revision);
@@ -178,12 +180,12 @@ export function useSupplierAction() {
 
 // ─── Purchase orders ────────────────────────────────────────────────────
 
-/** Creates a draft (no id) or saves one (every field; `lines` only while it is a draft). */
+/** Creates a draft (no id) or saves what changed (`lines` only while it is a draft). */
 export function useSavePurchaseOrder() {
   const queryClient = useQueryClient();
   return useCommand({
-    mutationFn: async (input: { id: string | null; revision: number | null; body: PurchaseOrderBody }) => (await (input.id
-      ? apiData(patchApiV1AdminResourcesPurchaseOrdersById({ path: { id: input.id }, body: { ...input.body, expectedRevision: input.revision ?? 1 } }))
+    mutationFn: async (input: SaveInput<PurchaseOrderBody>) => (await (input.id !== null
+      ? apiData(patchApiV1AdminResourcesPurchaseOrdersById({ path: { id: input.id }, body: { ...input.body, expectedRevision: input.revision } }))
       : apiData(postApiV1AdminResourcesPurchaseOrders({ body: input.body })))).purchaseOrder,
     onSuccess: (order, input) => showPurchaseOrder(queryClient, order, !input.id),
     onSettled: () => refreshLists(queryClient, "purchaseOrders", false),
@@ -237,8 +239,8 @@ export function useReceivePurchaseOrder() {
 export function useSaveTransfer() {
   const queryClient = useQueryClient();
   return useCommand({
-    mutationFn: async (input: { id: string | null; revision: number | null; body: TransferBody }) => (await (input.id
-      ? apiData(patchApiV1AdminResourcesInventoryTransfersById({ path: { id: input.id }, body: { ...input.body, expectedRevision: input.revision ?? 1 } }))
+    mutationFn: async (input: SaveInput<TransferBody>) => (await (input.id !== null
+      ? apiData(patchApiV1AdminResourcesInventoryTransfersById({ path: { id: input.id }, body: { ...input.body, expectedRevision: input.revision } }))
       : apiData(postApiV1AdminResourcesInventoryTransfers({ body: input.body })))).transfer,
     onSuccess: (transfer, input) => showTransfer(queryClient, transfer, !input.id),
     onSettled: () => refreshLists(queryClient, "transfers", false),

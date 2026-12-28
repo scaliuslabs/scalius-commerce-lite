@@ -124,20 +124,21 @@ function ScriptForm({ script, scripts, types }: {
     },
     revisionOf: (from) => from.revision,
     latest: () => queryClient.fetchQuery({ ...scriptSourceQuery(script!.id), staleTime: 0 }),
-    send: async (next, from) => {
+    send: async (next, from, changed) => {
+      const consent = (draft: ScriptDraft) => ({ consentType: consentTypeOf(draft) || null });
+      // The API asks for all of these with every change.
       const body = {
         name: next.name.trim(),
         type: next.type,
         config: next.config.trim(),
         location: next.location,
-        consentType: consentTypeOf(next) || null,
         isActive: next.isActive,
         usePartytown: runsInPartytown(next.type, from),
         allowDuplicateProvider: duplicate && next.allowDuplicateProvider,
       };
       await (from
-        ? apiData(putApiV1AdminAnalyticsById({ path: { id: from.id }, body: { ...body, id: from.id, expectedRevision: from.revision } }))
-        : apiData(postApiV1AdminAnalytics({ body })));
+        ? apiData(putApiV1AdminAnalyticsById({ path: { id: from.id }, body: { ...body, ...changed(consent), id: from.id, expectedRevision: from.revision } }))
+        : apiData(postApiV1AdminAnalytics({ body: { ...body, ...consent(next) } })));
       await queryClient.invalidateQueries({ queryKey: queryKeys.analytics.all });
     },
   });

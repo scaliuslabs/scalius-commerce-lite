@@ -1,10 +1,9 @@
-import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Suspense, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouteContext } from "@tanstack/react-router";
 import { ImagePlus, Lock, Plus, X } from "lucide-react";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import { useHasPermission } from "~/contexts/PermissionContext";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "~/components/ui/dropdown-menu";
-import { SavedRepliesDialog } from "./SavedRepliesDialog";
 import { ConversationProductsDialog } from "./ConversationProductsDialog";
 import { toast } from "~/lib/toast";
 import { Alert, AlertDescription } from "~/components/ui/alert";
@@ -25,6 +24,11 @@ import {
 } from "./inbox-api";
 import { sameDraftPayload, activateInboxDraftAccount, completeInboxDraft, getInboxDrafts, inboxDraftGeneration, subscribeInboxDrafts, updateInboxDraft, type DraftMode, type DraftPayload, type DraftImage } from "~/lib/inbox-drafts";
 import { matchesShortcut } from "../layout/shortcuts";
+import { lazy } from "~/lib/lazy";
+import { useOpenedOnce } from "~/hooks/use-opened-once";
+
+/** The store's saved replies load when they are first opened. */
+const SavedRepliesDialog = lazy(() => import("./SavedRepliesDialog").then((module) => ({ default: module.SavedRepliesDialog })));
 
 /**
  * The reply box (Shopify Inbox): Reply or Internal note, up to three images,
@@ -57,6 +61,7 @@ function AccountComposer({ conversationId, orderId, onPosted, primary = true, al
   const fieldId = useId();
   const canViewProducts = useHasPermission(PERMISSIONS.PRODUCTS_VIEW);
   const [savedRepliesOpen, setSavedRepliesOpen] = useState(false);
+  const savedRepliesUsed = useOpenedOnce(savedRepliesOpen);
   const [productsOpen, setProductsOpen] = useState(false);
   const insertion = useRef({ start: 0, end: 0 });
   const helpId = useId();
@@ -274,7 +279,7 @@ function AccountComposer({ conversationId, orderId, onPosted, primary = true, al
           {t(mode === "public" ? "send" : "addNote")}
         </Button>
       </div>
-      <SavedRepliesDialog key={mode} open={savedRepliesOpen} onOpenChange={setSavedRepliesOpen} mode={mode} onInsert={insertReply} />
+      {savedRepliesUsed ? <Suspense fallback={null}><SavedRepliesDialog key={mode} open={savedRepliesOpen} onOpenChange={setSavedRepliesOpen} mode={mode} onInsert={insertReply} /></Suspense> : null}
       {canViewProducts && mode === "public" ? <ConversationProductsDialog open={productsOpen} onOpenChange={setProductsOpen} selectedIds={products.map((product) => product.skuId)} onPick={(product) => update("public", (current) => current.products.length >= 3 || current.products.some((item) => item.skuId === product.skuId) ? current : ({ ...current, products: [...current.products, product] }))} /> : null}
     </div>
   );

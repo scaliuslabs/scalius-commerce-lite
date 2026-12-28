@@ -13,7 +13,6 @@ import { FormContainer } from "@/components/admin/shared/FormContainer";
 import { RecordField, RecordImageCard, RichTextRecordField, ViewOnStoreButton } from "@/components/admin/shared/record-fields";
 import { RecordSearchListing } from "@/components/admin/search-listing/RecordSearchListing";
 import { SaveConflict, SaveNotCompleted } from "@/components/admin/shared/SaveBar";
-import { copyValues, rebaseForm } from "@/components/admin/shared/use-form-save-bar";
 import { useAutoHandle } from "~/lib/handle-spelling";
 import { useTranslateMenuItem } from "@/components/admin/translations/TranslateMenuItem";
 import { postApiV1AdminCategories, putApiV1AdminCategoriesById } from "@scalius/api-client/sdk";
@@ -70,6 +69,16 @@ function toCategoryInput(values: CategoryFormValues): CategoryInput {
   };
 }
 
+/** The saved category as editor values (its image as the file picker's value). */
+export function categoryFormValues(category: CategoryDetail) {
+  return {
+    ...category,
+    image: category.imageUrl
+      ? { id: `temp_${category.id}`, url: category.imageUrl, filename: category.imageUrl.split("/").pop() || "", size: 0, createdAt: new Date(0) }
+      : null,
+  };
+}
+
 export function CategoryForm({ defaultValues, isEdit = false, publishReadiness }: CategoryFormProps) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -106,13 +115,16 @@ export function CategoryForm({ defaultValues, isEdit = false, publishReadiness }
     createFn: async (data) => (await apiData(postApiV1AdminCategories({
       body: { status: data.status, ...toCategoryInput(data), slug: data.slug || undefined },
     }))).category,
-    updateFn: (data) => {
+    updateFn: (data, changed) => {
       if (!data.revision || !Number.isInteger(data.revision) || data.revision < 1) {
         throw new SaveNotCompleted(t("reloadToSave")).as("refused");
       }
+      // The API asks for these with every change, and clears a canonical path left out.
+      const { name, description, slug, metaTitle, metaDescription, canonicalPath, image } = toCategoryInput(data);
+      const alwaysSent = { name, description, slug, metaTitle, metaDescription, canonicalPath, image };
       return apiData(putApiV1AdminCategoriesById({
         path: { id: data.id },
-        body: { expectedRevision: data.revision, status: data.status, ...toCategoryInput(data) },
+        body: { expectedRevision: data.revision, status: data.status, ...alwaysSent, ...changed(toCategoryInput) },
       })).then(({ category }) => category);
     },
     invalidateKeys: [
@@ -170,18 +182,10 @@ export function CategoryForm({ defaultValues, isEdit = false, publishReadiness }
         const saved = result as Partial<SavedCategory>;
         return { ...(saved.id ? { id: saved.id } : {}), revision: saved.revision, status: saved.status };
       }}
-      reload={isEdit && defaultValues?.id ? async () => {
-        const latest = await queryClient.fetchQuery({ ...categoryQueryOptions(defaultValues.id!), staleTime: 0 });
-        const saved = form.formState.defaultValues as CategoryFormInput;
-        rebaseForm(form, copyValues(saved), {
-          ...saved,
-          ...latest,
-          // The saved image is shown as it was loaded; only a different image replaces it.
-          image: latest.imageUrl === saved.image?.url ? saved.image : latest.imageUrl
-            ? { id: `temp_${latest.id}`, url: latest.imageUrl, filename: latest.imageUrl.split("/").pop() || "", size: 0, createdAt: new Date() }
-            : null,
-        } as CategoryFormInput);
-      } : undefined}
+      record={isEdit ? defaultValues as CategoryFormInput : undefined}
+      latest={isEdit && defaultValues?.id
+        ? async () => categoryFormValues(await queryClient.fetchQuery({ ...categoryQueryOptions(defaultValues.id!), staleTime: 0 }))
+        : undefined}
       unsavedLabel={isEdit ? undefined : t("unsavedCategory")}
       savedMessage={t("saved")}
     >

@@ -2,7 +2,7 @@
 // rows, the field that names entries and whether the online store may show it.
 // The page's save bar saves it under the revision the page loaded. A type an
 // app owns is shown read-only ("Managed by <app>"): only the app changes it.
-import { useCreateDraft } from "~/components/admin/shared/use-create-draft";
+import { LazyCreateDraft } from "~/components/admin/shared/LazyCreateDraft";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -30,6 +30,7 @@ import { Label } from "~/components/ui/label";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { Textarea } from "~/components/ui/textarea";
 import { usePermissions } from "~/contexts/PermissionContext";
+import { useRecordDraft } from "~/hooks/use-record-draft";
 import { useMessages } from "~/i18n";
 import { customFieldMessages, type CustomFieldMessageKey } from "~/i18n/custom-fields";
 import { objectMessages, type ObjectMessageKey } from "~/i18n/objects";
@@ -55,7 +56,6 @@ import {
   moveRow,
   typeDraftOf,
   typeDraftProblems,
-  typeDraftSnapshot,
   updateTypeBody,
   withName,
   withRowName,
@@ -94,14 +94,26 @@ function TypeFormPage({ initial }: { initial: ObjectType | null }) {
   const creating = initial === null;
   const owner = useAppOwner(initial?.namespace ?? "", appOwned);
 
-  const [saved, setSaved] = useState<ObjectType | null>(initial);
-  const [base, setBase] = useState<TypeDraft>(() => (initial ? typeDraftOf(initial) : emptyTypeDraft()));
-  const [draft, setDraft] = useState<TypeDraft>(base);
+  // One blank row, the same on every render.
+  const [newDraft] = useState(emptyTypeDraft);
+  const saved = initial;
+  const { draft, setDraft, entry } = useRecordDraft(initial, {
+    toDraft: (from) => (from ? typeDraftOf(from) : newDraft),
+    revisionOf: (from) => from.revision,
+    latest: () => queryClient.fetchQuery({ ...objectTypeQueryOptions(initial!.handle), staleTime: 0 }),
+    send: async (next, from) => {
+      const stored = from ? await saveObjectType(from.handle, updateTypeBody(next, from.revision, from)) : await createObjectType(createTypeBody(next));
+      queryClient.setQueryData(objectKeys.definition(stored.handle), stored);
+      void queryClient.invalidateQueries({ queryKey: objectKeys.definitions() });
+      // The leave guard stands down while the save runs; the new type opens on its entries.
+      if (!from) await navigate({ to: "/admin/objects/$type", params: { type: stored.handle }, replace: true });
+    },
+    describe: (path) => path === "fields" ? t("fieldsTitle") : undefined,
+    show: (path, value) => path === "fields" && Array.isArray(value) ? (value as FieldRowDraft[]).map((row) => row.name).join(", ") : undefined,
+  });
   const [deleting, setDeleting] = useState(false);
   const [focusRow, setFocusRow] = useState<string | null>(null);
   const problems = typeDraftProblems(draft, creating);
-  const dirty = canEdit && typeDraftSnapshot(draft) !== typeDraftSnapshot(base);
-  useCreateDraft({ enabled: creating && canEdit, read: () => draft, restore: setDraft });
   const recordCount = saved?.recordCount ?? 0;
   const revealed = Boolean(scope?.revealed);
 
@@ -131,8 +143,9 @@ function TypeFormPage({ initial }: { initial: ObjectType | null }) {
   };
 
   useSaveBar({
+    ...entry,
     label: t("detailsTitle"),
-    dirty,
+    dirty: canEdit && entry.dirty,
     locked: !canEdit,
     problems: problemsAt({
       "object-name": say(problems.name),
@@ -143,42 +156,10 @@ function TypeFormPage({ initial }: { initial: ObjectType | null }) {
       "object-add-field": say(problems.fields),
     }),
     fields: fieldId,
-    save: async () => {
-      const sent = draft;
-      // After a save every row is on the saved type: its key stays.
-      const settled: TypeDraft = { ...sent, handleEdited: true, fields: sent.fields.map((row) => ({ ...row, saved: true, keyEdited: true })) };
-      try {
-        if (!saved) {
-          const created = await createObjectType(createTypeBody(sent));
-          queryClient.setQueryData(objectKeys.definition(created.handle), created);
-          void queryClient.invalidateQueries({ queryKey: objectKeys.definitions() });
-          // The leave guard stands down while the save runs; the new type opens on its entries.
-          setBase(settled);
-          await navigate({ to: "/admin/objects/$type", params: { type: created.handle }, replace: true });
-          return;
-        }
-        const next = await saveObjectType(saved.handle, updateTypeBody(sent, saved.revision, saved));
-        setSaved(next);
-        setBase(settled);
-        setDraft((current) => ({
-          ...current,
-          fields: current.fields.map((row) => (sent.fields.some((each) => each.rowId === row.rowId) ? { ...row, saved: true, keyEdited: true } : row)),
-        }));
-        queryClient.setQueryData(objectKeys.definition(next.handle), next);
-        void queryClient.invalidateQueries({ queryKey: objectKeys.definitions() });
-      } catch (error) {
-        throwObjectSaveError(error, "type");
-        throw error;
-      }
-    },
-    discard: () => setDraft(base),
-    // After a conflict: the latest saved type is the base; these edits stay.
-    reload: async () => {
-      if (!saved) return;
-      const latest = await queryClient.fetchQuery({ ...objectTypeQueryOptions(saved.handle), staleTime: 0 });
-      setSaved(latest);
-      setBase(typeDraftOf(latest));
-    },
+    save: () => entry.save().catch((error: unknown) => {
+      throwObjectSaveError(error, "type");
+      throw error;
+    }),
   });
 
   const binding = `${saved?.namespace ?? OBJECT_MERCHANT_NAMESPACE}.${draft.handle || "handle"}`;
@@ -196,7 +177,7 @@ function TypeFormPage({ initial }: { initial: ObjectType | null }) {
       .map((row) => ({ value: row.key.trim(), label: row.name.trim() || row.key.trim() })),
   ];
   const displayValue = displayOptions.some((option) => option.value === draft.display) ? draft.display : "";
-  const title = creating ? t("createTitle") : base.name || saved?.name || "";
+  const title = saved?.name ?? t("createTitle");
 
   return (
     <Page width="form" className="pb-6">
@@ -206,6 +187,7 @@ function TypeFormPage({ initial }: { initial: ObjectType | null }) {
       />
       <div className="flex flex-col gap-4">
         <SaveErrorBanner />
+        <LazyCreateDraft enabled={creating && canEdit} read={() => draft} restore={setDraft} />
         {appOwned ? (
           <Alert variant="info">
             <AlertDescription>
