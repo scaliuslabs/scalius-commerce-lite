@@ -53,7 +53,7 @@ After a move, an ordinary deploy needs `--database-provider postgres --database-
 
 ## Load a copy of a shop into any of the three
 
-`pnpm store:import` takes a shop from a copy of it into an **empty** D1, TursoDB or PostgreSQL database. The copy is a shop's export (a `.tar`, or its folder: `database.sql` with PostgreSQL rows, `files.json` and `files/`), a `pg_dump --data-only` file, a SQLite file (`turso db export`, or a local D1 database), or the folder `export:d1-portable` writes. That folder, and a remote D1 target, need the `sqlite3` program.
+`pnpm store:import` takes a shop from a copy of it into an **empty** D1, TursoDB or PostgreSQL database. The copy is a shop's export (a `.tar`, or its folder: `database.sql` with PostgreSQL rows, `files.json` and `files/`; a large export comes as `…-part-1-of-N.tar` and so on: keep them in one folder and name any of them), a `pg_dump --data-only` file, a SQLite file (`turso db export`, or a local D1 database), or the folder `export:d1-portable` writes. That folder, and a remote D1 target, need the `sqlite3` program.
 
 ```bash
 # Cloudflare D1: create the database first, and do not migrate it.

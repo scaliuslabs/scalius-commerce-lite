@@ -6,7 +6,7 @@
 //   pnpm store:import <copy> --to postgres                     (POSTGRES_DATABASE_URL, the direct address)
 //
 // <copy> is a shop's export (a .tar or its folder: database.sql, files.json,
-// files/), a PostgreSQL data dump, a SQLite file (a TursoDB or local D1 copy),
+// files/; one in parts is named …-part-1-of-3.tar, the others beside it), a PostgreSQL data dump, a SQLite file (a TursoDB or local D1 copy),
 // or a D1 export (`export:d1-portable`'s folder).
 //
 //   --files <folder> | --files-bucket | --no-files   where an export's files go
@@ -65,6 +65,24 @@ export interface Source {
   path: string;
   /** A shop's export: the folder that holds its files. */
   folder: string | null;
+  /** The parts of an export in several archives that are not beside the one named. */
+  absent?: number[];
+}
+
+/** An export too large for one archive: each part unpacks into the same folder, and the first holds the rows. */
+const PART = /-part-(\d+)-of-(\d+)(\.tar)$/i;
+
+async function archivesOf(input: string): Promise<{ archives: string[]; absent: number[] }> {
+  const part = PART.exec(input);
+  if (!part) return { archives: [input], absent: [] };
+  const [archives, absent] = [[] as string[], [] as number[]];
+  for (let number = 1; number <= Number(part[2]); number += 1) {
+    const path = input.replace(PART, `-part-${number}-of-${part[2]}${part[3]}`);
+    if (await exists(path)) archives.push(path);
+    else absent.push(number);
+  }
+  if (absent.includes(1)) throw new Error(`The export is in ${part[2]} parts and the first, which holds the shop's data, is not beside ${basename(input)}. Download it into the same folder.`);
+  return { archives, absent };
 }
 
 async function sourceOfFolder(folder: string): Promise<Source | null> {
@@ -82,11 +100,14 @@ export async function openSource(input: string, work: string): Promise<Source> {
   const found = await stat(input).catch(() => null);
   if (!found) throw new Error(`There is no ${input}.`);
   let folder = found.isDirectory() ? input : null;
+  let absent: number[] = [];
   if (!folder && /\.(tar|tar\.gz|tgz)$/i.test(input)) {
+    const parts = await archivesOf(input);
+    absent = parts.absent;
     folder = join(work, "export");
     await rm(folder, { recursive: true, force: true });
     await mkdir(folder, { recursive: true, mode: 0o700 });
-    execFileSync("tar", ["-xf", input, "-C", folder], { stdio: ["ignore", "ignore", "inherit"] });
+    for (const archive of parts.archives) execFileSync("tar", ["-xf", archive, "-C", folder], { stdio: ["ignore", "ignore", "inherit"] });
   }
   if (folder) {
     const inside = await sourceOfFolder(folder) ?? await (async () => {
@@ -95,7 +116,7 @@ export async function openSource(input: string, work: string): Promise<Source> {
       return only.length === 1 ? sourceOfFolder(join(folder, only[0]!.name)) : null;
     })();
     if (!inside) throw new Error(`${input} is not a copy of a shop: it holds no database.sql, ${D1_PORTABLE_EXPORT_FILENAME} or SQLite file.`);
-    return inside;
+    return { ...inside, absent };
   }
   const head = Buffer.alloc(65_536);
   const handle = await open(input, "r");
@@ -293,7 +314,7 @@ async function assertSameContent(canonical: string, found: Awaited<ReturnType<ty
   // An engine may word a trigger its own way (TursoDB writes LEFT OUTER JOIN for LEFT JOIN), so the schema's text is
   // left out of the comparison: the rows of every table and the name of every object are compared.
   const worded = { schemaDigest: "", fingerprint: "" };
-  const issues = verifySqlitePortabilityManifests({ ...expected.manifest, ...worded }, { ...found.manifest, ...worded }).issues;
+  const issues = [...verifySqlitePortabilityManifests({ ...expected.manifest, ...worded }, { ...found.manifest, ...worded }).issues];
   const has = new Set(found.names);
   const lacking = expected.names.filter((name) => !has.has(name));
   if (lacking.length > 0) issues.push(`It lacks ${lacking.length} objects (${lacking.slice(0, 3).join(", ")}).`);
@@ -623,7 +644,7 @@ export function ownerNotes(canonical: string, origins: readonly string[]): strin
 
 // ── Files ────────────────────────────────────────────────────────────────────
 
-export interface ExportFile { key: string; size: number; address?: string }
+export interface ExportFile { key: string; size: number; address?: string; part?: number }
 export type FilesTo = { folder: string } | { bucket: S3Store } | "none";
 
 const TYPES: Record<string, string> = {
@@ -725,6 +746,7 @@ export async function importStore(options: ImportOptions): Promise<boolean> {
   await mkdir(work, { recursive: true, mode: 0o700 });
   const source = await openSource(options.input, work);
   const files = source.folder ? await readFileList(source.folder) : [];
+  if (source.absent?.length) log(`not beside the first part: part ${source.absent.join(", part ")}. Download ${source.absent.length > 1 ? "them" : "it"} into the same folder and run this again for those files.`);
   if (files.length > 0 && !options.files) throw new Error(`This export has ${files.length} files (pictures, documents). Say where they go: --files <folder>, --files-bucket, or --no-files.`);
   const copy = await prepareCopy(source, work, options.sqliteBinary, log);
   const rows = Object.values(copy.tally).reduce((sum, table) => sum + table.rows, 0);
@@ -765,7 +787,8 @@ export async function importStore(options: ImportOptions): Promise<boolean> {
     const { types, unlisted } = filesOf(copy.canonical, files);
     const moved = await moveFiles(source.folder, files, options.files, types, work);
     log(`files: ${moved.copied} copied, ${moved.there} already there, ${moved.missing.length} missing`);
-    for (const key of moved.missing) log(`  missing: ${key}`);
+    const inPart = new Map(files.filter(({ part }) => part && source.absent?.includes(part)).map(({ key, part }) => [key, ` (in part ${part})`]));
+    for (const key of moved.missing) log(`  missing: ${key}${inPart.get(key) ?? ""}`);
     for (const key of unlisted) log(`  the shop names a file the export does not list: ${key}`);
     whole = moved.missing.length === 0 && unlisted.length === 0;
   } else if (!source.folder) {
@@ -856,7 +879,8 @@ export async function main(argv: readonly string[], env: NodeJS.ProcessEnv = pro
       owner = { email, password };
     }
     const resolved = resolve(from, input);
-    const work = at("--work") ?? join(homedir(), ".scalius", "store-imports", createHash("sha256").update(JSON.stringify([resolved, target.name])).digest("hex").slice(0, 16));
+    // Whichever part is named, it is the same copy.
+    const work = at("--work") ?? join(homedir(), ".scalius", "store-imports", createHash("sha256").update(JSON.stringify([resolved.replace(PART, "-part-1-of-$2$3"), target.name])).digest("hex").slice(0, 16));
     return await importStore({ input: resolved, target, work, files, owner, sqliteBinary, log: (line) => console.log(line) }) ? 0 : 2;
   } catch (error) {
     let message = error instanceof Error ? error.message : String(error);
