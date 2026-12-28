@@ -7,6 +7,8 @@
 // README "Events"). 0155 counted active apps only; 0176
 // installs this form.
 
+import { postgresNamedHoldSql } from "../src/postgres-trigger-holds";
+
 export const EVENT_DEMAND_CREATE_SQL = "CREATE TABLE `event_demand` (`filter` text PRIMARY KEY NOT NULL);";
 
 const activeFilters = `SELECT CAST(topic.value AS TEXT) AS filter
@@ -60,16 +62,16 @@ export function eventDemandSqliteStatements(): string[] {
 const SQLITE_DEMAND_TRIGGER = /^CREATE TRIGGER (demand_\w+) AFTER ([\s\S]+?) ON (\w+)\nWHEN ([\s\S]+?)\nBEGIN\n {2}([\s\S]+?);\nEND;?$/;
 
 /**
- * PostgreSQL serializes subscription changes, so concurrent subscribers
- * cannot erase each other's demand. Compiled from the SQLite trigger as
+ * Subscription changes meet on one named row first, so concurrent subscribers
+ * cannot erase each other's demand (before 0302 they locked the table). Compiled from the SQLite trigger as
  * installed (`sqliteSql`, its sqlite_master text), so every schema version
  * compiles to the form its own migration wrote.
  */
-export function eventDemandPostgresTrigger(name: string, sqliteSql: string): string | undefined {
+export function eventDemandPostgresTrigger(name: string, sqliteSql: string, withHolds = false): string | undefined {
   if (!name.startsWith("demand_")) return undefined;
   const match = SQLITE_DEMAND_TRIGGER.exec(sqliteSql.trim());
   if (!match || match[1] !== name) return undefined;
   const [, , event, table, sqliteGuard, statement] = match;
   const guard = sqliteGuard!.replaceAll(" IS NOT ", " IS DISTINCT FROM ");
-  return `CREATE OR REPLACE FUNCTION scalius_compat."${name}_fn"()\nRETURNS trigger\nLANGUAGE plpgsql\nAS $trigger_function$\nBEGIN\n  LOCK TABLE event_demand IN SHARE ROW EXCLUSIVE MODE;\n  ${statement};\n  RETURN NULL;\nEND\n$trigger_function$;\nCREATE TRIGGER "${name}" AFTER ${event} ON ${table}\nFOR EACH ROW WHEN (${guard}) EXECUTE FUNCTION scalius_compat."${name}_fn"();`;
+  return `CREATE OR REPLACE FUNCTION scalius_compat."${name}_fn"()\nRETURNS trigger\nLANGUAGE plpgsql\nAS $trigger_function$\nBEGIN\n  ${withHolds ? postgresNamedHoldSql("events") : "LOCK TABLE event_demand IN SHARE ROW EXCLUSIVE MODE"};\n  ${statement};\n  RETURN NULL;\nEND\n$trigger_function$;\nCREATE TRIGGER "${name}" AFTER ${event} ON ${table}\nFOR EACH ROW WHEN (${guard}) EXECUTE FUNCTION scalius_compat."${name}_fn"();`;
 }

@@ -2115,6 +2115,13 @@
       "when": 1798337152670,
       "tag": "0301_order_visits",
       "breakpoints": true
+    },
+    {
+      "idx": 302,
+      "version": "6",
+      "when": 1798337152671,
+      "tag": "0302_triggers_hold_first",
+      "breakpoints": true
     }
   ]
 }

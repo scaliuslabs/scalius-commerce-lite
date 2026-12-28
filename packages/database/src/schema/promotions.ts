@@ -399,7 +399,9 @@ export const promotionRedemptionReleases = sqliteTable("promotion_redemption_rel
  * by the insert triggers of both. Checkout and the limit guards
  * read these rows, whatever the number of past uses. Application code never
  * writes it; the nightly check of `derived-projections.ts` compares it with
- * the redemptions and rebuilds it.
+ * the redemptions and rebuilds it. On PostgreSQL a code has one more row, of
+ * currency `*` and always 0: the orders that use it meet there before its
+ * limits are asked (postgres-trigger-holds.ts).
  */
 export const promotionUsage = sqliteTable("promotion_usage", {
     promotionId: text("promotion_id")
