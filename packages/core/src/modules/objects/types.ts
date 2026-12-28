@@ -145,7 +145,7 @@ async function planTypeUpdate(db: Database, current: ObjectTypeView, spec: Objec
     ...(freed.includes("u2") ? [db.update(objectRecords).set({ u2: null }).where(holding(objectRecords.u2))] : []),
     ...(restated ? [restateRecords(db, current.id, spec)] : []),
     db.update(objectTypes).set({
-      ...values(spec, current.namespace), slotsJson: slotsText(slots), buildJson: buildJsonSql(current.id, stored.buildJson, held, slots, added, current.recordCount),
+      ...values(spec, current.namespace), slotsJson: slotsText(slots), buildJson: buildJsonSql(db, current.id, stored.buildJson, held, slots, added, current.recordCount),
       revision: sql`${objectTypes.revision} + 1`, updatedAt: sql`unixepoch()`,
     }).where(eq(objectTypes.id, current.id)),
   ];
@@ -288,7 +288,7 @@ export async function prepareAppListIndexes(db: Database, pluginId: string, mani
     if (grown.added.length) {
       await assertBuildable(db, id, manifest.objects[type]!.fields, grown.slots, grown.added);
       const records = await db.select({ n: count() }).from(objectRecords).where(eq(objectRecords.typeId, id)).get();
-      await db.update(objectTypes).set({ slotsJson: slotsText(grown.slots), buildJson: buildJsonSql(id, row.buildJson, held, grown.slots, grown.added, Number(records?.n ?? 0)), revision: sql`${objectTypes.revision} + 1`, updatedAt: sql`unixepoch()` })
+      await db.update(objectTypes).set({ slotsJson: slotsText(grown.slots), buildJson: buildJsonSql(db, id, row.buildJson, held, grown.slots, grown.added, Number(records?.n ?? 0)), revision: sql`${objectTypes.revision} + 1`, updatedAt: sql`unixepoch()` })
         .where(and(eq(objectTypes.id, id), eq(objectTypes.revision, Number(row.revision))));
     }
     await buildAtOnce(db, id);
