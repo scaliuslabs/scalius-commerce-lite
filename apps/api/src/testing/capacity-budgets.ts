@@ -310,6 +310,10 @@
  * landing at the same moment writes nothing and is recorded late: +1 statement,
  * no call (payment-webhook-confirmed 40 -> 41 statements).
  *
+ * One payment ends the order's other pages (2026-12-28): the batch that lands a
+ * payment closes every other page of its order, which could still be paid:
+ * +1 statement, no call (payment-webhook-confirmed 52 -> 53 statements).
+ *
  * Payment webhook (2026-10-24): +2 statements, no call. The event claim
  * checks the event's legacy key in its own insert batch (exact event ids,
  * one round trip), and the batch that lands a payment closes the
@@ -657,7 +661,7 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "order-lifecycle": { d1Calls: 12, d1Statements: 59, externalFetches: 0, rowsWritten: 54, rowsRead: 53, fullScans: 19 },
     "bulk-run-chunk": { d1Calls: 6, d1Statements: 195, externalFetches: 0, rowsWritten: 460, rowsRead: 276, fullScans: 2 },
     "order-3-line-commit-tracking": { d1Calls: 23, d1Statements: 85, externalFetches: 3, rowsWritten: 65, rowsRead: 80, fullScans: 19 },
-    "payment-webhook-confirmed": { d1Calls: 27, d1Statements: 52, externalFetches: 1, rowsWritten: 17, rowsRead: 35, fullScans: 0 },
+    "payment-webhook-confirmed": { d1Calls: 27, d1Statements: 53, externalFetches: 1, rowsWritten: 17, rowsRead: 35, fullScans: 0 },
     "notification-order-created": { d1Calls: 9, d1Statements: 20, externalFetches: 0, rowsWritten: 10, rowsRead: 14, fullScans: 3 },
     "event-drain-5-apps-3-webhooks": { d1Calls: 23, d1Statements: 38, externalFetches: 3, rowsWritten: 567, rowsRead: 867, fullScans: 0 },
     "event-drain-lapsed-backlog": { d1Calls: 21, d1Statements: 32, externalFetches: 2, rowsWritten: 12, rowsRead: 16, fullScans: 0 },
@@ -799,7 +803,7 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "order-lifecycle": { d1Calls: 12, d1Statements: 59, externalFetches: 0, rowsWritten: 54, rowsRead: 53, fullScans: 19 },
     "bulk-run-chunk": { d1Calls: 6, d1Statements: 195, externalFetches: 0, rowsWritten: 460, rowsRead: 276, fullScans: 2 },
     "order-3-line-commit-tracking": { d1Calls: 23, d1Statements: 85, externalFetches: 3, rowsWritten: 65, rowsRead: 80, fullScans: 19 },
-    "payment-webhook-confirmed": { d1Calls: 27, d1Statements: 52, externalFetches: 1, rowsWritten: 17, rowsRead: 35, fullScans: 0 },
+    "payment-webhook-confirmed": { d1Calls: 27, d1Statements: 53, externalFetches: 1, rowsWritten: 17, rowsRead: 35, fullScans: 0 },
     "notification-order-created": { d1Calls: 9, d1Statements: 20, externalFetches: 0, rowsWritten: 10, rowsRead: 14, fullScans: 3 },
     "event-drain-5-apps-3-webhooks": { d1Calls: 106, d1Statements: 164, externalFetches: 25, rowsWritten: 825, rowsRead: 974, fullScans: 0 },
     "event-drain-lapsed-backlog": { d1Calls: 94, d1Statements: 137, externalFetches: 10, rowsWritten: 60, rowsRead: 90, fullScans: 0 },

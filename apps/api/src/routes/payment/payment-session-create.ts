@@ -538,7 +538,7 @@ async function startPaymentSession(
   // before a failed payment) is closed at its provider first. One its
   // provider says was already paid stops this one: that payment lands instead.
   const retired = await retireOpenSessions(db, {
-    providers,
+    providers: () => requestPaymentProviders(c),
     encryptionKey,
     applyEvent: async ({ provider, event, source }) => {
       const { claimAndApplyPaymentEvent } = await import("./payment-events");

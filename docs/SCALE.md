@@ -127,7 +127,7 @@ Small capacity; the standard budgets are in the same file. The table is generate
 | `order-lifecycle` | 12 | 59 | 54 | 53 | 19 | - |
 | `bulk-run-chunk` | 6 | 195 | 460 | 276 | 2 | - |
 | `order-3-line-commit-tracking` | 23 | 85 | 65 | 80 | 19 | - |
-| `payment-webhook-confirmed` | 27 | 52 | 17 | 35 | 0 | - |
+| `payment-webhook-confirmed` | 27 | 53 | 17 | 35 | 0 | - |
 | `notification-order-created` | 9 | 20 | 10 | 14 | 3 | - |
 | `event-drain-5-apps-3-webhooks` | 23 | 38 | 567 | 867 | 0 | - |
 | `event-drain-lapsed-backlog` | 21 | 32 | 12 | 16 | 0 | - |
