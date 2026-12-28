@@ -56,12 +56,12 @@ Small capacity; the standard budgets are in the same file. The table is generate
 | `admin-order-list` | 3 | 7 | 0 | 54 | 0 | - |
 | `admin-order-page` | 20 | 23 | 0 | 26 | 4 | - |
 | `admin-tax-open` | 2 | 5 | 0 | 23 | 2 | - |
-| `admin-tax-settings` | 5 | 6 | 5 | 15 | 1 | - |
+| `admin-tax-settings` | 5 | 7 | 5 | 16 | 1 | - |
 | `admin-tax-class` | 5 | 5 | 5 | 4 | 0 | - |
 | `admin-tax-rate` | 5 | 5 | 5 | 5 | 0 | - |
 | `admin-tax-region` | 4 | 8 | 5 | 13 | 1 | - |
 | `admin-tax-products` | 3 | 3 | 0 | 52 | 0 | - |
-| `admin-tax-product` | 5 | 17 | 10 | 12 | 2 | - |
+| `admin-tax-product` | 5 | 18 | 10 | 13 | 2 | - |
 | `admin-attributes-open` | 3 | 5 | 0 | 72 | 2 | - |
 | `admin-attribute-groups-open` | 2 | 2 | 0 | 5 | 0 | - |
 | `admin-attribute-save` | 6 | 7 | 5 | 26 | 1 | - |
