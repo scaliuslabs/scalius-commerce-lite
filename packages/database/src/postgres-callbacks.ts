@@ -9,6 +9,8 @@ import {
   normalizePostgresResultRows,
 } from "./postgres-sqlite-profile";
 import { databaseError, postgresDatabaseError } from "./errors";
+import type { PostgresConnection, PostgresFullResult } from "./postgres-connection";
+import { createStatementNames } from "./postgres-statement-names";
 import { waitsForRows } from "./waiting-writes";
 
 /**
@@ -25,38 +27,18 @@ const RUN_AGAIN = new Set(["40001", "40P01"]);
 /** A write waits this long for a row, then fails with nothing saved: one stuck writer never holds a queue of others. */
 const LOCK_TIMEOUT_SQL = "SET LOCAL lock_timeout = '5s'";
 
+/** A kept plan's columns have changed since (a `SELECT *` of a table that gained one). */
+const PLAN_IS_OLD = "0A000";
+/** The server does not know the name, or knows it from somebody else: a pooler that hands connections around keeps no names. */
+const NAMES_ARE_LOST = new Set(["26000", "42P05"]);
+/** Keyed by a statement's text alone, which answers the same for every store and database. */
+const names = createStatementNames();
+/** A statement the server can prepare: one command that reads or writes rows. */
+const isPreparable = (text: string) => /^\s*(?:select|with|insert|update|delete)\b/i.test(text) && !text.includes(";");
+
 type QueryMethod = "run" | "all" | "values" | "get";
 
-export interface PostgresResultField {
-  name?: string;
-  dataTypeID: number;
-}
-
-export interface PostgresFullResult {
-  rows: unknown[][];
-  fields: PostgresResultField[];
-}
-
-export type PostgresQuery = PromiseLike<PostgresFullResult>;
-
-export interface PostgresHttpConnection {
-  query(
-    sql: string,
-    params: readonly unknown[],
-  ): PostgresQuery;
-  transaction(
-    queries: PostgresQuery[],
-    options: {
-      arrayMode: true;
-      fullResults: true;
-      isolationLevel: "ReadCommitted" | "RepeatableRead" | "Serializable";
-      readOnly: boolean;
-    },
-  ): Promise<PostgresFullResult[]>;
-}
-
 export interface PostgresAdapterOptions {
-  connect: (connectionString: string) => PostgresHttpConnection;
   maxSerializationAttempts?: number;
   sleep?: (delayMs: number) => Promise<void>;
   random?: () => number;
@@ -198,9 +180,9 @@ function remoteBatchRows(
 }
 
 /**
- * Adapt Neon HTTP's one-shot PostgreSQL transactions to the common SQLite
- * Drizzle surface used by D1 and Turso. Read batches use one repeatable-read
- * snapshot. A write runs at REPEATABLE READ and again when its row changed
+ * Adapt a PostgreSQL connection to the common SQLite Drizzle surface used by
+ * D1 and Turso. A read is sent as a read, and a batch of them uses one
+ * repeatable-read snapshot. A write runs at REPEATABLE READ and again when its row changed
  * meanwhile, or, where it writes a row that strangers write at the same moment,
  * at READ COMMITTED, where it waits (waiting-writes.ts). Neither remembers what
  * it read, so writes of different rows never refuse each other; what a batch
@@ -208,10 +190,9 @@ function remoteBatchRows(
  * `DatabaseError` mapped from its SQLSTATE (errors.ts).
  */
 export function postgresCallbacks(
-  connectionString: string,
-  options: PostgresAdapterOptions,
+  connection: PostgresConnection,
+  options: PostgresAdapterOptions = {},
 ): RemoteDatabaseCallbacks {
-  const connection = options.connect(connectionString);
   const retryOptions = {
     maxSerializationAttempts:
       options.maxSerializationAttempts ?? DEFAULT_SERIALIZATION_ATTEMPTS,
@@ -256,13 +237,23 @@ export function postgresCallbacks(
 
   /** One transaction of these statements; a write's first says how long it waits for a row. */
   const transact = async (statements: ReadonlyArray<Pick<CompiledBatchStatement, "sql" | "params">>, mode: OperationMode): Promise<PostgresFullResult[]> => {
-    const before = mode === "read" ? [] : [connection.query(LOCK_TIMEOUT_SQL, [])];
-    const results = await connection.transaction(
-      [...before, ...statements.map((statement) => connection.query(statement.sql, statement.params))],
-      { arrayMode: true, fullResults: true, isolationLevel: ISOLATION[mode], readOnly: mode === "read" },
-    );
-    if (results.length !== before.length + statements.length) throw new Error("PostgreSQL returned an unexpected result count.");
-    return results.slice(before.length);
+    const how = { isolation: ISOLATION[mode], readOnly: mode === "read" };
+    const plain = [...(how.readOnly ? [] : [{ sql: LOCK_TIMEOUT_SQL, params: [] }]), ...statements].map(({ sql: text, params: values }) => ({ text, values }));
+    const named = plain.map((statement) => ({ ...statement, name: isPreparable(statement.text) ? names.of(statement.text) : undefined }));
+    let results: PostgresFullResult[];
+    try {
+      results = await connection.run(named, how);
+    } catch (error) {
+      const code = postgresDatabaseError(error).code ?? "";
+      const lost = NAMES_ARE_LOST.has(code);
+      if ((!lost && code !== PLAN_IS_OLD) || named.every(({ name }) => name === undefined)) throw error;
+      if (lost) names.stop();
+      else names.drop(named.flatMap(({ text, name }) => name === undefined ? [] : [text]));
+      // The refused transaction saved nothing.
+      results = await connection.run(plain, how);
+    }
+    if (results.length !== plain.length) throw new Error("PostgreSQL returned an unexpected result count.");
+    return results.slice(plain.length - statements.length);
   };
 
   const executeOne = async (...[sql, params, method]: Parameters<AsyncRemoteCallback>) => {
@@ -272,7 +263,6 @@ export function postgresCallbacks(
     const mode = statement.readOnly ? "read" : waitsForRows([sql]) ? "waiting" : "snapshot";
     const execute = (): Promise<PostgresFullResult> => countDatabaseCall(savesChange(sql), async () => {
       try {
-        if (mode === "read") return await connection.query(statement.sql, normalizedParams);
         return (await transact([{ sql: statement.sql, params: normalizedParams }], mode))[0]!;
       } catch (error) {
         throw postgresDatabaseError(error);

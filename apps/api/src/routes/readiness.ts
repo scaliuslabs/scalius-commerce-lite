@@ -163,7 +163,8 @@ async function databaseCheck(env: Env): Promise<CheckResult> {
       env.DATABASE_PROVIDER === "postgres" ||
       env.TURSO_DATABASE_URL ||
       env.TURSO_AUTH_TOKEN ||
-      env.POSTGRES_DATABASE_URL,
+      env.POSTGRES_DATABASE_URL ||
+      env.POSTGRES_CONNECTION,
     );
     return missing(
       hasRemoteDatabaseConfiguration ? "database" : "d1",

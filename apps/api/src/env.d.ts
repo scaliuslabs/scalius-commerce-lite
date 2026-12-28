@@ -209,6 +209,8 @@ interface Env {
   TURSO_AUTH_TOKEN?: string;
   POSTGRES_DATABASE_URL?: string;
   HYPERDRIVE?: Hyperdrive;
+  // The way to PostgreSQL a host hands over, before either address (packages/database/src/postgres-connection.ts).
+  POSTGRES_CONNECTION?: import("@scalius/database/postgres-connection").PostgresConnection;
   // Operations-only cutover switch.
   DATABASE_MIGRATION_FREEZE?: string;
 

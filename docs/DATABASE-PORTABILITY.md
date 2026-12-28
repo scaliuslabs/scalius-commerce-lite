@@ -80,15 +80,22 @@ Each D1 request uses one `first-primary` session: the first operation reads the 
 |---|---|---|
 | D1 | the `DB` binding | Used when no external credential is set, or when `DATABASE_PROVIDER=d1`, which ignores installed external credentials (the way to roll back). |
 | TursoDB | `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` | The URL is `turso://`, `libsql://` or `https://`, without credentials. |
-| PostgreSQL | `POSTGRES_DATABASE_URL` or a `HYPERDRIVE` binding | `HYPERDRIVE` wins over the URL. `postgres://` or `postgresql://` only, and it names a database. |
+| PostgreSQL | `POSTGRES_DATABASE_URL`, a `HYPERDRIVE` binding, or `POSTGRES_CONNECTION` | `HYPERDRIVE` wins over the URL. `postgres://` or `postgresql://` only, and it names a database. `POSTGRES_CONNECTION`, an object a host puts into `env`, wins over both ([below](#a-connection-of-your-own)). |
 
 - `DATABASE_PROVIDER` (`d1`, `turso` or `postgres`) pins the provider. Any other value is an error.
 - Without a pin, complete Turso credentials select Turso and complete PostgreSQL credentials select PostgreSQL. Both sets together are an error: set `DATABASE_PROVIDER`.
 - An incomplete configuration fails closed. A connection string never moves data and never starts a migration.
 - A `*.neon.tech` host without Hyperdrive uses the Neon HTTP transport. Any other PostgreSQL host, and Hyperdrive, uses `pg`. Use Hyperdrive for generic PostgreSQL on a production Worker.
 - **Hyperdrive must have query caching disabled** (`wrangler hyperdrive create <name> --connection-string <url> --caching-disabled`, or `update <id> --caching-disabled`). It caches plain reads for up to 75 s by default, so a shop would serve stale pages and replay stale checkout decisions. `GET /api/v1/readyz` proves it: it writes a probe row and reads it back, and answers 503 when the old value returns. During a write freeze it cannot, and says that freshness is unchecked.
+- **Statements keep their plans.** Planning an order's statements costs PostgreSQL several times as much as running them. A statement the store sends a second time carries a name, and the server plans it once a connection instead of once an order. That needs connections that last, as Hyperdrive's do, and a pooler that keeps names (PgBouncer 1.21 or newer). Behind one that does not, the store stops naming after the first refusal. Neon's HTTP transport keeps no connection and plans each time.
 - PostgreSQL's `jit` must be off: it spends seconds compiling facet and report queries that run in a tenth of a second. The move, a new schema and every `upgrade:schema` run set it off for the database, or for the connecting role. A dump restored elsewhere has it on again: `pnpm ops:check` then warns.
 - These names are API Worker secrets or bindings, not Wrangler `vars`. The storefront Worker has no database.
+
+### A connection of your own
+
+A host that wraps the API Worker may hand it any driver or pool as `env.POSTGRES_CONNECTION`, an object with one method, `run(statements, { isolation, readOnly })`: one transaction, saved whole or not at all. `packages/database/src/postgres-connection.ts` holds the interface and what it must keep; `postgres-native.ts` and `postgres-neon.ts` beside it are the store's own two. To prove yours, name a file in `SCALIUS_TEST_POSTGRES_MODULE` that exports `prepareTestStore` (`packages/database/src/testing/postgres-native.ts`) and run the `*.postgres-native.test.ts` suites through it.
+
+What the store asks of the database is plain SQL. Four functions in the schema `scalius_compat` are all that touch a sequence, a lock or another session: `next_order_number()`, `settled_before()`, `cache_dep_next_seq()` and `cache_dep_compact()`.
 
 ## Text search
 
@@ -115,7 +122,7 @@ One ordered ledger, `scalius_schema_migrations`, is shared by all providers. Eve
 |---|---|
 | D1 | `wrangler d1 migrations apply`. `pnpm run deploy` runs it. |
 | TursoDB | `upgrade:schema --provider turso`. One immediate transaction per migration. |
-| PostgreSQL | `upgrade:schema --provider postgres`. One serializable transaction per sidecar. A replay after a lost response is safe. |
+| PostgreSQL | `upgrade:schema --provider postgres`. One transaction per sidecar, one upgrade at a time. A replay after a lost response is safe. |
 
 `upgrade:schema` reads the target from `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`, or from `POSTGRES_DATABASE_URL`. It prints a JSON receipt.
 

@@ -1,3 +1,5 @@
+import type { PostgresConnection } from "./postgres-connection";
+
 export type DatabaseProvider = "d1" | "turso" | "postgres";
 
 export interface DatabaseProviderCapabilities {
@@ -84,6 +86,8 @@ export function registeredSnapshotWrites(database: object): boolean {
 export interface DatabaseEnvironment extends Record<string, unknown> {
   DB?: D1Database;
   HYPERDRIVE?: { connectionString: string };
+  /** A host's own way to PostgreSQL: any driver or pool (postgres-connection.ts). */
+  POSTGRES_CONNECTION?: PostgresConnection;
   DATABASE_PROVIDER?: unknown;
   TURSO_DATABASE_URL?: unknown;
   TURSO_AUTH_TOKEN?: unknown;
@@ -100,6 +104,11 @@ export type DatabaseConfiguration =
       url: string;
       authToken: string;
       writeBatchMode: "immediate" | "concurrent";
+    }
+  | {
+      provider: "postgres";
+      transport: "given";
+      connection: PostgresConnection;
     }
   | {
       provider: "postgres";
@@ -190,16 +199,16 @@ function requireTursoConfiguration(
 }
 
 function requirePostgresConfiguration(
-  connectionStringValue: unknown,
-  hyperdriveValue: unknown,
+  { POSTGRES_CONNECTION: given, POSTGRES_DATABASE_URL: connectionStringValue, HYPERDRIVE: hyperdriveValue }: DatabaseEnvironment,
 ): Extract<DatabaseConfiguration, { provider: "postgres" }> {
+  if (given) return { provider: "postgres", transport: "given", connection: given };
   const hyperdrive = hyperdriveValue && typeof hyperdriveValue === "object"
     ? optionalString(Reflect.get(hyperdriveValue, "connectionString"))
     : undefined;
   const connectionString = hyperdrive ?? optionalString(connectionStringValue);
   if (!connectionString) {
     throw new Error(
-      "PostgreSQL database configuration is incomplete: POSTGRES_DATABASE_URL or HYPERDRIVE is required.",
+      "PostgreSQL database configuration is incomplete: POSTGRES_DATABASE_URL, HYPERDRIVE or POSTGRES_CONNECTION is required.",
     );
   }
   let parsed: URL;
@@ -260,15 +269,12 @@ export function resolveDatabaseConfiguration(
   }
 
   if (explicitProvider === "postgres") {
-    return requirePostgresConfiguration(
-      env.POSTGRES_DATABASE_URL,
-      env.HYPERDRIVE,
-    );
+    return requirePostgresConfiguration(env);
   }
 
   const hasTursoConfiguration = Boolean(env.TURSO_DATABASE_URL || env.TURSO_AUTH_TOKEN);
   const hasPostgresConfiguration = Boolean(
-    env.POSTGRES_DATABASE_URL || env.HYPERDRIVE,
+    env.POSTGRES_CONNECTION || env.POSTGRES_DATABASE_URL || env.HYPERDRIVE,
   );
   if (
     explicitProvider !== "d1"
@@ -281,10 +287,7 @@ export function resolveDatabaseConfiguration(
   }
 
   if (explicitProvider !== "d1" && hasPostgresConfiguration) {
-    return requirePostgresConfiguration(
-      env.POSTGRES_DATABASE_URL,
-      env.HYPERDRIVE,
-    );
+    return requirePostgresConfiguration(env);
   }
 
   if (explicitProvider !== "d1" && hasTursoConfiguration) {

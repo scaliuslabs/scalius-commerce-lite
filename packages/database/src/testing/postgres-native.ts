@@ -27,9 +27,10 @@ import { createHash, randomUUID } from "node:crypto";
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
 import { Client, Pool, type PoolClient, types } from "pg";
 
-import { connectNativePostgres, createPostgresDatabase, type NativePostgresConnectionOptions, type PostgresHttpConnection } from "../postgres-adapter";
+import { connectNativePostgres, createPostgresDatabase, type NativePostgresConnectionOptions, type PostgresConnection } from "../postgres-adapter";
 import type { Database } from "../types";
 import "./statement-writers";
+import { specialSql } from "./plain-sql";
 import { createMigratedSqlite } from "./sqlite-d1";
 
 /**
@@ -48,6 +49,8 @@ export function nativePostgresUrl(): string | undefined {
 export interface NativePostgres {
   /** The application's database, through the production adapter. */
   db: Database;
+  /** What `db` runs on, for a Worker's `env.POSTGRES_CONNECTION`: every suite reaches its database through this. */
+  connection: PostgresConnection;
   /** A raw session on the same database; `bigint` columns read as numbers. */
   client: Client;
   /** This database's own connection URL. */
@@ -68,7 +71,7 @@ export interface NativePostgresOptions {
    */
   collation?: "en-US" | "C";
   /** Wraps the connection the application's database uses (fault injection). */
-  connection?: (connection: PostgresHttpConnection) => PostgresHttpConnection;
+  connection?: (connection: PostgresConnection) => PostgresConnection;
   /** Released only by its own `close()`, never by `closeNativePostgres` (a shadow store outlives a suite's stores). */
   detached?: boolean;
 }
@@ -291,14 +294,15 @@ async function ensureTemplate(admin: Client, serverUrl: string, schema: Canonica
 type PooledSession = ReturnType<NonNullable<NativePostgresConnectionOptions["createClient"]>>;
 
 /**
- * The production adapter over a pool of this database's sessions. The
- * adapter keeps no session state (every operation is one statement or one
+ * The production transport over a pool of this database's sessions. The
+ * adapter keeps no session state but the plans it names (every operation is one
  * BEGIN … COMMIT, its settings transaction-local), so reusing a session is
- * invisible to it; a session whose operation failed is discarded, never reused.
- * `connectNativePostgres` with its own per-operation sessions stays proved by
- * the suites that pass it directly (postgres-chain, the race suites).
+ * invisible to it, as a pooler's is in production; a session whose operation
+ * failed is discarded, never reused. `connectNativePostgres` with its own
+ * sessions stays proved by the suites that pass it directly (postgres-chain,
+ * the race suites).
  */
-function pooledDatabase(url: string, wrap: NonNullable<NativePostgresOptions["connection"]> = (connection) => connection): { db: Database; pool: Pool } {
+function pooledConnection(url: string): { connection: PostgresConnection; close(): Promise<void> } {
   const pool = new Pool({ connectionString: url, max: POOL_SESSIONS, pipeline: true });
   // A dropped database ends its idle sessions; that is not a test failure.
   pool.on("error", () => undefined);
@@ -321,8 +325,40 @@ function pooledDatabase(url: string, wrap: NonNullable<NativePostgresOptions["co
       },
     };
   };
-  const db = createPostgresDatabase(url, { connect: (connectionString) => wrap(connectNativePostgres(connectionString, { createClient })) });
-  return { db, pool };
+  return { connection: connectNativePostgres(url, { createClient }), close: () => pool.end() };
+}
+
+/** The application names no sequence, lock or session itself (plain-sql.ts): a statement that does fails its test. */
+function plainSqlOnly(connection: PostgresConnection): PostgresConnection {
+  return {
+    async run(statements, how) {
+      for (const { text } of statements) {
+        const special = specialSql(text);
+        if (special) throw new Error(`The store asks PostgreSQL for ${special} itself. Use a constraint, a guarded write or holdRows: ${text.slice(0, 200)}`);
+      }
+      return connection.run(statements, how);
+    },
+  };
+}
+
+/**
+ * `SCALIUS_TEST_POSTGRES_MODULE` names a file that exports this: it gets every store as the suites would, and may
+ * change it first or put its own way there in between. So the same suites run on a store an upgrade made, through a
+ * pooler, or through the connection a host will hand the Worker (`env.POSTGRES_CONNECTION`).
+ */
+export type PrepareTestStore = (store: { url: string; name: string }) => Promise<{
+  /** What the application runs on; without one, the suites' own pool on `url`. */
+  connection?: PostgresConnection;
+  /** Where the suites' raw `client` looks and writes, and the pool without a `connection`; `store.url` without one. */
+  url?: string;
+  close?(): Promise<void>;
+}>;
+
+async function preparedStore(store: { url: string; name: string }): Promise<Awaited<ReturnType<PrepareTestStore>>> {
+  const file = process.env.SCALIUS_TEST_POSTGRES_MODULE?.trim();
+  if (!file) return {};
+  const { prepareTestStore } = await import(/* @vite-ignore */ file) as { prepareTestStore: PrepareTestStore };
+  return prepareTestStore(store);
 }
 
 /** A fresh database on the disposable server: the canonical schema and the migration seed. */
@@ -340,17 +376,19 @@ export async function createNativePostgres(options: NativePostgresOptions): Prom
   const admin = new Client({ connectionString: serverUrl, application_name: name });
   const url = new URL(serverUrl);
   url.pathname = `/${name}`;
-  const client = new Client({ connectionString: url.toString(), types: { getTypeParser: parseBigint } });
-  const { db, pool } = pooledDatabase(url.toString(), options.connection);
+  let client: Client | undefined;
+  let prepared: Awaited<ReturnType<PrepareTestStore>> = {};
+  let pooled: ReturnType<typeof pooledConnection> | undefined;
   let created = false;
   let closing: Promise<void> | undefined;
   const close = (): Promise<void> => closing ??= (async () => {
     try {
-      await client.end().catch(() => undefined);
+      await client?.end().catch(() => undefined);
+      await prepared.close?.().catch(() => undefined);
       if (created) await admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
     } finally {
       try {
-        await pool.end().catch(() => undefined);
+        await pooled?.close().catch(() => undefined);
         await admin.end();
       } finally {
         open.delete(close);
@@ -374,8 +412,13 @@ export async function createNativePostgres(options: NativePostgresOptions): Prom
     created = true;
     // A copy does not take its template's settings: as every store has it (postgres-jit.ts).
     await admin.query(`ALTER DATABASE ${name} SET jit = off`);
+    prepared = await preparedStore({ url: url.toString(), name });
+    const reached = prepared.url ?? url.toString();
+    client = new Client({ connectionString: reached, types: { getTypeParser: parseBigint } });
     await client.connect();
-    return { db, client, url: url.toString(), name, close };
+    const own = plainSqlOnly(prepared.connection ?? (pooled = pooledConnection(reached)).connection);
+    const connection = options.connection?.(own) ?? own;
+    return { db: createPostgresDatabase(connection), connection, client, url: reached, name, close };
   } catch (error) {
     await close().catch(() => undefined);
     throw error;

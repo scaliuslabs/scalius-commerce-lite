@@ -11,14 +11,14 @@
 import { randomUUID } from "node:crypto";
 import { Pool, type PoolClient } from "pg";
 
-import { createPostgresDatabase, type PostgresHttpConnection } from "../postgres-adapter";
+import { createPostgresDatabase, type PostgresConnection } from "../postgres-adapter";
 import type { Database } from "../types";
 import type { NativePostgres } from "./postgres-native";
 
 /** A write that changes nothing (`holdRows`), as PostgreSQL is sent it. */
 const HOLD = /^\s*update "(\w+)" set "(\w+)" = "\1"\."\2" where /i;
 const NAMED_HOLD = /^\s*insert into "checkout_fences"[\s\S]*'hold:|^\s*insert into "checkout_fences"[\s\S]*set "revision" = "checkout_fences"\."revision"\s*$/i;
-const BEGIN = { RepeatableRead: "REPEATABLE READ", ReadCommitted: "READ COMMITTED", Serializable: "SERIALIZABLE" } as const;
+const BEGIN = { RepeatableRead: "REPEATABLE READ", ReadCommitted: "READ COMMITTED" } as const;
 
 export interface Step {
   statement: string;
@@ -46,38 +46,30 @@ export function steppedPostgres(store: Pick<NativePostgres, "url">, options: { n
   pool.on("error", () => undefined);
   let reruns = 0;
   let after: Parameters<SteppedPostgres["step"]>[0] = null;
-  const asked = new WeakMap<object, { sql: string; params: readonly unknown[] }>();
   const run = async (session: PoolClient, sql: string, params: readonly unknown[]) => {
     const result = await session.query({ text: sql, values: [...params], rowMode: "array" });
-    return { rows: result.rows as unknown[], fields: result.fields.map((field) => ({ name: field.name, dataTypeID: field.dataTypeID })) };
+    return { rows: result.rows as unknown[][], fields: result.fields.map((field) => ({ name: field.name, dataTypeID: field.dataTypeID })) };
   };
   const inSession = async <T>(work: (session: PoolClient) => Promise<T>): Promise<T> => {
     const session = await pool.connect();
     try { return await work(session); } finally { session.release(); }
   };
-  const connection = {
-    query(sql: string, params: readonly unknown[]) {
-      let result: Promise<unknown> | undefined;
-      const query = { then: (done: never, failed: never) => (result ??= inSession((session) => run(session, sql, params))).then(done, failed) };
-      asked.set(query, { sql, params });
-      return query;
-    },
-    transaction: (queries: object[], { isolationLevel, readOnly }: { isolationLevel: keyof typeof BEGIN; readOnly: boolean }) => inSession(async (session) => {
-      const statements = queries.map((query) => asked.get(query)!);
-      await session.query(`BEGIN ISOLATION LEVEL ${options.naive && !readOnly ? "READ COMMITTED" : BEGIN[isolationLevel]}${readOnly ? " READ ONLY" : ""}`);
+  const connection: PostgresConnection = {
+    run: (statements, { isolation, readOnly }) => inSession(async (session) => {
+      await session.query(`BEGIN ISOLATION LEVEL ${options.naive && !readOnly ? "READ COMMITTED" : BEGIN[isolation]}${readOnly ? " READ ONLY" : ""}`);
       try {
         const results = [];
         let at = 0;
         const of = statements.length - 1;
-        for (const { sql, params } of statements) {
-          if (options.naive && (HOLD.test(sql) || NAMED_HOLD.test(sql))) {
+        for (const { text, values } of statements) {
+          if (options.naive && (HOLD.test(text) || NAMED_HOLD.test(text))) {
             results.push({ rows: [], fields: [] });
             at += 1;
             continue;
           }
-          results.push(await run(session, sql, params));
-          if (readOnly || sql.startsWith("SET LOCAL")) continue;
-          await after?.({ statement: sql, at, of });
+          results.push(await run(session, text, values));
+          if (readOnly || text.startsWith("SET LOCAL")) continue;
+          await after?.({ statement: text, at, of });
           at += 1;
         }
         await session.query("COMMIT");
@@ -87,8 +79,8 @@ export function steppedPostgres(store: Pick<NativePostgres, "url">, options: { n
         throw error;
       }
     }),
-  } as unknown as PostgresHttpConnection;
-  const db = createPostgresDatabase(store.url, { connect: () => connection, onSerializationRetry: () => { reruns += 1; } });
+  };
+  const db = createPostgresDatabase(connection, { onSerializationRetry: () => { reruns += 1; } });
   const exec: SteppedPostgres["exec"] = async (sql, values) => (await pool.query(sql, values)).rows as Array<Record<string, unknown>>;
   return {
     db, exec, step: (next) => { after = next; }, reruns: () => reruns, close: () => pool.end(),

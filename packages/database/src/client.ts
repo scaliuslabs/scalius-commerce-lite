@@ -41,8 +41,9 @@ function whenFirstQueried(provider: "turso" | "postgres", load: () => Promise<Re
 /**
  * Compose a database client for the current request or Worker event.
  *
- * D1 remains the default. Complete Turso or PostgreSQL credentials select the
- * corresponding adapter unless DATABASE_PROVIDER explicitly pins one provider.
+ * D1 remains the default. Complete Turso or PostgreSQL credentials, or a
+ * connection the host hands over, select the corresponding adapter unless
+ * DATABASE_PROVIDER explicitly pins one provider.
  */
 export function getDb(env?: DatabaseEnvironment): Database {
   const config = resolveDatabaseConfiguration(env);
@@ -53,15 +54,16 @@ export function getDb(env?: DatabaseEnvironment): Database {
   }
 
   if (config.provider === "postgres") {
-    const { connectionString, transport } = config;
     return whenFirstQueried("postgres", async () => {
       const [{ postgresCallbacks }, connect] = await Promise.all([
         import("./postgres-callbacks"),
-        transport === "neon-http"
-          ? import("./postgres-neon").then((driver) => driver.connectNeonPostgres)
-          : import("./postgres-native").then((driver) => driver.connectNativePostgres),
+        config.transport === "given"
+          ? () => config.connection
+          : config.transport === "neon-http"
+            ? import("./postgres-neon").then((driver) => () => driver.connectNeonPostgres(config.connectionString))
+            : import("./postgres-native").then((driver) => () => driver.connectNativePostgres(config.connectionString)),
       ]);
-      return postgresCallbacks(connectionString, { connect });
+      return postgresCallbacks(connect());
     });
   }
 
@@ -81,7 +83,7 @@ export function getDatabaseProviderForClient(
 /** Allocate inside the order INSERT; PostgreSQL sequences may leave gaps on rollback. */
 export function nextOrderNumberSql(database: Database): SQL<number> {
   if (getDatabaseProviderForClient(database) === "postgres") {
-    return sql<number>`nextval('scalius_compat.order_number_seq')`;
+    return sql<number>`scalius_compat.next_order_number()`;
   }
   return sql<number>`(SELECT coalesce(max("order_number"), ${FIRST_ORDER_NUMBER - 1}) + 1 FROM "orders")`;
 }

@@ -156,6 +156,7 @@ export const apps = [
       "TURSO_AUTH_TOKEN",
       "POSTGRES_DATABASE_URL",
       "HYPERDRIVE",
+      "POSTGRES_CONNECTION",
       "DATABASE_MIGRATION_FREEZE",
       // Derived at Worker entry from SCALIUS_SECRET (apps/api/src/runtime/runtime-env.ts).
       "BETTER_AUTH_SECRET",

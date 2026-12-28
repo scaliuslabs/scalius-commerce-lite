@@ -27,6 +27,7 @@ import { conversationSearchPostgresCollation } from "./conversation-workspace";
 import { FTS5_HTML_TEXT_MIGRATION } from "./fts5-update-guards";
 import { splitSchemaMigrationStatements } from "../src/schema-upgrade";
 import { POSTGRES_TRIGGER_HOLDS_MIGRATION, postgresTriggerHoldSql } from "../src/postgres-trigger-holds";
+import { POSTGRES_STORE_FUNCTIONS_MIGRATION, POSTGRES_STORE_FUNCTIONS_SQL } from "./postgres-store-functions";
 import { statusGuardByTrigger, statusGuardPostgresCheck } from "../src/status-guards";
 import {
   SEARCH_FOLD_TABLE,
@@ -743,6 +744,7 @@ export async function compileCanonicalPostgresSchema(
       ...cacheDepFunction,
       ...compiledTriggers,
       ...changeLog,
+      ...(cutIncludes(options.beforeMigration, POSTGRES_STORE_FUNCTIONS_MIGRATION) ? POSTGRES_STORE_FUNCTIONS_SQL : []),
       ...(searchIndex?.rebuild ?? []),
       ...(searchIndex?.indexes ?? []),
       `${POSTGRES_JIT_OFF_SQL};`,

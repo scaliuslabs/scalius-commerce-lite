@@ -1,7 +1,7 @@
 // Test-only: a database that fails at a chosen call. `createFaults` counts the
 // application's calls (a statement on its own, or a batch) and fails the
 // armed one: before it runs, or once it committed with its answer lost.
-import type { PostgresHttpConnection } from "../postgres-adapter";
+import type { PostgresConnection } from "../postgres-connection";
 
 /** One failure armed at a time, counted in database calls. */
 export function createFaults() {
@@ -60,24 +60,7 @@ export function faultyD1(binding: D1Database, faults: Faults): D1Database {
   } as unknown as D1Database;
 }
 
-/** The same for the PostgreSQL adapter's connection: a read on its own, or a transaction. */
-export function faultyPostgres(connection: PostgresHttpConnection, faults: Faults): PostgresHttpConnection {
-  const plain = new WeakMap<object, ReturnType<PostgresHttpConnection["query"]>>();
-  const wrap = (query: ReturnType<PostgresHttpConnection["query"]>) => {
-    const wrapped = new Proxy(query, {
-      get(target, name) {
-        const value = Reflect.get(target, name, target) as unknown;
-        if (typeof value !== "function") return value;
-        const method = value.bind(target) as (...values: unknown[]) => unknown;
-        if (name !== "then") return method;
-        return (resolve: (value: unknown) => unknown, reject: (error: unknown) => unknown) => faults.run(async () => await target).then(resolve, reject);
-      },
-    });
-    plain.set(wrapped, query);
-    return wrapped;
-  };
-  return {
-    query: (text, params) => wrap(connection.query(text, params)),
-    transaction: (queries, options) => faults.run(() => connection.transaction(queries.map((query) => plain.get(query) ?? query), options)),
-  };
+/** The same for a PostgreSQL connection: a read on its own, or a transaction. */
+export function faultyPostgres(connection: PostgresConnection, faults: Faults): PostgresConnection {
+  return { run: (statements, how) => faults.run(() => connection.run(statements, how)) };
 }
