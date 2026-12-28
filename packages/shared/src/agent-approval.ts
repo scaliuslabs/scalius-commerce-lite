@@ -24,7 +24,7 @@ export const NO_EFFECT_FIELDS: ReadonlySet<string> = new Set([
   "revision", "aggregateRevision", "basePublishedRevision", "quoteFingerprint",
   "expected", "expectedRevision", "expectedVersion", "expectedAggregateRevision", "expectedStockVersion",
   "expectedDraftRevision", "expectedPublishedRevision", "expectedPriceMinor", "expectedCost",
-  "expectedTaxExempt", "expectedTaxExemptionId", "expectedQuoteFingerprint",
+  "expectedTaxExempt", "expectedTaxExemptionId", "expectedQuoteFingerprint", "expectedPermissions",
   // `expectedTotalMinor` and `expectedAmountDueMinor` are not here: the order
   // runs only at that total, so the page shows it as the order's total.
 ]);
