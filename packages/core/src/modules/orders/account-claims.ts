@@ -82,7 +82,7 @@ function provenContactCondition(customerId: string): SQL {
  * The account must also have PROVEN (by a sign-in code) the order's phone or
  * email: a contact only typed into the account proves nothing, so a receipt
  * on a shared device never moves the order, its keys or its messages to
- * someone else's account (rules/orders/claim-needs-proven-contact.md). This
+ * someone else's account. This
  * changes only private account ownership; the merchant CRM customer link's
  * already-counted order metrics remain untouched.
  */

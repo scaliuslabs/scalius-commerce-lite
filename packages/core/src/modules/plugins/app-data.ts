@@ -212,7 +212,7 @@ export function appDataDeleteStatements(db: Database, pluginId: string) {
     db.delete(pluginCronRuns).where(eq(pluginCronRuns.pluginId, pluginId)),
     // Its data is gone, so a reinstall runs every data update again.
     db.delete(pluginMigrations).where(eq(pluginMigrations.pluginId, pluginId)),
-    // Plugin namespaces are plugin ids (COMMERCE-HOOKS H4); values cascade.
+    // Plugin namespaces are plugin ids; values cascade.
     db.delete(customFieldDefinitions).where(eq(customFieldDefinitions.namespace, pluginId)),
     // Its object types and, by cascade, their records.
     db.delete(objectTypes).where(eq(objectTypes.namespace, pluginId)),

@@ -4,7 +4,7 @@
 // docs/ADMIN-QUALITY.md lists them; `analysis.test.mjs` keeps the two in step.
 //
 // Geometry and copy-leak rules gate. Heuristics (and timing) stay advisory
-// until the shared components carry the `data-slot` names (Wave B).
+// while shared components lack `data-slot` names.
 
 export const RULES = Object.freeze({
   render: { gating: true, impact: "critical", polish: ["R1"], what: "The page shows the error or not-found screen, or the document answers 4xx/5xx" },

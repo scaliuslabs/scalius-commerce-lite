@@ -6,7 +6,7 @@ import { readCommitSeq } from "../cache-frontier";
 const READ_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 /**
- * Read-your-writes for the merchant (CACHE-DESIGN §6.10): a successful admin
+ * Read-your-writes for the merchant: a successful admin
  * write answers with `X-Scalius-Commit-Seq`, the store's change clock after
  * the handler committed. The dashboard carries it into "view on store" links
  * (`_sv`), and the storefront refreshes its frontier to at least that value

@@ -1,4 +1,4 @@
-// Event outbox dispatch (COMMERCE-HOOKS H3). Rows are written only by SQL
+// Event outbox dispatch. Rows are written only by SQL
 // triggers in the domain write's transaction; the API drains them right after
 // that write (`waitUntil`) and on every scheduled tick:
 //

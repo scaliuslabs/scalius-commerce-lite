@@ -1,4 +1,4 @@
-// Admin OpenAPI routes for webhook endpoints (COMMERCE-HOOKS H3): list,
+// Admin OpenAPI routes for webhook endpoints: list,
 // create (the signing secret is returned once), edit, enable/disable, delete,
 // rotate the secret, send a test, and the per-endpoint delivery log.
 

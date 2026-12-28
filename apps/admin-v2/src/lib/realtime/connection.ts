@@ -1,6 +1,6 @@
 /**
- * The dashboard's one WebSocket to the store's realtime hub
- * (docs/platform/REALTIME.md). Small on purpose: it loads lazily with the
+ * The dashboard's one WebSocket to the store's realtime hub.
+ * Small on purpose: it loads lazily with the
  * admin frame (components/admin/realtime/RealtimeBridge.tsx).
  *
  * - One socket per browser, not per tab: the tab holding the Web Lock opens

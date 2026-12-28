@@ -1,6 +1,5 @@
 // Test fixtures only. An order's stock hold is its ledger: a release or
-// deduct needs the order's own reserve movement (rules/inventory/
-// release-and-deduct-need-open-reservation.md), so a seeded "reserved" order
+// deduct needs the order's own reserve movement, so a seeded "reserved" order
 // gets one, with the counters it moved.
 
 /**

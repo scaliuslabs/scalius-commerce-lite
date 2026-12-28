@@ -1,6 +1,6 @@
 // One analytics request's context: the store currency and country, read once per request, and the store's
 // time zone (resolved at Worker entry with the platform settings, so it costs no read). Nothing here outlives the
-// request (no module state): a Worker isolate serves many stores' requests.
+// request (no module state): a Worker isolate serves many requests, and settings change between them.
 import type { Database } from "@scalius/database/client";
 import { type StoreCurrency } from "../../settings";
 import { readStoreCurrency } from "../../markets";

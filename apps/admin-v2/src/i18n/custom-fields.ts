@@ -1,6 +1,6 @@
 import { defineMessages } from "./index";
 
-/** Custom data (COMMERCE-HOOKS H4): Settings › Custom data and the Custom data card on editors. */
+/** Custom data: Settings › Custom data and the Custom data card on editors. */
 export const customFieldMessages = defineMessages({
   en: {
     // Settings › Custom data

@@ -116,7 +116,7 @@ function platformEnvFields(stored: PlatformConfig, requestUrl: string | undefine
 }
 
 /**
- * The Platform-settings read of a public render (CACHE-DESIGN.md section 6.4).
+ * The Platform-settings read of a public render.
  *
  * Worker entry resolves the platform origins mirror-first, and the mirror may lag the
  * settings row. A render inside a dependency scope must not bake that hint

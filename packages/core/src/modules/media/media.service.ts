@@ -644,7 +644,7 @@ const STALLED_SECONDS = 15 * 60;
  * stall period), which are finished, or abandoned once they have expired. A
  * session that fails is touched, so it goes to the back of the line (a stalled
  * completion waits a stall period again) and never keeps the others waiting.
- * The scheduled upload sweep runs this; the admin route runs it on demand.
+ * Only the scheduled upload sweep runs this.
  */
 export async function reconcileExpiredMediaUploads(
     db: Database,

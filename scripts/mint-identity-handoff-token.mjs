@@ -2,7 +2,7 @@
 /**
  * Operator tool: mint one short-lived dashboard identity-handoff token.
  *
- * When a managed control plane owns the operator identity, it signs a token
+ * When your own identity provider signs administrators in, it signs a token
  * that the dashboard's Better Auth handoff endpoint verifies before it creates
  * an admin session. The signing key is derived from `SCALIUS_SECRET` with the
  * `identity-handoff` purpose, so no second secret is ever installed; the same
@@ -14,14 +14,14 @@
  *
  * The signature is plain HS256 over the compact JWT, computed here with
  * `node:crypto` so the tool has no dependencies an operator must install.
- * `scripts/mint-identity-handoff-token.test.mjs` verifies every token this
- * script mints with the Worker's own verifier, so the two cannot drift.
+ * Its test verifies every token this script mints with the Worker's own
+ * verifier, so the two cannot drift.
  *
  * The master secret is never accepted as an argument, never echoed, and never
  * logged. Requires Node 24.
  *
  *   pnpm exec node scripts/mint-identity-handoff-token.mjs \
- *     --issuer https://control-plane.example --audience scalius-dashboard \
+ *     --issuer https://id.example.com --audience scalius-dashboard \
  *     --email operator@example.com --role owner \
  *     --dashboard-url https://shop.example.com/dashboard --from-env
  */

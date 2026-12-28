@@ -72,7 +72,7 @@ const counted = (status: string, column: unknown) => sql<number>`sum(case when $
 
 /**
  * Names every computed column: aggregates that differ only by a bound value
- * have the same SQL text, and D1 keys result columns by name (AGENTS.md).
+ * have the same SQL text, and D1 keys result columns by name.
  */
 function aliased<T extends Record<string, unknown>>(fields: T): T {
   return Object.fromEntries(Object.entries(fields).map(([key, value]) => [

@@ -687,7 +687,7 @@ export interface CustomerOrderDetail {
     unitPrice: number;
     lineTotal: number;
     createdAt: string | null;
-    /** Wave B facts about the line (review, downloads, gift cards, warranty); absent until each feature ships. */
+    /** Facts about the line (review, downloads, gift cards, warranty); absent when it has none. */
     extras?: OrderLineExtras | null;
   }>;
   shipments: Array<CustomerOrderShipment & {

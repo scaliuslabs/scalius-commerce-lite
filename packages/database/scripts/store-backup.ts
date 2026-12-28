@@ -1,7 +1,7 @@
 // The off-site copy of a store: its D1 database and media, encrypted, in an
 // S3-compatible bucket another account or provider owns. Time Travel restores
 // only a database that still exists in the same account; this rebuilds the
-// store without either. Operator guide: RECOVERY.md, "The off-site copy".
+// store without either.
 //
 //   store:backup create  --d1 <database> [--keep 30] [--config <wrangler config>]
 //   store:backup create  --file <provider dump> --provider turso|postgres

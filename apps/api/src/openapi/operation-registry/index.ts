@@ -94,7 +94,7 @@ export function operationMetadata(
   // The stable tier is the sealed app-name table (STABLE_APP_OPERATIONS).
   const sealed = STABLE_OPERATION_IDS.has(operationId);
   // v2.0 locks the app API only: the headless storefront contract is beta
-  // until a later 2.x seals it (README.md beside this file).
+  // (README.md beside this file).
   if (surface === "storefront" && sealed) {
     throw new Error(`${operationId}: the storefront API is beta; no storefront operation is stable.`);
   }

@@ -507,8 +507,8 @@ export async function getStorefrontProductBySlug(db: Database, slug: string, pri
     // The page's market: its SKUs, "from" price and EMI line in its prices
     // (a neutral market and the root keep the rows as read).
     const pageMarket = await pageMarketPromise;
-    // Surcharges and fixed bundle tiers take the market's policy as checkout does
-    // (rules/money/store-amounts-convert-once.md); a neutral market keeps them as read.
+    // Surcharges and fixed bundle tiers take the market's policy as checkout does;
+    // a neutral market keeps them as read.
     const priced = pageMarket !== null && !isNeutralMarketPricing(pageMarket);
     const presentSurcharge = marketShopAmounts(pageMarket, "add_on");
     const presentTierPrice = marketShopAmounts(pageMarket, "price");

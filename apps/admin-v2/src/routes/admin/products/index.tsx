@@ -299,7 +299,7 @@ function ProductsPage() {
           canTrash: can.canDelete,
           canRestore: can.canRestore,
           canDelete: can.canPermanentDelete,
-          // Stock history keeps a product in Trash (AGENTS.md), so never offer a delete that fails.
+          // Stock history keeps a product in Trash, so never offer a delete that fails.
           canDeleteRow: (row) => !row.hasStockHistory,
           deleteBlockedNote: (count) => t("keptForHistoryNote", { count }),
           run: async (action, rows) => {

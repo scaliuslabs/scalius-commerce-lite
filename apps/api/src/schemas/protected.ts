@@ -1,4 +1,4 @@
-// Protected customer data in route schemas (COMMERCE-HOOKS H5): a buyer
+// Protected customer data in route schemas: a buyer
 // contact field is marked once here with its category, and an app without
 // that category's scope reads it as null (plugins/protected-response.ts).
 // Buyer answers given to apps (H13) are marked `x-scalius-app-owned`: an

@@ -1,8 +1,8 @@
 /**
- * The realtime hub's wire contract (docs/platform/REALTIME.md), shared by the
+ * The realtime hub's wire contract, shared by the
  * API Worker's hub (apps/api/src/realtime) and the dashboard client
  * (apps/admin-v2/src/lib/realtime). Notices carry ids, kinds, states and
- * revisions only: never PII, message text or money (COMMERCE-HOOKS H3).
+ * revisions only: never PII, message text or money.
  */
 
 /** The topics a staff socket can hear. Each one is granted by a permission (below). */

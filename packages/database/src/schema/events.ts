@@ -1,4 +1,4 @@
-// Event outbox and webhooks (COMMERCE-HOOKS H3).
+// Event outbox and webhooks.
 //
 // `event_outbox` rows are written only by SQL triggers in the same
 // transaction as the domain write (scripts/event-outbox-triggers.ts): ids,

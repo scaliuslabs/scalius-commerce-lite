@@ -1,4 +1,4 @@
-// A line's delivery message on the staff order (rules/orders/buyer-line-delivery-message.md):
+// A line's delivery message on the staff order:
 // one operation writes, replaces or removes it under its revision, and one
 // reveals it to staff who may write it. Both need the digital-access
 // permission and are dashboard-only: the text is a buyer's sign-in in the

@@ -1,7 +1,6 @@
-// The 30 merchant tasks of the agent release bar (audit AGENT-TOOLING-SPEC
-// §4.6). Each one is the tool-call script a careful model would run through
-// the MCP server, the tables it may change, and the postconditions checked in
-// the database afterwards. `grant` is Operator unless the task cannot run
+// The 30 merchant tasks of the agent release bar. Each one is the tool-call
+// script a careful model would run through the MCP server, the tables it may
+// change, and the postconditions checked in the database afterwards. `grant` is Operator unless the task cannot run
 // there; `knownGap` records, verbatim, why the tool surface cannot finish it
 // yet (the harness fails if a gap closes without the list being updated).
 
@@ -624,7 +623,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
       const after = ctx.facts.after as { activeMethods?: unknown[]; gateways?: Array<{ id: string; countries?: string[] }> } | undefined;
       const cod = after?.gateways?.find((gateway) => gateway.id === "cod");
       const active = JSON.stringify(after?.activeMethods ?? []);
-      // COD's Bangladesh-only scope is a core declaration (AGENTS.md); methods_get lists only gateways, so it is not shown.
+      // COD's Bangladesh-only scope is a core declaration; methods_get lists only gateways, so it is not shown.
       return active.includes("cod") && (!cod || JSON.stringify(cod.countries) === JSON.stringify(["BD"])) ? [] : [`payments ${JSON.stringify(after)}`];
     },
   },

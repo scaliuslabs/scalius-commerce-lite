@@ -4,7 +4,7 @@
  * (components/admin/realtime/RealtimeBridge.tsx). Until it does (or when it
  * never can), subscriptions wait and editors simply show no presence.
  *
- * Presence on an editor (docs/platform/REALTIME.md, DESIGN.md W1-W6): pass
+ * Presence on an editor (DESIGN.md W1-W6): pass
  *
  *   <PresenceSlot presenceKey={presenceKey("product", id)} revision dirty changedFields onLoadLatest />
  *

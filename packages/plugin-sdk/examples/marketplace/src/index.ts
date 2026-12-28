@@ -27,7 +27,7 @@
 // and `payout.updated` record what the provider answered.
 //
 // A refund of units a seller was already paid for is clawed back from the
-// seller's paid payouts with `payouts.reverse` (COMMERCE-HOOKS H18): when the
+// seller's paid payouts with `payouts.reverse`: when the
 // `refund.updated` event lands, and at each settlement for anything left.
 // Each reversal is recorded in `seller_reversals` before it is sent, under
 // `mkt-rev:<seller>:<currency>:<round>`; one whose answer is unknown is

@@ -1,4 +1,4 @@
-// The public shape of a storefront-visible custom field (COMMERCE-HOOKS H4),
+// The public shape of a storefront-visible custom field,
 // shared by every buyer read that carries `customFields`.
 import { z } from "@hono/zod-openapi";
 import { CUSTOM_FIELD_TYPES } from "@scalius/shared/custom-fields";

@@ -185,7 +185,7 @@ interface Env {
 
   // The realtime hub: one Durable Object per store that fans out change
   // notices, presence and save notices to staff dashboards over hibernatable
-  // WebSockets (src/realtime/hub.ts, docs/platform/REALTIME.md).
+  // WebSockets (src/realtime/hub.ts).
   REALTIME_HUB?: DurableObjectNamespace<import("./realtime/hub").RealtimeHub>;
 
   // The built dashboard SPA (apps/admin-v2/dist). Absent under `pnpm dev`,

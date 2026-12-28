@@ -1,4 +1,4 @@
-// Buyer uploads (COMMERCE-HOOKS H17): stage a file a buyer gives an app's
+// Buyer uploads: stage a file a buyer gives an app's
 // `file` input, let the buyer take it back, list an order's files, and sweep
 // the ones no order took. The API route sniffs and bounds the bytes before
 // anything here runs; every object lives under `private/buyer-uploads/` and

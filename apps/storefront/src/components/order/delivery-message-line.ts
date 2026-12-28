@@ -1,4 +1,4 @@
-// A line's delivery message (rules/orders/buyer-line-delivery-message.md): the
+// A line's delivery message: the
 // store's own words for this item (a sign-in, an instruction, a link), as
 // secret as a licence key. Only the signed-in account's order names one
 // (`extras.message`: an id and a date, never its text); the buyer reveals it

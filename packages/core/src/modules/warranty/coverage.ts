@@ -1,4 +1,4 @@
-// App coverage on the store's own warranty records (COMMERCE-HOOKS H21). An
+// App coverage on the store's own warranty records. An
 // app that sells protection issues one native warranty record per protected
 // unit of an order line, under its own plan (an app-owned policy keyed by the
 // app's plan key, revisioned like the store's), and voids units when they are

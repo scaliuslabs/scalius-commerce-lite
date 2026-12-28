@@ -1,4 +1,4 @@
-// What apps let float over the page covers nothing of the store's (rules/apps/apps-float-in-the-stores-boxes.md):
+// What apps let float over the page covers nothing of the store's:
 // headless Chromium on the gallery's product pages (apps/storefront/scripts/gallery-server.mjs), whose shop has one,
 // two or three floating apps, a bar and a dialog, the phone's tab bar, the buy bar and the cookie question.
 //

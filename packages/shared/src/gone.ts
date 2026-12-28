@@ -54,7 +54,7 @@ export function goneProviderOperationSentence(port: string, operation: string): 
 }
 
 /**
- * Dashboard operations that left because the app operation does the same (rules/apps/one-operation-per-command.md),
+ * Dashboard operations that left because the app operation does the same,
  * with that one. No app could call them: an assistant's saved plan or a script of the command line reads the sentence.
  */
 export const GONE_OPERATIONS: Readonly<Record<string, string>> = {

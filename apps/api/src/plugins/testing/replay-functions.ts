@@ -1,4 +1,4 @@
-// A released bundle's functions, run as a store runs them (tests/replay/bundles.test.ts): the
+// A released bundle's functions, run as a store runs them: the
 // buyer's real cart check and checkout quote (a browser's storefront context `checkout/validate`
 // and `checkout/quote`, the routes themselves) on a seeded store with the release installed and
 // approved. Every function and buyer UI extension those requests reach runs through the host the
@@ -126,7 +126,7 @@ export const REPLAY_NOW = Date.UTC(2027, 0, 15, 9, 30);
 /** Real time an isolate run may take before it is recorded "timed out" and its worker terminated. */
 const ISOLATE_DEADLINE_MS = 10_000;
 
-/** What crossed the sandbox boundary on one run, for its digests (tests/replay/replay-compat.ts). */
+/** What crossed the sandbox boundary on one run, for its digests. */
 interface ReplayRunTrace {
   /** `{ point, input, seed }` as the isolate received them. */
   call: unknown;

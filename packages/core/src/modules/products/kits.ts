@@ -15,7 +15,7 @@
 //   display only, computed on read.
 //
 // Checkout sells a kit as its components through `cart.transform` expand
-// (checkout/cart-transform.ts): rules/catalog/kits-sell-as-components.md.
+// (checkout/cart-transform.ts).
 import { sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { allocateProportionalMinor } from "@scalius/shared/money-allocation";
 import { ONLINE_STORE_CHANNEL_ID } from "@scalius/shared/sales-channels";

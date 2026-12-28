@@ -456,7 +456,7 @@ const revokeAllRoute = createRoute({
     exposure: "excluded",
     risk: "security",
     limits: { request: 16_384, response: 16_384 },
-    reason: "Emergency tenant-wide credential kill switch; only a live 2FA-verified Super Admin browser session may invoke it.",
+    reason: "Emergency store-wide credential kill switch; only a live 2FA-verified Super Admin browser session may invoke it.",
     stability: "internal",
   },
   method: "post", path: "/revoke-all", tags: ["Admin - Agent Access"],

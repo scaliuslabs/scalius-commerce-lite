@@ -1,11 +1,11 @@
-// Where an order came from (COMMERCE-HOOKS H2). Pure: the database CHECK, the
+// Where an order came from. Pure: the database CHECK, the
 // order writers, the admin API, CSV export, agent operations and the
 // dashboard share this vocabulary.
 //
 // `channel` is the surface that created the order and is set once by the
 // creating path: the storefront checkout (`online_store`), a staff member in
-// the dashboard (`admin`), a buyer agent's checkout (`agent`), and later the
-// point of sale (`pos`) and external apps or plugins (`app`).
+// the dashboard (`admin`), a buyer agent's checkout (`agent`), an in-person
+// sale (`pos`) or an app (`app`).
 //
 // `channelSource` narrows it with a merchant label, stored as a lowercase
 // slug of at most 64 characters: where a dashboard order came in (facebook,

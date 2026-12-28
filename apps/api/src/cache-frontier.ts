@@ -1,20 +1,20 @@
 /**
- * The API's reads of the dependency-validated cache (DVC) change clock
- * (CACHE-DESIGN §6.2, §6.6, §6.7, §6.10). Each function is one statement, so
+ * The API's reads of the dependency-validated cache (DVC) change clock.
+ * Each function is one statement, so
  * the clock and the dependency rows come from one snapshot on every provider
  * (D1 and Turso run one statement atomically; PostgreSQL gives a statement
  * one snapshot under READ COMMITTED). Every statement goes through Drizzle's
  * SQLite dialect, which the PostgreSQL adapter compiles (`json_each` included).
  *
- * - `readValidationSnapshot`: the batch's one read (§6.6). The clock, the
+ * - `readValidationSnapshot`: the batch's one read. The clock, the
  *   pruning floor, the Platform settings row, and every key of the hit
  *   entries whose seq is above the entries' smallest s0. Key lists travel as
  *   one bound JSON value, never as one parameter per key (D1's 100-parameter
  *   limit).
- * - `readFrontierDelta`: the storefront frontier (§6.7).
+ * - `readFrontierDelta`: the storefront frontier.
  * - `checkHashedDependencies`: the frontier slow path; the storefront holds
  *   only key hashes, so the API hashes the rows it scans.
- * - `readCommitSeq`: the clock after an admin write (§6.10).
+ * - `readCommitSeq`: the clock after an admin write.
  *
  * The clock S is the larger of `cache_clock.seq` and the newest `cache_dep`
  * seq. On D1 and Turso the clock row is raised with every change, so both
@@ -228,8 +228,8 @@ export async function hasFrontierKey(request: Request, env: { SCALIUS_SECRET?: u
 }
 
 // ─── The frontier endpoints ─────────────────────────────────────────────────
-// GET /api/v1/storefront/frontier and POST /api/v1/storefront/frontier/check
-// (CACHE-DESIGN §6.7): internal, authenticated with the storefront's frontier
+// GET /api/v1/storefront/frontier and POST /api/v1/storefront/frontier/check:
+// internal, authenticated with the storefront's frontier
 // key, never cached, not part of the public contract. The Worker entry
 // answers them before the Platform settings, the route families and the
 // middleware chain: a quiet store's page hit blocks on this call, so it costs

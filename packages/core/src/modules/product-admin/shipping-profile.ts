@@ -1,4 +1,4 @@
-// A product's shipping profile on a write (rules/decisions/2026-10-24-shipping-profiles.md).
+// A product's shipping profile on a write.
 // The profile is the authority; `products.free_delivery` is its mirror, so
 // every write sets both (a database trigger refuses a row that disagrees).
 // `freeDelivery` is the deprecated alias older callers (imports, agents)

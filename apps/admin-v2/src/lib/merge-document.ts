@@ -1,6 +1,6 @@
 /**
- * The merge an editor runs when a save meets a newer revision
- * (docs/platform/REALTIME.md, "Merge rules"). Loaded only then (`import()`),
+ * The merge an editor runs when a save meets a newer revision.
+ * Loaded only then (`import()`),
  * so editors pay nothing for it until two saves meet.
  */
 import { formatNumber, translate } from "~/i18n";

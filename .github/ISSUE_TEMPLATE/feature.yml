@@ -19,7 +19,7 @@ body:
         - Merchant or store owner
         - Employee or operator
         - Buyer or customer
-        - Developer or platform operator
+        - Developer or whoever hosts the store
         - More than one group
     validations:
       required: true

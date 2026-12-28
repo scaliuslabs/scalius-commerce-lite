@@ -1,4 +1,4 @@
-// The `data` of a webhook delivery (COMMERCE-HOOKS H5): each resource type's
+// The `data` of a webhook delivery: each resource type's
 // sealed representation (`EVENT_REPRESENTATION_SCHEMAS`, @scalius/shared/events),
 // read here with a few indexed queries and built only through
 // `buildEventRepresentation`, so nothing the schema does not declare can leave

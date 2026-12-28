@@ -1,5 +1,5 @@
 // Parcels a courier still carries and has said nothing of for a while: which ones the store asks about,
-// and which the work list shows (rules/shipping/silent-parcels-are-asked.md). Every read here goes over
+// and which the work list shows. Every read here goes over
 // `delivery_shipments_open_idx`: a settled or own-courier parcel is not in it, so no history is walked.
 import { and, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import { getDatabaseProviderForClient, type Database } from "@scalius/database/client";

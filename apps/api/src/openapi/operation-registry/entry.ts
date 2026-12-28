@@ -124,7 +124,7 @@ export type OperationRegistryEntry = {
   /**
    * An opt-in grant scope: no preset grant (Read only, Operator, Full
    * automation) reaches the operation; a Custom grant whose permission
-   * snapshot holds the route permission does (AGENT-ACCESS.md).
+   * snapshot holds the route permission does.
    */
   grantScope?: AgentOperationGrantScope;
 };

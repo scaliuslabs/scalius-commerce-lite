@@ -1,5 +1,5 @@
-// The stored guard on each queue table's `status`
-// (rules/data/status-checks-match-declared-states.md): it refuses any status
+// The stored guard on each queue table's `status`:
+// it refuses any status
 // its declared list does not name. On SQLite it is two guard triggers per
 // table, one on insert and one on a status change, because adding a CHECK
 // there means rebuilding the table (every row written again, and on

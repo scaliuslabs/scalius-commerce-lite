@@ -214,10 +214,10 @@ export const orders = sqliteTable("orders", {
     deletedAt: integer("deleted_at", { mode: "timestamp" }),
     invoiceNumber: integer("invoice_number"),
     /**
-     * Where the order came from (COMMERCE-HOOKS H2), set once by the creating
+     * Where the order came from, set once by the creating
      * path: `online_store` (storefront checkout), `admin` (dashboard), `agent`
-     * (a buyer agent's checkout), later `pos` and `app`. It never changes
-     * after insert (trigger `orders_channel_immutable`).
+     * (a buyer agent's checkout), `pos` (an in-person sale), `app` (an app).
+     * It never changes after insert (trigger `orders_channel_immutable`).
      */
     channel: text("channel", { enum: ORDER_CHANNEL_VALUES }).notNull().default("online_store"),
     /** Merchant label within the channel (`facebook`, `walk_in`, a plugin id): a lowercase slug of at most 64. */

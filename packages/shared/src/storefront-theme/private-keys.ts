@@ -149,7 +149,7 @@ export const PRIVATE_HOOK_MAX = 40;
  * Where the store's controls sit on a private page (`privatePages.controls`):
  * the light or dark switch (where the theme offers it) and the market and
  * language forms (where the store sells in several), in the store's checkout
- * header (`header`, unset), in a strip at the page's end (`footer`), or not at
+ * header (`header`), in a strip at the page's end (`footer`, unset), or not at
  * all (`none`). Each is a host part, its look the `scheme` and `localization`
  * targets' tokens on the `chrome` row.
  */

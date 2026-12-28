@@ -15,7 +15,7 @@ import {
 } from "@scalius/shared/cache-frontier";
 
 /**
- * The storefront's per-data-center change frontier (CACHE-DESIGN §6.7): the
+ * The storefront's per-data-center change frontier: the
  * dependency hashes changed recently. A page hit is validated against it
  * while it is at most `CACHE_FRONTIER_STALE_MS` old (Δ for a strict request);
  * one older than Δ/2 is refreshed in the background. One Cache API object per

@@ -864,8 +864,8 @@ app.openapi(batchRoute, async (c) => {
 });
 
 // GET /storefront/frontier and POST /storefront/frontier/check: the
-// dependency-validated cache's change frontier for the storefront page cache
-// (CACHE-DESIGN §6.7). The Worker entry answers the storefront's calls before
+// dependency-validated cache's change frontier for the storefront page cache.
+// The Worker entry answers the storefront's calls before
 // this router (cache-frontier.ts); these routes give any other request to the
 // same paths the same answer.
 app.get("/frontier", (c) => serveCacheFrontierDelta(c.req.raw, c.env, () => c.get("db")));

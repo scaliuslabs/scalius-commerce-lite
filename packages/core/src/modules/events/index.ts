@@ -1,4 +1,4 @@
-// Event outbox and webhooks (COMMERCE-HOOKS H3). The catalog lives in
+// Event outbox and webhooks. The catalog lives in
 // `@scalius/shared/events`; rows are written by SQL triggers
 // (`@scalius/database` scripts/event-outbox-triggers.ts).
 

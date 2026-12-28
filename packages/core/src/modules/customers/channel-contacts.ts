@@ -1,4 +1,4 @@
-// The customer behind a chat-channel contact (COMMERCE-HOOKS H18): when a
+// The customer behind a chat-channel contact: when a
 // buyer first writes on WhatsApp, Messenger, … through a messaging app, the
 // inbox files the thread under a customer. On a phone channel (WhatsApp,
 // Viber) that is the customer the phone belongs to (`findContactCustomer`),

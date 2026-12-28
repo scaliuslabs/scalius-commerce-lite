@@ -101,7 +101,7 @@ export type StorefrontCartIssueCode =
      * (`undecidedLineIssues`). The cart check never raises it.
      */
     | "decision_required"
-    /** The store cannot hand this kind of item over yet (e.g. digital before Wave B). */
+    /** The store cannot hand this kind of item over (its type has no fulfiller). */
     | "fulfilment_unavailable"
     /**
      * A purchase option of the line is not offered by any active app
@@ -779,7 +779,7 @@ export function resolveStorefrontCartValidationFromRows(
     const marketContext = options.priceScope ? { id: options.priceScope.market?.id ?? BACKUP_MARKET_ID, country: options.priceScope.country ?? null } : undefined;
     const decimalPlaces = money.decimalPlaces;
     const priceIncrementMinor = money.incrementMinor;
-    // Every store amount converts once, under its policy (rules/money/store-amounts-convert-once.md).
+    // Every store amount converts once, under its policy.
     const conversion: StoreAmountConversion = { money, fx: options.priceScope?.market?.fx ?? null };
     const storeAmountsConvert = isForeignPresentment(money) || conversion.fx !== null;
     const presentSurcharge = (shopMinor: number) => storeAmountMinor(shopMinor, conversion, "add_on");

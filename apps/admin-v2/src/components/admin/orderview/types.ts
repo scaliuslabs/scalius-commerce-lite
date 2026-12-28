@@ -47,8 +47,8 @@ export interface OrderItem {
   /** Units left to hand over: never one whose money went back. */
   fulfillableQuantity: number;
   /**
-   * Wave B facts about the line, composed by the API (absent until each
-   * feature ships). Each card reads and narrows only its own key.
+   * Other features' facts about the line, composed by the API (absent when
+   * none has one). Each card reads and narrows only its own key.
    */
   extras?: OrderLineExtras;
 }

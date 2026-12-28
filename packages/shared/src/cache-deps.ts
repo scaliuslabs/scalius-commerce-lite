@@ -14,7 +14,7 @@
  * Grammar: `kind:id[:facet]`, or a bare constant (`srch`, `theme`, `store`).
  * Keys are opaque ASCII; ids are the row ids the database already uses.
  *
- * Invariants the triggers keep (audit/rewrite-2026-09-23/CACHE-DESIGN.md §6):
+ * Invariants the triggers keep:
  * - every buyer-visible committed change of a registered row advances every
  *   key its rule derives, from the old and the new row image, in the same
  *   transaction as the change (an update rule written for the new image gets
@@ -883,7 +883,7 @@ const CACHE_DEP_TABLE_RULES = {
     note: "A promotion limited to customer segments is never shown on public offer reads (it depends on who is signed in), so linking or unlinking a segment changes which promotions public reads list. Segment definitions and membership are private and evaluated live at checkout.",
     rules: everyChange([{ prefix: "promo:", columns: ["promotion_id"] }, { dep: "promo:*" }]),
   },
-  // --- Custom fields (COMMERCE-HOOKS H4) ----------------------------------------
+  // --- Custom fields ----------------------------------------
   custom_field_definitions: {
     kinds: ["cf"],
     noise: ["description", "validations", "revision", "created_at", "updated_at"],

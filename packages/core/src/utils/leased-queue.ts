@@ -1,4 +1,4 @@
-// The one machine of every leased-work table (rules/platform/one-outbox-kernel.md).
+// The one machine of every leased-work table.
 // A row waits, runs under a claim and a lease, and ends done, retries after
 // a backoff, is given up, or is cancelled. A queue declares only how it
 // differs (its names for these states, lease, attempt cap, backoff, error

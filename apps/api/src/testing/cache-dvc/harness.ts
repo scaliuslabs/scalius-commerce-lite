@@ -1,5 +1,5 @@
 /**
- * The DVC differential property harness (CACHE-DESIGN §7 items 1 and 4).
+ * The DVC differential property harness.
  *
  * One in-process API over a migrated, seeded SQLite store (D1 binding, or the
  * real Turso adapter over the same file), a two-level cache model and a
@@ -15,7 +15,7 @@
  *   metric).
  * - Storefront page cache (G1, Δ). Pages are composed from parts read through
  *   the part cache; hits are validated against a per-data-center frontier
- *   (§6.7) refreshed blocking, ahead of time, and by racing refreshers that
+ *   refreshed blocking, ahead of time, and by racing refreshers that
  *   land out of order. A served page must have a frontier no older than Δ,
  *   no dependency changed in (s0, F.S] by the ground-truth clock, and a body
  *   equal to the page rendered at F.S.
@@ -23,7 +23,7 @@
  * Writes are random row mutations of any table, curated service writes,
  * stock-band walks, category tree moves and clock jumps across scheduled
  * promotion boundaries. Optionally, writes are injected between the
- * statements of a render (the race mode of §7 item 4).
+ * statements of a render (the race mode).
  *
  * Everything random derives from one seed; a failure prints the seed and the
  * step to replay.
@@ -134,7 +134,7 @@ export interface DvcHarnessConfig {
   readonly collect?: boolean;
   /**
    * Negative control only: read the clock after the render instead of first,
-   * the ordering bug §6.8 L2 rules out. The race test proves it is caught.
+   * the ordering bug the race test proves is caught.
    */
   readonly lateClockRead?: boolean;
   readonly log?: (line: string) => void;
@@ -455,7 +455,7 @@ export class DvcHarness {
   }
 
   /**
-   * Race test primitive (§7 item 4): render `path` and commit `write` after
+   * Race test primitive: render `path` and commit `write` after
    * the render's clock read, just before its statement number `at` (0 = before
    * the first data read). An `at` past the last statement commits between the
    * render and the cache put. The result is stored as a miss would be.
@@ -917,7 +917,7 @@ export class DvcHarness {
     };
   }
 
-  /** One storefront page view in this data center. `sv` is the read-your-writes token (§6.10). */
+  /** One storefront page view in this data center. `sv` is the read-your-writes token. */
   async readPage(page: DvcPage, sv: number | null = null): Promise<"serve" | "slow" | "render"> {
     this.stats.pageReads += 1;
     if (sv !== null) this.stats.svReads += 1;
@@ -964,7 +964,7 @@ export class DvcHarness {
     return composePage(results);
   }
 
-  /** G1 at a page hit (CACHE-DESIGN §6.8). */
+  /** G1 at a page hit. */
   private async assertPageServe(page: DvcPage, entry: PageEntry, frontier: Frontier, sv: number | null): Promise<void> {
     const delta = this.config.deltaMs ?? 1000;
     const fail = (why: string, fresh?: string) => new DvcFailure(`[DVC] page hit violates G1 (${why}): ${page.name}`, this.pageReport(page, entry, frontier, fresh));

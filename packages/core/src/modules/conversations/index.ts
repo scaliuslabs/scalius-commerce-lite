@@ -1,6 +1,6 @@
 // Conversations domain: buyer and store threads, messages, image attachments
 // and support-request cases on the order thread (Wave A §4), and chat-channel
-// threads a messaging app delivers (COMMERCE-HOOKS H18).
+// threads a messaging app delivers.
 export * from "./browser";
 export {
   assertBuyerOrderAccess,

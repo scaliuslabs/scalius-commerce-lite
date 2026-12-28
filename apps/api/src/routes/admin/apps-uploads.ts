@@ -1,4 +1,4 @@
-// App uploads (COMMERCE-HOOKS H17): a file staff choose in an app's admin
+// App uploads: a file staff choose in an app's admin
 // form (a `file-field`, e.g. a CSV import). The dashboard sends it here
 // first, then posts the form with the upload id as the field's value; the
 // app hands the id to a background job and reads the file in slices

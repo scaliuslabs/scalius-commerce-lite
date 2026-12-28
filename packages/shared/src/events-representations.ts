@@ -1,4 +1,4 @@
-// Sealed event representations (COMMERCE-HOOKS H5): the `data` of a webhook
+// Sealed event representations: the `data` of a webhook
 // delivery, one schema per resource type under `EVENTS_API_VERSION`. Part of
 // the public webhook API: within a version a representation only gains
 // fields (events.representations.snapshot.json and its additive check gate

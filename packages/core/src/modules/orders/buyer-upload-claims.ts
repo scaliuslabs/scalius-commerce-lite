@@ -1,4 +1,4 @@
-// Binding buyer uploads to the order that uses them (COMMERCE-HOOKS H17):
+// Binding buyer uploads to the order that uses them:
 // part of the order commit, so the orders domain owns it (the buyer-uploads
 // domain stages, lists and sweeps the files).
 //

@@ -5,8 +5,8 @@
 // (`dashboard.webhooks.*`, internal). An app's endpoint must be on one of its
 // approved hosts, for event topics and customer data its grant covers; each
 // delivery re-checks that grant (plugins/webhook-access.ts), and uninstalling
-// the app deletes its subscriptions. Deliveries are signed like every webhook
-// (COMMERCE-HOOKS H3); the secret is returned once, at create.
+// the app deletes its subscriptions. Deliveries are signed like every webhook;
+// the secret is returned once, at create.
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";

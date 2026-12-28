@@ -3,7 +3,7 @@ import { useNavigate, type RouterHistory } from "@tanstack/react-router";
 
 /**
  * A list's search term lives in this tab's session, never in the URL: search
- * terms can be phone numbers, emails or codes (AGENTS.md). Lists are keyed by
+ * terms can be phone numbers, emails or codes. Lists are keyed by
  * name ("products", "customers", …), and each tab by its own key
  * (`listSearchKey`), so a term typed in one tab never filters another. To
  * open a list already searched, write the term first and then navigate:

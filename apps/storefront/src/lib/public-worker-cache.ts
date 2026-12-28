@@ -388,7 +388,7 @@ interface SharedRender {
 }
 
 /**
- * Renders in flight in this isolate, by page cache key (CACHE-DESIGN §6.7):
+ * Renders in flight in this isolate, by page cache key:
  * simultaneous misses for one page render once. A request joins a render
  * only if it started at most Δ ago, so what it gets read the database no
  * earlier than a hit could have been validated (the freshness comes from
@@ -642,7 +642,7 @@ async function freshFrontier(
 }
 
 /**
- * The page cache (CACHE-DESIGN §6.7): a stored page is served only after the
+ * The page cache: a stored page is served only after the
  * hit rule proves none of its dependencies changed after its s0; the slow
  * path asks the API for an entry older than the frontier's horizon. A miss
  * renders inside a dependency collector and is stored, once its body has

@@ -1,4 +1,4 @@
-// Buyer uploads (COMMERCE-HOOKS H17): a file the buyer gives an app's `file`
+// Buyer uploads: a file the buyer gives an app's `file`
 // line input or checkout attribute, and the signed stream staff and the
 // owning app read it by.
 //
@@ -78,7 +78,7 @@ app.openapi(createRoute({
     method: "post",
     path: "/uploads",
     operationId: "storefront.orders_uploads.create",
-    // Buyer uploads (COMMERCE-HOOKS H17): the buyer's own files, from the browser only.
+    // Buyer uploads: the buyer's own files, from the browser only.
     agent: {
       exposure: "excluded",
       sensitive: true,

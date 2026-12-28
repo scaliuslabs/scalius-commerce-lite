@@ -3,7 +3,7 @@
 // the version it opened with: a stale save offers "Reload and keep my edits".
 // A new subscription's signing secret goes straight to `onCreated` (component
 // state), never into a query or mutation cache. Buyer contact data is off
-// until a category is ticked (COMMERCE-HOOKS H5): deliveries read it as null.
+// until a category is ticked: deliveries read it as null.
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { OUTBOUND_URL_MAX_LENGTH, checkOutboundUrl } from "@scalius/shared/outbound-url";

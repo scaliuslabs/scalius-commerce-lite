@@ -1,8 +1,7 @@
 // Obvious placeholder credentials ("test", "your api key", "123456"): a
 // provider must never be called with one, so a provider's own settings
 // (`providers.<kind>[].settings`) read as not configured while one holds such
-// a value, and a settings save refuses it. AGENTS.md: "treat obvious
-// dummy/placeholder credentials as not configured".
+// a value, and a settings save refuses it.
 
 /** Masked secrets as the dashboard shows them (12 bullets); never a placeholder. */
 export const MASKED_CREDENTIAL = "••••••••••••";

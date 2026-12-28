@@ -1,5 +1,5 @@
 {
-  "$comment": "Neutral released bundles, frozen as built (tests/replay/bundles.test.ts replays them against every build). One folder per platform release; never edit, rebuild or remove a ZIP. Freeze the current tree's with node tests/replay/freeze.mjs fixtures.",
+  "$comment": "Neutral released bundles, frozen as built and replayed against every build. One folder per platform release; never edit, rebuild or remove a ZIP.",
   "bundles": [
     {
       "file": "2.0.0-beta.8/acme.delivery-slots-0.2.0.zip",

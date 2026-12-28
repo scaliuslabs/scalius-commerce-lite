@@ -2,9 +2,8 @@
 // (parcels booked, delivered and cancelled, per network). It is the
 // merchant's tool on the order page (advice, never automatic blocking); an
 // app that must stop fulfilment for review handles `order.created` and calls
-// `ctx.orders.hold` instead. A general order-risk port (an order in, a score
-// and recommendation out) is not this port: it is planned as a separate beta
-// `risk` port, and `ctx.orders.assessRisk` covers app risk until then.
+// `ctx.orders.hold` instead, and one that scores orders records its result
+// with `ctx.orders.assessRisk`.
 
 import { z } from "zod";
 import { providerRefSchema } from "./common";

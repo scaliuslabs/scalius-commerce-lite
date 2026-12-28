@@ -1,4 +1,4 @@
-// Custom fields (COMMERCE-HOOKS H4): typed values attached to products,
+// Custom fields: typed values attached to products,
 // SKUs, customers, orders, categories, collections, brands and pages.
 //
 // A definition is unique per (owner_type, namespace, key); `custom` is the

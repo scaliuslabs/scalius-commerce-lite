@@ -39,7 +39,7 @@ export const PRODUCT_FEED_ROW_PREVIEW_DIAGNOSTIC_REASONS = [
   "sku_ambiguous",
   "feed_disabled",
   "storefront_url_unavailable",
-  // Services and gift cards (digital until Wave B) are not merchant-feed items.
+  // Services, digital items and gift cards are not merchant-feed items.
   "non_physical_product",
 ] as const;
 

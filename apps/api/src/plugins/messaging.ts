@@ -1,6 +1,6 @@
 // `ctx.messaging`: e-mail, SMS and buyer pushes through the store's configured providers
 // (the same core integrations order notifications use) and staff pushes
-// through the staff notice path (COMMERCE-HOOKS H5, "Messaging").
+// through the staff notice path.
 //
 // Who a message reaches (`Person`, `@scalius/shared/plugins/messaging`). The
 // contact details are resolved here and never returned to the app, in an

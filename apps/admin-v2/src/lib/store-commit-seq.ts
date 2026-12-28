@@ -2,7 +2,7 @@ import { CACHE_COMMIT_SEQ_HEADER } from "@scalius/shared/cache-frontier";
 
 /**
  * The newest store change clock this tab has seen on a write response
- * (`X-Scalius-Commit-Seq`, CACHE-DESIGN §6.10). "View on store" links carry
+ * (`X-Scalius-Commit-Seq`). "View on store" links carry
  * it as `_sv`, so the storefront validates its cached page against a change
  * frontier at least that new and the merchant sees their own save at once.
  * Per tab and in memory only: it is a freshness hint, not state.

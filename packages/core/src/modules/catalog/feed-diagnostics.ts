@@ -29,7 +29,7 @@ export const PRODUCT_FEED_DIAGNOSTIC_REASONS = [
     "storefront_url_unavailable",
     "product_feed_excluded",
     "inactive_deleted_unpublished",
-    // Services and gift cards (digital until Wave B) are not merchant-feed items.
+    // Services, digital items and gift cards are not merchant-feed items.
     "non_physical_excluded",
     "inconsistent_option_axes",
     "no_buyer_sku",

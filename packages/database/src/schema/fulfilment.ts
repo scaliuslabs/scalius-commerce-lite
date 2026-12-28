@@ -79,8 +79,8 @@ export const orderFulfillmentLines = sqliteTable("order_fulfillment_lines", {
 /**
  * A delivery message staff write for the buyer of one order line (an
  * account's sign-in, an instruction, an optional https link): one per line,
- * its text and link sealed together like a licence key
- * (rules/orders/buyer-line-delivery-message.md). Removing it destroys the
+ * its text and link sealed together like a licence key.
+ * Removing it destroys the
  * ciphertext and keeps the row, so the revision never repeats.
  */
 export const orderLineMessages = sqliteTable("order_line_messages", {

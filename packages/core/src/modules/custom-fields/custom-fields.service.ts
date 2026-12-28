@@ -1,4 +1,4 @@
-// Custom fields (COMMERCE-HOOKS H4) for the dashboard, agents and plugins:
+// Custom fields for the dashboard, agents and plugins:
 // revision-guarded definition writes, the values of one owner or many, and
 // one guarded batch that sets and clears an owner's values.
 //

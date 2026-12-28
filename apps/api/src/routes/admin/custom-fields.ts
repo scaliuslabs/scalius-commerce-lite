@@ -1,4 +1,4 @@
-// Admin custom field routes (COMMERCE-HOOKS H4).
+// Admin custom field routes.
 //
 // Definitions (`/admin/custom-field-definitions`) are store settings: list,
 // create, revision-guarded edit, delete and reorder. Values

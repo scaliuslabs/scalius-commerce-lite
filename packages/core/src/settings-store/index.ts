@@ -456,7 +456,7 @@ export function defineSettingsDocument<T extends object>(
   const secretFields = Object.keys(definition.secretFields ?? {}) as Array<keyof T & string>;
 
   if (secretFields.length > 0 && definition.cacheKey) {
-    // AGENTS.md: decrypted provider credentials are never mirrored.
+    // Decrypted provider credentials are never mirrored.
     throw new Error(
       `Settings document ${label} declares secret fields and a mirror. Secrets must not be cached.`,
     );
@@ -551,7 +551,7 @@ export function defineSettingsDocument<T extends object>(
   async function readCache(ctx: SettingsDocumentContext): Promise<T | null> {
     if (!definition.cacheKey || !ctx.kv) return null;
     // A public render never bakes the mirror in: it may lag the row the
-    // entry's dependency key validates (CACHE-DESIGN.md section 6.4), so it
+    // entry's dependency key validates, so it
     // reads the tracked row instead.
     if (deps.active()) return null;
     let cached: string | null;

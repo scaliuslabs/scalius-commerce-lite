@@ -207,7 +207,7 @@ interface ProductCardFacts {
 }
 
 /**
- * A storefront-visible custom field (COMMERCE-HOOKS H4): `namespace.key` is the
+ * A storefront-visible custom field: `namespace.key` is the
  * stable binding; `value` is JSON per `type` (money in decimal major units).
  */
 export interface StorefrontCustomField {
@@ -780,7 +780,7 @@ export interface OrderItem extends OrderLineFulfilmentFacts {
   discountAmountMinor?: number | null;
   taxableAmountMinor?: number | null;
   taxAmountMinor?: number;
-  /** Wave B facts about the line (review, downloads, gift cards, warranty); absent until each feature ships. */
+  /** Facts about the line (review, downloads, gift cards, warranty); absent when it has none. */
   extras?: OrderLineExtras | null;
 }
 

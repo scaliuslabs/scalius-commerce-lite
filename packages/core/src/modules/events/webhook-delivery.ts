@@ -1,4 +1,4 @@
-// Webhook deliveries (COMMERCE-HOOKS H3). One `webhook_event_deliveries` row per
+// Webhook deliveries. One `webhook_event_deliveries` row per
 // (subscription, event) is the delivery's durable state and its bounded
 // attempt log: attempts, the last attempt's HTTP status, duration and a short
 // masked response excerpt, never a full response body.
@@ -241,7 +241,7 @@ export async function sendWebhookRequest(options: {
  * The resource's sealed representation in full (`EVENT_REPRESENTATION_SCHEMAS`,
  * built through `buildEventRepresentation`), or null when it no longer exists.
  * The API layer reads it; each delivery then applies its subscription's
- * `customerData` (COMMERCE-HOOKS H5).
+ * `customerData`.
  */
 export type WebhookRepresentationResolver = (event: OutboxEvent) => Promise<EventRepresentation | null>;
 

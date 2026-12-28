@@ -4,8 +4,8 @@ import { SETTINGS_NAV, type SettingsNavKey } from "./settings-nav";
 /**
  * Settings pages whose parts serve different jobs are split, as Shopify's
  * Notifications is: the page lists its parts as rows, each with its state,
- * and each part is its own page with its own save bar and a back link
- * (audit/settings-ux/NAVIGATION-DECISION.md). Labels come from
+ * and each part is its own page with its own save bar and a back link.
+ * Labels come from
  * `settingsSubPageMessages` (`~/i18n/settings-sub-pages`, loaded by the settings pages only) under the same `key`; the cards each part holds
  * are `SETTINGS_CARDS` entries with that `subPage`.
  */

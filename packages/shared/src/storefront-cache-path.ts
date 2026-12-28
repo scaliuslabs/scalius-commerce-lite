@@ -30,7 +30,7 @@ const TRACKING_QUERY_PARAMS = [
  * `_sv=<seq>` on a dashboard "view on store" link: the store clock after the
  * merchant's write (`X-Scalius-Commit-Seq`). A dependency-validated hit is
  * checked against a frontier at least that new, so the merchant sees their
- * own change at once (CACHE-DESIGN §6.10).
+ * own change at once.
  */
 export const STOREFRONT_SEEN_SEQ_PARAM = "_sv";
 

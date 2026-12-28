@@ -1,5 +1,5 @@
 // `ctx.customFields`: a plugin reads and writes only the custom fields its
-// manifest declares, in its own namespace (COMMERCE-HOOKS H4: namespace =
+// manifest declares, in its own namespace (namespace =
 // plugin id). Declared definitions are created on first write, owned by the
 // plugin, so the merchant sees them on the resource's Custom fields card.
 

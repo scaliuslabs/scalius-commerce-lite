@@ -1,4 +1,4 @@
-// Delivery messages on order lines (rules/orders/buyer-line-delivery-message.md):
+// Delivery messages on order lines:
 // what staff write for the buyer of one line (an account's sign-in, an
 // instruction, an optional https link), as secret as a licence key.
 //

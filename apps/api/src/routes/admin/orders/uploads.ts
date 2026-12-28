@@ -1,4 +1,4 @@
-// The files buyers gave an order (COMMERCE-HOOKS H17): staff see every app's,
+// The files buyers gave an order: staff see every app's,
 // an app (`order_uploads.list`, `read_orders`) only those its own inputs
 // took. Each carries a signed link that streams the file for 5 minutes; links
 // are never logged.
