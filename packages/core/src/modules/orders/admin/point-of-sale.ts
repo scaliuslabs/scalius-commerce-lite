@@ -15,7 +15,8 @@
 // row first), so the loser commits nothing, and no payment is recorded for a
 // sale its counter cannot hand over.
 import { and, eq, sql } from "drizzle-orm";
-import { buildBatchGuard, isBatchGuardError, type Database } from "@scalius/database/client";
+import type { BatchItem } from "drizzle-orm/batch";
+import { buildBatchGuard, holdRows, isBatchGuardError, type Database } from "@scalius/database/client";
 import { inventoryLevels, inventoryLocations, orderItems, orders, salesChannelLocations, user } from "@scalius/database/schema";
 import type { PointOfSaleTenderVia } from "@scalius/shared/payment-terms";
 import { AppError } from "../../../errors";
@@ -105,10 +106,13 @@ const POINT_OF_SALE_STOCK_GUARD = "POS_LOCATION_STOCK_SHORT";
  * The commit guard of a sale (after its order and lines in the batch): every
  * tracked picked-up SKU of the order is covered at the counter, counting the
  * units every reserved order naming that location holds there, this one
- * included. Physical lines only: digital units leave where they are.
+ * included. Physical lines only: digital units leave where they are. The
+ * counter is held: it is not archived under the sale.
  */
-export function buildPointOfSaleStockGuard(db: Database, orderId: string, locationId: string) {
-    return buildBatchGuard(db, sql`NOT EXISTS (
+export function buildPointOfSaleStockGuard(db: Database, orderId: string, locationId: string): BatchItem<"sqlite">[] {
+    return [...holdRows(db, inventoryLocations, locationId), buildBatchGuard(db, sql`EXISTS (
+        SELECT 1 FROM ${inventoryLocations} WHERE ${inventoryLocations.id} = ${locationId} AND ${inventoryLocations.status} = 'active'
+    ) AND NOT EXISTS (
         SELECT 1 FROM ${orderItems} AS sold
         WHERE sold.order_id = ${orderId}
           AND sold.variant_id IS NOT NULL
@@ -127,7 +131,7 @@ export function buildPointOfSaleStockGuard(db: Database, orderId: string, locati
               AND held.inventory_tracked = 1
               AND held.fulfillment_type IN ('ship', 'pickup')
           )
-    )`, POINT_OF_SALE_STOCK_GUARD);
+    )`, POINT_OF_SALE_STOCK_GUARD)];
 }
 
 /** The sale's commit lost its counter's units to another order: 409 `inventory_location_shortfall`, nothing written. */

@@ -808,6 +808,28 @@ BEGIN
 END
 $trigger_function$;
 --> statement-breakpoint
+CREATE OR REPLACE FUNCTION scalius_compat."inventory_movements_location_required_fn"()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $trigger_function$
+BEGIN
+  IF coalesce((NEW.stock_delta > 0 AND NEW.location_id IS NOT NULL), false) THEN
+    PERFORM 1 FROM inventory_locations WHERE id = NEW.location_id FOR SHARE;
+  END IF;
+  IF NOT coalesce((NEW."ledger_version" = 2 AND NEW."stock_delta" <> 0 AND (
+  NEW."location_id" IS NULL
+  OR NOT EXISTS (
+    SELECT 1 FROM "inventory_locations" AS l
+    WHERE l."id" = NEW."location_id" AND l."status" = 'active'
+  )
+)), false) THEN
+    RETURN NEW;
+  END IF;
+  RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'INVENTORY_LOCATION_REQUIRED';
+  RETURN NEW;
+END
+$trigger_function$;
+--> statement-breakpoint
 CREATE OR REPLACE FUNCTION scalius_compat."inventory_transfer_lines_insert_draft_only_fn"()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -1013,6 +1035,25 @@ BEGIN
     RETURN NEW;
   END IF;
   RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'INVALID_PRODUCT_MEDIA_ASSET';
+  RETURN NEW;
+END
+$trigger_function$;
+--> statement-breakpoint
+CREATE OR REPLACE FUNCTION scalius_compat."product_variants_level_seed_fn"()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $trigger_function$
+BEGIN
+  IF coalesce((NEW.stock > 0), false) THEN
+    PERFORM 1 FROM inventory_locations WHERE is_default = 1 FOR SHARE;
+  END IF;
+  IF NOT coalesce((NEW."stock" > 0), false) THEN
+    RETURN NEW;
+  END IF;
+  INSERT INTO "inventory_levels" ("variant_id", "location_id", "on_hand", "updated_at")
+  SELECT NEW."id", l."id", NEW."stock", unixepoch()
+  FROM "inventory_locations" AS l
+  WHERE l."is_default" = 1 AND l."status" = 'active';
   RETURN NEW;
 END
 $trigger_function$;

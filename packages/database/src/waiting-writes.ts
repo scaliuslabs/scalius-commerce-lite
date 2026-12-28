@@ -30,11 +30,14 @@ export const WAITING_TABLES: ReadonlySet<string> = new Set([
   ...RATE_COUNTER_TABLES,
 ]);
 
+/** A place is archived once what was arriving there has arrived, and by what is true then (inventory/locations.ts). */
+const ARCHIVES_PLACE = /^\s*update "inventory_locations" set "status" =/i;
+
 /** Whether a write of these statements waits for the rows it meets. A new order does: its code, its app's records and its customer are shared too. */
 export function waitsForRows(statements: Iterable<string>): boolean {
   for (const sql of statements) {
     const table = writtenTable(sql);
-    if (table !== null && (WAITING_TABLES.has(table) || (table === "orders" && /^\s*insert/i.test(sql)))) return true;
+    if (table !== null && (WAITING_TABLES.has(table) || (table === "orders" && /^\s*insert/i.test(sql)) || ARCHIVES_PLACE.test(sql))) return true;
   }
   return false;
 }

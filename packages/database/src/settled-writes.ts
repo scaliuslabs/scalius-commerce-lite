@@ -26,15 +26,19 @@ export const LONGEST_WAIT_SECONDS = 600;
  */
 export const TURSO_WAIT_SECONDS = 20;
 
-/** The time (whole epoch seconds, as SQL) before which every change is written and readable: show rows whose `updated_at` is below it. */
-export async function settledBefore(db: Database): Promise<SQL<number>> {
+/**
+ * The time (whole epoch seconds, as SQL) before which every change is written and readable: show rows whose `updated_at` is below it.
+ * `begun`: before which every write there was is over, one that has only read so far too. For what a write decided on when it
+ * began (the type of an app's record), not for the time it stamps.
+ */
+export async function settledBefore(db: Database, of: "written" | "begun" = "written"): Promise<SQL<number>> {
   switch (registeredDatabaseProvider(db)) {
     // One statement or batch after the other, reads among them: a second that is over is written.
     // A read replica would not know the primary's last writes: a D1 database with read replication
     // turned on may lose changes here. The store does not turn it on.
     case "d1": return sql<number>`unixepoch()`;
     case "turso": return sql<number>`(unixepoch() - ${sql.raw(String(TURSO_WAIT_SECONDS))})`;
-    case "postgres": return sql<number>`${sql.raw(String((await postgresHorizon(db)).before))}`;
+    case "postgres": return sql<number>`${sql.raw(String((await postgresHorizon(db, of)).before))}`;
   }
 }
 
@@ -59,16 +63,20 @@ export async function settledBefore(db: Database): Promise<SQL<number>> {
  *   such a one holds back as long as the longest does.
  * - A standby shows its own sessions, not the primary's: it holds back too.
  */
-export async function postgresHorizon(db: Database): Promise<{ before: number; waits: "no" | "hidden" | "too_long" }> {
+export async function postgresHorizon(db: Database, of: "written" | "begun" = "written"): Promise<{ before: number; waits: "no" | "hidden" | "too_long" }> {
+  // A dump that only reads has begun too: the walk of an app's records waits for it as long as the longest does.
+  const [since, counted] = of === "begun"
+    ? [sql`open.xact_start`, sql`open.xact_start is not null`]
+    : [sql`case when open.backend_xid is not null then open.xact_start else open.query_start end`, sql`(open.backend_xid is not null or open.state = 'active')`];
   const [row] = await db.select({
     asked: sql<number>`q.asked`.mapWith(Number),
     oldest: sql<number | string | null>`q.oldest`,
     hidden: sql<number>`q.hidden`.mapWith(Number),
   }).from(sql`(
     select unixepoch() as asked,
-      (select cast(floor(min(extract(epoch from case when open.backend_xid is not null then open.xact_start else open.query_start end))) as bigint)
+      (select cast(floor(min(extract(epoch from ${since}))) as bigint)
         from pg_stat_activity as open
-        where open.datname = current_database() and open.pid <> pg_backend_pid() and open.usesysid is not null and (open.backend_xid is not null or open.state = 'active')) as oldest,
+        where open.datname = current_database() and open.pid <> pg_backend_pid() and open.usesysid is not null and ${counted}) as oldest,
       case when pg_is_in_recovery() or exists (
         select 1 from pg_stat_activity as other
         where other.datname = current_database() and other.pid <> pg_backend_pid() and other.usesysid is not null and other.xact_start is null and (other.state is null or other.state = 'disabled')

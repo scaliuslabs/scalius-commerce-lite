@@ -17,11 +17,10 @@
 
 import type { BatchItem } from "drizzle-orm/batch";
 import { eq, inArray, sql, type SQL } from "drizzle-orm";
-import { buildBatchGuard, holdRows, isBatchGuardError, safeBatch, D1_ID_CHUNK_SIZE, isDatabaseError, type Database } from "@scalius/database/client";
+import { buildBatchGuard, isBatchGuardError, safeBatch, D1_ID_CHUNK_SIZE, isDatabaseError, type Database } from "@scalius/database/client";
 import {
   inventoryCommands,
   inventoryLevels,
-  inventoryLocations,
   inventoryMovements,
   productVariants,
   type InventoryCommandType,
@@ -338,38 +337,34 @@ async function planEdges(
 /**
  * The units of a command's lines. Each SKU is still a live physical one
  * (digital stock is its licence keys), keeps what orders hold, and, for a
- * count, still has the on-hand the count was taken from. The location is held:
- * it is not put away while units arrive at it.
+ * count, still has the on-hand the count was taken from.
  */
 function lineMoveStatements(db: Database, edges: readonly StockCommandEdge[], createdBy: string | null): BatchItem<"sqlite">[] {
   const lines = new Map(edges.map(({ line }) => [line.variantId, line]));
-  return [
-    ...holdRows(db, inventoryLocations, edges.map(({ line }) => line.location.id)),
-    ...stockMoveStatements(db, edges.map(({ line, movementId }) => ({
-      id: movementId,
-      variantId: line.variantId,
-      type: line.type,
-      quantity: line.type === "transfer_lost" || line.type === "transfer_out" ? -line.quantity : line.quantity,
-      // Units lost on the road go to no shelf.
-      locationId: line.type === "transfer_lost" ? null : line.location.id,
-      notes: line.notes,
-      createdBy,
-    })), {
-      marker: REFUSED_MARKER,
-      perSku: (variantId) => {
-        const line = lines.get(variantId)!;
-        return { retired: line.allowRetired ? 1 : 0, leaves: lineDelta(line) < 0 ? 1 : 0, at: line.location.id, counted: line.expectedOnHand ?? null, version: line.expectedStockVersion ?? null };
-      },
-      allowed: sql`${sql.raw('"product_variants"."fulfillment_kind"')} = 'physical'
-        AND (${movedInteger("retired")} = 1 OR ${sql.raw('"product_variants"."deleted_at"')} IS NULL)
-        AND (${movedInteger("leaves")} = 0 OR ${movedSku.reservedStock} <= ${movedSku.stock})
-        AND (${movedInteger("version")} IS NULL OR ${movedSku.stockVersion} = ${movedInteger("version")} + 1)
-        AND (${movedInteger("counted")} IS NULL OR ${movedInteger("counted")} = COALESCE((
-          SELECT counted_level.on_hand FROM inventory_levels AS counted_level
-          WHERE counted_level.variant_id = ${movedSku.id} AND counted_level.location_id = ${movedText("at")}
-        ), 0))`,
-    }),
-  ];
+  return stockMoveStatements(db, edges.map(({ line, movementId }) => ({
+    id: movementId,
+    variantId: line.variantId,
+    type: line.type,
+    quantity: line.type === "transfer_lost" || line.type === "transfer_out" ? -line.quantity : line.quantity,
+    // Units lost on the road go to no shelf.
+    locationId: line.type === "transfer_lost" ? null : line.location.id,
+    notes: line.notes,
+    createdBy,
+  })), {
+    marker: REFUSED_MARKER,
+    perSku: (variantId) => {
+      const line = lines.get(variantId)!;
+      return { retired: line.allowRetired ? 1 : 0, leaves: lineDelta(line) < 0 ? 1 : 0, at: line.location.id, counted: line.expectedOnHand ?? null, version: line.expectedStockVersion ?? null };
+    },
+    allowed: sql`${sql.raw('"product_variants"."fulfillment_kind"')} = 'physical'
+      AND (${movedInteger("retired")} = 1 OR ${sql.raw('"product_variants"."deleted_at"')} IS NULL)
+      AND (${movedInteger("leaves")} = 0 OR ${movedSku.reservedStock} <= ${movedSku.stock})
+      AND (${movedInteger("version")} IS NULL OR ${movedSku.stockVersion} = ${movedInteger("version")} + 1)
+      AND (${movedInteger("counted")} IS NULL OR ${movedInteger("counted")} = COALESCE((
+        SELECT counted_level.on_hand FROM inventory_levels AS counted_level
+        WHERE counted_level.variant_id = ${movedSku.id} AND counted_level.location_id = ${movedText("at")}
+      ), 0))`,
+  });
 }
 
 const countIsStale = (sku: StockCommandSkuState) =>

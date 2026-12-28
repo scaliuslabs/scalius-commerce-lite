@@ -23,7 +23,7 @@ export interface TriggerHold {
   unless?: string;
   /** Hold only when this is true, from the row's own columns. */
   when?: string;
-  /** The write that changes nothing. */
+  /** The write that changes nothing, or a lock that many may have at once (`placeOpen`). */
   hold: string;
 }
 
@@ -32,6 +32,8 @@ export const postgresNamedHoldSql = (name: string) => `INSERT INTO checkout_fenc
 /** One of 256 rows an address falls to, in every language and of every kind of page: two that are alike meet there, and strangers seldom. */
 const address = `INSERT INTO checkout_fences (scope, revision) VALUES ('hold:address:' || substr(md5(NEW.slug), 1, 2), 1) ON CONFLICT (scope) DO UPDATE SET revision = checkout_fences.revision`;
 const row = (table: string, key: string, column = "updated_at") => `UPDATE ${table} SET ${column} = ${column} WHERE ${key}`;
+/** Units arrive at a place beside each other, and never while it is archived: only the archive writes the place, and waits for them. */
+const placeOpen = (place: string) => `PERFORM 1 FROM inventory_locations WHERE ${place} FOR SHARE`;
 const each = (names: readonly string[], hold: TriggerHold) => names.map((name) => [name, hold] as const);
 
 /** The buyer's row, made when it is missing: the first two orders of a buyer meet on it too. */
@@ -102,6 +104,9 @@ export const POSTGRES_TRIGGER_HOLDS: ReadonlyMap<string, TriggerHold> = new Map<
   ["localized_slugs_source_taken_update", { when: "NEW.slug IS DISTINCT FROM OLD.slug OR NEW.resource_id IS DISTINCT FROM OLD.resource_id OR NEW.resource_type IS DISTINCT FROM OLD.resource_type", hold: address }],
   // A channel and a place made at the same moment find each other.
   ...each(["sales_channels_link_locations", "inventory_locations_link_channels"], { hold: postgresNamedHoldSql("channels") }),
+
+  ["inventory_movements_location_required", { when: "NEW.stock_delta > 0 AND NEW.location_id IS NOT NULL", hold: placeOpen("id = NEW.location_id") }],
+  ["product_variants_level_seed", { when: "NEW.stock > 0", hold: placeOpen("is_default = 1") }],
 
   // A channel keeps a place to sell from.
   ["sales_channel_locations_active_required", { hold: row("sales_channels", "id = OLD.channel_id") }],
