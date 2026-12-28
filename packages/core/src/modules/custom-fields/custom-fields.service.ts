@@ -25,7 +25,7 @@ import {
     themeSettings,
     themeSettingsDrafts,
 } from "@scalius/database/schema";
-import {
+import { holdNamed,
   buildBatchGuard,
   chunkForD1,
   chunkRowsForD1,
@@ -358,6 +358,7 @@ export async function createCustomFieldDefinition(
     const ownerCount = sql`(SELECT count(*) FROM ${customFieldDefinitions} WHERE ${customFieldDefinitions.ownerType} = ${input.ownerType})`;
     try {
         await safeBatch(db, [
+            holdNamed(db, "caps"),
             buildBatchGuard(db, and(sql`${ownerCount} < ${CUSTOM_FIELD_DEFINITIONS_PER_OWNER_MAX}`, objectTarget)!, GUARD_FAILED),
             db.insert(customFieldDefinitions).values({
                 id,
@@ -534,7 +535,7 @@ export async function reorderCustomFieldDefinitions(
 // Owners and references
 // ─────────────────────────────────────────
 
-type OwnerTable = SQLiteTable & { id: SQLiteColumn; deletedAt: SQLiteColumn };
+type OwnerTable = SQLiteTable & { id: SQLiteColumn; updatedAt: SQLiteColumn; deletedAt: SQLiteColumn };
 
 const OWNER_TABLES: Record<CustomFieldOwnerType, OwnerTable> = {
     product: products as unknown as OwnerTable,

@@ -4,8 +4,8 @@
 // `freeDelivery` is the deprecated alias older callers (imports, agents)
 // still send: true puts the product in the store's free-delivery profile,
 // false takes it out of a free profile.
-import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
-import { buildBatchGuard, isBatchGuardError, type Database } from "@scalius/database/client";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { buildBatchGuard, holdRows, isBatchGuardError, type Database } from "@scalius/database/client";
 import {
     DEFAULT_SHIPPING_PROFILE_ID,
     FREE_DELIVERY_SHIPPING_PROFILE_ID,
@@ -167,7 +167,7 @@ export async function setProductShippingProfiles(db: Database, targets: readonly
         try {
             const written = await executeProductAggregateMutationBatch(db, product.id, product.revision, [
                 // A profile deleted since the read would leave the product pointing nowhere.
-                ...(isDefault ? [] : [buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${shippingProfiles} WHERE ${shippingProfiles.id} = ${profile.id})`, PROFILE_GONE_GUARD)]),
+                ...(isDefault ? [] : [...holdRows(db, shippingProfiles, profile.id), buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${shippingProfiles} WHERE ${shippingProfiles.id} = ${profile.id})`, PROFILE_GONE_GUARD)]),
                 db.update(products)
                     .set({ shippingProfileId: isDefault ? null : profile.id, freeDelivery: isDefault ? false : profile.freeDelivery })
                     .where(eq(products.id, product.id)),

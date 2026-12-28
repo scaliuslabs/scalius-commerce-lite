@@ -17,7 +17,7 @@ import {
     productVariants,
     products,
 } from "@scalius/database/schema";
-import { buildBatchGuard, isBatchGuardError, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
+import { holdNamed, buildBatchGuard, isBatchGuardError, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
 import {
     MAX_PRICE_LIST_PRICES,
     MAX_PRICE_LIST_QUANTITY_BREAKS,
@@ -442,6 +442,7 @@ export async function createPriceList(db: Database, input: PriceListInput): Prom
     const id = `pl_${nanoid(16)}`;
     try {
         await safeBatch(db, [
+            holdNamed(db, "caps"),
             buildBatchGuard(db, sql`(SELECT count(*) FROM ${priceLists}) < ${MAX_PRICE_LISTS}`, PRICE_LIST_TOTAL_LIMIT),
             db.insert(priceLists).values({
                 id,
