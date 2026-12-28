@@ -12,6 +12,7 @@ import { randomUUID } from "node:crypto";
 import { Pool, type PoolClient } from "pg";
 
 import { createPostgresDatabase, type PostgresHttpConnection } from "../postgres-adapter";
+import { writtenTable } from "../read-observer";
 import type { Database } from "../types";
 import type { NativePostgres } from "./postgres-native";
 
@@ -58,7 +59,10 @@ export function steppedPostgres(store: Pick<NativePostgres, "url">, options: { w
   const connection = {
     query(sql: string, params: readonly unknown[]) {
       let result: Promise<unknown> | undefined;
-      const query = { then: (done: never, failed: never) => (result ??= inSession((session) => run(session, sql, params))).then(done, failed) };
+      // A write alone commits by itself; here it is stopped before that, as any other.
+      const alone = () => writtenTable(sql) === null ? inSession((session) => run(session, sql, params))
+        : connection.transaction([connection.query(sql, params)], { arrayMode: true, fullResults: true, isolationLevel: "ReadCommitted", readOnly: false }).then(([only]) => only);
+      const query = { then: (done: never, failed: never) => (result ??= alone()).then(done, failed) };
       asked.set(query, { sql, params });
       return query;
     },
@@ -68,7 +72,7 @@ export function steppedPostgres(store: Pick<NativePostgres, "url">, options: { w
       try {
         const results = [];
         let at = 0;
-        const of = statements.length - 1;
+        const of = statements.filter(({ sql }) => !sql.startsWith("SET LOCAL")).length;
         for (const { sql, params } of statements) {
           if (options.way && (HOLD.test(sql) || NAMED_HOLD.test(sql))) {
             results.push({ rows: [], fields: [] });

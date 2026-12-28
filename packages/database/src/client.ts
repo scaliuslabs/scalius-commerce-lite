@@ -101,6 +101,7 @@ export {
   holdRow,
   holdRows,
 } from "./batch-helper";
+export { whenAny } from "./postgres-when-needed";
 export {
   CONSTRAINT_KINDS,
   DatabaseError,

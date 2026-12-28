@@ -12,7 +12,7 @@
 // decides on, and then asks. The test databases read every batch and refuse one
 // that does not (testing/batch-rules.ts).
 
-import { RATE_COUNTER_TABLES, writtenTable } from "./read-observer";
+import { RATE_COUNTER_TABLES, statementTables, writtenTable } from "./read-observer";
 
 /** Rows that unrelated writers meet on. */
 const WAITING_TABLES: ReadonlySet<string> = new Set([
@@ -30,14 +30,27 @@ const WAITING_TABLES: ReadonlySet<string> = new Set([
   ...RATE_COUNTER_TABLES,
 ]);
 
-/** A place is archived once what was arriving there has arrived, and by what is true then (inventory/locations.ts). */
-const ARCHIVES_PLACE = /^\s*update "inventory_locations" set "status" =/i;
+/** One kind of write of a table whose other writers have the row to themselves. */
+const WAITING_WRITES = [
+  // A place is archived once what was arriving there has arrived, and by what is true then (inventory/locations.ts).
+  /^\s*update "inventory_locations" set "status" =/i,
+  // Every delivery to one endpoint says how that endpoint does, and every claim of one to an app counts the app's others.
+  /^\s*update "webhook_subscriptions" set "failure_streak" =/i,
+  /^\s*update "plugin_event_deliveries" set[\s\S]*\bAS in_flight\b/i,
+];
+
+/**
+ * A write alone that asks about nothing but the rows it changes. PostgreSQL asks its condition again of a row it waited
+ * for, so it goes on from what is there: a second try would do the same later.
+ */
+const asksItsOwnRows = (sql: string): boolean => !/\bselect\b/i.test(sql) && statementTables(sql).length === 1;
 
 /** Whether a write of these statements waits for the rows it meets. A new order does: its code, its app's records and its customer are shared too. */
-export function waitsForRows(statements: Iterable<string>): boolean {
+export function waitsForRows(statements: readonly string[]): boolean {
+  if (statements.length === 1 && writtenTable(statements[0]!) !== null && asksItsOwnRows(statements[0]!)) return true;
   for (const sql of statements) {
     const table = writtenTable(sql);
-    if (table !== null && (WAITING_TABLES.has(table) || (table === "orders" && /^\s*insert/i.test(sql)) || ARCHIVES_PLACE.test(sql))) return true;
+    if (table !== null && (WAITING_TABLES.has(table) || (table === "orders" && /^\s*insert/i.test(sql)) || WAITING_WRITES.some((write) => write.test(sql)))) return true;
   }
   return false;
 }

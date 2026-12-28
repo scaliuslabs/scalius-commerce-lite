@@ -9,6 +9,7 @@ import {
   normalizePostgresResultRows,
 } from "./postgres-sqlite-profile";
 import { databaseError, postgresDatabaseError } from "./errors";
+import { whenNeeded } from "./postgres-when-needed";
 import { waitsForRows } from "./waiting-writes";
 
 /**
@@ -22,7 +23,7 @@ const SERIALIZATION_RETRY_BASE_DELAY_MS = 2;
 const SERIALIZATION_RETRY_MAX_DELAY_MS = 50;
 /** What a run again can answer otherwise: its row changed (40001), or two writes waited for each other (40P01). Not a wait that took too long (55P03): the next would be as long. */
 const RUN_AGAIN = new Set(["40001", "40P01"]);
-/** A write waits this long for a row, then fails with nothing saved: one stuck writer never holds a queue of others. */
+/** A batch that waits does so this long for a row, then fails with nothing saved: one stuck writer never holds a queue of others. */
 const LOCK_TIMEOUT_SQL = "SET LOCAL lock_timeout = '5s'";
 
 type QueryMethod = "run" | "all" | "values" | "get";
@@ -167,6 +168,10 @@ function compileBatchStatements(
     previous.readOnly = false;
     previous.capturesChanges = true;
   }
+  for (let index = 1; index < compiled.length; index += 1) {
+    const asked = whenNeeded(compiled[index - 1]!, compiled[index]!);
+    if (asked) asked.forEach((statement, at) => Object.assign(compiled[index - 1 + at]!, statement));
+  }
   return compiled;
 }
 
@@ -254,9 +259,13 @@ export function postgresCallbacks(
     }
   };
 
-  /** One transaction of these statements; a write's first says how long it waits for a row. */
+  /**
+   * One transaction of these statements; one that waits for its rows says first how long. A write alone that waits is its
+   * own transaction, at the level PostgreSQL gives it: one trip, not two.
+   */
   const transact = async (statements: ReadonlyArray<Pick<CompiledBatchStatement, "sql" | "params">>, mode: OperationMode): Promise<PostgresFullResult[]> => {
-    const before = mode === "read" ? [] : [connection.query(LOCK_TIMEOUT_SQL, [])];
+    if (mode === "waiting" && statements.length === 1) return [await connection.query(statements[0]!.sql, statements[0]!.params)];
+    const before = mode === "waiting" ? [connection.query(LOCK_TIMEOUT_SQL, [])] : [];
     const results = await connection.transaction(
       [...before, ...statements.map((statement) => connection.query(statement.sql, statement.params))],
       { arrayMode: true, fullResults: true, isolationLevel: ISOLATION[mode], readOnly: mode === "read" },

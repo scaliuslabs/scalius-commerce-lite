@@ -33,7 +33,7 @@ import {
     products,
     productVariants,
 } from "@scalius/database/schema";
-import { chunkForD1, type Database, holdCacheClock, holdNamed, holdRow, safeBatch } from "@scalius/database/client";
+import { chunkForD1, type Database, holdCacheClock, holdNamed, holdRow, safeBatch, whenAny } from "@scalius/database/client";
 import { advanceCacheDeps } from "@scalius/database/cache-dep-writes";
 import { facetScopeCountsSelect } from "@scalius/database/derived-projections";
 import type { BatchItem } from "drizzle-orm/batch";
@@ -433,7 +433,7 @@ export function catalogBuyerStateRefreshStatementsAfterReservation(
             track: sql`taken_sku.track_inventory`, fulfillmentKind: sql`taken_sku.fulfillment_kind`,
         });
         const band = cardAvailabilityBandSql({ id: sql`taken.id`, lowStockThreshold: sql`taken.low_stock_threshold` }, sql`taken.units`);
-        const on = (column: SQL) => sql`${column} IN (
+        const on = (column: SQL) => sql`${column} IN (${whenAny(sql`
             SELECT taken.product_id FROM (
                 SELECT taken_sku.id, taken_sku.product_id, taken_sku.low_stock_threshold, ${units} AS units
                 FROM product_variants AS taken_sku
@@ -442,7 +442,7 @@ export function catalogBuyerStateRefreshStatementsAfterReservation(
             LEFT JOIN product_buyer_state AS kept_state ON kept_state.product_id = taken.product_id
             WHERE kept_state.product_id IS NULL OR taken.units = 0
                OR (kept_state.sku_id = taken.id AND kept_state.availability_band <> ${band})
-        )`;
+        `)})`;
         return buyerStateRefresh(db, { on, pricing: on(sql`${products.id}`) });
     });
 }

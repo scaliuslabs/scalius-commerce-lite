@@ -2003,6 +2003,21 @@ AS $function$
   SELECT input_text::jsonb::text
 $function$;
 
+CREATE OR REPLACE FUNCTION scalius_compat.run_each(statements text[])
+RETURNS void
+LANGUAGE plpgsql
+VOLATILE
+STRICT
+AS $function$
+DECLARE
+  statement text;
+BEGIN
+  FOREACH statement IN ARRAY statements LOOP
+    EXECUTE statement;
+  END LOOP;
+END
+$function$;
+
 CREATE OR REPLACE FUNCTION scalius_compat.fail_bigint(message_text text)
 RETURNS bigint
 LANGUAGE plpgsql

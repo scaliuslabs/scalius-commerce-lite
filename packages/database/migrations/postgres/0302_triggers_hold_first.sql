@@ -1,4 +1,19 @@
 -- See ../0302_triggers_hold_first.sql.
+CREATE OR REPLACE FUNCTION scalius_compat.run_each(statements text[])
+RETURNS void
+LANGUAGE plpgsql
+VOLATILE
+STRICT
+AS $function$
+DECLARE
+  statement text;
+BEGIN
+  FOREACH statement IN ARRAY statements LOOP
+    EXECUTE statement;
+  END LOOP;
+END
+$function$;
+--> statement-breakpoint
 CREATE OR REPLACE FUNCTION scalius_compat."account_order_totals_order_del_fn"()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -1279,4 +1294,4 @@ BEGIN
 END
 $trigger_function$;
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (302, '0302_triggers_hold_first', 'a352445ce161d4188decfec68caa0fe7ca65336b7d73e08a62afe170a5a12fbc');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (302, '0302_triggers_hold_first', '5f42cdd2fc84d29a9fd504eb7c7c06a36fc6e8ec87186aeee939318e30246d8c');
