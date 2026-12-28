@@ -76,7 +76,7 @@ export type MoveEvent =
 
 export interface MoveNumbers {
   orders: number;
-  /** Confirmed payments, a sum in minor units for each currency. */
+  /** Payments taken, a sum in minor units for each currency. */
   payments: Array<{ currency: string; count: number; amountMinor: number }>;
   itemsInStock: number;
   customers: number;
@@ -84,7 +84,7 @@ export interface MoveNumbers {
 
 const NUMBERS_SQL = [
   "SELECT count(*) AS n FROM orders",
-  "SELECT currency, count(*) AS n, sum(amount_minor) AS amount FROM order_payments WHERE status = 'confirmed' GROUP BY currency ORDER BY currency",
+  "SELECT currency, count(*) AS n, sum(amount_minor) AS amount FROM order_payments WHERE status = 'succeeded' GROUP BY currency ORDER BY currency",
   "SELECT coalesce(sum(on_hand), 0) AS n FROM inventory_levels",
   "SELECT count(*) AS n FROM customers",
 ] as const;
