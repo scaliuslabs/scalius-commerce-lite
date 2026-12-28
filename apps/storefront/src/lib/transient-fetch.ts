@@ -19,13 +19,10 @@ export async function fetchWithTransientRetry(
   { timeoutMs, signal }: { timeoutMs: number; signal?: AbortSignal },
 ): Promise<Response> {
   for (let attempt = 0; ; attempt += 1) {
-    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
-    const attemptSignal = signal
-      ? anySignal([signal, AbortSignal.timeout(timeoutMs)])
-      : AbortSignal.timeout(timeoutMs);
+    signal?.throwIfAborted();
     const delay = delays[attempt];
     try {
-      const response = await fetcher(url, { ...init, signal: attemptSignal });
+      const response = await fetcher(url, { ...init, signal: anySignal([signal, AbortSignal.timeout(timeoutMs)]) });
       if ((response.status >= 500 || response.status === 429) && delay !== undefined) {
         await wait(delay, signal);
         continue;

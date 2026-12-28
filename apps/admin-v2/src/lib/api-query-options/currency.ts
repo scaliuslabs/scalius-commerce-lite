@@ -4,7 +4,6 @@ import {
   type postApiV1AdminSettingsCurrency,
 } from "@scalius/api-client/sdk";
 import { normalizeSupportedCurrencyCode } from "@scalius/shared/currency";
-import { defaultPriceIncrementMinor } from "@scalius/shared/currency-policy";
 import { DEFAULT_STORE_CURRENCY, DEFAULT_STORE_CURRENCY_SYMBOL } from "@scalius/shared/store-defaults";
 import { apiData, type ApiBody, type ApiResult } from "../api";
 import { AdminApiResponseError } from "../admin-api-error";
@@ -27,21 +26,13 @@ export function normalizeCurrencySettingsInput(
   return { ...input, currencyCode } as UpdateCurrencySettingsInput;
 }
 
-/** The launch market's, for staff whose whole access is an app's: the API refuses them the store's, and their app pages still open. */
-const LAUNCH_CURRENCY: CurrencySettingsPayload = {
-  currencyCode: DEFAULT_STORE_CURRENCY,
-  currencySymbol: DEFAULT_STORE_CURRENCY_SYMBOL,
-  priceIncrementMinor: defaultPriceIncrementMinor(DEFAULT_STORE_CURRENCY),
-  currencyCodeLocked: true,
-  revision: 0,
-};
-
 async function readCurrencySettings(): Promise<CurrencySettingsPayload> {
   try {
     return await apiData(getApiV1AdminSettingsCurrency());
   } catch (error) {
-    if (error instanceof AdminApiResponseError && error.status === 403) return LAUNCH_CURRENCY;
-    throw error;
+    // Staff whose whole access is an app's: the API refuses them the store's currency, and their app pages still open, in the launch market's.
+    if (!(error instanceof AdminApiResponseError) || error.status !== 403) throw error;
+    return { currencyCode: DEFAULT_STORE_CURRENCY, currencySymbol: DEFAULT_STORE_CURRENCY_SYMBOL } as CurrencySettingsPayload;
   }
 }
 

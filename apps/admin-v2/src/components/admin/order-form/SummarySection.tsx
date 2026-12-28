@@ -29,8 +29,8 @@ import { orderFormMessages } from "~/i18n/order-form";
 import { resourceMessages } from "~/i18n/resource";
 import { resolveDestinationZoneId } from "@scalius/core/modules/delivery/browser";
 import { Field, FieldRow } from "~/components/ui/field";
-import { useStoreDeliveryPrices } from "./use-store-delivery-prices";
 
+const StoreDeliveryPrices = lazy(() => import("./StoreDeliveryPrices"));
 /** Asked only once an order's address moves to another delivery method. */
 const DeliveryChargeChoice = lazy(() => import("./DeliveryChargeChoice").then((module) => ({ default: module.DeliveryChargeChoice })));
 
@@ -99,7 +99,7 @@ export function SummarySection() {
   const hasPhysical = !items?.length || items.some(isPhysicalLine);
   const zones = useDeliveryZones();
   // Each rate's flat fee until the store has priced it for these items, as checkout does: it may be free, or not offered.
-  const storePrices = useStoreDeliveryPrices();
+  const [storePrices, setStorePrices] = React.useState<ReadonlyMap<string, number> | null>(null);
   const rates = deliveryRatesForAddress(zones, { countryCode, city, zone, area, adminArea, postalCode }).flatMap((rate) => {
     if (!storePrices) return [rate];
     const priced = storePrices.get(rate.id);
@@ -220,6 +220,7 @@ export function SummarySection() {
         )}
       </CardHeader>
       <CardContent className="space-y-4">
+        {isEdit ? null : <React.Suspense fallback={null}><StoreDeliveryPrices onChange={setStorePrices} /></React.Suspense>}
         {hasPhysical ? null : <p className="text-body text-muted-foreground">{t("noDeliveryNeeded")}</p>}
         {hasPhysical && moved ? (
           <React.Suspense fallback={null}><DeliveryChargeChoice

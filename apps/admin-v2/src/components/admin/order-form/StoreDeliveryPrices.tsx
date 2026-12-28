@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useWatch } from "react-hook-form";
 import { postApiV1AdminResourcesOrdersQuote } from "@scalius/api-client/sdk";
@@ -21,8 +21,8 @@ const ANY_STREET = "Not entered yet";
  * Null while unknown: no full address or items yet, still asking, or an order
  * the store refuses to price.
  */
-export function useStoreDeliveryPrices(): ReadonlyMap<string, number> | null {
-  const { form, isEdit } = useOrderForm();
+function useStoreDeliveryPrices(): ReadonlyMap<string, number> | null {
+  const { form } = useOrderForm();
   const [items, city, zone, area, country, adminArea, postalCode, paymentMethod, attributes] = useWatch({
     control: form.control,
     name: ["items", "city", "zone", "area", "shippingCountryCode", "shippingAdminArea", "shippingPostalCode", "paymentMethod", "attributes"],
@@ -32,7 +32,7 @@ export function useStoreDeliveryPrices(): ReadonlyMap<string, number> | null {
     const answered = Object.fromEntries(Object.entries(attributes ?? {}).filter(([, value]) => value?.trim()));
     const lines = (items ?? []).flatMap(({ productId, variantId, quantity, properties }) =>
       variantId && quantity >= 1 && quantity <= MAX_LINE_QUANTITY ? [{ productId, variantId, quantity, ...(properties?.length ? { properties } : {}) }] : []);
-    if (isEdit || lines.length === 0 || lines.length !== items.length || !items.some(isPhysicalLine)) return null;
+    if (lines.length === 0 || lines.length !== items.length || !items.some(isPhysicalLine)) return null;
     if (countryCode === "BD" && !(city && zone)) return null;
     return {
       items: lines,
@@ -45,7 +45,7 @@ export function useStoreDeliveryPrices(): ReadonlyMap<string, number> | null {
       ...(paymentMethod === undefined || paymentMethod === "cod" ? {} : { paymentMethod: "net_terms" as const }),
       ...(Object.keys(answered).length > 0 ? { attributes: answered } : {}),
     };
-  }, [isEdit, items, city, zone, area, country, adminArea, postalCode, paymentMethod, attributes]);
+  }, [items, city, zone, area, country, adminArea, postalCode, paymentMethod, attributes]);
   const asked = useDebounce(body, 350);
   const current = sameFormValue(body, asked);
   const { data } = useQuery({
@@ -57,4 +57,11 @@ export function useStoreDeliveryPrices(): ReadonlyMap<string, number> | null {
   });
   return useMemo(() => current && asked && data
     ? new Map(data.map((option) => [option.shippingMethodId, option.amountMinor])) : null, [current, asked, data]);
+}
+
+/** Loaded for a new order only: an edited one keeps the charge it was placed with. Draws nothing. */
+export default function StoreDeliveryPrices({ onChange }: { onChange: (prices: ReadonlyMap<string, number> | null) => void }) {
+  const prices = useStoreDeliveryPrices();
+  useEffect(() => onChange(prices), [prices, onChange]);
+  return null;
 }

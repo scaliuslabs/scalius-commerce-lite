@@ -30,5 +30,5 @@ export function adminApiReadSignal(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(new AdminApiReadTimeoutError(timeoutMs)), timeoutMs);
   controller.signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
-  return parent ? anySignal([parent, controller.signal]) : controller.signal;
+  return anySignal([parent, controller.signal]);
 }
