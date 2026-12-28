@@ -419,38 +419,40 @@ export function catalogBuyerStateRefreshStatementsForSkus(
     return ids.length > 0 ? buyerStateRefresh(db, idScope("sku", ids)) : [];
 }
 
+/** Units a write took of a SKU. */
+export interface TakenUnits { variantId: string; quantity: number }
+
 /**
- * The products whose card a reservation of the given SKUs changed. Taking
- * units changes a product's row only when a SKU just ran out, or when its card
- * SKU left its band: a SKU that still has units had them before, and nothing
- * else in the row reads stock. So a product is worked out again from all its
- * SKUs only then (or while it has no row yet).
+ * The products whose row a reservation of the given units may have changed:
+ * only those with a SKU that just ran out or left its band, for nothing else in
+ * the row reads stock (or that have no row yet). It asks the SKU, which this
+ * write has, and never which SKU the card shows: another sale may be moving the
+ * card to this one at the same moment.
  */
-function soldProductsSource(ids: readonly string[]): { from: SQL; where: SQL } {
+function soldProductsSource(taken: readonly TakenUnits[]): { from: SQL; where: SQL } {
     const units = sellableUnitsSql({
         id: sql`taken_sku.id`, stock: sql`taken_sku.stock`, reservedStock: sql`taken_sku.reserved_stock`,
         track: sql`taken_sku.track_inventory`, fulfillmentKind: sql`taken_sku.fulfillment_kind`,
     });
-    const band = cardAvailabilityBandSql({ id: sql`taken.id`, lowStockThreshold: sql`taken.low_stock_threshold` }, sql`taken.units`);
     return {
         from: sql`(
-                SELECT taken_sku.id, taken_sku.product_id, taken_sku.low_stock_threshold, ${units} AS units
-                FROM product_variants AS taken_sku
-                WHERE taken_sku.id IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(ids)}))
+                SELECT taken_sku.id, taken_sku.product_id, COALESCE(taken_sku.low_stock_threshold, ${storeDefaultLowStockThresholdSql()}, 0) AS low_stock_threshold, ${units} AS units, CAST(json_extract(taken_units.value, '$.quantity') AS INTEGER) AS quantity
+                FROM json_each(${JSON.stringify(taken)}) AS taken_units
+                JOIN product_variants AS taken_sku ON taken_sku.id = CAST(json_extract(taken_units.value, '$.variantId') AS TEXT)
             ) AS taken
             LEFT JOIN product_buyer_state AS kept_state ON kept_state.product_id = taken.product_id`,
-        where: sql`(kept_state.product_id IS NULL OR taken.units = 0
-               OR (kept_state.sku_id = taken.id AND kept_state.availability_band <> ${band}))`,
+        // Out of stock now, or low where it was not before these units went (`cardAvailabilityBandSql`; a level of 0 is none).
+        where: sql`(kept_state.product_id IS NULL OR taken.units = 0 OR (taken.units <= taken.low_stock_threshold AND taken.units + taken.quantity > taken.low_stock_threshold))`,
     };
 }
 
 /** Buyer-state refresh in the batch of a reservation staff made (an amendment, an order brought back). */
 export function catalogBuyerStateRefreshStatementsAfterReservation(
     db: Database,
-    skuIds: readonly string[],
+    taken: readonly TakenUnits[],
 ): SQLiteBatchItem[] {
-    return chunkForD1(uniqueIds(skuIds), CATALOG_PROJECTION_PRODUCTS_PER_CALL).flatMap((ids) => {
-        const sold = soldProductsSource(ids);
+    return chunkForD1(taken, CATALOG_PROJECTION_PRODUCTS_PER_CALL).flatMap((skus) => {
+        const sold = soldProductsSource(skus);
         const on = (column: SQL) => sql`${column} IN (SELECT taken.product_id FROM ${sold.from} WHERE ${sold.where})`;
         return buyerStateRefresh(db, { on, pricing: on(sql`${products.id}`) });
     });
@@ -467,9 +469,9 @@ export const SOLD_PRODUCTS_PREFIX = "catalog:cards:";
  * change no card. The note commits with the order, so a runner that dies before
  * the refresh leaves it to the projection drain.
  */
-export function noteSoldProducts(db: Database, skuIds: readonly string[]): SQLiteBatchItem[] {
-    return chunkForD1(uniqueIds(skuIds), CATALOG_PROJECTION_PRODUCTS_PER_CALL).map((ids) => {
-        const sold = soldProductsSource(ids);
+export function noteSoldProducts(db: Database, taken: readonly TakenUnits[]): SQLiteBatchItem[] {
+    return chunkForD1(taken, CATALOG_PROJECTION_PRODUCTS_PER_CALL).map((skus) => {
+        const sold = soldProductsSource(skus);
         return db.insert(systemKv).select(db.selectDistinct({
             key: sql<string>`${sql.raw(`'${SOLD_PRODUCTS_PREFIX}'`)} || taken.product_id`.as("key"),
             value: sql<string>`'1'`.as("value"),

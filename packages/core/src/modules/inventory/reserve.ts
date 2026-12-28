@@ -242,7 +242,7 @@ export async function prepareStockReservationBatch(
         allowed: reservableSql(pool, options.salesChannelId),
       }),
       // Buyer state reads the counters this batch just wrote; a checkout notes what it changed and works it out after.
-      ...(options.cardsLater ? noteSoldProducts : catalogBuyerStateRefreshStatementsAfterReservation)(db, trackedEntries.map((entry) => entry.variantId)),
+      ...(options.cardsLater ? noteSoldProducts : catalogBuyerStateRefreshStatementsAfterReservation)(db, trackedEntries.map(({ variantId, quantity }) => ({ variantId, quantity }))),
     ] as SQLiteBatchItem[],
     resolveIdempotentReplay,
     availabilityTransitions: (statementResults) =>
