@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// How many real orders a second does the store take on this PostgreSQL? Anybody can ask again and get the same answer.
+// How many real orders a second does the store take on this PostgreSQL? Anybody can ask, and ask again.
 //
 //   node scripts/order-rush.mjs --postgres <url> --orders-for 60 --buyers 200 --products spread --processes 6
 //   node scripts/order-rush.mjs --postgres <url> --orders-for 60 --buyers 200 --products one --processes 6
@@ -8,7 +8,7 @@
 // answer is done (the event, the app that listens to it, the buyer's email). Give an empty database: the first run
 // builds the store in it, later runs sell from the same shelves. A hosted database far away is fine: a transaction
 // goes out whole and connections are reused, so the distance costs each buyer time and the database none; give more
-// --buyers there. Several --postgres share the buyers and the processes between them.
+// --buyers there, and the database's direct address, not its pooler's. Several --postgres share the buyers and the processes between them.
 //
 //   --postgres <url>       a postgres:// address, or the name of an environment variable that holds one
 //   --orders-for <seconds> how long orders are counted, after WARM_UP_SECONDS of warming up
@@ -39,19 +39,16 @@ import { checkBooks, emptyDatabase, fillShelves, lookAt, markPrepared, OWN_SETTI
 const root = resolve(import.meta.dirname, "..");
 const WARM_UP_SECONDS = 5;
 
-const OPTIONS = {
-  "--orders-for": ["seconds", 1], "--buyers": ["buyers", 1], "--processes": ["processes", 1], "--lines": ["lines", 1], "--stock": ["stock", 1], "--connections": ["connections", 1],
-};
+const NUMBERS = { "--orders-for": "seconds", "--buyers": "buyers", "--processes": "processes", "--lines": "lines", "--stock": "stock", "--connections": "connections" };
 
 export function parseArgs(argv, env = process.env) {
   const options = { urls: [], seconds: null, buyers: null, products: "spread", processes: null, lines: 1, stock: 1_000_000, connections: null, trips: "one", json: null, fresh: false, anyStore: false };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     const value = () => argv[(index += 1)] ?? "";
-    if (OPTIONS[arg]) {
-      const [name, least] = OPTIONS[arg];
-      options[name] = Number(value());
-      if (!Number.isSafeInteger(options[name]) || options[name] < least) throw new Error(`${arg} is a whole number of at least ${least}`);
+    if (NUMBERS[arg]) {
+      options[NUMBERS[arg]] = Number(value());
+      if (!Number.isSafeInteger(options[NUMBERS[arg]]) || options[NUMBERS[arg]] < 1) throw new Error(`${arg} is a whole number of at least 1`);
     } else if (arg === "--postgres") {
       const given = value();
       const url = /^\w+$/.test(given) ? env[given] ?? "" : given;
@@ -66,9 +63,7 @@ export function parseArgs(argv, env = process.env) {
     else if (arg === "--any-store") options.anyStore = true;
     else throw new Error(`Unknown option ${arg}`);
   }
-  for (const [name, flag] of [["seconds", "--orders-for"], ["buyers", "--buyers"], ["processes", "--processes"]]) {
-    if (options[name] === null) throw new Error(`${flag} is missing`);
-  }
+  for (const flag of ["--orders-for", "--buyers", "--processes"]) if (options[NUMBERS[flag]] === null) throw new Error(`${flag} is missing`);
   if (options.urls.length === 0) throw new Error("--postgres is missing");
   if (options.processes % options.urls.length !== 0) throw new Error(`Give every database as many processes: --processes ${options.urls.length}, or a multiple of it`);
   if (options.buyers < options.processes) throw new Error("Give at least one buyer for each process");
@@ -88,10 +83,11 @@ const latency = (values) => {
 };
 
 /**
- * What held the rate down: the client, when its processes or its machine had no time left; the buyers, when the
- * database had less to do than they could have given it (an order is then mostly travelling); else the database.
+ * What held the rate down: the client, when its processes or its machine had no time left. When the database had less
+ * to do than it could have been given: the store, whose transactions lost races and waited before they ran again, or
+ * the buyers, too few for a way this long. Else the database.
  */
-export function limitOf({ processesBusy, machineBusy, processorMsAnOrder, cores, local, atWork, buyers, connections }) {
+export function limitOf({ ordersPlaced, retries, processesBusy, machineBusy, processorMsAnOrder, cores, local, atWork, buyers, connections }) {
   const most = `At ${processorMsAnOrder} ms of processor an order it can place about ${say(Math.floor((cores * 1_000) / processorMsAnOrder))} a second`;
   if (machineBusy >= 0.95) {
     return { limit: "client", say: local
@@ -100,6 +96,7 @@ export function limitOf({ processesBusy, machineBusy, processorMsAnOrder, cores,
   }
   if (processesBusy >= 0.85) return { limit: "client", say: `The client was the limit: its processes were ${Math.round(processesBusy * 100)}% busy. Add --processes: the database can take more.` };
   const couldWork = Math.min(buyers, connections);
+  if (atWork < couldWork * 0.5 && retries > ordersPlaced) return { limit: "races", say: `Lost races were the limit: ${say(retries)} transactions ran again for ${say(ordersPlaced)} orders, and the buyers waited in between. More buyers would lose more.` };
   if (atWork < couldWork * 0.5) return { limit: "buyers", say: `The buyers were the limit: the database worked on ${atWork} of the ${couldWork} calls it could have had at once. Add --buyers.` };
   if (connections < buyers) return { limit: "database", say: `The database was the limit with ${connections} connections, all of them busy. If its processor had time left, add --connections.` };
   return { limit: "database", say: "The database was the limit: more buyers or processes would not add orders." };
@@ -363,7 +360,7 @@ export async function orderRush(options) {
       run,
       options: { ...asked, databases: stores.length, warmUpSeconds: WARM_UP_SECONDS },
       ...limitOf({
-        ...client, cores: cpus().length, buyers: options.buyers, local: options.urls.some((url) => LOCAL.includes(new URL(url).hostname)),
+        ...result, ...client, cores: cpus().length, buyers: options.buyers, local: options.urls.some((url) => LOCAL.includes(new URL(url).hostname)),
         atWork: Number(sum(databases.map(({ atWork }) => atWork)).toFixed(1)), connections: sum(databases.map(({ connections }) => connections)),
       }),
       ...result,
