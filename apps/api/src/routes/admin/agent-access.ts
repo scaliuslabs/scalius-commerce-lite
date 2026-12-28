@@ -43,6 +43,7 @@ import { isTwoStepSession } from "../../utils/two-step-session";
 import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { deviceCompanionHmac, hmacAgentOpaqueValue, issueAgentCredential } from "../../agent-access/pat";
 import type { AgentPrincipal } from "../../agent-access/types";
+import { oauthCompletionTicket } from "../../agent-access/oauth-consent";
 import { getOAuthCompletionUrl } from "../../agent-access/paths";
 import {
   assertAgentConnectionScope,
@@ -616,7 +617,7 @@ app.openapi(approveAuthorizationRoute, async (c) => {
   const approval = await approveAuthorizationRequest(c.get("db"), { requestId, actorUserId: user.id, selection });
   return ok(c, {
     ...approval,
-    completionUrl: getOAuthCompletionUrl(requestId, c.env),
+    completionUrl: getOAuthCompletionUrl({ requestId, ticket: await oauthCompletionTicket(requestId, c.env) }, c.env),
   });
 });
 
@@ -641,7 +642,7 @@ app.openapi(denyAuthorizationRoute, async (c) => {
   const requestId = c.req.valid("param").requestId;
   return ok(c, {
     ...await denyAuthorizationRequest(c.get("db"), requestId, user.id),
-    completionUrl: getOAuthCompletionUrl(requestId, c.env),
+    completionUrl: getOAuthCompletionUrl({ requestId, ticket: await oauthCompletionTicket(requestId, c.env) }, c.env),
   });
 });
 

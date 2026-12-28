@@ -1,4 +1,5 @@
 import { getDb } from "@scalius/database/client";
+import type { OAuthCompletion } from "./paths";
 import type {
   AgentAuditInput,
   AgentResource,
@@ -38,7 +39,7 @@ export interface AgentAccessBackend {
     env: Env,
   ): Promise<CompletedAuthorization>;
   claimAuthorizationCompletion(
-    requestId: string,
+    completion: OAuthCompletion,
     env: Env,
   ): Promise<ClaimedAuthorizationCompletion>;
   finishAuthorizationCompletion(
