@@ -34,6 +34,14 @@ const address = `INSERT INTO checkout_fences (scope, revision) VALUES ('hold:add
 const row = (table: string, key: string, column = "updated_at") => `UPDATE ${table} SET ${column} = ${column} WHERE ${key}`;
 /** Units arrive at a place beside each other, and never while it is archived: only the archive writes the place, and waits for them. */
 const placeOpen = (place: string) => `PERFORM 1 FROM inventory_locations WHERE ${place} FOR SHARE`;
+/**
+ * The row the seal of report days waits at (`holdNamed(db, "days")`): many change an order of a finished day beside each
+ * other, and none while its days are sealed. Made when it is missing, so the very first seal is waited for as well.
+ */
+const daysOpen = `INSERT INTO checkout_fences (scope, revision) VALUES ('hold:days', 1) ON CONFLICT (scope) DO NOTHING;
+    PERFORM 1 FROM checkout_fences WHERE scope = 'hold:days' FOR SHARE`;
+/** Of a day that a seal may take now, or within the minute that this write may still last: today's orders never meet it. */
+const ofAFinishedDay = (at: string) => `${at} < (unixepoch() + 60) / 86400 * 86400`;
 const each = (names: readonly string[], hold: TriggerHold) => names.map((name) => [name, hold] as const);
 
 /** The buyer's row, made when it is missing: the first two orders of a buyer meet on it too. */
@@ -135,6 +143,10 @@ export const POSTGRES_TRIGGER_HOLDS: ReadonlyMap<string, TriggerHold> = new Map<
   // Nobody deletes an attribute, or one of its values, while a product is given it.
   ["product_attribute_values_type_insert_guard", { hold: row("product_attributes", "id = NEW.attribute_id") }],
   ["product_attribute_values_type_update_guard", { when: "NEW.attribute_id IS DISTINCT FROM OLD.attribute_id OR NEW.value_id IS DISTINCT FROM OLD.value_id", hold: row("product_attributes", "id = NEW.attribute_id") }],
+  // A changed fact unseals its day; beside the seal it would find none sealed yet, and the seal the fact as it was.
+  ["analytics_facts_unseal_insert", { when: ofAFinishedDay("NEW.created_at"), hold: daysOpen }],
+  ["analytics_facts_unseal_update", { when: ofAFinishedDay("least(OLD.created_at, NEW.created_at)"), hold: daysOpen }],
+  ["analytics_facts_unseal_delete", { when: ofAFinishedDay("OLD.created_at"), hold: daysOpen }],
   // A product's average rating moves the filter counts a save of a product holds.
   ...each(["facet_scope_counts_rating_insert", "facet_scope_counts_rating_update", "facet_scope_counts_rating_delete"], { hold: postgresNamedHoldSql("facets") }),
 ]);

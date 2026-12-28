@@ -41,6 +41,8 @@ const WAITING_TABLES: ReadonlySet<string> = new Set([
 const WAITING_WRITES = [
   // A place is archived once what was arriving there has arrived, and by what is true then (inventory/locations.ts).
   /^\s*update "inventory_locations" set "status" =/i,
+  // A report day is sealed from its orders as they stand once whoever was changing one is done (analytics/rollup.ts).
+  /^\s*insert into "?analytics_sealed_days\b/i,
   // Every delivery to one endpoint says how that endpoint does, and every claim of one to an app counts the app's others.
   /^\s*update "webhook_subscriptions" set "failure_streak" =/i,
   /^\s*update "plugin_event_deliveries" set[\s\S]*\bAS in_flight\b/i,

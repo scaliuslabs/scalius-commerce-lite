@@ -94,7 +94,7 @@ export function holdRow(db: Database, table: HoldableTable, key: SQL): SQLiteBat
  * how many of a kind there may be).
  * The row lives beside the checkout's fences and no checkout reads it.
  */
-export function holdNamed(db: Database, name: "caps" | "categories" | "facets" | "media" | "tax"): SQLiteBatchItem {
+export function holdNamed(db: Database, name: "caps" | "categories" | "days" | "facets" | "media" | "tax"): SQLiteBatchItem {
   return hold(db.insert(checkoutFences).values({ scope: `hold:${name}`, revision: 1 })
     .onConflictDoUpdate({ target: checkoutFences.scope, set: { revision: sql`${checkoutFences.revision}` } }) as unknown as SQLiteBatchItem);
 }

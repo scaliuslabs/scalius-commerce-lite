@@ -101,6 +101,57 @@ BEGIN
 END
 $trigger_function$;
 --> statement-breakpoint
+CREATE OR REPLACE FUNCTION scalius_compat."analytics_facts_unseal_delete_fn"()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $trigger_function$
+BEGIN
+  IF coalesce((OLD.created_at < (unixepoch() + 60) / 86400 * 86400), false) THEN
+    INSERT INTO checkout_fences (scope, revision) VALUES ('hold:days', 1) ON CONFLICT (scope) DO NOTHING;
+    PERFORM 1 FROM checkout_fences WHERE scope = 'hold:days' FOR SHARE;
+  END IF;
+  IF NOT coalesce((EXISTS (SELECT 1 FROM analytics_sealed_days s WHERE s.day = ((cast(OLD.created_at / 86400 as bigint) - case when OLD.created_at < 0 and OLD.created_at <> cast(OLD.created_at / 86400 as bigint) * 86400 then 1 else 0 end) * 86400))), false) THEN
+    RETURN OLD;
+  END IF;
+  DELETE FROM analytics_sealed_days WHERE day IN (((cast(OLD.created_at / 86400 as bigint) - case when OLD.created_at < 0 and OLD.created_at <> cast(OLD.created_at / 86400 as bigint) * 86400 then 1 else 0 end) * 86400));
+  RETURN OLD;
+END
+$trigger_function$;
+--> statement-breakpoint
+CREATE OR REPLACE FUNCTION scalius_compat."analytics_facts_unseal_insert_fn"()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $trigger_function$
+BEGIN
+  IF coalesce((NEW.created_at < (unixepoch() + 60) / 86400 * 86400), false) THEN
+    INSERT INTO checkout_fences (scope, revision) VALUES ('hold:days', 1) ON CONFLICT (scope) DO NOTHING;
+    PERFORM 1 FROM checkout_fences WHERE scope = 'hold:days' FOR SHARE;
+  END IF;
+  IF NOT coalesce((EXISTS (SELECT 1 FROM analytics_sealed_days s WHERE s.day = ((cast(NEW.created_at / 86400 as bigint) - case when NEW.created_at < 0 and NEW.created_at <> cast(NEW.created_at / 86400 as bigint) * 86400 then 1 else 0 end) * 86400))), false) THEN
+    RETURN NEW;
+  END IF;
+  DELETE FROM analytics_sealed_days WHERE day IN (((cast(NEW.created_at / 86400 as bigint) - case when NEW.created_at < 0 and NEW.created_at <> cast(NEW.created_at / 86400 as bigint) * 86400 then 1 else 0 end) * 86400));
+  RETURN NEW;
+END
+$trigger_function$;
+--> statement-breakpoint
+CREATE OR REPLACE FUNCTION scalius_compat."analytics_facts_unseal_update_fn"()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $trigger_function$
+BEGIN
+  IF coalesce((least(OLD.created_at, NEW.created_at) < (unixepoch() + 60) / 86400 * 86400), false) THEN
+    INSERT INTO checkout_fences (scope, revision) VALUES ('hold:days', 1) ON CONFLICT (scope) DO NOTHING;
+    PERFORM 1 FROM checkout_fences WHERE scope = 'hold:days' FOR SHARE;
+  END IF;
+  IF NOT coalesce((EXISTS (SELECT 1 FROM analytics_sealed_days s WHERE s.day = ((cast(OLD.created_at / 86400 as bigint) - case when OLD.created_at < 0 and OLD.created_at <> cast(OLD.created_at / 86400 as bigint) * 86400 then 1 else 0 end) * 86400)) OR EXISTS (SELECT 1 FROM analytics_sealed_days s WHERE s.day = ((cast(NEW.created_at / 86400 as bigint) - case when NEW.created_at < 0 and NEW.created_at <> cast(NEW.created_at / 86400 as bigint) * 86400 then 1 else 0 end) * 86400))), false) THEN
+    RETURN NEW;
+  END IF;
+  DELETE FROM analytics_sealed_days WHERE day IN (((cast(OLD.created_at / 86400 as bigint) - case when OLD.created_at < 0 and OLD.created_at <> cast(OLD.created_at / 86400 as bigint) * 86400 then 1 else 0 end) * 86400), ((cast(NEW.created_at / 86400 as bigint) - case when NEW.created_at < 0 and NEW.created_at <> cast(NEW.created_at / 86400 as bigint) * 86400 then 1 else 0 end) * 86400));
+  RETURN NEW;
+END
+$trigger_function$;
+--> statement-breakpoint
 CREATE OR REPLACE FUNCTION scalius_compat."brands_localized_slug_taken_insert_fn"()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -507,230 +558,6 @@ BEGIN
     ON CONFLICT (customer_id) DO UPDATE SET orders_count = excluded.orders_count, total_spent_minor = excluded.total_spent_minor,
       first_order_at = excluded.first_order_at, last_order_at = excluded.last_order_at, updated_at = excluded.updated_at;
   RETURN NEW;
-END
-$trigger_function$;
---> statement-breakpoint
-CREATE OR REPLACE FUNCTION scalius_compat."demand_installation_grant_0_fn"()
-RETURNS trigger
-LANGUAGE plpgsql
-AS $trigger_function$
-BEGIN
-  INSERT INTO checkout_fences (scope, revision) VALUES ('hold:events', 1) ON CONFLICT (scope) DO UPDATE SET revision = checkout_fences.revision;
-  INSERT INTO event_demand (filter) SELECT filter FROM (SELECT CAST(topic.value AS TEXT) AS filter
-  FROM webhook_subscriptions AS subscription, json_each(subscription.topics) AS topic
-  WHERE subscription.status = 'active'
-  UNION SELECT registration.name AS filter FROM plugin_registrations AS registration
-  JOIN plugin_installations AS installation ON installation.plugin_id = registration.plugin_id
-  WHERE registration.kind = 'event' AND installation.grant_json IS NOT NULL) AS active_filters WHERE 1 = 1 ON CONFLICT (filter) DO NOTHING;
-  RETURN NULL;
-END
-$trigger_function$;
---> statement-breakpoint
-CREATE OR REPLACE FUNCTION scalius_compat."demand_installation_grant_1_fn"()
-RETURNS trigger
-LANGUAGE plpgsql
-AS $trigger_function$
-BEGIN
-  INSERT INTO checkout_fences (scope, revision) VALUES ('hold:events', 1) ON CONFLICT (scope) DO UPDATE SET revision = checkout_fences.revision;
-  DELETE FROM event_demand WHERE filter NOT IN (SELECT CAST(topic.value AS TEXT) AS filter
-  FROM webhook_subscriptions AS subscription, json_each(subscription.topics) AS topic
-  WHERE subscription.status = 'active'
-  UNION SELECT registration.name AS filter FROM plugin_registrations AS registration
-  JOIN plugin_installations AS installation ON installation.plugin_id = registration.plugin_id
-  WHERE registration.kind = 'event' AND installation.grant_json IS NOT NULL);
-  RETURN NULL;
-END
-$trigger_function$;
---> statement-breakpoint
-CREATE OR REPLACE FUNCTION scalius_compat."demand_plugin_delete_0_fn"()
-RETURNS trigger
-LANGUAGE plpgsql
-AS $trigger_function$
-BEGIN
-  INSERT INTO checkout_fences (scope, revision) VALUES ('hold:events', 1) ON CONFLICT (scope) DO UPDATE SET revision = checkout_fences.revision;
-  INSERT INTO event_demand (filter) SELECT filter FROM (SELECT CAST(topic.value AS TEXT) AS filter
-  FROM webhook_subscriptions AS subscription, json_each(subscription.topics) AS topic
-  WHERE subscription.status = 'active'
-  UNION SELECT registration.name AS filter FROM plugin_registrations AS registration
-  JOIN plugin_installations AS installation ON installation.plugin_id = registration.plugin_id
-  WHERE registration.kind = 'event' AND installation.grant_json IS NOT NULL) AS active_filters WHERE 1 = 1 ON CONFLICT (filter) DO NOTHING;
-  RETURN NULL;
-END
-$trigger_function$;
---> statement-breakpoint
-CREATE OR REPLACE FUNCTION scalius_compat."demand_plugin_delete_1_fn"()
-RETURNS trigger
-LANGUAGE plpgsql
-AS $trigger_function$
-BEGIN
-  INSERT INTO checkout_fences (scope, revision) VALUES ('hold:events', 1) ON CONFLICT (scope) DO UPDATE SET revision = checkout_fences.revision;
-  DELETE FROM event_demand WHERE filter NOT IN (SELECT CAST(topic.value AS TEXT) AS filter
-  FROM webhook_subscriptions AS subscription, json_each(subscription.topics) AS topic
-  WHERE subscription.status = 'active'
-  UNION SELECT registration.name AS filter FROM plugin_registrations AS registration
-  JOIN plugin_installations AS installation ON installation.plugin_id = registration.plugin_id
-  WHERE registration.kind = 'event' AND installation.grant_json IS NOT NULL);
-  RETURN NULL;
-END
-$trigger_function$;
---> statement-breakpoint
-CREATE OR REPLACE FUNCTION scalius_compat."demand_plugin_insert_0_fn"()
-RETURNS trigger
-LANGUAGE plpgsql
-AS $trigger_function$
-BEGIN
-  INSERT INTO checkout_fences (scope, revision) VALUES ('hold:events', 1) ON CONFLICT (scope) DO UPDATE SET revision = checkout_fences.revision;
-  INSERT INTO event_demand (filter) SELECT filter FROM (SELECT CAST(topic.value AS TEXT) AS filter
-  FROM webhook_subscriptions AS subscription, json_each(subscription.topics) AS topic
-  WHERE subscription.status = 'active'
-  UNION SELECT registration.name AS filter FROM plugin_registrations AS registration
-  JOIN plugin_installations AS installation ON installation.plugin_id = registration.plugin_id
-  WHERE registration.kind = 'event' AND installation.grant_json IS NOT NULL) AS active_filters WHERE 1 = 1 ON CONFLICT (filter) DO NOTHING;
-  RETURN NULL;
-END
-$trigger_function$;
---> statement-breakpoint
-CREATE OR REPLACE FUNCTION scalius_compat."demand_plugin_insert_1_fn"()
-RETURNS trigger
-LANGUAGE plpgsql
-AS $trigger_function$
-BEGIN
-  INSERT INTO checkout_fences (scope, revision) VALUES ('hold:events', 1) ON CONFLICT (scope) DO UPDATE SET revision = checkout_fences.revision;
-  DELETE FROM event_demand WHERE filter NOT IN (SELECT CAST(topic.value AS TEXT) AS filter
-  FROM webhook_subscriptions AS subscription, json_each(subscription.topics) AS topic
-  WHERE subscription.status = 'active'
-  UNION SELECT registration.name AS filter FROM plugin_registrations AS registration
-  JOIN plugin_installations AS installation ON installation.plugin_id = registration.plugin_id
-  WHERE registration.kind = 'event' AND installation.grant_json IS NOT NULL);
-  RETURN NULL;
-END
-$trigger_function$;
---> statement-breakpoint
-CREATE OR REPLACE FUNCTION scalius_compat."demand_plugin_update_0_fn"()
-RETURNS trigger
-LANGUAGE plpgsql
-AS $trigger_function$
-BEGIN
-  INSERT INTO checkout_fences (scope, revision) VALUES ('hold:events', 1) ON CONFLICT (scope) DO UPDATE SET revision = checkout_fences.revision;
-  INSERT INTO event_demand (filter) SELECT filter FROM (SELECT CAST(topic.value AS TEXT) AS filter
-  FROM webhook_subscriptions AS subscription, json_each(subscription.topics) AS topic
-  WHERE subscription.status = 'active'
-  UNION SELECT registration.name AS filter FROM plugin_registrations AS registration
-  JOIN plugin_installations AS installation ON installation.plugin_id = registration.plugin_id
-  WHERE registration.kind = 'event' AND installation.grant_json IS NOT NULL) AS active_filters WHERE 1 = 1 ON CONFLICT (filter) DO NOTHING;
-  RETURN NULL;
-END
-$trigger_function$;
---> statement-breakpoint
-CREATE OR REPLACE FUNCTION scalius_compat."demand_plugin_update_1_fn"()
-RETURNS trigger
-LANGUAGE plpgsql
-AS $trigger_function$
-BEGIN
-  INSERT INTO checkout_fences (scope, revision) VALUES ('hold:events', 1) ON CONFLICT (scope) DO UPDATE SET revision = checkout_fences.revision;
-  DELETE FROM event_demand WHERE filter NOT IN (SELECT CAST(topic.value AS TEXT) AS filter
-  FROM webhook_subscriptions AS subscription, json_each(subscription.topics) AS topic
-  WHERE subscription.status = 'active'
-  UNION SELECT registration.name AS filter FROM plugin_registrations AS registration
-  JOIN plugin_installations AS installation ON installation.plugin_id = registration.plugin_id
-  WHERE registration.kind = 'event' AND installation.grant_json IS NOT NULL);
-  RETURN NULL;
-END
-$trigger_function$;
---> statement-breakpoint
-CREATE OR REPLACE FUNCTION scalius_compat."demand_webhook_delete_0_fn"()
-RETURNS trigger
-LANGUAGE plpgsql
-AS $trigger_function$
-BEGIN
-  INSERT INTO checkout_fences (scope, revision) VALUES ('hold:events', 1) ON CONFLICT (scope) DO UPDATE SET revision = checkout_fences.revision;
-  INSERT INTO event_demand (filter) SELECT filter FROM (SELECT CAST(topic.value AS TEXT) AS filter
-  FROM webhook_subscriptions AS subscription, json_each(subscription.topics) AS topic
-  WHERE subscription.status = 'active'
-  UNION SELECT registration.name AS filter FROM plugin_registrations AS registration
-  JOIN plugin_installations AS installation ON installation.plugin_id = registration.plugin_id
-  WHERE registration.kind = 'event' AND installation.grant_json IS NOT NULL) AS active_filters WHERE 1 = 1 ON CONFLICT (filter) DO NOTHING;
-  RETURN NULL;
-END
-$trigger_function$;
---> statement-breakpoint
-CREATE OR REPLACE FUNCTION scalius_compat."demand_webhook_delete_1_fn"()
-RETURNS trigger
-LANGUAGE plpgsql
-AS $trigger_function$
-BEGIN
-  INSERT INTO checkout_fences (scope, revision) VALUES ('hold:events', 1) ON CONFLICT (scope) DO UPDATE SET revision = checkout_fences.revision;
-  DELETE FROM event_demand WHERE filter NOT IN (SELECT CAST(topic.value AS TEXT) AS filter
-  FROM webhook_subscriptions AS subscription, json_each(subscription.topics) AS topic
-  WHERE subscription.status = 'active'
-  UNION SELECT registration.name AS filter FROM plugin_registrations AS registration
-  JOIN plugin_installations AS installation ON installation.plugin_id = registration.plugin_id
-  WHERE registration.kind = 'event' AND installation.grant_json IS NOT NULL);
-  RETURN NULL;
-END
-$trigger_function$;
---> statement-breakpoint
-CREATE OR REPLACE FUNCTION scalius_compat."demand_webhook_insert_0_fn"()
-RETURNS trigger
-LANGUAGE plpgsql
-AS $trigger_function$
-BEGIN
-  INSERT INTO checkout_fences (scope, revision) VALUES ('hold:events', 1) ON CONFLICT (scope) DO UPDATE SET revision = checkout_fences.revision;
-  INSERT INTO event_demand (filter) SELECT filter FROM (SELECT CAST(topic.value AS TEXT) AS filter
-  FROM webhook_subscriptions AS subscription, json_each(subscription.topics) AS topic
-  WHERE subscription.status = 'active'
-  UNION SELECT registration.name AS filter FROM plugin_registrations AS registration
-  JOIN plugin_installations AS installation ON installation.plugin_id = registration.plugin_id
-  WHERE registration.kind = 'event' AND installation.grant_json IS NOT NULL) AS active_filters WHERE 1 = 1 ON CONFLICT (filter) DO NOTHING;
-  RETURN NULL;
-END
-$trigger_function$;
---> statement-breakpoint
-CREATE OR REPLACE FUNCTION scalius_compat."demand_webhook_insert_1_fn"()
-RETURNS trigger
-LANGUAGE plpgsql
-AS $trigger_function$
-BEGIN
-  INSERT INTO checkout_fences (scope, revision) VALUES ('hold:events', 1) ON CONFLICT (scope) DO UPDATE SET revision = checkout_fences.revision;
-  DELETE FROM event_demand WHERE filter NOT IN (SELECT CAST(topic.value AS TEXT) AS filter
-  FROM webhook_subscriptions AS subscription, json_each(subscription.topics) AS topic
-  WHERE subscription.status = 'active'
-  UNION SELECT registration.name AS filter FROM plugin_registrations AS registration
-  JOIN plugin_installations AS installation ON installation.plugin_id = registration.plugin_id
-  WHERE registration.kind = 'event' AND installation.grant_json IS NOT NULL);
-  RETURN NULL;
-END
-$trigger_function$;
---> statement-breakpoint
-CREATE OR REPLACE FUNCTION scalius_compat."demand_webhook_update_0_fn"()
-RETURNS trigger
-LANGUAGE plpgsql
-AS $trigger_function$
-BEGIN
-  INSERT INTO checkout_fences (scope, revision) VALUES ('hold:events', 1) ON CONFLICT (scope) DO UPDATE SET revision = checkout_fences.revision;
-  INSERT INTO event_demand (filter) SELECT filter FROM (SELECT CAST(topic.value AS TEXT) AS filter
-  FROM webhook_subscriptions AS subscription, json_each(subscription.topics) AS topic
-  WHERE subscription.status = 'active'
-  UNION SELECT registration.name AS filter FROM plugin_registrations AS registration
-  JOIN plugin_installations AS installation ON installation.plugin_id = registration.plugin_id
-  WHERE registration.kind = 'event' AND installation.grant_json IS NOT NULL) AS active_filters WHERE 1 = 1 ON CONFLICT (filter) DO NOTHING;
-  RETURN NULL;
-END
-$trigger_function$;
---> statement-breakpoint
-CREATE OR REPLACE FUNCTION scalius_compat."demand_webhook_update_1_fn"()
-RETURNS trigger
-LANGUAGE plpgsql
-AS $trigger_function$
-BEGIN
-  INSERT INTO checkout_fences (scope, revision) VALUES ('hold:events', 1) ON CONFLICT (scope) DO UPDATE SET revision = checkout_fences.revision;
-  DELETE FROM event_demand WHERE filter NOT IN (SELECT CAST(topic.value AS TEXT) AS filter
-  FROM webhook_subscriptions AS subscription, json_each(subscription.topics) AS topic
-  WHERE subscription.status = 'active'
-  UNION SELECT registration.name AS filter FROM plugin_registrations AS registration
-  JOIN plugin_installations AS installation ON installation.plugin_id = registration.plugin_id
-  WHERE registration.kind = 'event' AND installation.grant_json IS NOT NULL);
-  RETURN NULL;
 END
 $trigger_function$;
 --> statement-breakpoint
@@ -1276,6 +1103,230 @@ BEGIN
   END IF;
   RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'TAX_REGION_COUNTRY_REQUIRED';
   RETURN NEW;
+END
+$trigger_function$;
+--> statement-breakpoint
+CREATE OR REPLACE FUNCTION scalius_compat."demand_installation_grant_0_fn"()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $trigger_function$
+BEGIN
+  INSERT INTO checkout_fences (scope, revision) VALUES ('hold:events', 1) ON CONFLICT (scope) DO UPDATE SET revision = checkout_fences.revision;
+  INSERT INTO event_demand (filter) SELECT filter FROM (SELECT CAST(topic.value AS TEXT) AS filter
+  FROM webhook_subscriptions AS subscription, json_each(subscription.topics) AS topic
+  WHERE subscription.status = 'active'
+  UNION SELECT registration.name AS filter FROM plugin_registrations AS registration
+  JOIN plugin_installations AS installation ON installation.plugin_id = registration.plugin_id
+  WHERE registration.kind = 'event' AND installation.grant_json IS NOT NULL) AS active_filters WHERE 1 = 1 ON CONFLICT (filter) DO NOTHING;
+  RETURN NULL;
+END
+$trigger_function$;
+--> statement-breakpoint
+CREATE OR REPLACE FUNCTION scalius_compat."demand_installation_grant_1_fn"()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $trigger_function$
+BEGIN
+  INSERT INTO checkout_fences (scope, revision) VALUES ('hold:events', 1) ON CONFLICT (scope) DO UPDATE SET revision = checkout_fences.revision;
+  DELETE FROM event_demand WHERE filter NOT IN (SELECT CAST(topic.value AS TEXT) AS filter
+  FROM webhook_subscriptions AS subscription, json_each(subscription.topics) AS topic
+  WHERE subscription.status = 'active'
+  UNION SELECT registration.name AS filter FROM plugin_registrations AS registration
+  JOIN plugin_installations AS installation ON installation.plugin_id = registration.plugin_id
+  WHERE registration.kind = 'event' AND installation.grant_json IS NOT NULL);
+  RETURN NULL;
+END
+$trigger_function$;
+--> statement-breakpoint
+CREATE OR REPLACE FUNCTION scalius_compat."demand_plugin_delete_0_fn"()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $trigger_function$
+BEGIN
+  INSERT INTO checkout_fences (scope, revision) VALUES ('hold:events', 1) ON CONFLICT (scope) DO UPDATE SET revision = checkout_fences.revision;
+  INSERT INTO event_demand (filter) SELECT filter FROM (SELECT CAST(topic.value AS TEXT) AS filter
+  FROM webhook_subscriptions AS subscription, json_each(subscription.topics) AS topic
+  WHERE subscription.status = 'active'
+  UNION SELECT registration.name AS filter FROM plugin_registrations AS registration
+  JOIN plugin_installations AS installation ON installation.plugin_id = registration.plugin_id
+  WHERE registration.kind = 'event' AND installation.grant_json IS NOT NULL) AS active_filters WHERE 1 = 1 ON CONFLICT (filter) DO NOTHING;
+  RETURN NULL;
+END
+$trigger_function$;
+--> statement-breakpoint
+CREATE OR REPLACE FUNCTION scalius_compat."demand_plugin_delete_1_fn"()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $trigger_function$
+BEGIN
+  INSERT INTO checkout_fences (scope, revision) VALUES ('hold:events', 1) ON CONFLICT (scope) DO UPDATE SET revision = checkout_fences.revision;
+  DELETE FROM event_demand WHERE filter NOT IN (SELECT CAST(topic.value AS TEXT) AS filter
+  FROM webhook_subscriptions AS subscription, json_each(subscription.topics) AS topic
+  WHERE subscription.status = 'active'
+  UNION SELECT registration.name AS filter FROM plugin_registrations AS registration
+  JOIN plugin_installations AS installation ON installation.plugin_id = registration.plugin_id
+  WHERE registration.kind = 'event' AND installation.grant_json IS NOT NULL);
+  RETURN NULL;
+END
+$trigger_function$;
+--> statement-breakpoint
+CREATE OR REPLACE FUNCTION scalius_compat."demand_plugin_insert_0_fn"()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $trigger_function$
+BEGIN
+  INSERT INTO checkout_fences (scope, revision) VALUES ('hold:events', 1) ON CONFLICT (scope) DO UPDATE SET revision = checkout_fences.revision;
+  INSERT INTO event_demand (filter) SELECT filter FROM (SELECT CAST(topic.value AS TEXT) AS filter
+  FROM webhook_subscriptions AS subscription, json_each(subscription.topics) AS topic
+  WHERE subscription.status = 'active'
+  UNION SELECT registration.name AS filter FROM plugin_registrations AS registration
+  JOIN plugin_installations AS installation ON installation.plugin_id = registration.plugin_id
+  WHERE registration.kind = 'event' AND installation.grant_json IS NOT NULL) AS active_filters WHERE 1 = 1 ON CONFLICT (filter) DO NOTHING;
+  RETURN NULL;
+END
+$trigger_function$;
+--> statement-breakpoint
+CREATE OR REPLACE FUNCTION scalius_compat."demand_plugin_insert_1_fn"()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $trigger_function$
+BEGIN
+  INSERT INTO checkout_fences (scope, revision) VALUES ('hold:events', 1) ON CONFLICT (scope) DO UPDATE SET revision = checkout_fences.revision;
+  DELETE FROM event_demand WHERE filter NOT IN (SELECT CAST(topic.value AS TEXT) AS filter
+  FROM webhook_subscriptions AS subscription, json_each(subscription.topics) AS topic
+  WHERE subscription.status = 'active'
+  UNION SELECT registration.name AS filter FROM plugin_registrations AS registration
+  JOIN plugin_installations AS installation ON installation.plugin_id = registration.plugin_id
+  WHERE registration.kind = 'event' AND installation.grant_json IS NOT NULL);
+  RETURN NULL;
+END
+$trigger_function$;
+--> statement-breakpoint
+CREATE OR REPLACE FUNCTION scalius_compat."demand_plugin_update_0_fn"()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $trigger_function$
+BEGIN
+  INSERT INTO checkout_fences (scope, revision) VALUES ('hold:events', 1) ON CONFLICT (scope) DO UPDATE SET revision = checkout_fences.revision;
+  INSERT INTO event_demand (filter) SELECT filter FROM (SELECT CAST(topic.value AS TEXT) AS filter
+  FROM webhook_subscriptions AS subscription, json_each(subscription.topics) AS topic
+  WHERE subscription.status = 'active'
+  UNION SELECT registration.name AS filter FROM plugin_registrations AS registration
+  JOIN plugin_installations AS installation ON installation.plugin_id = registration.plugin_id
+  WHERE registration.kind = 'event' AND installation.grant_json IS NOT NULL) AS active_filters WHERE 1 = 1 ON CONFLICT (filter) DO NOTHING;
+  RETURN NULL;
+END
+$trigger_function$;
+--> statement-breakpoint
+CREATE OR REPLACE FUNCTION scalius_compat."demand_plugin_update_1_fn"()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $trigger_function$
+BEGIN
+  INSERT INTO checkout_fences (scope, revision) VALUES ('hold:events', 1) ON CONFLICT (scope) DO UPDATE SET revision = checkout_fences.revision;
+  DELETE FROM event_demand WHERE filter NOT IN (SELECT CAST(topic.value AS TEXT) AS filter
+  FROM webhook_subscriptions AS subscription, json_each(subscription.topics) AS topic
+  WHERE subscription.status = 'active'
+  UNION SELECT registration.name AS filter FROM plugin_registrations AS registration
+  JOIN plugin_installations AS installation ON installation.plugin_id = registration.plugin_id
+  WHERE registration.kind = 'event' AND installation.grant_json IS NOT NULL);
+  RETURN NULL;
+END
+$trigger_function$;
+--> statement-breakpoint
+CREATE OR REPLACE FUNCTION scalius_compat."demand_webhook_delete_0_fn"()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $trigger_function$
+BEGIN
+  INSERT INTO checkout_fences (scope, revision) VALUES ('hold:events', 1) ON CONFLICT (scope) DO UPDATE SET revision = checkout_fences.revision;
+  INSERT INTO event_demand (filter) SELECT filter FROM (SELECT CAST(topic.value AS TEXT) AS filter
+  FROM webhook_subscriptions AS subscription, json_each(subscription.topics) AS topic
+  WHERE subscription.status = 'active'
+  UNION SELECT registration.name AS filter FROM plugin_registrations AS registration
+  JOIN plugin_installations AS installation ON installation.plugin_id = registration.plugin_id
+  WHERE registration.kind = 'event' AND installation.grant_json IS NOT NULL) AS active_filters WHERE 1 = 1 ON CONFLICT (filter) DO NOTHING;
+  RETURN NULL;
+END
+$trigger_function$;
+--> statement-breakpoint
+CREATE OR REPLACE FUNCTION scalius_compat."demand_webhook_delete_1_fn"()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $trigger_function$
+BEGIN
+  INSERT INTO checkout_fences (scope, revision) VALUES ('hold:events', 1) ON CONFLICT (scope) DO UPDATE SET revision = checkout_fences.revision;
+  DELETE FROM event_demand WHERE filter NOT IN (SELECT CAST(topic.value AS TEXT) AS filter
+  FROM webhook_subscriptions AS subscription, json_each(subscription.topics) AS topic
+  WHERE subscription.status = 'active'
+  UNION SELECT registration.name AS filter FROM plugin_registrations AS registration
+  JOIN plugin_installations AS installation ON installation.plugin_id = registration.plugin_id
+  WHERE registration.kind = 'event' AND installation.grant_json IS NOT NULL);
+  RETURN NULL;
+END
+$trigger_function$;
+--> statement-breakpoint
+CREATE OR REPLACE FUNCTION scalius_compat."demand_webhook_insert_0_fn"()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $trigger_function$
+BEGIN
+  INSERT INTO checkout_fences (scope, revision) VALUES ('hold:events', 1) ON CONFLICT (scope) DO UPDATE SET revision = checkout_fences.revision;
+  INSERT INTO event_demand (filter) SELECT filter FROM (SELECT CAST(topic.value AS TEXT) AS filter
+  FROM webhook_subscriptions AS subscription, json_each(subscription.topics) AS topic
+  WHERE subscription.status = 'active'
+  UNION SELECT registration.name AS filter FROM plugin_registrations AS registration
+  JOIN plugin_installations AS installation ON installation.plugin_id = registration.plugin_id
+  WHERE registration.kind = 'event' AND installation.grant_json IS NOT NULL) AS active_filters WHERE 1 = 1 ON CONFLICT (filter) DO NOTHING;
+  RETURN NULL;
+END
+$trigger_function$;
+--> statement-breakpoint
+CREATE OR REPLACE FUNCTION scalius_compat."demand_webhook_insert_1_fn"()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $trigger_function$
+BEGIN
+  INSERT INTO checkout_fences (scope, revision) VALUES ('hold:events', 1) ON CONFLICT (scope) DO UPDATE SET revision = checkout_fences.revision;
+  DELETE FROM event_demand WHERE filter NOT IN (SELECT CAST(topic.value AS TEXT) AS filter
+  FROM webhook_subscriptions AS subscription, json_each(subscription.topics) AS topic
+  WHERE subscription.status = 'active'
+  UNION SELECT registration.name AS filter FROM plugin_registrations AS registration
+  JOIN plugin_installations AS installation ON installation.plugin_id = registration.plugin_id
+  WHERE registration.kind = 'event' AND installation.grant_json IS NOT NULL);
+  RETURN NULL;
+END
+$trigger_function$;
+--> statement-breakpoint
+CREATE OR REPLACE FUNCTION scalius_compat."demand_webhook_update_0_fn"()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $trigger_function$
+BEGIN
+  INSERT INTO checkout_fences (scope, revision) VALUES ('hold:events', 1) ON CONFLICT (scope) DO UPDATE SET revision = checkout_fences.revision;
+  INSERT INTO event_demand (filter) SELECT filter FROM (SELECT CAST(topic.value AS TEXT) AS filter
+  FROM webhook_subscriptions AS subscription, json_each(subscription.topics) AS topic
+  WHERE subscription.status = 'active'
+  UNION SELECT registration.name AS filter FROM plugin_registrations AS registration
+  JOIN plugin_installations AS installation ON installation.plugin_id = registration.plugin_id
+  WHERE registration.kind = 'event' AND installation.grant_json IS NOT NULL) AS active_filters WHERE 1 = 1 ON CONFLICT (filter) DO NOTHING;
+  RETURN NULL;
+END
+$trigger_function$;
+--> statement-breakpoint
+CREATE OR REPLACE FUNCTION scalius_compat."demand_webhook_update_1_fn"()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $trigger_function$
+BEGIN
+  INSERT INTO checkout_fences (scope, revision) VALUES ('hold:events', 1) ON CONFLICT (scope) DO UPDATE SET revision = checkout_fences.revision;
+  DELETE FROM event_demand WHERE filter NOT IN (SELECT CAST(topic.value AS TEXT) AS filter
+  FROM webhook_subscriptions AS subscription, json_each(subscription.topics) AS topic
+  WHERE subscription.status = 'active'
+  UNION SELECT registration.name AS filter FROM plugin_registrations AS registration
+  JOIN plugin_installations AS installation ON installation.plugin_id = registration.plugin_id
+  WHERE registration.kind = 'event' AND installation.grant_json IS NOT NULL);
+  RETURN NULL;
 END
 $trigger_function$;
 --> statement-breakpoint
