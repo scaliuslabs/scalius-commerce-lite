@@ -1,4 +1,4 @@
-import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
+import { buildBatchGuard, isBatchGuardError, type Database } from "@scalius/database/client";
 import { orders, paymentSessionAttempts } from "@scalius/database/schema";
 import { and, desc, eq, gt, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { AppError, ConflictError, ServiceUnavailableError } from "@scalius/core/errors";
@@ -7,6 +7,7 @@ import { fromMinor } from "@scalius/shared/money";
 import type { PaymentType } from "./types";
 import { sessionReason } from "@scalius/shared/payment-session-state";
 import { sha256Hex } from "@scalius/shared/hash";
+import { writeOrderRows } from "../order-kernel";
 import { openSessionValues, sessionTransition } from "./session-lifecycle";
 
 export interface PaymentSessionAttemptIdentity {
@@ -229,7 +230,7 @@ async function claimInBatch(
   claim: ReturnType<typeof insertClaim> | ReturnType<typeof retryClaim>,
 ): Promise<ClaimedPaymentSessionAttempt | null> {
   try {
-    const [, , rows] = await safeBatch(db, [
+    const [, , rows] = await writeOrderRows(db, input.orderId, [
       buildBatchGuard(db, sql`EXISTS (
         SELECT 1 FROM ${orders} WHERE ${orders.id} = ${input.orderId} AND ${orders.version} = ${input.orderVersion} AND ${orders.deletedAt} IS NULL
       ) AND NOT EXISTS (
@@ -244,7 +245,7 @@ async function claimInBatch(
         LAPSED_CLAIM,
       ), { lastError: sessionReason("superseded") }),
       claim,
-    ] as const) as unknown as [unknown, unknown, ClaimedPaymentSessionAttempt[]];
+    ]) as [unknown, unknown, ClaimedPaymentSessionAttempt[]];
     return rows[0] ?? null;
   } catch (error: unknown) {
     if (isBatchGuardError(error, PAYMENT_CLAIM_GUARD)) throw new PaymentClaimLostError();

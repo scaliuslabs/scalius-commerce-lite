@@ -2,7 +2,7 @@
 // on the order (no stock moves); "Mark picked up" is a `pickup` fulfilment
 // recorded through the ledger (recordOrderFulfilment, optionally with the
 // cash taken at the counter).
-import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
+import { buildBatchGuard, isBatchGuardError, type Database } from "@scalius/database/client";
 import {
     notificationOutbox,
     orders,
@@ -16,7 +16,7 @@ import {
   buildOrderReadyForPickupNotificationDedupeKey,
   createOrderNotificationOutboxInsertValues,
 } from "../notifications";
-import { assertNoActiveShipmentClaim, noActiveShipmentClaimCondition, orderWriteConflict, shipmentClaimShipmentStatusSql } from "../order-kernel";
+import { assertNoActiveShipmentClaim, noActiveShipmentClaimCondition, orderWriteConflict, shipmentClaimShipmentStatusSql, writeOrderRows } from "../order-kernel";
 
 const PICKUP_READY_GUARD = "order_pickup_ready_conflict";
 const OPEN_PICKUP_STATUSES = [OrderStatus.PENDING, OrderStatus.PROCESSING, OrderStatus.CONFIRMED] as const;
@@ -113,7 +113,7 @@ export async function markOrderReadyForPickup(
             .onConflictDoNothing({ target: notificationOutbox.dedupeKey }) as BatchItem<"sqlite">,
     ];
     try {
-        await safeBatch(db, statements);
+        await writeOrderRows(db, orderId, statements);
     } catch (error) {
         if (isBatchGuardError(error, PICKUP_READY_GUARD)) {
             const current = await db.select({ pickupReadyAt: orders.pickupReadyAt })

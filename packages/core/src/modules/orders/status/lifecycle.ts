@@ -47,6 +47,7 @@ import {
   validateTransition,
   shipmentClaimShipmentStatusSql,
   unitsLeftSql,
+  writeOrderRows,
 } from "../../order-kernel";
 import { sql, eq, and, inArray, isNotNull, ne, type SQL } from "drizzle-orm";
 import { shipmentMove } from "../../delivery";
@@ -206,7 +207,7 @@ export async function releaseCancelledOrderGiftCards(
         noRefundLocksOrderForIdCondition(orderId),
     );
     try {
-        await safeBatch(db, [
+        await writeOrderRows(db, orderId, [
             buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${claim})`, GIFT_CARD_CANCEL_RELEASE_CONFLICT),
             db.update(orders).set({
                 paidAmountMinor: settled.paidAmountMinor,
@@ -216,7 +217,7 @@ export async function releaseCancelledOrderGiftCards(
                 updatedAt: sql`unixepoch()`,
             }).where(claim),
             ...release.statements,
-        ] as never);
+        ]);
     } catch (error) {
         if (!isBatchGuardError(error, GIFT_CARD_CANCEL_RELEASE_CONFLICT)) throw error;
         if ((await listHeldGiftCardTenders(db, orderId)).length > 0) throw new ConflictError(ORDER_CHANGED_MESSAGE);
@@ -589,6 +590,8 @@ async function attemptOrderStatusChange(
         ? casCondition
         : and(eq(orders.id, orderId), eq(orders.version, baseVersion), eq(orders.status, existingOrder.status))})`,
     ORDER_STATUS_CONFLICT));
+    // An unpaid checkout's end gives the use of its code back, and a new order takes its SKUs before its code's use: so its stock goes first.
+    if (unplaced) statements.push(...inventory.statements);
     if (changed) {
         // The status CAS, its stock, its delivery evidence, timeline line and
         // customer message are one batch: they commit together or not at all.
@@ -601,7 +604,6 @@ async function attemptOrderStatusChange(
         if (unplaced) statements.push(abandonedCheckoutInsert(db, unplaced, { byStaff: true }) as SQLiteBatchItem);
         else if (currentStatus === OrderStatus.INCOMPLETE) statements.push(checkoutPlacedLine(db, orderId) as SQLiteBatchItem);
     }
-    statements.push(...inventory.statements);
     if (isDeliveredOrCompleted) statements.push(manualDeliveryEvidenceUpdate(db, orderId));
     // Nobody pays a closed order: the payment page the buyer left open closes with it.
     if (changed && (PAYMENT_BLOCKED_ORDER_STATUSES as readonly string[]).includes(nextStatus)) statements.push(requestSessionCancelStatement(db, orderId, landed) as unknown as SQLiteBatchItem);
@@ -658,8 +660,11 @@ async function attemptOrderStatusChange(
         outboxIds.push(outbox.outboxId);
     }
 
+    // Any other stock last: the SKUs' other buyers wait only for its moves.
+    if (!unplaced) statements.push(...inventory.statements);
+
     try {
-        await safeBatch(db, statements as never);
+        await writeOrderRows(db, orderId, statements);
     } catch (error: unknown) {
         const refusal = inventory.translateError(error);
         if (refusal) throw refusal;
@@ -915,7 +920,7 @@ export async function bulkConfirmOrders(
     for (let offset = 0; offset < pending.length; offset += BULK_CONFIRM_BATCH_ORDERS) {
         const slice = pending.slice(offset, offset + BULK_CONFIRM_BATCH_ORDERS);
         try {
-            const written = await safeBatch(db, slice.flatMap((entry) => entry.statements) as never) as unknown[];
+            const written = await writeOrderRows(db, slice.map((entry) => entry.orderId), slice.flatMap((entry) => entry.statements));
             slice.forEach((entry, index) => {
                 const claimed = written[index * 3 + 2] as Array<{ id: string }> | undefined;
                 if ((claimed?.length ?? 0) > 0) {

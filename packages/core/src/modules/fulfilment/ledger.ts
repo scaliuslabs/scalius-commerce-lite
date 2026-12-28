@@ -5,7 +5,7 @@
 // fulfilment with its lines; `order_items.fulfilled_quantity` is a trigger
 // projection of the active lines and is never written here. A fulfilment is
 // only ever voided (active → voided), which the triggers subtract again.
-import { buildBatchGuard, chunkRowsForD1, isBatchGuardError, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
+import { buildBatchGuard, chunkRowsForD1, isBatchGuardError, isDatabaseError, type Database } from "@scalius/database/client";
 import {
     deliveryShipments,
     orderFulfillmentLines,
@@ -42,6 +42,7 @@ import {
   orderFulfilmentStatusSql,
   orderWriteConflict,
   unitsLeftSql,
+  writeOrderRows,
 } from "../order-kernel";
 import {
   applyOrderStatusChange,
@@ -531,6 +532,7 @@ const STOCK_ATTEMPTS = 3;
  */
 async function commitWithStock<T>(
     db: Database,
+    orderId: string,
     statements: readonly Statement[],
     prepareStock: () => Promise<OpenOrderStock>,
     prepared?: OpenOrderStock,
@@ -538,7 +540,7 @@ async function commitWithStock<T>(
     for (let attempt = 1; ; attempt += 1) {
         const stock = attempt === 1 && prepared ? prepared : await prepareStock();
         try {
-            const results = await safeBatch(db, [...statements, ...stock.statements] as never) as unknown as T;
+            const results = await writeOrderRows(db, orderId, [...statements, ...stock.statements]) as T;
             await stock.afterCommit();
             return { results, stock };
         } catch (error) {
@@ -630,7 +632,7 @@ export async function recordOrderFulfilment(
             ({ availabilityTransitionVariantIds } = change);
         } else {
             const { statements } = await prepareWrites();
-            const committed = await commitWithStock(db, statements, () => prepareHandOverStock(db, orderId, lines), stock!);
+            const committed = await commitWithStock(db, orderId, statements, () => prepareHandOverStock(db, orderId, lines), stock!);
             ({ availabilityTransitionVariantIds } = committed.stock);
         }
     } catch (error) {
@@ -799,7 +801,7 @@ export async function voidOrderFulfilment(
     }
     try {
         const { results: [, , claimed] } = await commitWithStock<[unknown, unknown, Array<{ fulfillmentStatus: string }>]>(
-            db, statements, () => prepareTakenBackStock(db, orderId, fulfilment.lines, fulfilment.locationId, status));
+            db, orderId, statements, () => prepareTakenBackStock(db, orderId, fulfilment.lines, fulfilment.locationId, status));
         return {
             orderId,
             fulfillmentId,
@@ -908,7 +910,7 @@ export async function recordCourierBookingFulfilment(
     const fulfillmentId = createFulfilmentId();
     const open = and(eq(orders.id, orderId), carried ? undefined : notInArray(orders.status, [...ORDER_HANDS_NOTHING_OVER]))!;
     try {
-        await commitWithStock(db, [
+        await commitWithStock(db, orderId, [
             buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${open})`, FULFILMENT_CLAIM_GUARD),
             ...buildFulfilmentInsertStatements(db, {
                 fulfillmentId,

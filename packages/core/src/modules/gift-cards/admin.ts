@@ -8,7 +8,7 @@ import { capTotal } from "@scalius/shared/pagination";
 import type { BatchItem } from "drizzle-orm/batch";
 import { alias } from "drizzle-orm/sqlite-core";
 import type { Database } from "@scalius/database/client";
-import { buildBatchGuard, isBatchGuardError, safeBatch } from "@scalius/database/client";
+import { buildBatchGuard, holdRows, isBatchGuardError, safeBatch } from "@scalius/database/client";
 import { customers, giftCards, giftCardTransactions, orders, user } from "@scalius/database/schema";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../errors";
 import type { GiftCardSource, GiftCardStatus, GiftCardTransactionKind } from "./browser";
@@ -396,7 +396,7 @@ export async function adjustGiftCardBalance(
         SELECT 1 FROM ${giftCards} WHERE ${giftCards.id} = ${card.id} AND ${giftCards.version} = ${input.expectedVersion}
     )`, GIFT_CARD_VERSION_CONFLICT)];
     try {
-        await safeBatch(db, [...versionGuard, ...(input.extraStatements ?? []), buildGiftCardTransactionInsert(db, {
+        await safeBatch(db, [...holdRows(db, giftCards, card.id), ...versionGuard, ...(input.extraStatements ?? []), ...buildGiftCardTransactionInsert(db, {
             giftCardId: card.id,
             kind: "adjust",
             amountMinor: input.amountMinor,

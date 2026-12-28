@@ -11,7 +11,7 @@
 // (`takeBackHandOver`): whichever comes second finds the hand-over voided and
 // nothing left to do. So does a parcel staff have again and will send again
 // (`sendParcelAgain`): its units never stop being the order's.
-import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
+import { buildBatchGuard, isBatchGuardError, type Database } from "@scalius/database/client";
 import { deliveryShipments, orderFulfillmentLines, orderFulfillments, orders, OrderStatus, ShipmentStatus } from "@scalius/database/schema";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
@@ -30,6 +30,7 @@ import {
     noRefundLocksOrderForIdCondition,
     orderFulfilmentStatusSql,
     shipmentClaimShipmentStatusSql,
+    writeOrderRows,
 } from "../order-kernel";
 import { buildOrderEventInsert, endParcelsWithNothingOut, newOrderEventId, recordOrderEvent } from "../orders";
 import { syncCourierFulfilmentFromShipment } from "./ledger";
@@ -155,7 +156,7 @@ export async function takeBackHandOver(
             ...(stock?.statements ?? []),
         ];
         try {
-            await safeBatch(db, statements as never);
+            await writeOrderRows(db, orderId, statements);
         } catch (error) {
             const refusal = stock?.translateError(error);
             if (refusal) throw refusal;
@@ -222,7 +223,7 @@ export async function followParcel(db: Database, shipmentId: string, status: str
         // A late word that it comes back, of a parcel whose units all came in on a return: nobody is asked about it.
         if (status === ShipmentStatus.RETURNING || status === ShipmentStatus.PARTIAL_DELIVERED) {
             const parcel = await db.select({ orderId: deliveryShipments.orderId }).from(deliveryShipments).where(eq(deliveryShipments.id, shipmentId)).get();
-            if (parcel) await safeBatch(db, endParcelsWithNothingOut(db, parcel.orderId) as never);
+            if (parcel) await writeOrderRows(db, parcel.orderId, endParcelsWithNothingOut(db, parcel.orderId));
         }
         return synced;
     } catch (error) {

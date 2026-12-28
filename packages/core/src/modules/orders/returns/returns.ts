@@ -12,7 +12,7 @@ import {
 } from "drizzle-orm";
 import { nanoid } from "nanoid";
 
-import { buildBatchGuard, isBatchGuardError, safeBatch, isDatabaseError, CONSTRAINT_KINDS, type Database } from "@scalius/database/client";
+import { buildBatchGuard, isBatchGuardError, isDatabaseError, CONSTRAINT_KINDS, type Database } from "@scalius/database/client";
 import {
   deliveryShipments,
   orderFulfillmentLines,
@@ -38,7 +38,7 @@ import { commandRefusal, commandSources } from "@scalius/shared/record-commands"
 import { RETURN_LIFECYCLE, returnActions, type ReturnActions, type ReturnCommand } from "@scalius/shared/record-lifecycles";
 import { applyClaimedInventoryEntryBatchWithImpact } from "../../inventory";
 import { shipmentMove } from "../../delivery";
-import { markMoneyOwedBack, owesLessForReturnedGoods, unitsOutSql } from "../../order-kernel";
+import { markMoneyOwedBack, owesLessForReturnedGoods, unitsOutSql, writeOrderRows } from "../../order-kernel";
 import { heldPaymentIdSql, letHoldGoStatements, PAYMENT_BLOCKED_ORDER_STATUSES, requestSessionCancelStatement } from "../../payments";
 import { inJsonArray } from "../../../utils/in-json-array";
 import { qualifiedColumn } from "../../../utils/qualified-column";
@@ -736,10 +736,7 @@ export async function createOrderReturn(
   )).returning({ id: orders.id });
 
   try {
-    const results = await safeBatch(
-      db,
-      [guardedHeaderInsert, ...lineInserts, commandInsert, orderVersionUpdate] as never,
-    ) as { id: string }[][];
+    const results = await writeOrderRows(db, orderId, [guardedHeaderInsert, ...lineInserts, commandInsert, orderVersionUpdate]) as { id: string }[][];
     if (!results[0]?.length || !results.at(-1)?.length) {
       throw orderChanged("Order changed while the return was being created. Reload and try again.");
     }
@@ -911,7 +908,7 @@ export async function approveOrderReturn(
     exists(commandRecordExists),
   )).returning({ id: orders.id });
   try {
-    const results = await safeBatch(db, [commandGuard, ...lineUpdates, headerUpdate, orderUpdate] as never) as { id: string }[][];
+    const results = await writeOrderRows(db, orderId, [commandGuard, ...lineUpdates, headerUpdate, orderUpdate]) as { id: string }[][];
     if (!results[0]?.length || !results.at(-1)?.length) {
       throw returnChanged("Return changed while approval was being committed. Reload and try again.");
     }
@@ -1202,7 +1199,7 @@ export async function receiveOrderReturn(
       exists(commandRecordExists),
     )).returning({ id: orders.id });
     try {
-      const claimResults = await safeBatch(db, [commandClaim, headerClaim, orderClaim] as never) as { id: string }[][];
+      const claimResults = await writeOrderRows(db, orderId, [commandClaim, headerClaim, orderClaim]) as { id: string }[][];
       if (!claimResults.every((result) => result?.length)) {
         throw commandRunning("Another return or order command won the receipt claim. Reload and try again.");
       }
@@ -1373,7 +1370,7 @@ export async function receiveOrderReturn(
   ];
   let finalizeResults: { id: string }[][];
   try {
-    finalizeResults = await safeBatch(db, finalQueries as never) as { id: string }[][];
+    finalizeResults = await writeOrderRows(db, orderId, finalQueries) as { id: string }[][];
   } catch (error) {
     if (!isBatchGuardError(error, RETURN_ORDER_MOVED)) throw error;
     return receiveOrderReturn(db, orderId, returnId, input, actor);
@@ -1539,7 +1536,7 @@ export async function cancelOrderReturn(
     eq(orders.version, context.order.version),
     exists(commandRecordExists),
   )).returning({ id: orders.id });
-  const results = await safeBatch(db, [commandGuard, headerUpdate, orderUpdate] as never) as { id: string }[][];
+  const results = await writeOrderRows(db, orderId, [commandGuard, headerUpdate, orderUpdate]) as { id: string }[][];
   if (!results.every((result) => result?.length)) {
     throw returnChanged("Return changed while cancellation was being committed. Reload and try again.");
   }

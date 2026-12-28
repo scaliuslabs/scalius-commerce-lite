@@ -21,9 +21,9 @@
 // actually went back no longer requires, in the batch that ends the last
 // attempt.
 import { and, eq, gte, inArray, isNull, sql, type SQL } from "drizzle-orm";
-import { buildBatchGuard, isBatchGuardError, type Database } from "@scalius/database/client";
+import { buildBatchGuard, holdRows, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
 import { giftCards, giftCardTransactions, orderItems, orderPayments, orderRefundLines, orderRefunds, orders, orderWithheldUnits, refundAttempts, refundGiftCardSettlements } from "@scalius/database/schema";
-import { buildGiftCardTransactionInsertOnce } from "../gift-cards";
+import { buildGiftCardTransactionInsertOnce, byGiftCard } from "../gift-cards";
 import { qualifiedColumn } from "../../utils/qualified-column";
 import { unitsKeptBackSql } from "../order-kernel";
 import { orderDisputeLedgerRead } from "./disputes";
@@ -417,7 +417,7 @@ export async function buildGiftCardClawbackSettlement(
             const amountMinor = Math.min(take.takenMinor, headroom) <= room ? take.takenMinor : room;
             if (amountMinor <= 0) continue;
             balance.set(giftCardId, (balance.get(giftCardId) ?? 0) + amountMinor);
-            statements.push(buildGiftCardTransactionInsertOnce(db, {
+            statements.push(...buildGiftCardTransactionInsertOnce(db, {
                 giftCardId,
                 kind: "adjust",
                 amountMinor,
@@ -436,7 +436,7 @@ export async function buildGiftCardClawbackSettlement(
         });
         for (const clawback of plan.clawbacks) {
             balance.set(clawback.giftCardId, (balance.get(clawback.giftCardId) ?? 0) - clawback.amountMinor);
-            statements.push(buildGiftCardTransactionInsertOnce(db, {
+            statements.push(...buildGiftCardTransactionInsertOnce(db, {
                 giftCardId: clawback.giftCardId,
                 kind: "adjust",
                 amountMinor: -clawback.amountMinor,
@@ -471,7 +471,9 @@ export async function buildGiftCardClawbackSettlement(
     }
     // The mark, even when nothing else moved: the backstop never reads this refund again.
     statements.push(settlementMark(db, input.orderId, input.refundGroupId));
-    return { guard: input.resettle ? guard : settledOnceGuard(guard, input.refundGroupId), statements };
+    // The cards are held in the order of their ids, whichever of them gives back most.
+    const held = holdRows(db, giftCards, state.cards.map((card) => card.giftCardId));
+    return { guard: input.resettle ? guard : settledOnceGuard(guard, input.refundGroupId), statements: [...held, ...statements] };
 }
 
 /**
@@ -517,7 +519,7 @@ export function buildClaimTakesRelease(
     const actor = input.actor ?? { type: "system" as const, id: null };
     return {
         guard: settledOnceGuard(sql`1 = 1`, input.refundGroupId),
-        statements: [settlementMark(db, input.orderId, input.refundGroupId), ...input.clawbacks.map((clawback) =>
+        statements: [settlementMark(db, input.orderId, input.refundGroupId), ...byGiftCard(input.clawbacks).flatMap((clawback) =>
             buildGiftCardTransactionInsertOnce(db, {
                 giftCardId: clawback.giftCardId,
                 kind: "adjust",
@@ -573,7 +575,7 @@ export async function settleUnsettledGiftCardRefunds(
         try {
             const settlement = await buildGiftCardClawbackSettlement(db, { orderId: candidate.orderId, refundGroupId: candidate.refundGroupId, outcomes: new Map() });
             if (settlement.statements.length === 0) continue;
-            await db.batch([buildBatchGuard(db, settlement.guard, UNSETTLED_REFUND_GUARD), ...settlement.statements] as never);
+            await safeBatch(db, [...holdRows(db, orders, candidate.orderId), buildBatchGuard(db, settlement.guard, UNSETTLED_REFUND_GUARD), ...settlement.statements] as never);
             settled += 1;
         } catch (error: unknown) {
             // Moved meanwhile, or not settleable now: the next run reads it again.
@@ -626,7 +628,7 @@ export function buildGiftCardClawbackStatements(
         actor: { type: "system" | "admin"; id: string | null };
     },
 ): unknown[] {
-    return input.plan.clawbacks.map((clawback) =>
+    return byGiftCard(input.plan.clawbacks).flatMap((clawback) =>
         buildGiftCardTransactionInsertOnce(db, {
             giftCardId: clawback.giftCardId,
             kind: "adjust",

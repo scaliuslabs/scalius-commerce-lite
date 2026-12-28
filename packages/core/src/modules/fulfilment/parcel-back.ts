@@ -15,7 +15,7 @@
 // word, reads again and finds nothing left. A partly delivered parcel stays
 // what it is; its rest is back once `returning_at` is empty, and staff say how
 // many units that were, for the courier does not.
-import { buildBatchGuard, CONSTRAINT_KINDS, isBatchGuardError, isDatabaseError, safeBatch, type Database } from "@scalius/database/client";
+import { buildBatchGuard, CONSTRAINT_KINDS, isBatchGuardError, isDatabaseError, type Database } from "@scalius/database/client";
 import { codTracking, CodStatus, deliveryShipments, orderEvents, orderFulfillments, orders, OrderStatus, ShipmentStatus, user } from "@scalius/database/schema";
 import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
@@ -23,7 +23,7 @@ import { ConflictError, NotFoundError, ValidationError } from "@scalius/core/err
 import { shipmentMove } from "../delivery";
 import { isOrderInventoryConflictError, prepareRestock } from "../inventory";
 import { buildOrderNotificationOutboxInsert } from "../notifications";
-import { assertNoActiveShipmentClaim, noActiveShipmentClaimCondition, orderEndByUnits, shipmentClaimShipmentStatusSql } from "../order-kernel";
+import { assertNoActiveShipmentClaim, noActiveShipmentClaimCondition, orderEndByUnits, shipmentClaimShipmentStatusSql, writeOrderRows } from "../order-kernel";
 import { buildOrderEventInsert, newOrderEventId, receivedParcelReturn } from "../orders";
 import { codMoveStatement, heldPaymentIdSql, requestSessionCancelStatement } from "../payments";
 import { isParcelOut, NOTHING_TO_SEND_AGAIN, takeBackHandOver } from "./parcel-cancel";
@@ -208,7 +208,7 @@ export async function takeParcelBack(
             }, sql`1 = 1`) as Statement,
         ];
         try {
-            await safeBatch(db, statements as never);
+            await writeOrderRows(db, orderId, statements);
         } catch (error) {
             // The order, the parcel, its return or the stock moved since the read: read them again.
             const refused = isDatabaseError(error, CONSTRAINT_KINDS);

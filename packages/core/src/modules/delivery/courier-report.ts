@@ -33,13 +33,13 @@
 //   again is recorded, not held again; a different one holds anew.
 import { and, eq, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import { nanoid } from "nanoid";
-import { safeBatch, type Database } from "@scalius/database/client";
+import { type Database } from "@scalius/database/client";
 import { deliveryShipments, orderEvents, orderFulfillmentLines, orderFulfillments, orderItems, orders, OrderStatus, ShipmentStatus } from "@scalius/database/schema";
 import type { CourierShipmentStatus } from "@scalius/shared/plugins/providers";
 import { COURIER_HAS_PARCEL_STATUSES, courierReportLanding, isCourierShipmentStatus, isSettledShipment } from "@scalius/shared/shipment-state";
 import { NotFoundError } from "@scalius/core/errors";
 import { orderEventData } from "../../utils/agent-attribution";
-import { parcelUnpaidForSql, unitsLeftSql } from "../order-kernel";
+import { parcelUnpaidForSql, unitsLeftSql, writeOrderRows } from "../order-kernel";
 import { shipmentMove } from "./shipment-move";
 import { COURIER_REPORT_HELD } from "./types";
 import { timeId } from "../../utils/time-id";
@@ -298,15 +298,15 @@ export async function applyCourierReport(db: Database, shipmentId: string, repor
           .where(stands).returning({ id: deliveryShipments.id })
         : shipmentMove(db, status, "courier", stands, { ...facts, rawStatus: report.rawStatus, metadata: JSON.stringify(metadata) }).returning({ id: deliveryShipments.id });
       const news = newsOf(from, report.status, status);
-      const written = !news ? await moved : (await safeBatch(db, [
+      const [written] = await writeOrderRows(db, row.orderId, [
         moved,
-        courierReportLine(db, {
+        ...(news ? [courierReportLine(db, {
           orderId: row.orderId, shipmentId, courierName: row.courierName, outcome: news,
           previousStatus: from, reportedStatus: report.status, rawStatus: report.rawStatus,
         }, sql`EXISTS (SELECT 1 FROM ${deliveryShipments} WHERE ${deliveryShipments.id} = ${shipmentId} AND ${waits
           ? sql`json_extract(${deliveryShipments.metadata}, '$.waitingParcel.status') = ${status} AND json_extract(${deliveryShipments.metadata}, '$.waitingParcel.rawStatus') = ${report.rawStatus}`
-          : sql`${deliveryShipments.status} = ${status} AND ${deliveryShipments.rawStatus} = ${report.rawStatus}`})`),
-      ] as never) as unknown as [Array<{ id: string }>])[0];
+          : sql`${deliveryShipments.status} = ${status} AND ${deliveryShipments.rawStatus} = ${report.rawStatus}`})`)] : []),
+      ]) as [Array<{ id: string }>];
       if (written.length > 0) return waits ? { outcome: "stored" } : { outcome: "applied", status };
     } else if (outcome === "record") {
       // Late or vague: the courier's words are kept beside the settled state, nothing moves.
@@ -314,7 +314,7 @@ export async function applyCourierReport(db: Database, shipmentId: string, repor
       const kept = sql`EXISTS (SELECT 1 FROM ${deliveryShipments} WHERE ${deliveryShipments.id} = ${shipmentId}
         AND ${deliveryShipments.status} = ${row.status}
         AND json_extract(${deliveryShipments.metadata}, '$.lateReport.rawStatus') = ${report.rawStatus})`;
-      const [written] = await safeBatch(db, [
+      const [written] = await writeOrderRows(db, row.orderId, [
         db.update(deliveryShipments).set({
           lastChecked: report.set?.lastChecked ?? sql`${deliveryShipments.lastChecked}`,
           metadata: JSON.stringify({ ...metadata, lateReport: lastReport }),
@@ -323,7 +323,7 @@ export async function applyCourierReport(db: Database, shipmentId: string, repor
           orderId: row.orderId, shipmentId, courierName: row.courierName, outcome: "recorded",
           previousStatus: from, reportedStatus: report.status, rawStatus: report.rawStatus,
         }, kept),
-      ] as never) as unknown as [Array<{ id: string }>, unknown];
+      ]) as [Array<{ id: string }>, unknown];
       if (written.length > 0) return waits ? { outcome: "stored" } : { outcome: "recorded", status: row.status };
     } else if (waits) {
       const written = await db.update(deliveryShipments).set({
@@ -346,7 +346,7 @@ export async function applyCourierReport(db: Database, shipmentId: string, repor
         AND json_extract(${deliveryShipments.metadata}, '$.reconciliation.providerStatus') = ${report.status}
         AND json_extract(${deliveryShipments.metadata}, '$.reconciliation.rawProviderStatus') = ${report.rawStatus}
         AND json_extract(${deliveryShipments.metadata}, '$.reconciliation.previousStatus') = ${row.status})`;
-      const [written] = await safeBatch(db, [
+      const [written] = await writeOrderRows(db, row.orderId, [
         shipmentMove(db, ShipmentStatus.RECONCILE_REQUIRED, "store", unchanged, {
           ...report.set,
           rawStatus: COURIER_REPORT_HELD,
@@ -356,7 +356,7 @@ export async function applyCourierReport(db: Database, shipmentId: string, repor
           orderId: row.orderId, shipmentId, courierName: row.courierName, outcome: "held",
           previousStatus: row.status, reportedStatus: report.status, rawStatus: report.rawStatus,
         }, landed),
-      ] as never) as unknown as [Array<{ id: string }>, unknown];
+      ]) as [Array<{ id: string }>, unknown];
       if (written.length > 0) return { outcome: "held", previous: row.status, reported: report.status };
     }
     if (waits && attempt >= ATTEMPTS) return { outcome: "waiting" };

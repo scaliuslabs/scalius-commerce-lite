@@ -9,9 +9,9 @@ import { orderEventData } from "../../../utils/agent-attribution";
 import { and, eq, sql, type SQL } from "drizzle-orm";
 import { orderEvents, orderRefunds, orders, refundAttempts } from "@scalius/database/schema";
 import { fromMinor } from "@scalius/shared/money";
-import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
+import { buildBatchGuard, isBatchGuardError, type Database } from "@scalius/database/client";
 import { ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
-import { markMoneyOwedBack } from "../../order-kernel";
+import { markMoneyOwedBack, writeOrderRows } from "../../order-kernel";
 import { lateReturnDueSql } from "../../payments";
 import { qualifiedColumn } from "../../../utils/qualified-column";
 import { knownStaffId, orderEventIdForRequest } from "../timeline";
@@ -86,7 +86,7 @@ export async function keepOwedRefund(db: Database, orderId: string, actorId: str
         const asRead = and(eq(orders.id, orderId), eq(orders.version, order.version));
         const id = await orderEventIdForRequest(orderId, "refund_kept", `refund-kept:${order.version}`);
         try {
-            await safeBatch(db, [
+            await writeOrderRows(db, orderId, [
                 buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${asRead})`, REFUND_KEPT_CONFLICT),
                 db.update(orders).set({ version: order.version + 1, updatedAt: sql`unixepoch()` }).where(asRead),
                 db.insert(orderEvents).values({
@@ -98,7 +98,7 @@ export async function keepOwedRefund(db: Database, orderId: string, actorId: str
                     createdAt: sql`unixepoch()`,
                 }),
                 ...markMoneyOwedBack(db, orderId),
-            ] as never);
+            ]);
             return { keptMinor: owedMinor, replayed: false };
         } catch (error) {
             if (!isBatchGuardError(error, REFUND_KEPT_CONFLICT)) throw error;

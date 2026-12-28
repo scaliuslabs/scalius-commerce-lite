@@ -40,6 +40,7 @@ import {
   requeueShipmentClaimParkedPaymentEvents,
   shipmentClaimShipmentStatusSql,
   unitsLeftSql,
+  writeOrderRows,
 } from "../order-kernel";
 import { assertOrderStockCoverable, InventoryLocationShortfallError } from "../inventory";
 import { getDeliveryProviderReadinessSummary } from "./provider-readiness";
@@ -303,20 +304,21 @@ export async function markShipmentReconciliationRequired(
   booking?: BookedParcel,
 ): Promise<void> {
   const existing = await db
-    .select({ metadata: deliveryShipments.metadata })
+    .select({ metadata: deliveryShipments.metadata, orderId: deliveryShipments.orderId })
     .from(deliveryShipments)
     .where(eq(deliveryShipments.id, shipmentId))
     .get();
+  if (!existing) return;
 
   const errorMessage = error instanceof Error ? error.message : error ? String(error) : undefined;
-  await shipmentMove(db, ShipmentStatus.RECONCILE_REQUIRED, "store", eq(deliveryShipments.id, shipmentId), {
+  await writeOrderRows(db, existing.orderId, [shipmentMove(db, ShipmentStatus.RECONCILE_REQUIRED, "store", eq(deliveryShipments.id, shipmentId), {
       ...(data?.externalId !== undefined ? { externalId: data.externalId } : {}),
       ...(data?.trackingId !== undefined ? { trackingId: data.trackingId } : {}),
       ...(booking?.trackingUrl ? { trackingUrl: booking.trackingUrl } : {}),
       ...(booking?.courierChargeMinor === undefined ? {} : { courierChargeMinor: booking.courierChargeMinor }),
       ...(booking?.labelUrl ? { labelUrl: booking.labelUrl } : {}),
       rawStatus: reason,
-      metadata: mergeShipmentMetadata(existing?.metadata, {
+      metadata: mergeShipmentMetadata(existing.metadata, {
         ...(data?.metadata ?? {}),
         reconciliation: {
           required: true,
@@ -327,7 +329,7 @@ export async function markShipmentReconciliationRequired(
           detectedAt: new Date().toISOString(),
         },
       }),
-  });
+  })]);
 }
 
 /**
@@ -763,10 +765,10 @@ export async function createShipment(
 
   try {
     // A certain refusal: the courier booked nothing.
-    const rejected = await shipmentMove(db, ShipmentStatus.FAILED, "courier", eq(deliveryShipments.id, shipmentId), {
+    const [rejected] = await writeOrderRows(db, orderId, [shipmentMove(db, ShipmentStatus.FAILED, "courier", eq(deliveryShipments.id, shipmentId), {
       rawStatus: "provider_rejected",
       metadata: JSON.stringify({ error: shipmentResult.message }),
-    }).returning({ id: deliveryShipments.id });
+    }).returning({ id: deliveryShipments.id })]) as [Array<{ id: string }>];
     // The sweep held the row for staff meanwhile: it keeps waiting for them, and the caller hears so.
     if (rejected.length === 0) return { ...shipmentResult, shipmentId, reconciliationRequired: true };
     return { ...shipmentResult, shipmentId };
@@ -948,10 +950,10 @@ export async function checkShipmentStatus(
       stored = await storedStatus(db, shipmentId);
     } else {
       // No answer is no report: an open shipment reads `unknown`, a settled or held one keeps its last word.
-      const written = await shipmentMove(db, ShipmentStatus.UNKNOWN, "courier", and(eq(deliveryShipments.id, shipmentId), parcelUnchanged(shipment)), {
+      const [written] = await writeOrderRows(db, shipment.orderId, [shipmentMove(db, ShipmentStatus.UNKNOWN, "courier", and(eq(deliveryShipments.id, shipmentId), parcelUnchanged(shipment)), {
         rawStatus: statusResult.rawStatus,
         metadata: mergeShipmentMetadata(shipment.metadata, statusResult.metadata),
-      }).returning({ id: deliveryShipments.id });
+      }).returning({ id: deliveryShipments.id })]) as [Array<{ id: string }>];
       if (written.length === 0) stored = await storedStatus(db, shipmentId);
     }
 

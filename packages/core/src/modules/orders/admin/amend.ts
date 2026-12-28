@@ -1,5 +1,5 @@
 // Manual COD order amendments: preview and confirm a line change under the order version.
-import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
+import { buildBatchGuard, holdRows, isBatchGuardError, type Database } from "@scalius/database/client";
 import {
     firstCustomerAddressId,
     orders,
@@ -24,6 +24,7 @@ import {
     PaymentMethod,
     PaymentStatus,
     FulfillmentStatus,
+    productVariants,
 } from "@scalius/database/schema";
 import {
     prepareStockReservationBatch,
@@ -34,7 +35,7 @@ import {
 } from "../../inventory";
 import { sql, eq, inArray, isNull, and } from "drizzle-orm";
 import { customerAddressColumns, guestRecordForContact, insertCustomer, trustOrderPhones, type ResolvedAddress } from "../../customers";
-import { orderLineBuyerText, orderChargesMinor, readOrderLineBuyerText, nothingHandedOverCondition, orderWriteConflict, selectOrderCharges } from "../../order-kernel";
+import { orderLineBuyerText, orderChargesMinor, readOrderLineBuyerText, nothingHandedOverCondition, orderWriteConflict, selectOrderCharges, writeOrderRows } from "../../order-kernel";
 import { orderShippingAddressColumns, resolveOrderAddress } from "../shipping-address";
 import {
     orderBillingAddressColumns,
@@ -551,8 +552,6 @@ export async function confirmManualOrderAmendment(
             amendmentCommitGuard(orderId, data.expectedVersion),
             ORDER_AMENDMENT_GUARD_MARKER,
         ),
-        ...reservePlan.statements,
-        ...releasePlan.statements,
     ];
     if (newCustomerId) {
         statements.push(insertCustomer(db, {
@@ -746,7 +745,13 @@ export async function confirmManualOrderAmendment(
     );
 
     try {
-        await safeBatch(db, statements);
+        await writeOrderRows(db, orderId, [
+            ...statements,
+            // The stock last, every SKU of both plans held in one order: another order may add what this one takes out.
+            ...holdRows(db, productVariants, [...positiveEntries, ...negativeEntries].map((entry) => entry.variantId)),
+            ...reservePlan.statements,
+            ...releasePlan.statements,
+        ]);
     } catch (error) {
         const raceReplay = await resolveManualOrderAmendmentReplay(db, keyHash, requestHash);
         if (raceReplay) return raceReplay;

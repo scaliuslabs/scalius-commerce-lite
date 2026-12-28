@@ -16,7 +16,7 @@ import { ConflictError, NotFoundError, ValidationError } from "@scalius/core/err
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { fromMinor } from "@scalius/shared/money";
 import { LATE_PAYMENT_REFUND_REASON } from "@scalius/shared/refund-reasons";
-import { ACTIVE_REFUND_ATTEMPT_STATUSES, assertNoActiveRefundAttempt } from "../order-kernel";
+import { ACTIVE_REFUND_ATTEMPT_STATUSES, assertNoActiveRefundAttempt, writeOrderRows } from "../order-kernel";
 import { createOrderNotificationOutboxInsertValues } from "../notifications";
 import { paymentProvidersFor, type PaymentProvidersSource } from "./gateways/registry";
 import { heldUntilOf, latePaymentOf, lateReturnDueSql, leftToStaff, withLateMark, type LatePaymentMark } from "./late-mark";
@@ -181,7 +181,7 @@ async function anotherRefundInFlight(db: Database, orderId: string): Promise<boo
  * the order is in view and listed the moment that refund ends.
  */
 async function markLateRefundSent(db: Database, { orderId, paymentId }: { orderId: string; paymentId: string }, payment: { metadata: string | null; mark: LatePaymentMark }): Promise<void> {
-  await db.batch([
+  await writeOrderRows(db, orderId, [
     db.update(orderPayments)
       .set({ metadata: withLateMark(payment.metadata, leftToStaff(payment.mark, payment.mark.refund ?? "retry")), updatedAt: sql`unixepoch()` })
       .where(and(eq(orderPayments.id, paymentId), sql`json_extract(${orderPayments.metadata}, '$.latePayment.refund') IS NOT NULL`)),
@@ -208,7 +208,7 @@ async function putLateRefundBeforeStaff(
   const amount = fromMinor(input.amountMinor, getDecimalPlaces(input.currency));
   const dedupeKey = `late-payment-refund-failed:${input.paymentId}`;
   const notificationOutboxId = await refundNotificationOutboxId(dedupeKey);
-  await db.batch([
+  await writeOrderRows(db, input.orderId, [
     ...await askStaffStatements(db, { ...input, data: { amount, provider: input.paymentMethod, reason: input.reason.slice(0, 300) } }),
     db.insert(notificationOutbox).values({
       ...createOrderNotificationOutboxInsertValues({
@@ -220,8 +220,7 @@ async function putLateRefundBeforeStaff(
       }),
       id: notificationOutboxId,
     }).onConflictDoNothing({ target: notificationOutbox.dedupeKey }),
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Drizzle D1 batch typing limitation
-  ] as any);
+  ]);
   return { status: "manual", reason: input.reason, notificationOutboxId };
 }
 
@@ -292,7 +291,7 @@ async function leaveHoldToStaff(
   permanent = false,
 ): Promise<LateHoldOutcome> {
     const heldUntil = heldUntilOf(payment.metadata);
-    await db.batch(await askStaffStatements(db, {
+    await writeOrderRows(db, input.orderId, await askStaffStatements(db, {
       ...input,
       ...payment,
       permanent,
@@ -303,8 +302,7 @@ async function leaveHoldToStaff(
         held: true,
         ...(heldUntil ? { heldUntil } : {}),
       },
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Drizzle D1 batch typing limitation
-    }) as any);
+    }));
     return { status: "manual", reason, amountMinor: payment.amountMinor, currency: payment.currency, heldUntil };
 }
 

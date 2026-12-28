@@ -1,9 +1,10 @@
 // The append-only gift-card ledger (Wave B §4.1, G1). Every balance change is
 // one `gift_card_transactions` row; `gift_cards.balance_minor` is its trigger
 // projection and is never written here. The running balance each row carries
-// is computed inside the statement from the card row it lands on, so a batch
-// built before a concurrent write still sees the committed balance, and the
-// BEFORE INSERT guards refuse an overdraft or a spent/disabled/expired card.
+// is computed inside the statement from the card row it lands on, which the
+// statement before it holds: a batch built, or waiting, beside another write of
+// the card sees the balance that one left, and the BEFORE INSERT guards refuse
+// an overdraft or a spent/disabled/expired card.
 //
 // These builders return batch statements only: callers put them in the same
 // atomic batch as the order, refund or fulfilment they belong to.
@@ -11,7 +12,7 @@ import type { BatchItem } from "drizzle-orm/batch";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { paymentMove } from "../order-kernel";
-import { chunkForD1, isDatabaseError, type Database } from "@scalius/database/client";
+import { chunkForD1, holdRows, isDatabaseError, type Database } from "@scalius/database/client";
 import { giftCards, giftCardTransactions, orderPayments } from "@scalius/database/schema";
 import { paymentSettlement, presentedSettlement } from "@scalius/shared/money-chain";
 import type { GiftCardTransactionKind } from "./browser";
@@ -69,17 +70,21 @@ function transactionValues(input: GiftCardTransactionInput) {
     };
 }
 
-/** One ledger row. A repeated idempotency key fails the batch (use for writes that must be new). */
-export function buildGiftCardTransactionInsert(db: Database, input: GiftCardTransactionInput): Statement {
-    return db.insert(giftCardTransactions).values(transactionValues(input)) as unknown as Statement;
+/** One ledger row, its card held first. A repeated idempotency key fails the batch (use for writes that must be new). */
+export function buildGiftCardTransactionInsert(db: Database, input: GiftCardTransactionInput): Statement[] {
+    return [...holdRows(db, giftCards, input.giftCardId), db.insert(giftCardTransactions).values(transactionValues(input)) as unknown as Statement];
 }
 
-/** One ledger row that is a no-op when its idempotency key already exists (release, refund replays). */
-export function buildGiftCardTransactionInsertOnce(db: Database, input: GiftCardTransactionInput): Statement {
-    return db.insert(giftCardTransactions)
+/** One ledger row, its card held first, that is a no-op when its idempotency key already exists (release, refund replays). */
+export function buildGiftCardTransactionInsertOnce(db: Database, input: GiftCardTransactionInput): Statement[] {
+    return [...holdRows(db, giftCards, input.giftCardId), db.insert(giftCardTransactions)
         .values(transactionValues(input))
-        .onConflictDoNothing({ target: giftCardTransactions.idempotencyKey }) as unknown as Statement;
+        .onConflictDoNothing({ target: giftCardTransactions.idempotencyKey }) as unknown as Statement];
 }
+
+/** The cards of one batch in one order, so that two batches of the same cards wait for each other and never both ways. */
+export const byGiftCard = <T extends { giftCardId: string }>(cards: readonly T[]): T[] =>
+    [...cards].sort((left, right) => (left.giftCardId < right.giftCardId ? -1 : 1));
 
 // ─────────────────────────────────────────
 // Redemption at checkout commit (the hold)
@@ -121,7 +126,7 @@ export function buildGiftCardRedemptionStatements(
 ): Statement[] {
     const statements: Statement[] = [];
     const seen = new Set<string>();
-    for (const redemption of input.redemptions) {
+    for (const redemption of byGiftCard(input.redemptions)) {
         if (seen.has(redemption.giftCardId)) throw new RangeError("A gift card applies once per order.");
         seen.add(redemption.giftCardId);
         if (!Number.isSafeInteger(redemption.appliedMinor) || redemption.appliedMinor <= 0) {
@@ -157,7 +162,7 @@ export function buildGiftCardRedemptionStatements(
             createdAt: sql`unixepoch()`,
             updatedAt: sql`unixepoch()`,
         }) as unknown as Statement);
-        statements.push(buildGiftCardTransactionInsert(db, {
+        statements.push(...buildGiftCardTransactionInsert(db, {
             id: transactionId,
             giftCardId: redemption.giftCardId,
             kind: "redeem",
@@ -237,8 +242,8 @@ export function buildGiftCardReleaseStatements(
 ): { statements: Statement[]; releasedMinor: number } {
     const statements: Statement[] = [];
     let releasedMinor = 0;
-    for (const tender of input.tenders) {
-        statements.push(buildGiftCardTransactionInsertOnce(db, {
+    for (const tender of byGiftCard(input.tenders)) {
+        statements.push(...buildGiftCardTransactionInsertOnce(db, {
             giftCardId: tender.giftCardId,
             kind: "release",
             amountMinor: tender.cardAmountMinor,
@@ -274,7 +279,7 @@ export function buildGiftCardRefundStatement(
         actor: { type: "system" | "admin"; id: string | null };
         reason?: string | null;
     },
-): Statement {
+): Statement[] {
     return buildGiftCardTransactionInsertOnce(db, {
         giftCardId: input.giftCardId,
         kind: "refund",

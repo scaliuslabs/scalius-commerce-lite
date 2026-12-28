@@ -1,5 +1,5 @@
 // Editing an order's customer and delivery details.
-import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
+import { buildBatchGuard, isBatchGuardError, type Database } from "@scalius/database/client";
 import { orders, orderItems, orderTaxSnapshots, customerAddresses, customers, deliveryShipments, firstCustomerAddressId, FulfillmentStatus } from "@scalius/database/schema";
 import { sql, eq, inArray, isNull, and } from "drizzle-orm";
 import { customerAddressColumns, guestRecordForContact, insertCustomer, resolveAddress, trustOrderPhones } from "../../customers";
@@ -10,7 +10,7 @@ import { nanoid } from "nanoid";
 import type { OrderDetailsEditInput } from "../validation";
 import { ledgerTotalsCondition, NO_PAYMENTS, paymentLedgerTotalsSql, requestSessionCancelStatement, type PaymentLedgerTotals } from "../../payments";
 import { NotFoundError, ConflictError, OrderRevisionConflictError, ValidationError } from "@scalius/core/errors";
-import { orderWriteConflict } from "../../order-kernel";
+import { orderWriteConflict, writeOrderRows } from "../../order-kernel";
 import { buildOrderEventInsert, newOrderEventId } from "../timeline";
 import { priceIncrementForCurrency, readTypedPhone } from "../../settings";
 import { readStoreCurrency } from "../../markets";
@@ -286,7 +286,7 @@ export async function updateOrderDetails(
     }, landed));
     let results: unknown[][];
     try {
-        results = await safeBatch(db, statements as never) as unknown[][];
+        results = await writeOrderRows(db, orderId, statements) as unknown[][];
     } catch (error) {
         if (isBatchGuardError(error, ORDER_DETAILS_GUARD_MARKER)) {
             throw await orderWriteConflict(db, orderId, data.expectedVersion);

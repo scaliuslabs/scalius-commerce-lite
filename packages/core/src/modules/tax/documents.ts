@@ -13,7 +13,7 @@
 // (`processTaxDocumentCommandsForOrder`) and by the scheduled sweep
 // (`drainTaxDocumentCommands`). Failures keep only a short code: never a
 // provider body or buyer data.
-import type { Database } from "@scalius/database/client";
+import { holdRow, safeBatch, type Database } from "@scalius/database/client";
 import { taxDocumentCommands, type TaxDocumentCommand } from "@scalius/database/schema";
 import { ProviderError } from "@scalius/shared/plugins/providers";
 import { and, asc, eq, inArray, lte, or, sql } from "drizzle-orm";
@@ -126,14 +126,12 @@ export async function processTaxDocumentCommand(
             sql`${taxDocumentCommands.orderId} = (SELECT ${taxDocumentCommands.orderId} FROM ${taxDocumentCommands} WHERE ${taxDocumentCommands.id} = ${commandId})`,
         ))
         .limit(1);
-    // Lock the order's durable commit row before evaluating the claim.
-    // PostgreSQL row locks serialize competing claims even if a newly settled
-    // refund sorts before the current one; no business order version changes.
-    const orderLock = db.update(taxDocumentCommands).set({ updatedAt: sql`${taxDocumentCommands.updatedAt}` }).where(and(
-        eq(taxDocumentCommands.operation, "commit"),
-        sql`${taxDocumentCommands.orderId} = (SELECT ${taxDocumentCommands.orderId} FROM ${taxDocumentCommands} WHERE ${taxDocumentCommands.id} = ${commandId})`,
-    ));
-    const [, claimed, commitRows] = await db.batch([orderLock, claim, commit]);
+    // The order's durable commit row is held before the claim is judged: two
+    // claims of one order come one after the other, even if a newly settled
+    // refund sorts before the current one.
+    const held = holdRow(db, taxDocumentCommands, sql`${taxDocumentCommands.operation} = 'commit'
+        AND ${taxDocumentCommands.orderId} = (SELECT ${taxDocumentCommands.orderId} FROM ${taxDocumentCommands} WHERE ${taxDocumentCommands.id} = ${commandId})`);
+    const [, claimed, commitRows] = await safeBatch(db, [held, claim, commit] as const);
     const row = claimed[0];
     if (!row) return "busy";
     let attempt: Attempt;

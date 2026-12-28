@@ -2,6 +2,7 @@
 // payments, delivery, notification and promotion domains that act on orders
 // (modules/orders builds the order workflows on top of all of them):
 // - the status state machine (./state-machine, browser-safe);
+// - the hold every write of an order's rows takes (./order-rows);
 // - the three mutation locks: a shipment claim, a hosted-payment setup and a
 //   refund in flight each keep every other writer off the order (the refund
 //   attempt's own states and moves are ./refund-attempt-machine);
@@ -13,6 +14,7 @@
 // - when it was placed (./placed);
 // - the private proofs of one order: its receipt and its pay links (./receipts, ./pay-links).
 export * from "./browser";
+export * from "./order-rows";
 export * from "./shipment-claim";
 export * from "./payment-session-guard";
 export * from "./revision-conflict";

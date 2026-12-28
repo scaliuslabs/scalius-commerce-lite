@@ -17,7 +17,7 @@
 // index), a reinstate sets a target state, and the handover's own request key
 // names the units it hands over. Reinstating and late files commit only while
 // the order is still settled, open and not on hold.
-import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
+import { buildBatchGuard, isBatchGuardError, type Database } from "@scalius/database/client";
 import { digitalAssets, orderItems, orders } from "@scalius/database/schema";
 import type { BatchItem } from "drizzle-orm/batch";
 import { and, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
@@ -27,7 +27,7 @@ import {
     insertDigitalEntitlementStatement,
     reinstateDigitalEntitlementStatement,
 } from "../digital";
-import { unitsLeftSql } from "../order-kernel";
+import { unitsLeftSql, writeOrderRows } from "../order-kernel";
 import { noOpenOrderHoldCondition } from "../orders";
 import { AppError, ConflictError, NotFoundError } from "../../errors";
 import { AUTO_HANDOVER_CLOSED_ORDER_STATUSES, AUTO_HANDOVER_SETTLED_PAYMENT_STATUSES, autoFulfilOrder } from "./auto-fulfil";
@@ -57,7 +57,7 @@ function assertOrderGrants(order: { status: string; paymentStatus: string; delet
 /** A write that gives access commits only while the order still grants it. */
 async function commitWhileOrderGrants(db: Database, orderId: string, statements: BatchItem<"sqlite">[]): Promise<void> {
     try {
-        await safeBatch(db, [
+        await writeOrderRows(db, orderId, [
             buildBatchGuard(db, noOpenOrderHoldCondition(orderId), ORDER_ON_HOLD) as BatchItem<"sqlite">,
             buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${orders.id} = ${orderId}
                 AND ${isNull(orders.deletedAt)}

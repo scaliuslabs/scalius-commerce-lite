@@ -42,7 +42,7 @@ import {
   PaymentRecordStatus,
   PaymentStatus,
 } from "@scalius/database/schema";
-import { buildBatchGuard, isBatchGuardError, safeBatch, isDatabaseError, CONSTRAINT_KINDS, type Database } from "@scalius/database/client";
+import { buildBatchGuard, isBatchGuardError, isDatabaseError, CONSTRAINT_KINDS, type Database } from "@scalius/database/client";
 import { AppError, NotFoundError, OrderRevisionConflictError, ServiceUnavailableError, ValidationError } from "@scalius/core/errors";
 import { sha256Hex } from "@scalius/shared/hash";
 import { providerErrorOf } from "@scalius/shared/plugins/providers/kinds";
@@ -61,7 +61,7 @@ import { getUnpayableOrderReason } from "./payable-order";
 import { inferPaymentType, releaseAuthorization, validateIncomingPaymentState } from "./process-payment";
 import { readCustomerPaymentMethod, savedMethodVisibleTo, type SavedMethodActor } from "./saved-payment-methods";
 import { resolveOrderCurrencySnapshot } from "./order-currency";
-import { hasActiveShipmentClaim, orderWriteConflict, SHIPMENT_CLAIM_CONFLICT_MESSAGE, shipmentClaimShipmentStatusSql } from "../order-kernel";
+import { hasActiveShipmentClaim, orderWriteConflict, SHIPMENT_CLAIM_CONFLICT_MESSAGE, shipmentClaimShipmentStatusSql, writeOrderRows } from "../order-kernel";
 import {
   closeCommandAttempt,
   commandAttemptKeyCondition,
@@ -271,7 +271,7 @@ async function claimAttempt(
   const lapsed = or(isNull(paymentSessionAttempts.claimExpiresAt), lte(paymentSessionAttempts.claimExpiresAt, sql`unixepoch()`));
   let rows: Array<{ id: string }>;
   try {
-    const result = await safeBatch(db, [
+    const result = await writeOrderRows(db, input.orderId, [
       guard,
       db.insert(paymentSessionAttempts).values({
         id: `psa_${crypto.randomUUID()}`,
@@ -291,10 +291,10 @@ async function claimAttempt(
         createdAt: sql`unixepoch()`,
         updatedAt: sql`unixepoch()`,
       }).onConflictDoNothing().returning({ id: paymentSessionAttempts.id }),
-    ]) as unknown as [unknown, Array<{ id: string }>];
+    ]) as [unknown, Array<{ id: string }>];
     rows = result[1];
     if (rows.length === 0) {
-      const reclaimed = await safeBatch(db, [
+      const reclaimed = await writeOrderRows(db, input.orderId, [
         guard,
         db.update(paymentSessionAttempts).set({
           status: "processing",
@@ -313,7 +313,7 @@ async function claimAttempt(
             and(eq(paymentSessionAttempts.status, "processing"), lapsed),
           ),
         )).returning({ id: paymentSessionAttempts.id }),
-      ]) as unknown as [unknown, Array<{ id: string }>];
+      ]) as [unknown, Array<{ id: string }>];
       rows = reclaimed[1];
     }
   } catch (error) {

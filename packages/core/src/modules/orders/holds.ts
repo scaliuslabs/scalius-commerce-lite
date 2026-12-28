@@ -11,12 +11,12 @@
 
 import { and, asc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
-import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
+import { buildBatchGuard, isBatchGuardError, type Database } from "@scalius/database/client";
 import { orderHolds, orderItems, orders } from "@scalius/database/schema";
 import { AUTO_FULFILLMENT_TYPES } from "@scalius/shared/fulfilment";
 import { sha256Hex } from "@scalius/shared/hash";
 import { ConflictError, NotFoundError, OrderRevisionConflictError, ValidationError } from "../../errors";
-import { orderWriteConflict, unitsLeftSql } from "../order-kernel";
+import { orderWriteConflict, unitsLeftSql, writeOrderRows } from "../order-kernel";
 
 export interface OrderHoldView {
   id: string;
@@ -209,7 +209,7 @@ export async function releaseAppOrderHold(
       .where(and(eq(orderHolds.id, id), isNull(orderHolds.releasedAt))) as BatchItem<"sqlite">,
   ];
   try {
-    await safeBatch(db, statements);
+    await writeOrderRows(db, input.orderId, statements);
   } catch (error) {
     if (isBatchGuardError(error, APP_RELEASE_GUARD)) {
       const again = await db.select({ releasedAt: orderHolds.releasedAt }).from(orderHolds).where(eq(orderHolds.id, id)).get();

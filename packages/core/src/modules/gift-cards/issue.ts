@@ -173,7 +173,7 @@ export async function buildGiftCardIssueStatements(
     return {
         statements: [
             insert,
-            buildGiftCardTransactionInsert(db, {
+            ...buildGiftCardTransactionInsert(db, {
                 giftCardId: input.id,
                 kind: "issue",
                 amountMinor: input.amountMinor,
