@@ -279,7 +279,7 @@ Money from the store to a payee, such as a marketplace's seller. Apps start one 
 
 ### Tax
 
-`calculate` gets the discounted taxable lines, the shipping charge, `pricesIncludeTax`, the destination and origin, and the `customer` (`exempt` buyers must be charged no tax). Answer `{ calculationId, lines: [{ lineId, taxes }], shipping }`, each tax `{ taxMinor, rateBps, jurisdiction, name?, rateRef? }`; `taxMinor` is what counts. The store rounds each amount to the market's price increment. `commit` follows the order, `void` a cancellation and `refund` a refund, each idempotent on its `idempotencyKey`. A provider that cannot answer refuses checkout with `tax_unavailable`.
+`calculate` gets the discounted taxable lines, the shipping charge, `pricesIncludeTax`, the destination and origin, and the `customer` (`exempt` buyers must be charged no tax). Answer `{ calculationId, lines: [{ lineId, taxes }], shipping }`, each tax `{ taxMinor, rateBps, jurisdiction, name?, rateRef? }`; `taxMinor` is what counts. The store rounds each amount to the market's price increment. `commit` follows the order, `void` a cancellation and `refund` a refund, each idempotent on its `idempotencyKey`. When staff change an order, you get a `void` of its old `calculationId` and a `commit` of the new one. A provider that cannot answer refuses checkout with `tax_unavailable`.
 
 ### Others
 

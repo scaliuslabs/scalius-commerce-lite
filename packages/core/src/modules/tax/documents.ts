@@ -1,10 +1,14 @@
 // App tax-provider documents (MARKETS-DESIGN D8), as durable commands:
 //
 //   order commit ──▶ commit (trigger on the app-provider tax snapshot)
+//   order changed ─▶ void of the old calculation, commit of the new (`changedTaxDocumentStatements`)
 //   cancelled    ──▶ void   (trigger on the order's status)       pending ─claim─▶ processing ─▶ done
 //   refunded     ──▶ refund (trigger on the refund payment)              │                 ├─▶ failed (backoff, retried)
 //                                                                        │                 ├─▶ skipped (operation not offered)
 //                                                                        └── a void/refund waits for its commit ──▶ dead (gave up)
+//
+// An order may so hold several commits, each of its own calculation: a void or
+// refund follows the commit of the calculation it names.
 //
 // Each row is written in the transaction that owes it (migration 0168), so a
 // lost response, an evicted Worker or a buyer's replay cannot lose it. The id
@@ -13,10 +17,11 @@
 // (`processTaxDocumentCommandsForOrder`) and by the scheduled sweep
 // (`drainTaxDocumentCommands`). Failures keep only a short code: never a
 // provider body or buyer data.
-import { holdRow, safeBatch, type Database } from "@scalius/database/client";
-import { taxDocumentCommands, type TaxDocumentCommand } from "@scalius/database/schema";
+import { holdRowsWhere, safeBatch, type Database } from "@scalius/database/client";
+import { orderTaxSnapshots, SYSTEM_TAX_PROVIDER_ID, taxDocumentCommands, type TaxDocumentCommand } from "@scalius/database/schema";
 import { ProviderError } from "@scalius/shared/plugins/providers";
-import { and, asc, eq, inArray, lte, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, lte, or, sql, type SQL } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
 
 import { resolveAppProvider, type AppProviders } from "../../integrations/provider-port";
 import { allocateTaxDocumentRefund } from "./refund-documents";
@@ -60,6 +65,31 @@ export interface TaxDocumentDrainResult {
     dead: number;
     deferred: number;
     busy: number;
+}
+
+/**
+ * What a change of an order's tax owes its provider: the old calculation is
+ * voided and the new one committed. For the batch that writes the changed
+ * snapshot, before it: they read the snapshot as it still stands. The same
+ * calculation again owes nothing.
+ */
+export function changedTaxDocumentStatements(
+    db: Database,
+    change: { orderId: string; /** The order's version after the change: one void and one commit each. */ version: number; providerId: string; calculationId: string | null },
+): BatchItem<"sqlite">[] {
+    const { orderId, version, providerId, calculationId } = change;
+    const byApp = providerId !== SYSTEM_TAX_PROVIDER_ID && calculationId !== null;
+    const filed = sql`${orderTaxSnapshots.orderId} = ${orderId} AND ${orderTaxSnapshots.providerId} <> ${SYSTEM_TAX_PROVIDER_ID} AND ${orderTaxSnapshots.providerCalculationId} IS NOT NULL`;
+    const asFiled = sql`${orderTaxSnapshots.providerId} = ${providerId} AND ${orderTaxSnapshots.providerCalculationId} = ${calculationId ?? ""}`;
+    const owe = (operation: "void" | "commit", provider: SQL, calculation: SQL, when: SQL) => db.insert(taxDocumentCommands).select(sql`
+        SELECT ${`tax-${operation}:${orderId}:v${version}`}, ${operation}, ${orderTaxSnapshots.orderId}, ${provider}, ${calculation},
+            NULL, NULL, NULL, 'pending', 0, unixepoch(), NULL, NULL, NULL, NULL, unixepoch(), unixepoch(), NULL
+        FROM ${orderTaxSnapshots} WHERE ${when}
+    `) as unknown as BatchItem<"sqlite">;
+    return [
+        owe("void", sql`${orderTaxSnapshots.providerId}`, sql`${orderTaxSnapshots.providerCalculationId}`, byApp ? sql`${filed} AND NOT (${asFiled})` : filed),
+        ...(byApp ? [owe("commit", sql`${providerId}`, sql`${calculationId}`, sql`${orderTaxSnapshots.orderId} = ${orderId} AND NOT (${asFiled} AND ${orderTaxSnapshots.providerCalculationId} IS NOT NULL)`)] : []),
+    ];
 }
 
 /** The scheduled pass: due commands, oldest first, at most `limit`. */
@@ -118,19 +148,22 @@ export async function processTaxDocumentCommand(
         attempts: sql`${taxDocumentCommands.attempts} + 1`,
         updatedAt: sql`unixepoch()`,
     }).where(and(eq(taxDocumentCommands.id, commandId), due, allocationTurn)).returning();
-    // The order's commit, read with the claim: a void or refund follows it.
+    const orderCommits = sql`${taxDocumentCommands.operation} = 'commit'
+        AND ${taxDocumentCommands.orderId} = (SELECT ${taxDocumentCommands.orderId} FROM ${taxDocumentCommands} WHERE ${taxDocumentCommands.id} = ${commandId})`;
+    // The commit of the command's own calculation, read with the claim: a void
+    // or refund follows it. One not done yet comes first.
     const commit = db.select({ id: taxDocumentCommands.id, status: taxDocumentCommands.status })
         .from(taxDocumentCommands)
         .where(and(
-            eq(taxDocumentCommands.operation, "commit"),
-            sql`${taxDocumentCommands.orderId} = (SELECT ${taxDocumentCommands.orderId} FROM ${taxDocumentCommands} WHERE ${taxDocumentCommands.id} = ${commandId})`,
+            orderCommits,
+            sql`${taxDocumentCommands.calculationId} = (SELECT ${taxDocumentCommands.calculationId} FROM ${taxDocumentCommands} WHERE ${taxDocumentCommands.id} = ${commandId})`,
         ))
+        .orderBy(sql`CASE WHEN ${taxDocumentCommands.status} = 'done' THEN 1 ELSE 0 END`)
         .limit(1);
-    // The order's durable commit row is held before the claim is judged: two
+    // The order's durable commit rows are held before the claim is judged: two
     // claims of one order come one after the other, even if a newly settled
     // refund sorts before the current one.
-    const held = holdRow(db, taxDocumentCommands, sql`${taxDocumentCommands.operation} = 'commit'
-        AND ${taxDocumentCommands.orderId} = (SELECT ${taxDocumentCommands.orderId} FROM ${taxDocumentCommands} WHERE ${taxDocumentCommands.id} = ${commandId})`);
+    const held = holdRowsWhere(db, taxDocumentCommands, taxDocumentCommands.id, orderCommits);
     const [, claimed, commitRows] = await safeBatch(db, [held, claim, commit] as const);
     const row = claimed[0];
     if (!row) return "busy";
