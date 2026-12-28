@@ -45,9 +45,10 @@ import { buildBuyerCatalogPricingProjection } from "./buyer-projection";
 import { publicProductHasBuyerResolvableSku } from "./public-eligibility";
 import { productPublishedToChannelSql } from "./channel-publications";
 import { sellableUnitsSql } from "./kits";
-import { storeDefaultLowStockThresholdSql } from "./low-stock-policy";
+import { buildNeedsRestockCondition, storeDefaultLowStockThresholdSql } from "./low-stock-policy";
 import { canonicalAttributeNumberSql } from "../../utils/attribute-number-sql";
 import { inJsonArray } from "../../utils/in-json-array";
+import { systemKvAsRead } from "../../utils/system-kv";
 import { translatedNamesStatement } from "../../search/translated-names";
 
 type SQLiteBatchItem = BatchItem<"sqlite">;
@@ -493,9 +494,10 @@ export function soldProductsQueued() {
 
 /**
  * Works out the noted products again, `productIds` or the next chunk of all,
- * and takes their notes away in the same batch. A sale that notes one of them
- * meanwhile changes its version (or waits for this batch and notes it anew), so
- * its note stays.
+ * and takes their notes away first, in the same batch. A sale that notes one of
+ * them later waits for this batch and notes it anew; one that noted it since
+ * they were read changed its version, or is worked out with it here: a note
+ * taken away after the work could be that of a sale the work did not see.
  */
 export async function refreshSoldProducts(db: Database, productIds?: readonly string[]): Promise<{ processed: number; done: boolean }> {
     const limit = CATALOG_PROJECTION_PRODUCTS_PER_CALL;
@@ -504,13 +506,9 @@ export async function refreshSoldProducts(db: Database, productIds?: readonly st
         .orderBy(asc(systemKv.key)).limit(limit);
     if (notes.length === 0) return { processed: 0, done: true };
     const ids = notes.map(({ key }) => key.slice(SOLD_PRODUCTS_PREFIX.length));
-    const read = JSON.stringify(notes.map(({ key, value }) => `${value} ${key}`));
     await safeBatch(db, [
+        db.delete(systemKv).where(systemKvAsRead(notes)),
         ...buyerStateRefresh(db, idScope("product", ids)),
-        db.delete(systemKv).where(and(
-            inJsonArray(systemKv.key, notes.map(({ key }) => key)),
-            sql`${systemKv.value} || ' ' || ${systemKv.key} IN (SELECT CAST(value AS TEXT) FROM json_each(${read}))`,
-        )),
     ] as never);
     return { processed: notes.length, done: notes.length < limit };
 }

@@ -21,7 +21,8 @@ import { productVariants, systemKv, variantComponents } from "@scalius/database/
 import { type Database, holdRow, safeBatch } from "@scalius/database/client";
 import { advanceCacheDeps } from "@scalius/database/cache-dep-writes";
 import { cacheDep } from "@scalius/shared/cache-deps";
-import { and, asc, eq, gt, lt, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, lt, sql } from "drizzle-orm";
+import { systemKvAsRead } from "../../utils/system-kv";
 import { catalogProjectionRefreshStatements } from "./catalog-projections";
 
 export const KIT_ITEMS_QUEUE_PREFIX = "catalog:kit-items:";
@@ -86,7 +87,7 @@ export async function refreshQueuedKitItems(
     const statements = [
         ...[...done.keys(), ...(partial ? [partial.key] : [])].sort().map((key) => holdRow(db, systemKv, eq(systemKv.key, key))),
         ...(done.size > 0
-            ? [db.delete(systemKv).where(or(...[...done].map(([key, cursor]) => and(eq(systemKv.key, key), eq(systemKv.value, cursor))))!)]
+            ? [db.delete(systemKv).where(systemKvAsRead([...done].map(([key, value]) => ({ key, value }))))]
             : []),
         ...(partial
             // The same version, the cursor moved: a note meanwhile changed the version, so this matches nothing.
