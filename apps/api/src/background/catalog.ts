@@ -23,7 +23,7 @@ import type { Database } from "@scalius/database/client";
 import { systemKv } from "@scalius/database/schema";
 import { getSystemKv, putSystemKv } from "@scalius/core/utils/system-kv";
 import { storeLimits } from "@scalius/shared/capacity";
-import { and, desc, eq, gt, lt, or } from "drizzle-orm";
+import { and, desc, eq, or, sql } from "drizzle-orm";
 import type { CatalogProjectionRebuildResult } from "@scalius/core/modules/products";
 import { afterResponse, type BackgroundCaller } from "./after-response";
 
@@ -193,13 +193,18 @@ export async function rebuildCatalogProjectionsAfterWrite(
 }
 
 /**
+ * The key ranges of the kit queue and of the sold products (KIT_ITEMS_QUEUE_PREFIX, SOLD_PRODUCTS_PREFIX; `;` follows `:`),
+ * named here because the products module loads lazily, and as literals: the tick's one probe is near D1's 100 bound values.
+ */
+const QUEUED_CARDS = sql`(${systemKv.key} > 'catalog:cards:' AND ${systemKv.key} < 'catalog:cards;' OR ${systemKv.key} > 'catalog:kit-items:' AND ${systemKv.key} < 'catalog:kit-items;')`;
+
+/**
  * Whether a rebuild is requested (its cursor row exists), a kit's items moved (a queued item,
  * products/kit-refresh-queue.ts) or a sold product's card was left to work out (`refreshSoldProducts`): the scheduled drain runs only then. One primary-key probe.
  */
 export function projectionRebuildDueProbe(db: Database) {
   return db.select({ key: systemKv.key }).from(systemKv)
-    // The key ranges of the kit queue and of the sold products (KIT_ITEMS_QUEUE_PREFIX, SOLD_PRODUCTS_PREFIX; `;` follows `:`), inlined: the products module loads lazily.
-    .where(or(eq(systemKv.key, PROJECTION_REBUILD_CURSOR_KEY), and(gt(systemKv.key, "catalog:kit-items:"), lt(systemKv.key, "catalog:kit-items;")), and(gt(systemKv.key, "catalog:cards:"), lt(systemKv.key, "catalog:cards;"))))
+    .where(or(eq(systemKv.key, PROJECTION_REBUILD_CURSOR_KEY), QUEUED_CARDS))
     .limit(1);
 }
 
@@ -211,7 +216,7 @@ export function projectionRebuildDueProbe(db: Database) {
 export async function drainCatalogProjectionRebuild(db: Database, chunks = storeLimits().background.catalogRebuildChunksPerDrain): Promise<number> {
   // One read: the lap's state and whether either queue holds a row (their keys sort before the cursor's).
   const found = await db.select({ key: systemKv.key, value: systemKv.value }).from(systemKv)
-    .where(or(eq(systemKv.key, PROJECTION_REBUILD_CURSOR_KEY), and(gt(systemKv.key, "catalog:kit-items:"), lt(systemKv.key, "catalog:kit-items;")), and(gt(systemKv.key, "catalog:cards:"), lt(systemKv.key, "catalog:cards;"))))
+    .where(or(eq(systemKv.key, PROJECTION_REBUILD_CURSOR_KEY), QUEUED_CARDS))
     .orderBy(desc(systemKv.key)).limit(2);
   const products = await import("@scalius/core/modules/products");
   const limits = storeLimits().background;
