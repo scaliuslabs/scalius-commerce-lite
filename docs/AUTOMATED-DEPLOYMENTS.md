@@ -32,7 +32,7 @@ The tool reads the master secret from a hidden prompt, `--stdin` or `--from-env`
 
 ## 1. Gated first-admin setup
 
-`POST /api/v1/setup` claims a new store's first account. While the store has no saved Platform settings, it also requires the derived token. A saved setting keeps its own value, and local development (a loopback request origin) never asks for it.
+`POST /api/v1/setup` claims a new store's first account. It also requires the derived token, unless the saved Platform settings say `"setupTokenRequired": false`; settings written without that field still require it. Local development (a loopback request origin) never asks for it.
 
 ```text
 POST /api/v1/setup

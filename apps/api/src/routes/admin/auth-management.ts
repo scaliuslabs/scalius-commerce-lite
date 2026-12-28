@@ -2324,7 +2324,7 @@ async function firstAdminExists(db: Database): Promise<boolean> {
 // ── Admin Exists Check (for setup page) ──
 
 function isSetupTokenRequired(env: Env): boolean {
-    return env.PLATFORM_CONFIG?.setupTokenRequired === true;
+    return env.PLATFORM_CONFIG?.setupTokenRequired !== false;
 }
 
 async function sha256Digest(value: string): Promise<Uint8Array> {
