@@ -67,7 +67,7 @@ D1 and TursoDB run one write at a time. PostgreSQL runs them beside each other, 
 - **The level follows from the tables a batch writes** (`packages/database/src/waiting-writes.ts`), never from its caller. A batch that writes a row strangers share (a SKU, a code's use, a new order) waits for it. Any other fails when its row changed meanwhile, and runs again.
 - **What a batch decides on, it has written or holds.** `holdRows(db, table, ids)` is a write that changes nothing: put it before the guard. `safeBatch` leaves it out where writes take turns. Whoever writes a row of an order holds the order (`writeOrderRows`). Triggers that ask about other rows hold them on PostgreSQL (`postgres-trigger-holds.ts`).
 - **Every batch takes shared rows in one order:** customer, order, its own rows, app records, gift cards, licence-key pool, SKUs by id, a code's use. The cache clock comes at the commit.
-- **The test databases check it.** Each batch any D1 test sends is read, and one that breaks a rule fails the test (`packages/database/src/testing/batch-rules.ts`; what may be asked without a hold stands there, with why).
+- **The test databases check it.** Each batch any D1 test sends is read, and one that breaks a rule fails the test (`packages/database/src/testing/batch-rules.ts`; what may be asked without a hold stands there, with why). It reads guards only: a write that decides in its own `WHERE`, or a trigger that asks about another table, needs its hold and its test by hand (`packages/core/src/testing/beside.postgres-native.test.ts`).
 - A write waits at most 5 seconds for a row, then the request gets 503 and may be repeated.
 
 Each D1 request uses one `first-primary` session: the first operation reads the primary, and later reads may use a replica.
