@@ -296,6 +296,9 @@ function recoveryOf(input: RecoveryInput): Recovery {
   if (code === "approval_too_large" || code === "approval_text_too_long" || code === "approval_not_reviewable") {
     return { retry: "no", hint: "Change the request as the message says and send it without approvalId; nobody was asked yet." };
   }
+  if (code === "gated_step_reference") {
+    return { retry: "no", hint: "Read the earlier result, then send this change alone with the value itself, so the owner can read it." };
+  }
   if (code === "selection_needs_ids") {
     return { retry: "no", hint: "Read every page of the list with the same filter, then send those ids, at most 200 records a change." };
   }
