@@ -33,7 +33,7 @@ import {
     products,
     productVariants,
 } from "@scalius/database/schema";
-import { chunkForD1, type Database, holdCacheClock, safeBatch } from "@scalius/database/client";
+import { chunkForD1, type Database, holdCacheClock, holdNamed, holdRow, safeBatch } from "@scalius/database/client";
 import { advanceCacheDeps } from "@scalius/database/cache-dep-writes";
 import { facetScopeCountsSelect } from "@scalius/database/derived-projections";
 import type { BatchItem } from "drizzle-orm/batch";
@@ -220,6 +220,15 @@ function buyerStateUpsert(db: Database, scope: ProductScope): SQLiteBatchItem {
         });
 }
 
+/**
+ * The refresh as a write sends it: the stored rows are held, then worked out.
+ * Two buyers who take the last units of two sizes of one product each see only
+ * their own: the second waits for the first here, and then sees both gone.
+ */
+function buyerStateRefresh(db: Database, scope: ProductScope): SQLiteBatchItem[] {
+    return [holdRow(db, productBuyerState, scope.on(sql`${productBuyerState.productId}`)), buyerStateUpsert(db, scope)];
+}
+
 /** The facet value key of a stored attribute value (`attributeFacetValueKey`). */
 function attributeFacetValueKeySql(): SQL<string | null> {
     return sql<string | null>`CASE ${productAttributes.valueType}
@@ -366,7 +375,8 @@ function refreshStatementsForIds(
     ids: readonly string[],
     options: CatalogProjectionRefreshOptions,
 ): SQLiteBatchItem[] {
-    const statements: SQLiteBatchItem[] = [];
+    // Saves of two products of one category count in the same rows, each in its own order: they go one after the other.
+    const statements: SQLiteBatchItem[] = options.facets !== false && ids.length > 0 ? [holdNamed(db, "facets")] : [];
     for (const chunk of chunkForD1(uniqueIds(ids), CATALOG_PROJECTION_PRODUCTS_PER_CALL)) {
         const scope = idScope(kind, chunk);
         if (options.facets !== false) {
@@ -374,7 +384,7 @@ function refreshStatementsForIds(
             // The words search finds the products by name their option, attribute and brand values: read from those rows.
             statements.push(translatedNamesStatement(db, "product", (id) => scope.on(sql`${id}`)) as unknown as SQLiteBatchItem);
         }
-        statements.push(buyerStateUpsert(db, scope));
+        statements.push(...buyerStateRefresh(db, scope));
     }
     return statements;
 }
@@ -396,14 +406,14 @@ export function catalogProjectionRefreshStatements(
 /**
  * Buyer-state refresh for the products of the given SKUs, for stock writes
  * that know only SKU ids. Facet rows are left alone (stock never changes them).
- * One statement whatever the number of SKUs: each caller bounds its own set.
+ * Two statements whatever the number of SKUs: each caller bounds its own set.
  */
 export function catalogBuyerStateRefreshStatementsForSkus(
     db: Database,
     skuIds: readonly string[],
 ): SQLiteBatchItem[] {
     const ids = uniqueIds(skuIds);
-    return ids.length > 0 ? [buyerStateUpsert(db, idScope("sku", ids))] : [];
+    return ids.length > 0 ? buyerStateRefresh(db, idScope("sku", ids)) : [];
 }
 
 /**
@@ -417,7 +427,7 @@ export function catalogBuyerStateRefreshStatementsAfterReservation(
     db: Database,
     skuIds: readonly string[],
 ): SQLiteBatchItem[] {
-    return chunkForD1(uniqueIds(skuIds), CATALOG_PROJECTION_PRODUCTS_PER_CALL).map((ids) => {
+    return chunkForD1(uniqueIds(skuIds), CATALOG_PROJECTION_PRODUCTS_PER_CALL).flatMap((ids) => {
         const units = sellableUnitsSql({
             id: sql`taken_sku.id`, stock: sql`taken_sku.stock`, reservedStock: sql`taken_sku.reserved_stock`,
             track: sql`taken_sku.track_inventory`, fulfillmentKind: sql`taken_sku.fulfillment_kind`,
@@ -433,7 +443,7 @@ export function catalogBuyerStateRefreshStatementsAfterReservation(
             WHERE kept_state.product_id IS NULL OR taken.units = 0
                OR (kept_state.sku_id = taken.id AND kept_state.availability_band <> ${band})
         )`;
-        return buyerStateUpsert(db, { on, pricing: on(sql`${products.id}`) });
+        return buyerStateRefresh(db, { on, pricing: on(sql`${products.id}`) });
     });
 }
 
@@ -640,36 +650,33 @@ export async function rebuildCatalogProjections(
             .innerJoin(productBuyerState, eq(productBuyerState.productId, productFacetValues.productId))
             .where(eq(productBuyerState.isPublic, true))
             .groupBy(productFacetValues.facetKind, productFacetValues.facetKey, productFacetValues.valueKey);
-        await safeBatch(db, [
-            // Drifted counts change public facets: advance `store` once.
-            advanceCacheDeps(db, ["store"], {
-                with: sql`expected AS MATERIALIZED (${counts.getSQL()})`,
-                // Each EXCEPT stands in a FROM: the Turso engine refuses one directly in EXISTS.
-                when: sql`EXISTS (SELECT 1 FROM (
-                    SELECT * FROM expected EXCEPT
-                    SELECT facet_kind, facet_key, value_key, product_count FROM product_facet_public_counts WHERE product_count > 0
-                ) AS missing) OR EXISTS (SELECT 1 FROM (
-                    SELECT facet_kind, facet_key, value_key, product_count FROM product_facet_public_counts WHERE product_count > 0
-                    EXCEPT SELECT * FROM expected
-                ) AS extra)`,
-            }),
-            db.delete(productFacetPublicCounts),
-            db.insert(productFacetPublicCounts).select(counts),
-            // The per-category and per-brand counts (0174), the same way.
-            advanceCacheDeps(db, ["store"], {
-                with: sql`expected_scope AS MATERIALIZED (${sql.raw(facetScopeCountsSelect)})`,
-                // The counts alone: a kept sample is any product of the scope with the value.
-                when: sql`EXISTS (SELECT 1 FROM (
-                    SELECT scope_kind, scope_id, facet_kind, facet_key, value_key, product_count FROM expected_scope EXCEPT
-                    SELECT scope_kind, scope_id, facet_kind, facet_key, value_key, product_count FROM product_facet_scope_counts WHERE product_count > 0
-                ) AS missing) OR EXISTS (SELECT 1 FROM (
-                    SELECT scope_kind, scope_id, facet_kind, facet_key, value_key, product_count FROM product_facet_scope_counts WHERE product_count > 0
-                    EXCEPT SELECT scope_kind, scope_id, facet_kind, facet_key, value_key, product_count FROM expected_scope
-                ) AS extra)`,
-            }),
-            db.delete(productFacetScopeCounts),
-            db.insert(productFacetScopeCounts).select(sql.raw(facetScopeCountsSelect) as never),
-        ] as never);
+        // Asked before the write, so that a recount that finds nothing wrong writes nothing, and one that does
+        // takes the clock last: every write that moves a page waits for it.
+        const drifted = await db.all(sql`WITH expected AS MATERIALIZED (${counts.getSQL()}),
+            expected_scope AS MATERIALIZED (${sql.raw(facetScopeCountsSelect)})
+            SELECT 1 AS drifted WHERE EXISTS (SELECT 1 FROM (
+                SELECT * FROM expected EXCEPT
+                SELECT facet_kind, facet_key, value_key, product_count FROM product_facet_public_counts WHERE product_count > 0
+            ) AS missing) OR EXISTS (SELECT 1 FROM (
+                SELECT facet_kind, facet_key, value_key, product_count FROM product_facet_public_counts WHERE product_count > 0
+                EXCEPT SELECT * FROM expected
+            ) AS extra) OR EXISTS (SELECT 1 FROM (
+                SELECT scope_kind, scope_id, facet_kind, facet_key, value_key, product_count FROM expected_scope EXCEPT
+                SELECT scope_kind, scope_id, facet_kind, facet_key, value_key, product_count FROM product_facet_scope_counts WHERE product_count > 0
+            ) AS missing_scope) OR EXISTS (SELECT 1 FROM (
+                SELECT scope_kind, scope_id, facet_kind, facet_key, value_key, product_count FROM product_facet_scope_counts WHERE product_count > 0
+                EXCEPT SELECT scope_kind, scope_id, facet_kind, facet_key, value_key, product_count FROM expected_scope
+            ) AS extra_scope)`);
+        if (drifted.length > 0) {
+            await safeBatch(db, [
+                db.delete(productFacetPublicCounts),
+                db.insert(productFacetPublicCounts).select(counts),
+                // The per-category and per-brand counts (0174), the same way. A kept sample is any product of the scope with the value.
+                db.delete(productFacetScopeCounts),
+                db.insert(productFacetScopeCounts).select(sql.raw(facetScopeCountsSelect) as never),
+                advanceCacheDeps(db, ["store"]),
+            ] as never);
+        }
     }
     let processed = 0;
     while (processed < limit) {

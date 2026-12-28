@@ -1,26 +1,19 @@
-// Strict ledger-v2 reservation release, prepared for a caller's atomic batch.
-// Decrements reservedStock (and restores preorderStock for pre-order pool).
+// An order's held units let go, prepared for a caller's batch: `reserved_stock`
+// goes down (and a pre-order's units back to its pool).
 
-import { and, eq, gte, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { inventoryMovements, productVariants } from "@scalius/database/schema";
-import {
-  buildBatchGuard,
-  isBatchGuardError,
-  type Database,
-} from "@scalius/database/client";
+import { isBatchGuardError, type Database } from "@scalius/database/client";
 import type { BatchItem } from "drizzle-orm/batch";
 import { catalogBuyerStateRefreshStatementsForSkus } from "../products";
 import type { ReservationEntry, StockOperationResult } from "./types";
 import { validatePositiveQuantity } from "./validation";
 import {
-  buildInventoryLedgerV2Edge,
   getActiveReservationGeneration,
   getReservationGenerationBalances,
-  type InventoryLedgerV2EdgeFields,
   type InventoryLedgerV2Event,
-  ledgerVersionKeyRead,
-  orderHoldCoversSql,
 } from "./ledger-v2";
+import { orderStockMoveStatements, type OrderStockMove } from "./stock-moves";
 
 type ReservationPool = "regular" | "preorder" | "backorder";
 type SQLiteBatchItem = BatchItem<"sqlite">;
@@ -31,7 +24,6 @@ interface ReleaseVariantState {
   reservedStock: number;
   preorderStock: number;
   trackInventory: boolean;
-  stockVersion: number;
 }
 
 interface ReleaseMovementStats {
@@ -39,13 +31,6 @@ interface ReleaseMovementStats {
   releasedQuantity: number;
   reservationGenerations: number;
   reservationGeneration: number;
-}
-
-interface ReleaseMovementClaim extends InventoryLedgerV2EdgeFields {
-  id: string;
-  variantId: string;
-  orderId: string;
-  quantity: number;
 }
 
 interface StrictReleaseEntry {
@@ -142,22 +127,8 @@ export async function prepareReservedStockReleaseBatch(
   }
 
   const releaseKey = options.releaseKey ?? DEFAULT_RELEASE_KEY;
-  const claims = await Promise.all(entriesToRelease.map(async (entry) => {
-    const variant = variantLoad.variants.get(entry.variantId)!;
+  const moves = await Promise.all(entriesToRelease.map(async (entry): Promise<OrderStockMove> => {
     const stat = stats.get(entry.variantId)!;
-    const edge = buildInventoryLedgerV2Edge({
-      pool: entry.pool,
-      reservationGeneration: stat.reservationGeneration,
-      before: variant,
-      after: {
-        ...variant,
-        reservedStock: variant.reservedStock - entry.quantity,
-        preorderStock: entry.pool === "preorder"
-          ? variant.preorderStock + entry.quantity
-          : variant.preorderStock,
-        stockVersion: variant.stockVersion + 1,
-      },
-    });
     return {
       id: await createReleaseMovementId({
         releaseKey,
@@ -168,35 +139,20 @@ export async function prepareReservedStockReleaseBatch(
       }),
       variantId: entry.variantId,
       orderId,
+      type: "released",
       quantity: -entry.quantity,
-      ...edge,
-    } satisfies ReleaseMovementClaim;
+      pool: entry.pool,
+      reservationGeneration: stat.reservationGeneration,
+      locationId: null,
+    };
   }));
-
-  const statements: SQLiteBatchItem[] = [];
-  for (let index = 0; index < entriesToRelease.length; index += 1) {
-    const entry = entriesToRelease[index]!;
-    const claim = claims[index]!;
-    statements.push(
-      buildReleaseMovementInsert(db, claim, variantLoad.variants.get(entry.variantId)!),
-      buildReleaseVariantUpdate(db, entry, variantLoad.variants.get(entry.variantId)!),
-      buildBatchGuard(db, sql`EXISTS (
-        SELECT 1 FROM ${inventoryMovements}
-        INNER JOIN ${productVariants}
-          ON ${productVariants.id} = ${inventoryMovements.variantId}
-        WHERE ${inventoryMovements.id} = ${claim.id}
-          AND ${inventoryMovements.orderId} = ${orderId}
-          AND ${inventoryMovements.stockVersionAfter} = ${productVariants.stockVersion}
-          AND ${inventoryMovements.newReservedStock} = ${productVariants.reservedStock}
-          AND ${inventoryMovements.newPreorderStock} = ${productVariants.preorderStock}
-      )`, INVENTORY_RELEASE_PLAN_CONFLICT),
-    );
-  }
-  // Buyer state reads the counters this batch just wrote.
-  statements.push(...catalogBuyerStateRefreshStatementsForSkus(
-    db,
-    entriesToRelease.map((entry) => entry.variantId),
-  ));
+  // Each pool's units are asked of the order's holds in that pool; a SKU has one (checked above).
+  const pools = [...new Set(moves.map((move) => move.pool))];
+  const statements: SQLiteBatchItem[] = [
+    ...pools.flatMap((pool) => orderStockMoveStatements(db, orderId, moves.filter((move) => move.pool === pool), INVENTORY_RELEASE_PLAN_CONFLICT)),
+    // Buyer state reads the counters this batch just wrote.
+    ...catalogBuyerStateRefreshStatementsForSkus(db, entriesToRelease.map((entry) => entry.variantId)),
+  ];
 
   return {
     success: true,
@@ -251,7 +207,6 @@ async function loadReleaseVariantStates(
       reservedStock: productVariants.reservedStock,
       preorderStock: productVariants.preorderStock,
       trackInventory: productVariants.trackInventory,
-      stockVersion: productVariants.stockVersion,
     })
     .from(productVariants)
     .where(sql`${productVariants.id} IN (SELECT value FROM json_each(${JSON.stringify(variantIds)}))`)
@@ -364,73 +319,6 @@ async function createReleaseMovementId(input: {
     byte.toString(16).padStart(2, "0"),
   ).join("");
   return `release:${hex}`;
-}
-
-function buildReleaseMovementInsert(
-  db: Database,
-  claim: ReleaseMovementClaim,
-  variant: ReleaseVariantState,
-) {
-  return db
-    .insert(inventoryMovements)
-    .select(sql`
-      SELECT
-        ${claim.id},
-        ${claim.variantId},
-        ${claim.orderId},
-        'released',
-        ${claim.quantity},
-        ${claim.previousStock},
-        ${claim.newStock},
-        NULL,
-        NULL,
-        ${claim.ledgerVersion},
-        ${claim.pool},
-        ${claim.reservationGeneration},
-        ${claim.stockVersionBefore},
-        ${claim.stockVersionAfter},
-        ${claim.stockDelta},
-        ${claim.previousReservedStock},
-        ${claim.newReservedStock},
-        ${claim.reservedStockDelta},
-        ${claim.previousPreorderStock},
-        ${claim.newPreorderStock},
-        ${claim.preorderStockDelta},
-        unixepoch(),
-        NULL
-      FROM ${productVariants}
-      WHERE ${productVariants.id} = ${claim.variantId}
-        AND ${productVariants.stockVersion} = ${variant.stockVersion}
-        AND ${productVariants.reservedStock} >= ${Math.abs(claim.quantity)}
-        ${orderHoldCoversSql({ orderId: claim.orderId, variantId: claim.variantId, pool: claim.pool, quantity: Math.abs(claim.quantity) })}
-        ${ledgerVersionKeyRead(claim.stockVersionAfter)}
-    `)
-    .returning({ id: inventoryMovements.id });
-}
-
-function buildReleaseVariantUpdate(
-  db: Database,
-  entry: StrictReleaseEntry,
-  variant: ReleaseVariantState,
-) {
-  return db
-    .update(productVariants)
-    .set({
-      reservedStock: sql`MAX(0, ${productVariants.reservedStock} - ${entry.quantity})`,
-      ...(entry.pool === "preorder"
-        ? { preorderStock: sql`${productVariants.preorderStock} + ${entry.quantity}` }
-        : {}),
-      stockVersion: sql`${productVariants.stockVersion} + 1`,
-      updatedAt: sql`unixepoch()`,
-    })
-    .where(
-      and(
-        eq(productVariants.id, entry.variantId),
-        eq(productVariants.stockVersion, variant.stockVersion),
-        gte(productVariants.reservedStock, entry.quantity),
-      ),
-    )
-    .returning({ id: productVariants.id });
 }
 
 function buildReleaseSuccessResults(

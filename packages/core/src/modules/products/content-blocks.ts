@@ -13,7 +13,7 @@ import type { BatchItem } from "drizzle-orm/batch";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { z } from "zod";
-import { buildBatchGuard, type Database } from "@scalius/database/client";
+import { holdRows, buildBatchGuard, type Database } from "@scalius/database/client";
 import { media, productContentBlocks, productRichContent, products } from "@scalius/database/schema";
 import { ValidationError } from "@scalius/core/errors";
 import { sanitizeHtml } from "@scalius/shared/html-sanitize";
@@ -385,7 +385,7 @@ export async function buildProductContentBlockReplaceStatements(
     const statements: SQLiteBatchItem[] = [];
     if (mediaIds.size > 0) {
         // A file trashed or claimed for deletion since the check above fails the whole batch.
-        statements.push(buildBatchGuard(db, sql`NOT EXISTS (
+        statements.push(...holdRows(db, media, [...mediaIds]), buildBatchGuard(db, sql`NOT EXISTS (
             SELECT 1 FROM json_each(${JSON.stringify([...mediaIds])})
             WHERE CAST(value AS TEXT) NOT IN (SELECT ${media.id} FROM ${media} WHERE ${media.id} = CAST(value AS TEXT) AND +${media.status} = 'ready')
         )`, PRODUCT_CONTENT_BLOCK_MEDIA_GUARD));

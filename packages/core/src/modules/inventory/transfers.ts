@@ -20,7 +20,7 @@ import { nanoid } from "nanoid";
 import { z } from "zod";
 import type { BatchItem } from "drizzle-orm/batch";
 import { alias } from "drizzle-orm/sqlite-core";
-import { buildBatchGuard, chunkRowsForD1, isBatchGuardError, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
+import { buildBatchGuard, chunkRowsForD1, holdRows, isBatchGuardError, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
 import {
   inventoryCommands,
   inventoryLevels,
@@ -51,7 +51,7 @@ import { inventoryOperationKeySchema } from "./inventory.validation";
 import { documentNumberFromQuery } from "./document-number-query";
 import { blankToNull, dateOnlySchema, optionalTextSchema, parseInventoryInput } from "./validation";
 import { resolveActiveInventoryLocation, type InventoryLocationRef } from "./locations";
-import { addedQuantitySql, commandActorName, commandActorType, commandActorUserIdSql, executeStockCommand, idsFromJsonSql, readStockCommandSkus, type CommandActorType, type StockCommandEdge } from "./stock-commands";
+import { addedQuantitySql, commandActorName, commandActorType, commandActorUserIdSql, executeStockCommand, idsFromJsonSql, landedStock, readStockCommandSkus, type CommandActorType, type StockCommandEdge } from "./stock-commands";
 
 export const INVENTORY_TRANSFER_MAX_LINES = 100;
 /** Shipped and not yet fully received or cancelled: its units are on the road. */
@@ -688,11 +688,12 @@ function linkInserts(
     movementId: input.edge.movementId,
     kind: input.kind,
     quantity: input.quantity,
-    unitCostMinor: input.kind === "lose" ? input.edge.before.costMinor : null,
+    // The SKU is held by the move before this: the cost is the one in force.
+    unitCostMinor: input.kind === "lose" ? sql<number | null>`(SELECT ${productVariants.costMinor} FROM ${productVariants} WHERE ${productVariants.id} = ${input.edge.before.id})` : null,
     createdBy: input.createdBy,
     createdAt: sql`unixepoch()`,
   }));
-  return chunkRowsForD1(rows, 12).map((chunk) => db.insert(inventoryTransferMovements).values(chunk) as unknown as BatchItem<"sqlite">);
+  return chunkRowsForD1(rows, 13).map((chunk) => db.insert(inventoryTransferMovements).values(chunk) as unknown as BatchItem<"sqlite">);
 }
 
 function commandResult(
@@ -724,6 +725,9 @@ function commandResult(
   };
 }
 
+const settledTransfer = async (db: Database, result: TransferCommandResult): Promise<TransferCommandResult> =>
+  ({ ...result, lines: await landedStock(db, result.lines) });
+
 /**
  * Ships a draft: every line leaves the origin (`transfer_out`) in one batch.
  * Refused before writing when the origin does not hold a line's units or
@@ -738,6 +742,7 @@ export async function shipTransfer(db: Database, id: string, input: ShipTransfer
     subjectId: id,
     request: { expectedRevision: data.expectedRevision },
     createdBy: actorId ?? null,
+    settle: (result) => settledTransfer(db, result),
     plan: async () => {
       const { header, lines } = await readForCommand(db, id);
       assertCommand(header, "ship", "shipped");
@@ -754,6 +759,7 @@ export async function shipTransfer(db: Database, id: string, input: ShipTransfer
           quantity: line.quantity,
           notes: `Shipped on transfer ${label}`,
         })),
+        holds: holdRows(db, inventoryTransfers, id),
         subjectGuard: subjectCondition(id, header.revision, sourcesOf("ship")),
         subjectRevisionAfter: header.revision + 1,
         documentStatements: (edges) => [
@@ -791,6 +797,7 @@ export async function receiveTransfer(db: Database, id: string, input: ReceiveTr
     subjectId: id,
     request: { lines: [...data.lines].sort((left, right) => left.lineId.localeCompare(right.lineId)) },
     createdBy: actorId ?? null,
+    settle: (result) => settledTransfer(db, result),
     plan: async () => {
       const { header, lines } = await readForCommand(db, id);
       assertCommand(header, "receive", "received");
@@ -822,6 +829,7 @@ export async function receiveTransfer(db: Database, id: string, input: ReceiveTr
           notes: `Received on transfer ${label}`,
           allowRetired: true,
         })),
+        holds: holdRows(db, inventoryTransfers, id),
         subjectGuard: subjectCondition(id, header.revision, sourcesOf("receive")),
         subjectRevisionAfter: header.revision + 1,
         documentStatements: (edges) => [
@@ -888,6 +896,7 @@ export async function cancelTransfer(db: Database, id: string, input: CancelTran
     subjectId: id,
     request: { expectedRevision: data.expectedRevision, ...(data.lost ? { lost: true } : {}) },
     createdBy: actorId ?? null,
+    settle: (result) => settledTransfer(db, result),
     plan: async () => {
       const { header: current, lines: all } = await readForCommand(db, id);
       assertCommand(current, "cancel", "cancelled");
@@ -912,6 +921,7 @@ export async function cancelTransfer(db: Database, id: string, input: CancelTran
           notes: data.lost ? `Lost on transfer ${label}: ${entry.quantity}` : `Returned to origin: transfer ${label} cancelled`,
           allowRetired: true,
         })),
+        holds: holdRows(db, inventoryTransfers, id),
         subjectGuard: subjectCondition(id, current.revision, INVENTORY_TRANSFER_MACHINE.moves.receive_part.from),
         subjectRevisionAfter: current.revision + 1,
         documentStatements: (edges) => [

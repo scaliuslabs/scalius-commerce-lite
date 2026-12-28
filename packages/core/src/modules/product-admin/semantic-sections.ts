@@ -1058,7 +1058,8 @@ export async function updateProductSemanticSection(
     }
     if (patch.section === "kits") {
         const statements = await buildProductKitReplaceStatements(db, productId, patch);
-        return statements ? commitSectionStatements(db, productId, patch.expectedAggregateRevision, statements) : null;
+        // Its items are held with it: none of them becomes a kit, or is retired, in the same moment.
+        return statements ? commitSectionStatements(db, productId, patch.expectedAggregateRevision, statements, patch.components.map((item) => item.variantId)) : null;
     }
     if (patch.section === "page_offers") {
         const statements = await buildProductPageOffersReplaceStatements(db, productId, patch.variantIds);
@@ -1072,8 +1073,9 @@ async function commitSectionStatements(
     productId: string,
     expectedAggregateRevision: number,
     statements: SQLiteBatchItem[],
+    otherSkus: readonly string[] = [],
 ) {
-    const result = await executeProductAggregateMutationBatch(db, productId, expectedAggregateRevision, statements);
+    const result = await executeProductAggregateMutationBatch(db, productId, expectedAggregateRevision, statements, "active", otherSkus);
     return { aggregateRevision: result.aggregateRevision };
 }
 

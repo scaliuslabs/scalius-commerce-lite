@@ -31,7 +31,7 @@ import { DEFAULT_PRODUCT_CONDITION } from "@scalius/shared/product-condition";
 import { createFreeShippingProfileStatement, resolveProductShippingProfile } from "./shipping-profile";
 import { nanoid } from "nanoid";
 import { AppError, NotFoundError, ConflictError, ValidationError } from "@scalius/core/errors";
-import { buildBatchGuard, chunkForD1, holdCacheClock, isBatchGuardError, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
+import { buildBatchGuard, chunkForD1, holdCacheClock, holdRows, isBatchGuardError, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
 import type { BatchItem } from "drizzle-orm/batch";
 import {
   assertDigitalStockInput,
@@ -68,6 +68,7 @@ import {
     buildProductAggregateRevisionBump,
     buildProductAggregateRevisionGuard,
     executeProductAggregateMutationBatch,
+    writeProducts,
     isProductAggregateRevisionConflict,
     productPriceMinorSql,
     readProductAggregateRevisionResult,
@@ -93,7 +94,8 @@ import {
     reconcileVariantLowStockAlerts,
 } from "./variants";
 import {
-  buildStockMovementClaim,
+  stockMoveStatements,
+  type StockMove,
   inventoryLocationErrorFrom,
   isInventoryLevelShortfallError,
   isInventoryLocationRequiredError,
@@ -518,7 +520,7 @@ async function collectionJoinStatements(db: Database, productId: string, collect
             filterNull(collections.deletedAt),
         ));
     const byId = new Map(rows.map((row) => [row.id, row]));
-    const statements: SQLiteBatchItem[] = [];
+    const statements: SQLiteBatchItem[] = holdRows(db, collections, collectionIds);
     collectionIds.forEach((collectionId, index) => {
         const field = `collectionIds.${index}`;
         const row = byId.get(collectionId);
@@ -667,23 +669,13 @@ export async function createProduct(
             deletedAt: null,
         });
     const batchOps: SQLiteBatchItem[] = [];
+    const initialStocks: StockMove[] = [];
 
     if (!data.optionMatrix) {
         batchOps.push(db.insert(productVariants).values(defaultVariant));
         const initialStock = data.defaultSku?.stock ?? 0;
         if (initialStock > 0) {
-            batchOps.push(buildStockMovementClaim(db, {
-                movementId: crypto.randomUUID(),
-                variantId: defaultVariant.id,
-                pool: "regular",
-                quantity: initialStock,
-                before: { stock: 0, reservedStock: 0, preorderStock: 0, stockVersion: 1 },
-                after: { stock: initialStock, reservedStock: 0, preorderStock: 0, stockVersion: 2 },
-                notes: "Stocktake: Initial product stock",
-            }));
-            batchOps.push(db.update(productVariants)
-                .set({ stock: initialStock, stockVersion: 2, updatedAt: sql`unixepoch()` })
-                .where(and(eq(productVariants.id, defaultVariant.id), eq(productVariants.stockVersion, 1))));
+            initialStocks.push({ id: crypto.randomUUID(), variantId: defaultVariant.id, type: "adjusted", quantity: initialStock, notes: "Stocktake: Initial product stock" });
         }
     }
 
@@ -786,18 +778,7 @@ export async function createProduct(
             }
             const initialStock = matrixVariant.stock ?? 0;
             if (initialStock > 0) {
-                batchOps.push(buildStockMovementClaim(db, {
-                    movementId: crypto.randomUUID(),
-                    variantId,
-                    pool: "regular",
-                    quantity: initialStock,
-                    before: { stock: 0, reservedStock: 0, preorderStock: 0, stockVersion: 1 },
-                    after: { stock: initialStock, reservedStock: 0, preorderStock: 0, stockVersion: 2 },
-                    notes: "Stocktake: Initial product option stock",
-                }));
-                batchOps.push(db.update(productVariants)
-                    .set({ stock: initialStock, stockVersion: 2, updatedAt: sql`unixepoch()` })
-                    .where(and(eq(productVariants.id, variantId), eq(productVariants.stockVersion, 1))));
+                initialStocks.push({ id: crypto.randomUUID(), variantId, type: "adjusted", quantity: initialStock, notes: "Stocktake: Initial product option stock" });
             }
         }
         for (let index = 0; index < assignmentRows.length; index += 25) {
@@ -825,13 +806,14 @@ export async function createProduct(
     batchOps.push(...attributeRows.statements);
 
     const insertWithSlug = async (slug: string): Promise<string> => {
-        await db.batch([
+        await safeBatch(db, [
             ...(shippingProfile.createFreeProfile ? [createFreeShippingProfileStatement(db)] : []),
             productInsert(slug),
             // The insert published it to every channel (trigger); the form's choice narrows that.
             ...(data.salesChannelIds ? [productChannelChoiceStatement(db, productId, data.salesChannelIds)] : []),
-            ...(swatchMedia.size > 0 ? [swatchImagesGuard(db, [...swatchMedia.keys()])] : []),
+            ...(swatchMedia.size > 0 ? swatchImagesGuard(db, [...swatchMedia.keys()]) : []),
             ...batchOps,
+            ...stockMoveStatements(db, initialStocks, { marker: "product_initial_stock" }),
             ...collectionJoins,
             ...productRuleGuards(db, productId),
             ...catalogProjectionRefreshStatements(db, [productId]),
@@ -1510,9 +1492,9 @@ export async function updateProduct(
 
     let saved: ProductAggregateRevisionResult;
     try {
-        const save = () => safeBatch(db, batchOps as never);
+        const save = () => writeProducts(db, [id], batchOps);
         // Many SKUs name the same cache keys; one product's own rows do not earn the two clock statements.
-        const results = await (data.optionMatrix ? holdCacheClock(save) : save()) as unknown[];
+        const results = await (data.optionMatrix ? holdCacheClock(save) : save());
         saved = readProductAggregateRevisionResult(results[revisionIndex]);
     } catch (error) {
         rethrowProductRuleViolation(error);

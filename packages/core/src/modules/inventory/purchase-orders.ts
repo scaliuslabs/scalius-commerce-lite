@@ -4,8 +4,8 @@
 // A draft is fully editable (header and lines) and can be deleted. Once
 // ordered, its lines are fixed (triggers enforce it) and its open quantity
 // (ordered − received) is the SKU's incoming stock at the destination.
-// Receiving books `received` ledger-v2 movements at the destination in the
-// same batch as the stockVersion CAS (stock-commands.ts), records each
+// Receiving books `received` ledger-v2 movements at the destination
+// (stock-commands.ts) and, in the same batch, records each
 // receipt line's unit cost (the cost history) and, when the merchant asks,
 // moves the SKU's unit cost to the weighted average, with the units' share of
 // the purchase's shipping and other costs (not its tax). Cancelling an ordered or
@@ -14,11 +14,12 @@
 // status changes require the revision the merchant saw.
 
 import { and, asc, desc, eq, inArray, or, sql, type SQL } from "drizzle-orm";
+import { jsonRowInteger, jsonRowText } from "../../utils/json-row-set";
 import { containsText } from "../../utils/text-match";
 import { nanoid } from "nanoid";
 import { z } from "zod";
 import type { BatchItem } from "drizzle-orm/batch";
-import { buildBatchGuard, chunkRowsForD1, isBatchGuardError, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
+import { holdRow, buildBatchGuard, chunkRowsForD1, holdRows, isBatchGuardError, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
 import {
   inventoryCommands,
   inventoryLocations,
@@ -45,7 +46,7 @@ import { blankToNull, dateOnlySchema, optionalTextSchema, parseInventoryInput } 
 import { resolveActiveInventoryLocation } from "./locations";
 import { assertActiveSupplier } from "./suppliers";
 import { PURCHASE_ORDER_LIFECYCLE, PURCHASE_ORDER_MACHINE, PURCHASE_ORDER_OPEN_SQL, PURCHASE_ORDER_OPEN_STATUSES } from "./purchasing-state";
-import { addedQuantitySql, commandActorName, commandActorType, commandActorUserIdSql, executeStockCommand, idsFromJsonSql, readStockCommandSkus, type CommandActorType, type StockCommandEdge } from "./stock-commands";
+import { addedQuantitySql, commandActorName, commandActorType, commandActorUserIdSql, executeStockCommand, idsFromJsonSql, landedStock, readStockCommandSkus, type CommandActorType, type StockCommandEdge } from "./stock-commands";
 import { documentNumberFromQuery } from "./document-number-query";
 import { UNIT_COST_MAX } from "./unit-costs";
 import { spreadsheetSafeCsvCell } from "@scalius/shared/spreadsheet-csv";
@@ -542,14 +543,14 @@ function subjectGuard(db: Database, id: string, revision: number, statuses: read
  * supplier. `archiveSupplier` checks the other side in its own update, so
  * the two never both commit.
  */
-function activeSupplierGuard(db: Database, id: string): BatchItem<"sqlite"> {
-  return buildBatchGuard(db, sql`NOT EXISTS (
+function activeSupplierGuard(db: Database, id: string): BatchItem<"sqlite">[] {
+  return [holdRow(db, suppliers, sql`${suppliers.id} = (SELECT ${purchaseOrders.supplierId} FROM ${purchaseOrders} WHERE ${purchaseOrders.id} = ${id})`), buildBatchGuard(db, sql`NOT EXISTS (
     SELECT 1 FROM ${purchaseOrders} AS guarded_po
     JOIN ${suppliers} AS guarded_supplier ON guarded_supplier.id = guarded_po.supplier_id
     WHERE guarded_po.id = ${id}
       AND guarded_po.status IN (${PURCHASE_ORDER_OPEN_SQL})
       AND guarded_supplier.status <> 'active'
-  )`, SUPPLIER_ARCHIVED);
+  )`, SUPPLIER_ARCHIVED)];
 }
 
 function headerSelect(db: Database, id: string) {
@@ -705,7 +706,7 @@ export async function updatePurchaseOrder(
     ...(data.lines
       ? [db.delete(purchaseOrderLines).where(eq(purchaseOrderLines.purchaseOrderId, id)), ...lineInserts(db, id, data.lines)]
       : []),
-    activeSupplierGuard(db, id),
+    ...activeSupplierGuard(db, id),
   ]);
   return getPurchaseOrder(db, id);
 }
@@ -729,7 +730,7 @@ export async function markPurchaseOrderOrdered(db: Database, id: string, expecte
       revision: sql`${purchaseOrders.revision} + 1`,
       updatedAt: sql`unixepoch()`,
     }).where(and(eq(purchaseOrders.id, id), eq(purchaseOrders.revision, expectedRevision), inArray(purchaseOrders.status, [...move.from]))),
-    activeSupplierGuard(db, id),
+    ...activeSupplierGuard(db, id),
   ]);
   return getPurchaseOrder(db, id);
 }
@@ -815,10 +816,83 @@ export function receiptChargesMinor(
 }
 
 /**
+ * The receipt lines of a purchase order, each with its SKU's unit cost before
+ * and after: with `updateCost` the weighted moving average, the units the
+ * store owns at the cost they have (on hand, and shipped on a transfer still
+ * under way) plus the received ones at their unit cost and the charges they
+ * bring (an amount for all of them), rounded once, half up, to a whole minor
+ * unit. Without a known cost, or with nothing owned, the receipt alone sets the
+ * new cost; but units that came free say nothing of what the units of unknown
+ * cost beside them did, so the cost stays unknown.
+ *
+ * Worked out in the batch, after the units came in: the SKU's row is this
+ * batch's by then, so neither a sale nor a transfer's step comes in between.
+ */
+export function receiptLineInsert(db: Database, rows: ReadonlyArray<{
+  id: string; operationKey: string; purchaseOrderId: string; lineId: string; variantId: string; locationId: string; movementId: string;
+  quantity: number; unitCostMinor: number; chargesMinor: number; updateCost: boolean; createdBy: string | null;
+}>): BatchItem<"sqlite"> {
+  const text = (key: string) => jsonRowText("receipt_line", key);
+  const integer = (key: string) => jsonRowInteger("receipt_line", key);
+  return db.insert(purchaseOrderReceiptLines).select(sql`
+    SELECT received.id, received.operation_key, received.purchase_order_id, received.line_id, received.variant_id, received.location_id,
+      received.movement_id, received.quantity, received.unit_cost, received.cost_before,
+      CASE WHEN received.update_cost = 0 OR (received.cost_before IS NULL AND received.owned > 0 AND received.unit_cost = 0 AND received.charges = 0)
+        THEN received.cost_before
+        ELSE received.total / received.units + CASE WHEN (received.total % received.units) * 2 >= received.units THEN 1 ELSE 0 END END,
+      received.update_cost, received.created_by, unixepoch()
+    FROM (
+      SELECT line.*, line.kept * COALESCE(line.cost_before, 0) + line.quantity * line.unit_cost + line.charges AS total, line.kept + line.quantity AS units
+      FROM (
+        SELECT owned.*, CASE WHEN owned.cost_before IS NULL OR owned.owned <= 0 THEN 0 ELSE owned.owned END AS kept
+        FROM (
+          SELECT ${text("id")} AS id, ${text("operationKey")} AS operation_key, ${text("purchaseOrderId")} AS purchase_order_id,
+            ${text("lineId")} AS line_id, ${text("variantId")} AS variant_id, ${text("locationId")} AS location_id, ${text("movementId")} AS movement_id,
+            ${integer("quantity")} AS quantity, ${integer("unitCostMinor")} AS unit_cost, ${integer("chargesMinor")} AS charges,
+            ${integer("updateCost")} AS update_cost, ${text("createdBy")} AS created_by, sku.cost_minor AS cost_before,
+            sku.stock - ${integer("quantity")} + COALESCE((
+              SELECT CAST(SUM(road.shipped_quantity - road.received_quantity - road.returned_quantity) AS INTEGER)
+              FROM inventory_transfer_lines AS road
+              INNER JOIN inventory_transfers AS under_way ON under_way.id = road.transfer_id
+              WHERE road.variant_id = sku.id AND under_way.status IN ('in_transit', 'partially_received')
+            ), 0) AS owned
+          FROM json_each(${JSON.stringify(rows.map((row) => ({ ...row, updateCost: row.updateCost ? 1 : 0 })))}) AS receipt_line
+          CROSS JOIN product_variants AS sku
+          WHERE sku.id = ${text("variantId")}
+        ) AS owned
+      ) AS line
+    ) AS received
+  `) as unknown as BatchItem<"sqlite">;
+}
+
+/** The new unit costs a receipt left, on the SKUs. */
+function receivedCostUpdate(db: Database, operationKey: string): BatchItem<"sqlite"> {
+  return db.update(productVariants).set({ costMinor: sql`received.cost_after_minor`, updatedAt: sql`unixepoch()` })
+    .from(sql`(SELECT variant_id, cost_after_minor FROM purchase_order_receipt_lines WHERE operation_key = ${operationKey}) AS received`)
+    .where(sql`${productVariants.id} = received.variant_id`) as unknown as BatchItem<"sqlite">;
+}
+
+/** What the committed receipt says: its SKUs' stock and unit costs as they were left. */
+async function settledReceipt(db: Database, operationKey: string, result: PurchaseOrderReceiptResult): Promise<PurchaseOrderReceiptResult> {
+  const costs = new Map((await db.select({
+    movementId: purchaseOrderReceiptLines.movementId,
+    before: purchaseOrderReceiptLines.costBeforeMinor,
+    after: purchaseOrderReceiptLines.costAfterMinor,
+  }).from(purchaseOrderReceiptLines).where(eq(purchaseOrderReceiptLines.operationKey, operationKey)).all()).map((row) => [row.movementId, row]));
+  return {
+    ...result,
+    lines: (await landedStock(db, result.lines)).map((line) => {
+      const cost = costs.get(line.movementId);
+      return cost ? { ...line, costBeforeMinor: cost.before, costAfterMinor: cost.after } : line;
+    }),
+  };
+}
+
+/**
  * Receives some or all of an ordered purchase order's open quantities at its
- * destination: one `received` movement per SKU with its stockVersion CAS,
- * the receipt lines (cost history), line progress and the PO's new status,
- * all in one batch under the merchant's operation key.
+ * destination: one `received` movement per SKU, the receipt lines (cost
+ * history), line progress and the PO's new status, all in one batch under the
+ * merchant's operation key.
  */
 export async function receivePurchaseOrder(
   db: Database,
@@ -835,12 +909,14 @@ export async function receivePurchaseOrder(
     updateCost: data.updateCost,
     ...(data.acceptExtra ? { acceptExtra: true } : {}),
   };
+  const operationKey = data.operationKey.trim();
   return executeStockCommand<PurchaseOrderReceiptResult>(db, {
-    operationKey: data.operationKey,
+    operationKey,
     commandType: "purchase_order_receive",
     subjectId: id,
     request,
     createdBy: actorId ?? null,
+    settle: (result) => settledReceipt(db, operationKey, result),
     plan: async () => {
       const [headers, lines] = await db.batch([
         headerSelect(db, id),
@@ -886,8 +962,8 @@ export async function receivePurchaseOrder(
           type: "received" as const,
           quantity: entry.quantity,
           notes: `Received on purchase order ${label}`,
-          ...(data.updateCost ? { averageCostAt: { unitCostMinor: entry.line.unitCostMinor, chargesMinor: charges.get(entry.line.id)! } } : {}),
         })),
+        holds: holdRows(db, purchaseOrders, id),
         subjectGuard: sql`EXISTS (
           SELECT 1 FROM ${purchaseOrders}
           WHERE ${purchaseOrders.id} = ${id}
@@ -911,25 +987,24 @@ export async function receivePurchaseOrder(
             } : {}),
             updatedAt: sql`unixepoch()`,
           }).where(sql`${purchaseOrderLines.id} IN (${idsFromJsonSql(planned.map((entry) => entry.line.id))})`) as unknown as BatchItem<"sqlite">,
-          ...chunkRowsForD1(edges.map((edge) => {
+          receiptLineInsert(db, edges.map((edge) => {
             const entry = lineByVariant.get(edge.before.id)!;
             return {
               id: `porl_${edge.movementId.slice(5, 37)}`,
-              operationKey: data.operationKey.trim(),
+              operationKey,
               purchaseOrderId: id,
-              purchaseOrderLineId: entry.line.id,
+              lineId: entry.line.id,
               variantId: edge.before.id,
               locationId: location.id,
               movementId: edge.movementId,
               quantity: entry.quantity,
               unitCostMinor: entry.line.unitCostMinor,
-              costBeforeMinor: edge.before.costMinor,
-              costAfterMinor: edge.costAfterMinor,
-              costUpdated: data.updateCost,
+              chargesMinor: charges.get(entry.line.id)!,
+              updateCost: data.updateCost,
               createdBy: actorId ?? null,
-              createdAt: sql`unixepoch()`,
             };
-          }), 14).map((rows) => db.insert(purchaseOrderReceiptLines).values(rows) as unknown as BatchItem<"sqlite">),
+          })),
+          ...(data.updateCost ? [receivedCostUpdate(db, operationKey)] : []),
           db.update(purchaseOrders).set({
             status,
             ...(fullyReceived ? { receivedAt: sql`unixepoch()` } : {}),
@@ -954,8 +1029,9 @@ export async function receivePurchaseOrder(
               quantity: entry.quantity,
               movementId: edge.movementId,
               unitCostMinor: entry.line.unitCostMinor,
+              // As the receipt's own row says once it is written (`settledReceipt`).
               costBeforeMinor: edge.before.costMinor,
-              costAfterMinor: edge.costAfterMinor,
+              costAfterMinor: edge.before.costMinor,
               stockAfter: edge.stockAfter,
             };
           }),

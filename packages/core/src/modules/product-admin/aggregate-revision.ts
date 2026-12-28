@@ -2,9 +2,13 @@ import { products, productVariants } from "@scalius/database/schema";
 import type { Database } from "@scalius/database/client";
 import {
     buildBatchGuard,
+    holdRow,
+    holdRows,
     isBatchGuardError,
     safeBatch,
 } from "@scalius/database/client";
+import { registeredSnapshotWrites } from "@scalius/database/provider";
+import { writtenTable } from "@scalius/database/read-observer";
 import type { BatchItem } from "drizzle-orm/batch";
 import { eq, sql, type SQL } from "drizzle-orm";
 import { AppError, ConflictError } from "@scalius/core/errors";
@@ -17,6 +21,7 @@ import {
   isInventoryLevelShortfallError,
   isInventoryLocationRequiredError,
 } from "../inventory";
+import { inJsonArray } from "../../utils/in-json-array";
 import { productRuleGuards, rethrowProductRuleViolation } from "./sellable-price";
 
 export const PRODUCT_AGGREGATE_REVISION_CONFLICT =
@@ -89,6 +94,38 @@ export function productPriceMinorSql(productId: string, fallback: SQL | number):
           AND ${productVariants.isDefault} = 0
           AND trim(coalesce(${productVariants.optionCombinationKey}, '')) <> ''
     ), ${fallback})`;
+}
+
+/**
+ * The rows a write of these products decides on, held first: their SKUs when
+ * one of its statements changes some, in the order an order takes them, then
+ * the products, which an order takes last (at its commit). Every other write
+ * of a product's own facts holds the product too, so what the batch reads of
+ * its options, prices and SKUs is final. `otherSkus`: SKUs of other products
+ * the write decides on (a kit's items).
+ */
+async function productWriteHolds(
+    db: Database,
+    productIds: readonly string[],
+    statements: readonly unknown[],
+    otherSkus: readonly string[],
+): Promise<BatchItem<"sqlite">[]> {
+    const writesSkus = statements.some((statement) => {
+        const text = (statement as { toSQL?(): { sql: string } }).toSQL?.().sql ?? "";
+        return writtenTable(text) === "product_variants" && !/^\s*insert/i.test(text);
+    });
+    const ofProducts = inJsonArray(productVariants.productId, productIds);
+    const skus = !writesSkus ? holdRows(db, productVariants, otherSkus)
+        : registeredSnapshotWrites(db)
+            ? holdRows(db, productVariants, [...otherSkus, ...(await db.select({ id: productVariants.id }).from(productVariants).where(ofProducts)).map((sku) => sku.id)])
+            : [holdRow(db, productVariants, ofProducts)];
+    return [...skus, ...holdRows(db, products, productIds)];
+}
+
+/** One batch that writes these products, behind their holds (`productWriteHolds`); the statements' own results. */
+export async function writeProducts(db: Database, productIds: readonly string[], statements: readonly unknown[], otherSkus: readonly string[] = []): Promise<unknown[]> {
+    const holds = await productWriteHolds(db, productIds, statements, otherSkus);
+    return (await safeBatch(db, [...holds, ...statements] as never) as unknown[]).slice(holds.length);
 }
 
 /**
@@ -188,12 +225,13 @@ export async function executeProductAggregateMutationBatch(
     expectedAggregateRevision: number,
     mutationStatements: BatchItem<"sqlite">[],
     requiredState: ProductAggregateLifecycle = "active",
+    otherSkus: readonly string[] = [],
 ): Promise<{
     mutationResults: unknown[];
     aggregateRevision: number;
 }> {
     try {
-        const results = await safeBatch(db, [
+        const results = await writeProducts(db, [productId], [
             buildProductAggregateRevisionGuard(
                 db,
                 productId,
@@ -202,7 +240,7 @@ export async function executeProductAggregateMutationBatch(
             ),
             ...mutationStatements,
             ...productAggregateMutationTail(db, productId),
-        ] as never) as unknown[];
+        ], otherSkus);
         const revision = readProductAggregateRevisionResult(results[1 + mutationStatements.length]);
         return {
             mutationResults: results.slice(1, 1 + mutationStatements.length),

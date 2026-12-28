@@ -25,7 +25,7 @@
 // for a drain that has one; staff reads never show them.
 import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, ne, sql, type SQL } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
-import { buildBatchGuard, holdCacheClock, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
+import { buildBatchGuard, holdCacheClock, holdRows, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
 import { isDatabaseError } from "@scalius/database/errors";
 import { APP_JOB_RUN_KIND, bulkRuns, customerOrderStats, customerTagLinks, customers, inventoryLevels, productVariants, products, type BulkRunKind } from "@scalius/database/schema";
 import { filterNull } from "@scalius/core/utils/in-json-array";
@@ -695,7 +695,7 @@ function runAtChunkSql(row: BulkRunRow): SQL {
 }
 
 function advanceStatements(db: Database, row: BulkRunRow, plan: ChunkPlan, done: boolean, writes: BatchItem<"sqlite">[] = []): BatchItem<"sqlite">[] {
-  return [buildBatchGuard(db, runAtChunkSql(row), RUN_MOVED), ...writes, runAdvance(db, row, plan, done)];
+  return [...holdRows(db, bulkRuns, row.id), buildBatchGuard(db, runAtChunkSql(row), RUN_MOVED), ...writes, runAdvance(db, row, plan, done)];
 }
 
 async function commitAdvance(db: Database, row: BulkRunRow, plan: ChunkPlan, done: boolean, writes: BatchItem<"sqlite">[] = []): Promise<void> {
@@ -738,7 +738,9 @@ async function runPriceChunk(db: Database, row: BulkRunRow, input: BulkSetPrices
       JOIN ${productVariants} AS sku ON sku.id = json_extract(planned.value, '$.id')
       WHERE sku.price_minor <> CAST(json_extract(planned.value, '$.p') AS INTEGER) OR sku.deleted_at IS NOT NULL
     )`, PRICE_CAS));
-    writes.push(productPriceRefresh(db, [...new Set(items.map((item) => item.row.productId))]));
+    const productIds = [...new Set(items.map((item) => item.row.productId))];
+    // Held, then worked out: a product's price is the lowest of its SKUs', and another write may be moving one of the others.
+    writes.push(...holdRows(db, products, productIds), productPriceRefresh(db, productIds));
     writes.push(...catalogBuyerStateRefreshStatementsForSkus(db, items.map((item) => item.row.id)) as BatchItem<"sqlite">[]);
   }
   await commitAdvance(db, row, plan, done, writes);
@@ -800,12 +802,14 @@ async function countStockChunk(db: Database, row: BulkRunRow, input: BulkSetStoc
         location,
         type: "adjusted",
         quantity: line.delta,
-        // The delta is the count less the on-hand of this read, so it books only on that stock: after a sale the chunk is planned again.
-        expectedStockVersion: line.row.stockVersion,
+        // The delta is the count less the on-hand of this read, so it books only on that stock: when units left meanwhile the chunk is planned again.
+        expectedOnHand: line.row.onHand,
+        ...(line.row.expectedStockVersion === undefined ? {} : { expectedStockVersion: line.row.expectedStockVersion }),
         notes: `${reason}: ${location.name} counted ${line.row.quantity}`,
       }));
       return {
         lines,
+        holds: holdRows(db, bulkRuns, row.id),
         subjectGuard: runAtChunkSql(row),
         subjectRevisionAfter: row.chunks + 1,
         documentStatements: () => [runAdvance(db, row, current.planned.plan, current.done)],

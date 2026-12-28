@@ -64,7 +64,7 @@ import { readStoreCurrency } from "../markets";
 import { qualifiedColumn } from "../../utils/qualified-column";
 import { filterNull, inJsonArray } from "../../utils/in-json-array";
 import { insertSelectColumns } from "../../utils/json-row-set";
-import { ProductRevisionConflictError } from "./aggregate-revision";
+import { ProductRevisionConflictError, writeProducts } from "./aggregate-revision";
 
 /** At most this many products open in the bulk editor at once. */
 export const PRODUCT_BULK_EDIT_MAX = 50;
@@ -722,7 +722,7 @@ async function commitPlans(
     const bump = statements.length - 1;
     statements.push(...(catalogProjectionRefreshStatements(db, ids) as BatchItem<"sqlite">[]));
     try {
-        const results = await holdCacheClock(() => safeBatch(db, statements as never)) as unknown[];
+        const results = await holdCacheClock(() => writeProducts(db, ids, statements));
         const saved = results[bump] as Array<{ id: string; aggregateRevision: number }>;
         return new Map(saved.map((row) => [row.id, Number(row.aggregateRevision)]));
     } catch (error) {
