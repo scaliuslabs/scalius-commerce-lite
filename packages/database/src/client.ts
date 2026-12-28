@@ -97,6 +97,9 @@ export {
   reportedRowsWritten,
   safeBatch,
   holdCacheClock,
+  holdNamed,
+  holdRow,
+  holdRows,
 } from "./batch-helper";
 export {
   CONSTRAINT_KINDS,

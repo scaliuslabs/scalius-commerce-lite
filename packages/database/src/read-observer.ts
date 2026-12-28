@@ -76,9 +76,14 @@ export const WRITE_STATEMENT = /^\s*(?:WITH\b[\s\S]*?\b)?(?:INSERT|UPDATE(?:\s+O
 export const RATE_COUNTER_TABLES: ReadonlySet<string> = new Set(["customer_auth_otp_rate_limits", "rate_limit", "staff_auth_attempts", "admin_setup_rate_limits"]);
 const WRITTEN_TABLE = /^\s*(?:(?:insert|replace)(?:\s+or\s+[a-z]+)?\s+into|update(?:\s+or\s+[a-z]+)?|delete\s+from)\s+["`]?(\w+)/i;
 
+/** The table a statement writes, or null: a read, or a write inside a `WITH`, which the store does not send. */
+export function writtenTable(sql: string): string | null {
+  return WRITTEN_TABLE.exec(sql)?.[1]?.toLowerCase() ?? null;
+}
+
 /** Whether a statement saves something of the work it is part of: a write, to anything but a rate counter. */
 export function savesChange(sql: string): boolean {
-  return WRITE_STATEMENT.test(sql) && !RATE_COUNTER_TABLES.has(WRITTEN_TABLE.exec(sql)?.[1]?.toLowerCase() ?? "");
+  return WRITE_STATEMENT.test(sql) && !RATE_COUNTER_TABLES.has(writtenTable(sql) ?? "");
 }
 
 const callStorage = new AsyncLocalStorage<readonly DatabaseCalls[]>();

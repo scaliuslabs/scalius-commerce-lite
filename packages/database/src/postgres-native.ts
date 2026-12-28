@@ -125,6 +125,7 @@ export function connectNativePostgres(
         return descriptor;
       });
       return await withClient(async (client) => {
+        // Answered before anything else is sent: after a refused BEGIN each statement would be saved alone.
         await client.query({
           text: postgresBeginSql(
             transactionOptions.isolationLevel,
@@ -132,24 +133,18 @@ export function connectNativePostgres(
           ),
           rowMode: "array",
         });
-        try {
-          // Sent together, in order, in one trip. After a failure the server refuses the rest, so
-          // the first refusal is the cause; COMMIT goes only once every statement has answered.
-          const settled = await Promise.allSettled(statements.map((statement) => execute(client, statement)));
-          const results = settled.map((result) => {
-            if (result.status === "rejected") throw result.reason;
-            return result.value;
-          });
-          await client.query({ text: "COMMIT", rowMode: "array" });
-          return results;
-        } catch (error) {
-          try {
-            await client.query({ text: "ROLLBACK", rowMode: "array" });
-          } catch {
-            // Preserve the query failure; closing the client discards the session.
-          }
-          throw error;
-        }
+        // Sent together, in order, in one trip, COMMIT with them: no row stays locked while an answer
+        // travels. After a failure the server refuses the rest, so the first refusal is the cause,
+        // and its COMMIT is a ROLLBACK.
+        const settled = await Promise.allSettled([
+          ...statements.map((statement) => execute(client, statement)),
+          client.query({ text: "COMMIT", rowMode: "array" }),
+        ]);
+        const results = settled.map((result) => {
+          if (result.status === "rejected") throw result.reason;
+          return result.value;
+        });
+        return results.slice(0, -1) as PostgresFullResult[];
       });
     },
   };

@@ -64,7 +64,11 @@ export function registeredDatabaseProvider(database: object): DatabaseProvider {
 
 const snapshotWriters = new WeakSet<object>();
 
-/** Record a client whose write batches run under snapshot isolation (Turso's `write_mode=concurrent`): the engine refuses two batches that write one row, not one that read what the other wrote. */
+/**
+ * Record a client whose write batches run beside each other (PostgreSQL, and Turso with `write_mode=concurrent`): the
+ * engine keeps two batches that write one row apart, not one that read what the other wrote. There a batch holds what
+ * it decides on (`holdRows`, batch-helper.ts).
+ */
 export function registerSnapshotWrites<T extends object>(database: T, snapshot = true): T {
   if (snapshot) snapshotWriters.add(database);
   return database;

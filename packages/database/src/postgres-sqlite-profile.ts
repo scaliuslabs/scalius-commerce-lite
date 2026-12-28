@@ -58,10 +58,10 @@ function readDelimitedIdentifier(
 }
 
 function classifyReadOnly(sql: string): boolean {
-  // WITH is deliberately treated as write-capable: it can contain a mutation.
-  // A conservative false only adds a transaction; a false true can violate the
-  // write contract.
-  return /^\s*(?:select\b|explain(?:\s+query\s+plan)?\s+select\b)/i.test(sql);
+  if (/^\s*(?:select\b|explain(?:\s+query\s+plan)?\s+select\b)/i.test(sql)) return true;
+  // A WITH can hold a write: it is a read only when no word of one is anywhere in it, a literal
+  // included. A conservative false only adds a transaction; a false true can violate the write contract.
+  return /^\s*with\b/i.test(sql) && !/\b(?:insert|update|delete|merge|replace\b(?!\s*\())\b/i.test(sql);
 }
 
 interface FollowingWord {

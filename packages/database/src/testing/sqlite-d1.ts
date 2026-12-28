@@ -20,6 +20,8 @@ import type { Database } from "../types";
 import { compiledMigrationSql, migratedImage, restoreMigratedImage } from "./migrated-image";
 import { applicationStatements, shadowFromEnvironment } from "./shadow";
 import { recordCensusStatement } from "./statement-census";
+import { batchAsWritten } from "../batch-helper";
+import { checkBatchRules } from "./batch-rules";
 import "./statement-writers";
 
 export { createSqliteClock, type SqliteClock } from "./sqlite-clock";
@@ -298,6 +300,8 @@ export function createSqliteD1Binding(sqlite: DatabaseSync, hooks: SqliteD1Hooks
   const binding = {
     prepare: (query: string) => statement(sqlite, query, [], hooks),
     async batch(statements: SqliteD1Statement[]) {
+      const sent = statements.map(({ query }) => query);
+      checkBatchRules(batchAsWritten.getStore()?.map((entry) => (entry as unknown as { toSQL(): { sql: string } }).toSQL().sql) ?? sent, sent);
       await hooks.beforeBatch?.(sqlite, statements);
       return d1Errors(() => sqliteTransaction(sqlite, () => statements.map((entry) => entry.execute())));
     },
