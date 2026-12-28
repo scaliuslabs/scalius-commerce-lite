@@ -16,7 +16,7 @@ Each choice holds while its reason holds. Challenge it with a measurement.
 
 | Choice | Reason |
 | --- | --- |
-| One store is shared code, one database, one R2 bucket, two rate limiters and one SQLite Durable Object; no KV, no queue | Cloudflare caps KV namespaces (1,000) and queues (10,000) per account, and one account may hold very many stores. |
+| One store is shared code, one database, one R2 bucket, two rate limiters and one SQLite Durable Object; no KV, no queue | Cloudflare caps KV namespaces (1,000) and queues (10,000) per account, and an account may hold more than one store. |
 | Checkout writes only authority rows; projections that must be current are trigger-kept in the same commit; late work runs in drains | D1 bills a written row at 1,000 times a read one. |
 | No write serializes on one global row | A store that grows into PostgreSQL must get faster, not contend. |
 | Core features use the primitives apps get (objects, functions, storefront blocks, events) | It keeps the primitives honest and the core small. |

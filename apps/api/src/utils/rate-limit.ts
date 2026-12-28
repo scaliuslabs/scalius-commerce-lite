@@ -4,8 +4,8 @@
 //                      abandoned checkout, Meta browser events, agent access);
 //                      a call costs 6,000 / its budget's calls a minute (`delta`)
 // A namespace's counters are shared by every Worker in the Cloudflare account
-// that binds the same namespace_id, and the hosted platform packs many stores
-// into one account, so every key is scoped to this store and the purpose.
+// that binds the same namespace_id, and an account may hold more than one store,
+// so every key is scoped to this store and the purpose.
 import { STANDARD_UNITS_PER_WINDOW, storeRateLimitKey } from "@scalius/shared/rate-limit";
 import { RateLimitError, ServiceUnavailableError } from "./api-error";
 
