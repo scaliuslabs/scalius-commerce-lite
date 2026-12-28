@@ -40,7 +40,7 @@ import {
   successEnvelope,
 } from "../../../schemas/responses";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
-import { ANY_STAFF } from "@scalius/core/auth/rbac/route-permissions/shared";
+import { STORE_FACTS_READ } from "@scalius/core/auth/rbac/route-permissions/shared";
 
 const app = adminRouter();
 
@@ -80,8 +80,7 @@ const getStoreDefaultsRoute = createRoute({
   summary: "Get store defaults",
   description: "The store's time zone, unit system and default weight unit (Settings → Store details → Store defaults), and its country.",
   operationId: "dashboard.settings.store_defaults_get",
-  // Store defaults (time zone, units): every staff screen formats dates and weights with them.
-  permission: { anyOf: ANY_STAFF },
+  permission: STORE_FACTS_READ,
   agent: { limits: { request: 16_384, response: 8192 } },
   when: "Use when reading the store time zone, unit system and weight unit.",
   responses: { 200: jsonResponse("Store defaults", successEnvelope(storeDefaultsReadSchema)) },

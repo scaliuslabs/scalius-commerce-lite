@@ -120,7 +120,7 @@ import { STOREFRONT_COMPONENT_TARGETS, pluginSurfaceKey, storefrontSettingNeeds,
 import { projectSeoSettings, saveSeoSchema, seoSettingsSchema } from "../../../schemas/seo-settings";
 import { requestActorId } from "../request-actor";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
-import { ANY_STAFF } from "@scalius/core/auth/rbac/route-permissions/shared";
+import { ANY_STAFF, STORE_FACTS_READ } from "@scalius/core/auth/rbac/route-permissions/shared";
 const app = adminRouter();
 const revisionSchema = z.number().int().nonnegative();
 /** A save answers with the document revision the next save must send back. */
@@ -156,9 +156,7 @@ const getCurrencyRoute = createRoute({
   tags: ["Admin - Settings"],
   summary: "Get currency settings",
   operationId: "dashboard.settings.currency_get",
-  // Store-wide display facts (money format, store address, search listing
-  // defaults) are already public on the storefront; every staff screen needs them.
-  permission: { anyOf: ANY_STAFF },
+  permission: STORE_FACTS_READ,
   agent: { limits: { request: 16_384, response: 8192 } },
   when: "Use when asked which currency the store prices in and how amounts show.",
   responses: { 200: jsonResponse("Currency settings", successEnvelope(currencySettingsSchema)) },

@@ -33,6 +33,13 @@ export type RoutePermissionTable = Readonly<Record<string, { readonly [method in
  */
 export const ANY_STAFF: PermissionName[] = Object.values(PERMISSIONS);
 
+/**
+ * A fact every staff screen shows money or dates with (the store's currency,
+ * its time zone and units), public on the storefront anyway: also for staff
+ * whose whole access is an app's.
+ */
+export const STORE_FACTS_READ: RoutePermission = { anyOf: ANY_STAFF, orOfApp: true };
+
 /** Taking or editing an order. */
 const ORDER_FORM: PermissionName[] = [PERMISSIONS.ORDERS_CREATE, PERMISSIONS.ORDERS_EDIT];
 
