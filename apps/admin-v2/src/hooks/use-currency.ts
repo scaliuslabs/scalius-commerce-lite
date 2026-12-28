@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { currencySettingsQueryOptions } from "~/lib/api-query-options/currency";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { resolvePriceIncrementMinor } from "@scalius/shared/currency-policy";
@@ -7,19 +7,20 @@ import { moneyPrefix } from "@scalius/shared/money-format";
 import { discountedPriceMinor, fromMinor, percentToBps, toMinor } from "@scalius/shared/money";
 import { formatNumber, useLocale } from "~/i18n";
 
-const DEFAULT_SYMBOL = "৳";
-const DEFAULT_CODE = "BDT";
-
-/** Store currency, its price increment, and a money formatter for the dashboard language. */
+/**
+ * Store currency, its price increment, and a money formatter for the dashboard
+ * language. There is no currency to fall back to: until the store's is read the
+ * component waits, and when the read fails the page says so and offers a retry.
+ * Another currency's decimals would show 500 yen as 5, and a form would save it.
+ */
 export function useCurrency() {
-  const { data } = useQuery(currencySettingsQueryOptions());
+  const { data: settings } = useSuspenseQuery(currencySettingsQueryOptions());
   const locale = useLocale();
-  const settings = data as Record<string, unknown> | undefined;
 
-  const symbol = settings?.currencySymbol as string ?? DEFAULT_SYMBOL;
-  const code = settings?.currencyCode as string ?? DEFAULT_CODE;
+  const symbol = settings.currencySymbol;
+  const code: string = settings.currencyCode;
   // The backup market's price increment (Settings → Markets): whole units or minor units.
-  const priceIncrementMinor = resolvePriceIncrementMinor(code, settings?.priceIncrementMinor);
+  const priceIncrementMinor = resolvePriceIncrementMinor(code, settings.priceIncrementMinor);
 
   const fmt = useCallback(
     (price: number | string) => {
