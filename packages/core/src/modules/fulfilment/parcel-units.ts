@@ -6,7 +6,7 @@ import type { Database } from "@scalius/database/client";
 import { deliveryShipments, orderFulfillmentLines, orderFulfillments, orderItems, orderReturnLines, orderReturns, orders, OrderStatus, PaymentStatus, ShipmentStatus } from "@scalius/database/schema";
 import { and, eq, notInArray, sql } from "drizzle-orm";
 import { qualifiedColumn } from "../../utils/qualified-column";
-import { orderEndByUnits, unitsKeptBackSql, unitsLeftSql, unitsOutSql, type OrderUnits } from "../order-kernel";
+import { orderEndByUnits, unitsKeptBackSql, unitsLeftSql, unitsOutSql, writeOrderRow, type OrderUnits } from "../order-kernel";
 
 /** The states that say a parcel ended without the buyer: whether its units came back with it, only the units say. */
 export const PARCEL_ENDED: ReadonlySet<string> = new Set([ShipmentStatus.RETURNED, ShipmentStatus.CANCELLED]);
@@ -65,9 +65,9 @@ export async function askWhereUnitsAre(db: Database, shipmentId: string): Promis
         .from(deliveryShipments).where(eq(deliveryShipments.id, shipmentId)).get();
     if (!parcel || parcel.status !== ShipmentStatus.CANCELLED || parcel.returningAt !== null
         || (await readCarried(db, parcel.orderId, shipmentId)).lines.every((line) => line.carried === 0)) return;
-    await db.update(deliveryShipments).set({
+    await writeOrderRow(db, parcel.orderId, db.update(deliveryShipments).set({
         returningAt: sql`COALESCE(${deliveryShipments.returningAt}, unixepoch())`, pickedUpAt: sql`COALESCE(${deliveryShipments.pickedUpAt}, unixepoch())`,
-    }).where(and(eq(deliveryShipments.id, shipmentId), eq(deliveryShipments.status, ShipmentStatus.CANCELLED)));
+    }).where(and(eq(deliveryShipments.id, shipmentId), eq(deliveryShipments.status, ShipmentStatus.CANCELLED))));
 }
 
 /**

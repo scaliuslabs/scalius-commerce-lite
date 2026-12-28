@@ -22,6 +22,7 @@ import type { Database } from "@scalius/database/client";
 import { deliveryProviders, deliveryShipments, ShipmentStatus } from "@scalius/database/schema";
 import { applyCourierReport, COURIER_REFERENCE_CODE_LENGTH, courierFor } from "@scalius/core/modules/delivery";
 import { settleShipmentClaimForCourierPush } from "@scalius/core/modules/fulfilment";
+import { writeOrderRow } from "@scalius/core/modules/order-kernel";
 import {
   isQualifiedProviderId,
   providerErrorOf,
@@ -131,9 +132,9 @@ async function findPushShipment(
   if (candidate.externalId) {
     return candidate.externalId === externalId ? { shipment: candidate } : { shipment: null, rejection: "identity_conflict" };
   }
-  const bound = await db.update(deliveryShipments).set({ externalId, updatedAt: new Date() })
+  const bound = await writeOrderRow(db, candidate.orderId, db.update(deliveryShipments).set({ externalId, updatedAt: new Date() })
     .where(and(eq(deliveryShipments.id, candidate.id), scope, isNull(deliveryShipments.externalId), confirmedExisting))
-    .returning({ id: deliveryShipments.id });
+    .returning({ id: deliveryShipments.id }));
   if (bound.length === 1) return { shipment: { ...candidate, externalId } };
   const concurrentlyBound = await db.select().from(deliveryShipments)
     .where(and(eq(deliveryShipments.id, candidate.id), eq(deliveryShipments.externalId, externalId), scope, confirmedExisting))
@@ -210,10 +211,10 @@ async function handleCourierWebhook(c: Context<{ Bindings: Env }>, courierId: st
     }
     const held = { id: claim.id, claimId: claim.claimId };
     try {
-      await db.update(deliveryShipments).set({
+      await writeOrderRow(db, shipment.orderId, db.update(deliveryShipments).set({
         lastChecked: new Date(),
         metadata: JSON.stringify({ ...parseMetadata(shipment.metadata), ...verification.details }),
-      }).where(eq(deliveryShipments.id, shipment.id));
+      }).where(eq(deliveryShipments.id, shipment.id)));
       await markWebhookEventProcessed(db, held, { externalId });
       return accepted(c, reply, { received: true });
     } catch (error) {

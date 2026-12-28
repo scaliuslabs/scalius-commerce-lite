@@ -284,7 +284,7 @@ async function startCashOnDelivery(
                 paymentStatus: order.paidAmountMinor > 0 ? PaymentStatus.PARTIAL : PaymentStatus.UNPAID,
                 version: nextVersion,
                 updatedAt: sql`unixepoch()`,
-            }).where(unpaid),
+            }).where(eq(orders.id, orderId)),
             db.insert(codTracking).values(createCODTrackingInsertValues(orderId)).onConflictDoNothing({ target: codTracking.orderId }),
             db.delete(paymentPlans).where(and(eq(paymentPlans.orderId, orderId), eq(paymentPlans.status, PaymentPlanStatus.PENDING))),
             requestSessionCancelStatement(db, orderId, sql`1 = 1`),

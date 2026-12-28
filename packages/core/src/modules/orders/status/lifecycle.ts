@@ -215,7 +215,7 @@ export async function releaseCancelledOrderGiftCards(
                 paymentStatus: settled.paymentStatus,
                 version: expected.version + 1,
                 updatedAt: sql`unixepoch()`,
-            }).where(claim),
+            }).where(eq(orders.id, orderId)),
             ...release.statements,
         ]);
     } catch (error) {
@@ -600,7 +600,7 @@ async function attemptOrderStatusChange(
             ...(unplaced ? { deletedAt: putAwaySql() } : {}),
             version: newVersion,
             updatedAt: sql`unixepoch()`,
-        }).where(casCondition) as SQLiteBatchItem);
+        }).where(eq(orders.id, orderId)) as SQLiteBatchItem);
         if (unplaced) statements.push(abandonedCheckoutInsert(db, unplaced, { byStaff: true }) as SQLiteBatchItem);
         else if (currentStatus === OrderStatus.INCOMPLETE) statements.push(checkoutPlacedLine(db, orderId) as SQLiteBatchItem);
     }

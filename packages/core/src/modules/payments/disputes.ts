@@ -512,7 +512,7 @@ async function applyDispute(db: Database, input: ApplyDisputeInput): Promise<App
                 version: nextVersion,
                 ...(existing ? {} : { deletedAt: null }),
                 updatedAt: sql`unixepoch()`,
-            }).where(and(eq(orders.id, order.id), eq(orders.version, order.version), ledgerTotalsCondition(order.id, nextTotals))));
+            }).where(eq(orders.id, order.id)));
         }
         statements.push(db.insert(orderEvents).values({
             id: await disputeLineId(order.id, input.eventKey),

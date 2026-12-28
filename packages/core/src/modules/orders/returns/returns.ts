@@ -1361,7 +1361,7 @@ export async function receiveOrderReturn(
             status: OrderStatus.RETURNED,
             version: sql`${orders.version} + 1`,
             updatedAt: sql`unixepoch()`,
-          }).where(orderStillReturnable),
+          }).where(eq(orders.id, orderId)),
           requestSessionCancelStatement(db, orderId, sql`1 = 1`),
         ]
       // Units that came back cost the store nothing any more: the order reads as changed.

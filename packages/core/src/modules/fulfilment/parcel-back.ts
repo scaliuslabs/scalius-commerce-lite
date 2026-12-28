@@ -189,7 +189,7 @@ export async function takeParcelBack(
         const statements: Statement[] = [
             buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${unchanged}) AND EXISTS (SELECT 1 FROM ${deliveryShipments} WHERE ${stands})`, PARCEL_BACK_GUARD),
             shipmentMove(db, partial ? ShipmentStatus.PARTIAL_DELIVERED : ShipmentStatus.RETURNED, "courier", stands, { returningAt: null, pickedUpAt: null }) as Statement,
-            db.update(orders).set({ status: nextStatus as typeof OrderStatus.RETURNED, version: order.version + 1, updatedAt: sql`unixepoch()` }).where(unchanged) as Statement,
+            db.update(orders).set({ status: nextStatus as typeof OrderStatus.RETURNED, version: order.version + 1, updatedAt: sql`unixepoch()` }).where(eq(orders.id, orderId)) as Statement,
             ...stock.statements,
             ...(received?.statements ?? []) as Statement[],
             ...(whole ? [

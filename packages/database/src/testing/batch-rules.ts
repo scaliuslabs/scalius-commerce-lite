@@ -7,15 +7,18 @@
  *
  * 1. A guard reads only tables the batch wrote or held (in a batch that waits for its rows, `waitsForRows`: before it), or
  *    rows that stand behind one (`STANDS_BEHIND`), or what may change the moment after (`ONE_WAY`).
- * 2. Whoever writes a row of an order (`OF_AN_ORDER`) writes or holds the order in the same batch.
+ * 2. Whoever writes a row of an order (`OF_AN_ORDER`) writes or holds the order in the same batch: a write sent alone writes none
+ *    (`checkSentAlone`).
  * 3. A waiting batch that writes a product's filter values holds the row the filter counts stand behind (`holdNamed`).
  * 4. A guard that there are at most so many (`(SELECT count(*) …) < n`) stands behind a held row (`holdNamed(db, "caps")`),
  *    or one that every such batch writes (`COUNTED_BEHIND`): neither of two writers that add a row changes what the other counted.
- * 5. A batch with holds is sent by `safeBatch`, which leaves them out here.
+ * 5. In a waiting batch the order's update names it by its id. One that asks again what the guard asked may find it changed,
+ *    write nothing, and leave the rest of the batch saved.
+ * 6. A batch with holds is sent by `safeBatch`, which leaves them out here.
  *
  * Never import this from Worker code.
  */
-import { appendFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { statementTables, writtenTable } from "../read-observer";
 import { waitsForRows } from "../waiting-writes";
 
@@ -136,6 +139,10 @@ const CAP = /\(\s*SELECT\s+count\(\*\)[\s\S]*\)\s*<=?\s/i;
 const INSERT = /^\s*(?:insert|replace)\b/i;
 const GUARD = /json_extract\('\{\}', '([A-Z_][A-Z0-9_]*)'\)/;
 
+/** The update of an order that asks more than its revision: rows beside it, which its guard asked about at an earlier moment. */
+const ASKS_AGAIN = /^\s*update "orders" set[\s\S]* where [\s\S]*"orders"\."version" = (?:\?|\$\d+)[\s\S]*\bselect\b/i;
+const GUARDS_ORDER = /"orders"\."version" = (?:\?|\$\d+)/;
+
 /** The rules a batch breaks, each in one line; none for a batch that keeps them. */
 export function brokenBatchRules(statements: readonly string[]): string[] {
   const broken: string[] = [];
@@ -146,6 +153,7 @@ export function brokenBatchRules(statements: readonly string[]): string[] {
   const settled = new Set<string>();
   const holds = statements.some((sql) => HOLD.test(sql) || NAMED_HOLD.test(sql));
   const written = (sql: string, table: string) => { has.add(table); if (!INSERT.test(sql)) settled.add(table); };
+  let guarded = false;
   // On a snapshot a row counts wherever it is written: the batch fails whole when somebody else changed it.
   if (!waits) for (const sql of statements) { const table = writtenTable(sql); if (table) written(sql, table); }
   for (const sql of statements) {
@@ -158,6 +166,8 @@ export function brokenBatchRules(statements: readonly string[]): string[] {
         && !ONE_WAY[marker]?.includes(name) && !(counts && name === behind?.counted) && !(has.has(name) && OWN_KEY[marker]?.includes(name)) && !name.startsWith("json_"));
       if (read.length > 0) broken.push(`${waits ? "waiting" : "snapshot"}: ${marker} asks ${read.join(", ")}, which this batch neither wrote nor held${waits ? " before it" : ""}`);
     }
+    if (waits && marker) guarded ||= GUARDS_ORDER.test(sql);
+    if (guarded && ASKS_AGAIN.test(sql)) broken.push("waiting: the order's update asks again what its guard asked: name the order by its id");
     if (marker && !holds && !counts && CAP.test(sql)) broken.push(`${waits ? "waiting" : "snapshot"}: ${marker} counts rows for a limit, and no row is held for it`);
     if (!table) continue;
     if ((OF_AN_ORDER.has(table) || OPENS_ON_AN_ORDER.test(sql)) && !has.has("orders")) broken.push(`${waits ? "waiting" : "snapshot"}: ${table} is written without its order`);
@@ -182,4 +192,29 @@ export function checkBatchRules(statements: readonly string[], sent: readonly st
     return;
   }
   throw new Error(`This batch may be wrong beside another writer (packages/database/src/testing/batch-rules.ts):\n${broken.join("\n")}`);
+}
+
+/** The files of tests and what they are built from, whose own rows nobody else writes meanwhile. */
+const seeds = new Map<string, string>();
+const camel = (table: string) => table.replace(/_(\w)/g, (_, letter: string) => letter.toUpperCase());
+/** Whether the running test's own file writes the table: its seeds are no write of the store. */
+function ownSeed(table: string): boolean {
+  const { filepath } = (Reflect.get(globalThis, "__vitest_worker__") ?? {}) as { filepath?: string };
+  if (!filepath) return true;
+  if (!seeds.has(filepath)) seeds.set(filepath, readFileSync(filepath, "utf8"));
+  return new RegExp(`\\((?:schema\\.)?${camel(table)}\\)|(?:insert into|update|delete from) "?${table}\\b`, "i").test(seeds.get(filepath)!);
+}
+
+/** When the store last asked a courier about a parcel, stamped on many at once: no command of an order asks for it. */
+const STAMP = /^update "delivery_shipments" set "last_checked" = (?:\?|CASE [^,]+ END) where /i;
+
+/**
+ * Refuses a write sent alone that breaks a rule. It can hold nothing, so it writes no row of an order: a payment row
+ * slipped in beside a cancel made that cancel save half of what it does.
+ */
+export function checkSentAlone(sql: string): void {
+  const table = writtenTable(sql);
+  if (table === null || STAMP.test(sql) || / where 0$/i.test(sql)) return;
+  const broken = brokenBatchRules([sql]);
+  if (broken.length > 0 && !ownSeed(table)) throw new Error(`This write may be wrong beside another writer (packages/database/src/testing/batch-rules.ts): send it with writeOrderRow.\n${broken.join("\n")}\n${sql.slice(0, 200)}`);
 }

@@ -114,7 +114,7 @@ export async function giveOrderItsLifeBack(db: Database, input: { orderId: strin
                 disputedMinor: state.disputedMinor,
                 version: order.version + 1,
                 updatedAt: sql`unixepoch()`,
-            }).where(unchanged),
+            }).where(eq(orders.id, orderId)),
             db.update(orders).set({ fulfillmentStatus: orderFulfilmentStatusSql(orderId) }).where(eq(orders.id, orderId)),
             // The buyer is asked for nothing by itself, a review included.
             db.update(orderReviewRequests).set({ status: "skipped", updatedAt: sql`unixepoch()` }).where(and(eq(orderReviewRequests.orderId, orderId), eq(orderReviewRequests.status, "scheduled"))),

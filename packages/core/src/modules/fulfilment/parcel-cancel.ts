@@ -151,7 +151,7 @@ export async function takeBackHandOver(
                     fulfillmentStatus: orderFulfilmentStatusSql(orderId),
                     version: order.version + 1,
                     updatedAt: sql`unixepoch()`,
-                }).where(unchanged) as Statement,
+                }).where(eq(orders.id, orderId)) as Statement,
             ] : []),
             ...(stock?.statements ?? []),
         ];

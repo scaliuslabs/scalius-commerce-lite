@@ -636,11 +636,7 @@ export async function confirmManualOrderAmendment(
             inventoryAction: newEntries.length > 0 ? "reserved" : "none",
             version: resultingVersion,
             updatedAt: sql`unixepoch()`,
-        }).where(and(
-            eq(orders.id, orderId),
-            eq(orders.version, data.expectedVersion),
-            amendmentCommitGuard(orderId, data.expectedVersion),
-        )),
+        }).where(eq(orders.id, orderId)),
     );
 
     for (const preparedItem of preparedItems) {

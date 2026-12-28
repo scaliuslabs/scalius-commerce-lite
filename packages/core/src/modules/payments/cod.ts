@@ -37,6 +37,7 @@ import { closedOrderPaymentReason, countsLateMoney, PAYMENT_BLOCKED_ORDER_STATUS
 import { requestSessionCancelStatement } from "./session-lifecycle";
 import { assertOrderPaymentCurrency, resolveOrderCurrencySnapshot } from "./order-currency";
 import { formatAmount, moneyLocale } from "@scalius/shared/money-format";
+import { writeOrderRow } from "../order-kernel";
 
 interface CodCollectionOrderSnapshot {
   status?: string;
@@ -375,7 +376,7 @@ export async function prepareCODCollection(
         version: order.version + 1,
         updatedAt: sql`unixepoch()`,
       })
-      .where(claim),
+      .where(eq(orders.id, params.orderId)),
 
     ...(paysMinor > 0 ? [cashRow(paymentId, paysMinor, paymentType, null)] : []),
     ...(aboveMinor > 0 ? [
@@ -477,7 +478,7 @@ async function codMove(
   move: Exclude<OrderCodAction, "collected">,
   extra: Partial<typeof codTracking.$inferInsert> | Record<string, unknown> = {},
 ): Promise<void> {
-  const moved = await codMoveStatement(db, orderId, move, extra);
+  const moved = await writeOrderRow(db, orderId, codMoveStatement(db, orderId, move, extra));
   // Nothing moved: say why (no record, or a state that refuses), or pass a repeat.
   if (moved.length === 0) await assertCodMove(db, orderId, move);
 }

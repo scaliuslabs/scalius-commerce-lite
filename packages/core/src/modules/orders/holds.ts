@@ -16,7 +16,7 @@ import { orderHolds, orderItems, orders } from "@scalius/database/schema";
 import { AUTO_FULFILLMENT_TYPES } from "@scalius/shared/fulfilment";
 import { sha256Hex } from "@scalius/shared/hash";
 import { ConflictError, NotFoundError, OrderRevisionConflictError, ValidationError } from "../../errors";
-import { orderWriteConflict, unitsLeftSql, writeOrderRows } from "../order-kernel";
+import { orderWriteConflict, unitsLeftSql, writeOrderRow, writeOrderRows } from "../order-kernel";
 
 export interface OrderHoldView {
   id: string;
@@ -82,14 +82,14 @@ export async function placeAppOrderHolds(
 ): Promise<void> {
   for (const hold of holds) {
     const reason = (hold.reasons.length > 0 ? hold.reasons.join("\n") : `${hold.appName} asked for a review.`).slice(0, REASON_MAX);
-    await db.insert(orderHolds).values({
+    await writeOrderRow(db, orderId, db.insert(orderHolds).values({
       id: await holdId(orderId, hold.pluginId),
       orderId,
       pluginId: hold.pluginId,
       appName: hold.appName.slice(0, 80) || hold.pluginId.slice(0, 80),
       reason,
       createdAt: sql`unixepoch()`,
-    }).onConflictDoNothing({ target: orderHolds.id });
+    }).onConflictDoNothing({ target: orderHolds.id }));
   }
 }
 
@@ -146,8 +146,8 @@ export async function releaseOrderHold(
 ): Promise<OrderHoldView> {
   const order = await db.select({ id: orders.id }).from(orders).where(eq(orders.id, orderId)).get();
   if (!order) throw new NotFoundError("Order not found");
-  await db.update(orderHolds).set({ releasedAt: sql`unixepoch()`, releasedBy: actorUserId })
-    .where(and(eq(orderHolds.id, id), eq(orderHolds.orderId, orderId), isNull(orderHolds.releasedAt)));
+  await writeOrderRow(db, orderId, db.update(orderHolds).set({ releasedAt: sql`unixepoch()`, releasedBy: actorUserId })
+    .where(and(eq(orderHolds.id, id), eq(orderHolds.orderId, orderId), isNull(orderHolds.releasedAt))));
   const hold = (await listOrderHolds(db, [orderId])).get(orderId)?.find((candidate) => candidate.id === id);
   if (!hold) throw new NotFoundError("Hold not found");
   return hold;
@@ -204,7 +204,7 @@ export async function releaseAppOrderHold(
       SELECT 1 FROM ${orders} WHERE ${releaseCondition}
     )`, APP_RELEASE_GUARD),
     db.update(orders).set({ version: claimedVersion, updatedAt: sql`unixepoch()` })
-      .where(releaseCondition) as BatchItem<"sqlite">,
+      .where(eq(orders.id, input.orderId)) as BatchItem<"sqlite">,
     db.update(orderHolds).set({ releasedAt: sql`unixepoch()`, releasedBy: null })
       .where(and(eq(orderHolds.id, id), isNull(orderHolds.releasedAt))) as BatchItem<"sqlite">,
   ];

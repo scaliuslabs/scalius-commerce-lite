@@ -40,6 +40,7 @@ import {
   requeueShipmentClaimParkedPaymentEvents,
   shipmentClaimShipmentStatusSql,
   unitsLeftSql,
+  writeOrderRow,
   writeOrderRows,
 } from "../order-kernel";
 import { assertOrderStockCoverable, InventoryLocationShortfallError } from "../inventory";
@@ -689,7 +690,7 @@ export async function createShipment(
   };
 
   // 1. Insert a "creating" placeholder shipment FIRST
-  await db.insert(deliveryShipments).values({
+  await writeOrderRow(db, orderId, db.insert(deliveryShipments).values({
     id: shipmentId,
     orderId,
     providerId,
@@ -701,7 +702,7 @@ export async function createShipment(
     metadata: JSON.stringify({ initiatedAt: new Date().toISOString(), merchantOrderId: reference }),
     createdAt: sql`unixepoch()`,
     updatedAt: sql`unixepoch()`,
-  });
+  }));
 
   let shipmentResult: ShipmentResult;
   let booked: CourierShipment | null = null;
@@ -1086,7 +1087,7 @@ export async function deleteShipmentRecord(db: Database, id: string, files?: R2B
   }
 
   await deleteShipmentDocuments(db, files, id);
-  await db.delete(deliveryShipments).where(and(eq(deliveryShipments.id, id), eq(deliveryShipments.status, ShipmentStatus.FAILED), isNull(deliveryShipments.externalId)));
+  await writeOrderRow(db, shipment.orderId, db.delete(deliveryShipments).where(and(eq(deliveryShipments.id, id), eq(deliveryShipments.status, ShipmentStatus.FAILED), isNull(deliveryShipments.externalId))));
 
   return true;
 }

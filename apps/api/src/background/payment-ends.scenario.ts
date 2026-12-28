@@ -38,6 +38,7 @@ import { createFakeGateway, FAKE_GATEWAY_ID, seedOrderReservationSql } from "@sc
 import type { Database } from "@scalius/database/client";
 import type { Faults } from "@scalius/database/testing/faults";
 import { analyticsOrderFacts, orderItems, orderPayments, orders, paymentPlans, paymentSessionAttempts, productVariants, refundAttempts, webhookEvents } from "@scalius/database/schema";
+import { writeOrderRow } from "@scalius/core/modules/order-kernel";
 import { ProviderError } from "@scalius/shared/plugins/providers/kinds";
 import { claimAndApplyPaymentEventNow } from "../routes/payment/payment-events";
 import { drainPaymentEvents } from "./payment-events";
@@ -175,19 +176,19 @@ export async function seedEndsOrder(db: Database, order: EndsOrder) {
     shopCurrency: "BDT", subtotalShopMinor: order.total, shippingShopMinor: 0, discountShopMinor: 0, taxShopMinor: 0, totalShopMinor: order.total,
   });
   if (order.deposit) {
-    await db.insert(paymentPlans).values({
+    await writeOrderRow(db, order.id, db.insert(paymentPlans).values({
       id: `plan_${order.id}`, orderId: order.id, totalAmountMinor: order.total, depositAmountMinor: order.deposit,
       balanceDueMinor: order.total - order.deposit, status: "pending",
-    });
+    }));
   }
 }
 
 /** The store opened a payment with the provider for the order: what makes its money the store's own to answer for. A `page` is one the buyer was sent to. */
 export async function openEndsSession(db: Database, orderId: string, ref: string, amountMinor: number, paymentType: "full" | "deposit" | "balance", page = false) {
-  await db.insert(paymentSessionAttempts).values({
+  await writeOrderRow(db, orderId, db.insert(paymentSessionAttempts).values({
     id: `psa_${orderId}_${ref}`, attemptKey: `${page ? "payment_session" : "session"}:${orderId}:${ref}`, orderId, gateway: FAKE_GATEWAY_ID, paymentType, amountMinor, currency: "BDT",
     requestHash: "hash", status: "created", providerSessionId: ref, providerStartedAt: sql`unixepoch()`,
-  });
+  }));
 }
 
 /** The provider reports a payment: its books first, then its event through the store's one intake. */

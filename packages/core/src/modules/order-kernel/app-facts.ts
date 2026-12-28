@@ -15,6 +15,7 @@ import { BUYER_HISTORY_LIMIT } from "@scalius/shared/order-state";
 import { inJsonArray } from "../../utils/in-json-array";
 import { qualifiedColumn } from "../../utils/qualified-column";
 import { isRecord } from "@scalius/shared/record";
+import { writeOrderRow } from "./order-rows";
 
 export const ORDER_APP_FACT_KINDS = ["app_discount", "app_risk"] as const;
 export type OrderAppFactKind = (typeof ORDER_APP_FACT_KINDS)[number];
@@ -252,6 +253,6 @@ export async function recordAppRiskChecks(
     createdAt: sql`unixepoch()`,
   })));
   for (const chunk of chunkRowsForD1(rows, ORDER_EVENT_PARAMETERS_PER_ROW)) {
-    await db.insert(orderEvents).values(chunk).onConflictDoNothing({ target: orderEvents.id });
+    await writeOrderRow(db, orderId, db.insert(orderEvents).values(chunk).onConflictDoNothing({ target: orderEvents.id }));
   }
 }

@@ -7,7 +7,7 @@ import { expect } from "vitest";
 import { orders } from "@scalius/database/schema";
 import type { Database } from "@scalius/database/client";
 import { refundLineValueMinor, refundOfNamedUnits } from "@scalius/shared/refund-line-value";
-import { beyondTotalMinorSql, markMoneyOwedBack, owesLessForReturnedGoods, owesMoneyBackSql, returnOwedMinorSql } from "../../order-kernel";
+import { beyondTotalMinorSql, markMoneyOwedBack, owesLessForReturnedGoods, owesMoneyBackSql, returnOwedMinorSql, writeOrderRows } from "../../order-kernel";
 import { processRefund, recordOrderPayment } from "../../payments";
 import { getOrderDetails } from "./detail";
 import { listOrders } from "./list";
@@ -370,7 +370,7 @@ export const RETURN_WALK_STATEMENTS: readonly string[] = [
 ];
 
 export async function assertReturnOwedEverywhere(db: Database): Promise<void> {
-  for (const { id } of CASES) for (const mark of markMoneyOwedBack(db, id)) await mark;
+  for (const { id } of CASES) await writeOrderRows(db, id, markMoneyOwedBack(db, id));
   const due = async (view?: "money_to_return") => new Map((await listOrders(db, { limit: 50, ...(view ? { view } : {}) })).orders.map((order) => [order.id, order.refundDue]));
   const owing = CASES.filter(({ owed }) => owed > 0);
   const giving = CASES.filter(({ giveBack }) => giveBack);
@@ -442,7 +442,7 @@ export async function assertReturnLowersDue(db: Database, run: (statement: strin
     await run(`INSERT INTO order_return_lines (id, return_id, order_id, order_item_id, inventory_tracked, requested_quantity, approved_quantity, received_quantity, untracked_quantity)
       VALUES ('${id}_back_tea', '${id}_back', '${id}', '${id}_tea', 0, 1, 1, 1, 1)`);
     await owesLessForReturnedGoods(db, id);
-    for (const mark of markMoneyOwedBack(db, id)) await mark;
+    await writeOrderRows(db, id, markMoneyOwedBack(db, id));
     expect(await getOrderDetails(db, id), id).toMatchObject({ balanceDue: due, refundDue: back, overpaid: 0, paymentStatus: status });
   }
   // The rest paid settles it: nothing is asked again, nothing goes back.

@@ -33,7 +33,7 @@ import { nanoid } from "nanoid";
 import { AppError, NotFoundError, ValidationError } from "../../errors";
 import type { LineExtrasInput } from "../../utils/line-extras";
 import { digitalBuyerAccessCondition, orderLineMessageBinding, orderLineMessageCrypto } from "../digital";
-import { buyerRowKey, writeOrderRows } from "../order-kernel";
+import { buyerRowKey, writeOrderRow, writeOrderRows } from "../order-kernel";
 import { buildOrderEventInsert, newOrderEventId, noOpenOrderHoldCondition } from "../orders";
 import { AUTO_HANDOVER_SETTLED_PAYMENT_STATUSES } from "./auto-fulfil";
 
@@ -242,13 +242,13 @@ export async function revealStaffOrderLineMessage(
     if (!stored || stored.removedAt !== null || !stored.ciphertext) throw messageNotFound();
     const body = await openMessage(credentialKey, stored.ciphertext, stored.id, stored.orderId, stored.orderItemId);
     // Every staff read leaves its trace (who, when, which line), never the text; no trace, no text.
-    await buildOrderEventInsert(db, {
+    await writeOrderRow(db, input.orderId, buildOrderEventInsert(db, {
         id: newOrderEventId(),
         orderId: input.orderId,
         kind: "delivery_message",
         actorId: input.actorId,
         data: { orderItemId: lineId, change: "read", hasLink: stored.hasLink },
-    }, sql`1 = 1`).run();
+    }, sql`1 = 1`));
     return { message: staffView(stored), ...body };
 }
 

@@ -257,7 +257,7 @@ export async function updateOrderDetails(
         customerId,
         version: resultingVersion,
         updatedAt: sql`unixepoch()`,
-    }).where(editable).returning({ id: orders.id })) - 1;
+    }).where(eq(orders.id, orderId)).returning({ id: orders.id })) - 1;
     const landed = sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${orders.id} = ${orderId} AND ${orders.version} = ${resultingVersion})`;
     // A number typed again is read with its country: any doubt was about the one it replaces.
     if (customerPhone !== order.customerPhone) statements.push(trustOrderPhones(db, sql`SELECT ${orderId} WHERE ${landed}`) as SQLiteBatchItem);

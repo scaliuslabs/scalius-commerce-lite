@@ -108,7 +108,7 @@ export async function markOrderReadyForPickup(
             pickupReadyAt: sql`unixepoch()`,
             version: claimedVersion,
             updatedAt: sql`unixepoch()`,
-        }).where(readyCondition) as BatchItem<"sqlite">,
+        }).where(eq(orders.id, orderId)) as BatchItem<"sqlite">,
         db.insert(notificationOutbox).values(outbox)
             .onConflictDoNothing({ target: notificationOutbox.dedupeKey }) as BatchItem<"sqlite">,
     ];

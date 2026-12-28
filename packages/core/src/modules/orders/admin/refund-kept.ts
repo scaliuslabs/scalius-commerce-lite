@@ -88,7 +88,7 @@ export async function keepOwedRefund(db: Database, orderId: string, actorId: str
         try {
             await writeOrderRows(db, orderId, [
                 buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${asRead})`, REFUND_KEPT_CONFLICT),
-                db.update(orders).set({ version: order.version + 1, updatedAt: sql`unixepoch()` }).where(asRead),
+                db.update(orders).set({ version: order.version + 1, updatedAt: sql`unixepoch()` }).where(eq(orders.id, orderId)),
                 db.insert(orderEvents).values({
                     id,
                     orderId,

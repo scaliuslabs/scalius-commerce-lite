@@ -35,7 +35,7 @@ import {
 } from "./gateways/registry";
 import { canOperateExistingPayments } from "./gateways/port";
 import { isForChargesAlone, normalizeRefundCharges, planRefundCharges, readRefundedChargeNames, refundChargeInserts, type RefundChargeInput } from "./refund-charges";
-import { fulfilmentStatusAgain, orderFulfilmentStatusSql, REFUND_ATTEMPT_MACHINE, REFUND_TAKEN_STATUS, nothingHandedOverCondition, nothingOutCondition, ownRefundId, refundAttemptMove, refundRecordMove, statusWithNothingLeftSql, loweredMinorSql, loweredUnitsSql, refundedUnitsSql, returnOwedUnitsSql, unitsLeftSql, writeOrderRows } from "../order-kernel";
+import { fulfilmentStatusAgain, orderFulfilmentStatusSql, REFUND_ATTEMPT_MACHINE, REFUND_TAKEN_STATUS, nothingHandedOverCondition, nothingOutCondition, ownRefundId, refundAttemptMove, refundRecordMove, statusWithNothingLeftSql, loweredMinorSql, loweredUnitsSql, refundedUnitsSql, returnOwedUnitsSql, unitsLeftSql, writeOrderRow, writeOrderRows } from "../order-kernel";
 import { presentedSettlement } from "@scalius/shared/money-chain";
 import { orderMoneyDue } from "@scalius/shared/order-admin-actions";
 import { providerErrorOf } from "@scalius/shared/plugins/providers/kinds";
@@ -1611,10 +1611,11 @@ function heldByRequest(attemptId: string, refundGroupId: string, statuses: reado
  */
 async function markRefundAttemptProcessing(
     db: Database,
+    orderId: string,
     allocation: RefundAllocation,
     refundGroupId: string,
 ): Promise<void> {
-    const started = await refundAttemptMove(db, "dispatched", and(
+    const started = await writeOrderRow(db, orderId, refundAttemptMove(db, "dispatched", and(
         heldByRequest(getRefundAttemptId(allocation), refundGroupId, ["pending"]),
         sql`${refundAttempts.claimExpiresAt} > unixepoch()`,
     ), {
@@ -1623,7 +1624,7 @@ async function markRefundAttemptProcessing(
         lastError: null,
         // Paid back by hand, as staff confirmed: whoever finishes this never asks a provider about it.
         ...(allocationSettlementMode(allocation) === "manual_external" ? { providerStatus: acceptedProviderStatus(allocation) } : {}),
-    }).returning({ id: refundAttempts.id });
+    }).returning({ id: refundAttempts.id }));
     if (started.length === 0) throw new RefundAttemptClaimLostError();
 }
 
@@ -2498,7 +2499,7 @@ export async function processRefund(
             db.update(orders).set({
                 version: claimVersion,
                 updatedAt: sql`unixepoch()`,
-            }).where(claimCondition),
+            }).where(eq(orders.id, params.orderId)),
             // The refund record and its lines come before its attempts:
             // `refund.created` fires on the first attempt with every line written.
             db.insert(orderRefunds).values({
@@ -2636,7 +2637,7 @@ export async function processRefund(
     try {
         for (const allocation of allocations) {
             if (isInternalSettlement(allocationSettlementMode(allocation))) continue;
-            await markRefundAttemptProcessing(db, allocation, refundGroupId);
+            await markRefundAttemptProcessing(db, params.orderId, allocation, refundGroupId);
             dispatched.add(allocation.id);
             // Paid back by hand (cash on delivery, recorded, or a late payment staff return): nothing is sent.
             const answer = allocationSettlementMode(allocation) === "manual_external" ? undefined : await dispatchRefund(
@@ -2663,11 +2664,11 @@ export async function processRefund(
             try {
                 if (!accepted) {
                     // Its reference is kept at once: a run that takes it over (its lease ran out) probes this refund.
-                    await db.update(refundAttempts).set({
+                    await writeOrderRow(db, params.orderId, db.update(refundAttempts).set({
                         providerRefundId: ownRefundId(taken.refundId),
                         providerStatus: taken.providerStatus,
                         updatedAt: sql`unixepoch()`,
-                    }).where(heldByRequest(getRefundAttemptId(allocation), refundGroupId, ["processing"]));
+                    }).where(heldByRequest(getRefundAttemptId(allocation), refundGroupId, ["processing"])));
                     continue;
                 }
                 const completedAllocation = { ...allocation, refundId };

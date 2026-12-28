@@ -39,7 +39,7 @@ import type { CourierShipmentStatus } from "@scalius/shared/plugins/providers";
 import { COURIER_HAS_PARCEL_STATUSES, courierReportLanding, isCourierShipmentStatus, isSettledShipment } from "@scalius/shared/shipment-state";
 import { NotFoundError } from "@scalius/core/errors";
 import { orderEventData } from "../../utils/agent-attribution";
-import { parcelUnpaidForSql, unitsLeftSql, writeOrderRows } from "../order-kernel";
+import { parcelUnpaidForSql, unitsLeftSql, writeOrderRow, writeOrderRows } from "../order-kernel";
 import { shipmentMove } from "./shipment-move";
 import { COURIER_REPORT_HELD } from "./types";
 import { timeId } from "../../utils/time-id";
@@ -214,12 +214,12 @@ async function orderWaitsForParcel(db: Database, orderId: string, shipmentId: st
 
 /** The words staff are to be asked about once the parcel no longer waits (`keptWords`: the first, and the last that took its place), taken out of its facts: none is lost, none is asked twice. */
 export async function takeKeptWords(db: Database, shipmentId: string): Promise<CourierReport[]> {
-  const row = await db.select({ metadata: deliveryShipments.metadata }).from(deliveryShipments).where(eq(deliveryShipments.id, shipmentId)).get();
+  const row = await db.select({ orderId: deliveryShipments.orderId, metadata: deliveryShipments.metadata }).from(deliveryShipments).where(eq(deliveryShipments.id, shipmentId)).get();
   const { keptWords, ...rest } = parseMetadata(row?.metadata ?? null);
   const words = keptWordsOf(keptWords);
-  if (words.length === 0) return [];
-  const written = await db.update(deliveryShipments).set({ metadata: JSON.stringify(rest) })
-    .where(and(eq(deliveryShipments.id, shipmentId), sql`coalesce(${deliveryShipments.metadata}, '') = ${row?.metadata ?? ""}`)).returning({ id: deliveryShipments.id });
+  if (!row || words.length === 0) return [];
+  const written = await writeOrderRow(db, row.orderId, db.update(deliveryShipments).set({ metadata: JSON.stringify(rest) })
+    .where(and(eq(deliveryShipments.id, shipmentId), sql`coalesce(${deliveryShipments.metadata}, '') = ${row.metadata ?? ""}`)).returning({ id: deliveryShipments.id }));
   return written.length > 0 ? words : [];
 }
 
@@ -251,12 +251,12 @@ export async function applyCourierReport(db: Database, shipmentId: string, repor
       // Staff are asked about a report already: another that says where the parcel ended takes its place.
       const next = askedAfter(String(last.status), report.status, row.pickedUpAt !== null);
       if (!next || (next === last.status && last.rawStatus === report.rawStatus)) return { outcome: "stored" };
-      const written = await db.update(deliveryShipments).set({
+      const written = await writeOrderRow(db, row.orderId, db.update(deliveryShipments).set({
         lastChecked: report.set?.lastChecked ?? sql`${deliveryShipments.lastChecked}`,
         metadata: JSON.stringify({ ...metadata, ...(held
           ? { reconciliation: { ...asked, providerStatus: next, rawProviderStatus: report.rawStatus, updatedAt: new Date().toISOString() } }
           : { keptWords: [keptWords[0], { status: next, rawStatus: report.rawStatus }] }) }),
-      }).where(unchanged).returning({ id: deliveryShipments.id });
+      }).where(unchanged).returning({ id: deliveryShipments.id }));
       if (written.length > 0) return { outcome: "stored" };
       if (attempt >= ATTEMPTS) return { outcome: "waiting" };
       continue;
@@ -326,10 +326,10 @@ export async function applyCourierReport(db: Database, shipmentId: string, repor
       ]) as [Array<{ id: string }>, unknown];
       if (written.length > 0) return waits ? { outcome: "stored" } : { outcome: "recorded", status: row.status };
     } else if (waits) {
-      const written = await db.update(deliveryShipments).set({
+      const written = await writeOrderRow(db, row.orderId, db.update(deliveryShipments).set({
         lastChecked: report.set?.lastChecked ?? sql`${deliveryShipments.lastChecked}`,
         metadata: JSON.stringify({ ...metadata, keptWords: [{ status: report.status, rawStatus: report.rawStatus }] }),
-      }).where(unchanged).returning({ id: deliveryShipments.id });
+      }).where(unchanged).returning({ id: deliveryShipments.id }));
       if (written.length > 0) return { outcome: "stored" };
     } else {
       const reconciliation = {

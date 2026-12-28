@@ -50,6 +50,7 @@ import {
   shipmentClaimShipmentStatusSql,
   paymentMove,
   unsettledGoodsMinorSql,
+  writeOrderRow,
   writeOrderRows,
 } from "../order-kernel";
 import { chargeKind, PAYMENT_MACHINE } from "@scalius/shared/payment-record-state";
@@ -365,7 +366,7 @@ async function landLatePayment(
   if (!paymentId) {
     paymentId = crypto.randomUUID();
     try {
-      await db.insert(orderPayments).values({
+      await writeOrderRow(db, params.orderId, db.insert(orderPayments).values({
         id: paymentId,
         orderId: params.orderId,
         amountMinor: params.amountMinor,
@@ -379,7 +380,7 @@ async function landLatePayment(
         metadata: paymentMetadataJson(params),
         createdAt: sql`unixepoch()`,
         updatedAt: sql`unixepoch()`,
-      });
+      }));
     } catch (error: unknown) {
       if (!isDatabaseError(error, CONSTRAINT_KINDS)) throw error;
       return { success: false, error: "Payment is already being processed. Please retry shortly." };
@@ -426,7 +427,7 @@ async function landLatePayment(
           ...(setAside ? {} : { paidAmountMinor: next.paidAmountMinor, balanceDueMinor: next.balanceDueMinor, paymentStatus: next.paymentStatus }),
           version: order.version + 1,
           updatedAt: sql`unixepoch()`,
-        }).where(claim),
+        }).where(eq(orders.id, params.orderId)),
         paymentMove(db, "confirmed", eq(orderPayments.id, paymentId), {
           amountMinor: params.amountMinor,
           currency: input.currency,
@@ -686,7 +687,7 @@ export async function processPaymentConfirmed(
     if (!paymentId) {
       paymentId = crypto.randomUUID();
       try {
-        await db.insert(orderPayments).values({
+        await writeOrderRow(db, params.orderId, db.insert(orderPayments).values({
           id: paymentId,
           orderId: params.orderId,
           amountMinor: incomingAmountMinor,
@@ -700,7 +701,7 @@ export async function processPaymentConfirmed(
           metadata: paymentMetadataJson(params),
           createdAt: sql`unixepoch()`,
           updatedAt: sql`unixepoch()`,
-        });
+        }));
       } catch (error: unknown) {
         if (!isDatabaseError(error, CONSTRAINT_KINDS)) throw error;
         return { success: false, error: "Payment is already being processed. Please retry shortly." };
@@ -806,7 +807,7 @@ export async function processPaymentConfirmed(
           paymentStatus: newPaymentStatus,
           version: order.version + 1,
           updatedAt: sql`unixepoch()`,
-        }).where(claim),
+        }).where(eq(orders.id, params.orderId)),
         paymentMove(db, "confirmed", eq(orderPayments.id, paymentId), {
           amountMinor: incomingAmountMinor,
           currency: currency.code,
@@ -1434,7 +1435,7 @@ export async function processPaymentAuthorized(
           : {}),
         version: order.version + 1,
         updatedAt: sql`unixepoch()`,
-      }).where(claim),
+      }).where(eq(orders.id, params.orderId)),
       existing
         ? paymentMove(db, "authorized", eq(orderPayments.id, existing.id), {
           amountMinor,

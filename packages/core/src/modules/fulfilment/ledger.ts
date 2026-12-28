@@ -620,7 +620,7 @@ export async function recordOrderFulfilment(
             fulfillmentStatus: orderFulfilmentStatusSql(orderId),
             version: version + 1,
             updatedAt: sql`unixepoch()`,
-        }).where(claimCondition) as Statement);
+        }).where(eq(orders.id, orderId)) as Statement);
         return { statements, fromVersion: order.version, nextVersion: version + 1 };
     };
 
@@ -782,7 +782,7 @@ export async function voidOrderFulfilment(
             fulfillmentStatus: orderFulfilmentStatusSql(orderId),
             version: claimedVersion,
             updatedAt: sql`unixepoch()`,
-        }).where(claimCondition).returning({ fulfillmentStatus: orders.fulfillmentStatus }) as Statement,
+        }).where(eq(orders.id, orderId)).returning({ fulfillmentStatus: orders.fulfillmentStatus }) as Statement,
     ];
     if (fulfilment.shipmentId) {
         // Staff are an own-courier parcel's courier: taking it back reports it
@@ -995,7 +995,7 @@ export async function commitCourierBooking(
                     shipmentClaimExpiresAt: null,
                     version: order.version + 1,
                     updatedAt: sql`unixepoch()`,
-                }).where(claimed) as Statement,
+                }).where(eq(orders.id, orderId)) as Statement,
                 requeueShipmentClaimParkedPaymentEvents(db, orderId) as Statement,
                 ...(input.paper ? [paperRow(db, shipmentId, input.paper) as unknown as Statement] : []),
             ],

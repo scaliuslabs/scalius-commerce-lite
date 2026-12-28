@@ -51,7 +51,7 @@ import {
 } from "../order-kernel";
 import type { RefundNotificationFact } from "./refund-service";
 import { ACTIVE_REFUND_ATTEMPT_STATUSES } from "../order-kernel";
-import { fulfilmentStatusAgain, REFUND_ATTEMPT_IN_FLIGHT, ownRefundId, refundAttemptMove, refundRecordMove, writeOrderRows } from "../order-kernel";
+import { fulfilmentStatusAgain, REFUND_ATTEMPT_IN_FLIGHT, ownRefundId, refundAttemptMove, refundRecordMove, writeOrderRow, writeOrderRows } from "../order-kernel";
 
 const REFUND_RECONCILIATION_LEASE_SECONDS = 5 * 60;
 const REFUND_RECONCILIATION_RETRY_SECONDS = 15 * 60;
@@ -292,15 +292,18 @@ async function claimRefundAttempt(
     conditions.push(lte(refundAttempts.nextProbeAt, nowSeconds));
   }
 
-  const rows = await db.update(refundAttempts).set({
+  const rows = await writeOrderRow(db, orderOfAttempt(attemptId), db.update(refundAttempts).set({
     claimId,
     claimExpiresAt: nowSeconds + REFUND_RECONCILIATION_LEASE_SECONDS,
     attempts: sql`${refundAttempts.attempts} + 1`,
     updatedAt: sql`unixepoch()`,
-  }).where(and(...conditions)).returning({ id: refundAttempts.id });
+  }).where(and(...conditions)).returning({ id: refundAttempts.id }));
 
   return rows.length > 0 ? claimId : null;
 }
+
+/** The order of an attempt known by its id, for whoever writes the attempt (`writeOrderRow`). */
+const orderOfAttempt = (attemptId: string) => sql`SELECT ${refundAttempts.orderId} FROM ${refundAttempts} WHERE ${refundAttempts.id} = ${attemptId}`;
 
 /** An attempt as reconciliation read it, under the claim it took. */
 type ClaimedAttempt = RefundAttemptProbeRow & { claimId: string };
@@ -466,14 +469,14 @@ async function markAttemptReconcileRequired(
   nowSeconds: number,
 ): Promise<void> {
   // An attempt another run settled meanwhile (or took over) stays as it is.
-  await refundAttemptMove(db, "settle_retry", stillClaimed(attempt), {
+  await writeOrderRow(db, attempt.orderId, refundAttemptMove(db, "settle_retry", stillClaimed(attempt), {
     providerStatus: "accepted",
     claimId: null,
     claimExpiresAt: null,
     lastProbeAt: nowSeconds,
     nextProbeAt: nowSeconds + REFUND_RECONCILIATION_RETRY_SECONDS,
     lastError: serializeError(error),
-  });
+  }));
 }
 
 async function markAcceptedBeforeFinalize(
@@ -482,14 +485,14 @@ async function markAcceptedBeforeFinalize(
   outcome: Extract<ProviderProbeOutcome, { outcome: "accepted" }>,
   nowSeconds: number,
 ): Promise<boolean> {
-  const written = await db.update(refundAttempts).set({
+  const written = await writeOrderRow(db, attempt.orderId, db.update(refundAttempts).set({
     providerStatus: outcome.providerStatus,
     providerRefundId: ownRefundId(outcome.providerRefundId ?? attempt.providerRefundId),
     responsePayload: responsePayload(outcome.responsePayload),
     lastProbeAt: nowSeconds,
     lastError: null,
     updatedAt: sql`unixepoch()`,
-  }).where(stillClaimed(attempt)).returning({ id: refundAttempts.id });
+  }).where(stillClaimed(attempt)).returning({ id: refundAttempts.id }));
   return written.length > 0;
 }
 
@@ -873,11 +876,11 @@ async function reconcileExternalRefundWebhookEvent(
     } catch (error: unknown) {
       deferred += 1;
       // The import's own attempt, unclaimed and not settled: reconciliation finishes it.
-      await db.update(refundAttempts).set({
+      await writeOrderRow(db, orderOfAttempt(attemptId), db.update(refundAttempts).set({
         lastError: serializeError(error),
         nextProbeAt: nowSeconds + REFUND_RECONCILIATION_RETRY_SECONDS,
         updatedAt: sql`unixepoch()`,
-      }).where(and(eq(refundAttempts.id, attemptId), isNull(refundAttempts.claimId), eq(refundAttempts.status, "reconcile_required")));
+      }).where(and(eq(refundAttempts.id, attemptId), isNull(refundAttempts.claimId), eq(refundAttempts.status, "reconcile_required"))));
     }
   }
 
@@ -1485,14 +1488,14 @@ export async function reconcileRefundAttemptForOrder(
 
 /** A reconciliation that threw gives its claim back for the next tick, if it still holds it. */
 async function releaseFailedClaim(db: Database, attemptId: string, claimId: string, nowSeconds: number, message: string): Promise<void> {
-  await db.update(refundAttempts).set({
+  await writeOrderRow(db, orderOfAttempt(attemptId), db.update(refundAttempts).set({
     claimId: null,
     claimExpiresAt: null,
     lastProbeAt: nowSeconds,
     nextProbeAt: nowSeconds + REFUND_RECONCILIATION_RETRY_SECONDS,
     lastError: message,
     updatedAt: sql`unixepoch()`,
-  }).where(and(eq(refundAttempts.id, attemptId), eq(refundAttempts.claimId, claimId)));
+  }).where(and(eq(refundAttempts.id, attemptId), eq(refundAttempts.claimId, claimId))));
 }
 
 export async function reconcileDueRefundAttempts(
