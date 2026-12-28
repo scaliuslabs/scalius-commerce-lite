@@ -40,10 +40,12 @@ let trips: Trips = "one";
 async function openSession(url: string): Promise<Session> {
   const client = new Client({ connectionString: url, pipeline: true, keepAlive: true, application_name: "order-rush" });
   const session = { client, waiting: 0 };
-  // A connection the server closed: its transactions fail, and the next ones take another.
+  // A connection the server closed: its transactions fail, the next ones take another, and a new one replaces it.
   client.on("error", () => {
-    const open = sessions.get(url)!;
-    if (open.includes(session)) open.splice(open.indexOf(session), 1);
+    const open = sessions.get(url);
+    if (!open?.includes(session)) return;
+    open.splice(open.indexOf(session), 1);
+    openSession(url).then((next) => open.push(next), () => undefined);
   });
   await client.connect();
   return session;

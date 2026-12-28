@@ -34,7 +34,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import pg from "pg";
-import { checkBooks, emptyDatabase, fillShelves, lookAt, markPrepared, PRODUCTS, refusal, RUN, shelfCount, sizes } from "./order-rush-shop.mjs";
+import { checkBooks, emptyDatabase, fillShelves, lookAt, markPrepared, OWN_SETTINGS, PRODUCTS, refusal, RUN, shelfCount, sizes } from "./order-rush-shop.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const WARM_UP_SECONDS = 5;
@@ -182,7 +182,7 @@ async function bundleBuyers(folder) {
   await build({
     entryPoints: [join(root, "scripts", "order-rush-buyers.ts")],
     outfile: join(folder, "buyers.mjs"),
-    bundle: true, format: "esm", platform: "node", target: "node24", sourcemap: "linked", logLevel: "error",
+    bundle: true, format: "esm", platform: "node", target: "node24", sourcemap: "linked", logLevel: "silent",
     loader: { ".txt": "text" },
     external: ["pg-native", "pg-cloudflare"],
     banner: { js: 'import { createRequire as __createRequire } from "node:module"; const require = __createRequire(import.meta.url);' },
@@ -216,35 +216,36 @@ const commit = () => {
   try { return `${git("rev-parse", "HEAD")}${git("status", "--porcelain", "--untracked-files=no") ? " with changes" : ""}`; } catch { return "unknown"; }
 };
 
-/** Opens each database, builds the store where there is none, and fills the shelves. Nothing is written before all are fit. */
-async function openStores(options) {
+/** Opens each database into `stores`, builds the store where there is none, and fills the shelves. Nothing is written before all are fit. */
+async function openStores(options, stores) {
   // tsx is a dependency of the database package, not of the root.
   const { tsImport } = await import(pathToFileURL(createRequire(join(root, "packages/database/package.json")).resolve("tsx/esm/api")).href);
   const { schemaDigest, createSchema, openShop } = await tsImport("./order-rush-prepare.ts", import.meta.url);
   const digest = await schemaDigest();
-  const stores = [];
   for (const url of options.urls) {
     const client = new pg.Client({ connectionString: url, keepAlive: true });
     await client.connect();
+    const store = { url, client, place: place(url) };
+    stores.push(store);
     // A lost connection fails the next question asked on it.
     client.on("error", () => undefined);
     if (Number((await client.query("SHOW server_version_num")).rows[0].server_version_num) < 140_000) throw new Error(`${place(url)}: PostgreSQL 14 or newer is needed.`);
-    const found = await lookAt(client);
-    const refused = refusal(found, digest, options);
-    if (refused) throw new Error(`${place(url)}: ${refused}`);
-    stores.push({ url, client, found, place: place(url) });
+    store.found = await lookAt(client);
+    const refused = refusal(store.found, digest, options);
+    if (refused) throw new Error(`${store.place}: ${refused}`);
   }
   for (const { url, client, found, place: name } of stores) {
     if (options.fresh && found.tables > 0) await emptyDatabase(client);
-    if (options.fresh || found.tables === 0) {
+    const own = options.fresh || found.tables === 0;
+    if (own) {
       console.log(`Building the store in ${name}.`);
       await createSchema(client);
-      await openShop(url);
-      await markPrepared(client, digest);
+      await client.query(OWN_SETTINGS);
     }
+    await openShop(url, { own, listening: !own && found.listening });
+    if (own) await markPrepared(client, digest);
     await fillShelves(client, options.stock);
   }
-  return stores;
 }
 
 /** The connections each process opens to every database. */
@@ -260,11 +261,16 @@ async function connectionsEach(options, stores) {
   return Math.max(1, Math.floor(most / options.processes));
 }
 
-/** Counts, once a second, what the statements at work were waiting for. */
+/** What each statement at work waits for; a wait for another transaction names the table that is written. */
+const WAITS_SQL = `SELECT CASE WHEN wait_event IS NULL THEN 'nothing: on the processor' WHEN wait_event_type = 'Lock'
+    THEN 'another transaction, to write ' || coalesce(substring(query FROM '(?i)(?:insert into|update|delete from) "?(\\w+)'), wait_event) ELSE wait_event_type || ' ' || wait_event END AS event, count(*) AS n
+  FROM pg_stat_activity WHERE datname = current_database() AND state = 'active' AND pid <> pg_backend_pid() GROUP BY 1`;
+
+/** Counts them once a second. */
 function watchWaits(client) {
   const waits = {};
   const timer = setInterval(() => {
-    client.query("SELECT coalesce(wait_event_type || ' ' || wait_event, 'nothing: on the processor') AS event, count(*) AS n FROM pg_stat_activity WHERE datname = current_database() AND state = 'active' AND pid <> pg_backend_pid() GROUP BY 1")
+    client.query(WAITS_SQL)
       .then(({ rows }) => { for (const { event, n } of rows) waits[event] = (waits[event] ?? 0) + Number(n); }, () => undefined);
   }, 1_000);
   return () => {
@@ -274,8 +280,7 @@ function watchWaits(client) {
   };
 }
 
-async function rush(options, stores, folder) {
-  const bundle = await bundleBuyers(folder);
+async function rush(options, stores, bundle) {
   const seats = seatBuyers({ buyers: options.buyers, processes: options.processes, databases: stores.length });
   const run = `${RUN}${Date.now().toString(36)}`;
   const connections = await connectionsEach(options, stores);
@@ -325,10 +330,11 @@ const LOCAL = ["localhost", "127.0.0.1", "[::1]"];
 /** One whole run: the stores opened, the rush, the books. */
 export async function orderRush(options) {
   const folder = mkdtempSync(join(tmpdir(), "order-rush-"));
-  let stores = [];
+  const stores = [];
   try {
-    stores = await openStores(options);
-    const { run, from, until, machineBusy, reports } = await rush(options, stores, folder);
+    const bundle = await bundleBuyers(folder);
+    await openStores(options, stores);
+    const { run, from, until, machineBusy, reports } = await rush(options, stores, bundle);
     const outcomes = reports.flatMap((report) => report.outcomes);
     const databases = [];
     let activeMs = 0;
@@ -393,7 +399,7 @@ export function render(result) {
     line("work after the answer", milliseconds.afterAnswer),
     "",
     `  ${say(result.ordersPlaced)} orders placed with the warm-up, ${say(result.failed)} failed, ${say(result.soldOut)} told it was sold out, ${say(result.retries)} transactions retried.`,
-    `  An order: ${say(anOrder.databaseMs)} ms of database time with its waits, ${say(anOrder.calls)} calls, ${say(anOrder.statements)} statements; ${say(client.processorMsAnOrder)} ms of the client's processor.`,
+    `  An order: ${say(anOrder.databaseMs)} ms of database time with its waits, ${say(anOrder.calls)} calls, ${say(anOrder.statements)} statements; ${say(client.processorMsAnOrder)} ms of the client's processor${result.soldOut + result.failed > 0 ? " (what the refused cost is in it)" : ""}.`,
     ...(Object.keys(result.databaseRefused).length > 0 ? [`  The database refused: ${Object.entries(result.databaseRefused).slice(0, 6).map(([code, times]) => `${code} ${say(times)} times`).join(", ")}.`] : []),
     ...Object.entries(result.refusals).map(([reason, times]) => `  ${times} refused: ${reason}`),
     ...databases.flatMap((database) => [

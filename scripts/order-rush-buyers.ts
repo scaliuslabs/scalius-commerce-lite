@@ -177,7 +177,12 @@ async function rush(rampMs: number, from: number, until: number): Promise<void> 
   }, until - Date.now());
   await Promise.all(plan.buyers.map(async (database, index) => {
     await new Promise((resolve) => setTimeout(resolve, (rampMs * index) / plan.buyers.length));
-    while (Date.now() < until) outcomes.push(await buy(plan, envs[database], database));
+    while (Date.now() < until) {
+      const outcome = await buy(plan, envs[database], database);
+      outcomes.push(outcome);
+      // A store that fails answers at once: nobody presses again faster than this.
+      if (outcome.refusal && !outcome.soldOut) await new Promise((resolve) => setTimeout(resolve, 100));
+    }
   }));
   await closeConnections();
   process.send!({ kind: "done", outcomes, asked, refused, outside, notes: Object.fromEntries(notes), busy, cpuMs, rssMb: Math.round(process.memoryUsage().rss / 2 ** 20) });

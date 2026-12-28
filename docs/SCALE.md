@@ -236,6 +236,10 @@ Rows one 3-line checkout reads and writes (quote, commit, after-response work):
 | postgres | 53,138 | 55 | heap tuples read, inserted, updated, deleted; index entries not counted |
 <!-- scale-proof:end -->
 
+## Orders a second
+
+`node scripts/order-rush.mjs --postgres <url> --orders-for 60 --buyers 200 --products spread --processes 6` measures how many real orders a second a PostgreSQL takes, near or far, and then checks the books: give it an empty database, and read the options at the top of the file.
+
 ## Findings
 
 What the proof and the budgets found, as rules for the next query. Code cites them by number.

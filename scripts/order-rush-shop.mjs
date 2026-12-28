@@ -17,7 +17,8 @@ export const PLACE = { city: "rush_city", zone: "rush_zone", shippingMethodId: "
 /** Every buyer of a run carries the run's name; every run's name starts so. */
 export const RUN = "Order Rush ";
 
-const OWN_SETTINGS = `INSERT INTO settings (id, key, value, type, category) VALUES
+/** What a merchant sets on the first day: the currency and who sends the mail. */
+export const OWN_SETTINGS = `INSERT INTO settings (id, key, value, type, category) VALUES
   ('rush_currency', 'document', '{"currencyCode":"BDT","currencySymbol":"৳","usdExchangeRate":"1"}', 'json', 'currency'),
   ('rush_email', 'document', '{"provider":"cloudflare","sender":"shop@example.com","resendApiKey":""}', 'json', 'email')`;
 
@@ -42,12 +43,13 @@ const number = async (client, sql, params) => Number((await one(client, sql, par
 export async function lookAt(client) {
   const tables = await number(client, "SELECT count(*) AS n FROM pg_tables WHERE schemaname = 'public'");
   const store = (await one(client, "SELECT to_regclass('public.orders') IS NOT NULL AND to_regclass('public.product_variants') IS NOT NULL AS store")).store;
-  if (!store) return { tables, store, prepared: null, foreignOrders: 0, foreignProducts: 0 };
+  if (!store) return { tables, store, prepared: null, listening: false, foreignOrders: 0, foreignProducts: 0 };
   return {
     tables,
     store,
     // The digest of the schema this tool created there; null when somebody else did.
     prepared: /^order-rush (\w+)$/.exec((await one(client, "SELECT obj_description('public.orders'::regclass, 'pg_class') AS mark")).mark ?? "")?.[1] ?? null,
+    listening: await number(client, "SELECT count(*) AS n FROM webhook_subscriptions WHERE url = $1", [LISTENER_URL]) > 0,
     foreignOrders: await number(client, "SELECT count(*) AS n FROM orders WHERE NOT starts_with(customer_name, $1)", [RUN]),
     foreignProducts: await number(client, "SELECT count(*) AS n FROM products WHERE NOT starts_with(id, 'rush_p_')"),
   };
@@ -58,10 +60,12 @@ export function refusal(found, digest, { fresh = false, anyStore = false } = {})
   if (found.tables === 0) return null;
   if (!found.store) return "it holds tables that are no store's. Give an empty database.";
   const foreign = found.foreignOrders + found.foreignProducts > 0 || found.prepared === null;
-  const holds = `it holds ${found.foreignOrders} orders and ${found.foreignProducts} products this tool did not create`;
+  const holds = found.foreignOrders + found.foreignProducts > 0
+    ? `it holds ${found.foreignOrders} orders and ${found.foreignProducts} products this tool did not create`
+    : "it holds a store this tool did not create";
   if (fresh) return foreign ? `${holds}, and --fresh would delete them. Give an empty database.` : null;
   if (foreign) return anyStore ? null : `${holds}. A run adds thousands of made-up orders: give an empty database, or a copy of a store with --any-store.`;
-  if (found.prepared !== digest) return "another version of the store prepared it. Add --fresh to build it again, or give an empty database.";
+  if (found.prepared !== digest) return "it was prepared by another version of the store, or not to the end. Add --fresh to build it again, or give an empty database.";
   return null;
 }
 
@@ -72,8 +76,8 @@ export async function emptyDatabase(client) {
   await client.query("DROP SCHEMA IF EXISTS scalius_compat CASCADE");
 }
 
+/** Says in the database that this tool made it, from which schema: `lookAt` reads it. */
 export async function markPrepared(client, digest) {
-  await client.query(OWN_SETTINGS);
   await client.query(`COMMENT ON TABLE orders IS 'order-rush ${digest}'`);
 }
 
