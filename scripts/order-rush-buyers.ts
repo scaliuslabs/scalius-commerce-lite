@@ -8,7 +8,7 @@
 import { performance, type EventLoopUtilization } from "node:perf_hooks";
 import ApiWorker from "../apps/api/src/worker";
 import { runStorefrontContextCheckout, type StorefrontContextSession } from "../packages/shared/src/storefront-context-checkout";
-import { asked, closeConnections, openConnections, refused, type Trips } from "./order-rush-connection";
+import { asked, closeConnections, openConnections, refused, type Plans, type Trips } from "./order-rush-connection";
 import { ADDRESSES, CREDENTIAL_ENCRYPTION_KEY, LISTENER_URL, PLACE, PRICE, SCALIUS_SECRET, productId, variantId } from "./order-rush-shop.mjs";
 
 interface Plan {
@@ -19,6 +19,7 @@ interface Plan {
   buyers: number;
   connections: number;
   trips: Trips;
+  plans: Plans;
   products: number;
   lines: number;
 }
@@ -190,7 +191,7 @@ async function rush(rampMs: number, from: number, until: number): Promise<void> 
 process.on("message", async (message: { kind: "plan"; plan: Plan } | { kind: "go"; rampMs: number; from: number; until: number }) => {
   if (message.kind === "go") return rush(message.rampMs, message.from, message.until);
   plan = message.plan;
-  await openConnections(plan.url, plan.connections, plan.trips);
+  await openConnections(plan.url, plan.connections, plan.trips, plan.plans);
   process.send!({ kind: "ready" });
 });
 process.on("disconnect", () => process.exit());

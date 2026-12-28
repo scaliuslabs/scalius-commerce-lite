@@ -45,6 +45,7 @@ import {
 import { orderMarketIdSql } from "../markets";
 import { buildAppDiscountFactInserts, orderChargeInserts, pricedForMethodInserts } from "../order-kernel";
 import { createCODTrackingInsertValues } from "../payments";
+import { refreshSoldProducts, soldProductsOf } from "../products";
 import {
     orderItemTaxSnapshotRowColumns,
     orderItemTaxSnapshotRowFields,
@@ -284,14 +285,18 @@ export async function commitOrder(
             throw error;
         }
 
+        const reserved = results.slice(facts.length, facts.length + reservation.statements.length);
+        const sold = soldProductsOf(reserved);
+        if (sold.length > 0) {
+            // The order stands whatever happens here: what is left noted, the projection drain works out.
+            await refreshSoldProducts(db, sold).catch((error: unknown) => console.error("[orders/commit] A sold product's card waits for the drain:", error));
+        }
         return {
             orderId: plan.order.id,
             customerId: prelude.customer.id,
             accountOwnerCustomerId: prelude.customer.accountOwnerCustomerId,
             alreadyCommitted: false,
-            availabilityTransitionVariantIds: reservation.availabilityTransitions(
-                results.slice(facts.length, facts.length + reservation.statements.length),
-            ),
+            availabilityTransitionVariantIds: reservation.availabilityTransitions(reserved),
         };
     }
 }
@@ -340,6 +345,7 @@ function prepareOrderReservation(
             // batch for it committed or rolled back as a whole).
             freshOrderIds: new Set([plan.order.id]),
             variantStates,
+            cardsLater: true,
             // Units at the locations the order's channel sells from (MARKETS-DESIGN D6).
             salesChannelId: plan.salesChannelId,
         },

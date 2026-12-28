@@ -240,6 +240,16 @@ Rows one 3-line checkout reads and writes (quote, commit, after-response work):
 
 `node scripts/order-rush.mjs --postgres <url> --orders-for 60 --buyers 200 --products spread --processes 6` measures how many real orders a second a PostgreSQL takes, near or far, and then checks the books: give it an empty database, and read the options at the top of the file.
 
+What decides the rate on PostgreSQL, measured with it on one 64-core machine (28 December 2026, one line a cart, the database beside the buyers):
+
+| | Each statement planned anew | Plans kept on the connection |
+| --- | ---: | ---: |
+| 1 buyer | 12 orders a second | 35 |
+| 160 buyers of different products | 379 | 792 |
+| 48 buyers of one product | 105 | 250 |
+
+Planning is five sixths of the database's time for an order, and `--plans kept` (a named statement is planned once a connection) saves it. After that the disk that confirms each commit is the limit, not the processor. No order was refused or lost and no product oversold in any run.
+
 ## Findings
 
 What the proof and the budgets found, as rules for the next query. Code cites them by number.

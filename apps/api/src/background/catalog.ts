@@ -193,13 +193,13 @@ export async function rebuildCatalogProjectionsAfterWrite(
 }
 
 /**
- * Whether a rebuild is requested (its cursor row exists) or a kit's items moved (a queued item,
- * products/kit-refresh-queue.ts): the scheduled drain runs only then. One primary-key probe.
+ * Whether a rebuild is requested (its cursor row exists), a kit's items moved (a queued item,
+ * products/kit-refresh-queue.ts) or a sold product's card was left to work out (`refreshSoldProducts`): the scheduled drain runs only then. One primary-key probe.
  */
 export function projectionRebuildDueProbe(db: Database) {
   return db.select({ key: systemKv.key }).from(systemKv)
-    // The kit queue's key range (KIT_ITEMS_QUEUE_PREFIX; `;` follows `:`), inlined: the products module loads lazily.
-    .where(or(eq(systemKv.key, PROJECTION_REBUILD_CURSOR_KEY), and(gt(systemKv.key, "catalog:kit-items:"), lt(systemKv.key, "catalog:kit-items;"))))
+    // The key ranges of the kit queue and of the sold products (KIT_ITEMS_QUEUE_PREFIX, SOLD_PRODUCTS_PREFIX; `;` follows `:`), inlined: the products module loads lazily.
+    .where(or(eq(systemKv.key, PROJECTION_REBUILD_CURSOR_KEY), and(gt(systemKv.key, "catalog:kit-items:"), lt(systemKv.key, "catalog:kit-items;")), and(gt(systemKv.key, "catalog:cards:"), lt(systemKv.key, "catalog:cards;"))))
     .limit(1);
 }
 
@@ -209,16 +209,20 @@ export function projectionRebuildDueProbe(db: Database) {
  * that lands meanwhile wins, and the next drain continues from it.
  */
 export async function drainCatalogProjectionRebuild(db: Database, chunks = storeLimits().background.catalogRebuildChunksPerDrain): Promise<number> {
-  // One read: the lap's state and whether a kit's items moved (the queue's keys sort before the cursor's).
+  // One read: the lap's state and whether either queue holds a row (their keys sort before the cursor's).
   const found = await db.select({ key: systemKv.key, value: systemKv.value }).from(systemKv)
-    .where(or(eq(systemKv.key, PROJECTION_REBUILD_CURSOR_KEY), and(gt(systemKv.key, "catalog:kit-items:"), lt(systemKv.key, "catalog:kit-items;"))))
+    .where(or(eq(systemKv.key, PROJECTION_REBUILD_CURSOR_KEY), and(gt(systemKv.key, "catalog:kit-items:"), lt(systemKv.key, "catalog:kit-items;")), and(gt(systemKv.key, "catalog:cards:"), lt(systemKv.key, "catalog:cards;"))))
     .orderBy(desc(systemKv.key)).limit(2);
   const products = await import("@scalius/core/modules/products");
   const limits = storeLimits().background;
   let processed = 0;
   let left = chunks;
-  // The kits whose items moved since their last refresh, a chunk at a time, first.
+  // The products a checkout sold and did not get to work out, then the kits whose items moved since their last refresh, a chunk at a time, first.
   if (found.some((row) => row.key !== PROJECTION_REBUILD_CURSOR_KEY)) {
+    for (let sold = { processed: 0, done: false }; left > 0 && !sold.done; left -= sold.processed > 0 ? 1 : 0) {
+      sold = await products.refreshSoldProducts(db);
+      processed += sold.processed;
+    }
     while (left > 0) {
       left -= 1;
       const kits = await products.refreshQueuedKitItems(db, limits.catalogRebuildChunk);

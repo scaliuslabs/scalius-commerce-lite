@@ -20,6 +20,7 @@
 //                          hear it is sold out, and none may be sold twice
 //   --connections <n>      connections to each database (twice its buyers, at most 100)
 //   --trips one|store      a transaction in one trip (order-rush-connection.ts), or the store's own transport
+//   --plans new|kept       PostgreSQL plans every statement anew (new), or once a connection (kept: named statements)
 //   --json <file>          where the result goes (order-rush-<time>.json in the system's temporary folder)
 //   --fresh                build the store again in a database this tool prepared
 //   --any-store            use a store this tool did not prepare. It gets made-up orders: only ever a copy
@@ -42,7 +43,7 @@ const WARM_UP_SECONDS = 5;
 const NUMBERS = { "--orders-for": "seconds", "--buyers": "buyers", "--processes": "processes", "--lines": "lines", "--stock": "stock", "--connections": "connections" };
 
 export function parseArgs(argv, env = process.env) {
-  const options = { urls: [], seconds: null, buyers: null, products: "spread", processes: null, lines: 1, stock: 1_000_000, connections: null, trips: "one", json: null, fresh: false, anyStore: false };
+  const options = { urls: [], seconds: null, buyers: null, products: "spread", processes: null, lines: 1, stock: 1_000_000, connections: null, trips: "one", plans: "new", json: null, fresh: false, anyStore: false };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     const value = () => argv[(index += 1)] ?? "";
@@ -54,8 +55,8 @@ export function parseArgs(argv, env = process.env) {
       const url = /^\w+$/.test(given) ? env[given] ?? "" : given;
       if (!/^postgres(ql)?:\/\/[^/]+\/.+/.test(url)) throw new Error("--postgres is a postgres:// address that names a database, or an environment variable that holds one");
       options.urls.push(url);
-    } else if (arg === "--products" || arg === "--trips") {
-      const allowed = arg === "--products" ? ["spread", "one"] : ["one", "store"];
+    } else if (arg === "--products" || arg === "--trips" || arg === "--plans") {
+      const allowed = { "--products": ["spread", "one"], "--trips": ["one", "store"], "--plans": ["new", "kept"] }[arg];
       options[arg.slice(2)] = value();
       if (!allowed.includes(options[arg.slice(2)])) throw new Error(`${arg} is ${allowed.join(" or ")}`);
     } else if (arg === "--json") options.json = resolve(value());
@@ -287,7 +288,7 @@ async function rush(options, stores, bundle) {
     await Promise.all(children.map(async (child, index) => {
       const ready = heard(child, "ready");
       child.send({ kind: "plan", plan: {
-        run, url: stores[index % stores.length].url, buyers: Math.floor((options.buyers + options.processes - 1 - index) / options.processes), connections, trips: options.trips, lines: options.lines, products: options.products === "one" ? 1 : PRODUCTS,
+        run, url: stores[index % stores.length].url, buyers: Math.floor((options.buyers + options.processes - 1 - index) / options.processes), connections, trips: options.trips, plans: options.plans, lines: options.lines, products: options.products === "one" ? 1 : PRODUCTS,
       } });
       await ready;
     }));

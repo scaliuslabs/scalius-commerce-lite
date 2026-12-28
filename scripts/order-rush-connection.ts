@@ -10,11 +10,13 @@
  * `--trips store` keeps the store's own transport on the same open connections: each transaction then has one to
  * itself for as many trips as the store takes.
  */
+import { createHash } from "node:crypto";
 import { Client, type Client as PgClient } from "pg";
 import type { PostgresFullResult, PostgresHttpConnection } from "../packages/database/src/postgres-callbacks";
 import { connectNativePostgres as storeTransport } from "../packages/database/src/postgres-native";
 
 export type Trips = "one" | "store";
+export type Plans = "new" | "kept";
 
 interface Statement {
   text: string;
@@ -50,8 +52,23 @@ async function openSession(url: string): Promise<Session> {
   return session;
 }
 
+/**
+ * A statement's name on its connection (`--plans kept`): PostgreSQL then plans it once a connection, not once an
+ * order. Null when it plans each statement anew, as a transport without lasting connections makes it do.
+ */
+let nameOf: ((text: string) => string) | null = null;
+function keptNames(): (text: string) => string {
+  const names = new Map<string, string>();
+  return (text) => {
+    let name = names.get(text);
+    if (!name) names.set(text, name = `s${createHash("sha1").update(text).digest("hex")}`);
+    return name;
+  };
+}
+
 /** Opens the connections before the first buyer, so no order pays for one. */
-export async function openConnections(url: string, count: number, trips: Trips): Promise<void> {
+export async function openConnections(url: string, count: number, trips: Trips, plans: Plans = "new"): Promise<void> {
+  nameOf = plans === "kept" ? keptNames() : null;
   sessions.push(...await Promise.all(Array.from({ length: count }, () => openSession(url))));
   connection = trips === "one" ? inOneTrip() : inStoreTrips(url);
 }
@@ -87,7 +104,9 @@ async function send(statements: readonly Statement[]): Promise<PostgresFullResul
   // One write to the socket, not one a statement.
   const { stream } = (session.client as unknown as { connection: { stream: { cork(): void; uncork(): void } } }).connection;
   stream.cork();
-  const sent = statements.map((statement) => session.client.query({ ...statement, rowMode: "array" }));
+  const sent = statements.map((statement) => session.client.query({
+    ...statement, ...(nameOf && statement.values.length > 0 ? { name: nameOf(statement.text) } : {}), rowMode: "array",
+  }));
   stream.uncork();
   const settled = await Promise.allSettled(sent);
   session.waiting -= 1;
