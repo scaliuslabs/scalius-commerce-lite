@@ -1,5 +1,10 @@
 <p align="center">
-  <a href="https://scalius.com"><picture><source media="(prefers-color-scheme: dark)" srcset="apps/admin-v2/public/logo-dark.png" /><img alt="Scalius Commerce Lite" src="apps/admin-v2/public/logo-light.png" width="200" /></picture></a>
+  <a href="https://scalius.com">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="apps/admin-v2/public/logo-dark.png" />
+      <img alt="Scalius Commerce Lite" src="apps/admin-v2/public/logo-light.png" width="200" />
+    </picture>
+  </a>
 </p>
 
 <h1 align="center">
