@@ -1512,7 +1512,8 @@ export async function reconcileDueRefundAttempts(
       lte(refundAttempts.nextProbeAt, nowSeconds),
       or(isNull(refundAttempts.claimExpiresAt), lte(refundAttempts.claimExpiresAt, nowSeconds)),
     ))
-    .orderBy(asc(refundAttempts.createdAt))
+    // The one due longest first: each look puts an attempt behind those that waited meanwhile.
+    .orderBy(asc(refundAttempts.nextProbeAt), asc(refundAttempts.createdAt))
     .limit(limit + 1);
 
   const result: RefundReconciliationResult = {
