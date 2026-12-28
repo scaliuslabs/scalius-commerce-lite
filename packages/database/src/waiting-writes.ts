@@ -12,6 +12,7 @@
 // decides on, and then asks. The test databases read every batch and refuse one
 // that does not (testing/batch-rules.ts).
 
+import { PASS_OVER_TAKEN_ROWS } from "./postgres-sqlite-profile";
 import { RATE_COUNTER_TABLES, writtenTable } from "./read-observer";
 
 /** Rows that unrelated writers meet on. */
@@ -24,17 +25,20 @@ const WAITING_TABLES: ReadonlySet<string> = new Set([
   // What a sale leaves for the next drain to do, and the listing row it moves.
   "sellable_changes",
   "product_buyer_state",
-  // Every order's drain picks from the same due events.
-  "event_outbox",
   // One bell and one inbox for the whole staff.
   "staff_alert_state",
   "conversation_inbox_counts",
   ...RATE_COUNTER_TABLES,
 ]);
 
-/** Whether a write of these statements waits for the rows it meets. A new order does: its code, its app's records and its customer are shared too. */
+/**
+ * Whether a write of these statements waits for the rows it meets. A new order does: its code, its app's records and
+ * its customer are shared too. So does a claim that passes over the rows another one is taking: every order's drain
+ * picks from the same due events, and one that a neighbour took since is no reason to start again.
+ */
 export function waitsForRows(statements: Iterable<string>): boolean {
   for (const sql of statements) {
+    if (sql.includes(PASS_OVER_TAKEN_ROWS)) return true;
     const table = writtenTable(sql);
     if (table !== null && (WAITING_TABLES.has(table) || (table === "orders" && /^\s*insert/i.test(sql)))) return true;
   }
