@@ -39,18 +39,16 @@ const FIELD_LABELS: Record<keyof ProductFormValues, ProductMessageKey> = {
   customizationSchema: "buyerInputs",
 };
 
-/** Product fields an edit sends only when the merchant changed them ("omit to keep"). */
-export type ProductSubmitChanges = Partial<Record<"customizationSchema" | "fulfillmentKind" | "isGiftCard" | "warrantyPolicyId" | "brandId", boolean>>;
+/** Product fields the API keeps when an edit leaves them out: sent only when the merchant changed them. */
+const KEPT_FIELDS = [
+  "customizationSchema", "fulfillmentKind", "isGiftCard", "warrantyPolicyId", "brandId",
+  "shippingProfileId", "noIndex", "excludeFromSitemap", "attributes", "additionalInfo",
+] as const satisfies ReadonlyArray<keyof ProductFormValues>;
+export type ProductSubmitChanges = Partial<Record<(typeof KEPT_FIELDS)[number], boolean>>;
 
 /** The "omit to keep" fields the merchant changed, from the form's dirty state. */
 export function productSubmitChanges(dirty: Partial<Record<keyof ProductFormValues, unknown>>): ProductSubmitChanges {
-  return {
-    customizationSchema: Boolean(dirty.customizationSchema),
-    fulfillmentKind: Boolean(dirty.fulfillmentKind),
-    isGiftCard: Boolean(dirty.isGiftCard),
-    warrantyPolicyId: Boolean(dirty.warrantyPolicyId),
-    brandId: Boolean(dirty.brandId),
-  };
+  return Object.fromEntries(KEPT_FIELDS.map((field) => [field, Boolean(dirty[field])]));
 }
 
 export function productFieldLabel(field: keyof ProductFormValues): string {
@@ -85,6 +83,7 @@ export function formatFormValuesForSubmission(
   const sendWarranty = changed ? changed.warrantyPolicyId === true : values.warrantyPolicyId !== null;
   // The brand is "omit to keep" too: an edit sends it only when changed.
   const sendBrand = changed ? changed.brandId === true : values.brandId !== null;
+  const send = (field: keyof ProductSubmitChanges) => !changed || changed[field] === true;
   return {
     ...(sendInputs ? { customizationSchema: customizationInput(values.customizationSchema) } : {}),
     ...(sendKind && values.fulfillmentKind !== "mixed" ? { fulfillmentKind: values.fulfillmentKind } : {}),
@@ -101,12 +100,12 @@ export function formatFormValuesForSubmission(
     discountPercentage:
       !values.variantPriced && values.discountType === "percentage" ? values.discountPercentage : 0,
     discountAmount: !values.variantPriced && values.discountType === "flat" ? values.discountAmount : 0,
-    shippingProfileId: values.shippingProfileId,
+    ...(send("shippingProfileId") ? { shippingProfileId: values.shippingProfileId } : {}),
     metaTitle: values.metaTitle,
     metaDescription: values.metaDescription?.trim() || null,
     canonicalPath: values.canonicalPath,
-    noIndex: values.noIndex,
-    excludeFromSitemap: values.excludeFromSitemap,
+    ...(send("noIndex") ? { noIndex: values.noIndex } : {}),
+    ...(send("excludeFromSitemap") ? { excludeFromSitemap: values.excludeFromSitemap } : {}),
     productCondition: values.productCondition,
     slug: values.slug,
     // A new handle keeps the old address working unless the merchant unticked it.
@@ -117,13 +116,7 @@ export function formatFormValuesForSubmission(
       altText: item.altText.trim() || null,
       isPrimary: item.isPrimary,
     })),
-    attributes: values.attributes?.map(({ attributeId, value }) => ({
-      attributeId,
-      value,
-    })) ?? [],
-    additionalInfo: values.additionalInfo?.map((item, sortOrder) => ({
-      ...item,
-      sortOrder,
-    })) ?? [],
+    ...(send("attributes") ? { attributes: values.attributes?.map(({ attributeId, value }) => ({ attributeId, value })) ?? [] } : {}),
+    ...(send("additionalInfo") ? { additionalInfo: values.additionalInfo?.map((item, sortOrder) => ({ ...item, sortOrder })) ?? [] } : {}),
   };
 }
