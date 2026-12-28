@@ -70,6 +70,22 @@ export const NOTIFICATION_VARIABLES = [
 export type NotificationVariable = (typeof NOTIFICATION_VARIABLES)[number];
 export type NotificationVariableValues = Partial<Record<NotificationVariable, string>>;
 
+/** The variables a buyer types: anybody can order, or send a gift, in any name to anybody's address. */
+const BUYER_TYPED: ReadonlySet<string> = new Set<NotificationVariable>([
+  "customer_name", "gift_card_message", "gift_card_sender", "gift_card_recipient",
+]);
+
+/**
+ * What a buyer typed, with every web address in it spaced apart ("evil. com"),
+ * so neither this mail nor the app that shows it makes a link of it: the
+ * store's mail never carries a stranger's link. An e-mail address stays whole.
+ */
+export function unlinked(typed: string): string {
+  return typed.replace(/\S+/g, (word) => /^[^\s@/]+@[^\s@/]+$/.test(word)
+    ? word
+    : word.replace(/:(?=\/\/)/g, ": ").replace(/([.\u3002\uff0e\uff61])(?=\p{L})/gu, "$1 "));
+}
+
 const ORDER_VARIABLES: readonly NotificationVariable[] = [
   "customer_name",
   "order_number",
@@ -254,7 +270,7 @@ function fillLine(line: string, values: NotificationVariableValues): { text: str
     used += 1;
     const raw = Object.hasOwn(values, name) ? values[name as NotificationVariable] : undefined;
     const value = raw?.replace(/[\s\uE000]+/g, " ").trim();
-    if (value) return value;
+    if (value) return BUYER_TYPED.has(name) ? unlinked(value) : value;
     empty += 1;
     return HOLE;
   });
@@ -489,7 +505,7 @@ export function renderOrderEmail(input: {
   if (amounts) {
     summary.push({ label: copy.subtotal, value: amounts.subtotal });
     for (const addOn of amounts.addOns ?? []) {
-      summary.push({ label: addOn.title, value: addOn.amount, details: addOn.details.map((line) => line.replace(/\s+/g, " ").trim()).filter(Boolean) });
+      summary.push({ label: addOn.title, value: addOn.amount, details: addOn.details.map((line) => unlinked(line).replace(/\s+/g, " ").trim()).filter(Boolean) });
     }
     if (amounts.delivery) summary.push(amounts.delivery);
     summary.push(...amounts.discounts, ...amounts.charges);
@@ -503,12 +519,14 @@ export function renderOrderEmail(input: {
     if (amounts.due) summary.push({ label: copy.amountDue, value: amounts.due });
   }
   const payment = paymentLine(language, facts.payment);
-  const { mode, lines: recipientLines } = facts.recipient;
+  const { mode } = facts.recipient;
+  const recipientLines = facts.recipient.lines.map(unlinked);
+  const appAnswers = (facts.appAnswers ?? []).map((group) => ({ appName: group.appName, lines: group.lines.map(unlinked) }));
   const recipientHeading = mode === "ship" ? copy.deliveryAddress : mode === "pickup" ? copy.pickup : copy.contact;
   const lines = facts.items.map((item) => ({
     name: item.name || copy.itemUnavailable,
     variant: item.variant,
-    properties: (item.properties ?? []).map((line) => line.replace(/\s+/g, " ").trim()).filter(Boolean),
+    properties: (item.properties ?? []).map((line) => unlinked(line).replace(/\s+/g, " ").trim()).filter(Boolean),
     // The count in the reader's digits, as the money is.
     quantity: item.unitPrice
       ? `${count(item.quantity)} × ${item.unitPrice}`
@@ -534,7 +552,7 @@ export function renderOrderEmail(input: {
     amounts ? "" : copy.amountsUnavailable,
     `${copy.payment}: ${payment}`,
     recipientLines.length ? `${recipientHeading}\n${recipientLines.join("\n")}` : "",
-    ...(facts.appAnswers ?? []).map((group) => `${group.appName}\n${group.lines.join("\n")}`),
+    ...appAnswers.map((group) => `${group.appName}\n${group.lines.join("\n")}`),
     origin ? `${copy.visitStore}: ${origin}/` : "",
     support.length ? `${copy.needHelp}\n${support.map((contact) => contact.label).join("\n")}` : "",
   ].filter(Boolean).join("\n\n");
@@ -557,7 +575,7 @@ ${summary.length ? `<table aria-label="${escapeHtml(copy.orderSummary)}" style="
   }).join("")}</table>` : `<p style="${MUTED}">${escapeHtml(copy.amountsUnavailable)}</p>`}
 <p style="margin:16px 0 0;"><strong>${escapeHtml(copy.payment)}:</strong> ${escapeHtml(payment)}</p>
 ${recipientLines.length ? `<h2 style="${SECTION}">${escapeHtml(recipientHeading)}</h2><p style="margin:0;">${recipientLines.map((line) => escapeHtml(line)).join("<br>")}</p>` : ""}
-${(facts.appAnswers ?? []).map((group) => `<h2 style="${SECTION}">${escapeHtml(group.appName)}</h2><p style="margin:0;">${group.lines.map((line) => escapeHtml(line)).join("<br>")}</p>`).join("")}
+${appAnswers.map((group) => `<h2 style="${SECTION}">${escapeHtml(group.appName)}</h2><p style="margin:0;">${group.lines.map((line) => escapeHtml(line)).join("<br>")}</p>`).join("")}
 ${support.length ? `<div style="margin-top:24px;border-top:1px solid #dadce0;padding-top:16px;"><p style="margin:0 0 8px;">${escapeHtml(copy.needHelp)}</p>${support.map((contact) => `<p style="margin:4px 0;"><a href="${escapeHtml(contact.href)}" style="color:${link};">${escapeHtml(contact.label)}</a></p>`).join("")}</div>` : ""}
 </div></body></html>`;
   return { subject, html, text };
