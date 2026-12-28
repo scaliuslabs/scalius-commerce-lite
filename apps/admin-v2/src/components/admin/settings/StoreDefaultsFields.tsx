@@ -32,9 +32,9 @@ function useStoreDefaultsForm() {
   return useSettingsForm<StoreDefaultsPayload>({
     queryKey: storeDefaultsQuery.queryKey,
     fetchFn: readStoreDefaults,
-    saveFn: async (draft, expectedRevision) => {
+    saveFn: async (draft, expectedRevision, changed) => {
       const saved = await apiData(postApiV1AdminSettingsStoreDefaults({
-        body: { expectedRevision, timeZone: draft.timeZone, unitSystem: draft.unitSystem, weightUnit: draft.weightUnit },
+        body: { expectedRevision, ...changed(({ timeZone, unitSystem, weightUnit }) => ({ timeZone, unitSystem, weightUnit })) },
       }));
       setStoreTimeZone(saved.timeZone);
       // The countries are Settings → Markets'; this card leaves them as read.

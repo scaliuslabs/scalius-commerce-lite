@@ -65,7 +65,8 @@ import {
   marketEditorQueryOptions,
   marketForm,
   marketFormProblems,
-  marketUpdateBody,
+  marketBody,
+  MARKET_BODY_NEEDS,
   addressEndings,
   marketAddresses,
   presencePath,
@@ -100,7 +101,8 @@ export function MarketEditor({ marketId }: { marketId: string }) {
   const form = useSettingsForm<MarketForm, MarketForm & { revision: number }>({
     queryKey: editor.queryKey,
     fetchFn: () => fetchMarketForm(marketId),
-    saveFn: async (draft, expectedRevision) => marketForm(await saveMarket(marketId, marketUpdateBody(draft, expectedRevision))),
+    saveFn: async (_draft, expectedRevision, changed) =>
+      marketForm(await saveMarket(marketId, { ...changed(marketBody, MARKET_BODY_NEEDS), expectedRevision })),
     resolveSavedValues: (result) => result,
     defaultValues: EMPTY_MARKET_FORM,
     invalidateQueryKeys: marketWriteInvalidations(),

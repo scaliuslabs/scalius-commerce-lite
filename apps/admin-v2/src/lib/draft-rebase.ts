@@ -54,7 +54,7 @@ function bothChanged(base: unknown, theirs: unknown, mine: unknown): boolean {
 }
 
 /** Whether a newer save and the draft clash: in one field, or in a group that changes together. */
-function saveClash<T extends object>(base: T, theirs: T, mine: T, groups: (keyof T)[][]): boolean {
+export function saveClash<T extends object>(base: T, theirs: T, mine: T, groups: (keyof T)[][] = []): boolean {
   const differ = (a: T, b: T, keys: (keyof T)[]) => keys.some((key) => !sameFormValue(a[key], b[key]));
   return bothChanged(base, theirs, mine)
     || groups.some((group) => differ(base, theirs, group) && differ(base, mine, group) && differ(theirs, mine, group));

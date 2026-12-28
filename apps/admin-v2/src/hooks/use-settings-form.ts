@@ -10,7 +10,7 @@ import { savedNotOnText } from "~/i18n/api-refusals";
 import { saveBarMessages } from "~/i18n/save-bar";
 import type { MergeOptions } from "~/lib/three-way-merge";
 import { freshDraft, mergeUneditedFields, rebaseSettingsDraft, type SettingsDraft } from "~/lib/draft-rebase";
-import { sameFormValue } from "~/lib/form-values";
+import { changedBody, sameFormValue, type ChangedBody } from "~/lib/form-values";
 import { useCommand } from "~/lib/use-command";
 
 /**
@@ -23,8 +23,12 @@ interface UseSettingsFormOptions<T extends object, SaveResult, R extends Setting
   queryKey: readonly unknown[];
   /** The GET payload; its `revision` is kept apart from the form values. */
   fetchFn: () => Promise<Partial<T>>;
-  /** Sends the values with the revision they were loaded at (`expectedRevision`). */
-  saveFn: (values: T, expectedRevision: R) => Promise<SaveResult>;
+  /**
+   * Sends the save at the revision the values were loaded at (`expectedRevision`).
+   * `changed(toBody)` is the part of the body this person changed: all an endpoint
+   * that takes partial changes needs.
+   */
+  saveFn: (values: T, expectedRevision: R, changed: ChangedBody<T>) => Promise<SaveResult>;
   resolveSavedValues?: (result: SaveResult, submittedValues: T) => T | undefined;
   defaultValues: T;
   /** The same editable representation for cached reads, reloads and save acknowledgements. */
@@ -183,7 +187,7 @@ export function useSettingsForm<
         : pinned;
       const draft = current.values;
       try {
-        const result = await saveFn(draft, current.baseRevision as R);
+        const result = await saveFn(draft, current.baseRevision as R, changedBody(draft, current.base));
         return { result, submitted: draft, merged: false, savedKey };
       } catch (error) {
         if (!readSettingsRevisionConflict(error)) throw error;
@@ -197,7 +201,7 @@ export function useSettingsForm<
           base: merged.theirs,
           baseRevision: merged.revision,
         }));
-        const result = await saveFn(merged.values, merged.revision);
+        const result = await saveFn(merged.values, merged.revision, changedBody(merged.values, merged.theirs));
         return { result, submitted: merged.values, merged: true, savedKey };
       }
     },

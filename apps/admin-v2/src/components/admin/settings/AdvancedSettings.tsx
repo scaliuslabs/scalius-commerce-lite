@@ -28,7 +28,8 @@ import { Textarea } from "~/components/ui/textarea";
 import { useHasPermission, usePermissions } from "~/contexts/PermissionContext";
 import { useSettingsForm } from "~/hooks/use-settings-form";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
-import { apiData, type ApiResult } from "~/lib/api";
+import { apiData, type ApiBody, type ApiResult } from "~/lib/api";
+import type { ChangedBody } from "~/lib/form-values";
 import {
   catalogueImageHostsQuery,
   mediaQuery,
@@ -157,9 +158,12 @@ export function TrustedWebsitesCard() {
     label: t("trustedTitle"),
     queryKey: trustedWebsitesQuery.queryKey,
     fetchFn: trustedWebsitesQuery.queryFn,
-    saveFn: (draft, expectedRevision) =>
+    saveFn: (_draft, expectedRevision, changed) =>
       apiData(postApiV1AdminSettingsSecurity({
-        body: { cspAllowedDomains: serializeMerchantCspSources(draft.sources), imageSources: serializeMerchantCspSources(draft.images), expectedRevision },
+        body: {
+          expectedRevision,
+          ...changed((draft) => ({ cspAllowedDomains: serializeMerchantCspSources(draft.sources), imageSources: serializeMerchantCspSources(draft.images) })),
+        },
       })),
     defaultValues: { sources: [], images: [] },
     errorMessage: common("saveFailed"),
@@ -228,12 +232,11 @@ function ImageDeliveryFields() {
   const { values, setValue } = useSettingsForm<MediaValues>({
     queryKey: mediaQuery.queryKey,
     fetchFn: mediaQuery.queryFn,
-    saveFn: (draft, expectedRevision) =>
+    saveFn: (_draft, expectedRevision, changed) =>
       apiData(postApiV1AdminSettingsMedia({
         body: {
-          canonicalCdnUrl: draft.canonicalCdnUrl.trim(),
-          canonicalHostAliases: hostsFromLines(draft.aliases),
           expectedRevision,
+          ...changed((draft) => ({ canonicalCdnUrl: draft.canonicalCdnUrl.trim(), canonicalHostAliases: hostsFromLines(draft.aliases) })),
         },
       })),
     defaultValues: { canonicalCdnUrl: "", aliases: "" },
@@ -288,13 +291,13 @@ export function ImageDeliveryCard() {
 // ── Sign-in and access (platform document) ──────────────────────────────
 
 /** The platform PUT is a partial update: each form sends only its fields, and only the store owner's save is taken. */
-function usePlatformForm(pick: (draft: Platform) => Partial<Platform>, problems?: (draft: Platform) => SaveProblem[]) {
+function usePlatformForm(toBody: (changed: ChangedBody<Platform>) => Omit<ApiBody<typeof putApiV1AdminSettingsPlatform>, "expectedRevision">, problems?: (draft: Platform) => SaveProblem[]) {
   const common = useMessages(settingsMessages);
   return useSettingsForm<Platform, Platform>({
     queryKey: platformQuery.queryKey,
     fetchFn: platformQuery.queryFn,
-    saveFn: (draft, expectedRevision) =>
-      apiData(putApiV1AdminSettingsPlatform({ body: { ...pick(draft), expectedRevision } })),
+    saveFn: (_draft, expectedRevision, changed) =>
+      apiData(putApiV1AdminSettingsPlatform({ body: { ...toBody(changed), expectedRevision } })),
     resolveSavedValues: (payload) => payload,
     defaultValues: {} as Platform,
     // The store defaults share the platform document's revision.
@@ -323,14 +326,14 @@ function handoffErrors(handoff: Handoff): Partial<Record<keyof Handoff, HandoffE
 function SingleSignOnFields() {
   const t = useMessages(advancedSettingsMessages);
   const { values, setValues } = usePlatformForm(
-    (draft) => ({
-      identityHandoff: {
-        ...draft.identityHandoff,
-        issuer: draft.identityHandoff.issuer.trim(),
-        audience: draft.identityHandoff.audience.trim(),
-        jwksUrl: draft.identityHandoff.jwksUrl.trim(),
-        localLoginDisabled: draft.identityHandoff.enabled && draft.identityHandoff.localLoginDisabled,
-      },
+    (changed) => ({
+      identityHandoff: changed(({ identityHandoff: handoff }) => ({
+        enabled: handoff.enabled,
+        issuer: handoff.issuer.trim(),
+        audience: handoff.audience.trim(),
+        jwksUrl: handoff.jwksUrl.trim(),
+        localLoginDisabled: handoff.enabled && handoff.localLoginDisabled,
+      })),
     }),
     ({ identityHandoff }) => !identityHandoff ? [] : problemsAt(Object.fromEntries(
       Object.entries(handoffErrors(identityHandoff)).map(([key, error]) => [`sso-${key}`, t(error)]))),
@@ -378,10 +381,10 @@ function SingleSignOnFields() {
 function ConnectedSitesFields() {
   const t = useMessages(advancedSettingsMessages);
   const { values, setValue } = usePlatformForm(
-    (draft) => ({
+    (changed) => changed((draft) => ({
       customerAuthCookieDomain: draft.customerAuthCookieDomain.trim(),
       corsAllowedOrigins: draft.corsAllowedOrigins,
-    }),
+    })),
     ({ customerAuthCookieDomain: domain = "" }) => problemsAt({
       "cookie-domain": domain.trim() && !normalizeCookieDomain(domain.trim()) && t("cookieDomainInvalid"),
     }),
@@ -421,7 +424,7 @@ function SetupTokenCheckbox() {
   const t = useMessages(advancedSettingsMessages);
   const canEdit = usePermissions().isSuperAdmin;
   // The page save bar saves it, so it is a checkbox (DESIGN F9).
-  const { values, setValue } = usePlatformForm((draft) => ({ setupTokenRequired: draft.setupTokenRequired }));
+  const { values, setValue } = usePlatformForm((changed) => changed(({ setupTokenRequired }) => ({ setupTokenRequired })));
   return (
     <div className="border-t border-border px-4 py-3">
       <SettingsCheckbox

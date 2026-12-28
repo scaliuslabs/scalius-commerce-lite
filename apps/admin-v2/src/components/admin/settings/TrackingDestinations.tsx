@@ -198,17 +198,15 @@ function useSectionForm(section: "ga4" | "tiktok", ids: TagIds) {
   const t = useMessages(settingsPrivacyMessages);
   const common = useMessages(settingsMessages);
   const canEdit = usePermissions().hasPermission(ADMIN_PERMISSIONS.ANALYTICS_EDIT);
-  const savedRef = useRef<PrivacyValues>(PRIVACY_DEFAULTS);
   const idsRef = useRef(ids);
   idsRef.current = ids;
   const form = useSettingsForm<PrivacyValues, Loaded, Revisions>({
     label: t(section === "ga4" ? "googleTitle" : "tiktokTitle"),
     queryKey: trackingSettingsQuery.queryKey,
     fetchFn: trackingSettingsQuery.queryFn,
-    saveFn: async (values, revision) => {
-      const body = trackingSaveBody(withTagIds(values, idsRef.current, section), savedRef.current, revision);
+    saveFn: async (values, revision, changed) => {
       // Only this section travels, whatever else the shared document's draft holds.
-      const { notOn, ...saved } = await apiData(postApiV1AdminSettingsTracking({ body: section === "ga4" ? { ga4: body.ga4 } : { tiktok: body.tiktok } }));
+      const { notOn, ...saved } = await apiData(postApiV1AdminSettingsTracking({ body: { [section]: trackingSaveBody(values, changed, revision, idsRef.current)[section] } }));
       return { ...loadedFrom(saved), ...(notOn ? { notOn } : {}) };
     },
     resolveSavedValues: (result) => result,
@@ -227,7 +225,6 @@ function useSectionForm(section: "ga4" | "tiktok", ids: TagIds) {
       return undefined;
     },
   });
-  savedRef.current = form.savedValues;
   return { form, canEdit };
 }
 

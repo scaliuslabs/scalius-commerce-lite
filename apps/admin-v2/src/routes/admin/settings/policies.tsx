@@ -62,9 +62,9 @@ function ReturnPolicyCard({ canEdit }: { canEdit: boolean }) {
     label: t("returnsTitle"),
     queryKey: returnPolicyQuery.queryKey,
     fetchFn: returnPolicyQuery.queryFn,
-    saveFn: (draft, expectedRevision) =>
+    saveFn: (_draft, expectedRevision, changed) =>
       apiData(postApiV1AdminSettingsSeo({
-        body: { returnPolicy: { ...draft, policyUrl: draft.policyUrl.trim() }, expectedRevision },
+        body: { returnPolicy: changed((draft) => ({ ...draft, policyUrl: draft.policyUrl.trim() })), expectedRevision },
       })),
     invalidateQueryKeys: [queryKeys.settings.seo()],
     defaultValues: {} as SeoReturnPolicySettings,

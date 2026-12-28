@@ -28,7 +28,7 @@ import { useSettingsForm } from "~/hooks/use-settings-form";
 import { AdminApiResponseError, readSettingsRevisionConflict } from "~/lib/admin-api-error";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { useProviderPortAccess } from "~/lib/provider-port-access";
-import { apiData, type ApiResult } from "~/lib/api";
+import { apiData, type ApiBody, type ApiResult } from "~/lib/api";
 import { getServerFnError } from "~/lib/api-helpers";
 import {
   checkoutFlowQuery,
@@ -119,16 +119,15 @@ export function useCheckoutFlowForm(problems?: (draft: CheckoutFlow) => SaveProb
     label,
     queryKey: checkoutFlowQuery.queryKey,
     fetchFn: checkoutFlowQuery.queryFn,
-    saveFn: (draft, expectedRevision) =>
+    saveFn: (draft, expectedRevision, changed) =>
       apiData(putApiV1AdminSettingsCheckoutFlow({
         body: {
+          // The API asks for these four with every change.
           guestCheckoutEnabled: draft.guestCheckoutEnabled,
           checkoutMode: draft.checkoutMode,
           partialPaymentEnabled: draft.partialPaymentEnabled,
           partialPaymentAmount: draft.partialPaymentAmount,
-          requireFullBillingAddress: draft.requireFullBillingAddress,
-          requireTermsAcceptance: draft.requireTermsAcceptance,
-          autoFulfilMode: draft.autoFulfilMode,
+          ...changed(({ requireFullBillingAddress, requireTermsAcceptance, autoFulfilMode }) => ({ requireFullBillingAddress, requireTermsAcceptance, autoFulfilMode })),
           expectedRevision,
         },
       })),
@@ -233,10 +232,11 @@ function GatewayFields({
   const { values, setValue } = useSettingsForm<GatewayValues>({
     queryKey: query.queryKey,
     fetchFn: query.queryFn,
-    saveFn: async (draft, expectedRevision) => {
-      const body = {
-        ...draft,
-        enabled: turnOn || missingKeys(draft).length === 0,
+    saveFn: async (draft, expectedRevision, changed) => {
+      const enabled = turnOn || missingKeys(draft).length === 0;
+      const body: ApiBody<typeof postApiV1AdminSettingsStripe> = {
+        ...changed((values) => Object.fromEntries(Object.keys(GATEWAY_KEYS[gateway]).map((key) => [key, String(values[key] ?? "")]))),
+        ...(turnOn || enabled !== draft.enabled ? { enabled } : {}),
         ...(turnOn ? { showAtCheckout: true as const } : {}),
         expectedRevision,
       };
@@ -440,12 +440,13 @@ export function PaymentMethodsCard() {
     label: t("methodsTitle"),
     queryKey: paymentMethodsQuery.queryKey,
     fetchFn: paymentMethodsQuery.queryFn,
-    saveFn: (draft, expectedRevision) =>
+    saveFn: (draft, expectedRevision, changed) =>
       apiData(postApiV1AdminSettingsPaymentMethods({
         body: {
+          // The API asks for the methods and the default with every change.
           enabledMethods: draft.enabledMethods,
           defaultMethod: draft.defaultMethod,
-          ...(draft.netTerms ? { netTerms: draft.netTerms } : {}),
+          ...changed(({ netTerms }) => ({ netTerms })),
           expectedRevision,
         },
       })),

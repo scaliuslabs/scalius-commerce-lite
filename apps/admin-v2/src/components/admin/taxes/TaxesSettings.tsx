@@ -128,17 +128,19 @@ export function TaxCollectionCard() {
     fields: { label: "tax-label" },
     queryKey: taxSettingsQuery.queryKey,
     fetchFn: fetchTaxSettings,
-    saveFn: async (draft, expectedRevision) => {
+    saveFn: async (_draft, expectedRevision, changed) => {
       try {
         const saved = await apiData(patchApiV1AdminResourcesTaxSettings({
           body: {
             expectedRevision,
-            enabled: draft.enabled,
-            taxShipping: draft.taxShipping,
-            defaultTaxClassId: draft.defaultTaxClassId,
-            shippingTaxClassId: draft.taxShipping ? draft.shippingTaxClassId : null,
-            displayLabel: draft.displayLabel.trim(),
-            providerId: draft.providerId,
+            ...changed((draft) => ({
+              enabled: draft.enabled,
+              taxShipping: draft.taxShipping,
+              defaultTaxClassId: draft.defaultTaxClassId,
+              shippingTaxClassId: draft.taxShipping ? draft.shippingTaxClassId : null,
+              displayLabel: draft.displayLabel.trim(),
+              providerId: draft.providerId,
+            })),
           },
         }));
         return saved.taxSettings;

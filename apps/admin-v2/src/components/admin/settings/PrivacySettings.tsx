@@ -4,7 +4,7 @@
 // match on behind "Details". Each destination's tag, sales and test mode live
 // in its own card in Integrations (TrackingDestinations).
 import { seededName } from "~/lib/seeded-names";
-import { Suspense, useRef } from "react";
+import { Suspense } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { postApiV1AdminSettingsTracking } from "@scalius/api-client/sdk";
 import { CONSENT_REGIMES, consentRegimeFor, type ConsentRegime } from "@scalius/shared/tracking-consent";
@@ -52,21 +52,17 @@ export function CookieBannerCard() {
   const common = useMessages(settingsMessages);
   const canEdit = useHasPermission(ADMIN_PERMISSIONS.ANALYTICS_EDIT);
   const markets = useQuery(marketsQueryOptions());
-  const savedRef = useRef<PrivacyValues>(PRIVACY_DEFAULTS);
   const form = useSettingsForm<PrivacyValues, Loaded, Revisions>({
     label: t("bannerTitle"),
     queryKey: trackingSettingsQuery.queryKey,
     fetchFn: trackingSettingsQuery.queryFn,
-    saveFn: async (values, revision) => {
-      const body = trackingSaveBody(values, savedRef.current, revision);
-      return loadedFrom(await apiData(postApiV1AdminSettingsTracking({ body: { consent: body.consent } })));
-    },
+    saveFn: async (values, revision, changed) =>
+      loadedFrom(await apiData(postApiV1AdminSettingsTracking({ body: { consent: trackingSaveBody(values, changed, revision).consent } }))),
     resolveSavedValues: (result) => result,
     defaultValues: PRIVACY_DEFAULTS,
     errorMessage: common("saveFailed"),
     canEdit,
   });
-  savedRef.current = form.savedValues;
   if (form.isLoadError) return <SettingsLoadFailure title={t("loadSettings")} error={form.loadError} onRetry={form.refetch} />;
   if (!form.isLoaded) return <SettingsCardLoading />;
   const value = form.values.otherRegions;

@@ -233,7 +233,6 @@ export function CustomerNotificationsCard() {
       apiData(putApiV1AdminSettingsNotificationChannels({
         body: {
           channels: serializeCustomerNotificationConfig(buildCustomerNotificationConfig(draft.channels)),
-          whatsappTemplate: draft.whatsappTemplate,
           expectedRevision,
         },
       })),
@@ -408,15 +407,10 @@ function EmailFields() {
   const { values, savedValues, setValue } = useSettingsForm<EmailSettings>({
     queryKey: emailQuery.queryKey,
     fetchFn: emailQuery.queryFn,
-    saveFn: (draft, expectedRevision) => {
-      const body: ApiBody<typeof postApiV1AdminSettingsEmail> = {
-        provider: draft.provider,
-        sender: draft.sender.trim(),
-        expectedRevision,
-      };
-      if (draft.apiKey !== SAVED_SECRET) body.apiKey = draft.apiKey;
-      return apiData(postApiV1AdminSettingsEmail({ body }));
-    },
+    saveFn: (_draft, expectedRevision, changed) =>
+      apiData(postApiV1AdminSettingsEmail({
+        body: { expectedRevision, ...changed(({ provider, sender, apiKey }) => ({ provider, sender: sender.trim(), apiKey })) },
+      })),
     invalidateQueryKeys: [customerRulesQuery.queryKey, authQuery.queryKey],
     defaultValues: {} as EmailSettings,
     errorMessage: common("saveFailed"),
@@ -538,14 +532,16 @@ function WhatsAppFields() {
   const auth = useSettingsForm<AuthSettings, unknown, { customerAuth: number; whatsapp: number }>({
     queryKey: authQuery.queryKey,
     fetchFn: authQuery.queryFn,
-    saveFn: (draft, expectedRevision) =>
+    saveFn: (_draft, expectedRevision, changed) =>
       apiData(postApiV1AdminSettingsAuth({
         body: {
           expectedRevision: { whatsapp: expectedRevision.whatsapp },
-          whatsappAccessToken: draft.whatsappAccessToken,
-          whatsappPhoneNumberId: draft.whatsappPhoneNumberId.trim(),
-          whatsappTemplateName: draft.whatsappTemplateName.trim() || "auth_otp",
-          whatsappTemplateLanguage: draft.whatsappTemplateLanguage.trim() || "en_US",
+          ...changed((draft) => ({
+            whatsappAccessToken: draft.whatsappAccessToken,
+            whatsappPhoneNumberId: draft.whatsappPhoneNumberId.trim(),
+            whatsappTemplateName: draft.whatsappTemplateName.trim() || "auth_otp",
+            whatsappTemplateLanguage: draft.whatsappTemplateLanguage.trim() || "en_US",
+          })),
         },
       })),
     invalidateQueryKeys: [customerRulesQuery.queryKey],
@@ -556,14 +552,17 @@ function WhatsAppFields() {
   const rules = useSettingsForm<CustomerRules>({
     queryKey: customerRulesQuery.queryKey,
     fetchFn: customerRulesQuery.queryFn,
-    saveFn: (draft, expectedRevision) =>
+    saveFn: (draft, expectedRevision, changed) =>
       apiData(putApiV1AdminSettingsNotificationChannels({
         body: {
+          // The API asks for every rule with any change.
           channels: serializeCustomerNotificationConfig(buildCustomerNotificationConfig(draft.channels)),
-          whatsappTemplate: {
-            templateName: draft.whatsappTemplate.templateName.trim() || "order_status_update",
-            languageCode: draft.whatsappTemplate.languageCode.trim() || "en_US",
-          },
+          ...changed(({ whatsappTemplate }) => ({
+            whatsappTemplate: {
+              templateName: whatsappTemplate.templateName.trim() || "order_status_update",
+              languageCode: whatsappTemplate.languageCode.trim() || "en_US",
+            },
+          })),
           expectedRevision,
         },
       })),
