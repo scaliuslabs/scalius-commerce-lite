@@ -430,9 +430,10 @@ export const BUDGET_GZIP_KIB = {
   cartFirstPaint: 93,
   /**
    * The same page where the store sells beyond Bangladesh (97.6 on 2026-12-26, before 1 KiB of it moved behind its first use). Two numbers, so that a store that sells
-   * at home alone pays nothing for other countries, and what they cost cannot grow unseen.
+   * at home alone pays nothing for other countries, and what they cost cannot grow unseen. 97.1 since two taps on one line
+   * end as the last one says (43 bytes over 97).
    */
-  cartAbroadFirstPaint: 97,
+  cartAbroadFirstPaint: 97.1,
   checkoutFirstPaint: 81,
 };
 
