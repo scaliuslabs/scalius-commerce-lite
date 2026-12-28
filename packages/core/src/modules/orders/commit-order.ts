@@ -45,7 +45,6 @@ import {
 import { orderMarketIdSql } from "../markets";
 import { buildAppDiscountFactInserts, orderChargeInserts, pricedForMethodInserts } from "../order-kernel";
 import { createCODTrackingInsertValues } from "../payments";
-import { refreshSoldProducts, soldProductsOf } from "../products";
 import {
     orderItemTaxSnapshotRowColumns,
     orderItemTaxSnapshotRowFields,
@@ -286,11 +285,7 @@ export async function commitOrder(
         }
 
         const reserved = results.slice(facts.length, facts.length + reservation.statements.length);
-        const sold = soldProductsOf(reserved);
-        if (sold.length > 0) {
-            // The order stands whatever happens here: what is left noted, the projection drain works out.
-            await refreshSoldProducts(db, sold).catch((error: unknown) => console.error("[orders/commit] A sold product's card waits for the drain:", error));
-        }
+        await reservation.workOutCards(reserved);
         return {
             orderId: plan.order.id,
             customerId: prelude.customer.id,

@@ -1,6 +1,6 @@
 // Stock an order holds: `reserved_stock` goes up, `stock` stays until the units leave the shelf.
 
-import { catalogBuyerStateRefreshStatementsAfterReservation, noteSoldProducts, channelUnlinkedOnHandSql, effectiveLowStockThresholdSql } from "../products";
+import { catalogBuyerStateRefreshStatementsAfterReservation, noteSoldProducts, refreshSoldProducts, soldProductsOf, channelUnlinkedOnHandSql, effectiveLowStockThresholdSql } from "../products";
 import { eq, and, sql, isNull, SQL, type SQLWrapper } from "drizzle-orm";
 import { inventoryMovements, products, productVariants } from "@scalius/database/schema";
 import { databaseError, isBatchGuardError, isDatabaseError, safeBatch, type Database } from "@scalius/database/client";
@@ -59,7 +59,7 @@ export interface ReserveStockBatchOptions {
   variantStates?: readonly ReservationVariantState[];
   /**
    * The products whose card this changes are noted in the batch and worked out by the caller once it is committed
-   * (`soldProductsOf`, `refreshSoldProducts`): a checkout, whose buyers wait for each other on the SKU's row.
+   * (`workOutCards`): a checkout, whose buyers wait for each other on the SKU's row.
    */
   cardsLater?: boolean;
   /**
@@ -92,15 +92,18 @@ export interface PreparedStockReservationBatch extends ReserveStockBatchResult {
    * rows this plan's own statements returned (the committed after-state).
    */
   availabilityTransitions(statementResults: readonly unknown[]): string[];
+  /** After the commit of a batch prepared with `cardsLater`: works out the cards it changed. What this leaves, the projection drain does. */
+  workOutCards(statementResults: readonly unknown[]): Promise<void>;
 }
 
 const NO_RESERVATION_STATEMENTS = {
   statements: [],
   resolveIdempotentReplay: async () => null,
   availabilityTransitions: () => [],
+  workOutCards: async () => undefined,
 } satisfies Pick<
   PreparedStockReservationBatch,
-  "statements" | "resolveIdempotentReplay" | "availabilityTransitions"
+  "statements" | "resolveIdempotentReplay" | "availabilityTransitions" | "workOutCards"
 >;
 
 function reservationAvailabilityTransitions(
@@ -244,6 +247,10 @@ export async function prepareStockReservationBatch(
     resolveIdempotentReplay,
     availabilityTransitions: (statementResults) =>
       reservationAvailabilityTransitions(statementResults, entries, variants),
+    workOutCards: async (statementResults) => {
+      const sold = soldProductsOf(statementResults);
+      if (sold.length > 0) await refreshSoldProducts(db, sold).catch((error: unknown) => console.error("[inventory/reserve] A sold product's card waits for the drain:", error));
+    },
   };
 }
 
