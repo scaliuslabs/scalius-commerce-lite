@@ -2,9 +2,14 @@ import {
     brands,
     categories,
     collections,
+    customFieldDefinitions,
+    customFieldValues,
     media,
+    objectRecords,
+    objectTypes,
     orderItems,
     pages,
+    pluginInstallations,
     productContentBlocks,
     productMedia,
     productOptionDefinitions,
@@ -13,6 +18,7 @@ import {
     settings,
     themeSettings,
     themeSettingsDrafts,
+    translations,
     user,
 } from "@scalius/database/schema";
 import type { Database } from "@scalius/database/client";
@@ -24,6 +30,11 @@ import { SETTINGS_DOCUMENT_ROW_KEY } from "../../settings-store";
  * Where a file is used. Every place that can hold a media reference is listed
  * here once; the Files list count, the file's "Used in" panel and the
  * permanent-delete guard all read the same sources.
+ *
+ * Not looked at, and said so wherever a file is deleted (`usageNotChecked` in
+ * the dashboard, the operations' descriptions): earlier versions and other
+ * saved designs of the theme, what an app keeps for itself (`plugin_kv`), and
+ * other websites that link to the file.
  */
 export const MEDIA_USAGE_KINDS = [
     "product",
@@ -38,6 +49,11 @@ export const MEDIA_USAGE_KINDS = [
     "social_image",
     "video_cover",
     "staff_photo",
+    "translation",
+    "custom_field",
+    "app_record",
+    "app",
+    "settings",
 ] as const;
 export type MediaUsageKind = (typeof MEDIA_USAGE_KINDS)[number];
 
@@ -65,6 +81,10 @@ const MAX_USAGE_IDS = 100;
 const D1_COMPOUND_SELECT_TERMS = 5;
 
 const hasMediaUrl = (body: SQL) => sql`instr(${body}, 'media/') > 0`;
+/** A file's address or its id (`media_…`), each word for word the condition of an index of the table. */
+const namesMedia = (body: SQLWrapper) => sql`instr(${body}, 'media') > 0`;
+/** A source's body names the file by its address, or by its id as a JSON string. */
+const bodyNames = (body: SQL, id: SQLWrapper, objectKey: SQLWrapper) => sql`(instr(${body}, ${objectKey}) > 0 OR instr(${body}, '"' || ${id} || '"') > 0)`;
 const trashedFlag = (column: SQLWrapper) => sql`CASE WHEN ${column} IS NULL THEN 0 ELSE 1 END`;
 const jsonPart = (path: string) => sql`coalesce(json_extract(${settings.value}, ${path}), '')`;
 const documentRows = (...categories: string[]) => sql`${settings.key} = ${SETTINGS_DOCUMENT_ROW_KEY}
@@ -72,14 +92,15 @@ const documentRows = (...categories: string[]) => sql`${settings.key} = ${SETTIN
     AND ${hasMediaUrl(sql`${settings.value}`)}`;
 
 /**
- * Every free-text surface that can embed a media URL, each one SELECT of
- * (kind, ref_id, name, trashed, body), aliased so any of them can lead a
- * group. Rows without any media URL are skipped before the per-file
- * substring match. The theme names files by id (`themeNamesMedia`).
+ * Every free-text surface that can embed a media URL or, as JSON, a media id,
+ * each one SELECT of (kind, ref_id, name, trashed, body), aliased so any of
+ * them can lead a group. Rows without any are skipped before the per-file
+ * substring match. The theme is matched for each file (`themeNamesMedia`).
  */
 function textReferenceSources(): SQL[] {
-    const categoryBody = sql`coalesce(${categories.imageUrl}, '') || ' ' || coalesce(${categories.content}, '')`;
-    const collectionBody = sql`coalesce(${collections.content}, '')`;
+    const categoryBody = sql`coalesce(${categories.imageUrl}, '') || ' ' || coalesce(${categories.description}, '') || ' ' || coalesce(${categories.content}, '')`;
+    const collectionBody = sql`coalesce(${collections.description}, '') || ' ' || coalesce(${collections.content}, '')`;
+    const brandBody = sql`coalesce(${brands.description}, '')`;
     const pageBody = sql`coalesce(${pages.featuredImage}, '') || ' ' || ${pages.content}`;
     const productBody = sql`coalesce(${products.description}, '')`;
     const userImage = sql`coalesce(${user.image}, '')`;
@@ -106,6 +127,23 @@ function textReferenceSources(): SQL[] {
             FROM ${settings} WHERE ${documentRows(seoDocument.key)}`,
         sql`SELECT 'staff_photo' AS kind, ${user.id} AS ref_id, ${user.name} AS name, 0 AS trashed, ${userImage} AS body
             FROM ${user} WHERE ${hasMediaUrl(userImage)}`,
+        sql`SELECT 'brand' AS kind, ${brands.id} AS ref_id, ${brands.name} AS name, ${trashedFlag(brands.deletedAt)} AS trashed, ${brandBody} AS body
+            FROM ${brands} WHERE ${hasMediaUrl(brandBody)}`,
+        sql`SELECT 'translation' AS kind, ${translations.resourceId} AS ref_id, nullif(${translations.searchName}, '') AS name, 0 AS trashed, ${translations.fields} AS body
+            FROM ${translations} WHERE ${namesMedia(translations.fields)}`,
+        // A field's one value is its plain text; a list is JSON.
+        sql`SELECT 'custom_field' AS kind, ${customFieldDefinitions.id} AS ref_id, ${customFieldDefinitions.name} AS name, 0 AS trashed, '"' || ${customFieldValues.value} || '"' AS body
+            FROM ${customFieldValues} INNER JOIN ${customFieldDefinitions} ON ${customFieldDefinitions.id} = ${customFieldValues.definitionId}
+            WHERE ${namesMedia(customFieldValues.value)}`,
+        sql`SELECT 'app_record' AS kind, ${objectTypes.id} AS ref_id, ${objectTypes.name} AS name, 0 AS trashed, ${objectRecords.dataJson} AS body
+            FROM ${objectRecords} INNER JOIN ${objectTypes} ON ${objectTypes.id} = ${objectRecords.typeId}
+            WHERE ${namesMedia(objectRecords.dataJson)}`,
+        sql`SELECT 'app' AS kind, ${pluginInstallations.pluginId} AS ref_id, json_extract(${pluginInstallations.manifestJson}, '$.name') AS name, 0 AS trashed, ${pluginInstallations.settingsJson} AS body
+            FROM ${pluginInstallations} WHERE ${namesMedia(pluginInstallations.settingsJson)}`,
+        // Any other settings page that holds an address.
+        sql`SELECT 'settings' AS kind, '' AS ref_id, NULL AS name, 0 AS trashed, ${settings.value} AS body
+            FROM ${settings} WHERE ${settings.key} = ${SETTINGS_DOCUMENT_ROW_KEY}
+                AND ${settings.category} NOT IN (${businessDocument.key}, ${seoDocument.key}) AND ${hasMediaUrl(sql`${settings.value}`)}`,
     ];
 }
 
@@ -133,12 +171,12 @@ const blockNamesMedia = (mediaId: SQL) =>
 /**
  * The published theme and its draft name files by id (brand logo and tab
  * icon, hero slides, section images) as JSON string values, matched the
- * same exact-quoted way. Version history is not a place: restoring an old
- * version whose image is gone shows the slot empty.
+ * same exact-quoted way, and by address in a text. Version history is not a
+ * place: restoring an old version whose image is gone shows the slot empty.
  */
-const themeNamesMedia = (mediaId: SQL) => sql`(
-    EXISTS (SELECT 1 FROM ${themeSettings} WHERE instr(${themeSettings.colors}, '"' || ${mediaId} || '"') > 0)
-    OR EXISTS (SELECT 1 FROM ${themeSettingsDrafts} WHERE instr(${themeSettingsDrafts.theme}, '"' || ${mediaId} || '"') > 0)
+const themeNamesMedia = (mediaId: SQL, objectKey: SQL) => sql`(
+    EXISTS (SELECT 1 FROM ${themeSettings} WHERE ${bodyNames(sql`${themeSettings.colors}`, mediaId, objectKey)})
+    OR EXISTS (SELECT 1 FROM ${themeSettingsDrafts} WHERE ${bodyNames(sql`${themeSettingsDrafts.theme}`, mediaId, objectKey)})
 )`;
 
 type UsageRow = { media_id: string; kind: MediaUsageKind; ref_id: string; name: string | null; trashed: number };
@@ -172,7 +210,7 @@ async function loadUsageRows(db: Database, ids: readonly string[]): Promise<Usag
         UNION ALL
         SELECT theme_file.id, 'theme', '', NULL, 0
         FROM ${media} AS theme_file
-        WHERE theme_file.id IN ${idSet(ids)} AND ${themeNamesMedia(sql`theme_file.id`)}`);
+        WHERE theme_file.id IN ${idSet(ids)} AND ${themeNamesMedia(sql`theme_file.id`, sql`theme_file.object_key`)}`);
     // An option value's swatch image (0196): the product it shows on. Its own
     // read, since D1 takes at most five terms in one compound SELECT. A value
     // or option the merchant removed keeps its swatch (brought back, it shows
@@ -191,7 +229,7 @@ async function loadUsageRows(db: Database, ids: readonly string[]): Promise<Usag
             WITH text_references AS MATERIALIZED (${group})
             SELECT k.id AS media_id, t.kind AS kind, t.ref_id AS ref_id, t.name AS name, t.trashed AS trashed
             FROM ${media} AS k
-            INNER JOIN text_references AS t ON instr(t.body, k.object_key) > 0
+            INNER JOIN text_references AS t ON ${bodyNames(sql`t.body`, sql`k.id`, sql`k.object_key`)}
             WHERE k.id IN ${idSet(ids)}`));
     }
     return rows;
@@ -264,11 +302,11 @@ export async function loadMediaUsage(db: Database, id: string): Promise<MediaUsa
 /**
  * Atomic guard for the permanent-delete claim: no product photo, live option
  * value's swatch (a removed value or option never blocks it), video cover, brand logo, theme (published or draft), order
- * snapshot or saved text surface may still point at the file.
+ * snapshot or saved text surface (an app's settings, a custom field, a translation) may still point at the file.
  */
 export function noMediaUsage(id: string, objectKey: string): SQL {
     const textGuards = textReferenceGroups().map((group) => sql`NOT EXISTS (
-        SELECT 1 FROM (${group}) AS t WHERE instr(t.body, ${objectKey}) > 0
+        SELECT 1 FROM (${group}) AS t WHERE ${bodyNames(sql`t.body`, sql`${id}`, sql`${objectKey}`)}
     )`);
     return sql`NOT EXISTS (
         SELECT 1 FROM ${productMedia} WHERE ${productMedia.mediaId} = ${id}
@@ -285,5 +323,5 @@ export function noMediaUsage(id: string, objectKey: string): SQL {
         SELECT 1 FROM ${brands} WHERE ${brands.logoMediaId} = ${id}
     ) AND NOT EXISTS (
         SELECT 1 FROM ${productContentBlocks} WHERE ${blockNamesMedia(sql`${id}`)}
-    ) AND NOT ${themeNamesMedia(sql`${id}`)} AND ${sql.join(textGuards, sql` AND `)}`;
+    ) AND NOT ${themeNamesMedia(sql`${id}`, sql`${objectKey}`)} AND ${sql.join(textGuards, sql` AND `)}`;
 }

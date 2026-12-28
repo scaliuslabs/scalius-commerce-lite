@@ -31,6 +31,7 @@ import {
   verifyObservedRefund,
   type PaymentCommandDeps,
   type PaymentEvent,
+  type SessionCloseDeps,
 } from "@scalius/core/modules/payments";
 import { processExistingMetaPurchaseOutboxForOrder } from "@scalius/core/integrations/meta/purchase-outbox";
 import { processTrackingDeliveriesForOrder } from "@scalius/core/integrations/tracking/deliveries";
@@ -152,7 +153,7 @@ export async function drainPaymentEvents(
 }
 
 /** What a command or a session close needs: the gateways, the key, and the kernel's event intake. */
-function paymentCommandDeps(db: Database, env: Env, ctx: ExecutionContext): PaymentCommandDeps {
+function paymentCommandDeps(db: Database, env: Env, ctx: ExecutionContext): PaymentCommandDeps & SessionCloseDeps {
   return {
     providers: appPaymentProvidersLoader(env, db, ctx),
     encryptionKey: getCredentialEncryptionKey(env as unknown as Record<string, unknown>),

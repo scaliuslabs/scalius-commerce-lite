@@ -102,6 +102,8 @@ export interface MessageCopy {
   adPurchasesHeld: { title: (platform: string) => string; body: (platform: string, days: number) => string };
   /** Staff push when a market's exchange rate app has given no new rate for half a day; `stopped`: orders there are refused already. */
   oldRate: { title: (market: string, stopped: boolean) => string; body: (app: string, stopped: boolean) => string };
+  /** Staff push when saved settings hold a value that does not parse. `names` lists them ("checkout: partialPaymentAmount"). */
+  settingsUnreadable: { title: string; body: (names: string) => string };
   /** Staff push when a gateway's payment events cannot be verified: its settings are missing or unreadable. */
   paymentCallbacksRefused: { title: (gateway: string) => string; body: (gateway: string) => string };
   /** Staff push when the platform revoked an AI connection because one of its refresh tokens was used twice. `name` is the connection's name. */
@@ -252,6 +254,10 @@ const EN: MessageCopy = {
   codeTemplateRefused: {
     title: "WhatsApp sign-in codes are not going out",
     body: "Meta refused your sign-in code template. In WhatsApp Manager, check that it is an approved Authentication template with a copy code button. Then check its name and language in Settings → Notifications.",
+  },
+  settingsUnreadable: {
+    title: "A saved setting can't be read",
+    body: (names) => `Your store uses the default in its place: ${names}. Nothing else is affected, and the saved value is still there. Open that page in Settings, choose the value again and save.`,
   },
   oldRate: {
     title: (market, stopped) => stopped ? `Buyers in ${market} can't order` : `Buyers in ${market} can't order for much longer`,
@@ -413,6 +419,10 @@ const BN: MessageCopy = {
   codeTemplateRefused: {
     title: "হোয়াটসঅ্যাপে সাইন-ইন কোড যাচ্ছে না",
     body: "Meta আপনার সাইন-ইন কোডের টেমপ্লেট গ্রহণ করেনি। WhatsApp Manager-এ দেখুন এটি কপি কোড বোতামসহ অনুমোদিত Authentication টেমপ্লেট কি না। তারপর সেটিংস → নোটিফিকেশন থেকে এর নাম ও ভাষা মিলিয়ে নিন।",
+  },
+  settingsUnreadable: {
+    title: "সেভ করা একটি সেটিং পড়া যাচ্ছে না",
+    body: (names) => `আপনার স্টোর এর জায়গায় ডিফল্ট মান ব্যবহার করছে: ${names}। অন্য কিছু বদলায়নি, আর সেভ করা মানটি এখনও আছে। সেটিংসে ওই পাতা খুলে মানটি আবার বেছে সেভ করুন।`,
   },
   oldRate: {
     title: (market, stopped) => stopped ? `${market}-এর কাস্টমাররা অর্ডার করতে পারছেন না` : `${market}-এর কাস্টমাররা আর বেশিক্ষণ অর্ডার করতে পারবেন না`,

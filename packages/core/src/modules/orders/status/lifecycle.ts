@@ -2,7 +2,7 @@
 import { cashForDueMinor } from "@scalius/shared/currency-policy";
 import { buildBatchGuard, chunkForD1, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
 import { refusalOfBlock, type OrderRunRefusal } from "@scalius/shared/bulk-order-refusals";
-import { refusalOfError, refusedOrder, type BulkOrderActionResult } from "../run-refusal";
+import { refusalOfError, refusedCancelRequested, refusedOrder, type BulkOrderActionResult } from "../run-refusal";
 import { orderHoldsNoMoney, orderMoneyDue, type OrderActionBlock, type OrderMoneyDue } from "@scalius/shared/order-admin-actions";
 import type { BatchItem } from "drizzle-orm/batch";
 import { buildOrderEventInsert, newOrderEventId, orderEventIdForRequest, type OrderEventKind } from "../timeline";
@@ -79,7 +79,7 @@ import { assertGenericAdminOrderStatusTransition } from "./policy";
 import { assertOrderNotOnHold, noOpenOrderHoldCondition } from "../holds";
 import { inJsonArray } from "../../../utils/in-json-array";
 import { abandonedCheckoutInsert, putAwaySql } from "../unplaced";
-import { cancellationPaymentRecordsSafeCondition, giftCardOnlyTenders } from "./action-facts";
+import { cancellationPaymentRecordsSafeCondition, giftCardOnlyTenders, noOpenCancelRequestCondition } from "./action-facts";
 import { orderActionFactsSelection, orderActionsFromFacts, type OrderActionFactsRow } from "./action-facts";
 
 export { giftCardOnlyTenders };
@@ -560,6 +560,7 @@ async function attemptOrderStatusChange(
     const unplaced = changed && currentStatus === OrderStatus.INCOMPLETE && nextStatus === OrderStatus.CANCELLED
         ? await db.select().from(orders).where(eq(orders.id, orderId)).get()
         : undefined;
+    const savedCheckout = unplaced ? await abandonedCheckoutInsert(db, unplaced, { byStaff: true }) : [];
     const inventory = await prepareInventoryForStatusChange(db, orderId, nextStatus);
     // The change took effect: every dependent write after the CAS is conditioned on it.
     const landed = sql`EXISTS (
@@ -601,7 +602,7 @@ async function attemptOrderStatusChange(
             version: newVersion,
             updatedAt: sql`unixepoch()`,
         }).where(eq(orders.id, orderId)) as SQLiteBatchItem);
-        if (unplaced) statements.push(abandonedCheckoutInsert(db, unplaced, { byStaff: true }) as SQLiteBatchItem);
+        if (unplaced) statements.push(...savedCheckout);
         else if (currentStatus === OrderStatus.INCOMPLETE) statements.push(checkoutPlacedLine(db, orderId) as SQLiteBatchItem);
     }
     if (isDeliveredOrCompleted) statements.push(manualDeliveryEvidenceUpdate(db, orderId));
@@ -780,6 +781,8 @@ const BULK_CONFIRM_REFUSALS: Partial<Record<OrderActionBlock, string>> = {
 type BulkConfirmResult = (BulkOrderActionResult & { outboxId?: string; deferred?: undefined })
     | { orderId: string; success: false; deferred: true; code?: undefined; error?: undefined; outboxId?: undefined };
 
+const CANCEL_REQUESTED_GUARD = "order_cancel_requested";
+
 /** Orders whose confirm statements share one batch (three statements each). */
 const BULK_CONFIRM_BATCH_ORDERS = 30;
 
@@ -862,6 +865,7 @@ export async function bulkConfirmOrders(
             fail(orderId, refusalOfBlock(confirm.reason), BULK_CONFIRM_REFUSALS[confirm.reason!] ?? ORDER_CHANGED_MESSAGE);
             continue;
         }
+        if (order.openRequest === "cancel_pre_shipment") { results.set(orderId, refusedCancelRequested(orderId)); continue; }
         if (order.inventoryAction === "restored") {
             // Its stock must be reserved again: the status kernel does that in
             // the confirm's batch, after the cheap batches below.
@@ -878,6 +882,7 @@ export async function bulkConfirmOrders(
             noRefundLocksOrderForIdCondition(orderId),
             noActivePaymentSessionAttemptForOrderIdCondition(orderId),
             noOpenOrderHoldCondition(orderId),
+            noOpenCancelRequestCondition(orderId),
         )!;
         // The CAS's own precondition, so a lost CAS (another writer reaching
         // the same version and status) writes no line and no message. The
@@ -945,10 +950,16 @@ export async function bulkConfirmOrders(
                 generic: true,
                 event: { actorId: options.actorId ?? null, requestKey: eventKey ?? undefined, data: { from: repair.status, to: OrderStatus.CONFIRMED } },
                 notify: { source },
+                // Asked again in the write: a request to cancel may come between.
+                before: async () => ({
+                    statements: [buildBatchGuard(db, noOpenCancelRequestCondition(repair.orderId), CANCEL_REQUESTED_GUARD) as SQLiteBatchItem],
+                    fromVersion: repair.version,
+                    nextVersion: repair.version,
+                }),
             });
             results.set(repair.orderId, { orderId: repair.orderId, success: true, outboxId: update.outboxIds?.[0] });
         } catch (error: unknown) {
-            results.set(repair.orderId, refusalOfError(repair.orderId, error));
+            results.set(repair.orderId, isBatchGuardError(error, CANCEL_REQUESTED_GUARD) ? refusedCancelRequested(repair.orderId) : refusalOfError(repair.orderId, error));
         }
     }
     return ids.map((orderId) => results.get(orderId)!);

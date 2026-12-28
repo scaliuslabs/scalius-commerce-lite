@@ -90,7 +90,7 @@ export function MediaWorkspace({ manager: mm, capability, picker = false, multip
       const one = confirm.file ?? (deletable.length === 1 ? deletable[0] : undefined);
       return {
         title: one ? t("deleteOneTitle", { name: one.filename }) : t("deleteManyTitle", { count: deletable.length }),
-        description: t("deleteBody"),
+        description: `${t("deleteBody")} ${t("usageNotChecked")}`,
         confirmLabel: r("deletePermanently"),
       };
     }

@@ -16,7 +16,7 @@ import {
   orderHistoryRowsDeleted,
   pruneOrderHistory,
 } from "@scalius/core/modules/orders";
-import { notificationOutboxDueProbes, pruneStaffAlerts, sendAdPurchasesHeldNotice } from "@scalius/core/modules/notifications";
+import { notificationOutboxDueProbes, pruneStaffAlerts, sendAdPurchasesHeldNotice, sendUnreadableSettingsNotice } from "@scalius/core/modules/notifications";
 import { sealAnalyticsDays } from "@scalius/core/modules/analytics";
 import { sweepAutoFulfilment, sweepExpiredShipmentClaims } from "@scalius/core/modules/fulfilment";
 import { sweepOrphanConversationAttachments } from "@scalius/core/modules/conversations";
@@ -1069,7 +1069,7 @@ async function runScheduledMaintenanceInner(
       const waiting = await takeWaitingJobs(db);
       const missed = sweepsAt(runContext.scheduledAt).filter(({ name }) => !waiting.some(({ job }) => job === name));
       if (waiting.length + missed.length > 0) await saveWaitingJobs(db, [...waiting, ...missed.map(({ name }) => ({ job: name, at }))]);
-      await runNightlyPass({ db, runContext, timed });
+      await runNightlyPass({ db, env, runContext, timed });
       await finishNightlyPass(db, night);
     }).catch((error: unknown) => failures.push(error));
     await publishAndEnd();
@@ -1137,8 +1137,8 @@ async function runScheduledMaintenanceInner(
   await publishAndEnd();
 }
 
-/** Sales stats, a catalogue projection drift check, sold products' recommendations, app storage sizes and a sampled drift check of the order projections. */
-async function runNightlyPass({ db, runContext, timed }: Pick<SweepContext, "db" | "runContext" | "timed">): Promise<void> {
+/** Sales stats, a catalogue projection drift check, sold products' recommendations, app storage sizes, a sampled drift check of the order projections and a word to staff of saved settings nobody can read. */
+async function runNightlyPass({ db, env, runContext, timed }: Pick<SweepContext, "db" | "env" | "runContext" | "timed">): Promise<void> {
   const nightly = await timed("nightly_catalog_maintenance", () =>
     runNightlyCatalogMaintenance(db, runContext.scheduledAt!),
   );
@@ -1157,4 +1157,6 @@ async function runNightlyPass({ db, runContext, timed }: Pick<SweepContext, "db"
         `recommendations=${projections.recommendations.drift}, inbox=${projections.inbox.drift}, discountUses=${projections.discountUses.drift}`,
     );
   }
+  const unreadable = await timed("unreadable_settings_notice", () => sendUnreadableSettingsNotice(db, env));
+  if (unreadable.length > 0) console.warn(`[scheduled] Saved settings that do not parse: ${unreadable.join("; ")}`);
 }

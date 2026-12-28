@@ -895,10 +895,10 @@ export async function processPaymentConfirmed(
         if (prepared.status === "shortfall") inventoryShortfall = true;
         else if (prepared.status === "ready") reReservation = prepared.statements;
       }
-      // The session this payment names is paid, with it.
+      // The session this payment names is paid, with it. Any other asks for money the order no longer owes: it closes.
       batchStatements.push(sessionTransition(db, "provider_confirmed", sessionNamedBy({
         orderId: params.orderId, provider: params.provider, providerRef: params.providerRef, correlationId: params.correlationId,
-      })) as SQLiteBatchItem, ...reReservation);
+      })) as SQLiteBatchItem, requestSessionCancelStatement(db, params.orderId, sql`1 = 1`) as unknown as SQLiteBatchItem, ...reReservation);
       try {
         await writeOrderRows(db, params.orderId, batchStatements);
       } catch (error) {

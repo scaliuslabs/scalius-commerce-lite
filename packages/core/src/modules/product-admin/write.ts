@@ -1,6 +1,7 @@
 // Creating, updating and duplicating products under the aggregate revision.
 import { skuCustomsColumns } from "@scalius/shared/sku-customs";
 import { productRuleGuards, rethrowProductRuleViolation } from "./sellable-price";
+import { buildKitCopyStatements, readKitItems } from "./kits";
 import {
     brands,
     categories,
@@ -1671,6 +1672,9 @@ export async function duplicateProduct(
         ...(source.warrantyPolicyId ? [source.warrantyPolicyId] : []),
         ...optionVariants.flatMap((variant) => variant.warrantyPolicyId ? [variant.warrantyPolicyId] : []),
     ]);
+    const kits = await readKitItems(db, liveVariants.map((variant) => variant.id));
+    // A kit's copy tracks its own stock (none) until it has the kit's items, in the second write below.
+    const tracksStock = (variant: { id: string; trackInventory: boolean }) => variant.trackInventory || kits.has(variant.id);
     const skus = await freeCopySkus(db, liveVariants.map((variant) => variant.sku));
     const skuOf = new Map(liveVariants.map((variant, index) => [variant.id, skus[index]!]));
 
@@ -1736,7 +1740,7 @@ export async function duplicateProduct(
                         sku: skuOf.get(variant.id)!,
                         price: variant.price,
                         stock: 0,
-                        trackInventory: variant.trackInventory,
+                        trackInventory: tracksStock(variant),
                         weight: variant.weight,
                         barcode: null,
                         barcodeType: null,
@@ -1754,7 +1758,7 @@ export async function duplicateProduct(
             : {
                 defaultSku: {
                     sku: liveVariants[0] ? skuOf.get(liveVariants[0].id) : undefined,
-                    trackInventory: liveVariants[0]?.trackInventory ?? false,
+                    trackInventory: liveVariants[0] ? tracksStock(liveVariants[0]) : false,
                     stock: 0,
                     weight: liveVariants[0]?.weight ?? null,
                     customs: liveVariants[0]?.customs ?? undefined,
@@ -1770,8 +1774,8 @@ export async function duplicateProduct(
         });
     }
     const copy = await createProduct(db, parsed.data);
-    // Blocks, bundles, the template, the SKUs' selling settings and the custom
-    // fields are kept outside the create: one more guarded aggregate write on
+    // Blocks, bundles, kits, page offers, the template, the SKUs' selling settings and
+    // the custom fields are kept outside the create: one more guarded aggregate write on
     // the new draft (nobody else has it open yet).
     const [blocks, bundles, settings, copyVariants] = await Promise.all([
         buildProductContentBlockCopyStatements(db, id, copy.id),
@@ -1805,9 +1809,9 @@ export async function duplicateProduct(
             }).where(eq(products.id, copy.id))]
             : []),
         ...skuSettings.statements,
+        ...buildKitCopyStatements(db, { productId: id, kits }, { productId: copy.id, idOf: copyIdOf }),
         ...await buildCustomFieldValueCopyStatements(db, id, copy.id, copyIdOf),
     ];
-    if (statements.length === 0) return { id: copy.id, aggregateRevision: copy.aggregateRevision };
     const result = await executeProductAggregateMutationBatch(db, copy.id, copy.aggregateRevision, statements);
     return { id: copy.id, aggregateRevision: result.aggregateRevision };
 }

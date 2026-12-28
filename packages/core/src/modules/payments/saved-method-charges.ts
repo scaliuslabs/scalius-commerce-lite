@@ -750,7 +750,9 @@ export async function prepareAuthorizationCommand(db: Database, command: "captur
       : "Only an authorized payment can be voided; refund a captured one.");
   }
   if (command === "capture") base.amountMinor = captureAmount(row, attempt);
-  return { kind: "run" as const, row: { ...row, providerRef: row.providerRef }, attemptKey, base };
+  /** Asked before without a sure answer: a try that never reaches the provider does not make it one. */
+  const open = attempt !== undefined && isOpenCommandStatus(attempt.status);
+  return { kind: "run" as const, row: { ...row, providerRef: row.providerRef }, attemptKey, base, open };
 }
 
 /**
@@ -837,18 +839,23 @@ export async function voidAuthorizedPayment(db: Database, input: AuthorizationCo
   const plan = await prepareAuthorizationCommand(db, "void", input);
   if (plan.kind === "settled") return plan.outcome;
   const { row, attemptKey, base } = plan;
-  const { gateway, settings } = await commandGateway(db, input, row.provider, "manualCapture", "existingPayment");
+  // Claimed before its provider's keys are read: a hold nobody can ask about counts as tried, so the drain waits
+  // between its tries and gives it to staff in the end (`releaseDueHolds`).
   const attempt = await claimAttempt(db, {
     attemptKey,
     requestHash: await sha256Hex(attemptKey),
     orderId: row.orderId,
-    gateway: gateway.id,
+    gateway: row.provider,
     paymentType: row.paymentType as PaymentType,
     amountMinor: row.amountMinor,
     currency: row.currency,
     correlationId: buildPaymentCorrelationId(row.orderId, row.paymentType as PaymentType, row.id.replace(/-/g, "").slice(0, 8)),
     guard: sql`EXISTS (SELECT 1 FROM ${orderPayments} WHERE ${orderPayments.id} = ${row.id} AND ${orderPayments.status} = ${PaymentRecordStatus.AUTHORIZED})`,
     guardMessage: "This authorization was captured or released meanwhile.",
+  });
+  const { gateway, settings } = await commandGateway(db, input, row.provider, "manualCapture", "existingPayment").catch(async (error: unknown) => {
+    await finishAttempt(db, attempt, plan.open ? "uncertain" : "failed", { error: error instanceof Error ? error.message : "The provider cannot be asked" });
+    throw error;
   });
   let answer: Awaited<ReturnType<NonNullable<PaymentGateway["void"]>>>;
   try {

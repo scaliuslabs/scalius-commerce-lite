@@ -10,8 +10,6 @@ import {
   media,
   orderItems,
   orders,
-  paymentSessionAttempts,
-  PaymentStatus,
 } from "@scalius/database/schema";
 import { storedObjectKeyUrl } from "@scalius/core/integrations/storage";
 import { publishedMediaObjectKey } from "../media-references";
@@ -40,7 +38,7 @@ import {
   orderShippingAddressSelection,
 } from "../orders";
 import { createCustomerOrderSupportRequest, createReceiptOrderSupportRequest } from "../conversations";
-import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import {
   ConflictError,
@@ -51,7 +49,7 @@ import {
   getAgentStorefrontBootstrapContinuationId,
   hashAgentStorefrontBootstrapCode,
 } from "./bootstrap";
-import { loadActiveOwnedContext, StorefrontContextUnavailableError } from "./service";
+import { completePaidStep, loadActiveOwnedContext, StorefrontContextUnavailableError } from "./service";
 
 type ContextRow = typeof agentStorefrontContexts.$inferSelect;
 type ContinuationRow = typeof agentStorefrontContinuations.$inferSelect;
@@ -240,6 +238,7 @@ export async function getHostedAgentStorefrontContinuationStatus(
     throw new UnauthorizedError("Secure storefront bootstrap is required.");
   }
   const context = await loadContext(db, continuation.contextId);
+  continuation = await completePaidStep(db, continuation, now);
   if (
     continuation.status === "pending"
     && (
@@ -395,71 +394,6 @@ export async function bindAgentStorefrontRecoveredOrder(
     throw error;
   }
   return { contextId: context.id, orderId: input.orderId };
-}
-
-export async function markAgentStorefrontPaymentContinuationStarted(
-  db: Database,
-  continuationId: string,
-  paymentAttemptId: string | null,
-  now = new Date(),
-): Promise<void> {
-  const { continuation } = await loadHostedContinuation(db, continuationId, now);
-  if (continuation.kind !== "payment") throw new ConflictError("This secure step is not a payment.");
-  await db.update(agentStorefrontContinuations).set({
-    paymentAttemptId,
-    updatedAt: now,
-  }).where(and(
-    eq(agentStorefrontContinuations.id, continuation.id),
-    eq(agentStorefrontContinuations.status, "pending"),
-  ));
-}
-
-export async function refreshAgentStorefrontPaymentContinuation(
-  db: Database,
-  continuationId: string,
-  now = new Date(),
-): Promise<void> {
-  const row = await db.select({
-    continuation: agentStorefrontContinuations,
-    paymentStatus: orders.paymentStatus,
-  }).from(agentStorefrontContinuations)
-    .leftJoin(orders, eq(agentStorefrontContinuations.orderId, orders.id))
-    .where(eq(agentStorefrontContinuations.id, continuationId))
-    .get();
-  if (!row || row.continuation.kind !== "payment" || row.continuation.status !== "pending") return;
-  if (row.continuation.expiresAt <= now) {
-    await db.update(agentStorefrontContinuations).set({
-      status: "expired", bootstrapCodeHash: null, completedAt: now, updatedAt: now,
-    }).where(eq(agentStorefrontContinuations.id, continuationId));
-    return;
-  }
-  const complete = row.paymentStatus === PaymentStatus.PAID
-    || row.paymentStatus === PaymentStatus.PARTIAL
-    || row.paymentStatus === PaymentStatus.PARTIALLY_REFUNDED;
-  if (complete) {
-    await db.update(agentStorefrontContinuations).set({
-      status: "complete",
-      bootstrapCodeHash: null,
-      safeResultJson: JSON.stringify({ paid: true, orderId: row.continuation.orderId }),
-      completedAt: now,
-      updatedAt: now,
-    }).where(and(
-      eq(agentStorefrontContinuations.id, continuationId),
-      eq(agentStorefrontContinuations.status, "pending"),
-    ));
-  }
-}
-
-export async function getLatestPaymentAttemptId(
-  db: Database,
-  orderId: string,
-): Promise<string | null> {
-  const row = await db.select({ id: paymentSessionAttempts.id })
-    .from(paymentSessionAttempts)
-    .where(eq(paymentSessionAttempts.orderId, orderId))
-    .orderBy(desc(paymentSessionAttempts.updatedAt))
-    .get();
-  return row?.id ?? null;
 }
 
 export async function logoutAgentStorefrontCustomer(

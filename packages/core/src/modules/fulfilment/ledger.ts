@@ -560,6 +560,8 @@ export async function recordOrderFulfilment(
     orderId: string,
     input: RecordOrderFulfilmentInput,
     actor: { type: "admin" | "system"; id: string | null },
+    /** What a run over many orders asks besides, still true as the hand-over is written. */
+    onlyWhile?: SQL,
 ): Promise<RecordOrderFulfilmentResult> {
     const plan = await prepareOrderFulfilment(db, orderId, input);
     if (plan.kind === "replay") return plan.result;
@@ -582,6 +584,7 @@ export async function recordOrderFulfilment(
             noRefundLocksOrderForIdCondition(orderId),
             noActivePaymentSessionAttemptForOrderIdCondition(orderId),
             noOpenOrderHoldCondition(orderId),
+            onlyWhile,
         )!;
         const statements: Statement[] = [
             ...(cash?.statements ?? []),

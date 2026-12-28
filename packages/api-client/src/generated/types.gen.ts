@@ -53909,7 +53909,7 @@ export type GetApiV1AdminMediaByIdUsageResponses = {
         data: {
             count: number;
             references: Array<{
-                kind: 'product' | 'category' | 'collection' | 'brand' | 'page' | 'article' | 'theme' | 'invoice' | 'social_link' | 'social_image' | 'video_cover' | 'staff_photo';
+                kind: 'product' | 'category' | 'collection' | 'brand' | 'page' | 'article' | 'theme' | 'invoice' | 'social_link' | 'social_image' | 'video_cover' | 'staff_photo' | 'translation' | 'custom_field' | 'app_record' | 'app' | 'settings';
                 id: string | null;
                 name: string | null;
                 trashed: boolean;
@@ -81495,7 +81495,7 @@ export type PostApiV1AdminOrdersBulkShipResponses = {
                 /**
                  * Why the order was refused; `error` says it in English.
                  */
-                code?: 'refund_in_progress' | 'courier_check' | 'payment_in_progress' | 'on_hold' | 'order_changed' | 'order_gone' | 'order_closed' | 'not_new' | 'not_confirmed' | 'already_sent' | 'nothing_to_ship' | 'money_due' | 'stock_short' | 'courier_not_ready' | 'courier_options' | 'courier_country' | 'courier_places' | 'courier_customs' | 'courier_refused' | 'courier_busy' | 'courier_no_answer' | 'booking_to_finish' | 'failed';
+                code?: 'refund_in_progress' | 'courier_check' | 'payment_in_progress' | 'on_hold' | 'cancel_requested' | 'order_changed' | 'order_gone' | 'order_closed' | 'not_new' | 'not_confirmed' | 'already_sent' | 'nothing_to_ship' | 'money_due' | 'stock_short' | 'courier_not_ready' | 'courier_options' | 'courier_country' | 'courier_places' | 'courier_customs' | 'courier_refused' | 'courier_busy' | 'courier_no_answer' | 'booking_to_finish' | 'failed';
                 error?: string;
                 [key: string]: unknown;
             }>;
@@ -81622,7 +81622,7 @@ export type PostApiV1AdminOrdersBulkConfirmResponses = {
                 /**
                  * Why the order was refused; `error` says it in English.
                  */
-                code?: 'refund_in_progress' | 'courier_check' | 'payment_in_progress' | 'on_hold' | 'order_changed' | 'order_gone' | 'order_closed' | 'not_new' | 'not_confirmed' | 'already_sent' | 'nothing_to_ship' | 'money_due' | 'stock_short' | 'courier_not_ready' | 'courier_options' | 'courier_country' | 'courier_places' | 'courier_customs' | 'courier_refused' | 'courier_busy' | 'courier_no_answer' | 'booking_to_finish' | 'failed';
+                code?: 'refund_in_progress' | 'courier_check' | 'payment_in_progress' | 'on_hold' | 'cancel_requested' | 'order_changed' | 'order_gone' | 'order_closed' | 'not_new' | 'not_confirmed' | 'already_sent' | 'nothing_to_ship' | 'money_due' | 'stock_short' | 'courier_not_ready' | 'courier_options' | 'courier_country' | 'courier_places' | 'courier_customs' | 'courier_refused' | 'courier_busy' | 'courier_no_answer' | 'booking_to_finish' | 'failed';
                 error?: string;
             }>;
             /**
@@ -81750,7 +81750,7 @@ export type PostApiV1AdminOrdersBulkFulfillResponses = {
                 /**
                  * Why the order was refused; `error` says it in English.
                  */
-                code?: 'refund_in_progress' | 'courier_check' | 'payment_in_progress' | 'on_hold' | 'order_changed' | 'order_gone' | 'order_closed' | 'not_new' | 'not_confirmed' | 'already_sent' | 'nothing_to_ship' | 'money_due' | 'stock_short' | 'courier_not_ready' | 'courier_options' | 'courier_country' | 'courier_places' | 'courier_customs' | 'courier_refused' | 'courier_busy' | 'courier_no_answer' | 'booking_to_finish' | 'failed';
+                code?: 'refund_in_progress' | 'courier_check' | 'payment_in_progress' | 'on_hold' | 'cancel_requested' | 'order_changed' | 'order_gone' | 'order_closed' | 'not_new' | 'not_confirmed' | 'already_sent' | 'nothing_to_ship' | 'money_due' | 'stock_short' | 'courier_not_ready' | 'courier_options' | 'courier_country' | 'courier_places' | 'courier_customs' | 'courier_refused' | 'courier_busy' | 'courier_no_answer' | 'booking_to_finish' | 'failed';
                 error?: string;
             }>;
             /**

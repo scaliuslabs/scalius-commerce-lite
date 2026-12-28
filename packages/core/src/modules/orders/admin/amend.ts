@@ -57,7 +57,7 @@ import { paymentTakenCondition, paymentUnderwayCondition, requestSessionCancelSt
 import { readTypedPhone } from "../../settings";
 import type { TaxQuote, TaxQuoteCustomer } from "../../tax/browser";
 import type { AppProviders } from "../../../integrations/provider-port";
-import { orderItemTaxSnapshotColumns, orderTaxSnapshotColumns } from "../../tax";
+import { changedTaxDocumentStatements, orderItemTaxSnapshotColumns, orderTaxSnapshotColumns } from "../../tax";
 import { sha256Hex } from "@scalius/shared/hash";
 import { requireAttemptPrincipal, stableStringify } from "./create-attempts";
 import { type ManualOrderQuote, type PreparedManualOrderQuote, prepareManualOrderQuote } from "./quote";
@@ -718,9 +718,11 @@ export async function confirmManualOrderAmendment(
     }
     // A number typed again is read with its country: any doubt was about the one it replaces.
     if (data.customerPhone !== order.customerPhone) statements.push(trustOrderPhones(db, sql`SELECT ${orderId}`) as SQLiteBatchItem);
+    const tax = orderTaxSnapshotColumns(prepared.taxQuote);
     statements.push(
+        ...changedTaxDocumentStatements(db, { orderId, version: resultingVersion, providerId: tax.providerId, calculationId: tax.providerCalculationId }),
         db.update(orderTaxSnapshots).set({
-            ...orderTaxSnapshotColumns(prepared.taxQuote),
+            ...tax,
             createdAt: sql`unixepoch()`,
         }).where(eq(orderTaxSnapshots.orderId, orderId)),
         // The charges keep their amounts; their tax is the amended order's.

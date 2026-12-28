@@ -813,7 +813,7 @@ export class PluginBridgeHost implements PluginBridgeApi {
       const db = this.runtime.db();
       const { job, created } = await startPluginJob(db, this.pluginId, this.props.authority.jobs ?? [], name, options);
       // Its first steps run once this response is out (a timed job's when it is due already); the minute drain continues it.
-      if (created && (job.dueAt === null || Date.parse(job.dueAt) < Date.now())) {
+      if (created && (job.dueAt === null || Date.parse(job.dueAt) <= Date.now())) {
         const runtime = { env: await this.runtime.composedEnv(), ctx: this.runtime.ctx };
         const work = () => drainAfterJobStart(db, runtime);
         if (this.runtime.afterResponse) this.runtime.afterResponse(work);

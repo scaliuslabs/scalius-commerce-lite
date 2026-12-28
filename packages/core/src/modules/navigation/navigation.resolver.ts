@@ -13,7 +13,7 @@ import {
 import { parseNavigationHref } from "@scalius/shared/navigation-href";
 import { contentEntryPath, normalizeResourceCanonicalPath } from "@scalius/shared/seo-canonical";
 import { deps } from "../../cache-deps";
-import { publicProductHasBuyerResolvableSku } from "../products";
+import { publicProductSql } from "../products";
 import { translateRows, translationColumns, type TranslationScope } from "../translations";
 
 export const NAVIGATION_RESOURCE_READ_CHUNK_SIZE = 90;
@@ -185,9 +185,8 @@ function productReader(db: Database, ids: string[], translation: TranslationScop
         name: products.name,
         slug: products.slug,
         canonicalPath: products.canonicalPath,
-        isActive: products.isActive,
-        // Active is not public: without a SKU a buyer can choose its page answers 404.
-        hasPage: sql<number>`${publicProductHasBuyerResolvableSku()}`,
+        // Active is not public: off the online store, or without a SKU a buyer can choose, its page answers 404.
+        isPublic: publicProductSql(),
         deletedAt: products.deletedAt,
         ...translationColumns(translation, "product", products.id),
     }).from(products).where(inArray(products.id, ids));
@@ -201,7 +200,7 @@ function productReader(db: Database, ids: string[], translation: TranslationScop
                 ?? `/products/${row.slug}`,
             readiness: row.deletedAt
                 ? "resource_trashed"
-                : row.isActive && row.hasPage
+                : row.isPublic
                     ? "ready"
                     : "resource_draft_or_internal",
         })),

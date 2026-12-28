@@ -19,8 +19,7 @@ import {
   type ProductPageBlockMedia,
   type ProductPageContentBlockRow,
   channelOnHandSql,
-  productPublishedToChannelSql,
-  publicProductHasBuyerResolvableSku,
+  publicProductBaseConditions,
   readStoredCustomization,
   resolveProductImageRepresentation,
   resolveProductPageContentBlocks,
@@ -229,10 +228,7 @@ export async function getStorefrontProductBySlug(db: Database, slug: string, pri
         ))
         .where(and(
             productBySlugCondition(slug, translation),
-            eq(products.isActive, true),
-            isNull(products.deletedAt),
-            productPublishedToChannelSql(sql`${products.id}`),
-            publicProductHasBuyerResolvableSku(),
+            ...publicProductBaseConditions(),
         ))
         .get(), { nothingFound: (row) => !row });
 

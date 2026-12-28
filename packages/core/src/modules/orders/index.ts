@@ -33,7 +33,7 @@ export * from "./order-support-requests";
 export * from "./returns/returns";
 export * from "./returns/validation";
 export * from "./status/policy";
-export { openRequestCondition, orderActionFactsSelection, orderActionsFromFacts, unsettledParcelCondition, type OrderActionFactsRow } from "./status/action-facts";
+export { noOpenCancelRequestCondition, openRequestCondition, orderActionFactsSelection, orderActionsFromFacts, unsettledParcelCondition, type OrderActionFactsRow } from "./status/action-facts";
 export * from "./number";
 export * from "./timeline";
 export * from "./invoices/service";

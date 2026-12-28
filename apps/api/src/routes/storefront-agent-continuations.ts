@@ -7,9 +7,6 @@ import {
   claimAgentStorefrontContinuationBootstrap,
   getHostedAgentStorefrontContinuation,
   getHostedAgentStorefrontContinuationStatus,
-  getLatestPaymentAttemptId,
-  markAgentStorefrontPaymentContinuationStarted,
-  refreshAgentStorefrontPaymentContinuation,
 } from "@scalius/core/modules/agent-storefront";
 import {
   buildSetCookieHeader,
@@ -187,7 +184,6 @@ const getContinuationRoute = createRoute({
 app.openapi(getContinuationRoute, async (c) => {
   noReferrer(c);
   const continuationId = c.req.valid("param").continuationId;
-  await refreshAgentStorefrontPaymentContinuation(c.get("db"), continuationId);
   const { orderId: _orderId, ...status } = await getHostedAgentStorefrontContinuationStatus(
     c.get("db"),
     continuationId,
@@ -301,11 +297,6 @@ app.openapi(startPaymentRoute, async (c) => {
   const continuationId = c.req.valid("param").continuationId;
   const access = await assertHostedContinuationOrderAccess(c.get("db"), continuationId);
   const session = await createAgentContextPaymentSession(c, { ...access, continuationId });
-  await markAgentStorefrontPaymentContinuationStarted(
-    c.get("db"),
-    continuationId,
-    await getLatestPaymentAttemptId(c.get("db"), access.orderId),
-  );
   return isPaymentSessionProcessingResult(session)
     ? acceptedPaymentSessionProcessing(c, session)
     : ok(c, session);

@@ -846,17 +846,31 @@ async function prepareNewLine(
     currency: item.currency ?? getCurrencyCode(),
     pricedFor: item.pricedFor ?? cartPricedFor(),
     variantId,
-    ...(options ? { options } : { options: undefined }),
+    options: options || undefined,
     ...(properties.length > 0 ? { properties } : {}),
     ...(purchaseOptions.length > 0 ? { purchaseOptions } : {}),
     propertiesHash,
-    ...(isFulfillmentKind(item.fulfillmentKind) ? { fulfillmentKind: item.fulfillmentKind } : { fulfillmentKind: undefined }),
+    fulfillmentKind: isFulfillmentKind(item.fulfillmentKind) ? item.fulfillmentKind : undefined,
   };
   return {
     key: createCartItemKey({ id: item.id, variantId, propertiesHash }),
     line,
     quantity: Math.min(MAX_CART_QUANTITY, Math.max(1, Math.floor(toNumber(requested, 1)))),
   };
+}
+
+/** The last lines that were asked for. */
+let lastTurn: Promise<unknown> = Promise.resolve();
+
+/**
+ * The lines, prepared, once those asked for before were: two taps end as the
+ * last one says, whichever hash came first. The change that waits for them
+ * runs in one go, before the next turn.
+ */
+function prepareLines(items: readonly NewCartLine[]) {
+  const turn = Promise.all([lastTurn, ...items.map((item) => prepareNewLine(item))]).then(([, ...lines]) => lines as Awaited<ReturnType<typeof prepareNewLine>>[]);
+  lastTurn = turn.catch(() => undefined);
+  return turn;
 }
 
 /**
@@ -868,7 +882,7 @@ export async function addToCart(
   options: CartAddOptions = {},
 ): Promise<boolean> {
   ensureCartHydrated();
-  const prepared = await prepareNewLine(item);
+  const [prepared] = await prepareLines([item]);
   if (!prepared) {
     options.onFailure?.("invalid_item");
     return false;
@@ -928,7 +942,7 @@ async function putLinesInCart(
   options: { quantity?: CartLineQuantity; requirePersistence?: boolean },
 ): Promise<{ keys: string[] } | { failure: CartAddFailureReason }> {
   ensureCartHydrated();
-  const prepared = (await Promise.all(items.map((item) => prepareNewLine(item))))
+  const prepared = (await prepareLines(items))
     .filter((line): line is NonNullable<typeof line> => line !== null);
   if (prepared.length === 0) return { failure: "invalid_item" };
   const current = cartStore.get();
@@ -970,7 +984,7 @@ export async function replaceCartLine(
   item: NewCartLine,
 ): Promise<boolean> {
   ensureCartHydrated();
-  const prepared = await prepareNewLine(item);
+  const [prepared] = await prepareLines([item]);
   if (!prepared) return false;
   const current = cartStore.get();
   const old = current.items[oldLineKey];
@@ -1008,7 +1022,7 @@ export async function replaceCartLines(
 ): Promise<boolean> {
   ensureCartHydrated();
   if (edits.length === 0) return true;
-  const prepared = await Promise.all(edits.map((edit) => prepareNewLine(edit.item)));
+  const prepared = await prepareLines(edits.map((edit) => edit.item));
   if (prepared.some((line) => !line)) return false;
   const current = cartStore.get();
   const quantities = new Map<string, number>(Object.entries(current.items).map(([key, item]) => [key, item.quantity]));

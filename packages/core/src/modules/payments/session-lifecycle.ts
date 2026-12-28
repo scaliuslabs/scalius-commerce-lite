@@ -31,7 +31,8 @@
 // - A new session for an order retires every other payable one first
 //   (`retireOpenSessions`), so two tabs cannot both pay.
 // - A provider's confirmed or failed event moves the session it names to
-//   `paid` or `failed` in the batch that applies it.
+//   `paid` or `failed` in the batch that applies it. A payment that lands, by
+//   a page or a saved card, closes every other page of its order there.
 // - Money a session still takes for a closed order is recorded and refunded
 //   automatically (late-payment.ts).
 import { SESSION_STATUSES, sessionReason, type SessionStatus } from "@scalius/shared/payment-session-state";
@@ -41,7 +42,7 @@ import { orderPayments, orders, paymentSessionAttempts } from "@scalius/database
 import { defineMachine } from "@scalius/shared/machine";
 import { providerErrorOf } from "@scalius/shared/plugins/providers/kinds";
 import { canOperateExistingPayments, type GatewaySettings, type PaymentEvent, type PaymentGateway } from "./gateways/port";
-import { paymentProvidersFor, type PaymentProvidersSource } from "./gateways/registry";
+import { paymentProvidersFor, type PaymentProviders } from "./gateways/registry";
 import { writeOrderRow } from "../order-kernel";
 
 /**
@@ -418,7 +419,11 @@ export async function hasProviderProcessingSession(db: Database, orderId: string
 }
 
 export interface SessionCloseDeps {
-    providers: PaymentProvidersSource;
+    /**
+     * The loader of every gateway, never a request's own set: the page to close is another method's than the one
+     * asked for, and a set without its app would read "nothing was paid" of a payment it cannot see.
+     */
+    providers: () => Promise<PaymentProviders>;
     encryptionKey: string | undefined;
     /** Applies a provider fact through the kernel (a session the buyer paid before it could be closed). */
     applyEvent: (input: { provider: string; event: PaymentEvent; source: string }) => Promise<unknown>;
@@ -483,10 +488,10 @@ function withinProcessingBound(command: CancelCommand): boolean {
     return Number(command.createdAt) > Math.floor(Date.now() / 1000) - PROVIDER_PROCESSING_HOLD_SECONDS;
 }
 
-/** The session's gateway, able to answer for it, or null (its app is gone or paused, its keys unreadable). */
+/** The session's gateway, able to answer for it, or null (its app is gone or paused, its keys unreadable). A read that fails is thrown: it says nothing about the page. */
 async function gatewayOf(db: Database, deps: SessionCloseDeps, command: CancelCommand): Promise<{ gateway: PaymentGateway; settings: GatewaySettings } | null> {
     const gateway = (await paymentProvidersFor(deps.providers, command.gateway)).get(command.gateway);
-    const settings = gateway ? await gateway.loadSettings(db, deps.encryptionKey).catch(() => null) : null;
+    const settings = gateway ? await gateway.loadSettings(db, deps.encryptionKey) : null;
     return gateway && canOperateExistingPayments(gateway, settings) ? { gateway, settings } : null;
 }
 

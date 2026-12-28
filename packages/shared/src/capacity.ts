@@ -458,7 +458,7 @@ export const LIMITS = /* @__PURE__ */ (() => ({
     }),
     staleOrdersPerRun: limit({
       means: "Abandoned unpaid orders one run closes, giving back their stock and gift cards.",
-      costs: { dbCallsPerRun: [15, 16] },
+      costs: { dbCallsPerRun: [16, 17] },
       from: `${TICK_TEST}, staleOrders`,
       floor: 1, ceiling: 25, ceilingWhy: TICK_WHY,
     }),

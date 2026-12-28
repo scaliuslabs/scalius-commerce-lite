@@ -10,6 +10,10 @@ export type BulkOrderActionResult =
 
 export const refusedOrder = (orderId: string, code: OrderRunRefusal, error: string): OrderRunRefused => ({ orderId, success: false, code, error });
 
+/** A run over many orders leaves an order whose buyer asked to cancel it. */
+export const refusedCancelRequested = (orderId: string): OrderRunRefused =>
+    refusedOrder(orderId, "cancel_requested", "The customer asked to cancel this order. Answer the request, or open the order to go on anyway.");
+
 /** The refusal an error is: by the reason it carries, else by its kind; `failed` says no more than its sentence. */
 export function refusalOfError(orderId: string, error: unknown): OrderRunRefused {
     const message = error instanceof Error ? error.message : String(error);

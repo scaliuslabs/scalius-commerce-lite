@@ -54,6 +54,7 @@ import {
   pluginFeatureOwners,
   pluginManifestWithFeatures,
   pluginSettingDefaults,
+  resolvePluginSettingValues,
   storedPluginSettingTranslations,
   validatePluginSettingTranslations,
   validatePluginSettingValues,
@@ -1103,18 +1104,20 @@ function settingsCustomized(stored: Record<string, unknown>, schema: readonly Pl
     value !== null && value !== undefined && JSON.stringify(value) !== JSON.stringify(defaults[key] ?? null));
 }
 
-/** Stored values that are still valid under a new settings schema; new fields take their defaults. */
+/**
+ * The stored values of the settings a release still has, each as it was saved,
+ * and the defaults of new ones. One the release no longer takes (an option it
+ * dropped, a lower limit) stays too: the app reads what of it still parses
+ * (`resolvePluginSettingValues`) and the settings screen says what to correct
+ * (`pluginSettingIssues`). An update never empties what the merchant typed.
+ */
 function migrateStoredSettings(stored: Record<string, unknown>, schema: readonly PluginSettingField[]): Record<string, unknown> {
   const next: Record<string, unknown> = { ...pluginSettingDefaults([...schema]) };
   for (const field of schema) {
     const value = stored[field.key];
     if (value === undefined || value === null) continue;
-    if (field.type === "secret") {
-      if (isSealedPluginSecret(value)) next[field.key] = value;
-      continue;
-    }
-    const check = validatePluginSettingValues([{ ...field, required: false }], { [field.key]: value });
-    if (check.ok && check.values[field.key] !== null && check.values[field.key] !== undefined) next[field.key] = check.values[field.key];
+    // A secret is sealed, and nothing else is: a value of one kind is never read as the other.
+    if ((field.type === "secret") === isSealedPluginSecret(value)) next[field.key] = value;
   }
   // Translations of the settings still translatable stay (`$translations`).
   return withSettingTranslations(next, storedPluginSettingTranslations(schema, stored));
@@ -1645,13 +1648,11 @@ export async function readPluginRuntimeSettings(
   installation: PluginInstallation,
   credentialEncryptionKey: string | null | undefined,
 ): Promise<{ values: PluginSettingValues; unreadableSecrets: string[] }> {
-  const { values } = describePluginSettings(installation);
+  const read = resolvePluginSettingValues(installation.manifest.settings, installation.storedSettings);
+  const values: PluginSettingValues = Object.fromEntries(installation.manifest.settings.map((field) => [field.key, read[field.key] ?? null]));
   const unreadableSecrets: string[] = [];
   const sealed = installation.manifest.settings.filter((field) =>
     field.type === "secret" && isSealedPluginSecret(installation.storedSettings[field.key]));
-  for (const field of installation.manifest.settings) {
-    if (field.type === "secret") values[field.key] = null;
-  }
   if (sealed.length === 0) return { values, unreadableSecrets };
   const key = await derivePluginSettingsKey(credentialEncryptionKey).catch(() => null);
   if (!key) return { values, unreadableSecrets: sealed.map((field) => field.key) };

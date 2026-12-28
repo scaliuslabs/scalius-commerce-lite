@@ -70,7 +70,7 @@ export function projectAbandonedCheckoutAgentSummary(
             return {
                 kind: "stale_hosted_payment_order",
                 stage: "archived_hosted_payment",
-                itemCount: 0,
+                itemCount: readSavedCart(data.cart).items.length,
                 // The archived order row: minor units of its own currency.
                 total: typeof data.totalAmountMinor === "number" && typeof data.currencyDecimalPlaces === "number"
                     ? finiteMoney(fromMinor(data.totalAmountMinor, data.currencyDecimalPlaces)) ?? 0

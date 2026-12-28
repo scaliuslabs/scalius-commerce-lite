@@ -12,6 +12,7 @@ export const ORDER_RUN_REFUSALS = [
   "courier_check",
   "payment_in_progress",
   "on_hold",
+  "cancel_requested",
   "order_changed",
   "order_gone",
   "order_closed",

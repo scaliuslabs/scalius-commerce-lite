@@ -44,8 +44,10 @@ import {
   refusalOfError,
   refusedOrder,
   bulkShipOrderSchema,
+  noOpenCancelRequestCondition,
   noOpenOrderHoldCondition,
   reconcileInventoryForStatus,
+  refusedCancelRequested,
   type ShipmentCreationOptionsInput,
 } from "../orders";
 import {
@@ -175,6 +177,8 @@ export async function bulkShipOrders(
     couriers?: CourierProvidersSource,
     /** Who booked, for the timeline. */
     actorId: string | null = null,
+    /** One order staff opened and chose: booked though its buyer asked to cancel. A run over many leaves such an order. */
+    chosen = false,
 ): Promise<CourierBookingResult[]> {
     const parsedInput = bulkShipOrderSchema.safeParse({
         orderIds,
@@ -207,6 +211,7 @@ export async function bulkShipOrders(
         return validatedOrderIds.map((orderId) => refusedOrder(orderId, "courier_options", refusedOptions));
     }
 
+    const goesOn = (orderId: string) => chosen ? sql`1 = 1` : noOpenCancelRequestCondition(orderId);
     /** The papers on their way to the storage, side by side: one that hangs holds the run up once, not once a parcel. */
     const papers: Promise<void>[] = [];
     for (const orderId of validatedOrderIds) {
@@ -222,6 +227,7 @@ export async function bulkShipOrders(
                 balanceDueMinor: orders.balanceDueMinor,
                 paymentPlanStatus: orderPaymentPlanStatusSql(orderId),
                 shipsSomething: sql<number>`CASE WHEN ${shipUnitsLeftCondition(orderId)} THEN 1 ELSE 0 END`.mapWith(Number),
+                cancelRequested: sql<number>`CASE WHEN ${goesOn(orderId)} THEN 0 ELSE 1 END`.mapWith(Number),
             }).from(orders).where(eq(orders.id, orderId)).get();
             if (!order) throw new NotFoundError(`Order ${orderId} not found`);
             await assertNoRefundLocksOrder(db, orderId, {
@@ -262,6 +268,10 @@ export async function bulkShipOrders(
                 continue;
             }
             await assertOrderNotOnHold(db, orderId);
+            if (order.cancelRequested) {
+                results.push(refusedCancelRequested(orderId));
+                continue;
+            }
             if (!order.shipsSomething) {
                 results.push(refusedOrder(orderId, "nothing_to_ship", NOTHING_TO_SHIP_MESSAGE));
                 continue;
@@ -283,6 +293,7 @@ export async function bulkShipOrders(
                 eq(orders.status, order.status),
                 noActiveShipmentClaimCondition(),
                 noOpenOrderHoldCondition(orderId),
+                goesOn(orderId),
                 noRefundLocksOrderForIdCondition(orderId),
                 noActivePaymentSessionAttemptForOrderIdCondition(orderId),
                 shipUnitsLeftCondition(orderId),
@@ -360,9 +371,9 @@ export interface BulkFulfilledParcel {
  */
 export async function prepareBulkFulfillOrders(db: Database, orderIds: readonly string[]): Promise<void> {
     const ready = await db.select({ id: orders.id }).from(orders)
-        .where(and(sql`${orders.id} IN (SELECT value FROM json_each(${JSON.stringify(orderIds)}))`, eq(orders.status, OrderStatus.CONFIRMED)))
+        .where(and(sql`${orders.id} IN (SELECT value FROM json_each(${JSON.stringify(orderIds)}))`, eq(orders.status, OrderStatus.CONFIRMED), noOpenCancelRequestCondition(sql`${orders.id}`)))
         .limit(1).get();
-    if (!ready) throw new ValidationError("None of these orders can be sent: confirm them first, or they were already sent.");
+    if (!ready) throw new ValidationError("None of these orders can be sent: confirm them first, or they were already sent, or their customers asked to cancel them.");
 }
 
 /**
@@ -378,7 +389,8 @@ export async function bulkFulfillOrders(
     const shipmentKey = options.requestKey ? `bulk:${options.requestKey}` : null;
     for (const orderId of orderIds) {
         try {
-            const order = await db.select({ status: orders.status }).from(orders).where(eq(orders.id, orderId)).get();
+            const goesOn = noOpenCancelRequestCondition(orderId);
+            const order = await db.select({ status: orders.status, cancelRequested: sql<number>`CASE WHEN ${goesOn} THEN 0 ELSE 1 END`.mapWith(Number) }).from(orders).where(eq(orders.id, orderId)).get();
             if (!order) throw new NotFoundError("Order not found");
             if (shipmentKey && await findShipmentByRequestKey(db, orderId, shipmentKey)) {
                 results.push({ orderId, success: true });
@@ -390,11 +402,15 @@ export async function bulkFulfillOrders(
                     : code === "order_closed" ? "A cancelled, returned or refunded order can't be sent." : "Confirm the order before sending it."));
                 continue;
             }
+            if (order.cancelRequested) {
+                results.push(refusedCancelRequested(orderId));
+                continue;
+            }
             const sent = await recordOrderFulfilment(db, orderId, {
                 requestKey: shipmentKey ?? `bulk:${crypto.randomUUID()}`,
                 kind: "ship",
                 parcel: { courierName: options.courierName, note: options.note },
-            }, { type: "admin", id: null });
+            }, { type: "admin", id: null }, goesOn);
             results.push({
                 orderId,
                 success: true,

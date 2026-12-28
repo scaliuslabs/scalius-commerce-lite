@@ -120,14 +120,14 @@ Small capacity; the standard budgets are in the same file. The table is generate
 | `sku-stock-change` | 9 | 17 | 6 | 14 | 2 | - |
 | `market-currency-change` | 21 | 28 | 6,672 | 3,357 | 3 | - |
 | `cron-idle` | 10 | 19 | 92 | 7,020 | 7 | 0 / 1.65 |
-| `cron-nightly` | 25 | 49 | 197 | 20,313 | 38 | - |
+| `cron-nightly` | 26 | 50 | 197 | 20,316 | 38 | - |
 | `drain-busy` | 8 | 19 | 13 | 620 | 13 | - |
 | `drain-idle-pages` | 10 | 12 | 2 | 3 | 0 | - |
 | `order-3-line-commit` | 12 | 59 | 54 | 53 | 19 | - |
 | `order-lifecycle` | 12 | 59 | 54 | 53 | 19 | - |
 | `bulk-run-chunk` | 6 | 195 | 460 | 276 | 2 | - |
 | `order-3-line-commit-tracking` | 23 | 85 | 65 | 80 | 19 | - |
-| `payment-webhook-confirmed` | 27 | 52 | 17 | 35 | 0 | - |
+| `payment-webhook-confirmed` | 27 | 53 | 17 | 35 | 0 | - |
 | `notification-order-created` | 9 | 20 | 10 | 14 | 3 | - |
 | `event-drain-5-apps-3-webhooks` | 23 | 38 | 567 | 867 | 0 | - |
 | `event-drain-lapsed-backlog` | 21 | 32 | 12 | 16 | 0 | - |

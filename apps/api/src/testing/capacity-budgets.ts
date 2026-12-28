@@ -310,6 +310,10 @@
  * landing at the same moment writes nothing and is recorded late: +1 statement,
  * no call (payment-webhook-confirmed 40 -> 41 statements).
  *
+ * One payment ends the order's other pages (2026-12-28): the batch that lands a
+ * payment closes every other page of its order, which could still be paid:
+ * +1 statement, no call (payment-webhook-confirmed 52 -> 53 statements).
+ *
  * Payment webhook (2026-10-24): +2 statements, no call. The event claim
  * checks the event's legacy key in its own insert batch (exact event ids,
  * one round trip), and the batch that lands a payment closes the
@@ -650,14 +654,14 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "sku-stock-change": { d1Calls: 9, d1Statements: 17, externalFetches: 0, rowsWritten: 6, rowsRead: 14, fullScans: 2 },
     "market-currency-change": { d1Calls: 21, d1Statements: 28, externalFetches: 0, rowsWritten: 6672, rowsRead: 3357, fullScans: 3 },
     "cron-idle": { d1Calls: 10, d1Statements: 19, externalFetches: 0, rowsWritten: 92, rowsRead: 7020, fullScans: 7, meanRowsWritten: 0, meanRowsRead: 1.65 },
-    "cron-nightly": { d1Calls: 25, d1Statements: 49, externalFetches: 0, rowsWritten: 197, rowsRead: 20313, fullScans: 38 },
+    "cron-nightly": { d1Calls: 26, d1Statements: 50, externalFetches: 0, rowsWritten: 197, rowsRead: 20316, fullScans: 38 },
     "drain-busy": { d1Calls: 8, d1Statements: 19, externalFetches: 0, rowsWritten: 13, rowsRead: 620, fullScans: 13 },
     "drain-idle-pages": { d1Calls: 10, d1Statements: 12, externalFetches: 0, rowsWritten: 2, rowsRead: 3, fullScans: 0 },
     "order-3-line-commit": { d1Calls: 12, d1Statements: 59, externalFetches: 0, rowsWritten: 54, rowsRead: 53, fullScans: 19 },
     "order-lifecycle": { d1Calls: 12, d1Statements: 59, externalFetches: 0, rowsWritten: 54, rowsRead: 53, fullScans: 19 },
     "bulk-run-chunk": { d1Calls: 6, d1Statements: 195, externalFetches: 0, rowsWritten: 460, rowsRead: 276, fullScans: 2 },
     "order-3-line-commit-tracking": { d1Calls: 23, d1Statements: 85, externalFetches: 3, rowsWritten: 65, rowsRead: 80, fullScans: 19 },
-    "payment-webhook-confirmed": { d1Calls: 27, d1Statements: 52, externalFetches: 1, rowsWritten: 17, rowsRead: 35, fullScans: 0 },
+    "payment-webhook-confirmed": { d1Calls: 27, d1Statements: 53, externalFetches: 1, rowsWritten: 17, rowsRead: 35, fullScans: 0 },
     "notification-order-created": { d1Calls: 9, d1Statements: 20, externalFetches: 0, rowsWritten: 10, rowsRead: 14, fullScans: 3 },
     "event-drain-5-apps-3-webhooks": { d1Calls: 23, d1Statements: 38, externalFetches: 3, rowsWritten: 567, rowsRead: 867, fullScans: 0 },
     "event-drain-lapsed-backlog": { d1Calls: 21, d1Statements: 32, externalFetches: 2, rowsWritten: 12, rowsRead: 16, fullScans: 0 },
@@ -792,14 +796,14 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "sku-stock-change": { d1Calls: 9, d1Statements: 17, externalFetches: 0, rowsWritten: 6, rowsRead: 14, fullScans: 2 },
     "market-currency-change": { d1Calls: 21, d1Statements: 30, externalFetches: 0, rowsWritten: 20006, rowsRead: 10024, fullScans: 3 },
     "cron-idle": { d1Calls: 52, d1Statements: 77, externalFetches: 0, rowsWritten: 96, rowsRead: 7033, fullScans: 16, meanRowsWritten: 0, meanRowsRead: 1.7 },
-    "cron-nightly": { d1Calls: 31, d1Statements: 345, externalFetches: 0, rowsWritten: 197, rowsRead: 20987, fullScans: 38 },
+    "cron-nightly": { d1Calls: 32, d1Statements: 346, externalFetches: 0, rowsWritten: 197, rowsRead: 20990, fullScans: 38 },
     "drain-busy": { d1Calls: 9, d1Statements: 26, externalFetches: 0, rowsWritten: 15, rowsRead: 632, fullScans: 15 },
     "drain-idle-pages": { d1Calls: 66, d1Statements: 93, externalFetches: 0, rowsWritten: 116, rowsRead: 7613, fullScans: 16 },
     "order-3-line-commit": { d1Calls: 12, d1Statements: 59, externalFetches: 0, rowsWritten: 54, rowsRead: 53, fullScans: 19 },
     "order-lifecycle": { d1Calls: 12, d1Statements: 59, externalFetches: 0, rowsWritten: 54, rowsRead: 53, fullScans: 19 },
     "bulk-run-chunk": { d1Calls: 6, d1Statements: 195, externalFetches: 0, rowsWritten: 460, rowsRead: 276, fullScans: 2 },
     "order-3-line-commit-tracking": { d1Calls: 23, d1Statements: 85, externalFetches: 3, rowsWritten: 65, rowsRead: 80, fullScans: 19 },
-    "payment-webhook-confirmed": { d1Calls: 27, d1Statements: 52, externalFetches: 1, rowsWritten: 17, rowsRead: 35, fullScans: 0 },
+    "payment-webhook-confirmed": { d1Calls: 27, d1Statements: 53, externalFetches: 1, rowsWritten: 17, rowsRead: 35, fullScans: 0 },
     "notification-order-created": { d1Calls: 9, d1Statements: 20, externalFetches: 0, rowsWritten: 10, rowsRead: 14, fullScans: 3 },
     "event-drain-5-apps-3-webhooks": { d1Calls: 106, d1Statements: 164, externalFetches: 25, rowsWritten: 825, rowsRead: 974, fullScans: 0 },
     "event-drain-lapsed-backlog": { d1Calls: 94, d1Statements: 137, externalFetches: 10, rowsWritten: 60, rowsRead: 90, fullScans: 0 },

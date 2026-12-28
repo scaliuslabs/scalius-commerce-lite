@@ -4,10 +4,15 @@
 // order list and every count leave it out, and it stands among the abandoned
 // checkouts.
 import { SESSION_STATUSES } from "@scalius/shared/payment-session-state";
-import { abandonedCheckouts, orderPayments, orders, OrderStatus, paymentSessionAttempts, PaymentRecordStatus } from "@scalius/database/schema";
-import { and, eq, inArray, isNotNull, ne, sql, type SQL } from "drizzle-orm";
+import { isLineInputEntry, readLinePurchaseOptions, readOrderLineBundle, readOrderLineProperties } from "@scalius/shared/line-properties";
+import { fromMinor } from "@scalius/shared/money";
+import type { SavedCart, SavedCartLine } from "@scalius/shared/saved-cart";
+import { abandonedCheckouts, orderDiscountAllocations, orderItems, orderPayments, orders, OrderStatus, paymentSessionAttempts, PaymentRecordStatus, products } from "@scalius/database/schema";
+import { and, asc, eq, inArray, isNotNull, ne, sql, type SQL } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
 import type { Database } from "@scalius/database/client";
 import { qualifiedColumn } from "../../utils/qualified-column";
+import { buyerLineNames } from "../order-kernel";
 import { isOnlinePaymentMethod, lateMoneyToReturnSql, SESSION_HOLD } from "../payments";
 import { GIFT_CARD_PAYMENT_METHOD } from "../gift-cards";
 
@@ -17,20 +22,72 @@ export function putAwaySql(): SQL {
 }
 
 /**
- * Its row among the abandoned checkouts, as the order stood before it ended.
+ * The cart the order was made from, as a checkout saves one: a kit or an app's
+ * bundle is the one product the buyer chose, not its parts, and an answer goes
+ * back with its line. An uploaded file is bound to its order and stays there.
+ */
+async function savedCartOf(db: Database, order: typeof orders.$inferSelect): Promise<SavedCart> {
+    const [items, codes] = await db.batch([
+        db.select({
+            productId: orderItems.productId, variantId: orderItems.variantId, slug: products.slug, name: buyerLineNames().productName, kitTitle: buyerLineNames().kitTitle,
+            quantity: orderItems.quantity, unitPriceMinor: orderItems.unitPriceMinor, imageMediaId: orderItems.productImageMediaId, properties: orderItems.properties,
+        }).from(orderItems).leftJoin(products, eq(products.id, orderItems.productId)).where(eq(orderItems.orderId, order.id)).orderBy(asc(orderItems.id)),
+        db.selectDistinct({ code: orderDiscountAllocations.promotionCode }).from(orderDiscountAllocations)
+            .where(and(eq(orderDiscountAllocations.orderId, order.id), isNotNull(orderDiscountAllocations.promotionCode))),
+    ]);
+    const major = (minor: number) => fromMinor(minor, order.currencyDecimalPlaces);
+    const lines = new Map<string, SavedCartLine>();
+    for (const [index, item] of items.entries()) {
+        const bundle = readOrderLineBundle(item.properties, item.quantity);
+        const bought = bundle?.parent && bundle.units ? { ...bundle.parent, units: bundle.units, title: item.kitTitle ?? bundle.title } : null;
+        const key = bought ? `bundle:${bundle!.id}` : `line:${index}`;
+        const answers = readOrderLineProperties(item.properties).filter((entry) => isLineInputEntry(entry.key) && entry.type !== "file")
+            .map(({ key, value, label, revision }) => ({ key, value, label, ...(revision ? { revision } : {}) }));
+        const options = readLinePurchaseOptions(item.properties).map((id) => ({ id }));
+        const line = lines.get(key) ?? {
+            id: bought?.productId ?? item.productId,
+            ...(bought?.variantId ?? item.variantId ? { variantId: bought?.variantId ?? item.variantId! } : {}),
+            ...(!bought && item.slug ? { slug: item.slug } : {}),
+            name: bought?.title ?? item.name ?? item.slug ?? item.productId,
+            quantity: bought?.units ?? item.quantity,
+            price: 0,
+            ...(!bought && item.imageMediaId ? { imageMediaId: item.imageMediaId } : {}),
+        };
+        lines.set(key, {
+            ...line,
+            // Of one unit bought: a bundle's is what its parts cost together.
+            price: line.price + major(item.unitPriceMinor) * item.quantity / line.quantity,
+            ...(answers.length > 0 ? { properties: answers } : {}),
+            ...(options.length > 0 ? { purchaseOptions: options } : {}),
+        });
+    }
+    return {
+        items: [...lines.values()],
+        totalAmount: major(order.subtotalAmountMinor),
+        discountCodes: codes.flatMap(({ code }) => code ?? []),
+        discountAmount: major(order.discountAmountMinor),
+    };
+}
+
+/**
+ * Its row among the abandoned checkouts, as the order stood before it ended,
+ * with its cart, so that apps read what was left and its recovery link brings
+ * it back.
  * One staff ended (`byStaff`) is noted as abandoned already, so it is never
  * announced (`checkout.abandoned`): no app reminds a buyer of what staff cancelled.
+ * For the batch that ends the order.
  */
-export function abandonedCheckoutInsert(db: Database, order: typeof orders.$inferSelect, { byStaff = false } = {}) {
-    return db.insert(abandonedCheckouts).values({
+export async function abandonedCheckoutInsert(db: Database, order: typeof orders.$inferSelect, { byStaff = false } = {}): Promise<BatchItem<"sqlite">[]> {
+    const cart = await savedCartOf(db, order);
+    return [db.insert(abandonedCheckouts).values({
         id: `ab_ch_sys_${order.id}`,
         checkoutId: order.id,
         customerPhone: order.customerPhone,
-        checkoutData: JSON.stringify(order),
+        checkoutData: JSON.stringify({ ...order, currency: order.currencyCode, shipping: { fee: fromMinor(order.shippingAmountMinor, order.currencyDecimalPlaces) }, cart }),
         createdAt: order.createdAt || new Date(),
         updatedAt: order.updatedAt || new Date(),
         ...(byStaff ? { abandonedAt: new Date() } : {}),
-    }).onConflictDoNothing();
+    }).onConflictDoNothing()];
 }
 
 /**
