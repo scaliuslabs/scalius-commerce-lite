@@ -503,6 +503,9 @@
  * the few sales channels (the triggers of a SKU's update). What a receipt or a transfer answers is read from its saved
  * movements in the same batch, a row a line: admin-transfer-* +20 rows read, a receipt one call less. No sale or transfer of the same
  * moment stands between the units an average counts and the cost it gives them.
+ *
+ * The tax settings, and a product put in a class, ask in their own write that the class they name is still there
+ * (2026-12-28): a statement and a row more, no call.
  */
 import type { Capacity } from "@scalius/shared/capacity";
 
@@ -578,12 +581,12 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "admin-order-list": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 54, fullScans: 0 },
     "admin-order-page": { d1Calls: 20, d1Statements: 23, externalFetches: 0, rowsWritten: 0, rowsRead: 26, fullScans: 4 },
     "admin-tax-open": { d1Calls: 2, d1Statements: 5, externalFetches: 0, rowsWritten: 0, rowsRead: 23, fullScans: 2 },
-    "admin-tax-settings": { d1Calls: 5, d1Statements: 6, externalFetches: 0, rowsWritten: 5, rowsRead: 15, fullScans: 1 },
+    "admin-tax-settings": { d1Calls: 5, d1Statements: 7, externalFetches: 0, rowsWritten: 5, rowsRead: 16, fullScans: 1 },
     "admin-tax-class": { d1Calls: 5, d1Statements: 5, externalFetches: 0, rowsWritten: 5, rowsRead: 4, fullScans: 0 },
     "admin-tax-rate": { d1Calls: 5, d1Statements: 5, externalFetches: 0, rowsWritten: 5, rowsRead: 5, fullScans: 0 },
     "admin-tax-region": { d1Calls: 4, d1Statements: 8, externalFetches: 0, rowsWritten: 5, rowsRead: 13, fullScans: 1 },
     "admin-tax-products": { d1Calls: 3, d1Statements: 3, externalFetches: 0, rowsWritten: 0, rowsRead: 52, fullScans: 0 },
-    "admin-tax-product": { d1Calls: 5, d1Statements: 17, externalFetches: 0, rowsWritten: 10, rowsRead: 12, fullScans: 2 },
+    "admin-tax-product": { d1Calls: 5, d1Statements: 18, externalFetches: 0, rowsWritten: 10, rowsRead: 13, fullScans: 2 },
     "admin-attributes-open": { d1Calls: 3, d1Statements: 5, externalFetches: 0, rowsWritten: 0, rowsRead: 72, fullScans: 2 },
     "admin-attribute-groups-open": { d1Calls: 2, d1Statements: 2, externalFetches: 0, rowsWritten: 0, rowsRead: 5, fullScans: 0 },
     "admin-attribute-save": { d1Calls: 6, d1Statements: 7, externalFetches: 0, rowsWritten: 5, rowsRead: 26, fullScans: 1 },
@@ -720,12 +723,12 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "admin-order-list": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 54, fullScans: 0 },
     "admin-order-page": { d1Calls: 20, d1Statements: 23, externalFetches: 0, rowsWritten: 0, rowsRead: 26, fullScans: 4 },
     "admin-tax-open": { d1Calls: 2, d1Statements: 5, externalFetches: 0, rowsWritten: 0, rowsRead: 23, fullScans: 2 },
-    "admin-tax-settings": { d1Calls: 5, d1Statements: 6, externalFetches: 0, rowsWritten: 5, rowsRead: 15, fullScans: 1 },
+    "admin-tax-settings": { d1Calls: 5, d1Statements: 7, externalFetches: 0, rowsWritten: 5, rowsRead: 16, fullScans: 1 },
     "admin-tax-class": { d1Calls: 5, d1Statements: 5, externalFetches: 0, rowsWritten: 5, rowsRead: 4, fullScans: 0 },
     "admin-tax-rate": { d1Calls: 5, d1Statements: 5, externalFetches: 0, rowsWritten: 5, rowsRead: 5, fullScans: 0 },
     "admin-tax-region": { d1Calls: 4, d1Statements: 8, externalFetches: 0, rowsWritten: 5, rowsRead: 13, fullScans: 1 },
     "admin-tax-products": { d1Calls: 3, d1Statements: 3, externalFetches: 0, rowsWritten: 0, rowsRead: 52, fullScans: 0 },
-    "admin-tax-product": { d1Calls: 5, d1Statements: 17, externalFetches: 0, rowsWritten: 10, rowsRead: 12, fullScans: 2 },
+    "admin-tax-product": { d1Calls: 5, d1Statements: 18, externalFetches: 0, rowsWritten: 10, rowsRead: 13, fullScans: 2 },
     "admin-attributes-open": { d1Calls: 3, d1Statements: 5, externalFetches: 0, rowsWritten: 0, rowsRead: 72, fullScans: 2 },
     "admin-attribute-groups-open": { d1Calls: 2, d1Statements: 2, externalFetches: 0, rowsWritten: 0, rowsRead: 5, fullScans: 0 },
     "admin-attribute-save": { d1Calls: 6, d1Statements: 7, externalFetches: 0, rowsWritten: 5, rowsRead: 26, fullScans: 1 },

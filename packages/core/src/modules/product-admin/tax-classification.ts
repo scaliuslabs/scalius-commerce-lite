@@ -9,6 +9,7 @@ import { and, eq, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { containsText } from "../../utils/text-match";
 import { filterNull, inJsonArray } from "../../utils/in-json-array";
+import { namesLive } from "../../utils/live-refs";
 import { variantOptionLabelSql } from "../products";
 import { executeProductAggregateMutationBatch } from "./aggregate-revision";
 
@@ -67,8 +68,9 @@ function classificationWrites(db: Database, target: ClassificationWrite): BatchI
 /** Commits one change inside the product's aggregate batch: the written row and the product's new revision. */
 async function commitClassification(db: Database, target: ClassificationWrite, expectedAggregateRevision: number) {
     try {
-        const result = await executeProductAggregateMutationBatch(db, target.productId, expectedAggregateRevision, classificationWrites(db, target));
-        const row = (result.mutationResults[1] as Array<{ id: string; taxClassId: string | null; version: number; updatedAt: Date }> | undefined)?.[0];
+        const result = await executeProductAggregateMutationBatch(db, target.productId, expectedAggregateRevision,
+            [...namesLive(db, "tax_class", [target.taxClassId]), ...classificationWrites(db, target)]);
+        const row = (result.mutationResults.at(-1) as Array<{ id: string; taxClassId: string | null; version: number; updatedAt: Date }> | undefined)?.[0];
         if (row) return { ...row, kind: target.kind, aggregateRevision: result.aggregateRevision };
     } catch (error) {
         if (isBatchGuardError(error, CLASSIFICATION_CONFLICT)) throw new ConflictError(CLASSIFICATION_CONFLICT_MESSAGE);

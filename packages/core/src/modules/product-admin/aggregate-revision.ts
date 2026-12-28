@@ -22,6 +22,7 @@ import {
   isInventoryLocationRequiredError,
 } from "../inventory";
 import { inJsonArray } from "../../utils/in-json-array";
+import { rethrowGoneReference } from "../../utils/live-refs";
 import { productRuleGuards, rethrowProductRuleViolation } from "./sellable-price";
 
 export const PRODUCT_AGGREGATE_REVISION_CONFLICT =
@@ -125,7 +126,12 @@ async function productWriteHolds(
 /** One batch that writes these products, behind their holds (`productWriteHolds`); the statements' own results. */
 export async function writeProducts(db: Database, productIds: readonly string[], statements: readonly unknown[], otherSkus: readonly string[] = []): Promise<unknown[]> {
     const holds = await productWriteHolds(db, productIds, statements, otherSkus);
-    return (await safeBatch(db, [...holds, ...statements] as never) as unknown[]).slice(holds.length);
+    try {
+        return (await safeBatch(db, [...holds, ...statements] as never) as unknown[]).slice(holds.length);
+    } catch (error) {
+        rethrowGoneReference(error);
+        throw error;
+    }
 }
 
 /**

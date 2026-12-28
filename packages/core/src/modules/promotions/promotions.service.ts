@@ -19,6 +19,7 @@ import { nanoid } from "nanoid";
 import { z } from "zod";
 
 import { leftOutLimit, leftOutLimitMessage } from "../../utils/list-limits";
+import { namesLive, rethrowGoneReference } from "../../utils/live-refs";
 import { matchCustomerSegments, readSegmentDefinitions } from "../customers";
 import { priceIncrementForCurrency } from "../settings";
 import { readStoreCurrency } from "../markets";
@@ -264,7 +265,7 @@ async function assertCustomerSegmentsUsable(db: Database, segmentIds: readonly s
 
 function buildSegmentLinkInserts(db: Database, promotionId: string, input: PromotionRule): BatchItem<"sqlite">[] {
     if (input.customerSegmentIds.length === 0) return [];
-    return [db.insert(promotionCustomerSegments).values(input.customerSegmentIds.map((segmentId) => ({
+    return [...namesLive(db, "customer_segment", input.customerSegmentIds), db.insert(promotionCustomerSegments).values(input.customerSegmentIds.map((segmentId) => ({
         promotionId,
         segmentId,
         createdAt: sql`unixepoch()`,
@@ -394,6 +395,7 @@ export async function createPromotionDraft(
         if (isCodeIdentityConflict(error)) {
             throw new ConflictError("This discount code is already in use.");
         }
+        rethrowGoneReference(error);
         throw error;
     }
 
@@ -780,6 +782,7 @@ export async function updatePromotionDraft(
         if (isCodeIdentityConflict(error)) {
             throw new ConflictError("This discount code is already in use.");
         }
+        rethrowGoneReference(error);
         throw error;
     }
 }

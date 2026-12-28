@@ -28,6 +28,7 @@ import {
 import type { BatchItem } from "drizzle-orm/batch";
 import { nanoid } from "nanoid";
 import { inJsonArray } from "../../utils/in-json-array";
+import { namesLive, writeNaming } from "../../utils/live-refs";
 import { deps } from "../../cache-deps";
 import { applyTranslation, foldedTranslationChain, translationRowsSql, type TranslationScope } from "../translations";
 import { resolveTranslatedField, type TranslationRow } from "@scalius/shared/translations";
@@ -1739,6 +1740,7 @@ export async function saveNavigationPlacement(
         );
     }
 
+    const names = namesLive(db, "menu", [input.menuId]);
     const id = input.id?.trim() || `placement_${nanoid()}`;
     const existing = await db
         .select({ revision: navigationPlacements.revision })
@@ -1750,7 +1752,7 @@ export async function saveNavigationPlacement(
             if (input.expectedRevision !== 0) {
                 throw new NavigationPlacementRevisionConflictError(id, input.expectedRevision, null);
             }
-            const placement = await db
+            const [placement] = await writeNaming(db, names, db
                 .insert(navigationPlacements)
                 .values({
                     id,
@@ -1761,14 +1763,13 @@ export async function saveNavigationPlacement(
                     labelOverride,
                     isEnabled: input.isEnabled !== false,
                 })
-                .returning()
-                .get();
-            return { placement };
+                .returning());
+            return { placement: placement! };
         }
         if (existing.revision !== input.expectedRevision) {
             throw new NavigationPlacementRevisionConflictError(id, input.expectedRevision, existing.revision);
         }
-        const placement = await db
+        const [placement] = await writeNaming(db, names, db
             .update(navigationPlacements)
             .set({
                 surface: definition.surface,
@@ -1785,8 +1786,7 @@ export async function saveNavigationPlacement(
                 eq(navigationPlacements.id, id),
                 eq(navigationPlacements.revision, input.expectedRevision),
             ))
-            .returning()
-            .get();
+            .returning());
         if (!placement) {
             const current = await db
                 .select({ revision: navigationPlacements.revision })

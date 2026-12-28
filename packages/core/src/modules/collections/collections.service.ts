@@ -32,6 +32,7 @@ import {
 } from "./collection-config";
 import { truthfulUpdatedAt } from "../../utils/truthful-updated-at";
 import { insertWithDerivedHandle } from "../../utils/derived-handle";
+import { namesLive, rethrowGoneReference, writeNaming } from "../../utils/live-refs";
 
 // ─────────────────────────────────────────
 // Admin queries
@@ -229,6 +230,11 @@ function assertCollectionPublishReady(isActive: boolean, rawConfig: unknown): vo
     }
 }
 
+/** The categories a live rule collects from, named: hidden or trashed meanwhile, the write is refused. */
+function collectedCategories(db: Database, isActive: boolean, rawConfig: unknown) {
+    return namesLive(db, "collected_category", isActive ? collectionMembershipForConfig(rawConfig).categoryIds : []);
+}
+
 async function assertCollectionReferencesExist(
     db: Database,
     isActive: boolean,
@@ -344,7 +350,7 @@ export async function createCollection(
         .then((result: { max: number | null }[]) => (result[0]?.max ?? -1) + 1);
 
     const id = nanoid();
-    const insert = (slug: string) => db
+    const insert = async (slug: string) => (await writeNaming(db, collectedCategories(db, data.isActive, data.config), db
         .insert(collections)
         .values({
             id,
@@ -363,8 +369,7 @@ export async function createCollection(
             config: stringifyCollectionConfig(data.config),
             listingTemplate: data.listingTemplate ?? null,
         })
-        .returning()
-        .get();
+        .returning()))[0]!;
     try {
         // A typed handle that is taken (trashed collections included) is refused;
         // an omitted one reads as the name and takes the lowest free -2, -3… suffix.
@@ -449,7 +454,8 @@ export async function updateCollection(
     if (data.config !== undefined) updateData.config = stringifyCollectionConfig(nextConfig);
     if (data.listingTemplate !== undefined) updateData.listingTemplate = data.listingTemplate;
 
-    const updated = await db
+    const names = data.isActive === true || data.config !== undefined ? collectedCategories(db, nextIsActive, nextConfig) : [];
+    const [updated] = await writeNaming(db, names, db
         .update(collections)
         .set(updateData)
         .where(and(
@@ -457,8 +463,7 @@ export async function updateCollection(
             eq(collections.version, data.expectedVersion),
             isNull(collections.deletedAt),
         ))
-        .returning()
-        .get()
+        .returning())
         .catch((error: unknown) => {
             if (isCollectionSlugConstraintError(error)) {
                 throw new ConflictError("Another collection already has this handle, including in trash.");
@@ -608,7 +613,8 @@ export async function bulkActivateCollections(db: Database, ids: string[]): Prom
         db,
         rows.map((row) => ({ isActive: true, rawConfig: row.config })),
     );
-    const results = await safeBatch(db, rows.map((row) => db.update(collections).set(truthfulUpdatedAt(collections, {
+    const names = namesLive(db, "collected_category", rows.flatMap((row) => collectionMembershipForConfig(row.config).categoryIds));
+    const results = await safeBatch(db, [...names, ...rows.map((row) => db.update(collections).set(truthfulUpdatedAt(collections, {
         isActive: true,
         version: row.version + 1,
         updatedAt: sql`(unixepoch())`,
@@ -616,8 +622,11 @@ export async function bulkActivateCollections(db: Database, ids: string[]): Prom
         eq(collections.id, row.id),
         eq(collections.version, row.version),
         isNull(collections.deletedAt),
-    )).returning({ id: collections.id })));
-    if (results.some((result) => !result?.length)) {
+    )).returning({ id: collections.id }))]).catch((error: unknown) => {
+        rethrowGoneReference(error);
+        throw error;
+    }) as unknown[][];
+    if (results.slice(names.length).some((result) => !result?.length)) {
         throw new ConflictError("A collection changed while activation was being committed. Reload and try again.");
     }
 }

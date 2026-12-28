@@ -110,6 +110,7 @@ import { qualifiedColumn } from "../../utils/qualified-column";
 import { searchTextWithNames } from "../../search";
 import { sanitizeRichText } from "../../utils/rich-text";
 import { filterNull } from "../../utils/in-json-array";
+import { namesLive } from "../../utils/live-refs";
 
 export type SQLiteBatchItem = BatchItem<"sqlite">;
 
@@ -807,6 +808,8 @@ export async function createProduct(
 
     const insertWithSlug = async (slug: string): Promise<string> => {
         await safeBatch(db, [
+            ...namesLive(db, "category", [data.categoryId]),
+            ...namesLive(db, "brand", [data.brandId]),
             ...(shippingProfile.createFreeProfile ? [createFreeShippingProfileStatement(db)] : []),
             productInsert(slug),
             // The insert published it to every channel (trigger); the form's choice narrows that.
@@ -1218,6 +1221,8 @@ export async function updateProduct(
             id: products.id,
             slug: products.slug,
             isGiftCard: products.isGiftCard,
+            categoryId: products.categoryId,
+            brandId: products.brandId,
             shippingProfileId: products.shippingProfileId,
             freeDelivery: products.freeDelivery,
             discountType: products.discountType,
@@ -1349,6 +1354,8 @@ export async function updateProduct(
     // Drizzle D1 batch() requires specific tuple types
     const batchOps: unknown[] = [
         buildProductAggregateRevisionGuard(db, id, data.expectedAggregateRevision),
+        ...(data.categoryId === existingProduct.categoryId ? [] : namesLive(db, "category", [data.categoryId])),
+        ...(data.brandId === undefined || data.brandId === existingProduct.brandId ? [] : namesLive(db, "brand", [data.brandId])),
         ...(shippingProfile?.createFreeProfile ? [createFreeShippingProfileStatement(db)] : []),
         // Sections first, as when they saved on their own (moved tabs become blocks before the tabs go).
         ...sectionStatements,
@@ -1785,9 +1792,11 @@ export async function duplicateProduct(
         const copyId = copyIdBySku.get(identityKey(skuOf.get(variant.id)!));
         return copyId ? [[variant.id, copyId] as const] : [];
     }));
+    const skuSettings = await buildSkuSettingsCopyStatements(db, copyIdOf);
     const statements: BatchItem<"sqlite">[] = [
         ...blocks,
         ...bundles,
+        ...namesLive(db, "tax_class", [settings?.taxClassId, ...skuSettings.taxClassIds]),
         ...(settings && (settings.pageTemplate || settings.emiEligible || settings.taxClassId)
             ? [db.update(products).set({
                 pageTemplate: settings.pageTemplate,
@@ -1795,7 +1804,7 @@ export async function duplicateProduct(
                 taxClassId: settings.taxClassId,
             }).where(eq(products.id, copy.id))]
             : []),
-        ...await buildSkuSettingsCopyStatements(db, copyIdOf),
+        ...skuSettings.statements,
         ...await buildCustomFieldValueCopyStatements(db, id, copy.id, copyIdOf),
     ];
     if (statements.length === 0) return { id: copy.id, aggregateRevision: copy.aggregateRevision };
@@ -1811,8 +1820,8 @@ export async function duplicateProduct(
 async function buildSkuSettingsCopyStatements(
     db: Database,
     copyIdOf: ReadonlyMap<string, string>,
-): Promise<BatchItem<"sqlite">[]> {
-    if (copyIdOf.size === 0) return [];
+): Promise<{ statements: BatchItem<"sqlite">[]; taxClassIds: Array<string | null> }> {
+    if (copyIdOf.size === 0) return { statements: [], taxClassIds: [] };
     const sources = await db.select({
         id: productVariants.id,
         costMinor: productVariants.costMinor,
@@ -1825,7 +1834,7 @@ async function buildSkuSettingsCopyStatements(
         taxClassId: sql<string | null>`(SELECT ${taxClasses.id} FROM ${taxClasses} WHERE ${taxClasses.id} = ${qualifiedColumn(productVariants.taxClassId)} AND ${taxClasses.deletedAt} IS NULL)`,
     }).from(productVariants)
         .where(sql`${productVariants.id} IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify([...copyIdOf.keys()])}))`);
-    return sources.flatMap(({ id: sourceId, ...facts }) => {
+    const statements = sources.flatMap(({ id: sourceId, ...facts }) => {
         const copyId = copyIdOf.get(sourceId);
         const unset = facts.costMinor === null && facts.lowStockThreshold === null && !facts.allowBackorder
             && facts.backorderLimit === 0 && !facts.allowPreorder && facts.preorderDate === null
@@ -1834,6 +1843,7 @@ async function buildSkuSettingsCopyStatements(
             ? [db.update(productVariants).set({ ...facts, updatedAt: sql`unixepoch()` }).where(eq(productVariants.id, copyId))]
             : [];
     });
+    return { statements, taxClassIds: sources.map((source) => source.taxClassId) };
 }
 
 /**

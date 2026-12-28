@@ -1,4 +1,4 @@
-import type { Database } from "@scalius/database/client";
+import { buildBatchGuard, holdRow, isBatchGuardError, type Database } from "@scalius/database/client";
 import { customFieldDefinitions, objectTypes, pluginInstallations } from "@scalius/database/schema";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -193,6 +193,19 @@ export async function readStorefrontCardFields(db: Database, fields: readonly st
     .from(customFieldDefinitions).where(and(eq(customFieldDefinitions.storefrontVisible, true), eq(customFieldDefinitions.ownerType, "product"),
       sql`${customFieldDefinitions.namespace} || '.' || ${customFieldDefinitions.key} IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(keys)}))`));
   return new Set(definitions.filter(isCardFieldDefinition).map((definition) => `${definition.namespace}.${definition.key}`));
+}
+
+const CARD_FIELD_GONE = "theme_card_field_gone";
+export const isCardFieldGone = (error: unknown): boolean => isBatchGuardError(error, CARD_FIELD_GONE);
+
+/** The first statements of a theme's write: the product fields its cards show are held, and there. Whoever hides or deletes one asks the theme first. */
+export function cardFieldsLive(db: Database, theme: StorefrontThemeDocument) {
+  const fields = [...new Set((theme.blocks.card as { fields?: string[] }).fields ?? [])];
+  if (fields.length === 0) return [];
+  const named = and(eq(customFieldDefinitions.ownerType, "product"),
+    sql`${customFieldDefinitions.namespace} || '.' || ${customFieldDefinitions.key} IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(fields)}))`)!;
+  return [holdRow(db, customFieldDefinitions, named),
+    buildBatchGuard(db, sql`(SELECT count(*) FROM ${customFieldDefinitions} WHERE ${named} AND ${customFieldDefinitions.storefrontVisible} = 1) = ${fields.length}`, CARD_FIELD_GONE)];
 }
 
 /** Dashboard, agent, restore and publish writes share the same live definition checks. */

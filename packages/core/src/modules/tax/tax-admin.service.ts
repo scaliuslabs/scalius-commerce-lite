@@ -26,6 +26,7 @@ import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
 import { isTaxRateBps, taxRateColumns, taxRateOfColumns } from "@scalius/shared/tax-rate";
 import { and, asc, eq, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { inJsonArray } from "../../utils/in-json-array";
+import { namesLive, rethrowGoneReference, writeNaming } from "../../utils/live-refs";
 import type { BatchItem } from "drizzle-orm/batch";
 import { nanoid } from "nanoid";
 import { isCountryTaxRegion, normalizeTaxPostalPrefix } from "./region-match";
@@ -251,17 +252,20 @@ async function executeTaxConfigurationGuardedMutation<TMutation extends BatchIte
     db: Database,
     mutation: TMutation,
     reads: readonly BatchItem<"sqlite">[] = [],
+    names: readonly BatchItem<"sqlite">[] = [],
 ): Promise<[TMutation["_"]["result"], ...unknown[]]> {
     try {
-        const [, result, , ...answers] = await safeBatch(db, [
+        const [, result, , ...answers] = (await safeBatch(db, [
+            ...names,
             // Readiness is asked of settings, classes, regions and rates together: two changes of them come one after the other.
             holdNamed(db, "tax"),
             mutation,
             buildTaxConfigurationReadinessGuard(db),
             ...reads,
-        ] as unknown as readonly [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]) as unknown as unknown[];
+        ] as unknown as readonly [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]) as unknown as unknown[]).slice(names.length);
         return [result as TMutation["_"]["result"], ...answers];
     } catch (error) {
+        rethrowGoneReference(error);
         if (isTaxConfigurationReadinessConflict(error)) {
             throw new ConflictError(TAX_CONFIGURATION_READINESS_MESSAGE);
         }
@@ -375,6 +379,7 @@ export async function updateTaxSettings(db: Database, input: UpdateTaxSettingsIn
         }
     }
 
+    const names = namesLive(db, "tax_class", [next.defaultTaxClassId, next.shippingTaxClassId]);
     if (input.expectedVersion === 0) {
         const insert = db.insert(taxSettings).values({
             id: "default",
@@ -385,8 +390,8 @@ export async function updateTaxSettings(db: Database, input: UpdateTaxSettingsIn
             updatedAt: sql`unixepoch()`,
         }).onConflictDoNothing().returning();
         const inserted = next.enabled
-            ? (await executeTaxConfigurationGuardedMutation(db, insert))[0]
-            : await insert;
+            ? (await executeTaxConfigurationGuardedMutation(db, insert, [], names))[0]
+            : await writeNaming(db, names, insert);
         if (inserted[0]) return inserted[0];
         throw revisionConflict("settings");
     }
@@ -401,8 +406,8 @@ export async function updateTaxSettings(db: Database, input: UpdateTaxSettingsIn
         eq(taxSettings.version, input.expectedVersion),
     )).returning();
     const updated = next.enabled
-        ? (await executeTaxConfigurationGuardedMutation(db, update))[0]
-        : await update;
+        ? (await executeTaxConfigurationGuardedMutation(db, update, [], names))[0]
+        : await writeNaming(db, names, update);
     if (!updated[0]) throw revisionConflict("settings");
     return updated[0];
 }
@@ -535,7 +540,7 @@ export async function createTaxRate(db: Database, input: CreateTaxRateInput): Pr
         createdAt: sql`unixepoch()`,
         updatedAt: sql`unixepoch()`,
     }).returning();
-    if (newClassName === null) return { ...toTaxRateRecord((await insertRate)[0]!), taxClass };
+    if (newClassName === null) return { ...toTaxRateRecord((await writeNaming(db, namesLive(db, "tax_class", [taxClassId]), insertRate))[0]!), taxClass };
     try {
         // The class, its rate and the store's default stand or fall together.
         const results = await safeBatch(db, [
@@ -578,9 +583,10 @@ export async function updateTaxRate(db: Database, id: string, input: UpdateTaxRa
         version: sql`${taxRates.version} + 1`,
         updatedAt: sql`unixepoch()`,
     }).where(and(eq(taxRates.id, id), eq(taxRates.version, input.expectedVersion))).returning();
+    const names = taxClassId === current.taxClassId ? [] : namesLive(db, "tax_class", [taxClassId]);
     const rows = removesActiveCoverage
-        ? (await executeTaxConfigurationGuardedMutation(db, update))[0]
-        : await update;
+        ? (await executeTaxConfigurationGuardedMutation(db, update, [], names))[0]
+        : await writeNaming(db, names, update);
     if (!rows[0]) throw revisionConflict("rate");
     return { ...toTaxRateRecord(rows[0]), taxClass };
 }
