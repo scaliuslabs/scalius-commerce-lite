@@ -33,6 +33,7 @@ import {
   safeBatch,
   isDatabaseError,
   type Database,
+  holdRows,
 } from "@scalius/database/client";
 import { and, asc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
@@ -734,6 +735,10 @@ export async function setCustomFieldValues(
                AND ${customFieldDefinitions.revision} = CAST(json_extract(claim.value, '$.revision') AS INTEGER)
         ) = ${touched.length}`;
         const statements: SQLiteBatchItem[] = [
+            // The owner stays, and a file it shows is not claimed for deletion meanwhile. A definition or another record
+            // changed at the same moment counts as changed just after.
+            ...holdRows(db, OWNER_TABLES[ownerType], ownerId),
+            ...holdRows(db, media, [...references.get("media")?.keys() ?? []]),
             buildBatchGuard(db, sql`${ownerExists(ownerType, ownerId)} AND ${definitionsCurrent}`, GUARD_FAILED),
             ...[...references].map(([target, referenced]) =>
                 buildBatchGuard(db, referencesExist(target, [...referenced.keys()]), GUARD_FAILED)),

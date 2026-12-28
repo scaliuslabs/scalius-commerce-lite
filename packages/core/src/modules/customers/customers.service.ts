@@ -698,7 +698,7 @@ export async function updateCustomer(
     try {
         await writeUnlessErased(db, id, [
             // An erasure committed since the read refuses the edit.
-            customerNotErasedGuard(db, id),
+            ...customerNotErasedGuard(db, id),
             ...(expectsTax ? [buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${customers} WHERE ${customers.id} = ${id} AND ${taxAsRead})`, "CUSTOMER_TAX_MOVED")] : []),
             ...(phoneMoved || emailMoved
                 ? writeSignIn(db, existing, { ...fields, ...contact }, live)
@@ -726,7 +726,7 @@ export async function confirmCustomerPhone(db: Database, id: string, actorId: st
     // The number as read: one saved since is not what staff looked at.
     const asRead = and(eq(customers.id, id), isNull(customers.erasedAt), eq(customers.phone, existing.phone))!;
     await writeUnlessErased(db, id, [
-        customerNotErasedGuard(db, id),
+        ...customerNotErasedGuard(db, id),
         writeCustomerWhere(db, asRead, { phoneUnconfirmed: false, updatedAt: sql`unixepoch()` }),
         // The same question of its orders with that number, answered with it.
         trustOrderPhones(db, sql`SELECT "orders"."id" FROM ${orders} INNER JOIN ${customers} ON ${customers.id} = "orders"."customer_id" WHERE ${asRead} AND "orders"."customer_phone" = ${customers.phone}`),
@@ -870,7 +870,7 @@ export async function restoreCustomer(db: Database, id: string, actorId: string 
     const live = isNull(customers.erasedAt);
     await writeUnlessErased(db, id, [
         // Still trashed, unmerged and not erased when the batch runs.
-        customerNotErasedGuard(db, id, sql`${customers.deletedAt} IS NOT NULL AND ${customers.mergedIntoCustomerId} IS NULL`),
+        ...customerNotErasedGuard(db, id, sql`${customers.deletedAt} IS NOT NULL AND ${customers.mergedIntoCustomerId} IS NULL`),
         db.update(customers).set({ deletedAt: null, updatedAt: sql`unixepoch()` }).where(and(eq(customers.id, id), live)),
         historyFromLiveRow(db, id, "restored", actorId, live),
     ], (current) => {

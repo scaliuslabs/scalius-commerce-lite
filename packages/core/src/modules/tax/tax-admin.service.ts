@@ -4,6 +4,8 @@ import {
   safeBatch,
   isDatabaseError,
   type Database,
+  holdNamed,
+  holdRows,
 } from "@scalius/database/client";
 import {
     placeAddressFieldSql,
@@ -251,7 +253,9 @@ async function executeTaxConfigurationGuardedMutation<TMutation extends BatchIte
     reads: readonly BatchItem<"sqlite">[] = [],
 ): Promise<[TMutation["_"]["result"], ...unknown[]]> {
     try {
-        const [result, , ...answers] = await safeBatch(db, [
+        const [, result, , ...answers] = await safeBatch(db, [
+            // Readiness is asked of settings, classes, regions and rates together: two changes of them come one after the other.
+            holdNamed(db, "tax"),
             mutation,
             buildTaxConfigurationReadinessGuard(db),
             ...reads,
@@ -831,6 +835,8 @@ export async function deleteTaxRegion(db: Database, id: string, expectedVersion:
         .returning({ id: taxRegions.id });
     // A country's regions go first: the database refuses a country with regions left.
     const statements: BatchItem<"sqlite">[] = [
+        holdNamed(db, "tax"),
+        ...holdRows(db, taxRegions, id),
         buildBatchGuard(db, sql`EXISTS (
             SELECT 1 FROM ${taxRegions}
             WHERE ${taxRegions.id} = ${id} AND ${taxRegions.version} = ${expectedVersion}
@@ -854,6 +860,6 @@ export async function deleteTaxRegion(db: Database, id: string, expectedVersion:
         }
         throw error;
     }
-    const removed = results[isCountry ? 2 : 1] as Array<{ id: string }> | undefined;
+    const removed = results[isCountry ? 4 : 3] as Array<{ id: string }> | undefined;
     if (!removed?.[0]) throw revisionConflict("region");
 }

@@ -9,6 +9,7 @@ import {
   safeBatch,
   isDatabaseError,
   type Database,
+  holdRows,
 } from "@scalius/database/client";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import { containsText, handleOrNumberedCopy } from "../../utils/text-match";
@@ -265,6 +266,7 @@ export async function createBrand(
         });
         if (data.logoMediaId) {
             await safeBatch(db, [
+                ...holdRows(db, media, data.logoMediaId),
                 buildBatchGuard(db, readyLogoCondition(data.logoMediaId), BRAND_LOGO_UNAVAILABLE),
                 insert,
             ] as never);
@@ -352,7 +354,8 @@ export async function updateBrand(
             ))
             .returning({ revision: brands.revision }),
             buildUrlRedirectStatements(db, `/brands/${existing.slug}`, `/brands/${data.slug}`,
-                brandRevisions.landed(id, data.expectedRevision)));
+                brandRevisions.landed(id, data.expectedRevision)),
+            newLogo ? holdRows(db, media, newLogo) : []);
         if (!updated) {
             await brandRevisions.assertCurrent(db, claims, "active");
             if (newLogo) throw new ValidationError(LOGO_UNAVAILABLE_MESSAGE);
@@ -477,7 +480,7 @@ export async function permanentlyDeleteBrands(
 ): Promise<void> {
     const claims = brandRevisions.normalize(revisionClaims);
     const statements: SQLiteBatchItem[] = [
-        brandRevisions.guard(db, claims, "trashed"),
+        ...brandRevisions.guard(db, claims, "trashed"),
         db.update(products)
             .set({ aggregateRevision: sql`${products.aggregateRevision} + 1`, updatedAt: sql`unixepoch()` })
             .where(brandRevisions.claimed(products.brandId, claims)),

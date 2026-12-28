@@ -5,6 +5,7 @@ import { z } from "zod";
 import { buildBatchGuard, type Database } from "@scalius/database/client";
 import { ConflictError, ValidationError } from "../../errors";
 import {
+  holdMediaReferences,
   isMediaReferenceDeletingGuardError,
   MEDIA_REFERENCE_DELETING_MESSAGE,
   noDeletingMediaReferences,
@@ -171,7 +172,7 @@ export async function saveBusinessSettings(
     try {
         return await businessDocument.write(db, patch, {}, {
             expectedRevision: options.expectedRevision,
-            before: mediaGuard ? [buildBatchGuard(db, mediaGuard, "MEDIA_REFERENCE_DELETING")] : [],
+            before: mediaGuard ? [holdMediaReferences(db), buildBatchGuard(db, mediaGuard, "MEDIA_REFERENCE_DELETING")] : [],
         });
     } catch (error) {
         if (isMediaReferenceDeletingGuardError(error)) {

@@ -51,6 +51,7 @@ import { pageRevisions } from "./pages.revision";
 import { RecordRevisionConflictError } from "../../utils/record-revisions";
 import { buildUrlRedirectStatements, updateWithRedirects } from "../../utils/url-redirect-writes";
 import {
+  holdMediaReferences,
   hasDeletingMediaReference,
   isMediaReferenceDeletingGuardError,
   MEDIA_REFERENCE_DELETING_MESSAGE,
@@ -718,6 +719,7 @@ export async function createPage(
       });
     if (mediaGuard) {
       await safeBatch(db, [
+        holdMediaReferences(db),
         buildBatchGuard(
           db,
           mediaGuard,
@@ -888,7 +890,8 @@ export async function updatePage(
         contentEntryPath(existing.contentType, existing.slug),
         contentEntryPath(existing.contentType, nextSlug),
         pageRevisions.landed(id, data.expectedRevision),
-      ));
+      ),
+      updateMediaGuard ? [holdMediaReferences(db)] : []);
   } catch (error) {
     if (isPageSlugConstraintError(error)) throw pageSlugTaken(existing.contentType);
     throw error;

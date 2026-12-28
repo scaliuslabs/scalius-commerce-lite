@@ -21,6 +21,7 @@ import {
   safeBatch,
   isDatabaseError,
   type Database,
+  holdRows,
 } from "@scalius/database/client";
 import { NotFoundError, ConflictError, ValidationError } from "@scalius/core/errors";
 import { identityKey } from "@scalius/shared/identity-key";
@@ -1128,6 +1129,8 @@ export async function deleteAttributeValue(
     if (preset) {
         try {
             await safeBatch(db, [
+                // Whoever gives a product a value of the attribute writes the attribute's row first.
+                ...holdRows(db, productAttributes, attributeId),
                 buildBatchGuard(db, sql`NOT EXISTS (
                     SELECT 1 FROM ${productAttributeValues} WHERE ${productAttributeValues.valueId} = ${preset.id}
                 )`, "attribute_value_in_use"),

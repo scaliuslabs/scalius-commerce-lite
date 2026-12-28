@@ -28,6 +28,7 @@ import {
   isBatchGuardError,
   safeBatch,
   type Database,
+  holdRows,
 } from "@scalius/database/client";
 import {
   AppError,
@@ -756,13 +757,15 @@ async function writeThemeDraft(
   let rows: Array<{ revision: number; updatedAt: Date }>;
   try {
     const results = await safeBatch(db, [
+      // The live theme stays the one this draft is made on until the batch commits.
+      ...holdRows(db, themeSettings, THEME_SETTINGS_ID),
       buildPublishedThemeRevisionGuard(db, nextBasePublishedRevision),
       buildThemeDraftRevisionGuard(db, expectedDraftRevision, expectedBasePublishedRevision),
       ...keep,
       themeDraftWriteStatement(db, normalized.serialized, expectedDraftRevision, nextBasePublishedRevision, actorId) as never,
       selectThemeDraftRows(db),
     ]);
-    rows = results[3 + keep.length] as Array<{ revision: number; updatedAt: Date }>;
+    rows = results[4 + keep.length] as Array<{ revision: number; updatedAt: Date }>;
   } catch (error) {
     if (isThemeRevisionConflict(error)) throw themeConflict();
     throw error;

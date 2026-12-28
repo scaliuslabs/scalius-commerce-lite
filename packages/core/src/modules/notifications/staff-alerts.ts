@@ -1,5 +1,5 @@
 import { sql, type SQL } from "drizzle-orm";
-import { safeBatch, buildBatchGuard, isBatchGuardError, type Database } from "@scalius/database/client";
+import { holdRow, safeBatch, buildBatchGuard, isBatchGuardError, type Database } from "@scalius/database/client";
 import { staffAlerts, staffAlertInbox, staffAlertState, user } from "@scalius/database/schema";
 import { staffPermissionSql } from "@scalius/core/auth/rbac/helpers";
 import { ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
@@ -192,6 +192,8 @@ async function clearOrUndo(db: Database, userId: string, input: StaffAlertClearI
   try {
     await safeBatch(db, [
       ...stateSeeds(db, userId, scopes),
+      // The bell stays as it is read here until this is saved: an alert, or the same person's other tab, waits.
+      holdRow(db, staffAlertState, sql`user_id = ${userId}`),
       buildBatchGuard(db, sql.join(conditions, sql` AND `), marker),
       db.update(staffAlertState).set(undo
         ? { readThrough: sql`previous_read_through`, clearedThrough: sql`previous_cleared_through`, revision: sql`revision + 1` }

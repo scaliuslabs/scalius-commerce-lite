@@ -26,7 +26,7 @@
 // the store's own when their ownership rows go.
 
 import type { Database } from "@scalius/database/client";
-import { buildBatchGuard, isBatchGuardError, safeBatch } from "@scalius/database/client";
+import { buildBatchGuard, holdRow, isBatchGuardError, safeBatch } from "@scalius/database/client";
 import {
   APP_JOB_RUN_KIND,
   appResourceOwners,
@@ -200,11 +200,13 @@ export async function refuseAppDataDeleteInTheme(db: Database, pluginId: string,
  * Every statement that permanently deletes what the app owns, for one batch.
  * Records go with their object types and custom-field values with their
  * definitions (cascades, so their cache-dependency triggers fire). The first
- * is a guard: a theme saved since `assertAppDataDeletable` that shows one of
+ * asks, with the theme and its draft held: a theme saved since `assertAppDataDeletable` that shows one of
  * the app's product fields on cards stops the whole batch.
  */
 export function appDataDeleteStatements(db: Database, pluginId: string) {
   return [
+    holdRow(db, themeSettings, sql`1 = 1`),
+    holdRow(db, themeSettingsDrafts, sql`1 = 1`),
     buildBatchGuard(db, sql`NOT ${appCardFieldInThemeSql(pluginId)}`, CARD_FIELD_GUARD),
     db.delete(pluginKv).where(eq(pluginKv.pluginId, pluginId)),
     db.delete(pluginLogEntries).where(eq(pluginLogEntries.pluginId, pluginId)),
