@@ -39,6 +39,7 @@ import {
   type CacheFrontierCheck,
   type CacheFrontierDelta,
 } from "@scalius/shared/cache-frontier";
+import { CheckRefusedError, type FrontierWatch } from "@scalius/shared/cache-frontier-check";
 import { DATABASE_MIGRATION_CODE, isDatabaseMigrationFrozen } from "@scalius/shared/database-migration-freeze";
 import { readWorkerVersion, type WorkerVersionMetadataEnv } from "@scalius/shared/cache-generation";
 import { deriveRuntimeSecret, readMasterSecret } from "@scalius/shared/runtime-secrets";
@@ -65,7 +66,7 @@ const toNumber = (value: unknown): number => (value === null || value === undefi
 function authoritativeClock(value: unknown): number {
   const clock = Number(value);
   if (value === null || value === undefined || !Number.isSafeInteger(clock) || clock < 0) {
-    throw new Error("Cache clock unavailable");
+    throw new CheckRefusedError("Cache clock unavailable");
   }
   return clock;
 }
@@ -207,6 +208,28 @@ export async function checkHashedDependencies(
   if (s0 > S || s0 < floor || scanned.length > FRONTIER_CHECK_MAX_ROWS) return { S, floor, changed: true };
   const wanted = new Set(hashes);
   return { S, floor, changed: scanned.some((row) => wanted.has(hashCacheDep(String(row.dep)))) };
+}
+
+/**
+ * The API's own frontier in this data center, for the public reads it answers directly (browsers, apps, agents): their
+ * hits share one check at most a second old instead of a statement each. A storefront batch never uses it. Null
+ * without the Cache API or a Worker version.
+ */
+export function directReadWatch(
+  request: Request,
+  env: WorkerVersionMetadataEnv,
+  cache: FrontierWatch["cache"] | null,
+  db: () => Database,
+  waitUntil: (promise: Promise<unknown>) => void,
+): FrontierWatch | null {
+  const apiVersion = readWorkerVersion(env);
+  if (!cache || !apiVersion) return null;
+  return {
+    cache,
+    key: `${new URL(request.url).origin}/__scalius/frontier/api/${encodeURIComponent(apiVersion)}`,
+    client: { delta: async (since) => ({ ...(await readFrontierDelta(db(), since)), apiVersion }) },
+    waitUntil,
+  };
 }
 
 /** The clock now; after a committed write it is at least that write's seq. */

@@ -210,19 +210,22 @@ function pagesOfClosedStore(old: CacheFrontier, delta: Pick<CacheFrontierDelta, 
 
 /**
  * The page hit rule for a frontier already known to be fresh enough
- * (`isCacheFrontierFresh` in the storefront: at most 15 s old, 1 s for a
- * request carrying `_sv`, whose `S` must also reach it, and for the buyer shells).
+ * (`isCacheFrontierFresh`: for a page at most 15 s old, 1 s for a
+ * request carrying `_sv`, whose `S` must also reach it, for the buyer shells
+ * and for a direct API read), or for the last one of a silent database
+ * (`holdsUnchecked`).
  */
 export function decideCacheFrontierHit(
   entry: CacheFrontierEntry,
   frontier: CacheFrontier,
   now: number,
+  /** Nothing can render a fresher order of "popular" now: the last one stands. */
+  orderStands: boolean = frontier.frozen !== undefined,
 ): CacheFrontierDecision {
   const pages = frontier.frozen ? frontier.frozen.pages : frontier.apiVersion;
   if (!entry.apiVersion || !pages || entry.apiVersion !== pages) return "render";
   if (entry.validUntil !== null && now >= entry.validUntil) return "render";
-  // A closed store cannot render a fresher order of "popular"; the last one stands.
-  if (!frontier.frozen && entry.softMaxAgeSeconds !== null && now - entry.renderedAt >= entry.softMaxAgeSeconds * 1000) return "render";
+  if (!orderStands && entry.softMaxAgeSeconds !== null && now - entry.renderedAt >= entry.softMaxAgeSeconds * 1000) return "render";
   if (entry.s0 < frontier.floor) return "render";
   if (entry.s0 < frontier.horizon) return "slow";
   for (const hash of entry.depHashes) {

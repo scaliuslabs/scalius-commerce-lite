@@ -1,6 +1,18 @@
 import { ANSWER_CSP, applyBaselineSecurityHeaders } from "@scalius/shared/http-security";
 import { readWorkerVersion, type WorkerVersionMetadataEnv } from "@scalius/shared/cache-generation";
-import { DEPENDENCY_CACHE_RETENTION_SECONDS, hashCacheDep, type StorefrontBatchPartCache } from "@scalius/shared/cache-frontier";
+import { DEPENDENCY_CACHE_RETENTION_SECONDS, decideCacheFrontierHit, hashCacheDep, type CacheFrontierEntry, type StorefrontBatchPartCache } from "@scalius/shared/cache-frontier";
+import {
+  CACHE_FRONTIER_DELTA_MS,
+  countSilentAnswer,
+  databaseAnswers,
+  databaseIsSilent,
+  freshFrontier,
+  holdsUnchecked,
+  storedFrontier,
+  uncheckedStatus,
+  unlessSilent,
+  type FrontierWatch,
+} from "@scalius/shared/cache-frontier-check";
 import { cacheDepKind } from "@scalius/shared/cache-deps";
 import type { PlatformConfig } from "@scalius/shared/platform-config";
 import type { Database } from "@scalius/database/client";
@@ -11,6 +23,7 @@ import { readValidationSnapshot, type ValidationSnapshot } from "./cache-frontie
 import { fetchRuntimeApiApp } from "./runtime/fetch-runtime-app";
 import { runWithPublicRenderContext } from "./runtime/public-render-context";
 import { isWithinRateLimit } from "./utils/rate-limit";
+import { RateLimitError } from "./utils/api-error";
 import { clientAddressHeaders, withoutClientAddress } from "./utils/client-ip";
 
 /** The ids the logs name a request by: with its address (the limiter's), all a render may know of it beside its URL. */
@@ -307,6 +320,33 @@ function isRealAnswer(status: number): boolean {
   return status === 200 || status === 404;
 }
 
+/** What a buyer pays, and where it is delivered: never answered unchecked. */
+const CHECKOUT_READ_RE = /^\/api\/v1\/(?:checkout|shipping-methods|locations|address-rules)/;
+
+export function mayAnswerUnchecked(request: Request): boolean {
+  return !CHECKOUT_READ_RE.test(new URL(request.url).pathname);
+}
+
+/** The refusal of a client past its read budget, or null: it was charged and the read may go on. */
+async function refusalOf(request: Request, env: Env): Promise<Response | null> {
+  const { chargePublicRead } = await import("./middleware/request-limit");
+  try {
+    await chargePublicRead(request, env);
+    return null;
+  } catch (error) {
+    const { errorResponseFromError } = await import("./utils/api-response");
+    const { body, status } = errorResponseFromError(error, request.method);
+    const response = Response.json(body, { status, headers: { "Cache-Control": "private, no-store", "Access-Control-Allow-Origin": "*" } });
+    if (error instanceof RateLimitError) response.headers.set("Retry-After", String(error.retryAfterSeconds));
+    return applyBaselineSecurityHeaders(request, response, { frameProtection: "deny", contentSecurityPolicy: ANSWER_CSP });
+  }
+}
+
+/** A stored entry as the frontier's hit rule sees it. */
+function frontierEntry(meta: DvcEntryMeta, apiVersion: string): CacheFrontierEntry {
+  return { ...meta, apiVersion, depHashes: meta.deps.map(hashCacheDep) };
+}
+
 /** Sampled rates (code constants). */
 export const DVC_AUDIT_RATE = 1 / 1000;
 const DVC_SUMMARY_LOG_RATE = 1 / 100;
@@ -327,6 +367,13 @@ export interface PublicPartReaderDeps {
   log?(line: string): void;
   /** Each batch's hit, miss and refresh counts and validation time (metrics, load tests). */
   onSummary?(summary: Readonly<BatchCacheSummary>): void;
+  /**
+   * A client's own direct reads (`directReadWatch`): a hit takes the data center's shared check, at most a second old,
+   * instead of a statement of its own; what must be rendered is charged to its client before the database is asked;
+   * and while the database is silent, `unchecked` reads get the answer the last check proved. Without it (a
+   * storefront's batch) every read asks the database.
+   */
+  readonly direct?: { readonly watch: FrontierWatch; unchecked(request: Request): boolean } | null;
   /** Whether one more "not found" may be stored; defaults to `notFoundAdmission(env)`. */
   admitNotFound?(): Promise<boolean>;
 }
@@ -335,6 +382,8 @@ export interface PublicPartRead {
   readonly response: Response;
   /** The part's proof for the storefront page cache; null means none. */
   readonly cache: StorefrontBatchPartCache | null;
+  /** Served while the database is silent: the lane to report (`uncheckedStatus`). It carries no proof. */
+  readonly unchecked?: string;
 }
 
 /** Internal result of one strict part: its raw keys stay inside the API. */
@@ -343,15 +392,20 @@ interface StrictPart {
   readonly meta: DvcEntryMeta | null;
   readonly status: StorefrontBatchPartCache["status"] | "uncached";
   readonly key: string | null;
+  readonly unchecked?: string;
 }
 
 interface RenderBase {
   readonly S: number;
   readonly platform: PlatformConfig | null;
+  /** The client was charged for this render already. */
+  readonly charged?: boolean;
 }
 
 export interface BatchCacheSummary {
   hits: number;
+  /** Hits served while the database was silent. */
+  unchecked: number;
   misses: number;
   refreshes: number;
   uncached: number;
@@ -364,6 +418,7 @@ export interface BatchCacheSummary {
  * One statement then validates every hit and reads the authoritative clock
  * and Platform row before rendering misses or rejected hits. A hit-only batch
  * costs one statement; all renders in a batch share that same snapshot.
+ * A client's direct read takes the data center's shared check first (`direct`).
  */
 export function createPublicPartReader(deps: PublicPartReaderDeps) {
   const now = deps.now ?? (() => Date.now());
@@ -375,7 +430,7 @@ export function createPublicPartReader(deps: PublicPartReaderDeps) {
   async function renderRecorded(request: Request, base: RenderBase): Promise<{ response: Response; dependencies: CacheDependencies }> {
     const label = new URL(request.url).pathname;
     const { value, dependencies } = await slot(() => withDependencyScope(
-      () => runWithPublicRenderContext({ platform: base.platform }, () => deps.render(request)),
+      () => runWithPublicRenderContext({ platform: base.platform, charged: base.charged }, () => deps.render(request)),
       { label },
     ));
     return { response: value, dependencies };
@@ -420,7 +475,19 @@ export function createPublicPartReader(deps: PublicPartReaderDeps) {
       parsed = platformSettingsFromRow(snapshot.platform).catch(() => null);
       parsedPlatform.set(snapshot, parsed);
     }
-    return parsed.then((platform) => ({ S: snapshot.S, platform }));
+    return parsed.then((platform) => ({ S: snapshot.S, platform, charged: Boolean(deps.direct) }));
+  }
+
+  /** A proven hit, its s0 raised to `provenAt`, the clock of its proof. */
+  function serveHit(part: Request, key: string, served: DvcEntryMeta, body: Response, provenAt: number, summary: BatchCacheSummary): StrictPart {
+    summary.hits += 1;
+    // Return the advanced proof for page composition without rewriting
+    // the cached body. Exact dependency validation remains correct from
+    // its original s0; a future pruning floor conservatively rejects it.
+    if (random() < DVC_AUDIT_RATE) {
+      deps.waitUntil(auditHit(part, key, served, body.clone(), provenAt).catch(() => undefined));
+    }
+    return { response: fromStoredEntry(body), meta: served, status: "hit", key };
   }
 
   async function readStrictParts(parts: readonly Request[], summary: BatchCacheSummary): Promise<Array<Promise<StrictPart>>> {
@@ -429,6 +496,17 @@ export function createPublicPartReader(deps: PublicPartReaderDeps) {
       key ? deps.cache!.match(key).catch(() => undefined) : Promise.resolve(undefined)));
     const metas = stored.map((entry) => (entry ? decodeDvcEntryMeta(entry) : null));
     const hits = metas.filter((meta): meta is DvcEntryMeta => meta !== null);
+    const { direct } = deps;
+    const apiVersion = readWorkerVersion(deps.env) ?? "";
+    const lastFrontier = direct ? storedFrontier(direct.watch) : Promise.resolve(null);
+    const entries = direct ? metas.map((meta) => (meta ? frontierEntry(meta, apiVersion) : null)) : [];
+    const state = direct && hits.length > 0
+      ? await freshFrontier(direct.watch, {
+        stored: lastFrontier,
+        maxAgeMs: CACHE_FRONTIER_DELTA_MS,
+        servable: (last) => parts.every((part, index) => entries[index] ? direct.unchecked(part) && holdsUnchecked(entries[index], last, now()) : true),
+      })
+      : null;
 
     let statement: Promise<{ snapshot: ValidationSnapshot; verdicts: DvcVerdict[] }> | null = null;
     const startStatement = () => {
@@ -456,32 +534,55 @@ export function createPublicPartReader(deps: PublicPartReaderDeps) {
           summary.uncached += 1;
           return renderUncached(part);
         }
-        if (!meta) {
-          const base = await statementBase();
-          const result = await renderAndStore(part, key, base, "miss");
-          if (result.status === "miss") summary.misses += 1;
-          else summary.uncached += 1;
-          return result;
-        }
-        // Validation failures fail closed: serving an unvalidated body could
-        // expose a retired product or an expired promotion during an outage.
-        const validated = await startStatement();
-        const verdict = validated.verdicts[verdictIndex]!;
-        if (verdict.valid) {
-          summary.hits += 1;
-          const served = { ...meta, s0: verdict.s0 };
-          const body = stored[index]!;
-          // Return the advanced proof for page composition without rewriting
-          // the cached body. Exact dependency validation remains correct from
-          // its original s0; a future pruning floor conservatively rejects it.
-          if (random() < DVC_AUDIT_RATE) {
-            deps.waitUntil(auditHit(part, key, served, body.clone(), validated.snapshot.S).catch(() => undefined));
+        const readFromDatabase = async (): Promise<StrictPart> => {
+          if (!meta) {
+            const result = await renderAndStore(part, key, await statementBase(), "miss");
+            if (result.status === "miss") summary.misses += 1;
+            else summary.uncached += 1;
+            return result;
           }
-          return { response: fromStoredEntry(body), meta: served, status: "hit", key };
+          // Validation failures fail closed here: this proof is asked for because
+          // nothing else says that the stored body still holds.
+          const validated = await startStatement();
+          const verdict = validated.verdicts[verdictIndex]!;
+          if (verdict.valid) return serveHit(part, key, { ...meta, s0: verdict.s0 }, stored[index]!, validated.snapshot.S, summary);
+          discardBody(stored[index]!);
+          summary.refreshes += 1;
+          return renderAndStore(part, key, await renderBase(validated.snapshot), "refresh");
+        };
+        if (!direct) return readFromDatabase();
+        const entry = entries[index];
+        if (entry && meta) {
+          const frontier = state?.frontier ?? null;
+          if (frontier && decideCacheFrontierHit(entry, frontier, now()) === "serve") {
+            return serveHit(part, key, { ...meta, s0: Math.max(meta.s0, frontier.S) }, stored[index]!, frontier.S, summary);
+          }
+          const last = state?.outage?.last ?? null;
+          if (last && direct.unchecked(part) && holdsUnchecked(entry, last, now())) {
+            summary.unchecked += 1;
+            countSilentAnswer(direct.watch, "unchecked");
+            return { response: fromStoredEntry(stored[index]!), meta: null, status: "uncached", key, unchecked: uncheckedStatus(last, now()) };
+          }
         }
-        discardBody(stored[index]!);
-        summary.refreshes += 1;
-        return renderAndStore(part, key, await renderBase(validated.snapshot), "refresh");
+        // Refused before the database is asked: neither a flood nor a silence reaches it.
+        const refusal = await refusalOf(part, deps.env as Env);
+        if (refusal) {
+          if (meta) discardBody(stored[index]!);
+          summary.uncached += 1;
+          return { response: refusal, meta: null, status: "uncached", key };
+        }
+        const askedAt = now();
+        if (!(await databaseIsSilent(direct.watch, await lastFrontier))) {
+          try {
+            const read = await unlessSilent(readFromDatabase(), direct.watch);
+            if (read) return read;
+          } catch (error) {
+            // A database that refuses at once is silent too: the next reads need not try.
+            if (await databaseAnswers(direct.watch, askedAt)) throw error;
+          }
+        }
+        countSilentAnswer(direct.watch, "refused");
+        throw new Error("The database does not answer");
       })();
     });
   }
@@ -518,12 +619,16 @@ export function createPublicPartReader(deps: PublicPartReaderDeps) {
     headers.set("Cloudflare-CDN-Cache-Control", "no-store");
     headers.set("CDN-Cache-Control", "no-store");
     const response = new Response(part.response.body, { status: part.response.status, statusText: part.response.statusText, headers });
-    return { response, cache: proven ? batchPartCache(part.meta!, part.status as StorefrontBatchPartCache["status"], apiVersion!) : null };
+    return {
+      response,
+      cache: proven ? batchPartCache(part.meta!, part.status as StorefrontBatchPartCache["status"], apiVersion!) : null,
+      ...(part.unchecked ? { unchecked: part.unchecked } : {}),
+    };
   }
 
   function logSummary(summary: BatchCacheSummary): void {
     if (random() >= DVC_SUMMARY_LOG_RATE) return;
-    log(`[CacheDVC] hits=${summary.hits} misses=${summary.misses} refreshes=${summary.refreshes} uncached=${summary.uncached}`
+    log(`[CacheDVC] hits=${summary.hits} misses=${summary.misses} refreshes=${summary.refreshes} uncached=${summary.uncached} unchecked=${summary.unchecked}`
       + `${summary.validationMs === null ? "" : ` validateMs=${summary.validationMs}`}`);
   }
 
@@ -534,7 +639,7 @@ export function createPublicPartReader(deps: PublicPartReaderDeps) {
      * others.
      */
     async readParts(parts: readonly Request[]): Promise<Array<PromiseSettledResult<PublicPartRead>>> {
-      const summary: BatchCacheSummary = { hits: 0, misses: 0, refreshes: 0, uncached: 0, validationMs: null };
+      const summary: BatchCacheSummary = { hits: 0, unchecked: 0, misses: 0, refreshes: 0, uncached: 0, validationMs: null };
       const results = await Promise.allSettled(await readStrictParts(parts, summary));
       logSummary(summary);
       deps.onSummary?.(summary);

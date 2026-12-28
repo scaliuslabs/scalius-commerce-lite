@@ -27,8 +27,9 @@ import {
   getPublicApiCachePolicy,
 } from "./public-cache-policy";
 import { publicApiQueryRefusal } from "@scalius/shared/public-api-cache-routes";
-import { createPublicPartReader, renderPublicRead } from "./public-read";
-import { cacheFrontierEndpoint, serveCacheFrontierCheck, serveCacheFrontierDelta } from "./cache-frontier";
+import { createPublicPartReader, mayAnswerUnchecked, renderPublicRead } from "./public-read";
+import { CheckRefusedError } from "@scalius/shared/cache-frontier-check";
+import { cacheFrontierEndpoint, directReadWatch, serveCacheFrontierCheck, serveCacheFrontierDelta } from "./cache-frontier";
 import { isStorefrontIncidentEndpoint } from "./plugins/storefront-incident-path";
 import { strayScreenCall } from "./plugins/screen-call";
 import { isAgentAccessPath } from "./agent-access/paths";
@@ -191,7 +192,8 @@ export default class ApiWorker extends WorkerEntrypoint<Env> {
         : serveCacheFrontierCheck(request, this.env, db)
       ).catch((error: unknown) => {
         console.error("[CacheFrontier] read failed", error instanceof Error ? error.name : "unknown");
-        return Response.json({ success: false, error: "Cache proof unavailable" }, { status: 503, headers: { "Cache-Control": "private, no-store" } });
+        // Without its clock the database answers and proves nothing: not the 503 of one that is silent.
+        return Response.json({ success: false, error: "Cache proof unavailable" }, { status: error instanceof CheckRefusedError ? 409 : 503, headers: { "Cache-Control": "private, no-store" } });
       });
       return secureAnswer(request, response);
     }
@@ -252,19 +254,25 @@ export default class ApiWorker extends WorkerEntrypoint<Env> {
     if (getPublicApiCachePolicy(request)) {
       // Dependency-validated: a Workers Cache hit runs no code, so it could
       // not be validated; direct reads use the batch's reader instead.
-      // Validating a cached entry needs only the bindings and the Worker
+      // A hit takes this data center's shared check, at most a second old
+      // (`directReadWatch`). Validating needs only the bindings and the Worker
       // version, so the Platform settings are read (and secrets derived) only
       // when a part has to render.
       const requestUrl = request.url;
       let composed: Promise<Env> | undefined;
       const runtimeEnv = () => (composed ??= composeApiRuntimeEnv(this.env, { requestUrl }));
       const { getDb } = await import("@scalius/database/client");
+      const cache = typeof caches === "undefined" ? null : caches.default;
+      const db = () => getDb(this.env);
+      const waitUntil = (promise: Promise<unknown>) => this.ctx.waitUntil(promise);
+      const watch = directReadWatch(request, this.env, cache, db, waitUntil);
       const reader = createPublicPartReader({
         env: this.env,
-        cache: typeof caches === "undefined" ? null : caches.default,
-        db: () => getDb(this.env),
+        cache,
+        db,
         render: async (part) => renderPublicRead(part, await runtimeEnv(), this.ctx),
-        waitUntil: (promise) => this.ctx.waitUntil(promise),
+        waitUntil,
+        direct: watch && { watch, unchecked: mayAnswerUnchecked },
         maxConcurrentRenders: 1,
       });
       // HEAD shares GET's key, so always fill it with a full GET representation.
@@ -277,15 +285,15 @@ export default class ApiWorker extends WorkerEntrypoint<Env> {
       if (result!.status === "rejected") {
         const unavailable = Response.json(
           { success: false, error: { code: "public_read_unavailable", message: "This content is temporarily unavailable. Please try again." } },
-          { status: 503, headers: { "Cache-Control": "private, no-store", "Cloudflare-CDN-Cache-Control": "no-store", "CDN-Cache-Control": "no-store" } },
+          { status: 503, headers: { "Cache-Control": "private, no-store", "Cloudflare-CDN-Cache-Control": "no-store", "CDN-Cache-Control": "no-store", "Retry-After": "30" } },
         );
         return secureAnswer(request, request.method === "HEAD"
           ? new Response(null, { status: unavailable.status, headers: unavailable.headers })
           : unavailable);
       }
-      const { response, cache } = result!.value;
+      const { response, cache: proof, unchecked } = result!.value;
       const headers = new Headers(response.headers);
-      headers.set("X-Cache-Status", cache ? cache.status.toUpperCase() : "BYPASS");
+      headers.set("X-Cache-Status", unchecked ?? (proof ? proof.status.toUpperCase() : "BYPASS"));
       if (request.method === "HEAD") {
         void response.body?.cancel().catch(() => undefined);
         return new Response(null, { status: response.status, statusText: response.statusText, headers });

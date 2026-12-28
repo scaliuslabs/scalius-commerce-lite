@@ -63,7 +63,8 @@ import {
 } from "@scalius/shared/public-api-cache-routes";
 import { serveStorefrontBatch } from "../storefront-batch";
 import { createPublicPartReader, renderPublicRead } from "../public-read";
-import { serveCacheFrontierCheck, serveCacheFrontierDelta } from "../cache-frontier";
+import { directReadWatch, serveCacheFrontierCheck, serveCacheFrontierDelta } from "../cache-frontier";
+import { clientAddressHeaders } from "../utils/client-ip";
 
 /**
  * Parts of one batch rendered at once: every part of a page (the product
@@ -853,12 +854,19 @@ app.openapi(batchRoute, async (c) => {
   }
   // Parts are served inside this invocation: the data center's Cache API,
   // else rendered here by the same renderPublicRead path as direct reads.
+  const cache = typeof caches === "undefined" ? null : caches.default;
+  const db = () => c.get("db");
+  const waitUntil = (promise: Promise<unknown>) => ctx?.waitUntil(promise);
+  // A client's own batch is a direct read in every way but one: its parts are never answered unchecked, because a
+  // batch cannot say so. The storefront's, which carries no client address, always asks the database.
+  const watch = Object.keys(clientAddressHeaders(request)).length > 0 ? directReadWatch(request, c.env, cache, db, waitUntil) : null;
   const reader = createPublicPartReader({
     env: c.env,
-    cache: typeof caches === "undefined" ? null : caches.default,
-    db: () => c.get("db"),
+    cache,
+    db,
     render: (part) => renderPublicRead(part, c.env, ctx as ExecutionContext),
-    waitUntil: (promise) => ctx?.waitUntil(promise),
+    waitUntil,
+    direct: watch && { watch, unchecked: () => false },
     maxConcurrentRenders: MAX_BATCH_PART_RENDERS,
   });
   const response = await serveStorefrontBatch(request, reader);

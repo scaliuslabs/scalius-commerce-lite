@@ -7,15 +7,18 @@ How public API reads and storefront pages are cached and proved fresh (dependenc
 - The API Worker caches each public read, and the storefront Worker each public page, in the Cache API (`caches.default`). There is no purge, warm list or route generation.
 - An entry stores the dependency keys its render read and the change-clock value `s0` the render started at. It stays valid while no key it depends on has a clock value above `s0`.
 - The storefront validates a page against a change frontier of its data center that is at most 15 seconds old (`CACHE_FRONTIER_STALE_MS`), refreshed in the background once it is older than half a second. So a page shows every write acknowledged more than 15 seconds before. A request carrying `_sv` (a merchant's own write) and the cart and checkout shells keep the 1-second bound (`CACHE_FRONTIER_DELTA_MS`).
+- A public read a client asks the API for directly is validated against the API's own frontier of that data center, at most 1 second old. The storefront's batches are validated in the database, one statement each.
+- While the database does not answer, an anonymous public page or direct read is served as the last answered check proved it, for at most 10 minutes (`UNCHECKED_MAX_MS`). A change the frontier knows, a passed `validUntil` and an unseen `_sv` still refuse it.
 - A scheduled change (a promotion start or end) sets `validUntil`: the entry is never served at or after it. Otherwise content has no expiry.
-- Objects carry a one-year storage hint (`DEPENDENCY_CACHE_RETENTION_SECONDS`). An eviction costs one render, never correctness. Without proof the Worker renders live and never serves stale content.
+- Objects carry a one-year storage hint (`DEPENDENCY_CACHE_RETENTION_SECONDS`). An eviction costs one render, never correctness.
 - Public API responses carry `no-store` CDN headers. `pnpm check:env` fails when the API default or a named entrypoint enables the Workers Cache, or when `PublicApi` exists.
 - The Worker version (`CF_VERSION_METADATA`) is part of every cache key, and page proofs also carry the API Worker version. Without a version, nothing is cached.
 
 ```text
 write (any path) -> trigger -> cache_dep (key -> seq), cache_clock.seq
 render -> withDependencyScope -> keys + s0 -> Cache API entry
-hit    -> API: one validation statement | storefront: frontier <= 15 s old (1 s for _sv, cart, checkout)
+hit    -> storefront: frontier <= 15 s old (1 s for _sv, cart, checkout) | its API batch: one validation statement
+          direct API read: the API's frontier <= 1 s old
 ```
 
 ## Write side: registry and triggers
@@ -97,7 +100,7 @@ Inside core, import `deps` from the `cache-deps` folder (`../../cache-deps` in a
 
 ## Validate and serve
 
-- API parts: `createPublicPartReader` (`apps/api/src/public-read.ts`) validates every hit of a batch in one statement that also reads the clock and the Platform settings, renders a miss under a scope, and never serves an unvalidated body. After the response it re-renders 1 in 1,000 validated hits and evicts a mismatch (`[CacheAudit] stale`).
+- API parts: `createPublicPartReader` (`apps/api/src/public-read.ts`) validates every hit of a batch in one statement that also reads the clock and the Platform settings, renders a miss under a scope. A client's direct read (`direct`) takes the shared check first, and what it must render is charged to the client before the database is asked. After the response it re-renders 1 in 1,000 validated hits and evicts a mismatch (`[CacheAudit] stale`).
 - Pages: `servePublicStorefrontRequest` (`apps/storefront/src/lib/public-worker-cache.ts`) stores a page only when every API read of its render came with a proof. An entry older than the frontier's horizon takes the slow check. The frontier routes answer only with the `X-Scalius-Frontier-Key` derived from `SCALIUS_SECRET`.
 - Read your writes: admin writes answer `X-Scalius-Commit-Seq`; "view on store" links carry `_sv`.
 

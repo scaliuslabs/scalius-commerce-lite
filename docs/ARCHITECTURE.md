@@ -167,7 +167,7 @@ D1 is the default. TursoDB and PostgreSQL are the external options. Provider sel
 
 ## Public caching
 
-Public API and storefront caches use dependency validation (DVC): SQL triggers advance dependency keys in the same transaction as each write, a cached entry carries a proof of its dependencies, and a read serves it only while the proof holds. Every key carries the Worker version. There are no purges, KV mirrors or warm lists. See the [cache-deps README](../packages/core/src/cache-deps/README.md).
+Public API and storefront caches use dependency validation (DVC): SQL triggers advance dependency keys in the same transaction as each write, a cached entry carries a proof of its dependencies, and a read serves it only while the proof holds. While the database does not answer, a public page or read is served as last checked, for at most ten minutes, marked `STALE`. Every key carries the Worker version. There are no purges, KV mirrors or warm lists. See the [cache-deps README](../packages/core/src/cache-deps/README.md).
 
 ## Order lifecycle
 
