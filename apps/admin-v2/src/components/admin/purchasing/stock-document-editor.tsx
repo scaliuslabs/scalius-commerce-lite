@@ -57,14 +57,21 @@ export function useStockDocumentEditor<TDocument extends DocumentRef, TDraft ext
   const navigate = useNavigate();
   const keyed = (draft: TDraft) => ({ ...draft, lines: Object.fromEntries(draft.lines.map((line) => [line.variantId, line])) }) as Keyed<TDraft, TLine>;
   const listed = (draft: Keyed<TDraft, TLine>) => ({ ...draft, lines: rowsOf(draft.lines) }) as unknown as TDraft;
-  const saved = useRef<DocumentRef | null>(document);
+  /** The last save's answer, and the version it was made on: another one than the page's when it met a colleague's. */
+  const saved = useRef<{ result: DocumentRef; from: TDocument | null } | null>(null);
   const form = useRecordDraft<TDocument, Keyed<TDraft, TLine>>(document, {
     toDraft: (from) => keyed(toDraft(from)),
     revisionOf: (from) => from.revision,
-    latest: () => latest(document!.id),
+    latest: async () => {
+      const found = await latest(document!.id);
+      // Where both made the same change nothing is sent again: this is what is saved.
+      if (found) saved.current = { result: found, from: found };
+      return found;
+    },
     send: async (draft, from, changed) => {
       const bodyOf = (values: typeof draft) => body(complete(listed(values)));
-      saved.current = await save(from ? { id: from.id, revision: from.revision, body: changed(bodyOf) } : { id: null, body: bodyOf(draft) });
+      const result = await save(from ? { id: from.id, revision: from.revision, body: changed(bodyOf) } : { id: null, body: bodyOf(draft) });
+      saved.current = { result, from };
     },
     // A chosen supplier is one choice, with the name it shows.
     coupled: { supplier: ["supplier"] },
@@ -146,7 +153,7 @@ export function useStockDocumentEditor<TDocument extends DocumentRef, TDraft ext
       setBusy("save");
       clear();
       try {
-        const result = await saveNow();
+        const { result } = await saveNow();
         toast.success(t(document ? "draftSaved" : "draftCreated"));
         if (!document) await open(result.id);
       } catch (error) {
@@ -162,8 +169,17 @@ export function useStockDocumentEditor<TDocument extends DocumentRef, TDraft ext
       clear();
       let created: string | null = null;
       try {
-        let target: DocumentRef | null = form.base;
-        if (!target || dirty) target = await saveNow();
+        const read = form.base;
+        let target: DocumentRef | null = read;
+        if (!target || dirty) {
+          const { result, from } = await saveNow();
+          // The save met a colleague's: the act ends the draft for good, so it waits until this person has seen both.
+          if (from !== read) {
+            setFailedAction("act");
+            return setProblem({ kind: "stale" });
+          }
+          target = result;
+        }
         if (!document) created = target.id;
         await act(target);
         toast.success(text.acted);
