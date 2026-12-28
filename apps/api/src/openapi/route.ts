@@ -48,12 +48,19 @@ export interface Refusals {
   onlyErrors?: readonly RefusalStatus[];
 }
 
+/**
+ * One route's config. A body it takes is always `required`: without that
+ * `@hono/zod-openapi` hands a request sent with no body to the handler as an
+ * unchecked `{}`. With it that `{}` runs the schema, so only a schema whose
+ * every field is optional takes an empty request.
+ */
 export function createRoute<P extends string, R extends Omit<RouteConfig, "path"> & { path: P } & OperationPolicy & Refusals>(
   { errors = [], onlyErrors, ...config }: R,
 ): R & { getRoutingPath(): string } {
   const refusals = Object.fromEntries((onlyErrors ?? [...COMMON, ...errors]).map((status) => [status, REFUSALS[status]]));
   const own = config.middleware === undefined ? [] : Array.isArray(config.middleware) ? config.middleware : [config.middleware];
-  return createOpenApiRoute({ ...config, middleware: [refuseNulCharacters, ...own], responses: { ...refusals, ...config.responses } } as unknown as R);
+  const request = config.request?.body ? { ...config.request, body: { ...config.request.body, required: true } } : config.request;
+  return createOpenApiRoute({ ...config, ...(request ? { request } : {}), middleware: [refuseNulCharacters, ...own], responses: { ...refusals, ...config.responses } } as unknown as R);
 }
 
 /** Takes the policy fields off a generated OpenAPI operation, which spreads every field of its route's config. */

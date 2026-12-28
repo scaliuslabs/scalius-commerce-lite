@@ -18407,7 +18407,7 @@ export type GetApiV1CustomerAuthOrdersResponses = {
 export type GetApiV1CustomerAuthOrdersResponse = GetApiV1CustomerAuthOrdersResponses[keyof GetApiV1CustomerAuthOrdersResponses];
 
 export type PostApiV1CustomerAuthPhoneSendCodeData = {
-    body?: {
+    body: {
         /**
          * The number to make the account's sign-in phone. Absent: the account's own unproven phone. Either way two codes go out, both for this one change: one to how the account signs in now (its proven email, else its proven phone; `confirmWith`) and one to the number.
          */
@@ -104251,7 +104251,7 @@ export type PostApiV1SetupResponses = {
 export type PostApiV1SetupResponse = PostApiV1SetupResponses[keyof PostApiV1SetupResponses];
 
 export type PostApiV1PaymentByProviderSessionData = {
-    body?: {
+    body: {
         orderId: string;
         receiptToken?: string;
         paymentType?: 'full' | 'deposit' | 'balance';
@@ -104367,7 +104367,7 @@ export type PostApiV1PaymentByProviderSessionResponses = {
 export type PostApiV1PaymentByProviderSessionResponse = PostApiV1PaymentByProviderSessionResponses[keyof PostApiV1PaymentByProviderSessionResponses];
 
 export type PostApiV1PaymentByProviderReconcileData = {
-    body?: {
+    body: {
         orderId: string;
         receiptToken?: string;
     };

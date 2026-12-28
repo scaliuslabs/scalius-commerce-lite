@@ -873,12 +873,12 @@ export const getApiV1CustomerAuthOrders = <ThrowOnError extends boolean = false>
 /**
  * Send a code to the signed-in account's own phone, or to a new number its phone moves to
  */
-export const postApiV1CustomerAuthPhoneSendCode = <ThrowOnError extends boolean = false>(options?: Options<PostApiV1CustomerAuthPhoneSendCodeData, ThrowOnError>): RequestResult<PostApiV1CustomerAuthPhoneSendCodeResponses, PostApiV1CustomerAuthPhoneSendCodeErrors, ThrowOnError> => (options?.client ?? client).post<PostApiV1CustomerAuthPhoneSendCodeResponses, PostApiV1CustomerAuthPhoneSendCodeErrors, ThrowOnError>({
+export const postApiV1CustomerAuthPhoneSendCode = <ThrowOnError extends boolean = false>(options: Options<PostApiV1CustomerAuthPhoneSendCodeData, ThrowOnError>): RequestResult<PostApiV1CustomerAuthPhoneSendCodeResponses, PostApiV1CustomerAuthPhoneSendCodeErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1CustomerAuthPhoneSendCodeResponses, PostApiV1CustomerAuthPhoneSendCodeErrors, ThrowOnError>({
     url: '/api/v1/customer-auth/phone/send-code',
     ...options,
     headers: {
         'Content-Type': 'application/json',
-        ...options?.headers
+        ...options.headers
     }
 });
 
