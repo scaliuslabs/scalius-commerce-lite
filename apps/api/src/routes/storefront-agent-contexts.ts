@@ -22,7 +22,6 @@ import {
   listAgentStorefrontCustomerOrders,
   logoutAgentStorefrontCustomer,
   mutateAgentStorefrontCart,
-  refreshAgentStorefrontPaymentContinuation,
   setAgentStorefrontDelivery,
   setAgentStorefrontDiscount,
   updateAgentStorefrontCustomerProfile,
@@ -979,14 +978,10 @@ const paymentStatusRoute = createRoute({
 app.openapi(paymentStatusRoute, async (c) => {
   const principal = requireStorefrontPrincipal(c);
   const params = c.req.valid("param");
-  const owned = await getAgentStorefrontContinuationStatus(
-    c.get("db"), principal.grantId, params.contextId, params.continuationId,
-  );
-  if (owned.kind !== "payment") throw new ForbiddenError("Continuation kind does not match payment.");
-  await refreshAgentStorefrontPaymentContinuation(c.get("db"), params.continuationId);
   const status = await getAgentStorefrontContinuationStatus(
     c.get("db"), principal.grantId, params.contextId, params.continuationId,
   );
+  if (status.kind !== "payment") throw new ForbiddenError("Continuation kind does not match payment.");
   return ok(c, { ...status, kind: "payment" as const });
 });
 

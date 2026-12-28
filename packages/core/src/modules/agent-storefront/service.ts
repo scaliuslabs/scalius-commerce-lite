@@ -10,7 +10,10 @@ import {
   checkoutAttempts,
   customers,
   customerSessions,
+  orderPayments,
   orders,
+  PaymentRecordStatus,
+  PaymentStatus,
   productVariants,
 } from "@scalius/database/schema";
 import { AppError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@scalius/core/errors";
@@ -45,7 +48,7 @@ import { priceIncrementForCurrency } from "@scalius/core/modules/settings";
 import { readStoreCurrency } from "@scalius/core/modules/markets";
 import { assertDiscountCodesApplied, quoteStorefrontDiscount } from "@scalius/core/modules/promotions";
 import { buildStorefrontTaxAllocationLineId } from "@scalius/core/modules/tax";
-import { BUILT_IN_PAYMENT_PROVIDERS, getActivePaymentMethods, type PaymentProviders } from "../payments";
+import { BUILT_IN_PAYMENT_PROVIDERS, getActivePaymentMethods, setAsideRowSql, type PaymentProviders } from "../payments";
 import { fromMinor } from "@scalius/shared/money";
 import { DELIVERY_HIERARCHY_COUNTRY } from "@scalius/shared/markets";
 import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
@@ -1166,6 +1169,31 @@ export function parseSafeAgentStorefrontContinuationResult(value: string | null)
   return result;
 }
 
+/**
+ * A payment step is complete once its order is paid, or a provider's payment
+ * for it landed since the step began: never for a deposit paid before it, a
+ * card only held or money that goes back. Asked before the step's time is
+ * judged: a buyer who paid in time is never told that it expired.
+ */
+export async function completePaidStep(db: Database, step: ContinuationRow, now: Date): Promise<ContinuationRow> {
+  if (step.kind !== "payment" || step.status !== "pending" || !step.orderId) return step;
+  const paid = await db.update(agentStorefrontContinuations).set({
+    status: "complete",
+    bootstrapCodeHash: null,
+    safeResultJson: JSON.stringify({ paid: true, orderId: step.orderId }),
+    completedAt: now,
+    updatedAt: now,
+  }).where(and(
+    eq(agentStorefrontContinuations.id, step.id),
+    eq(agentStorefrontContinuations.status, "pending"),
+    sql`(EXISTS (SELECT 1 FROM ${orders} WHERE ${orders.id} = ${step.orderId} AND ${orders.paymentStatus} = ${PaymentStatus.PAID})
+      OR EXISTS (SELECT 1 FROM ${orderPayments} WHERE ${orderPayments.orderId} = ${step.orderId}
+        AND ${orderPayments.status} = ${PaymentRecordStatus.SUCCEEDED} AND ${orderPayments.providerRef} IS NOT NULL AND NOT ${setAsideRowSql()}
+        AND ${orderPayments.createdAt} > ${Math.floor(step.createdAt.getTime() / 1000)}))`,
+  )).returning().get();
+  return paid ?? step;
+}
+
 export async function getAgentStorefrontContinuationStatus(
   db: Database,
   grantId: StorefrontContextOwner,
@@ -1189,6 +1217,7 @@ export async function getAgentStorefrontContinuationStatus(
     ))
     .get();
   if (!row) throw new NotFoundError("Storefront continuation not found.");
+  row = await completePaidStep(db, row, now);
   if (row.status === "pending" && row.expiresAt.getTime() <= now.getTime()) {
     const expired = await db.update(agentStorefrontContinuations)
       .set({ status: "expired", bootstrapCodeHash: null, completedAt: now, updatedAt: now })
