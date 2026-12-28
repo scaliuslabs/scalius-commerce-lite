@@ -1,6 +1,6 @@
 // The editor of a draft purchase order or transfer: its unsaved state, saving, the one act
 // that ends the draft (Mark as ordered, Ship), and the delete.
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { useNavigate } from "@tanstack/react-router";
 import { Page } from "~/components/admin/resource/Page";
@@ -11,7 +11,8 @@ import { useCreateDraft } from "~/components/admin/shared/use-create-draft";
 import { Button } from "~/components/ui/button";
 import { useMessages } from "~/i18n";
 import { purchasingMessages } from "~/i18n/purchasing";
-import { PURCHASING_MAX_LINES } from "~/lib/api-query-options/purchasing";
+import { rowsOf, useRecordDraft } from "~/hooks/use-record-draft";
+import { PURCHASING_MAX_LINES, type SaveInput } from "~/lib/api-query-options/purchasing";
 import { keyAlreadyUsed } from "~/lib/intent-request-key";
 import { PresenceSlot, presenceKey } from "~/lib/realtime/store";
 import { toast } from "~/lib/toast";
@@ -24,37 +25,58 @@ interface DraftLine {
   variantId: string;
 }
 
-export interface StockDocumentEditorOptions<TDraft extends { lines: TLine[] }, TLine extends DraftLine> {
+/** A draft with its lines by SKU, so two people's changes to different lines both stay. */
+type Keyed<TDraft, TLine> = Omit<TDraft, "lines"> & { lines: Record<string, TLine> };
+
+export interface StockDocumentEditorOptions<TDocument extends DocumentRef, TDraft extends { lines: TLine[] }, TLine extends DraftLine, TBody extends object> {
   kind: DocumentKind;
   /** The draft being edited; null creates one. */
-  document: DocumentRef | null;
-  initial: () => TDraft;
+  document: TDocument | null;
+  toDraft: (document: TDocument | null) => TDraft;
   /** The draft as it would be sent (a location not chosen yet takes its default). */
   complete?: (draft: TDraft) => TDraft;
-  /** What "unsaved changes" compares. */
-  fingerprint: (draft: TDraft) => string;
   /** Has a new document anything to lose? By default, once it differs from an empty one. */
   started?: (draft: TDraft) => boolean;
   /** Whether it can be sent, and the first line that stops it. */
   validate: (draft: TDraft) => { valid: boolean; line?: string };
-  save: (input: { id: string | null; revision: number | null; draft: TDraft }) => Promise<DocumentRef>;
+  body: (draft: TDraft) => TBody;
+  save: (input: SaveInput<TBody>) => Promise<DocumentRef>;
+  /** Reads the document again after a refused save; null once it is no draft any more. */
+  latest: (id: string) => Promise<TDocument | null>;
   /** What ends the draft (Mark as ordered, Ship): it saves any edits first. */
   act: (input: DocumentRef) => Promise<unknown>;
   text: { acted: string; saveFailed: string; actFailed: string };
   remove: Pick<Command<DocumentRef, unknown>, "mutate" | "isPending" | "guardClose">;
-  onReload?: () => Promise<void>;
 }
 
 /** One draft document being created or edited. */
-export function useStockDocumentEditor<TDraft extends { lines: TLine[] }, TLine extends DraftLine>({
-  kind, document, initial, complete = (draft) => draft, fingerprint, started, validate, save, act, text, remove, onReload,
-}: StockDocumentEditorOptions<TDraft, TLine>) {
+export function useStockDocumentEditor<TDocument extends DocumentRef, TDraft extends { lines: TLine[] }, TLine extends DraftLine, TBody extends object>({
+  kind, document, toDraft, complete = (draft) => draft, started, validate, body, save, latest, act, text, remove,
+}: StockDocumentEditorOptions<TDocument, TDraft, TLine, TBody>) {
   const t = useMessages(purchasingMessages);
   const navigate = useNavigate();
-  const [draft, setDraft] = useState(initial);
-  const [saved, setSaved] = useState(() => fingerprint(draft));
-  // The revision this editor started from (or last saved): a newer one elsewhere is a conflict.
-  const [revision, setRevision] = useState(document?.revision ?? null);
+  const keyed = (draft: TDraft) => ({ ...draft, lines: Object.fromEntries(draft.lines.map((line) => [line.variantId, line])) }) as Keyed<TDraft, TLine>;
+  const listed = (draft: Keyed<TDraft, TLine>) => ({ ...draft, lines: rowsOf(draft.lines) }) as unknown as TDraft;
+  const saved = useRef<DocumentRef | null>(document);
+  const form = useRecordDraft<TDocument, Keyed<TDraft, TLine>>(document, {
+    toDraft: (from) => keyed(toDraft(from)),
+    revisionOf: (from) => from.revision,
+    latest: () => latest(document!.id),
+    send: async (draft, from, changed) => {
+      const bodyOf = (values: typeof draft) => body(complete(listed(values)));
+      saved.current = await save(from ? { id: from.id, revision: from.revision, body: changed(bodyOf) } : { id: null, body: bodyOf(draft) });
+    },
+    // A chosen supplier is one choice, with the name it shows.
+    coupled: { supplier: ["supplier"] },
+    describe: (path, { lines }) => {
+      const line = lines[path.split(".")[1] ?? ""] as { productName?: string | null; sku?: string } | undefined;
+      return line && (line.productName ?? line.sku);
+    },
+    show: (path, value) => (path === "supplier" ? (value as { name?: string } | null)?.name : undefined),
+  });
+  const { setDraft: setKeyed } = form;
+  const draft = useMemo(() => listed(form.draft), [form.draft]);
+  const setDraft = (next: (current: TDraft) => TDraft) => setKeyed((current) => keyed(next(listed(current))));
   const [showErrors, setShowErrors] = useState(false);
   const [reveal, setReveal] = useState<PurchasingLineReveal | null>(null);
   const [failedAction, setFailedAction] = useState<"save" | "act">("save");
@@ -62,23 +84,23 @@ export function useStockDocumentEditor<TDraft extends { lines: TLine[] }, TLine 
   const [confirmDelete, setConfirmDelete] = useState(false);
   // Set (and rendered) before leaving a deleted draft, so the unsaved-changes guard lets the page go.
   const [leaving, setLeaving] = useState(false);
-  const { setProblem, clear, fail, banner } = useDocumentProblem(kind, onReload);
+  const { setProblem, clear, fail, banner } = useDocumentProblem(kind, document ? form.entry.reload : undefined);
 
   const effective = complete(draft);
-  const dirty = !document && started ? started(draft) : fingerprint(effective) !== saved;
+  const dirty = !document && started ? started(draft) : form.entry.dirty;
+  // The revision the edits were made on: a newer one elsewhere is a conflict.
+  const revision = form.base?.revision ?? null;
   // A new document's lines survive a reload (no save bar here: the page clears it).
-  const kept = useCreateDraft({ enabled: !document, dirty, read: () => draft, restore: setDraft });
+  const kept = useCreateDraft({ enabled: !document, dirty, read: () => draft, restore: (values: TDraft) => setDraft(() => values) });
   const addedIds = useMemo(() => new Set(draft.lines.map((line) => line.variantId)), [draft.lines]);
 
   const open = (id: string) => navigate({ ...DOCUMENT_KINDS[kind].detail(id), replace: true });
 
   /** Saves the draft as it is now; the sent copy becomes the saved one. */
   const saveNow = async () => {
-    const result = await save({ id: document?.id ?? null, revision, draft: effective });
+    await form.entry.save();
     if (!document) kept.clear();
-    setSaved(fingerprint(effective));
-    setRevision(result.revision);
-    return result;
+    return saved.current!;
   };
 
   /** True when the draft can be sent; else its problems show, from the first line on. */
@@ -140,7 +162,7 @@ export function useStockDocumentEditor<TDraft extends { lines: TLine[] }, TLine 
       clear();
       let created: string | null = null;
       try {
-        let target = document && { id: document.id, revision: revision! };
+        let target: DocumentRef | null = form.base;
         if (!target || dirty) target = await saveNow();
         if (!document) created = target.id;
         await act(target);
@@ -183,7 +205,7 @@ export function useStockDocumentEditor<TDraft extends { lines: TLine[] }, TLine 
 }
 
 type StockDocumentEditor = Omit<
-  ReturnType<typeof useStockDocumentEditor<{ lines: DraftLine[] }, DraftLine>>,
+  ReturnType<typeof useStockDocumentEditor<DocumentRef, { lines: DraftLine[] }, DraftLine, object>>,
   "draft" | "update" | "updateLine" | "addLine"
 >;
 

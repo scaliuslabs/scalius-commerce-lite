@@ -1,6 +1,9 @@
 import { isEmailAddress } from "@scalius/shared/text-scan";
 import { PresenceSlot, presenceKey } from "~/lib/realtime/store";
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
+import { useRecordDialog } from "~/hooks/use-record-dialog";
 import { toast } from "~/lib/toast";
 import { Button } from "~/components/ui/button";
 import {
@@ -16,10 +19,9 @@ import { Textarea } from "~/components/ui/textarea";
 import { useMessages } from "~/i18n";
 import { purchasingMessages } from "~/i18n/purchasing";
 import { resourceMessages } from "~/i18n/resource";
-import { useSaveSupplier, type Supplier } from "~/lib/api-query-options/purchasing";
-import { PurchasingProblemBanner, readPurchasingProblem, type PurchasingProblem } from "./purchasing-problem";
+import { supplierQueryOptions, useSaveSupplier, type Supplier, type SupplierBody } from "~/lib/api-query-options/purchasing";
+import { PurchasingProblemBanner, readPurchasingProblem } from "./purchasing-problem";
 import { Field, FieldRow } from "~/components/ui/field";
-import { sameFormValue } from "~/lib/form-values";
 
 interface SupplierFields {
   name: string;
@@ -36,6 +38,21 @@ export function fieldsOf(supplier: Supplier | null): SupplierFields {
     phone: supplier?.phone ?? "",
     email: supplier?.email ?? "",
     notes: supplier?.notes ?? "",
+  };
+}
+
+const FIELD_IDS: Record<keyof SupplierFields, string> = {
+  name: "supplier-name", contactName: "supplier-contact", phone: "supplier-phone", email: "supplier-email", notes: "supplier-notes",
+};
+
+function supplierBody(fields: SupplierFields): SupplierBody {
+  const blank = (value: string) => value.trim() || null;
+  return {
+    name: fields.name.trim(),
+    contactName: blank(fields.contactName),
+    phone: blank(fields.phone),
+    email: blank(fields.email),
+    notes: blank(fields.notes),
   };
 }
 
@@ -60,14 +77,28 @@ export function SupplierDialog({
 }) {
   const t = useMessages(purchasingMessages);
   const r = useMessages(resourceMessages);
-  const save = useSaveSupplier();
-  const [fields, setFields] = useState<SupplierFields>(() => ({ ...fieldsOf(supplier), ...(supplier ? {} : { name: initialName }) }));
+  const queryClient = useQueryClient();
+  const command = useSaveSupplier();
+  const form = useRecordDialog(supplier, {
+    open,
+    onOpenChange,
+    toDraft: (from) => ({ ...fieldsOf(from), ...(from ? {} : { name: initialName }) }),
+    revisionOf: (from) => from.revision,
+    latest: () => queryClient.fetchQuery({ ...supplierQueryOptions(supplier!.id), staleTime: 0 }),
+    send: async (fields, from, changed) => {
+      const saved = await command.mutateAsync(from
+        ? { id: from.id, revision: from.revision, body: changed(supplierBody) }
+        : { id: null, body: supplierBody(fields) });
+      onSaved?.(saved);
+    },
+    fields: (path) => FIELD_IDS[path as keyof SupplierFields],
+    onSaved: () => toast.success(t(supplier ? "supplierSaved" : "supplierAdded")),
+  });
+  const { draft: fields, dirty, busy, requestClose } = form;
   const [touched, setTouched] = useState(false);
-  const [problem, setProblem] = useState<PurchasingProblem | null>(null);
-  const set = (key: keyof SupplierFields) => (value: string) => setFields((current) => ({ ...current, [key]: value }));
+  const set = (key: keyof SupplierFields) => (value: string) => form.setDraft((current) => ({ ...current, [key]: value }));
 
   const key = open && supplier ? presenceKey("supplier", supplier.id) : null;
-  const dirty = !sameFormValue(fields, fieldsOf(supplier));
 
   const errors = {
     name: touched && !fields.name.trim() ? t("nameRequired") : null,
@@ -76,34 +107,13 @@ export function SupplierDialog({
 
   const submit = () => {
     setTouched(true);
-    if (!fields.name.trim() || (fields.email.trim() && !isEmailAddress(fields.email.trim())) || save.isPending) return;
-    setProblem(null);
-    const blank = (value: string) => value.trim() || null;
-    save.mutate(
-      {
-        id: supplier?.id ?? null,
-        revision: supplier?.revision ?? null,
-        body: {
-          name: fields.name.trim(),
-          contactName: blank(fields.contactName),
-          phone: blank(fields.phone),
-          email: blank(fields.email),
-          notes: blank(fields.notes),
-        },
-      },
-      {
-        onSuccess: (saved) => {
-          toast.success(t(supplier ? "supplierSaved" : "supplierAdded"));
-          onSaved?.(saved);
-          onOpenChange(false);
-        },
-        onError: (error) => setProblem(readPurchasingProblem(error)),
-      },
-    );
+    if (!fields.name.trim() || (fields.email.trim() && !isEmailAddress(fields.email.trim()))) return;
+    form.submit();
   };
 
   return (
-    <Dialog open={open} onOpenChange={save.guardClose(onOpenChange)}>
+    <>
+    <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : requestClose())}>
       <DialogContent data-presence-root={key ?? undefined}>
         <DialogHeader>
           <div className="flex flex-wrap items-center gap-2"><DialogTitle className="min-w-0 flex-1">{t(supplier ? "editSupplier" : "addSupplier")}</DialogTitle><PresenceSlot presenceKey={key} revision={supplier?.revision} dirty={dirty} /></div>
@@ -119,7 +129,7 @@ export function SupplierDialog({
             submit();
           }}
         >
-          <PurchasingProblemBanner problem={problem} staleText={t("supplierChanged")} failedText={t("supplierSaveFailed")} />
+          <PurchasingProblemBanner problem={form.error ? readPurchasingProblem(form.error) : null} staleText={t("supplierChanged")} failedText={t("supplierSaveFailed")} />
           <Field id="supplier-name" label={t("supplierName")} error={errors.name}>
             <Input
               id="supplier-name"
@@ -176,10 +186,12 @@ export function SupplierDialog({
           </Field>
         </form>
         <DialogFooter>
-          <Button type="button" variant="outline" disabled={save.isPending} onClick={() => onOpenChange(false)}>{r("cancel")}</Button>
-          <Button type="submit" form="supplier-form" loading={save.isPending}>{supplier ? r("save") : t("addSupplier")}</Button>
+          <Button type="button" variant="outline" disabled={busy} onClick={requestClose}>{r("cancel")}</Button>
+          <Button type="submit" form="supplier-form" loading={busy}>{supplier ? r("save") : t("addSupplier")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
+    <ConfirmDialog {...form.discardDialog} />
+    </>
   );
 }

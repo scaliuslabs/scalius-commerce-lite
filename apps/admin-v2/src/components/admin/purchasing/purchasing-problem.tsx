@@ -1,4 +1,5 @@
 import { CircleAlert, TriangleAlert } from "lucide-react";
+import { SaveConflict } from "~/components/admin/shared/SaveBar";
 import { Alert, AlertDescription } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
 import { useMessages } from "~/i18n";
@@ -20,6 +21,7 @@ export type PurchasingProblem =
   | { kind: "failed"; message: string };
 
 export function readPurchasingProblem(error: unknown): PurchasingProblem {
+  if (error instanceof SaveConflict) return { kind: "stale" };
   if (error instanceof AdminApiResponseError) {
     if (error.status === 409 && /\bchanged\b/i.test(error.message)) return { kind: "stale" };
     if (error.status >= 400 && error.status < 500 && error.status !== 401) {

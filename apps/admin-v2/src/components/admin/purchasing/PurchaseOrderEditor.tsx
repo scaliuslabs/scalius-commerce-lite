@@ -1,6 +1,6 @@
 import { seededName } from "~/lib/seeded-names";
 import { useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { Button } from "~/components/ui/button";
@@ -17,15 +17,16 @@ import { resourceMessages } from "~/i18n/resource";
 import { inventoryLocationsQueryOptions } from "~/lib/api-query-options/inventory-locations";
 import {
   PURCHASING_MAX_LINES,
+  purchaseOrderQueryOptions,
   useDeletePurchaseOrder,
   usePurchaseOrderStatus,
   useSavePurchaseOrder,
   type PurchaseOrder,
+  type PurchaseOrderBody,
 } from "~/lib/api-query-options/purchasing";
 import { documentTotals, lineTotal } from "./document-math";
 import {
   draftBody,
-  draftFingerprint,
   draftFromOrder,
   lineFromVariant,
   validateDraft,
@@ -50,11 +51,9 @@ import { Field } from "~/components/ui/field";
  * item, the extra costs and the totals. Save draft keeps it editable; Mark as
  * ordered saves any edits first, then makes its lines incoming stock.
  */
-export function PurchaseOrderEditor({ order, onReload }: {
+export function PurchaseOrderEditor({ order }: {
   /** The draft being edited; null creates one. */
   order: PurchaseOrder | null;
-  /** Reads the latest copy and starts the editor again from it (after a conflict). */
-  onReload?: () => Promise<void>;
 }) {
   const t = useMessages(purchasingMessages);
   const { fmt, code } = useCurrency();
@@ -66,20 +65,24 @@ export function PurchaseOrderEditor({ order, onReload }: {
 
   const save = useSavePurchaseOrder();
   const status = usePurchaseOrderStatus();
-  const editor = useStockDocumentEditor<PurchaseOrderDraft, PurchaseOrderDraftLine>({
+  const queryClient = useQueryClient();
+  const editor = useStockDocumentEditor<PurchaseOrder, PurchaseOrderDraft, PurchaseOrderDraftLine, PurchaseOrderBody>({
     kind: "purchase-order",
     document: order,
-    initial: () => draftFromOrder(order),
-    fingerprint: (draft) => draftFingerprint(draft, decimals),
+    toDraft: draftFromOrder,
     validate: (draft) => {
       const { valid, lines } = validateDraft(draft, decimals);
       return { valid, line: lines.keys().next().value };
     },
-    save: ({ draft, ...input }) => save.mutateAsync({ ...input, body: draftBody(draft, decimals) }),
+    body: (draft) => draftBody(draft, decimals),
+    save: save.mutateAsync,
+    latest: async (id) => {
+      const found = await queryClient.fetchQuery({ ...purchaseOrderQueryOptions(id), staleTime: 0 });
+      return found.status === "draft" ? found : null;
+    },
     act: (target) => status.mutateAsync({ ...target, action: "order" }),
     text: { acted: t("markedOrdered"), saveFailed: t("purchaseOrderSaveFailed"), actFailed: t("purchaseOrderFailed") },
     remove: useDeletePurchaseOrder(),
-    onReload,
   });
   const { draft, update, showErrors } = editor;
   const validation = validateDraft(draft, decimals);
@@ -219,7 +222,7 @@ export function PurchaseOrderEditor({ order, onReload }: {
 
 /** The products being ordered: add by search, then quantity and cost per item per line. */
 function PurchaseOrderLinesCard({ editor, validation, decimals }: {
-  editor: ReturnType<typeof useStockDocumentEditor<PurchaseOrderDraft, PurchaseOrderDraftLine>>;
+  editor: ReturnType<typeof useStockDocumentEditor<PurchaseOrder, PurchaseOrderDraft, PurchaseOrderDraftLine, PurchaseOrderBody>>;
   validation: DraftValidation;
   decimals: number;
 }) {

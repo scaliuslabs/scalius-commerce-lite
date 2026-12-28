@@ -2,6 +2,7 @@ import { PresenceSlot, presenceKey } from "~/lib/realtime/store";
 import { seededName } from "~/lib/seeded-names";
 import { ReadOnlyNotice } from "~/components/admin/states/ReadOnlyNotice";
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { toast } from "~/lib/toast";
 import { ChevronDown, Download, Printer, XCircle } from "lucide-react";
@@ -30,11 +31,13 @@ import {
 import { Input } from "~/components/ui/input";
 import { Progress } from "~/components/ui/progress";
 import { Textarea } from "~/components/ui/textarea";
+import { useRecordDialog } from "~/hooks/use-record-dialog";
 import { useCatalogActionPermissions } from "~/hooks/use-catalog-action-permissions";
 import { formatNumber, useLocale, useMessages } from "~/i18n";
 import { purchasingMessages } from "~/i18n/purchasing";
 import { resourceMessages } from "~/i18n/resource";
 import {
+  purchaseOrderQueryOptions,
   usePurchaseOrderStatus,
   useSavePurchaseOrder,
   type PurchaseOrder,
@@ -47,7 +50,8 @@ import { formatDay, formatMoment, lineName } from "./purchasing-format";
 import { isOpenPurchaseOrder, PurchaseOrderStatusBadge } from "./purchasing-status";
 import { CostInput } from "~/components/admin/shared/MoneyInput";
 import { Fact, LineProduct, SummaryRow, usePurchaseMoney, useUnitsText } from "./purchasing-ui";
-import { DocumentColumns, DocumentLines, NotesCard, useDocumentProblem } from "./stock-document";
+import { PurchasingProblemBanner, readPurchasingProblem } from "./purchasing-problem";
+import { DOCUMENT_KINDS, DocumentColumns, DocumentLines, NotesCard, useDocumentProblem } from "./stock-document";
 import { SupplierPicker, type SupplierChoice } from "./SupplierPicker";
 import { DateInput } from "~/components/ui/date-input";
 import { Field, FieldRow } from "~/components/ui/field";
@@ -271,7 +275,6 @@ export function PurchaseOrderDetail({ order, onReload }: { order: PurchaseOrder;
         order={order}
         open={dialog === "details" && editable}
         onOpenChange={(next) => setDialog(next ? "details" : null)}
-        onReload={onReload}
       />
       <ConfirmDialog
         open={dialog === "cancel" && cancellable}
@@ -374,53 +377,55 @@ function ReceiptsCard({ order, showCosts }: { order: PurchaseOrder; showCosts: b
  * The fields that stay editable once ordered: supplier, expected date,
  * reference, notes and the extra costs. Re-keyed per opening.
  */
-function PurchaseOrderDetailsDialog({ order, open, onOpenChange, onReload }: {
+function PurchaseOrderDetailsDialog({ order, open, onOpenChange }: {
   order: PurchaseOrder;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onReload: () => Promise<void>;
 }) {
   const t = useMessages(purchasingMessages);
   const r = useMessages(resourceMessages);
   const decimals = getDecimalPlaces(order.currency);
   const save = useSavePurchaseOrder();
-  const [supplier, setSupplier] = useState<SupplierChoice | null>(order.supplier ? { id: order.supplier.id, name: order.supplier.name } : null);
-  const [expectedOn, setExpectedOn] = useState(order.expectedOn ?? "");
-  const [reference, setReference] = useState(order.reference ?? "");
-  const [notes, setNotes] = useState(order.notes ?? "");
-  const [costs, setCosts] = useState(() => extraCostsOf(order));
-  const { clear, fail, banner } = useDocumentProblem("purchase-order", () => onReload().finally(() => onOpenChange(false)));
+  const queryClient = useQueryClient();
+  const form = useRecordDialog(order, {
+    open,
+    onOpenChange,
+    toDraft: (from) => ({
+      supplier: from!.supplier ? { id: from!.supplier.id, name: from!.supplier.name } as SupplierChoice : null,
+      expectedOn: from!.expectedOn ?? "",
+      reference: from!.reference ?? "",
+      notes: from!.notes ?? "",
+      costs: extraCostsOf(from),
+    }),
+    revisionOf: (from) => from.revision,
+    latest: () => queryClient.fetchQuery({ ...purchaseOrderQueryOptions(order.id), staleTime: 0 }),
+    send: (_draft, from, changed) => save.mutateAsync({
+      id: from!.id,
+      revision: from!.revision,
+      body: changed((draft) => ({
+        supplierId: draft.supplier?.id ?? null,
+        expectedOn: draft.expectedOn || null,
+        reference: draft.reference.trim() || null,
+        notes: draft.notes.trim() || null,
+        ...extraCostsBody(draft.costs, decimals),
+      })),
+    }),
+    coupled: { supplier: ["supplier"] },
+    fields: (path) => `po-details-${path === "expectedOn" ? "expected" : path.replace("costs.", "")}`,
+    show: (path, value) => (path === "supplier" ? (value as SupplierChoice | null)?.name : undefined),
+    onSaved: () => toast.success(t("detailsSaved")),
+  });
+  const { supplier, expectedOn, reference, notes, costs } = form.draft;
+  const edit = (patch: Partial<typeof form.draft>) => form.setDraft((current) => ({ ...current, ...patch }));
   const costsValid = Object.values(costs).every((cost) => extraCostValid(cost, decimals));
-  // The revision the dialog opened on: a newer one elsewhere is a conflict, not an overwrite.
-  const [revision] = useState(order.revision);
 
   const submit = () => {
-    if (!costsValid || save.isPending) return;
-    clear();
-    save.mutate(
-      {
-        id: order.id,
-        revision,
-        body: {
-          supplierId: supplier?.id ?? null,
-          expectedOn: expectedOn || null,
-          reference: reference.trim() || null,
-          notes: notes.trim() || null,
-          ...extraCostsBody(costs, decimals),
-        },
-      },
-      {
-        onSuccess: () => {
-          toast.success(t("detailsSaved"));
-          onOpenChange(false);
-        },
-        onError: fail,
-      },
-    );
+    if (costsValid) form.submit();
   };
 
   return (
-    <Dialog open={open} onOpenChange={save.guardClose(onOpenChange)}>
+    <>
+    <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : form.requestClose())}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{t("editDetails")}</DialogTitle>
@@ -436,13 +441,13 @@ function PurchaseOrderDetailsDialog({ order, open, onOpenChange, onReload }: {
             submit();
           }}
         >
-          {banner(t("purchaseOrderSaveFailed"))}
+          <PurchasingProblemBanner problem={form.error ? readPurchasingProblem(form.error) : null} staleText={t(DOCUMENT_KINDS["purchase-order"].changed)} failedText={t("purchaseOrderSaveFailed")} />
           <Field id="po-details-supplier" label={t("supplier")}>
-            <SupplierPicker id="po-details-supplier" value={supplier} onChange={setSupplier} canAdd />
+            <SupplierPicker id="po-details-supplier" value={supplier} onChange={(next) => edit({ supplier: next })} canAdd />
           </Field>
           <FieldRow>
             <Field id="po-details-expected" label={t("expectedArrival")}>
-              <DateInput id="po-details-expected" value={expectedOn} onValueChange={setExpectedOn} />
+              <DateInput id="po-details-expected" value={expectedOn} onValueChange={(next) => edit({ expectedOn: next })} />
             </Field>
             <Field id="po-details-reference" label={t("reference")}>
               <Input
@@ -450,7 +455,7 @@ function PurchaseOrderDetailsDialog({ order, open, onOpenChange, onReload }: {
                 maxLength={100}
                 autoComplete="off"
                 value={reference}
-                onChange={(event) => setReference(event.target.value)}
+                onChange={(event) => edit({ reference: event.target.value })}
               />
             </Field>
           </FieldRow>
@@ -462,21 +467,23 @@ function PurchaseOrderDetailsDialog({ order, open, onOpenChange, onReload }: {
                   value={costs[key]}
                   placeholder="0"
                   aria-invalid={extraCostValid(costs[key], decimals) ? undefined : true}
-                  onValueChange={(value) => setCosts((current) => ({ ...current, [key]: value }))}
+                  onValueChange={(value) => edit({ costs: { ...costs, [key]: value } })}
                 />
               </Field>
             ))}
           </div>
           {!costsValid ? <p className="text-body text-destructive">{t("fixCosts")}</p> : null}
           <Field id="po-details-notes" label={t("notes")}>
-            <Textarea id="po-details-notes" rows={3} maxLength={2000} value={notes} onChange={(event) => setNotes(event.target.value)} />
+            <Textarea id="po-details-notes" rows={3} maxLength={2000} value={notes} onChange={(event) => edit({ notes: event.target.value })} />
           </Field>
         </form>
         <DialogFooter>
-          <Button type="button" variant="outline" disabled={save.isPending} onClick={() => onOpenChange(false)}>{r("cancel")}</Button>
-          <Button type="submit" form="purchase-order-details-form" disabled={!costsValid} loading={save.isPending}>{r("save")}</Button>
+          <Button type="button" variant="outline" disabled={form.busy} onClick={form.requestClose}>{r("cancel")}</Button>
+          <Button type="submit" form="purchase-order-details-form" disabled={!costsValid} loading={form.busy}>{r("save")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
+    <ConfirmDialog {...form.discardDialog} />
+    </>
   );
 }
