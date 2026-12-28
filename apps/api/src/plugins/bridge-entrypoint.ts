@@ -7,6 +7,7 @@
 
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { assertDatabaseWritable } from "@scalius/shared/database-migration-freeze";
+import { startStoreLimits } from "../runtime/store-limits";
 import type { PluginApiResult, PluginObjectQuery, PluginOrders, PluginTotalsQuery, PluginTotalsRow } from "@scalius/plugin-sdk";
 import type { ObjectRecordVersion, ObjectOperation, ObjectQueryResult } from "@scalius/core/modules/objects";
 import type { PluginCustomerRoleGrant } from "@scalius/shared/plugins/customer-roles";
@@ -69,6 +70,7 @@ export class PluginBridge extends WorkerEntrypoint<Env, PluginBridgeProps> imple
   #host(): Promise<PluginBridgeApi> {
     // An app's call reaches the database: refused while a migration freeze holds.
     assertDatabaseWritable(this.env);
+    startStoreLimits(this.env);
     this.#hostInstance ??= (async () => {
       const props = requireProps(this.ctx.props);
       const [{ PluginBridgeHost }, environment] = await Promise.all([import("./bridge"), this.environment()]);

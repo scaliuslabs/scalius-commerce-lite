@@ -7,10 +7,10 @@
 // cross-site post is refused. The query that reads the data is in
 // docs/STOREFRONT-PERFORMANCE.md.
 import type { APIRoute } from "astro";
-import { env } from "cloudflare:workers";
 import { isCrossOriginSubmission } from "@scalius/shared/request-origin-guard";
 import { RUM_MAX_BODY_BYTES, parseRumReport, recordRumReport } from "@scalius/shared/rum-report";
 import { BUILD_ID } from "../../config/build-id";
+import { getWorkerEnv } from "../../lib/api/runtime";
 import { readBoundedText } from "../../lib/bounded-body";
 
 export const prerender = false;
@@ -24,6 +24,6 @@ export const POST: APIRoute = async ({ request }) => {
   if (!body.ok) return answer(body.reason === "too_large" ? 413 : 400);
   const report = parseRumReport(body.value);
   if (!report) return answer(400);
-  recordRumReport(env.RUM, report, new URL(request.url).hostname, BUILD_ID);
+  recordRumReport(getWorkerEnv()?.RUM, report, new URL(request.url).hostname, BUILD_ID);
   return answer(204);
 };

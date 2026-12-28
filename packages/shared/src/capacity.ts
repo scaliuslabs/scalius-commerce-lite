@@ -8,8 +8,8 @@
  * - `SCALIUS_LIMITS`: a store's own values, checked against the facts (`resolveLimits`).
  *
  * The deploy picks the host and capacity (`--host`, `--capacity`, scripts/capacity.mjs) and writes them as the build
- * constants `__SCALIUS_HOST__` and `__SCALIUS_CAPACITY__`; without them the store is `small` on Cloudflare. The Worker says
- * which database it is bound to as it starts (`startLimits`). Code reads `storeLimits()` per call and never branches on a
+ * constants `__SCALIUS_HOST__` and `__SCALIUS_CAPACITY__`; without them the store is `small` on Cloudflare. Each entrance
+ * of the Worker says which database it is bound to (`startLimits`). Code reads `storeLimits()` per call and never branches on a
  * capacity, host or database name. `pnpm limits` prints everything; docs/HOSTING.md explains it.
  */
 
@@ -931,6 +931,7 @@ function deployedHost(): Host {
 }
 
 let database: StoreDatabase = "d1";
+let ownText = "";
 let own: Readonly<Record<string, unknown>> = {};
 let ownRefused: readonly RefusedLimit[] = [];
 const resolved = new Map<Capacity, StoreLimits>();
@@ -968,13 +969,15 @@ export function parseOwnLimits(text: string): Record<string, unknown> {
 }
 
 /**
- * Takes the database the store is bound to and its own limits (the `SCALIUS_LIMITS` binding), once as the Worker starts (a
- * changed binding starts new copies). Until then the store has D1's facts, the tightest. Returns what was refused; the
- * store runs on the derived values of those.
+ * Takes the database the store is bound to and its own limits (the `SCALIUS_LIMITS` binding). Every entrance of the
+ * Worker says both, from the `env` it was given; saying the same again changes nothing. Until then the store has D1's
+ * facts, the tightest. Returns what is newly refused; the store runs on the derived values of those.
  */
-export function startLimits(store: { database: StoreDatabase; own?: string }): readonly RefusedLimit[] {
+export function startLimits(store: { database: StoreDatabase; own?: string | undefined }): readonly RefusedLimit[] {
+  if (store.database === database && (store.own ?? "") === ownText) return [];
   resolved.clear();
   database = store.database;
+  ownText = store.own ?? "";
   own = {};
   ownRefused = [];
   if (!store.own) return ownRefused;

@@ -248,7 +248,6 @@ declare module "cloudflare:workers" {
     protected ctx: ExecutionContext<Props>;
     fetch?(request: Request): Promise<Response>;
   }
-  export const env: Env;
   export abstract class DurableObject<E = unknown> {
     protected ctx: DurableObjectState;
     protected env: E;

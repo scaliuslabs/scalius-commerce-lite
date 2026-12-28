@@ -63,7 +63,6 @@ interface Env {
 
 // Required by @astrojs/cloudflare -- provides the Worker `env` object at module level.
 declare module "cloudflare:workers" {
-  export const env: Env;
   export abstract class WorkerEntrypoint<Bindings = unknown> {
     protected readonly env: Bindings;
     protected readonly ctx: ExecutionContext;

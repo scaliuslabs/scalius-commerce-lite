@@ -1,6 +1,6 @@
-import { env } from "cloudflare:workers";
 import { readWorkerCommit } from "@scalius/shared/cache-generation";
 import { BUILD_ID } from "../config/build-id";
+import { getWorkerEnv } from "../lib/api/runtime";
 
 export const prerender = false;
 
@@ -14,7 +14,7 @@ export async function GET() {
     JSON.stringify({
       status: "ok",
       buildId: BUILD_ID,
-      commit: readWorkerCommit(env),
+      commit: readWorkerCommit(getWorkerEnv()),
       timestamp: Date.now(),
     }),
     {
