@@ -21,6 +21,7 @@
 // one `json_each` parameter.
 import {
     attributeValues,
+    inventoryRestock,
     productAttributeValues,
     productAttributes,
     productBuyerState,
@@ -632,7 +633,9 @@ export const CATALOG_BAND_REFRESH_MAX_LIMIT = 5_000;
  * card SKU: the lap a store-wide band input (the default low-stock level)
  * needs, instead of a full rebuild. One id read and one batch per call; a
  * row is written only when its band differs, and the batch runs in coarse
- * mode (a changed band advances `store` once).
+ * mode (a changed band advances `store` once). The lap also puts right the
+ * SKUs to restock that sold while the level was saved: the sale still judged
+ * them by the old one, and the save by the units before.
  */
 export async function refreshCatalogAvailabilityBands(
     db: Database,
@@ -673,10 +676,26 @@ export async function refreshCatalogAvailabilityBands(
                 // The band is never NULL, so `<>` is null-safe here on every provider.
                 sql`"product_buyer_state"."availability_band" <> ${band}`,
             )),
+        ...restockRefresh(db, first, last),
     ] as never), { coarse: true });
     return rows.length < limit
         ? { processed: rows.length, nextAfterProductId: null, done: true }
         : { processed: rows.length, nextAfterProductId: last, done: false };
+}
+
+/**
+ * `inventory_restock` for the SKUs of a run of products, whose triggers keep it with every other write. Only a SKU it is
+ * wrong about is touched, and held first: one that sells meanwhile is its own trigger's.
+ */
+function restockRefresh(db: Database, first: string, last: string): SQLiteBatchItem[] {
+    const sku = sql`${productVariants.productId} BETWEEN ${first} AND ${last}`;
+    const low = and(isNull(productVariants.deletedAt), eq(productVariants.trackInventory, true), buildNeedsRestockCondition())!;
+    const listed = sql`EXISTS (SELECT 1 FROM ${inventoryRestock} WHERE ${inventoryRestock.variantId} = ${productVariants.id})`;
+    return [
+        holdRow(db, productVariants, sql`${sku} AND ((${low} AND NOT ${listed}) OR (NOT (${low}) AND ${listed}))`),
+        db.delete(inventoryRestock).where(sql`${inventoryRestock.variantId} IN (SELECT ${productVariants.id} FROM ${productVariants} WHERE ${sku} AND NOT (${low}))`),
+        db.insert(inventoryRestock).select(db.select({ variantId: productVariants.id }).from(productVariants).where(sql`${sku} AND ${low} AND NOT ${listed}`)).onConflictDoNothing(),
+    ];
 }
 
 export interface CatalogProjectionRebuildResult {
