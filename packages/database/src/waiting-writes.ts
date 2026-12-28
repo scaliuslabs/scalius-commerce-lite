@@ -12,7 +12,7 @@
 // decides on, and then asks. The test databases read every batch and refuse one
 // that does not (testing/batch-rules.ts).
 
-import { RATE_COUNTER_TABLES, statementTables, writtenTable } from "./read-observer";
+import { RATE_COUNTER_TABLES, writtenTable } from "./read-observer";
 
 /**
  * After the LIMIT of a claim's own row pick: rows another claim holds are
@@ -47,18 +47,11 @@ const WAITING_WRITES = [
 ];
 
 /**
- * A write alone that asks about nothing but the rows it changes. PostgreSQL asks its condition again of a row it waited
- * for, so it goes on from what is there: a second try would do the same later.
- */
-const asksItsOwnRows = (sql: string): boolean => !/\bselect\b/i.test(sql) && statementTables(sql).length === 1;
-
-/**
  * Whether a write of these statements waits for the rows it meets. A new order does: its code, its app's records and
  * its customer are shared too. So does a claim that passes over the rows another one is taking: every order's drain
  * picks from the same due events, and one that a neighbour took since is no reason to start again.
  */
-export function waitsForRows(statements: readonly string[]): boolean {
-  if (statements.length === 1 && writtenTable(statements[0]!) !== null && asksItsOwnRows(statements[0]!)) return true;
+export function waitsForRows(statements: Iterable<string>): boolean {
   for (const sql of statements) {
     if (sql.includes(PASS_OVER_TAKEN_ROWS)) return true;
     const table = writtenTable(sql);
