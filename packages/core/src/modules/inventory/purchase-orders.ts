@@ -23,6 +23,7 @@ import { holdRow, buildBatchGuard, chunkRowsForD1, holdRows, isBatchGuardError, 
 import {
   inventoryCommands,
   inventoryLocations,
+  inventoryMovements,
   productVariants,
   products,
   purchaseOrderLines,
@@ -46,7 +47,7 @@ import { blankToNull, dateOnlySchema, optionalTextSchema, parseInventoryInput } 
 import { resolveActiveInventoryLocation } from "./locations";
 import { assertActiveSupplier } from "./suppliers";
 import { PURCHASE_ORDER_LIFECYCLE, PURCHASE_ORDER_MACHINE, PURCHASE_ORDER_OPEN_SQL, PURCHASE_ORDER_OPEN_STATUSES } from "./purchasing-state";
-import { addedQuantitySql, commandActorName, commandActorType, commandActorUserIdSql, executeStockCommand, idsFromJsonSql, landedStock, readStockCommandSkus, type CommandActorType, type StockCommandEdge } from "./stock-commands";
+import { addedQuantitySql, commandActorName, commandActorType, commandActorUserIdSql, executeStockCommand, idsFromJsonSql, readStockCommandSkus, type CommandActorType, type StockCommandEdge } from "./stock-commands";
 import { documentNumberFromQuery } from "./document-number-query";
 import { UNIT_COST_MAX } from "./unit-costs";
 import { spreadsheetSafeCsvCell } from "@scalius/shared/spreadsheet-csv";
@@ -866,27 +867,20 @@ export function receiptLineInsert(db: Database, rows: ReadonlyArray<{
 }
 
 /** The new unit costs a receipt left, on the SKUs. */
-function receivedCostUpdate(db: Database, operationKey: string): BatchItem<"sqlite"> {
+function receivedCostUpdate(db: Database, purchaseOrderId: string, operationKey: string): BatchItem<"sqlite"> {
   return db.update(productVariants).set({ costMinor: sql`received.cost_after_minor`, updatedAt: sql`unixepoch()` })
-    .from(sql`(SELECT variant_id, cost_after_minor FROM purchase_order_receipt_lines WHERE operation_key = ${operationKey}) AS received`)
+    .from(sql`(SELECT variant_id, cost_after_minor FROM purchase_order_receipt_lines WHERE purchase_order_id = ${purchaseOrderId} AND operation_key = ${operationKey}) AS received`)
     .where(sql`${productVariants.id} = received.variant_id`) as unknown as BatchItem<"sqlite">;
 }
 
-/** What the committed receipt says: its SKUs' stock and unit costs as they were left. */
-async function settledReceipt(db: Database, operationKey: string, result: PurchaseOrderReceiptResult): Promise<PurchaseOrderReceiptResult> {
-  const costs = new Map((await db.select({
-    movementId: purchaseOrderReceiptLines.movementId,
-    before: purchaseOrderReceiptLines.costBeforeMinor,
-    after: purchaseOrderReceiptLines.costAfterMinor,
-  }).from(purchaseOrderReceiptLines).where(eq(purchaseOrderReceiptLines.operationKey, operationKey)).all()).map((row) => [row.movementId, row]));
-  return {
-    ...result,
-    lines: (await landedStock(db, result.lines)).map((line) => {
-      const cost = costs.get(line.movementId);
-      return cost ? { ...line, costBeforeMinor: cost.before, costAfterMinor: cost.after } : line;
-    }),
-  };
-}
+/** What the saved receipt says of each movement: the SKU's stock and unit cost as they were left. */
+const landedReceipt = (db: Database, purchaseOrderId: string, operationKey: string): BatchItem<"sqlite"> => db.select({
+  movementId: purchaseOrderReceiptLines.movementId,
+  costBeforeMinor: purchaseOrderReceiptLines.costBeforeMinor,
+  costAfterMinor: purchaseOrderReceiptLines.costAfterMinor,
+  stockAfter: inventoryMovements.newStock,
+}).from(purchaseOrderReceiptLines).innerJoin(inventoryMovements, eq(inventoryMovements.id, purchaseOrderReceiptLines.movementId))
+  .where(and(eq(purchaseOrderReceiptLines.purchaseOrderId, purchaseOrderId), eq(purchaseOrderReceiptLines.operationKey, operationKey))) as unknown as BatchItem<"sqlite">;
 
 /**
  * Receives some or all of an ordered purchase order's open quantities at its
@@ -916,7 +910,7 @@ export async function receivePurchaseOrder(
     subjectId: id,
     request,
     createdBy: actorId ?? null,
-    settle: (result) => settledReceipt(db, operationKey, result),
+    landed: () => landedReceipt(db, id, operationKey),
     plan: async () => {
       const [headers, lines] = await db.batch([
         headerSelect(db, id),
@@ -1004,7 +998,7 @@ export async function receivePurchaseOrder(
               createdBy: actorId ?? null,
             };
           })),
-          ...(data.updateCost ? [receivedCostUpdate(db, operationKey)] : []),
+          ...(data.updateCost ? [receivedCostUpdate(db, id, operationKey)] : []),
           db.update(purchaseOrders).set({
             status,
             ...(fullyReceived ? { receivedAt: sql`unixepoch()` } : {}),
@@ -1029,7 +1023,7 @@ export async function receivePurchaseOrder(
               quantity: entry.quantity,
               movementId: edge.movementId,
               unitCostMinor: entry.line.unitCostMinor,
-              // As the receipt's own row says once it is written (`settledReceipt`).
+              // As the receipt's own row says once it is written (`landedReceipt`).
               costBeforeMinor: edge.before.costMinor,
               costAfterMinor: edge.before.costMinor,
               stockAfter: edge.stockAfter,

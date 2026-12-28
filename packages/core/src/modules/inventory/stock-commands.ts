@@ -89,7 +89,7 @@ export interface StockCommandEdge {
   line: StockCommandLine;
   movementId: string;
   before: StockCommandSkuState;
-  /** As planned from the read: what a command answers is what the rows say (`landedStock`). */
+  /** As planned from the read: what a command answers is what the rows say (`landed`). */
   stockAfter: number;
 }
 
@@ -103,7 +103,7 @@ export interface StockCommandPlan<R> {
   subjectRevisionAfter: number;
   /** The command's document writes, committed after the counter edges. */
   documentStatements: (edges: readonly StockCommandEdge[]) => BatchItem<"sqlite">[];
-  /** The result: stored with the operation key and, settled, returned; the same again on replay. */
+  /** The result: stored with the operation key and returned with what `landed` reads; the same again on replay. */
   result: (edges: readonly StockCommandEdge[]) => R;
 }
 
@@ -125,8 +125,11 @@ export interface StockCommandInput<R> {
   createdBy?: string | null;
   /** Re-read the subject and plan the command; called again after a lost race. */
   plan: () => Promise<StockCommandPlan<R>>;
-  /** Puts what the committed rows say in place of what the plan expected of them (`landedStock`): a buyer may have moved the stock in between. */
-  settle?: (result: R) => Promise<R>;
+  /**
+   * Reads what the saved rows say of each movement (`movementId` and the fields of its line): it stands in the answer
+   * instead of what the plan expected, since a buyer may have moved the stock in between.
+   */
+  landed?: (movementIds: readonly string[]) => BatchItem<"sqlite">;
   /**
    * Refresh the moved SKUs' low-stock alerts after the commit (default). A
    * caller committing many commands in one request refreshes them once, after
@@ -200,15 +203,16 @@ export async function movementIdFor(operationKey: string, variantId: string): Pr
   return `imov_${hex.slice(0, 48)}`;
 }
 
-/** The stock each line's movement left, from the movement itself. */
-export async function landedStock<L extends { movementId: string; stockAfter: number }>(db: Database, lines: readonly L[]): Promise<L[]> {
-  const stock = new Map<string, number>();
-  for (let index = 0; index < lines.length; index += D1_ID_CHUNK_SIZE) {
-    const rows = await db.select({ id: inventoryMovements.id, newStock: inventoryMovements.newStock }).from(inventoryMovements)
-      .where(inArray(inventoryMovements.id, lines.slice(index, index + D1_ID_CHUNK_SIZE).map((line) => line.movementId))).all();
-    for (const row of rows) stock.set(row.id, row.newStock);
-  }
-  return lines.map((line) => ({ ...line, stockAfter: stock.get(line.movementId) ?? line.stockAfter }));
+/** The stock each line's movement left, from the movement itself (`landed`). */
+export const landedStock = (db: Database) => (movementIds: readonly string[]): BatchItem<"sqlite"> =>
+  db.select({ movementId: inventoryMovements.id, stockAfter: inventoryMovements.newStock }).from(inventoryMovements)
+    .where(sql`${inventoryMovements.id} IN (${idsFromJsonSql(movementIds)})`) as unknown as BatchItem<"sqlite">;
+
+type AnsweredLines = { lines: ReadonlyArray<{ movementId: string }> };
+
+function withLanded<R>(result: R, rows: ReadonlyArray<{ movementId: string }>): R {
+  const landed = new Map(rows.map(({ movementId, ...left }) => [movementId, left]));
+  return { ...result, lines: (result as AnsweredLines).lines.map((line) => ({ ...line, ...landed.get(line.movementId) })) };
 }
 
 /** A subject-replayed command lost its subject race: another writer committed the subject's next revision. */
@@ -407,9 +411,14 @@ export async function executeStockCommand<R>(db: Database, input: StockCommandIn
   if (keyed && input.commandType === "bulk_set_quantities") {
     throw new ValidationError("A bulk stock chunk is replayed by its run, not an operation key.");
   }
-  const settle = (result: R) => input.settle ? input.settle(result) : Promise.resolve(result);
+  const { landed } = input;
+  const replayed = async (command: Parameters<typeof replay>[0]): Promise<R> => {
+    const result = replay<R>(command, input.commandType, input.subjectId, requestHash);
+    if (!landed) return result;
+    return withLanded(result, (await safeBatch(db, [landed((result as AnsweredLines).lines.map((line) => line.movementId))]))[0] as Array<{ movementId: string }>);
+  };
   const existing = keyed ? await readCommand(db, operationKey) : null;
-  if (existing) return settle(replay<R>(existing, input.commandType, input.subjectId, requestHash));
+  if (existing) return replayed(existing);
 
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
     const plan = await input.plan();
@@ -437,10 +446,13 @@ export async function executeStockCommand<R>(db: Database, input: StockCommandIn
         : []),
       ...plan.documentStatements(edges),
       ...catalogBuyerStateRefreshStatementsForSkus(db, edges.map((edge) => edge.before.id)),
+      ...(landed ? [landed(edges.map((edge) => edge.movementId))] : []),
     ];
 
+    let settled = result;
     try {
-      await safeBatch(db, statements as never);
+      const results = await safeBatch(db, statements as never) as unknown[];
+      if (landed) settled = withLanded(result, results.at(-1) as Array<{ movementId: string }>);
     } catch (error) {
       if (isInventoryLevelShortfallError(error) || isInventoryLocationRequiredError(error)) {
         const removal = plan.lines.find((line) => lineDelta(line) < 0);
@@ -448,14 +460,13 @@ export async function executeStockCommand<R>(db: Database, input: StockCommandIn
       }
       if (!keyed && isBatchGuardError(error, SUBJECT_MARKER)) throw new StockCommandSubjectMovedError();
       const raced = keyed ? await readCommand(db, operationKey) : null;
-      if (raced) return settle(replay<R>(raced, input.commandType, input.subjectId, requestHash));
+      if (raced) return replayed(raced);
       const lostRace = isBatchGuardError(error, REFUSED_MARKER) || isBatchGuardError(error, SUBJECT_MARKER) || isDatabaseError(error, "unique");
       if (!lostRace) throw error;
       if (attempt < MAX_ATTEMPTS - 1) await sleep(BASE_BACKOFF_MS * 2 ** attempt);
       continue;
     }
 
-    const settled = await settle(result);
     if (input.refreshAlerts === false) return settled;
     try {
       await refreshLowStockAlerts(db, edges.map((edge) => edge.before.id));

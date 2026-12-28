@@ -36,7 +36,6 @@ export const DIGITAL_STOCK_CANT_SPLIT_MESSAGE =
     "A digital variant's stock is its licence keys, so it can't be shared out across options. Revoke its unused keys in the Digital delivery card, then add options.";
 
 /** Batch guard markers (one per rule, so a failed batch says which). */
-export const DIGITAL_STOCK_IS_KEYS_MARKER = "DIGITAL_STOCK_IS_KEYS";
 const DIGITAL_KIND_NEEDS_ZERO_STOCK_MARKER = "DIGITAL_KIND_NEEDS_ZERO_STOCK";
 const DIGITAL_KEY_POOL_NEEDS_TRACKING_MARKER = "DIGITAL_KEY_POOL_NEEDS_TRACKING";
 const DIGITAL_KEYS_KEEP_KIND_MARKER = "DIGITAL_KEYS_KEEP_KIND";
@@ -323,18 +322,6 @@ export function buildDigitalKeysKeepKindGuards(db: Database, variantIds: readonl
 }
 
 /**
- * A manual stock write's batch guard: the SKU is not digital at commit (a
- * kind change racing the write aborts it). Place it anywhere in the batch.
- */
-export function buildNotDigitalSkuGuard(db: Database, variantId: string): BatchItem<"sqlite"> {
-    return buildBatchGuard(db, sql`NOT EXISTS (
-        SELECT 1 FROM ${productVariants}
-        WHERE ${productVariants.id} = ${variantId}
-          AND ${productVariants.fulfillmentKind} = 'digital'
-    )`, DIGITAL_STOCK_IS_KEYS_MARKER);
-}
-
-/**
  * Rethrows a failed digital guard as the rule's validation error. Only an
  * error naming one of the markers is translated (a bare "malformed JSON"
  * could be any guard).
@@ -349,5 +336,4 @@ export function rethrowDigitalStockRuleViolation(error: unknown): void {
     if (isBatchGuardError(error, DIGITAL_KEYS_KEEP_KIND_MARKER)) {
         throw digitalStockError({ field: "fulfillmentKind" }, DIGITAL_KEYS_KEEP_KIND_MESSAGE);
     }
-    if (isBatchGuardError(error, DIGITAL_STOCK_IS_KEYS_MARKER)) throw digitalStockError();
 }

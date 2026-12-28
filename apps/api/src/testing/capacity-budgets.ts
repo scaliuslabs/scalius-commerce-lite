@@ -497,6 +497,12 @@
  * A product's search words name its option, attribute and brand values (2026-12-27): every facet refresh writes them
  * with one statement more, in the same call (admin-product-save, admin-tax-product, bulk edit and run 1 more; the busy
  * drain's rebuild 1 more at small capacity, 2 at standard).
+ *
+ * A receipt's unit costs (2026-12-28): worked out in the batch once the units are in, and then written to the SKUs, one
+ * row more a line: admin-purchase-order-receive 104 -> 124 rows written and 152 -> 180 read for 20 lines, 2 -> 4 scans of
+ * the few sales channels (the triggers of a SKU's update). What a receipt or a transfer answers is read from its saved
+ * movements in the same batch, a row a line: admin-transfer-* +20 rows read, a receipt one call less. No sale or transfer of the same
+ * moment stands between the units an average counts and the cost it gives them.
  */
 import type { Capacity } from "@scalius/shared/capacity";
 
@@ -606,15 +612,15 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "admin-purchase-order-create": { d1Calls: 11, d1Statements: 15, externalFetches: 0, rowsWritten: 23, rowsRead: 47, fullScans: 0 },
     "admin-purchase-order-save": { d1Calls: 7, d1Statements: 14, externalFetches: 0, rowsWritten: 41, rowsRead: 46, fullScans: 0 },
     "admin-purchase-order-order": { d1Calls: 8, d1Statements: 12, externalFetches: 0, rowsWritten: 1, rowsRead: 28, fullScans: 0 },
-    "admin-purchase-order-receive": { d1Calls: 13, d1Statements: 65, externalFetches: 0, rowsWritten: 104, rowsRead: 152, fullScans: 2 },
+    "admin-purchase-order-receive": { d1Calls: 12, d1Statements: 65, externalFetches: 0, rowsWritten: 124, rowsRead: 180, fullScans: 4 },
     "admin-purchase-order-cancel": { d1Calls: 6, d1Statements: 9, externalFetches: 0, rowsWritten: 1, rowsRead: 25, fullScans: 0 },
     "admin-transfers-list": { d1Calls: 2, d1Statements: 3, externalFetches: 0, rowsWritten: 0, rowsRead: 11, fullScans: 2 },
     "admin-transfer-open": { d1Calls: 2, d1Statements: 4, externalFetches: 0, rowsWritten: 0, rowsRead: 42, fullScans: 0 },
     "admin-transfer-create": { d1Calls: 10, d1Statements: 14, externalFetches: 0, rowsWritten: 23, rowsRead: 46, fullScans: 0 },
     "admin-transfer-save": { d1Calls: 7, d1Statements: 13, externalFetches: 0, rowsWritten: 41, rowsRead: 45, fullScans: 0 },
-    "admin-transfer-ship": { d1Calls: 14, d1Statements: 66, externalFetches: 0, rowsWritten: 104, rowsRead: 173, fullScans: 2 },
-    "admin-transfer-receive": { d1Calls: 12, d1Statements: 64, externalFetches: 0, rowsWritten: 104, rowsRead: 172, fullScans: 2 },
-    "admin-transfer-cancel": { d1Calls: 13, d1Statements: 65, externalFetches: 0, rowsWritten: 104, rowsRead: 173, fullScans: 2 },
+    "admin-transfer-ship": { d1Calls: 14, d1Statements: 66, externalFetches: 0, rowsWritten: 104, rowsRead: 193, fullScans: 2 },
+    "admin-transfer-receive": { d1Calls: 12, d1Statements: 64, externalFetches: 0, rowsWritten: 104, rowsRead: 192, fullScans: 2 },
+    "admin-transfer-cancel": { d1Calls: 13, d1Statements: 65, externalFetches: 0, rowsWritten: 104, rowsRead: 193, fullScans: 2 },
     "admin-setup-guide": { d1Calls: 15, d1Statements: 19, externalFetches: 0, rowsWritten: 0, rowsRead: 2126, fullScans: 9 },
     "admin-order-list-deep": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 0 },
     "admin-order-list-gift-cards": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 0 },
@@ -748,15 +754,15 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "admin-purchase-order-create": { d1Calls: 11, d1Statements: 15, externalFetches: 0, rowsWritten: 23, rowsRead: 47, fullScans: 0 },
     "admin-purchase-order-save": { d1Calls: 7, d1Statements: 14, externalFetches: 0, rowsWritten: 41, rowsRead: 46, fullScans: 0 },
     "admin-purchase-order-order": { d1Calls: 8, d1Statements: 12, externalFetches: 0, rowsWritten: 1, rowsRead: 28, fullScans: 0 },
-    "admin-purchase-order-receive": { d1Calls: 13, d1Statements: 65, externalFetches: 0, rowsWritten: 104, rowsRead: 152, fullScans: 2 },
+    "admin-purchase-order-receive": { d1Calls: 12, d1Statements: 65, externalFetches: 0, rowsWritten: 124, rowsRead: 180, fullScans: 4 },
     "admin-purchase-order-cancel": { d1Calls: 6, d1Statements: 9, externalFetches: 0, rowsWritten: 1, rowsRead: 25, fullScans: 0 },
     "admin-transfers-list": { d1Calls: 2, d1Statements: 3, externalFetches: 0, rowsWritten: 0, rowsRead: 11, fullScans: 2 },
     "admin-transfer-open": { d1Calls: 2, d1Statements: 4, externalFetches: 0, rowsWritten: 0, rowsRead: 42, fullScans: 0 },
     "admin-transfer-create": { d1Calls: 10, d1Statements: 14, externalFetches: 0, rowsWritten: 23, rowsRead: 46, fullScans: 0 },
     "admin-transfer-save": { d1Calls: 7, d1Statements: 13, externalFetches: 0, rowsWritten: 41, rowsRead: 45, fullScans: 0 },
-    "admin-transfer-ship": { d1Calls: 14, d1Statements: 66, externalFetches: 0, rowsWritten: 104, rowsRead: 173, fullScans: 2 },
-    "admin-transfer-receive": { d1Calls: 12, d1Statements: 64, externalFetches: 0, rowsWritten: 104, rowsRead: 172, fullScans: 2 },
-    "admin-transfer-cancel": { d1Calls: 13, d1Statements: 65, externalFetches: 0, rowsWritten: 104, rowsRead: 173, fullScans: 2 },
+    "admin-transfer-ship": { d1Calls: 14, d1Statements: 66, externalFetches: 0, rowsWritten: 104, rowsRead: 193, fullScans: 2 },
+    "admin-transfer-receive": { d1Calls: 12, d1Statements: 64, externalFetches: 0, rowsWritten: 104, rowsRead: 192, fullScans: 2 },
+    "admin-transfer-cancel": { d1Calls: 13, d1Statements: 65, externalFetches: 0, rowsWritten: 104, rowsRead: 193, fullScans: 2 },
     "admin-setup-guide": { d1Calls: 15, d1Statements: 19, externalFetches: 0, rowsWritten: 0, rowsRead: 2126, fullScans: 9 },
     "admin-order-list-deep": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 0 },
     "admin-order-list-gift-cards": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 0 },
