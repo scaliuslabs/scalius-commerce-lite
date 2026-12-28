@@ -1,5 +1,5 @@
 import { CircleAlert, TriangleAlert } from "lucide-react";
-import { SaveConflict } from "~/components/admin/shared/SaveBar";
+import { SaveConflict } from "~/components/admin/shared/save-errors";
 import { Alert, AlertDescription } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
 import { useMessages } from "~/i18n";

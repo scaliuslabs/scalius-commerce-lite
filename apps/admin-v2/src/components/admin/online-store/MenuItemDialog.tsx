@@ -35,7 +35,7 @@ import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
 import { useDirtyDialogClose } from "~/components/admin/shared/use-dirty-dialog-close";
 import { LANDING_PAGE_OPTION, LandingPageLinks, NavigationResourcePicker } from "./NavigationResourcePicker";
 import { actionErrorText, Field, isWebAddress, normalizeWebAddress } from "./shared";
-import { SaveConflict } from "~/components/admin/shared/SaveBar";
+import { SaveConflict } from "~/components/admin/shared/save-errors";
 import { useRecordDraft } from "~/hooks/use-record-draft";
 
 type SystemKey = Extract<NavigationItemDraft["target"], { type: "system" }>["key"];

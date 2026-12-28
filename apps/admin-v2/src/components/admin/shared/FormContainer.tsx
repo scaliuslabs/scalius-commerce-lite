@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/admin/resource/PageHeader";
 import { Page } from "@/components/admin/resource/Page";
 import { ReadOnlyNotice } from "@/components/admin/resource/ReadOnlyNotice";
 import { SaveBarProvider, SaveErrorBanner, useSaveScope } from "./SaveBar";
-import { copyValues, rebaseForm, useFormSaveBar } from "./use-form-save-bar";
+import { useFormSaveBar } from "./use-form-save-bar";
 import { useCreateDraft } from "./use-create-draft";
 import { PresenceSlot, announceSave } from "~/lib/realtime/store";
 import { changedFieldNames } from "~/lib/realtime/changed-fields";
@@ -100,8 +100,8 @@ function EditorForm<TFieldValues extends FieldValues, TTransformedValues extends
     return result;
   };
   const reload = latest && (async () => {
-    const newer = await latest();
-    rebaseForm(form, copyValues(form.formState.defaultValues as TFieldValues), newer);
+    const [newer, { takeNewerRecord }] = await Promise.all([latest(), import("./take-newer-record")]);
+    takeNewerRecord(form, newer, true);
   });
   useFormSaveBar({ form, saving, locked: !canSave, save: announcingSave, savedValues, record, reload });
   useCreateDraft({

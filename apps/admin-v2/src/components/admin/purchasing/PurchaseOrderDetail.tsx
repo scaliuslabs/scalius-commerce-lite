@@ -424,8 +424,7 @@ function PurchaseOrderDetailsDialog({ order, open, onOpenChange }: {
   };
 
   return (
-    <>
-    <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : form.requestClose())}>
+    <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : form.busy || form.onClose())}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{t("editDetails")}</DialogTitle>
@@ -478,12 +477,10 @@ function PurchaseOrderDetailsDialog({ order, open, onOpenChange }: {
           </Field>
         </form>
         <DialogFooter>
-          <Button type="button" variant="outline" disabled={form.busy} onClick={form.requestClose}>{r("cancel")}</Button>
+          <Button type="button" variant="outline" disabled={form.busy} onClick={form.onClose}>{r("cancel")}</Button>
           <Button type="submit" form="purchase-order-details-form" disabled={!costsValid} loading={form.busy}>{r("save")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
-    <ConfirmDialog {...form.discardDialog} />
-    </>
   );
 }

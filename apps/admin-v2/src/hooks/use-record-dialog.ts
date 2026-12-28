@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { useDirtyDialogClose } from "~/components/admin/shared/use-dirty-dialog-close";
 import { useRecordDraft } from "~/hooks/use-record-draft";
 
 /**
  * The form of a dialog that edits one record and closes once it is saved:
- * `useRecordDraft`, started from the record as it is at every opening, with
- * the failed save for the dialog to word and the question before edits are lost.
+ * `useRecordDraft`, started from the record as it is at every opening, and
+ * the failed save for the dialog to word. A dialog that asks before edits are
+ * lost gives it to `useDirtyDialogClose`.
  */
 export function useRecordDialog<Item extends { id: string }, T extends object>(
   record: Item | null,
@@ -27,6 +27,7 @@ export function useRecordDialog<Item extends { id: string }, T extends object>(
     ...form,
     dirty,
     busy: saving,
+    onClose: close,
     error,
     /** Once the dialog's own checks pass. An untouched record has nothing to save. */
     submit: () => {
@@ -35,6 +36,5 @@ export function useRecordDialog<Item extends { id: string }, T extends object>(
       setError(null);
       save().then(() => { onSaved(); close(); }, setError);
     },
-    ...useDirtyDialogClose({ dirty, busy: saving, onClose: close }),
   };
 }

@@ -5,7 +5,7 @@ import { useId } from "react";
 import { SettingsCheckbox } from "~/components/admin/settings/SettingsCheckbox";
 import { useHasPermission } from "~/contexts/PermissionContext";
 import { isAdminApiConflictError } from "~/lib/admin-api-error";
-import { SaveConflict } from "~/components/admin/shared/SaveBar";
+import { SaveConflict } from "~/components/admin/shared/save-errors";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { addressCountriesQueryOptions } from "~/lib/api-query-options/address-rules";
 import type { TaxClassRecord } from "~/lib/api-query-options/taxes";

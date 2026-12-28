@@ -51,6 +51,7 @@ import { KeyImportDialog, KeyRevokeDialog } from "./DigitalKeyDialogs";
 import { digitalAssetsKey, digitalAssetsQueryOptions } from "./digital-stock";
 import { Field, FieldRow } from "~/components/ui/field";
 import { formMessages } from "~/i18n/forms";
+import { useDirtyDialogClose } from "~/components/admin/shared/use-dirty-dialog-close";
 import { useRecordDialog } from "~/hooks/use-record-dialog";
 import { useCommand } from "~/lib/use-command";
 
@@ -463,6 +464,7 @@ function FileSettingsDialog({ asset, onOpenChange, onSaved, onChanged }: {
     fields: (path) => ({ name: "digital-file-name", limited: "digital-file-limit", limit: "digital-file-limit", expires: "digital-file-access", days: "digital-file-access" })[path],
     onSaved: () => toast.success(t("fileSaved")),
   });
+  const { requestClose, discardDialog } = useDirtyDialogClose(form);
   const { name, limited, limit, expires, days } = form.draft;
   const edit = (patch: Partial<typeof form.draft>) => form.setDraft((current) => ({ ...current, ...patch }));
   const whole = (value: number | null, max: number) => value !== null && Number.isInteger(value) && value >= 1 && value <= max;
@@ -476,7 +478,7 @@ function FileSettingsDialog({ asset, onOpenChange, onSaved, onChanged }: {
   };
   return (
     <>
-    <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : form.requestClose())}>
+    <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : requestClose())}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{t("editTitle", { name: asset?.displayName ?? "" })}</DialogTitle>
@@ -526,13 +528,13 @@ function FileSettingsDialog({ asset, onOpenChange, onSaved, onChanged }: {
           </FieldRow>
           {form.error ? <p role="alert" className="text-body text-destructive">{digitalErrorText(form.error, t)}</p> : null}
           <DialogFooter>
-            <Button type="button" variant="outline" disabled={form.busy} onClick={form.requestClose}>{r("cancel")}</Button>
+            <Button type="button" variant="outline" disabled={form.busy} onClick={requestClose}>{r("cancel")}</Button>
             <Button type="submit" loading={form.busy}>{r("save")}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
-    <ConfirmDialog {...form.discardDialog} />
+    <ConfirmDialog {...discardDialog} />
     </>
   );
 }

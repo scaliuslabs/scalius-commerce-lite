@@ -27,6 +27,7 @@ import {
 } from "@scalius/shared/custom-fields";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
+import { useDirtyDialogClose } from "~/components/admin/shared/use-dirty-dialog-close";
 import { useRecordDialog } from "~/hooks/use-record-dialog";
 import { Alert, AlertDescription } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
@@ -190,7 +191,8 @@ export function CustomFieldDefinitionDialog({ ownerType, definition, open, onOpe
     fields: (path) => path === "storefrontVisible" ? "custom-field-definition-storefront" : `custom-field-definition-${path}`,
     onSaved: () => toast.success(t(creating ? "created" : "saved")),
   });
-  const { draft, setDraft, busy, error: saveError, requestClose, discardDialog } = form;
+  const { draft, setDraft, busy, error: saveError } = form;
+  const { requestClose, discardDialog } = useDirtyDialogClose(form);
 
   useEffect(() => {
     if (!open) return;

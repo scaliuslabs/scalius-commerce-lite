@@ -13,6 +13,7 @@ import {
   type WarrantyProvider,
 } from "@scalius/shared/warranty";
 import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
+import { useDirtyDialogClose } from "~/components/admin/shared/use-dirty-dialog-close";
 import { useRecordDialog } from "~/hooks/use-record-dialog";
 import { Alert, AlertDescription } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
@@ -104,7 +105,8 @@ export function WarrantyPolicyDialog({ policy, open, onOpenChange }: {
     fields: (path) => `warranty-policy-${path}`,
     onSaved: () => toast.success(t(policy ? "saved" : "created")),
   });
-  const { draft, setDraft, busy, error: saveError, requestClose, discardDialog } = form;
+  const { draft, setDraft, busy, error: saveError } = form;
+  const { requestClose, discardDialog } = useDirtyDialogClose(form);
 
   useEffect(() => { if (open) setErrors({}); }, [open]);
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => {

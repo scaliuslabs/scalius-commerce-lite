@@ -33,7 +33,7 @@ import { catalogMessages } from "~/i18n/catalog";
 import { attributeTypeMessages } from "~/i18n/attribute-types";
 import { Field, FieldRow } from "~/components/ui/field";
 import { useRecordDraft } from "~/hooks/use-record-draft";
-import { SaveConflict } from "~/components/admin/shared/SaveBar";
+import { SaveConflict } from "~/components/admin/shared/save-errors";
 
 const HANDLE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 /** While typing a handle: lowercase, spaces become dashes, nothing else outside a-z, 0-9 and "-". */

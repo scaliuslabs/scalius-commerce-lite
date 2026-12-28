@@ -2,7 +2,6 @@ import { isEmailAddress } from "@scalius/shared/text-scan";
 import { PresenceSlot, presenceKey } from "~/lib/realtime/store";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
 import { useRecordDialog } from "~/hooks/use-record-dialog";
 import { toast } from "~/lib/toast";
 import { Button } from "~/components/ui/button";
@@ -94,7 +93,7 @@ export function SupplierDialog({
     fields: (path) => FIELD_IDS[path as keyof SupplierFields],
     onSaved: () => toast.success(t(supplier ? "supplierSaved" : "supplierAdded")),
   });
-  const { draft: fields, dirty, busy, requestClose } = form;
+  const { draft: fields, dirty, busy } = form;
   const [touched, setTouched] = useState(false);
   const set = (key: keyof SupplierFields) => (value: string) => form.setDraft((current) => ({ ...current, [key]: value }));
 
@@ -112,8 +111,7 @@ export function SupplierDialog({
   };
 
   return (
-    <>
-    <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : requestClose())}>
+    <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : busy || form.onClose())}>
       <DialogContent data-presence-root={key ?? undefined}>
         <DialogHeader>
           <div className="flex flex-wrap items-center gap-2"><DialogTitle className="min-w-0 flex-1">{t(supplier ? "editSupplier" : "addSupplier")}</DialogTitle><PresenceSlot presenceKey={key} revision={supplier?.revision} dirty={dirty} /></div>
@@ -186,12 +184,10 @@ export function SupplierDialog({
           </Field>
         </form>
         <DialogFooter>
-          <Button type="button" variant="outline" disabled={busy} onClick={requestClose}>{r("cancel")}</Button>
+          <Button type="button" variant="outline" disabled={busy} onClick={form.onClose}>{r("cancel")}</Button>
           <Button type="submit" form="supplier-form" loading={busy}>{supplier ? r("save") : t("addSupplier")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
-    <ConfirmDialog {...form.discardDialog} />
-    </>
   );
 }

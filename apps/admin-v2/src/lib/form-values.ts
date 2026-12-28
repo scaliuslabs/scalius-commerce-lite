@@ -29,9 +29,9 @@ export function sameFormValue(a: unknown, b: unknown): boolean {
  * with a changed one, or resets when that one comes alone.
  */
 export function changedFields<B extends object>(body: B, before: B, needs: Partial<Record<keyof B, ReadonlyArray<keyof B>>> = {}): Partial<B> {
-  const changed = (Object.keys(body) as Array<keyof B>).filter((key) => !sameFormValue(body[key], before[key]));
-  const sent = new Set(changed.flatMap((key) => [key, ...(needs[key] ?? [])]));
-  return Object.fromEntries(Object.entries(body).filter(([key]) => sent.has(key as keyof B))) as Partial<B>;
+  const keys = Object.keys(body) as Array<keyof B>;
+  const changed = keys.filter((key) => !sameFormValue(body[key], before[key]));
+  return Object.fromEntries(keys.filter((key) => changed.some((other) => other === key || needs[other]?.includes(key))).map((key) => [key, body[key]])) as Partial<B>;
 }
 
 /** `changedFields` of one save, by how its editor writes a body from the values it holds. */

@@ -25,6 +25,7 @@ import {
   type ReviewSettingsForm,
 } from "./reviews-api";
 import { Field } from "~/components/ui/field";
+import { useDirtyDialogClose } from "~/components/admin/shared/use-dirty-dialog-close";
 import { useRecordDialog } from "~/hooks/use-record-dialog";
 
 /** Under the skeleton while the settings load. */
@@ -59,7 +60,8 @@ export function ReviewSettingsDialog({ open, onOpenChange }: { open: boolean; on
     send: (_draft, from, changed) => save.mutateAsync({ ...changed(settingsFields), expectedRevision: from!.revision }),
     onSaved: () => toast.success(t("settingsSaved")),
   });
-  const { busy, error, requestClose, discardDialog } = form;
+  const { busy, error } = form;
+  const { requestClose, discardDialog } = useDirtyDialogClose(form);
   const draft = record && form.draft;
   const set = <K extends keyof ReviewSettingsForm>(key: K, value: ReviewSettingsForm[K]) => {
     setInvalid(null);

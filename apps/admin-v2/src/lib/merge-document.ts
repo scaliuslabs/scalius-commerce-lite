@@ -5,6 +5,10 @@
  */
 import { formatNumber, translate } from "~/i18n";
 import { realtimeMergeMessages } from "~/i18n/realtime-merge";
+import { SaveConflict } from "~/components/admin/shared/save-errors";
+import { isAdminApiConflictError } from "~/lib/admin-api-error";
+import { toast } from "~/lib/toast";
+import { changedBody, type ChangedBody } from "./form-values";
 import { mergeDisplayValue, requestMergeChoice, type MergeChoiceRow } from "./merge-choice";
 import { resolveMerge, threeWayMerge, type MergeClash, type MergeOptions } from "./three-way-merge";
 
@@ -91,4 +95,46 @@ export async function mergeSettingsDraft<T extends object>(
     ),
   });
   return choices ? resolveMerge(result, choices) : null;
+}
+
+/**
+ * The save of a record draft (`useRecordDraft`) that met a newer version: the
+ * edits go out again on top of it, once the merchant has chosen where both
+ * changed the same field.
+ */
+export async function mergeRefusedSave<T extends object, Item>(
+  error: unknown,
+  { values, base, baseRevision }: { values: T; base: T; baseRevision: Item },
+  { toDraft, newer, latest, send, onMerged, coupled, fields, describe, show }: {
+    toDraft: (record: Item) => T;
+    newer: (item: Item, than: Item) => boolean;
+    latest: () => Promise<Item | null | undefined>;
+    send: (draft: T, base: Item, changed: ChangedBody<T>) => Promise<unknown>;
+    onMerged: (merged: T, found: Item) => void;
+    coupled?: MergeOptions["coupled"];
+    fields?: (path: string, draft: T) => string | undefined;
+    describe?: (path: string, draft: T) => string | undefined;
+    show?: (path: string, value: unknown) => string | undefined;
+  },
+): Promise<{ sent: T; before: Item; merged: true }> {
+  const found = await latest();
+  // A 409 with nothing newer saved is a rule the draft breaks: its own words say which.
+  if (!found || !newer(found, baseRevision)) throw error;
+  const theirs = toDraft(found);
+  const merged = await mergeSettingsDraft(base, theirs, values, {
+    coupled,
+    fields: fields && ((path) => fields(path, values)),
+    // A row one side removed is named by a version that still has it.
+    describe: describe && ((path) => describe(path, values) ?? describe(path, theirs) ?? describe(path, base)),
+    show,
+  });
+  // Not chosen yet: the edits stay, against the version they were made on.
+  if (!merged) throw new SaveConflict();
+  onMerged(merged, found);
+  await send(merged, found, changedBody(merged, theirs)).catch(async (again: unknown) => {
+    const newest = isAdminApiConflictError(again) && await latest();
+    throw newest && newer(newest, found) ? new SaveConflict() : again;
+  });
+  toast.success(mergedMessage());
+  return { sent: merged, before: found, merged: true };
 }

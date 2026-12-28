@@ -3,7 +3,6 @@ import type { FieldErrors, FieldValues, Path, PathValue, UseFormReturn } from "r
 import { translate } from "~/i18n";
 import { resourceMessages } from "~/i18n/resource";
 import { fieldErrorMessages } from "~/i18n/save-bar";
-import { mergeUneditedFields, saveClash } from "~/lib/draft-rebase";
 import { changedBody, sameFormValue, type ChangedBody } from "~/lib/form-values";
 import { SaveNeedsFixes, SaveNotCompleted, useSaveBar, useSaveScope, type SaveProblem } from "./SaveBar";
 
@@ -31,9 +30,8 @@ interface FormSaveBarOptions<T extends FieldValues, R extends FieldValues> {
   reload?: () => Promise<unknown>;
 }
 
-const EMPTY = {};
 /** The version a form's values carry (a collection's is `version`). */
-const versionOf = (values: object = EMPTY) => (values as { revision?: number }).revision ?? (values as { version?: number }).version ?? 0;
+export const versionOf = (values: { revision?: number; version?: number } | undefined) => values?.revision ?? values?.version ?? 0;
 
 /** A deep copy of form values (plain objects, arrays, dates; files and other instances as they are). */
 export function copyValues<T>(value: T): T {
@@ -48,19 +46,20 @@ export function copyValues<T>(value: T): T {
 /**
  * Makes `saved` the form's last-saved values without losing work: a field the
  * merchant changed since `before` was taken (while a save was on its way, or
- * before a reload) keeps the edit and stays dirty; every other field, also one
- * nested beside it, takes its saved value.
+ * before a reload) keeps the edit and stays dirty; every other field takes
+ * its saved value. `merged` says what an edit looks like on top of a version
+ * someone else saved (`takeNewerRecord`).
  */
 export function rebaseForm<T extends FieldValues, C, R extends FieldValues>(
   form: UseFormReturn<T, C, R>,
   before: T,
   saved: T,
+  merged?: T,
 ) {
   const current = form.getValues();
-  const merged = mergeUneditedFields(current, before, saved);
   form.reset(saved, { keepValues: true });
   for (const key of Object.keys({ ...saved, ...current }) as Array<Path<T>>) {
-    const next = merged[key] as PathValue<T, Path<T>>;
+    const next = (merged ?? (sameFormValue(current[key], before[key]) ? saved : current))[key] as PathValue<T, Path<T>>;
     // Marks the edits dirty again (reset cleared the list) and puts saved values in place.
     if (!sameFormValue(next, current[key]) || !sameFormValue(next, saved[key])) form.setValue(key, next, { shouldDirty: true });
   }
@@ -144,8 +143,9 @@ export function useFormSaveBar<T extends FieldValues, R extends FieldValues>({
   const isDirty = useFormDirty(form);
   const saved = () => form.formState.defaultValues as T;
   React.useEffect(() => {
-    if (!record || saving || versionOf(record) <= versionOf(saved())) return;
-    if (!saveClash(saved(), record, form.getValues())) rebaseForm(form, copyValues(saved()), record);
+    if (record && !saving && versionOf(record) > versionOf(saved())) {
+      void import("./take-newer-record").then(({ takeNewerRecord }) => takeNewerRecord(form, record));
+    }
   });
   const { errors } = form.formState;
   const latestLocked = React.useRef(locked);
