@@ -13,7 +13,6 @@ import { FormContainer } from "@/components/admin/shared/FormContainer";
 import { RecordField, RecordImageCard, RichTextRecordField, ViewOnStoreButton } from "@/components/admin/shared/record-fields";
 import { RecordSearchListing } from "@/components/admin/search-listing/RecordSearchListing";
 import { SaveConflict, SaveNotCompleted } from "@/components/admin/shared/SaveBar";
-import { copyValues, rebaseForm } from "@/components/admin/shared/use-form-save-bar";
 import { useCatalogActionPermissions } from "@/hooks/use-catalog-action-permissions";
 import { useEntityFormSubmit } from "@/hooks/use-entity-form-submit";
 import { apiData } from "@/lib/api";
@@ -106,11 +105,15 @@ export function BrandForm({ defaultValues }: { defaultValues?: BrandFormInput })
     entityId: defaultValues?.id,
     // An empty address is made from the name on the server, with a number added if it is taken.
     createFn: async (data) => (await apiData(postApiV1AdminBrands({ body: { ...toBrandInput(data), slug: data.slug || undefined } }))).brand,
-    updateFn: (data) => {
+    updateFn: (data, changed) => {
       if (!data.revision) throw new SaveNotCompleted(t("reloadToSave")).as("refused");
       return apiData(putApiV1AdminBrandsById({
         path: { id: data.id },
-        body: { ...toBrandInput(data), slug: data.slug, expectedRevision: data.revision },
+        // The API asks for the name, address and status with every change, and clears a canonical path left out.
+        body: {
+          name: data.name, slug: data.slug, status: data.status, canonicalPath: data.canonicalPath,
+          ...changed(toBrandInput), expectedRevision: data.revision,
+        },
       })).then(({ brand }) => brand);
     },
     invalidateKeys: [
@@ -155,11 +158,10 @@ export function BrandForm({ defaultValues }: { defaultValues?: BrandFormInput })
         const saved = result as Partial<BrandDetail>;
         return { ...(saved.id ? { id: saved.id } : {}), ...(saved.slug ? { slug: saved.slug } : {}), revision: saved.revision, status: saved.status };
       }}
-      reload={defaultValues?.id ? async () => {
-        const latest = await queryClient.fetchQuery({ ...brandQueryOptions(defaultValues.id!), staleTime: 0 });
-        const saved = form.formState.defaultValues as BrandFormInput;
-        rebaseForm(form, copyValues(saved), brandFormValues(latest));
-      } : undefined}
+      record={defaultValues}
+      latest={defaultValues?.id
+        ? async () => brandFormValues(await queryClient.fetchQuery({ ...brandQueryOptions(defaultValues.id!), staleTime: 0 }))
+        : undefined}
       unsavedLabel={isEdit ? undefined : t("unsaved")}
       savedMessage={t("saved")}
     >

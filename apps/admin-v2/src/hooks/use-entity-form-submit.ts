@@ -4,17 +4,17 @@ import { SaveNotCompleted } from "~/components/admin/shared/use-form-save-bar";
 import { translate } from "~/i18n";
 import { resourceMessages } from "~/i18n/resource";
 import { MerchantError } from "~/lib/merchant-error";
+import type { ChangedBody } from "~/lib/form-values";
 
 interface UseEntityFormSubmitOptions<TValues> {
   isEdit: boolean;
   /** The record being edited; falls back to `values.id`. */
   entityId?: string;
   createFn: (data: TValues) => Promise<unknown>;
-  updateFn: (data: TValues & { id: string }) => Promise<unknown>;
+  /** Sends `changed(toBody)`, the part of the body the merchant changed, with the version the form holds. */
+  updateFn: (data: TValues & { id: string }, changed: ChangedBody<TValues>) => Promise<unknown>;
   /** Query keys to invalidate on success */
   invalidateKeys: readonly (readonly unknown[])[];
-  /** Optional pre-submit transform. Return the modified values. */
-  transformValues?: (values: TValues) => TValues;
   /**
    * Marks fields a failure belongs to and returns the words for the save
    * banner; returning nothing lets the save bar describe the error.
@@ -37,7 +37,6 @@ export function useEntityFormSubmit<TValues extends Record<string, unknown>>({
   createFn,
   updateFn,
   invalidateKeys,
-  transformValues,
   onError,
   onSuccess,
 }: UseEntityFormSubmitOptions<TValues>) {
@@ -45,17 +44,16 @@ export function useEntityFormSubmit<TValues extends Record<string, unknown>>({
   const queryClient = useQueryClient();
 
   const handleSubmit = useCallback(
-    async (values: TValues) => {
+    async (values: TValues, changed: ChangedBody<TValues>) => {
       setIsSubmitting(true);
       try {
-        const finalValues = transformValues ? transformValues(values) : values;
         let result: unknown;
         if (isEdit) {
-          const id = entityId || ((finalValues as Record<string, unknown>).id as string | undefined);
+          const id = entityId || ((values as Record<string, unknown>).id as string | undefined);
           if (!id) throw new MerchantError(translate(resourceMessages, "saveFailedHelp"));
-          result = await updateFn({ ...finalValues, id });
+          result = await updateFn({ ...values, id }, changed);
         } else {
-          result = await createFn(finalValues);
+          result = await createFn(values);
         }
 
         await Promise.all(
@@ -71,7 +69,7 @@ export function useEntityFormSubmit<TValues extends Record<string, unknown>>({
         setIsSubmitting(false);
       }
     },
-    [isEdit, entityId, createFn, updateFn, invalidateKeys, transformValues, onError, onSuccess, queryClient],
+    [isEdit, entityId, createFn, updateFn, invalidateKeys, onError, onSuccess, queryClient],
   );
 
   return { isSubmitting, handleSubmit } as const;

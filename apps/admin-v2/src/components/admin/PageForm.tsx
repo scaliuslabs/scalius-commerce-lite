@@ -16,7 +16,6 @@ import { FormContainer } from "@/components/admin/shared/FormContainer";
 import { RecordField, RecordImageCard, RichTextRecordField, ViewOnStoreButton } from "@/components/admin/shared/record-fields";
 import { RecordSearchListing } from "@/components/admin/search-listing/RecordSearchListing";
 import { SaveConflict, SaveNotCompleted } from "@/components/admin/shared/SaveBar";
-import { copyValues, rebaseForm } from "@/components/admin/shared/use-form-save-bar";
 import { pageQueryOptions, type PageDto } from "@/lib/api-query-options/pages";
 import { toPageFormValues } from "@/lib/page-form-values";
 import { useAutoHandle } from "~/lib/handle-spelling";
@@ -118,13 +117,13 @@ export function PageForm({ defaultValues, isEdit = false, contentType = "page", 
     isEdit,
     entityId: defaultValues?.id,
     createFn: async (data) => (await apiData(postApiV1AdminPages({ body: toCreatePageInput(data) }))).page,
-    updateFn: (data) => {
+    updateFn: (data, changed) => {
       if (!data.revision || !Number.isInteger(data.revision) || data.revision < 1) {
         throw new SaveNotCompleted(t("reloadToSave")).as("refused");
       }
       return apiData(putApiV1AdminPagesById({
         path: { id: data.id },
-        body: { expectedRevision: data.revision, ...toUpdatePageInput(data) },
+        body: { expectedRevision: data.revision, ...changed(toUpdatePageInput) },
       })).then(({ page }) => page);
     },
     invalidateKeys: [
@@ -202,10 +201,10 @@ export function PageForm({ defaultValues, isEdit = false, contentType = "page", 
         const saved = result as Partial<PageDto>;
         return { ...(saved.id ? { id: saved.id } : {}), revision: saved.revision };
       }}
-      reload={isEdit && defaultValues?.id ? async () => {
-        const latest = await queryClient.fetchQuery({ ...pageQueryOptions(defaultValues.id!), staleTime: 0 });
-        rebaseForm(form, copyValues(form.formState.defaultValues as PageFormInput), toPageFormValues(latest) as PageFormInput);
-      } : undefined}
+      record={isEdit ? defaultValues as PageFormInput : undefined}
+      latest={isEdit && defaultValues?.id
+        ? async () => toPageFormValues(await queryClient.fetchQuery({ ...pageQueryOptions(defaultValues.id!), staleTime: 0 })) as PageFormInput
+        : undefined}
     >
       {/* The fieldset remains a backstop for independently permissioned app extensions. */}
       <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-3">

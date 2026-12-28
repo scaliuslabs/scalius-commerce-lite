@@ -6,10 +6,11 @@ import { PageHeader } from "@/components/admin/resource/PageHeader";
 import { Page } from "@/components/admin/resource/Page";
 import { ReadOnlyNotice } from "@/components/admin/resource/ReadOnlyNotice";
 import { SaveBarProvider, SaveErrorBanner, useSaveScope } from "./SaveBar";
-import { useFormSaveBar } from "./use-form-save-bar";
+import { copyValues, rebaseForm, useFormSaveBar } from "./use-form-save-bar";
 import { useCreateDraft } from "./use-create-draft";
 import { PresenceSlot, announceSave } from "~/lib/realtime/store";
 import { changedFieldNames } from "~/lib/realtime/changed-fields";
+import type { ChangedBody } from "~/lib/form-values";
 
 interface FormContainerProps<
   TFieldValues extends FieldValues,
@@ -32,12 +33,14 @@ interface FormContainerProps<
   /** Opt out only when every consumer renders permission-aware saved values and browsing controls. */
   disableFieldsWhenReadOnly?: boolean;
   form: UseFormReturn<TFieldValues, unknown, TTransformedValues>;
-  /** Saves valid values; throws when the save failed (after marking any fields). */
-  onSave: (values: TTransformedValues) => Promise<unknown>;
+  /** Saves valid values; throws when the save failed (after marking any fields). An update sends `changed(toBody)` (`useFormSaveBar`). */
+  onSave: (values: TTransformedValues, changed: ChangedBody<TTransformedValues>) => Promise<unknown>;
   /** Fields the server set on save (new id, next revision), from what `onSave` resolved with. */
   savedValues?: (result: unknown) => Partial<TFieldValues>;
-  /** After a revision conflict: loads the latest saved record and keeps the merchant's edits. */
-  reload?: () => Promise<unknown>;
+  /** The saved record as its query reads it now, as form values: a newer one moves under the edits. */
+  record?: TFieldValues;
+  /** After a revision conflict: reads the latest saved record, which goes under the merchant's edits. */
+  latest?: () => Promise<TFieldValues>;
   children: React.ReactNode;
   formClassName?: string;
   /** Save bar text while creating, e.g. "Unsaved category" (Shopify names the new record). */
@@ -60,7 +63,8 @@ function EditorForm<TFieldValues extends FieldValues, TTransformedValues extends
   disableFieldsWhenReadOnly = true,
   save,
   savedValues,
-  reload,
+  record,
+  latest,
   className,
   header,
   readOnlyNotice,
@@ -75,9 +79,10 @@ function EditorForm<TFieldValues extends FieldValues, TTransformedValues extends
   saving: boolean;
   canSave: boolean;
   disableFieldsWhenReadOnly?: boolean;
-  save: (values: TTransformedValues) => Promise<unknown>;
+  save: (values: TTransformedValues, changed: ChangedBody<TTransformedValues>) => Promise<unknown>;
   savedValues?: (result: unknown) => Partial<TFieldValues>;
-  reload?: () => Promise<unknown>;
+  record?: TFieldValues;
+  latest?: () => Promise<TFieldValues>;
   className: string;
   /** The page header, given the presence avatars for its `presence` slot. */
   header: (presence: React.ReactNode) => React.ReactNode;
@@ -85,16 +90,20 @@ function EditorForm<TFieldValues extends FieldValues, TTransformedValues extends
   children: React.ReactNode;
 }) {
   // A save tells the other editors on this record at once (realtime presence).
-  const announcingSave = async (values: TTransformedValues) => {
+  const announcingSave = async (values: TTransformedValues, body: ChangedBody<TTransformedValues>) => {
     const changed = changedFieldNames(form.formState.dirtyFields);
-    const result = await save(values);
+    const result = await save(values, body);
     if (presenceKey) {
       const revision = (savedValues?.(result) as { revision?: unknown } | undefined)?.revision;
       announceSave(presenceKey, typeof revision === "number" ? revision : null, changed);
     }
     return result;
   };
-  useFormSaveBar({ form, saving, locked: !canSave, save: announcingSave, savedValues, reload });
+  const reload = latest && (async () => {
+    const newer = await latest();
+    rebaseForm(form, copyValues(form.formState.defaultValues as TFieldValues), newer);
+  });
+  useFormSaveBar({ form, saving, locked: !canSave, save: announcingSave, savedValues, record, reload });
   useCreateDraft({
     enabled: creating && canSave,
     read: () => form.getValues(),
@@ -112,7 +121,7 @@ function EditorForm<TFieldValues extends FieldValues, TTransformedValues extends
       dirty={Boolean(scope?.dirty)}
       readOnly={!canSave}
       changedFields={() => changedFieldNames(form.formState.dirtyFields)}
-      onLoadLatest={reload ? () => void reload() : undefined}
+      onLoadLatest={reload && (() => void reload())}
     />
   );
   return (
@@ -160,7 +169,8 @@ export function FormContainer<
   form,
   onSave,
   savedValues,
-  reload,
+  record,
+  latest,
   children,
   formClassName = "pb-6",
   unsavedLabel,
@@ -180,7 +190,8 @@ export function FormContainer<
             disableFieldsWhenReadOnly={disableFieldsWhenReadOnly}
             save={onSave}
             savedValues={savedValues}
-            reload={reload}
+            record={record}
+            latest={latest}
             className={formClassName}
             header={(presence) => <PageHeader backTo={backUrl} status={badge} presence={presence} title={heading} actions={actions} />}
             readOnlyNotice={readOnlyNotice}
