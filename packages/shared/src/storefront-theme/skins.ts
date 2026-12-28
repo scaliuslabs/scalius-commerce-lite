@@ -130,9 +130,16 @@ function project(value: unknown, resolver: CoreSectionResolver): unknown {
   if ((value as { kind?: unknown }).kind === "delivery-facts") return { kind: "delivery-facts", items: resolver.deliveryFacts() };
   const source = storefrontProductSourceSchema.safeParse(value);
   if (source.success) return resolver.products(source.data);
-  return Object.fromEntries(Object.entries(value)
+  const projected = Object.fromEntries(Object.entries(value)
     .filter(([key]) => !CORE_KEYS.has(key))
     .map(([key, item]) => projectEntry(key, item, resolver)));
+  // A blank title or tab label is named after the products under it, as core's own section names it.
+  const list = projected.products as StorefrontProductList | undefined;
+  for (const key of ["title", "label"]) {
+    const words = projected[key];
+    if (list?.title && typeof words === "string" && !words.trim()) projected[key] = list.title;
+  }
+  return projected;
 }
 
 /** Core settings that no longer project by the fixed rules alone: one adapter per such type. */
@@ -143,7 +150,8 @@ const CORE_SKIN_ADAPTERS = {} satisfies {
 /**
  * A core section's projection for its skin (`StorefrontSectionSkinSettings[type]`):
  * a media id (`image`, `phoneImage`, `mediaId` as `image`) as an image or
- * null, a product source as its list (`source` as `products`),
+ * null, a product source as its list (`source` as `products`; a blank title
+ * or tab label beside it takes the list's),
  * `categoryIds` and `collectionIds` as tiles (`categories`, `collections`;
  * missing ones left out), a named `product` as its card (or null), a `promotionId` as its end (`promotion`), an object
  * field as its views (`objectFields`), a delivery-facts source as the store's

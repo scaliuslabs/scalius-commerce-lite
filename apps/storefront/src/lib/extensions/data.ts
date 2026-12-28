@@ -67,6 +67,7 @@ import { productCardModel, type ProductCardModel, type ProductCardProduct } from
 import { footerWords, socialProfileIconUrl } from "@/components/footer/footer-model";
 import { skuWarranties, warrantyTerms } from "@/components/product/sku-warranties";
 import { pickWarrantyCopy, warrantySummaryText } from "@/lib/account-warranties";
+import { newsletterCopy } from "@/lib/newsletter-copy";
 import { storefrontCopy, storefrontLanguage } from "@/lib/storefront-copy";
 import { pageLanguage } from "@/lib/store-time-zone";
 import { ENGLISH_CHECKOUT_LANGUAGE_DATA, type CheckoutLanguageData } from "@scalius/shared/checkout-language";
@@ -688,6 +689,17 @@ export function listingPageData(input: {
   };
 }
 
+/** The section with the store's own words where the merchant left its title blank, as core draws it ("Shop by category"). */
+function sectionNamed<Section extends StorefrontSection>(section: Section, language: HomepageContent["language"] = "en"): Section {
+  const copy = storefrontCopy(language).home;
+  const named = section.type === "category_tiles" ? { title: section.settings.title.trim() || copy.shopByCategory }
+    : section.type === "brand_wall" ? { title: section.settings.title.trim() || copy.shopByBrand }
+      : section.type === "faq" ? { heading: section.settings.heading.trim() || copy.questions }
+        : section.type === "newsletter" ? { heading: section.settings.heading.trim() || newsletterCopy(language).heading }
+          : null;
+  return named ? { ...section, settings: { ...section.settings, ...named } } as Section : section;
+}
+
 /**
  * A core section's projection (`StorefrontSectionSkinData`): its settings
  * with references resolved from the page's section data by the fixed rules
@@ -704,7 +716,7 @@ export function coreSectionSkinData<Type extends StorefrontSkinnableSection>(
   const visible: StorefrontSection = shown;
   const cards = (products: readonly unknown[]) => productCardsOf(products as ProductCardProduct[], money);
   const limits = new Map(homeSectionProductLists(shown).map((list) => [storefrontProductSourceKey(list.source), list.limit]));
-  const settings = coreSectionSkinSettings<Type>(shown, {
+  const settings = coreSectionSkinSettings<Type>(sectionNamed(shown, content.language), {
     image: (id) => storefrontImageOf(homepageMedia(content, id)),
     products: (source) => {
       const found = homepageSourceProducts(source, limits.get(storefrontProductSourceKey(source)) ?? HOME_PRODUCT_LIST_LIMIT, content);
