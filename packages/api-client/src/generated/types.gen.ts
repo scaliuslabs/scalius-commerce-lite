@@ -71152,6 +71152,7 @@ export type GetApiV1AdminSettingsPlatformResponses = {
                 mediaUrl: string;
             };
             dashboardBasePath: string;
+            fixed: Array<string>;
         };
     };
 };
@@ -71263,6 +71264,7 @@ export type PutApiV1AdminSettingsPlatformResponses = {
                 mediaUrl: string;
             };
             dashboardBasePath: string;
+            fixed: Array<string>;
         };
     };
 };

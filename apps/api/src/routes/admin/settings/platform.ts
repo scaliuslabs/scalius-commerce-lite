@@ -5,7 +5,7 @@ import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
 import type { Context } from "hono";
 import { getPlatformSettingsDocument, savePlatformSettings } from "@scalius/core/modules/platform";
-import { settingsMirror } from "@scalius/core/settings-store";
+import { fixedSettingsOf, settingsMirror } from "@scalius/core/settings-store";
 import {
   type PlatformConfig,
   IDENTITY_HANDOFF_CLAIM_MAX_LENGTH,
@@ -64,6 +64,8 @@ const platformSettingsResponseSchema = platformSettingsSchema.extend({
   }),
   /** Runtime base path ("" at a host root) derived from the stored dashboard URL. */
   dashboardBasePath: z.string(),
+  /** The fields this store's host fixes (`SCALIUS_SETTINGS`): the values above are its own, and a save cannot change them. */
+  fixed: z.array(z.string()),
 });
 
 const updatePlatformSettingsSchema = platformSettingsSchema
@@ -89,6 +91,7 @@ function respond(
       mediaUrl: effective?.mediaUrl ?? stored.mediaUrl,
     },
     dashboardBasePath: dashboardBasePathFromUrl(stored.dashboardUrl),
+    fixed: Object.keys(fixedSettingsOf("platform") ?? {}),
   });
 }
 

@@ -1,3 +1,4 @@
+import type { WorkerVersionMetadataEnv } from "@scalius/shared/cache-generation";
 import type { PostgresConnection } from "./postgres-connection";
 
 export type DatabaseProvider = "d1" | "turso" | "postgres";
@@ -100,7 +101,7 @@ export function registeredSnapshotWrites(database: object): boolean {
   return ofClient(snapshotWriters, database) ?? false;
 }
 
-export interface DatabaseEnvironment extends Record<string, unknown> {
+export interface DatabaseEnvironment extends Record<string, unknown>, WorkerVersionMetadataEnv {
   DB?: D1Database;
   HYPERDRIVE?: { connectionString: string };
   /** A host's own way to PostgreSQL: any driver or pool (postgres-connection.ts). */

@@ -189,10 +189,13 @@ async function rush(rampMs: number, from: number, until: number): Promise<void> 
   process.send!({ kind: "done", outcomes, asked, refused, outside, notes: Object.fromEntries(notes), busy, cpuMs, rssMb: Math.round(process.memoryUsage().rss / 2 ** 20) });
 }
 
-process.on("message", async (message: { kind: "plan"; plan: Plan } | { kind: "go"; rampMs: number; from: number; until: number }) => {
-  if (message.kind === "go") return rush(message.rampMs, message.from, message.until);
-  plan = message.plan;
+async function begin(chosen: Plan): Promise<void> {
+  plan = chosen;
   connection = await openConnections(plan.url, plan.connections, plan.trips, plan.plans);
   process.send!({ kind: "ready" });
+}
+
+process.on("message", (message: { kind: "plan"; plan: Plan } | { kind: "go"; rampMs: number; from: number; until: number }) => {
+  void (message.kind === "go" ? rush(message.rampMs, message.from, message.until) : begin(message.plan));
 });
 process.on("disconnect", () => process.exit());

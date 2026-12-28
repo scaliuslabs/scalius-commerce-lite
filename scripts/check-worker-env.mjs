@@ -150,6 +150,8 @@ export const apps = [
       "CREDENTIAL_ENCRYPTION_KEY",
       // Optional: the store's own limits (packages/shared/src/capacity.ts).
       "SCALIUS_LIMITS",
+      // Optional: settings the host fixes over the saved ones (packages/core/src/settings-store/fixed-settings.ts).
+      "SCALIUS_SETTINGS",
       // Optional non-D1 relational provider selection.
       "DATABASE_PROVIDER",
       "TURSO_DATABASE_URL",

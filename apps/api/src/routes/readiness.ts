@@ -14,6 +14,7 @@ import {
   readDatabaseSchemaState,
 } from "@scalius/database/schema-contract";
 import { d1ResultStorage, type DatabaseStorageState } from "@scalius/core/modules/platform";
+import { parseFixedSettings } from "@scalius/core/settings-store";
 import { getRequestCorrelation } from "../utils/http-correlation";
 import { timingSafeCompare } from "../utils/timing-safe";
 import { logOpsEvent } from "../utils/ops-log";
@@ -263,6 +264,13 @@ function runtimeConfigReadiness(env: Env): Readiness {
       "missing_credential_encryption_key",
       "CREDENTIAL_ENCRYPTION_KEY is not installed.",
       "Install it with `wrangler secret put CREDENTIAL_ENCRYPTION_KEY`.",
+    ));
+  }
+  if (!parseFixedSettings(env.SCALIUS_SETTINGS)) {
+    issues.push(readinessIssue(
+      "unreadable_fixed_settings",
+      "SCALIUS_SETTINGS is not a JSON object of settings documents, so it fixes nothing.",
+      'Give it as {"platform":{"apiUrl":"https://api.example.com"}}, or remove it.',
     ));
   }
   return readiness.from(issues);

@@ -15,7 +15,7 @@
 import { RATE_COUNTER_TABLES, writtenTable } from "./read-observer";
 
 /** Rows that unrelated writers meet on. */
-export const WAITING_TABLES: ReadonlySet<string> = new Set([
+const WAITING_TABLES: ReadonlySet<string> = new Set([
   // Every order, cancel, hand-over, receipt and price of a SKU.
   "product_variants",
   // A code used by many orders: one row a code counts its uses.

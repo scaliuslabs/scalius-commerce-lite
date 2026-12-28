@@ -202,6 +202,8 @@ interface Env {
   CREDENTIAL_ENCRYPTION_KEY?: string;
   // Optional: limits of this one store, JSON names and values (`pnpm limits`, docs/HOSTING.md).
   SCALIUS_LIMITS?: string;
+  // Optional: settings the host fixes over the saved ones (packages/core/src/settings-store/fixed-settings.ts).
+  SCALIUS_SETTINGS?: string | Record<string, Record<string, unknown>>;
 
   // Optional relational provider selection (only for non-D1 deployments).
   DATABASE_PROVIDER?: "d1" | "turso" | "postgres";

@@ -45,6 +45,9 @@ import {
   type CredentialOwner,
 } from "@scalius/core/utils/credential-encryption";
 import { deps } from "../cache-deps";
+import { fixedSettingsOf } from "./fixed-settings";
+
+export { fixedSettingsOf, parseFixedSettings, runWithFixedSettings } from "./fixed-settings";
 
 type SQLiteBatchItem = BatchItem<"sqlite">;
 
@@ -472,25 +475,40 @@ export function defineSettingsDocument<T extends object>(
     return result.success ? { ok: true, value: result.data } : { ok: false, error: result.error };
   }
 
-  function withDefaults(plain: Record<string, unknown>, where: string): { value: T; invalid: boolean } {
-    const validated = validate({ ...definition.defaults, ...plain });
+  /** The fields the store's host fixes here. A secret is never one: it is stored encrypted for its row. */
+  function fixedFields(): Record<string, unknown> {
+    const fixed = Object.entries(fixedSettingsOf(definition.key) ?? {})
+      .filter(([field]) => Object.hasOwn(definition.defaults, field) && !secretFields.includes(field as keyof T & string));
+    return Object.fromEntries(fixed);
+  }
+
+  /** The document where no row says otherwise: the defaults, under what the host fixes. */
+  function withoutRow(fixed: Record<string, unknown>): T {
+    const validated = Object.keys(fixed).length > 0 ? validate({ ...definition.defaults, ...fixed }) : null;
+    return validated?.ok ? validated.value : { ...definition.defaults };
+  }
+
+  function withDefaults(plain: Record<string, unknown>, fixed: Record<string, unknown>, where: string): { value: T; invalid: boolean } {
+    const validated = validate({ ...definition.defaults, ...plain, ...fixed });
     if (validated.ok) return { value: validated.value, invalid: false };
     // Fail soft: a merchant never loses the storefront to one bad row.
     console.warn(
       `[Settings] ${label} ${where} ${describeValidationFailure(validated.error)}; using defaults.`,
     );
-    return { value: { ...definition.defaults }, invalid: true };
+    return { value: withoutRow(fixed), invalid: true };
   }
 
   async function resolveRow(
     row: SettingsDocumentRow | undefined,
     ctx: SettingsDocumentContext,
+    /** A save builds on the row alone, so what the host fixes is never written into it. */
+    fixed: Record<string, unknown> = fixedFields(),
   ): Promise<SettingsDocumentReadResult<T>> {
     const secretErrors: Partial<Record<keyof T & string, string>> = {};
     const secretsConfigured: Partial<Record<keyof T & string, boolean>> = {};
     if (!row) {
       for (const field of secretFields) secretsConfigured[field] = false;
-      return { value: { ...definition.defaults }, revision: 0, stored: false, invalid: false, secretErrors, secretsConfigured };
+      return { value: withoutRow(fixed), revision: 0, stored: false, invalid: false, secretErrors, secretsConfigured };
     }
 
     const plain = decodeRecord(row.value);
@@ -498,7 +516,7 @@ export function defineSettingsDocument<T extends object>(
       console.warn(`[Settings] ${label} stored value is not a JSON document; using defaults.`);
       for (const field of secretFields) secretsConfigured[field] = false;
       return {
-        value: { ...definition.defaults },
+        value: withoutRow(fixed),
         revision: row.revision,
         stored: true,
         invalid: true,
@@ -530,7 +548,7 @@ export function defineSettingsDocument<T extends object>(
     }
 
     return {
-      ...withDefaults(plain, "stored document"),
+      ...withDefaults(plain, fixed, "stored document"),
       revision: row.revision,
       stored: true,
       secretErrors,
@@ -564,7 +582,7 @@ export function defineSettingsDocument<T extends object>(
     if (cached === null) return null;
     const plain = decodeRecord(cached);
     if (!plain) return null;
-    const validated = validate({ ...definition.defaults, ...plain });
+    const validated = validate({ ...definition.defaults, ...plain, ...fixedFields() });
     return validated.ok ? validated.value : null;
   }
 
@@ -679,11 +697,19 @@ export function defineSettingsDocument<T extends object>(
     ctx: SettingsDocumentContext = {},
     options: { expectedRevision?: number; replace?: boolean } = {},
   ): Promise<PreparedSettingsWrite<T>> {
+    const fixed = fixedFields();
     const patched = new Set(
       Object.keys(patch).filter((field) => patch[field as keyof T] !== undefined),
     );
+    // An editor sends the whole form back: what the host fixes is left out of the save, and refused where it differs.
+    const effective = withoutRow(fixed);
+    for (const field of Object.keys(fixed)) {
+      if (!patched.delete(field)) continue;
+      if (JSON.stringify(patch[field as keyof T]) === JSON.stringify(effective[field as keyof T])) continue;
+      throw new ValidationError(`${label} ${field} is fixed by this store's host (SCALIUS_SETTINGS) and cannot be changed here.`);
+    }
     const row = await readRow(db);
-    const current = await resolveRow(row, ctx);
+    const current = await resolveRow(row, ctx, {});
     if (options.expectedRevision !== undefined && options.expectedRevision !== current.revision) {
       throw new SettingsRevisionConflictError(label, options.expectedRevision, current.revision);
     }
@@ -705,13 +731,16 @@ export function defineSettingsDocument<T extends object>(
       row ? decodeRecord(row.value) : null,
       ctx,
     );
+    const saved = Object.keys(fixed).length > 0
+      ? withDefaults(validated.value as Record<string, unknown>, fixed, "document as saved").value
+      : validated.value;
     return {
       key: label,
       baseRevision: current.revision,
-      value: validated.value,
+      value: saved,
       guard: revisionGuard(db, label, current.revision),
       statement: writeStatement(db, encoded, current.revision),
-      committed: () => writeCache(ctx, validated.value),
+      committed: () => writeCache(ctx, saved),
     };
   }
 

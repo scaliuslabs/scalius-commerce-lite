@@ -34,7 +34,7 @@ import { strayScreenCall } from "./plugins/screen-call";
 import { isAgentAccessPath } from "./agent-access/paths";
 import { fetchRuntimeApiApp } from "./runtime/fetch-runtime-app";
 import { composeApiRuntimeEnv, hasMasterSecret } from "./runtime/runtime-env";
-import { startStoreLimits } from "./runtime/store-limits";
+import { openStore } from "./runtime/open-store";
 import { ENTRY_BODY_BYTES } from "./worker-entry-limits";
 
 export type { AppType } from "./app";
@@ -143,9 +143,12 @@ async function fetchApiApp(
 }
 
 export default class ApiWorker extends WorkerEntrypoint<Env> {
+  fetch(incoming: Request): Promise<Response> {
+    return openStore(this.env, () => this.#serve(incoming));
+  }
+
   // HTTP: Hono handles all requests
-  async fetch(incoming: Request) {
-    startStoreLimits(this.env);
+  async #serve(incoming: Request): Promise<Response> {
     let request = await resolveFrontProxy(incoming, this.env);
     const redirect = redirectPlaintextRequest(request);
     if (redirect) return redirect;
@@ -297,13 +300,13 @@ export default class ApiWorker extends WorkerEntrypoint<Env> {
   // Cron (every minute): background drains and the sweep rotation (scheduled/slices.ts).
   async scheduled(controller: ScheduledController): Promise<void> {
     if (isDatabaseMigrationFrozen(this.env) || !hasMasterSecret(this.env)) return;
-    startStoreLimits(this.env);
-
-    const env = await composeApiRuntimeEnv(this.env);
-    const { runScheduledMaintenance } = await import("./scheduled-maintenance");
-    await runScheduledMaintenance(env, this.ctx, {
-      cron: controller.cron,
-      scheduledTime: controller.scheduledTime,
+    await openStore(this.env, async () => {
+      const env = await composeApiRuntimeEnv(this.env);
+      const { runScheduledMaintenance } = await import("./scheduled-maintenance");
+      await runScheduledMaintenance(env, this.ctx, {
+        cron: controller.cron,
+        scheduledTime: controller.scheduledTime,
+      });
     });
   }
 }
