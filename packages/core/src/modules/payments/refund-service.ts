@@ -96,7 +96,7 @@ import {
     type GiftCardClawbackSettlement,
     type GiftCardPurchaseState,
 } from "./refund-gift-card-clawback";
-import { buildBatchGuard, isBatchGuardError, isDatabaseError, CONSTRAINT_KINDS } from "@scalius/database/client";
+import { buildBatchGuard, holdRows, isBatchGuardError, isDatabaseError, CONSTRAINT_KINDS } from "@scalius/database/client";
 import { sha256Hex } from "@scalius/shared/hash";
 import { allocateRefundAcrossSources, type RefundSourceSettlement } from "@scalius/shared/refund-sources";
 
@@ -2528,6 +2528,8 @@ export async function processRefund(
             // The lines' bounds trigger counts named units only: a settlement that withheld units
             // since the lines were read must leave room too (named + withheld <= the line's quantity).
             ...(refundLines.length > 0 ? [buildBatchGuard(db, refundLinesFitCondition(params.orderId, refundLines), REFUND_LINES_CONFLICT)] : []),
+            // Every card it gives to or takes from, by their ids, as a checkout that pays with them: neither waits in a circle.
+            ...holdRows(db, giftCards, [...allocations.flatMap((allocation) => allocation.giftCardId ?? []), ...giftCardClawback.clawbacks.map((card) => card.giftCardId)]),
             ...allocations.flatMap((allocation) => {
                 const mode = allocationSettlementMode(allocation);
                 const internal = isInternalSettlement(mode);
