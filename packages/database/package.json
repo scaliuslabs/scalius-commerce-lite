@@ -43,6 +43,7 @@
     "upload:turso-bundle": "tsx scripts/upload-turso-bundle.ts",
     "store:move": "tsx scripts/store-move-cloudflare.ts",
     "store:backup": "tsx scripts/store-backup.ts",
+    "store:import": "tsx scripts/store-import.ts",
     "upgrade:schema": "tsx scripts/upgrade-provider-schema.ts",
     "migration-plan": "tsx scripts/print-migration-plan.ts",
     "lint": "oxlint -c ../../.oxlintrc.json src/",
