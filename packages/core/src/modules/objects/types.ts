@@ -1,5 +1,6 @@
 import { objectTypes, objectRecords, type ObjectTypeRow } from "@scalius/database/schema";
 import { buildBatchGuard, holdRows, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
+import { registeredSnapshotWrites } from "@scalius/database/provider";
 import { and, asc, count, eq, isNotNull, sql } from "drizzle-orm";
 import {
   OBJECT_MERCHANT_NAMESPACE, OBJECT_TYPES_MAX, objectTypeId, objectTypeHandle, objectTypeInputSchema,
@@ -17,7 +18,7 @@ import { assertBuildable, buildJsonSql, buildObjectTypes } from "./build";
 import { ObjectError } from "./errors";
 import { planList } from "./index-encoding";
 import { restateRecords } from "./records";
-import { declaredSlots, growSlots, indexBuilding, missingIndexes, moveSlots, sawObjectType, slotsText, type ObjectSlots } from "./slots";
+import { declaredSlots, growSlots, indexBuilding, missingIndexes, moveSlots, sawObjectType, slotsText, STATE_SLOT, type ObjectSlots } from "./slots";
 
 export type { ObjectTypeView } from "@scalius/shared/plugins/objects";
 export type ObjectWriter = { kind: "merchant" } | { kind: "plugin"; pluginId: string };
@@ -143,9 +144,11 @@ async function planTypeUpdate(db: Database, current: ObjectTypeView, spec: Objec
     buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${objectTypes} WHERE ${objectTypes.id} = ${current.id} AND ${objectTypes.revision} = ${current.revision})`, TYPE_REVISION_MARKER),
     ...(freed.includes("u1") ? [db.update(objectRecords).set({ u1: null }).where(holding(objectRecords.u1))] : []),
     ...(freed.includes("u2") ? [db.update(objectRecords).set({ u2: null }).where(holding(objectRecords.u2))] : []),
-    ...(restated ? [restateRecords(db, current.id, spec)] : []),
+    ...(restated ? [restateRecords(db, current.id, { storefront: spec.storefront, events: spec.events, handleEnabled: spec.handle })] : []),
     db.update(objectTypes).set({
-      ...values(spec, current.namespace), slotsJson: slotsText(slots), buildJson: buildJsonSql(db, current.id, stored.buildJson, held, slots, added, current.recordCount),
+      ...values(spec, current.namespace), slotsJson: slotsText(slots),
+      // A record added beside this write says what the type was: the walk states those again, once such writes are over.
+      buildJson: buildJsonSql(db, current.id, stored.buildJson, held, slots, restated && registeredSnapshotWrites(db) ? [...added, STATE_SLOT] : added, current.recordCount),
       revision: sql`${objectTypes.revision} + 1`, updatedAt: sql`unixepoch()`,
     }).where(eq(objectTypes.id, current.id)),
   ];

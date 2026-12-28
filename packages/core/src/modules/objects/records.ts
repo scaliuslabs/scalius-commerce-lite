@@ -21,7 +21,7 @@
 import type { Database } from "@scalius/database/client";
 import { batchGuardedInteger, buildBatchGuard, holdRow, holdRows, isBatchGuardError, isDatabaseError, safeBatch } from "@scalius/database/client";
 import { objectRecords, objectTypes } from "@scalius/database/schema";
-import { and, asc, desc, eq, gt, lt, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, isNotNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import type { AppObjectCommit } from "@scalius/shared/checkout-app-facts";
@@ -35,7 +35,7 @@ import { OBJECT_BATCH_MAX_OPS, OBJECT_INDEX_COLUMNS, type ObjectQueryPlan, type 
 import { decodeCursor, encodeCursor, planQuery, requireRecord, requireRecordId, storedWhere } from "./index-encoding";
 import {
   declaredObjectType, fillSlots, guessObjectType, indexBuilding, installedSlots, isStoredType, objectTypeState, ownSlots, parseBuild, reopenSlots, sawObjectType, SLOT_COLUMNS, slotSql, totalSlot,
-  type ObjectSlots, type ObjectTypeState, type SlotColumn, type StoredObjectType,
+  stateUnder, type ObjectSlots, type ObjectTypeFlags, type ObjectTypeState, type SlotColumn, type StoredObjectType,
 } from "./slots";
 
 /** Filters by field, as the caller gave them (`storedWhere`). */
@@ -253,7 +253,9 @@ function planRecordWrites(
     const { data, json } = requireRecord(checked.data);
     if (!statuses.includes(status)) throw new ObjectError("object_invalid", "Only storefront objects have draft or published status.");
     if (operation.handle !== undefined && (!declaration.handle || (operation.handle !== null && !OBJECT_HANDLE_PATTERN.test(operation.handle)))) throw new ObjectError("object_invalid", "This object does not accept that handle.");
-    const { columns, unfilled } = fillSlots(stored(operation.object), data, new Set([...ownSlots(declaration), ...installed.get(operation.object) ?? []]));
+    // Its state is the stored type's to give, as its columns are: a run of another version writes what the type is now.
+    const type = stored(operation.object);
+    const { columns, unfilled } = fillSlots(type, data, new Set([...ownSlots(declaration), ...installed.get(operation.object) ?? []]));
     if (unfilled.length) planned.unfilled.set(operation.object, [...planned.unfilled.get(operation.object) ?? [], ...unfilled]);
     // A write advances the record's revision and (cdep trigger, 0110) the
     // object's storefront key.
@@ -261,10 +263,8 @@ function planRecordWrites(
       typeId: objectTypeId(namespace, operation.object),
       id: recordId,
       dataJson: json,
-      status,
-      handle: operation.handle ?? null,
-      pub: declaration.storefront && status === "published",
-      ev: declaration.events,
+      handle: type.handleEnabled ? operation.handle ?? null : null,
+      ...stateUnder(type, operation.status),
       position: operation.position ?? 0,
       revision: 1,
       ...columns,
@@ -346,7 +346,7 @@ export async function writeObjectRecords(
     operations = operations.map((operation) => {
       if (operation.op !== "put" || operation.status !== undefined || !objects(operation.object).storefront) return operation;
       const row = current.find((entry) => entry.typeId === objectTypeId(namespace, operation.object) && entry.id === operation.id);
-      return { ...operation, status: row?.status ?? "draft", expectedRevision: operation.expectedRevision === undefined ? row?.revision ?? null : operation.expectedRevision };
+      return { ...operation, status: stateUnder(declaredObjectType(objects(operation.object)), row?.status).status, expectedRevision: operation.expectedRevision === undefined ? row?.revision ?? null : operation.expectedRevision };
     });
   }
   const needsCurrency = operations.some((operation) => operation.op === "put" && objects(operation.object).fields.some((field) => field.type === "money" || field.type === "list.money"));
@@ -432,7 +432,7 @@ export async function deleteObjectRecord(
   const recordId = requireRecordId(id);
   if (expectedRevision !== undefined) {
     // The guard proves the record existed at that revision, so the delete removed it.
-    await writeObjectRecords(db, namespace, () => ({ fields: [], indexes: [], unique: [], storefront: false, events: false } as unknown as ObjectTypeDeclaration), [
+    await writeObjectRecords(db, namespace, () => ({ fields: [], indexes: [], unique: [], storefront: false, events: false, handle: false } as unknown as ObjectTypeDeclaration), [
       { op: "delete", object, id: recordId, expectedRevision },
     ]);
     return expectedRevision !== null;
@@ -444,12 +444,19 @@ export async function deleteObjectRecord(
   return deleted.length > 0;
 }
 
-/** The type's storefront visibility moves every record at once (OBJECT_RECORD_MACHINE's storefront_on / storefront_off), in the write that changes the type. */
-export const restateRecords = (db: Database, typeId: string, type: Pick<ObjectTypeDeclaration, "storefront" | "events" | "handle">) => db.update(objectRecords).set({
+/**
+ * The type's storefront visibility moves every record at once (OBJECT_RECORD_MACHINE's storefront_on / storefront_off), in
+ * the write that changes the type, and once more for those added beside it (build.ts). One that is right is not written.
+ */
+export const restateRecords = (db: Database, typeId: string, type: ObjectTypeFlags) => db.update(objectRecords).set({
   status: type.storefront ? sql`CASE WHEN ${objectRecords.status} = 'active' THEN 'draft' ELSE ${objectRecords.status} END` : "active",
   pub: type.storefront ? sql`CASE WHEN ${objectRecords.status} = 'published' THEN 1 ELSE 0 END` : false, ev: type.events,
-  ...(!type.handle ? { handle: null } : {}),
-}).where(eq(objectRecords.typeId, typeId));
+  ...(!type.handleEnabled ? { handle: null } : {}),
+}).where(and(eq(objectRecords.typeId, typeId), or(
+  ne(objectRecords.ev, type.events),
+  type.storefront ? eq(objectRecords.status, "active") : ne(objectRecords.status, "active"),
+  type.handleEnabled ? undefined : isNotNull(objectRecords.handle),
+)));
 
 // ── Commits with an order ────────────────────────────────────────────────
 
@@ -488,8 +495,6 @@ export function prepareAppObjectCommit(db: Database, input: {
     pluginId: input.pluginId,
     point: input.point,
     object: input.object,
-    public: input.declaration.storefront,
-    events: input.declaration.events,
     id: input.id === null ? null : requireRecordId(input.id),
     expectedRevision: input.expectedRevision,
     dataJson: json,
@@ -548,8 +553,7 @@ export function appObjectCommitStatements(db: Database, commits: readonly AppObj
       typeId: objectTypeId(commit.pluginId, commit.object),
       id,
       dataJson: commit.dataJson,
-      status: commit.public ? "draft" : "active",
-      ev: commit.events,
+      ...stateUnder(commit.type),
       revision: 1,
       k1: columns.k1 ?? null,
       k2: columns.k2 ?? null,

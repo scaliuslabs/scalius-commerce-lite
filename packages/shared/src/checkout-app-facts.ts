@@ -38,8 +38,6 @@ export interface AppObjectCommit {
   /** A discount's write of the record of a typed code (its id): only with that code's own discount or claim. */
   ofCode?: true;
   object: string;
-  public: boolean;
-  events: boolean;
   /** Null: the order's own id (a read with `key: "order"`), filled in where the order is written. */
   id: string | null;
   expectedRevision: number | null;
@@ -47,7 +45,7 @@ export interface AppObjectCommit {
   dataJson: string;
   /** What the record fills under the type as the store keeps it (core modules/objects/slots.ts): the commit holds only while it is so, and fills it anew when it is not. */
   columns: Record<string, string | null>;
-  type: { fieldsJson: string; slotsJson: string; buildJson?: string | null };
+  type: { fieldsJson: string; slotsJson: string; buildJson?: string | null; storefront: boolean; events: boolean; handleEnabled: boolean };
   /** The indexes and totals the app's own version declares, and slots of another version the record cannot fill. */
   own: string[];
   unfilled: string[];

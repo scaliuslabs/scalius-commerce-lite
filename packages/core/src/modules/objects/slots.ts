@@ -13,7 +13,8 @@
 import { databaseVersion, type Database } from "@scalius/database/client";
 import { objectTypes } from "@scalius/database/schema";
 import { OBJECT_INDEX_COLUMNS, OBJECT_UNIQUE_COLUMNS, objectIndexId, objectTotalId } from "@scalius/shared/plugins/app-storage";
-import type { ObjectField, ObjectTypeDeclaration } from "@scalius/shared/plugins/objects";
+import { objectRecordStatuses } from "@scalius/shared/plugins/object-status";
+import type { ObjectField, ObjectStatus, ObjectTypeDeclaration } from "@scalius/shared/plugins/objects";
 import { eq, sql, type SQL } from "drizzle-orm";
 import { storeCurrencyCodeSql } from "../settings";
 import { ObjectError } from "./errors";
@@ -31,6 +32,8 @@ type Fields = Pick<ObjectTypeDeclaration, "fields">;
 export const SLOT_COLUMNS: readonly SlotColumn[] = [...OBJECT_INDEX_COLUMNS, ...OBJECT_UNIQUE_COLUMNS];
 /** A total's name among a build's slots, beside the columns'. */
 export const totalSlot = (id: string) => `t:${id}`;
+/** The records' own state (published, telling events, handles) among them: those added while the type changed it still say the old one. */
+export const STATE_SLOT = "state";
 
 const totalIds = (shape: Pick<ObjectShape, "totals">) => [...new Set(Object.values(shape.totals ?? {}).map(objectTotalId))];
 /** Text with its keys in one order, so that equal slots are equal text. */
@@ -120,10 +123,12 @@ export const parseBuild = (text: string | null): ObjectBuild | null => (text ? J
 /** How much is built, whole percent: never 100 while something is missing. */
 export const buildPercent = ({ done = 0, total = 0 }: ObjectBuild): number => (total > 0 ? Math.min(99, Math.floor((done * 100) / total)) : 0);
 
+/** What a type gives each of its records: publication, events and handles. */
+export const objectTypeFlags = { storefront: objectTypes.storefront, events: objectTypes.events, handleEnabled: objectTypes.handleEnabled };
 /** The type's row as reads and writes need it; the store's currency beside it for a total, whose sums may have no record to tell. */
 export const objectTypeState = (db: Database, typeId: string, currency = false) => db.select({
   id: objectTypes.id, fieldsJson: objectTypes.fieldsJson, slotsJson: objectTypes.slotsJson, buildJson: objectTypes.buildJson,
-  indexesJson: objectTypes.indexesJson, uniqueJson: objectTypes.uniqueJson, totalsJson: objectTypes.totalsJson,
+  indexesJson: objectTypes.indexesJson, uniqueJson: objectTypes.uniqueJson, totalsJson: objectTypes.totalsJson, ...objectTypeFlags,
   currencyCode: currency ? storeCurrencyCodeSql() : sql<string | null>`NULL`,
 }).from(objectTypes).where(eq(objectTypes.id, typeId));
 export type ObjectTypeState = Awaited<ReturnType<typeof objectTypeState>>[number];
@@ -152,7 +157,17 @@ export const slotSql = (typeId: string, index: string, unique: boolean): SQL => 
 // ── What a record fills ──────────────────────────────────────────────────
 
 /** A type as a write found it. */
-export interface StoredObjectType { fieldsJson: string; slotsJson: string; buildJson?: string | null }
+export interface StoredObjectType extends ObjectTypeFlags { fieldsJson: string; slotsJson: string; buildJson?: string | null }
+export interface ObjectTypeFlags { storefront: boolean; events: boolean; handleEnabled: boolean }
+/**
+ * A record's state under the stored type, whichever version of the app writes: a status the type does not take (the
+ * version before it went on the storefront knows only `active`) is the type's first.
+ */
+export function stateUnder({ storefront, events }: ObjectTypeFlags, status?: ObjectStatus): { status: ObjectStatus; pub: boolean; ev: boolean } {
+  const statuses = objectRecordStatuses(storefront);
+  const taken = status !== undefined && statuses.includes(status) ? status : statuses[0]!;
+  return { status: taken, pub: taken === "published", ev: events };
+}
 type Columns = Record<SlotColumn | "totalsJson", string | null>;
 
 const totalOf = (id: string) => {
@@ -211,17 +226,21 @@ export function sawObjectType<T extends StoredObjectType>(db: Database, typeId: 
   const key = seenKey(db, typeId);
   if (!key) return type;
   if (seen.size >= SEEN_MAX) seen.clear();
-  seen.set(key, { fieldsJson: type.fieldsJson, slotsJson: type.slotsJson });
+  seen.set(key, { fieldsJson: type.fieldsJson, slotsJson: type.slotsJson, storefront: type.storefront, events: type.events, handleEnabled: type.handleEnabled });
   return type;
 }
-type DeclaredType = Pick<ObjectTypeDeclaration, "fields"> & ObjectShape;
-export const declaredObjectType = (declaration: DeclaredType): StoredObjectType => ({ fieldsJson: JSON.stringify(declaration.fields), slotsJson: slotsText(declaredSlots(declaration)) });
+type DeclaredType = Pick<ObjectTypeDeclaration, "fields" | "storefront" | "events" | "handle"> & ObjectShape;
+export const declaredObjectType = (declaration: DeclaredType): StoredObjectType => ({
+  fieldsJson: JSON.stringify(declaration.fields), slotsJson: slotsText(declaredSlots(declaration)), storefront: declaration.storefront, events: declaration.events, handleEnabled: declaration.handle,
+});
 export const guessObjectType = (db: Database, typeId: string, declaration: DeclaredType): StoredObjectType =>
   seen.get(seenKey(db, typeId) ?? "") ?? declaredObjectType(declaration);
 
-/** Whether the stored type is still what the write filled its columns for; with `buildJson`, also what it still builds. */
-export const isStoredType = (typeId: string, { fieldsJson, slotsJson, buildJson }: StoredObjectType): SQL =>
-  sql`EXISTS (SELECT 1 FROM ${objectTypes} WHERE ${objectTypes.id} = ${typeId} AND ${objectTypes.slotsJson} = ${slotsJson} AND ${objectTypes.fieldsJson} = ${fieldsJson}${buildJson === undefined ? sql`` : sql` AND COALESCE(${objectTypes.buildJson}, '') = ${buildJson ?? ""}`})`;
+const flag = (value: boolean) => sql.raw(value ? "1" : "0");
+/** Whether the stored type is still what the write filled its columns and its state for; with `buildJson`, also what it still builds. */
+export const isStoredType = (typeId: string, { fieldsJson, slotsJson, buildJson, storefront, events, handleEnabled }: StoredObjectType): SQL =>
+  sql`EXISTS (SELECT 1 FROM ${objectTypes} WHERE ${objectTypes.id} = ${typeId} AND ${objectTypes.slotsJson} = ${slotsJson} AND ${objectTypes.fieldsJson} = ${fieldsJson}
+    AND ${objectTypes.storefront} = ${flag(storefront)} AND ${objectTypes.events} = ${flag(events)} AND ${objectTypes.handleEnabled} = ${flag(handleEnabled)}${buildJson === undefined ? sql`` : sql` AND COALESCE(${objectTypes.buildJson}, '') = ${buildJson ?? ""}`})`;
 
 /** A record left a slot unfilled: the slot is built again, from the first record on, and stands still where a value does not fit. */
 export const reopenSlots = (db: Database, typeId: string, buildJson: string | null, unfilled: readonly string[]) => {
