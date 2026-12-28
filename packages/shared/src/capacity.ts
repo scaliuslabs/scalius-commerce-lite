@@ -671,7 +671,7 @@ export const LIMITS = /* @__PURE__ */ (() => ({
       means: "Kilobytes of carts, and of checkout details apart, that one address saves a minute without ordering.",
       costs: { databaseBytes: [400_000_000, 60 * 3_000] },
       from: "Estimate: an address at its cap for the hour between two clean-ups; an ordinary cart is 1 to 5 KB",
-      floor: 1_000, ceiling: 6_000, ceilingWhy: "a flood, not a network of buyers",
+      floor: 1_200, ceiling: 6_000, ceilingWhy: "a flood, not a network of buyers",
     }),
     providerCallbacksPerMinute: limit({
       means: "Payment and courier callbacks a minute from one network that fail their check.",

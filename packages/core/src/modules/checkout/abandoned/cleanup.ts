@@ -1,6 +1,6 @@
 import { and, asc, isNull, lte, sql, type SQL } from "drizzle-orm";
-import type { Database } from "@scalius/database/client";
-import { abandonedCheckouts } from "@scalius/database/schema";
+import { safeBatch, type Database } from "@scalius/database/client";
+import { abandonedCheckouts, agentStorefrontContexts } from "@scalius/database/schema";
 import { isOnlinePaymentMethod } from "../../payments";
 import { inJsonArray } from "../../../utils/in-json-array";
 
@@ -86,19 +86,21 @@ const CART_ROW_BYTES = 512;
  * one. The details typed at checkout and the browsers' carts each keep that
  * much. A browser whose cart went puts it back with its next save.
  */
-async function trimUnorderedCarts(db: Database, keepBytes: number): Promise<void> {
-    const trim = (table: SQL, text: SQL, kept: SQL) => db.run(sql`
-        DELETE FROM ${table} WHERE id IN (
-            SELECT id FROM (
-                SELECT id, bytes,
-                    SUM(bytes) OVER (ORDER BY bytes DESC, id ROWS UNBOUNDED PRECEDING) AS gone,
-                    SUM(bytes) OVER () AS stored
-                FROM (SELECT id, octet_length(${text}) + ${CART_ROW_BYTES} AS bytes FROM ${table} WHERE ${kept}) AS carts
-            ) AS weighed
-            WHERE gone - bytes < stored - ${keepBytes}
-        )`);
-    await trim(sql`abandoned_checkouts`, sql`checkout_data`, sql`1 = 1`);
-    await trim(sql`agent_storefront_contexts`, sql`cart_json`, sql`grant_id IS NULL`);
+function trimUnorderedCarts(db: Database, keepBytes: number) {
+    // The ids of the largest rows `kept` names, until what stays fits.
+    const tooMuch = (table: SQL, text: SQL, kept: SQL) => sql`(
+        SELECT id FROM (
+            SELECT id, bytes,
+                SUM(bytes) OVER (ORDER BY bytes DESC, id ROWS UNBOUNDED PRECEDING) AS gone,
+                SUM(bytes) OVER () AS stored
+            FROM (SELECT id, octet_length(${text}) + ${CART_ROW_BYTES} AS bytes FROM ${table} WHERE ${kept}) AS carts
+        ) AS weighed
+        WHERE gone - bytes < stored - ${keepBytes}
+    )`;
+    return [
+        db.delete(abandonedCheckouts).where(sql`${abandonedCheckouts.id} IN ${tooMuch(sql`abandoned_checkouts`, sql`checkout_data`, sql`1 = 1`)}`),
+        db.delete(agentStorefrontContexts).where(sql`${agentStorefrontContexts.id} IN ${tooMuch(sql`agent_storefront_contexts`, sql`cart_json`, sql`grant_id IS NULL`)}`),
+    ];
 }
 
 export async function cleanupStaleAbandonedCheckouts(
@@ -184,18 +186,16 @@ export async function cleanupStaleAbandonedCheckouts(
         result.deletedEmpty = deleted.length;
     }
 
-    if (options.keepBytes !== undefined) await trimUnorderedCarts(db, options.keepBytes);
-
     // The NULL-to-timestamp edge emits checkout.abandoned once, even after a buyer resumes.
-    await db.run(sql`
-        UPDATE abandoned_checkouts SET abandoned_at = ${Math.floor(nowSeconds)}
-        WHERE id IN (
+    const markWhoLeft = db.update(abandonedCheckouts).set({ abandonedAt: new Date(Math.floor(nowSeconds) * 1000) }).where(sql`${abandonedCheckouts.id} IN (
             SELECT id FROM abandoned_checkouts
             WHERE abandoned_at IS NULL
                 AND updated_at <= ${Math.floor(nowSeconds - ABANDONED_CHECKOUT_IDLE_MINUTES * 60)}
             ORDER BY updated_at, id LIMIT ${limit}
-        ) AND abandoned_at IS NULL
-    `);
+        ) AND ${abandonedCheckouts.abandonedAt} IS NULL`);
+    // One trip to the database, with the trim or without.
+    if (options.keepBytes === undefined) await markWhoLeft;
+    else await safeBatch(db, [...trimUnorderedCarts(db, options.keepBytes), markWhoLeft]);
 
     return result;
 }
