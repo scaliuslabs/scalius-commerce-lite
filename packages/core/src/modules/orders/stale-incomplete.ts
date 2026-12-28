@@ -453,7 +453,8 @@ async function releaseLeftoverCancelledGiftCardHolds(
             // Settled for a while: never race a cleanup or a cancel still in flight.
             sql`${orders.updatedAt} <= unixepoch() - ${LEFTOVER_HOLD_GRACE_SECONDS}`,
         ))
-        .groupBy(orders.id)
+        // Every column it selects: only a table tells PostgreSQL that the id names the rest, a view does not.
+        .groupBy(orders.id, orders.version, orders.paymentStatus, orders.paidAmountMinor, orders.totalAmountMinor)
         .orderBy(asc(orders.id))
         .limit(limit);
     result.lastGiftCardOrderId = held.at(-1)?.id ?? null;
