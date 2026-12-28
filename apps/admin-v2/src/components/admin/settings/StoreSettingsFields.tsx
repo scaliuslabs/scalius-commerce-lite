@@ -127,8 +127,8 @@ function useBusinessForm() {
   return useSettingsForm<Business>({
     queryKey: businessQuery.queryKey,
     fetchFn: businessQuery.queryFn,
-    saveFn: (values, expectedRevision) =>
-      apiData(postApiV1AdminSettingsBusiness({ body: { ...values, expectedRevision } })),
+    saveFn: (_values, expectedRevision, changed) =>
+      apiData(postApiV1AdminSettingsBusiness({ body: { ...changed((values) => values), expectedRevision } })),
     defaultValues: BUSINESS_DEFAULTS,
     toDraft: (values) => ({ ...values, phone: storeLandline(values.phone, getPhoneCountry()) ?? normalizeAdminPhone(values.phone) }),
     errorMessage: common("saveFailed"),
@@ -398,10 +398,10 @@ export function WebAddressFields() {
   const { values, setValue } = useSettingsForm<Platform, Platform>({
     queryKey: platformQuery.queryKey,
     fetchFn: platformQuery.queryFn,
-    // PUT is a partial update: only the web addresses this person may change travel.
-    saveFn: async (draft, expectedRevision) => {
+    // Only the web addresses this person may change travel.
+    saveFn: async (draft, expectedRevision, changed) => {
       const saved = await apiData(putApiV1AdminSettingsPlatform({
-        body: { ...Object.fromEntries(editableOf(draft).map((key) => [key, draft[key].trim()])), expectedRevision },
+        body: { ...changed((values) => Object.fromEntries(editableOf(draft).map((key) => [key, values[key].trim()]))), expectedRevision },
       }));
       const storeUrl = draft.storefrontUrl.trim();
       if (storeUrl && (await storefrontAnswers()) === false) toast.warning(t("storeUnreachable", { url: storeUrl }));
@@ -463,11 +463,10 @@ export function CurrencyFields() {
   const { values, setValues, setValue } = useSettingsForm<CurrencySettingsPayload>({
     queryKey: currencyQuery.queryKey,
     fetchFn: currencyQuery.queryFn,
-    saveFn: (draft, expectedRevision) =>
+    saveFn: (_draft, expectedRevision, changed) =>
       apiData(postApiV1AdminSettingsCurrency({
         body: normalizeCurrencySettingsInput({
-          currencyCode: draft.currencyCode,
-          currencySymbol: draft.currencySymbol,
+          ...changed(({ currencyCode, currencySymbol }) => ({ currencyCode, currencySymbol })),
           expectedRevision,
         }),
       })),

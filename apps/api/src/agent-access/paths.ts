@@ -16,6 +16,7 @@ export const STOREFRONT_OAUTH_PROTECTED_RESOURCE_METADATA_PATH =
 const OAUTH_COMPLETION_PREFIX = "/oauth/complete/";
 
 const AUTHORIZATION_REQUEST_ID_PATTERN = /^aar_[A-Za-z0-9_-]{20}$/;
+const COMPLETION_PATTERN = /^(aar_[A-Za-z0-9_-]{20})\/([0-9a-f]{64})$/;
 const MCP_ARTIFACT_PATH_PATTERN = /^\/api\/v1\/mcp\/(dashboard|storefront)\/artifacts\/(aah_[A-Za-z0-9_-]{20})$/;
 
 const EXACT_AGENT_ACCESS_PATHS = new Set([
@@ -46,13 +47,23 @@ export function getMcpResourceForPath(pathname: string): AgentResource | null {
   return null;
 }
 
-export function getOAuthCompletionRequestId(pathname: string): string | null {
-  if (!pathname.startsWith(OAUTH_COMPLETION_PREFIX)) return null;
-  const requestId = pathname.slice(OAUTH_COMPLETION_PREFIX.length);
-  return AUTHORIZATION_REQUEST_ID_PATTERN.test(requestId) ? requestId : null;
+/**
+ * A decided sign-in to complete: its request, whose id whoever started it
+ * knows, and the ticket only the owner's decision is answered with
+ * (`oauthCompletionTicket`).
+ */
+export interface OAuthCompletion {
+  requestId: string;
+  ticket: string;
 }
 
-export function getOAuthCompletionUrl(requestId: string, env: Env): string {
+export function getOAuthCompletion(pathname: string): OAuthCompletion | null {
+  if (!pathname.startsWith(OAUTH_COMPLETION_PREFIX)) return null;
+  const match = COMPLETION_PATTERN.exec(pathname.slice(OAUTH_COMPLETION_PREFIX.length));
+  return match ? { requestId: match[1]!, ticket: match[2]! } : null;
+}
+
+export function getOAuthCompletionUrl({ requestId, ticket }: OAuthCompletion, env: Env): string {
   if (!AUTHORIZATION_REQUEST_ID_PATTERN.test(requestId)) {
     throw new Error("OAuth authorization request ID is invalid");
   }
@@ -62,7 +73,7 @@ export function getOAuthCompletionUrl(requestId: string, env: Env): string {
   if (parsed.protocol !== "https:" && parsed.hostname !== "localhost") {
     throw new Error("PUBLIC_API_BASE_URL must be HTTPS outside localhost");
   }
-  return `${parsed.origin}${OAUTH_COMPLETION_PREFIX}${requestId}`;
+  return `${parsed.origin}${OAUTH_COMPLETION_PREFIX}${requestId}/${ticket}`;
 }
 
 export function getMcpArtifactPath(
@@ -77,7 +88,7 @@ export function isAgentAccessPath(pathname: string): boolean {
   return (
     EXACT_AGENT_ACCESS_PATHS.has(pathname) ||
     getMcpArtifactPath(pathname) !== null ||
-    getOAuthCompletionRequestId(pathname) !== null
+    getOAuthCompletion(pathname) !== null
   );
 }
 
@@ -89,6 +100,6 @@ export function isUnauthenticatedAgentEndpoint(pathname: string): boolean {
     pathname === OAUTH_AUTHORIZE_PATH ||
     pathname === OAUTH_TOKEN_PATH ||
     pathname === OAUTH_REGISTER_PATH ||
-    getOAuthCompletionRequestId(pathname) !== null
+    getOAuthCompletion(pathname) !== null
   );
 }

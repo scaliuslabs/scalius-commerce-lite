@@ -35,10 +35,11 @@ export function AppFeatureSection({ app, feature, health, canManage, isSuperAdmi
   const note = !active ? t("activateFirst") : canManage && !isSuperAdmin && !feature.enabled ? t("superAdminTurnsOn") : null;
   const switchId = `feature-switch-${feature.id}`;
   const icon = feature.request.providers[0]?.icon ?? app.icon;
-  // Just turned on: its first setting takes the cursor.
+  const firstKey = keys[0];
+  // Just turned on: its first setting takes the cursor, once, never again while somebody types in another.
   useEffect(() => {
-    if (focusFirst && feature.enabled && keys[0]) document.getElementById(settingFieldId(keys[0]))?.focus();
-  }, [focusFirst, feature.enabled, keys]);
+    if (focusFirst && feature.enabled && firstKey) document.getElementById(settingFieldId(firstKey))?.focus();
+  }, [focusFirst, feature.enabled, firstKey]);
   const close = (open: boolean) => {
     if (!open) setTurn(null);
   };

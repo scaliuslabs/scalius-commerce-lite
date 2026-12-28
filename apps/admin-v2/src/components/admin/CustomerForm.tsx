@@ -42,7 +42,6 @@ import { AppActionsMenu } from "./apps/ui/AppActionsMenu";
 import { AppResourceCards } from "./apps/ui/AppResourceCards";
 import { RelatedObjectsCard } from "./objects/RelatedObjectsCard";
 import type { RelatedObjectRecord } from "@scalius/shared/plugins/objects";
-import { CustomerTagsCard } from "./customers/CustomerTagsCard";
 import { UnconfirmedPhone } from "./customers/UnconfirmedPhone";
 import { shownText } from "~/lib/erased-text";
 import { Field, ReadOnlyValue } from "~/components/ui/field";
@@ -55,6 +54,7 @@ import { lazy } from "~/lib/lazy";
 // after the page: a new customer's form and the history column render without them.
 const CustomerMarketingCard = lazy(() => import("./customers/CustomerMarketingCard").then((module) => ({ default: module.CustomerMarketingCard })));
 const CustomerPaymentMethodsCard = lazy(() => import("./customers/CustomerPaymentMethodsCard").then((module) => ({ default: module.CustomerPaymentMethodsCard })));
+const CustomerTagsCard = lazy(() => import("./customers/CustomerTagsCard").then((module) => ({ default: module.CustomerTagsCard })));
 const CustomerTaxExemptionCard = lazy(() => import("./customers/CustomerTaxExemptionCard").then((module) => ({ default: module.CustomerTaxExemptionCard })));
 const CustomerEraseCard = lazy(() => import("./customers/CustomerEraseCard").then((module) => ({ default: module.CustomerEraseCard })));
 const ResetSignInDialog = lazy(() => import("./customers/ResetSignInDialog").then((module) => ({ default: module.ResetSignInDialog })));
@@ -374,7 +374,9 @@ export function CustomerForm({ defaultValues, isEdit = false, record }: Customer
           <Suspense fallback={null}>
             <CustomerPaymentMethodsCard customerId={defaultValues.id} canEdit={canSave} />
           </Suspense>
-          <CustomerTagsCard customerId={defaultValues.id} tags={record?.tags ?? []} canEdit={canSave} />
+          <Suspense fallback={null}>
+            <CustomerTagsCard customerId={defaultValues.id} tags={record?.tags ?? []} canEdit={canSave} />
+          </Suspense>
           <Suspense fallback={null}>
             <CustomerTaxExemptionCard
               customerId={defaultValues.id}

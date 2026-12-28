@@ -35,7 +35,7 @@ import { setAppFunctionBlocking, type AppFunctionPoint } from "~/lib/api-mutatio
 import { useCommand } from "~/lib/use-command";
 import { toast } from "~/lib/toast";
 import { formatWhen } from "../settings/webhooks/webhook-format";
-import { useAppMutationResult } from "./AppDialogs";
+import { useAppMutationResult } from "./use-app-mutation-result";
 
 type FailureKey = Extract<InstalledAppsMessageKey, `failure_${string}`>;
 const FAILURE_KEYS: Record<string, FailureKey> = {

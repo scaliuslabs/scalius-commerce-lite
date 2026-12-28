@@ -1,7 +1,7 @@
 import { seededName } from "~/lib/seeded-names";
 import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
 import { Alert, AlertDescription } from "~/components/ui/alert";
@@ -20,10 +20,12 @@ import {
 } from "~/lib/api-query-options/inventory-locations";
 import {
   PURCHASING_MAX_LINES,
+  transferQueryOptions,
   useDeleteTransfer,
   useSaveTransfer,
   useTransferCommand,
   type Transfer,
+  type TransferBody,
 } from "~/lib/api-query-options/purchasing";
 import { lineName } from "./purchasing-format";
 import { TransferStatusBadge } from "./purchasing-status";
@@ -34,7 +36,6 @@ import { StockDocumentEditorPage, useStockDocumentEditor } from "./stock-documen
 import {
   transferBody,
   transferDraftFrom,
-  transferFingerprint,
   transferLineFromVariant,
   validateTransferDraft,
   type TransferDraft,
@@ -52,7 +53,7 @@ const ON_HAND_PRODUCT_LIMIT = 25;
  * the products with their quantities (and how many the origin holds). Ship
  * saves any edits first, then takes every line out of the origin at once.
  */
-export function TransferEditor({ transfer, onReload }: { transfer: Transfer | null; onReload?: () => Promise<void> }) {
+export function TransferEditor({ transfer }: { transfer: Transfer | null }) {
   const t = useMessages(purchasingMessages);
   const r = useMessages(resourceMessages);
   const unitsText = useUnitsText();
@@ -70,23 +71,27 @@ export function TransferEditor({ transfer, onReload }: { transfer: Transfer | nu
   const [confirmShip, setConfirmShip] = useState(false);
   const save = useSaveTransfer();
   const command = useTransferCommand();
-  const editor = useStockDocumentEditor<TransferDraft, TransferDraftLine>({
+  const queryClient = useQueryClient();
+  const editor = useStockDocumentEditor<Transfer, TransferDraft, TransferDraftLine, TransferBody>({
     kind: "transfer",
     document: transfer,
-    initial: () => transferDraftFrom(transfer, defaults),
+    toDraft: (from) => transferDraftFrom(from, defaults),
     // A new transfer starts at the default locations once they load.
     complete: (draft) => ({ ...draft, originId: draft.originId || defaults.originId, destinationId: draft.destinationId || defaults.destinationId }),
-    fingerprint: transferFingerprint,
     started: (draft) => draft.lines.length > 0 || Boolean(draft.reference || draft.notes || draft.expectedOn),
     validate: (draft) => {
       const { valid, invalidLines } = validateTransferDraft(draft);
       return { valid, line: invalidLines.values().next().value };
     },
-    save: ({ draft, ...input }) => save.mutateAsync({ ...input, body: transferBody(draft) }),
+    body: transferBody,
+    save: save.mutateAsync,
+    latest: async (id) => {
+      const found = await queryClient.fetchQuery({ ...transferQueryOptions(id), staleTime: 0 });
+      return found.status === "draft" ? found : null;
+    },
     act: (target) => command.mutateAsync({ ...target, action: "ship" }),
     text: { acted: t("shipped"), saveFailed: t("transferSaveFailed"), actFailed: t("shipFailed") },
     remove: useDeleteTransfer(),
-    onReload,
   });
   const { draft, update, showErrors, addedIds } = editor;
   const { originId, destinationId } = draft;

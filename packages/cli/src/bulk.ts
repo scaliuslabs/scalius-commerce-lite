@@ -318,11 +318,12 @@ function findRun(value: unknown, depth = 0): Record<string, unknown> | undefined
 /**
  * A run (or a dry run) in which every item was refused applied nothing: an
  * error that says why, never `ok: true`. Unknown records get `not_found` and,
- * for stock, the lookup that finds the right SKUs.
+ * for stock, the lookup that finds the right SKUs. A run still going has more
+ * items to come: refused ones so far say nothing of the rest.
  */
 function nothingApplied(kind: BulkKind, data: unknown, dryRun: boolean): CliError | undefined {
   const run = findRun(data);
-  if (!run) return undefined;
+  if (!run || run.status === "running") return undefined;
   const failed = Number(run.failed);
   const applied = (typeof run.changed === "number" ? run.changed : 0) + (typeof run.unchanged === "number" ? run.unchanged : 0);
   if (failed < 1 || applied > 0) return undefined;
@@ -405,7 +406,8 @@ export async function bulk(runtime: Runtime, output: OutputOptions, kind: BulkKi
     }
   }
   throw new CliError(7, "bulk_run_timeout", `Bulk run ${runId} is still running.`, undefined, {
-    retryable: true,
-    hint: `Check it later with: scalius read ${runRead.id} --input '{"path":{"id":"${runId}"}}'`,
+    // The command again would be a second run over the same items.
+    retryable: false,
+    hint: `Do not run the change again: it would apply twice. Check it later with: scalius read ${runRead.id} --input '{"path":{"id":"${runId}"}}'`,
   });
 }

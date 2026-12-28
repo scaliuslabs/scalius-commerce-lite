@@ -19,6 +19,7 @@ import { formatDate, formatDuration, formatFileSize, formatFileType } from "../u
 import { resolveSavedPoster } from "../utils/poster";
 import { MediaUsage } from "./MediaUsage";
 import { isMediaVersionConflict, mediaMetadata } from "../utils/metadata";
+import { changedFields } from "~/lib/form-values";
 import { Field } from "~/components/ui/field";
 
 interface MediaPreviewProps {
@@ -152,10 +153,12 @@ export function MediaPreview({ open, file, files, onOpenChange, onNavigate, onUp
     setSaving(true);
     const savingKey = draftKeyRef.current;
     try {
-      const updated = await onUpdate(base, {
-        filename: normalizedFilename,
-        ...(isVideo ? { caption: normalizedDescription, posterMediaId } : { altText: normalizedDescription }),
-      });
+      const body = (filename: string, text: string | null, cover: string | null) =>
+        ({ filename, ...(isVideo ? { caption: text, posterMediaId: cover } : { altText: text }) });
+      const updated = await onUpdate(base, changedFields(
+        body(normalizedFilename, normalizedDescription, posterMediaId),
+        body(base.filename.trim(), savedDescription, base.posterMediaId ?? null),
+      ));
       announceSave(presenceKey("media", updated.id), updated.version);
       if (draftKeyRef.current === savingKey) resetDraft(updated);
     } catch (error) {

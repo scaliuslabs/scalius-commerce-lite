@@ -39,6 +39,7 @@ import { onlineStoreMessages } from "~/i18n/online-store";
 import { ImageField } from "./ImageField";
 import { Field, OnlineStorePage, SectionCard } from "./shared";
 import { useRecordDraft } from "~/hooks/use-record-draft";
+import { hasChanges } from "~/lib/form-values";
 import { useCommand } from "~/lib/use-command";
 
 interface Preferences {
@@ -287,11 +288,12 @@ function PreferencesCards() {
     }),
     revisionOf: (from) => from.revision,
     latest: () => queryClient.fetchQuery({ ...seoSettingsQueryOptions(), staleTime: 0 }),
-    send: async ({ productCatalogEnabled, includeUnavailableProducts, ...listing }, from) => {
+    send: async (_draft, from, changed) => {
+      const feeds = changed(({ productCatalogEnabled, includeUnavailableProducts }) => ({ productCatalogEnabled, includeUnavailableProducts }));
       await apiData(postApiV1AdminSettingsSeo({
         body: {
-          ...listing,
-          discovery: { feeds: { productCatalogEnabled, includeUnavailableProducts } },
+          ...changed(({ homepageTitle, homepageMetaDescription, socialImage }) => ({ homepageTitle, homepageMetaDescription, socialImage })),
+          ...(hasChanges(feeds) ? { discovery: { feeds } } : {}),
           expectedRevision: from!.revision,
         },
       }));

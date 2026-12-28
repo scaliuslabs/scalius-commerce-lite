@@ -144,7 +144,14 @@ export function MoneyFieldControl({ node, value, set, field, report }: ControlPr
   const whole = money.whole(currency);
   const places = whole ? 0 : digits;
   // What the field holds, as the number staff typed (the draft is minor units, NaN while it is not one).
-  const [typed, setTyped] = useState<number | null>(() => (typeof value === "number" && Number.isSafeInteger(value) ? amountFromMinor(value, digits) : null));
+  const amountOf = (minor: PluginUiInputDraft) => (typeof minor === "number" && Number.isSafeInteger(minor) ? amountFromMinor(minor, digits) : null);
+  const [typed, setTyped] = useState<number | null>(() => amountOf(value));
+  // The app's own amount changed under a field nobody typed in: show the new one.
+  const [shown, setShown] = useState(value);
+  if (!Object.is(value, shown)) {
+    setShown(value);
+    setTyped(amountOf(value));
+  }
   const wholeMessage = t("moneyWhole");
   const parsedNumber = () => {
     const parsed = parseLocaleNumber(ref.current?.value ?? "");
@@ -165,8 +172,10 @@ export function MoneyFieldControl({ node, value, set, field, report }: ControlPr
       display={(amount) => formatNumber(amount, { minimumFractionDigits: places, maximumFractionDigits: Math.max(places, decimalsOf(amount)) })}
       onRefusal={(reason) => report(reason ?? decimalsMessage())}
       onValueChange={(next) => {
+        const minor = next === null ? null : Number.isNaN(next) ? Number.NaN : minorFromAmount(next, digits);
         setTyped(next);
-        set(next === null ? null : Number.isNaN(next) ? Number.NaN : minorFromAmount(next, digits));
+        setShown(minor);
+        set(minor);
         // A new value clears the field's message: say it again while the amount is still refused.
         report(Number.isNaN(next) && whole && parsedNumber() !== null ? wholeMessage : decimalsMessage());
       }}

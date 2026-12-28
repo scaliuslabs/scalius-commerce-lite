@@ -852,13 +852,11 @@ export async function updatePage(
   if (updateData.author !== undefined) updateData.author ||= null;
 
   const nextPublished = data.isPublished ?? existing.isPublished;
-  const nextPublishedAt = nextPublished
-    ? data.publishedAt !== undefined
-      ? (data.publishedAt ?? new Date())
-      : existing.isPublished
-        ? existing.publishedAt
-        : new Date()
-    : null;
+  // "Now" on what is live already keeps the date it went live.
+  const isLive = existing.isPublished && (pagePublicationTimestamp(existing.publishedAt) ?? 0) <= Date.now();
+  const nextPublishedAt = !nextPublished
+    ? null
+    : data.publishedAt ?? (isLive || (existing.isPublished && data.publishedAt === undefined) ? existing.publishedAt : new Date());
   const writesMediaReference = updateData.content !== undefined || updateData.featuredImage !== undefined;
   const updateMediaGuard = writesMediaReference
     ? noDeletingMediaReferences(updateData.content, JSON.stringify(updateData.featuredImage ?? null))
@@ -948,8 +946,12 @@ export async function bulkDeletePages(
   await pageRevisions.assertWrote(db, claims, "trashed", deleted);
 }
 
+/** Publishes now: a draft or a scheduled page is dated now, one that is live keeps the date it went live. */
 export async function bulkPublishPages(db: Database, revisionClaims: PageRevisionClaim[]): Promise<void> {
-  await writeClaimedPages(db, revisionClaims, "active", { isPublished: true, publishedAt: sql`unixepoch()` });
+  await writeClaimedPages(db, revisionClaims, "active", {
+    isPublished: true,
+    publishedAt: sql`CASE WHEN ${publicPageVisibilityCondition()} THEN ${pages.publishedAt} ELSE unixepoch() END`,
+  });
 }
 
 export async function bulkUnpublishPages(db: Database, revisionClaims: PageRevisionClaim[]): Promise<void> {

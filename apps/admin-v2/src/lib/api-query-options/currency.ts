@@ -29,4 +29,6 @@ export const currencySettingsQueryOptions = () =>
     queryKey: queryKeys.settings.currency(),
     queryFn: () => apiData(getApiV1AdminSettingsCurrency()),
     staleTime: CONFIG_STALE_TIME_MS,
+    // Kept while the tab is open: dropped, the next dialog with an amount would hide the page while it is read again.
+    gcTime: Infinity,
   });

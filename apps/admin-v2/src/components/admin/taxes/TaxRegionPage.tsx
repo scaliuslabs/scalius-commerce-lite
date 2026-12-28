@@ -171,21 +171,24 @@ function RateForm({ rate, country, regions, config }: {
     }),
     revisionOf: (from) => from.revision,
     latest: async () => (await queryClient.fetchQuery({ ...taxConfigurationQueryOptions(), staleTime: 0 })).rates.find((other) => other.id === rate?.id),
-    send: async (next, from) => {
-      const body = {
-        taxRegionId: next.taxRegionId,
-        name: next.name.trim(),
-        rateBps: percentToBasisPoints(next.percent)!,
-        priority: Number(next.priority),
-        isCompound: next.isCompound,
+    send: async (next, from, changed) => {
+      const body = ({ taxRegionId, name, percent, priority, isCompound, combinable, isActive }: RateDraft) => ({
+        taxRegionId,
+        name: name.trim(),
+        rateBps: percentToBasisPoints(percent)!,
+        priority: Number(priority),
+        isCompound,
         // The country has nothing larger to add to.
-        combinable: next.taxRegionId === country.id ? false : next.combinable,
-        isActive: next.isActive,
-      };
+        combinable: taxRegionId === country.id ? false : combinable,
+        isActive,
+      });
       await (from
-        ? apiData(patchApiV1AdminResourcesTaxRatesById({ path: { id: from.id }, body: { ...body, taxClassId: next.taxClassId, expectedRevision: from.revision } }))
+        ? apiData(patchApiV1AdminResourcesTaxRatesById({
+          path: { id: from.id },
+          body: { ...changed((draft) => ({ ...body(draft), taxClassId: draft.taxClassId })), expectedRevision: from.revision },
+        }))
         // The first rate starts the group it belongs to, in the same step.
-        : apiData(postApiV1AdminResourcesTaxRates({ body: { ...body, ...(next.taxClassId ? { taxClassId: next.taxClassId } : { newTaxClassName: t("standardGroupName") }) } })));
+        : apiData(postApiV1AdminResourcesTaxRates({ body: { ...body(next), ...(next.taxClassId ? { taxClassId: next.taxClassId } : { newTaxClassName: t("standardGroupName") }) } })));
       await refresh();
     },
     fields: (path) => RATE_FIELDS[path],

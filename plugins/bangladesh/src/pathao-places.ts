@@ -9,8 +9,9 @@
 // - `refreshPathaoPlaces()` is the store's live refresh (the places page's
 //   "Refresh from Pathao", finished by the `pathao_places` job): bounded
 //   steps, each applied through the place import port
-//   (`delivery_locations.import`, source `bd`, never `finish`: a
-//   live refresh turns off only what Pathao marks unusable). Progress is in
+//   (`delivery_locations.import`, source `bd`, without a version and never
+//   `finish`: a live refresh turns off only what Pathao marks unusable, and
+//   the next dataset keeps on what only Pathao listed). Progress is in
 //   the app's KV (`pathao-refresh`).
 //
 // A step makes at most STEP_CALLS platform calls in all: its reads of
@@ -226,8 +227,6 @@ const PATHAO_READ_TIMEOUT_MS = 5_000;
 
 export interface PathaoRefreshState {
   phase: "cities" | "zones" | "areas" | "done";
-  /** The refresh's dataset version: `pathao-<start time>`. */
-  version: string;
   startedAt: string;
   cityIds: number[];
   /** The active cities' names, so a city with no thana can be switched off once its thanas are read. */
@@ -252,12 +251,12 @@ export const pathaoRefreshRunning = (state: PathaoRefreshState | null) => state 
 /** The place import calls `entries` takes (one per PLACES_CHUNK). */
 const importCalls = (entries: number) => Math.ceil(entries / PLACES_CHUNK);
 
-async function importEntries(ctx: PluginContext, entries: PlaceEntry[], version: string): Promise<{ created: number; updated: number }> {
+async function importEntries(ctx: PluginContext, entries: PlaceEntry[]): Promise<{ created: number; updated: number }> {
   let created = 0;
   let updated = 0;
   for (let offset = 0; offset < entries.length; offset += PLACES_CHUNK) {
     const result = await ctx.api.call<{ created: number; updated: number }>("delivery_locations.import", {
-      body: { country: PLACES_COUNTRY, source: PLACES_SOURCE, version, places: entries.slice(offset, offset + PLACES_CHUNK) },
+      body: { country: PLACES_COUNTRY, source: PLACES_SOURCE, places: entries.slice(offset, offset + PLACES_CHUNK) },
     });
     if (!result.ok || !result.data) {
       throw new Error(result.status === 403
@@ -276,7 +275,7 @@ export async function startPathaoRefresh(ctx: PluginContext, now = Date.now()): 
   if (pathaoRefreshRunning(current)) return current!;
   const startedAt = new Date(now).toISOString();
   const state: PathaoRefreshState = {
-    phase: "cities", version: `pathao-${startedAt}`, startedAt, cityIds: [], zoneIds: [], next: 0,
+    phase: "cities", startedAt, cityIds: [], zoneIds: [], next: 0,
     created: 0, updated: 0, error: null, updatedAt: startedAt,
   };
   await ctx.kv.set(KV_KEY, state);
@@ -303,7 +302,7 @@ export async function continuePathaoRefresh(ctx: PluginContext, now: () => numbe
   };
   const imported = async (entries: PlaceEntry[]) => {
     calls += importCalls(entries.length);
-    return importEntries(ctx, entries, state.version);
+    return importEntries(ctx, entries);
   };
   /**
    * Reads lists one at a time while the step can still afford the next read

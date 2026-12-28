@@ -5,6 +5,7 @@ import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import { protectedField as pii } from "../../schemas/protected";
+import { assertContactWriteAllowed } from "./contact-access";
 import {
     listCustomers,
     createCustomer,
@@ -372,7 +373,7 @@ const updateCustomerRoute = createRoute({
     path: "/{id}",
     tags: ["Admin - Customers"],
     summary: "Update a customer",
-    description: "Changes the contact and tax fields sent. Tags are replaced with `PUT /api/v1/admin/customers/{id}/tags` and addresses through `/addresses`; a field this body does not declare is refused (400 `validation_error`), nothing saved.",
+    description: "Changes the contact and tax fields sent. Tags are replaced with `PUT /api/v1/admin/customers/{id}/tags` and addresses through `/addresses`; a field this body does not declare is refused (400 `validation_error`), nothing saved. An app needs the read_customer_* scope that reads each contact field it sends (403 `contact_scope_required`, naming every field and scope missing).",
     request: { params: z.object({ id: z.string() }), body: jsonBody(updateCustomerSchema) },
     responses: {
         200: jsonResponse("The customer as updated", customerEnvelope),
@@ -384,7 +385,10 @@ const updateCustomerRoute = createRoute({
 app.openapi(updateCustomerRoute, async (c) => {
     const db = c.get("db");
     const { id } = c.req.valid("param");
-    await updateCustomer(db, id, c.req.valid("json"), staffId(c));
+    const body = c.req.valid("json");
+    // Whoever proves the contact a record is kept under gets its orders and gift cards.
+    assertContactWriteAllowed(c, (["name", "email", "phone"] as const).filter((field) => body[field] !== undefined).map((field) => [field, field] as const));
+    await updateCustomer(db, id, body, staffId(c));
     return ok(c, { customer: await readCustomerResource(db, id) });
 });
 

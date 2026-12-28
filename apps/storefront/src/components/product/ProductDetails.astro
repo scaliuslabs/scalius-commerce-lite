@@ -21,7 +21,7 @@ const features = showFeatures ? (product.features ?? []) : [];
 const description = showDescription ? product.description : null;
 
 const copy = catalogCopy((await currentRequestTheme(Astro.locals)).language).product;
-const tabs = [];
+const tabs: Array<{ id: string; label: string }> = [];
 
 if (description || features.length > 0) {
   tabs.push({ id: "description", label: copy.description });
@@ -45,7 +45,7 @@ const tabbed = tabs.length > 1;
       class="mt-6 border-t border-border pt-4"
     >
       <div class="product-details-tabs" data-product-details-tabs>
-        {!tabbed && <h2 id="details-tab-description" class:list={["text-foreground", section ? "type-section mb-4" : "mb-2 type-block"]}>{tabs[0]!.label}</h2>}
+        {!tabbed && <h2 id={`details-tab-${tabs[0]!.id}`} class:list={["text-foreground", section ? "type-section mb-4" : "mb-2 type-block"]}>{tabs[0]!.label}</h2>}
         {tabbed && <div
           class="product-details-tab-rail sticky z-[var(--scalius-z-content-bar,40)] flex border-b border-border bg-background"
           data-tab-rail
@@ -155,10 +155,10 @@ const tabbed = tabs.length > 1;
               {product.additionalInfo.map((section) => (
                 <div
                   id={`details-panel-${section.id}`}
-                  role="tabpanel"
-                  aria-labelledby={`details-tab-${section.id}`}
+                  role={tabbed ? "tabpanel" : undefined}
+                  aria-labelledby={tabbed ? `details-tab-${section.id}` : undefined}
                   data-tab-panel={section.id}
-                  class="tab-panel hidden"
+                  class:list={["tab-panel", section.id !== tabs[0]!.id && "hidden"]}
                 >
                   <div class="text-foreground">
                     <RichContent content={section.content} />

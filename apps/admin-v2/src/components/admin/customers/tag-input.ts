@@ -30,8 +30,3 @@ export function addTypedTags(
   }
   return { tags, invalid, overflow };
 }
-
-/** Same tags in any order. */
-export function sameTags(a: readonly string[], b: readonly string[]): boolean {
-  return a.length === b.length && [...a].sort().join("\n") === [...b].sort().join("\n");
-}

@@ -6,6 +6,7 @@ import { queryKeys } from "../query-keys";
 const MODERATE_STALE_TIME_MS = 1000 * 60 * 2;
 const LOOKUP_STALE_TIME_MS = 1000 * 60 * 10;
 
+export type CollectionDetail = ApiResult<typeof getApiV1AdminCollectionsById>;
 export type CollectionSummaryDto = ApiResult<typeof getApiV1AdminCollections>["collections"][number];
 type CollectionsByIdsPayload = ApiResult<typeof getApiV1AdminCollectionsByIds>;
 type CollectionCategoryOptionsPayload =

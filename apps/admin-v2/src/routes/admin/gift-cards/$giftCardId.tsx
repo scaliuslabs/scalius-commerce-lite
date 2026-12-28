@@ -7,9 +7,10 @@ import { shellMessages } from "~/i18n/shell";
 import { titleHead } from "~/i18n/page-titles";
 import { giftCardQueryOptions } from "~/lib/api-query-options/gift-cards";
 import { RouteErrorComponent } from "~/lib/route-error";
+import { loadEditorRecord } from "~/lib/route-query-warming";
 
 export const Route = createFileRoute("/admin/gift-cards/$giftCardId")({
-  loader: ({ context: { queryClient }, params }) => queryClient.ensureQueryData(giftCardQueryOptions(params.giftCardId)),
+  loader: ({ context: { queryClient }, params }) => loadEditorRecord(queryClient, giftCardQueryOptions(params.giftCardId)),
   head: () => titleHead(translate(shellMessages, "giftCards")),
   errorComponent: RouteErrorComponent,
   component: GiftCardPage,

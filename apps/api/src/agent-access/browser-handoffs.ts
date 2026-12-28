@@ -4,6 +4,7 @@ import type { Database } from "@scalius/database/client";
 import { buildBatchGuard, isBatchGuardError, safeBatch } from "@scalius/database/client";
 import { agentBrowserHandoffs } from "@scalius/database/schema";
 import { decryptCredential, encryptCredential, type CredentialOwner } from "@scalius/core/utils/credential-encryption";
+import { dashboardLink } from "../utils/dashboard-link";
 import { agentConnectionInactive } from "./dispatch-error";
 import type { AgentPrincipal } from "./types";
 
@@ -26,22 +27,6 @@ export function requireEncryptionKey(env: Env): string {
   const key = env.CREDENTIAL_ENCRYPTION_KEY?.trim();
   if (!key) throw new Error("Agent browser handoff encryption is unavailable");
   return key;
-}
-
-export function dashboardOrigin(env: Env): string {
-  const value = env.BETTER_AUTH_URL?.trim();
-  if (!value) throw new Error("BETTER_AUTH_URL is required for agent browser handoffs");
-  const url = new URL(value);
-  if (
-    (url.protocol !== "https:" && url.hostname !== "localhost") ||
-    url.username ||
-    url.password ||
-    url.search ||
-    url.hash
-  ) {
-    throw new Error("BETTER_AUTH_URL must be a safe dashboard origin");
-  }
-  return url.origin;
 }
 
 function storefrontOrigin(env: Env): string {
@@ -161,7 +146,7 @@ export async function createAgentBrowserHandoff(
   }
   return {
     handoffId,
-    url: `${dashboardOrigin(env)}/admin/settings/agent-access/continue/${handoffId}`,
+    url: dashboardLink(env, `/admin/settings/agent-access/continue/${handoffId}`),
     expiresAt: expiresAt.toISOString(),
   };
 }

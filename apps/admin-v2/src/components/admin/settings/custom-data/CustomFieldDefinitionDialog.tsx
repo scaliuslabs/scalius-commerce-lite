@@ -25,10 +25,10 @@ import {
   type CustomFieldValidationSetting,
   type CustomFieldWireValidations,
 } from "@scalius/shared/custom-fields";
-import { sameFormValue } from "~/lib/form-values";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
 import { useDirtyDialogClose } from "~/components/admin/shared/use-dirty-dialog-close";
+import { useRecordDialog } from "~/hooks/use-record-dialog";
 import { Alert, AlertDescription } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
@@ -151,28 +151,56 @@ export function CustomFieldDefinitionDialog({ ownerType, definition, open, onOpe
   const t = useMessages(customFieldMessages);
   const currencyCode = useCurrency().code;
   const context = useMemo(() => ({ decimalPlaces: getDecimalPlaces(currencyCode), currencyCode }), [currencyCode]);
-  const [draft, setDraft] = useState<Draft>(() => draftOf(definition, context));
   // The key follows the name until the merchant types their own (clearing it follows the name again).
   // Editing history, not content: it never makes the dialog dirty.
   const [keyEdited, setKeyEdited] = useState(definition !== null);
   const [errors, setErrors] = useState<Errors>({});
   const save = useSaveCustomFieldDefinition();
-  const reset = save.reset;
   const queryClient = useQueryClient();
   // Keys this dialog has sent a create for since it opened.
   const sentKeys = useRef(new Set<string>());
+  const storefrontAllowed = customFieldOwnerIsStorefront(ownerType);
+  const creating = definition === null;
+
+  const bodyOf = (draft: Draft) => ({
+    name: draft.name.trim(),
+    description: draft.description.trim() || null,
+    validations: validationsOf(draft, context),
+    ...(storefrontAllowed ? { storefrontVisible: draft.storefrontVisible } : {}),
+  });
+  const latestDefinitions = async () => (await queryClient.fetchQuery({ ...customFieldDefinitionsQueryOptions(), staleTime: 0 })).definitions;
+  const form = useRecordDialog(definition, {
+    open,
+    onOpenChange,
+    toDraft: (from) => draftOf(from, context),
+    revisionOf: (from) => from.revision,
+    latest: async () => (await latestDefinitions()).find(({ id }) => id === definition!.id),
+    send: async (draft, from, changed) => {
+      if (from) {
+        await save.mutateAsync({ id: from.id, body: { ...changed(bodyOf), expectedRevision: from.revision } });
+        return;
+      }
+      const body = { storefrontVisible: false, ...bodyOf(draft), ownerType, key: draft.key.trim(), type: typeOf(draft) };
+      const sentBefore = sentKeys.current.has(body.key);
+      sentKeys.current.add(body.key);
+      await save.mutateAsync({ id: null, body }).catch(async (error: unknown) => {
+        // This dialog's own earlier create (its answer lost) made the field: that is a success.
+        if (!sentBefore || readAdminApiErrorCode(error) !== "custom_field_key_taken" || !await createdAlready(body)) throw error;
+      });
+    },
+    fields: (path) => path === "storefrontVisible" ? "custom-field-definition-storefront" : `custom-field-definition-${path}`,
+    onSaved: () => toast.success(t(creating ? "created" : "saved")),
+  });
+  const { draft, setDraft, busy, error: saveError } = form;
+  const { requestClose, discardDialog } = useDirtyDialogClose(form);
 
   useEffect(() => {
     if (!open) return;
-    setDraft(draftOf(definition, context));
-    setKeyEdited(definition !== null);
+    setKeyEdited(!creating);
     setErrors({});
     sentKeys.current = new Set();
-    reset();
-  }, [open, definition, reset, context]);
+  }, [open, creating]);
 
-  const dirty = !sameFormValue(draft, draftOf(definition, context));
-  const { requestClose, discardDialog } = useDirtyDialogClose({ dirty, busy: save.isPending, onClose: () => onOpenChange(false) });
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => {
     setDraft((current) => {
       const next = { ...current, [key]: value };
@@ -200,17 +228,13 @@ export function CustomFieldDefinitionDialog({ ownerType, definition, open, onOpe
       default: return t("issue.invalid_validation");
     }
   };
-  const storefrontAllowed = customFieldOwnerIsStorefront(ownerType);
-  const creating = definition === null;
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const found: Errors = {};
-    const name = draft.name.trim();
-    if (!name) found.name = t("nameRequired");
+    if (!draft.name.trim()) found.name = t("nameRequired");
     if (creating && !isCustomFieldKey(draft.key.trim())) found.key = t("keyInvalid");
-    const validations = validationsOf(draft, context);
-    const checked = parseCustomFieldValidations(type, validations, context);
+    const checked = parseCustomFieldValidations(type, validationsOf(draft, context), context);
     if (!checked.ok) {
       const setting = checked.issue.validation ?? "validations";
       found[setting] = settingProblem(setting);
@@ -221,62 +245,21 @@ export function CustomFieldDefinitionDialog({ ownerType, definition, open, onOpe
       if (first) document.getElementById(first[1])?.focus();
       return;
     }
-    const description = draft.description.trim() || null;
-    const onSuccess = () => {
-      toast.success(t(creating ? "created" : "saved"));
-      onOpenChange(false);
-    };
-    if (creating) {
-      const body = {
-        ownerType,
-        name,
-        key: draft.key.trim(),
-        description,
-        type,
-        validations,
-        storefrontVisible: storefrontAllowed && draft.storefrontVisible,
-      };
-      if (save.isPending) return;
-      const sentBefore = sentKeys.current.has(body.key);
-      sentKeys.current.add(body.key);
-      save.mutate({ id: null, body }, {
-        onSuccess,
-        onError: async (error) => {
-          // This dialog's own earlier create (its answer lost) made the field: that is a success.
-          if (!sentBefore || readAdminApiErrorCode(error) !== "custom_field_key_taken" || !await createdAlready(body)) return;
-          save.reset();
-          onSuccess();
-        },
-      });
-    } else {
-      save.mutate({
-        id: definition.id,
-        body: {
-          expectedRevision: definition.revision,
-          name,
-          description,
-          validations,
-          ...(storefrontAllowed ? { storefrontVisible: draft.storefrontVisible } : {}),
-        },
-      }, { onSuccess });
-    }
+    form.submit();
   };
 
   /** Whether the field this dialog asked for exists now, as asked (key, type and name). */
-  const createdAlready = async (body: { ownerType: CustomFieldOwnerType; key: string; type: CustomFieldType; name: string }) => {
-    try {
-      const { definitions } = await queryClient.fetchQuery({ ...customFieldDefinitionsQueryOptions(), staleTime: 0 });
-      return definitions.some((field) => field.ownerType === body.ownerType && field.namespace === CUSTOM_FIELD_MERCHANT_NAMESPACE
-        && field.key === body.key && field.type === body.type && field.name === body.name);
-    } catch {
-      return false;
-    }
-  };
+  const createdAlready = (body: { key: string; type: CustomFieldType; name: string }) => latestDefinitions().then(
+    (definitions) => definitions.some((field) => field.ownerType === ownerType && field.namespace === CUSTOM_FIELD_MERCHANT_NAMESPACE
+      && field.key === body.key && field.type === body.type && field.name === body.name),
+    () => false,
+  );
 
-  const keyTaken = save.error !== null && readAdminApiErrorCode(save.error) === "custom_field_key_taken";
-  const serverError = save.error && !keyTaken
-    ? readAdminApiErrorCode(save.error) === "custom_field_in_theme" ? t("inTheme")
-      : isAdminApiConflictError(save.error) ? t("conflict") : getServerFnError(save.error, t("saveFailed"))
+  const saveCode = saveError ? readAdminApiErrorCode(saveError) : null;
+  const keyTaken = saveCode === "custom_field_key_taken";
+  const serverError = saveError && !keyTaken
+    ? saveCode === "custom_field_in_theme" ? t("inTheme")
+      : isAdminApiConflictError(saveError) ? t("conflict") : getServerFnError(saveError, t("saveFailed"))
     : null;
   const keyError = errors.key ?? (keyTaken ? t("keyTaken") : undefined);
   const binding = `${definition?.namespace ?? CUSTOM_FIELD_MERCHANT_NAMESPACE}.${draft.key || "key"}`;
@@ -440,8 +423,8 @@ export function CustomFieldDefinitionDialog({ ownerType, definition, open, onOpe
             ) : null}
           </form>
           <DialogFooter>
-            <Button type="button" variant="outline" disabled={save.isPending} onClick={requestClose}>{t("cancel")}</Button>
-            <Button type="submit" form="custom-field-definition-form" loading={save.isPending}>{t(creating ? "create" : "save")}</Button>
+            <Button type="button" variant="outline" disabled={busy} onClick={requestClose}>{t("cancel")}</Button>
+            <Button type="submit" form="custom-field-definition-form" loading={busy}>{t(creating ? "create" : "save")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

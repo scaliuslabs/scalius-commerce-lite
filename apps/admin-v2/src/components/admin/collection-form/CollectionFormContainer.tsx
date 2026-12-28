@@ -11,7 +11,6 @@ import {
 import { FormContainer } from "~/components/admin/shared/FormContainer";
 import { RecordSearchListing } from "~/components/admin/search-listing/RecordSearchListing";
 import { SaveConflict, SaveNotCompleted } from "~/components/admin/shared/SaveBar";
-import { copyValues, rebaseForm } from "~/components/admin/shared/use-form-save-bar";
 import { normalizeCollectionConfig } from "@scalius/core/modules/collections/browser";
 import { AdminApiResponseError } from "~/lib/admin-api-error";
 import { useTranslateMenuItem } from "~/components/admin/translations/TranslateMenuItem";
@@ -21,7 +20,7 @@ import { catalogMessages } from "~/i18n/catalog";
 import { collectionFormMessages } from "~/i18n/collection-form";
 import { resourceMessages } from "~/i18n/resource";
 import { apiData } from "~/lib/api";
-import { collectionQueryOptions } from "~/lib/api-query-options/collections";
+import { collectionQueryOptions, type CollectionDetail } from "~/lib/api-query-options/collections";
 import { queryKeys } from "~/lib/query-keys";
 import { StatusBadge } from "../resource/StatusBadge";
 import { CollectionContentSection } from "./CollectionContentSection";
@@ -39,7 +38,7 @@ import { LazyCustomFieldsCard } from "../custom-fields/LazyCustomFieldsCard";
 import { AppActionsMenu } from "../apps/ui/AppActionsMenu";
 import { AppResourceCards } from "../apps/ui/AppResourceCards";
 import { richTextOrNull } from "~/lib/rich-text-value";
-import { sortedUniqueStrings } from "~/lib/form-values";
+import { sortedUniqueStrings, type ChangedBody } from "~/lib/form-values";
 
 const DEFAULT_CONFIG = {
   source: "manual" as const,
@@ -51,6 +50,31 @@ const DEFAULT_CONFIG = {
 } as const;
 
 const EMPTY_PRODUCTS: Product[] = [];
+
+/** The saved collection as editor values. */
+export function collectionFormValues(collection: CollectionDetail) {
+  const config = normalizeCollectionConfig(collection.config);
+  return {
+    id: collection.id,
+    version: collection.revision,
+    name: collection.name,
+    description: collection.description,
+    content: collection.content,
+    presentation: collection.presentation,
+    isActive: collection.isActive,
+    canonicalPath: collection.canonicalPath,
+    noIndex: collection.noIndex,
+    excludeFromSitemap: collection.excludeFromSitemap,
+    metaTitle: collection.metaTitle,
+    metaDescription: collection.metaDescription,
+    config: { ...config, categoryIds: sortedUniqueStrings(config.categoryIds) },
+  };
+}
+
+/** The body carries the fields only: the form's id and version name the record. */
+function toCollectionInput({ id: _id, version: _version, ...fields }: CollectionFormValues) {
+  return { ...fields, config: { ...fields.config, featuredProductId: fields.config.featuredProductId || "" } };
+}
 
 /**
  * The collection editor. Main column: title and description, products,
@@ -117,7 +141,7 @@ export function CollectionForm({
     return selectedProductIds.map((id) => byId.get(id) ?? { id, name: loadingName });
   }, [knownProducts, selectedProductIds, loadingName]);
 
-  const saveCollection = async (values: CollectionFormValues) => {
+  const saveCollection = async (values: CollectionFormValues, changed: ChangedBody<CollectionFormValues>) => {
     if (
       values.isActive &&
       values.config.source === "dynamic" &&
@@ -130,24 +154,17 @@ export function CollectionForm({
     }
     setIsSubmitting(true);
     try {
-      // The form's id and version name the record; the body carries its fields only.
-      const { id: _id, version: _version, ...fields } = values;
-      const submission = {
-        ...fields,
-        config: {
-          ...fields.config,
-          featuredProductId: fields.config.featuredProductId || "",
-        },
-      };
       let savedCollectionId: string;
       let saved: { id: string; version: number };
       if (isEdit) {
         const entityId = defaultValues?.id || values.id;
         const expectedVersion = values.version || defaultValues?.version;
         if (!entityId || !expectedVersion) throw new SaveNotCompleted(tr("saveFailedHelp"));
+        const { config, ...fields } = changed(toCollectionInput);
         const result = await apiData(putApiV1AdminCollectionsById({
           path: { id: entityId },
-          body: { ...submission, expectedRevision: expectedVersion },
+          // The products and layout merge field by field too.
+          body: { ...fields, ...(config ? { config: changed((from) => toCollectionInput(from).config) } : {}), expectedRevision: expectedVersion },
         })).catch((error: unknown) => {
           if (error instanceof AdminApiResponseError && error.code === "collection_revision_conflict") throw new SaveConflict();
           throw error;
@@ -155,7 +172,7 @@ export function CollectionForm({
         saved = { id: result.collection.id, version: result.collection.revision };
         savedCollectionId = entityId;
       } else {
-        const { collection } = await apiData(postApiV1AdminCollections({ body: submission }));
+        const { collection } = await apiData(postApiV1AdminCollections({ body: toCollectionInput(values) }));
         saved = { id: collection.id, version: collection.revision };
         savedCollectionId = collection.id;
       }
@@ -235,15 +252,10 @@ export function CollectionForm({
       form={form}
       onSave={saveCollection}
       savedValues={(result) => result as Partial<CollectionFormInput>}
-      reload={isEdit && defaultValues?.id ? async () => {
-        const latest = await queryClient.fetchQuery({ ...collectionQueryOptions(defaultValues.id!), staleTime: 0 });
-        const config = normalizeCollectionConfig(latest.config);
-        rebaseForm(form, copyValues(form.formState.defaultValues as CollectionFormInput), {
-          ...latest,
-          version: latest.revision,
-          config: { ...config, categoryIds: sortedUniqueStrings(config.categoryIds) },
-        });
-      } : undefined}
+      record={isEdit ? defaultValues as CollectionFormInput : undefined}
+      latest={isEdit && defaultValues?.id
+        ? async () => collectionFormValues(await queryClient.fetchQuery({ ...collectionQueryOptions(defaultValues.id!), staleTime: 0 }))
+        : undefined}
       unsavedLabel={isEdit ? undefined : tf("unsavedCollection")}
       savedMessage={tf("saved")}
     >

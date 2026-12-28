@@ -1,6 +1,6 @@
 import { createFileRoute, notFound, redirect } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { CategoryForm } from "~/components/admin/CategoryForm";
+import { CategoryForm, categoryFormValues } from "~/components/admin/CategoryForm";
 import { categoryFormOptionsQueryOptions, categoryQueryOptions } from "~/lib/api-query-options/categories";
 import { RouteErrorComponent } from "~/lib/route-error";
 import { nullForAdminApiNotFound } from "~/lib/admin-api-error";
@@ -28,15 +28,6 @@ export const Route = createFileRoute("/admin/categories/$categoryId/edit")({
 
 function EditCategoryPage() {
   const { categoryId } = Route.useParams();
-  const { data: categoryData } = useSuspenseQuery(categoryQueryOptions(categoryId));
-
-  const c = categoryData;
-  const defaultValues = {
-    ...c,
-    image: c.imageUrl
-      ? { id: `temp_${c.id}`, url: c.imageUrl, filename: c.imageUrl.split("/").pop() || "", size: 0, createdAt: new Date() }
-      : null,
-  };
-
-  return <CategoryForm defaultValues={defaultValues} isEdit publishReadiness={c.publishReadiness} />;
+  const { data } = useSuspenseQuery(categoryQueryOptions(categoryId));
+  return <CategoryForm defaultValues={categoryFormValues(data)} isEdit publishReadiness={data.publishReadiness} />;
 }

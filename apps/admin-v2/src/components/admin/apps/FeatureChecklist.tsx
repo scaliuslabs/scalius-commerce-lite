@@ -17,7 +17,7 @@ import { enableAppFeature } from "~/lib/api-mutations/apps";
 import { queryKeys } from "~/lib/query-keys";
 import { providerConfigured } from "./app-settings-draft";
 import { featureProviders, serviceGroups } from "./app-services";
-import { useAppMutationResult } from "./AppDialogs";
+import { useAppMutationResult } from "./use-app-mutation-result";
 import { FeatureAccess, hasFeatureAccess } from "./AppFeatures";
 import { useCommand } from "~/lib/use-command";
 

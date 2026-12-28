@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useCreateDraft } from "~/components/admin/shared/use-create-draft";
+import { LazyCreateDraft } from "~/components/admin/shared/LazyCreateDraft";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
@@ -22,7 +22,6 @@ import { ReadOnlyNotice } from "~/components/admin/resource/ReadOnlyNotice";
 import { SettingsField } from "~/components/admin/settings/SettingsPage";
 import {
   SaveBarProvider,
-  SaveConflict,
   SaveErrorBanner,
   SaveNotCompleted,
   useSaveBar,
@@ -30,6 +29,7 @@ import {
   problemsAt,
 } from "~/components/admin/shared/SaveBar";
 import { usePermissions } from "~/contexts/PermissionContext";
+import { useRecordDraft } from "~/hooks/use-record-draft";
 import { isAdminApiConflictError } from "~/lib/admin-api-error";
 import { createCustomerSegment, updateCustomerSegment } from "~/lib/api-mutations/customers";
 import { customFieldDefinitionsQueryOptions } from "~/lib/api-query-options/custom-fields";
@@ -57,8 +57,7 @@ import { Page } from "~/components/admin/resource/Page";
 /**
  * A saved customer segment, or a new one: name and description, the filters
  * (Shopify-style rows: match all or any, add a filter, edit or remove each)
- * and a live preview. Saving uses the page's save bar; a save that lost to
- * someone else's offers to reload their version under these edits.
+ * and a live preview. Saving uses the page's save bar.
  */
 export function SegmentEditor({ segment }: { segment: CustomerSegment | null }) {
   const t = useMessages(customerSegmentMessages);
@@ -70,6 +69,13 @@ export function SegmentEditor({ segment }: { segment: CustomerSegment | null }) 
     </ErrorBoundary>
   );
 }
+
+/** The request body of a draft whose filters are complete (Save refuses any other). */
+const segmentBody = (draft: SegmentDraft) => ({
+  name: draft.name.replace(/\s+/g, " ").trim(),
+  description: draft.description.trim() || null,
+  definition: definitionFromDraft(draft).definition!,
+});
 
 function SegmentEditorPage({ segment }: { segment: CustomerSegment | null }) {
   const t = useMessages(customerSegmentMessages);
@@ -83,13 +89,31 @@ function SegmentEditorPage({ segment }: { segment: CustomerSegment | null }) {
   const exporter = useSegmentExport();
   const [deleting, setDeleting] = useState(false);
 
-  // The version the draft was loaded at (its revision and content) and the draft itself.
-  const [base, setBase] = useState(() => ({ revision: segment?.revision ?? 0, draft: draftFromSegment(segment) }));
-  const [draft, setDraft] = useState<SegmentDraft>(base.draft);
+  const { draft, setDraft, base, entry } = useRecordDraft(segment, {
+    toDraft: draftFromSegment,
+    revisionOf: (from) => from.revision,
+    latest: () => queryClient.fetchQuery({ ...customerSegmentQueryOptions(segment!.id), staleTime: 0 }),
+    send: async (next, from, changed) => {
+      if (!from) {
+        const created = await createCustomerSegment(segmentBody(next));
+        queryClient.setQueryData(customerSegmentQueryOptions(created.id).queryKey, created);
+        void queryClient.invalidateQueries({ queryKey: queryKeys.customers.segments(), exact: true });
+        // Still saving, so leaving the new-segment page isn't blocked.
+        void navigate({ to: "/admin/customers/segments/$segmentId", params: { segmentId: created.id }, replace: true });
+        return;
+      }
+      const saved = await updateCustomerSegment(from.id, from.revision, changed(segmentBody));
+      queryClient.setQueryData(customerSegmentQueryOptions(from.id).queryKey, saved);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.customers.segments(), exact: true });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.customers.segmentCount(from.id) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.customers.list() });
+    },
+    fields: (path) => ({ name: "segment-name", description: "segment-description" } as Record<string, string>)[path],
+    describe: (path) => path === "conditions" ? t("filters") : undefined,
+  });
   const { definition, problems } = useMemo(() => definitionFromDraft(draft), [draft]);
   const nameProblem = segmentNameProblem(draft.name);
-  const dirty = canEdit && !sameSegmentDraft(draft, base.draft);
-  useCreateDraft({ enabled: !segment && canEdit, read: () => draft, restore: setDraft });
+  const dirty = canEdit && entry.dirty && !sameSegmentDraft(draft, draftFromSegment(base));
   const hasCustomField = draft.conditions.some((condition) => condition.field === "custom_field");
   const definitions = useQuery({ ...customFieldDefinitionsQueryOptions(), enabled: hasCustomField });
   const customerFields = definitions.isError
@@ -98,44 +122,8 @@ function SegmentEditorPage({ segment }: { segment: CustomerSegment | null }) {
 
   const update = (patch: Partial<SegmentDraft>) => setDraft((current) => ({ ...current, ...patch }));
 
-  const latest = () => queryClient.fetchQuery({ ...customerSegmentQueryOptions(segment!.id), staleTime: 0 });
-
-  const save = async () => {
-    if (!definition || nameProblem) throw new SaveNotCompleted(t("fixFilters"));
-    const sent = draft;
-    const body = {
-      name: sent.name.replace(/\s+/g, " ").trim(),
-      description: sent.description.trim() || null,
-      definition,
-    };
-    try {
-      if (!segment) {
-        const created = await createCustomerSegment(body);
-        queryClient.setQueryData(customerSegmentQueryOptions(created.id).queryKey, created);
-        setBase({ revision: created.revision, draft: sent });
-        void queryClient.invalidateQueries({ queryKey: queryKeys.customers.segments(), exact: true });
-        // Still saving, so leaving the new-segment page isn't blocked.
-        void navigate({ to: "/admin/customers/segments/$segmentId", params: { segmentId: created.id }, replace: true });
-        return;
-      }
-      const saved = await updateCustomerSegment(segment.id, base.revision, body);
-      queryClient.setQueryData(customerSegmentQueryOptions(segment.id).queryKey, saved);
-      setBase({ revision: saved.revision, draft: sent });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.customers.segments(), exact: true });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.customers.segmentCount(segment.id) });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.customers.list() });
-    } catch (error) {
-      if (!isAdminApiConflictError(error)) throw error;
-      // 409: someone saved first, or the name is taken. The saved revision tells which.
-      if (segment) {
-        const current = await latest().catch(() => null);
-        if (!current || current.revision !== base.revision) throw new SaveConflict(t("segmentChanged"));
-      }
-      throw new SaveNotCompleted(t("nameTaken"));
-    }
-  };
-
   useSaveBar({
+    ...entry,
     label: t("segment"),
     dirty,
     locked: !canEdit,
@@ -150,15 +138,15 @@ function SegmentEditorPage({ segment }: { segment: CustomerSegment | null }) {
         return [conditionNoteId(key), problem && `${t(`field.${field}` as CustomerSegmentMessageKey)}: ${conditionProblemText(t, problem)}`];
       })),
     }),
-    save,
-    discard: () => setDraft(base.draft),
-    // After a conflict: the latest saved version becomes the base; these edits stay.
-    reload: segment
-      ? async () => {
-          const current = await latest();
-          setBase({ revision: current.revision, draft: draftFromSegment(current) });
-        }
-      : undefined,
+    save: async () => {
+      if (!definition || nameProblem) throw new SaveNotCompleted(t("fixFilters"));
+      try {
+        await entry.save();
+      } catch (error) {
+        // Another save was merged already: what is refused still is the name.
+        throw isAdminApiConflictError(error) ? new SaveNotCompleted(t("nameTaken")) : error;
+      }
+    },
   });
 
   const addCondition = (field: CustomerSegmentField) =>
@@ -169,7 +157,7 @@ function SegmentEditorPage({ segment }: { segment: CustomerSegment | null }) {
     <Page width="form" className="pb-6">
       <PageHeader
         backTo="/admin/customers/segments"
-        title={segment ? base.draft.name : t("newSegment")}
+        title={segment ? segment.name : t("newSegment")}
         actions={segment ? (
           <>
             <Button variant="outline" asChild>
@@ -185,6 +173,7 @@ function SegmentEditorPage({ segment }: { segment: CustomerSegment | null }) {
       />
       <div className="flex flex-col gap-4">
         <SaveErrorBanner />
+        <LazyCreateDraft enabled={!segment && canEdit} read={() => draft} restore={setDraft} />
         {canEdit ? null : <ReadOnlyNotice />}
         <fieldset disabled={!canEdit} className="min-w-0">
           <div className="grid gap-4 lg:grid-cols-3">

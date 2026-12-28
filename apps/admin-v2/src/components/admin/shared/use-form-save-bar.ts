@@ -3,7 +3,7 @@ import type { FieldErrors, FieldValues, Path, PathValue, UseFormReturn } from "r
 import { translate } from "~/i18n";
 import { resourceMessages } from "~/i18n/resource";
 import { fieldErrorMessages } from "~/i18n/save-bar";
-import { sameFormValue } from "~/lib/form-values";
+import { changedBody, sameFormValue, type ChangedBody } from "~/lib/form-values";
 import { SaveNeedsFixes, SaveNotCompleted, useSaveBar, useSaveScope, type SaveProblem } from "./SaveBar";
 
 export { SaveNotCompleted };
@@ -13,13 +13,25 @@ interface FormSaveBarOptions<T extends FieldValues, R extends FieldValues> {
   saving: boolean;
   /** The merchant may not save (role, fail-closed lock). */
   locked?: boolean;
-  /** Saves valid values; throws when the save failed. */
-  save: (values: R) => Promise<unknown>;
+  /**
+   * Saves valid values; throws when the save failed. `changed(toBody)` is the
+   * part of the request body this person changed: what an update sends.
+   */
+  save: (values: R, changed: ChangedBody<R>) => Promise<unknown>;
   /** Fields the server set on save (a new id, the next revision), from what `save` resolved with. */
   savedValues?: (result: unknown) => Partial<T>;
-  /** After a revision conflict: loads the latest saved record under the merchant's edits. */
+  /**
+   * The saved record as its query reads it now, as form values. A newer one
+   * (another save, a page opened on a cached record) moves under the edits,
+   * unless both changed the same field: that save is refused and `reload` offered.
+   */
+  record?: T;
+  /** After a revision conflict: puts the latest saved record under the merchant's edits (`rebaseForm`). */
   reload?: () => Promise<unknown>;
 }
+
+/** The version a form's values carry (a collection's is `version`). */
+export const versionOf = (values: { revision?: number; version?: number } | undefined) => values?.revision ?? values?.version ?? 0;
 
 /** A deep copy of form values (plain objects, arrays, dates; files and other instances as they are). */
 export function copyValues<T>(value: T): T {
@@ -35,18 +47,19 @@ export function copyValues<T>(value: T): T {
  * Makes `saved` the form's last-saved values without losing work: a field the
  * merchant changed since `before` was taken (while a save was on its way, or
  * before a reload) keeps the edit and stays dirty; every other field takes
- * its saved value.
+ * its saved value. `merged` says what an edit looks like on top of a version
+ * someone else saved (`takeNewerRecord`).
  */
 export function rebaseForm<T extends FieldValues, C, R extends FieldValues>(
   form: UseFormReturn<T, C, R>,
   before: T,
   saved: T,
+  merged?: T,
 ) {
   const current = form.getValues();
   form.reset(saved, { keepValues: true });
   for (const key of Object.keys({ ...saved, ...current }) as Array<Path<T>>) {
-    const edited = !sameFormValue(current[key], before[key]);
-    const next = (edited ? current[key] : saved[key]) as PathValue<T, Path<T>>;
+    const next = (merged ?? (sameFormValue(current[key], before[key]) ? saved : current))[key] as PathValue<T, Path<T>>;
     // Marks the edits dirty again (reset cleared the list) and puts saved values in place.
     if (!sameFormValue(next, current[key]) || !sameFormValue(next, saved[key])) form.setValue(key, next, { shouldDirty: true });
   }
@@ -124,9 +137,16 @@ export function useFormSaveBar<T extends FieldValues, R extends FieldValues>({
   locked = false,
   save,
   savedValues,
+  record,
   reload,
 }: FormSaveBarOptions<T, R>) {
   const isDirty = useFormDirty(form);
+  const saved = () => form.formState.defaultValues as T;
+  React.useEffect(() => {
+    if (record && !saving && versionOf(record) > versionOf(saved())) {
+      void import("./take-newer-record").then(({ takeNewerRecord }) => takeNewerRecord(form, record));
+    }
+  });
   const { errors } = form.formState;
   const latestLocked = React.useRef(locked);
   latestLocked.current = locked;
@@ -144,7 +164,12 @@ export function useFormSaveBar<T extends FieldValues, R extends FieldValues>({
             async (values) => {
               if (latestLocked.current) throw new SaveNotCompleted(translate(resourceMessages, "readOnly")).as("refused");
               const sent = copyValues(form.getValues());
-              const result = await save(values);
+              // The same values with every edit undone: their bodies differ by the edits alone.
+              const before = { ...values };
+              for (const key of Object.keys({ ...saved(), ...sent })) {
+                if (!sameFormValue(sent[key], saved()[key])) (before as FieldValues)[key] = saved()[key];
+              }
+              const result = await save(values, changedBody(values, before));
               rebaseForm(form, sent, { ...sent, ...savedValues?.(result) });
               resolve();
             },

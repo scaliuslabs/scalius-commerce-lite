@@ -20,6 +20,7 @@ import { OrderFormRouteError } from "../-OrderFormRouteError";
 import { orderEditState, savedDeliveryMethod } from "../-order-form-route-state";
 import { formItems, formProducts } from "~/components/admin/order-form/order-form-data";
 import { pageHead } from "~/i18n/page-titles";
+import { loadEditorRecord } from "~/lib/route-query-warming";
 
 export const Route = createFileRoute("/admin/orders/$orderId/edit")({
   loader: async ({ context: { queryClient }, params }) => {
@@ -27,7 +28,7 @@ export const Route = createFileRoute("/admin/orders/$orderId/edit")({
       // Always fresh: the saved version and the edit rules must match the server.
       queryClient.fetchQuery({ ...orderFormDataQueryOptions(params.orderId), staleTime: 0 }),
       // The cash still to collect, for the review's "before → after" line, and the delivery method.
-      queryClient.ensureQueryData(orderQueryOptions(params.orderId)),
+      loadEditorRecord(queryClient, orderQueryOptions(params.orderId)),
     ]);
     const { shippingMethodId, shippingMethodKind, savedShippingMethod } = savedDeliveryMethod(order);
     return {

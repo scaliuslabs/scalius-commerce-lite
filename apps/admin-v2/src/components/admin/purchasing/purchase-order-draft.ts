@@ -1,6 +1,5 @@
 // The purchase order editor's working copy: the header fields as typed and
-// one line per SKU. It turns into the API body only when valid, and its body
-// is what "unsaved changes" compares.
+// one line per SKU. It turns into the API body only when valid.
 import type { InventoryVariant } from "~/lib/api-query-options/inventory";
 import {
   PURCHASING_MAX_LINES,
@@ -149,9 +148,4 @@ export function draftBody(draft: PurchaseOrderDraft, decimals: number): Purchase
       unitCostMinor: sentCost(line.unitCost, decimals),
     })),
   };
-}
-
-/** What "unsaved changes" compares: the body the draft would send. */
-export function draftFingerprint(draft: PurchaseOrderDraft, decimals: number): string {
-  return JSON.stringify(draftBody(draft, decimals));
 }

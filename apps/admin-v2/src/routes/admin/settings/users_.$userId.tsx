@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "~/lib/toast";
@@ -31,16 +31,18 @@ import {
 } from "~/components/admin/settings/UsersSettings";
 import {
   accessChanges,
+  accessFromMarks,
+  accessMarks,
   canGrantRole,
   effectivePermissions,
   getStaffStatus,
-  normalizeAccess,
-  sameAccess,
   setAccessPermissions,
   staffActions,
+  type StaffAccess,
   type StaffActions,
   type StaffStatus,
 } from "~/components/admin/settings/staff-access";
+import { useRecordDraft } from "~/hooks/use-record-draft";
 import { apiClient, apiData } from "~/lib/api";
 import { AdminApiResponseError } from "~/lib/admin-api-error";
 import type { AdminUser } from "~/lib/api-query-options/rbac";
@@ -143,6 +145,8 @@ function ResendInvite({ member, status }: { member: AdminUser; status: StaffStat
   );
 }
 
+const accessOf = (member: AdminUser): StaffAccess => ({ roleIds: member.roles.map((role) => role.id), ...member.overrides });
+
 function StaffAccessForm({ member }: { member: AdminUser }) {
   const t = useMessages(usersMessages);
   const common = useMessages(settingsMessages);
@@ -150,39 +154,39 @@ function StaffAccessForm({ member }: { member: AdminUser }) {
   const refresh = useAccessRefresh();
   const { data: roles, isError, refetch } = useQuery(rolesQuery);
   const viewer = useGiver(roles);
-  const saved = useMemo(
-    () => normalizeAccess({ roleIds: member.roles.map((role) => role.id), ...member.overrides }),
-    [member],
-  );
-  const [draft, setDraft] = useState(saved);
+  const { draft: marks, setDraft: setMarks, base, entry } = useRecordDraft(member, {
+    toDraft: (from) => accessMarks(accessOf(from!)),
+    send: async (next, from) => {
+      const changes = accessChanges(accessOf(from!), accessFromMarks(next));
+      const userId = member.id;
+      try {
+        for (const roleId of changes.addRoles) await apiData(postApiV1AdminRbacUserRoles({ body: { userId, roleId } }));
+        for (const roleId of changes.removeRoles) await apiData(deleteApiV1AdminRbacUserRoles({ body: { userId, roleId } }));
+        for (const { permission, granted } of changes.setOverrides) {
+          await apiData(postApiV1AdminRbacUserPermissions({ body: { userId, permission, granted } }));
+        }
+        for (const permission of changes.clearOverrides) {
+          await apiData(deleteApiV1AdminRbacUserPermissions({ body: { userId, permission } }));
+        }
+      } finally {
+        // Some calls may have landed before a failure; always reload what's true.
+        await refresh();
+      }
+    },
+  });
+  const saved = accessOf(base!);
+  const draft = accessFromMarks(marks);
+  const setDraft = (next: StaffAccess) => setMarks(accessMarks(next));
   // A partial list would turn into wrong changes; don't edit what we can't fully see.
   const locked = !roles || member.rolesTruncated || member.overridesTruncated;
   const noRole = draft.roleIds.length === 0;
-  const save = useCommand({
-    mutationFn: async () => {
-      const changes = accessChanges(saved, draft);
-      const userId = member.id;
-      for (const roleId of changes.addRoles) await apiData(postApiV1AdminRbacUserRoles({ body: { userId, roleId } }));
-      for (const roleId of changes.removeRoles) await apiData(deleteApiV1AdminRbacUserRoles({ body: { userId, roleId } }));
-      for (const { permission, granted } of changes.setOverrides) {
-        await apiData(postApiV1AdminRbacUserPermissions({ body: { userId, permission, granted } }));
-      }
-      for (const permission of changes.clearOverrides) {
-        await apiData(deleteApiV1AdminRbacUserPermissions({ body: { userId, permission } }));
-      }
-    },
-    // Some calls may have landed before a failure; always reload what's true.
-    onSettled: refresh,
-  });
   useSaveBar({
-    dirty: !sameAccess(saved, draft),
-    saving: save.isPending,
+    ...entry,
     locked,
     problems: problemsAt({ "staff-roles": noRole && t("pickRole") }),
-    save: () => save.mutateAsync().catch((error: unknown) => {
+    save: () => entry.save().catch((error: unknown) => {
       throw saveFailure(error, t, common("saveFailed"));
     }),
-    discard: () => setDraft(saved),
   });
   if (isError) return <SettingsLoadFailure title={t("roles")} onRetry={refetch} />;
   if (!roles) return <SettingsCardLoading />;

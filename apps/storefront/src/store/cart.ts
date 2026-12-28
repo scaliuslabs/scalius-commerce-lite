@@ -209,6 +209,8 @@ const DISCOUNT_CODE_PATTERN = /^[A-Z0-9_-]{1,50}$/;
 const MAX_CART_LINE_PATCHES = 100;
 
 const MAX_CART_ID_LENGTH = 160;
+/** The longest product name the store takes (`PRODUCT_NAME_MAX_LENGTH`). */
+const MAX_CART_NAME_LENGTH = 255;
 const MAX_CART_LINE_KEY_LENGTH = 512;
 const PROPERTY_KEY_PATTERN = /^[a-z0-9_]{1,40}$/;
 /** A buyer input's key: the product's own (`engraving`) or an app's line input (`<app id>.<key>`). */
@@ -527,7 +529,9 @@ const pricedForOf = (value: unknown): { pricedFor?: string } =>
   typeof value === "string" && /^(?:[A-Z]{2}|pickup)$/.test(value) ? { pricedFor: value } : {};
 
 /** A line's name as the cart keeps it. */
-const storedName = (name: string) => name.trim().slice(0, MAX_CART_ID_LENGTH);
+const storedName = (name: string) => name.trim().slice(0, MAX_CART_NAME_LENGTH);
+/** A name the line can show: words, not an identity, so its length never refuses the line. */
+const isCartName = (name: unknown): name is string => typeof name === "string" && storedName(name) !== "";
 
 function normalizeStoredCartItem(value: unknown): VariantCartItem | null {
   if (!isRecord(value)) return null;
@@ -1411,7 +1415,7 @@ function validateNewPatchItem(
     return "invalid_variant";
   }
   if (
-    !isValidIdentity(item.name) ||
+    !isCartName(item.name) ||
     typeof item.price !== "number" ||
     !Number.isFinite(item.price) ||
     item.price < 0
@@ -1441,7 +1445,7 @@ function validateExistingItemReplacement(
     return "invalid_variant";
   }
   if (
-    !isValidIdentity(item.name) ||
+    !isCartName(item.name) ||
     typeof item.price !== "number" ||
     !Number.isFinite(item.price) ||
     item.price < 0

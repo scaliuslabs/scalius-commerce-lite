@@ -6,7 +6,7 @@ import { compileJq } from "./jq.js";
 import { callTool, toolError, type Audience, type ToolResult } from "./mcp-client.js";
 import { findOperation, getIndexedOperations, isObjectOperationId } from "./openapi.js";
 import { renderHuman, renderTable, rowsOf, writeDiagnostic, writeLines, writeRawValues, writeResult } from "./output.js";
-import { selectPointers } from "./select.js";
+import { MAX_SELECT_POINTERS, selectPointers } from "./select.js";
 import type { IndexedOperation, OutputMode, ResolvedProfile, Runtime, StructuredInput } from "./types.js";
 
 // The agent-first commands: ask, search, describe, read, write and batch.
@@ -183,15 +183,34 @@ function hasQueryParameter(operation: IndexedOperation, name: string): boolean {
   return operation.pathParameters.some((parameter) => parameter.in === "query" && parameter.name === name);
 }
 
-/** A cursor that encodes a page number cannot survive a changed page size. */
-function isPageCursor(cursor: string | undefined): boolean {
-  if (!cursor?.startsWith("sc1.")) return false;
-  try {
-    const decoded = JSON.parse(Buffer.from(cursor.slice(4), "base64url").toString("utf8")) as unknown;
-    return isRecord(decoded) && "page" in decoded;
-  } catch {
-    return false;
-  }
+/** The query parameters a list continues from, in the order they are looked for. */
+const CURSOR_PARAMETERS = ["cursor", "after", "before", "movementCursor"] as const;
+/** Where a list that hands out no `meta.nextCursor` says which page this is and whether another follows. */
+const PAGING_FACTS = ["/pagination", "/pageInfo", "/page", "/limit", "/pageSize", "/total", "/totalPages", "/hasMore", "/next", "/nextOffset"];
+
+/**
+ * The query of the page after this one, in the way the list itself pages: a
+ * cursor, an offset or a page number. null on the last page. "unreachable"
+ * when the answer says more rows follow and the operation takes nothing that
+ * asks for them.
+ */
+function nextPageQuery(operation: IndexedOperation, query: Record<string, unknown>, data: unknown, rows: number, next?: string): Record<string, unknown> | "unreachable" | null {
+  if (!isRecord(data)) return null;
+  const paging = { ...data, ...(isRecord(data.pagination) ? data.pagination : {}) } as Record<string, unknown>;
+  const info = isRecord(data.pageInfo) ? data.pageInfo : {};
+  const more = info.hasNextPage ?? info.hasMore ?? paging.hasNextPage ?? paging.hasMore;
+  const { page: _page, ...rest } = query;
+  const parameter = CURSOR_PARAMETERS.find((name) => hasQueryParameter(operation, name));
+  const cursor = more === false ? undefined : [next, info.nextCursor, info.endCursor, paging.nextCursor, paging.next].find((value) => typeof value === "string" && value);
+  if (parameter && cursor) return { ...rest, [parameter]: cursor };
+  if (typeof paging.nextOffset === "number" && hasQueryParameter(operation, "offset")) return { ...rest, offset: paging.nextOffset };
+  const page = Number(query.page ?? 1);
+  const size = Number(paging.limit ?? paging.pageSize);
+  const follows = typeof more === "boolean" ? more
+    : typeof paging.totalPages === "number" ? page < paging.totalPages || (paging.totalIsCapped === true && rows >= size)
+      : typeof paging.total === "number" && page * size < paging.total;
+  if (!follows) return null;
+  return hasQueryParameter(operation, "page") ? { ...query, page: page + 1 } : "unreachable";
 }
 
 async function localOperation(runtime: Runtime, profile: ResolvedProfile, operationId: string): Promise<IndexedOperation> {
@@ -250,8 +269,9 @@ export async function read(runtime: Runtime, output: OutputOptions, operationId:
     return;
   }
 
-  // --all: follow nextCursor to the end, one record per line. A page cut to
-  // the byte budget is fetched again with fewer rows, so no row is skipped.
+  // --all: follow the list to its end, one record per line: nextCursor, else
+  // the list's own page, cursor or offset parameter. A page cut to the byte
+  // budget is fetched again with fewer rows, so no row is skipped.
   const jq = output.jq ? compileJq(output.jq) : undefined;
   const human = output.mode === "human" && !options.ndjson && !jq;
   const collected: Record<string, unknown>[] = [];
@@ -261,9 +281,15 @@ export async function read(runtime: Runtime, output: OutputOptions, operationId:
   let rowCount = 0;
   let pages = 0;
   let total: number | undefined;
+  let query = options.input.query ?? {};
+  let following: ReturnType<typeof nextPageQuery> = {};
+  // --select must not drop what says that another page follows.
+  const select = options.select && [...options.select, ...PAGING_FACTS.slice(0, Math.max(0, MAX_SELECT_POINTERS - options.select.length))];
   while (pages < MAX_PAGES) {
     const result = await readPage(runtime, profile, audience, {
       ...base,
+      input: Object.keys(query).length > 0 ? { ...options.input, query } : options.input,
+      ...(select ? { select } : {}),
       maxBytes: options.maxBytes ?? ALL_PAGE_BYTES,
       ...(limit ? { limit } : {}),
       ...(cursor ? { cursor } : {}),
@@ -271,8 +297,9 @@ export async function read(runtime: Runtime, output: OutputOptions, operationId:
     const meta = isRecord(result.value.meta) ? result.value.meta : {};
     if (meta.truncated === true) {
       const returned = typeof meta.returned === "number" ? meta.returned : 0;
-      const restartable = rowCount === 0 && pages === 0 && cursor === options.cursor;
-      if (!supportsLimit || returned < 1 || (isPageCursor(cursor) && !restartable)) {
+      // A page number means another place once the page size changes; a cursor does not.
+      const numbered = Number(query.page ?? 1) > 1;
+      if (!supportsLimit || returned < 1 || numbered) {
         throw new CliError(5, "page_too_large", "One page of this read is larger than the result budget.", undefined, {
           hint: "Narrow each row with --select (for example /items/*/id,/items/*/name) or lower --limit.",
         });
@@ -291,10 +318,22 @@ export async function read(runtime: Runtime, output: OutputOptions, operationId:
       else writeLines(runtime, [row]);
     }
     const next = typeof meta.nextCursor === "string" && meta.nextCursor ? meta.nextCursor : undefined;
-    if (meta.hasMore !== true || !next) break;
-    cursor = next;
+    if (next && hasQueryParameter(operation, "cursor")) {
+      cursor = next;
+      continue;
+    }
+    // A cursor list says so on its last page too.
+    following = meta.hasMore === false ? null : nextPageQuery(operation, query, data, rows.length, next);
+    if (following === null || following === "unreachable") break;
+    query = following;
+    cursor = undefined;
   }
   if (human) runtime.stdout.write(`${renderTable(collected)}\n`);
+  if (following !== null) {
+    throw new CliError(8, "more_pages_unread", `Read ${rowCount} row(s) in ${pages} page(s), but the store has more and --all cannot ask for them.`, undefined, {
+      hint: "These rows are not the whole list. Narrow the read with the operation's own filters.",
+    });
+  }
   if (runtime.stderr.isTTY) {
     writeDiagnostic(runtime, `Read ${rowCount} row(s) in ${pages} page(s)${total === undefined ? "" : ` of ${total}`}.`);
   }

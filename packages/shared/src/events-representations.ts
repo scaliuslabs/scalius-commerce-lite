@@ -42,8 +42,23 @@ import { buyerText } from "./buyer-text";
 import { OBJECT_STATUSES } from "./plugins/object-status";
 import { lineAddOnSchema } from "./plugins/line-add-on";
 
+/**
+ * Text of at most `max` characters, counted as the store counts them when it
+ * saves (code points, as SQLite `length()`: an emoji is one). A field is never
+ * stricter here than where it is written: one stored value past its limit
+ * would refuse every answer that carries it.
+ */
+const characters = (max: number, base = z.string()) => base
+  .refine((value) => value.length <= max || [...value].length <= max, { message: `At most ${max} characters.` })
+  .meta({ maxLength: max });
+
+/** `CONVERSATION_LIMITS.bodyLength`, as a number: importing it brings the whole conversation module into the SDK's manifest (apps/api/src/events/representations.test.ts holds the two together). */
+const CHAT_MESSAGE_LENGTH = 5000;
+
 const id = z.string().min(1).max(128);
-const text = z.string().max(4000);
+/** An app's provider (`<app id>:<provider id>`, up to 100 and 48 characters), or an id a buyer's browser saved in a cart (`saved-cart.ts`). */
+const longId = characters(160, z.string().min(1));
+const text = characters(4000);
 const state = z.string().min(1).max(64);
 /** An instant: ISO 8601 in UTC (`2026-10-21T09:30:00.000Z`), as every stable time is. */
 const iso = z.string().min(1).max(40).meta({ format: "date-time" });
@@ -488,7 +503,7 @@ export const customerRepresentationSchema = z.object({
   lastOrderAt: iso.nullable(),
   mergedIntoCustomerId: id.nullable(),
   /** The merchant's tags, normalised (trimmed, lower-case), in order. */
-  tags: z.array(z.string().max(40)),
+  tags: z.array(characters(40)),
   /** Marketing consent per channel; the address it was given for is protected. */
   consents: z.array(z.object({
     channel: state,
@@ -596,7 +611,7 @@ export const shipmentRepresentationSchema = z.object({
   id,
   orderId: id,
   /** A qualified app courier id (`<app id>:<provider id>`) or a built-in courier's. */
-  providerId: id.nullable(),
+  providerId: longId.nullable(),
   providerType: state,
   /** The normalized state; `rawStatus` is the courier's own word. */
   status: z.enum(SHIPMENT_STATUSES),
@@ -634,9 +649,9 @@ export const paymentRepresentationSchema = z.object({
 
 /** One line of a checkout as the buyer last saw it. */
 const checkoutLineSchema = z.object({
-  productId: id,
-  variantId: id.nullable(),
-  /** As the buyer's browser saved it, like the options: nothing checked it against the catalogue. */
+  /** As the buyer's browser saved them, like the title and the options: nothing checked them against the catalogue. */
+  productId: longId,
+  variantId: longId.nullable(),
   title: buyerText(text),
   /** The variant's option labels the buyer picked (`Size: M`). */
   options: z.array(z.object({ name: buyerText(z.string().max(100)), value: buyerText(z.string().max(200)) })),
@@ -730,7 +745,7 @@ export const reviewRepresentationSchema = z.object({
   status: z.enum(REVIEW_STATUSES),
   rating: z.number().int().min(1).max(5),
   title: buyerText(text.nullable()),
-  body: buyerText(z.string().max(REVIEW_LIMITS.bodyLength).nullable()),
+  body: buyerText(characters(REVIEW_LIMITS.bodyLength).nullable()),
   /** The name the review is shown under (what the buyer chose to publish): a buyer's name, so protected. */
   authorDisplayName: pii("name", text.nullable()),
   publishedAt: iso.nullable(),
@@ -748,7 +763,7 @@ export const reviewRepresentationSchema = z.object({
   /** Why it was rejected (`status: "rejected"`): a content reason, never the rating. */
   moderationReason: z.enum(REVIEW_REJECTION_REASONS).nullable(),
   /** The store's public reply ("Response from <store>"), shown with the published review; null when there is none. */
-  reply: z.string().max(REVIEW_LIMITS.replyLength).nullable(),
+  reply: characters(REVIEW_LIMITS.replyLength).nullable(),
 });
 
 /**
@@ -841,7 +856,7 @@ export const conversationMessageRepresentationSchema = z.object({
   visibility: z.enum(["public", "internal"]),
   author: z.enum(["customer", "staff", "app", "system"]),
   appId: id.nullable(),
-  body: buyerText(text.nullable()),
+  body: buyerText(characters(CHAT_MESSAGE_LENGTH).nullable()),
   eventKind: state.nullable(),
   attachments: z.array(z.object({
     kind: state,
@@ -855,7 +870,7 @@ export const conversationMessageRepresentationSchema = z.object({
     direction: z.enum(["inbound", "outbound"]),
     /** `received` (inbound), or `pending`, `sent`, `delivered`, `read`, `failed`. */
     status: state,
-    providerId: id,
+    providerId: longId,
   }).nullable(),
   createdAt: iso,
 });
@@ -880,7 +895,7 @@ export const conversationRepresentationSchema = z.object({
     name: pii("name", text.nullable()),
     address: pii("phone", text.nullable()),
     /** The messaging app provider replies go out through (`<app id>:<provider id>`). */
-    providerId: id,
+    providerId: longId,
   }).nullable(),
   assigneeUserId: id.nullable(),
   lastSeq: z.number().int(),
@@ -903,7 +918,7 @@ export const conversationRepresentationSchema = z.object({
 export const payoutRepresentationSchema = z.object({
   id,
   appId: id,
-  providerId: id,
+  providerId: longId,
   payeeRef: text,
   payeeAccountRef: text.nullable(),
   amountMinor: minor,

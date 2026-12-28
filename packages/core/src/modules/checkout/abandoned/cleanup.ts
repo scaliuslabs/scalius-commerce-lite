@@ -1,6 +1,6 @@
-import { and, asc, isNull, lte } from "drizzle-orm";
-import type { Database } from "@scalius/database/client";
-import { abandonedCheckouts, checkoutAttempts } from "@scalius/database/schema";
+import { and, asc, isNull, lte, sql, type SQL } from "drizzle-orm";
+import { safeBatch, type Database } from "@scalius/database/client";
+import { abandonedCheckouts, agentStorefrontContexts, checkoutAttempts } from "@scalius/database/schema";
 import { isOnlinePaymentMethod } from "../../payments";
 import { inJsonArray } from "../../../utils/in-json-array";
 import { checkoutAttemptRequestKey } from "../attempts";
@@ -15,6 +15,8 @@ export interface AbandonedCheckoutCleanupOptions {
     retentionDays?: number;
     emptyMaxAgeMinutes?: number;
     limit?: number;
+    /** Also trims the carts nobody ordered to this many bytes (`trimUnorderedCarts`). */
+    keepBytes?: number;
 }
 
 export interface AbandonedCheckoutCleanupResult {
@@ -74,6 +76,32 @@ export function isAbandonedCheckoutEmpty(checkout: {
     } catch {
         return true;
     }
+}
+
+/** What a kept cart weighs beside its text: its other columns and index entries. */
+const CART_ROW_BYTES = 512;
+
+/**
+ * Bounds what carts nobody ordered take in the store's database: past
+ * `keepBytes` the largest go, so made-up full carts go before any ordinary
+ * one. The details typed at checkout and the browsers' carts each keep that
+ * much. A browser whose cart went puts it back with its next save.
+ */
+function trimUnorderedCarts(db: Database, keepBytes: number) {
+    // The ids of the largest rows `kept` names, until what stays fits.
+    const tooMuch = (table: SQL, text: SQL, kept: SQL) => sql`(
+        SELECT id FROM (
+            SELECT id, bytes,
+                SUM(bytes) OVER (ORDER BY bytes DESC, id ROWS UNBOUNDED PRECEDING) AS gone,
+                SUM(bytes) OVER () AS stored
+            FROM (SELECT id, octet_length(${text}) + ${CART_ROW_BYTES} AS bytes FROM ${table} WHERE ${kept}) AS carts
+        ) AS weighed
+        WHERE gone - bytes < stored - ${keepBytes}
+    )`;
+    return [
+        db.delete(abandonedCheckouts).where(sql`${abandonedCheckouts.id} IN ${tooMuch(sql`abandoned_checkouts`, sql`checkout_data`, sql`1 = 1`)}`),
+        db.delete(agentStorefrontContexts).where(sql`${agentStorefrontContexts.id} IN ${tooMuch(sql`agent_storefront_contexts`, sql`cart_json`, sql`grant_id IS NULL`)}`),
+    ];
 }
 
 export async function cleanupStaleAbandonedCheckouts(
@@ -159,7 +187,7 @@ export async function cleanupStaleAbandonedCheckouts(
         result.deletedEmpty = deleted.length;
     }
 
-    await markAbandoned(db, nowSeconds, limit);
+    await markAbandoned(db, nowSeconds, limit, options.keepBytes === undefined ? [] : trimUnorderedCarts(db, options.keepBytes));
     return result;
 }
 
@@ -169,13 +197,15 @@ export async function cleanupStaleAbandonedCheckouts(
  * save on its way while the order was placed can leave its row, which goes here,
  * before anybody is told of it.
  */
-async function markAbandoned(db: Database, nowSeconds: number, limit: number): Promise<void> {
+async function markAbandoned(db: Database, nowSeconds: number, limit: number, trim: ReturnType<typeof trimUnorderedCarts> | []): Promise<void> {
     const idle = and(
         isNull(abandonedCheckouts.abandonedAt),
         lte(abandonedCheckouts.updatedAt, new Date(Math.floor(nowSeconds - ABANDONED_CHECKOUT_IDLE_MINUTES * 60) * 1000)),
     );
-    const due = await db.select({ id: abandonedCheckouts.id, checkoutId: abandonedCheckouts.checkoutId }).from(abandonedCheckouts)
+    const waiting = db.select({ id: abandonedCheckouts.id, checkoutId: abandonedCheckouts.checkoutId }).from(abandonedCheckouts)
         .where(idle).orderBy(asc(abandonedCheckouts.updatedAt), asc(abandonedCheckouts.id)).limit(limit);
+    // One trip to the database, with the trim or without.
+    const due = trim.length === 0 ? await waiting : (await safeBatch(db, [...trim, waiting])).at(-1) as Awaited<typeof waiting>;
     if (due.length === 0) return;
     const keys = new Map(await Promise.all(due.map(async (row) => [await checkoutAttemptRequestKey(row.checkoutId), row.id] as const)));
     const ordered = (await db.select({ requestKey: checkoutAttempts.requestKey }).from(checkoutAttempts)

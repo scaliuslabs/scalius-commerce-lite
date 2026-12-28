@@ -4,13 +4,14 @@ import { MarketEditor } from "~/components/admin/settings/markets/MarketEditor";
 import { marketEditorQueryOptions } from "~/components/admin/settings/markets/market-form";
 import { marketsQueryOptions } from "~/lib/api-query-options/markets";
 import { RouteErrorComponent } from "~/lib/route-error";
+import { loadEditorRecord } from "~/lib/route-query-warming";
 
 // One market, Shopify style: name and status, countries, currency, web
 // presence and price increment, then delete at the bottom.
 export const Route = createFileRoute("/admin/settings/markets_/$marketId")({
   loader: ({ context: { queryClient }, params: { marketId } }) =>
     Promise.allSettled([
-      queryClient.ensureQueryData(marketEditorQueryOptions(marketId)),
+      loadEditorRecord(queryClient, marketEditorQueryOptions(marketId)),
       queryClient.ensureQueryData(marketsQueryOptions()),
     ]),
   head: () => settingsHead("markets"),

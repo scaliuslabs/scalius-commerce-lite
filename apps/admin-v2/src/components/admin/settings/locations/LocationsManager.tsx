@@ -3,7 +3,7 @@
 // Archiving is refused while a location holds stock or open orders ship from
 // it; the default can't be archived.
 import { seededName } from "~/lib/seeded-names";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { MoreHorizontal } from "lucide-react";
 import { toast } from "~/lib/toast";
@@ -29,7 +29,11 @@ import {
 } from "~/lib/api-query-options/inventory-locations";
 import { SettingsCard, SettingsCardLoading } from "../SettingsPage";
 import { SettingsLoadFailure } from "../SettingsLoadFailure";
-import { LocationDialog } from "./LocationDialog";
+import { lazy } from "~/lib/lazy";
+import { useOpenedOnce } from "~/hooks/use-opened-once";
+
+/** Its fields load with the first Add or Edit. */
+const LocationDialog = lazy(() => import("./LocationDialog").then((module) => ({ default: module.LocationDialog })));
 
 /**
  * The channels an archive was refused for: the location is the only active
@@ -57,6 +61,7 @@ export function LocationsManager() {
   const [showArchived, setShowArchived] = useState(false);
   const { data, isError, refetch } = useQuery(inventoryLocationsQueryOptions(showArchived));
   const [editing, setEditing] = useState<{ location: InventoryLocation | null } | null>(null);
+  const dialogUsed = useOpenedOnce(editing !== null);
   const [archiving, setArchiving] = useState<InventoryLocation | null>(null);
   const action = useInventoryLocationAction();
 
@@ -138,11 +143,15 @@ export function LocationsManager() {
           </>
         }
       />
-      <LocationDialog
-        location={editing?.location ?? null}
-        open={editing !== null}
-        onOpenChange={(open) => (open ? undefined : setEditing(null))}
-      />
+      {dialogUsed ? (
+        <Suspense fallback={null}>
+          <LocationDialog
+            location={editing?.location ?? null}
+            open={editing !== null}
+            onOpenChange={(open) => (open ? undefined : setEditing(null))}
+          />
+        </Suspense>
+      ) : null}
       <ConfirmDialog
         open={archiving !== null}
         onOpenChange={(open) => (open ? undefined : setArchiving(null))}

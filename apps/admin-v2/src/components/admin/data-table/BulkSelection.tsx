@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "~/components/ui/button";
-import { runMatching, type MatchingSlice, type MatchingTotals } from "~/lib/bulk-selection";
+import { CUT_SHORT_KEY, runMatching, type MatchingSlice, type MatchingTotals } from "~/lib/bulk-selection";
+import { toast } from "~/lib/toast";
 import { useMessages } from "~/i18n";
 import { resourceMessages } from "~/i18n/resource";
 
@@ -10,17 +11,38 @@ export interface BulkRun {
   matching: (label: string, slice: (cursor: string | undefined) => Promise<MatchingSlice>) => Promise<MatchingTotals>;
 }
 
+/** The note of a run a closed page cut short, if there is one; its code (`~/lib/bulk-run-open`) loads only then. */
+const hasCutShort = () => {
+  try { return localStorage.getItem(CUT_SHORT_KEY) !== null; } catch { return false; }
+};
+
 /** An "all matching" action's run: how far it is (null when none runs), and Stop. `onSettled` refreshes the list. */
 export function useMatchingRun(onSettled?: () => void) {
+  const t = useMessages(resourceMessages);
   const [progress, setProgress] = useState<{ label: string; done: number } | null>(null);
   const stopped = useRef(false);
   const settled = useRef(onSettled);
   useEffect(() => { settled.current = onSettled; });
+  useEffect(() => {
+    if (hasCutShort()) {
+      void import("~/lib/bulk-run-open").then(({ takeCutShort }) => {
+        const cut = takeCutShort();
+        if (cut) toast.warning(t("bulkCutShort", { label: cut.label, count: cut.done }), { description: t("bulkCutShortHelp"), duration: Infinity });
+      });
+    }
+    // Once, as the list opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const matching = useCallback<BulkRun["matching"]>(async (label, slice) => {
     stopped.current = false;
-    setProgress({ label, done: 0 });
+    let now = { label, done: 0 };
+    setProgress(now);
     try {
-      return await runMatching(slice, (totals) => setProgress({ label, done: totals.processed + totals.skipped }), () => stopped.current);
+      const { whileOpen } = await import("~/lib/bulk-run-open");
+      return await whileOpen(() => now, () => runMatching(slice, (totals) => {
+        now = { label, done: totals.processed + totals.skipped };
+        setProgress(now);
+      }, () => stopped.current));
     } finally {
       setProgress(null);
       settled.current?.();

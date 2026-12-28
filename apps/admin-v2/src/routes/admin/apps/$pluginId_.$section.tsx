@@ -8,6 +8,7 @@ import { shellMessages } from "~/i18n/shell";
 import { titleHead } from "~/i18n/page-titles";
 import { appQueryOptions } from "~/lib/api-query-options/apps";
 import { RouteErrorComponent } from "~/lib/route-error";
+import { loadEditorRecord } from "~/lib/route-query-warming";
 
 /**
  * One section of an app's page: a feature, its own Settings or its Activity.
@@ -16,7 +17,7 @@ import { RouteErrorComponent } from "~/lib/route-error";
  * of this app goes to the right one, else to the app's overview.
  */
 export const Route = createFileRoute("/admin/apps/$pluginId_/$section")({
-  loader: ({ context: { queryClient }, params }) => queryClient.ensureQueryData(appQueryOptions(params.pluginId)),
+  loader: ({ context: { queryClient }, params }) => loadEditorRecord(queryClient, appQueryOptions(params.pluginId)),
   head: ({ loaderData }) => titleHead(loaderData?.name ?? translate(shellMessages, "apps")),
   errorComponent: RouteErrorComponent,
   // The app's page stays while its sections change.

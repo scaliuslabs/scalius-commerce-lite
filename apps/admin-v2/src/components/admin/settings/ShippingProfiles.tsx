@@ -16,6 +16,7 @@ import { NumberTextInput } from "~/components/ui/number-input";
 import { useHasPermission } from "~/contexts/PermissionContext";
 import { useCurrency } from "~/hooks/use-currency";
 import { useRecordDraft } from "~/hooks/use-record-draft";
+import { hasChanges } from "~/lib/form-values";
 import { useWholeUnitPrices } from "~/components/admin/shared/MoneyInput";
 import { WeightInput, useWeightUnit } from "~/components/admin/product-form/variants/WeightInput";
 import { formatWeight } from "~/components/admin/product-form/variants/weight-format";
@@ -237,15 +238,12 @@ function ProfileForm({ profile, options, storeWeightGrams }: {
     },
     revisionOf: (from) => from.revision,
     latest: async () => (await queryClient.fetchQuery({ ...shippingProfilesQuery, staleTime: 0 })).find((other) => other.id === profile?.id),
-    send: async (next, from) => {
-      const values = { ...next, rates: chargesOf(next.rates) };
-      await (from
-        // The seeded name shown in this language, untouched, stays stored as it was.
-        ? apiData(patchApiV1AdminResourcesShippingProfilesById({
-          path: { id: from.id },
-          body: { ...profileBody(values, currency), name: savedSeededName(from, values.name), expectedRevision: from.revision },
-        }))
-        : apiData(postApiV1AdminResourcesShippingProfiles({ body: { ...profileBody(values, currency), freeShipping: values.freeShipping } })));
+    send: async (next, from, changed) => {
+      const body = (draft: typeof next) => profileBody({ ...draft, rates: chargesOf(draft.rates) }, currency);
+      // The seeded name shown in this language, untouched, stays stored as it was.
+      const changes = from && changed((draft) => ({ ...body(draft), name: savedSeededName(from, draft.name) }));
+      if (!changes) await apiData(postApiV1AdminResourcesShippingProfiles({ body: { ...body(next), freeShipping: next.freeShipping } }));
+      else if (hasChanges(changes)) await apiData(patchApiV1AdminResourcesShippingProfilesById({ path: { id: from.id }, body: { ...changes, expectedRevision: from.revision } }));
       await refresh();
     },
     fields: (path, { rates }) => {

@@ -1,6 +1,6 @@
 // How a form's unsaved edits move onto a newer saved version: the rules the
 // settings form and the record draft share, apart from both.
-import { sameFormValue } from "~/lib/form-values";
+import { freshDraft, sameFormValue, type SettingsDraft } from "~/lib/form-values";
 import type { MergeOptions } from "~/lib/three-way-merge";
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -28,24 +28,6 @@ export function mergeUneditedFields<T extends object>(current: T, baseline: T, i
   return next;
 }
 
-/**
- * A card's draft: what the merchant typed (`values`), the latest saved
- * version under it (`savedValues`, what Discard returns to), and the version
- * the edits were made against (`base`, `baseRevision`): the save asserts
- * `baseRevision`, so a refetch never moves the version an edit claims.
- */
-export interface SettingsDraft<T, R> {
-  values: T;
-  savedValues: T;
-  savedRevision: R | undefined;
-  base: T;
-  baseRevision: R | undefined;
-}
-
-export function freshDraft<T, R>(values: T, revision: R | undefined): SettingsDraft<T, R> {
-  return { values, savedValues: values, savedRevision: revision, base: values, baseRevision: revision };
-}
-
 /** Both saves changed the same value, differently (what `threeWayMerge` lists; that module loads only once a save is refused). */
 function bothChanged(base: unknown, theirs: unknown, mine: unknown): boolean {
   if (sameFormValue(theirs, base) || sameFormValue(mine, base) || sameFormValue(mine, theirs)) return false;
@@ -54,7 +36,7 @@ function bothChanged(base: unknown, theirs: unknown, mine: unknown): boolean {
 }
 
 /** Whether a newer save and the draft clash: in one field, or in a group that changes together. */
-function saveClash<T extends object>(base: T, theirs: T, mine: T, groups: (keyof T)[][]): boolean {
+export function saveClash<T extends object>(base: T, theirs: T, mine: T, groups: (keyof T)[][] = []): boolean {
   const differ = (a: T, b: T, keys: (keyof T)[]) => keys.some((key) => !sameFormValue(a[key], b[key]));
   return bothChanged(base, theirs, mine)
     || groups.some((group) => differ(base, theirs, group) && differ(base, mine, group) && differ(theirs, mine, group));

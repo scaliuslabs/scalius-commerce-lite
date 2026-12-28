@@ -34,6 +34,7 @@ import {
   type EmailTemplate,
   type NotificationVariableValues,
   type OrderEmailFacts,
+  unlinked,
 } from "./notification-templates";
 import { rememberNotificationProviderBlocks, selectNotificationProviderBlocks } from "./notification-provider-health";
 import { buyerMessageScope, type BuyerMessageScope, buyerStorefrontLink, resolveStoreIdentity, storeIdentityStatements } from "./store-messages";
@@ -606,7 +607,8 @@ export function composeOrderSms(context: OrderMessageContext, body: string): str
 export function composeStaffOrderEmail(context: OrderMessageContext, dashboardOrderUrl: string | null) {
   // Staff read the store's language, whatever the buyer's.
   const copy = MESSAGE_COPY[context.storeLanguage].staffOrder;
-  const { customer_name: customer = "", order_number: order = "", order_total: total = "" } = context.staff.variables;
+  const { customer_name: typedName = "", order_number: order = "", order_total: total = "" } = context.staff.variables;
+  const customer = unlinked(typedName);
   const email = renderOrderEmail({
     language: context.storeLanguage,
     // Staff never get the buyer's links or the store's own support contacts.

@@ -45,7 +45,7 @@ import type { MessageSent, MessagingChannel } from "@scalius/shared/plugins/prov
 import { notificationsDocument } from "./documents";
 import { getAdminNotificationChannels, getNotificationChannels } from "./channel-settings";
 import { MESSAGE_COPY, type MessageLanguage } from "./message-copy";
-import { emailButtonHtml, renderEmailTemplate, renderMessageEmail, renderSmsTemplate, storeHeaderHtml, type EmailStore, type NotificationVariableValues } from "./notification-templates";
+import { emailButtonHtml, renderEmailTemplate, renderMessageEmail, renderSmsTemplate, storeHeaderHtml, unlinked, type EmailStore, type NotificationVariableValues } from "./notification-templates";
 import { getNotificationTemplates } from "./notification-templates.service";
 import {
   NOTIFICATION_TURNED_OFF,
@@ -58,6 +58,7 @@ import {
   smsNotReadyReason,
   pausedDelivery,
   recordSkippedDelivery,
+  resolveDashboardLink,
   sendAdminPush,
   type DeliveryReceiptSubject,
   type OrderNotificationChannelOutcome,
@@ -246,17 +247,6 @@ async function readThreadParty(db: Database, thread: ThreadFacts): Promise<Threa
     };
   }
   return null;
-}
-
-function dashboardInboxLink(env: object | undefined, conversationId: string): string | null {
-  const origin = (env as { BETTER_AUTH_URL?: unknown } | undefined)?.BETTER_AUTH_URL;
-  const dashboardUrl = typeof origin === "string" ? origin.trim() : "";
-  if (!dashboardUrl) return null;
-  try {
-    return new URL(`/admin/inbox/${encodeURIComponent(conversationId)}`, dashboardUrl).href;
-  } catch {
-    return null;
-  }
 }
 
 /** Where the buyer reads the reply. Never a tokenized URL; phone and email never go in it. */
@@ -601,7 +591,7 @@ async function sendMessageToStaff(
   const [party, store] = await Promise.all([readThreadParty(db, thread), readStoreIdentity(db)]);
   const copy = MESSAGE_COPY[store.language].conversation;
   const order = party?.orderNumber ? orderNumberTextIn(party.orderNumber, readerFormat(store.reader).locale) : null;
-  const link = dashboardInboxLink(options.env, thread.id);
+  const link = resolveDashboardLink(options.env, `/admin/inbox/${encodeURIComponent(thread.id)}`);
 
   if (channels.includes("push")) {
     const push = await sendAdminPush(db, options.env, {
@@ -620,7 +610,7 @@ async function sendMessageToStaff(
 
   if (channels.includes("email")) {
     const recipients = (await notificationsDocument.read(db)).staffEmailRecipients;
-    const customer = party?.name ?? "Customer";
+    const customer = unlinked(party?.name ?? "Customer");
     const emailContext: EmailRuntimeContext = { db, env: options.env as unknown as Record<string, unknown>, encryptionKey: options.encryptionKey, appProviders: options.appProviders };
     for (const recipient of recipients) {
       const target = {

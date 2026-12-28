@@ -40,7 +40,6 @@ const sendAccountPhoneCodeRoute = createRoute({
   summary: "Send a code to the signed-in account's own phone, or to a new number its phone moves to",
   request: {
     body: {
-      required: false,
       content: {
         "application/json": {
           schema: z.object({

@@ -130,7 +130,8 @@ function bind(root: HTMLElement): () => void {
         method, credentials: "same-origin", cache: "no-store",
         headers: { Accept: "application/json", ...(write ? { "Content-Type": "application/json" } : {}) },
         ...(write ? { body: JSON.stringify({ expectedVersion: write.expectedVersion, ...(write.method === "PUT" ? { lines: write.lines } : {}) }) } : {}),
-        signal: AbortSignal.any([lifetime.signal, AbortSignal.timeout(12_000)]),
+        // Every caller asks `alive()` before it uses the answer, so leaving the page need not end the request.
+        signal: AbortSignal.timeout(12_000),
       });
       const envelope = response.ok ? await response.json() as { success?: boolean; data?: { cartShare?: unknown } } : null;
       return { status: response.status, share: envelope?.success ? parseConversationCartShare(envelope.data?.cartShare) : undefined };

@@ -30,6 +30,7 @@ import { resourceMessages } from "~/i18n/resource";
 import { resolveDestinationZoneId } from "@scalius/core/modules/delivery/browser";
 import { Field, FieldRow } from "~/components/ui/field";
 
+const StoreDeliveryPrices = lazy(() => import("./StoreDeliveryPrices"));
 /** Asked only once an order's address moves to another delivery method. */
 const DeliveryChargeChoice = lazy(() => import("./DeliveryChargeChoice").then((module) => ({ default: module.DeliveryChargeChoice })));
 
@@ -97,7 +98,13 @@ export function SummarySection() {
   // Only physical lines need a delivery method; a cart of services has none (and no charge).
   const hasPhysical = !items?.length || items.some(isPhysicalLine);
   const zones = useDeliveryZones();
-  const rates = deliveryRatesForAddress(zones, { countryCode, city, zone, area, adminArea, postalCode });
+  // Each rate's flat fee until the store has priced it for these items, as checkout does: it may be free, or not offered.
+  const [storePrices, setStorePrices] = React.useState<ReadonlyMap<string, number> | null>(null);
+  const rates = deliveryRatesForAddress(zones, { countryCode, city, zone, area, adminArea, postalCode }).flatMap((rate) => {
+    if (!storePrices) return [rate];
+    const priced = storePrices.get(rate.id);
+    return priced === undefined ? [] : [{ ...rate, fee: fromMinor(priced, getDecimalPlaces(code)) }];
+  });
   // Bangladesh is a destination once its city is chosen; another country by itself.
   const abroad = !usesLocationPicker(countryCode);
   const hasDestination = abroad || Boolean(city);
@@ -133,12 +140,17 @@ export function SummarySection() {
     // Waits for the zones, so a method carried over from a checkout isn't dropped while they load.
     if (isEdit || !hasDestination || !zones || customChosen.current || !hasPhysical) return;
     const current = form.getValues("shippingMethodId");
-    if (current && rates.some((rate) => rate.id === current)) return;
+    const kept = current && rates.find((rate) => rate.id === current);
+    if (kept) {
+      // The items or the address changed what the store asks for it.
+      if (storePrices && Number(form.getValues("shippingCharge")) !== kept.fee) pickRate(kept);
+      return;
+    }
     const suggested = rates.find((rate) => rate.kind === "delivery");
     if (suggested || current) pickRate(suggested);
     // Rates are compared by id (offeredKey); the list itself is rebuilt every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isEdit, hasDestination, zones, offeredKey, form, pickRate, hasPhysical]);
+  }, [isEdit, hasDestination, zones, offeredKey, storePrices, form, pickRate, hasPhysical]);
 
   // An edited order whose address moved to another delivery method: what delivery costs there, asked of
   // the server for the saved order, so what the form already chose never changes the question.
@@ -208,6 +220,7 @@ export function SummarySection() {
         )}
       </CardHeader>
       <CardContent className="space-y-4">
+        {isEdit ? null : <React.Suspense fallback={null}><StoreDeliveryPrices onChange={setStorePrices} /></React.Suspense>}
         {hasPhysical ? null : <p className="text-body text-muted-foreground">{t("noDeliveryNeeded")}</p>}
         {hasPhysical && moved ? (
           <React.Suspense fallback={null}><DeliveryChargeChoice

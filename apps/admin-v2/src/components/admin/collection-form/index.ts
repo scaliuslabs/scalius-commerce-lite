@@ -1,1 +1,1 @@
-export { CollectionForm } from "./CollectionFormContainer";
+export { CollectionForm, collectionFormValues } from "./CollectionFormContainer";

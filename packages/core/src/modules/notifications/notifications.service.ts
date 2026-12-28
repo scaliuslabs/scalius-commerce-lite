@@ -7,6 +7,7 @@ import { recordStaffAlert } from "./staff-alerts";
 import { staffPushPermission, type StaffPushData, type StaffPushType } from "./staff-push-policy";
 import type { Database } from "@scalius/database/client";
 import { adminFcmTokens } from "@scalius/database/schema";
+import { joinPlatformUrl, normalizeDashboardUrl } from "@scalius/shared/platform-config";
 import { isReady } from "@scalius/shared/readiness";
 import { and, eq, sql } from "drizzle-orm";
 import { inJsonArray } from "../../utils/in-json-array";
@@ -325,16 +326,10 @@ async function sendAdminFcmNotice(
     }
 }
 
-/** An absolute dashboard link for a dashboard path, or null without a dashboard origin. */
+/** A dashboard page as a full link, under the path the dashboard is served at; null while its address is not set up. */
 export function resolveDashboardLink(env: object | undefined, path: string): string | null {
-    const origin = (env as { BETTER_AUTH_URL?: unknown } | undefined)?.BETTER_AUTH_URL;
-    const dashboardUrl = typeof origin === "string" ? origin.trim() : "";
-    if (!dashboardUrl) return null;
-    try {
-        return new URL(path, dashboardUrl).href;
-    } catch {
-        return null;
-    }
+    const address = (env as { BETTER_AUTH_URL?: unknown } | undefined)?.BETTER_AUTH_URL;
+    return joinPlatformUrl(normalizeDashboardUrl(typeof address === "string" ? address.trim() : ""), path) || null;
 }
 
 /**

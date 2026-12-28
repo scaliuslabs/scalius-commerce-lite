@@ -53,6 +53,12 @@ export interface RouteLimit {
    * another code is another guess.
    */
   readonly guesses?: { readonly field: string; readonly bucket: string; readonly normalize: (value: string) => string };
+  /**
+   * The route keeps its body for anybody, signed in or not: its address also
+   * pays for the kilobytes (`requests.savedCartKilobytesPerMinute`), so sixty
+   * full bodies a minute never fill the store's database.
+   */
+  readonly keepsBody?: true;
 }
 
 const read: RouteLimit = { budget: { kind: "read" } };
@@ -60,6 +66,7 @@ const standard = (bucket?: string): RouteLimit => ({ budget: { kind: "standard",
 const strict = (bucket?: string): RouteLimit => ({ budget: { kind: "strict", ...(bucket ? { bucket } : {}) } });
 const provider: RouteLimit = { budget: { kind: "provider" } };
 const cart: RouteLimit = { budget: { kind: "cart" } };
+const keeping = (limit: RouteLimit): RouteLimit => ({ ...limit, keepsBody: true });
 const exempt = (reason: string): RouteLimit => ({ budget: { kind: "exempt", reason } });
 const guessing = (limit: RouteLimit, field: string, bucket: string, normalize: (value: string) => string): RouteLimit =>
   ({ ...limit, guesses: { field, bucket, normalize } });
@@ -118,7 +125,7 @@ export const ROUTE_LIMIT_RULES: ReadonlyArray<readonly [pattern: string, limit: 
   // carries none). The steps themselves take the cart's budgets in the
   // route, as an agent's take its grant's.
   ["POST /storefront/agent-contexts/browser", standard("storefront-context-create")],
-  ["PUT /storefront/agent-contexts/:contextId/state", guessing(cart, "discountCodes", "discount-code", discountCode)],
+  ["PUT /storefront/agent-contexts/:contextId/state", guessing(keeping(cart), "discountCodes", "discount-code", discountCode)],
   ["POST /storefront/agent-contexts/:contextId/checkout/check", guessing(exempt(CHECKOUT_PREPARATION), "discountCodes", "discount-code", discountCode)],
   // Agents: one grant budget per agent.
   ["* /storefront/agent-contexts", exempt(AGENT_GRANT)],
@@ -149,7 +156,7 @@ export const ROUTE_LIMIT_RULES: ReadonlyArray<readonly [pattern: string, limit: 
   ["GET /orders/*", read],
   ["* /customer-auth/*", standard()],
   ["* /orders/*", standard()],
-  ["POST /abandoned-checkouts", standard()],
+  ["POST /abandoned-checkouts", keeping(standard())],
   ["POST /abandoned-checkouts/*", standard()],
   ["POST /marketing/*", standard()],
   ["POST /meta/events", standard()],

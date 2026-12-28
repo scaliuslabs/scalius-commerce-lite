@@ -17,7 +17,7 @@ import {
   OAUTH_TOKEN_PATH,
   STOREFRONT_MCP_PATH,
   STOREFRONT_OAUTH_PROTECTED_RESOURCE_METADATA_PATH,
-  getOAuthCompletionRequestId,
+  getOAuthCompletion,
   getMcpArtifactPath,
   isAgentAccessPath,
   isUnauthenticatedAgentEndpoint,
@@ -71,7 +71,7 @@ function validateMethod(pathname: string, method: string): boolean {
     pathname === DASHBOARD_OAUTH_PROTECTED_RESOURCE_METADATA_PATH ||
     pathname === STOREFRONT_OAUTH_PROTECTED_RESOURCE_METADATA_PATH ||
     pathname === OAUTH_AUTHORIZE_PATH ||
-    getOAuthCompletionRequestId(pathname) !== null
+    getOAuthCompletion(pathname) !== null
   ) {
     return method === "GET";
   }
@@ -121,7 +121,7 @@ function preAuthRateLimitClass(pathname: string): string {
   if (pathname === OAUTH_AUTHORIZE_PATH) return "oauth.authorize";
   if (pathname === OAUTH_TOKEN_PATH) return "oauth.token";
   if (pathname === OAUTH_REGISTER_PATH) return "oauth.register";
-  if (getOAuthCompletionRequestId(pathname)) return "oauth.complete";
+  if (getOAuthCompletion(pathname)) return "oauth.complete";
   return "agent.unknown";
 }
 
@@ -199,9 +199,9 @@ export async function handleAgentAccessRequest(
   }
 
   try {
-    const completionRequestId = getOAuthCompletionRequestId(url.pathname);
-    const response = completionRequestId
-      ? await completeOAuthAuthorization(completionRequestId, env)
+    const completion = getOAuthCompletion(url.pathname);
+    const response = completion
+      ? await completeOAuthAuthorization(completion, env)
       : await handleOAuthRequest(boundedRequest, env, ctx);
     if (response.status === 401 && isMcpPath(url.pathname)) return withReason(response);
     return withAgentNoStoreHeaders(response);
