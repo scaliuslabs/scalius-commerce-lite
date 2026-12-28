@@ -13,6 +13,7 @@ import {
 import {
   LAYOUT_FAILED_HEADER,
   isBuyerShellPathname,
+  isPrivateStorefrontPathname,
   requestBypassesPublicStorefrontCache,
   toPublicCacheRequest,
 } from "@/lib/cache-policy";
@@ -479,8 +480,8 @@ export interface PublicStorefrontCacheContext {
   waitUntil(promise: Promise<unknown>): void;
   /** The frontier API; without it pages render uncached. */
   frontier?: CacheFrontierClient | null;
-  /** Whether this visitor may have the page at `pageUrl` rendered now (`mayRender`); asked on a miss only. */
-  mayRender?(request: Request, pageUrl: URL): Promise<boolean>;
+  /** Whether this visitor may have one more made-up page rendered now (`mayRender`); asked before a render `countsAsMadeUp` names. */
+  mayRender?(request: Request): Promise<boolean>;
   /** Default `RENDER_JOIN_WAIT_MS`. */
   renderJoinWaitMs?: number;
   /**
@@ -507,6 +508,23 @@ async function publicPolicyForRequest(
   if (!policy || !requestBypassesPublicStorefrontCache(request.headers)) return policy;
   const signed = await Promise.resolve(context.verifyThemePreview?.(request.headers.get("Cookie")) ?? false).catch(() => false);
   return signed ? null : policy;
+}
+
+/** Routes that draw no page of their own, or whose API reads carry their own budget. */
+const NOT_A_PAGE_PATHNAME_RE = /^\/(?:api|apps|health|localization|ucp)(?:\/|$)/;
+
+/**
+ * Whether this render is of an address anyone can invent, so its visitor's
+ * budget pays for it: a public page with a query, and whatever asks for a
+ * public page past the cache (another method, a query too long to be a key, a
+ * path nothing serves). A page the cache takes without a query is one of the
+ * catalogue's, whose number is bounded: a search engine reading the whole
+ * shop is never counted. A buyer's own pages read under the API's budgets.
+ */
+function countsAsMadeUp(request: Request, policy: PublicStorefrontCachePolicy | null): boolean {
+  if (policy) return new URL(policy.canonicalUrl).search !== "";
+  const { pathname } = logicalUrl(new URL(request.url));
+  return !isPrivateStorefrontPathname(pathname) && !NOT_A_PAGE_PATHNAME_RE.test(pathname);
 }
 
 /** Cache storage is disposable: a failed lookup has the same authority as a miss. */
@@ -540,9 +558,9 @@ export async function servePublicStorefrontRequest(
 ): Promise<Response> {
   const policy = await publicPolicyForRequest(request, context);
   const workerVersion = policy ? context.workerVersion : null;
-  return policy && workerVersion && context.frontier
-    ? serveFrontierValidated(request, policy, workerVersion, context, context.frontier)
-    : unlessClosed(request, await context.render(request), context);
+  if (policy && workerVersion && context.frontier) return serveFrontierValidated(request, policy, workerVersion, context, context.frontier);
+  if (countsAsMadeUp(request, policy) && !(await (context.mayRender?.(request) ?? true))) return storefrontBusyResponse(request);
+  return unlessClosed(request, await context.render(request), context);
 }
 
 /** Whether the API says that the store is closed. Asked only after a page failed, so a store that sells never pays for it. */
@@ -730,7 +748,7 @@ async function serveFrontierValidated(
     }
   }
 
-  if (context.mayRender && !(await context.mayRender(request, canonical))) return storefrontBusyResponse(request);
+  if (countsAsMadeUp(request, policy) && !(await (context.mayRender?.(request) ?? true))) return storefrontBusyResponse(request);
 
   const startedAt = now();
   const dependencies = createPageDependencies();
