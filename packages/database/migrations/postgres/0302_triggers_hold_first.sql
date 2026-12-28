@@ -186,6 +186,50 @@ BEGIN
 END
 $trigger_function$;
 --> statement-breakpoint
+CREATE OR REPLACE FUNCTION scalius_compat."categories_tree_parent_insert_guard_fn"()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $trigger_function$
+BEGIN
+  IF coalesce((NEW.parent_id IS NOT NULL), false) THEN
+    UPDATE categories SET updated_at = updated_at WHERE id = NEW.parent_id;
+  END IF;
+  IF NOT coalesce((NEW."parent_id" IS NOT NULL
+  AND (
+    NEW."parent_id" = NEW."id"
+    OR NOT EXISTS (
+      SELECT 1 FROM "categories" AS p
+      WHERE p."id" = NEW."parent_id" AND p."deleted_at" IS NULL
+    )
+  )), false) THEN
+    RETURN NEW;
+  END IF;
+  RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'category parent must be another live category';
+  RETURN NEW;
+END
+$trigger_function$;
+--> statement-breakpoint
+CREATE OR REPLACE FUNCTION scalius_compat."categories_tree_parent_update_guard_fn"()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $trigger_function$
+BEGIN
+  IF coalesce((NEW.parent_id IS NOT NULL AND NEW.parent_id IS DISTINCT FROM OLD.parent_id), false) THEN
+    UPDATE categories SET updated_at = updated_at WHERE id = NEW.parent_id;
+  END IF;
+  IF NOT coalesce((NEW."parent_id" IS DISTINCT FROM OLD."parent_id"
+  AND NEW."parent_id" IS NOT NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM "categories" AS p
+    WHERE p."id" = NEW."parent_id" AND p."deleted_at" IS NULL
+  )), false) THEN
+    RETURN NEW;
+  END IF;
+  RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'category parent must be another live category';
+  RETURN NEW;
+END
+$trigger_function$;
+--> statement-breakpoint
 CREATE OR REPLACE FUNCTION scalius_compat."conversations_buyer_account_order_fn"()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -928,6 +972,24 @@ BEGIN
     RETURN NEW;
   END IF;
   RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'LOCALIZED_SLUG_TAKEN';
+  RETURN NEW;
+END
+$trigger_function$;
+--> statement-breakpoint
+CREATE OR REPLACE FUNCTION scalius_compat."payout_reversals_payout_paid_fn"()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $trigger_function$
+BEGIN
+  UPDATE payouts SET updated_at = updated_at WHERE id = NEW.payout_id;
+  IF NOT coalesce((NOT EXISTS (
+  SELECT 1 FROM "payouts"
+  WHERE "id" = NEW."payout_id" AND "app_id" = NEW."app_id" AND "provider_id" = NEW."provider_id"
+    AND "currency" = NEW."currency" AND "status" = 'paid'
+)), false) THEN
+    RETURN NEW;
+  END IF;
+  RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'PAYOUT_REVERSAL_NOT_PAID';
   RETURN NEW;
 END
 $trigger_function$;

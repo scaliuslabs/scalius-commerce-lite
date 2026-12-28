@@ -97,6 +97,9 @@ export const POSTGRES_TRIGGER_HOLDS: ReadonlyMap<string, TriggerHold> = new Map<
   // The category tree has one shape: two moves can only be judged one after the other.
   ["categories_localized_slug_taken_insert", { hold: `${postgresNamedHoldSql("categories")};\n    ${address}` }],
   ["categories_tree_cycle_guard", { when: "NEW.parent_id IS DISTINCT FROM OLD.parent_id", hold: postgresNamedHoldSql("categories") }],
+  // Nothing goes under a category that is put in the trash.
+  ["categories_tree_parent_insert_guard", { when: "NEW.parent_id IS NOT NULL", hold: row("categories", "id = NEW.parent_id") }],
+  ["categories_tree_parent_update_guard", { when: "NEW.parent_id IS NOT NULL AND NEW.parent_id IS DISTINCT FROM OLD.parent_id", hold: row("categories", "id = NEW.parent_id") }],
   // One address belongs to one page, whatever language it is written in.
   ...each(["products_localized_slug_taken_insert", "brands_localized_slug_taken_insert", "pages_localized_slug_taken_insert", "localized_slugs_source_taken_insert"], { hold: address }),
   ...each(["products_localized_slug_taken_update", "categories_localized_slug_taken_update", "brands_localized_slug_taken_update"], { when: "NEW.slug IS DISTINCT FROM OLD.slug", hold: address }),
@@ -127,6 +130,8 @@ export const POSTGRES_TRIGGER_HOLDS: ReadonlyMap<string, TriggerHold> = new Map<
   ["places_parent_guard_insert", { when: "NEW.parent_id IS NOT NULL", hold: row("places", "id = NEW.parent_id") }],
   ["places_parent_guard_update", { when: "NEW.parent_id IS NOT NULL", hold: row("places", "id = NEW.parent_id") }],
   ["product_media_insert_ready_guard", { hold: row("media", "id = NEW.media_id") }],
+  // What is taken back of a payout is added up with what was before, never beside it.
+  ["payout_reversals_payout_paid", { hold: row("payouts", "id = NEW.payout_id") }],
   // Nobody deletes an attribute, or one of its values, while a product is given it.
   ["product_attribute_values_type_insert_guard", { hold: row("product_attributes", "id = NEW.attribute_id") }],
   ["product_attribute_values_type_update_guard", { when: "NEW.attribute_id IS DISTINCT FROM OLD.attribute_id OR NEW.value_id IS DISTINCT FROM OLD.value_id", hold: row("product_attributes", "id = NEW.attribute_id") }],
