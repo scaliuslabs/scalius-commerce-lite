@@ -7,7 +7,7 @@
 
 import { and, asc, desc, eq, inArray, isNull, ne, sql, type SQL } from "drizzle-orm";
 import { nanoid } from "nanoid";
-import { safeBatch, D1_ID_CHUNK_SIZE, isBatchGuardError, isDatabaseError, type Database } from "@scalius/database/client";
+import { holdRows, safeBatch, D1_ID_CHUNK_SIZE, isBatchGuardError, isDatabaseError, type Database } from "@scalius/database/client";
 import {
     INVENTORY_LOCATION_KINDS,
     inventoryLevels,
@@ -463,8 +463,9 @@ function openOrdersAtLocation(locationId: string | SQL): SQL {
 
 /**
  * Archives a location that holds nothing: not the default, no units on hand,
- * and no open order set to ship from it. One guarded statement, so stock or
- * an order arriving concurrently cannot slip past the guard.
+ * and no open order set to ship from it. The place is held first: what was
+ * arriving there has arrived by the time the guard asks, and what comes after
+ * finds it archived.
  */
 export async function archiveInventoryLocation(db: Database, id: string): Promise<InventoryLocationRecord> {
     const archived = await guardedArchive(db, id).catch((error: unknown) => {
@@ -476,8 +477,8 @@ export async function archiveInventoryLocation(db: Database, id: string): Promis
     return refuseArchive(db, id);
 }
 
-function guardedArchive(db: Database, id: string) {
-    return db.update(inventoryLocations).set({
+async function guardedArchive(db: Database, id: string) {
+    const archive = db.update(inventoryLocations).set({
         status: "archived",
         version: sql`${inventoryLocations.version} + 1`,
         updatedAt: sql`unixepoch()`,
@@ -493,6 +494,7 @@ function guardedArchive(db: Database, id: string) {
         sql`NOT ${openStockDocumentsAtLocation(id)}`,
         sql`NOT EXISTS (${channelsSellingOnlyFrom(id)})`,
     )).returning({ id: inventoryLocations.id });
+    return (await safeBatch(db, [...holdRows(db, inventoryLocations, id), archive])).at(-1) as Array<{ id: string }>;
 }
 
 /** Why the guarded archive changed nothing, as the merchant-facing error (or the location, already archived). */

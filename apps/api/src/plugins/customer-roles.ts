@@ -5,11 +5,11 @@
 // (`cart.customer.roles`). Every read and write is scoped to one plugin id:
 // an app never sees or changes another app's rows.
 //
-// A grant is one guarded batch: the customer is live and the app holds fewer
-// than PLUGIN_CUSTOMER_ROLES_MAX other roles on them, then the upsert, so two
-// concurrent grants can never pass the cap together.
+// A grant is one guarded batch: the customer, held, is live and the app holds
+// fewer than PLUGIN_CUSTOMER_ROLES_MAX other roles on them, then the upsert, so
+// two concurrent grants can never pass the cap together.
 import type { Database } from "@scalius/database/client";
-import { buildBatchGuard, isBatchGuardError, safeBatch } from "@scalius/database/client";
+import { buildBatchGuard, holdRows, isBatchGuardError, safeBatch } from "@scalius/database/client";
 import { customers, pluginCustomerRoles } from "@scalius/database/schema";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { PluginError } from "@scalius/core/modules/plugins";
@@ -58,6 +58,7 @@ export async function grantPluginCustomerRole(db: Database, pluginId: string, cu
   const ref = refOf(refInput);
   try {
     await safeBatch(db, [
+      ...holdRows(db, customers, customerId),
       buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${customers} WHERE ${customers.id} = ${customerId} AND ${customers.deletedAt} IS NULL)
         AND (SELECT count(*) FROM ${pluginCustomerRoles} WHERE ${pluginCustomerRoles.pluginId} = ${pluginId}
           AND ${pluginCustomerRoles.customerId} = ${customerId} AND ${pluginCustomerRoles.role} <> ${role}) < ${PLUGIN_CUSTOMER_ROLES_MAX}`, ROLE_GRANT_GUARD),

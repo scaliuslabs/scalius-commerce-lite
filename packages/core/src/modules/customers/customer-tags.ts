@@ -5,7 +5,7 @@
 // bulk request is one statement whatever its size.
 
 import type { Database } from "@scalius/database/client";
-import { safeBatch, D1_ID_CHUNK_SIZE } from "@scalius/database/client";
+import { holdNamed, safeBatch, D1_ID_CHUNK_SIZE } from "@scalius/database/client";
 import { customerTagLinks, customers } from "@scalius/database/schema";
 import {
     CUSTOMER_TAGS_PER_CUSTOMER_MAX,
@@ -98,13 +98,13 @@ export async function addTagsToCustomers(
     const tags = requireTags(input.tags, CUSTOMER_TAGS_PER_REQUEST_MAX);
     // The SELECT reads the target table, so SQLite materialises it before
     // inserting; the per-customer count never sees this statement's rows.
-    await db.run(sql`INSERT INTO ${customerTagLinks} (customer_id, tag, created_at)
+    await safeBatch(db, [holdNamed(db, "caps"), db.insert(customerTagLinks).select(sql`
         SELECT ${customers.id}, tag_list.value, unixepoch()
         FROM ${customers} CROSS JOIN json_each(${JSON.stringify(tags)}) AS tag_list
         WHERE ${customers.id} IN (SELECT value FROM json_each(${JSON.stringify(ids)}))
           AND +${customers.deletedAt} IS NULL
           AND (SELECT count(*) FROM ${customerTagLinks} AS existing WHERE existing.customer_id = ${customers.id}) + ${tags.length} <= ${CUSTOMER_TAGS_PER_CUSTOMER_MAX}
-        ON CONFLICT DO NOTHING`);
+    `).onConflictDoNothing()]);
     return { customers: ids.length, tags };
 }
 

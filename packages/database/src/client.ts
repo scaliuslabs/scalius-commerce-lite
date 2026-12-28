@@ -110,7 +110,7 @@ export {
   holdRow,
   holdRows,
 } from "./batch-helper";
-export { PASS_OVER_TAKEN_ROWS } from "./postgres-sqlite-profile";
+export { PASS_OVER_TAKEN_ROWS } from "./waiting-writes";
 export {
   CONSTRAINT_KINDS,
   DatabaseError,

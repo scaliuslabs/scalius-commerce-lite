@@ -12,8 +12,14 @@
 // decides on, and then asks. The test databases read every batch and refuse one
 // that does not (testing/batch-rules.ts).
 
-import { PASS_OVER_TAKEN_ROWS } from "./postgres-sqlite-profile";
 import { RATE_COUNTER_TABLES, writtenTable } from "./read-observer";
+
+/**
+ * After the LIMIT of a claim's own row pick: rows another claim holds are
+ * passed over instead of waited for. A comment to the databases that run one
+ * write at a time.
+ */
+export const PASS_OVER_TAKEN_ROWS = "/* scalius:pass-over-taken-rows */";
 
 /** Rows that unrelated writers meet on. */
 const WAITING_TABLES: ReadonlySet<string> = new Set([
@@ -31,6 +37,9 @@ const WAITING_TABLES: ReadonlySet<string> = new Set([
   ...RATE_COUNTER_TABLES,
 ]);
 
+/** A place is archived once what was arriving there has arrived, and by what is true then (inventory/locations.ts). */
+const ARCHIVES_PLACE = /^\s*update "inventory_locations" set "status" =/i;
+
 /**
  * Whether a write of these statements waits for the rows it meets. A new order does: its code, its app's records and
  * its customer are shared too. So does a claim that passes over the rows another one is taking: every order's drain
@@ -40,7 +49,7 @@ export function waitsForRows(statements: Iterable<string>): boolean {
   for (const sql of statements) {
     if (sql.includes(PASS_OVER_TAKEN_ROWS)) return true;
     const table = writtenTable(sql);
-    if (table !== null && (WAITING_TABLES.has(table) || (table === "orders" && /^\s*insert/i.test(sql)))) return true;
+    if (table !== null && (WAITING_TABLES.has(table) || (table === "orders" && /^\s*insert/i.test(sql)) || ARCHIVES_PLACE.test(sql))) return true;
   }
   return false;
 }

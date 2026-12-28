@@ -26,15 +26,19 @@ export const LONGEST_WAIT_SECONDS = 600;
  */
 export const TURSO_WAIT_SECONDS = 20;
 
-/** The time (whole epoch seconds, as SQL) before which every change is written and readable: show rows whose `updated_at` is below it. */
-export async function settledBefore(db: Database): Promise<SQL<number>> {
+/**
+ * The time (whole epoch seconds, as SQL) before which every change is written and readable: show rows whose `updated_at` is below it.
+ * `begun`: before which every write there was is over, one that has only read so far too. For what a write decided on when it
+ * began (the type of an app's record), not for the time it stamps.
+ */
+export async function settledBefore(db: Database, of: "written" | "begun" = "written"): Promise<SQL<number>> {
   switch (registeredDatabaseProvider(db)) {
     // One statement or batch after the other, reads among them: a second that is over is written.
     // A read replica would not know the primary's last writes: a D1 database with read replication
     // turned on may lose changes here. The store does not turn it on.
     case "d1": return sql<number>`unixepoch()`;
     case "turso": return sql<number>`(unixepoch() - ${sql.raw(String(TURSO_WAIT_SECONDS))})`;
-    case "postgres": return sql<number>`${sql.raw(String((await postgresHorizon(db)).before))}`;
+    case "postgres": return sql<number>`${sql.raw(String((await postgresHorizon(db, of)).before))}`;
   }
 }
 
@@ -44,11 +48,11 @@ export async function settledBefore(db: Database): Promise<SQL<number>> {
  * snapshot the rows are read with; one that begins after it stamps a later time. In one statement with the rows it
  * would be wrong: a write may end between their snapshot and the question.
  */
-export async function postgresHorizon(db: Database): Promise<{ before: number; waits: "no" | "hidden" | "too_long" }> {
+export async function postgresHorizon(db: Database, of: "written" | "begun" = "written"): Promise<{ before: number; waits: "no" | "hidden" | "too_long" }> {
   const [row] = await db.select({
     before: sql<number>`q."before"`.mapWith(Number),
     waits: sql<"no" | "hidden" | "too_long">`q."waits"`,
-  }).from(sql`scalius_compat.settled_before(${LONGEST_WAIT_SECONDS}) as q`);
+  }).from(sql`scalius_compat.settled_before(${of}, ${LONGEST_WAIT_SECONDS}) as q`);
   const { before, waits } = row!;
   if (waits !== "no") console.warn("[settled-writes]", { event: waits === "hidden" ? "a_writer_hides_its_start" : "a_transaction_is_open_too_long", listsAreBehindBySeconds: LONGEST_WAIT_SECONDS });
   return { before, waits };

@@ -60,7 +60,10 @@ function hold(statement: SQLiteBatchItem): SQLiteBatchItem {
 }
 
 /** The columns a hold may write unchanged, first found: none is in a key, so a row that names the held one is not kept waiting. */
-const HELD_COLUMNS = ["updatedAt", "version", "revision", "refreshedAt", "value", "beforeUnits"] as const;
+const HELD_COLUMNS = ["updatedAt", "version", "revision", "refreshedAt", "value", "beforeUnits", "voidedAt"] as const;
+type HeldColumn = (typeof HELD_COLUMNS)[number];
+/** A table with at least one of them. */
+type HoldableTable = SQLiteTable & { [Name in HeldColumn]: Record<Name, SQLiteColumn> }[HeldColumn];
 
 /**
  * Holds rows this batch decides on and does not change, until it commits: put
@@ -74,25 +77,24 @@ const HELD_COLUMNS = ["updatedAt", "version", "revision", "refreshedAt", "value"
  * A database that runs its writes one at a time needs none: `safeBatch` leaves
  * them out there, and their place in the results holds nothing.
  */
-export function holdRows(db: Database, table: SQLiteTable & { id: SQLiteColumn }, ids: string | readonly string[]): SQLiteBatchItem[] {
+export function holdRows(db: Database, table: HoldableTable & { id: SQLiteColumn }, ids: string | readonly string[]): SQLiteBatchItem[] {
   return [...new Set(typeof ids === "string" ? [ids] : ids)].sort().map((id) => holdRow(db, table, eq(table.id, id)));
 }
 
 /** `holdRows` for one row a condition on its key names. */
-export function holdRow(db: Database, table: SQLiteTable, key: SQL): SQLiteBatchItem {
+export function holdRow(db: Database, table: HoldableTable, key: SQL): SQLiteBatchItem {
   const columns = getTableColumns(table);
-  const name = HELD_COLUMNS.find((column) => column in columns);
-  if (!name) throw new Error("A held row's table needs a column that is no key, such as updatedAt or version.");
-  const column = columns[name]!;
-  return hold(db.update(table).set({ [name]: sql`${column}` } as never).where(key) as unknown as SQLiteBatchItem);
+  const name = HELD_COLUMNS.find((column) => column in columns)!;
+  return hold(db.update(table).set({ [name]: sql`${columns[name]!}` } as never).where(key) as unknown as SQLiteBatchItem);
 }
 
 /**
  * Holds one named row, for a rule over rows that no single one of them can
- * stand for (which categories are under which, which files the texts of the store show).
+ * stand for (which categories are under which, which files the texts of the store show,
+ * how many of a kind there may be).
  * The row lives beside the checkout's fences and no checkout reads it.
  */
-export function holdNamed(db: Database, name: "categories" | "facets" | "media" | "tax"): SQLiteBatchItem {
+export function holdNamed(db: Database, name: "caps" | "categories" | "facets" | "media" | "tax"): SQLiteBatchItem {
   return hold(db.insert(checkoutFences).values({ scope: `hold:${name}`, revision: 1 })
     .onConflictDoUpdate({ target: checkoutFences.scope, set: { revision: sql`${checkoutFences.revision}` } }) as unknown as SQLiteBatchItem);
 }

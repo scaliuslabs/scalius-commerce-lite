@@ -513,7 +513,7 @@ export async function createManualOrder(
                         buildAdminOrderCreateAttemptCommit(db, attempt, response),
                     ],
                     // A sale's counter covers its units, every other reservation there included.
-                    last: saleLocation && order.inventoryAction === "reserved" ? [buildPointOfSaleStockGuard(db, orderId, saleLocation.id)] : [],
+                    last: saleLocation && order.inventoryAction === "reserved" ? buildPointOfSaleStockGuard(db, orderId, saleLocation.id) : [],
                 };
             },
             stockUnavailable: (reservation) => new ValidationError(

@@ -27,23 +27,6 @@ export type InventoryLedgerV2Event = {
   preorderStockDelta: number;
 };
 
-export type InventoryLedgerV2EdgeFields = Pick<
-  InventoryLedgerV2Event,
-  | "pool"
-  | "reservationGeneration"
-  | "stockVersionBefore"
-  | "stockVersionAfter"
-  | "previousStock"
-  | "newStock"
-  | "stockDelta"
-  | "previousReservedStock"
-  | "newReservedStock"
-  | "reservedStockDelta"
-  | "previousPreorderStock"
-  | "newPreorderStock"
-  | "preorderStockDelta"
-> & { ledgerVersion: 2 };
-
 export class InventoryLedgerDiscontinuityError extends Error {
   constructor(
     message: string,
@@ -52,39 +35,6 @@ export class InventoryLedgerDiscontinuityError extends Error {
     super(message);
     this.name = "InventoryLedgerDiscontinuityError";
   }
-}
-
-export function buildInventoryLedgerV2Edge(input: {
-  pool: InventoryLedgerPool;
-  reservationGeneration?: number | null;
-  before: InventoryCounterState;
-  after: InventoryCounterState;
-}): InventoryLedgerV2EdgeFields {
-  const fields: InventoryLedgerV2EdgeFields = {
-    ledgerVersion: 2,
-    pool: input.pool,
-    reservationGeneration: input.reservationGeneration ?? null,
-    stockVersionBefore: input.before.stockVersion,
-    stockVersionAfter: input.after.stockVersion,
-    previousStock: input.before.stock,
-    newStock: input.after.stock,
-    stockDelta: input.after.stock - input.before.stock,
-    previousReservedStock: input.before.reservedStock,
-    newReservedStock: input.after.reservedStock,
-    reservedStockDelta: input.after.reservedStock - input.before.reservedStock,
-    previousPreorderStock: input.before.preorderStock,
-    newPreorderStock: input.after.preorderStock,
-    preorderStockDelta: input.after.preorderStock - input.before.preorderStock,
-  };
-
-  validateInventoryLedgerV2Event({
-    id: "ledger-edge",
-    variantId: "ledger-edge",
-    orderId: null,
-    type: "edge",
-    ...fields,
-  });
-  return fields;
 }
 
 function assertInteger(value: number, field: string, eventId: string): void {

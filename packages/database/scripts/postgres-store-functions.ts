@@ -16,6 +16,7 @@ LANGUAGE sql
 AS $next_order_number$ SELECT nextval('scalius_compat.order_number_seq') $next_order_number$;`,
   /**
    * Who is writing now, and so before which second nothing can be written any more (src/settled-writes.ts).
+   * `writers`: 'written' as below; 'begun' counts every open transaction from its start, a dump that only reads too.
    *
    * - A transaction that has written (`backend_xid`) counts from its start. One
    *   whose statement runs and has written nothing yet counts from that
@@ -31,7 +32,7 @@ AS $next_order_number$ SELECT nextval('scalius_compat.order_number_seq') $next_o
    *   such a one holds back as long as the longest does.
    * - A standby shows its own sessions, not the primary's: it holds back too.
    */
-  `CREATE OR REPLACE FUNCTION scalius_compat."settled_before"(longest_wait_seconds bigint, OUT "before" bigint, OUT "waits" text)
+  `CREATE OR REPLACE FUNCTION scalius_compat."settled_before"(writers text, longest_wait_seconds bigint, OUT "before" bigint, OUT "waits" text)
 LANGUAGE sql
 AS $settled_before$
   SELECT
@@ -40,10 +41,10 @@ AS $settled_before$
   FROM (
     SELECT unixepoch() AS asked,
       least(unixepoch() - 1, (
-        SELECT floor(min(extract(epoch FROM CASE WHEN writer.backend_xid IS NOT NULL THEN writer.xact_start ELSE writer.query_start END)))::bigint
+        SELECT floor(min(extract(epoch FROM CASE WHEN writers = 'begun' OR writer.backend_xid IS NOT NULL THEN writer.xact_start ELSE writer.query_start END)))::bigint
         FROM pg_stat_activity AS writer
         WHERE writer.datname = current_database() AND writer.pid <> pg_backend_pid() AND writer.usesysid IS NOT NULL
-          AND (writer.backend_xid IS NOT NULL OR writer.state = 'active')
+          AND (writer.backend_xid IS NOT NULL OR (writers = 'begun' AND writer.xact_start IS NOT NULL) OR (writers = 'written' AND writer.state = 'active'))
       )) AS open,
       pg_is_in_recovery() OR EXISTS (
         SELECT 1 FROM pg_stat_activity AS other

@@ -26,7 +26,6 @@ import {
   type InventoryLocationRef,
 } from "./locations";
 import {
-  buildNotDigitalSkuGuard,
   catalogBuyerStateRefreshStatementsForSkus,
   digitalStockError,
   isDigitalKind,
@@ -332,6 +331,8 @@ function operationFacts(
     read.expectedStockVersion === undefined ? undefined : sql`${movedSku.stockVersion} = ${read.expectedStockVersion + moves}`,
     // The levels move with the ledger's row, after this is asked.
     input.mode === "stocktake" && read.locationId ? sql`${locationOnHandSql(input.variantId, read.locationId)} = ${read.counted}` : undefined,
+    // Only key import and revoke move a digital SKU: one that turned digital since is planned again, and refused by name.
+    moves === 1 && input.operationType !== "licence_keys" ? sql`${sql.raw('"product_variants"."fulfillment_kind"')} <> 'digital'` : undefined,
     input.pool === "stock" && read.delta < 0 ? sql`${movedSku.reservedStock} <= ${movedSku.stock}` : undefined,
   ];
   return and(...facts)!;
@@ -380,9 +381,6 @@ async function commitOperation(
     }] : [], { marker: OPERATION_STALE, allowed: facts }),
     // Buyer state reads the counter this batch just wrote.
     ...(moved ? catalogBuyerStateRefreshStatementsForSkus(db, [input.variantId]) : []),
-    // Only key import and revoke move a digital SKU: a kind change racing
-    // this manual write aborts it.
-    ...(moved && input.operationType !== "licence_keys" ? [buildNotDigitalSkuGuard(db, input.variantId)] : []),
     db.insert(inventoryOperations).select(sql`
       SELECT
         ${input.operationKey},

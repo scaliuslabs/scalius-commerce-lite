@@ -1,6 +1,6 @@
 import { and, asc, eq, gte, isNotNull, lt, lte, ne, or, sql } from "drizzle-orm";
-import { webhookEvents, type WebhookEventStatus } from "@scalius/database/schema";
-import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
+import { orders, webhookEvents, type WebhookEventStatus } from "@scalius/database/schema";
+import { buildBatchGuard, holdRow, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
 import { sha256Hex } from "@scalius/shared/hash";
 import {
   duePaymentCommandProbes,
@@ -284,6 +284,17 @@ export async function markPaymentEventAttemptFailed(
   return exhausted ? "failed" : "retrying";
 }
 
+/**
+ * An event that waits for something on its order, with the order held: what it waits for (a refund, a booking) ends by a
+ * write of the order too, and makes the events due that wait by then. One of the two comes second, and sees the other.
+ */
+async function parked(db: Database, claim: WebhookEventClaimToken, values: Parameters<typeof webhookEventMove>[3]): Promise<void> {
+  await safeBatch(db, [
+    holdRow(db, orders, sql`${orders.id} = (SELECT ${webhookEvents.orderId} FROM ${webhookEvents} WHERE ${webhookEvents.id} = ${claim.id})`),
+    webhookEventMove(db, "wait", heldWebhookEvent(claim), values),
+  ]);
+}
+
 /** A parked payment event looks again after this long, if nothing made it due sooner. */
 export const PAYMENT_EVENT_PARKED_RECHECK_SECONDS = 60 * 60;
 
@@ -304,7 +315,7 @@ export async function parkPaymentEventForShipmentClaim(
   error: string,
 ): Promise<void> {
   const counted = Math.max(0, attempts - 1);
-  await webhookEventMove(db, "wait", heldWebhookEvent(claim), {
+  await parked(db, claim, {
     attempts: counted,
     nextAttemptAt: sql`CASE WHEN ${parkedEventOrderLocked()} THEN unixepoch() + ${PAYMENT_EVENT_PARKED_RECHECK_SECONDS} ELSE unixepoch() END`,
     result: JSON.stringify({ reason: SHIPMENT_CLAIM_PARKED_PAYMENT_EVENT, attempts: counted, error }),
@@ -333,7 +344,7 @@ export async function parkPaymentEventForRefund(
   about: { paymentId?: string; late?: boolean },
 ): Promise<void> {
   const counted = Math.max(0, attempts - 1);
-  await webhookEventMove(db, "wait", heldWebhookEvent(claim), {
+  await parked(db, claim, {
     attempts: counted,
     nextAttemptAt: sql`CASE WHEN ${refundInFlightOnEventOrder()} THEN unixepoch() + ${PAYMENT_EVENT_PARKED_RECHECK_SECONDS} ELSE unixepoch() END`,
     result: JSON.stringify({ reason: REFUND_IN_FLIGHT_PARKED_PAYMENT_EVENT, ...(about.paymentId ? { paymentId: about.paymentId } : {}), ...(about.late ? { late: true } : {}), attempts: counted, error }),

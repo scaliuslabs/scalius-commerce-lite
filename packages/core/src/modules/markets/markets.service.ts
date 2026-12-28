@@ -27,7 +27,7 @@ import {
     urlRedirects,
     type MarketStatus,
 } from "@scalius/database/schema";
-import { buildBatchGuard, holdCacheClock, isBatchGuardError, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
+import { holdNamed, buildBatchGuard, holdCacheClock, isBatchGuardError, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
 import { isPriceIncrementMinor, priceIncrementChoices, resolvePriceIncrementMinor } from "@scalius/shared/currency-policy";
 import { getCountries } from "@scalius/shared/customer-utils";
 import { toHandle } from "@scalius/shared/handle";
@@ -499,6 +499,7 @@ export async function createMarket(db: Database, input: MarketInput): Promise<Ma
         : input.pricesIncludeTax;
     try {
         await safeBatch(db, [
+            holdNamed(db, "caps"),
             buildBatchGuard(db, sql`(SELECT count(*) FROM ${markets}) < ${MAX_MARKETS}`, MARKET_TOTAL_LIMIT),
             db.insert(markets).values({ id, handle, name, status: input.status, isBackup: false, priceIncrementMinor: null, pricesIncludeTax, revision: 1 }),
             ...countryWrites(db, id, countries),
