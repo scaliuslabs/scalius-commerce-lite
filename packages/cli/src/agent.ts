@@ -183,17 +183,6 @@ function hasQueryParameter(operation: IndexedOperation, name: string): boolean {
   return operation.pathParameters.some((parameter) => parameter.in === "query" && parameter.name === name);
 }
 
-/** A cursor that encodes a page number cannot survive a changed page size. */
-function isPageCursor(cursor: string | undefined): boolean {
-  if (!cursor?.startsWith("sc1.")) return false;
-  try {
-    const decoded = JSON.parse(Buffer.from(cursor.slice(4), "base64url").toString("utf8")) as unknown;
-    return isRecord(decoded) && "page" in decoded;
-  } catch {
-    return false;
-  }
-}
-
 /** The query parameters a list continues from, in the order they are looked for. */
 const CURSOR_PARAMETERS = ["cursor", "after", "before", "movementCursor"] as const;
 /** Where a list that hands out no `meta.nextCursor` says which page this is and whether another follows. */
@@ -308,8 +297,8 @@ export async function read(runtime: Runtime, output: OutputOptions, operationId:
     const meta = isRecord(result.value.meta) ? result.value.meta : {};
     if (meta.truncated === true) {
       const returned = typeof meta.returned === "number" ? meta.returned : 0;
-      const restartable = rowCount === 0 && pages === 0 && cursor === options.cursor;
-      const numbered = isPageCursor(cursor) ? !restartable : Number(query.page ?? 1) > 1;
+      // A page number means another place once the page size changes; a cursor does not.
+      const numbered = Number(query.page ?? 1) > 1;
       if (!supportsLimit || returned < 1 || numbered) {
         throw new CliError(5, "page_too_large", "One page of this read is larger than the result budget.", undefined, {
           hint: "Narrow each row with --select (for example /items/*/id,/items/*/name) or lower --limit.",
