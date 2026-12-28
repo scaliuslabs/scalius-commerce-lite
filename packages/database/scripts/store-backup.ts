@@ -352,13 +352,17 @@ export async function createBackup(context: BackupContext, options: CreateBackup
 
 /**
  * Keeps the newest `keep` proven backups and anything newer than the oldest of them; then the media they name.
+ * A backup taken without the media settings names none, so the newest one that does stays too: it is the only
+ * copy of the files.
  * A backup that does not open is kept, and so is all media: nobody can tell what it names.
  */
 async function applyRetention(context: BackupContext, keep: number, now: Date): Promise<void> {
   const { manifests, unreadable } = await listBackups(context);
   const proven = manifests.filter(isProven);
   const oldest = proven[keep - 1]?.id;
-  const retained = oldest === undefined ? manifests : manifests.filter(({ id }) => id >= oldest);
+  const recent = oldest === undefined ? manifests : manifests.filter(({ id }) => id >= oldest);
+  const withMedia = proven.find(({ media }) => media);
+  const retained = withMedia && !recent.includes(withMedia) ? [...recent, withMedia] : recent;
   const finished = new Set(manifests.map(({ id }) => id));
   const retainedIds = new Set([...retained, ...unreadable].map(({ id }) => id));
   const dayAgo = now.getTime() - 24 * 60 * 60 * 1000;

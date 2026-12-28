@@ -104,7 +104,9 @@ const createRoleSchema = z.object({
 const updateRoleSchema = z.object({
     displayName: z.string().min(1).max(100).optional(),
     description: z.string().max(500).optional(),
-    permissions: z.array(z.string().max(150)).max(ROLE_PERMISSIONS_MAX).optional()
+    permissions: z.array(z.string().max(150)).max(ROLE_PERMISSIONS_MAX).optional(),
+    expectedPermissions: z.array(z.string().max(150)).max(ROLE_PERMISSIONS_MAX).optional()
+        .openapi({ description: "With `permissions`: the ones the role had when you read it. When it has others now the change is refused (409), so it gives back nothing a colleague just took away." }),
 });
 
 const userRoleSchema = z.object({
@@ -299,6 +301,7 @@ const updateRoleRoute = createRoute({
     summary: "Update a role",
     request: { params: z.object({ id: z.string() }), body: jsonBody(updateRoleSchema) },
     responses: { 200: jsonResponse("Role updated", successEnvelope(z.object({ role: roleSchema }))) },
+    errors: [409],
 });
 
 app.openapi(updateRoleRoute, async (c) => {
@@ -329,6 +332,13 @@ app.openapi(updateRoleRoute, async (c) => {
         displayName: data.displayName,
         description: data.description,
         ...(data.permissions === undefined ? {} : { permissions: await permissionRowsFor(db, data.permissions) }),
+    }, async () => {
+        const expected = data.permissions && data.expectedPermissions ? new Set(data.expectedPermissions) : null;
+        if (!expected) return;
+        const now = await getRolePermissions(db, roleId);
+        if (now.length !== expected.size || now.some((name) => !expected.has(name))) {
+            throw new ConflictError("This role's permissions changed since they were read. Read the role again and repeat the change.");
+        }
     });
 
     const updatedRole = await db.select().from(roles).where(eq(roles.id, roleId)).limit(1);

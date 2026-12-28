@@ -14,6 +14,7 @@ import { trimTrailingCharacter } from "@scalius/shared/text-scan";
  * pages and a manifest cannot name them.
  */
 
+import { scriptConsent, type ScriptConsent } from "@scalius/shared/plugins/script-consent";
 import { isThemePreviewSamplePath } from "@scalius/shared/theme-preview-path";
 import { isPrivateStorefrontPathname } from "./cache-policy";
 
@@ -27,6 +28,8 @@ export interface StorefrontAppScript {
   src: string;
   placement: "head" | "body-end";
   pages: Array<StorefrontAppPage | "all">;
+  /** The visitor's choice it waits for (`necessary`: none); marketing when the app did not say. */
+  consent: ScriptConsent;
 }
 
 /** The path as the router reads it (percent-escapes decoded); a path that cannot be decoded as it is. */
@@ -77,13 +80,13 @@ export function readAppScripts(value: unknown): StorefrontAppScript[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((entry) => {
     if (typeof entry !== "object" || entry === null) return [];
-    const { pluginId, src, placement, pages } = entry as Record<string, unknown>;
+    const { pluginId, src, placement, pages, consent } = entry as Record<string, unknown>;
     const url = httpsScriptUrl(src);
     if (typeof pluginId !== "string" || !pluginId || !url) return [];
     if (placement !== "head" && placement !== "body-end") return [];
     if (!Array.isArray(pages)) return [];
     const named = pages.filter((page): page is StorefrontAppPage | "all" => typeof page === "string" && PAGE_NAMES.has(page));
-    return named.length > 0 ? [{ pluginId, src: url, placement, pages: named }] : [];
+    return named.length > 0 ? [{ pluginId, src: url, placement, pages: named, consent: scriptConsent(consent) }] : [];
   });
 }
 

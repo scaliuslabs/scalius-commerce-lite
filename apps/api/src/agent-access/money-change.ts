@@ -183,7 +183,7 @@ async function referencedChanges(
 }
 
 /** The money fields this request names (input pointers), whatever their values, and a create's buyable inputs. */
-export function presentMoneyFields(operation: MoneyFieldsOperation, input: AgentOperationInput): string[] {
+function presentMoneyFields(operation: MoneyFieldsOperation, input: AgentOperationInput): string[] {
   if (operation.impact !== "money_fields" || !operation.moneyFields) return [];
   return [
     ...Object.keys(operation.moneyFields.fields).filter((pointer) => inputMatches(input, pointer).length > 0),

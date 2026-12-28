@@ -45,7 +45,7 @@ import type { MessageSent, MessagingChannel } from "@scalius/shared/plugins/prov
 import { notificationsDocument } from "./documents";
 import { getAdminNotificationChannels, getNotificationChannels } from "./channel-settings";
 import { MESSAGE_COPY, type MessageLanguage } from "./message-copy";
-import { emailButtonHtml, renderEmailTemplate, renderMessageEmail, renderSmsTemplate, storeHeaderHtml, type EmailStore, type NotificationVariableValues } from "./notification-templates";
+import { emailButtonHtml, renderEmailTemplate, renderMessageEmail, renderSmsTemplate, storeHeaderHtml, unlinked, type EmailStore, type NotificationVariableValues } from "./notification-templates";
 import { getNotificationTemplates } from "./notification-templates.service";
 import {
   NOTIFICATION_TURNED_OFF,
@@ -610,7 +610,7 @@ async function sendMessageToStaff(
 
   if (channels.includes("email")) {
     const recipients = (await notificationsDocument.read(db)).staffEmailRecipients;
-    const customer = party?.name ?? "Customer";
+    const customer = unlinked(party?.name ?? "Customer");
     const emailContext: EmailRuntimeContext = { db, env: options.env as unknown as Record<string, unknown>, encryptionKey: options.encryptionKey, appProviders: options.appProviders };
     for (const recipient of recipients) {
       const target = {

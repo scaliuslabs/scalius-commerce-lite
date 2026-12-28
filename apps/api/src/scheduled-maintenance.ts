@@ -263,12 +263,14 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
   {
     name: "abandoned_checkout_cleanup",
     cost: { own: 8 },
-    async run({ db, timed, share }) {
+    async run({ db, timed, share, turnAt }) {
       const abandonedCheckoutCleanup = await timed("abandoned_checkout_cleanup", () =>
         cleanupStaleAbandonedCheckouts(db, Math.floor(Date.now() / 1000), {
           retentionDays: ABANDONED_CHECKOUT_RETENTION_DAYS,
           emptyMaxAgeMinutes: EMPTY_ABANDONED_CHECKOUT_MAX_AGE_MINUTES,
           limit: share.scaled(ABANDONED_CHECKOUT_SWEEP_LIMIT),
+          // It weighs every kept cart, so once an hour.
+          ...(firstSweepRunOfHour(turnAt, MAINTENANCE_SWEEPS.length) ? { keepBytes: storeLimits().maintenance.unorderedCartBytes } : {}),
         }),
       );
       if (

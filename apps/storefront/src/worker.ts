@@ -127,7 +127,7 @@ export default class StorefrontGateway extends WorkerEntrypoint<Env> {
       render: (renderRequest) => this.render(renderRequest),
       waitUntil: (promise) => this.ctx.waitUntil(promise),
       frontier: frontierClient(this.env),
-      mayRender: (visitor, pageUrl) => mayRender(visitor, pageUrl, this.env.RL_STANDARD),
+      mayRender: (visitor) => mayRender(visitor, this.env.RL_STANDARD),
       verifyThemePreview: async (cookie) => verifyThemePreviewCookie(cookie, await themePreviewCookieKey(this.env), new URL(request.url).origin),
     });
     // A signed-in buyer's page: the platform's token in every app POST form,

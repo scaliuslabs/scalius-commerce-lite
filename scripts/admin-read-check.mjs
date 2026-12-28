@@ -11,8 +11,8 @@ import {
   extractSetCookieHeaders,
 } from "./admin-session-cookie.mjs";
 import { chromeExecutable } from "./chrome-path.mjs";
+import { storeAddress } from "./ops-check.mjs";
 
-const DEFAULT_DASHBOARD_BASE_URL = "https://dashboard.scalius.com";
 const DEFAULT_TIMEOUT_MS = 20_000;
 const MAX_RESPONSE_BYTES = 1_000_000;
 
@@ -130,7 +130,7 @@ export function getAdminReadCheckConfig(rawArgs = process.argv.slice(2), env = p
     help: false,
     json: Boolean(options.json),
     dashboardBaseUrl: normalizeDashboardOrigin(
-      options.dashboardBaseUrl || env.SCALIUS_DASHBOARD_BASE_URL || DEFAULT_DASHBOARD_BASE_URL,
+      storeAddress(options.dashboardBaseUrl, "--dashboard-base-url", "SCALIUS_DASHBOARD_URL", env),
     ),
     timeoutMs: parsePositiveInteger(
       options.timeoutMs || env.SCALIUS_ADMIN_READ_TIMEOUT_MS || DEFAULT_TIMEOUT_MS,
@@ -1090,7 +1090,7 @@ Required process environment:
   SCALIUS_ADMIN_READ_PASSWORD    Admin account password
 
 Options:
-  --dashboard-base-url <origin>  Dashboard origin (default ${DEFAULT_DASHBOARD_BASE_URL})
+  --dashboard-base-url <origin>  The store's dashboard (or SCALIUS_DASHBOARD_URL); required
   --timeout-ms <ms>              Per-request timeout (default ${DEFAULT_TIMEOUT_MS})
   --browser <path>               Chrome/Chromium executable (or use SCALIUS_ADMIN_READ_BROWSER)
   --json                         Emit safe aggregate JSON evidence

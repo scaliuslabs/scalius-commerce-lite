@@ -401,12 +401,12 @@ const importRoute = createRoute({
     when: "Use when importing a delivery place dataset (Bangladesh cities, thanas, areas) chunk by chunk.",
     tags: ["Admin - Delivery Locations"],
     summary: "Import one chunk of a place dataset",
-    description: "Idempotent: places match by key, then legacyId, then courier id, then name under the same parent. Send parents before children, at most 500 places per call; finish on the last call makes the dataset's own places it did not list inactive. Never deletes a place and never changes the status of a merchant's own place.",
+    description: "Idempotent: places match by key, then legacyId, then courier id, then name under the same parent. Send parents before children, at most 500 places per call; finish on the last call (with its version) makes the places an earlier version listed and this one does not inactive. Never deletes a place and never changes the status of a merchant's own place.",
     request: {
         body: jsonBody(z.object({
             country: countryCodeSchema,
             source: z.string().min(1).max(64).openapi({ description: "The dataset id (bd): the source of the places this import creates" }),
-            version: z.string().min(1).max(128).openapi({ description: "The dataset version (its manifest sha256)" }),
+            version: z.string().min(1).max(128).optional().openapi({ description: "The dataset version (its manifest sha256). Leave it out for a live refresh from a courier's own list: no version of the dataset listed those places, so finishing one never turns them off." }),
             places: z.array(importEntrySchema).max(PLACE_IMPORT_MAX_ENTRIES),
             finish: z.boolean().optional(),
         })),

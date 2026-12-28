@@ -326,8 +326,10 @@ export function decideUpgrade({ tree, remote = null, meta = null, frozen = null,
     firstInstall,
     resume,
     // A resumed freeze: did the deploy that left it change the schema? Unknown counts as yes (the side that keeps it frozen).
-    resumeSchemaChanged: resume ? previous?.schemaChanged !== false : false,
-    previous: resume ? previous : null,
+    resumeSchemaChanged: resume && !(receiptHolds && previous.schemaChanged === false),
+    // Only the receipt that holds this freeze: under --resume-frozen the newest one here may be an old deploy's,
+    // whose bookmark is from before orders the store took since, and a rollback would restore it.
+    previous: resume && receiptHolds ? previous : null,
     // A store with data is frozen around its migrations; a resumed freeze is finished and released.
     freeze: resume || (pending.length > 0 && !firstInstall),
     recoveryPoint: pending.length > 0 && !firstInstall,

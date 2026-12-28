@@ -111,6 +111,16 @@ export default defineIsland((element, _props, context) => {
 
 The store moves the focus into the panel and back to the button, and names the panel after the button's words and the dialog after its heading. The [`chat` example](../examples/chat/src/storefront.tsx) has the whole of it. In a test, mount the island with `mountIsland(contact, html, { float: { slot: "float.button" } })` (`page.float.isOpen()`, `page.float.close()` as the buyer does it; `busy: true` for an `open()` that is refused).
 
+A script from another service loads once the visitor's cookie choice allows what it is for:
+
+```ts fragment
+storefront: {
+  scripts: [{ src: "https://cdn.example.com/chat.js", consent: "necessary" }],
+}
+```
+
+`consent` is `analytics`, `marketing` (also when you leave it out) or `necessary`. A script that waits is not on the page: no request, nothing runs, and "Reject all" keeps it so. `necessary` loads with the page. It is for what the visitor sees and uses, such as a chat, and never for a script that follows them or remembers them for somebody else; the merchant reads on the approval screen that it does not ask.
+
 The cart, checkout, the receipt and the account have no floating components. A script you load from another service (`storefront.scripts`) draws where it likes, and the store cannot keep it clear of anything. `pnpm plugin validate` warns about `position: fixed` in the stylesheet of an app without a skin.
 
 ### UI slots

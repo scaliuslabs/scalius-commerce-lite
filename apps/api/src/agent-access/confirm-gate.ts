@@ -214,9 +214,9 @@ export async function enforceAgentConfirmation(
   const storedMoney: Record<string, unknown> = {};
   if (operation.impact === "money_fields") {
     const moneyChange = await import("./money-change");
-    // The in-process dispatcher read the stored values already; a direct request is checked here.
-    changedMoneyFields = clearance
-      ? [...(clearance.moneyFieldsChanged ?? moneyChange.presentMoneyFields(operation, input))]
+    // The in-process dispatcher read the stored values already, unless an earlier step gave some of this request's; a direct request is checked here.
+    changedMoneyFields = clearance?.moneyFieldsChanged
+      ? [...clearance.moneyFieldsChanged]
       : await moneyChange.changedMoneyFields(operation, input, principal, env, executionContextOf(c), storedMoney);
     if (!confirm.isStepGated({ operation, changedMoneyFields, outside })) return null;
   }
@@ -225,10 +225,10 @@ export async function enforceAgentConfirmation(
   const refusal = await routeValidationRefusal(c, operation, request) ?? await preparedRefusal(c, operation, input, request);
   if (refusal) return refusal;
   if (clearance) {
-    // The dispatcher sent a gated write it did not settle: refuse, never guess.
-    throw new AppError(428, "confirmation_required", outside
-      ? "This change names an address or a contact outside the shop, from an earlier step. Nothing ran: read that result first, then send this change alone with the value itself, so the owner can read it."
-      : "This change needs the merchant's approval before it runs.");
+    // The dispatcher asked about every step it could read: what is gated only here got its value from an earlier step.
+    throw new AppError(400, "gated_step_reference", `This change ${outside
+      ? "names an address or a contact outside the shop"
+      : "needs the owner's approval"}, by a value of an earlier step. It did not run.`);
   }
   if (isNativeDryRun(operation, c.req.method, input)) return null;
   const filtered = confirm.filterSelectionOf(input);

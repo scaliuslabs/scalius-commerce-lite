@@ -11,6 +11,7 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { deps } from "../../cache-deps";
 import { pluginHasStorefrontModule, type StorefrontExtension, type StorefrontSkinTarget } from "@scalius/shared/plugins";
 import { purchaseOptionId } from "@scalius/shared/plugins/ids";
+import { scriptConsent, type ScriptConsent } from "@scalius/shared/plugins/script-consent";
 import { PIXEL_EVENT_NAMES, type StorefrontAppPixel } from "@scalius/shared/plugins/buyer-events";
 import { grantedProtectedData } from "@scalius/shared/plugins/protected-data";
 import { STOREFRONT_UI_SLOTS, type StorefrontUiSlot } from "@scalius/shared/plugins/storefront-protocol";
@@ -125,6 +126,8 @@ export interface PluginStorefrontScript {
   src: string;
   placement: "head" | "body-end";
   pages: PluginScriptPage[];
+  /** What it waits for before it loads. */
+  consent: ScriptConsent;
 }
 
 /**
@@ -146,7 +149,7 @@ export function activePluginStorefrontScripts(installations: Iterable<PluginInst
         continue;
       }
       if (!granted.has(host)) continue;
-      scripts.push({ pluginId: installation.pluginId, src: script.src, placement: script.placement, pages: [...script.pages] });
+      scripts.push({ pluginId: installation.pluginId, src: script.src, placement: script.placement, pages: [...script.pages], consent: scriptConsent(script.consent) });
     }
   }
   return scripts.sort((left, right) => left.pluginId.localeCompare(right.pluginId));

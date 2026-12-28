@@ -5252,7 +5252,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 128,
-          "description": "The dataset version (its manifest sha256)"
+          "description": "The dataset version (its manifest sha256). Leave it out for a live refresh from a courier's own list: no version of the dataset listed those places, so finishing one never turns them off."
          },
          "places": {
           "type": "array",
@@ -5326,7 +5326,6 @@
         "required": [
          "country",
          "source",
-         "version",
          "places"
         ]
        }

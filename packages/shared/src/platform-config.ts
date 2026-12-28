@@ -396,11 +396,8 @@ export function normalizePlatformConfig(raw: unknown): PlatformConfig {
     mediaUrl: normalizeMediaBaseUrl(source.mediaUrl),
     customerAuthCookieDomain: normalizeCookieDomain(source.customerAuthCookieDomain),
     corsAllowedOrigins: normalizeCorsOrigins(source.corsAllowedOrigins),
-    // No document at all is a new store: it needs the key (audit R2 F9). A
-    // stored document keeps its own choice, so an existing store is unaffected.
-    setupTokenRequired: raw && typeof raw === "object"
-      ? source.setupTokenRequired === true
-      : EMPTY_PLATFORM_CONFIG.setupTokenRequired,
+    // Only a document that says so lets the first visitor become the owner.
+    setupTokenRequired: source.setupTokenRequired !== false,
     identityHandoff: normalizeIdentityHandoffConfig(source.identityHandoff),
     ...normalizeStoreDefaults(source),
   };

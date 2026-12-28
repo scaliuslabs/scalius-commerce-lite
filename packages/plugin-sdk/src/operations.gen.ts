@@ -310,7 +310,7 @@ export interface StableOperations {
   };
   /** POST /api/v1/admin/settings/delivery-locations/import */
   "delivery_locations.import": {
-    input: { body: { country: string; source: string; version: string; places: Array<{ key: string; level: number; parent: string | null; name: string; externalIds?: Record<string, (string) | (number)>; active: boolean; homeDelivery?: boolean; pickup?: boolean; legacyId?: string }>; finish?: boolean }; idempotencyKey?: string };
+    input: { body: { country: string; source: string; version?: string; places: Array<{ key: string; level: number; parent: string | null; name: string; externalIds?: Record<string, (string) | (number)>; active: boolean; homeDelivery?: boolean; pickup?: boolean; legacyId?: string }>; finish?: boolean }; idempotencyKey?: string };
     data: { created: number; updated: number; unchanged: number; skipped: number; deactivated: number; conflicts: Array<{ key: string; reason: "parent_missing" | "parent_mismatch" | "level_changed" | "name_taken" | (string & {}) }>; conflictCount: number };
   };
   /** POST /api/v1/admin/discounts/{id}/activate */

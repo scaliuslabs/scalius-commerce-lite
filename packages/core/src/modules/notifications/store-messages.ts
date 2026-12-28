@@ -17,7 +17,7 @@ import { platformDocument } from "../platform";
 import { rememberSettingsDocuments, selectSettingsDocuments } from "../../settings-store";
 import { qualifiedColumn } from "../../utils/qualified-column";
 import { MESSAGE_COPY, type MessageCopy, type MessageLanguage } from "./message-copy";
-import { storeHeaderHtml, type EmailStore } from "./notification-templates";
+import { storeHeaderHtml, unlinked, type EmailStore } from "./notification-templates";
 
 export interface StoreIdentity extends EmailStore {
   /** Bangla when the store default language is Bangla, else English. */
@@ -259,7 +259,7 @@ export function composeAuthOtpMessage(
   const intro = copy.otp.intro[
     input.purpose === "order_payment_recovery" || input.purpose === "order_lookup" ? input.purpose : "sign_in"
   ](store.name, input.orderNumber ? formatOrderNumberIn(input.orderNumber, "", readerFormat(store.reader).locale) : null);
-  const greeting = copy.greeting(input.name.trim());
+  const greeting = copy.greeting(unlinked(input.name.trim()));
   const subject = copy.otp.subject(input.code, store.name).replace(/[\r\n]+/g, " ");
   const html = `<!doctype html><html lang="${store.language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(subject)}</title></head>
 <body style="margin:0;background:#ffffff;">
@@ -292,7 +292,7 @@ ${code ? `<p style="margin:16px 0 0;padding:20px;background:#f1f3f4;border-radiu
 /** A phone change's code: names the new number's last digits and says not to share it. Never a sign-in wording. */
 function composePhoneChangeCode(store: Pick<StoreIdentity, "name" | "logoUrl" | "language" | "reader">, copy: MessageCopy, code: string, name: string, phone: string) {
   const subject = copy.otp.phoneChange.subject(code, store.name).replace(/[\r\n]+/g, " ");
-  const greeting = copy.greeting(name.trim());
+  const greeting = copy.greeting(unlinked(name.trim()));
   const intro = copy.otp.phoneChange.intro(store.name, phone);
   return {
     subject,
@@ -306,7 +306,7 @@ function composePhoneChangeCode(store: Pick<StoreIdentity, "name" | "logoUrl" | 
 /** The notice that the sign-in phone changed: no code. */
 function composePhoneChangedNotice(store: Pick<StoreIdentity, "name" | "logoUrl" | "language" | "reader">, copy: MessageCopy, name: string, phone: string) {
   const subject = copy.otp.phoneChanged.subject(store.name).replace(/[\r\n]+/g, " ");
-  const greeting = copy.greeting(name.trim());
+  const greeting = copy.greeting(unlinked(name.trim()));
   const body = copy.otp.phoneChanged.body(store.name, phone);
   return {
     subject,

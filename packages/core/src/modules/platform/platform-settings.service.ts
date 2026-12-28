@@ -174,7 +174,7 @@ export async function savePlatformSettings(
     documentPatch.dashboardUrl = requireDashboardUrl(patch.dashboardUrl);
   }
   if (patch.setupTokenRequired !== undefined) {
-    documentPatch.setupTokenRequired = patch.setupTokenRequired === true;
+    documentPatch.setupTokenRequired = patch.setupTokenRequired !== false;
   }
   if (patch.identityHandoff !== undefined) {
     const current = await getPlatformSettings(db);

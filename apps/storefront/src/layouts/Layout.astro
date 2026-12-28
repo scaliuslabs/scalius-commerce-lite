@@ -70,6 +70,7 @@ import { gateScriptByConsent, optimizeAnalyticsScriptDelivery, scriptNeedsConsen
 import { consentRegimeFor } from "@scalius/shared/tracking-consent";
 import { rumPageType } from "@scalius/shared/rum";
 import ConsentBanner from "../components/consent/ConsentBanner.astro";
+import AppScript from "../components/consent/AppScript.astro";
 import ConsentRuntime from "../components/consent/ConsentRuntime.astro";
 import AppFloat from "../components/apps/AppFloat.astro";
 import BuyerPixels from "../components/buyer-events/BuyerPixels.astro";
@@ -241,8 +242,19 @@ const storeAnalyticsScripts: AnalyticsConfig[] = isThemePreview || !analytics ||
 // frames that no app code on the page can reach and that reach no page. Each
 // waits for its consent category, so pixels need the banner too.
 const appPixels = isThemePreview || !analytics ? [] : readLayoutPixels(layoutData?.appPixels);
-const consentNeeded = !isThemePreview && analytics
-  && (storeAnalyticsScripts.some(scriptNeedsConsent) || layoutData?.tracking?.serverEvents === true || appPixels.length > 0);
+// Approved scripts of active apps that name this kind of page (or "all"):
+// async from their https URLs, never inline or in Partytown. The middleware
+// adds their origins to this page's CSP from the same two inputs. A theme
+// preview, like analytics, loads none. One that is not necessary is rendered
+// inside a <template>, as the store's own code is, until its category is granted.
+const appScripts = isThemePreview
+  ? []
+  : appScriptsForPage(layoutData?.appScripts, storefrontAppPage(Astro.url.pathname));
+const appHeadScripts = appScripts.filter((script) => script.placement === "head");
+const appBodyScripts = appScripts.filter((script) => script.placement === "body-end");
+const appScriptsWait = appScripts.some((script) => script.consent !== "necessary");
+const consentNeeded = appScriptsWait || (!isThemePreview && analytics
+  && (storeAnalyticsScripts.some(scriptNeedsConsent) || layoutData?.tracking?.serverEvents === true || appPixels.length > 0));
 const analyticsScripts: AnalyticsConfig[] = consentNeeded
   ? storeAnalyticsScripts.map(gateScriptByConsent)
   : storeAnalyticsScripts;
@@ -472,15 +484,6 @@ const bodyStartScripts = analyticsScripts.filter(
 const bodyEndScripts = analyticsScripts.filter(
   (script) => script.location === "body_end",
 );
-// Approved scripts of active apps that name this kind of page (or "all"):
-// async from their https URLs, never inline or in Partytown. The middleware
-// adds their origins to this page's CSP from the same two inputs. A theme
-// preview, like analytics, loads none.
-const appScripts = isThemePreview
-  ? []
-  : appScriptsForPage(layoutData?.appScripts, storefrontAppPage(Astro.url.pathname));
-const appHeadScripts = appScripts.filter((script) => script.placement === "head");
-const appBodyScripts = appScripts.filter((script) => script.placement === "body-end");
 
 // Public API and media origins come from the per-request context seeded by
 // the middleware from the layout payload. No Worker vars, no build-time values.
@@ -633,7 +636,7 @@ const pageStoreTimeZone = storeTimeZone();
     }
 
     {headScripts.map((script) => <Fragment set:html={script.config} />)}
-    {appHeadScripts.map((script) => <script is:inline async src={script.src} data-app-script={script.pluginId}></script>)}
+    {appHeadScripts.map((script) => <AppScript script={script} />)}
 
     <ThemeHead paint={paint} preview={isThemePreview} />
     {appStylesheets.map((href) => <link rel="stylesheet" href={href} data-app-stylesheet />)}
@@ -738,10 +741,10 @@ const pageStoreTimeZone = storeTimeZone();
     {drawerPlan && <script is:inline type="application/json" id={CART_DRAWER_PLAN_ID} set:html={serializeJsonForInlineScript(drawerPlan)} />}
 
     {bodyEndScripts.map((script) => <Fragment set:html={script.config} />)}
-    {consentNeeded && <ConsentRuntime language={themeLanguage} holdsCode={storeAnalyticsScripts.some(scriptNeedsConsent)} />}
+    {appBodyScripts.map((script) => <AppScript script={script} />)}
+    {consentNeeded && <ConsentRuntime language={themeLanguage} holdsCode={appScriptsWait || storeAnalyticsScripts.some(scriptNeedsConsent)} />}
     <AppFloat close={chromeCopy.close} />
     {appPixels.length > 0 && <BuyerPixels pixels={appPixels} />}
-    {appBodyScripts.map((script) => <script is:inline async src={script.src} data-app-script={script.pluginId}></script>)}
 
     {themeEditorBridgeOrigin && <script is:inline set:html={THEME_PREVIEW_BRIDGE_SCRIPT} data-dashboard={themeEditorBridgeOrigin}></script>}
 
