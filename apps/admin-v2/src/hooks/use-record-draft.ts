@@ -99,7 +99,10 @@ export function useRecordDraft<Item, T extends object>(record: Item | null, {
           values: mergeUneditedFields(now.values, values, merged),
           savedValues: theirs, savedRevision: found, base: theirs, baseRevision: found,
         }));
-        await send(merged, found, changedBody(merged, theirs));
+        await send(merged, found, changedBody(merged, theirs)).catch(async (again: unknown) => {
+          const newest = isAdminApiConflictError(again) && await latest();
+          throw newest && newer(newest, found) ? new SaveConflict() : again;
+        });
         return { sent: merged, before: found, merged: true };
       }
     },

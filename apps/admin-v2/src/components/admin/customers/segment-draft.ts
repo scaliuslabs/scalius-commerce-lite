@@ -134,7 +134,7 @@ export function draftFromSegment(segment?: {
     name: segment.name,
     description: segment.description ?? "",
     match: segment.definition.match ?? "all",
-    conditions: segment.definition.conditions.map((condition) => conditionDraft(condition)),
+    conditions: segment.definition.conditions.map((condition, index) => conditionDraft(condition, `saved-${index}`)),
   };
 }
 
