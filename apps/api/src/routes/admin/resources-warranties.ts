@@ -1,5 +1,5 @@
 // Warranty records in the stable app API (operation-registry/README.md),
-// mounted at /admin/resources (COMMERCE-HOOKS H21). An order's records (the
+// mounted at /admin/resources. An order's records (the
 // store's own warranty and every app's coverage), or an app's own records
 // across the store, read under `read_orders` (`warranties.list`,
 // `warranties.get`), as `warranty.issued` and `warranty.voided` deliveries

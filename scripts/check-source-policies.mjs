@@ -69,7 +69,7 @@ const FIXED_FALLBACK_ALLOW = {
 /**
  * paths: files or directories. forbid: no file may match any pattern.
  * require: every file must match every pattern. extensions: optional file filter.
- * optionalPaths: skip listed paths that do not exist yet (a later slice adds them).
+ * optionalPaths: skip listed paths that do not exist (a copy of the repository may lack them).
  * allow: repo-relative files the policy does not cover, each with its reason.
  * sample: text that must violate the policy.
  */
@@ -638,8 +638,8 @@ export const policies = [
     sample: '<form action="/cart" class="x">',
   },
   {
-    rule: "Wave B buyer forms (reviews, downloads and licence keys, gift cards, warranty claims) submit with method=post",
-    why: "review text, gift-card codes, receipt-scoped actions and claim details must not enter URLs before hydration or without JavaScript (Wave B §11.1); files land slice by slice, so a missing one is skipped until its slice ships",
+    rule: "buyer forms (reviews, downloads and licence keys, gift cards, warranty claims) submit with method=post",
+    why: "review text, gift-card codes, receipt-scoped actions and claim details must not enter URLs before hydration or without JavaScript",
     optionalPaths: true,
     paths: [
       // Reviews (B2)
@@ -801,7 +801,7 @@ export const policies = [
   },
   {
     rule: "an import of types only is written `import type`, never `import { type X }`; language-format helpers come from checkout-language-format, not the catalogue",
-    why: "`import { type CheckoutLanguageData }` compiles to a bare `import \"...\"` that still runs the module: the payment step downloaded the whole English checkout catalogue (11.5 KiB gzip) through one such type import (rules/platform/storefront-buyer-javascript-budget.md)",
+    why: "`import { type CheckoutLanguageData }` compiles to a bare `import \"...\"` that still runs the module: the payment step downloaded the whole English checkout catalogue (11.5 KiB gzip) through one such type import",
     paths: [storefront, "packages/shared/src"],
     forbid: [
       // Every specifier is `type Name`; the repeated group begins with a comma, so no two splits of one text match.
@@ -829,7 +829,7 @@ export const policies = [
     paths: ["apps/api/src", "apps/admin-v2/src", storefront, "packages/core/src", "packages/shared/src", "packages/plugin-sdk/src", "packages/cli/src", "plugins"],
     optionalPaths: ["plugins", "packages/cli/src"],
     allow: {
-      "packages/core/src/modules/customer-marketing/links.ts": "builds the signed ?token= confirm and unsubscribe links the platform emails to its own customers (rules/privacy/sensitive-values-never-in-urls.md); each does one consent action for one customer and no outbound request carries it",
+      "packages/core/src/modules/customer-marketing/links.ts": "builds the signed ?token= confirm and unsubscribe links the platform emails to its own customers; each does one consent action for one customer and no outbound request carries it",
     },
     forbid: [
       /[?&](?:access_token|api_key|apikey|token|key)=\$\{/i,
@@ -1422,7 +1422,7 @@ function collectWallClockBoundViolations() {
 // How a customer signs in has one writer
 // ---------------------------------------------------------------------------
 
-/** The one module that writes how a customer signs in (rules/auth/sign-in-writes-name-their-version.md). */
+/** The one module that writes how a customer signs in. */
 export const SIGN_IN_WRITER = "packages/core/src/modules/customers/sign-in-writes.ts";
 const SIGN_IN_WRITE_ROOTS = ["apps/api/src", "packages/core/src", "packages/database/src"];
 /**

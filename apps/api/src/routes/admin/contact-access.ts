@@ -1,4 +1,4 @@
-// Searching and filtering by buyer contact data (COMMERCE-HOOKS H5): an app
+// Searching and filtering by buyer contact data: an app
 // may not look a buyer up by what it may not read. A list's email filter
 // needs `read_customer_emails`, a phone filter `read_customer_phones`. No
 // stable operation searches contact data as free text. Without the scope the

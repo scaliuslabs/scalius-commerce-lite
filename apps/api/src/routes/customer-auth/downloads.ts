@@ -1,8 +1,7 @@
 // Signed-in buyer downloads and licence keys (Wave B design §3.4, §7.1):
 // everything the account's orders delivered, a download ticket bound to the
 // session token, a licence-key reveal, and a line's delivery message reveal
-// (rules/orders/buyer-line-delivery-message.md: the account only, never a
-// receipt proof). Private, never cached.
+// (the account only, never a receipt proof). Private, never cached.
 import { OpenAPIHono, z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import { listBuyerDownloads, mintDownloadTicket, revealLicenceKey } from "@scalius/core/modules/digital";

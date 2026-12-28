@@ -22,7 +22,7 @@ export const trackingConsentDocument = defineSettingsDocument<TrackingConsentSet
 
 const PLACEHOLDER = /^(?:x{4,}|dummy|test|example|placeholder|changeme|your[_ -]?.*|secret|token|g-x+|1234567?8?)$/i;
 
-/** Obvious dummy credentials read as not configured (AGENTS.md). */
+/** Obvious dummy credentials read as not configured: no provider is called with one. */
 export function isPlaceholderTrackingSecret(value: string): boolean {
   return PLACEHOLDER.test(value.trim().replace(/\s+/g, ""));
 }

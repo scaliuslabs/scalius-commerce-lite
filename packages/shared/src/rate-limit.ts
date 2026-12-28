@@ -32,8 +32,8 @@ export const STANDARD_UNITS_PER_WINDOW = 6_000;
 
 /**
  * A limiter key of one store (`scope`, its host), purpose and subject. The
- * namespaces' counters are shared by every store in the Cloudflare account,
- * and the hash keeps phone numbers and addresses out of the limiter.
+ * namespaces' counters are shared by every Worker in the Cloudflare account
+ * that binds them, and the hash keeps phone numbers and addresses out of the limiter.
  */
 export async function storeRateLimitKey(scope: string, purpose: string, subject: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${scope}\0${purpose}\0${subject}`));

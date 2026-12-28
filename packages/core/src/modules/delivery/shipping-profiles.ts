@@ -1,5 +1,5 @@
 /**
- * Shipping profiles in the dashboard (rules/decisions/2026-10-24-shipping-profiles.md).
+ * Shipping profiles in the dashboard.
  *
  * A store always has the default profile (General); every product without a
  * profile is in it. A profile is free (its products ship free on every

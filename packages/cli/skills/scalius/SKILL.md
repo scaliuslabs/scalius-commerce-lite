@@ -18,7 +18,7 @@ The store's live contract is the authority. Never invent ids, revisions, prices 
 2. `scalius_search` the goal; choose by what each hit says. None fits: other words, or list an `area`.
 3. `scalius_describe` only the ids you will call: inputs (`!` = required), rules, an example.
 4. Read the facts: ids, current revision, amounts. Ask the merchant for anything missing.
-5. `scalius_write` with `dryRun:true`. A destructive or financial change returns `confirmation.summary`: show it to the merchant as written and wait for a yes.
+5. `scalius_write` with `dryRun:true`. A money, delete or security change returns `confirmation.summary`: show it to the merchant as written and wait for a yes.
 6. Give the merchant `confirmation.approvalUrl`; once they approve there, write again with `approvalId` (CLI: `--wait-approval` waits for it in the same command; or `--approval <id>` later; while it is pending the write answers `confirmation_required` again, so wait and retry). Never approve for the merchant.
 7. Verify with a read and say what changed.
 
@@ -38,4 +38,4 @@ MCP and CLI share five tools: `scalius_answer` = `scalius ask`, `scalius_search`
 - Sales numbers, reports, low stock, exports, launch gaps: `scalius-insights`.
 - What a buyer sees; buyer carts and checkout: `scalius-storefront`.
 
-Load one focused skill, two only when the task truly spans both.
+Load one focused skill, two only when a task spans both.

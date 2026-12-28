@@ -527,7 +527,7 @@ function seedSql(): string {
     ('rdr_seed_1', '/products/old-cotton-saree', '/products/cotton-saree', ${T}, ${T}),
     ('rdr_seed_2', '/old-about', '/about', ${T}, ${T});
 
-  -- Custom fields (COMMERCE-HOOKS H4): storefront-visible fields of every public
+  -- Custom fields: storefront-visible fields of every public
   -- owner type, a hidden product field and a customer field buyers never see.
   INSERT INTO custom_field_definitions (id, owner_type, namespace, key, name, type, validations, storefront_visible, position, created_at, updated_at) VALUES
     ('cfd_care_0001', 'product', 'custom', 'care_guide', 'Care guide', 'multi_line_text', '{}', 1, 0, ${T}, ${T}),

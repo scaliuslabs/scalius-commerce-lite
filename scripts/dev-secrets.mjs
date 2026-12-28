@@ -1,5 +1,5 @@
 /**
- * The installed secrets local Workers need (AGENTS.md: SCALIUS_SECRET on both
+ * The installed secrets local Workers need (SCALIUS_SECRET on both
  * Workers, CREDENTIAL_ENCRYPTION_KEY on the API), and where `pnpm dev` finds
  * them: the Worker's .dev.vars file, else the process environment. Wrangler
  * reads the process env only for the names a config declares under

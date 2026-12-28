@@ -79,7 +79,7 @@ export function resolvedBuyerDiscountSql(sku: DiscountColumns, product: Discount
  * - within that pool, choose the lowest effective price, then the highest
  *   regular price (at one price, the SKU with the deepest saving), then the
  *   SKU id: the card's struck price and percent off are this SKU's own
- *   (`priceLineClaim`, rules/money/price-line-claim.md);
+ *   (`priceLineClaim`);
  * - when every SKU is sold out, still choose the lowest effective price so the
  *   product can remain visible with truthful sold-out pricing;
  * - a valid SKU discount overrides the product discount, matching checkout and

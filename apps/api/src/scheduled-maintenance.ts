@@ -304,10 +304,9 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
     },
   },
   {
-    // Automatic fulfilment backstop (Wave A §2.6): settled orders whose digital
-    // or gift-card lines were not handed over. A no-op until Wave B registers
-    // an automatic fulfiller. The mail it queues (keys, gift cards, the staff
-    // key-exhausted alert) goes out with the next notification flush.
+    // Automatic fulfilment backstop: settled orders whose digital or gift-card
+    // lines were not handed over. The mail it queues (keys, gift cards, the
+    // staff key-exhausted alert) goes out with the next notification flush.
     name: "auto_fulfil_sweep",
     cost: { own: 3, limits: ["background.autoFulfilPerRun"] },
     async run({ db, env, timed, share }) {

@@ -1,5 +1,5 @@
 // The inbox in the stable app API (operation-registry/README.md), mounted at
-// /admin/resources (COMMERCE-HOOKS H18): a helpdesk, CRM or chat app reads
+// /admin/resources: a helpdesk, CRM or chat app reads
 // the store's threads (order, store and chat-channel threads) and their
 // lines, staff notes included (`read_conversations`), and replies or adds a
 // note (`write_conversations`). The contact's name and address are protected

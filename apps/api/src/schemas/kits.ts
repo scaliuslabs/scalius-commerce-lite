@@ -1,6 +1,6 @@
 // Kits (a SKU made of other SKUs) and a product page's placed offers in the
 // HTTP contract: the storefront product read and the dashboard's product
-// sections (rules/catalog/kits-sell-as-components.md).
+// sections.
 import { z } from "@hono/zod-openapi";
 import { BUYER_AVAILABILITY_BANDS } from "@scalius/shared/buyer-availability";
 import { KIT_COMPONENT_PROBLEMS, KIT_COMPONENTS_MAX } from "@scalius/core/modules/products";

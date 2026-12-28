@@ -1,4 +1,4 @@
-// The callers of one operation (rules/apps/one-operation-per-command.md), each through the real worker: the
+// The callers of one operation, each through the real worker: the
 // dashboard's staff by the permissions they hold, an assistant whose owner approves, and an app by its scopes.
 import { createAuth } from "@scalius/core/auth";
 import { createSqliteD1Database } from "@scalius/database/testing/sqlite-d1";

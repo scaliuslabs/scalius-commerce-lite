@@ -32,8 +32,8 @@ const PROVIDER_READERS = [
 ];
 
 // Integrations: three parts that serve different jobs (tracking and ads,
-// order tools, AI and apps), each its own page at `?part=`
-// (audit/settings-ux/NAVIGATION-DECISION.md). Without a part, the page lists
+// order tools, AI and apps), each its own page at `?part=`.
+// Without a part, the page lists
 // them with their state. One route for all four, so the always-loaded route
 // tree and its preload map stay as they were.
 export const Route = createFileRoute("/admin/settings/integrations")({

@@ -1,108 +1,51 @@
 # UI verification across core, themes and plugins
 
-Use this contract when auditing or changing a buyer or merchant journey. The
-unit of verification is a **composed journey in a named state**, not a component,
-test count or screenshot. Use it with the [storefront quality harness](STOREFRONT-QUALITY.md)
-and the owning domain's release requirements.
+Use this when you audit or change a buyer or merchant journey. What you verify is a **composed journey in a named state**, not a component, a test count or a screenshot. The [storefront quality harness](STOREFRONT-QUALITY.md) and the [dashboard one](ADMIN-QUALITY.md) help, and do not replace it.
 
 ## Start from the failure class
 
-For each reported defect, name the user expectation, the violated invariant,
-its owner and its other consumers before choosing a fix. Then check an adjacent
-consumer and a different transition that could violate the same invariant.
+For each defect, name what the user expects, the rule that was broken, who owns that rule and who else depends on it. Then check another consumer and another transition that could break the same rule.
 
-| Example | Invariant | Expand the investigation to |
+| Example | Rule | Also check |
 | --- | --- | --- |
-| Noor tabs cover the header after scrolling | Visible controls remain reachable below the active sticky chrome | Other headers, product bars, catalog filters, cart summaries, anchors, resize and overlays |
-| Edit then restore still asks to save | Dirty state compares normalized current values with the saved baseline | Rich text, numbers, collections, undo/redo, failed saves and conflict recovery |
-| Buy now removes an existing cart line | Cart changes follow the buyer's action and preserve unrelated lines | Add A then Buy B means A+B, quantity limits, reload/back, checkout recovery and new lines added during checkout |
-| Delivery text disagrees between surfaces | Commerce claims come from the applicable authoritative quote | Free delivery, app rates, markets, unavailable zones and stale merchant-written copy |
-| A portrait preview is clipped | Preview lets the user inspect the whole asset | Panorama, small images, zoom, fullscreen, narrow screens and metadata panels |
-| A customer must scroll past the entire conversation to reply | Conversation history has a bounded reading pane and the composer remains reachable | First unread, older history, live arrival while reading, attachments, narrow/short viewports, no-JavaScript fallback, core templates and plugin headers |
-| An Inbox workspace scrolls out of its frame | The shell owns available height; only its work panes scroll | Route scroll restoration, hidden accessibility labels, focus, offline banners, reply-mode changes and phone/desktop resizing |
-| Canvas scrolling redraws the whole editor | Transient frame geometry updates only its visual overlay | Hover, inline text, duplicate geometry, session replacement, latest scroll restoration and stale frame messages |
-| Choosing a section changes the draft before confirmation | Browsing previews is read-only; Add inserts exactly once at the current anchor | Core and unused active apps, real styles, empty content, rapid selection, expired sessions, cancel, keyboard and touch |
-| A builder notice blocks editing | Notices can collapse without losing recovery actions or covering selection controls | Route, version, conflict and failure notices; hidden-frame refresh; new messages; narrow canvas and retained focus |
-| Banner arrives without sound | Delivery, in-page audio and native device sound are different outcomes | Browser permission, service worker, foreground/background, OS settings and actual device observation |
+| Tabs cover the header after scrolling | Visible controls stay reachable below the active sticky bars | Other headers, product bars, catalogue filters, cart summaries, anchors, resize, overlays |
+| Edit then restore still asks to save | Unsaved state compares normalized current values with the saved ones | Rich text, numbers, collections, undo and redo, failed saves, conflict recovery |
+| Buy now removes an existing cart line | A cart change follows the buyer's action and keeps other lines | Add A then Buy B gives A+B, quantity limits, reload and back, checkout recovery, lines added during checkout |
+| Delivery text disagrees between surfaces | A price or promise comes from the quote that applies | Free delivery, app rates, markets, zones without delivery, old copy the merchant wrote |
 
-Do not automatically change merchant copy to match a quote or call it a pricing
-calculation defect. Record who owns the claim. Notification permission and a
-running AudioContext do not prove that an OS notification made a sound.
+Do not change the merchant's words to match a quote, and do not call the difference a pricing defect: record who owns the claim. A notification permission and a running AudioContext do not prove that the system made a sound.
 
-## Model the journey before checking it
+## Model the journey first
 
-Record the role, route, theme/plugin release, preview versus published state,
-viewport and input method, locale/direction, relevant data and ordered actions.
-Include the expected outcome before inspecting the proposed implementation.
+Before reading the proposed fix, write down the role, route, theme and app release, preview or published, viewport, input method, language and direction, the data, the ordered actions and the expected outcome.
 
-1. **Composition:** exercise the actual host with the packed plugin, stylesheet,
-   islands and core embeds. Isolated SDK renders and synthetic app HTML prove
-   only their own contracts. Built-in templates are part of the same inventory.
-2. **Transitions:** load, scroll into/out of pinned states, open/close, select,
-   edit/revert, save/reload and back/forward. Check before hydration and after
-   async content settles where they matter. Preserve session state for journeys;
-   a harness clearing storage on every navigation cannot verify recovery.
-3. **Boundary data:** empty, one and many items; long Bangla labels; RTL;
-   missing/portrait/wide media; unavailable SKUs; slow, rejected and conflicting
-   responses. Use a local backend for order, payment and fault-injection tests.
-4. **Combinations:** sample interacting pairs, then explicitly test high-risk
-   triples and sequences. Mandatory examples: plugin header + product bars +
-   scroll; RTL + overflowing tabs + narrow viewport; existing cart + Buy now +
-   interrupted checkout; edit + revert + navigation. Pairwise coverage alone is
-   not proof. Use real breakpoints and short heights, not just device labels.
-5. **Independent review:** give the reviewer requirements, contracts and failing
-   evidence before the proposed fix. Ask for counterexamples and inspect a
-   sample of passing states. Opus or another reviewer is judgment, not execution
-   evidence; reject advice that contradicts the user's required behavior.
+1. **Composition.** Use the real host with the packed app, its stylesheet, islands and core embeds. An isolated SDK render or synthetic HTML proves only its own contract. Built-in templates belong to the same list.
+2. **Transitions.** Load, scroll into and out of pinned states, open and close, select, edit and revert, save and reload, back and forward. Check before hydration and after late content where it matters. Keep session state: a harness that clears storage at every navigation cannot verify recovery.
+3. **Boundary data.** Empty, one and many items; long Bangla labels; right to left; missing, portrait and wide media; unavailable SKUs; slow, rejected and conflicting answers. Use a local backend for orders, payments and injected faults.
+4. **Combinations.** Sample pairs, then test the risky triples and sequences. Always: app header + product bars + scroll; right to left + overflowing tabs + narrow screen; existing cart + Buy now + interrupted checkout; edit + revert + navigation. Use real breakpoints and short heights, not device names.
+5. **Independent review.** Give the reviewer the requirements, contracts and failing evidence before the fix. Ask for counterexamples and look at some passing states too. A review is judgment, not evidence that something ran.
 
-## Check outcomes, not implementation resemblance
+## Check outcomes
 
-| Property | Required observation |
+| Property | What you must see |
 | --- | --- |
-| Geometry and input | Intended controls are visible and receive pointer/keyboard input; content bars clear actual sticky obstruction. Check declared layers, not a blanket ban on intersecting rectangles: overlays and nested containers intentionally overlap. |
-| Anchors and focus | The selected section and focused control are visible after navigation. Modal focus is contained, Escape and dismissal restore focus, and scroll lock is released. Nonmodal popovers follow their own semantics. |
-| Media and density | Fit-mode previews show the whole asset without distortion. Empty and dense states retain understandable actions and manageable scrolling. |
-| Data continuity | Selectors, cart lines, draft changes and recovery identity survive the transitions they promise. No unrelated data is removed or restored. |
-| Commerce truth | Compare amounts for the same SKU, quantity, market, address and quote revision. Product estimates need not equal a later address-specific quote; the distinction must be clear. |
-| Failure and recovery | Failure has an actionable next step; retries do not duplicate orders, payments or reservations. Success requires authoritative confirmation. |
-| Merchant editing | Edit/revert returns to clean; failed saves preserve edits; save/reload preserves accepted values; conflicts are explicit; preview and published output agree on the saved revision. |
-| Runtime costs | Measure production output and preserve existing API/D1, script, asset and rendering budgets. Gallery dev timing is not production performance evidence. |
+| Geometry and input | Intended controls are visible and take pointer and keyboard input; content clears the sticky bars really in the way. Overlays and nested containers overlap on purpose: check declared layers, not every crossing rectangle. |
+| Anchors and focus | The selected section and the focused control are visible after navigation. A modal keeps focus inside; Escape and closing give focus back and release the scroll lock. Nonmodal popovers follow their own rules. |
+| Media and density | A fit-mode preview shows the whole asset undistorted. Empty and dense states keep clear actions and manageable scrolling. |
+| Data continuity | Selectors, cart lines, draft changes and recovery identity survive the transitions they promise. Nothing unrelated is removed or restored. |
+| Commerce truth | Compare amounts for the same SKU, quantity, market, address and quote revision. A product estimate may differ from a later quote for an address, if the page says so. |
+| Failure and recovery | A failure names the next step. Retries do not duplicate orders, payments or reservations. Success needs confirmation from the authority. |
+| Merchant editing | Edit then revert is clean; a failed save keeps the edits; save and reload keeps the values; conflicts are shown; preview and published output agree on the saved revision. |
+| Runtime cost | Measure production output, within the existing API, database, script, asset and render budgets. |
 
-A click promise resolving, a DOM node existing or a CSS class appearing is not
-proof of the intended state. Required actions must reach explicit postconditions.
-Missing targets, failed actions and missing audit regions fail verification;
-explicitly excluded viewports are not applicable, never counted as passed.
-Screenshots complement geometry, semantics and state assertions; none replaces
-the others. Static accessibility checks do not establish full accessibility.
+A resolved click, an existing DOM node or a CSS class is not proof of the state: a required action must reach a stated result. A missing target, a failed action or a missing region fails. An excluded viewport is not applicable, never passed. Screenshots add to checks of geometry, semantics and state and replace none of them. Static accessibility checks do not prove full accessibility.
 
-Budget viewport space for the user's task, including the active theme's header,
-bottom navigation, safe areas and editor chrome. Long content may scroll; routine
-actions should not require scrolling through it. Check short heights as well as
-narrow widths: release sticky chrome when it crowds out reading, and keep one
-clear scroll owner per work pane. A fixed height that merely hides overflow is
-not a solution. Verify this shared contract across core templates and plugins.
+Budget the screen for the user's task: count the theme's header, bottom navigation, safe areas and editor bars, at short heights as well as narrow widths. Long content may scroll; routine actions should not need it. Release sticky bars when they crowd out reading, and keep one scroll owner per pane. A fixed height that hides overflow is not a fix.
 
-## Completion and evidence
+## Evidence
 
-For a meaningful fix, reproduce the failure on the old behavior, verify the
-corrected behavior, check affected consumers, and inspect the deployed composition
-when runtime code changes. A source-only hypothesis remains unverified.
+For a real fix: reproduce the failure on the old behaviour, verify the new one, check the other consumers, and look at the deployed page when runtime code changed. A theory from reading the source stays unverified.
 
-Keep one bounded run artifact with scenario IDs, expected and actual outcomes,
-environment/build/plugin identities, step screenshots, relevant measurements,
-commands and exclusions. Use `passed`, `failed`, `not-run`, `blocked`, and
-`not-applicable`. Report **executed scenarios / planned scenarios**, failing
-scenarios and untested dimensions separately from unit-test counts. One browser
-viewport is not a real-device result; preview evidence is not published evidence.
+Keep one record per run: scenario ids, expected and actual outcomes, environment, build and app versions, step screenshots, measurements, commands and exclusions. Mark each `passed`, `failed`, `not-run`, `blocked` or `not-applicable`. Report executed out of planned scenarios, the failing ones and the untested dimensions, apart from unit-test counts. One browser viewport is not a real device; a preview is not the published page. Never turn passing checks into a percentage of bugs removed.
 
-Open defects go to the project's one defect tracker; run artifacts are dated
-evidence, not a second backlog. Estimate the remaining named work after
-the first representative run exposes fixture/setup cost and defect rate. Never
-convert passing checks into a percentage of unknown bugs eliminated.
-
-## Before a redesign
-
-Use the [design decision process](../apps/admin-v2/DESIGN.md#design-decisions)
-before redesigning a flow: research relevant strong interfaces, compare them
-against the task, then validate the chosen approach here. Competitor research
-does not establish the correctness of our implementation.
+Before you redesign a flow, use the [design decision process](../apps/admin-v2/DESIGN.md#design-decisions), then validate the result here.

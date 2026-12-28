@@ -165,7 +165,7 @@ const sellableOrderContentSchema = orderBaseContentSchema.extend({
 });
 
 /**
- * Where a staff-created order came in (COMMERCE-HOOKS H2): a preset
+ * Where a staff-created order came in: a preset
  * (`facebook`, `instagram`, `whatsapp`, `phone`, `walk_in`) or the merchant's
  * own words, stored as the slug `normalizeOrderChannelSource` makes of them.
  * Empty means none; text with nothing readable in it is refused.

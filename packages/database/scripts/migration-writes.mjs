@@ -147,9 +147,9 @@ export function rowRewritingStatements(sql) {
  * Trigger bodies remote D1 refuses or cuts differently from SQLite: an
  * embedded `SELECT CASE WHEN`, or a body not closed the way the server's
  * splitter closes it (the trigger's own final `END`, uppercase, and no other
- * uppercase `END` followed by whitespace inside: write `END)` there, as
- * AGENTS.md says). A body closed `end;` swallows the statements after it on
- * the server, so its statements could not be read reliably here either.
+ * uppercase `END` followed by whitespace inside: write `END)` there). A body
+ * closed `end;` swallows the statements after it on the server, so its
+ * statements could not be read reliably here either.
  */
 export function remoteD1TriggerFindings(sql) {
   const findings = [];

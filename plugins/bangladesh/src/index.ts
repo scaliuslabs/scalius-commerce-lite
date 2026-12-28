@@ -203,7 +203,7 @@ const SMS_HOST = (index: number) => [SMS_HOSTS[index]!];
 
 type FeatureCopy = { name: string; description: string; bn: { name: string; description: string } };
 
-// The buyer data a service receives (COMMERCE-HOOKS H5): each feature asks
+// The buyer data a service receives: each feature asks
 // for exactly the protected customer data its provider's port carries.
 /** SMS gateways, fraud checks and bKash: the buyer's phone. */
 const BUYER_PHONE = ["read_customer_phones"] as const;

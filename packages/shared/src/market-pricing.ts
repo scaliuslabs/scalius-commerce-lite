@@ -217,7 +217,7 @@ export interface StoreAmountConversion {
 }
 
 /**
- * Which policy a store-currency amount converts under (rules/money/store-amounts-convert-once.md):
+ * Which policy a store-currency amount converts under:
  *
  * - `price`: an item's price that is not a product's base price: an app's
  *   price for a line, a fixed bundle tier. Rate, adjustment, rounding step

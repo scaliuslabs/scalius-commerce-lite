@@ -1,4 +1,4 @@
-// Event catalog (COMMERCE-HOOKS H3). Part of the public plugin and webhook
+// Event catalog. Part of the public plugin and webhook
 // API: topics and payload shapes are versioned by `EVENTS_API_VERSION` and
 // change only additively within a version (the one exception to the
 // no-backward-compatibility rule).

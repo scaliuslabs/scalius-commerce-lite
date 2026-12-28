@@ -1,6 +1,6 @@
 # Storefront performance
 
-How the storefront renders and caches a page, what each page may cost, and how to measure it. Release thresholds and the lessons behind them are in [PERFORMANCE-RELEASE.md](./PERFORMANCE-RELEASE.md).
+How the storefront renders and caches a page, what each page may cost, and how to measure it. What a release must meet is in [PERFORMANCE-RELEASE.md](./PERFORMANCE-RELEASE.md).
 
 ## Render path
 
@@ -10,60 +10,52 @@ Visitor -> storefront Worker (gateway)
              `- miss: Astro render -> ONE GET /api/v1/storefront/batch
                                         | service binding BACKEND_API
                                         v
-                                      API Worker (placed beside D1)
-                                        each part: validated Cache API entry, else rendered from D1
+                                      API Worker (placed beside the database)
+                                        each part: validated Cache API entry, else rendered
 ```
 
-1. **Gateway.** `StorefrontGateway` (`apps/storefront/src/worker.ts`) calls `servePublicStorefrontRequest` (`apps/storefront/src/lib/public-worker-cache.ts`). It stores anonymous public pages in the Cache API (`caches.default`). The storefront Worker has no KV binding and is not placed, so hits stay at the visitor's edge.
-2. **Render.** A page starts all its public reads together, the layout read included. The transport (`apps/storefront/src/lib/api/transport.ts`, `joinReadBatch`) sends them as one `GET /api/v1/storefront/batch?r=<part>&r=<part>`: one service-binding hop and one API invocation.
+1. **Gateway.** `StorefrontGateway` (`apps/storefront/src/worker.ts`) stores anonymous public pages in the Cache API (`apps/storefront/src/lib/public-worker-cache.ts`). It is not placed, so hits stay at the visitor's edge.
+2. **Render.** A page starts all its public reads together, the layout read included. The transport (`joinReadBatch` in `apps/storefront/src/lib/api/transport.ts`) sends them as one batch: one service-binding hop and one API invocation.
 3. **Batch.** The API Worker answers each part from a validated Cache API entry or renders it in the same invocation.
 
-### Parts of each page
+A batch carries at most 8 parts of at most 2,048 characters each, every part a route in `PUBLIC_API_CACHE_ROUTES` (`packages/shared/src/public-api-cache-routes.ts`). It rejects cookies and credentials.
 
-The batch carries at most 8 parts of at most 2,048 characters each (`MAX_STOREFRONT_BATCH_PARTS` in `packages/shared/src/public-api-cache-routes.ts`). A part must be a route in `PUBLIC_API_CACHE_ROUTES`. The batch rejects cookies and credentials.
+| Page | Parts beside `storefront/layout` | Round trips | Waves |
+| --- | --- | ---: | ---: |
+| Home | `storefront/homepage`, `shipping-methods`, `checkout/config` | 10 | 2 |
+| Landing page | `storefront/landing/<slug>`, `shipping-methods`, `checkout/config` | 10 | 2 |
+| Product | `products/<slug>`, `shipping-methods`, `checkout/config` | 19 | 3 |
+| Category | `categories/<slug>/products?...` | 5 | 3 |
+| Collection | `collections/<id>?...` | 6 | 3 |
+| Search | `products?...&search=...` | 5 | 2 |
+| Browse all (`/search`, no words) | `products?...` | 7 | 3 |
+| Cart shell | `locations/cities`, `shipping-methods`, `checkout-languages/active`, `checkout/config`, `products/recommendations?limit=8` | 13 | 2 |
+| Checkout shell | `checkout/config`, `checkout-languages/active` | 7 | 2 |
 
-| Page | Parts |
-| --- | --- |
-| Home | `storefront/layout`, `storefront/homepage`, `shipping-methods`, `checkout/config` |
-| Landing page | `storefront/layout`, `storefront/landing/<slug>`, `shipping-methods`, `checkout/config` |
-| Product | `storefront/layout`, `products/<slug>`, `shipping-methods`, `checkout/config` |
-| Category | `storefront/layout`, `categories/<slug>/products?...` |
-| Collection | `storefront/layout`, `collections/<id>?...` |
-| Search | `storefront/layout`, `products?...&search=...` |
-| Cart shell | `storefront/layout`, `locations/cities`, `shipping-methods`, `checkout-languages/active`, `checkout/config`, `products/recommendations?limit=8` |
-| Checkout shell | `storefront/layout`, `checkout/config`, `checkout-languages/active` |
+Round trips and waves are the D1 budgets of a cold render on a seeded store whose home page uses every section type; a D1 batch counts as one round trip. They are the measured values, so any new statement or wave fails the suite. A **wave** is a round of D1 calls that must wait for the previous one and costs a full database round trip: a new sequential `await` in a storefront read fails even when the query count stays the same.
 
-Sources: `PAGE_PARTS` in `apps/api/src/storefront-render-budget.test.ts`. Installed apps add no call: component sections, product blocks and skins draw at the edge from data these parts already hold. Buyer extensions (cart, checkout, confirmation and account UI slots, declared under `storefront.extensions`) are the one output the API draws on a buyer's own pages: the function runner answers a typed UI tree, `buyer-ui.ts` validates it against the app's declaration, and core renders it from text nodes (the plugin platform). They are never publicly cached by cart hash, and no app code runs in the buyer's browser.
+Installed apps add no call: component sections, product blocks and skins draw at the edge from data these parts already hold. App sections that name products cost the page 2 more round trips and 1 wave for one source, 3 and 2 for two. App blocks on a buyer's own pages (cart, checkout, confirmation, account) are a typed UI tree the API validates and core draws: never publicly cached, and no app code runs in the buyer's browser.
 
 ### Transport rules
 
 - A read joins the pending batch until the render yields (`setTimeout 0`). A lone read goes as itself unless the page proof needs a batch. Authenticated, private, write and non-cacheable reads are never batched.
 - If the API answers the batch with a non-200 status (for example during a deploy), each read goes alone.
-- The batch has an 8 s deadline. A read addressed to a public API URL gets a 2 s service-binding deadline, then one HTTPS retry. A read addressed to the internal service origin has no public URL to retry and keeps its full deadline. This includes the first batch of every render, because the platform API URL arrives with the layout.
-- The middleware (`apps/storefront/src/middleware.ts`) does not wait for the layout before the pages that `isLayoutBatchedPagePath` lists. Those pages wait for it together with their own reads. Every other route waits for the layout first.
-
-### The batch in the API
-
-Code: `apps/api/src/routes/storefront.ts`, `apps/api/src/storefront-batch.ts`, `apps/api/src/public-read.ts` (`createPublicPartReader`), the one dependency-validated reader, serves every part. Its keys, validation statement and storing rules are in [packages/core/src/cache-deps/README.md](../packages/core/src/cache-deps/README.md). Batch-specific facts:
-
-- A part comes from the Cache API under `dvcReadCacheKey` (canonical path, sorted query, `__cv=<API Worker version>`). Otherwise `renderPublicRead` renders it from the one snapshot that validated the hits.
-- Each part answers as its own GET would, with its status, body and proof. A part that fails fails alone (status 502 for that part).
-- Every part of a batch renders at once (`MAX_BATCH_PART_RENDERS` equals the 8-part cap). D1 queues their statements on the invocation's six connections. A lower limit made the fifth part of the product page and the cart wait for the first to finish, one extra D1 wave.
-- The batch response is `private, no-store`, and public API responses carry `no-store` CDN headers, so no CDN copy skips validation. Workers Cache stays unconfigured on both Workers for the same reason: a hit runs no code and cannot validate. `pnpm check:env` fails when a Wrangler config names `cache` at the top level or on an entrypoint.
+- The batch has an 8 s deadline. A read addressed to a public API URL gets a 2 s service-binding deadline, then one HTTPS retry. A read addressed to the internal service origin (the first batch of every render: the platform API URL arrives with the layout) has nothing to retry and keeps its full deadline.
+- Pages that `isLayoutBatchedPagePath` lists wait for the layout together with their own reads; every other route waits for the layout first.
+- A part that fails fails alone (status 502 for that part). All parts render at once: a lower limit costs an extra wave.
+- The batch response is `private, no-store` and public API responses carry `no-store` CDN headers, so no CDN copy skips validation. Workers Cache stays unconfigured on both Workers for the same reason: a hit runs no code and cannot validate (`pnpm check:env`).
 
 ### API placement
 
-The API runs beside the store's database, not beside the visitor. A render reads the database in several dependent waves, and from a distant data center each wave costs a full round trip (about 200 ms from Europe to a database in Hong Kong, 1-5 ms beside it). The storefront Worker stays unplaced, so cached pages are still served at the visitor's edge.
-
-Each deploy decides the region (`scripts/api-region.mjs`) and prints it, in the plan too:
+The API runs beside the store's database, not beside the visitor: a wave costs about 200 ms from Europe to a database in Hong Kong, 1-5 ms beside it. Each deploy decides the region (`scripts/api-region.mjs`) and prints it, in the plan too:
 
 | Database | Region |
 | --- | --- |
-| D1 | The cloud region in or next to the data center that serves the database (`served_by_colo` of a one-row query) |
+| D1 | The cloud region in or next to the data center that serves the database |
 | Turso | The region its host names (`<database>.aws-eu-west-1.turso.io`) |
 | PostgreSQL, or a place the deploy does not know | Cloudflare chooses (`"placement": { "mode": "smart" }`, the committed value); it needs up to 15 minutes of traffic from several data centers to settle |
 
-`--api-region aws:eu-central-1` names one instead. `apps/api/wrangler.jsonc` never holds a region (`pnpm check:env`): every new store would inherit it. Your own `--wrangler-config` keeps the placement it has.
+`--api-region aws:eu-central-1` names one instead. `apps/api/wrangler.jsonc` never holds a region (`pnpm check:env`): a new store would inherit it. Your own `--wrangler-config` keeps the placement it has.
 
 ## Page cache
 
@@ -74,11 +66,18 @@ A request uses the shared page cache (`getPublicStorefrontCachePolicy`) when all
 - The method is GET or HEAD.
 - It carries no theme preview cookie whose signature verifies. Nothing else about the buyer matters, a session included: the public render receives no cookie and no credential header.
 - After tracking parameters leave, the query has at most 30 entries, each key at most 64 characters and each value at most 512.
-- The path is public (`isPublicCachePath`): pages, feeds, sitemaps, `/robots.txt`, `/llms.txt`, `/.well-known/ucp` and the buyer shells (cart and checkout).
+- The path is public (`isPublicCachePath`): pages, feeds, sitemaps, `/robots.txt`, `/llms.txt`, `/.well-known/ucp` and the buyer shells (cart and checkout). Private paths are in the [storefront README](../apps/storefront/README.md#public-cache-and-private-pages).
 
-The public and private path lists and the browser `Cache-Control` values are in [apps/storefront/README.md](../apps/storefront/README.md#public-cache-and-private-pages).
+`X-Cache-Status` reports the lane:
 
-`X-Cache-Status` reports the lane: `HIT`, `MISS`, `BYPASS`, `BYPASS_AUTH` (a theme preview), `BYPASS_DEGRADED` (the page rendered from a failed read and called `markRenderUncacheable`, or drew the default theme because the API sent a theme document this storefront cannot read) and `NO_CACHE`. A stored page is also a `MISS` on the request that renders it. A request that blocked on a frontier refresh or a slow check says how long after its lane: `HIT; frontier-wait=183ms`, `MISS; slow-check=95ms` (waits under 1 ms are not reported). Direct API reads report `HIT`, `MISS`, `REFRESH` or `BYPASS`.
+| Lane | Meaning |
+| --- | --- |
+| `HIT`, `MISS` | Served from the cache; rendered (and stored) now |
+| `BYPASS`, `NO_CACHE` | Not a cacheable request |
+| `BYPASS_AUTH` | A theme preview |
+| `BYPASS_DEGRADED` | Rendered from a failed read (`markRenderUncacheable`), or with the default theme because the API sent a theme document this storefront cannot read. Never stored |
+
+A request that waited says how long after its lane: `HIT; frontier-wait=183ms`, `MISS; slow-check=95ms`. Direct API reads report `HIT`, `MISS`, `REFRESH` or `BYPASS`.
 
 ### Key
 
@@ -86,23 +85,20 @@ The public and private path lists and the browser `Cache-Control` values are in 
 <origin>/__cache/<BUILD_ID>/<storefront Worker version>/dvc<path><query>
 ```
 
-- A market presence page keeps its subfolder in the key (`/en-in/products/<slug>`). The gateway renders the root page for it and stores the page after it rewrites the links (MARKETS-DESIGN step 2), so a hit costs no rewrite. The `localization` cookie never bypasses the cache. Every market-keyed part of a presence page carries `?presence=` (`PUBLIC_API_CACHE_ROUTES` in `packages/shared/src/public-api-cache-routes.ts`: products, categories, brands, collections, the homepage, layout, pages, navigation, shipping methods, `checkout/config` and the checkout copy); an invariant part (the place directory, address rules, SEO policy, redirects, the presence matrix) is the root page's part.
-- The path and query are canonical: sorted query, empty values removed, no tracking parameters or `_sv`, `q` and `search` whitespace collapsed, and default `page=1` and `sortBy=newest` removed on category, collection, blog and search paths. The gateway renders this URL without cookies, so every anonymous visitor gets the same bytes.
-- A product page is one entry whatever its variant link says: `variant=<sku id>` (feed rows, shared links) and the retired `size`/`color` links leave the key and never reach the render. The buy box's pre-paint script (`VARIANT_PREPAINT_SCRIPT`) holds the price, stock and option states of a `?variant=` link unpainted until `product-controller.ts` selects that SKU, so every ad click on a variant row is an edge hit. Crawlers get the same page; nothing redirects.
-- Tracking parameters (`utm_*`, `fbclid`, `gclid`, `ref` and the other click and campaign keys in `isStorefrontTrackingQueryParam`, `packages/shared/src/storefront-cache-path.ts`) do not count toward the query bounds. The browser URL keeps them for client analytics. An unknown parameter stays, because it may change the page.
-- `BUILD_ID` comes from `apps/storefront/scripts/generate-build-id.js`. The page reports it in `X-Storefront-Build`, and deploy verification compares it.
-- The Worker version is `CF_VERSION_METADATA.id`, read through `readWorkerVersion` (`packages/shared/src/cache-generation.ts`) at no D1 cost. Without the binding it returns null and nothing is cached. `pnpm check:env` fails when a Wrangler config lacks `"version_metadata": { "binding": "CF_VERSION_METADATA" }`.
-- Every deploy of a Worker starts its public cache cold: the first page per data center is a miss. Nothing purges old entries, and Cloudflare evicts them. `pnpm run deploy` deploys the API before the storefront, so old storefront HTML stays consistent with the API that rendered it.
+- The path and query are canonical: sorted, empty values and tracking parameters (`isStorefrontTrackingQueryParam`) removed, search whitespace collapsed, defaults (`page=1`, `sortBy=newest`) dropped. The gateway renders this URL without cookies, so every anonymous visitor gets the same bytes. The browser's address keeps its parameters. An unknown parameter stays, because it may change the page.
+- A product page is one entry whatever its variant link says: `variant=<sku id>` (and `size`, `color`) leave the key and never reach the render. An inline script holds the price, stock and option states unpainted until the browser selects that SKU, so every ad click on a variant is an edge hit.
+- A market presence page keeps its subfolder in the key (`/en-in/products/<slug>`) and is stored after its links are rewritten, so a hit costs no rewrite. The `localization` cookie never bypasses the cache.
+- The Worker version is `CF_VERSION_METADATA.id`. Without the binding nothing is cached. Every deploy therefore starts the public cache cold, one miss per page and data center; nothing purges old entries. The API deploys before the storefront, so old storefront HTML stays consistent with the API that rendered it.
 
 ### Validity
 
-A page entry is valid by committed dependencies, not by age, so an unchanged entry can hit for months. The registry, triggers, `deps.*` declarations, frontier proofs, `_sv` links and `validUntil` are in [packages/core/src/cache-deps/README.md](../packages/core/src/cache-deps/README.md). Facts that shape performance:
+A page entry is valid by committed dependencies, not by age, so an unchanged entry can hit for months. The registry, proofs, `_sv` links and `validUntil` are in [packages/core/src/cache-deps/README.md](../packages/core/src/cache-deps/README.md). Facts that shape performance:
 
 - A page entry carries the union of its parts' dependency hashes (at most 1,024). A page is stored only when every API read of its render came through a batch part with a proof.
-- The gateway validates a hit against a frontier of its data center that is at most 15 s old (`CACHE_FRONTIER_STALE_MS`; 1 s, `CACHE_FRONTIER_DELTA_MS`, for a request carrying `_sv` and for the cart and checkout shells). It refreshes the frontier in the background after 0.5 s, so a store with a view every 15 s per data center never waits on it. Past the bound the refresh blocks; if it cannot finish in 1.5 s, the page renders. One refresh and one slow check run per isolate, kept alive when the visitor who started them leaves and never waited on past 1.5 s and 1 s. Slow-check limits are in [HOSTING.md](./HOSTING.md#frontier-cache-refresh).
-- A stored page carries `Link` preloads of its own build stylesheets and preloaded fonts (`pageEarlyHintLinks`, at most six `/_astro/` files read from its head). Cloudflare answers the next request for the URL with them as 103 Early Hints before the Worker runs, so the browser fetches the render-blocking CSS and the heading font while a hit waits for its frontier. Only build files and content-addressed theme and app release files (`/_x/<id>/<SHA-256 release>/…`, stylesheets and fonts) qualify: a hint remembered from an older deploy costs at most a wasted fetch.
+- The gateway validates a hit against a frontier of its data center that is at most 15 s old (1 s for a request carrying `_sv` and for the cart and checkout shells). It refreshes the frontier in the background after 0.5 s. Past the bound the refresh blocks; if it cannot finish in 1.5 s, the page renders. An entry older than the frontier's horizon takes a slow check at the API, bounded at 1 s. One refresh and one slow check run per isolate.
+- A stored page carries `Link` preloads of its own build stylesheets and preloaded fonts (`pageEarlyHintLinks`, at most six). Cloudflare answers the next request with them as 103 Early Hints before the Worker runs. Only files named by their content qualify (`/_astro/…`, and app release files under `/_x/<id>/<SHA-256>/…`): a hint remembered from an older deploy costs at most a wasted fetch.
 - A scheduled change (a promotion start or end) sets `validUntil`, and the gateway never serves the entry at or after it. Buyer facts have no stale-if-error allowance.
-- Public product, search and feed projections carry `availabilityBand`. `stock` and `reservedStock` are stable compatibility values, never exact quantity. A write inside one band changes no bytes and no dependency. Cart and checkout stay the live authority.
+- Public product, search and feed data carry `availabilityBand`; `stock` and `reservedStock` there are never exact quantities. A write inside one band changes no bytes and no dependency. Cart and checkout stay the live authority.
 
 ### A limit on made-up addresses
 
@@ -110,123 +106,75 @@ A miss whose canonical address has a query (search words, filters, sort, page nu
 
 ## Buyer shells: cart and checkout
 
-The `GET /cart` and `GET /checkout` HTML does not depend on the buyer, so the gateway caches it like a public page (`isBuyerShellPathname` in `apps/storefront/src/lib/cache-policy.ts`). A page that always rendered paid one placed-API round trip per view; a shell hit costs what any page hit costs.
+The `GET /cart` and `GET /checkout` HTML does not depend on the buyer, so the gateway caches it like a public page (`isBuyerShellPathname`).
 
-- The cart lines live in `localStorage` (`cart:v3`). An inline script paints them, or the empty state, before first paint. The checkout page does the same for a browser without a checkout session: an inline script marks the root before first paint and CSS shows the server-rendered "return to your cart" state, so nothing moves when the page script loads (`checkout-first-paint.test.ts`).
-- The page scripts' config and checkout copy (about 40 KB) are inlined after the page content on both shells, so the content paints without waiting for those bytes. The checkout reads its session from the browser. Sign-in state comes from the browser (`cs_auth=1`). Saved details, discounts, cart validation, the tax quote, the payment options of the quote and the order come from no-store APIs or the POST.
-- The reads are public and dependency-validated: layout, cities, shipping methods, checkout copy and checkout settings (the checkout needs only the layout, settings and copy).
+- The cart lines live in `localStorage` (`cart:v3`). An inline script paints them, or the empty state, before first paint; the checkout page does the same for a browser without a checkout session. The page scripts' config and copy (about 40 KB) are inlined after the content, so the content paints without waiting for them.
+- Sign-in state comes from the browser (`cs_auth=1`). Saved details, discounts, cart validation, the tax quote, payment options and the order come from no-store APIs or the POST.
 - The key drops every query. A POST is never cached. `/checkout/quick`, receipts, payment recovery and accounts are never shells.
-- A failed read (fail-closed "checkout unavailable") renders for this request only: `markRenderUncacheable` sets `no-store`, the middleware answers `BYPASS_DEGRADED`, and the gateway does not store it. A store that is really unavailable is a valid answer and is stored.
+- A failed read ("checkout unavailable") renders for this request only. A store that is really unavailable is a valid answer and is stored.
 - The browser copy stays `private, no-cache, no-store, must-revalidate`, because the buyer types contact and payment details into the page. Prefetch of `/cart` and `/checkout` stays off.
-
-`cart-shell.render.test.ts` (beside the cart code) renders both real pages with buyer cookies and queries and asserts identical bytes, one API batch and uncacheable failed renders.
 
 ## Budgets and guardrails
 
-| Guardrail | Where | Limit |
+| Guardrail | Limit | Where |
 | --- | --- | --- |
-| API calls per page render | `apps/storefront/src/lib/api/render-batch.test.ts` (`PAGE_API_CALL_BUDGET`), `cart-shell.render.test.ts` | 1 for home, product, category, search, cart and checkout |
-| D1 round trips and waves of a cold render | `apps/api/src/storefront-render-budget.test.ts` (`PAGE_D1_BUDGETS`) | table below |
-| Validation statement | same test | exactly 1, in wave 1. Every render statement starts in wave 2. |
-| The same page again (all parts validated hits) | same test | exactly 1 statement, 1 wave, identical bodies |
-| A page with app drawings | same test ("gives app component sections their products and images") | relative to the plain page: one app source adds 2 round trips and 1 wave, two sources 3 round trips and 2 waves |
-| Batch safety, and batchable reads only in read-only route families | `storefront-batch*.test.ts`, `runtime/storefront-render-families.test.ts` | exact |
-| API Worker size | `pnpm check:api-bundle` (also in every deploy) | at most 90% of 64 MiB uncompressed, and at most 1 MiB of JavaScript in the entry and its static imports (compiled at every isolate start; a Turso or PostgreSQL store's driver loads with its first query) |
-| CPU of a storefront page on a fresh API isolate | `CAPACITY_WORKERD=1` harness (`capacity-workerd.test.ts`) | under 300 ms for the product and home batches (measured 136 and 124 ms) |
-| Product JSON-LD weight | `commerce-structured-data.product-group.test.ts` | at most 20 KB (`PRODUCT_JSON_LD_MAX_BYTES`) |
-| Dependency cache correctness | `cache-dvc.property.test.ts`, `cache-dvc.race.test.ts` | zero findings |
-| TTFB, LCP and CLS in a real browser | `pnpm perf:storefront` | [thresholds](#pnpm-perfstorefront) |
-| small capacity D1 and CPU cost per operation | `pnpm capacity:budget` | [HOSTING.md](./HOSTING.md) |
+| API calls per page render | 1 for home, product, category, search, cart and checkout | test suite |
+| D1 round trips and waves of a cold render | the table under [Render path](#render-path), plus exactly 1 validation statement in wave 1 | test suite |
+| The same page again (all parts validated hits) | exactly 1 statement, 1 wave, identical bodies | test suite |
+| API Worker size | at most 90% of 64 MiB uncompressed, and at most 1 MiB of JavaScript in the entry and its static imports | `pnpm check:api-bundle` (also in every deploy) |
+| CPU of a storefront page on a fresh API isolate | under 300 ms for the product and home batches (measured 136 and 124 ms) | test suite |
+| Product JSON-LD | at most 20 KB (`PRODUCT_JSON_LD_MAX_BYTES`) | the render itself |
+| Buyer-page JavaScript | `BUDGET_GZIP_KIB` in `apps/storefront/scripts/client-chunk-graph.mjs` | `pnpm check:storefront-budgets` (every storefront deploy) |
+| TTFB, LCP and CLS in a real browser | below | `pnpm perf:storefront` |
+| D1 and CPU cost per operation | [SCALE.md](./SCALE.md) | `pnpm capacity:budget` |
 
-D1 budgets of a cold render, per page (seeded store; the home page uses every section type; a batch counts as one round trip):
-
-| Page | Round trips | Waves |
-| --- | ---: | ---: |
-| Home | 10 | 2 |
-| Landing page | 10 | 2 |
-| Product | 19 | 3 |
-| Category | 5 | 3 |
-| Collection | 6 | 3 |
-| Search | 5 | 2 |
-| Browse all (`/search`, no words) | 7 | 3 |
-| Cart shell | 13 | 2 |
-| Checkout shell | 7 | 2 |
-
-The budgets are the measured values, so any new statement or wave fails the test.
-
-A wave is a round of D1 calls that must wait for the previous one, and each wave costs a full database round trip. A new sequential `await` in a storefront read fails the budget test even when the query count stays the same. The layout and homepage parts each read in two steps.
-
-The validation statement reads the clock and the current Platform settings together before any cold render. A cached Platform snapshot cannot replace it, because a new URL after a settings edit must apply at once. The test recognizes the statement by its SQL, counts every other statement against the page budget, and prints each page's counts as `[storefront budget]` lines.
+The validation statement reads the clock and the current Platform settings together before any cold render. A cached Platform snapshot cannot replace it, because a new address must apply at once.
 
 ## `pnpm perf:storefront`
 
-`pnpm perf:storefront` (`scripts/storefront-perf.mjs`) measures TTFB, LCP and CLS of built Workers. It sends only GET requests, except for the local `--d1-explorer` option. It checks the home page, the first category and product linked from home, `/search?q=a`, `/cart` and `/checkout`. For each page it records:
-
-- Server TTFB of a cache miss and the median of the hits. A 5xx first response is a failure. Against a remote base, it subtracts the TTFB of the edge's own `/cdn-cgi/trace` (the network round trip) from the hit TTFB and prints both values.
-- A first response that is a hit, judged on its own against the hit threshold: the quiet-store case, the one sample that can wait on a blocking frontier refresh. Against a remote base a `/cdn-cgi/trace` just before it warms the connection and gives the round trip to subtract.
-- In headless Chrome, LCP, CLS, TTFB and transfer size, read 1.5 s after load with the browser cache off. The phone profile is 390x844 at DPR 3, 150 ms latency, 1.6 Mbps down, 750 kbps up, 4x CPU slowdown. The desktop profile is 1440x900. The browser window takes the profile's size too (`sizeWindow`; Chrome keeps it at least 500 px wide), because Chrome's preload scanner reads a preload's `media` and `imagesizes` against the window, not the emulated viewport.
-
-It exits 1 when a threshold is exceeded:
+`scripts/storefront-perf.mjs` measures TTFB, LCP and CLS of built Workers (default `http://localhost:4391`), with GET requests only except for the local `--d1-explorer`. It checks the home page, the first category and product linked from it, `/search?q=a`, `/cart` and `/checkout`, on a phone (390x844, DPR 3, 150 ms latency, 1.6 Mbps down, 4x CPU slowdown) and a desktop (1440x900). It exits 1 when a threshold is exceeded:
 
 | Metric | Threshold | Flag |
 | --- | --- | --- |
-| Cache-hit TTFB | 50 ms | `--budget-ttfb-hit-ms` |
-| First-request cache-hit TTFB | 50 ms, the hit threshold | `--budget-ttfb-hit-ms` |
-| Sparse cache-hit TTFB (with `--sparse`) | 50 ms, the hit threshold | `--budget-ttfb-hit-ms` |
+| Cache-hit TTFB, the first request's and sparse hits included | 50 ms | `--budget-ttfb-hit-ms` |
 | Cache-miss TTFB (and pages that always render) | 300 ms | `--budget-ttfb-miss-ms` |
 | Phone LCP | 1200 ms | `--budget-lcp-phone-ms` |
 | Desktop LCP | 300 ms | `--budget-lcp-desktop-ms` |
 | CLS (either profile) | 0.01 | `--budget-cls` |
 
-Other flags: `--base <origin>` (default `http://localhost:4391`), `--paths "/,/products/x"`, `--runs <n>` (default 3), `--profiles phone,desktop`, `--no-browser` (TTFB only), `--json`, `--media-url <origin>`, `--no-binding-check` and `--cdp-port <port>` (default 9395; the script starts its own headless Chrome when nothing listens there).
+Other flags: `--base <origin>`, `--paths "/,/products/x"`, `--runs <n>` (default 3), `--profiles phone,desktop`, `--no-browser` (TTFB only), `--json`, `--media-url <origin>`, `--no-binding-check` and `--cdp-port <port>`.
 
-### Sparse hits
+**Sparse hits.** Hits share one frontier per data center, so a quiet store's hit can wait on a blocking refresh. `--sparse` times a second set of hits, each after a 1.5 s wait (`--sparse-ms <n>`, above 1000), and holds their median to the hit threshold.
 
-Hits share one storefront frontier per data center. A hit refreshes it in the background once it is older than 0.5 s and waits on the refresh only past 15 s (`CACHE_FRONTIER_STALE_MS`): a service-binding call to the placed API and one D1 statement. Before 2026-12-14 the bound was 1 s, and a store under one request a second per data center paid that call on almost every view (199-577 ms from Dhaka, against 22-26 ms back to back). `--sparse` (or `--sparse-ms <n>`, above 1000) times a second set of hits, each after a 1.5 s wait, and holds their median to the hit threshold. Pages that always render are skipped.
-
-A blocking refresh is kept to the round trip itself:
-
-- The API Worker answers the two frontier routes at its entry (`cacheFrontierEndpoint` in `apps/api/src/cache-frontier.ts`), after the migration freeze and master-secret checks and before the Platform settings, the route families and the middleware chain: one key check and one statement.
-- The gateway reads the stored page and the data center's frontier from the Cache API together, so a hit waits for one cache read, not two in a row.
-
-The proof is unchanged: the same statement, and a frontier past its bound still blocks the hit.
-
-### Forced misses on a local stack
-
-`--d1-explorer <origin>` advances the store dependency and the clock in the local D1 through the Wrangler local explorer. The first timed request carries that clock as `_sv` and must report `MISS` or `REFRESH`. Hit samples count only verified `HIT` responses with status 200. Both origins must be loopback addresses. Without the option, the script reports the first request as "first" (a miss or a hit, whatever the edge had).
-
-```sh
-pnpm perf:storefront --base http://localhost:4391 --d1-explorer http://localhost:8811
-```
-
-Wrangler's dev registry is shared by every local stack, so a built storefront's `BACKEND_API` binding resolves by Worker name (`scalius-api-local-<api port>` on a non-default port; `node scripts/dev-ports.mjs storefront-config` writes the binding). Against a local base the script first checks that the storefront home page carries its own canonical origin, because another stack's API would render that stack's origins. `--media-url` also checks the media origin, and `--no-binding-check` skips the check. `node scripts/dev-ports.mjs verify-binding` runs the same check for a `pnpm dev` stack.
-
-With the local API running and the storefront built, generate and serve its local config from the repo root (set `SCALIUS_DEV_API_PORT` to match a non-default API):
+**On a local stack.** With the local API running and the storefront built, write and serve its config from the repo root (set `SCALIUS_DEV_API_PORT` to match a non-default API):
 
 ```sh
 SCALIUS_DEV_STOREFRONT_PORT=4391 node scripts/dev-ports.mjs storefront-config
 pnpm --dir apps/storefront exec wrangler dev --config wrangler.local.json --local
+pnpm perf:storefront --base http://localhost:4391 --d1-explorer http://localhost:8811
 ```
 
-The generated `apps/storefront/wrangler.local.json` stays beside the project's runtime configuration so Wrangler loads it normally; placing the config inside `dist/server` can leave the frontier client unavailable and every page a `MISS`. Built entry and asset paths are absolute, including with `--out <file>`. A custom output directory needs its own runtime configuration through Wrangler's supported options. The helper does not read or copy secrets. Fully consume the first anonymous page response and require a repeat request to report `X-Cache-Status: HIT` before timing hits.
+- `--d1-explorer <origin>` forces real misses: it advances the store dependency and the clock through the Wrangler local explorer. Both origins must be loopback. Without it the first request is reported as "first" (a miss or a hit, whatever the edge had).
+- Leave the generated `wrangler.local.json` in `apps/storefront/`. Inside `dist/server` the frontier client can be missing and every page a `MISS`. Check that a repeated request reports `HIT` before you time hits.
+- Wrangler's dev registry is shared by every local stack, so the script first checks that the home page carries its own canonical origin (`node scripts/dev-ports.mjs verify-binding` runs the same check).
 
-### Live, read-only
+**Against a live store.** `pnpm perf:storefront --base https://shop.example.com` reads only. A miss cannot be forced: the first request counts as one only when the edge says `MISS`. Hit TTFB is judged less the network round trip (`/cdn-cgi/trace`). Miss TTFB includes it: from Bangladesh some ISPs reach Cloudflare in Europe as often as in Singapore or Hong Kong, which adds 150-450 ms per connection, so read the data center from `cf-ray` before you blame the server.
 
-A miss cannot be forced on a live store. The first request counts as a miss only when the edge reports `X-Cache-Status: MISS`.
-
-```sh
-pnpm perf:storefront --base https://storefront.scalius.com
-```
-
-Miss TTFB from a laptop includes the network round trip to the edge. From Bangladesh, some ISPs reach Cloudflare in Europe (MXP, MAD, CDG, MRS) as often as in SIN or HKG, which adds 150-450 ms per TLS connection. Read the data center from `cf-ray` before you blame the server.
+**Against other platforms.** `pnpm perf:compare --site <label>=<url> --site ...` runs the same profile on any public stores; the header of `scripts/storefront-compare.mjs` says what it records. Read its floor column before you compare server times.
 
 ## Real-user measurement
 
-Lab runs say what a page can do; this says what buyers get. One page view in ten (`RUM_SAMPLE_RATE`, `apps/storefront/src/scripts/rum-schedule.ts`) loads `rum-beacon.ts` after the page has loaded and the browser is idle, observes LCP, INP and CLS, and on `visibilitychange: hidden` sends one `navigator.sendBeacon` to `POST /api/rum` (`apps/storefront/src/pages/api/rum.ts`). The endpoint validates the body (`packages/shared/src/rum-report.ts`, zod) and writes one Workers Analytics Engine data point to the optional `RUM` binding (dataset `scalius_storefront_rum`, declared in `apps/storefront/wrangler.jsonc`; Analytics Engine is on small and standard capacity, and the dataset is created by the first write). Without the binding reports are dropped, so local runs and tests write nothing. The beacon is an external module (never inline, so the CSP hash list is unchanged), sends nothing while prerendering, and sends only when the buyer's analytics consent allows it (`consentAllows("analytics")`, the gate of every other analytics signal). A report holds a page type, a device class, a connection word and the numbers; no URL, id or buyer value.
+Lab runs say what a page can do; this says what buyers get. One page view in ten (`RUM_SAMPLE_RATE`) observes LCP, INP and CLS and, when the page is hidden, sends one beacon to `POST /api/rum`, which writes one Workers Analytics Engine data point (dataset `scalius_storefront_rum`, the optional `RUM` binding; without it reports are dropped). It loads after the page is idle, sends nothing without the buyer's analytics consent, and holds a page type, a device class, a connection word and the numbers: no URL, id or buyer value.
 
-Columns: `index1` and `blob1` the page type (`home`, `category`, `product`, `search`, `cart`, `checkout`, `content`, `other`); `blob2` the device (`phone` under 768 px, `tablet` under 1024 px, `desktop`); `blob3` the connection effective type (`slow-2g`, `2g`, `3g`, `4g`, `unknown`); `blob4` the store host; `blob5` the build ID; `double1` LCP ms; `double2` INP ms; `double3` CLS. A metric the view did not produce is -1, so every query filters `>= 0`. Analytics Engine samples under load and records the factor in `_sample_interval`: weight every aggregate by it.
+| Column | Holds |
+| --- | --- |
+| `index1`, `blob1` | page type: `home`, `category`, `product`, `search`, `cart`, `checkout`, `content`, `other` |
+| `blob2` | device: `phone` under 768 px, `tablet` under 1024 px, `desktop` |
+| `blob3` | connection: `slow-2g`, `2g`, `3g`, `4g`, `unknown` |
+| `blob4`, `blob5` | store host, build ID |
+| `double1`, `double2`, `double3` | LCP ms, INP ms, CLS; -1 when the view did not produce it, so every query filters `>= 0` |
 
-p75 LCP per page type on phones over the last 7 days (the budget view). Analytics Engine has no `-If` form of the quantile, so each metric is its own query: change `double1` (LCP ms) to `double2` (INP ms) or `double3` (CLS) in both places. Change `'phone'` for `'desktop'`, or drop the device filter and add `blob2` to the `GROUP BY`.
+Weight every aggregate by `_sample_interval`, because Analytics Engine samples under load. p75 LCP per page type on phones over the last 7 days (change `double1` in both places for INP or CLS; group by `blob5` to compare releases):
 
 ```sql
 SELECT
@@ -236,116 +184,56 @@ SELECT
 FROM scalius_storefront_rum
 WHERE timestamp > NOW() - INTERVAL '7' DAY
   AND blob2 = 'phone'
-  AND blob4 = 'storefront.scalius.com'
+  AND blob4 = 'shop.example.com'
   AND double1 >= 0
 GROUP BY page
 ORDER BY views DESC
 ```
 
-Run it with `POST https://api.cloudflare.com/client/v4/accounts/<account id>/analytics_engine/sql` (body: the query as plain text, bearer token with the Account Analytics Read permission), or in the dashboard under Workers & Pages > Analytics Engine. Compare a release with the previous one by grouping on `blob5`. "Good" at p75 is LCP at most 2500 ms, INP at most 200 ms, CLS at most 0.1. Count `views` before trusting a page type: at 10% sampling a store with few visits has too few reports for a p75 on a rare page.
-
-What it does not measure: buyers who refused analytics (in an opt-in market the numbers lean toward those who accepted), a view that is hidden before the beacon starts (it keeps no LCP from the hidden period), a page that was prerendered, and a view with no interaction has no INP.
-
-## Comparison with other platforms
-
-`pnpm perf:compare` (`scripts/storefront-compare.mjs`) runs the same profile against any public stores: `--site <label>=<url>` per store, `--runs` at most 3. From each home page it takes the first listing and product link (Scalius `/categories/` and `/products/`, Shopify `/collections/` and `/products/`, WooCommerce `/shop/`, `/product-category/` and `/product/`) and the cart (`/cart` or `/basket`). It records the page TTFB on a warm connection, the TTFB of the site's `/robots.txt` on the same connection (the network and edge floor; "server" is the page less the floor), and phone and desktop LCP, CLS and transfer size. It sends only GET requests, one at a time, and never accepts a cookie dialog or touches a form.
-
-```sh
-pnpm perf:compare --site scalius=https://storefront.scalius.com \
-  --site shopify-dawn=https://theme-dawn-demo.myshopify.com --site woo-storefront=https://wp-skins.com
-```
-
-Read the floor column before comparing server times: a store's `/robots.txt` can itself be dynamic (WordPress). Phone LCP on slow 4G follows bytes.
+Run it with `POST https://api.cloudflare.com/client/v4/accounts/<account id>/analytics_engine/sql` (body: the query, bearer token with Account Analytics Read), or in the dashboard under Workers & Pages > Analytics Engine. "Good" at p75 is LCP at most 2500 ms, INP at most 200 ms, CLS at most 0.1. Count `views` first: a store with few visits has too few reports for a p75 on a rare page. It does not see buyers who refused analytics, views hidden before the beacon starts, or prerendered pages.
 
 ## Catalogue scale
 
-### Load data
-
-`scripts/catalog-scale-seed.mjs` fills a migrated local D1 state that you own with a deterministic store at the scale of Star Tech and Apple Gadgets: about 30,000 products (60% simple, 40% optioned), about 80,000 SKUs with ledger v2 stock edges, 400 categories in four levels, 300 published brands, 30 spec attributes, 1-4 images per product, 50 collections, 20,000 customers and 50,000 orders. Options: `--products`, `--customers`, `--orders`, `--seed`. The seed fills the catalogue projections at the end. It refuses the shared repo `.wrangler` state and a state that already has products.
+`scripts/catalog-scale-seed.mjs` fills a migrated local D1 state that you own with a deterministic large store: about 30,000 products and 80,000 SKUs, or with `--profile huge` 50,000 products and a million orders (about 30 minutes, 4 GB). It refuses the shared repo `.wrangler` state. Its header has the commands, the contents and `--verify`.
 
 ```sh
 SCALIUS_WRANGLER_STATE=/tmp/catalog-scale/state node scripts/deploy.mjs --migrate-only --local
 node scripts/catalog-scale-seed.mjs --state /tmp/catalog-scale/state
 ```
 
-#### Huge profile
+**Projections.** Listings, counts, the product sitemap and recommendations read stored projections (`product_buyer_state`, `product_facet_values`, `product_recommendations`, `product_sales_stats`), never per-request eligibility over every SKU. Every product, SKU, option, stock and checkout write appends the refresh statements to its own batch, so the projection commits with the write (`packages/core/src/modules/products/catalog-projections.ts`). They are not authority: cart validation and checkout are. Changing the price increment (Settings → Markets, on the backup market) queues a full rebuild, because card prices round to it, and so does the first maintenance run of a release that changed a projection's definition. A rebuild that finds no drift advances no dependency.
 
-`--profile huge` makes a store the owner would call hundreds of thousands of products and millions of orders, in proportion: about 50,000 products and 150,000 SKUs, 800 categories, 500 brands, 200,000 customers and 1,000,000 orders over three years with seasonality. The orders have 1-5 lines, real statuses, payment states, fulfilments, returns and refunds, discounts and tax, and a few foreign-currency (USD, EUR) markets. It also writes about 100,000 reviews, 2,000 promotions, gift cards, 20,000 inbox conversations with 150,000 messages, 15 staff users, notification history and audit events. The edge data is mixed in: names over 120 characters, about 20% Bangla names, products with 0 and with 20 images, a 100-SKU product on five option axes, a customer with 500 orders, an order with 99 lines, zero-stock and backorder SKUs, draft, archived and trashed records, and empty optional fields. The whole run takes under about 30 minutes and ends near 4 GB. It stops with no write when less than 6 GB of disk is free. Everything goes through the real constraints and triggers, except the event outbox: the `evt_*` triggers are dropped for the run and recreated at the end, and `event_outbox` is emptied, so the queue does not replay a million order events.
-
-Use an absolute state directory outside the repository:
-
-```sh
-STATE=/absolute/path/outside/the/repo/huge-state
-mkdir -p "$STATE"
-SCALIUS_WRANGLER_STATE="$STATE" node scripts/deploy.mjs --migrate-only --local
-node scripts/catalog-scale-seed.mjs --state "$STATE" --profile huge
-node scripts/catalog-scale-seed.mjs --state "$STATE" --verify --deep   # optional: invariant checks
-pnpm dev --state "$STATE"                                               # in another terminal
-pnpm dev:admin:create --state "$STATE" --no-start --skip-migrations     # once the stack is up (its ports come from $STATE)
-node scripts/catalog-scale-seed.mjs --state "$STATE" --staff-roles      # after the admin exists
-```
-
-Staff users are written without role assignments, because the one-shot setup (`scripts/dev-admin.mjs`) refuses once any user holds permissions. `--staff-roles` assigns the seeded staff their system roles after the admin exists. If a run stops before it ends, `--restore-triggers` recreates the dropped event triggers (the seed refuses to start while their saved SQL file is present). `--verify` prints one PASS/FAIL line per invariant (unique SKUs and barcodes, the one-default-SKU rule, order totals against line sums, payment ledger, fulfilment projection, customer counters, ledger edges, FTS rows and more); `--deep` adds a foreign-key check and `quick_check`.
-
-Opt-in harnesses use it and skip unless their variable is set (see each header): `scripts/catalog-scale-profile.test.ts` (`CATALOG_SCALE_STATE`; p50, p95, D1 statements, waves and `rows_read` per route on a Miniflare D1 copy), `apps/storefront/src/lib/route-tests/api/catalog-feed-scale.test.ts` (`CATALOG_SCALE_API`; walks the whole XML product feed) and `scripts/scale-proof.test.ts` (driven by `pnpm scale:proof`: read p50/p95 and checkout throughput on D1 and PostgreSQL; the results table is in [SCALE.md](./SCALE.md)).
-
-### Projections
-
-Listings, counts, the product sitemap and recommendations read stored projections (`product_buyer_state`, `product_facet_values`, `product_recommendations`, `product_sales_stats`), not per-request eligibility and ranking over every SKU. Every product, SKU, option-matrix, stock and checkout write appends the refresh statements to its own D1 batch, so the projection commits with the write. Projections are not authority: cart validation and checkout stay authoritative. The refresh and rebuild code is `packages/core/src/modules/products/catalog-projections.ts`.
-
-Migration `0091_catalogue_projection_fill` fills both projections. It was generated from `catalogProjectionFillStatements` (`packages/core/scripts/catalog-projection-fill.ts`) and is immutable: a test keeps the D1/Turso file and its PostgreSQL sidecar at their recorded ledger digest, and proves the current builders still fill a seeded store the same way. Changing the price increment (Settings → Markets, on the backup market) queues a full rebuild, because card prices round to it. A rebuild that finds no drift advances no dependency, and the first maintenance run of a new API version queues one full rebuild only when the projection definition changed (`catalogProjectionDefinition`; the `system_kv` claims `catalog:projections:rebuilt-for-version` and `catalog:projections:definition`); an unchanged definition requests nothing.
-
-### Listing reads
-
-The capacity sets the count cap and the page depth (`storeLimits().lists`: `countCap` and `maxOffset`; see [HOSTING.md](./HOSTING.md#large-lists)). For the plain shop-all page:
-
-- The count is `SELECT count(*) FROM (SELECT 1 ... LIMIT cap + 1)`.
-- `MIN(from_minor)` is one probe of `product_buyer_state_price_idx` and `MAX(to_minor)` one probe of `product_buyer_state_to_idx` (migration 0174, on `(is_public, to_minor)`).
-- A scoped listing (category, brand, collection, search) or a filtered listing reads its own rows once for count, `MIN` and `MAX`. The scope bounds that read.
-
-A numbered page deeper than `maxOffset` is an empty page, reads no rows and gets 404 from the storefront. `newest`, `price-asc` and `price-desc` continue with the `cursor` from `pageInfo.endCursor`.
+**Listing reads.** Counts stop at `lists.countCap` and numbered pages at `lists.maxOffset` ([limits](./HOSTING.md#large-lists)). For the plain shop-all page the lowest and highest price are one index probe each. A scoped or filtered listing reads its own rows once for the count and both prices. A numbered page deeper than the limit is empty, reads no rows and gets 404 from the storefront; `newest`, `price-asc` and `price-desc` continue with the `cursor` from `pageInfo.endCursor`.
 
 ## Cold start
 
-A cache miss on a fresh API isolate pays module start-up on top of the render. A page is one batch, so a render pays for at most one isolate start, and API placement keeps isolates warm more often. The API loads route families lazily (`classifyPublicRuntimePath` in `apps/api/src/runtime/public-app.ts`): `config`, `catalog`, `content`, `buyer` and `proxy`. A render must not load the `buyer` family (orders, customer auth, agent contexts), so every batchable read, including `checkout/config`, lives in a read-only family. The API uploads as chunks (`scripts/split-api-bundle.mjs`), and workerd compiles a chunk when something first imports it ([lessons](./PERFORMANCE-RELEASE.md#lessons-from-measurements)), so an isolate never compiles a family it does not serve.
+A cache miss on a fresh API isolate pays module start-up on top of the render, once: a page is one batch. The API uploads as chunks (`scripts/split-api-bundle.mjs`), and workerd compiles a chunk when something first imports it, so an isolate compiles the entry's static imports, then only the route families it serves (`config`, `catalog`, `content` and `buyer` for the public API). A render must not load `buyer` (orders, customer auth, agent contexts), so every batchable read, `checkout/config` included, lives in a read-only family.
 
-A Text module is a string and is never compiled. Large data is in Text modules:
-
-- The OpenAPI contract and the agent operation manifest: `apps/api/src/generated/*.gen.txt` (Wrangler's default `*.txt` rule). Their generated `.gen.ts` loaders parse the manifest when an agent route first loads it and serve the contract on the first `/openapi.json` request.
-- The Bangladesh places dataset: a `rules` entry in `apps/api/wrangler.jsonc` makes `places/places.json` a Text module. The pack parses it when a seed runs.
-- Shared tables the browsers import as JavaScript (checkout copy, address and phone metadata, notification copy, the permission table, the approval page's English words): `scripts/generate-worker-text-data.mjs` writes them as `*.gen.txt` and `apps/api/src/text-data/` parses them on first use.
-
-`pnpm check:api-bundle` fails when the entry and its static imports pass `API_START_SCRIPT_BUDGET_BYTES`. It also names any router, core module or unlisted package a static import brings into the start, with the chain of imports (`START_PACKAGES`). Vitest (`vitest.config.ts`) and Node scripts (`scripts/text-module-hooks.mjs`) load a `*.txt` import as its text, as Wrangler does.
-
-A database client is made per call, so no binding outlives its request. Its relational schema (the `db.query` API) comes from the schema module only, so `packages/database/src/drizzle-clients.ts` derives it once per isolate. Deriving it per call cost about 1.3 ms of CPU each, and a batch makes one client per part.
-
-Drizzle's own function that writes a statement's text copies the values once for every level of nesting. `packages/database/src/drizzle-sql-text.ts` replaces it with one that writes in a single pass: about 2.5 ms less CPU on a product page not in the cache (median of 60, all threads of workerd). It is used only on the Drizzle version it was written for, and every test database compares both on each statement.
-
-Rules that keep the first view after a deploy fast:
-
-- Put a large dataset in a Text module and parse it where it is used. A JSON or object literal is code that every API isolate compiles.
-- The storefront server build is minified (`vite.build.rolldownOptions.output.minify` in `apps/storefront/astro.config.mjs`); Astro turns `build.minify` off for it.
+- Put a large dataset in a Text module (`*.gen.txt`, or a `rules` entry in `apps/api/wrangler.jsonc`) and parse it where it is used. A JSON or object literal is code that every isolate compiles: about 120 ms for the Bangladesh places. The OpenAPI contract, the agent manifest and the tables shared with the browsers (`scripts/generate-worker-text-data.mjs`) are Text modules already.
+- `pnpm check:api-bundle` fails when the entry and its static imports pass their budget, and names any router, core module or unlisted package that a static import brings into the start, with the chain of imports.
+- A database client is made per call, so no binding outlives its request, but its relational schema is derived once per isolate (`packages/database/src/drizzle-clients.ts`): per call it cost about 1.3 ms of CPU each.
+- Drizzle's own statement writer copies the values once for every level of nesting. `packages/database/src/drizzle-sql-text.ts` replaces it on the one Drizzle version it was written for (about 2.5 ms less CPU on an uncached product page).
+- The storefront server build is minified in `astro.config.mjs`, because Astro turns `build.minify` off for it.
 
 ## Images
 
-- Uploads get WebP renditions at `media/<id>.<ext>/<w>.webp` on a fixed ladder (`MEDIA_VARIANT_WIDTHS` in `packages/shared/src/media-variants.ts`: 144 to 960, each step at most 1.2 times the one below, plus 1600 for the product page's zoom photo; master up to 2400). The dashboard browser pipeline or the CLI renders them; no Worker does. No image transformation runs on the delivery path (the storefront image service is `passthrough`).
-- A photo's address is the media address (`mediaUrl`, the bucket's custom domain): the browser gets it from the cache in front of storage and no Worker runs. Feeds, JSON-LD, social tags, UCP and emails name that address too. A store without a media address serves every photo from its own (`/media/<key>`).
-- On standard capacity (`storeLimits().sameOriginMedia`, which the API sends in the layout as `platform.sameOriginMedia`) the photos of the first screen come from the store's own origin instead, so the largest paint waits for no second DNS lookup, TLS handshake or connection. One pass over the finished page decides which (`withFirstScreenPhotos` in `apps/storefront/src/lib/first-screen-photos.ts`, called by the middleware): an image without `loading="lazy"` and without `fetchpriority="low"`, a preloaded image, a video's poster; and where a page's main part marks none, its first two photos (an empty cart's popular products). Sections, themes, apps and rich text get it from their ordinary markup. A photo has one address on a page wherever the page names it: with two, the browser downloads it twice and paints the largest one late (2.6 s instead of 0.9 s on slow 4G in the lab). The pass needs the whole page, so a page leaves the storefront when its render ends. A merchant-chosen canonical CDN (Settings → Media) keeps its host for every photo, and small capacity the media address: there each photo of the store's own is one of 100,000 requests a day.
-- The gateway answers `/media/<id>.<ext>[/<w>.webp]` before Astro (`apps/storefront/src/lib/media-proxy.ts`): a data-center Cache API hit is one cache read; a miss streams the object from the API Worker over `BACKEND_API` (`GET /api/v1/media/<key>`, answered only for the internal service origin) while a copy is stored. A copy older than a day is still answered at once and read again behind the answer, so no buyer waits for it; a deleted photo goes with that read, and no copy lives past seven days. Keys carry the store origin, not the Worker version, so copies outlive a deploy. Objects up to 8 MiB are stored; larger ones, and range requests, pass through. At the media address a stored file says `s-maxage` of a week (`PUBLIC_MEDIA_CACHE_CONTROL`), so a shared cache there drops a deleted photo as late. Browsers keep a photo for a year from either address.
-- Every storefront surface uses `srcset` and `sizes` from those renditions (`apps/storefront/src/lib/responsive-image.ts`). The home hero and the product gallery's main photo use `capSizesDensity`: it repeats each `sizes` entry first under `(min-resolution: 2.5dppx)` with the width scaled by 0.666, so a DPR 3 phone fetches about 2x pixels, not 3x. Card photos use the phone-only `capPhoneSizesDensity`. Thumbnails and screens below DPR 2.5 keep full density. The gallery's first five thumbnails load eagerly at `fetchpriority="low"` (both rails share one `sizes`, so a hidden rail names the visible rail's file and nothing downloads twice); the rest are lazy. The homepage's lead section loads its first row of card photos eagerly, app section skins included (`aboveFold` in their data).
-- No Worker renders images: there is no Cloudflare Images binding, so no per-transformation bill and no extra Cloudflare product per store (`pnpm check:env` rejects an `images` binding). The dashboard browser encodes the ladder with the original on upload, and `scalius media upload` encodes it on the merchant's machine (optional `sharp`) and saves it. Uploads by an agent over MCP and URL imports store the original only; the image is pending (`variant_width` NULL) and buyers get the original, correct but larger. Any open, visible dashboard tab renders pending images in the background with the same browser pipeline (`media-manager/utils/pending-renditions-runner.ts`: idle time, one image at a time, 10 per pass, 400 per page load, one tab at a time through Web Locks, uploads younger than 2 minutes left to their own pipeline), and the Files page offers the same pass as an "Optimize" button. A render advances the media dependency, which replaces the original everywhere.
-- Images inside rich descriptions that have no renditions (external images, or an original URL saved in the text) keep their source. They get `loading="lazy" decoding="async"` (the first image of priority content stays eager), their authored `width` and `height`, and a size from the URL when an image CDN states both.
-- Product JSON-LD states the description once (plain text, at most 1,000 characters), never per variant. Each variant carries one photo and no repeated brand. The script is capped at 20 KB. A product whose variants do not fit lists the complete variants that do, in order. The page still sells every SKU.
+- **Renditions.** Uploads get WebP renditions at `media/<id>.<ext>/<w>.webp` on a fixed ladder (`MEDIA_VARIANT_WIDTHS`: 144 to 960, 1600 for zoom; master up to 2400). The dashboard browser or the CLI renders them, never a Worker, and nothing transforms an image on delivery. Uploads by an agent over MCP and URL imports store the original only: buyers get it, correct but larger, until any open dashboard tab renders the pending ones in the background (or "Optimize" on the Files page does).
+- **Address.** A photo comes from the media address (`mediaUrl`, the bucket's custom domain), so no Worker runs; feeds, JSON-LD, social tags and emails name it too. A store without a media address serves every photo from its own (`/media/<key>`).
+- **First screen.** At standard capacity (`storeLimits().sameOriginMedia`) the photos of the first screen come from the store's own origin, so the largest paint waits for no second connection. One pass over the finished page decides which (`apps/storefront/src/lib/first-screen-photos.ts`): an image without `loading="lazy"` and without `fetchpriority="low"`, a preloaded image, a video's poster; or the first two photos where a page marks none. Sections, themes and apps get it from ordinary markup. A photo has one address on a page: with two, the browser downloads it twice and paints the largest one late. A merchant-chosen canonical CDN (Settings → Media) keeps its host for every photo. At small capacity every photo keeps the media address, because each one served by the store is one of the day's 100,000 requests.
+- **Media proxy.** The gateway answers `/media/<id>.<ext>[/<w>.webp]` before Astro (`apps/storefront/src/lib/media-proxy.ts`): from the data center's cache, else streamed from the API Worker while a copy is stored. A copy older than a day is answered at once and read again behind the answer; none lives past seven days, so a deleted photo is gone by then. Copies outlive a deploy. Objects above 8 MiB and range requests pass through. Browsers keep a photo for a year.
+- **Sizes.** Every surface uses `srcset` and `sizes` from the renditions (`apps/storefront/src/lib/responsive-image.ts`). `capSizesDensity` makes a DPR 3 phone fetch about 2x pixels for the hero and the main product photo, and `capPhoneSizesDensity` does it for cards. The gallery's first five thumbnails load eagerly at `fetchpriority="low"`, the rest lazily. The homepage's lead section loads its first row of card photos eagerly, app skins included (`aboveFold` in their data).
+- **Images in descriptions** without renditions keep their source and get `loading="lazy" decoding="async"` (the first image of priority content stays eager) and their authored size.
+- **Product JSON-LD** states the description once (at most 1,000 characters) and one photo per variant. A product whose variants do not fit 20 KB lists the complete ones that do, in order; the page still sells every SKU.
 
 ## Delivery rules
 
-Build output, the CSS inline limit, the preconnect `Link` header and the links loaded ahead are in [apps/storefront/README.md](../apps/storefront/README.md). Rules that protect first paint:
+Rules that protect first paint. Page headers and the links loaded ahead are in the [storefront README](../apps/storefront/README.md).
 
-- Astro sessions are off (`session: false` in `apps/storefront/astro.config.mjs`), so the adapter adds no KV session driver.
-- Analytics scripts that run in Partytown load through a hashed bootstrap after first paint (`apps/storefront/integrations/deferred-partytown.mjs`). The Cloudflare Web Analytics beacon loads as a module script with `fetchpriority="low"` (`apps/storefront/src/lib/analytics-script-delivery.ts`).
-- A page links only the CSS of what it draws. The store's header, footer, home sections and product card styles are their own sheets (`integrations/surface-sheets.mjs`), linked in the head when no app skin draws that unit and by the unit itself when a skin falls back; rich text links its sheet only where it renders (`RichTextStyles.astro`). Astro links the CSS of every component a page imports, so a product page an app theme drew carried 37 KiB (brotli) of render-blocking CSS, 11 KiB of it the store's unused header, footer, sections and card, plus 43 KiB raw of rich-text CSS for a description the theme drew itself.
-- The theme's heading face is preloaded only from 640 px (`media` on the preload in `ThemeFonts.astro`). On a phone on slow 4G the preload competed with the render-blocking CSS and the LCP photo and cost LCP. Every face swaps over a metric-matched fallback, so CLS stays 0.
-- Every font stack names the installed Bengali font (`Bengali System`, a `local()` face in `theme-fonts.ts`, right after the Bengali web family). The Taka sign of every price is outside the web font's range, so without a named face it took the platform's font search on the first layout: 35-40 ms of main thread on a laptop and the phone's 4x CPU multiplies it; naming the face removed it. A new first-layout cost shows only as main-thread time: compare builds with a trace (`Tracing.start` with `devtools.timeline`) and read the `Layout` and `UpdateLayoutTree` events before `firstContentfulPaint`; a throttled run hides it behind the network.
-- The first add to cart loads the drawer and nothing that only re-checks API answers: no zod, no generated SDK, no checkout language catalog, no runtime class merger (tailwind-merge; the drawer and search write out the class lists the merge kept) (gzip budgets 60 KiB first paint and 104 KiB added by the add, `BUDGET_GZIP_KIB` in `apps/storefront/scripts/client-chunk-graph.mjs`). Every storefront deploy checks them on the build it ships (`pnpm check:storefront-budgets`) and stops on a broken budget or a missing build; `client-chunk-graph.test.ts` runs the same checks on a local build and says so when it skips for want of one. A shared chunk carries every export any page uses of each module in it, so a buyer page that imports one constant from a module that builds a zod schema, or one helper of a large module, downloads the rest: keep what buyer pages need in small modules (`catalog-filter-keys.ts`, `line-identity.ts`, `review-links.ts`) and load the rest on first use. React's DOM renderer is most of what is left. The cart page and the payment step are held to the same promise and to their own first-paint budgets (store apps' buyer blocks draw through `lib/buyer-ui/lazy.ts`, which loads the renderer only for a block). Local dev transfers Vite's unbundled modules; measure a build.
-- Content that buyers see at first paint is in the HTML, not fetched by a page script. The empty cart's "Popular now" products are drawn in the cached cart shell (one more batch part, lazy photos, so a full cart never fetches them). Fetched by the cart script, they were the phone LCP.
-- The preconnect `Link` header stays a fixed CDN origin. A preconnect transfers no merchant bytes, so Cloudflare's URI-keyed Early Hints cache cannot serve stale price, stock or hero content.
+- **Page scripts.** The first add to cart loads the drawer and nothing that only re-checks API answers: no zod, no generated SDK, no checkout language catalogue, no runtime class merger. `pnpm check:storefront-budgets` holds the product page, the cart page and the payment step to their gzip budgets on the build every deploy ships. A shared chunk carries every export any page uses of each module in it, so a buyer page that imports one constant from a module that builds a zod schema downloads the rest: keep what buyer pages need in small modules (`catalog-filter-keys.ts`, `line-identity.ts`, `review-links.ts`) and load the rest on first use. Local dev transfers Vite's unbundled modules; measure a build.
+- **CSS.** A page links only the CSS of what it draws. Astro links the CSS of every component a page imports, so the store's header, footer, home sections and product card are their own sheets (`integrations/surface-sheets.mjs`), linked only where no app skin draws that unit, and rich text links its sheet only where it renders.
+- **Fonts.** The theme's heading face is preloaded only from 640 px: on a phone the preload competed with the CSS and the LCP photo. Every face swaps over a metric-matched fallback, so CLS stays 0. Every font stack names the installed Bengali font (`Bengali System` in `theme-fonts.ts`): the Taka sign is outside the web font's range, and without a named face the platform's font search cost 35-40 ms of main thread on the first layout.
+- **First-paint content is in the HTML**, never fetched by a page script. The empty cart's "Popular now" products are drawn in the cached cart shell with lazy photos.
+- **Third-party scripts.** Analytics scripts that run in Partytown load through a hashed bootstrap after first paint. The Cloudflare Web Analytics beacon loads as a module script with `fetchpriority="low"`.
+- **The preconnect `Link` header** stays a fixed CDN origin: Early Hints ignores cache validity, so it must never name price, stock or hero content.
+- Astro sessions are off (`session: false`), so the adapter adds no KV session driver.
+- A new first-layout cost shows only as main-thread time: compare builds with a trace and read the `Layout` and `UpdateLayoutTree` events before `firstContentfulPaint`; a throttled run hides it behind the network.

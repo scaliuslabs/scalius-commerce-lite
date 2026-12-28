@@ -1,4 +1,4 @@
-// App-owned buyer answers (COMMERCE-HOOKS H13): what a buyer gave one app,
+// App-owned buyer answers: what a buyer gave one app,
 // its checkout attributes and its line inputs, reaches that app and the
 // store, never another app. A field of a representation or an operation's
 // output is marked once, `x-scalius-app-owned`:

@@ -1,4 +1,4 @@
-// Admin OpenAPI route for the store event log (COMMERCE-HOOKS H3): the recent
+// Admin OpenAPI route for the store event log: the recent
 // rows of the event outbox, newest first, with their thin facts.
 
 import { z } from "@hono/zod-openapi";

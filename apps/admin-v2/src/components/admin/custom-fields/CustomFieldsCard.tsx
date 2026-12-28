@@ -1,4 +1,4 @@
-// The Custom data card (COMMERCE-HOOKS H4): one input per custom field of
+// The Custom data card: one input per custom field of
 // the owner type, generated from its definitions, checked with the shared
 // codec as the merchant types and saved in one all-or-nothing request.
 // Inside an editor's save scope it saves with the page's save bar; on a page

@@ -1,5 +1,4 @@
-// Chat-channel pushes into the inbox (the messaging port's `verifyWebhook`,
-// COMMERCE-HOOKS H18):
+// Chat-channel pushes into the inbox (the messaging port's `verifyWebhook`):
 //
 //   GET|POST /webhooks/messaging/{provider}   an app messaging provider (`<plugin id>:<provider id>`)
 //

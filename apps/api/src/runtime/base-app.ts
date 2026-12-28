@@ -106,7 +106,7 @@ function configureApiApp(app: Hono<{ Bindings: Env }>): void {
   });
 
   // A mutating request that wrote an evented table dispatches its outbox rows
-  // after the response (COMMERCE-HOOKS H3).
+  // after the response.
   app.use("*", eventDispatchMiddleware);
   // A read that found a product without stored recommendations queues it.
   app.use("*", recommendationQueueMiddleware);

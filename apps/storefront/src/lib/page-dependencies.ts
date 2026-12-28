@@ -4,7 +4,7 @@ import type {
 } from "@scalius/shared/cache-frontier";
 
 /**
- * The dependency proof of one storefront render (CACHE-DESIGN §6.7): every
+ * The dependency proof of one storefront render: every
  * API part the render read composes into the page entry, s0 = min, deps =
  * union, validUntil and the soft-order bound = min. A read that carried no
  * proof (a lone read, a failed part, a part from an API not in strict mode)

@@ -1,14 +1,8 @@
 # Architecture
 
-How Scalius Commerce is built today: the two Workers, the core domain graph with its import rules, and the order lifecycle. Code and the checks named here are the authority. Where a choice is a design decision rather than a safety fact, this page says why, so it can be changed when the reason stops holding.
+How Scalius Commerce is built: the two Workers, the core domains with their import rules, configuration, and the order lifecycle. Code and the checks named here are the authority.
 
-Related docs:
-
-- Themes, templates and listings: [storefront-theme.md](../packages/shared/src/storefront-theme.md).
-- Render budgets and `pnpm perf:storefront`: [STOREFRONT-PERFORMANCE.md](./STOREFRONT-PERFORMANCE.md). Baseline: [PERFORMANCE-RELEASE.md](./PERFORMANCE-RELEASE.md).
-- Public cache validity (DVC): [cache-deps README](../packages/core/src/cache-deps/README.md).
-- Operations and recovery: `audit/OPERATIONAL_RUNBOOK.md` (private checkout only).
-- Capacity: [HOSTING.md](./HOSTING.md). Cost per operation and the scale proof: [SCALE.md](./SCALE.md). Provider cutover: [DATABASE-PORTABILITY.md](./DATABASE-PORTABILITY.md).
+Related: [HOSTING.md](./HOSTING.md) (capacity, limits, background work), [DATABASE-PORTABILITY.md](./DATABASE-PORTABILITY.md) (providers), [STOREFRONT-PERFORMANCE.md](./STOREFRONT-PERFORMANCE.md) (render path), [cache-deps README](../packages/core/src/cache-deps/README.md) (public caching), [storefront-theme.md](../packages/shared/src/storefront-theme.md) (themes), [plugin SDK](../packages/plugin-sdk/README.md) (apps).
 
 ## Design choices, and why
 
@@ -16,12 +10,12 @@ Each choice holds while its reason holds. Challenge it with a measurement.
 
 | Choice | Reason |
 | --- | --- |
-| One store is shared code, one database, one R2 bucket, two rate limiters and one SQLite Durable Object; no KV, no queue | Cloudflare caps KV namespaces (1,000) and queues (10,000) per account, and one account may hold very many stores. |
+| A store is one database, one R2 bucket, two rate limiters and one Durable Object; no KV, no queue | Fewer things to create, pay for and keep in step. Background work is a database row, so it commits with what caused it. |
 | Checkout writes only authority rows; projections that must be current are trigger-kept in the same commit; late work runs in drains | D1 bills a written row at 1,000 times a read one. |
-| No write serializes on one global row | A store that grows into PostgreSQL must get faster, not contend. |
+| No write serializes on one global row | A store that moves to PostgreSQL must get faster, not contend. |
 | Core features use the primitives apps get (objects, functions, storefront blocks, events) | It keeps the primitives honest and the core small. |
 | The database is the authority; the Cache API is speed only | Caches are dependency-validated, never trusted. |
-| No backward compatibility before 2.0.0, except the plugin contract | Apps outside this repository depend on that one. |
+| No backward compatibility before 2.0.0 | The theme and app contract is provisional until then too: a break is recorded in a ledger and named in the release notes. |
 
 ## System overview
 
@@ -38,13 +32,11 @@ Each choice holds while its reason holds. Challenge it with a measurement.
 │  - dashboard SPA (ASSETS) and Better Auth              │
 │  - HTTP routes, loaded lazily per route family         │
 │  - background work after the response (waitUntil)      │
-│  - cron every minute: drains; every 15 min: sweeps     │
+│  - cron every minute: drains and maintenance           │
 └────────────────────────────┬───────────────────────────┘
                              │
 ┌────────────────────────────▼───────────────────────────┐
-│ @scalius/core: domains (acyclic graph)                 │
-│ plus settings-store, cache-deps, errors, auth,         │
-│ integrations, search, utils                            │
+│ @scalius/core: domains (acyclic graph) and shared areas│
 └────────────────────────────┬───────────────────────────┘
                              │
 ┌────────────────────────────▼───────────────────────────┐
@@ -52,15 +44,14 @@ Each choice holds while its reason holds. Challenge it with a measurement.
 └────────────────────────────────────────────────────────┘
 ```
 
-- The API Worker serves the dashboard SPA (`apps/admin-v2/dist`) through its `ASSETS` binding. `apps/admin-v2` has no Wrangler config. On the dashboard host the API Worker serves the SPA shell, Better Auth (`<base>/api/auth/*`) and the API (`<base>/api/v1/*`): `apps/api/src/dashboard/surface.ts`.
-- The storefront Worker reads everything through `BACKEND_API` and has no KV binding.
+- On the dashboard host the API Worker serves the SPA shell, Better Auth (`<base>/api/auth/*`) and the API (`<base>/api/v1/*`): `apps/api/src/dashboard/surface.ts`.
 - API responses use the envelope `{ success: true, data: T }`; each app unwraps it once.
-- Local ports: API 8787, storefront 4322, dashboard dev server 4323 (`scripts/dev-ports.mjs`).
-- `apps/api/src/runtime/route-table.ts` is the one mount table of `/api/v1`: every router mount and path-scoped middleware, in order, each tagged with its lazy route group. `runtime/fetch-runtime-app.ts` (families `probe`, `public`, `admin`, `system`, `docs`, `plugins`), `runtime/public-app.ts` and `runtime/admin-app.ts` (their groups) classify a request from its paths and load only that group's app.
-- Each group's app (`runtime/<group>-app.ts`) supplies the routers and middleware its table steps name; `apps/api/src/app.ts`, the full contract app behind the OpenAPI contract, applies every step with the same builder (`runtime/route-groups.ts`). `runtime/route-family-parity.test.ts` checks each route belongs to one group and both apps run the same middleware on the same paths.
-- A store has no queue. Background work is a durable row first: a notification, a domain event, a webhook or app delivery, a payment event, an OTP delivery receipt, or a `system_kv` cursor. The request that commits the row starts the work after the response (`apps/api/src/background/`); the cron retries and finishes it. The table of work, retries and terminal states is in [HOSTING.md](./HOSTING.md#background-work).
-- The API Worker also exports the realtime hub, one Durable Object per store (see [Realtime hub](#realtime-hub)).
-- The cron runs `runScheduledMaintenance` (`apps/api/src/scheduled-maintenance.ts`) every minute. Every tick runs the background drains with due rows (`BACKGROUND_DRAINS`, asked in one statement by `scheduled/due-work.ts`) and the tick's maintenance jobs (`MAINTENANCE_SWEEPS`). small capacity runs one job a minute, so each job runs about every 20 minutes and a tick fits 50 D1 queries. Standard capacity runs every job every 15 minutes. The nightly pass has a tick to itself, the first full hour from 02:00 store time on that finds it not done.
+- `apps/api/src/runtime/route-table.ts` is the one mount table of `/api/v1`: every router mount and path-scoped middleware, in order, each tagged with its lazy route group. A request loads only its group's app (`runtime/<group>-app.ts`). The full contract app (`apps/api/src/app.ts`) applies every step with the same builder, so both run the same middleware on the same paths.
+- Background work is a durable row first. The request that commits the row starts the work after the response (`apps/api/src/background/`); the cron (`runScheduledMaintenance`, every minute) retries and finishes what is due and runs the maintenance jobs. Work, retries, terminal states and job frequency: [HOSTING.md](./HOSTING.md#background-work).
+
+### Realtime hub
+
+The dashboard is live through one SQLite-backed Durable Object per store, `RealtimeHub` (`apps/api/src/realtime/hub.ts`): WebSockets on Workers need one. It runs at small capacity too. It keeps no business state: producers send ids, kinds, states and revisions after a commit, sockets hibernate, and the database stays the authority.
 
 ## Layer rules
 
@@ -75,157 +66,108 @@ Dependencies flow downward only.
 | Shared (`@scalius/shared`) | No workspace package | |
 | Storefront (`apps/storefront`) | `@scalius/shared`, `@scalius/api-client` | `@scalius/core`, `@scalius/database` |
 
-The admin build (`scripts/check-admin-client-boundaries.mjs`) scans every emitted JavaScript file for database-provider markers and circular static chunk imports.
-
-Worker bindings, database clients, credentials, in-flight I/O and tenant data are request-scoped. The API Worker creates them per request and never keeps them in module variables. Implicit request context uses `AsyncLocalStorage` only: the public media base URL (`withPublicMediaUrl`), the public render context, the dependency scope and the read observer.
+Worker bindings, database clients, credentials, in-flight I/O and store data are request-scoped: the API Worker creates them per request and never keeps them in module variables. Implicit request context uses `AsyncLocalStorage` only (`git grep "new AsyncLocalStorage"` lists the few uses).
 
 ## Core domains
 
 Each directory under `packages/core/src/modules/` is one domain with at most two public entries:
 
 - `index.ts` is the server API.
-- `browser.ts` exists only when the domain has pure types and policies that other code needs without its server graph. It is closed: every file it reaches is exported by a browser entry, and it imports only `zod`, `@scalius/shared/*` and other browser files.
+- `browser.ts` exists only when other code needs the domain's pure types and policies without its server graph. It is closed: every file it reaches is exported by a browser entry, and it imports only `zod`, `@scalius/shared/*` and other browser files.
 
-Other code reaches a domain only through these entries: `../<domain>` or `../<domain>/browser` inside core, `@scalius/core/modules/<domain>` (and `/browser`) outside it. Core also has shared areas that are not domains: `settings-store`, `cache-deps`, `errors`, `auth`, `integrations`, `search`, `utils` and `testing` (test-only fixtures).
+Other code reaches a domain only through these entries: `../<domain>` or `../<domain>/browser` inside core, `@scalius/core/modules/<domain>` (and `/browser`) outside it. Core's shared areas are not domains: `settings-store`, `cache-deps`, `errors`, `auth`, `integrations`, `search`, `utils` and `testing`.
+
+Most domains are what their name says. Those that are easy to mix up:
 
 | Domain | Owns |
 |--------|------|
-| `agent-access` | Agent grants, credentials, authorization |
-| `agent-storefront` | Buyer-agent storefront workflows |
-| `analytics` | Analytics scripts, provider health, dashboard reports |
-| `attributes` | Attribute definitions, groups, values, category attribute sets |
-| `app-files` | Files apps make, have fetched or were given by staff: kept privately, handed out by id, removed at their end |
-| `brands` | Brand records and buyer reads |
-| `buyer-uploads` | Buyer file uploads for app line inputs and checkout attributes, private storage, signed reads |
+| `products` | The product model and its rules: eligibility, buyer pricing, option model, catalogue projections |
+| `product-admin` | The dashboard product editor, under one aggregate revision |
 | `catalog` | Buyer reads: listings, facets, product page, collections, site search, feeds, sitemaps, recommendations |
-| `categories` | Category records, tree, publication rules |
-| `checkout` | Cart validation, checkout authority, pricing, idempotent attempts, the single commit and its post-commit work, abandoned checkouts |
-| `collections` | Collection records and publication rules |
-| `conversations` | Buyer-store threads and attachments |
-| `custom-fields` | Custom field definitions and values |
-| `customer-marketing` | Marketing consent per channel, double opt-in, unsubscribe links |
-| `customers` | Customer records, account auth and OTP, identity, tags, segments |
-| `delivery` | Couriers, shipments, tracking, delivery zones and locations |
-| `digital` | Private files, licence-key pools (the SKU's stock), entitlements, download tickets |
-| `events` | Event outbox dispatch, webhook subscriptions and deliveries (catalog: `@scalius/shared/events`) |
-| `fraud-checker` | The manual courier-history lookup by phone. It advises and never blocks. |
-| `fulfilment` | Actions that hand units over (the fulfilment ledger) and automatic fulfilment |
-| `gift-cards` | Codes, the append-only balance ledger, issue, redemption, refund credit |
-| `inventory` | Reservations, deductions, ledger v2, locations, low-stock alerts, suppliers, purchase orders, transfers |
-| `markets` | Markets, their countries and URL presences, the presence matrix, the backup market's price increment and the store pricing currency, an order's market |
-| `media` | The Files library: uploads, usage index, permanent delete |
-| `media-references` | Stored-file key and URL projection, deleting-reference guard |
-| `onboarding` | The store setup step after the first admin: country, currency, language, time zone and units written as one guarded batch, and the setup guide |
-| `objects` | Typed app and merchant records, indexed queries, atomic writes, and published storefront content |
-| `navigation` | Menus, publications, placements |
-| `notifications` | Channel rules and templates, order notification outbox, delivery receipts, provider health, Web Push subscriptions and delivery |
+| `storefront` | Homepage and layout reads |
 | `order-kernel` | What every order writer shares: state machine, shipment claim lease, payment-session and refund-attempt locks, app facts |
-| `orders` | The order record: lists, manual orders, edits, status lifecycle, app holds, returns, invoices, receipts, payment recovery, account orders |
-| `pages` | CMS pages, articles, store policy pages |
-| `payments` | Gateway port and adapters, sessions, payment application, refunds, COD records, net terms and recorded payments |
-| `payouts` | Money an app sends to a payee through a payout provider: the record, committed before the call, forward-only status |
-| `platform` | The `platform` settings document: origins, CORS, identity handoff |
-| `plugins` | Installed apps' state and lifecycle |
-| `product-admin` | The dashboard product editor under one aggregate revision |
-| `price-lists` | Price lists and their prices, market pricing at read time (price context, card and SKU overlays) and the checkout pricing scope |
-| `products` | The product model and its rules: eligibility, buyer pricing, option model, low-stock policy, catalog projections |
-| `promotions` | Discount engine, checkout snapshots, redemptions |
-| `reviews` | Verified-purchase reviews, moderation, rating projection, review requests |
-| `sales-channels` | Sales channels, their locations, publishing and unpublishing products, a staff order's channel |
-| `settings` | Shared settings documents and services |
-| `store-transfer` | Product, customer and inventory import and export |
-| `storefront` | Homepage and layout reads for the storefront |
-| `tax` | Tax classes, rates, the quote calculator |
-| `translations` | Store languages, the translation editor's reads and writes, and the SQL fold that resolves a presence's translations |
-| `warranty` | Warranty policies, per-line warranties, claims backed by threads |
+| `orders` | The order record: lists, manual orders, edits, status, holds, returns, invoices, receipts, payment recovery |
+| `checkout` | Cart validation, checkout authority, pricing, idempotent attempts, the single commit, abandoned checkouts |
+| `delivery` | Couriers, shipments, tracking, delivery zones and places |
+| `fulfilment` | Actions that hand units over (the fulfilment ledger) and automatic fulfilment |
+| `fraud-checker` | The manual courier-history lookup by phone. It advises and never blocks |
+| `markets` | Markets, their countries and URL presences, the store pricing currency, the price increment, an order's market |
+| `price-lists` | Price lists, market pricing at read time and the checkout pricing scope |
+| `settings`, `platform` | Shared settings documents and services; the `platform` document (origins, CORS, identity handoff) |
+| `media`, `media-references` | The Files library; stored-file key and URL projection and the guard against deleting a referenced file |
+| `app-files`, `buyer-uploads` | Files apps make or fetch, kept privately and handed out by id; files buyers upload for app inputs |
+| `objects`, `plugins` | Typed app and merchant records; installed apps' state and lifecycle |
+| `payouts` | Money an app sends to a payee through a payout provider |
 
 ### How the boundaries are enforced
 
-1. **Exports map.** `packages/core/package.json` exports `./modules/<domain>`, `./modules/<domain>/browser` where it exists, and the shared areas. `apps/api` and `apps/admin-v2` resolve `@scalius/core` through this map with no `tsconfig` alias, so `@scalius/core/modules/<domain>/<file>` fails to compile and to resolve in tests.
-2. **Source policies** (`scripts/check-source-policies.mjs`; run by `pnpm lint`, the API build and the test suite). They forbid deep `@scalius/core/modules` paths, dashboard imports of non-browser entries, mutable module variables, and `drizzle-orm/d1` or `D1Database` in core.
-3. **Core boundaries** (`scripts/core-boundaries.mjs`, run by the source policies):
-   - the exports map matches the domain directories;
-   - every import of a domain from another domain or a shared area resolves to that domain's `index.ts` or `browser.ts`;
-   - no import cycle spans two units (a domain, or a shared-area file or directory such as `auth/rbac`);
-   - browser entries are closed.
-4. **Graph ratchet** (`scripts/core-domain-graph.test.mjs`). The directed domain edges (type imports included) must equal `scripts/core-domain-graph.allow.json`, and its `cycles` list is empty. A new edge needs a reviewed allowlist diff and must not close a cycle. A removed edge must leave the allowlist. `node scripts/core-boundaries.mjs --write-allowlist` regenerates it.
-5. **Dashboard boundary test** (`apps/admin-v2/src/lib/browser-core-boundaries.test.ts`) and the admin build scan.
-
-The graph has no cycle, and no file cycle crosses a unit. So importing a domain through its `index.ts` is safe: an entry never re-enters a module that is still loading, and zod schemas, document definitions and registries exist when another domain reads them.
+- **Exports map.** `apps/api` and `apps/admin-v2` resolve `@scalius/core` through `packages/core/package.json` with no `tsconfig` alias, so `@scalius/core/modules/<domain>/<file>` does not compile.
+- **Source policies** (`scripts/check-source-policies.mjs`, run by `pnpm lint` and the API build) forbid deep `@scalius/core/modules` paths, dashboard imports of non-browser entries, mutable module variables, and `drizzle-orm/d1` or `D1Database` in core.
+- **Core boundaries** (`scripts/core-boundaries.mjs`, run by the source policies): the exports map matches the directories, cross-domain imports go through an entry, browser entries are closed, and no import cycle spans two units (a domain, or a shared-area file or directory).
+- **Graph ratchet.** The directed domain edges (type imports included) must equal `scripts/core-domain-graph.allow.json`, whose `cycles` list is empty. A new edge needs a reviewed diff there and must not close a cycle; a removed edge must leave it. `node scripts/core-boundaries.mjs --write-allowlist` regenerates it.
+- **The admin build** scans every emitted JavaScript file for database-provider markers and circular static chunk imports.
 
 ### The dependency graph
 
-The edges are `scripts/core-domain-graph.allow.json`. Rules that keep it acyclic:
+Rules that keep it acyclic:
 
-- **Leaf domains import no domain** (the L0 row). Put a fact in a leaf when several domains act on it and none should own the others.
+- **Leaf domains import no domain.** Put a fact in a leaf when several domains act on it and none should own the others.
 - **`settings` imports only `media-references`.** The document store is infrastructure (`@scalius/core/settings-store`). A domain declares the documents it owns.
-- **`markets` imports only `settings` and `translations`** (a presence names a store language). A domain that prices reads the store currency and the price increment from `markets` (`readStoreCurrency()`, `storePriceIncrementSql()`); the code-only money helpers stay in `settings`.
-- **`plugins` imports only `events`, `objects` and `app-files`** (uninstalling an app ends its files with the rest of its data).
+- **`markets` imports only `settings` and `translations`.** A domain that prices reads the store currency and the price increment from `markets` (`readStoreCurrency()`, `storePriceIncrementSql()`); the code-only money helpers stay in `settings`.
+- **`plugins` imports only `events`, `objects` and `app-files`.**
 - **Orchestrators sit on top.** `checkout`, `fulfilment`, `storefront`, `agent-storefront` and `store-transfer` compose lower domains, and nothing below them imports them. Work that needs two peers goes into the orchestrator or the API route that calls both.
-- **The model sits below its editor.** `products` is below `inventory`. `product-admin` is above `inventory` and `tax`.
+- **The model sits below its editor.** `products` is below `inventory`; `product-admin` is above both.
 - **`orders` sits above `payments`, `delivery` and `notifications`.** These share `order-kernel` instead of importing `orders`.
 
-### Per-domain registries and seams
+### Seams in the API
 
-Shared composition files are split so that features in different domains never edit the same file.
-
-- An operation's policy sits in its route: `createRoute` (`apps/api/src/openapi/route.ts`) takes the staff `permission`, the `agent` deviations from the defaults (`operation-registry/entry.ts`) and the "Use when" line beside the path and schemas. `pnpm generate:sdk` writes the contract, the agent manifest and the permission table every admin lane asks (`packages/core/src/auth/rbac/route-permissions/routes.gen.ts`) from them; a dashboard route without a permission answers 404 and fails `agent-operation-contract.test.ts`.
-- Order routes: `routes/storefront-orders/`, `routes/customer-auth/` and `routes/admin/orders/` under `apps/api/src`, one router per flow. Each `index.ts` mounts them in registration order, which is also the published OpenAPI path order, so reordering changes the published contract.
-- Order-line extras: `apps/api/src/routes/shared/order-line-extras.ts` composes each item's review, download, licence-key, gift-card and warranty facts at the API layer. `warranty` sits above `orders`, so `orders` cannot import it.
-- Automatic fulfilment: `apps/api/src/background/auto-fulfil.ts` runs after a write that settles payment (checkout commit, payment confirmation, cash collection), after the response. It never throws. The scheduled `auto_fulfil_sweep` is the backstop.
+- An operation's policy sits in its route: `createRoute` (`apps/api/src/openapi/route.ts`) takes the staff `permission`, the `agent` deviations and the "Use when" line beside the path and schemas ([operation registry](../apps/api/src/openapi/operation-registry/README.md)). `pnpm generate:sdk` writes the contract, the agent manifest and the permission table from them. A dashboard route without a permission answers 404.
+- Order routes are one router per flow. Each `index.ts` mounts them in the published OpenAPI path order, so reordering changes the published contract.
+- `apps/api/src/routes/shared/order-line-extras.ts` composes each line's review, download, licence-key, gift-card and warranty facts at the API layer, because `warranty` sits above `orders`.
+- `apps/api/src/background/auto-fulfil.ts` runs after the response of a write that settles payment and never throws. The scheduled `auto_fulfil_sweep` is the backstop.
 
 ## Provider ports
 
-`@scalius/shared/plugins/providers` defines one port per provider kind (`PROVIDER_KINDS` lists them). Built-in adapters (Stripe, the email senders) and app providers (the Bangladesh pack's SSLCommerz, couriers, SMS gateways and fraud checkers, bKash) implement the same port. Core resolves a provider by id and never asks which kind it got. A built-in id never contains a colon. An app provider id is `<plugin id>:<provider id>`.
+`@scalius/shared/plugins/providers` defines one port per provider kind (`PROVIDER_KINDS`). Built-in adapters (Stripe, the email senders) and app providers implement the same port. Core resolves a provider by id and never asks which kind it got. A built-in id never contains a colon; an app's is `<plugin id>:<provider id>`.
 
-- The API builds each request's app providers from `plugin_registrations` rows of kind `provider` (`apps/api/src/plugins/providers/`). Payment and courier providers join their registries (`payments/gateways/registry.ts`, `delivery/couriers/registry.ts`). SMS, email and fraud providers reach core through the `AppProviders` lookup (`packages/core/src/integrations/provider-port.ts`).
+- The API builds each request's app providers from `plugin_registrations` rows of kind `provider` (`apps/api/src/plugins/providers/`). Payment and courier providers join their registries (`payments/gateways/registry.ts`, `delivery/couriers/registry.ts`); the others reach core through the `AppProviders` lookup (`packages/core/src/integrations/provider-port.ts`).
 - Core asks for an app provider only when the saved choice names one, so a store on built-in providers reads no plugin table. Without a lookup an app choice fails closed.
-- Ports change only additively within a plugin API version, because apps outside this repository implement them.
+- Ports change only additively within a plugin API version.
 
 ## Runtime configuration boundary
 
-Wrangler configs declare resource bindings only and carry no `vars`, except `LOCAL_MAILPIT_URL` in `apps/api/wrangler.local.jsonc`. `pnpm check:env` enforces this. It allows no KV namespace and no queue, and limits R2, rate-limit and Durable Object bindings to R2 `BUCKET`, rate limiters `RL_STRICT` and `RL_STANDARD` and the Durable Object `REALTIME_HUB` (class `RealtimeHub`, SQLite-backed, created by a `new_sqlite_classes` migration) (`ALLOWED_RESOURCE_BINDINGS` in `scripts/check-worker-env.mjs`). The API Worker also binds the database `DB`, the `EMAIL` sender, `ASSETS` and `CF_VERSION_METADATA`; the storefront Worker binds `BACKEND_API` (the API service), `ASSETS` and `CF_VERSION_METADATA`. Each writes one optional Analytics Engine dataset (`AGENT_METRICS`, `RUM`). Where the host has it, a deploy also gives both Workers the Worker Loader `LOADER` (live installs) in their generated configs (`withHost` in `scripts/capacity.mjs`); the committed configs never declare it. It rejects a Cloudflare Images (`images`) binding: no Worker encodes images (transformations are billed per unique image and add a Cloudflare product per store). The dashboard browser and the CLI encode WebP renditions, and an open dashboard tab renders any that are pending (see [STOREFRONT-PERFORMANCE.md](./STOREFRONT-PERFORMANCE.md), media). It requires `CF_VERSION_METADATA`, keeps the entrypoints uncached and checks each Worker's `Env` declaration.
+Wrangler configs declare resource bindings only and carry no `vars` (except `LOCAL_MAILPIT_URL` in `apps/api/wrangler.local.jsonc`). `pnpm check:env` enforces it, requires `CF_VERSION_METADATA`, keeps the entrypoints uncached and checks each Worker's `Env` declaration.
 
-- Installed secrets: `SCALIUS_SECRET` on both Workers and `CREDENTIAL_ENCRYPTION_KEY` on the API Worker. Every per-purpose secret is HKDF-derived from `SCALIUS_SECRET` at Worker entry (`packages/shared/src/runtime-secrets.ts`).
-- Public origins are the `platform` settings document, not deployment configuration. Merchants edit the origins under Settings > Store details > Web addresses. They edit the customer cookie domain, extra CORS origins and single sign-on under Settings > Advanced > Sign-in and access. `GET /api/v1/platform` serves the four origins and the setup-token and identity-handoff flags with `Cache-Control: no-store`.
-- The API Worker resolves the document once per invocation in `runtime/runtime-env.ts`, through the `platform` domain only, so the entry's static graph stays small. It returns a request-scoped env with the derived secrets and `PLATFORM_CONFIG`. Consumers read fields such as `env.STOREFRONT_URL`.
-- The storefront Worker reads the origins from the platform fields of the layout payload that every page fetches (`applyPlatformOrigins`, `apps/storefront/src/lib/api/runtime.ts`). Its own URL falls back to the request origin. The dashboard SPA calls the same-origin API Worker and needs no origins.
-- `--capacity standard` (default `small`) generates a Wrangler config with the host's CPU limit, the build constant `__SCALIUS_CAPACITY__` and the Worker Loader. Every limit is derived in `packages/shared/src/capacity.ts` and read through `storeLimits()`; code never branches on a capacity or host name. See [HOSTING.md](./HOSTING.md).
-- Opt-in contracts support automated deployments. All are off by default, except that a new store requires the first-admin setup key outside local development. None adds a `vars` entry or an installed secret. See [AUTOMATED-DEPLOYMENTS.md](./AUTOMATED-DEPLOYMENTS.md).
+| Binding | Worker |
+| --- | --- |
+| `DB`, R2 `BUCKET`, `EMAIL`, `RL_STRICT`, Durable Object `REALTIME_HUB` | API |
+| `BACKEND_API` (the API service) | Storefront |
+| `RL_STANDARD`, `ASSETS`, `CF_VERSION_METADATA` | both |
+| `AGENT_METRICS` / `RUM`, optional Analytics Engine datasets | API / storefront |
+| `LOADER`, the Worker Loader (live installs), only in the configs a deploy generates | both |
+
+No KV, no queue and no Cloudflare Images binding: transformations are billed per unique image, so the dashboard browser and the CLI encode WebP renditions ([images](./STOREFRONT-PERFORMANCE.md#images)).
+
+- **Secrets.** `SCALIUS_SECRET` on both Workers and `CREDENTIAL_ENCRYPTION_KEY` on the API Worker. Every other key is HKDF-derived from `SCALIUS_SECRET`, at Worker entry or where it is used (`packages/shared/src/runtime-secrets.ts`).
+- **Public origins** are the `platform` settings document. The API Worker resolves it once per invocation (`runtime/runtime-env.ts`) into a request-scoped env, so consumers read fields such as `env.STOREFRONT_URL`. The storefront Worker reads the origins from the layout payload every page fetches (`applyPlatformOrigins`); its own URL falls back to the request origin. `GET /api/v1/platform` serves them publicly.
+- **Capacity.** Every limit is derived in `packages/shared/src/capacity.ts` and read through `storeLimits()`; code never branches on a capacity or host name.
+- **Unattended installs** use opt-in contracts: [AUTOMATED-DEPLOYMENTS.md](./AUTOMATED-DEPLOYMENTS.md).
 
 ### Build outputs and secrets
 
 No build inlines a local value. Secrets reach a Worker only through its `env` at request time. `.dev.vars` and `.env*` serve `wrangler dev` and `astro dev`, never a bundle.
 
-- Storefront: Astro inlines every non-`PUBLIC_` variable it can see wherever server code reads `import.meta.env.NAME`. A bare `import.meta.env`, even in a comment, inlines every variable the module's text names. `@astrojs/cloudflare` copies `.dev.vars` into `process.env`, and the Cloudflare Vite plugin writes it into `dist/server/`. `apps/storefront/integrations/build-env-isolation.mjs` keeps only the built-in keys (`DEV`, `SSR`, `PROD`, `MODE`, `BASE_URL`, `SITE`, `ASSETS_PREFIX`), turns off Vite env files and drops env files from the bundle.
-- Dashboard: `envDir: false`. API: `wrangler deploy` inlines no env. Source policy: storefront and dashboard code never read `process.env`.
-- `pnpm check:dist-secrets` scans every `dist/` file for env files, extra `import.meta.env` keys and secret names bound to string literals. It reports names only. `pnpm check:build-canaries` builds a copy of each app with canary secrets and fails if one reaches `dist/`. `pnpm run deploy*` runs both after the build and before any upload.
-
-## Realtime hub
-
-The dashboard is live through one SQLite-backed Durable Object per store, `RealtimeHub`
-(`apps/api/src/realtime/hub.ts`), exported by the API Worker. WebSockets on Workers need a Durable Object
-and nothing portable does the job; it runs at small capacity. The hub keeps no business state: producers
-send ids, kinds, states and revisions after a commit (one RPC per flush or write), sockets hibernate, and
-the relational database stays the authority. Connection checks, topics, presence and the three-way merge:
-`docs/platform/REALTIME.md` (private checkout only).
+- Storefront: Astro inlines every non-`PUBLIC_` variable it can see wherever server code reads `import.meta.env.NAME`, and a bare `import.meta.env`, even in a comment, inlines every variable the module's text names. The Cloudflare adapter and Vite plugin also bring `.dev.vars` into the build. `apps/storefront/integrations/build-env-isolation.mjs` keeps only the built-in keys and drops env files from the bundle.
+- Dashboard: `envDir: false`. API: `wrangler deploy` inlines no env. Storefront and dashboard code never read `process.env`.
+- `pnpm check:dist-secrets` scans every `dist/` file for env files, extra `import.meta.env` keys and secret names bound to string literals; it reports names only. `pnpm check:build-canaries` builds each app with canary secrets and fails if one reaches `dist/`. Every deploy runs both before any upload.
 
 ## Database provider boundary
 
-D1 is the zero-configuration default. TursoDB and PostgreSQL (Neon, or generic through `pg` or Hyperdrive) are the external options. Routes and domain services see one `@scalius/database` surface. Provider selection, transport, capability fallbacks, atomic writes and conflict retry stay inside the database and core boundaries, so domain code has no provider branches and a provider can be added or dropped in one place. Reference: [packages/database/README.md](../packages/database/README.md).
-
-This repository is the per-merchant commerce runtime. Provisioning, deployments, migration orchestration and rollback retention belong to deployment operations, not to Worker request paths. `pnpm store:move` moves a store from D1 to PostgreSQL, closed while it is copied and compared: [DATABASE-PORTABILITY.md](./DATABASE-PORTABILITY.md).
-
-`pnpm run deploy` deploys the API Worker (with the dashboard SPA) and the storefront Worker from fixed Wrangler configs.
+D1 is the default. TursoDB and PostgreSQL are the external options. Provider selection, transport, capability fallbacks, atomic writes and conflict retry stay inside `@scalius/database` and core, so routes and domain services have no provider branches. Provisioning, migrations and rollback belong to the deploy scripts, never to Worker request paths. See [DATABASE-PORTABILITY.md](./DATABASE-PORTABILITY.md) and [packages/database/README.md](../packages/database/README.md).
 
 ## Public caching
 
-Public API and storefront caches use dependency validation (DVC). SQL triggers advance dependency keys in the same transaction as each write. The registry is `packages/shared/src/cache-deps.ts`. Public readers declare what they read with `deps.*` (`@scalius/core/cache-deps`).
-
-- A cached entry carries a proof of its dependencies. A read serves it only while the proof holds.
-- Every cache key carries the Worker version (`CF_VERSION_METADATA`). Without a version nothing is cached.
-- The API Worker reads through its own cache reader (`createPublicPartReader`), not a Workers Cache entrypoint, so every hit is validated.
-- There are no route generation bumps, KV coherence mirror, purges or warm lists.
+Public API and storefront caches use dependency validation (DVC): SQL triggers advance dependency keys in the same transaction as each write, a cached entry carries a proof of its dependencies, and a read serves it only while the proof holds. Every key carries the Worker version. There are no purges, KV mirrors or warm lists. See the [cache-deps README](../packages/core/src/cache-deps/README.md).
 
 ## Order lifecycle
 
@@ -247,7 +189,7 @@ POST /storefront/agent-contexts/     POST /admin/orders
  4. Post-commit side effects
 ```
 
-There is one checkout authority: the server-owned storefront context. A buyer agent drives its context with its grant; the storefront drives a browser's with a token kept in an HttpOnly cookie (`apps/storefront/src/lib/checkout/context-session.ts`). The browser's cart checks send the cart the browser holds and store nothing; a quote first puts the cart, delivery selection, codes and presence in the context (`storefront.context.sync`, no write when nothing changed) and prices that revision; submit places the context's cart at the reviewed quote's revision and fingerprint (`packages/shared/src/storefront-context-checkout.ts`). The handlers are `validateContextCart`, `quoteContextCheckout` and `submitContextCheckout` (`apps/api/src/routes/storefront-orders/`). The no-JavaScript cash checkout (`/checkout/quick`) runs the same steps on the server.
+There is one checkout authority: the server-owned storefront context. A buyer agent drives its context with its grant; the storefront drives a browser's with a token kept in an HttpOnly cookie. The browser's cart checks store nothing. A quote first puts the cart, delivery selection, codes and presence in the context (`storefront.context.sync`) and prices that revision. Submit places the context's cart at the reviewed quote's revision and fingerprint (`packages/shared/src/storefront-context-checkout.ts`; handlers in `apps/api/src/routes/storefront-orders/`). The no-JavaScript cash checkout (`/checkout/quick`) runs the same steps on the server.
 
 Every storefront and agent checkout commits through `commitStorefrontOrderPayload` (`checkout/commit.ts`) as one `safeBatch()` of guarded statements. The batch also holds the context at the reviewed revision and empties its cart. Order items exist when the response is sent. The commit asserts the checkout fence it priced against (`checkout_fences`: one revision per product, settings document, shipping, tax and markets). If one of them moved, the commit rolls back and the buyer reviews again. A committed order still replays from its idempotency row.
 
@@ -257,9 +199,9 @@ Post-commit work runs through `waitUntil()` and never fails a committed checkout
 
 ### Statuses and where they come from
 
-The state machine is `packages/shared/src/order-state.ts`, wrapped by `validateTransition()` in `order-kernel/state-machine.ts`. An order has three dimensions: order status, payment status and fulfilment status.
+The state machine is `packages/shared/src/order-state.ts`. An order has three dimensions: order status, payment status and fulfilment status.
 
-Every state machine has one shape, `defineMachine` in `packages/shared/src/machine.ts`: states, start states, final states and named moves from their source states to a target. A writer moves a record with an update that names the move's source states, so a request that read an older state changes nothing. A refused move answers with the state the record is in and the moves open from it (`StateConflictError`). `packages/core/src/state-machines.ts` lists every stored `status` and `state` column as a declared machine, a column that is knowingly not one, or an implicit machine still to be declared; its test walks the schema, so a new state column fails until it is entered.
+Every state machine has one shape, `defineMachine` in `packages/shared/src/machine.ts`. A writer moves a record with an update that names the move's source states, so a request that read an older state changes nothing. A refused move answers with the state the record is in and the moves open from it (`StateConflictError`). `packages/core/src/state-machines.ts` lists every stored `status` and `state` column; a new one must be entered there.
 
 | From | Next order status |
 |------|-------------------|
@@ -270,7 +212,7 @@ Every state machine has one shape, `defineMachine` in `packages/shared/src/machi
 | `shipped` | `confirmed`, `delivered`, `returned`, `cancelled` |
 | `delivered` | `completed`, `returned`, `refunded` |
 | `completed` | `returned`, `refunded` |
-| `returned` | `refunded` |
+| `returned` | `refunded`; `delivered`, as below |
 | `cancelled`, `refunded` | `delivered`, only when staff say that the buyer has its parcel after all |
 
 `shipped` to `confirmed` rebuilds a courier handoff. `confirmed` to `delivered` serves an order with nothing to ship.
@@ -299,34 +241,16 @@ Order lines have a fulfilment type (`ship`, `pickup`, `digital`, `gift_card`, `s
 
 `orders.inventory_action` records the result: `none`, `reserved`, `deducted` or `restored`. A move to `incomplete`, `pending`, `processing` or `confirmed` re-reserves an order whose action is `restored`. This repairs data only.
 
-### The cascade
+### How a status change commits
 
-```text
-Fulfilment action / generic editor / delivery webhook
-    ↓
-1. validateTransition() (canTransitionTo() for a webhook)
-    ↓
-2. CAS update of orders.version and status
-   (an admin change, a webhook and a payment cannot all win)
-    ↓
-3. applyInventoryForStatusChangeWithImpact(): reserve, deduct, release
-   or restore, with deterministic movement claims and a stockVersion CAS
-   in one safeBatch()
-    ↓
-4. The API route records a notification_outbox row
-    ↓
-5. After the response, the row is sent on each enabled channel
-   (the every-minute cron retries what is still due)
-```
-
-If step 3 fails, the lifecycle kernel rolls the status back. The delivery webhook marks the shipment for reconciliation instead.
-
-Inventory protection: a status transition writes a deterministic `inventory_movements.id` claim and the SKU counter CAS update in one `safeBatch()`. A repeated `transition:*` claim is an idempotent retry. A conflicting claim fails closed and needs manual reconciliation. The `orders.inventory_action` update is CAS-guarded against the value read before the stock transition. Every stock mutation uses `stockVersion` with bounded conflict retry.
+1. The move is validated and applied as a compare-and-swap on `orders.version` and status, so an admin change, a webhook and a payment cannot all win.
+2. The stock moves in one `safeBatch()`: a deterministic `inventory_movements.id` claim with the SKU counters under a `stockVersion` check. A repeated claim is an idempotent retry; a conflicting one fails closed and needs manual reconciliation. If this step fails, the status is rolled back; a delivery webhook marks the shipment for reconciliation instead.
+3. A `notification_outbox` row is recorded and sent after the response.
 
 ### Notifications and courier webhooks
 
-- **Notifications.** A fact commits a `notification_outbox` row and hands its id to the sender, which runs after the response. The row carries no contact. The sender claims the row, reads the channel rules, fences each recipient with a `notification_delivery_receipts` row and calls the provider. A failure marks the row failed with backoff, and the cron's `notification_drain` retries it. However late it goes, a message is judged by the order as it is then (`ORDER_MESSAGE_OVERTAKEN_BY`), and an order's messages go in the order they happened. Order types are `ORDER_NOTIFICATION_TYPES` (`notifications/notification-types.ts`).
-- **Courier webhooks.** Every courier is an app's: `POST /api/v1/webhooks/couriers/{provider}` has the app verify the callback; the route then claims a `webhook_events` row, saves the shipment status, and has the order, its ledger and its stock follow it through `followParcel()` (`fulfilment/parcel-cancel.ts`). A refused transition is skipped, and an admin change wins a race. The shipment-to-order status map is `delivery/tracking.ts`.
+- **Notifications.** The outbox row carries no contact. The sender claims it, reads the channel rules, fences each recipient with a `notification_delivery_receipts` row and calls the provider; the cron retries a failure. However late it goes, a message is judged by the order as it is then (`ORDER_MESSAGE_OVERTAKEN_BY`), and an order's messages go in the order they happened.
+- **Courier webhooks.** `POST /api/v1/webhooks/couriers/{provider}` has the app verify the callback, claims a `webhook_events` row, saves the shipment status, and has the order, its ledger and its stock follow it through `followParcel()` (`fulfilment/parcel-cancel.ts`). A refused transition is skipped, and an admin change wins a race. The shipment-to-order status map is `delivery/tracking.ts`.
 
 ## Money
 
@@ -334,10 +258,10 @@ Money is stored and computed as integer minor units of the order or store curren
 
 ### Money on the wire
 
-- **The stable app API, webhooks, functions and ports** carry one format: integer minor units in `*Minor` fields with the ISO 4217 code in a `currency` field on the same object or the resource that holds it (`{ currency: "BDT", totalMinor: 125000 }`). Inputs take minor units only, in the resource's currency, so a high-denomination currency (VND, IDR) is never capped by a major-unit limit. No stable operation carries a decimal amount or a decimal twin of a minor one; `stable-operations.test.ts` enforces it ([operation registry README](../apps/api/src/openapi/operation-registry/README.md)). A money value of a custom field or object field, whose key the merchant or app names, is self-describing: `{ amountMinor, currency }` in the store currency (`customFieldWireValue` / `objectDataWire` in `@scalius/shared`), the same in `ctx.objects`, `ctx.customFields`, function reads, `objects.*` and `dashboard.custom_fields.*`; its validation bounds are integer minor units.
-- **The storefront protocol** (what app components, skins and islands get) carries `StorefrontMoney`: `{ amountMinor, currency, formatted }`, the wire money plus the store's text for it on the page. Prices, custom field and object money, the island cart total and admin UI table cells (`{ amountMinor, currency }`) all use it; the SDK's `formatMoney(context, money)` takes the same shape. Public storefront reads carry custom field and object money as wire money too.
+- **The stable app API, webhooks, functions and ports** carry one format: integer minor units in `*Minor` fields with the ISO 4217 code in a `currency` field on the same object or the resource that holds it (`{ currency: "BDT", totalMinor: 125000 }`). Inputs take minor units only, in the resource's currency, so a high-denomination currency (VND, IDR) is never capped by a major-unit limit. No stable operation carries a decimal amount. A money value of a custom field or object field, whose key the merchant or app names, is self-describing: `{ amountMinor, currency }` in the store currency, everywhere apps, functions and operations read it; its validation bounds are integer minor units.
+- **The storefront protocol** (what app components, skins and islands get) carries `StorefrontMoney`: `{ amountMinor, currency, formatted }`, the wire money plus the store's text for it on the page. The SDK's `formatMoney(context, money)` takes the same shape.
 - **The dashboard's own routes** (beta and internal tiers) and the storefront's price reads may carry decimal major units, converted exactly once at that edge with `toMinor` / `fromMinor`.
-- **One ceiling**: every amount is at most `MAX_MINOR_AMOUNT` (9,000,000,000,000 minor units, `@scalius/shared/money`) in any currency: 90 billion taka, 9 trillion dong. Every stable `*Minor` input advertises it as its `maximum` (`stable-operations.test.ts` enforces it); a major-unit input is refused above it when converted (`toStoreMinor` answers `amount_too_large` with the currency's `maxMajorAmount`), and its schema states only the any-currency bound `MAX_MAJOR_AMOUNT`. Order totals of 99 lines at the ceiling stay safe integers, and every `*_minor` column is a 64-bit integer on D1, Turso and PostgreSQL.
+- **One ceiling**: every amount is at most `MAX_MINOR_AMOUNT` (9,000,000,000,000 minor units, `@scalius/shared/money`) in any currency: 90 billion taka, 9 trillion dong. Every stable `*Minor` input states it as its `maximum`; a major-unit input above it is refused when converted (`amount_too_large`, with the currency's `maxMajorAmount`). Order totals of 99 lines at the ceiling stay safe integers.
 
 ## Payment pipeline
 
@@ -372,56 +296,25 @@ Gateway port rules: [payments README](../packages/core/src/modules/payments/READ
 
 ## Settings documents
 
-A settings document is one `settings` row: `category` is the document key, `key` is `'document'`, `value` is JSON and `revision` is the CAS counter. A domain declares each document with `defineSettingsDocument()` (`packages/core/src/settings-store/index.ts`), the only code that reads or writes document rows. Secret fields hold `enc:` ciphertext under `CREDENTIAL_ENCRYPTION_KEY` and are decrypted strictly. The `platform` and `security` documents also have a 60-second per-colo Cache API mirror (`settingsMirror(env)`). `git grep defineSettingsDocument packages/core/src` lists them.
+A settings document is one `settings` row (`category` is the document key, `revision` the CAS counter). A domain declares each with `defineSettingsDocument()` (`packages/core/src/settings-store/index.ts`), the only code that reads or writes document rows. Secret fields hold `enc:` ciphertext under `CREDENTIAL_ENCRYPTION_KEY`. The `platform` and `security` documents also have a 60-second Cache API mirror per data center.
 
-Fraud-checker provider rows (`category = 'fraud-checker'`) and `notification_provider_health` markers share the table but are not documents. The storefront theme is not a settings document: it lives in `theme_settings` and `theme_settings_drafts`.
+Fraud-checker provider rows and `notification_provider_health` markers share the table but are not documents. The storefront theme lives in `theme_settings` and `theme_settings_drafts`.
 
 ## List pagination
 
-Lists that can grow large use keyset (cursor) paging: the admin orders, products and customers lists and the public product listing. A cursor names the last row shown. Totals are exact up to a plan cap and read "N+" above it. Numbered `page` requests work only for shallow offsets (`storeLimits().lists`). Code: `packages/shared/src/pagination.ts` (cursors) and `packages/core/src/utils/keyset.ts` (SQL). `apps/api/src/routes/admin/list-cursor-contract.test.ts` pins the contract.
-
-The stable app API pages every list one way: `cursor` and `limit` in, `{ <plural>, nextCursor }` out (`nextCursor` is null on the last page; an opaque token). No stable list takes `page`, `offset` or `after`, or returns `pagination`, `hasMore` or a next-page key of its own (`stable-operations.test.ts`). The dashboard's page-numbered lists are beta. MCP reports `meta.nextCursor` for cursor lists only.
+Lists that can grow large use keyset (cursor) paging: the admin orders, products and customers lists and the public product listing ([limits](./HOSTING.md#large-lists)). Code: `packages/shared/src/pagination.ts` (cursors) and `packages/core/src/utils/keyset.ts` (SQL). The stable app API pages every list one way: `cursor` and `limit` in, `{ <plural>, nextCursor }` out, `nextCursor` null on the last page.
 
 ## Toolchain
 
-- The root `typescript` stays on 6.x for the tools that use the compiler API (typescript-eslint,
-  `openapi-ts`); the root `typescript7` alias (`npm:typescript@7`) is the compiler for every
-  package `typecheck` (`tsc --build` project references). Astro's content mapper turns the storefront's
-  `.astro` files into TypeScript for it (`scripts/typecheck.test.mjs` plants errors to prove it).
-- Generated files marked `merge=scalius-generated` in `.gitattributes` keep our side on merge; run
-  `pnpm regen` after a merge or rebase and commit the result (`pnpm regen:check` fails on a stale one).
-- `pnpm test:affected` runs the tests a change reaches, by what each test loaded, read and spawned on
-  its last run (`scripts/test-read-recorder.mjs`, `scripts/test-affected.mjs`).
+- The root `typescript` stays on 6.x for the tools that use the compiler API (typescript-eslint, `openapi-ts`); the root `typescript7` alias is the compiler for every package `typecheck`. Astro's content mapper turns `.astro` files into TypeScript for it.
+- Generated files keep our side on merge (`merge=scalius-generated` in `.gitattributes`): run `pnpm regen` after a merge or rebase and commit the result.
 
 ## How to extend
 
-### Add a feature to an existing domain
+**A feature in an existing domain.** Put the code in the owning domain and export what others may call from `index.ts`, pure types and policies from `browser.ts`. Add routes in the owning route file, each with its `permission`, `agent` and `when`, and run `pnpm generate:sdk`. When one domain imports another for the first time, prefer moving the code; else run `node scripts/core-boundaries.mjs --write-allowlist` and justify the edge in review.
 
-1. Put the code in the owning domain. Export what other code may call from `index.ts`. Export pure types and policies from `browser.ts` and keep it closed.
-2. Add routes in the owning route file, each with its `permission`, `agent` and `when`, and run `pnpm generate:sdk`.
-3. If one domain imports another for the first time, run `node scripts/core-boundaries.mjs --write-allowlist` and justify the edge in review. Prefer moving the code.
+**A domain.** Create `packages/core/src/modules/<domain>/index.ts`, add `./modules/<domain>` (and `/browser`) to the `packages/core/package.json` exports, add its mounts to `apps/api/src/runtime/route-table.ts` and its routers to the matching `runtime/<group>-app.ts`, and record its edges in the allowlist.
 
-### Add a domain
+**A built-in payment gateway.** Under `packages/core/src/modules/payments/`: implement `PaymentGateway` (`gateways/port.ts`) in `gateways/<id>.ts`; add it to `BUILT_IN_GATEWAYS` (`gateways/registry.ts`) and its id to `BUILT_IN_PAYMENT_GATEWAY_IDS` (`gateways/identity.ts`); declare its credential document in `packages/core/src/modules/settings/documents.ts` and its reader in `gateway-settings.ts`.
 
-1. Create `packages/core/src/modules/<domain>/index.ts`, and `browser.ts` if other code needs pure types or policies.
-2. Add `./modules/<domain>` (and `/browser`) to the `packages/core/package.json` exports. `scripts/core-boundaries.mjs` fails until the map and the directories agree.
-3. Add its mounts to `apps/api/src/runtime/route-table.ts` and its routers to the matching `apps/api/src/runtime/<group>-app.ts` (the contract app reads both).
-5. Record its domain edges in the allowlist.
-
-### Add a built-in payment gateway
-
-Paths are under `packages/core/src/modules/payments/` unless stated.
-
-1. Write `gateways/<id>.ts` implementing `PaymentGateway` (`gateways/port.ts`).
-2. Add the adapter to `BUILT_IN_GATEWAYS` in `gateways/registry.ts` and its id to `BUILT_IN_PAYMENT_GATEWAY_IDS` in `gateways/identity.ts`. `gateways/gateway-kernel.test.ts` keeps both lists equal.
-3. Declare its credential document in `packages/core/src/modules/settings/documents.ts` and its reader in `gateway-settings.ts`.
-
-A third party builds a payment provider as an app: [Providers](../packages/plugin-sdk/docs/providers.md), "Build a payment provider".
-
-### Add a courier
-
-Core has no courier of its own. A courier is an app's courier provider ([Providers](../packages/plugin-sdk/docs/providers.md), "Build a courier"); a regional one belongs in that country's pack (the Bangladesh pack holds Pathao and Steadfast). Anything the courier needs from the platform goes into the courier port (`packages/shared/src/plugins/providers/courier.ts`), never into a core adapter.
-
-### Add an SMS provider
-
-Core has none: an SMS gateway is an app's `sms` provider ([Providers](../packages/plugin-sdk/docs/providers.md)), and Settings → Notifications picks one. The notification channels (`email`, `sms`, `whatsapp`, `push`) are fixed in the `notifications` domain.
+**Any other provider is an app.** Core has no courier and no SMS gateway of its own, and a third party builds a payment provider as an app: [Providers](../packages/plugin-sdk/docs/providers.md). A regional one belongs in that country's pack. What a courier needs from the platform goes into the courier port (`packages/shared/src/plugins/providers/courier.ts`), never into a core adapter. The notification channels (`email`, `sms`, `whatsapp`, `push`) are fixed in the `notifications` domain.

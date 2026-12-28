@@ -1,10 +1,9 @@
 # Places
 
 The place directory holds the delivery places of any country. Buyers in Bangladesh pick City, Thana and
-Area from it, and couriers book with the courier ids it keeps. For contributors who change places,
-imports or their readers. Schema: `places` in `packages/database/src/schema/delivery.ts` (migration
-0118); import: `packages/core/src/modules/delivery/places-import.ts`; level names:
-`@scalius/shared/places`.
+Area from it, and couriers book with the courier ids it keeps. Schema: `places` in
+`packages/database/src/schema/delivery.ts`; import: `packages/core/src/modules/delivery/places-import.ts`;
+level names: `@scalius/shared/places`.
 
 ## Model, and why
 
@@ -25,7 +24,7 @@ imports or their readers. Schema: `places` in `packages/database/src/schema/deli
 
 Bangladesh addresses carry place ids in `city`, `zone` (the thana) and `area`, and only Bangladesh
 places can fill them. Readers select `placeAddressFieldSql`, so the public `/api/v1/locations/*` routes,
-checkout, the address book, zones and tax regions read the same shapes as before the directory existed.
+checkout, the address book, zones and tax regions all read that one shape.
 
 ## Datasets and import
 
@@ -34,11 +33,11 @@ A dataset is a `places/` directory in the app that owns it (`plugins/bangladesh/
 counts, and the SHA-256 that is the version).
 
 `importPlaces()` upserts one chunk of at most 500 places (`PLACE_IMPORT_MAX_ENTRIES`), parents first;
-running a chunk again changes nothing. It matches by key, then legacy id, then courier id, then name
+running a chunk again changes nothing. It matches by key, then `legacyId`, then courier id, then name
 under the same parent. A dataset changes a place's status only when the dataset's own `active` changed
 since the last import, so the merchant's switch stays; it never touches a merchant's place, never
 undeletes, and `finish` deactivates (never deletes) the places a version no longer lists. A name clash or
-unknown parent is reported and retried next import. Every statement binds one JSON list.
+unknown parent is reported and retried next import.
 
 Callers: the dashboard and agents (`dashboard.delivery_locations.import`), apps through the stable
 `delivery_locations.import` operation (scope `write_places`, which can add and update but never

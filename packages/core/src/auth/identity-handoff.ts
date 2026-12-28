@@ -1,8 +1,8 @@
 /**
  * Trusted external identity handoff for the dashboard (opt-in).
  *
- * Operators who front many stores with their own identity provider mint a
- * short-lived JWT and open `GET <dashboardUrl>/api/auth/handoff?token=...`.
+ * An operator whose own identity provider signs staff in mints a short-lived
+ * JWT and opens `GET <dashboardUrl>/api/auth/handoff?token=...`.
  * The dashboard verifies the token, upserts the administrator by verified
  * e-mail with the mapped role, creates a normal Better Auth session, records
  * an audit row, and redirects into the dashboard. The companion

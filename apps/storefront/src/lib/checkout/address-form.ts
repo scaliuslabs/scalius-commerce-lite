@@ -1,7 +1,6 @@
 /**
  * The one writer of the checkout's delivery address. Its country is the one decided last (./country-choice.ts, only in a
- * store that sells beyond Bangladesh); an address goes into the form whole and under its own country, or not at all. The ways in, and what each may
- * write, are listed in rules/markets/one-country-in-the-checkout.md.
+ * store that sells beyond Bangladesh); an address goes into the form whole and under its own country, or not at all.
  */
 import { findNamedCheckoutControl } from "./form-controls";
 import type { LocationSelection, LocationSelectsController } from "./location-select";

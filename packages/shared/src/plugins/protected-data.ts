@@ -1,4 +1,4 @@
-// Protected customer data (COMMERCE-HOOKS H5): the buyer contact fields an
+// Protected customer data: the buyer contact fields an
 // app sees only with the matching scope, field by field (Shopify's protected
 // customer data). One classification serves every surface: route output
 // schemas mark their fields with `x-scalius-protected`, the event

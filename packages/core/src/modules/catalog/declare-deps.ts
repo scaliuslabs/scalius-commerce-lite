@@ -1,5 +1,4 @@
-// Cache dependency declarations shared by the catalogue reads
-// (audit/rewrite-2026-09-23/CACHE-DESIGN.md §6.5, keys in
+// Cache dependency declarations shared by the catalogue reads (keys in
 // @scalius/shared/cache-deps). Every call is a no-op outside a dependency
 // scope, so the reads behave the same with and without one. Not exported from
 // the domain entry.

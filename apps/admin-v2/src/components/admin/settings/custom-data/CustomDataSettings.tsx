@@ -1,4 +1,4 @@
-// Settings › Custom data (COMMERCE-HOOKS H4): the custom field definitions of
+// Settings › Custom data: the custom field definitions of
 // one owner type at a time, in their display order. Add, edit, reorder and
 // delete (deleting removes every value; the confirmation says how many). A
 // plugin's fields are listed but only the plugin edits or deletes them; the

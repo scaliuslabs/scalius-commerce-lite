@@ -1,8 +1,8 @@
 // The product page's "EMI on card payment, from X/month" line. Informational
-// only (owner decision 2026-09-25): no checkout EMI promise until a payment
-// gateway supports it. It shows only when the store's `emi` settings document
-// is enabled with plans, the product is `emi_eligible`, and a plan applies to
-// the product's lowest buyer price.
+// only: no payment method here takes EMI, so checkout promises none. It
+// shows only when the store's `emi` settings document is enabled with plans,
+// the product is `emi_eligible`, and a plan applies to the product's lowest
+// buyer price.
 import { sql } from "drizzle-orm";
 import { settings } from "@scalius/database/schema";
 import { fromMinor } from "@scalius/shared/money";

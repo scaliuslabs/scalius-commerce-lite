@@ -1,4 +1,4 @@
-// Custom data (COMMERCE-HOOKS H4): definitions for Settings › Custom data and
+// Custom data: definitions for Settings › Custom data and
 // each owner's values for the Custom data card. Values are read and written
 // through one route pair per owner type, so each sits under its owner's
 // permissions (products, customers, orders, …).

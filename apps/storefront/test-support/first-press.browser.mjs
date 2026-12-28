@@ -1,5 +1,5 @@
 // The first press on the cart's button arrives, once, whatever the buyer did
-// just before it (rules/checkout/first-press-arrives.md): headless Chromium
+// just before it: headless Chromium
 // with a real finger or mouse on the real cart page, drawn by the fixture
 // gallery (apps/storefront/scripts/gallery-server.mjs), whose server answers
 // slowly here. Each case fills the form in, lets the page come to rest, does

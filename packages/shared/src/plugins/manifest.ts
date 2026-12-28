@@ -511,10 +511,9 @@ function ownObjectReadIssues(
 export const PLUGIN_MESSAGE_RECIPIENTS_MAX = 4;
 
 /**
- * Who `ctx.messaging.email` and `sms` may reach by `to` (COMMERCE-HOOKS H5,
- * "Messaging"): besides a customer by `customerId` (`read_customers`) and the
- * store's own staff, only an address held in one of these fields of the app's
- * own Objects. The consent screen lists them. Any other address needs the
+ * Who `ctx.messaging.email` and `sms` may reach by `to`: besides a customer
+ * by `customerId` (`read_customers`) and the store's own staff, only an
+ * address held in one of these fields of the app's own Objects. The consent screen lists them. Any other address needs the
  * sensitive `send_messages_any` scope.
  */
 const messagingSchema = z.object({

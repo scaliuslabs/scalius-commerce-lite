@@ -24,7 +24,7 @@ export const HEADER_FIXED_LINKS = 24;
 /** Levels any menu renders (categories allow 4; manual menus 3). */
 const NAVIGATION_MAX_DEPTH = 4;
 
-/** A category as the tree read will serve it (Phase 1a), nested or flat with `parentId`. */
+/** A category as the tree read serves it, nested or flat with `parentId`. */
 export interface CategoryTreeNode {
   id: string;
   name: string;

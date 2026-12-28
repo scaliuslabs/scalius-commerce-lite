@@ -48,7 +48,7 @@ export interface NavItem {
 
 type NavBadge = "inbox" | "reviews";
 
-/** Wave B pages join the menu when their slice turns them on (each flag lives with its feature). */
+/** A page is in the menu only while its feature is on (each flag lives with its feature). */
 const when = (enabled: boolean, link: NavLink): NavLink[] => (enabled ? [link] : []);
 
 export const ADMIN_NAV: readonly NavItem[] = [

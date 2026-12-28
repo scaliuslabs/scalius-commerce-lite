@@ -1,5 +1,5 @@
 /**
- * Event outbox triggers (COMMERCE-HOOKS H3) for D1/Turso and PostgreSQL,
+ * Event outbox triggers for D1/Turso and PostgreSQL,
  * generated from one declarative table below. Each trigger writes one
  * `event_outbox` row when its topic has demand, in the same transaction as
  * the domain write. A rolled-back write leaves no event.

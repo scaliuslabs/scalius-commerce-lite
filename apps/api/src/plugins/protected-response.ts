@@ -2,7 +2,7 @@
 // `ctx.api.call`: exactly what the operation's output schema declares (a key
 // the route answers without declaring it is left out, so no app can come to
 // depend on it), with every field the schema marks `x-scalius-protected` set
-// to null unless the app's grant reveals that category (COMMERCE-HOOKS H5).
+// to null unless the app's grant reveals that category.
 // Projector and marked paths are derived once per operation from the
 // generated contract; applying them is a walk of the response, never another
 // read.
@@ -20,7 +20,7 @@ import type { AgentOperationManifestEntry } from "../openapi/agent-operation-man
 
 const COMPONENT_REF = "#/components/schemas/";
 
-/** Derived from the deployed contract, so it is the same for every store this Worker serves. */
+/** Derived from the deployed contract, so it is the same for every request. */
 const pathsByOperation = new Map<string, readonly ProtectedPath[]>();
 
 export function componentSchema(ref: string): unknown {
@@ -95,7 +95,7 @@ export function operationAppOwnedPaths(operation: Pick<AgentOperationManifestEnt
  * declares (each undeclared key's path pushed onto `undeclared` when given),
  * contact fields the grant does not reveal read as null, and buyer answers
  * given to other apps (their checkout attributes and line inputs) are left
- * out (COMMERCE-HOOKS H13).
+ * out.
  */
 export function projectOperationResponse<T>(
   operation: Pick<AgentOperationManifestEntry, "operationId" | "outputSchema">,

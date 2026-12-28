@@ -1,12 +1,7 @@
-// Product comparison (`GET /products/compare?ids=`) and the grouped spec
-// table it shares with the product page: up to four public products side by
-// side, their typed attribute values grouped by attribute group (Star Tech /
+// Product comparison (`GET /products/compare?ids=`): up to four public products
+// side by side, their typed attribute values grouped by attribute group (Star Tech /
 // Apple Gadgets "compare", Target's table). One wave of three statements:
 // the cards from the stored buyer state, the specs, and the card images.
-//
-// `loadProductSpecGroups` is the read-side contract for grouped spec tables:
-// the product page (Phase 6) calls it with one product id and renders the
-// same groups and rows.
 import { translationScopeOf, PRODUCT_CARD_FIELDS, translateRows, translationColumns } from "../translations";
 import {
     attributeGroups,

@@ -1,6 +1,6 @@
 // A released app or theme bundle (its upload ZIP) through what this build of
 // the store runs on it, each step the code a store runs, recorded as plain
-// words so tests/replay/bundles.test.ts can hold every release to what it did
+// words so the replay tests can hold every release to what it did
 // before:
 //
 // - install: the upload's checks (`readPluginPackageZip`,

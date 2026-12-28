@@ -278,7 +278,7 @@ export interface OrderListItem {
     /** Sequential store number, shown as "#1001". */
     orderNumber: number | null;
     archivedAt: Date | null;
-    /** The surface that created the order (COMMERCE-HOOKS H2); never changes. */
+    /** The surface that created the order; never changes. */
     channel: OrderChannel;
     /** Where it came in within the channel (`facebook`, `walk_in`, …), a lowercase slug. */
     channelSource: string | null;

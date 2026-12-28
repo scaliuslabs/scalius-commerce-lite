@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Agent release acceptance (audit AGENT-TOOLING-SPEC §4.6): the 30 merchant tasks.
+// Agent release acceptance: the 30 merchant tasks.
 //
 //   node scripts/agent-eval.mjs                 deterministic layer (no model, CI-able)
 //   node scripts/agent-eval.mjs --live          one real Claude session per task
@@ -15,7 +15,7 @@
 // The live layer needs ANTHROPIC_API_KEY in the shell environment (never read
 // from a file) and @anthropic-ai/claude-agent-sdk installed in the workspace
 // (pnpm add -D -w @anthropic-ai/claude-agent-sdk). It spends model tokens.
-// Heavy: run it through scalius-lock on the shared development host.
+// Heavy: run it on its own.
 
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";

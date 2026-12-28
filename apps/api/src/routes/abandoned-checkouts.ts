@@ -52,7 +52,7 @@ app.openapi(saveAbandonedCheckoutRoute, async (c) => {
   const previousConsent = await readAbandonedCheckoutConsentBox(db, snapshot.checkoutId);
   await saveAbandonedCheckoutSnapshot(db, snapshot);
   // The consent box, ticked or unticked since the last save, on a checkout
-  // not placed yet: the buyer's consent from that moment (COMMERCE-HOOKS H20).
+  // not placed yet: the buyer's consent from that moment.
   const ip = getTrustedClientIp(c);
   await applyUnsubmittedCheckoutConsent(db, {
     checkoutSessionId: snapshot.checkoutId,

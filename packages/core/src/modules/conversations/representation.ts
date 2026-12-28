@@ -1,4 +1,4 @@
-// The sealed `conversation` representation (COMMERCE-HOOKS H18): what the
+// The sealed `conversation` representation: what the
 // stable inbox operations answer (`conversations.list`, `conversations.get`,
 // `conversations.list_messages`) and what a `conversation.message_received`
 // webhook carries. Built in full here; the app edge and each webhook endpoint

@@ -1,9 +1,9 @@
 /**
  * The two validation rules of the DVC, behind the interfaces the property
- * harness drives. The reference implementations follow CACHE-DESIGN §6.6 and
- * §6.7 literally; S4 (API part cache) and S5 (storefront frontier) plug their
- * production functions in through the same interfaces
- * (see `harness-adapters.ts`), and the harness then proves those.
+ * harness drives. The reference implementations are the two rules as written;
+ * the API part cache and the storefront frontier plug their production
+ * functions in through the same interfaces (see `harness-adapters.ts`), and
+ * the harness then proves those.
  */
 import { createHash } from "node:crypto";
 import type { ClockDelta, DvcClock } from "./clocks";
@@ -42,7 +42,7 @@ function timeVerdict(entry: EntryMeta, now: number): Verdict | null {
   return null;
 }
 
-/** §6.6: one indexed read for the whole batch, `seq > min(s0)` over the union of keys. */
+/** One indexed read for the whole batch, `seq > min(s0)` over the union of keys. */
 export function referencePartValidator(clock: DvcClock): DvcPartValidator {
   return {
     name: `reference-strict/${clock.name}`,
@@ -63,7 +63,7 @@ export function referencePartValidator(clock: DvcClock): DvcPartValidator {
 }
 
 // ---------------------------------------------------------------------------
-// Storefront frontier (§6.7)
+// Storefront frontier
 // ---------------------------------------------------------------------------
 
 export interface Frontier {

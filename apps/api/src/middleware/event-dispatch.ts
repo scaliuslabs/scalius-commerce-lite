@@ -59,7 +59,7 @@ export function createEventWriteObserver(): ReadObserver & {
 }
 
 /**
- * "After commit the writer dispatches" (COMMERCE-HOOKS H3) for every route at
+ * "After commit the writer dispatches" for every route at
  * once: a mutating request that wrote an evented table drains the new outbox
  * rows after its response (one indexed read when nothing is due; nothing at
  * all for requests that wrote no evented table). The scheduled drain remains

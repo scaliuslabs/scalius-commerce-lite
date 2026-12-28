@@ -513,7 +513,7 @@ export interface Budget {
   rowsRead?: number;
   /** Full table scans in the executed plans: a scan reads more rows with every row the table gains. */
   fullScans?: number;
-  /** A steady state's mean rows written per run (the idle cron tick is paid a thousand times a day, by every store). */
+  /** A steady state's mean rows written per run (the idle cron tick is paid a thousand times a day, whatever the store sells). */
   meanRowsWritten?: number;
   meanRowsRead?: number;
 }

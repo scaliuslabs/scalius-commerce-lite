@@ -1,4 +1,4 @@
-// One input per custom field type (COMMERCE-HOOKS H4). Every input edits a
+// One input per custom field type. Every input edits a
 // text draft (`custom-field-draft.ts`); list types repeat the item input with
 // add and remove. References pick from the catalogue; a SKU reference takes
 // its ID.

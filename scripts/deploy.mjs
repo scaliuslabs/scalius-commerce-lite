@@ -2303,8 +2303,8 @@ export async function main() {
 
     // 3. A remote D1 store is upgraded under the freeze with the API deploy
     // (migrate, deploy, verify, release). External authorities are upgraded
-    // only by the frozen control-plane workflow; ordinary deploys prove they
-    // are already current without mutating them.
+    // only by `upgrade:schema`, under a verified write freeze; ordinary deploys
+    // prove they are already current without mutating them.
     let migrationsApplied = false;
     if (guardsRemoteD1) {
       migrationsApplied = await guardedApiDeploy();

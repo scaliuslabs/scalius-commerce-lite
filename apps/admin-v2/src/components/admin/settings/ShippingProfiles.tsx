@@ -1,4 +1,4 @@
-// Settings → Shipping → Shipping profiles (rules/decisions/2026-10-24-shipping-profiles.md).
+// Settings → Shipping → Shipping profiles.
 // Each profile shows its products and what they pay behind each delivery
 // option: the zone's charge (General, which has no charges of its own),
 // General's (a profile without its own), its own charges with weight and

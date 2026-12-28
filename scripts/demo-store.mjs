@@ -2,8 +2,8 @@
 /**
  * pnpm demo:store --export <dir> --source-db <sqlite file> [--media-source-dir <dir>] [--json]
  *
- * Turns a migrated SQLite database that holds a catalogue into the seed bundle a
- * control plane loads into new stores (docs/AUTOMATED-DEPLOYMENTS.md section 7):
+ * Turns a migrated SQLite database that holds a catalogue into the seed bundle an
+ * installer loads into a new store (docs/AUTOMATED-DEPLOYMENTS.md section 7):
  *
  *   bundle.json           contract, schema revision, row counts, sha256 of the other two files
  *   seed.sql              one transaction: the rows of EXPORTED_TABLES, then the catalogue projections

@@ -15,14 +15,13 @@ export const ALLOWED_WRANGLER_VARS = Object.freeze({
   "apps/api/wrangler.local.jsonc": Object.freeze(["LOCAL_MAILPIT_URL"]),
 });
 
-// The per-store resource shape: one R2 bucket, two rate limiters, no KV
-// namespace (an account allows 1,000; the relational provider and the Cache
-// API hold what KV once did) and no queue (an account allows 10,000; durable
-// rows drained after each write and by the every-minute cron replace them).
-// Other users share these by key prefix; a new binding of these kinds needs
-// an explicit architecture decision.
+// The resources a store needs: one R2 bucket, two rate limiters, no KV
+// namespace (the relational provider and the Cache API hold what KV once did)
+// and no queue (durable rows drained after each write and by the every-minute
+// cron replace them). Other users share these by key prefix; a new binding of
+// these kinds needs an explicit architecture decision.
 // Images: no Cloudflare Images binding. Transformations are billed per unique
-// image and add a per-store Cloudflare product; renditions are encoded by the
+// image and add a Cloudflare product to set up; renditions are encoded by the
 // dashboard browser pipeline (or the CLI), never by a Worker.
 // Durable Objects: only the realtime hub (WebSockets on Workers need one;
 // docs/ARCHITECTURE.md, "Realtime hub"). It must be SQLite-backed, which is

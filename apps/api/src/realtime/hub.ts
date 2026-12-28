@@ -1,4 +1,4 @@
-// The realtime hub (docs/platform/REALTIME.md): one SQLite-backed Durable
+// The realtime hub: one SQLite-backed Durable
 // Object per store that fans change notices, presence and save notices out to
 // staff dashboards. It keeps no business state and uses no storage: the
 // relational database is the authority, and everything a socket needs

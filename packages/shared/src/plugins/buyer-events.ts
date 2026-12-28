@@ -1,4 +1,4 @@
-// Buyer events (COMMERCE-HOOKS H15): what the buyer does on the storefront,
+// Buyer events: what the buyer does on the storefront,
 // as one sealed catalog. The storefront emits each event once, where it
 // happens, on one in-page bus; three kinds of listener hear the same events:
 //

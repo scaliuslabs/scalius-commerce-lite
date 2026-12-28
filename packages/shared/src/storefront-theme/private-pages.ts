@@ -1,10 +1,10 @@
-// How the buyer's private pages not yet drawn from named parts are presented:
-// the checkout (with how its payment choices look), the receipt and the
-// account. (The cart page and the cart drawer are arranged from their parts:
-// private-anatomy.ts and the document's `privatePages`.) Each block is a few
-// choices from closed lists, nothing else: no
-// markup, no script, no style of an app's. Core draws every page from them,
-// with the theme's tokens, and keeps what the buyer must see and do there
+// The default layout of three of the buyer's private pages: the checkout (with
+// how its payment choices look), the receipt and the account. Their colours and
+// sizes are tokens, and a theme's arrangement of the payment step replaces its
+// block (private-anatomy.ts and the document's `privatePages`); the cart page
+// and the cart drawer are arranged there and have no block. Each block is a few
+// choices from closed lists, nothing else: no markup, no script, no style of an
+// app's. Core draws the pages from them and keeps what the buyer must see and do
 // (contact, delivery, payment actions, legal notices, totals, every native
 // error and the typed extension slots) whatever is chosen: no choice removes
 // or hides one. The defaults draw each page as it was before the blocks

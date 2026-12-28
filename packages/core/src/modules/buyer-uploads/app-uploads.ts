@@ -1,4 +1,4 @@
-// App uploads (COMMERCE-HOOKS H17): a file staff give one of an app's admin
+// App uploads: a file staff give one of an app's admin
 // forms (a `file-field`, e.g. a CSV import), kept in the buyer-uploads store
 // as target `admin`: bound to its app and the admin route the form posts to
 // (`<app id>.<route>`), never attached to an order. The app reads and deletes

@@ -1,4 +1,4 @@
-// App messaging (`ctx.messaging`, COMMERCE-HOOKS H5 "Messaging"): the limits
+// App messaging (`ctx.messaging`): the limits
 // the host and the SDK's test harness share. Part of the versioned plugin API.
 //
 // `payLink: orderId` puts that order's private pay link where the words say

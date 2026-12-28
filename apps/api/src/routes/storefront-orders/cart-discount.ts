@@ -62,7 +62,7 @@ export type CartDiscount = z.infer<typeof cartDiscountSchema>;
  * those discounts, the codes, the buyer) for their rules, their discounts and
  * their blocks. Before a delivery is priced only the discounts are told the
  * country; to a rule and a block the destination is not known yet, since a
- * released rule may refuse an address with no city (tests/replay holds it).
+ * released rule may refuse an address with no city.
  */
 export async function priceCartCheck(
   db: Database,

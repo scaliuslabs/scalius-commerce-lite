@@ -3,8 +3,7 @@
 // numbers a dashboard draws (orders, spend per currency, open conversations).
 // Each count comes from its own domain's public entry, and none walks the
 // buyer's orders: orders and spend are one row per currency
-// (`account_order_totals`), the conversation counts read the buyer's threads
-// (rules/orders/account-summary-reads-maintained-totals.md).
+// (`account_order_totals`), the conversation counts read the buyer's threads.
 import { OpenAPIHono, z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import { readBuyerInboxCounts } from "@scalius/core/modules/conversations";

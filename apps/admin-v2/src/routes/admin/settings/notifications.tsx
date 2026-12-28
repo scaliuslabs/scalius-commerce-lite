@@ -25,8 +25,8 @@ import { RouteErrorComponent } from "~/lib/route-error";
 import { webPushQuery } from "~/lib/web-push";
 
 // Notifications: messages to customers, alerts to staff, and the senders both
-// use, each its own page at `?part=` as in Shopify
-// (audit/settings-ux/NAVIGATION-DECISION.md). Without a part, the page lists
+// use, each its own page at `?part=` as in Shopify.
+// Without a part, the page lists
 // them with their state.
 export const Route = createFileRoute("/admin/settings/notifications")({
   validateSearch: settingsPartSearch,

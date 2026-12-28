@@ -12,11 +12,8 @@
 // Consumers call it through `generateStructured` (@scalius/core
 // integrations/ai-generate): one bounded attempt, the answer validated
 // against the consumer's schema, masked failure logs. Consumers name
-// themselves in `purpose`. The first is `theme.sections` (the theme editor's
-// "Draft with AI"). Product descriptions, SEO fields, alt text, inbox
-// replies and analytics questions are planned on the same port, and the
-// `translation` kind is to fold into it. A first-party AI app is a planned
-// paid plugin (later); it implements this port like any app.
+// themselves in `purpose`: the theme editor's "Draft with AI" is
+// `theme.sections`.
 
 import { z } from "zod";
 

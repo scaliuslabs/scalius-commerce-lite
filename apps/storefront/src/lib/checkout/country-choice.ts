@@ -1,6 +1,6 @@
 /**
- * The one state of the checkout's country, where the store sells to several: the one decided last. The ways it is decided
- * are listed in rules/markets/one-country-in-the-checkout.md; what it does to the address is ./address-form.ts's.
+ * The one state of the checkout's country, where the store sells to several: the one decided last.
+ * What it does to the address is ./address-form.ts's.
  */
 import { readMarketSelectionCookie } from "@scalius/shared/market-selection";
 import { checkoutText } from "@/lib/checkout-text";

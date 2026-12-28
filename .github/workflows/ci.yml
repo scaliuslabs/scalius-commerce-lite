@@ -194,7 +194,7 @@ jobs:
         # under their own configs: a skip, a flake or a missing PostgreSQL run fails.
         # A change that reaches too many rules leaves them to `pnpm ci:local` and the weekly Rulebook proof.
         if: ${{ steps.impact.outputs.rules != '' && steps.size.outputs.proofs == 'run' }}
-        # The cache proofs run the five-seed collecting DVC gate AGENTS.md requires; the
+        # The cache proofs run the five-seed collecting DVC gate; the
         # variables are inert for every other proof.
         env:
           RULES: ${{ steps.impact.outputs.rules }}
@@ -479,8 +479,8 @@ jobs:
 
       - name: Verify every rule
         # From the merged report. The suite ran at the release tier, as `rules/rulebook.mjs`
-        # (PROOF_TIER) runs its own files. Five seeds with collection: the DVC gate AGENTS.md
-        # requires, run weekly in full on the files the report cannot stand for.
+        # (PROOF_TIER) runs its own files. Five seeds with collection: the DVC gate,
+        # run weekly in full on the files the report cannot stand for.
         env:
           DVC_SEEDS: "5"
           DVC_COLLECT: "1"

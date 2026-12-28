@@ -1,4 +1,4 @@
-// Webhook subscriptions (COMMERCE-HOOKS H3): merchant endpoints that receive
+// Webhook subscriptions: merchant endpoints that receive
 // signed event deliveries. The signing secret is generated here, shown once,
 // and stored only as AES-GCM ciphertext under CREDENTIAL_ENCRYPTION_KEY.
 // `customerData` (H5) lists the protected customer data categories an

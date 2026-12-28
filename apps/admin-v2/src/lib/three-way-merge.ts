@@ -1,6 +1,5 @@
 /**
- * The three-way field merge editors use when a save meets a newer revision
- * (docs/platform/REALTIME.md, "Merge rules"):
+ * The three-way field merge editors use when a save meets a newer revision:
  *
  *   base   = the version the editor loaded,
  *   theirs = the version saved since (the current one),

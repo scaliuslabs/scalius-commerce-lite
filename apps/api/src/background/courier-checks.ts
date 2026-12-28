@@ -1,6 +1,6 @@
 // What the store does with a courier's word on a parcel, whoever brought it (a push, a staff refresh or
-// this job), and the job that asks couriers about parcels they have said nothing of
-// (rules/shipping/silent-parcels-are-asked.md). The job takes the refresh's path for a real answer;
+// this job), and the job that asks couriers about parcels they have said nothing of.
+// The job takes the refresh's path for a real answer;
 // anything else only moves the parcel's `last_checked`.
 import type { Database } from "@scalius/database/client";
 import {

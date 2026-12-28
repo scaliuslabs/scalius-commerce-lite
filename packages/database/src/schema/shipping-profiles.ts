@@ -1,5 +1,5 @@
 // src/db/schema/shipping-profiles.ts
-// Shipping profiles (migration 0185, rules/decisions/2026-10-24-shipping-profiles.md):
+// Shipping profiles (migration 0185):
 // groups of products with their own delivery prices. A store's delivery
 // options stay its zones' rates (`shipping_methods`); a profile can put its
 // own prices behind an option (`shipping_profile_rates`).

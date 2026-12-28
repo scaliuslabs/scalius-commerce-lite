@@ -1,5 +1,5 @@
-// Acme Personalise: print the buyer's own photo on a product (COMMERCE-HOOKS
-// H17). Proves buyer uploads end to end on the stable tier only:
+// Acme Personalise: print the buyer's own photo on a product.
+// Proves buyer uploads end to end on the stable tier only:
 //
 // - a `file` line input (`acme.personalise.photo`): one or two JPEG or PNG
 //   photos of at most 2 MB each, on products whose `acme.personalise.enabled`

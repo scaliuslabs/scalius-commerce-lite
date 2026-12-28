@@ -82,7 +82,7 @@ export const paymentSessionInputSchema = z.object({
   /** The same amount in the provider's wire form. */
   wireAmount: providerWireAmountSchema,
   /**
-   * The buyer as the app may see them (COMMERCE-HOOKS H5): `name`, `email`,
+   * The buyer as the app may see them: `name`, `email`,
    * `phone` and the street `address` are present only when the app holds
    * `read_customer_names`, `_emails`, `_phones` or `_addresses`. `city` is
    * the region and always sent when known.

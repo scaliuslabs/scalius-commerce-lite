@@ -486,7 +486,7 @@ export async function commitStorefrontOrderPayload(
     }
 
     // A buyer agent's checkout carries its storefront context; every other
-    // commit is the storefront's own checkout (COMMERCE-HOOKS H2).
+    // commit is the storefront's own checkout.
     const channel = checkoutCommit?.storefrontContext?.grantId ? "agent" : "online_store";
     // Prefetched rows serve the first attempt only; a retry re-reads.
     let reads = prefetchedReads;

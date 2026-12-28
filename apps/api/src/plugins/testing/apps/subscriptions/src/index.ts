@@ -1,6 +1,6 @@
 // Subscriptions (`acme.subscriptions`): recurring orders as an app, with no
 // core edit. Core runs no subscription logic; it gives the app the payment
-// primitives (COMMERCE-HOOKS H5, the payment port's `vault` and
+// primitives (the payment port's `vault` and
 // `manualCapture`):
 //
 // - a purchase option (`subscribe`) buyers pick on a line; core freezes it on

@@ -49,7 +49,7 @@ const orderItemSchema = z.object({
 
 /** One invoice line as frozen in the invoice snapshot. */
 const invoiceItemSchema = orderItemSchema.extend({
-  /** Buyer inputs printed under the line; absent on invoices issued before Wave A. An app reads only its own (COMMERCE-HOOKS H13). */
+  /** Buyer inputs printed under the line; absent on older invoices. An app reads only its own. */
   properties: appOwnedField("items", z.array(z.object({
     /** The entry's key, type and stored value (`presentLineEntry` writes the platform's words from them); absent on older invoices. */
     key: z.string().optional(),

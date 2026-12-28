@@ -142,7 +142,7 @@ function renderSlots(maxConcurrentRenders: number) {
 }
 
 // ---------------------------------------------------------------------------
-// Dependency-validated part cache (CACHE-DESIGN §6.6)
+// Dependency-validated part cache
 // ---------------------------------------------------------------------------
 
 /** What a dependency-validated entry carries besides its body. */
@@ -229,7 +229,7 @@ export function encodeDvcEntry(response: Response, meta: DvcEntryMeta, retention
 }
 
 /**
- * The hit rule for entries validated by one snapshot (§6.6, G2): an entry is
+ * The hit rule for entries validated by one snapshot: an entry is
  * served only when no key it depends on has a seq above its s0 in the
  * snapshot, it is not at or past `validUntil`, not past its soft age, and not
  * below the pruning floor. A served entry's s0 rises to the snapshot clock.
@@ -267,7 +267,7 @@ function validationInput(entries: readonly DvcEntryMeta[]): { deps: string[]; si
 
 /**
  * The strict validator as one function: one statement for all entries. The
- * S6 property harness drives exactly this (harness-adapters.ts).
+ * DVC property harness drives exactly this (harness-adapters.ts).
  */
 export async function validateDvcEntries(
   db: Database,
@@ -359,8 +359,8 @@ export interface BatchCacheSummary {
 }
 
 /**
- * Serves public reads inside the calling invocation, dependency-validated
- * (CACHE-DESIGN §6.6): every part's entry is matched first (Cache API only).
+ * Serves public reads inside the calling invocation, dependency-validated:
+ * every part's entry is matched first (Cache API only).
  * One statement then validates every hit and reads the authoritative clock
  * and Platform row before rendering misses or rejected hits. A hit-only batch
  * costs one statement; all renders in a batch share that same snapshot.
@@ -487,7 +487,7 @@ export function createPublicPartReader(deps: PublicPartReaderDeps) {
   }
 
   /**
-   * Production audit (CACHE-DESIGN §7 item 7): a sampled validated hit is
+   * Production audit: a sampled validated hit is
    * rendered again after the response, as the platform's own work (no
    * client's address, so no client's budget). A different real answer (200 or
    * 404) whose keys did not move since the validation is a missed

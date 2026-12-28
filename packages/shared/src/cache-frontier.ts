@@ -1,7 +1,6 @@
 /**
  * Wire contract and pure rules of the dependency-validated cache (DVC)
- * between the API and the storefront (audit/rewrite-2026-09-23/CACHE-DESIGN.md
- * §6.6-6.8).
+ * between the API and the storefront.
  *
  * - Dependency names never leave the API: the storefront sees each key as a
  *   48-bit hash (`hashCacheDep`). A collision can only make a hit rule reject
@@ -17,7 +16,7 @@
  * - A storefront batch part in strict mode carries `StorefrontBatchPartCache`.
  *
  * `mergeCacheFrontier` and `decideCacheFrontierHit` are the storefront's hit
- * rule (§6.7); the S6 property harness proves exactly these functions.
+ * rule; the DVC property harness proves exactly these functions.
  */
 
 /** Header carrying the storefront's frontier key (HKDF purpose below). */
@@ -31,7 +30,7 @@ export const CACHE_FRONTIER_CHECK_PATH = "/api/v1/storefront/frontier/check";
 export const CACHE_FRONTIER_MAX_CHANGES = 4_000;
 /** Most hashes one slow-path check accepts (the entry key budget). */
 export const CACHE_FRONTIER_CHECK_MAX_DEPS = 256;
-/** Header of an admin write response: the store clock after the write committed (§6.10). */
+/** Header of an admin write response: the store clock after the write committed. */
 export const CACHE_COMMIT_SEQ_HEADER = "X-Scalius-Commit-Seq";
 
 /**
@@ -210,7 +209,7 @@ function pagesOfClosedStore(old: CacheFrontier, delta: Pick<CacheFrontierDelta, 
 }
 
 /**
- * The page hit rule (§6.7) for a frontier already known to be fresh enough
+ * The page hit rule for a frontier already known to be fresh enough
  * (`isCacheFrontierFresh` in the storefront: at most 15 s old, 1 s for a
  * request carrying `_sv`, whose `S` must also reach it, and for the buyer shells).
  */

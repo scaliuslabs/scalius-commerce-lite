@@ -1,4 +1,4 @@
-// Custom fields (COMMERCE-HOOKS H4): typed values that merchants and plugins
+// Custom fields: typed values that merchants and plugins
 // attach to products, SKUs, customers, orders, categories, collections,
 // brands and pages, like Shopify metafields. Pure: the database CHECKs, the
 // core writers, the admin API, agents, plugins and the dashboard share this

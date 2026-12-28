@@ -1,8 +1,7 @@
 /**
  * EMI plans: "from ৳X/month" on the product page and cards. Informational
- * only until an EMI payment integration exists (owner decision 2026-09-25):
- * off by default, shown only when the merchant has entered plans and the
- * product is `emi_eligible`.
+ * only, since no payment method here takes EMI: off by default, shown only
+ * when the merchant has entered plans and the product is `emi_eligible`.
  *
  * The plans live in a settings document (`settings.emi`, declared by the
  * settings domain with {@link normalizeEmiSettings}); there is no table.

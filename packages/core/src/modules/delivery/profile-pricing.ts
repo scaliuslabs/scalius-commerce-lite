@@ -1,6 +1,5 @@
 /**
- * What a delivery option costs for a cart: the one shipping-profile rule
- * (rules/decisions/2026-10-24-shipping-profiles.md).
+ * What a delivery option costs for a cart: the one shipping-profile rule.
  *
  * A cart's shipped lines (physical, never a gift card) fall into groups:
  * - a free profile's lines ship free and price nothing;

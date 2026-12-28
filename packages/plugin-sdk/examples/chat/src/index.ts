@@ -1,5 +1,5 @@
 // Chat inbox (`acme.chat`): a WhatsApp and Messenger channel as an app, with
-// no core edit (COMMERCE-HOOKS H18), and a channel of its own, LINE
+// no core edit, and a channel of its own, LINE
 // (`customChannels`: `acme.chat:line` on the wire). Its messaging provider
 // carries all three both ways:
 //

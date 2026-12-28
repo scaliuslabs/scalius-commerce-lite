@@ -1,6 +1,6 @@
 // apps/api/src/routes/meta.ts
-// `GET /api/v1/meta`: the compatibility discovery document for automated and
-// managed deployments. It reports the platform release (SCALIUS_PLATFORM_VERSION)
+// `GET /api/v1/meta`: the compatibility discovery document for automated
+// deployments. It reports the platform release (SCALIUS_PLATFORM_VERSION)
 // and the commit the running Worker version was deployed from, the API majors, the
 // database provider, the schema revision this build expects, the revision the
 // database has actually applied, and which opt-in automation contracts are

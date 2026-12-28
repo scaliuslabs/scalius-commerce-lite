@@ -1,4 +1,4 @@
-// The one writer of how a customer signs in (rules/auth/sign-in-writes-name-their-version.md).
+// The one writer of how a customer signs in.
 //
 // How a customer signs in is `phone`, `email`, their proofs
 // (`phone_verified_at`, `email_verified_at`), the recovery mark a sign-in

@@ -1,8 +1,6 @@
 # @scalius/api-client
 
-The typed TypeScript SDK for the API Worker, generated from its OpenAPI contract. The dashboard (`apps/admin-v2`) and the storefront (`apps/storefront`) use it. This guide is for contributors.
-
-The package is private and exports TypeScript source. It is not a published package and not a supported third-party SDK.
+The typed TypeScript SDK for the API Worker, generated from its OpenAPI contract, for the dashboard (`apps/admin-v2`) and the storefront (`apps/storefront`). The package is private and exports TypeScript source. It is not a supported third-party SDK.
 
 ## Regenerate
 
@@ -12,20 +10,18 @@ Run this from the repository root after you change an API route schema or respon
 pnpm generate:sdk
 ```
 
-The script runs two steps:
+1. `pnpm generate:agent-contract` loads the API app and writes the OpenAPI contract and the agent operation manifest to `apps/api/src/generated/`, the route permissions to `packages/core/src/auth/rbac/route-permissions/routes.gen.ts`, and the media sizes to `packages/cli/src/generated/media-variants.gen.ts`. It fails when a path uses `:param` instead of `{param}`.
+2. This package's `generate` task runs `openapi-ts` on that contract and writes `src/generated/**`.
 
-1. `pnpm generate:agent-contract` loads the API app and finalizes the OpenAPI contract. It writes `apps/api/src/generated/agent-operations.gen.ts`, `apps/api/src/generated/openapi-contract.gen.txt` and `.gen.ts` (served at `GET /api/v1/openapi.json`) and `packages/cli/src/generated/media-variants.gen.ts`. It fails when a path uses `:param` instead of `{param}`.
-2. The `generate` task of this package (`pnpm --filter @scalius/api-client generate`) runs `openapi-ts` on that same contract and writes `src/generated/**`.
-
-Never edit `src/generated/**` or the contract by hand. Only routes defined with `createRoute()` from `@hono/zod-openapi` appear in the contract. Routes registered with plain Hono methods do not.
+Never edit a generated file by hand. Only routes defined with `createRoute()` appear in the contract; routes registered with plain Hono methods do not.
 
 ## Files
 
-- The OpenAPI 3.0 contract is `apps/api/src/generated/openapi-contract.gen.txt` (the only committed copy; the Worker serves it as a Text module). `openapi-ts.config.ts` reads it and configures `@hey-api/typescript`, `@hey-api/sdk` (`auth: false`) and a bundled `@hey-api/client-fetch`.
-- `src/generated/` holds the request and response types (`types.gen.ts`), one SDK function per operation (`sdk.gen.ts`) and the default client (`client.gen.ts`, `client/`, `core/`).
-- `src/client-factory.ts` (service binding or HTTP client) and `src/index.ts` (root barrel) are hand-written.
+- The contract is `apps/api/src/generated/openapi-contract.gen.txt`: the only committed copy, which the Worker serves at `GET /api/v1/openapi.json`. `openapi-ts.config.ts` reads it.
+- `src/generated/` holds the types (`types.gen.ts`), one function per operation (`sdk.gen.ts`) and the default client.
+- `src/client-factory.ts` and `src/index.ts` are hand-written.
 
-`auth: false` means no per-call security schemes: each consumer authenticates in its own transport (the dashboard with its session cookie, the storefront with its derived token).
+The config sets `auth: false`: no call carries a security scheme. Each consumer authenticates in its own transport, the dashboard with its session cookie, the storefront with its derived token.
 
 ## Exports
 
@@ -39,9 +35,9 @@ Never edit `src/generated/**` or the contract by hand. Only routes defined with 
 
 ## Use the SDK
 
-A function name comes from the HTTP method and the path: `getApiV1AdminProducts`, `getApiV1AdminCategoriesById` (`{id}` becomes `ById`). Renaming a path renames its function. The SDK does not use `operationId`.
+A function is named after the HTTP method and the path, not the `operationId`: `getApiV1AdminProducts`, `getApiV1AdminCategoriesById` (`{id}` becomes `ById`). Renaming a path renames its function. Types follow: `GetApiV1AdminProductsData` is the input, `GetApiV1AdminProductsResponses` maps status codes to bodies and `GetApiV1AdminProductsResponse` is their union.
 
-A call takes `{ path, query, body, headers, client, throwOnError }` and returns `{ data, error, request, response }`. Omit `client` to use the default instance.
+A call takes `{ path, query, body, headers, client, throwOnError }` and returns `{ data, error, request, response }`. Without `client` it uses the default instance, which the dashboard configures once with `client.setConfig()`.
 
 ```typescript
 import { createClient, createConfig } from "@scalius/api-client/factory";
@@ -54,15 +50,6 @@ const { data } = await getApiV1ProductsSearch({
 });
 ```
 
-Types follow the same naming: `GetApiV1AdminProductsData` is the input, `GetApiV1AdminProductsResponses` maps status codes to bodies and `GetApiV1AdminProductsResponse` is their union.
+The API answers `{ success, data }` and the SDK does not unwrap it. Each app unwraps once: the dashboard with `apiData()` (`apps/admin-v2/src/lib/api.ts`), which throws `AdminApiResponseError` on failure, and the storefront with `unwrapEnvelope()` or `unwrapData()` (`apps/storefront/src/lib/api/unwrap.ts`).
 
-### Envelope
-
-The API answers `{ success, data }`, and the generated types keep that envelope. The SDK does not unwrap it. Each app unwraps once:
-
-- The dashboard calls `apiData()` in `apps/admin-v2/src/lib/api.ts`. It returns `data` and throws `AdminApiResponseError` on failure.
-- The storefront calls `unwrapEnvelope()` or `unwrapData()` in `apps/storefront/src/lib/api/unwrap.ts`.
-
-### Client factory
-
-`createClient(createConfig({ baseUrl, headers }))` uses standard `fetch` and never mints credentials: the caller supplies the headers the operation needs. To control `fetch` yourself, pass it to `createConfig({ baseUrl, fetch })`, as `apps/storefront/src/lib/api/transport.ts` does. The dashboard configures the default instance once with `client.setConfig()` in `apps/admin-v2/src/lib/api.ts`.
+`createClient()` never mints credentials: the caller supplies the headers. To control `fetch`, pass it to `createConfig({ baseUrl, fetch })`, as `apps/storefront/src/lib/api/transport.ts` does.

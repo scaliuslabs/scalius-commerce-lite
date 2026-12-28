@@ -1,4 +1,4 @@
-// API-layer wiring of the event outbox (COMMERCE-HOOKS H3): sending webhook
+// API-layer wiring of the event outbox: sending webhook
 // and app deliveries and the scheduled drain. Core owns the state machines;
 // this file supplies the credential key, the sealed representations, the staff
 // notice and, for app deliveries, the host. Every step works from a durable

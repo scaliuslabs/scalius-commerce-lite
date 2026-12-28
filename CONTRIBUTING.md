@@ -1,7 +1,5 @@
 # Contributing to Scalius Commerce Lite
 
-This guide is for people who report issues or want to change the code. It covers issue reports, the pull request policy, and the checks to run before you push.
-
 ## Report an issue
 
 Use the [structured issue forms](https://github.com/scaliuslabs/scalius-commerce-lite/issues/new/choose) for reproducible bugs and product proposals.
@@ -34,26 +32,25 @@ CI runs the checks below. Run them before you push:
 pnpm repo:check        # repository hygiene and whitespace
 pnpm check:env         # no Wrangler `vars`, only the allowed bindings
 pnpm --filter @scalius/database check:migrations
-pnpm generate:sdk      # commit any change in packages/api-client
+pnpm regen:check       # every generated file is fresh; `pnpm regen` rebuilds them, commit the result
 pnpm lint
 pnpm typecheck
 pnpm build
 pnpm run deploy:api -- --dry-run
+pnpm check:worker-boot # the built Workers start
 pnpm check:dist-secrets
 pnpm check:build-canaries
 ```
 
-CI also runs `pnpm audit --audit-level moderate` and fails when the working tree is dirty after these steps.
+CI also runs `pnpm audit --audit-level moderate` and fails when the working tree is dirty after these steps. The maintainers keep the test suite outside this repository and run it on every change before it lands here; tests contributed with a pull request join it.
 
-The test suite is kept by the maintainers outside this repository. They run it on every change before it lands here, and tests contributed with a pull request join it.
-
-Generated files (listed in `.gitattributes`) merge themselves: run `node scripts/regen-after-merge.mjs --install` once per clone, and after a merge or rebase run `node scripts/regen-after-merge.mjs` and commit what it rebuilds. While you work, `pnpm test:affected` runs only the tests your change can break.
+Generated files (listed in `.gitattributes`) never stop a merge: run `node scripts/regen-after-merge.mjs --install` once per clone, and `pnpm regen` after a merge or rebase.
 
 Never commit secrets, `.dev.vars`, `.env*` files, or real buyer data.
 
 ## License
 
-The project is licensed under the [GNU Affero General Public License v3.0](LICENSE). The exceptions are the storefront (`apps/storefront/`), which is MIT-licensed ([apps/storefront/LICENSE](apps/storefront/LICENSE)), and the plugin SDK and API client (`packages/plugin-sdk`, `packages/api-client`), which are AGPL with the Scalius Plugin Exception so that apps built on them can use their own terms (`PLUGIN-EXCEPTION` in each package). The storefront is part of this repository: use the same issue forms, branch, and `pnpm` commands for it.
+The project is licensed under the [GNU Affero General Public License v3.0](LICENSE). Two exceptions: the storefront (`apps/storefront/`) is [MIT-licensed](apps/storefront/LICENSE), and the plugin SDK and API client (`packages/plugin-sdk`, `packages/api-client`) are AGPL with the Scalius Plugin Exception, so that apps built on them can use their own terms (`PLUGIN-EXCEPTION` in each package).
 
 ## Security
 
