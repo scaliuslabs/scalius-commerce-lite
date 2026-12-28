@@ -2,13 +2,13 @@
 // dialog opened with; a stale save says so instead of overwriting.
 import { seededName, savedSeededName } from "~/lib/seeded-names";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "~/lib/toast";
 import { addressCountriesQueryOptions } from "~/lib/api-query-options/address-rules";
 import { countryName } from "~/lib/country-name";
 import { getStoreRegion } from "~/lib/store-time-zone";
 import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
-import { useDirtyDialogClose } from "~/components/admin/shared/use-dirty-dialog-close";
+import { useRecordDialog } from "~/hooks/use-record-dialog";
 import { Alert, AlertDescription } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "~/components/ui/dialog";
@@ -19,12 +19,12 @@ import { settingsLocationsMessages, type SettingsLocationsMessageKey } from "~/i
 import { isAdminApiConflictError } from "~/lib/admin-api-error";
 import { getServerFnError } from "~/lib/api-helpers";
 import {
+  inventoryLocationsQueryOptions,
   useSaveInventoryLocation,
   type InventoryLocation,
   type InventoryLocationBody,
 } from "~/lib/api-query-options/inventory-locations";
 import { Field } from "~/components/ui/field";
-import { sameFormValue } from "~/lib/form-values";
 
 const KINDS = ["warehouse", "store", "other"] as const;
 type Kind = (typeof KINDS)[number];
@@ -68,26 +68,26 @@ export function draftOf(location: InventoryLocation | null, storeCountry = getSt
 /** The request body, or the problems to show at their fields. */
 export function locationBody(draft: Draft): { body: InventoryLocationBody } | { errors: Errors } {
   const errors: Errors = {};
-  const name = draft.name.trim();
   const code = draft.code.trim();
-  if (!name) errors.name = "nameRequired";
+  if (!draft.name.trim()) errors.name = "nameRequired";
   if (!code) errors.code = "codeRequired";
   else if (!CODE_PATTERN.test(code) || code.length > 24) errors.code = "codeInvalid";
   if (!/^[A-Z]{2}$/.test(draft.countryCode)) errors.countryCode = "countryRequired";
-  if (Object.keys(errors).length > 0) return { errors };
+  return Object.keys(errors).length > 0 ? { errors } : { body: locationFields(draft) };
+}
+
+function locationFields(draft: Draft): InventoryLocationBody {
   const optional = (value: string) => value.trim() || null;
   return {
-    body: {
-      name,
-      code,
-      kind: draft.kind,
-      addressLine1: optional(draft.addressLine1),
-      addressLine2: optional(draft.addressLine2),
-      city: optional(draft.city),
-      postalCode: optional(draft.postalCode),
-      countryCode: draft.countryCode,
-      phone: optional(draft.phone),
-    },
+    name: draft.name.trim(),
+    code: draft.code.trim(),
+    kind: draft.kind,
+    addressLine1: optional(draft.addressLine1),
+    addressLine2: optional(draft.addressLine2),
+    city: optional(draft.city),
+    postalCode: optional(draft.postalCode),
+    countryCode: draft.countryCode,
+    phone: optional(draft.phone),
   };
 }
 
@@ -98,20 +98,29 @@ export function LocationDialog({ location, open, onOpenChange }: {
   onOpenChange: (open: boolean) => void;
 }) {
   const t = useMessages(settingsLocationsMessages);
-  const [draft, setDraft] = useState<Draft>(() => draftOf(location));
   const [errors, setErrors] = useState<Errors>({});
+  const queryClient = useQueryClient();
   const save = useSaveInventoryLocation();
-  const reset = save.reset;
+  const form = useRecordDialog(location, {
+    open,
+    onOpenChange,
+    toDraft: draftOf,
+    revisionOf: (from) => from.version,
+    latest: async () => (await queryClient.fetchQuery({ ...inventoryLocationsQueryOptions(true), staleTime: 0 }))
+      .find(({ id }) => id === location!.id),
+    send: (draft, from, changed) => {
+      const body = locationFields(draft);
+      // The API always takes the name and code; a seeded name shown in this language, untouched, stays stored as it was.
+      return save.mutateAsync(from
+        ? { id: from.id, version: from.version, body: { ...changed(locationFields), name: savedSeededName(from, body.name), code: body.code } }
+        : { id: null, body });
+    },
+    fields: (path) => `inventory-location-${path}`,
+    onSaved: () => toast.success(t(location ? "saved" : "created")),
+  });
+  const { draft, setDraft, busy, error: saveError, requestClose, discardDialog } = form;
 
-  useEffect(() => {
-    if (!open) return;
-    setDraft(draftOf(location));
-    setErrors({});
-    reset();
-  }, [open, location, reset]);
-
-  const dirty = !sameFormValue(draft, draftOf(location));
-  const { requestClose, discardDialog } = useDirtyDialogClose({ dirty, busy: save.isPending, onClose: () => onOpenChange(false) });
+  useEffect(() => { if (open) setErrors({}); }, [open]);
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => {
     setDraft((current) => ({ ...current, [key]: value }));
     if (key in errors) setErrors((current) => ({ ...current, [key]: undefined }));
@@ -120,28 +129,17 @@ export function LocationDialog({ location, open, onOpenChange }: {
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const result = locationBody(draft);
-    if ("errors" in result) {
-      setErrors(result.errors);
-      const first = CHECKED_FIELDS.find((field) => result.errors[field]);
-      if (first) document.getElementById(`inventory-location-${first}`)?.focus();
-      return;
-    }
-    // The seeded name shown in this language, untouched, stays stored as it was.
-    const body = location ? { ...result.body, name: savedSeededName(location, result.body.name) } : result.body;
-    // One request at a time (the command drops a double click): the location is created once.
-    save.mutate({ id: location?.id ?? null, version: location?.version ?? null, body }, {
-      onSuccess: () => {
-        toast.success(t(location ? "saved" : "created"));
-        onOpenChange(false);
-      },
-    });
+    if (!("errors" in result)) return form.submit();
+    setErrors(result.errors);
+    const first = CHECKED_FIELDS.find((field) => result.errors[field]);
+    if (first) document.getElementById(`inventory-location-${first}`)?.focus();
   };
 
   // A 409 is either a code another location uses (shown at the field) or a stale version.
-  const conflict = save.error !== null && isAdminApiConflictError(save.error);
-  const codeTaken = conflict && save.error instanceof Error && /code/i.test(save.error.message);
-  const serverError = save.error && !codeTaken
-    ? conflict ? t("conflict") : getServerFnError(save.error, t("saveFailed"))
+  const conflict = isAdminApiConflictError(saveError);
+  const codeTaken = conflict && saveError instanceof Error && /code/i.test(saveError.message);
+  const serverError = saveError && !codeTaken
+    ? conflict ? t("conflict") : getServerFnError(saveError, t("saveFailed"))
     : null;
   const countries = useQuery(addressCountriesQueryOptions());
   // Every country an address can be in, plus the saved one while the list loads.
@@ -226,8 +224,8 @@ export function LocationDialog({ location, open, onOpenChange }: {
             {text("phone", "phone", { maxLength: 32, type: "tel" })}
           </form>
           <DialogFooter>
-            <Button type="button" variant="outline" disabled={save.isPending} onClick={requestClose}>{t("cancel")}</Button>
-            <Button type="submit" form="inventory-location-form" loading={save.isPending}>{t(location ? "save" : "create")}</Button>
+            <Button type="button" variant="outline" disabled={busy} onClick={requestClose}>{t("cancel")}</Button>
+            <Button type="submit" form="inventory-location-form" loading={busy}>{t(location ? "save" : "create")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

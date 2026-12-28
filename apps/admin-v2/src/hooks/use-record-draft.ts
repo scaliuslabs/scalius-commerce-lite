@@ -31,6 +31,7 @@ export function useRecordDraft<Item, T extends object>(record: Item | null, {
   fields,
   describe,
   show,
+  session,
 }: {
   /** The record as the form edits it; null for a new one. */
   toDraft: (record: Item | null) => T;
@@ -52,6 +53,8 @@ export function useRecordDraft<Item, T extends object>(record: Item | null, {
   describe?: (path: string, draft: T) => string | undefined;
   /** A value in words, where it is no plain text, number or choice. */
   show?: (path: string, value: unknown) => string | undefined;
+  /** One editing session of a form that stays mounted (a dialog's opening): a new one starts from the record as it is. */
+  session?: string | null;
 }) {
   type State = SettingsDraft<T, Item | null>;
   const [stored, setState] = useState<State>(() => freshDraft<T, Item | null>(toDraft(record), record));
@@ -61,6 +64,15 @@ export function useRecordDraft<Item, T extends object>(record: Item | null, {
     !than || (revisionOf ? revisionOf(item) > revisionOf(than) : !sameFormValue(toDraft(item), toDraft(than)));
   const onto = (now: State, item: Item) => rebaseSettingsDraft<T, Item | null>(now, toDraft(item), item, coupled);
   let state = stored;
+  const [started, setStarted] = useState(session);
+  if (session !== started) {
+    setStarted(session);
+    if (session) {
+      setRead(record);
+      state = freshDraft(toDraft(record), record);
+      setState(state);
+    }
+  }
   // Forward only: right after a merge the parent may still hold the older read.
   if (record && record !== read && (revisionOf || newer(record, read))) {
     setRead(record);

@@ -2,6 +2,7 @@
 // makes the next revision (the API does it in one batch, guarded by the
 // version this dialog opened with); orders keep the revision they bought.
 import { useEffect, useState, type FormEvent } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "~/lib/toast";
 import {
   WARRANTY_DURATION_KINDS,
@@ -12,7 +13,7 @@ import {
   type WarrantyProvider,
 } from "@scalius/shared/warranty";
 import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
-import { useDirtyDialogClose } from "~/components/admin/shared/use-dirty-dialog-close";
+import { useRecordDialog } from "~/hooks/use-record-dialog";
 import { Alert, AlertDescription } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "~/components/ui/dialog";
@@ -26,11 +27,10 @@ import { useMessages } from "~/i18n";
 import { warrantyMessages, type WarrantyMessageKey } from "~/i18n/warranty";
 import { isAdminApiConflictError } from "~/lib/admin-api-error";
 import { getServerFnError } from "~/lib/api-helpers";
-import { useSaveWarrantyPolicy, type WarrantyPolicy, type WarrantyPolicyBody } from "../../warranty/warranty-api";
+import { useSaveWarrantyPolicy, warrantyPoliciesQueryOptions, type WarrantyPolicy, type WarrantyPolicyBody } from "../../warranty/warranty-api";
 import { warrantySummary } from "../../warranty/warranty-format";
 import { Field } from "~/components/ui/field";
 import { formMessages } from "~/i18n/forms";
-import { sameFormValue } from "~/lib/form-values";
 
 interface Draft {
   name: string;
@@ -66,23 +66,20 @@ export function policyBody(draft: Draft): { body: WarrantyPolicyBody } | { error
   const name = draft.name.trim();
   if (!name) errors.name = "nameRequired";
   else if (codePoints(name) > WARRANTY_LIMITS.nameLength) errors.name = "nameTooLong";
-  const lifetime = draft.durationUnit === "lifetime";
-  if (!lifetime && !isWarrantyDurationValue(draft.durationValue)) errors.durationValue = "durationInvalid";
+  if (draft.durationUnit !== "lifetime" && !isWarrantyDurationValue(draft.durationValue)) errors.durationValue = "durationInvalid";
   if (draft.replacementDays !== null && !isWarrantyReplacementDays(draft.replacementDays)) errors.replacementDays = "replacementInvalid";
-  const terms = draft.terms.trim();
-  if (codePoints(terms) > WARRANTY_LIMITS.termsLength) errors.terms = "termsTooLong";
-  if (Object.keys(errors).length > 0) return { errors };
-  return {
-    body: {
-      name,
-      provider: draft.provider,
-      durationValue: lifetime ? null : draft.durationValue!,
-      durationUnit: draft.durationUnit,
-      replacementDays: draft.replacementDays,
-      terms: terms || null,
-    },
-  };
+  if (codePoints(draft.terms.trim()) > WARRANTY_LIMITS.termsLength) errors.terms = "termsTooLong";
+  return Object.keys(errors).length > 0 ? { errors } : { body: policyFields(draft) };
 }
+
+const policyFields = (draft: Draft): WarrantyPolicyBody => ({
+  name: draft.name.trim(),
+  provider: draft.provider,
+  durationValue: draft.durationUnit === "lifetime" ? null : draft.durationValue!,
+  durationUnit: draft.durationUnit,
+  replacementDays: draft.replacementDays,
+  terms: draft.terms.trim() || null,
+});
 
 export function WarrantyPolicyDialog({ policy, open, onOpenChange }: {
   /** null adds a policy. */
@@ -92,20 +89,24 @@ export function WarrantyPolicyDialog({ policy, open, onOpenChange }: {
 }) {
   const t = useMessages(warrantyMessages);
   const forms = useMessages(formMessages);
-  const [draft, setDraft] = useState<Draft>(() => draftOf(policy));
   const [errors, setErrors] = useState<Errors>({});
+  const queryClient = useQueryClient();
   const save = useSaveWarrantyPolicy();
-  const reset = save.reset;
+  const form = useRecordDialog(policy, {
+    open,
+    onOpenChange,
+    toDraft: draftOf,
+    revisionOf: (from) => from.version,
+    latest: async () => (await queryClient.fetchQuery({ ...warrantyPoliciesQueryOptions(true), staleTime: 0 })).find(({ id }) => id === policy!.id),
+    // The API takes a policy whole, under its version.
+    send: (draft, from) => save.mutateAsync({ id: from?.id ?? null, version: from?.version ?? null, body: policyFields(draft) }),
+    coupled: { duration: ["durationValue", "durationUnit"] },
+    fields: (path) => `warranty-policy-${path}`,
+    onSaved: () => toast.success(t(policy ? "saved" : "created")),
+  });
+  const { draft, setDraft, busy, error: saveError, requestClose, discardDialog } = form;
 
-  useEffect(() => {
-    if (!open) return;
-    setDraft(draftOf(policy));
-    setErrors({});
-    reset();
-  }, [open, policy, reset]);
-
-  const dirty = !sameFormValue(draft, draftOf(policy));
-  const { requestClose, discardDialog } = useDirtyDialogClose({ dirty, busy: save.isPending, onClose: () => onOpenChange(false) });
+  useEffect(() => { if (open) setErrors({}); }, [open]);
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => {
     setDraft((current) => ({ ...current, [key]: value }));
     if (key in errors) setErrors((current) => ({ ...current, [key]: undefined }));
@@ -114,23 +115,14 @@ export function WarrantyPolicyDialog({ policy, open, onOpenChange }: {
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const result = policyBody(draft);
-    if ("errors" in result) {
-      setErrors(result.errors);
-      const first = (["name", "durationValue", "replacementDays", "terms"] as const).find((field) => result.errors[field]);
-      if (first) document.getElementById(`warranty-policy-${first}`)?.focus();
-      return;
-    }
-    // One request at a time (the command drops a double click): the policy is created once.
-    save.mutate({ id: policy?.id ?? null, version: policy?.version ?? null, body: result.body }, {
-      onSuccess: () => {
-        toast.success(t(policy ? "saved" : "created"));
-        onOpenChange(false);
-      },
-    });
+    if (!("errors" in result)) return form.submit();
+    setErrors(result.errors);
+    const first = (["name", "durationValue", "replacementDays", "terms"] as const).find((field) => result.errors[field]);
+    if (first) document.getElementById(`warranty-policy-${first}`)?.focus();
   };
 
-  const serverError = save.error
-    ? isAdminApiConflictError(save.error) ? t("conflict") : getServerFnError(save.error, t("saveFailed"))
+  const serverError = saveError
+    ? isAdminApiConflictError(saveError) ? t("conflict") : getServerFnError(saveError, t("saveFailed"))
     : null;
   const lifetime = draft.durationUnit === "lifetime";
   const preview = lifetime || isWarrantyDurationValue(draft.durationValue)
@@ -213,8 +205,8 @@ export function WarrantyPolicyDialog({ policy, open, onOpenChange }: {
             {preview ? <p className="rounded-lg bg-muted px-3 py-2 text-body">{preview}</p> : null}
           </form>
           <DialogFooter>
-            <Button type="button" variant="outline" disabled={save.isPending} onClick={requestClose}>{t("cancel")}</Button>
-            <Button type="submit" form="warranty-policy-form" loading={save.isPending}>{t(policy ? "save" : "create")}</Button>
+            <Button type="button" variant="outline" disabled={busy} onClick={requestClose}>{t("cancel")}</Button>
+            <Button type="submit" form="warranty-policy-form" loading={busy}>{t(policy ? "save" : "create")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

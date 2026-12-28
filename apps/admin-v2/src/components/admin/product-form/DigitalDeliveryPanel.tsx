@@ -32,7 +32,7 @@ import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ConfirmDialog } from "@/components/admin/shared/ConfirmDialog";
 import { AdminApiResponseError } from "@/lib/admin-api-error";
-import { apiData } from "@/lib/api";
+import { apiData, type ApiBody } from "@/lib/api";
 import { getServerFnError } from "@/lib/api-helpers";
 import { productQueryOptions, type ProductVariant } from "@/lib/api-query-options/products";
 import { useMessages } from "~/i18n";
@@ -51,6 +51,7 @@ import { KeyImportDialog, KeyRevokeDialog } from "./DigitalKeyDialogs";
 import { digitalAssetsKey, digitalAssetsQueryOptions } from "./digital-stock";
 import { Field, FieldRow } from "~/components/ui/field";
 import { formMessages } from "~/i18n/forms";
+import { useRecordDialog } from "~/hooks/use-record-dialog";
 import { useCommand } from "~/lib/use-command";
 
 type T = (key: DigitalMessageKey, vars?: Record<string, string | number>) => string;
@@ -414,6 +415,14 @@ function DigitalItems({ productId, readOnly }: { productId: string; readOnly: bo
   );
 }
 
+interface FileSettings {
+  name: string;
+  limited: boolean;
+  limit: number | null;
+  expires: boolean;
+  days: number | null;
+}
+
 /** Name, downloads per purchase (Unlimited or 1–100) and access (Forever or 1–3650 days) of one file. */
 function FileSettingsDialog({ asset, onOpenChange, onSaved, onChanged }: {
   asset: DigitalAssetDto | null;
@@ -424,35 +433,38 @@ function FileSettingsDialog({ asset, onOpenChange, onSaved, onChanged }: {
   const forms = useMessages(formMessages);
   const t = useMessages(digitalMessages);
   const r = useMessages(resourceMessages);
-  const [name, setName] = React.useState("");
-  const [limit, setLimit] = React.useState<number | null>(DIGITAL_DOWNLOAD_LIMIT_DEFAULT);
-  const [limited, setLimited] = React.useState(true);
-  const [days, setDays] = React.useState<number | null>(null);
-  const [expires, setExpires] = React.useState(false);
   const [checked, setChecked] = React.useState(false);
   const open = asset !== null;
+  React.useEffect(() => { if (open) setChecked(false); }, [open]);
   const save = useCommand({
-    mutationFn: (body: { displayName: string; downloadLimit: number | null; accessDays: number | null }) =>
-      apiData(patchApiV1AdminDigitalAssetsById({ path: { id: asset!.id }, body: { version: asset!.version, ...body } })),
-    onSuccess: ({ asset: saved }) => {
-      onSaved(saved);
-      toast.success(t("fileSaved"));
-      onOpenChange(false);
-    },
+    mutationFn: (body: ApiBody<typeof patchApiV1AdminDigitalAssetsById>) =>
+      apiData(patchApiV1AdminDigitalAssetsById({ path: { id: asset!.id }, body })),
+    onSuccess: ({ asset: saved }) => onSaved(saved),
     onSettled: onChanged,
   });
-  React.useEffect(() => {
-    if (!asset) return;
-    setName(asset.displayName);
-    setLimited(asset.downloadLimit !== null);
-    setLimit(asset.downloadLimit ?? DIGITAL_DOWNLOAD_LIMIT_DEFAULT);
-    setExpires(asset.accessDays !== null);
-    setDays(asset.accessDays);
-    setChecked(false);
-    save.reset();
-    // Every opening starts from the file as saved.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [asset?.id, open]);
+  const queryClient = useQueryClient();
+  const form = useRecordDialog<DigitalAssetDto, FileSettings>(asset, {
+    open,
+    onOpenChange,
+    toDraft: (from) => ({
+      name: from?.displayName ?? "",
+      limited: from?.downloadLimit !== null,
+      limit: from?.downloadLimit ?? DIGITAL_DOWNLOAD_LIMIT_DEFAULT,
+      expires: (from?.accessDays ?? null) !== null,
+      days: from?.accessDays ?? null,
+    }),
+    revisionOf: (from) => from.version,
+    latest: async () => (await queryClient.fetchQuery({ ...digitalAssetsQueryOptions(asset!.productId), staleTime: 0 })).find(({ id }) => id === asset!.id),
+    send: (_draft, from, changed) => save.mutateAsync({
+      ...changed((draft) => ({ displayName: draft.name.trim(), downloadLimit: draft.limited ? draft.limit : null, accessDays: draft.expires ? draft.days : null })),
+      version: from!.version,
+    }),
+    coupled: { limit: ["limited", "limit"], access: ["expires", "days"] },
+    fields: (path) => ({ name: "digital-file-name", limited: "digital-file-limit", limit: "digital-file-limit", expires: "digital-file-access", days: "digital-file-access" })[path],
+    onSaved: () => toast.success(t("fileSaved")),
+  });
+  const { name, limited, limit, expires, days } = form.draft;
+  const edit = (patch: Partial<typeof form.draft>) => form.setDraft((current) => ({ ...current, ...patch }));
   const whole = (value: number | null, max: number) => value !== null && Number.isInteger(value) && value >= 1 && value <= max;
   const nameIssue = name.trim() ? null : t("nameRequired");
   const limitIssue = limited && !whole(limit, 100) ? t("limitRange") : null;
@@ -460,10 +472,11 @@ function FileSettingsDialog({ asset, onOpenChange, onSaved, onChanged }: {
   const submit = () => {
     setChecked(true);
     if (nameIssue || limitIssue || daysIssue) return;
-    save.mutate({ displayName: name.trim(), downloadLimit: limited ? limit : null, accessDays: expires ? days : null });
+    form.submit();
   };
   return (
-    <Dialog open={open} onOpenChange={save.guardClose(onOpenChange)}>
+    <>
+    <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : form.requestClose())}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{t("editTitle", { name: asset?.displayName ?? "" })}</DialogTitle>
@@ -479,7 +492,7 @@ function FileSettingsDialog({ asset, onOpenChange, onSaved, onChanged }: {
           }}
         >
           <Field id="digital-file-name" label={t("nameLabel")} error={checked && nameIssue ? nameIssue : undefined}>
-            <Input id="digital-file-name" value={name} maxLength={200} aria-invalid={checked && nameIssue ? true : undefined} onChange={(event) => setName(event.target.value)} />
+            <Input id="digital-file-name" value={name} maxLength={200} aria-invalid={checked && nameIssue ? true : undefined} onChange={(event) => edit({ name: event.target.value })} />
           </Field>
           <FieldRow>
             <Field id="digital-file-limit" label={t("downloadsLabel")} error={checked && limited && limitIssue ? limitIssue : undefined}>
@@ -487,12 +500,12 @@ function FileSettingsDialog({ asset, onOpenChange, onSaved, onChanged }: {
               <SearchableSelect
                 id="digital-file-limit"
                 value={limited ? "limited" : "unlimited"}
-                onValueChange={(value) => setLimited(value === "limited")}
+                onValueChange={(value) => edit({ limited: value === "limited" })}
                 triggerClassName="w-full"
                 options={[{ value: "limited", label: t("limited") }, { value: "unlimited", label: t("unlimited") }]}
               />
               {limited ? (
-                <NumberInput id="digital-file-limit-count" integer aria-label={t("downloadCountLabel")} value={limit} onValueChange={setLimit} />
+                <NumberInput id="digital-file-limit-count" integer aria-label={t("downloadCountLabel")} value={limit} onValueChange={(next) => edit({ limit: next })} />
               ) : null}
               </div>
             </Field>
@@ -501,23 +514,25 @@ function FileSettingsDialog({ asset, onOpenChange, onSaved, onChanged }: {
               <SearchableSelect
                 id="digital-file-access"
                 value={expires ? "days" : "forever"}
-                onValueChange={(value) => setExpires(value === "days")}
+                onValueChange={(value) => edit({ expires: value === "days" })}
                 triggerClassName="w-full"
                 options={[{ value: "forever", label: t("forever") }, { value: "days", label: t("limitedTime") }]}
               />
               {expires ? (
-                <NumberInput id="digital-file-access-days" integer aria-label={t("daysLabel")} suffix={forms("daysUnit")} value={days} onValueChange={setDays} />
+                <NumberInput id="digital-file-access-days" integer aria-label={t("daysLabel")} suffix={forms("daysUnit")} value={days} onValueChange={(next) => edit({ days: next })} />
               ) : null}
               </div>
             </Field>
           </FieldRow>
-          {save.isError ? <p role="alert" className="text-body text-destructive">{digitalErrorText(save.error, t)}</p> : null}
+          {form.error ? <p role="alert" className="text-body text-destructive">{digitalErrorText(form.error, t)}</p> : null}
           <DialogFooter>
-            <Button type="button" variant="outline" disabled={save.isPending} onClick={() => onOpenChange(false)}>{r("cancel")}</Button>
-            <Button type="submit" loading={save.isPending}>{r("save")}</Button>
+            <Button type="button" variant="outline" disabled={form.busy} onClick={form.requestClose}>{r("cancel")}</Button>
+            <Button type="submit" loading={form.busy}>{r("save")}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
+    <ConfirmDialog {...form.discardDialog} />
+    </>
   );
 }

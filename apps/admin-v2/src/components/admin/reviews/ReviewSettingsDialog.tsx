@@ -1,9 +1,8 @@
 import { useId, useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { toast } from "~/lib/toast";
 import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
-import { useDirtyDialogClose } from "~/components/admin/shared/use-dirty-dialog-close";
 import { Alert, AlertDescription } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "~/components/ui/dialog";
@@ -26,15 +25,15 @@ import {
   type ReviewSettingsForm,
 } from "./reviews-api";
 import { Field } from "~/components/ui/field";
-import { sameFormValue } from "~/lib/form-values";
+import { useRecordDialog } from "~/hooks/use-record-dialog";
 
-/** A newer saved version under the form: edited fields keep the edit, the rest update. */
-function keepEdits(form: ReviewSettingsForm, previous: ReviewSettingsForm, saved: ReviewSettingsForm): ReviewSettingsForm {
-  const next: Record<string, unknown> = { ...saved };
-  for (const key of Object.keys(form) as Array<keyof ReviewSettingsForm>) {
-    if (form[key] !== previous[key]) next[key] = form[key];
-  }
-  return next as unknown as ReviewSettingsForm;
+/** Under the skeleton while the settings load. */
+const LOADING: ReviewSettingsForm = { enabled: false, moderation: "auto", requestsEnabled: false, requestDelayDays: "", blockWords: "" };
+
+/** The body of settings the dialog has checked. */
+function settingsFields(form: ReviewSettingsForm) {
+  const result = settingsBody(form, 0);
+  return result.ok ? result.body : {};
 }
 
 /**
@@ -46,55 +45,30 @@ function keepEdits(form: ReviewSettingsForm, previous: ReviewSettingsForm, saved
 export function ReviewSettingsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const t = useMessages(reviewsMessages);
   const settings = useQuery({ ...reviewSettingsQueryOptions(), enabled: open });
-  const saved = useMemo(() => (settings.data ? settingsForm(settings.data) : null), [settings.data]);
-  // The form and the saved version it was made from. Each opening starts from
-  // the saved settings; closing keeps the form on screen while the dialog animates out.
-  const [state, setState] = useState<{
-    open: boolean;
-    saved: ReviewSettingsForm | null;
-    form: ReviewSettingsForm | null;
-  }>({ open: false, saved: null, form: null });
-  let form = state.form;
-  if (open !== state.open) {
-    form = open ? saved : state.form;
-    setState({ open, saved: open ? saved : state.saved, form });
-  } else if (open && state.saved !== saved) {
-    form = saved && form && state.saved ? keepEdits(form, state.saved, saved) : saved;
-    setState({ open, saved, form });
-  }
-  const [conflict, setConflict] = useState(false);
+  const queryClient = useQueryClient();
   const [invalid, setInvalid] = useState<ReviewSettingsError | null>(null);
   const save = useSaveReviewSettings();
-  const dirty = Boolean(form && saved) && !sameFormValue(form, saved);
-  const close = () => {
-    setConflict(false);
-    setInvalid(null);
-    onOpenChange(false);
-  };
-  const { requestClose, discardDialog } = useDirtyDialogClose({ dirty, busy: save.isPending, onClose: close });
+  // One document for the store: every opening starts from it as saved.
+  const record = useMemo(() => (settings.data ? { id: "reviews", ...settings.data } : null), [settings.data]);
+  const form = useRecordDialog(record, {
+    open,
+    onOpenChange,
+    toDraft: (from) => (from ? settingsForm(from) : LOADING),
+    revisionOf: (from) => from.revision,
+    latest: async () => ({ id: "reviews", ...await queryClient.fetchQuery({ ...reviewSettingsQueryOptions(), staleTime: 0 }) }),
+    send: (_draft, from, changed) => save.mutateAsync({ ...changed(settingsFields), expectedRevision: from!.revision }),
+    onSaved: () => toast.success(t("settingsSaved")),
+  });
+  const { busy, error, requestClose, discardDialog } = form;
+  const draft = record && form.draft;
   const set = <K extends keyof ReviewSettingsForm>(key: K, value: ReviewSettingsForm[K]) => {
     setInvalid(null);
-    setState((current) => (current.form ? { ...current, form: { ...current.form, [key]: value } } : current));
+    form.setDraft((current) => ({ ...current, [key]: value }));
   };
   const submit = () => {
-    if (!form || !settings.data) return;
-    const result = settingsBody(form, settings.data.revision);
-    if (!result.ok) {
-      setInvalid(result.error);
-      return;
-    }
-    setConflict(false);
-    save.mutate(result.body, {
-      onSuccess: () => {
-        toast.success(t("settingsSaved"));
-        close();
-      },
-      onError: (error) => {
-        // The newer settings are refetched and merged under these edits.
-        if (isConflict(error)) setConflict(true);
-        else toast.error(getServerFnError(error, t("saveFailed")));
-      },
-    });
+    const result = settingsBody(form.draft, 0);
+    setInvalid(result.ok ? null : result.error);
+    if (result.ok) form.submit();
   };
   return (
     <>
@@ -103,17 +77,17 @@ export function ReviewSettingsDialog({ open, onOpenChange }: { open: boolean; on
           <DialogHeader>
             <DialogTitle>{t("settingsTitle")}</DialogTitle>
           </DialogHeader>
-          {conflict ? (
+          {error ? (
             <Alert variant="warning">
-              <AlertDescription>{t("settingsConflict")}</AlertDescription>
+              <AlertDescription>{isConflict(error) ? t("settingsConflict") : getServerFnError(error, t("saveFailed"))}</AlertDescription>
             </Alert>
           ) : null}
-          {form ? (
+          {draft ? (
             <SettingsForm
-              form={form}
+              form={draft}
               set={set}
               invalid={invalid}
-              saving={save.isPending}
+              saving={busy}
               onSubmit={submit}
               onCancel={requestClose}
             />
