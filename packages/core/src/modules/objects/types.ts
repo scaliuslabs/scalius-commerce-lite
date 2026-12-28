@@ -1,5 +1,6 @@
 import { objectTypes, objectRecords, type ObjectTypeRow } from "@scalius/database/schema";
-import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
+import { buildBatchGuard, holdRows, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
+import { registeredSnapshotWrites } from "@scalius/database/provider";
 import { and, asc, count, eq, isNotNull, sql } from "drizzle-orm";
 import {
   OBJECT_MERCHANT_NAMESPACE, OBJECT_TYPES_MAX, objectTypeId, objectTypeHandle, objectTypeInputSchema,
@@ -17,7 +18,7 @@ import { assertBuildable, buildJsonSql, buildObjectTypes } from "./build";
 import { ObjectError } from "./errors";
 import { planList } from "./index-encoding";
 import { restateRecords } from "./records";
-import { declaredSlots, growSlots, indexBuilding, missingIndexes, moveSlots, sawObjectType, slotsText, type ObjectSlots } from "./slots";
+import { declaredSlots, growSlots, indexBuilding, missingIndexes, moveSlots, sawObjectType, slotsText, STATE_SLOT, type ObjectSlots } from "./slots";
 
 export type { ObjectTypeView } from "@scalius/shared/plugins/objects";
 export type ObjectWriter = { kind: "merchant" } | { kind: "plugin"; pluginId: string };
@@ -139,12 +140,15 @@ async function planTypeUpdate(db: Database, current: ObjectTypeView, spec: Objec
   const restated = current.storefront !== spec.storefront || current.events !== spec.events || current.handleEnabled !== spec.handle;
   return [
     // With the slots as read: another update, or an index grown for one, moves them.
+    ...holdRows(db, objectTypes, current.id),
     buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${objectTypes} WHERE ${objectTypes.id} = ${current.id} AND ${objectTypes.revision} = ${current.revision})`, TYPE_REVISION_MARKER),
     ...(freed.includes("u1") ? [db.update(objectRecords).set({ u1: null }).where(holding(objectRecords.u1))] : []),
     ...(freed.includes("u2") ? [db.update(objectRecords).set({ u2: null }).where(holding(objectRecords.u2))] : []),
-    ...(restated ? [restateRecords(db, current.id, spec)] : []),
+    ...(restated ? [restateRecords(db, current.id, { storefront: spec.storefront, events: spec.events, handleEnabled: spec.handle })] : []),
     db.update(objectTypes).set({
-      ...values(spec, current.namespace), slotsJson: slotsText(slots), buildJson: buildJsonSql(current.id, stored.buildJson, held, slots, added, current.recordCount),
+      ...values(spec, current.namespace), slotsJson: slotsText(slots),
+      // A record added beside this write says what the type was: the walk states those again, once such writes are over.
+      buildJson: buildJsonSql(db, current.id, stored.buildJson, held, slots, restated && registeredSnapshotWrites(db) ? [...added, STATE_SLOT] : added, current.recordCount),
       revision: sql`${objectTypes.revision} + 1`, updatedAt: sql`unixepoch()`,
     }).where(eq(objectTypes.id, current.id)),
   ];
@@ -154,7 +158,7 @@ const TYPE_REVISION_MARKER = "object_type_revision_conflict";
 export const isObjectTypeMoved = (error: unknown): boolean => isBatchGuardError(error, TYPE_REVISION_MARKER);
 /** The first pages of what types lack; what this leaves undone, or fails at, the maintenance drain goes on with. */
 async function buildAtOnce(db: Database, typeId: string): Promise<void> {
-  await buildObjectTypes(db, { pages: PAGES_AT_ONCE, writes: Infinity }, typeId).catch((error: unknown) => {
+  await buildObjectTypes(db, { pages: PAGES_AT_ONCE, writes: Infinity, waits: true }, typeId).catch((error: unknown) => {
     console.warn(`[objects] ${typeId} is built later (${error instanceof Error ? error.name : "error"})`);
   });
 }
@@ -287,12 +291,12 @@ export async function prepareAppListIndexes(db: Database, pluginId: string, mani
     if (grown.added.length) {
       await assertBuildable(db, id, manifest.objects[type]!.fields, grown.slots, grown.added);
       const records = await db.select({ n: count() }).from(objectRecords).where(eq(objectRecords.typeId, id)).get();
-      await db.update(objectTypes).set({ slotsJson: slotsText(grown.slots), buildJson: buildJsonSql(id, row.buildJson, held, grown.slots, grown.added, Number(records?.n ?? 0)), revision: sql`${objectTypes.revision} + 1`, updatedAt: sql`unixepoch()` })
+      await db.update(objectTypes).set({ slotsJson: slotsText(grown.slots), buildJson: buildJsonSql(db, id, row.buildJson, held, grown.slots, grown.added, Number(records?.n ?? 0)), revision: sql`${objectTypes.revision} + 1`, updatedAt: sql`unixepoch()` })
         .where(and(eq(objectTypes.id, id), eq(objectTypes.revision, Number(row.revision))));
     }
     await buildAtOnce(db, id);
     const now = await ready();
-    if (now.row) sawObjectType(id, now.row);
+    if (now.row) sawObjectType(db, id, now.row);
     if (now.row && now.missing.length) throw indexBuilding(now.row, `${manifest.name} ${manifest.version} reads its ${type} at checkout through a new index. ${until}`);
   }
 }

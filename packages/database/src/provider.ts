@@ -1,3 +1,6 @@
+import type { WorkerVersionMetadataEnv } from "@scalius/shared/cache-generation";
+import type { PostgresConnection } from "./postgres-connection";
+
 export type DatabaseProvider = "d1" | "turso" | "postgres";
 
 export interface DatabaseProviderCapabilities {
@@ -55,31 +58,54 @@ export function registerDatabaseProvider<T extends object>(database: T, provider
  * scoped-read handle) reports its client's provider.
  */
 export function registeredDatabaseProvider(database: object): DatabaseProvider {
-  for (let current: object | null = database; current; current = Object.getPrototypeOf(current) as object | null) {
-    const provider = providerByDatabase.get(current);
-    if (provider) return provider;
-  }
-  return "d1";
+  return ofClient(providerByDatabase, database) ?? "d1";
 }
 
-const snapshotWriters = new WeakSet<object>();
+/** The nearest entry of a client or of the client it was derived from. */
+function ofClient<V>(entries: WeakMap<object, V>, database: object): V | undefined {
+  for (let current: object | null = database; current; current = Object.getPrototypeOf(current) as object | null) {
+    const entry = entries.get(current);
+    if (entry !== undefined) return entry;
+  }
+  return undefined;
+}
 
-/** Record a client whose write batches run under snapshot isolation (Turso's `write_mode=concurrent`): the engine refuses two batches that write one row, not one that read what the other wrote. */
+const versionByDatabase = new WeakMap<object, string>();
+
+export function registerDatabaseVersion<T extends object>(database: T, version: string | null): T {
+  if (version) versionByDatabase.set(database, version);
+  return database;
+}
+
+/**
+ * The Worker version of the `env` a client was made from (`getDb`), or null. Whoever remembers rows of the store
+ * from one request to the next keeps them under it, as every cache does, and without it remembers nothing.
+ */
+export function databaseVersion(database: object): string | null {
+  return ofClient(versionByDatabase, database) ?? null;
+}
+
+const snapshotWriters = new WeakMap<object, true>();
+
+/**
+ * Record a client whose write batches run beside each other (PostgreSQL, and Turso with `write_mode=concurrent`): the
+ * engine keeps two batches that write one row apart, not one that read what the other wrote. There a batch holds what
+ * it decides on (`holdRows`, batch-helper.ts).
+ */
 export function registerSnapshotWrites<T extends object>(database: T, snapshot = true): T {
-  if (snapshot) snapshotWriters.add(database);
+  if (snapshot) snapshotWriters.set(database, true);
   return database;
 }
 
 export function registeredSnapshotWrites(database: object): boolean {
-  for (let current: object | null = database; current; current = Object.getPrototypeOf(current) as object | null) {
-    if (snapshotWriters.has(current)) return true;
-  }
-  return false;
+  return ofClient(snapshotWriters, database) ?? false;
 }
 
-export interface DatabaseEnvironment extends Record<string, unknown> {
+export interface DatabaseEnvironment extends Record<string, unknown>, WorkerVersionMetadataEnv {
   DB?: D1Database;
   HYPERDRIVE?: { connectionString: string };
+  /** A host's own way to PostgreSQL: any driver or pool (postgres-connection.ts). */
+  POSTGRES_CONNECTION?: PostgresConnection;
   DATABASE_PROVIDER?: unknown;
   TURSO_DATABASE_URL?: unknown;
   TURSO_AUTH_TOKEN?: unknown;
@@ -96,6 +122,11 @@ export type DatabaseConfiguration =
       url: string;
       authToken: string;
       writeBatchMode: "immediate" | "concurrent";
+    }
+  | {
+      provider: "postgres";
+      transport: "given";
+      connection: PostgresConnection;
     }
   | {
       provider: "postgres";
@@ -186,16 +217,16 @@ function requireTursoConfiguration(
 }
 
 function requirePostgresConfiguration(
-  connectionStringValue: unknown,
-  hyperdriveValue: unknown,
+  { POSTGRES_CONNECTION: given, POSTGRES_DATABASE_URL: connectionStringValue, HYPERDRIVE: hyperdriveValue }: DatabaseEnvironment,
 ): Extract<DatabaseConfiguration, { provider: "postgres" }> {
+  if (given) return { provider: "postgres", transport: "given", connection: given };
   const hyperdrive = hyperdriveValue && typeof hyperdriveValue === "object"
     ? optionalString(Reflect.get(hyperdriveValue, "connectionString"))
     : undefined;
   const connectionString = hyperdrive ?? optionalString(connectionStringValue);
   if (!connectionString) {
     throw new Error(
-      "PostgreSQL database configuration is incomplete: POSTGRES_DATABASE_URL or HYPERDRIVE is required.",
+      "PostgreSQL database configuration is incomplete: POSTGRES_DATABASE_URL, HYPERDRIVE or POSTGRES_CONNECTION is required.",
     );
   }
   let parsed: URL;
@@ -256,15 +287,12 @@ export function resolveDatabaseConfiguration(
   }
 
   if (explicitProvider === "postgres") {
-    return requirePostgresConfiguration(
-      env.POSTGRES_DATABASE_URL,
-      env.HYPERDRIVE,
-    );
+    return requirePostgresConfiguration(env);
   }
 
   const hasTursoConfiguration = Boolean(env.TURSO_DATABASE_URL || env.TURSO_AUTH_TOKEN);
   const hasPostgresConfiguration = Boolean(
-    env.POSTGRES_DATABASE_URL || env.HYPERDRIVE,
+    env.POSTGRES_CONNECTION || env.POSTGRES_DATABASE_URL || env.HYPERDRIVE,
   );
   if (
     explicitProvider !== "d1"
@@ -277,10 +305,7 @@ export function resolveDatabaseConfiguration(
   }
 
   if (explicitProvider !== "d1" && hasPostgresConfiguration) {
-    return requirePostgresConfiguration(
-      env.POSTGRES_DATABASE_URL,
-      env.HYPERDRIVE,
-    );
+    return requirePostgresConfiguration(env);
   }
 
   if (explicitProvider !== "d1" && hasTursoConfiguration) {

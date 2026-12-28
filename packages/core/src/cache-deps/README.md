@@ -27,7 +27,7 @@ A key is `kind:id[:facet]` or a bare constant, and ids are database row ids. `CA
 `packages/database/scripts/cache-dep-triggers.ts` generates one trigger per rule. `cache_clock` (one row: `seq`, `floor`, `coarse`, `held`) and `cache_dep` (`dep`, `seq`) hold the result.
 
 - **SQLite (D1, Turso).** The guard is the trigger `WHEN` clause and the body one `INSERT INTO cache_dep ... ON CONFLICT DO UPDATE`. Each key gets `cache_clock.seq + 1`. A batch that changes many rows naming the same keys holds the clock (`holdCacheClock`): every key takes the same value once, and the batch raises the clock at its end.
-- **PostgreSQL.** Each trigger is deferred to the commit, where a transaction takes one seq under an advisory lock (so transactions commit in seq order) and appends one row per key. `cache_dep` is an insert-only log there: nothing updates a shared row, so concurrent SERIALIZABLE checkouts do not fail on the clock. Readers take each key's largest seq, and the every-minute `cache_dep_compaction` drain removes superseded rows. Manual bumps use `advanceCacheDeps` (`@scalius/database/cache-dep-writes`).
+- **PostgreSQL.** Each trigger is deferred to the commit, where a transaction takes one seq under an advisory lock (so transactions commit in seq order) and appends one row per key. `cache_dep` is an insert-only log there: nothing updates a shared row, so concurrent checkouts do not fail on the clock. Readers take each key's largest seq, and the every-minute `cache_dep_compaction` drain removes superseded rows. Manual bumps use `advanceCacheDeps` (`@scalius/database/cache-dep-writes`).
 
 What the triggers keep:
 

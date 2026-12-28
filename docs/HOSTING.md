@@ -65,6 +65,19 @@ pnpm limits --capacity standard --file shop.limits.json --value \
 
 A limit bounds one job, and a scheduled run bounds the sum: each job gets as many items as the calls left pay for. A job that not even one item fits goes first in the next minute, and the log says `the run is full`. If you see that line often, lower a raised limit.
 
+## Settings the host fixes
+
+Whoever hosts the store may fix settings for it in one value, `SCALIUS_SETTINGS`: a JSON object of settings documents and the fields fixed in each. They win over what is saved in the dashboard, so a wrong web address typed there cannot cut the store off.
+
+```sh
+echo '{ "platform": { "apiUrl": "https://api.example.com", "setupTokenRequired": true } }' \
+  | (cd apps/api && pnpm exec wrangler secret put SCALIUS_SETTINGS)
+```
+
+- **The web addresses** are the document `platform`: `storefrontUrl`, `apiUrl`, `dashboardUrl`, `mediaUrl`, `customerAuthCookieDomain`, `corsAllowedOrigins`, `setupTokenRequired` (first sign-up asks for the setup key) and `identityHandoff` (whole: `enabled`, `issuer`, `audience`, `jwksUrl`, `localLoginDisabled`). A field you leave out stays the merchant's.
+- The dashboard shows a fixed address as set by the hosting, and a save that would change one is refused. Nothing is written into the saved settings: `wrangler secret delete SCALIUS_SETTINGS` brings them back.
+- Secret fields cannot be fixed. A value that is not such an object fixes nothing, and `/readyz` answers 503; the operator's read of it says why.
+
 ## Live installs
 
 On wherever the host has a Worker Loader (standard), on both Workers, with no flag. Turn them off with `--no-live-installs`, `SCALIUS_LIVE_INSTALLS=0`, or for good with `pnpm plugin live-installs off`. The dashboard then says that a developer adds apps. Locally, `SCALIUS_CAPACITY=standard pnpm dev` runs both Workers with them.

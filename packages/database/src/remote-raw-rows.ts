@@ -3,7 +3,7 @@ import { SQLiteAsyncDialect } from "drizzle-orm/sqlite-core";
 import { SQLiteRaw } from "drizzle-orm/sqlite-core/query-builders/raw";
 import type { AsyncBatchRemoteCallback, AsyncRemoteCallback, SqliteRemoteDatabase } from "drizzle-orm/sqlite-proxy";
 import { drizzleRemote } from "./drizzle-clients";
-import { registerDatabaseProvider } from "./provider";
+import { registerDatabaseProvider, registerSnapshotWrites } from "./provider";
 import type { Database } from "./types";
 
 interface NamedRemoteResult {
@@ -57,8 +57,9 @@ export interface RemoteDatabaseCallbacks {
  * query surface, typed after D1; this is its only transport cast.
  */
 export function remoteDatabase(provider: "turso" | "postgres", { executeOne, executeBatch }: RemoteDatabaseCallbacks): Database {
-  return registerDatabaseProvider(
+  const database = registerDatabaseProvider(
     withNamedRawRows(drizzleRemote(executeOne as AsyncRemoteCallback, executeBatch), executeOne),
     provider,
   ) as unknown as Database;
+  return registerSnapshotWrites(database, provider === "postgres");
 }

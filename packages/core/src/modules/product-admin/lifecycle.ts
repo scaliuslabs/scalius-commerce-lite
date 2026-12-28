@@ -1,7 +1,6 @@
 // Product trash, restore, permanent delete and bulk status changes.
 import {
     products,
-    categories,
     productVariants,
     productMedia,
     productRichContent,
@@ -21,10 +20,12 @@ import {
     readProductAggregateRevisionResult,
     rethrowProductAggregateRevisionConflictIfStale,
     type ProductAggregateRevisionResult,
+    writeProducts,
 } from "./aggregate-revision";
 import { type SQLiteBatchItem, defaultVariantValues } from "./write";
 import { catalogProjectionRefreshStatements } from "../products";
 import { inJsonArray } from "../../utils/in-json-array";
+import { namesLive } from "../../utils/live-refs";
 import { productRuleGuards, rethrowProductRuleViolation, unpricedProductSql } from "./sellable-price";
 
 /**
@@ -36,7 +37,7 @@ export async function deleteProduct(
     expectedAggregateRevision: number,
 ): Promise<ProductAggregateRevisionResult> {
     try {
-        const results = await safeBatch(db, [
+        const results = await writeProducts(db, [id], [
             buildProductAggregateRevisionGuard(db, id, expectedAggregateRevision),
             db
                 .update(products)
@@ -48,7 +49,7 @@ export async function deleteProduct(
                 .where(eq(products.id, id))
                 .returning({ aggregateRevision: products.aggregateRevision }),
             ...catalogProjectionRefreshStatements(db, [id]),
-        ] as never) as unknown[];
+        ]);
         return readProductAggregateRevisionResult(results[1]);
     } catch (error) {
         return rethrowProductAggregateRevisionConflictIfStale(
@@ -132,7 +133,7 @@ export async function restoreProduct(
     statements.push(...productRuleGuards(db, id), ...catalogProjectionRefreshStatements(db, [id]));
 
     try {
-        const results = await safeBatch(db, statements) as unknown[];
+        const results = await writeProducts(db, [id], statements);
         const restored = (results[1] as Array<{ isActive: boolean | number }> | undefined)?.[0];
         return {
             ...readProductAggregateRevisionResult(results[1]),
@@ -312,7 +313,7 @@ export async function permanentlyDeleteProduct(
     );
 
     try {
-        await safeBatch(db, buildPermanentProductDeleteBatch(
+        await writeProducts(db, [id], buildPermanentProductDeleteBatch(
             db,
             id,
             expectedAggregateRevision,
@@ -455,7 +456,7 @@ export async function bulkDeleteProducts(
         ]);
         statements.push(...catalogProjectionRefreshStatements(db, productIds));
         try {
-            const results = await holdCacheClock(() => safeBatch(db, statements as never)) as unknown[];
+            const results = await holdCacheClock(() => writeProducts(db, productIds, statements));
             const revisions = productClaims.map((_, index) =>
                 readProductAggregateRevisionResult(results[index * 2 + 1])
             );
@@ -546,14 +547,6 @@ export async function bulkUpdateProducts(
     if (changes.isActive === undefined && changes.categoryId === undefined) {
         throw new ValidationError("Choose what to change.");
     }
-    if (changes.categoryId !== undefined) {
-        const category = await db
-            .select({ id: categories.id })
-            .from(categories)
-            .where(and(eq(categories.id, changes.categoryId), isNull(categories.deletedAt)))
-            .get();
-        if (!category) throw new ValidationError("That category no longer exists.", { field: "categoryId" });
-    }
     // Activating skips products (or variants) without a price above 0; the rest still change.
     const skipped = changes.isActive
         ? await db
@@ -580,6 +573,7 @@ export async function bulkUpdateProducts(
         ...(changes.categoryId !== undefined ? [sql`${products.categoryId} IS NOT ${changes.categoryId}`] : []),
     ];
     const changed = sql`(${sql.join(differs, sql` OR `)})`;
+    const category = namesLive(db, "category", [changes.categoryId]);
     const statements = applied.flatMap((claim) => [
         buildProductAggregateRevisionGuard(db, claim.id, claim.expectedAggregateRevision),
         db
@@ -602,7 +596,7 @@ export async function bulkUpdateProducts(
         )`, PRODUCT_BULK_UPDATE_MOVED), ...record);
     }
     try {
-        const results = await holdCacheClock(() => safeBatch(db, statements as never)) as unknown[];
+        const results = (await holdCacheClock(() => writeProducts(db, applied.map((claim) => claim.id), [...category, ...statements]))).slice(category.length);
         const written = applied.flatMap((claim, index) => {
             const rows = results[index * 2 + 1];
             return Array.isArray(rows) && rows.length > 0

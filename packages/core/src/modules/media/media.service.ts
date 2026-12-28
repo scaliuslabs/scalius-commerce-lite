@@ -44,7 +44,7 @@ import {
     ValidationError,
 } from "@scalius/core/errors";
 import type { InitiateMediaUploadInput, UpdateMediaInput } from "./media.validation";
-import { presentMediaProjection } from "../media-references";
+import { holdMediaReferences, presentMediaProjection } from "../media-references";
 import { countMediaUsage, loadMediaUsage, noMediaUsage, type MediaUsage } from "./media.usage";
 import {
     MEDIA_MACHINE,
@@ -816,8 +816,10 @@ export async function permanentlyDeleteMediaFile(
     if (current.status === "trashed" && current.version === expectedVersion) {
         const usage = await loadMediaUsage(db, id);
         if (isMediaInUse(usage)) throw new MediaDependencyConflictError(usage);
-        const claimed = await moveMedia(db, id, "delete", expectedVersion, {}, noMediaUsage(id, current.objectKey))
-            .returning().get();
+        const [, [claimed]] = await safeBatch(db, [
+            holdMediaReferences(db),
+            moveMedia(db, id, "delete", expectedVersion, {}, noMediaUsage(id, current.objectKey)).returning(),
+        ] as const);
         if (!claimed) {
             const latestUsage = await loadMediaUsage(db, id);
             if (isMediaInUse(latestUsage)) throw new MediaDependencyConflictError(latestUsage);

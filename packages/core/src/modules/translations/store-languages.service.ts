@@ -7,7 +7,7 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { BACKUP_MARKET_ID, checkoutLanguages, marketPresences, storeLanguages, translations } from "@scalius/database/schema";
-import { buildBatchGuard, isBatchGuardError, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
+import { holdNamed, buildBatchGuard, isBatchGuardError, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
 import { MAX_STORE_LANGUAGES, isStoreLocale } from "@scalius/shared/translations";
 import { AppError, ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
 import { removedNamesStatements } from "../../search";
@@ -111,6 +111,7 @@ export async function getStoreLanguage(db: Database, locale: string): Promise<St
 /** Guards and their write must share one transaction; a preflight count cannot enforce a cap. */
 function languageLimitGuards(db: Database, locale: string, publish: boolean): SQLiteBatchItem[] {
   return [
+    holdNamed(db, "caps"),
     buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${storeLanguages} WHERE ${storeLanguages.locale} = ${locale})
       OR (SELECT count(*) FROM ${storeLanguages}) < ${MAX_STORE_LANGUAGE_ROWS}`, "STORE_LANGUAGE_TOTAL_LIMIT"),
     ...(publish ? [buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${storeLanguages} WHERE ${storeLanguages.locale} = ${locale} AND ${storeLanguages.published} = 1)

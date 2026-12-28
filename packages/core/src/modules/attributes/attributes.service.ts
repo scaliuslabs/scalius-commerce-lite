@@ -21,6 +21,7 @@ import {
   safeBatch,
   isDatabaseError,
   type Database,
+  holdRows,
 } from "@scalius/database/client";
 import { NotFoundError, ConflictError, ValidationError } from "@scalius/core/errors";
 import { identityKey } from "@scalius/shared/identity-key";
@@ -1064,10 +1065,9 @@ export async function renameAttributeValue(
     }
 
     if (attribute.valueType === "enum" && preset) {
-        await db.update(attributeValues)
+        await safeBatch(db, [...holdRows(db, productAttributes, attributeId), db.update(attributeValues)
             .set({ value: target, normalizedValue: sql`lower(trim(${target}))`, updatedAt: sql`unixepoch()`, revision: nextRevision("attribute_value") })
-            .where(and(eq(attributeValues.id, preset.id), isNull(attributeValues.deletedAt)))
-            .run();
+            .where(and(eq(attributeValues.id, preset.id), isNull(attributeValues.deletedAt)))]);
         await refreshProductsReferencingValues(db, [preset.id], refresh, { rewriteDisplay: true });
         return;
     }
@@ -1128,6 +1128,8 @@ export async function deleteAttributeValue(
     if (preset) {
         try {
             await safeBatch(db, [
+                // Whoever gives a product a value of the attribute writes the attribute's row first.
+                ...holdRows(db, productAttributes, attributeId),
                 buildBatchGuard(db, sql`NOT EXISTS (
                     SELECT 1 FROM ${productAttributeValues} WHERE ${productAttributeValues.valueId} = ${preset.id}
                 )`, "attribute_value_in_use"),

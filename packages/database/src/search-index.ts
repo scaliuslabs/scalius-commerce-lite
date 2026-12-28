@@ -310,8 +310,7 @@ function postgresWords(source: SearchSource, index: number, row: string, all: bo
 /**
  * PostgreSQL: one statement that indexes the row NEW, or every row of
  * `source` (`all`): each column's words, then the term rows and the document
- * row. It never reads the index, so concurrent SERIALIZABLE writers take no
- * predicate locks on it.
+ * row. It never reads the index, so concurrent writers never meet in it.
  */
 function postgresIndexStatement(source: SearchSource, all: boolean, stage: Stage, columns = SEARCH_SOURCES[source].map((_, index) => index)): string {
   const row = all ? "src" : "NEW";

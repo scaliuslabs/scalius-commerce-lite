@@ -1,8 +1,9 @@
 import { and, asc, isNull, lte, sql, type SQL } from "drizzle-orm";
 import { safeBatch, type Database } from "@scalius/database/client";
-import { abandonedCheckouts, agentStorefrontContexts } from "@scalius/database/schema";
+import { abandonedCheckouts, agentStorefrontContexts, checkoutAttempts } from "@scalius/database/schema";
 import { isOnlinePaymentMethod } from "../../payments";
 import { inJsonArray } from "../../../utils/in-json-array";
+import { checkoutAttemptRequestKey } from "../attempts";
 
 export const DEFAULT_ABANDONED_CHECKOUT_RETENTION_DAYS = 30;
 export const DEFAULT_EMPTY_ABANDONED_CHECKOUT_MAX_AGE_MINUTES = 60;
@@ -186,16 +187,30 @@ export async function cleanupStaleAbandonedCheckouts(
         result.deletedEmpty = deleted.length;
     }
 
-    // The NULL-to-timestamp edge emits checkout.abandoned once, even after a buyer resumes.
-    const markWhoLeft = db.update(abandonedCheckouts).set({ abandonedAt: new Date(Math.floor(nowSeconds) * 1000) }).where(sql`${abandonedCheckouts.id} IN (
-            SELECT id FROM abandoned_checkouts
-            WHERE abandoned_at IS NULL
-                AND updated_at <= ${Math.floor(nowSeconds - ABANDONED_CHECKOUT_IDLE_MINUTES * 60)}
-            ORDER BY updated_at, id LIMIT ${limit}
-        ) AND ${abandonedCheckouts.abandonedAt} IS NULL`);
-    // One trip to the database, with the trim or without.
-    if (options.keepBytes === undefined) await markWhoLeft;
-    else await safeBatch(db, [...trimUnorderedCarts(db, options.keepBytes), markWhoLeft]);
-
+    await markAbandoned(db, nowSeconds, limit, options.keepBytes === undefined ? [] : trimUnorderedCarts(db, options.keepBytes));
     return result;
+}
+
+/**
+ * Marks who left: the NULL-to-timestamp edge emits checkout.abandoned once,
+ * even after a buyer resumes. A session that placed its order left nothing: a
+ * save on its way while the order was placed can leave its row, which goes here,
+ * before anybody is told of it.
+ */
+async function markAbandoned(db: Database, nowSeconds: number, limit: number, trim: ReturnType<typeof trimUnorderedCarts> | []): Promise<void> {
+    const idle = and(
+        isNull(abandonedCheckouts.abandonedAt),
+        lte(abandonedCheckouts.updatedAt, new Date(Math.floor(nowSeconds - ABANDONED_CHECKOUT_IDLE_MINUTES * 60) * 1000)),
+    );
+    const waiting = db.select({ id: abandonedCheckouts.id, checkoutId: abandonedCheckouts.checkoutId }).from(abandonedCheckouts)
+        .where(idle).orderBy(asc(abandonedCheckouts.updatedAt), asc(abandonedCheckouts.id)).limit(limit);
+    // One trip to the database, with the trim or without.
+    const due = trim.length === 0 ? await waiting : (await safeBatch(db, [...trim, waiting])).at(-1) as Awaited<typeof waiting>;
+    if (due.length === 0) return;
+    const keys = new Map(await Promise.all(due.map(async (row) => [await checkoutAttemptRequestKey(row.checkoutId), row.id] as const)));
+    const ordered = (await db.select({ requestKey: checkoutAttempts.requestKey }).from(checkoutAttempts)
+        .where(inJsonArray(checkoutAttempts.requestKey, [...keys.keys()]))).map((attempt) => keys.get(attempt.requestKey)!);
+    if (ordered.length > 0) await db.delete(abandonedCheckouts).where(inJsonArray(abandonedCheckouts.id, ordered));
+    await db.update(abandonedCheckouts).set({ abandonedAt: new Date(Math.floor(nowSeconds) * 1000) })
+        .where(and(idle, inJsonArray(abandonedCheckouts.id, due.map((row) => row.id))));
 }

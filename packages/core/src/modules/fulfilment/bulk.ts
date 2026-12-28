@@ -30,13 +30,13 @@ import {
   SHIPMENT_CLAIM_LEASE_SECONDS,
   shipUnitsLeftCondition,
   canTransitionTo,
+  writeOrderRows,
 } from "../order-kernel";
 import { sql, eq, and } from "drizzle-orm";
 import { unsendableStatus } from "@scalius/shared/bulk-order-refusals";
 import { sendsUnpaid } from "@scalius/shared/order-admin-actions";
 import { orderDueMinor } from "@scalius/shared/order-due";
 import type { BatchItem } from "drizzle-orm/batch";
-import { safeBatch } from "@scalius/database/client";
 import { AppError, NotFoundError, ValidationError } from "@scalius/core/errors";
 import {
   assertOrderNotOnHold,
@@ -151,7 +151,7 @@ export async function resolveExpiredShipmentClaim(
         eq(orders.shipmentClaimId, claimId),
         sql`EXISTS (SELECT 1 FROM ${deliveryShipments} WHERE ${deliveryShipments.id} = ${claimId} AND ${deliveryShipments.status} = ${ShipmentStatus.RECONCILE_REQUIRED})`,
     )).returning({ id: orders.id }) as BatchItem<"sqlite">);
-    const results = await safeBatch(db, statements) as Array<{ id: string }[]>;
+    const results = await writeOrderRows(db, orderId, statements) as Array<{ id: string }[]>;
     const result = {
         orderId,
         success: false as const,

@@ -10,10 +10,11 @@
 // "Off" is a state of the order: a row with no link of its own stands while
 // staff have the order's links turned off, so an order email or a message
 // still queued makes none. Only staff sending a new link turns them on again.
-import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
+import { buildBatchGuard, isBatchGuardError, type Database } from "@scalius/database/client";
 import { orderReceipts } from "@scalius/database/schema";
 import { and, desc, eq, gt, sql, type SQL } from "drizzle-orm";
 import { nanoid } from "nanoid";
+import { writeOrderRows } from "./order-rows";
 import { hashOrderReceiptToken } from "./receipts";
 
 export const PAY_LINK_SOURCE = "pay_link";
@@ -54,7 +55,7 @@ export async function issuePayLink(
   const token = `pay_${nanoid()}`;
   const expiresAt = (input.nowSeconds ?? Math.floor(Date.now() / 1000)) + PAY_LINK_TTL_SECONDS;
   try {
-    await safeBatch(db, [
+    await writeOrderRows(db, input.orderId, [
       input.for === "staff"
         ? turnOnStatement(db, input.orderId)
         : buildBatchGuard(db, and(
@@ -70,7 +71,7 @@ export async function issuePayLink(
         createdAt: sql`unixepoch()`,
         updatedAt: sql`unixepoch()`,
       }),
-    ] as never);
+    ]);
   } catch (error) {
     if (isBatchGuardError(error, PAY_LINKS_OFF_GUARD)) return null;
     throw error;
@@ -80,11 +81,11 @@ export async function issuePayLink(
 
 /** Staff send a link by message: the order's links are on, and the message carries how often they were off before it. */
 export async function allowPayLinks(db: Database, orderId: string): Promise<{ turnedOff: number }> {
-  const [, rows] = await safeBatch(db, [
+  const [, rows] = await writeOrderRows(db, orderId, [
     turnOnStatement(db, orderId),
     db.select({ turnedOff: sql<number>`count(*)`.mapWith(Number) }).from(orderReceipts)
       .where(and(eq(orderReceipts.orderId, orderId), eq(orderReceipts.source, PAY_LINKS_OFF_SOURCE))),
-  ] as never) as unknown as [unknown, Array<{ turnedOff: number }>];
+  ]) as [unknown, Array<{ turnedOff: number }>];
   return { turnedOff: rows[0]?.turnedOff ?? 0 };
 }
 
@@ -148,6 +149,6 @@ export function turnOffPayLinksStatements(db: Database, orderId: string, nowSeco
 /** False when they were off already. */
 export async function turnOffPayLinks(db: Database, orderId: string): Promise<boolean> {
   if ((await payLinksOf(db, orderId)).off) return false;
-  await safeBatch(db, [...turnOffPayLinksStatements(db, orderId)] as never);
+  await writeOrderRows(db, orderId, turnOffPayLinksStatements(db, orderId));
   return true;
 }

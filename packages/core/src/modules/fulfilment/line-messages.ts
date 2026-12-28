@@ -18,7 +18,7 @@
 //   (the automatic handover's settled states), not cancelled, refunded or
 //   returned, not on hold and not deleted. Anyone else learns nothing, not
 //   even that one exists.
-import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
+import { buildBatchGuard, isBatchGuardError, type Database } from "@scalius/database/client";
 import { orderItems, orderLineMessages, orders } from "@scalius/database/schema";
 import { DIGITAL_ACCESS_ENDED_ORDER_STATUSES } from "@scalius/shared/digital";
 import {
@@ -33,7 +33,7 @@ import { nanoid } from "nanoid";
 import { AppError, NotFoundError, ValidationError } from "../../errors";
 import type { LineExtrasInput } from "../../utils/line-extras";
 import { digitalBuyerAccessCondition, orderLineMessageBinding, orderLineMessageCrypto } from "../digital";
-import { buyerRowKey } from "../order-kernel";
+import { buyerRowKey, writeOrderRow, writeOrderRows } from "../order-kernel";
 import { buildOrderEventInsert, newOrderEventId, noOpenOrderHoldCondition } from "../orders";
 import { AUTO_HANDOVER_SETTLED_PAYMENT_STATUSES } from "./auto-fulfil";
 
@@ -207,7 +207,7 @@ export async function setOrderLineMessage(
         : db.insert(orderLineMessages).values({ id, orderId: input.orderId, orderItemId: lineId, bodyCiphertext: ciphertext, hasLink, revision });
     try {
         // One batch: the order still live, the revision still the one read, the write, and its timeline line.
-        await safeBatch(db, [
+        await writeOrderRows(db, input.orderId, [
             buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${orders.id} = ${input.orderId} AND ${orders.deletedAt} IS NULL)`, ORDER_GONE) as BatchItem<"sqlite">,
             buildBatchGuard(db, revisionGuard, LINE_MESSAGE_REVISION_CONFLICT) as BatchItem<"sqlite">,
             write as BatchItem<"sqlite">,
@@ -242,13 +242,13 @@ export async function revealStaffOrderLineMessage(
     if (!stored || stored.removedAt !== null || !stored.ciphertext) throw messageNotFound();
     const body = await openMessage(credentialKey, stored.ciphertext, stored.id, stored.orderId, stored.orderItemId);
     // Every staff read leaves its trace (who, when, which line), never the text; no trace, no text.
-    await buildOrderEventInsert(db, {
+    await writeOrderRow(db, input.orderId, buildOrderEventInsert(db, {
         id: newOrderEventId(),
         orderId: input.orderId,
         kind: "delivery_message",
         actorId: input.actorId,
         data: { orderItemId: lineId, change: "read", hasLink: stored.hasLink },
-    }, sql`1 = 1`).run();
+    }, sql`1 = 1`));
     return { message: staffView(stored), ...body };
 }
 

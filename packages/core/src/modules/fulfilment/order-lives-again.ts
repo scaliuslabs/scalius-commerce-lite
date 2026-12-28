@@ -10,7 +10,7 @@
 // with the order, so its lines and its total are for those that did, as sold.
 // Nothing is sent to the buyer: he owes what he may not expect to
 // owe, and staff speak to him first.
-import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
+import { buildBatchGuard, isBatchGuardError, type Database } from "@scalius/database/client";
 import { deliveryShipments, orderEvents, orderFulfillmentLines, orderFulfillments, orderItems, orderRefundLines, orderRefunds, orderReviewRequests, orders, OrderStatus, orderWithheldUnits, ShipmentStatus } from "@scalius/database/schema";
 import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { ConflictError, NotFoundError } from "@scalius/core/errors";
@@ -20,7 +20,7 @@ import { isOrderOver } from "@scalius/shared/order-due";
 import { refundLineValueMinor } from "@scalius/shared/refund-line-value";
 import { inJsonArray } from "../../utils/in-json-array";
 import { unitsCountedOut } from "../inventory";
-import { assertNoRefundLocksOrder, noRefundLocksOrderForIdCondition, orderChargesMinor, orderFulfilmentStatusSql, parcelUnpaidForSql, unitsLeftSql, validateTransition } from "../order-kernel";
+import { assertNoRefundLocksOrder, noRefundLocksOrderForIdCondition, orderChargesMinor, orderFulfilmentStatusSql, parcelUnpaidForSql, unitsLeftSql, validateTransition, writeOrderRows } from "../order-kernel";
 import { buildOrderEventInsert, newOrderEventId } from "../orders";
 import { chargesAskedAgainStatement, giftCardsTakenBack, prepareMoneyAskedAgain } from "../payments";
 import { howParcelEnded, type ParcelEnd } from "./parcel-back";
@@ -95,7 +95,7 @@ export async function giveOrderItsLifeBack(db: Database, input: { orderId: strin
     const held = and(eq(deliveryShipments.id, shipmentId), eq(deliveryShipments.orderId, orderId), eq(deliveryShipments.status, ShipmentStatus.RECONCILE_REQUIRED));
     const unchanged = and(eq(orders.id, orderId), eq(orders.version, order.version), noRefundLocksOrderForIdCondition(orderId))!;
     try {
-        await safeBatch(db, [
+        await writeOrderRows(db, orderId, [
             buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${unchanged}) AND EXISTS (SELECT 1 FROM ${deliveryShipments} WHERE ${held})`, LIVES_AGAIN_GUARD),
             ...statements,
             // The money went back, the units did not: they are the order's again, at their price.
@@ -114,7 +114,7 @@ export async function giveOrderItsLifeBack(db: Database, input: { orderId: strin
                 disputedMinor: state.disputedMinor,
                 version: order.version + 1,
                 updatedAt: sql`unixepoch()`,
-            }).where(unchanged),
+            }).where(eq(orders.id, orderId)),
             db.update(orders).set({ fulfillmentStatus: orderFulfilmentStatusSql(orderId) }).where(eq(orders.id, orderId)),
             // The buyer is asked for nothing by itself, a review included.
             db.update(orderReviewRequests).set({ status: "skipped", updatedAt: sql`unixepoch()` }).where(and(eq(orderReviewRequests.orderId, orderId), eq(orderReviewRequests.status, "scheduled"))),
@@ -122,7 +122,7 @@ export async function giveOrderItsLifeBack(db: Database, input: { orderId: strin
                 id: newOrderEventId(), orderId, kind: "status_changed", actorId, body: null,
                 data: { from: order.status, to: status, buyerHasIt: true, shipmentId, returned: fromMinor(returnedMinor, order.currencyDecimalPlaces), countedOut, neverLeft: kept.neverLeft },
             }, sql`1 = 1`),
-        ] as never);
+        ]);
     } catch (error) {
         if (isBatchGuardError(error, LIVES_AGAIN_GUARD)) throw new ConflictError(ORDER_CHANGED_MESSAGE);
         throw error;

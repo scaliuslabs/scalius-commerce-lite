@@ -1,5 +1,5 @@
 // Delivery outcomes: delivered, and COD collected, failed or returned.
-import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
+import { buildBatchGuard, isBatchGuardError, type Database } from "@scalius/database/client";
 import {
     codTracking,
     orders,
@@ -39,6 +39,7 @@ import {
   validateTransition,
   shipmentClaimShipmentStatusSql,
   unitsLeftSql,
+  writeOrderRows,
 } from "../order-kernel";
 import { sql, eq, and, inArray, isNull, ne, type SQL } from "drizzle-orm";
 import { AppError, NotFoundError, ValidationError, ConflictError } from "@scalius/core/errors";
@@ -275,7 +276,7 @@ async function startCashOnDelivery(
             AND ${paymentSessionAttempts.status} = 'provider_processing')`,
     )!;
     try {
-        await safeBatch(db, [
+        await writeOrderRows(db, orderId, [
             buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${unpaid})`, CASH_START_CONFLICT),
             db.update(orders).set({
                 paymentMethod: COD_PAYMENT_METHOD,
@@ -283,7 +284,7 @@ async function startCashOnDelivery(
                 paymentStatus: order.paidAmountMinor > 0 ? PaymentStatus.PARTIAL : PaymentStatus.UNPAID,
                 version: nextVersion,
                 updatedAt: sql`unixepoch()`,
-            }).where(unpaid),
+            }).where(eq(orders.id, orderId)),
             db.insert(codTracking).values(createCODTrackingInsertValues(orderId)).onConflictDoNothing({ target: codTracking.orderId }),
             db.delete(paymentPlans).where(and(eq(paymentPlans.orderId, orderId), eq(paymentPlans.status, PaymentPlanStatus.PENDING))),
             requestSessionCancelStatement(db, orderId, sql`1 = 1`),
@@ -296,7 +297,7 @@ async function startCashOnDelivery(
                 actorId,
                 data: { amount: fromMinor(order.balanceDueMinor, currency.decimalPlaces), previousMethod },
             }, sql`1 = 1`),
-        ] as never);
+        ]);
     } catch (error) {
         if (!isBatchGuardError(error, CASH_START_CONFLICT)) throw error;
         throw new ConflictError("The customer is paying online right now, or this order changed. Reload it and check the payment before taking cash.");
@@ -311,13 +312,13 @@ async function startCashOnDelivery(
  * Courier-booked parcels keep the courier's own status.
  */
 async function failOpenOwnCourierParcels(db: Database, orderId: string): Promise<void> {
-    await shipmentMove(db, ShipmentStatus.DELIVERY_FAILED, "courier", and(
+    await writeOrderRows(db, orderId, [shipmentMove(db, ShipmentStatus.DELIVERY_FAILED, "courier", and(
         eq(deliveryShipments.orderId, orderId),
         eq(deliveryShipments.providerType, "manual"),
         sql`${deliveryShipments.providerId} IS NULL`,
         // A parcel already there is not written again.
         ne(deliveryShipments.status, ShipmentStatus.DELIVERY_FAILED),
-    ), { rawStatus: ShipmentStatus.DELIVERY_FAILED });
+    ), { rawStatus: ShipmentStatus.DELIVERY_FAILED })]);
 }
 
 /**

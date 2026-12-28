@@ -10,8 +10,9 @@ import { abandonedCheckoutConsentBox, type NormalizedAbandonedCheckoutSnapshot }
  * its row, or updates the contact and data of the session's existing one. A
  * session that already placed its order (its checkout attempt exists) writes
  * nothing, in the same statement, so a save that lands after the order never
- * brings back the row the order's batch deleted. One statement, run as a
- * batch so PostgreSQL serializes it against the order's batch.
+ * brings back the row the order's batch deleted. One on its way while the order
+ * commits can: the cleanup takes that row away before anybody is told that the
+ * buyer left (`markAbandoned`, cleanup.ts).
  */
 export async function saveAbandonedCheckoutSnapshot(
     db: Database,

@@ -57,7 +57,7 @@ export const lines = (cart: Record<string, number>) =>
   Object.entries(cart).map(([variantId, quantity]) => ({ productId: PRICE[variantId]!.productId, variantId, quantity }));
 
 export async function createPostgresStore(label: string) {
-  const { client, url } = await createNativePostgres({ label });
+  const { client, connection } = await createNativePostgres({ label });
   await client.query(SEED);
   const problems: string[] = [];
   const spy = vi.spyOn(console, "error").mockImplementation((...parts: unknown[]) => {
@@ -66,8 +66,7 @@ export async function createPostgresStore(label: string) {
   const work: Promise<unknown>[] = [];
   const emails: Json[] = [];
   const env = {
-    DATABASE_PROVIDER: "postgres",
-    POSTGRES_DATABASE_URL: url,
+    POSTGRES_CONNECTION: connection,
     RL_STANDARD: { limit: async () => ({ success: true }) },
     RL_STRICT: { limit: async () => ({ success: true }) },
     EMAIL: { send: async (message: unknown) => { emails.push(message); return { messageId: `m_${emails.length}` }; } },

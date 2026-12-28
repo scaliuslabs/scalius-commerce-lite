@@ -3,7 +3,7 @@
 // all of them or none. One definition per record kind of what that means in
 // SQL, what a refusal says and which error code it carries, for every table
 // with `id`, `revision` and a `deleted_at` trash.
-import { buildBatchGuard, isBatchGuardError, type Database } from "@scalius/database/client";
+import { holdRows, buildBatchGuard, isBatchGuardError, type Database } from "@scalius/database/client";
 import { AppError, ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
 import { sql, type SQL } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
@@ -122,9 +122,9 @@ export function recordRevisions(spec: { table: RevisionedTable; noun: string; pl
         landed(id: string, expectedRevision: number): SQL {
             return sql`EXISTS (SELECT 1 FROM ${table} WHERE ${table.id} = ${id} AND ${table.revision} = ${expectedRevision + 1})`;
         },
-        /** `current` as the first statement of a batch: a stale claim changes nothing. */
-        guard(db: Database, claims: readonly RevisionClaim[], state: RecordState): BatchItem<"sqlite"> {
-            return buildBatchGuard(db, current(claims, state), conflictCode(noun));
+        /** `current` as the first statements of a batch, the records held: a stale claim changes nothing. */
+        guard(db: Database, claims: readonly RevisionClaim[], state: RecordState): BatchItem<"sqlite">[] {
+            return [...holdRows(db, table, claims.map((claim) => claim.id)), buildBatchGuard(db, current(claims, state), conflictCode(noun))];
         },
         /** After a batch failed: explains the guard's refusal; any other error returns to the caller. */
         async explainGuard(db: Database, claims: readonly RevisionClaim[], state: RecordState, error: unknown): Promise<void> {

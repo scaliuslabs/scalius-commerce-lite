@@ -244,7 +244,7 @@ Order lines have a fulfilment type (`ship`, `pickup`, `digital`, `gift_card`, `s
 ### How a status change commits
 
 1. The move is validated and applied as a compare-and-swap on `orders.version` and status, so an admin change, a webhook and a payment cannot all win.
-2. The stock moves in one `safeBatch()`: a deterministic `inventory_movements.id` claim with the SKU counters under a `stockVersion` check. A repeated claim is an idempotent retry; a conflicting one fails closed and needs manual reconciliation. If this step fails, the status is rolled back; a delivery webhook marks the shipment for reconciliation instead.
+2. The stock moves last in the same `safeBatch()`: the SKU counters by so much, a guard that they allow it, and one `inventory_movements` row each under a deterministic id, so a repeat moves nothing twice (`inventory/stock-moves.ts`). If the stock refuses, nothing is written; a delivery webhook marks the shipment for reconciliation instead.
 3. A `notification_outbox` row is recorded and sent after the response.
 
 ### Notifications and courier webhooks
@@ -296,7 +296,7 @@ Gateway port rules: [payments README](../packages/core/src/modules/payments/READ
 
 ## Settings documents
 
-A settings document is one `settings` row (`category` is the document key, `revision` the CAS counter). A domain declares each with `defineSettingsDocument()` (`packages/core/src/settings-store/index.ts`), the only code that reads or writes document rows. Secret fields hold `enc:` ciphertext under `CREDENTIAL_ENCRYPTION_KEY`. The `platform` and `security` documents also have a 60-second Cache API mirror per data center.
+A settings document is one `settings` row (`category` is the document key, `revision` the CAS counter). A domain declares each with `defineSettingsDocument()` (`packages/core/src/settings-store/index.ts`), the only code that reads or writes document rows. Secret fields hold `enc:` ciphertext under `CREDENTIAL_ENCRYPTION_KEY`. The `platform` and `security` documents also have a 60-second Cache API mirror per data center. What a host fixes in `SCALIUS_SETTINGS` ([HOSTING.md](./HOSTING.md#settings-the-host-fixes)) wins over the row in every read and is never written into it.
 
 Fraud-checker provider rows and `notification_provider_health` markers share the table but are not documents. The storefront theme lives in `theme_settings` and `theme_settings_drafts`.
 

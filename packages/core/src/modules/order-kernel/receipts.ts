@@ -3,6 +3,7 @@ import { checkoutAttempts, orderReceipts } from "@scalius/database/schema";
 import { and, eq, or, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { sha256Hex } from "@scalius/shared/hash";
+import { writeOrderRow } from "./order-rows";
 
 export const ORDER_RECEIPT_TOKEN_TTL_SECONDS = 60 * 60 * 24 * 7;
 
@@ -38,7 +39,7 @@ export async function recordOrderReceipt(
   const nowSeconds = input.nowSeconds ?? Math.floor(Date.now() / 1000);
   const expiresAt = nowSeconds + (input.ttlSeconds ?? ORDER_RECEIPT_TOKEN_TTL_SECONDS);
 
-  await db
+  await writeOrderRow(db, input.orderId, db
     .insert(orderReceipts)
     .values({
       tokenHash,
@@ -58,7 +59,7 @@ export async function recordOrderReceipt(
         expiresAt,
         updatedAt: sql`unixepoch()`,
       },
-    });
+    }));
 
   return { tokenHash, expiresAt };
 }

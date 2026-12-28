@@ -17,7 +17,6 @@ import {
 import {
   buildBatchGuard,
   isBatchGuardError,
-  safeBatch,
   isDatabaseError,
   CONSTRAINT_KINDS,
   type Database,
@@ -51,6 +50,8 @@ import {
   shipmentClaimShipmentStatusSql,
   paymentMove,
   unsettledGoodsMinorSql,
+  writeOrderRow,
+  writeOrderRows,
 } from "../order-kernel";
 import { chargeKind, PAYMENT_MACHINE } from "@scalius/shared/payment-record-state";
 import { buildPaidOrderMetaPurchaseInsert, isOrderEligibleForMetaPurchase } from "../../integrations/meta/purchase-outbox";
@@ -365,7 +366,7 @@ async function landLatePayment(
   if (!paymentId) {
     paymentId = crypto.randomUUID();
     try {
-      await db.insert(orderPayments).values({
+      await writeOrderRow(db, params.orderId, db.insert(orderPayments).values({
         id: paymentId,
         orderId: params.orderId,
         amountMinor: params.amountMinor,
@@ -379,7 +380,7 @@ async function landLatePayment(
         metadata: paymentMetadataJson(params),
         createdAt: sql`unixepoch()`,
         updatedAt: sql`unixepoch()`,
-      });
+      }));
     } catch (error: unknown) {
       if (!isDatabaseError(error, CONSTRAINT_KINDS)) throw error;
       return { success: false, error: "Payment is already being processed. Please retry shortly." };
@@ -420,13 +421,13 @@ async function landLatePayment(
       data: { amount: fromMinor(params.amountMinor, order.currencyDecimalPlaces), provider: params.provider },
     });
     try {
-      await safeBatch(db, [
+      await writeOrderRows(db, params.orderId, [
         orderStillIs(db, claim),
         db.update(orders).set({
           ...(setAside ? {} : { paidAmountMinor: next.paidAmountMinor, balanceDueMinor: next.balanceDueMinor, paymentStatus: next.paymentStatus }),
           version: order.version + 1,
           updatedAt: sql`unixepoch()`,
-        }).where(claim),
+        }).where(eq(orders.id, params.orderId)),
         paymentMove(db, "confirmed", eq(orderPayments.id, paymentId), {
           amountMinor: params.amountMinor,
           currency: input.currency,
@@ -459,7 +460,7 @@ async function landLatePayment(
 async function recordLateFee(db: Database, orderId: string, paymentId: string, settlement: ReturnType<typeof paymentSettlement>): Promise<void> {
   const { settlementProvenance, settlementCurrency, settlementAmountMinor, settlementRate, exchangeAdjustmentMinor, settlementFeeMinor } = settlement;
   const unsaid = and(eq(orderPayments.id, paymentId), isNull(orderPayments.settlementFeeMinor));
-  await safeBatch(db, [
+  await writeOrderRows(db, orderId, [
     db.update(orders).set({ updatedAt: sql`unixepoch()` }).where(and(eq(orders.id, orderId), sql`EXISTS (SELECT 1 FROM ${orderPayments} WHERE ${unsaid})`)),
     db.update(orderPayments).set({
       settlementProvenance, settlementCurrency, settlementAmountMinor, settlementRate, exchangeAdjustmentMinor, settlementFeeMinor, updatedAt: sql`unixepoch()`,
@@ -686,7 +687,7 @@ export async function processPaymentConfirmed(
     if (!paymentId) {
       paymentId = crypto.randomUUID();
       try {
-        await db.insert(orderPayments).values({
+        await writeOrderRow(db, params.orderId, db.insert(orderPayments).values({
           id: paymentId,
           orderId: params.orderId,
           amountMinor: incomingAmountMinor,
@@ -700,7 +701,7 @@ export async function processPaymentConfirmed(
           metadata: paymentMetadataJson(params),
           createdAt: sql`unixepoch()`,
           updatedAt: sql`unixepoch()`,
-        });
+        }));
       } catch (error: unknown) {
         if (!isDatabaseError(error, CONSTRAINT_KINDS)) throw error;
         return { success: false, error: "Payment is already being processed. Please retry shortly." };
@@ -806,7 +807,7 @@ export async function processPaymentConfirmed(
           paymentStatus: newPaymentStatus,
           version: order.version + 1,
           updatedAt: sql`unixepoch()`,
-        }).where(claim),
+        }).where(eq(orders.id, params.orderId)),
         paymentMove(db, "confirmed", eq(orderPayments.id, paymentId), {
           amountMinor: incomingAmountMinor,
           currency: currency.code,
@@ -894,14 +895,12 @@ export async function processPaymentConfirmed(
         if (prepared.status === "shortfall") inventoryShortfall = true;
         else if (prepared.status === "ready") reReservation = prepared.statements;
       }
-      batchStatements.push(...reReservation);
-
       // The session this payment names is paid, with it.
       batchStatements.push(sessionTransition(db, "provider_confirmed", sessionNamedBy({
         orderId: params.orderId, provider: params.provider, providerRef: params.providerRef, correlationId: params.correlationId,
-      })) as SQLiteBatchItem);
+      })) as SQLiteBatchItem, ...reReservation);
       try {
-        await safeBatch(db, batchStatements);
+        await writeOrderRows(db, params.orderId, batchStatements);
       } catch (error) {
         // The order, or the stock to reserve again, moved since this attempt read it: read again.
         if (
@@ -1165,7 +1164,7 @@ async function applyFailedPayment(
 
     batchStatements.push(sessionFailed as SQLiteBatchItem);
     try {
-      await safeBatch(db, batchStatements);
+      await writeOrderRows(db, orderId, batchStatements);
     } catch (error: unknown) {
       if (isBatchGuardError(error, PAYMENT_FAILURE_SHIPMENT_CLAIM_GUARD)) {
         throw new ShipmentClaimConflictError();
@@ -1198,7 +1197,7 @@ export async function releaseAuthorization(
     .get();
   if (!row || row.status !== PaymentRecordStatus.AUTHORIZED) return null;
   if (row.orderId !== input.orderId) return false;
-  const [released] = await safeBatch(db, [
+  const [released] = await writeOrderRows(db, input.orderId, [
     // Only the authorization is released here: a pending charge is not.
     paymentMove(db, "cancelled", and(eq(orderPayments.id, row.id), eq(orderPayments.status, PaymentRecordStatus.AUTHORIZED)), {
       metadata: sql`json_remove(${orderPayments.metadata}, '$.latePayment.refund', '$.latePayment.sending')`,
@@ -1210,7 +1209,7 @@ export async function releaseAuthorization(
         eq(orders.id, input.orderId),
         sql`EXISTS (SELECT 1 FROM order_payments WHERE id = ${row.id} AND status = ${PaymentRecordStatus.CANCELLED})`,
       )),
-  ]) as unknown as [Array<{ id: string }>, unknown];
+  ]) as [Array<{ id: string }>, unknown];
   return released.length > 0;
 }
 
@@ -1238,7 +1237,7 @@ async function landLateHold(
     data: { amount: fromMinor(params.amountMinor, input.currency.decimalPlaces), provider: params.provider, held: true },
   });
   try {
-    await safeBatch(db, [
+    await writeOrderRows(db, params.orderId, [
       ...(input.existing ? [buildBatchGuard(db, sql`EXISTS (
         SELECT 1 FROM ${orderPayments} WHERE ${orderPayments.id} = ${input.paymentId}
           AND ${orderPayments.status} IN (${PaymentRecordStatus.PENDING}, ${PaymentRecordStatus.FAILED})
@@ -1270,7 +1269,7 @@ async function landLateHold(
         correlationId: params.correlationId ?? null,
         chargesOnly: true,
       }),
-    ] as unknown as [SQLiteBatchItem, ...SQLiteBatchItem[]]);
+    ]);
   } catch (error) {
     if (isBatchGuardError(error, PAYMENT_LANDING_GUARD) || isDatabaseError(error, CONSTRAINT_KINDS)) {
       return { success: false, error: "Payment is already being processed. Please retry shortly." };
@@ -1436,7 +1435,7 @@ export async function processPaymentAuthorized(
           : {}),
         version: order.version + 1,
         updatedAt: sql`unixepoch()`,
-      }).where(claim),
+      }).where(eq(orders.id, params.orderId)),
       existing
         ? paymentMove(db, "authorized", eq(orderPayments.id, existing.id), {
           amountMinor,
@@ -1506,7 +1505,7 @@ export async function processPaymentAuthorized(
       chargesOnly: true,
     }));
     try {
-      await safeBatch(db, statements);
+      await writeOrderRows(db, params.orderId, statements);
     } catch (error) {
       if (isBatchGuardError(error, PAYMENT_LANDING_GUARD)) {
         return { success: false, error: "Order changed while applying the authorization; retry required" };

@@ -42,6 +42,7 @@ import { defineMachine } from "@scalius/shared/machine";
 import { providerErrorOf } from "@scalius/shared/plugins/providers/kinds";
 import { canOperateExistingPayments, type GatewaySettings, type PaymentEvent, type PaymentGateway } from "./gateways/port";
 import { paymentProvidersFor, type PaymentProvidersSource } from "./gateways/registry";
+import { writeOrderRow } from "../order-kernel";
 
 /**
  * The longest an unpaid checkout holds its stock, however often the buyer
@@ -402,7 +403,7 @@ export async function markSessionProcessing(
     db: Database,
     event: { orderId: string; provider: string; providerRef: string; correlationId?: string | null },
 ): Promise<boolean> {
-    const rows = await sessionTransition(db, "provider_processing", sessionNamedBy(event)).returning({ id: paymentSessionAttempts.id });
+    const rows = await writeOrderRow(db, event.orderId, sessionTransition(db, "provider_processing", sessionNamedBy(event)).returning({ id: paymentSessionAttempts.id }));
     return rows.length > 0;
 }
 

@@ -21,6 +21,7 @@
 // one `json_each` parameter.
 import {
     attributeValues,
+    inventoryRestock,
     productAttributeValues,
     productAttributes,
     productBuyerState,
@@ -32,20 +33,23 @@ import {
     productVariantOptionValues,
     products,
     productVariants,
+    systemKv,
 } from "@scalius/database/schema";
-import { chunkForD1, type Database, holdCacheClock, safeBatch } from "@scalius/database/client";
+import { chunkForD1, type Database, holdCacheClock, holdNamed, holdRowsWhere, safeBatch } from "@scalius/database/client";
 import { advanceCacheDeps } from "@scalius/database/cache-dep-writes";
 import { facetScopeCountsSelect } from "@scalius/database/derived-projections";
 import type { BatchItem } from "drizzle-orm/batch";
-import { and, asc, eq, gt, isNull, lte, sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import { and, asc, eq, gt, isNull, lt, lte, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { OPTION_FACET_KEY_PREFIX } from "@scalius/shared/catalog-attributes";
 import { buildBuyerCatalogPricingProjection } from "./buyer-projection";
 import { publicProductHasBuyerResolvableSku } from "./public-eligibility";
 import { productPublishedToChannelSql } from "./channel-publications";
 import { sellableUnitsSql } from "./kits";
-import { storeDefaultLowStockThresholdSql } from "./low-stock-policy";
+import { buildNeedsRestockCondition, storeDefaultLowStockThresholdSql } from "./low-stock-policy";
 import { canonicalAttributeNumberSql } from "../../utils/attribute-number-sql";
+import { inJsonArray } from "../../utils/in-json-array";
+import { systemKvAsRead } from "../../utils/system-kv";
 import { translatedNamesStatement } from "../../search/translated-names";
 
 type SQLiteBatchItem = BatchItem<"sqlite">;
@@ -220,6 +224,15 @@ function buyerStateUpsert(db: Database, scope: ProductScope): SQLiteBatchItem {
         });
 }
 
+/**
+ * The refresh as a write sends it: the stored rows are held, then worked out.
+ * Two buyers who take the last units of two sizes of one product each see only
+ * their own: the second waits for the first here, and then sees both gone.
+ */
+function buyerStateRefresh(db: Database, scope: ProductScope): SQLiteBatchItem[] {
+    return [holdRowsWhere(db, productBuyerState, productBuyerState.productId, scope.on(sql`${productBuyerState.productId}`)), buyerStateUpsert(db, scope)];
+}
+
 /** The facet value key of a stored attribute value (`attributeFacetValueKey`). */
 function attributeFacetValueKeySql(): SQL<string | null> {
     return sql<string | null>`CASE ${productAttributes.valueType}
@@ -366,7 +379,8 @@ function refreshStatementsForIds(
     ids: readonly string[],
     options: CatalogProjectionRefreshOptions,
 ): SQLiteBatchItem[] {
-    const statements: SQLiteBatchItem[] = [];
+    // Saves of two products of one category count in the same rows, each in its own order: they go one after the other.
+    const statements: SQLiteBatchItem[] = options.facets !== false && ids.length > 0 ? [holdNamed(db, "facets")] : [];
     for (const chunk of chunkForD1(uniqueIds(ids), CATALOG_PROJECTION_PRODUCTS_PER_CALL)) {
         const scope = idScope(kind, chunk);
         if (options.facets !== false) {
@@ -374,7 +388,7 @@ function refreshStatementsForIds(
             // The words search finds the products by name their option, attribute and brand values: read from those rows.
             statements.push(translatedNamesStatement(db, "product", (id) => scope.on(sql`${id}`)) as unknown as SQLiteBatchItem);
         }
-        statements.push(buyerStateUpsert(db, scope));
+        statements.push(...buyerStateRefresh(db, scope));
     }
     return statements;
 }
@@ -396,45 +410,111 @@ export function catalogProjectionRefreshStatements(
 /**
  * Buyer-state refresh for the products of the given SKUs, for stock writes
  * that know only SKU ids. Facet rows are left alone (stock never changes them).
- * One statement whatever the number of SKUs: each caller bounds its own set.
+ * Two statements whatever the number of SKUs: each caller bounds its own set.
  */
 export function catalogBuyerStateRefreshStatementsForSkus(
     db: Database,
     skuIds: readonly string[],
 ): SQLiteBatchItem[] {
     const ids = uniqueIds(skuIds);
-    return ids.length > 0 ? [buyerStateUpsert(db, idScope("sku", ids))] : [];
+    return ids.length > 0 ? buyerStateRefresh(db, idScope("sku", ids)) : [];
+}
+
+/** Units a write took of a SKU. */
+export interface TakenUnits { variantId: string; quantity: number }
+
+/**
+ * The products whose row a reservation of the given units may have changed:
+ * only those with a SKU that just ran out or left its band, for nothing else in
+ * the row reads stock (or that have no row yet). It asks the SKU, which this
+ * write has, and never which SKU the card shows: another sale may be moving the
+ * card to this one at the same moment.
+ */
+function soldProductsSource(taken: readonly TakenUnits[]): { from: SQL; where: SQL } {
+    const units = sellableUnitsSql({
+        id: sql`taken_sku.id`, stock: sql`taken_sku.stock`, reservedStock: sql`taken_sku.reserved_stock`,
+        track: sql`taken_sku.track_inventory`, fulfillmentKind: sql`taken_sku.fulfillment_kind`,
+    });
+    return {
+        from: sql`(
+                SELECT taken_sku.id, taken_sku.product_id, COALESCE(taken_sku.low_stock_threshold, ${storeDefaultLowStockThresholdSql()}, 0) AS low_stock_threshold, ${units} AS units, CAST(json_extract(taken_units.value, '$.quantity') AS INTEGER) AS quantity
+                FROM json_each(${JSON.stringify(taken)}) AS taken_units
+                JOIN product_variants AS taken_sku ON taken_sku.id = CAST(json_extract(taken_units.value, '$.variantId') AS TEXT)
+            ) AS taken`,
+        // Out of stock now, or low where it was not before these units went (`cardAvailabilityBandSql`; a level of 0 is none).
+        // The card is looked up by its key: joined, a kept plan reads every card of the store, with the sold SKU held meanwhile.
+        where: sql`(taken.units = 0 OR (taken.units <= taken.low_stock_threshold AND taken.units + taken.quantity > taken.low_stock_threshold)
+               OR (SELECT kept_state.product_id FROM product_buyer_state AS kept_state WHERE kept_state.product_id = taken.product_id) IS NULL)`,
+    };
+}
+
+/** Buyer-state refresh in the batch of a reservation staff made (an amendment, an order brought back). */
+export function catalogBuyerStateRefreshStatementsAfterReservation(
+    db: Database,
+    taken: readonly TakenUnits[],
+): SQLiteBatchItem[] {
+    return chunkForD1(taken, CATALOG_PROJECTION_PRODUCTS_PER_CALL).flatMap((skus) => {
+        const sold = soldProductsSource(skus);
+        const on = (column: SQL) => sql`${column} IN (SELECT taken.product_id FROM ${sold.from} WHERE ${sold.where})`;
+        return buyerStateRefresh(db, { on, pricing: on(sql`${products.id}`) });
+    });
+}
+
+/** The queue of products a checkout sold out of their band: `system_kv` key, with a version as its value. */
+export const SOLD_PRODUCTS_PREFIX = "catalog:cards:";
+
+/**
+ * The same for a checkout: it only notes the products, and `refreshSoldProducts`
+ * works them out once the order stands. The refresh is a large statement, and a
+ * database that plans it anew each time (PostgreSQL) spent most of an order's
+ * time on it with the SKU's row held, though all but one order in thousands
+ * change no card. The note commits with the order, so a runner that dies before
+ * the refresh leaves it to the projection drain.
+ */
+export function noteSoldProducts(db: Database, taken: readonly TakenUnits[]): SQLiteBatchItem[] {
+    return chunkForD1(taken, CATALOG_PROJECTION_PRODUCTS_PER_CALL).map((skus) => {
+        const sold = soldProductsSource(skus);
+        return db.insert(systemKv).select(db.selectDistinct({
+            key: sql<string>`${sql.raw(`'${SOLD_PRODUCTS_PREFIX}'`)} || taken.product_id`.as("key"),
+            value: sql<string>`'1'`.as("value"),
+            expiresAt: sql<number | null>`CAST(NULL AS INTEGER)`.as("expires_at"),
+        }).from(sold.from).where(sold.where) as never)
+            // Another sale before the refresh: a new version, so the refresh that read the old one leaves the note.
+            .onConflictDoUpdate({ target: systemKv.key, set: { value: sql`CAST(CAST(${systemKv.value} AS INTEGER) + 1 AS TEXT)` } })
+            .returning({ key: systemKv.key }) as unknown as SQLiteBatchItem;
+    });
+}
+
+/** The products a batch's `noteSoldProducts` noted, from its results. */
+export function soldProductsOf(statementResults: readonly unknown[]): string[] {
+    return statementResults.flatMap((rows) => (Array.isArray(rows) ? rows as Array<{ key?: unknown }> : []).flatMap(({ key }) =>
+        typeof key === "string" && key.startsWith(SOLD_PRODUCTS_PREFIX) ? [key.slice(SOLD_PRODUCTS_PREFIX.length)] : []));
+}
+
+/** The queue's rows, as a primary-key range (`;` follows `:`). */
+export function soldProductsQueued() {
+    return and(gt(systemKv.key, SOLD_PRODUCTS_PREFIX), lt(systemKv.key, "catalog:cards;"))!;
 }
 
 /**
- * Buyer-state refresh after a reservation took units of the given SKUs (each
- * checkout). Taking units changes a product's row only when a SKU just ran
- * out, or when its card SKU left its band: a SKU that still has units had
- * them before, and nothing else in the row reads stock. So a product is
- * recomputed from all its SKUs only then (or while it has no row yet).
+ * Works out the noted products again, `productIds` or the next chunk of all,
+ * and takes their notes away first, in the same batch. A sale that notes one of
+ * them later waits for this batch and notes it anew; one that noted it since
+ * they were read changed its version, or is worked out with it here: a note
+ * taken away after the work could be that of a sale the work did not see.
  */
-export function catalogBuyerStateRefreshStatementsAfterReservation(
-    db: Database,
-    skuIds: readonly string[],
-): SQLiteBatchItem[] {
-    return chunkForD1(uniqueIds(skuIds), CATALOG_PROJECTION_PRODUCTS_PER_CALL).map((ids) => {
-        const units = sellableUnitsSql({
-            id: sql`taken_sku.id`, stock: sql`taken_sku.stock`, reservedStock: sql`taken_sku.reserved_stock`,
-            track: sql`taken_sku.track_inventory`, fulfillmentKind: sql`taken_sku.fulfillment_kind`,
-        });
-        const band = cardAvailabilityBandSql({ id: sql`taken.id`, lowStockThreshold: sql`taken.low_stock_threshold` }, sql`taken.units`);
-        const on = (column: SQL) => sql`${column} IN (
-            SELECT taken.product_id FROM (
-                SELECT taken_sku.id, taken_sku.product_id, taken_sku.low_stock_threshold, ${units} AS units
-                FROM product_variants AS taken_sku
-                WHERE taken_sku.id IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(ids)}))
-            ) AS taken
-            LEFT JOIN product_buyer_state AS kept_state ON kept_state.product_id = taken.product_id
-            WHERE kept_state.product_id IS NULL OR taken.units = 0
-               OR (kept_state.sku_id = taken.id AND kept_state.availability_band <> ${band})
-        )`;
-        return buyerStateUpsert(db, { on, pricing: on(sql`${products.id}`) });
-    });
+export async function refreshSoldProducts(db: Database, productIds?: readonly string[]): Promise<{ processed: number; done: boolean }> {
+    const limit = CATALOG_PROJECTION_PRODUCTS_PER_CALL;
+    const notes = await db.select({ key: systemKv.key, value: systemKv.value }).from(systemKv)
+        .where(productIds ? inJsonArray(systemKv.key, productIds.slice(0, limit).map((id) => `${SOLD_PRODUCTS_PREFIX}${id}`)) : soldProductsQueued())
+        .orderBy(asc(systemKv.key)).limit(limit);
+    if (notes.length === 0) return { processed: 0, done: true };
+    const ids = notes.map(({ key }) => key.slice(SOLD_PRODUCTS_PREFIX.length));
+    await safeBatch(db, [
+        db.delete(systemKv).where(systemKvAsRead(notes)),
+        ...buyerStateRefresh(db, idScope("product", ids)),
+    ] as never);
+    return { processed: notes.length, done: notes.length < limit };
 }
 
 /**
@@ -554,7 +634,9 @@ export const CATALOG_BAND_REFRESH_MAX_LIMIT = 5_000;
  * card SKU: the lap a store-wide band input (the default low-stock level)
  * needs, instead of a full rebuild. One id read and one batch per call; a
  * row is written only when its band differs, and the batch runs in coarse
- * mode (a changed band advances `store` once).
+ * mode (a changed band advances `store` once). The lap also puts right the
+ * SKUs to restock that sold while the level was saved: the sale still judged
+ * them by the old one, and the save by the units before.
  */
 export async function refreshCatalogAvailabilityBands(
     db: Database,
@@ -588,6 +670,8 @@ export async function refreshCatalogAvailabilityBands(
         LEFT JOIN "product_variants" AS "band_card_sku" ON ${cardSku.id} = "product_buyer_state"."sku_id"
             AND ${cardSku.productId} = "product_buyer_state"."product_id")`;
     await holdCacheClock(() => safeBatch(db, [
+        // The SKUs first, as a sale takes them.
+        ...restockRefresh(db, first, last),
         db.update(productBuyerState)
             .set({ availabilityBand: band as never })
             .where(and(
@@ -599,6 +683,21 @@ export async function refreshCatalogAvailabilityBands(
     return rows.length < limit
         ? { processed: rows.length, nextAfterProductId: null, done: true }
         : { processed: rows.length, nextAfterProductId: last, done: false };
+}
+
+/**
+ * `inventory_restock` for the SKUs of a run of products, whose triggers keep it with every other write. Only a SKU it is
+ * wrong about is touched, and held first: one that sells meanwhile is its own trigger's.
+ */
+function restockRefresh(db: Database, first: string, last: string): SQLiteBatchItem[] {
+    const sku = sql`${productVariants.productId} BETWEEN ${first} AND ${last}`;
+    const low = and(isNull(productVariants.deletedAt), eq(productVariants.trackInventory, true), buildNeedsRestockCondition())!;
+    const listed = sql`EXISTS (SELECT 1 FROM ${inventoryRestock} WHERE ${inventoryRestock.variantId} = ${productVariants.id})`;
+    return [
+        holdRowsWhere(db, productVariants, productVariants.id, sql`${sku} AND ((${low} AND NOT ${listed}) OR (NOT (${low}) AND ${listed}))`),
+        db.delete(inventoryRestock).where(sql`${inventoryRestock.variantId} IN (SELECT ${productVariants.id} FROM ${productVariants} WHERE ${sku} AND NOT (${low}))`),
+        db.insert(inventoryRestock).select(db.select({ variantId: productVariants.id }).from(productVariants).where(sql`${sku} AND ${low} AND NOT ${listed}`)).onConflictDoNothing(),
+    ];
 }
 
 export interface CatalogProjectionRebuildResult {
@@ -640,36 +739,33 @@ export async function rebuildCatalogProjections(
             .innerJoin(productBuyerState, eq(productBuyerState.productId, productFacetValues.productId))
             .where(eq(productBuyerState.isPublic, true))
             .groupBy(productFacetValues.facetKind, productFacetValues.facetKey, productFacetValues.valueKey);
-        await safeBatch(db, [
-            // Drifted counts change public facets: advance `store` once.
-            advanceCacheDeps(db, ["store"], {
-                with: sql`expected AS MATERIALIZED (${counts.getSQL()})`,
-                // Each EXCEPT stands in a FROM: the Turso engine refuses one directly in EXISTS.
-                when: sql`EXISTS (SELECT 1 FROM (
-                    SELECT * FROM expected EXCEPT
-                    SELECT facet_kind, facet_key, value_key, product_count FROM product_facet_public_counts WHERE product_count > 0
-                ) AS missing) OR EXISTS (SELECT 1 FROM (
-                    SELECT facet_kind, facet_key, value_key, product_count FROM product_facet_public_counts WHERE product_count > 0
-                    EXCEPT SELECT * FROM expected
-                ) AS extra)`,
-            }),
-            db.delete(productFacetPublicCounts),
-            db.insert(productFacetPublicCounts).select(counts),
-            // The per-category and per-brand counts (0174), the same way.
-            advanceCacheDeps(db, ["store"], {
-                with: sql`expected_scope AS MATERIALIZED (${sql.raw(facetScopeCountsSelect)})`,
-                // The counts alone: a kept sample is any product of the scope with the value.
-                when: sql`EXISTS (SELECT 1 FROM (
-                    SELECT scope_kind, scope_id, facet_kind, facet_key, value_key, product_count FROM expected_scope EXCEPT
-                    SELECT scope_kind, scope_id, facet_kind, facet_key, value_key, product_count FROM product_facet_scope_counts WHERE product_count > 0
-                ) AS missing) OR EXISTS (SELECT 1 FROM (
-                    SELECT scope_kind, scope_id, facet_kind, facet_key, value_key, product_count FROM product_facet_scope_counts WHERE product_count > 0
-                    EXCEPT SELECT scope_kind, scope_id, facet_kind, facet_key, value_key, product_count FROM expected_scope
-                ) AS extra)`,
-            }),
-            db.delete(productFacetScopeCounts),
-            db.insert(productFacetScopeCounts).select(sql.raw(facetScopeCountsSelect) as never),
-        ] as never);
+        // Asked before the write, so that a recount that finds nothing wrong writes nothing, and one that does
+        // takes the clock last: every write that moves a page waits for it.
+        const drifted = await db.all(sql`WITH expected AS MATERIALIZED (${counts.getSQL()}),
+            expected_scope AS MATERIALIZED (${sql.raw(facetScopeCountsSelect)})
+            SELECT 1 AS drifted WHERE EXISTS (SELECT 1 FROM (
+                SELECT * FROM expected EXCEPT
+                SELECT facet_kind, facet_key, value_key, product_count FROM product_facet_public_counts WHERE product_count > 0
+            ) AS missing) OR EXISTS (SELECT 1 FROM (
+                SELECT facet_kind, facet_key, value_key, product_count FROM product_facet_public_counts WHERE product_count > 0
+                EXCEPT SELECT * FROM expected
+            ) AS extra) OR EXISTS (SELECT 1 FROM (
+                SELECT scope_kind, scope_id, facet_kind, facet_key, value_key, product_count FROM expected_scope EXCEPT
+                SELECT scope_kind, scope_id, facet_kind, facet_key, value_key, product_count FROM product_facet_scope_counts WHERE product_count > 0
+            ) AS missing_scope) OR EXISTS (SELECT 1 FROM (
+                SELECT scope_kind, scope_id, facet_kind, facet_key, value_key, product_count FROM product_facet_scope_counts WHERE product_count > 0
+                EXCEPT SELECT scope_kind, scope_id, facet_kind, facet_key, value_key, product_count FROM expected_scope
+            ) AS extra_scope)`);
+        if (drifted.length > 0) {
+            await safeBatch(db, [
+                db.delete(productFacetPublicCounts),
+                db.insert(productFacetPublicCounts).select(counts),
+                // The per-category and per-brand counts (0174), the same way. A kept sample is any product of the scope with the value.
+                db.delete(productFacetScopeCounts),
+                db.insert(productFacetScopeCounts).select(sql.raw(facetScopeCountsSelect) as never),
+                advanceCacheDeps(db, ["store"]),
+            ] as never);
+        }
     }
     let processed = 0;
     while (processed < limit) {

@@ -46,8 +46,10 @@ export async function updateWithRedirects<Row>(
   db: Database,
   update: { get(): Promise<Row | undefined> },
   redirects: readonly BatchItem<"sqlite">[],
+  /** What the update asks about other rows, held (`holdRows`). */
+  holds: readonly BatchItem<"sqlite">[] = [],
 ): Promise<Row | undefined> {
-  if (redirects.length === 0) return update.get();
-  const [rows] = await safeBatch(db, [update, ...redirects] as never) as unknown as [Row[]];
-  return rows[0];
+  if (redirects.length + holds.length === 0) return update.get();
+  const results = await safeBatch(db, [...holds, update, ...redirects] as never) as unknown as Row[][];
+  return results[holds.length]![0];
 }

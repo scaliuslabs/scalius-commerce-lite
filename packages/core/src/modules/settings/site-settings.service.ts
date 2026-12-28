@@ -28,6 +28,7 @@ import {
   isBatchGuardError,
   safeBatch,
   type Database,
+  holdRows,
 } from "@scalius/database/client";
 import {
   AppError,
@@ -107,7 +108,7 @@ import {
   type MediaOptimizationSettings,
 } from "./documents";
 import type { SettingsDocument, SettingsDocumentWriteResult } from "../../settings-store";
-import { assertThemeBindings } from "./theme-bindings";
+import { assertThemeBindings, cardFieldsLive, isCardFieldGone } from "./theme-bindings";
 
 export { applyThemeSetOps, THEME_SET_OPS_MAX, type ThemeSetOp } from "./theme-set-ops";
 
@@ -755,16 +756,22 @@ async function writeThemeDraft(
   ];
   let rows: Array<{ revision: number; updatedAt: Date }>;
   try {
+    const fields = cardFieldsLive(db, normalized.theme);
     const results = await safeBatch(db, [
+      ...fields,
+      // The live theme stays the one this draft is made on until the batch commits.
+      ...holdRows(db, themeSettings, THEME_SETTINGS_ID),
       buildPublishedThemeRevisionGuard(db, nextBasePublishedRevision),
       buildThemeDraftRevisionGuard(db, expectedDraftRevision, expectedBasePublishedRevision),
       ...keep,
       themeDraftWriteStatement(db, normalized.serialized, expectedDraftRevision, nextBasePublishedRevision, actorId) as never,
       selectThemeDraftRows(db),
     ]);
-    rows = results[3 + keep.length] as Array<{ revision: number; updatedAt: Date }>;
+    rows = results[fields.length + 4 + keep.length] as Array<{ revision: number; updatedAt: Date }>;
   } catch (error) {
     if (isThemeRevisionConflict(error)) throw themeConflict();
+    // Hidden or deleted since it was read: the read says which.
+    if (isCardFieldGone(error)) await assertThemeBindings(db, normalized.theme);
     throw error;
   }
   const row = rows[0];
@@ -958,6 +965,7 @@ export async function publishThemeDraft(
   let draftRows: Array<{ updatedAt: Date }>;
   try {
     const results = await safeBatch(db, [
+      ...cardFieldsLive(db, normalized.theme),
       buildPublishedThemeRevisionGuard(db, expectedPublishedRevision),
       buildThemeDraftRevisionGuard(db, expectedDraftRevision, expectedPublishedRevision),
       publishedThemeWriteStatement(db, normalized.serialized, expectedPublishedRevision, publishedRevision) as never,
@@ -991,6 +999,7 @@ export async function publishThemeDraft(
     [latestRows, draftRows] = results.slice(-2) as [ThemeVersionSummaryRow[], Array<{ updatedAt: Date }>];
   } catch (error) {
     if (isThemeRevisionConflict(error)) throw themeConflict();
+    if (isCardFieldGone(error)) await assertThemeBindings(db, normalized.theme);
     throw error;
   }
   const latest = latestRows[0]!;

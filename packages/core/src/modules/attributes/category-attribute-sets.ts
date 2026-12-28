@@ -10,7 +10,7 @@ import {
     categoryClosure,
     productAttributes,
 } from "@scalius/database/schema";
-import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
+import { holdRows, buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
 
@@ -119,11 +119,12 @@ export async function replaceCategoryAttributeSet(
     const payload = JSON.stringify(items.map((item, index) => ({ a: item.attributeId.trim(), s: item.sortOrder ?? index })));
     try {
         await safeBatch(db, [
+            ...holdRows(db, productAttributes, ids),
             ...revisionGuards(db, "attribute_set", categoryId, options.expectedRevision),
             buildBatchGuard(db, sql`
                 EXISTS (SELECT 1 FROM ${categories} WHERE ${categories.id} = ${categoryId} AND ${categories.deletedAt} IS NULL)
-                AND (SELECT count(*) FROM ${productAttributes}
-                     WHERE ${productAttributes.deletedAt} IS NULL AND ${productAttributes.id} IN ${jsonIdSet(ids)}) = ${ids.length}
+                ${ids.length === 0 ? sql`` : sql`AND (SELECT count(*) FROM ${productAttributes}
+                     WHERE ${productAttributes.deletedAt} IS NULL AND ${productAttributes.id} IN ${jsonIdSet(ids)}) = ${ids.length}`}
             `, "category_attribute_set_conflict"),
             db.delete(categoryAttributeSets).where(eq(categoryAttributeSets.categoryId, categoryId)),
             ...(ids.length > 0

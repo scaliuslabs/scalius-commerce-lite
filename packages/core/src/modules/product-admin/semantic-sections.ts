@@ -4,7 +4,6 @@ import { readStoreCurrency } from "../markets";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { isBatchGuardError, type Database } from "@scalius/database/client";
 import {
-    brands,
     categories,
     media,
     productAttributeValues,
@@ -29,6 +28,7 @@ import { ATTRIBUTE_VALUE_MAX_LENGTH } from "@scalius/shared/catalog-attributes";
 import { MAX_MAJOR_AMOUNT } from "@scalius/shared/money";
 import { searchTextWithNames } from "../../search";
 import { sanitizeRichText } from "../../utils/rich-text";
+import { namesLive } from "../../utils/live-refs";
 import { replaceTextRange, textChunk, textChunkColumns } from "../../utils/text-chunk";
 import { templateAssignmentSchema } from "@scalius/shared/catalog-tree";
 import {
@@ -732,11 +732,6 @@ export async function planProductBaseSection(
     if (next.canonicalPath !== null && next.canonicalPath !== `/products/${next.slug}`) {
         throw new ValidationError("Canonical path must use this product's current slug until URL aliases are supported.");
     }
-    if (next.brandId !== current.brandId && next.brandId !== null) {
-        const brand = await db.select({ id: brands.id }).from(brands)
-            .where(and(eq(brands.id, next.brandId), isNull(brands.deletedAt))).get();
-        if (!brand) throw new ValidationError("That brand is unavailable or in trash. Choose another brand.", { field: "brandId" });
-    }
     if (next.slug !== current.slug) {
         const collision = await db.select({ id: products.id }).from(products).where(and(
             eq(products.slug, next.slug),
@@ -746,7 +741,11 @@ export async function planProductBaseSection(
         if (collision) throw new ValidationError("A product with this slug already exists.");
     }
 
-    const mutationStatements: SQLiteBatchItem[] = [...(shippingProfile?.createFreeProfile ? [createFreeShippingProfileStatement(db)] : []), db.update(products).set({
+    const mutationStatements: SQLiteBatchItem[] = [
+        ...(next.categoryId === current.categoryId ? [] : namesLive(db, "category", [next.categoryId])),
+        ...(next.brandId === current.brandId ? [] : namesLive(db, "brand", [next.brandId])),
+        ...(shippingProfile?.createFreeProfile ? [createFreeShippingProfileStatement(db)] : []),
+        db.update(products).set({
         name: next.name,
         priceMinor: next.priceMinor,
         categoryId: next.categoryId,
@@ -1058,7 +1057,8 @@ export async function updateProductSemanticSection(
     }
     if (patch.section === "kits") {
         const statements = await buildProductKitReplaceStatements(db, productId, patch);
-        return statements ? commitSectionStatements(db, productId, patch.expectedAggregateRevision, statements) : null;
+        // Its items are held with it: none of them becomes a kit, or is retired, in the same moment.
+        return statements ? commitSectionStatements(db, productId, patch.expectedAggregateRevision, statements, patch.components.map((item) => item.variantId)) : null;
     }
     if (patch.section === "page_offers") {
         const statements = await buildProductPageOffersReplaceStatements(db, productId, patch.variantIds);
@@ -1072,8 +1072,9 @@ async function commitSectionStatements(
     productId: string,
     expectedAggregateRevision: number,
     statements: SQLiteBatchItem[],
+    otherSkus: readonly string[] = [],
 ) {
-    const result = await executeProductAggregateMutationBatch(db, productId, expectedAggregateRevision, statements);
+    const result = await executeProductAggregateMutationBatch(db, productId, expectedAggregateRevision, statements, "active", otherSkus);
     return { aggregateRevision: result.aggregateRevision };
 }
 

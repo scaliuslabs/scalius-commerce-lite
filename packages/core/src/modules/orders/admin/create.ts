@@ -490,7 +490,7 @@ export async function createManualOrder(
                 const customer = await resolveManualOrderCustomer(db, data, actor);
                 return {
                     customer,
-                    before: [buildAdminOrderCreateAttemptGuard(db, attempt)],
+                    before: buildAdminOrderCreateAttemptGuard(db, attempt),
                     after: [
                         // "Order created by …": the staff member, app or agent connection that placed it.
                         buildPlacedOrderEventInsert(db, { orderId, actorId: actor, conversationId: data.conversationId }) as unknown as SQLiteBatchItem,
@@ -509,11 +509,11 @@ export async function createManualOrder(
                             // The receipt facts (minor units), and for the timeline the counter's name and the change in major units.
                             data: { ...salePlan.facts, locationName: saleLocation.name, change: fromMinor(salePlan.facts.changeMinor, taxQuote.decimalPlaces) },
                         }, sql`1`) as unknown as SQLiteBatchItem] : []),
-                        // A sale's counter covers its units, every other reservation there included.
-                        ...(saleLocation && order.inventoryAction === "reserved" ? [buildPointOfSaleStockGuard(db, orderId, saleLocation.id)] : []),
                         ...appCommitStatements(),
                         buildAdminOrderCreateAttemptCommit(db, attempt, response),
                     ],
+                    // A sale's counter covers its units, every other reservation there included.
+                    last: saleLocation && order.inventoryAction === "reserved" ? buildPointOfSaleStockGuard(db, orderId, saleLocation.id) : [],
                 };
             },
             stockUnavailable: (reservation) => new ValidationError(

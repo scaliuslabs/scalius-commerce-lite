@@ -8,7 +8,7 @@ import { ForbiddenError, NotFoundError, ValidationError } from "@scalius/core/er
 import { sha256Hex } from "@scalius/shared/hash";
 import { encodeListCursor } from "@scalius/shared/pagination";
 import { invalidCursor, keysetCondition, readListCursor } from "@scalius/core/utils/keyset";
-import { ORDER_APP_FACT_KINDS, ORDER_PRICED_FOR_METHOD_KIND, placedOrderEventId } from "../order-kernel";
+import { ORDER_APP_FACT_KINDS, ORDER_PRICED_FOR_METHOD_KIND, placedOrderEventId, writeOrderRow } from "../order-kernel";
 import { timeId } from "../../utils/time-id";
 
 /** What happened to an order. The dashboard words each kind; `data` carries the facts. */
@@ -197,7 +197,7 @@ function parseData(value: string | null): Record<string, unknown> | null {
  */
 export async function recordOrderEvent(db: Database, input: RecordOrderEventInput): Promise<void> {
     try {
-        await db.insert(orderEvents).values({
+        await writeOrderRow(db, input.orderId, db.insert(orderEvents).values({
             id: await orderEventId(input.orderId, input.kind, input.requestKey),
             orderId: input.orderId,
             kind: input.kind,
@@ -205,7 +205,7 @@ export async function recordOrderEvent(db: Database, input: RecordOrderEventInpu
             data: orderEventData(input.data),
             ...eventActorColumns(input.actorId),
             createdAt: sql`unixepoch()`,
-        }).onConflictDoNothing({ target: orderEvents.id });
+        }).onConflictDoNothing({ target: orderEvents.id }));
     } catch (error: unknown) {
         console.error("[orders.timeline] failed to record an order event", {
             kind: input.kind,
@@ -337,7 +337,7 @@ export async function addOrderComment(
     const order = await db.select({ id: orders.id }).from(orders).where(eq(orders.id, orderId)).get();
     if (!order) throw new NotFoundError("Order not found");
     const id = await orderEventId(orderId, "comment", requestKey);
-    await db.insert(orderEvents).values({
+    await writeOrderRow(db, orderId, db.insert(orderEvents).values({
         id,
         orderId,
         kind: "comment",
@@ -345,7 +345,7 @@ export async function addOrderComment(
         data: orderEventData(null),
         ...eventActorColumns(actor),
         createdAt: sql`unixepoch()`,
-    }).onConflictDoNothing({ target: orderEvents.id });
+    }).onConflictDoNothing({ target: orderEvents.id }));
     // A retry can refer to a comment older than the first timeline page.
     const [event] = await readTimelineEvents(db, and(eq(orderEvents.orderId, orderId), eq(orderEvents.id, id))!, actor, 1);
     if (!event) throw new NotFoundError("Comment not found");
@@ -395,7 +395,7 @@ export async function addOrderAppEvent(db: Database, input: AddOrderAppEventInpu
     const order = await db.select({ id: orders.id }).from(orders).where(eq(orders.id, input.orderId)).get();
     if (!order) throw new NotFoundError("Order not found");
     const id = await orderEventId(input.orderId, "app_event", input.requestKey ? `${input.pluginId}\0${input.requestKey}` : null);
-    await db.insert(orderEvents).values({
+    await writeOrderRow(db, input.orderId, db.insert(orderEvents).values({
         id,
         orderId: input.orderId,
         kind: "app_event",
@@ -410,7 +410,7 @@ export async function addOrderAppEvent(db: Database, input: AddOrderAppEventInpu
         actorId: null,
         actorAppId: input.pluginId,
         createdAt: sql`unixepoch()`,
-    }).onConflictDoNothing({ target: orderEvents.id });
+    }).onConflictDoNothing({ target: orderEvents.id }));
     return id;
 }
 
@@ -433,7 +433,7 @@ export async function deleteOrderComment(
     if (event.kind !== "comment" || !actor || presentedActorId(event) !== actor) {
         throw new ForbiddenError("You can delete only your own comments.");
     }
-    await db.delete(orderEvents).where(and(eq(orderEvents.id, eventId), eq(orderEvents.orderId, orderId)));
+    await writeOrderRow(db, orderId, db.delete(orderEvents).where(and(eq(orderEvents.id, eventId), eq(orderEvents.orderId, orderId))));
 }
 
 export const ORDER_TIMELINE_PAGE_SIZE = 50;

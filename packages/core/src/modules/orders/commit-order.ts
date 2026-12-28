@@ -140,13 +140,20 @@ export interface OrderCustomer {
     requireLiveAccount?: boolean;
 }
 
-/** A channel's part of the batch. */
+/**
+ * A channel's part of the batch. Every order takes rows it shares with other
+ * orders in one sequence, so that two wait for each other and never both ways:
+ * its customer, its own rows, app records, gift cards, then its SKUs in id
+ * order, and what `last` holds. The later a row, the shorter strangers wait.
+ */
 export interface OrderCommitPrelude {
     customer: OrderCustomer;
-    /** Before the stock moves: idempotency claims and the channel's fences. */
+    /** First: idempotency claims and the channel's fences. */
     before?: readonly SQLiteBatchItem[];
-    /** After the order's own rows: facts that reference the order (receipts, promotions, outbox claims). */
+    /** After the order's own rows: facts that reference the order (receipts, discounts, outbox claims). */
     after?: readonly SQLiteBatchItem[];
+    /** After the stock: what asks for the counters this order left, and the use of a code every buyer of a campaign shares. */
+    last?: readonly SQLiteBatchItem[];
 }
 
 export interface OrderCommitChannel {
@@ -180,12 +187,14 @@ export interface OrderCommitResult {
 }
 
 /**
- * Commits a fully priced order in one batch: the channel's claims, the stock
- * reservation (ledger v2, fresh: a new order id holds none), the customer,
- * the order, its lines, tax snapshots, cash-on-delivery state and app
- * discount facts, then the channel's own facts. Any failure rolls back all
- * of it. A batch that fails after committing (a lost response) resolves to
- * the committed order; a concurrent guest record and moving stock are retried.
+ * Commits a fully priced order in one batch: the channel's claims, the
+ * customer, the order, its lines, tax snapshots, cash-on-delivery state and app
+ * discount facts, the channel's own facts, and near the end the stock
+ * reservation (ledger v2, fresh: a new order id holds none): the other buyers
+ * of its SKUs wait only from there to the commit. Any failure rolls back all of
+ * it. A batch that fails after committing (a lost response) resolves to the
+ * committed order; a concurrent guest record is retried, and so are units that
+ * were sold meanwhile: read again, they are there or the order is refused.
  */
 export async function commitOrder(
     db: Database,
@@ -215,15 +224,14 @@ export async function commitOrder(
         if (preludeResult.status === "rejected") throw preludeResult.reason;
         const prelude = preludeResult.value;
 
-        const before = prelude.before ?? [];
-        const statements: SQLiteBatchItem[] = [
-            ...before,
-            ...reservation.statements,
+        const facts: SQLiteBatchItem[] = [
+            ...(prelude.before ?? []),
             ...orderRowStatements(db, plan, prelude.customer),
             ...buyerUploadAttachStatements(db, plan.order.id, uploadClaims),
             ...abandonedCheckoutStatements(db, plan),
             ...(prelude.after ?? []),
         ];
+        const statements: SQLiteBatchItem[] = [...facts, ...reservation.statements, ...(prelude.last ?? [])];
         let results: readonly unknown[];
         try {
             results = await safeBatch(db, statements) as readonly unknown[];
@@ -276,14 +284,14 @@ export async function commitOrder(
             throw error;
         }
 
+        const reserved = results.slice(facts.length, facts.length + reservation.statements.length);
+        await reservation.workOutCards(reserved);
         return {
             orderId: plan.order.id,
             customerId: prelude.customer.id,
             accountOwnerCustomerId: prelude.customer.accountOwnerCustomerId,
             alreadyCommitted: false,
-            availabilityTransitionVariantIds: reservation.availabilityTransitions(
-                results.slice(before.length, before.length + reservation.statements.length),
-            ),
+            availabilityTransitionVariantIds: reservation.availabilityTransitions(reserved),
         };
     }
 }
@@ -332,6 +340,7 @@ function prepareOrderReservation(
             // batch for it committed or rolled back as a whole).
             freshOrderIds: new Set([plan.order.id]),
             variantStates,
+            cardsLater: true,
             // Units at the locations the order's channel sells from (MARKETS-DESIGN D6).
             salesChannelId: plan.salesChannelId,
         },
@@ -395,6 +404,14 @@ function salesChannelIdValue(salesChannelId: string) {
 
 function customerStatements(db: Database, od: OrderFacts, customer: OrderCustomer): SQLiteBatchItem[] {
     const writes: SQLiteBatchItem[] = [];
+    if (!customer.createdBy) {
+        // First, so that what is asked of the record next stays true: a reset, an erasure or another order of it waits.
+        // Only when it last changed (the list's order): the order's contact never rewrites the customer,
+        // and its count and spend are the database's own (`customer_order_stats`).
+        writes.push(db.update(customers).set({
+            updatedAt: sql`unixepoch()`,
+        }).where(eq(customers.id, customer.id)));
+    }
     if (customer.requireLiveAccount) {
         writes.push(buildBatchGuard(db, sql`EXISTS (
             SELECT 1 FROM ${customers}
@@ -432,11 +449,6 @@ function customerStatements(db: Database, od: OrderFacts, customer: OrderCustome
           AND ${customers.deletedAt} IS NULL
           AND ${customers.erasedAt} IS NULL
     )`, ORDER_CUSTOMER_RETIRED) as SQLiteBatchItem);
-    // Only when it last changed (the list's order): the order's contact never rewrites the customer,
-    // and its count and spend are the database's own (`customer_order_stats`).
-    writes.push(db.update(customers).set({
-        updatedAt: sql`unixepoch()`,
-    }).where(eq(customers.id, customer.id)));
     if (customer.linkedBy && customer.accountOwnerCustomerId) {
         writes.push(linkedOrderHistory(db, {
             accountId: customer.accountOwnerCustomerId,

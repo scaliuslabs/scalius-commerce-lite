@@ -11,23 +11,25 @@ import type { ObjectTypeDeclaration } from "@scalius/shared/plugins/objects";
 import { compactPhone } from "@scalius/shared/phone-input";
 import { and, asc, eq, gt, gte, or, sql, type SQL } from "drizzle-orm";
 import { inJsonArray } from "../../utils/in-json-array";
-import { fillSlots, holdTypes, isStoredType, type ObjectSlots } from "../objects";
+import { fillSlots, isStoredType, type ObjectSlots, type StoredObjectType } from "../objects";
 
 const PAGE = 5_000;
 /** The longest country code: what a number typed without it may lack. */
 const COUNTRY_CODE_DIGITS = 3;
 
-type ContactType = { id: string; fieldsJson: string; slotsJson: string } & Pick<ObjectTypeDeclaration, "fields">;
+type ContactType = { id: string } & StoredObjectType & Pick<ObjectTypeDeclaration, "fields">;
 
 /** The types with a contact field as one scalar, for a statement the erasure sends anyway (`contactTypesOf`). */
 export function contactTypesSql(): SQL<string | null> {
-  return sql<string | null>`(SELECT json_group_array(json_object('id', marked.id, 'fields', marked.fields_json, 'slots', marked.slots_json))
+  return sql<string | null>`(SELECT json_group_array(json_object('id', marked.id, 'fields', marked.fields_json, 'slots', marked.slots_json,
+      'storefront', marked.storefront, 'events', marked.events, 'handles', marked.handle))
     FROM ${objectTypes} AS marked WHERE instr(marked.fields_json, '"contact":{') > 0)`;
 }
 
 export function contactTypesOf(scalar: string | null | undefined): ContactType[] {
-  return (JSON.parse(scalar ?? "[]") as Array<{ id: string; fields: string; slots: string }>)
-    .map((type) => ({ id: type.id, fields: JSON.parse(type.fields), fieldsJson: type.fields, slotsJson: type.slots }));
+  return (JSON.parse(scalar ?? "[]") as Array<{ id: string; fields: string; slots: string; storefront: number; events: number; handles: number }>)
+    .map((type) => ({ id: type.id, fields: JSON.parse(type.fields), fieldsJson: type.fields, slotsJson: type.slots,
+      storefront: Boolean(type.storefront), events: Boolean(type.events), handleEnabled: Boolean(type.handles) }));
 }
 
 /**
@@ -96,7 +98,6 @@ export async function eraseRecordContacts(db: Database, types: readonly ContactT
         u1: lost(slots.u1) ? null : sql`${objectRecords.u1}`, u2: lost(slots.u2) ? null : sql`${objectRecords.u2}`,
       }).where(and(eq(objectRecords.typeId, type.id), eq(objectRecords.id, row.id), eq(objectRecords.revision, row.revision), isStoredType(type.id, type))));
     }
-    statements.push(...holdTypes(db, [type.id]));
   }
   return statements;
 }

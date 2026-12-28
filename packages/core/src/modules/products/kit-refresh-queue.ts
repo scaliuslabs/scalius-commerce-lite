@@ -18,10 +18,11 @@
 // with a page cached in between. So a kit's pages are made new at most once a
 // drain (a minute) while its items sell.
 import { productVariants, systemKv, variantComponents } from "@scalius/database/schema";
-import { type Database, safeBatch } from "@scalius/database/client";
+import { type Database, holdRow, safeBatch } from "@scalius/database/client";
 import { advanceCacheDeps } from "@scalius/database/cache-dep-writes";
 import { cacheDep } from "@scalius/shared/cache-deps";
-import { and, asc, eq, gt, lt, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, lt, sql } from "drizzle-orm";
+import { systemKvAsRead } from "../../utils/system-kv";
 import { catalogProjectionRefreshStatements } from "./catalog-projections";
 
 export const KIT_ITEMS_QUEUE_PREFIX = "catalog:kit-items:";
@@ -40,6 +41,10 @@ export function kitItemsQueued() {
  * the items whose kits are all done and moves the last one's cursor. Each
  * removal and cursor move is a compare-and-set on the value read (its version
  * included), so an item noted again meanwhile stays queued, on every engine.
+ *
+ * It takes the items' rows first, then the listing rows, then the clock, as the
+ * order that sells an item does (its SKU, that SKU's note, the listing row, the
+ * clock at its commit): the two then wait for each other, never both ways.
  */
 export async function refreshQueuedKitItems(
     db: Database,
@@ -80,15 +85,16 @@ export async function refreshQueuedKitItems(
     for (const row of taken) if (row.key !== partial?.key) done.set(row.key, row.cursor);
     const productIds = [...fresh];
     const statements = [
-        ...catalogProjectionRefreshStatements(db, productIds, { facets: false }),
-        ...(productIds.length > 0 ? [advanceCacheDeps(db, productIds.map((id) => cacheDep.product(id)))] : []),
+        ...[...done.keys(), ...(partial ? [partial.key] : [])].sort().map((key) => holdRow(db, systemKv, eq(systemKv.key, key))),
         ...(done.size > 0
-            ? [db.delete(systemKv).where(or(...[...done].map(([key, cursor]) => and(eq(systemKv.key, key), eq(systemKv.value, cursor))))!)]
+            ? [db.delete(systemKv).where(systemKvAsRead([...done].map(([key, value]) => ({ key, value }))))]
             : []),
         ...(partial
             // The same version, the cursor moved: a note meanwhile changed the version, so this matches nothing.
             ? [db.update(systemKv).set({ value: `${partial.cursor.slice(0, partial.cursor.indexOf("|") + 1)}${partial.productId!}` }).where(and(eq(systemKv.key, partial.key), eq(systemKv.value, partial.cursor)))]
             : []),
+        ...catalogProjectionRefreshStatements(db, productIds, { facets: false }),
+        ...(productIds.length > 0 ? [advanceCacheDeps(db, productIds.map((id) => cacheDep.product(id)))] : []),
     ];
     if (statements.length > 0) await safeBatch(db, statements as never);
     return { processed: productIds.length, done: !more };

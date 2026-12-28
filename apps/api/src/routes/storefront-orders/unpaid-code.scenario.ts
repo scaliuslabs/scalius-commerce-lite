@@ -309,7 +309,8 @@ export function unpaidCodeTests(open: () => Promise<UnpaidCodeStore> | UnpaidCod
     await leaveUnpaid(shop, RINA, "ONCE");
     // As it stood before: the use still counted.
     await shop.run("DELETE FROM promotion_redemption_releases");
-    await shop.run("UPDATE promotion_usage SET uses = 1, discount_minor = 5000");
+    // The row "*" counts nothing: on PostgreSQL the orders of a code meet on it (postgres-trigger-holds.ts).
+    await shop.run("UPDATE promotion_usage SET uses = 1, discount_minor = 5000 WHERE currency_code <> '*'");
     expect(await shop.checkout(KARIM, "ONCE", "cod")).toMatchObject(REFUSED);
     await shop.run(PAST_RELEASES);
     expect(await shop.checkout(KARIM, "ONCE", "cod")).toMatchObject(ACCEPTED);

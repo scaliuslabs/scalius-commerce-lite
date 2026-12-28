@@ -3,7 +3,7 @@
 // erasure that commits between the writer's read and its batch refuses the
 // write as a conflict. The database refuses the same writes for every other
 // writer (migration 0191's triggers raise the same marker).
-import { buildBatchGuard, isBatchGuardError, type Database } from "@scalius/database/client";
+import { buildBatchGuard, holdRows, isBatchGuardError, type Database } from "@scalius/database/client";
 import { customers } from "@scalius/database/schema";
 import { sql, type SQL } from "drizzle-orm";
 import { ConflictError, NotFoundError } from "@scalius/core/errors";
@@ -11,13 +11,13 @@ import { ConflictError, NotFoundError } from "@scalius/core/errors";
 /** The guard's marker, and the message migration 0191's triggers raise. */
 export const CUSTOMER_ERASED = "CUSTOMER_ERASED";
 
-/** Fails the batch unless the customer exists, is not erased and `also` holds for its row. */
+/** Fails the batch unless the customer exists, is not erased and `also` holds for its row, which stays so until the batch commits. */
 export function customerNotErasedGuard(db: Database, customerId: string, also?: SQL) {
-    return buildBatchGuard(db, sql`EXISTS (
+    return [...holdRows(db, customers, customerId), buildBatchGuard(db, sql`EXISTS (
         SELECT 1 FROM ${customers}
         WHERE ${customers.id} = ${customerId} AND ${customers.erasedAt} IS NULL
         ${also ? sql`AND ${also}` : sql``}
-    )`, CUSTOMER_ERASED);
+    )`, CUSTOMER_ERASED)];
 }
 
 /** The guard above or a 0191 trigger refused the write. */

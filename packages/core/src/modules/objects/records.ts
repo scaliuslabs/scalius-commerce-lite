@@ -19,9 +19,9 @@
 // A read holds only through an index the type has and has built (build.ts).
 
 import type { Database } from "@scalius/database/client";
-import { batchGuardedInteger, buildBatchGuard, isBatchGuardError, isDatabaseError, safeBatch } from "@scalius/database/client";
+import { batchGuardedInteger, buildBatchGuard, holdRow, holdRows, isBatchGuardError, isDatabaseError, safeBatch } from "@scalius/database/client";
 import { objectRecords, objectTypes } from "@scalius/database/schema";
-import { and, asc, desc, eq, gt, lt, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, isNotNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import type { AppObjectCommit } from "@scalius/shared/checkout-app-facts";
@@ -34,8 +34,8 @@ import { storeCurrencyCodeSql, storeCurrencyFromCode, storeDecimalPlacesFromCode
 import { OBJECT_BATCH_MAX_OPS, OBJECT_INDEX_COLUMNS, type ObjectQueryPlan, type ObjectWhere } from "@scalius/shared/plugins/app-storage";
 import { decodeCursor, encodeCursor, planQuery, requireRecord, requireRecordId, storedWhere } from "./index-encoding";
 import {
-  fillSlots, guessObjectType, holdTypes, indexBuilding, installedSlots, isStoredType, objectTypeState, ownSlots, parseBuild, reopenSlots, sawObjectType, SLOT_COLUMNS, slotSql, totalSlot,
-  type ObjectSlots, type ObjectTypeState, type SlotColumn, type StoredObjectType,
+  declaredObjectType, fillSlots, guessObjectType, indexBuilding, installedSlots, isStoredType, objectTypeState, ownSlots, parseBuild, reopenSlots, sawObjectType, SLOT_COLUMNS, slotSql, totalSlot,
+  stateUnder, type ObjectSlots, type ObjectTypeFlags, type ObjectTypeState, type SlotColumn, type StoredObjectType,
 } from "./slots";
 
 /** Filters by field, as the caller gave them (`storedWhere`). */
@@ -180,12 +180,29 @@ function requireExpectedRevision(value: unknown, required: boolean): ObjectExpec
 
 /** The statements of one atomic write and how to read its result back. */
 interface PlannedWrite {
+  /** What the operations only check, held (`recordHolds`). */
+  holds: BatchItem<"sqlite">[];
   guards: unknown[];
   writes: unknown[];
   /** Index in `writes` of each operation's write (null: none). */
   writeIndex: Array<number | null>;
   /** By type: slots of another version of the app a record cannot fill. */
   unfilled: Map<string, string[]>;
+}
+
+/**
+ * What a batch checks and does not write, held until it commits: "a goes to 0 if b is unchanged" beside "b goes to 0 if
+ * a is unchanged" would else both pass. A record that must not exist cannot be held: such a check holds its type, and so
+ * does each write of a batch that checks something. A batch that only writes, each record at the revision it saw, holds
+ * nothing: two of them meet on the record itself.
+ */
+function recordHolds(db: Database, namespace: string, operations: readonly ObjectOperation[]): BatchItem<"sqlite">[] {
+  if (!operations.some((operation) => operation?.op === "check")) return [];
+  const types = operations.filter((operation) => operation.op !== "check" || operation.expectedRevision === null).map((operation) => objectTypeId(namespace, operation.object));
+  const checked = operations.filter((operation) => operation.op === "check" && operation.expectedRevision !== null)
+    .map((operation) => ({ typeId: objectTypeId(namespace, operation.object), id: requireRecordId(operation.id) }))
+    .sort((left, right) => (`${left.typeId}\u0000${left.id}` < `${right.typeId}\u0000${right.id}` ? -1 : 1));
+  return [...holdRows(db, objectTypes, types), ...checked.map(({ typeId, id }) => holdRow(db, objectRecords, sql`${objectRecords.typeId} = ${typeId} AND ${objectRecords.id} = ${id}`))];
 }
 
 function planRecordWrites(
@@ -198,7 +215,7 @@ function planRecordWrites(
   installed: ReadonlyMap<string, ReadonlySet<string>>,
 ): PlannedWrite {
   const seen = new Set<string>();
-  const planned: PlannedWrite = { guards: [], writes: [], writeIndex: [], unfilled: new Map() };
+  const planned: PlannedWrite = { holds: recordHolds(db, namespace, operations), guards: [], writes: [], writeIndex: [], unfilled: new Map() };
   operations.forEach((operation, index) => {
     if (typeof operation !== "object" || operation === null || !["put", "delete", "check"].includes(operation.op)) {
       throw new ObjectError("object_invalid_batch", "Each operation is { op: \"put\" | \"delete\" | \"check\", object, id, … }.");
@@ -236,7 +253,9 @@ function planRecordWrites(
     const { data, json } = requireRecord(checked.data);
     if (!statuses.includes(status)) throw new ObjectError("object_invalid", "Only storefront objects have draft or published status.");
     if (operation.handle !== undefined && (!declaration.handle || (operation.handle !== null && !OBJECT_HANDLE_PATTERN.test(operation.handle)))) throw new ObjectError("object_invalid", "This object does not accept that handle.");
-    const { columns, unfilled } = fillSlots(stored(operation.object), data, new Set([...ownSlots(declaration), ...installed.get(operation.object) ?? []]));
+    // Its state is the stored type's to give, as its columns are: a run of another version writes what the type is now.
+    const type = stored(operation.object);
+    const { columns, unfilled } = fillSlots(type, data, new Set([...ownSlots(declaration), ...installed.get(operation.object) ?? []]));
     if (unfilled.length) planned.unfilled.set(operation.object, [...planned.unfilled.get(operation.object) ?? [], ...unfilled]);
     // A write advances the record's revision and (cdep trigger, 0110) the
     // object's storefront key.
@@ -244,10 +263,8 @@ function planRecordWrites(
       typeId: objectTypeId(namespace, operation.object),
       id: recordId,
       dataJson: json,
-      status,
-      handle: operation.handle ?? null,
-      pub: declaration.storefront && status === "published",
-      ev: declaration.events,
+      handle: type.handleEnabled ? operation.handle ?? null : null,
+      ...stateUnder(type, operation.status),
       position: operation.position ?? 0,
       revision: 1,
       ...columns,
@@ -278,7 +295,7 @@ function planRecordWrites(
     const typeIds = written.map((name) => objectTypeId(namespace, name));
     // Read together with the revisions: what a slot left unfilled reopens is built on what the type builds now.
     planned.guards.push(buildBatchGuard(db, and(...written.map((name, at) => isStoredType(typeIds[at]!, { ...stored(name), ...(planned.unfilled.has(name) ? {} : { buildJson: undefined }) })))!, SHAPE_MARKER));
-    planned.writes.push(...holdTypes(db, typeIds), ...[...planned.unfilled].map(([name, slots]) => reopenSlots(db, objectTypeId(namespace, name), stored(name).buildJson ?? null, slots)));
+    planned.writes.push(...[...planned.unfilled].map(([name, slots]) => reopenSlots(db, objectTypeId(namespace, name), stored(name).buildJson ?? null, slots)));
   }
   return planned;
 }
@@ -329,7 +346,7 @@ export async function writeObjectRecords(
     operations = operations.map((operation) => {
       if (operation.op !== "put" || operation.status !== undefined || !objects(operation.object).storefront) return operation;
       const row = current.find((entry) => entry.typeId === objectTypeId(namespace, operation.object) && entry.id === operation.id);
-      return { ...operation, status: row?.status ?? "draft", expectedRevision: operation.expectedRevision === undefined ? row?.revision ?? null : operation.expectedRevision };
+      return { ...operation, status: stateUnder(declaredObjectType(objects(operation.object)), row?.status).status, expectedRevision: operation.expectedRevision === undefined ? row?.revision ?? null : operation.expectedRevision };
     });
   }
   const needsCurrency = operations.some((operation) => operation.op === "put" && objects(operation.object).fields.some((field) => field.type === "money" || field.type === "list.money"));
@@ -337,7 +354,7 @@ export async function writeObjectRecords(
   const types = new Map<string, StoredObjectType>();
   const installed = new Map<string, ReadonlySet<string>>();
   const stored = (name: string) => {
-    const known = types.get(name) ?? guessObjectType(objectTypeId(namespace, name), objects(name));
+    const known = types.get(name) ?? guessObjectType(db, objectTypeId(namespace, name), objects(name));
     types.set(name, known);
     return known;
   };
@@ -346,7 +363,7 @@ export async function writeObjectRecords(
       const typeId = objectTypeId(namespace, name);
       const [state] = await objectTypeState(db, typeId);
       if (!state) throw new ObjectError("object_undeclared_type", `The store has no object type "${name}" of this app.`);
-      types.set(name, sawObjectType(typeId, state));
+      types.set(name, sawObjectType(db, typeId, state));
       installed.set(name, installedSlots(state));
     }
   };
@@ -361,9 +378,15 @@ export async function writeObjectRecords(
       await readTypes(unread);
       planned = planRecordWrites(db, namespace, objects, operations, context, stored, installed);
     }
-    results = await safeBatch(db, [...planned.guards, ...planned.writes] as never) as unknown[];
+    results = (await safeBatch(db, [...planned.holds, ...planned.guards, ...planned.writes] as never) as unknown[]).slice(planned.holds.length);
     break;
   } catch (error) {
+    // Refused by a guess of the type, not by the type: what it is now decides.
+    const guessed = error instanceof ObjectError ? [...put].filter((name) => !installed.has(name)) : [];
+    if (guessed.length) {
+      await readTypes(guessed);
+      continue;
+    }
     if (isBatchGuardError(error, SHAPE_MARKER) && attempt < SHAPE_ATTEMPTS) {
       await readTypes(put);
       continue;
@@ -409,7 +432,7 @@ export async function deleteObjectRecord(
   const recordId = requireRecordId(id);
   if (expectedRevision !== undefined) {
     // The guard proves the record existed at that revision, so the delete removed it.
-    await writeObjectRecords(db, namespace, () => ({ fields: [], indexes: [], unique: [], storefront: false, events: false } as unknown as ObjectTypeDeclaration), [
+    await writeObjectRecords(db, namespace, () => ({ fields: [], indexes: [], unique: [], storefront: false, events: false, handle: false } as unknown as ObjectTypeDeclaration), [
       { op: "delete", object, id: recordId, expectedRevision },
     ]);
     return expectedRevision !== null;
@@ -421,12 +444,19 @@ export async function deleteObjectRecord(
   return deleted.length > 0;
 }
 
-/** The type's storefront visibility moves every record at once (OBJECT_RECORD_MACHINE's storefront_on / storefront_off), in the write that changes the type. */
-export const restateRecords = (db: Database, typeId: string, type: Pick<ObjectTypeDeclaration, "storefront" | "events" | "handle">) => db.update(objectRecords).set({
+/**
+ * The type's storefront visibility moves every record at once (OBJECT_RECORD_MACHINE's storefront_on / storefront_off), in
+ * the write that changes the type, and once more for those added beside it (build.ts). One that is right is not written.
+ */
+export const restateRecords = (db: Database, typeId: string, type: ObjectTypeFlags) => db.update(objectRecords).set({
   status: type.storefront ? sql`CASE WHEN ${objectRecords.status} = 'active' THEN 'draft' ELSE ${objectRecords.status} END` : "active",
   pub: type.storefront ? sql`CASE WHEN ${objectRecords.status} = 'published' THEN 1 ELSE 0 END` : false, ev: type.events,
-  ...(!type.handle ? { handle: null } : {}),
-}).where(eq(objectRecords.typeId, typeId));
+  ...(!type.handleEnabled ? { handle: null } : {}),
+}).where(and(eq(objectRecords.typeId, typeId), or(
+  ne(objectRecords.ev, type.events),
+  type.storefront ? eq(objectRecords.status, "active") : ne(objectRecords.status, "active"),
+  type.handleEnabled ? undefined : isNotNull(objectRecords.handle),
+)));
 
 // ── Commits with an order ────────────────────────────────────────────────
 
@@ -435,7 +465,7 @@ export const restateRecords = (db: Database, typeId: string, type: Pick<ObjectTy
  * the order commit only has to write it (a checkout.discounts or cart.validate `commit`).
  * Throws the storage refusal for a record that is too large or not indexable.
  */
-export function prepareAppObjectCommit(input: {
+export function prepareAppObjectCommit(db: Database, input: {
   pluginId: string;
   point: AppObjectCommit["point"];
   object: string;
@@ -451,17 +481,25 @@ export function prepareAppObjectCommit(input: {
   const checked = prepareObjectData(input.declaration, raw.data, input.context ?? { currencyCode: "USD", decimalPlaces: 2 });
   if (!checked.ok) throw new ObjectError("object_invalid", "Check the object fields.", checked.issues);
   const { data, json } = requireRecord(checked.data);
+  const own = ownSlots(input.declaration);
+  const fill = (type: StoredObjectType) => fillCommit(type, json, own);
+  let filled: ReturnType<typeof fill>;
+  try {
+    filled = fill(guessObjectType(db, objectTypeId(input.pluginId, input.object), input.declaration));
+  } catch (error) {
+    if (!(error instanceof ObjectError)) throw error;
+    // Refused by a guess of the type: the app's own declaration decides now, and the order's batch asks what it is (`refreshAppObjectCommits`).
+    filled = fill(declaredObjectType(input.declaration));
+  }
   return {
     pluginId: input.pluginId,
     point: input.point,
     object: input.object,
-    public: input.declaration.storefront,
-    events: input.declaration.events,
     id: input.id === null ? null : requireRecordId(input.id),
     expectedRevision: input.expectedRevision,
     dataJson: json,
-    own: [...ownSlots(input.declaration)],
-    ...fillCommit(guessObjectType(objectTypeId(input.pluginId, input.object), input.declaration), json, ownSlots(input.declaration)),
+    own: [...own],
+    ...filled,
   };
 }
 
@@ -480,7 +518,7 @@ export async function refreshAppObjectCommits(db: Database, commits: readonly Ap
     const typeId = objectTypeId(commit.pluginId, commit.object);
     const [state] = await objectTypeState(db, typeId);
     if (!state) return false;
-    Object.assign(commit, fillCommit(sawObjectType(typeId, state), commit.dataJson, new Set(commit.own)));
+    Object.assign(commit, fillCommit(sawObjectType(db, typeId, state), commit.dataJson, new Set(commit.own)));
   }
   return true;
 }
@@ -506,15 +544,16 @@ export function appObjectCommitStatements(db: Database, commits: readonly AppObj
     const unchanged = commit.unfilled.length ? commit.type : { ...commit.type, buildJson: undefined };
     // A slot of another version it cannot fill is reopened on what the type builds now: unread, the type is read first (`refreshAppObjectCommits`).
     const known = commit.unfilled.length && commit.type.buildJson === undefined ? sql`1 = 0` : isStoredType(typeId, unchanged);
+    // The orders of a buyer's points, or of one slot, meet on the record: the second waits, and is asked at the revision the first left.
+    if (commit.expectedRevision !== null) guards.push(holdRow(db, objectRecords, target!));
     guards.push(db.select({ batchGuard: batchGuardedInteger(unmoved, batchGuardedInteger(known, sql`1`, APP_OBJECT_TYPE_CHANGED), APP_OBJECT_COMMIT_CONFLICT) }).from(sql`(SELECT 1) AS batch_guard_source`));
-    writes.push(...holdTypes(db, [typeId]), ...(commit.unfilled.length ? [reopenSlots(db, typeId, commit.type.buildJson ?? null, commit.unfilled)] : []));
+    if (commit.unfilled.length) writes.push(reopenSlots(db, typeId, commit.type.buildJson ?? null, commit.unfilled));
     const columns = commit.columns;
-    writes.push(db.insert(objectRecords).values({
+    const insert = db.insert(objectRecords).values({
       typeId: objectTypeId(commit.pluginId, commit.object),
       id,
       dataJson: commit.dataJson,
-      status: commit.public ? "draft" : "active",
-      ev: commit.events,
+      ...stateUnder(commit.type),
       revision: 1,
       k1: columns.k1 ?? null,
       k2: columns.k2 ?? null,
@@ -525,7 +564,9 @@ export function appObjectCommitStatements(db: Database, commits: readonly AppObj
       totalsJson: columns.totalsJson ?? null,
       createdAt: sql`unixepoch()`,
       updatedAt: sql`unixepoch()`,
-    }).onConflictDoUpdate({
+    });
+    // A record that must be new is only inserted: one another order made meanwhile refuses this one.
+    writes.push(commit.expectedRevision === null ? insert : insert.onConflictDoUpdate({
       target: [objectRecords.typeId, objectRecords.id],
       set: {
         dataJson: sql`excluded.data_json`,

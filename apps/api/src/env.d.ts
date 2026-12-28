@@ -202,6 +202,8 @@ interface Env {
   CREDENTIAL_ENCRYPTION_KEY?: string;
   // Optional: limits of this one store, JSON names and values (`pnpm limits`, docs/HOSTING.md).
   SCALIUS_LIMITS?: string;
+  // Optional: settings the host fixes over the saved ones (packages/core/src/settings-store/fixed-settings.ts).
+  SCALIUS_SETTINGS?: string | Record<string, Record<string, unknown>>;
 
   // Optional relational provider selection (only for non-D1 deployments).
   DATABASE_PROVIDER?: "d1" | "turso" | "postgres";
@@ -209,6 +211,8 @@ interface Env {
   TURSO_AUTH_TOKEN?: string;
   POSTGRES_DATABASE_URL?: string;
   HYPERDRIVE?: Hyperdrive;
+  // The way to PostgreSQL a host hands over, before either address (packages/database/src/postgres-connection.ts).
+  POSTGRES_CONNECTION?: import("@scalius/database/postgres-connection").PostgresConnection;
   // Operations-only cutover switch.
   DATABASE_MIGRATION_FREEZE?: string;
 
@@ -246,7 +250,6 @@ declare module "cloudflare:workers" {
     protected ctx: ExecutionContext<Props>;
     fetch?(request: Request): Promise<Response>;
   }
-  export const env: Env;
   export abstract class DurableObject<E = unknown> {
     protected ctx: DurableObjectState;
     protected env: E;

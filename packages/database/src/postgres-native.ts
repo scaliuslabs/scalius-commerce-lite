@@ -1,5 +1,5 @@
 import { Client as PgClient } from "pg";
-import type { PostgresFullResult, PostgresHttpConnection } from "./postgres-callbacks";
+import type { PostgresConnection, PostgresFullResult, PostgresStatement, PostgresTransaction } from "./postgres-connection";
 
 interface NativePostgresResult {
   rows: unknown[][];
@@ -11,6 +11,7 @@ interface NativePostgresClient {
   query(config: {
     text: string;
     values?: unknown[];
+    name?: string | undefined;
     rowMode: "array";
   }): Promise<NativePostgresResult | NativePostgresResult[]>;
   end(): Promise<void>;
@@ -38,30 +39,24 @@ function toPostgresFullResult(result: NativePostgresResult | NativePostgresResul
   };
 }
 
-function postgresBeginSql(
-  isolationLevel: "ReadCommitted" | "RepeatableRead" | "Serializable",
-  readOnly: boolean,
-): string {
-  const isolation = isolationLevel === "ReadCommitted"
-    ? "READ COMMITTED"
-    : isolationLevel === "RepeatableRead"
-      ? "REPEATABLE READ"
-      : "SERIALIZABLE";
-  return `BEGIN ISOLATION LEVEL ${isolation} ${readOnly ? "READ ONLY" : "READ WRITE"}`;
+const LEVEL = { ReadCommitted: "READ COMMITTED", RepeatableRead: "REPEATABLE READ" } as const;
+
+function postgresBeginSql({ isolation, readOnly }: PostgresTransaction): string {
+  return `BEGIN ISOLATION LEVEL ${LEVEL[isolation]} ${readOnly ? "READ ONLY" : "READ WRITE"}`;
 }
 
 /**
  * Native PostgreSQL transport for a normal connection string or a Cloudflare
- * Hyperdrive connection string. Each operation owns and closes its client;
- * Hyperdrive supplies the regional pool in production.
+ * Hyperdrive connection string. Each transaction owns and closes its client;
+ * Hyperdrive supplies the regional pool in production, and with it the plans
+ * kept by name.
  */
 export function connectNativePostgres(
   connectionString: string,
   options: NativePostgresConnectionOptions = {},
-): PostgresHttpConnection {
+): PostgresConnection {
   const createClient = options.createClient ?? ((url: string) =>
     new PgClient({ connectionString: url, pipeline: true }) as unknown as NativePostgresClient);
-  const descriptors = new WeakMap<object, { sql: string; params: readonly unknown[] }>();
 
   const withClient = async <T>(
     operation: (client: NativePostgresClient) => Promise<T>,
@@ -91,66 +86,27 @@ export function connectNativePostgres(
     return outcome.value;
   };
 
-  const execute = async (
-    client: NativePostgresClient,
-    descriptor: { sql: string; params: readonly unknown[] },
-  ): Promise<PostgresFullResult> => toPostgresFullResult(await client.query({
-    text: descriptor.sql,
-    values: [...descriptor.params],
-    rowMode: "array",
-  }));
+  const send = async (client: NativePostgresClient, { text, values, name }: PostgresStatement): Promise<PostgresFullResult> =>
+    toPostgresFullResult(await client.query({ text, values: [...values], name, rowMode: "array" }));
 
   return {
-    query(sql, params) {
-      const descriptor = { sql, params };
-      let standalone: Promise<PostgresFullResult> | undefined;
-      const query = {
-        then<TResult1 = PostgresFullResult, TResult2 = never>(
-          onfulfilled?: ((value: PostgresFullResult) => TResult1 | PromiseLike<TResult1>) | null,
-          onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null,
-        ): PromiseLike<TResult1 | TResult2> {
-          standalone ??= withClient((client) => execute(client, descriptor));
-          return standalone.then(onfulfilled, onrejected);
-        },
-      } satisfies PromiseLike<PostgresFullResult>;
-      descriptors.set(query, descriptor);
-      return query;
-    },
-    async transaction(queries, transactionOptions) {
-      const statements = queries.map((query) => {
-        const descriptor = descriptors.get(query as object);
-        if (!descriptor) {
-          throw new Error("Native PostgreSQL transaction received a foreign query object.");
-        }
-        return descriptor;
+    run: (statements, how) => withClient(async (client) => {
+      const begun = client.query({ text: postgresBeginSql(how), rowMode: "array" });
+      // A write's is answered before anything else is sent: after a refused BEGIN each statement would be saved alone.
+      if (!how.readOnly) await begun;
+      // Sent together, in order, in one trip, COMMIT with them: no row stays locked while an answer
+      // travels. After a failure the server refuses the rest, so the first refusal is the cause,
+      // and its COMMIT is a ROLLBACK.
+      const settled = await Promise.allSettled([
+        begun,
+        ...statements.map((statement) => send(client, statement)),
+        client.query({ text: "COMMIT", rowMode: "array" }),
+      ]);
+      const results = settled.map((result) => {
+        if (result.status === "rejected") throw result.reason;
+        return result.value;
       });
-      return await withClient(async (client) => {
-        await client.query({
-          text: postgresBeginSql(
-            transactionOptions.isolationLevel,
-            transactionOptions.readOnly,
-          ),
-          rowMode: "array",
-        });
-        try {
-          // Sent together, in order, in one trip. After a failure the server refuses the rest, so
-          // the first refusal is the cause; COMMIT goes only once every statement has answered.
-          const settled = await Promise.allSettled(statements.map((statement) => execute(client, statement)));
-          const results = settled.map((result) => {
-            if (result.status === "rejected") throw result.reason;
-            return result.value;
-          });
-          await client.query({ text: "COMMIT", rowMode: "array" });
-          return results;
-        } catch (error) {
-          try {
-            await client.query({ text: "ROLLBACK", rowMode: "array" });
-          } catch {
-            // Preserve the query failure; closing the client discards the session.
-          }
-          throw error;
-        }
-      });
-    },
+      return results.slice(1, -1) as PostgresFullResult[];
+    }),
   };
 }

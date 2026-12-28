@@ -17,7 +17,7 @@ export type DatabaseErrorKind =
   | "foreign_key"
   /** A CHECK or NOT NULL constraint, or a trigger raising a prose message, refused the row. */
   | "check"
-  /** The write lost a race (serialization failure, deadlock, busy or locked writer) and ran nothing: retry it. */
+  /** The write lost a race (serialization failure, deadlock, busy or locked writer, a row held too long) and saved nothing: it may run again. */
   | "write_conflict"
   /** The database could not be reached, was restarted or is overloaded: worth trying again. Whether the statement ran is `ranNothing`. */
   | "unavailable"
@@ -337,7 +337,7 @@ export function postgresDatabaseError(error: unknown): DatabaseError {
   const message = messageOf(error);
   const constraint = ownString(source, "constraint");
   const base = { provider: "postgres" as const, message, code, cause: error };
-  if (code === "40001" || code === "40P01") return new DatabaseError({ ...base, kind: "write_conflict" });
+  if (code === "40001" || code === "40P01" || code === "55P03") return new DatabaseError({ ...base, kind: "write_conflict" });
   // The driver sends text as UTF-8, so the one sequence PostgreSQL refuses in it is a NUL character.
   if (code === "22021") return new DatabaseError({ ...base, kind: "check", constraint: NUL_CHARACTER });
   if (code === "23505") return new DatabaseError({ ...base, kind: "unique", constraint });

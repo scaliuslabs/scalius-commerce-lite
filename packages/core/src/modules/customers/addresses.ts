@@ -14,7 +14,7 @@
 //   (`skipValidation`): it is stored as typed and marked validation_skipped,
 //   but never an empty one: it still needs a name or first line, and a place
 //   when its country asks for one (`missingAddressIdentity`).
-import type { Database } from "@scalius/database/client";
+import { safeBatch, type Database } from "@scalius/database/client";
 import { addressCountry } from "@scalius/shared/place-fields";
 import { CUSTOMER_ADDRESS_ID_PREFIX, customerAddresses, customers, placeAddressFieldSql, places } from "@scalius/database/schema";
 import {
@@ -480,14 +480,13 @@ export async function createCustomerAddress(
     });
     const writes = [
         // The record read above is still live and not erased when the batch runs.
-        customerNotErasedGuard(db, customerId, sql`${customers.deletedAt} IS NULL`),
+        ...customerNotErasedGuard(db, customerId, sql`${customers.deletedAt} IS NULL`),
         insert,
         ...(makeDefault ? defaultWrites(db, customerId, id) : []),
         ...(input.isDefaultBilling === true ? defaultBillingWrites(db, customerId, id) : []),
     ];
     try {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Drizzle D1 batch tuple typing.
-        await db.batch(writes as any);
+        await safeBatch(db, writes as never);
     } catch (error) {
         if (!isCustomerErasedError(error)) throw error;
         const current = await db.select({ erasedAt: customers.erasedAt, deletedAt: customers.deletedAt })

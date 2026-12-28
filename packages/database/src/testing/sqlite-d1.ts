@@ -20,6 +20,8 @@ import type { Database } from "../types";
 import { compiledMigrationSql, migratedImage, restoreMigratedImage } from "./migrated-image";
 import { applicationStatements, shadowFromEnvironment } from "./shadow";
 import { recordCensusStatement } from "./statement-census";
+import { batchAsWritten } from "../batch-helper";
+import { checkBatchRules, checkSentAlone } from "./batch-rules";
 import "./statement-writers";
 
 export { createSqliteClock, type SqliteClock } from "./sqlite-clock";
@@ -237,9 +239,10 @@ function statement(
       refuseNulValues(next, "d1");
       return statement(sqlite, query, sqliteValues(next), hooks);
     },
-    all: () => d1Errors(() => execute(sqlite, query, values, hooks)),
-    run: () => d1Errors(() => execute(sqlite, query, values, hooks)),
+    all: () => d1Errors(() => (checkSentAlone(query), execute(sqlite, query, values, hooks))),
+    run: () => d1Errors(() => (checkSentAlone(query), execute(sqlite, query, values, hooks))),
     raw: () => d1Errors(() => {
+      checkSentAlone(query);
       assertD1ParameterLimit(values);
       hooks.onQuery?.(query, values);
       recordCensusStatement(query);
@@ -248,6 +251,7 @@ function statement(
       return prepared.all(...values) as unknown as SQLOutputValue[][];
     }),
     first: (column) => d1Errors(() => {
+      checkSentAlone(query);
       const row = execute(sqlite, query, values, hooks).results[0];
       return column ? row?.[column] ?? null : row ?? null;
     }),
@@ -287,6 +291,12 @@ export function sqliteTransaction<T>(sqlite: DatabaseSync, work: () => T): T {
   }
 }
 
+/** The text of a statement as its caller built it: a raw one (`db.run(sql)`) says it in another way. */
+function statementText(entry: unknown): string {
+  const statement = entry as { toSQL?(): { sql: string }; getQuery?(): { sql: string } };
+  return (statement.toSQL?.() ?? statement.getQuery!()).sql;
+}
+
 /**
  * A D1Database binding over node:sqlite. `batch` is all-or-nothing like D1.
  * The binding applies D1's limits to its connection itself, so no caller
@@ -298,6 +308,8 @@ export function createSqliteD1Binding(sqlite: DatabaseSync, hooks: SqliteD1Hooks
   const binding = {
     prepare: (query: string) => statement(sqlite, query, [], hooks),
     async batch(statements: SqliteD1Statement[]) {
+      const sent = statements.map(({ query }) => query);
+      checkBatchRules(batchAsWritten.getStore()?.map(statementText) ?? sent, sent);
       await hooks.beforeBatch?.(sqlite, statements);
       return d1Errors(() => sqliteTransaction(sqlite, () => statements.map((entry) => entry.execute())));
     },

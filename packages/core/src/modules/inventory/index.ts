@@ -27,7 +27,6 @@ export { checkAndAlertLowStock, refreshLowStockAlerts, setLowStockThreshold } fr
 export type { LowStockAlertResult } from "./alerts";
 export {
   foldInventoryLedgerV2,
-  buildInventoryLedgerV2Edge,
   getActiveReservationGeneration,
   getNextReservationGeneration,
   getReservationGenerationBalances,
@@ -38,7 +37,6 @@ export type {
   InventoryCounterState,
   InventoryLedgerPool,
   InventoryLedgerV2Event,
-  InventoryLedgerV2EdgeFields,
   ReservationGenerationBalance,
 } from "./ledger-v2";
 export {
@@ -57,8 +55,7 @@ export type { StockAdjustResult, StockSetResult } from "./stock-adjustment";
 export * from "./inventory-label-artifacts";
 export * from "./inventory-movement-artifacts";
 export { acknowledgeLowStockAlert, setDefaultLowStockThreshold } from "./alerts";
-export { buildStockMovementClaim } from "./stock-movement-claims";
-export type { StockMovementClaimType } from "./stock-movement-claims";
+export { movedInteger, movedSku, movedText, stockMoveStatements, type StockMove } from "./stock-moves";
 export * from "./stock-commands";
 export * from "./unit-costs";
 export * from "./suppliers";

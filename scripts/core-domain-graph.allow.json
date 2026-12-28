@@ -3,9 +3,6 @@
     "Directed dependencies between packages/core/src/modules domains (type imports included).",
     "scripts/core-domain-graph.test.mjs fails on any edge not listed here and on any listed edge the code no longer has.",
     "cycles lists the strongly connected domain groups these edges allow. It is empty: the domain graph is a DAG (docs/ARCHITECTURE.md lists its layers), and a dependency that would close a cycle needs a design change, not an allowlist entry.",
-    "navigation -> products: a menu link is ready only when the product's page opens, and that rule is written once, in products (public-eligibility.ts); products does not read menus, so no cycle.",
-    "delivery -> payments: a courier's return or cancel closes the order, and the same database write must close the payment page the buyer left open; payments owns that write (requestSessionCancelStatement) and imports no delivery, so no cycle.",
-    "customers -> objects: an erasure rewrites the app records that name the customer in the same database write, so their index columns and totals must follow; objects owns how a record fills them (fillSlots) and reads no customer, so no cycle.",
     "Regenerate with: node scripts/core-boundaries.mjs --write-allowlist"
   ],
   "edges": [
@@ -66,6 +63,7 @@
     "checkout -> tax",
     "checkout -> translations",
     "conversations -> notifications",
+    "conversations -> order-kernel",
     "conversations -> orders",
     "conversations -> settings",
     "custom-fields -> markets",

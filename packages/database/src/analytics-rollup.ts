@@ -311,8 +311,9 @@ function dayRuns(days: readonly number[]): Array<[number, number]> {
 
 /**
  * Seals UTC days: rebuilds their buckets from their facts and marks them, in
- * one batch. A day unsealed again before the batch commits stays exact: its
- * facts write either precedes the read here or removes the mark after it.
+ * one batch, behind the row the changes of finished days share
+ * (`holdNamed(db, "days")`): a facts write either precedes the read here or
+ * removes the mark after it.
  */
 export function analyticsSealStatements(days: readonly number[]): string[] {
   return dayRuns(days).flatMap(([from, through]) => [

@@ -8,8 +8,8 @@
 // into another, reordering enum values, which orders the facet) rewrite the
 // referencing product rows 90 products per batch, each batch carrying the
 // products' revision bump and the catalogue projection refresh.
-import { attributeValues, productAttributeValues, products } from "@scalius/database/schema";
-import { buildBatchGuard, isBatchGuardError, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
+import { productAttributes, attributeValues, productAttributeValues } from "@scalius/database/schema";
+import { holdRows, buildBatchGuard, isBatchGuardError, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
 import { and, asc, count, eq, isNull, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
@@ -190,6 +190,8 @@ export async function updateAttributeValueRow(
     let results: unknown[];
     try {
         results = await safeBatch(db, [
+            // A product given this value meanwhile wrote the attribute's row first: it reads the new text, or is rewritten with the rest.
+            ...holdRows(db, productAttributes, attributeId),
             ...revisionGuards(db, "attribute_value", valueId, options.expectedRevision),
             db.update(attributeValues)
                 .set({
@@ -275,6 +277,8 @@ export async function deleteAttributeValueRow(
 
     try {
         await safeBatch(db, [
+            // Whoever gives a product a value of the attribute writes the attribute's row first.
+            ...holdRows(db, productAttributes, attributeId),
             ...revisionGuards(db, "attribute_value", valueId, options.expectedRevision),
             buildBatchGuard(db, sql`NOT EXISTS (
                 SELECT 1 FROM ${productAttributeValues} WHERE ${productAttributeValues.valueId} = ${valueId}

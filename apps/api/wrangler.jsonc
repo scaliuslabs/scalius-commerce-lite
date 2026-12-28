@@ -6,7 +6,9 @@
   "compatibility_flags": [
     "nodejs_compat",
     "global_fetch_strictly_public",
-    "disable_nodejs_process_v2"
+    "disable_nodejs_process_v2",
+    // The bindings arrive with each request; code that imports them past it finds nothing.
+    "disallow_importable_env"
   ],
   // The small capacity's config: no `limits` (a small account refuses limits.cpu_ms). A deploy with
   // `--capacity standard` generates one beside it with the CPU limit, the capacity and the Worker

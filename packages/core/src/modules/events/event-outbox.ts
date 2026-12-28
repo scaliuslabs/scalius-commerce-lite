@@ -13,7 +13,7 @@
 // triggers only enqueue topics with demand, so an unused store has no rows.
 
 import { goneEventSentence, isGoneEvent } from "@scalius/shared/gone";
-import { safeBatch, type Database } from "@scalius/database/client";
+import { PASS_OVER_TAKEN_ROWS, safeBatch, type Database } from "@scalius/database/client";
 import type { BatchItem } from "drizzle-orm/batch";
 import { eventOutbox, type EventOutboxRow } from "@scalius/database/schema";
 import {
@@ -101,11 +101,14 @@ const DUE_WALKS = [
   { status: EVENT_QUEUE.states.running, column: sql.raw(`"claim_expires_at"`) },
 ] as const;
 
-/** One due state's bounded index walk, oldest first; a lapsed lease only on its first lapse. */
-function dueWalk(walk: (typeof DUE_WALKS)[number], limit: number): SQL {
+/**
+ * One due state's bounded index walk, oldest first; a lapsed lease only on its first lapse. A claim's walk passes over
+ * rows another drain is taking (`claiming`), so the drains of many orders at once never queue for the same events.
+ */
+function dueWalk(walk: (typeof DUE_WALKS)[number], limit: number, claiming = false): SQL {
   const firstLapse = walk.status === EVENT_QUEUE.states.running ? sql`AND NOT ${EVENT_QUEUE.keepsDying(sql.raw(`"claim_id"`))}` : sql``;
   return sql`SELECT "id", ${walk.column} AS "due" FROM "event_outbox"
-    WHERE "status" = ${walk.status} AND ${walk.column} <= unixepoch() ${firstLapse} ORDER BY ${walk.column} LIMIT ${limit}`;
+    WHERE "status" = ${walk.status} AND ${walk.column} <= unixepoch() ${firstLapse} ORDER BY ${walk.column} LIMIT ${limit} ${claiming ? sql.raw(PASS_OVER_TAKEN_ROWS) : sql``}`;
 }
 
 /**
@@ -117,9 +120,9 @@ function dueWalk(walk: (typeof DUE_WALKS)[number], limit: number): SQL {
 function batchEventIds(limit: number): SQL {
   const [pending, failed, lease] = DUE_WALKS;
   return sql`SELECT "id" FROM (
-    SELECT "id", "due" FROM (${dueWalk(pending, limit)}) AS "pending_due"
-    UNION ALL SELECT "id", "due" FROM (${dueWalk(failed, limit)}) AS "failed_due"
-    UNION ALL SELECT "id", "due" FROM (${dueWalk(lease, limit)}) AS "lease_due"
+    SELECT "id", "due" FROM (${dueWalk(pending, limit, true)}) AS "pending_due"
+    UNION ALL SELECT "id", "due" FROM (${dueWalk(failed, limit, true)}) AS "failed_due"
+    UNION ALL SELECT "id", "due" FROM (${dueWalk(lease, limit, true)}) AS "lease_due"
   ) AS "due_rows" ORDER BY "due" LIMIT ${limit}`;
 }
 

@@ -25,7 +25,7 @@ import {
     themeSettings,
     themeSettingsDrafts,
 } from "@scalius/database/schema";
-import {
+import { holdNamed,
   buildBatchGuard,
   chunkForD1,
   chunkRowsForD1,
@@ -33,6 +33,7 @@ import {
   safeBatch,
   isDatabaseError,
   type Database,
+  holdRows,
 } from "@scalius/database/client";
 import { and, asc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
@@ -357,6 +358,7 @@ export async function createCustomFieldDefinition(
     const ownerCount = sql`(SELECT count(*) FROM ${customFieldDefinitions} WHERE ${customFieldDefinitions.ownerType} = ${input.ownerType})`;
     try {
         await safeBatch(db, [
+            holdNamed(db, "caps"),
             buildBatchGuard(db, and(sql`${ownerCount} < ${CUSTOM_FIELD_DEFINITIONS_PER_OWNER_MAX}`, objectTarget)!, GUARD_FAILED),
             db.insert(customFieldDefinitions).values({
                 id,
@@ -533,7 +535,7 @@ export async function reorderCustomFieldDefinitions(
 // Owners and references
 // ─────────────────────────────────────────
 
-type OwnerTable = SQLiteTable & { id: SQLiteColumn; deletedAt: SQLiteColumn };
+type OwnerTable = SQLiteTable & { id: SQLiteColumn; updatedAt: SQLiteColumn; deletedAt: SQLiteColumn };
 
 const OWNER_TABLES: Record<CustomFieldOwnerType, OwnerTable> = {
     product: products as unknown as OwnerTable,
@@ -734,6 +736,10 @@ export async function setCustomFieldValues(
                AND ${customFieldDefinitions.revision} = CAST(json_extract(claim.value, '$.revision') AS INTEGER)
         ) = ${touched.length}`;
         const statements: SQLiteBatchItem[] = [
+            // The owner stays, and a file it shows is not claimed for deletion meanwhile. A definition or another record
+            // changed at the same moment counts as changed just after.
+            ...holdRows(db, OWNER_TABLES[ownerType], ownerId),
+            ...holdRows(db, media, [...references.get("media")?.keys() ?? []]),
             buildBatchGuard(db, sql`${ownerExists(ownerType, ownerId)} AND ${definitionsCurrent}`, GUARD_FAILED),
             ...[...references].map(([target, referenced]) =>
                 buildBatchGuard(db, referencesExist(target, [...referenced.keys()]), GUARD_FAILED)),

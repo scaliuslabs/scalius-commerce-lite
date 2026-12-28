@@ -13,7 +13,8 @@
  * - A safe public read may fall back once to the public HTTPS API when the
  *   binding read fails or is slow; sensitive reads and every write fail closed.
  * - `auth: true` attaches the system JWT, acquired from /auth/token with the
- *   request's derived API_TOKEN and cached for that request only.
+ *   request's derived API_TOKEN, over the service binding only, and cached for
+ *   that request only.
  * - Identical in-flight reads are coalesced per request (`coalesceRead`).
  * - A read stops when the buyer it serves disconnects (`buyerDeparture`); a
  *   write always runs to its answer.
@@ -175,21 +176,19 @@ export function resolveBackendTarget(
   apiPath: string,
   backendApi: Fetcher | undefined = getRuntimeBackendApi(),
 ): BackendTarget | null {
-  const path = apiPath.startsWith("/") ? apiPath : `/${apiPath}`;
+  const target = ownBackendTarget(apiPath, backendApi);
   // Every proxy route acts for the buyer whose request it serves.
+  return target && { ...target, fetch: (input, init) => target.fetch(input, forBuyer(input, init)) };
+}
+
+/** The same for a call that is the storefront's own work: it carries no buyer's address. */
+function ownBackendTarget(apiPath: string, backendApi: Fetcher | undefined): BackendTarget | null {
+  const path = apiPath.startsWith("/") ? apiPath : `/${apiPath}`;
   if (import.meta.env.DEV) {
-    return {
-      url: `${localDevelopmentApiOrigin()}${path}`,
-      fetch: (input, init) => fetch(input, forBuyer(input, init)),
-      viaServiceBinding: false,
-    };
+    return { url: `${localDevelopmentApiOrigin()}${path}`, fetch: (input, init) => fetch(input, init), viaServiceBinding: false };
   }
   if (!backendApi) return null;
-  return {
-    url: `${INTERNAL_SERVICE_ORIGIN}${path}`,
-    fetch: (input, init) => backendApi.fetch(input, forBuyer(input, init)),
-    viaServiceBinding: true,
-  };
+  return { url: `${INTERNAL_SERVICE_ORIGIN}${path}`, fetch: (input, init) => backendApi.fetch(input, init), viaServiceBinding: true };
 }
 
 // ---------------------------------------------------------------------------
@@ -312,7 +311,13 @@ async function getJwtToken(): Promise<string | null> {
         return null;
       }
 
-      const response = await fetch(createApiUrl("/auth/token"), {
+      // The store's key goes to its own API Worker alone, never to an address on the internet.
+      const target = ownBackendTarget("/api/v1/auth/token", getRuntimeBackendApi());
+      if (!target) {
+        console.error("[API Client] The BACKEND_API service binding is missing.");
+        return null;
+      }
+      const response = await target.fetch(target.url, {
         headers: { "X-API-Token": apiToken },
         signal: untilDeparture(AbortSignal.timeout(5000), buyerDeparture("GET")),
       });

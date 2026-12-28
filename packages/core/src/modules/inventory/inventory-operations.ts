@@ -1,7 +1,8 @@
 import type { Database } from "@scalius/database/client";
-import { buildBatchGuard, isBatchGuardError, safeBatch } from "@scalius/database/client";
+import { isBatchGuardError, safeBatch } from "@scalius/database/client";
 import type { BatchItem } from "drizzle-orm/batch";
 import {
+  inventoryLevels,
   inventoryOperations,
   productVariants,
 } from "@scalius/database/schema";
@@ -13,9 +14,9 @@ import {
   StockVersionConflictError,
   ValidationError,
 } from "@scalius/core/errors";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, sql, type SQL } from "drizzle-orm";
 import { checkAndAlertLowStock } from "./alerts";
-import { buildStockMovementClaim } from "./stock-movement-claims";
+import { movedSku, stockMoveStatements } from "./stock-moves";
 import {
   activeLocationOnHandFrom,
   inventoryLocationErrorFrom,
@@ -25,7 +26,6 @@ import {
   type InventoryLocationRef,
 } from "./locations";
 import {
-  buildNotDigitalSkuGuard,
   catalogBuyerStateRefreshStatementsForSkus,
   digitalStockError,
   isDigitalKind,
@@ -38,7 +38,8 @@ import {
 } from "./validation";
 import { sha256Hex } from "@scalius/shared/hash";
 
-const MAX_CAS_RETRIES = 3;
+/** The SKU as it was read refused the change, or was changed by a person meanwhile: read again and answer for what is there. */
+const MAX_ATTEMPTS = 3;
 const BASE_BACKOFF_MS = 50;
 const OPERATION_KEY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{15,127}$/;
 
@@ -56,16 +57,16 @@ const INVENTORY_OPERATION_TYPES: readonly InventoryOperationType[] = [
   "licence_keys",
 ];
 
-/** The companion guard: the counter edge of this batch committed, or nothing does. */
-const COMPANION_CAS_MARKER = "INVENTORY_COMPANION_CAS";
+/** What the change was planned from no longer holds (`operationFacts`). */
+const OPERATION_STALE = "INVENTORY_OPERATION_STALE";
 
 export interface InventoryOperationOptions {
   /**
    * Statements that must commit in the same batch as the stock edge (the
-   * licence keys an import adds or a revoke retires). They run after the
-   * counter update, behind a guard that aborts the whole batch when the
-   * compare-and-set lost, so they never commit without the edge. Only for
-   * operations that change the counter (delta ≠ 0).
+   * licence keys an import adds or a revoke retires). They run before the
+   * counter moves, as an order takes its keys before its units, and the whole
+   * batch fails when it does not move. Only for operations that change the
+   * counter (delta ≠ 0).
    */
   companionStatements?: readonly BatchItem<"sqlite">[];
   /**
@@ -111,8 +112,8 @@ type InventoryOperationBase = {
   locationId?: string | null;
   /**
    * The SKU's `stockVersion` the caller read: any stock change since refuses
-   * (409) instead of applying. Exact: the write's own stockVersion CAS
-   * covers it. Omit to apply whatever happened since.
+   * (409) instead of applying. Exact: the write asks for that version again.
+   * Omit to apply whatever happened since.
    */
   expectedStockVersion?: number;
 };
@@ -126,8 +127,8 @@ export type InventoryOperationInput =
      * The on-hand at the counted location the count was made against (what
      * the person saw): a location whose on-hand moved since refuses the count
      * (409, reason `stock_count_changed`) instead of being overwritten. Exact:
-     * the write's own stockVersion CAS covers the on-hand compared. A
-     * reservation never moves it. Omit to count whatever is there.
+     * the write asks for the on-hand it was compared with. A reservation never
+     * moves it. Omit to count whatever is there.
      */
     expectedOnHand?: number;
   });
@@ -164,9 +165,12 @@ export async function buildInventoryOperationRequestHash(
 }
 
 /**
- * Commits a merchant inventory command and its replay record as one D1 batch.
+ * Commits a merchant inventory command and its replay record as one batch.
  * No pending row is written before the counter edge, so an operation key can
- * never claim success without the matching ledger-v2 movement and CAS update.
+ * never claim success without the matching ledger-v2 movement. A change by so
+ * much applies to whatever is there when it runs; a count applies to the
+ * on-hand it was compared with, and orders placed meanwhile stand in nobody's
+ * way.
  */
 export async function executeInventoryOperation(
   db: Database,
@@ -179,9 +183,7 @@ export async function executeInventoryOperation(
   const requestHash = await hashNormalizedRequest(normalized);
   const physical = normalized.pool === "stock";
   // One read batch (one D1 call): the key's earlier result, the SKU and, for
-  // physical stock, the location with the SKU's on-hand there. Every level
-  // change bumps the SKU's stockVersion, so the on-hand is covered by the
-  // same compare-and-set as the counters.
+  // physical stock, the location with the SKU's on-hand there.
   const readState = async (withOperation: boolean) => {
     const rows = await safeBatch(db, [
       inventoryVariantQuery(db, normalized.variantId),
@@ -205,7 +207,7 @@ export async function executeInventoryOperation(
 
   const movementId = `imov_${(await sha256Hex(`inventory-operation:${normalized.operationKey}`)).slice(0, 48)}`;
 
-  for (let attempt = 0; attempt < MAX_CAS_RETRIES; attempt++) {
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     if (attempt > 0) state = await readState(false);
     // Physical stock moves at a location; preorder allocation has none.
     const located = state.location ? activeLocationOnHandFrom(state.location, normalized.locationId) : null;
@@ -261,44 +263,22 @@ export async function executeInventoryOperation(
     if (companionStatements.length > 0 && delta === 0) {
       throw new ValidationError("An inventory operation with companion statements must change the stock.");
     }
-    const result: InventoryOperationResult = {
-      variantId: normalized.variantId,
-      previousStock,
-      newStock,
-      delta,
-      ...(location
-        ? { locationId: location.id, locationPreviousStock: counted, locationNewStock: countedAfter }
-        : {}),
-    };
-
     try {
-      const committed = delta === 0
-        ? await commitNoopOperation(
-          db,
-          normalized,
-          requestHash,
-          result,
-          variant,
-          adminUserId,
-          options.readAfter,
-        )
-        : await commitCounterOperation(
-          db,
-          normalized,
-          requestHash,
-          result,
-          variant,
-          movementId,
-          location,
-          adminUserId,
-          companionStatements,
-          options.readAfter,
-        );
-
-      if (committed) {
-        if (normalized.pool === "stock") {
-          await checkAndAlertLowStock(db, normalized.variantId);
-        }
+      const result = await commitOperation(db, {
+        input: normalized,
+        requestHash,
+        delta,
+        // A stocktake says what it found and what it left; the numbers of a change by so much are the write's own.
+        notes: formatMovementNotes(normalized, counted, countedAfter),
+        facts: operationFacts(normalized, { expectedStockVersion: input.expectedStockVersion, counted, locationId: location?.id ?? null, delta }),
+        movementId,
+        locationId: location?.id ?? null,
+        adminUserId,
+        companionStatements,
+        readAfter: options.readAfter,
+      });
+      if (result) {
+        if (normalized.pool === "stock") await checkAndAlertLowStock(db, normalized.variantId);
         return result;
       }
     } catch (error) {
@@ -323,25 +303,10 @@ export async function executeInventoryOperation(
         }
         return replay;
       }
-      // A lost compare-and-set rolled the companions back: read and retry.
-      if (!(companionStatements.length > 0 && isBatchGuardError(error, COMPANION_CAS_MARKER))) {
-        throw error;
-      }
+      if (!isBatchGuardError(error, OPERATION_STALE)) throw error;
     }
 
-    const racedOperation = await selectInventoryOperation(
-      db,
-      normalized.operationKey,
-    );
-    if (racedOperation) {
-      const replay = replayInventoryOperation(racedOperation, requestHash);
-      if (normalized.pool === "stock") {
-        await checkAndAlertLowStock(db, normalized.variantId);
-      }
-      return replay;
-    }
-
-    if (attempt < MAX_CAS_RETRIES - 1) {
+    if (attempt < MAX_ATTEMPTS - 1) {
       await new Promise((resolve) => {
         setTimeout(resolve, BASE_BACKOFF_MS * (2 ** attempt));
       });
@@ -349,178 +314,105 @@ export async function executeInventoryOperation(
   }
 
   throw new ConflictError(
-    `Failed to commit inventory operation after ${MAX_CAS_RETRIES} retries due to concurrent modifications`,
+    `Failed to commit inventory operation after ${MAX_ATTEMPTS} tries due to concurrent modifications`,
   );
 }
 
 type NormalizedInventoryOperation = ReturnType<typeof normalizeInventoryOperationRequest>;
 
-async function commitCounterOperation(
-  db: Database,
+/** What the change was planned from and the write asks again, of the SKU's row after its counters moved. */
+function operationFacts(
   input: NormalizedInventoryOperation,
-  requestHash: string,
-  result: InventoryOperationResult,
-  variant: InventoryVariantState,
-  movementId: string,
-  location: InventoryLocationRef | null,
-  adminUserId?: string,
-  companionStatements: readonly BatchItem<"sqlite">[] = [],
-  readAfter?: InventoryReadAfter,
-): Promise<boolean> {
-  const nextVersion = variant.stockVersion + 1;
-  const movementInsert = buildStockMovementClaim(db, {
-    movementId,
-    variantId: input.variantId,
-    pool: input.pool === "preorderStock" ? "preorder" : "regular",
-    quantity: result.delta,
-    before: variant,
-    after: {
-      stock: input.pool === "stock" ? result.newStock : variant.stock,
-      reservedStock: variant.reservedStock,
-      preorderStock: input.pool === "preorderStock"
-        ? result.newStock
-        : variant.preorderStock,
-      stockVersion: nextVersion,
-    },
-    notes: formatMovementNotes(input, result),
-    adminUserId,
-    ...(location ? { locationId: location.id } : {}),
-  });
-  const operationInsert = buildOperationInsert(db, {
-    input,
-    requestHash,
-    result,
-    movementId,
-    stockVersionBefore: variant.stockVersion,
-    stockVersionAfter: nextVersion,
-    adminUserId,
-  });
-  const stockUpdate = db
-    .update(productVariants)
-    .set(input.pool === "preorderStock"
-      ? {
-        preorderStock: result.newStock,
-        stockVersion: sql`${productVariants.stockVersion} + 1`,
-        updatedAt: sql`unixepoch()`,
-      }
-      : {
-        stock: result.newStock,
-        stockVersion: sql`${productVariants.stockVersion} + 1`,
-        updatedAt: sql`unixepoch()`,
-      })
-    .where(and(
-      eq(productVariants.id, input.variantId),
-      eq(productVariants.stockVersion, variant.stockVersion),
-      isNull(productVariants.deletedAt),
-      input.pool === "stock" && result.newStock < variant.stock
-        ? sql`${productVariants.reservedStock} <= ${result.newStock}`
-        : undefined,
-    ))
-    .returning({ id: productVariants.id });
-
-  const results = await safeBatch(
-    db,
-    [
-      movementInsert,
-      operationInsert,
-      stockUpdate,
-      // Buyer state reads the counter this batch just wrote.
-      ...catalogBuyerStateRefreshStatementsForSkus(db, [input.variantId]),
-      // Only key import and revoke move a digital SKU: a kind change racing
-      // this manual write aborts it.
-      ...(input.operationType === "licence_keys" ? [] : [buildNotDigitalSkuGuard(db, input.variantId)]),
-      ...(companionStatements.length > 0
-        ? [
-          buildBatchGuard(db, sql`EXISTS (
-            SELECT 1 FROM ${inventoryOperations}
-            WHERE ${inventoryOperations.operationKey} = ${input.operationKey}
-              AND ${inventoryOperations.movementId} = ${movementId}
-          ) AND EXISTS (
-            SELECT 1 FROM ${productVariants}
-            WHERE ${productVariants.id} = ${input.variantId}
-              AND ${productVariants.stockVersion} = ${nextVersion}
-              AND ${input.pool === "preorderStock" ? productVariants.preorderStock : productVariants.stock} = ${result.newStock}
-          )`, COMPANION_CAS_MARKER),
-          ...companionStatements,
-        ]
-        : []),
-      ...(readAfter?.statements ?? []),
-    ] as never,
-  ) as Array<Array<{ id?: string; operationKey?: string }>>;
-  const [movementRows, operationRows, updateRows] = results;
-
-  const committed = Boolean(
-    movementRows?.[0]?.id &&
-    operationRows?.[0]?.operationKey &&
-    updateRows?.[0]?.id,
-  );
-  if (committed) keepReadAfter(readAfter, results);
-  return committed;
+  read: { expectedStockVersion?: number; counted: number; locationId: string | null; delta: number },
+): SQL {
+  const moves = read.delta === 0 ? 0 : 1;
+  const facts = [
+    sql`${sql.raw('"product_variants"."deleted_at"')} IS NULL`,
+    read.expectedStockVersion === undefined ? undefined : sql`${movedSku.stockVersion} = ${read.expectedStockVersion + moves}`,
+    // The levels move with the ledger's row, after this is asked.
+    input.mode === "stocktake" && read.locationId ? sql`${locationOnHandSql(input.variantId, read.locationId)} = ${read.counted}` : undefined,
+    // Only key import and revoke move a digital SKU: one that turned digital since is planned again, and refused by name.
+    moves === 1 && input.operationType !== "licence_keys" ? sql`${sql.raw('"product_variants"."fulfillment_kind"')} <> 'digital'` : undefined,
+    input.pool === "stock" && read.delta < 0 ? sql`${movedSku.reservedStock} <= ${movedSku.stock}` : undefined,
+  ];
+  return and(...facts)!;
 }
 
-function keepReadAfter(readAfter: InventoryReadAfter | undefined, results: unknown[]): void {
-  if (readAfter && readAfter.statements.length > 0) readAfter.rows = results.slice(-readAfter.statements.length);
+function locationOnHandSql(variantId: string, locationId: string): SQL {
+  return sql`COALESCE((SELECT ${inventoryLevels.onHand} FROM ${inventoryLevels}
+    WHERE ${inventoryLevels.variantId} = ${variantId} AND ${inventoryLevels.locationId} = ${locationId}), 0)`;
 }
 
-async function commitNoopOperation(
+/**
+ * The change, its movement and the operation's record, all or nothing. The
+ * record is written from the rows as they then stand, and is what the caller
+ * is told: the same answer as a replay. Null when a count that changes nothing
+ * is no longer true (its record is all there would be to write).
+ */
+async function commitOperation(
   db: Database,
-  input: NormalizedInventoryOperation,
-  requestHash: string,
-  result: InventoryOperationResult,
-  variant: InventoryVariantState,
-  adminUserId?: string,
-  readAfter?: InventoryReadAfter,
-): Promise<boolean> {
-  const operationInsert = buildOperationInsert(db, {
-    input,
-    requestHash,
-    result,
-    movementId: null,
-    stockVersionBefore: variant.stockVersion,
-    stockVersionAfter: variant.stockVersion,
-    adminUserId,
-  });
-  const results = await safeBatch(
-    db,
-    [operationInsert, ...(readAfter?.statements ?? [])] as never,
-  ) as Array<Array<{ operationKey?: string }>>;
-  const committed = Boolean(results[0]?.[0]?.operationKey);
-  if (committed) keepReadAfter(readAfter, results);
-  return committed;
-}
-
-function buildOperationInsert(
-  db: Database,
-  params: {
+  { input, requestHash, delta, notes, facts, movementId, locationId, adminUserId, companionStatements, readAfter }: {
     input: NormalizedInventoryOperation;
     requestHash: string;
-    result: InventoryOperationResult;
-    movementId: string | null;
-    stockVersionBefore: number;
-    stockVersionAfter: number;
+    delta: number;
+    notes: string;
+    facts: SQL;
+    movementId: string;
+    locationId: string | null;
     adminUserId?: string;
+    companionStatements: readonly BatchItem<"sqlite">[];
+    readAfter?: InventoryReadAfter;
   },
-) {
-  return db
-    .insert(inventoryOperations)
-    .select(sql`
+): Promise<InventoryOperationResult | null> {
+  const moved = delta !== 0;
+  const counter = input.pool === "stock" ? movedSku.stock : movedSku.preorderStock;
+  const onHand = locationId ? locationOnHandSql(input.variantId, locationId) : null;
+  const statements: BatchItem<"sqlite">[] = [
+    ...companionStatements,
+    ...stockMoveStatements(db, moved ? [{
+      id: movementId,
+      variantId: input.variantId,
+      type: "adjusted",
+      pool: input.pool === "stock" ? "regular" : "preorder",
+      quantity: delta,
+      locationId,
+      notes,
+      createdBy: adminUserId ?? null,
+    }] : [], { marker: OPERATION_STALE, allowed: facts }),
+    // Buyer state reads the counter this batch just wrote.
+    ...(moved ? catalogBuyerStateRefreshStatementsForSkus(db, [input.variantId]) : []),
+    db.insert(inventoryOperations).select(sql`
       SELECT
-        ${params.input.operationKey},
-        ${params.requestHash},
-        ${params.input.operationType},
-        ${params.input.variantId},
-        ${params.movementId},
-        ${JSON.stringify(params.result)},
-        ${params.stockVersionBefore},
-        ${params.stockVersionAfter},
-        ${params.adminUserId ?? null},
+        ${input.operationKey},
+        ${requestHash},
+        ${input.operationType},
+        ${input.variantId},
+        ${moved ? movementId : null},
+        json_object(
+          'variantId', CAST(${input.variantId} AS TEXT),
+          'previousStock', ${counter} - ${delta},
+          'newStock', ${counter},
+          'delta', CAST(${delta} AS INTEGER)${onHand ? sql`,
+          'locationId', CAST(${locationId} AS TEXT),
+          'locationPreviousStock', ${onHand} - ${delta},
+          'locationNewStock', ${onHand}` : sql``}
+        ),
+        ${movedSku.stockVersion} - ${moved ? 1 : 0},
+        ${movedSku.stockVersion},
+        ${adminUserId ?? null},
         unixepoch()
       FROM ${productVariants}
-      WHERE ${productVariants.id} = ${params.input.variantId}
-        AND ${productVariants.stockVersion} = ${params.stockVersionBefore}
-        AND ${productVariants.deletedAt} IS NULL
-    `)
-    .returning({ operationKey: inventoryOperations.operationKey });
+      WHERE ${productVariants.id} = ${input.variantId}
+        ${moved ? sql`` : sql`AND ${facts}`}
+    `).returning({ resultPayload: inventoryOperations.resultPayload }) as unknown as BatchItem<"sqlite">,
+    ...(readAfter?.statements ?? []),
+  ];
+  const results = await safeBatch(db, statements as never) as unknown[];
+  const afterCount = readAfter?.statements.length ?? 0;
+  const [record] = results[results.length - afterCount - 1] as Array<{ resultPayload: string }>;
+  if (!record) return null;
+  if (readAfter && afterCount > 0) readAfter.rows = results.slice(-afterCount);
+  return operationResult(record.resultPayload);
 }
 
 function inventoryVariantQuery(db: Database, variantId: string) {
@@ -565,8 +457,12 @@ function replayInventoryOperation(
     throw new AppError(422, "idempotency_key_reused", "This request key was already used for a different request. Use a new key.");
   }
 
+  return operationResult(row.resultPayload);
+}
+
+function operationResult(payload: string): InventoryOperationResult {
   try {
-    const value = JSON.parse(row.resultPayload) as Partial<InventoryOperationResult>;
+    const value = JSON.parse(payload) as Partial<InventoryOperationResult>;
     if (
       typeof value.variantId !== "string" ||
       !Number.isSafeInteger(value.previousStock) ||
@@ -661,7 +557,8 @@ function normalizeInventoryOperationRequest(input: InventoryOperationInput) {
 
 function formatMovementNotes(
   input: NormalizedInventoryOperation,
-  result: InventoryOperationResult,
+  counted: number,
+  countedAfter: number,
 ): string {
   const suffix = input.notes ? `: ${input.notes}` : "";
   if (input.operationType === "manual_adjustment") {
@@ -674,7 +571,7 @@ function formatMovementNotes(
     return `Licence keys (${input.reason})${suffix}`;
   }
   // A stocktake counts one location: the note shows that location's count.
-  return `Stocktake (${input.reason}): set from ${result.locationPreviousStock ?? result.previousStock} to ${result.locationNewStock ?? result.newStock}${suffix}`;
+  return `Stocktake (${input.reason}): set from ${counted} to ${countedAfter}${suffix}`;
 }
 
 function hashNormalizedRequest(

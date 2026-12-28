@@ -4,7 +4,7 @@
 // replacing a file moves `current_r2_key`, so buyers who already own it get
 // the new file, as in Shopify Digital Downloads.
 import type { Database } from "@scalius/database/client";
-import { buildBatchGuard, D1_ID_CHUNK_SIZE, isBatchGuardError, safeBatch } from "@scalius/database/client";
+import { buildBatchGuard, D1_ID_CHUNK_SIZE, holdRows, isBatchGuardError, safeBatch } from "@scalius/database/client";
 import {
     digitalAssets,
     digitalAssetUploads,
@@ -36,6 +36,8 @@ export type DigitalAssetStatus = "draft" | "ready" | "archived";
 
 /** Batch guard marker: the SKU a first key pool starts tracking still tracks at commit. */
 const KEY_POOL_TRACKING_MARKER = "KEY_POOL_TRACKING";
+/** Batch guard marker: another pool of the variant was added meanwhile. */
+const KEY_POOL_EXISTS_MARKER = "KEY_POOL_EXISTS";
 
 /**
  * What a product can deliver decides whether it can be sold (`digitalDeliverableSql`),
@@ -52,8 +54,9 @@ async function saleStateStatements(db: Database, productId: string): Promise<Bat
     const ids = [...new Set([productId, ...kits.map((kit) => kit.productId)])];
     return [
         ...catalogProjectionRefreshStatements(db, ids, { facets: false }),
-        advanceCacheDeps(db, ids.map((id) => cacheDep.product(id))) as unknown as BatchItem<"sqlite">,
         noteSellable(db, eq(productVariants.productId, productId)) as unknown as BatchItem<"sqlite">,
+        // Last, whatever the caller adds after it: whoever moves a page waits for the clock from here to the commit.
+        advanceCacheDeps(db, ids.map((id) => cacheDep.product(id))) as unknown as BatchItem<"sqlite">,
     ];
 }
 
@@ -296,12 +299,25 @@ export async function createDigitalAsset(
             displayName: displayNameOf(input.displayName, "Licence key"),
             downloadLimit: null,
         });
+        // The variant is held, so that two pools added at once meet here.
+        const onlyPool = [
+            ...holdRows(db, productVariants, variantId!),
+            buildBatchGuard(db, sql`NOT EXISTS (
+                SELECT 1 FROM ${digitalAssets}
+                WHERE ${digitalAssets.variantId} = ${variantId} AND ${digitalAssets.kind} = 'licence_keys' AND ${digitalAssets.status} <> 'archived'
+            )`, KEY_POOL_EXISTS_MARKER),
+        ];
+        const refused = (error: unknown): never => {
+            if (isBatchGuardError(error, KEY_POOL_EXISTS_MARKER)) throw new ConflictError("This variant already has a licence-key pool. Import more keys into it.");
+            throw error;
+        };
         if (!startsTracking) {
-            await safeBatch(db, [pool, ...await saleStateStatements(db, productId)]);
+            await safeBatch(db, [...onlyPool, pool, ...await saleStateStatements(db, productId)]).catch(refused);
         } else {
             // Tracking starts at no stock: the keys imported next are all of it.
             try {
                 await safeBatch(db, [
+                    ...onlyPool,
                     db.update(productVariants)
                         .set({ trackInventory: true, updatedAt: sql`unixepoch()` })
                         .where(and(
@@ -325,7 +341,7 @@ export async function createDigitalAsset(
                 if (isBatchGuardError(error, KEY_POOL_TRACKING_MARKER)) {
                     throw new ValidationError("Turn on quantity tracking for this variant: its licence keys are its stock.");
                 }
-                throw error;
+                refused(error);
             }
         }
         return { asset: await getDigitalAsset(db, assetId), upload: null };

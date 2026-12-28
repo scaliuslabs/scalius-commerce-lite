@@ -1,5 +1,5 @@
 import { media } from "@scalius/database/schema";
-import { isBatchGuardError, type Database } from "@scalius/database/client";
+import { holdNamed, isBatchGuardError, type Database } from "@scalius/database/client";
 import { sql, type SQL } from "drizzle-orm";
 
 export const MEDIA_REFERENCE_DELETING_MESSAGE =
@@ -23,6 +23,13 @@ export function noDeletingMediaReferences(...texts: Array<string | null | undefi
       AND instr(${value}, ${media.objectKey}) > 0
   )`;
 }
+
+/**
+ * For the batch that asks it, before the question. A text names its files by
+ * their address, and a file is claimed for deletion once no text names it: the two
+ * have no row in common, so they meet on this one.
+ */
+export const holdMediaReferences = (db: Database) => holdNamed(db, "media");
 
 export async function hasDeletingMediaReference(
   db: Database,

@@ -31,7 +31,7 @@ import { DEFAULT_PRODUCT_CONDITION } from "@scalius/shared/product-condition";
 import { createFreeShippingProfileStatement, resolveProductShippingProfile } from "./shipping-profile";
 import { nanoid } from "nanoid";
 import { AppError, NotFoundError, ConflictError, ValidationError } from "@scalius/core/errors";
-import { buildBatchGuard, chunkForD1, holdCacheClock, isBatchGuardError, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
+import { buildBatchGuard, chunkForD1, holdCacheClock, holdRows, isBatchGuardError, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
 import type { BatchItem } from "drizzle-orm/batch";
 import {
   assertDigitalStockInput,
@@ -68,6 +68,7 @@ import {
     buildProductAggregateRevisionBump,
     buildProductAggregateRevisionGuard,
     executeProductAggregateMutationBatch,
+    writeProducts,
     isProductAggregateRevisionConflict,
     productPriceMinorSql,
     readProductAggregateRevisionResult,
@@ -93,7 +94,8 @@ import {
     reconcileVariantLowStockAlerts,
 } from "./variants";
 import {
-  buildStockMovementClaim,
+  stockMoveStatements,
+  type StockMove,
   inventoryLocationErrorFrom,
   isInventoryLevelShortfallError,
   isInventoryLocationRequiredError,
@@ -108,6 +110,7 @@ import { qualifiedColumn } from "../../utils/qualified-column";
 import { searchTextWithNames } from "../../search";
 import { sanitizeRichText } from "../../utils/rich-text";
 import { filterNull } from "../../utils/in-json-array";
+import { namesLive } from "../../utils/live-refs";
 
 export type SQLiteBatchItem = BatchItem<"sqlite">;
 
@@ -518,7 +521,7 @@ async function collectionJoinStatements(db: Database, productId: string, collect
             filterNull(collections.deletedAt),
         ));
     const byId = new Map(rows.map((row) => [row.id, row]));
-    const statements: SQLiteBatchItem[] = [];
+    const statements: SQLiteBatchItem[] = holdRows(db, collections, collectionIds);
     collectionIds.forEach((collectionId, index) => {
         const field = `collectionIds.${index}`;
         const row = byId.get(collectionId);
@@ -667,23 +670,13 @@ export async function createProduct(
             deletedAt: null,
         });
     const batchOps: SQLiteBatchItem[] = [];
+    const initialStocks: StockMove[] = [];
 
     if (!data.optionMatrix) {
         batchOps.push(db.insert(productVariants).values(defaultVariant));
         const initialStock = data.defaultSku?.stock ?? 0;
         if (initialStock > 0) {
-            batchOps.push(buildStockMovementClaim(db, {
-                movementId: crypto.randomUUID(),
-                variantId: defaultVariant.id,
-                pool: "regular",
-                quantity: initialStock,
-                before: { stock: 0, reservedStock: 0, preorderStock: 0, stockVersion: 1 },
-                after: { stock: initialStock, reservedStock: 0, preorderStock: 0, stockVersion: 2 },
-                notes: "Stocktake: Initial product stock",
-            }));
-            batchOps.push(db.update(productVariants)
-                .set({ stock: initialStock, stockVersion: 2, updatedAt: sql`unixepoch()` })
-                .where(and(eq(productVariants.id, defaultVariant.id), eq(productVariants.stockVersion, 1))));
+            initialStocks.push({ id: crypto.randomUUID(), variantId: defaultVariant.id, type: "adjusted", quantity: initialStock, notes: "Stocktake: Initial product stock" });
         }
     }
 
@@ -786,18 +779,7 @@ export async function createProduct(
             }
             const initialStock = matrixVariant.stock ?? 0;
             if (initialStock > 0) {
-                batchOps.push(buildStockMovementClaim(db, {
-                    movementId: crypto.randomUUID(),
-                    variantId,
-                    pool: "regular",
-                    quantity: initialStock,
-                    before: { stock: 0, reservedStock: 0, preorderStock: 0, stockVersion: 1 },
-                    after: { stock: initialStock, reservedStock: 0, preorderStock: 0, stockVersion: 2 },
-                    notes: "Stocktake: Initial product option stock",
-                }));
-                batchOps.push(db.update(productVariants)
-                    .set({ stock: initialStock, stockVersion: 2, updatedAt: sql`unixepoch()` })
-                    .where(and(eq(productVariants.id, variantId), eq(productVariants.stockVersion, 1))));
+                initialStocks.push({ id: crypto.randomUUID(), variantId, type: "adjusted", quantity: initialStock, notes: "Stocktake: Initial product option stock" });
             }
         }
         for (let index = 0; index < assignmentRows.length; index += 25) {
@@ -825,13 +807,16 @@ export async function createProduct(
     batchOps.push(...attributeRows.statements);
 
     const insertWithSlug = async (slug: string): Promise<string> => {
-        await db.batch([
+        await safeBatch(db, [
+            ...namesLive(db, "category", [data.categoryId]),
+            ...namesLive(db, "brand", [data.brandId]),
             ...(shippingProfile.createFreeProfile ? [createFreeShippingProfileStatement(db)] : []),
             productInsert(slug),
             // The insert published it to every channel (trigger); the form's choice narrows that.
             ...(data.salesChannelIds ? [productChannelChoiceStatement(db, productId, data.salesChannelIds)] : []),
-            ...(swatchMedia.size > 0 ? [swatchImagesGuard(db, [...swatchMedia.keys()])] : []),
+            ...(swatchMedia.size > 0 ? swatchImagesGuard(db, [...swatchMedia.keys()]) : []),
             ...batchOps,
+            ...stockMoveStatements(db, initialStocks, { marker: "product_initial_stock" }),
             ...collectionJoins,
             ...productRuleGuards(db, productId),
             ...catalogProjectionRefreshStatements(db, [productId]),
@@ -1236,6 +1221,8 @@ export async function updateProduct(
             id: products.id,
             slug: products.slug,
             isGiftCard: products.isGiftCard,
+            categoryId: products.categoryId,
+            brandId: products.brandId,
             shippingProfileId: products.shippingProfileId,
             freeDelivery: products.freeDelivery,
             discountType: products.discountType,
@@ -1367,6 +1354,8 @@ export async function updateProduct(
     // Drizzle D1 batch() requires specific tuple types
     const batchOps: unknown[] = [
         buildProductAggregateRevisionGuard(db, id, data.expectedAggregateRevision),
+        ...(data.categoryId === existingProduct.categoryId ? [] : namesLive(db, "category", [data.categoryId])),
+        ...(data.brandId === undefined || data.brandId === existingProduct.brandId ? [] : namesLive(db, "brand", [data.brandId])),
         ...(shippingProfile?.createFreeProfile ? [createFreeShippingProfileStatement(db)] : []),
         // Sections first, as when they saved on their own (moved tabs become blocks before the tabs go).
         ...sectionStatements,
@@ -1510,9 +1499,9 @@ export async function updateProduct(
 
     let saved: ProductAggregateRevisionResult;
     try {
-        const save = () => safeBatch(db, batchOps as never);
+        const save = () => writeProducts(db, [id], batchOps);
         // Many SKUs name the same cache keys; one product's own rows do not earn the two clock statements.
-        const results = await (data.optionMatrix ? holdCacheClock(save) : save()) as unknown[];
+        const results = await (data.optionMatrix ? holdCacheClock(save) : save());
         saved = readProductAggregateRevisionResult(results[revisionIndex]);
     } catch (error) {
         rethrowProductRuleViolation(error);
@@ -1803,9 +1792,11 @@ export async function duplicateProduct(
         const copyId = copyIdBySku.get(identityKey(skuOf.get(variant.id)!));
         return copyId ? [[variant.id, copyId] as const] : [];
     }));
+    const skuSettings = await buildSkuSettingsCopyStatements(db, copyIdOf);
     const statements: BatchItem<"sqlite">[] = [
         ...blocks,
         ...bundles,
+        ...namesLive(db, "tax_class", [settings?.taxClassId, ...skuSettings.taxClassIds]),
         ...(settings && (settings.pageTemplate || settings.emiEligible || settings.taxClassId)
             ? [db.update(products).set({
                 pageTemplate: settings.pageTemplate,
@@ -1813,7 +1804,7 @@ export async function duplicateProduct(
                 taxClassId: settings.taxClassId,
             }).where(eq(products.id, copy.id))]
             : []),
-        ...await buildSkuSettingsCopyStatements(db, copyIdOf),
+        ...skuSettings.statements,
         ...await buildCustomFieldValueCopyStatements(db, id, copy.id, copyIdOf),
     ];
     if (statements.length === 0) return { id: copy.id, aggregateRevision: copy.aggregateRevision };
@@ -1829,8 +1820,8 @@ export async function duplicateProduct(
 async function buildSkuSettingsCopyStatements(
     db: Database,
     copyIdOf: ReadonlyMap<string, string>,
-): Promise<BatchItem<"sqlite">[]> {
-    if (copyIdOf.size === 0) return [];
+): Promise<{ statements: BatchItem<"sqlite">[]; taxClassIds: Array<string | null> }> {
+    if (copyIdOf.size === 0) return { statements: [], taxClassIds: [] };
     const sources = await db.select({
         id: productVariants.id,
         costMinor: productVariants.costMinor,
@@ -1843,7 +1834,7 @@ async function buildSkuSettingsCopyStatements(
         taxClassId: sql<string | null>`(SELECT ${taxClasses.id} FROM ${taxClasses} WHERE ${taxClasses.id} = ${qualifiedColumn(productVariants.taxClassId)} AND ${taxClasses.deletedAt} IS NULL)`,
     }).from(productVariants)
         .where(sql`${productVariants.id} IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify([...copyIdOf.keys()])}))`);
-    return sources.flatMap(({ id: sourceId, ...facts }) => {
+    const statements = sources.flatMap(({ id: sourceId, ...facts }) => {
         const copyId = copyIdOf.get(sourceId);
         const unset = facts.costMinor === null && facts.lowStockThreshold === null && !facts.allowBackorder
             && facts.backorderLimit === 0 && !facts.allowPreorder && facts.preorderDate === null
@@ -1852,6 +1843,7 @@ async function buildSkuSettingsCopyStatements(
             ? [db.update(productVariants).set({ ...facts, updatedAt: sql`unixepoch()` }).where(eq(productVariants.id, copyId))]
             : [];
     });
+    return { statements, taxClassIds: sources.map((source) => source.taxClassId) };
 }
 
 /**

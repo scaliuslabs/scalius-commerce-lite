@@ -197,7 +197,7 @@ export interface PaymentMethodPreferences {
  */
 export type AppPaymentUsability = ReadonlyMap<string, boolean>;
 
-const NO_APP_PAYMENTS: AppPaymentUsability = new Map();
+const NO_APP_PAYMENTS: ReadonlyMap<string, boolean> = new Map();
 
 /**
  * Without a saved allowlist, COD is the implied checkout method. A saved but

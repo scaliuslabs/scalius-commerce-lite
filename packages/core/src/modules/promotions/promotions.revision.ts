@@ -1,6 +1,7 @@
 import type { Database } from "@scalius/database/client";
 import {
     buildBatchGuard,
+    holdNamed,
     isBatchGuardError,
     safeBatch,
 } from "@scalius/database/client";
@@ -62,8 +63,8 @@ export const PROMOTION_AUTOMATIC_CAP = "promotion_automatic_cap";
 /**
  * After the mutation: when this promotion is an automatic one that is on
  * (active, not ended), at most `MAX_ACTIVE_AUTOMATIC_PROMOTIONS` such
- * promotions exist. Inside the write batch, so two concurrent activations
- * cannot both pass.
+ * promotions exist. Inside the write batch, which holds the row every cap
+ * stands behind, so two concurrent activations cannot both pass.
  */
 function buildAutomaticPromotionCapGuard(db: Database, promotionId: string): BatchItem<"sqlite"> {
     const onAutomatic = sql`${promotions.method} = 'automatic' AND ${promotions.status} = 'active'
@@ -156,11 +157,12 @@ export async function executePromotionRuleMutationBatch(
         const results = await safeBatch(db, [
             buildPromotionRevisionGuard(db, promotionId, expectedRevision),
             ...mutationStatements,
+            holdNamed(db, "caps"),
             buildAutomaticPromotionCapGuard(db, promotionId),
             buildPromotionRevisionBump(db, promotionId),
         ] as never) as unknown[];
         return {
-            mutationResults: results.slice(1, -2),
+            mutationResults: results.slice(1, -3),
             revision: readRevisionResult(results.at(-1)),
         };
     } catch (error) {

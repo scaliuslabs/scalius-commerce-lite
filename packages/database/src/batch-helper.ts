@@ -4,10 +4,12 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { Database } from "./types";
 import type { BatchItem, BatchResponse } from "drizzle-orm/batch";
-import { eq, sql, type SQL } from "drizzle-orm";
-import { registeredDatabaseProvider } from "./provider";
+import { eq, getTableColumns, sql, type SQL } from "drizzle-orm";
+import type { SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
+import { registeredDatabaseProvider, registeredSnapshotWrites } from "./provider";
 import { WRITE_STATEMENT } from "./read-observer";
-import { cacheClock } from "./schema/system";
+import { cacheClock, checkoutFences } from "./schema/system";
+import { HOLD_IN_THIS_ORDER } from "./waiting-writes";
 
 type SQLiteBatchItem = BatchItem<"sqlite">;
 type DynamicBatchDatabase = Database & {
@@ -48,12 +50,82 @@ export function holdCacheClock<T>(work: () => Promise<T>, options: { coarse?: bo
   return heldCacheClock.run({ coarse: options.coarse === true }, work);
 }
 
+/** The statements that only hold a row (`holdRows`). */
+const holds = new WeakSet<object>();
+/** A batch as its caller wrote it, holds included, while it is sent: the test databases read it (testing/batch-rules.ts). */
+export const batchAsWritten = new AsyncLocalStorage<readonly SQLiteBatchItem[]>();
+
+function hold(statement: SQLiteBatchItem): SQLiteBatchItem {
+  holds.add(statement);
+  return statement;
+}
+
+/** The columns a hold may write unchanged, first found: none is in a key, so a row that names the held one is not kept waiting. */
+const HELD_COLUMNS = ["updatedAt", "version", "revision", "refreshedAt", "value", "beforeUnits", "voidedAt"] as const;
+type HeldColumn = (typeof HELD_COLUMNS)[number];
+/** A table with at least one of them. */
+type HoldableTable = SQLiteTable & { [Name in HeldColumn]: Record<Name, SQLiteColumn> }[HeldColumn];
+
+/**
+ * Holds rows this batch decides on and does not change, until it commits: put
+ * it before the guard that asks. PostgreSQL and Turso's concurrent writes show
+ * a batch what was committed, never what another batch is about to commit: two
+ * that each read what the other writes would both pass. A hold is a write that
+ * changes nothing, so the two meet on the row, and the later one waits for it
+ * or runs again. Rows are held one by one in the order of their ids: two batches
+ * that hold the same rows never wait for each other in a circle.
+ *
+ * A database that runs its writes one at a time needs none: `safeBatch` leaves
+ * them out there, and their place in the results holds nothing.
+ */
+export function holdRows(db: Database, table: HoldableTable & { id: SQLiteColumn }, ids: string | readonly string[]): SQLiteBatchItem[] {
+  return [...new Set(typeof ids === "string" ? [ids] : ids)].sort().map((id) => holdRow(db, table, eq(table.id, id)));
+}
+
+/** `holdRows` for the one row a condition names. */
+export function holdRow(db: Database, table: HoldableTable, key: SQL): SQLiteBatchItem {
+  const columns = getTableColumns(table);
+  const name = HELD_COLUMNS.find((column) => column in columns)!;
+  return hold(db.update(table).set({ [name]: sql`${columns[name]!}` } as never).where(key) as unknown as SQLiteBatchItem);
+}
+
+/**
+ * `holdRows` for every row a condition names, however many: in the order of `key`, too. A plain write of them holds each
+ * as its plan comes to it, and two such writes with another plan each would wait for one another.
+ */
+export function holdRowsWhere(db: Database, table: HoldableTable, key: SQLiteColumn, condition: SQL): SQLiteBatchItem {
+  return holdRow(db, table, sql`${key} IN (SELECT ${key} FROM ${table} WHERE ${condition} ORDER BY ${key} ${sql.raw(HOLD_IN_THIS_ORDER)})`);
+}
+
+/**
+ * Holds one named row, for a rule over rows that no single one of them can
+ * stand for (which categories are under which, which files the texts of the store show,
+ * how many of a kind there may be).
+ * The row lives beside the checkout's fences and no checkout reads it.
+ */
+export function holdNamed(db: Database, name: "caps" | "categories" | "days" | "facets" | "media" | "tax"): SQLiteBatchItem {
+  return hold(db.insert(checkoutFences).values({ scope: `hold:${name}`, revision: 1 })
+    .onConflictDoUpdate({ target: checkoutFences.scope, set: { revision: sql`${checkoutFences.revision}` } }) as unknown as SQLiteBatchItem);
+}
+
 /**
  * Type-safe wrapper around D1's db.batch() that centralises the dynamic batch cast.
  * Drizzle's D1 batch() has an overly narrow tuple type that doesn't accept
  * dynamically-built statement arrays. This wrapper contains the single cast.
+ * It also leaves the holds out where the database needs none (`holdRows`).
  */
-export function safeBatch<T extends readonly SQLiteBatchItem[]>(
+export async function safeBatch<T extends readonly SQLiteBatchItem[]>(
+  db: Database,
+  statements: T,
+): Promise<BatchResponse<T>> {
+  if (registeredSnapshotWrites(db) || !statements.some((statement) => holds.has(statement))) return sendBatch(db, statements);
+  const kept = statements.filter((statement) => !holds.has(statement));
+  const results = kept.length === 0 ? [] : await batchAsWritten.run(statements, () => sendBatch(db, kept)) as unknown as unknown[];
+  let next = 0;
+  return statements.map((statement) => holds.has(statement) ? [] : results[next++]) as unknown as BatchResponse<T>;
+}
+
+function sendBatch<T extends readonly SQLiteBatchItem[]>(
   db: Database,
   statements: T,
 ): Promise<BatchResponse<T>> {
@@ -61,18 +133,20 @@ export function safeBatch<T extends readonly SQLiteBatchItem[]>(
   const held = heldCacheClock.getStore();
   const postgres = held !== undefined && registeredDatabaseProvider(db) === "postgres";
   if (!held || (postgres && !held.coarse) || !statements.some(writes)) return batch.batch(statements);
-  const hold = db.update(cacheClock).set({ held: 1, ...(held.coarse ? { coarse: 1 } : {}) }).where(eq(cacheClock.id, 1));
+  const start = db.update(cacheClock).set({ held: 1, ...(held.coarse ? { coarse: 1 } : {}) }).where(eq(cacheClock.id, 1));
   const release = db.update(cacheClock).set({
     held: 0,
     ...(held.coarse ? { coarse: 0 } : {}),
     ...(postgres ? {} : { seq: sql`max("seq", coalesce((SELECT max("cache_dep"."seq") FROM "cache_dep"), 0))` }),
   }).where(eq(cacheClock.id, 1));
-  return batch.batch([hold, ...statements, release] as unknown as T)
+  return batch.batch([start, ...statements, release] as unknown as T)
     .then((results) => (results as unknown as unknown[]).slice(1, -1) as unknown as BatchResponse<T>);
 }
 
 /**
- * Builds a parameterized, provider-neutral guard for an atomic batch.
+ * Builds a parameterized, provider-neutral guard for an atomic batch. It says
+ * what is true when it runs: it stays true until the commit only for rows the
+ * batch wrote or held before it (`holdRows`).
  * The success and failure branches are both numeric so PostgreSQL can resolve
  * the CASE type before execution. A false condition uses SQLite's invalid JSON
  * path sentinel, which the PostgreSQL compiler rewrites to the typed VOLATILE

@@ -38,6 +38,7 @@ import {
   type SupportRequestRow,
   type UpdateAdminOrderSupportRequestStatusInput,
 } from "../orders";
+import { writeOrderRows } from "../order-kernel";
 import {
   getOrCreateOrderThread,
   planConversationAppend,
@@ -221,7 +222,7 @@ async function createVerifiedOrderSupportRequest(
     // so the buyer's words raise no second staff message notification.
     const plan = planConversationAppend(db, thread, lines, { notify: false });
     try {
-      await db.batch([
+      await writeOrderRows(db, orderId, [
         buildOrderSupportRequestCommitGuard(db, order, {
           type: input.type,
           policyRevision: state.policyRevision,
@@ -251,7 +252,7 @@ async function createVerifiedOrderSupportRequest(
           body: reason,
           data: { type: input.type, reason, ...(items.length > 0 ? { items: items.map(({ orderItemId, quantity }) => ({ orderItemId, quantity })) } : {}) },
         }, sql`1 = 1`),
-      ] as BatchStatements);
+      ]);
       committed = true;
     } catch (error) {
       if (isBatchGuardError(error, SUPPORT_REQUEST_ELIGIBILITY_CHANGED)) {

@@ -4,7 +4,8 @@
 
 import type { Database } from "@scalius/database/client";
 import { systemKv } from "@scalius/database/schema";
-import { and, asc, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, lte, or, sql, type SQL } from "drizzle-orm";
+import { inJsonArray } from "./in-json-array";
 import { startsWithText } from "./text-match";
 
 export const SYSTEM_KV_LIST_LIMIT = 1000;
@@ -66,6 +67,14 @@ export async function replaceSystemKv(db: Database, key: string, from: string | 
     ? await db.insert(systemKv).values({ key, value, expiresAt: null }).onConflictDoNothing().returning({ key: systemKv.key })
     : await db.update(systemKv).set({ value }).where(and(eq(systemKv.key, key), eq(systemKv.value, from))).returning({ key: systemKv.key });
   return moved.length > 0;
+}
+
+/** These rows while each still holds the value it was read with: two bound values however many there are (D1 binds 100). */
+export function systemKvAsRead(rows: ReadonlyArray<{ key: string; value: string }>): SQL {
+  return and(
+    inJsonArray(systemKv.key, rows.map(({ key }) => key)),
+    sql`${systemKv.value} || ' ' || ${systemKv.key} IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(rows.map(({ key, value }) => `${value} ${key}`))}))`,
+  )!;
 }
 
 export async function deleteSystemKv(db: Database, key: string): Promise<void> {

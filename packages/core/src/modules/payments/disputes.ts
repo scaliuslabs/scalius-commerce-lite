@@ -26,8 +26,7 @@
 // rows and transitions, with the staff member recorded.
 import { orderEventData } from "../../utils/agent-attribution";
 import { and, asc, desc, eq, inArray, notInArray, sql, type AnyColumn, type SQL } from "drizzle-orm";
-import type { BatchItem } from "drizzle-orm/batch";
-import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
+import { buildBatchGuard, isBatchGuardError, type Database } from "@scalius/database/client";
 import { notificationOutbox, orderEvents, orderPayments, orders, paymentDisputes, PaymentRecordStatus, refundAttempts, webhookEvents } from "@scalius/database/schema";
 import { ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
 import { sha256Hex } from "@scalius/shared/hash";
@@ -41,6 +40,7 @@ import {
     noActiveRefundAttemptForOrderIdCondition,
     noActiveShipmentClaimCondition,
     shipmentClaimShipmentStatusSql,
+    writeOrderRows,
 } from "../order-kernel";
 import { createNotificationOutboxInsertValues } from "../notifications";
 import { inJsonArray } from "../../utils/in-json-array";
@@ -49,7 +49,6 @@ import { paymentProvidersFor, type PaymentProvidersSource } from "./gateways/reg
 import { setAsideRowSql } from "./late-mark";
 import { deriveOrderPaymentState, ledgerTotalsCondition, paymentLedgerTotalsSql, type PaymentLedgerTotals } from "./payment-state";
 
-type SQLiteBatchItem = BatchItem<"sqlite">;
 
 export const DISPUTE_STATUSES = PAYMENT_DISPUTE_STATUSES;
 export type DisputeStatus = PaymentDisputeStatus;
@@ -513,7 +512,7 @@ async function applyDispute(db: Database, input: ApplyDisputeInput): Promise<App
                 version: nextVersion,
                 ...(existing ? {} : { deletedAt: null }),
                 updatedAt: sql`unixepoch()`,
-            }).where(and(eq(orders.id, order.id), eq(orders.version, order.version), ledgerTotalsCondition(order.id, nextTotals))));
+            }).where(eq(orders.id, order.id)));
         }
         statements.push(db.insert(orderEvents).values({
             id: await disputeLineId(order.id, input.eventKey),
@@ -563,7 +562,7 @@ async function applyDispute(db: Database, input: ApplyDisputeInput): Promise<App
             SELECT 1 FROM ${orders} WHERE ${orders.id} = ${order.id} AND ${orders.version} = ${nextVersion}
         ) AND ${stateCondition(id, state)}`, DISPUTE_APPLY_CONFLICT));
         try {
-            await safeBatch(db, statements as SQLiteBatchItem[] as never);
+            await writeOrderRows(db, order.id, statements);
         } catch (error) {
             if (isBatchGuardError(error, DISPUTE_APPLY_CONFLICT) && round + 1 < MAX_APPLY_ROUNDS) continue;
             if (isBatchGuardError(error, DISPUTE_APPLY_CONFLICT)) {

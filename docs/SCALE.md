@@ -56,12 +56,12 @@ Small capacity; the standard budgets are in the same file. The table is generate
 | `admin-order-list` | 3 | 7 | 0 | 54 | 0 | - |
 | `admin-order-page` | 20 | 23 | 0 | 26 | 4 | - |
 | `admin-tax-open` | 2 | 5 | 0 | 23 | 2 | - |
-| `admin-tax-settings` | 5 | 6 | 5 | 15 | 1 | - |
+| `admin-tax-settings` | 5 | 7 | 5 | 16 | 1 | - |
 | `admin-tax-class` | 5 | 5 | 5 | 4 | 0 | - |
 | `admin-tax-rate` | 5 | 5 | 5 | 5 | 0 | - |
 | `admin-tax-region` | 4 | 8 | 5 | 13 | 1 | - |
 | `admin-tax-products` | 3 | 3 | 0 | 52 | 0 | - |
-| `admin-tax-product` | 5 | 17 | 10 | 12 | 2 | - |
+| `admin-tax-product` | 5 | 18 | 10 | 13 | 2 | - |
 | `admin-attributes-open` | 3 | 5 | 0 | 72 | 2 | - |
 | `admin-attribute-groups-open` | 2 | 2 | 0 | 5 | 0 | - |
 | `admin-attribute-save` | 6 | 7 | 5 | 26 | 1 | - |
@@ -90,15 +90,15 @@ Small capacity; the standard budgets are in the same file. The table is generate
 | `admin-purchase-order-create` | 11 | 15 | 23 | 47 | 0 | - |
 | `admin-purchase-order-save` | 7 | 14 | 41 | 46 | 0 | - |
 | `admin-purchase-order-order` | 8 | 12 | 1 | 28 | 0 | - |
-| `admin-purchase-order-receive` | 13 | 65 | 104 | 152 | 2 | - |
+| `admin-purchase-order-receive` | 12 | 65 | 124 | 180 | 4 | - |
 | `admin-purchase-order-cancel` | 6 | 9 | 1 | 25 | 0 | - |
 | `admin-transfers-list` | 2 | 3 | 0 | 11 | 2 | - |
 | `admin-transfer-open` | 2 | 4 | 0 | 42 | 0 | - |
 | `admin-transfer-create` | 10 | 14 | 23 | 46 | 0 | - |
 | `admin-transfer-save` | 7 | 13 | 41 | 45 | 0 | - |
-| `admin-transfer-ship` | 14 | 66 | 104 | 173 | 2 | - |
-| `admin-transfer-receive` | 12 | 64 | 104 | 172 | 2 | - |
-| `admin-transfer-cancel` | 13 | 65 | 104 | 173 | 2 | - |
+| `admin-transfer-ship` | 14 | 66 | 104 | 193 | 2 | - |
+| `admin-transfer-receive` | 12 | 64 | 104 | 192 | 2 | - |
+| `admin-transfer-cancel` | 13 | 65 | 104 | 193 | 2 | - |
 | `admin-setup-guide` | 15 | 19 | 0 | 2,126 | 9 | - |
 | `admin-order-list-deep` | 3 | 7 | 0 | 53 | 0 | - |
 | `admin-order-list-gift-cards` | 3 | 7 | 0 | 53 | 0 | - |
@@ -235,6 +235,20 @@ Rows one 3-line checkout reads and writes (quote, commit, after-response work):
 | --- | ---: | ---: | --- |
 | postgres | 53,138 | 55 | heap tuples read, inserted, updated, deleted; index entries not counted |
 <!-- scale-proof:end -->
+
+## Orders a second
+
+`node scripts/order-rush.mjs --postgres <url> --orders-for 60 --buyers 200 --products spread --processes 6` measures how many real orders a second a PostgreSQL takes, near or far, and then checks the books: give it an empty database, and read the options at the top of the file.
+
+What decides the rate on PostgreSQL, measured with it on one 64-core machine (28 December 2026, one line a cart, the database beside the buyers):
+
+| | Each statement planned anew | Plans kept on the connection |
+| --- | ---: | ---: |
+| 1 buyer | 12 orders a second | 35 |
+| 160 buyers of different products | 379 | 792 |
+| 48 buyers of one product | 105 | 250 |
+
+Planning is most of the database's time for an order. The store names the statements it sends again and again, so they are planned once a connection (`--plans new` shows the rate without), as long as connections last: behind Hyperdrive or a pooler that keeps names ([DATABASE-PORTABILITY.md](./DATABASE-PORTABILITY.md#runtime-contract)). After that the disk that confirms each commit is the limit, not the processor. No order was refused or lost and no product oversold in any run.
 
 ## Findings
 

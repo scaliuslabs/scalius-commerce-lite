@@ -11,6 +11,7 @@ import { isOrderOver } from "@scalius/shared/order-due";
 import { COURIER_SHIPMENT_STATUSES } from "@scalius/shared/shipment-state";
 import { applyCourierReport, holdUnfollowed } from "../delivery";
 import { deriveGiftCardKeys } from "../gift-cards/crypto";
+import { writeOrderRows } from "../order-kernel";
 import { buildGiftCardIssueStatements } from "../gift-cards/issue";
 import { buildGiftCardRedemptionStatements } from "../gift-cards/ledger";
 import { adjustStock, setStock } from "../inventory";
@@ -286,7 +287,7 @@ async function paidWith(db: Database, open: (sql: string) => unknown, id: string
       id: card, source: "manual", amountMinor: total, currencyCode: "BDT", expiresAt: null, customerId: null, recipient: null, message: null, note: null,
       issuedByUserId: null, idempotencyKey: `issue:${id}`, actor: { type: "admin", id: null },
     })).statements as never);
-    await safeBatch(db, buildGiftCardRedemptionStatements(db, { orderId: id, currencyCode: "BDT", redemptions: [{ giftCardId: card, appliedMinor: total }] }) as never);
+    await writeOrderRows(db, id, buildGiftCardRedemptionStatements(db, { orderId: id, currencyCode: "BDT", redemptions: [{ giftCardId: card, appliedMinor: total }] }));
     await open(`UPDATE orders SET payment_method = 'gift_card' WHERE id = '${id}'`);
     return;
   }

@@ -51,7 +51,7 @@ import {
 } from "../order-kernel";
 import type { RefundNotificationFact } from "./refund-service";
 import { ACTIVE_REFUND_ATTEMPT_STATUSES } from "../order-kernel";
-import { fulfilmentStatusAgain, REFUND_ATTEMPT_IN_FLIGHT, ownRefundId, refundAttemptMove, refundRecordMove } from "../order-kernel";
+import { fulfilmentStatusAgain, REFUND_ATTEMPT_IN_FLIGHT, ownRefundId, refundAttemptMove, refundRecordMove, writeOrderRow, writeOrderRows } from "../order-kernel";
 
 const REFUND_RECONCILIATION_LEASE_SECONDS = 5 * 60;
 const REFUND_RECONCILIATION_RETRY_SECONDS = 15 * 60;
@@ -292,15 +292,18 @@ async function claimRefundAttempt(
     conditions.push(lte(refundAttempts.nextProbeAt, nowSeconds));
   }
 
-  const rows = await db.update(refundAttempts).set({
+  const rows = await writeOrderRow(db, orderOfAttempt(attemptId), db.update(refundAttempts).set({
     claimId,
     claimExpiresAt: nowSeconds + REFUND_RECONCILIATION_LEASE_SECONDS,
     attempts: sql`${refundAttempts.attempts} + 1`,
     updatedAt: sql`unixepoch()`,
-  }).where(and(...conditions)).returning({ id: refundAttempts.id });
+  }).where(and(...conditions)).returning({ id: refundAttempts.id }));
 
   return rows.length > 0 ? claimId : null;
 }
+
+/** The order of an attempt known by its id, for whoever writes the attempt (`writeOrderRow`). */
+const orderOfAttempt = (attemptId: string) => sql`SELECT ${refundAttempts.orderId} FROM ${refundAttempts} WHERE ${refundAttempts.id} = ${attemptId}`;
 
 /** An attempt as reconciliation read it, under the claim it took. */
 type ClaimedAttempt = RefundAttemptProbeRow & { claimId: string };
@@ -359,7 +362,7 @@ async function markAttemptDeferred(
     : null;
   const { move, facts } = inFlightMove(attempt, outcome);
 
-  return writeWhileClaimed(() => db.batch([
+  return writeWhileClaimed(() => writeOrderRows(db, attempt.orderId, [
     claimGuard(db, attempt),
     ...(processingOutbox ? [processingOutbox] : []),
     refundAttemptMove(db, move, stillClaimed(attempt), {
@@ -371,8 +374,7 @@ async function markAttemptDeferred(
       lastProbeAt: nowSeconds,
       nextProbeAt: nowSeconds + nextProbeDelay,
     }),
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Drizzle D1 batch typing limitation
-  ] as any));
+  ]));
 }
 
 /**
@@ -438,7 +440,7 @@ async function writeAttemptFailed(
   nowSeconds: number,
   settlement: GiftCardClawbackSettlement | null,
 ): Promise<void> {
-  await db.batch([
+  await writeOrderRows(db, attempt.orderId, [
     claimGuard(db, attempt),
     ...(settlement ? [buildBatchGuard(db, settlement.guard, ATTEMPT_FAILED_CONFLICT)] : []),
     refundRecordMove(db, "failed", and(
@@ -457,8 +459,7 @@ async function writeAttemptFailed(
     }),
     ...(settlement?.statements ?? []),
     fulfilmentStatusAgain(db, attempt.orderId, attempt.refundGroupId),
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Drizzle D1 batch typing limitation
-  ] as any);
+  ]);
 }
 
 async function markAttemptReconcileRequired(
@@ -468,14 +469,14 @@ async function markAttemptReconcileRequired(
   nowSeconds: number,
 ): Promise<void> {
   // An attempt another run settled meanwhile (or took over) stays as it is.
-  await refundAttemptMove(db, "settle_retry", stillClaimed(attempt), {
+  await writeOrderRow(db, attempt.orderId, refundAttemptMove(db, "settle_retry", stillClaimed(attempt), {
     providerStatus: "accepted",
     claimId: null,
     claimExpiresAt: null,
     lastProbeAt: nowSeconds,
     nextProbeAt: nowSeconds + REFUND_RECONCILIATION_RETRY_SECONDS,
     lastError: serializeError(error),
-  });
+  }));
 }
 
 async function markAcceptedBeforeFinalize(
@@ -484,14 +485,14 @@ async function markAcceptedBeforeFinalize(
   outcome: Extract<ProviderProbeOutcome, { outcome: "accepted" }>,
   nowSeconds: number,
 ): Promise<boolean> {
-  const written = await db.update(refundAttempts).set({
+  const written = await writeOrderRow(db, attempt.orderId, db.update(refundAttempts).set({
     providerStatus: outcome.providerStatus,
     providerRefundId: ownRefundId(outcome.providerRefundId ?? attempt.providerRefundId),
     responsePayload: responsePayload(outcome.responsePayload),
     lastProbeAt: nowSeconds,
     lastError: null,
     updatedAt: sql`unixepoch()`,
-  }).where(stillClaimed(attempt)).returning({ id: refundAttempts.id });
+  }).where(stillClaimed(attempt)).returning({ id: refundAttempts.id }));
   return written.length > 0;
 }
 
@@ -686,7 +687,7 @@ async function insertExternalRefundAttempt(
   const notForgivenMinor = order ? notForgivenOf({ ...order, amountMinor: params.amountMinor, namedValueMinor: null, goodwill: false }) : 0;
 
   try {
-    await db.batch([
+    await writeOrderRows(db, params.sourcePayment.orderId, [
       // A refund of the order that started since the checks owns its capacity: import it later.
       buildBatchGuard(db, noActiveRefundAttemptForOrderIdCondition(params.sourcePayment.orderId), EXTERNAL_REFUND_LOCAL_ACTIVE),
       // The refund row never copies the source provider_ref: UNIQUE(provider,
@@ -734,8 +735,7 @@ async function insertExternalRefundAttempt(
         createdAt: sql`unixepoch()`,
         updatedAt: sql`unixepoch()`,
       }),
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Drizzle D1 batch typing limitation
-    ] as any);
+    ]);
   } catch (error: unknown) {
     if (isBatchGuardError(error, EXTERNAL_REFUND_LOCAL_ACTIVE)) return null;
     if (!isDatabaseError(error, CONSTRAINT_KINDS)) throw error;
@@ -876,11 +876,11 @@ async function reconcileExternalRefundWebhookEvent(
     } catch (error: unknown) {
       deferred += 1;
       // The import's own attempt, unclaimed and not settled: reconciliation finishes it.
-      await db.update(refundAttempts).set({
+      await writeOrderRow(db, orderOfAttempt(attemptId), db.update(refundAttempts).set({
         lastError: serializeError(error),
         nextProbeAt: nowSeconds + REFUND_RECONCILIATION_RETRY_SECONDS,
         updatedAt: sql`unixepoch()`,
-      }).where(and(eq(refundAttempts.id, attemptId), isNull(refundAttempts.claimId), eq(refundAttempts.status, "reconcile_required")));
+      }).where(and(eq(refundAttempts.id, attemptId), isNull(refundAttempts.claimId), eq(refundAttempts.status, "reconcile_required"))));
     }
   }
 
@@ -1165,7 +1165,7 @@ async function reverseRefundTurnedBack(
       })
       : null;
     try {
-      await db.batch([
+      await writeOrderRows(db, attempt.orderId, [
         buildBatchGuard(db, money.guard, REOPEN_CONFLICT),
         ...(settlement ? [buildBatchGuard(db, settlement.guard, REOPEN_CONFLICT)] : []),
         refundRecordMove(db, "reversed", eq(orderPayments.id, attempt.refundPaymentId)),
@@ -1190,8 +1190,7 @@ async function reverseRefundTurnedBack(
         }).onConflictDoNothing({ target: notificationOutbox.dedupeKey }),
         ...(settlement?.statements ?? []),
         fulfilmentStatusAgain(db, attempt.orderId),
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Drizzle D1 batch typing limitation
-      ] as any);
+      ]);
       return notice;
     } catch (error: unknown) {
       if (!isBatchGuardError(error, REOPEN_CONFLICT)) throw error;
@@ -1225,7 +1224,7 @@ async function reopenRefundTurnedBack(db: Database, attemptId: string, providerS
     if (!money) return false;
     const inFlight = sql.join(REFUND_ATTEMPT_IN_FLIGHT.map((status) => sql`${status}`), sql`, `);
     try {
-      await db.batch([
+      await writeOrderRows(db, attempt.orderId, [
         buildBatchGuard(db, money.guard, REOPEN_CONFLICT),
         buildBatchGuard(db, sql`NOT EXISTS (SELECT 1 FROM ${refundAttempts} WHERE ${refundAttempts.sourcePaymentId} = ${attempt.sourcePaymentId}
           AND ${refundAttempts.status} IN (${inFlight}))`, REOPEN_SINGLE_FLIGHT),
@@ -1242,8 +1241,7 @@ async function reopenRefundTurnedBack(db: Database, attemptId: string, providerS
         db.update(orderRefunds).set({ status: "pending", updatedAt: sql`unixepoch()` })
           .where(and(eq(orderRefunds.id, attempt.refundGroupId), sql`${orderRefunds.status} <> 'pending'`)),
         ...undoGiftCardSettlement(db, attempt.refundGroupId),
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Drizzle D1 batch typing limitation
-      ] as any);
+      ]);
       return true;
     } catch (error: unknown) {
       if (isBatchGuardError(error, REOPEN_SINGLE_FLIGHT)) throw new RefundChangeWaitsForRefundError();
@@ -1490,14 +1488,14 @@ export async function reconcileRefundAttemptForOrder(
 
 /** A reconciliation that threw gives its claim back for the next tick, if it still holds it. */
 async function releaseFailedClaim(db: Database, attemptId: string, claimId: string, nowSeconds: number, message: string): Promise<void> {
-  await db.update(refundAttempts).set({
+  await writeOrderRow(db, orderOfAttempt(attemptId), db.update(refundAttempts).set({
     claimId: null,
     claimExpiresAt: null,
     lastProbeAt: nowSeconds,
     nextProbeAt: nowSeconds + REFUND_RECONCILIATION_RETRY_SECONDS,
     lastError: message,
     updatedAt: sql`unixepoch()`,
-  }).where(and(eq(refundAttempts.id, attemptId), eq(refundAttempts.claimId, claimId)));
+  }).where(and(eq(refundAttempts.id, attemptId), eq(refundAttempts.claimId, claimId))));
 }
 
 export async function reconcileDueRefundAttempts(

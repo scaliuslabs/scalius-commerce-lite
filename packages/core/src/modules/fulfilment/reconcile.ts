@@ -40,6 +40,7 @@ import {
   parcelUnpaidForSql,
   requeueShipmentClaimParkedPaymentEvents,
   validateTransition,
+  writeOrderRows,
 } from "../order-kernel";
 import { sql, eq, and, type SQL } from "drizzle-orm";
 import { AppError, ForbiddenError, NotFoundError, ValidationError, ConflictError } from "@scalius/core/errors";
@@ -243,12 +244,12 @@ async function persistConfirmedExistingShipment(
         )`,
     )).returning({ id: deliveryShipments.id });
     // The paper's row with it: a parcel is never confirmed without a word of its label.
-    const [result, papers] = paper ? await db.batch([update, paperRow(db, target.shipment.id, paper)]) : [await update, []];
+    const [result, papers] = await writeOrderRows(db, target.order.id, [update, ...(paper ? [paperRow(db, target.shipment.id, paper)] : [])]) as [Array<{ id: string }>, Array<{ objectKey: string | null }>?];
     if (result.length === 0) {
         throw new ConflictError("Order or shipment changed. Reload before resolving shipment recovery.");
     }
     // An earlier try may have named the file already, or stored it.
-    if (paper) paper.objectKey = papers[0]?.objectKey ?? null;
+    if (paper) paper.objectKey = papers?.[0]?.objectKey ?? null;
 }
 
 /** The booking staff found in the courier's own panel, with the courier's page for it. */
@@ -456,7 +457,7 @@ export async function resolveUnknownOrderShipment(
     const nextMetadata = { ...target.metadata };
     delete nextMetadata.reconciliation;
     nextMetadata.unknownOutcomeResolution = evidence;
-    const [shipmentResult, orderResult] = await db.batch([
+    const [shipmentResult, orderResult] = await writeOrderRows(db, input.orderId, [
         shipmentMove(db, finalStatus, "store", and(
             eq(deliveryShipments.id, input.shipmentId),
             eq(deliveryShipments.rawStatus, PROVIDER_OUTCOME_UNKNOWN),
@@ -488,7 +489,7 @@ export async function resolveUnknownOrderShipment(
         )).returning({ version: orders.version }),
         // The claim ends here: the payment events it parked are due now.
         requeueShipmentClaimParkedPaymentEvents(db, input.orderId),
-    ] as any) as [{ id: string }[], { version: number }[], unknown];
+    ]) as [{ id: string }[], { version: number }[], unknown];
     if (!shipmentResult[0] || !orderResult[0]) {
         throw new ConflictError("Order or shipment changed. Reload before resolving shipment recovery.");
     }
@@ -600,7 +601,7 @@ async function settleCourierReport(
         }
         const reconciliation = { required: true, reason: COURIER_REPORT_HELD, providerStatus: report.status, rawProviderStatus: report.rawStatus, previousStatus: keptAs, detectedAt: new Date().toISOString() };
         const field = (path: string) => sql`CASE WHEN json_valid(${deliveryShipments.metadata}) THEN json_extract(${deliveryShipments.metadata}, ${path}) END`;
-        const held = await shipmentMove(db, ShipmentStatus.RECONCILE_REQUIRED, "store", and(
+        const [held] = await writeOrderRows(db, orderId, [shipmentMove(db, ShipmentStatus.RECONCILE_REQUIRED, "store", and(
             eq(deliveryShipments.id, shipmentId),
             eq(deliveryShipments.status, keptAs),
             sql`${field("$.dismissedReport.status")} = ${report.status}`,
@@ -608,7 +609,7 @@ async function settleCourierReport(
         ), {
             rawStatus: COURIER_REPORT_HELD,
             metadata: JSON.stringify({ ...metadata, dismissedReport: undefined, reconciliation }),
-        }).returning({ id: deliveryShipments.id });
+        }).returning({ id: deliveryShipments.id })]) as [Array<{ id: string }>];
         if (held.length === 0) throw courierReportChanged();
         return applyHeldReport(db, orderId, shipmentId, report, staff);
     }
@@ -623,7 +624,7 @@ async function settleCourierReport(
     const order = await db.select({ status: orders.status }).from(orders).where(eq(orders.id, orderId)).get();
     if (!order) throw new NotFoundError("Order not found");
     const kept = { ...cleanShipmentRecoveryMetadataObject(metadata), dismissedReport: { status: report.status, rawStatus: report.rawStatus, previousStatus: previous } };
-    const [restored] = await db.batch([
+    const [restored] = await writeOrderRows(db, orderId, [
         // Guarded on the very report staff saw, in the same statement.
         shipmentMove(db, previous, "store", and(eq(deliveryShipments.id, shipmentId), holdsReport(shipmentId, report)), {
             rawStatus: previous,
@@ -634,7 +635,7 @@ async function settleCourierReport(
             orderId, shipmentId, courierName: shipment.courierName, outcome: "dismissed", previousStatus: previous,
             reportedStatus: report.status, rawStatus: report.rawStatus,
         }, sql`EXISTS (SELECT 1 FROM ${deliveryShipments} WHERE ${deliveryShipments.id} = ${shipmentId} AND ${deliveryShipments.status} = ${previous})`),
-    ]) as unknown as [Array<{ id: string }>, unknown];
+    ]) as [Array<{ id: string }>, unknown];
     if (restored.length === 0) throw courierReportChanged();
     await askWhereUnitsAre(db, shipmentId);
     return {
@@ -657,12 +658,12 @@ async function settleCourierReport(
  * Nothing written means another repair moved it first: that is fine when it
  * landed where this one would, and a conflict for staff otherwise.
  */
-async function restoreHeldShipment(db: Database, shipmentId: string, to: CourierShipmentStatus, metadata: Record<string, unknown>, guard?: SQL): Promise<void> {
-    const written = await shipmentMove(db, to, "store", and(eq(deliveryShipments.id, shipmentId), guard), {
+async function restoreHeldShipment(db: Database, orderId: string, shipmentId: string, to: CourierShipmentStatus, metadata: Record<string, unknown>, guard?: SQL): Promise<void> {
+    const [written] = await writeOrderRows(db, orderId, [shipmentMove(db, to, "store", and(eq(deliveryShipments.id, shipmentId), guard), {
         ...parcelWhereabouts(ShipmentStatus.RECONCILE_REQUIRED, to, to),
         rawStatus: (asRecord(metadata.waitingParcel)?.status === to && stringField(asRecord(metadata.waitingParcel), "rawStatus")) || to,
         metadata: cleanShipmentRecoveryMetadata(metadata),
-    }).returning({ id: deliveryShipments.id });
+    }).returning({ id: deliveryShipments.id })]) as [Array<{ id: string }>];
     if (written.length > 0) return;
     const now = await db.select({ status: deliveryShipments.status }).from(deliveryShipments).where(eq(deliveryShipments.id, shipmentId)).get();
     if (now?.status !== to || guard) throw guard ? courierReportChanged() : new ConflictError("The shipment changed while it was being repaired. Reload to see the latest.");
@@ -819,7 +820,7 @@ async function repairShipment(
     if (shipmentStatusForSync && order.unpaidFor && saysBuyerHasIt(shipmentStatusForSync)) {
         // The money went back while the parcel waited: the word is said again over a parcel on its road, and asks who has it.
         const said = { status: shipmentStatusForSync, rawStatus: parcel?.rawStatus ?? shipmentStatusForSync };
-        await restoreHeldShipment(db, shipmentId, ShipmentStatus.IN_TRANSIT, { ...metadata, keptWords: [said] });
+        await restoreHeldShipment(db, orderId, shipmentId, ShipmentStatus.IN_TRANSIT, { ...metadata, keptWords: [said] });
         return {
             status: "repaired",
             orderId,
@@ -874,7 +875,7 @@ async function repairShipment(
         );
 
         await syncCourierFulfilmentFromShipment(db, shipmentId, shipmentStatusForSync);
-        await restoreHeldShipment(db, shipmentId, shipmentStatusForSync, metadata);
+        await restoreHeldShipment(db, orderId, shipmentId, shipmentStatusForSync, metadata);
 
         if (order.shipmentClaimId === shipmentId) {
             await clearShipmentClaim(db, orderId, shipmentId);
@@ -918,7 +919,7 @@ async function repairShipment(
         const landing = courierReport && was ? courierReportLanding(was, reported, shipment.pickedUpAt !== null || was !== ShipmentStatus.CANCELLED) : null;
         // A word that came after the held one and says nothing new leaves the parcel as it was.
         const restored = landing?.outcome === "move" ? landing.status : landing?.outcome === "record" && isCourierShipmentStatus(was) ? was : reported;
-        await restoreHeldShipment(db, shipmentId, restored, metadata,
+        await restoreHeldShipment(db, orderId, shipmentId, restored, metadata,
             options.applyCourierReport ? holdsReport(shipmentId, options.applyCourierReport) : undefined);
         const followed = await followCourierStatus(db, orderId, shipmentId, restored);
         return {

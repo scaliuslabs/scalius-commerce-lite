@@ -568,7 +568,7 @@ $cache_dep_bump$`;
 
 /**
  * PostgreSQL from 0151: the 0100 bump made every writer update the clock row
- * and each key's row, so concurrent SERIALIZABLE checkouts failed on those
+ * and each key's row, so concurrent checkouts failed on those
  * shared rows and retried. Now:
  *
  * - `cache_dep` is an insert-only change log, indexed on (`dep`, `seq`). A key

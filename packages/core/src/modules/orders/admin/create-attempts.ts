@@ -1,6 +1,6 @@
 import { ONLINE_STORE_CHANNEL_ID } from "@scalius/shared/sales-channels";
 import type { Database } from "@scalius/database/client";
-import { buildBatchGuard, isBatchGuardError } from "@scalius/database/client";
+import { buildBatchGuard, holdRows, isBatchGuardError } from "@scalius/database/client";
 import { adminOrderCreateAttempts } from "@scalius/database/schema";
 import { and, eq, isNull, lte, or, sql } from "drizzle-orm";
 import { AppError, ServiceUnavailableError, UnauthorizedError } from "@scalius/core/errors";
@@ -198,7 +198,7 @@ export function buildAdminOrderCreateAttemptGuard(
   db: Database,
   attempt: ClaimedAdminOrderCreateAttempt,
 ) {
-  return buildBatchGuard(db, sql`
+  return [...holdRows(db, adminOrderCreateAttempts, attempt.id), buildBatchGuard(db, sql`
     EXISTS (
       SELECT 1 FROM ${adminOrderCreateAttempts}
       WHERE ${adminOrderCreateAttempts.id} = ${attempt.id}
@@ -207,7 +207,7 @@ export function buildAdminOrderCreateAttemptGuard(
         AND ${adminOrderCreateAttempts.claimId} = ${attempt.claimId}
         AND ${adminOrderCreateAttempts.status} = 'processing'
     )
-  `, ADMIN_CREATE_ATTEMPT_GUARD_MARKER);
+  `, ADMIN_CREATE_ATTEMPT_GUARD_MARKER)];
 }
 
 export function buildAdminOrderCreateAttemptCommit(

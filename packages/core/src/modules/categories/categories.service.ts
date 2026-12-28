@@ -34,6 +34,7 @@ import {
 import { categoryRevisions } from "./categories.revision";
 import { RecordRevisionConflictError } from "../../utils/record-revisions";
 import {
+  holdMediaReferences,
   hasDeletingMediaReference,
   isMediaReferenceDeletingGuardError,
   MEDIA_REFERENCE_DELETING_MESSAGE,
@@ -601,6 +602,7 @@ export async function createCategory(
             });
         if (mediaGuard) {
             await safeBatch(db, [
+                holdMediaReferences(db),
                 buildBatchGuard(
                     db,
                     mediaGuard,
@@ -778,7 +780,8 @@ export async function updateCategory(
             ))
             .returning({ revision: categories.revision }),
             buildUrlRedirectStatements(db, `/categories/${existing.slug}`, `/categories/${data.slug}`,
-                categoryRevisions.landed(id, data.expectedRevision)));
+                categoryRevisions.landed(id, data.expectedRevision)),
+            updateMediaGuard ? [holdMediaReferences(db)] : []);
         if (!updated) {
             await categoryRevisions.assertCurrent(db, claims, "active");
             if (updateMediaGuard && await hasDeletingMediaReference(
@@ -915,7 +918,7 @@ export async function bulkDeleteCategories(
             .all();
 
         const statements: SQLiteBatchItem[] = [
-            categoryRevisions.guard(db, claims, "trashed"),
+            ...categoryRevisions.guard(db, claims, "trashed"),
             categoryDeleteUsageGuard(db, claims),
             buildBatchGuard(db, categoriesHaveNoChildrenOutsideCondition(claimsJson), "CATEGORY_DELETE_HAS_CHILDREN"),
             db.update(products)
@@ -1076,7 +1079,7 @@ export async function restoreCategories(
 
     try {
         await safeBatch(db, [
-            categoryRevisions.guard(db, claims, "trashed"),
+            ...categoryRevisions.guard(db, claims, "trashed"),
             buildBatchGuard(db, categoriesHaveRestorableParentsCondition(claimsJson), "CATEGORY_RESTORE_PARENT_TRASHED"),
             db
                 .update(categories)

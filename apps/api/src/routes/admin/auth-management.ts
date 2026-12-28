@@ -33,7 +33,7 @@ import {
 import {
     adminPrincipalExists,
 } from "@scalius/core/auth/admin-setup";
-import { noDeletingMediaReferences } from "@scalius/core/modules/media-references";
+import { holdMediaReferences, noDeletingMediaReferences } from "@scalius/core/modules/media-references";
 import {
     deleteStaffPreferencesStatement,
     readStaffLanguage,
@@ -1056,11 +1056,12 @@ app.openapi(updateProfileRoute, async (c) => {
     if (image !== undefined) updateData.image = image;
 
     const mediaGuard = typeof image === "string" ? noDeletingMediaReferences(image) : undefined;
-    const updated = await db.update(user).set(updateData).where(and(
+    const update = db.update(user).set(updateData).where(and(
         eq(user.id, sessionUser.id),
         ...(mediaGuard ? [mediaGuard] : []),
-    )).returning({ id: user.id }).get();
-    if (!updated && mediaGuard) {
+    )).returning({ id: user.id });
+    const updated = mediaGuard ? (await safeBatch(db, [holdMediaReferences(db), update] as const))[1] : await update;
+    if (updated.length === 0 && mediaGuard) {
         throw new ConflictError("The selected profile image is being deleted. Choose another image and try again.");
     }
 

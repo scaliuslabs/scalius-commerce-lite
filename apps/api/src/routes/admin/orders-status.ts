@@ -38,6 +38,7 @@ import {
     PARCEL_WAITS_FOR,
     whatWaits,
 } from "@scalius/core/modules/delivery";
+import { writeOrderRow } from "@scalius/core/modules/order-kernel";
 import { deliveryShipments, codTracking, notificationOutbox, orders } from "@scalius/database/schema";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import { and, eq } from "drizzle-orm";
@@ -550,7 +551,7 @@ export async function bookOrderShipment(
     }
 
     const now = new Date();
-    await db.update(deliveryShipments).set({ lastChecked: now }).where(eq(deliveryShipments.id, createdShipmentRecord.id));
+    await writeOrderRow(db, orderId, db.update(deliveryShipments).set({ lastChecked: now }).where(eq(deliveryShipments.id, createdShipmentRecord.id)));
 
     if (shipmentResult.outboxIds?.length) await notificationSender(c)(shipmentResult.outboxIds);
 

@@ -4,11 +4,12 @@
 // gave it stay on the timeline (`payment_issue_settled`).
 import { and, eq, sql } from "drizzle-orm";
 import { orderEvents, webhookEvents } from "@scalius/database/schema";
-import { safeBatch, type Database } from "@scalius/database/client";
+import type { Database } from "@scalius/database/client";
 import { NotFoundError, ValidationError } from "@scalius/core/errors";
 import { webhookEventMove } from "../../payments";
 import { buildOrderEventInsert, orderEventIdForRequest } from "../timeline";
 import { unappliedPaymentEventCondition } from "./shared";
+import { writeOrderRows } from "../../order-kernel";
 
 export interface SettlePaymentIssueInput {
     orderId: string;
@@ -28,7 +29,7 @@ export async function settlePaymentIssue(db: Database, input: SettlePaymentIssue
     const id = await orderEventIdForRequest(input.orderId, "payment_issue_settled", input.issueId);
     const open = and(issue, unappliedPaymentEventCondition())!;
     // One transaction: the line is written only while the update is still open, and the update ends with it.
-    const results = await safeBatch(db, [
+    const results = await writeOrderRows(db, input.orderId, [
         buildOrderEventInsert(db, {
             id, orderId: input.orderId, kind: "payment_issue_settled", body: reason, data: { provider: event.provider }, actorId: input.actorId,
         }, sql`EXISTS (SELECT 1 FROM ${webhookEvents} WHERE ${open})`),

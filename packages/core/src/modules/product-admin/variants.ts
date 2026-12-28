@@ -18,7 +18,7 @@ import type { BatchItem } from "drizzle-orm/batch";
 import { nanoid } from "nanoid";
 import { z } from "zod";
 import { AppError, NotFoundError, ConflictError, ValidationError } from "@scalius/core/errors";
-import { buildStockMovementClaim, checkAndAlertLowStock } from "../inventory";
+import { checkAndAlertLowStock, stockMoveStatements } from "../inventory";
 import { identityKey } from "@scalius/shared/identity-key";
 import { fromMinor, percentToBps } from "@scalius/shared/money";
 import { skuCodeFromText } from "@scalius/shared/handle";
@@ -583,50 +583,20 @@ export async function createVariant(
         return { ...presentCatalogPrice(variant, decimalPlaces), aggregateRevision: result.aggregateRevision };
     }
 
-    const movement = buildStockMovementClaim(db, {
-        movementId: crypto.randomUUID(),
-        variantId,
-        pool: "regular",
-        quantity: data.stock,
-        before: {
-            stock: 0,
-            reservedStock: 0,
-            preorderStock: 0,
-            stockVersion: 1,
-        },
-        after: {
-            stock: data.stock,
-            reservedStock: 0,
-            preorderStock: 0,
-            stockVersion: 2,
-        },
-        notes: "Stocktake: Initial product variant stock",
-    });
-    const update = db.update(productVariants)
-        .set({
-            stock: data.stock,
-            stockVersion: sql`${productVariants.stockVersion} + 1`,
-            updatedAt: sql`unixepoch()`,
-        })
-        .where(and(
-            eq(productVariants.id, variantId),
-            eq(productVariants.stockVersion, 1),
-            isNull(productVariants.deletedAt),
-        ))
-        .returning();
     const result = await executeProductAggregateMutationBatch(
         db,
         productId,
         data.expectedAggregateRevision,
-        [insert, ...assignmentInserts, movement, update],
+        [insert, ...assignmentInserts, ...stockMoveStatements(db, [{
+            id: crypto.randomUUID(), variantId, type: "adjusted", quantity: data.stock, notes: "Stocktake: Initial product variant stock",
+        }], { marker: "product_initial_stock" })],
     );
-    const movementRows = result.mutationResults[1 + assignmentInserts.length] as Array<{ id: string }>;
-    const updatedRows = result.mutationResults[2 + assignmentInserts.length] as PersistedVariant[];
-    if ((movementRows?.length ?? 0) === 0 || (updatedRows?.length ?? 0) === 0) {
-        throw new ConflictError("Initial variant stock could not be recorded");
-    }
+    const inserted = (result.mutationResults[0] as PersistedVariant[] | undefined)?.[0];
+    if (!inserted) throw new ConflictError("The created variant could not be confirmed.");
     await checkAndAlertLowStock(db, variantId);
-    return { ...presentCatalogPrice(updatedRows[0]!, decimalPlaces), aggregateRevision: result.aggregateRevision };
+    // As the first quantity, moved in the same batch, left it.
+    const variant = { ...inserted, stock: data.stock, stockVersion: inserted.stockVersion + 1 };
+    return { ...presentCatalogPrice(variant, decimalPlaces), aggregateRevision: result.aggregateRevision };
 }
 
 /** One SKU edit, without the revision it saves against. */
@@ -860,41 +830,19 @@ export async function planVariantUpdate(
 
     if (stock !== existingVariant.stock) {
         const delta = stock - existingVariant.stock;
-        const movementInsert = buildStockMovementClaim(db, {
-            movementId: crypto.randomUUID(),
-            variantId,
-            pool: "regular",
-            quantity: delta,
-            before: {
-                stock: existingVariant.stock,
-                reservedStock: existingVariant.reservedStock,
-                preorderStock: existingVariant.preorderStock,
-                stockVersion: existingVariant.stockVersion,
-            },
-            after: {
-                stock,
-                reservedStock: existingVariant.reservedStock,
-                preorderStock: existingVariant.preorderStock,
-                stockVersion: existingVariant.stockVersion + 1,
-            },
-            notes: "Stocktake: Product variant edit",
-            adminUserId,
-        });
+        const movement = stockMoveStatements(db, [{
+            id: crypto.randomUUID(), variantId, type: "adjusted", quantity: delta, notes: "Stocktake: Product variant edit", createdBy: adminUserId ?? null,
+        }], { marker: "variant_edit_conflict" });
         const variantUpdate = db
             .update(productVariants)
-            .set({
-                ...updateValues,
-                stock,
-                stockVersion: sql`${productVariants.stockVersion} + 1`,
-            })
+            .set(updateValues)
             .where(and(
                 eq(productVariants.id, variantId),
                 eq(productVariants.productId, productId),
-                eq(productVariants.stockVersion, existingVariant.stockVersion),
-                sql`${productVariants.reservedStock} <= ${stock}`,
                 isNull(productVariants.deletedAt),
             ))
             .returning();
+        // The quantity is a count, made against the stock the editor showed.
         const stockGuard = buildBatchGuard(db, sql`EXISTS (
                 SELECT 1 FROM ${productVariants}
                 WHERE ${productVariants.id} = ${variantId}
@@ -906,9 +854,9 @@ export async function planVariantUpdate(
 
         return {
             // The digital-stock guards go last, so the indexes below stay put.
-            statements: [stockGuard, ...assignmentStatements, movementInsert, variantUpdate, ...digitalGuards],
-            movementIndex: 1 + assignmentStatements.length,
-            variantIndex: 2 + assignmentStatements.length,
+            statements: [stockGuard, ...assignmentStatements, ...movement, variantUpdate, ...digitalGuards],
+            movementIndex: assignmentStatements.length + movement.length,
+            variantIndex: 1 + assignmentStatements.length + movement.length,
             decimalPlaces,
         };
     }

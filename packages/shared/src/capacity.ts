@@ -8,8 +8,8 @@
  * - `SCALIUS_LIMITS`: a store's own values, checked against the facts (`resolveLimits`).
  *
  * The deploy picks the host and capacity (`--host`, `--capacity`, scripts/capacity.mjs) and writes them as the build
- * constants `__SCALIUS_HOST__` and `__SCALIUS_CAPACITY__`; without them the store is `small` on Cloudflare. The Worker says
- * which database it is bound to as it starts (`startLimits`). Code reads `storeLimits()` per call and never branches on a
+ * constants `__SCALIUS_HOST__` and `__SCALIUS_CAPACITY__`; without them the store is `small` on Cloudflare. Each entrance
+ * of the Worker says which database it is bound to (`limitsOf`), and its work keeps that. Code reads `storeLimits()` per call and never branches on a
  * capacity, host or database name. `pnpm limits` prints everything; docs/HOSTING.md explains it.
  */
 
@@ -942,10 +942,52 @@ function deployedHost(): Host {
   return built !== undefined && Object.hasOwn(HOST_FACTS, built) ? built : "cloudflare";
 }
 
-let database: StoreDatabase = "d1";
-let own: Readonly<Record<string, unknown>> = {};
-let ownRefused: readonly RefusedLimit[] = [];
-const resolved = new Map<Capacity, StoreLimits>();
+/** What one store runs with: its database's facts, its own values, and what of those was refused. */
+export interface LimitsOfStore {
+  readonly database: StoreDatabase;
+  readonly own: Readonly<Record<string, unknown>>;
+  readonly refused: readonly RefusedLimit[];
+  /** Its limits by capacity, worked out when first asked. */
+  readonly resolved: Map<Capacity, StoreLimits>;
+}
+
+/** By capacity, database and text: worked out once, not at every request. */
+const known = new Map<string, LimitsOfStore>();
+const KNOWN_MAX = 100;
+
+/**
+ * The limits of a store bound to this database with these values of its own (the `SCALIUS_LIMITS` binding): the same
+ * object for the same store. It runs on the derived values of those refused.
+ */
+export function limitsOf(store: { database: StoreDatabase; own?: string | undefined }): LimitsOfStore {
+  const key = `${deployedCapacity()} ${store.database} ${store.own ?? ""}`;
+  const found = known.get(key);
+  if (found) return found;
+  let own: Readonly<Record<string, unknown>> = {};
+  let refused: readonly RefusedLimit[] = [];
+  if (store.own) {
+    try {
+      own = parseOwnLimits(store.own);
+      refused = resolveLimits(deployedCapacity(), factsOf(deployedCapacity(), store.database, deployedHost()), own).refused;
+    } catch {
+      refused = [{ name: "SCALIUS_LIMITS", reason: "is not a JSON object of limit names and values" }];
+    }
+  }
+  const limits: LimitsOfStore = { database: store.database, own, refused, resolved: new Map() };
+  if (known.size >= KNOWN_MAX) known.clear();
+  known.set(key, limits);
+  return limits;
+}
+
+/** Until an entrance says what its `env` gives, there are D1's facts, the tightest. */
+let ofProcess: LimitsOfStore | undefined;
+let ofWork: () => LimitsOfStore | undefined = () => undefined;
+const current = (): LimitsOfStore => ofWork() ?? (ofProcess ??= limitsOf({ database: "d1" }));
+
+/** Where the running work says which limits it was opened with (apps/api/src/runtime/open-store.ts). */
+export function readLimitsFrom(read: () => LimitsOfStore | undefined): void {
+  ofWork = read;
+}
 
 /** Calls one run makes: to the database, and to services outside the host. */
 export interface RunCalls {
@@ -969,7 +1011,7 @@ export function limitCost(name: string): { value: number; each: RunCalls } {
 
 /** What this store may do. */
 export function storeFacts(): Facts {
-  return factsOf(deployedCapacity(), database, deployedHost());
+  return factsOf(deployedCapacity(), current().database, deployedHost());
 }
 
 /** Reads a `SCALIUS_LIMITS` value: a JSON object of limit names and values. Throws on anything else. */
@@ -979,33 +1021,20 @@ export function parseOwnLimits(text: string): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
-/**
- * Takes the database the store is bound to and its own limits (the `SCALIUS_LIMITS` binding), once as the Worker starts (a
- * changed binding starts new copies). Until then the store has D1's facts, the tightest. Returns what was refused; the
- * store runs on the derived values of those.
- */
-export function startLimits(store: { database: StoreDatabase; own?: string }): readonly RefusedLimit[] {
-  resolved.clear();
-  database = store.database;
-  own = {};
-  ownRefused = [];
-  if (!store.own) return ownRefused;
-  try {
-    own = parseOwnLimits(store.own);
-  } catch {
-    return ownRefused = [{ name: "SCALIUS_LIMITS", reason: "is not a JSON object of limit names and values" }];
-  }
-  return ownRefused = resolveLimits(deployedCapacity(), storeFacts(), own).refused;
+/** The limits of whatever work does not say its own: for a test that calls a job without its entrance. Returns what is refused. */
+export function startLimits(store: { database: StoreDatabase; own?: string | undefined }): readonly RefusedLimit[] {
+  return (ofProcess = limitsOf(store)).refused;
 }
 
-/** What `startLimits` refused, for the operator's readiness report. */
+/** What this store asked for and does not get, for the operator's readiness report. */
 export function refusedLimits(): readonly RefusedLimit[] {
-  return ownRefused;
+  return current().refused;
 }
 
 /** The limits this store runs with (read per call, never captured at module load). */
 export function storeLimits(): StoreLimits {
   const capacity = deployedCapacity();
+  const { own, resolved } = current();
   let limits = resolved.get(capacity);
   if (!limits) resolved.set(capacity, limits = resolveLimits(capacity, storeFacts(), own).limits);
   return limits;

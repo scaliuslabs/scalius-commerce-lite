@@ -1,7 +1,6 @@
 import {
   buildBatchGuard,
   isBatchGuardError,
-  safeBatch,
   type Database,
 } from "@scalius/database/client";
 import {
@@ -23,7 +22,7 @@ import { setAsideRowSql } from "./late-mark";
 import type { PaymentType } from "./types";
 import { sessionReason } from "@scalius/shared/payment-session-state";
 import { PAYMENT_HOLDING_STATUSES, PAYMENT_IN_FLIGHT_STATUSES } from "@scalius/shared/payment-record-state";
-import { noActiveShipmentClaimCondition } from "../order-kernel";
+import { noActiveShipmentClaimCondition, writeOrderRows } from "../order-kernel";
 import { hostedSession, sessionTransition } from "./session-lifecycle";
 
 export type HostedPaymentReturnResult = "failed" | "cancelled";
@@ -144,7 +143,7 @@ export async function reconcileHostedPaymentReturn(
 
   try {
     if (attempt.status === "created") {
-      await safeBatch(db, [
+      await writeOrderRows(db, order.id, [
         buildBatchGuard(db, eligibility, HOSTED_PAYMENT_RETURN_GUARD),
         sessionTransition(db, "buyer_returned_failed", eq(paymentSessionAttempts.id, attempt.id), {
           lastError: sessionReason(input.result === "cancelled" ? "left" : "refused"),
@@ -155,7 +154,7 @@ export async function reconcileHostedPaymentReturn(
     } else {
       // Repair a legacy/partial transition where the attempt was already
       // terminal but the incomplete order remained unpaid.
-      await safeBatch(db, [
+      await writeOrderRows(db, order.id, [
         buildBatchGuard(db, eligibility, HOSTED_PAYMENT_RETURN_GUARD),
         ...orderUpdate,
       ]);

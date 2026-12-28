@@ -3,13 +3,14 @@
 // one JSON value, so a request is a fixed number of statements whatever its
 // size. A tag put on or taken off is `order.tags_changed`, one event a tag, by
 // the table's triggers; the order's `updated_at` moves, for whoever syncs by it.
-import { type Database, safeBatch } from "@scalius/database/client";
+import type { Database } from "@scalius/database/client";
 import { orders, orderTagLinks } from "@scalius/database/schema";
 import { NotFoundError, ValidationError } from "@scalius/core/errors";
 import { CUSTOMER_TAG_MAX_LENGTH, CUSTOMER_TAGS_PER_CUSTOMER_MAX, normalizeCustomerTag, normalizeCustomerTags } from "@scalius/shared/customer-marketing";
 import { and, asc, eq, sql, type SQL } from "drizzle-orm";
 import { inJsonArray } from "../../../utils/in-json-array";
 import { qualifiedColumn } from "../../../utils/qualified-column";
+import { writeOrderRows } from "../../order-kernel";
 
 const ORDER_TAGS_MAX = CUSTOMER_TAGS_PER_CUSTOMER_MAX;
 /** Orders one request tags. */
@@ -48,11 +49,11 @@ export async function setOrderTags(db: Database, orderId: string, inputs: readon
     const tags = readTags(inputs);
     if (tags.length > ORDER_TAGS_MAX) throw new ValidationError(`An order has at most ${ORDER_TAGS_MAX} tags.`);
     if ((await existing(db, [orderId])).length === 0) throw new NotFoundError("Order not found");
-    await safeBatch(db, [
+    await writeOrderRows(db, orderId, [
         db.delete(orderTagLinks).where(and(eq(orderTagLinks.orderId, orderId), sql`NOT ${inJsonArray(orderTagLinks.tag, tags)}`)),
         db.insert(orderTagLinks).select(tagRows(db, [orderId], tags)).onConflictDoNothing(),
         moved(db, [orderId]),
-    ] as never);
+    ]);
     return [...tags].sort();
 }
 
@@ -71,10 +72,10 @@ export async function tagOrders(db: Database, input: { orderIds: readonly string
     const counted = sql`(SELECT count(*) FROM ${orderTagLinks} AS has WHERE has.order_id = ${qualifiedColumn(orders.id)} AND has.tag NOT IN (SELECT value FROM json_each(${JSON.stringify([...add, ...remove])})))`;
     const full = add.length === 0 || ids.length === 0 ? [] : (await db.select({ id: orders.id }).from(orders)
         .where(and(inJsonArray(orders.id, ids), sql`${counted} + ${add.length} > ${ORDER_TAGS_MAX}`)).all()).map((row) => row.id);
-    if (ids.length > 0) await safeBatch(db, [
+    if (ids.length > 0) await writeOrderRows(db, ids, [
         ...(remove.length > 0 ? [db.delete(orderTagLinks).where(and(inJsonArray(orderTagLinks.orderId, ids), inJsonArray(orderTagLinks.tag, remove)))] : []),
         ...(add.length > 0 ? [db.insert(orderTagLinks).select(tagRows(db, ids, add, sql`${counted} + ${add.length} <= ${ORDER_TAGS_MAX}`)).onConflictDoNothing()] : []),
         moved(db, ids),
-    ] as never);
+    ]);
     return { orders: ids.length - full.length, notFound: asked.filter((id) => !found.has(id)), full };
 }

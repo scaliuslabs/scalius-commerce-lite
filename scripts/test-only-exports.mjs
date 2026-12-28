@@ -21,6 +21,7 @@ const KEPT = {
     "storefrontThemeDocumentJsonSchema", "unacknowledgedBreaks", "unprojectableKeywords", "unusedConstantGrowth",
   ],
   "Its table is read by hand-written SQL": ["analyticsSalesBuckets", "analyticsSealedDays", "promotionRedemptionReleases"],
+  "Tests run a store's work without the entrance that says whose limits it has": ["startLimits"],
   "In the SDK's published types": ["STOREFRONT_EMBED_TAG", "STOREFRONT_PACKAGE_DIR", "storefrontPublicFile"],
   "Released migrations are checked against it": ["buildD1RemoteMigrationQuery", "listPendingD1Migrations", "searchIndexPostgresRefreshStatements", "searchTextStaleTriggers"],
   "The other side's half of a signature, to test ours against": ["mintIdentityHandoffToken", "signFrontProxyRequest"],

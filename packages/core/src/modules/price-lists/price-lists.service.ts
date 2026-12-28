@@ -7,6 +7,7 @@
 // price at the market's price increment.
 import { and, asc, eq, sql } from "drizzle-orm";
 import { containsText } from "../../utils/text-match";
+import { namesLive, rethrowGoneReference } from "../../utils/live-refs";
 import type { BatchItem } from "drizzle-orm/batch";
 import { nanoid } from "nanoid";
 import {
@@ -17,7 +18,7 @@ import {
     productVariants,
     products,
 } from "@scalius/database/schema";
-import { buildBatchGuard, isBatchGuardError, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
+import { holdNamed, buildBatchGuard, isBatchGuardError, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
 import {
     MAX_PRICE_LIST_PRICES,
     MAX_PRICE_LIST_QUANTITY_BREAKS,
@@ -398,6 +399,7 @@ async function assertMarketAndSegment(db: Database, kind: PriceListKind, marketI
 /** Database refusals a concurrent writer can still cause, as merchant-facing errors. */
 function priceListWriteError(error: unknown): unknown {
     if (error instanceof AppError) return error;
+    rethrowGoneReference(error);
     if (isBatchGuardError(error, PRICE_LIST_REVISION_CONFLICT)) {
         return new ConflictError("This price list changed in another session. Reload it, then save again.");
     }
@@ -442,6 +444,8 @@ export async function createPriceList(db: Database, input: PriceListInput): Prom
     const id = `pl_${nanoid(16)}`;
     try {
         await safeBatch(db, [
+            ...namesLive(db, "customer_segment", [segmentId]),
+            holdNamed(db, "caps"),
             buildBatchGuard(db, sql`(SELECT count(*) FROM ${priceLists}) < ${MAX_PRICE_LISTS}`, PRICE_LIST_TOTAL_LIMIT),
             db.insert(priceLists).values({
                 id,
@@ -488,6 +492,7 @@ export async function updatePriceList(db: Database, id: string, update: PriceLis
     const { current, kind, marketId, segmentId, startsAt, endsAt } = await prepareUpdatePriceList(db, id, update);
     try {
         await safeBatch(db, [
+            ...(segmentId === current.segmentId ? [] : namesLive(db, "customer_segment", [segmentId])),
             revisionGuard(db, id, update.expectedRevision),
             db.update(priceLists).set({
                 name: update.name === undefined ? current.name : cleanName(update.name),

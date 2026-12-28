@@ -392,14 +392,16 @@ export function WebAddressFields() {
   const common = useMessages(settingsMessages);
   // Where staff links open, payments return and images load from is the store owner's to change; staff change the store's own address.
   const isOwner = usePermissions().isSuperAdmin;
-  const editable: readonly UrlKey[] = isOwner ? URL_KEYS : ["storefrontUrl"];
+  const mayEdit: readonly UrlKey[] = isOwner ? URL_KEYS : ["storefrontUrl"];
+  /** What this person may change, without what the store's host fixes. */
+  const editableOf = ({ fixed = [] }: Partial<Platform>) => mayEdit.filter((key) => !fixed.includes(key));
   const { values, setValue } = useSettingsForm<Platform, Platform>({
     queryKey: platformQuery.queryKey,
     fetchFn: platformQuery.queryFn,
     // Only the web addresses this person may change travel.
     saveFn: async (draft, expectedRevision, changed) => {
       const saved = await apiData(putApiV1AdminSettingsPlatform({
-        body: { ...changed((values) => Object.fromEntries(editable.map((key) => [key, values[key].trim()]))), expectedRevision },
+        body: { ...changed((values) => Object.fromEntries(editableOf(draft).map((key) => [key, values[key].trim()]))), expectedRevision },
       }));
       const storeUrl = draft.storefrontUrl.trim();
       if (storeUrl && (await storefrontAnswers()) === false) toast.warning(t("storeUnreachable", { url: storeUrl }));
@@ -410,7 +412,7 @@ export function WebAddressFields() {
     defaultValues: {} as Platform,
     errorMessage: common("saveFailed"),
     canEdit: useCanEditStore(),
-    problems: (draft) => problemsAt(draft.storefrontUrl === undefined ? {} : Object.fromEntries(editable.map((key) => {
+    problems: (draft) => problemsAt(draft.storefrontUrl === undefined ? {} : Object.fromEntries(editableOf(draft).map((key) => {
       const error = urlError(key, draft[key] ?? "");
       return [`platform-${key}`, error && t(error)];
     }))),
@@ -418,7 +420,9 @@ export function WebAddressFields() {
   });
   const field = (key: UrlKey) => {
     const [label, help] = URL_LABELS[key];
-    if (!editable.includes(key)) return <ReadOnlyValue key={key} label={t(label)} value={values[key] || t("notSet")} help={common("ownerOnly")} />;
+    if (!editableOf(values).includes(key)) {
+      return <ReadOnlyValue key={key} label={t(label)} value={values[key] || t("notSet")} help={values.fixed?.includes(key) ? t("fixedByHost") : common("ownerOnly")} />;
+    }
     return (
       <SettingsField key={key} id={`platform-${key}`} label={t(label)} help={t(help)}>
         <Input

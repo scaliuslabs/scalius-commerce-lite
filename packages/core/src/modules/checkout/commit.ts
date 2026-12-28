@@ -9,7 +9,7 @@ import {
     type StorefrontOrderCommitPayload,
     buildTermsAcceptedOrderEventInsert,
 } from "../orders";
-import { buildBatchGuard, chunkRowsForD1, isBatchGuardError, type Database } from "@scalius/database/client";
+import { buildBatchGuard, chunkRowsForD1, holdRows, isBatchGuardError, type Database } from "@scalius/database/client";
 import {
     agentStorefrontContexts,
     agentStorefrontContinuations,
@@ -206,19 +206,20 @@ function buildReservationItemIssues(
 
 /**
  * The checkout's facts after the order's own rows: the order-created
- * notification claim, promotion allocations and redemptions, app record
- * writes, the gift-card hold, the Meta claim, the terms agreement and the
- * tracking snapshot. The payload's discounts must agree with its lines and
- * tax quote.
+ * notification claim, promotion allocations, app record writes, the gift-card
+ * hold, the Meta claim, the terms agreement and the tracking snapshot. `last`:
+ * the redemption of a code, whose use all its orders count in one row. The
+ * payload's discounts must agree with its lines and tax quote.
  */
 function checkoutOrderFacts(
     db: Database,
     payload: StorefrontOrderCommitPayload,
     customer: OrderCustomer,
     appliedPromotion: AppliedPromotion | null,
-): SQLiteBatchItem[] {
+): { after: SQLiteBatchItem[]; last: SQLiteBatchItem[] } {
     const od = payload.orderData;
     const writes: SQLiteBatchItem[] = [];
+    const last: SQLiteBatchItem[] = [];
 
     if (wantsOrderCreatedNotification(payload)) {
         writes.push(
@@ -369,7 +370,7 @@ function checkoutOrderFacts(
         // automatic allocations still fail on a concurrent rule edit (revision).
         for (const discount of appliedPromotion.discounts) {
             if (!discount.promotionCode) continue;
-            writes.push(db.insert(promotionRedemptions).values({
+            last.push(db.insert(promotionRedemptions).values({
                 id: `pred_${nanoid()}`,
                 promotionId: discount.promotionId,
                 orderId: od.id,
@@ -432,7 +433,7 @@ function checkoutOrderFacts(
         }));
     }
 
-    return writes;
+    return { after: writes, last };
 }
 
 /**
@@ -448,7 +449,7 @@ export function wantsOrderCreatedNotification(payload: StorefrontOrderCommitPayl
 
 /**
  * The storefront's (and a buyer agent's) order commit: the checkout's policy
- * around `commitOrder()`. Before the stock moves: the authority fence, the
+ * around `commitOrder()`. First: the authority fence, the
  * idempotency attempt and the agent context; after the order: the checkout's
  * facts, the receipt and the agent's grant.
  */
@@ -534,6 +535,7 @@ export async function commitStorefrontOrderPayload(
                 SELECT coalesce(sum(${checkoutFences.revision}), 0) FROM ${checkoutFences}
                 WHERE ${checkoutFences.scope} IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(fence.scopes)}))
             ) = ${fence.revision}`, CHECKOUT_FENCE_MOVED) as SQLiteBatchItem;
+            const facts = checkoutOrderFacts(db, payload, customer, appliedPromotion);
             return {
                 customer,
                 before: [
@@ -542,10 +544,11 @@ export async function commitStorefrontOrderPayload(
                     ...(agentPlan?.writesBeforeOrder ?? []),
                 ],
                 after: [
-                    ...checkoutOrderFacts(db, payload, customer, appliedPromotion),
+                    ...facts.after,
                     ...(attemptPlan?.writesAfterOrder ?? []),
                     ...(agentPlan?.writesAfterOrder ?? []),
                 ],
+                last: facts.last,
             };
         },
         stockUnavailable: (reservation) => cartStockError(payload, reservation),
@@ -623,7 +626,8 @@ function prepareStorefrontContextCheckoutCommit(
         }).onConflictDoNothing() as SQLiteBatchItem
         : null;
     return {
-        writesBeforeOrder: [guard],
+        // One cart in two tabs: the second waits here, and then finds the cart ordered.
+        writesBeforeOrder: [...holdRows(db, agentStorefrontContexts, context.contextId), guard],
         writesAfterOrder: [
             contextWrite,
             ...(orderGrantWrite ? [orderGrantWrite] : []),

@@ -8,6 +8,7 @@ import { buildBatchGuard, isBatchGuardError, isDatabaseError, type Database } fr
 import type { BatchItem } from "drizzle-orm/batch";
 import { sql, type SQL } from "drizzle-orm";
 import { ConflictError, ValidationError } from "@scalius/core/errors";
+import { rethrowGoneReference } from "../../utils/live-refs";
 import { buildGiftCardProductRulesGuard, kitGuardRefusal, rethrowGiftCardProductRuleViolation } from "../products";
 
 export const SELLABLE_PRICE_MESSAGE = "An active product needs a price above 0 on the product and every SKU.";
@@ -68,6 +69,7 @@ export function productRuleGuards(db: Database, productId: string): BatchItem<"s
 /** Rethrows a failed `productRuleGuards` guard, or a web address another product (one in trash too) holds, as the error it stands for. */
 export function rethrowProductRuleViolation(error: unknown): void {
     if (isDatabaseError(error, "unique", ["products_slug_idx", "products.slug"])) throw new ConflictError("A product with this slug already exists");
+    rethrowGoneReference(error);
     rethrowGiftCardProductRuleViolation(error);
     rethrowSellablePriceViolation(error);
     // A kit's guard triggers (0224): a kit's stock, or a component that changed under the write.

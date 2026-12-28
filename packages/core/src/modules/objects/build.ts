@@ -7,16 +7,22 @@
 // or total is refused (`object_index_building`), and the others go on.
 //
 // A page is written in the batch that moves the walk on and reads the next
-// one, and only while the type is as it was read. So no record slips by: on
-// PostgreSQL a write that still saw the type before the change conflicts with
-// the page that misses its record, and one of the two runs again.
-import { buildBatchGuard, isBatchGuardError, isDatabaseError, safeBatch, type Database } from "@scalius/database/client";
+// one, and only while the type is as it was read. A write that still saw the
+// type before the change fills nothing new, and where writes run beside each
+// other it may be read only after a page went past its record. So there the walk
+// begins once every such write is over (`walkMayBegin`), and no order waits for a
+// type of an app, nor an app's update for the orders. The same walk states the
+// records again that such a write added as the type was (`STATE_SLOT`).
+import { buildBatchGuard, holdRows, isBatchGuardError, isDatabaseError, safeBatch, type Database } from "@scalius/database/client";
+import { registeredSnapshotWrites } from "@scalius/database/provider";
+import { settledBefore } from "@scalius/database/settled-writes";
 import { objectRecords, objectTypes } from "@scalius/database/schema";
 import { OBJECT_INDEX_COLUMNS, OBJECT_UNIQUE_COLUMNS } from "@scalius/shared/plugins/app-storage";
 import type { ObjectField } from "@scalius/shared/plugins/objects";
 import { and, asc, eq, gt, isNotNull, sql, type SQL } from "drizzle-orm";
 import { ObjectError } from "./errors";
-import { buildPercent, fillSlots, parseBuild, type ObjectBuild, type ObjectSlots } from "./slots";
+import { restateRecords } from "./records";
+import { buildPercent, fillSlots, objectTypeFlags, parseBuild, STATE_SLOT, type ObjectBuild, type ObjectSlots, type StoredObjectType } from "./slots";
 
 /** Records one page holds; each is one database call. */
 export const OBJECT_BUILD_PAGE = 90;
@@ -28,15 +34,17 @@ const encoder = new TextEncoder();
 
 /**
  * `build_json` after a change of a type's slots: what `added` lacks its records, beside what was still being built and
- * stands where it stood. A walk nothing joined goes on from where it is.
+ * stands where it stood. A walk nothing joined goes on from where it is. A type without records needs none, but where
+ * writes run beside each other the first one may be on its way, written as the type was: there it is walked all the same.
  */
-export function buildJsonSql(typeId: string, before: string | null, from: ObjectSlots, to: ObjectSlots, added: readonly string[], records: number): SQL<string | null> | string | null {
+export function buildJsonSql(db: Database, typeId: string, before: string | null, from: ObjectSlots, to: ObjectSlots, added: readonly string[], records: number): SQL<string | null> | string | null {
   const build = parseBuild(before);
-  const kept = (build?.slots ?? []).filter((slot) => !added.includes(slot) && (slot.startsWith("t:") ? to.t?.includes(slot.slice(2)) : to[slot as "k1"] === from[slot as "k1"] && to[slot as "k1"] !== undefined));
+  const kept = (build?.slots ?? []).filter((slot) => !added.includes(slot) && (slot === STATE_SLOT || (slot.startsWith("t:") ? to.t?.includes(slot.slice(2)) : to[slot as "k1"] === from[slot as "k1"] && to[slot as "k1"] !== undefined)));
   if (!added.length) return build && kept.length ? JSON.stringify({ ...build, slots: kept }) : null;
   const slots = [...kept, ...added];
   const walks = new Set(slots.map((slot) => slot.startsWith("u"))).size;
-  return sql<string | null>`CASE WHEN EXISTS (SELECT 1 FROM ${objectRecords} WHERE ${objectRecords.typeId} = ${typeId}) THEN ${JSON.stringify({ slots, after: "", done: 0, total: records * walks } satisfies ObjectBuild)} ELSE NULL END`;
+  const walk = JSON.stringify({ slots, after: "", done: 0, total: records * walks } satisfies ObjectBuild);
+  return registeredSnapshotWrites(db) ? walk : sql<string | null>`CASE WHEN EXISTS (SELECT 1 FROM ${objectRecords} WHERE ${objectRecords.typeId} = ${typeId}) THEN ${walk} ELSE NULL END`;
 }
 
 /**
@@ -65,12 +73,14 @@ export async function assertBuildable(db: Database, typeId: string, fields: read
 
 export const objectBuildDueProbes = (db: Database) => [db.select({ id: objectTypes.id }).from(objectTypes).where(isNotNull(objectTypes.buildJson)).limit(1)];
 
-interface BuildingType { id: string; revision: number; fieldsJson: string; slotsJson: string; buildJson: string | null }
+type BuildingType = StoredObjectType & { id: string; revision: number; buildJson: string | null };
 interface Room {
   /** Pages left, one database call each; a page of a unique set asks once more for each set. */
   pages: number;
   /** Rows of the database left to write (an estimate: `rowWrites`). */
   writes: number;
+  /** Wait here, a second or two, for the writes that may have seen the type before its change; else the next run goes on. */
+  waits?: boolean;
   /** The day it is for whoever tells the app how far a walk is and what stops it. Left out, the caller tells nobody, and the next run that does says it. */
   day?: string;
 }
@@ -93,7 +103,7 @@ export async function buildObjectTypes(db: Database, room: Room, typeId?: string
   const left = { ...room };
   let failure: unknown;
   const types = await db.select({
-    id: objectTypes.id, revision: objectTypes.revision, fieldsJson: objectTypes.fieldsJson, slotsJson: objectTypes.slotsJson, buildJson: objectTypes.buildJson,
+    id: objectTypes.id, revision: objectTypes.revision, fieldsJson: objectTypes.fieldsJson, slotsJson: objectTypes.slotsJson, buildJson: objectTypes.buildJson, ...objectTypeFlags,
   }).from(objectTypes).where(and(isNotNull(objectTypes.buildJson), typeId === undefined ? undefined : eq(objectTypes.id, typeId))).orderBy(asc(objectTypes.id)).all();
   for (const type of types) {
     try {
@@ -111,6 +121,33 @@ export async function buildObjectTypes(db: Database, room: Room, typeId?: string
   return result;
 }
 
+const WALK_WAITS = 12;
+const WALK_WAIT_MS = 250;
+
+/**
+ * Whether every write that could have read the type before its last change is over. The walk notes when it first saw
+ * the change (`seen`: the change was saved by then, so no later write reads the type before it) and goes on once all
+ * that ran then ended (settled-writes.ts). A database that runs its writes one at a time has none.
+ */
+async function walkMayBegin(db: Database, type: BuildingType, build: ObjectBuild, waits: boolean): Promise<ObjectBuild | null> {
+  if (build.settled || !registeredSnapshotWrites(db)) return build;
+  let noted = build;
+  if (noted.seen === undefined) {
+    const [row] = await db.select({ now: sql<number>`unixepoch()` }).from(sql`(SELECT 1) AS clock`).all();
+    noted = { ...build, seen: Number(row!.now) };
+    const saved = await db.update(objectTypes).set({ buildJson: JSON.stringify(noted) })
+      .where(and(eq(objectTypes.id, type.id), eq(objectTypes.revision, type.revision), eq(objectTypes.buildJson, type.buildJson!))).returning({ id: objectTypes.id });
+    if (!saved.length) return null;
+  }
+  for (let look = 0; ; look += 1) {
+    const before = await settledBefore(db, "begun");
+    const [row] = await db.select({ over: sql<number>`CASE WHEN ${before} > ${noted.seen} THEN 1 ELSE 0 END` }).from(sql`(SELECT 1) AS clock`).all();
+    if (Number(row!.over) === 1) return { ...noted, settled: true };
+    if (!waits || look >= WALK_WAITS) return null;
+    await new Promise((resolve) => setTimeout(resolve, WALK_WAIT_MS));
+  }
+}
+
 type PageRow = Record<Column, string | null> & { id: string; dataJson: string };
 /** The place in a page a walk cannot pass, and why. */
 interface Stop { at: number; message: string }
@@ -119,8 +156,26 @@ type Fill = { id: string; data: string } & Partial<Record<Column, string | null>
 /** Whether the walk of one type ended (or stands still at a record). */
 async function buildType(db: Database, type: BuildingType, room: Room, result: ObjectBuildResult): Promise<boolean> {
   const held = JSON.parse(type.slotsJson) as ObjectSlots;
-  let text = type.buildJson!;
-  let build = parseBuild(text)!;
+  const begun = await walkMayBegin(db, type, parseBuild(type.buildJson)!, room.waits ?? false);
+  if (!begun) return false;
+  // As it is stored: the page that goes on from here says that it may.
+  let text = begun.settled && !parseBuild(type.buildJson)!.settled ? JSON.stringify({ ...begun, settled: undefined }) : type.buildJson!;
+  let build = begun;
+  if (build.slots.includes(STATE_SLOT)) {
+    // One statement for them all: nothing but a record written beside the type's change says anything else than its type.
+    const slots = build.slots.filter((slot) => slot !== STATE_SLOT);
+    const next = slots.length > 0 ? JSON.stringify({ ...build, slots } satisfies ObjectBuild) : null;
+    const at = and(eq(objectTypes.id, type.id), eq(objectTypes.revision, type.revision), eq(objectTypes.buildJson, text));
+    room.pages -= 1;
+    await safeBatch(db, [
+      ...holdRows(db, objectTypes, type.id),
+      buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${objectTypes} WHERE ${at})`, MOVED),
+      db.update(objectTypes).set({ buildJson: next }).where(at),
+      restateRecords(db, type.id, type),
+    ] as never);
+    if (next === null) return true;
+    [text, build] = [next, { ...build, slots }];
+  }
   let page: PageRow[] | null = null;
   while (room.pages > 0) {
     // Unique sets last, in a walk of their own: a shared value holds up nothing else.
@@ -156,6 +211,7 @@ async function buildType(db: Database, type: BuildingType, room: Room, result: O
     const at = and(eq(objectTypes.id, type.id), eq(objectTypes.revision, type.revision), eq(objectTypes.buildJson, text));
     room.pages -= 1;
     const batch: unknown[] = [
+      ...holdRows(db, objectTypes, type.id),
       buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${objectTypes} WHERE ${at})`, MOVED),
       db.update(objectTypes).set({ buildJson: nextText }).where(at),
       ...(fills.length ? [fillStatement(db, type.id, columns, fills)] : []),

@@ -14,6 +14,7 @@ import {
   isDatabaseError,
   CONSTRAINT_KINDS,
   type Database,
+  holdRows,
 } from "@scalius/database/client";
 import {
     orderItems,
@@ -63,7 +64,8 @@ import {
     isProductAggregateRevisionConflict,
 } from "./aggregate-revision";
 import {
-  buildStockMovementClaim,
+  stockMoveStatements,
+  type StockMove,
   getDefaultInventoryLocation,
   readVariantStockAwayFromDefault,
   unitCostAmountSchema,
@@ -113,13 +115,13 @@ export async function readySwatchImageIds(db: Database, mediaIds: readonly strin
     ))).map((row) => row.id));
 }
 
-/** A newly named swatch image is not one Files is deleting by the time the batch writes it. */
-export function swatchImagesGuard(db: Database, mediaIds: readonly string[]) {
-    return buildBatchGuard(db, sql`NOT EXISTS (
+/** A newly named swatch image, held, is not one Files is deleting by the time the batch writes it. */
+export function swatchImagesGuard(db: Database, mediaIds: readonly string[]): BatchItem<"sqlite">[] {
+    return [...holdRows(db, media, mediaIds), buildBatchGuard(db, sql`NOT EXISTS (
         SELECT 1 FROM ${media}
         WHERE ${media.id} IN (SELECT value FROM json_each(${JSON.stringify(mediaIds)}))
           AND +${media.status} IN ('deleting', 'deleted')
-    )`, "option_matrix_swatch_media_conflict");
+    )`, "option_matrix_swatch_media_conflict")];
 }
 
 /** An option value's stored swatch columns from its input swatch (none for a value without one). */
@@ -988,7 +990,7 @@ export async function planProductOptionMatrix(
     }
 
     // A swatch image newly named is not one Files is deleting by the time the batch writes it.
-    if (newSwatchMedia.size > 0) statements.push(swatchImagesGuard(db, [...newSwatchMedia.keys()]));
+    if (newSwatchMedia.size > 0) statements.push(...swatchImagesGuard(db, [...newSwatchMedia.keys()]));
 
     input.options.forEach((option, optionPosition) => {
         const optionId = definitionIdMap.get(option.id)!;
@@ -1060,10 +1062,11 @@ export async function planProductOptionMatrix(
 
     const assignmentRows: Array<{ variantId: string; optionDefinitionId: string; optionValueId: string }> = [];
     const changedStockVariantIds: string[] = [];
+    const stockMoves: StockMove[] = [];
 
-    // Stock can change independently of product metadata. Guard every edited
-    // stock row inside the same D1 batch so a stale matrix never overwrites a
-    // checkout, return, scanner, or inventory adjustment.
+    // A quantity in the matrix is a count, made against the stock the editor
+    // showed: the SKU is asked for that very version, so a stale matrix never
+    // overwrites a checkout, return, scanner, or inventory adjustment.
     for (const variant of normalizedVariants) {
         const existing = variantById.get(variant.id);
         if (!existing || variant.stock === existing.stock) continue;
@@ -1175,36 +1178,19 @@ export async function planProductOptionMatrix(
                 deletedAt: null,
             }));
             if (variant.stock > 0) {
-                statements.push(buildStockMovementClaim(db, {
-                    movementId: crypto.randomUUID(), variantId: variant.id, pool: "regular", quantity: variant.stock,
-                    before: { stock: 0, reservedStock: 0, preorderStock: 0, stockVersion: 1 },
-                    after: { stock: variant.stock, reservedStock: 0, preorderStock: 0, stockVersion: 2 },
-                    notes: "Stocktake: Initial option matrix stock", adminUserId,
-                }));
-                statements.push(db.update(productVariants)
-                    .set({ stock: variant.stock, stockVersion: 2, updatedAt: sql`unixepoch()` })
-                    .where(and(eq(productVariants.id, variant.id), eq(productVariants.stockVersion, 1))));
+                stockMoves.push({ id: crypto.randomUUID(), variantId: variant.id, type: "adjusted", quantity: variant.stock, notes: "Stocktake: Initial option matrix stock", createdBy: adminUserId ?? null });
                 changedStockVariantIds.push(variant.id);
             }
         } else {
             if (existing.isDefault) throw new ValidationError("The protected default SKU cannot become a combination row.");
             if (variant.stock !== existing.stock) {
-                statements.push(buildStockMovementClaim(db, {
-                    movementId: crypto.randomUUID(), variantId: variant.id, pool: "regular", quantity: variant.stock - existing.stock,
-                    before: { stock: existing.stock, reservedStock: existing.reservedStock, preorderStock: existing.preorderStock, stockVersion: existing.stockVersion },
-                    after: { stock: variant.stock, reservedStock: existing.reservedStock, preorderStock: existing.preorderStock, stockVersion: existing.stockVersion + 1 },
-                    notes: "Stocktake: Option matrix edit", adminUserId,
-                }));
+                stockMoves.push({ id: crypto.randomUUID(), variantId: variant.id, type: "adjusted", quantity: variant.stock - existing.stock, notes: "Stocktake: Option matrix edit", createdBy: adminUserId ?? null });
                 changedStockVariantIds.push(variant.id);
             }
             statements.push(db.update(productVariants).set({
                 ...fields,
                 deletedAt: null,
                 version: sql`${productVariants.version} + 1`,
-                // Unchanged stock is never rewritten: the row may have sold since it was read.
-                ...(variant.stock !== existing.stock
-                    ? { stock: variant.stock, stockVersion: sql`${productVariants.stockVersion} + 1` }
-                    : {}),
             }).where(and(
                 eq(productVariants.id, variant.id),
                 eq(productVariants.version, existing.version),
@@ -1236,16 +1222,9 @@ export async function planProductOptionMatrix(
             .where(and(eq(productVariants.id, variant.id), isNull(productVariants.deletedAt))));
     }
     if (wasSimple && defaultSku && defaultSku.stock > 0) {
-        statements.push(buildStockMovementClaim(db, {
-            movementId: crypto.randomUUID(), variantId: defaultSku.id, pool: "regular", quantity: -defaultSku.stock,
-            before: { stock: defaultSku.stock, reservedStock: defaultSku.reservedStock, preorderStock: defaultSku.preorderStock, stockVersion: defaultSku.stockVersion },
-            after: { stock: 0, reservedStock: defaultSku.reservedStock, preorderStock: defaultSku.preorderStock, stockVersion: defaultSku.stockVersion + 1 },
-            notes: "Stocktake: Allocated default SKU stock to option matrix", adminUserId,
-        }));
-        statements.push(db.update(productVariants)
-            .set({ stock: 0, stockVersion: sql`${productVariants.stockVersion} + 1`, updatedAt: sql`unixepoch()` })
-            .where(and(eq(productVariants.id, defaultSku.id), eq(productVariants.stockVersion, defaultSku.stockVersion))));
+        stockMoves.push({ id: crypto.randomUUID(), variantId: defaultSku.id, type: "adjusted", quantity: -defaultSku.stock, notes: "Stocktake: Allocated default SKU stock to option matrix", createdBy: adminUserId ?? null });
     }
+    statements.push(...stockMoveStatements(db, stockMoves, { marker: "option_matrix_stock_conflict" }));
     if (defaultSku) {
         statements.push(db.update(productVariants)
             .set({

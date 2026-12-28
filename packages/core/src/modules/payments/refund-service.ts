@@ -35,7 +35,7 @@ import {
 } from "./gateways/registry";
 import { canOperateExistingPayments } from "./gateways/port";
 import { isForChargesAlone, normalizeRefundCharges, planRefundCharges, readRefundedChargeNames, refundChargeInserts, type RefundChargeInput } from "./refund-charges";
-import { fulfilmentStatusAgain, orderFulfilmentStatusSql, REFUND_ATTEMPT_MACHINE, REFUND_TAKEN_STATUS, nothingHandedOverCondition, nothingOutCondition, ownRefundId, refundAttemptMove, refundRecordMove, statusWithNothingLeftSql, loweredMinorSql, loweredUnitsSql, refundedUnitsSql, returnOwedUnitsSql, unitsLeftSql } from "../order-kernel";
+import { fulfilmentStatusAgain, orderFulfilmentStatusSql, REFUND_ATTEMPT_MACHINE, REFUND_TAKEN_STATUS, nothingHandedOverCondition, nothingOutCondition, ownRefundId, refundAttemptMove, refundRecordMove, statusWithNothingLeftSql, loweredMinorSql, loweredUnitsSql, refundedUnitsSql, returnOwedUnitsSql, unitsLeftSql, writeOrderRow, writeOrderRows } from "../order-kernel";
 import { presentedSettlement } from "@scalius/shared/money-chain";
 import { orderMoneyDue } from "@scalius/shared/order-admin-actions";
 import { providerErrorOf } from "@scalius/shared/plugins/providers/kinds";
@@ -96,7 +96,7 @@ import {
     type GiftCardClawbackSettlement,
     type GiftCardPurchaseState,
 } from "./refund-gift-card-clawback";
-import { buildBatchGuard, isBatchGuardError, isDatabaseError, CONSTRAINT_KINDS } from "@scalius/database/client";
+import { buildBatchGuard, holdRows, isBatchGuardError, isDatabaseError, CONSTRAINT_KINDS } from "@scalius/database/client";
 import { sha256Hex } from "@scalius/shared/hash";
 import { allocateRefundAcrossSources, type RefundSourceSettlement } from "@scalius/shared/refund-sources";
 
@@ -1121,7 +1121,7 @@ export async function finalizeAcceptedRefundAttemptIds(
             ], sql` AND `);
 
             try {
-                await db.batch([
+                await writeOrderRows(db, orderId, [
                     buildBatchGuard(db, guard, REFUND_FINALIZE_CONFLICT),
                     // A refund row still pending (an internal settlement's was written refunded with its claim).
                     refundRecordMove(db, "refunded", inJsonArray(orderPayments.id, orderAttempts.map((attempt) => attempt.refundPaymentId))),
@@ -1148,7 +1148,6 @@ export async function finalizeAcceptedRefundAttemptIds(
                         .set({ metadata: payment.metadata, updatedAt: sql`unixepoch()` }).where(eq(orderPayments.id, payment.id))),
                     ...(announcement?.statements ?? []),
                     ...settlements.flatMap((settlement) => settlement.statements),
-                    ...(inventory?.statements ?? []),
                     ...(stockHeldLine ? [stockHeldLine] : []),
                     ...(goesOnAs ? [db.insert(orderEvents).values({
                         id: await settledEventId(orderId, "status_changed", orderAttempts.map((attempt) => attempt.id)),
@@ -1159,8 +1158,8 @@ export async function finalizeAcceptedRefundAttemptIds(
                         createdAt: sql`unixepoch()`,
                     }).onConflictDoNothing({ target: orderEvents.id })] : []),
                     ...markMoneyOwedBack(db, orderId),
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Drizzle D1 batch typing limitation
-                ] as any);
+                    ...(inventory?.statements ?? []),
+                ]);
             } catch (error: unknown) {
                 const refusal: unknown = inventory?.translateError(error);
                 if (refusal) {
@@ -1612,10 +1611,11 @@ function heldByRequest(attemptId: string, refundGroupId: string, statuses: reado
  */
 async function markRefundAttemptProcessing(
     db: Database,
+    orderId: string,
     allocation: RefundAllocation,
     refundGroupId: string,
 ): Promise<void> {
-    const started = await refundAttemptMove(db, "dispatched", and(
+    const started = await writeOrderRow(db, orderId, refundAttemptMove(db, "dispatched", and(
         heldByRequest(getRefundAttemptId(allocation), refundGroupId, ["pending"]),
         sql`${refundAttempts.claimExpiresAt} > unixepoch()`,
     ), {
@@ -1624,7 +1624,7 @@ async function markRefundAttemptProcessing(
         lastError: null,
         // Paid back by hand, as staff confirmed: whoever finishes this never asks a provider about it.
         ...(allocationSettlementMode(allocation) === "manual_external" ? { providerStatus: acceptedProviderStatus(allocation) } : {}),
-    }).returning({ id: refundAttempts.id });
+    }).returning({ id: refundAttempts.id }));
     if (started.length === 0) throw new RefundAttemptClaimLostError();
 }
 
@@ -1635,6 +1635,7 @@ async function markRefundAttemptProcessing(
  */
 async function markRefundAllocationAccepted(
     db: Database,
+    orderId: string,
     allocation: CompletedRefundAllocation,
     refundGroupId: string,
     refundMetadata: string,
@@ -1644,7 +1645,7 @@ async function markRefundAllocationAccepted(
     // Each statement carries the claim: the attempt's update reports whether it
     // still held it; the refund row is written only in the same case (it is read
     // first). The row stays pending: the settlement moves it with the attempt.
-    const results = await db.batch([
+    const results = await writeOrderRows(db, orderId, [
         db.update(orderPayments).set({
             // Refund rows never copy the source provider_ref: UNIQUE(provider,
             // provider_ref) identifies captures. The refund id lives in metadata.
@@ -1663,20 +1664,20 @@ async function markRefundAllocationAccepted(
                 : JSON.stringify({ refundId: allocation.refundId ?? null }),
             updatedAt: sql`unixepoch()`,
         }).where(heldByRequest(attemptId, refundGroupId, ["processing"])).returning({ id: refundAttempts.id }),
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Drizzle D1 batch typing limitation
-    ] as any) as unknown as [unknown, Array<{ id: string }>];
+    ]) as [unknown, Array<{ id: string }>];
     if (results[1].length === 0) throw new RefundAttemptClaimLostError();
 }
 
 async function markRefundAttemptsReconcileRequired(
     db: Database,
+    orderId: string,
     allocations: CompletedRefundAllocation[],
     refundGroupId: string,
     error: unknown,
 ): Promise<void> {
     if (allocations.length === 0) return;
 
-    await db.batch(allocations.map((allocation) =>
+    await writeOrderRows(db, orderId, allocations.map((allocation) =>
         // Still the request's: a settlement that committed before the error keeps its attempts refunded.
         refundAttemptMove(db, "settle_retry", heldByRequest(getRefundAttemptId(allocation), refundGroupId, ["processing"]), {
             providerStatus: acceptedProviderStatus(allocation),
@@ -1685,9 +1686,7 @@ async function markRefundAttemptsReconcileRequired(
             claimExpiresAt: null,
             nextProbeAt: sql`unixepoch()`,
             lastError: serializeRefundAttemptError(error),
-        })
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Drizzle D1 batch typing limitation
-    ) as any);
+        })));
 }
 
 async function markRefundAllocationsFailed(
@@ -1714,7 +1713,7 @@ async function markRefundAllocationsFailed(
     const held = sql.join(params.allocations.map((allocation) =>
         refundAttemptHeldCondition(getRefundAttemptId(allocation), params.groupId, REQUEST_HELD_STATUSES)), sql` AND `);
     try {
-    await db.batch([
+    await writeOrderRows(db, params.request.orderId, [
         ...(params.settlement ? [
             buildBatchGuard(db, held, REFUND_ATTEMPT_CLAIM_LOST),
             buildBatchGuard(db, params.settlement.guard, REFUND_FINALIZE_CONFLICT),
@@ -1744,8 +1743,7 @@ async function markRefundAllocationsFailed(
         ]),
         ...(params.settlement?.statements ?? []),
         fulfilmentStatusAgain(db, params.request.orderId, params.groupId),
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Drizzle D1 batch typing limitation
-    ] as any);
+    ]);
     } catch (error: unknown) {
         // Reconciliation took one over: it settles the refund's gift cards (its backstop).
         if (isBatchGuardError(error, REFUND_ATTEMPT_CLAIM_LOST)) return;
@@ -1795,7 +1793,7 @@ async function markRefundAllocationsProviderUnknown(
         id: await refundNotificationOutboxId(processing.dedupeKey),
     };
 
-    await db.batch([
+    await writeOrderRows(db, params.request.orderId, [
         db.insert(notificationOutbox).values(processingOutbox).onConflictDoNothing({ target: notificationOutbox.dedupeKey }),
         ...params.allocations.flatMap((allocation) => {
         const taken = params.inFlight?.get(allocation.id);
@@ -1830,8 +1828,7 @@ async function markRefundAllocationsProviderUnknown(
         }),
         ];
         }),
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Drizzle D1 batch typing limitation
-    ] as any);
+    ]);
     return processingOutbox.id;
 }
 
@@ -2493,7 +2490,7 @@ export async function processRefund(
     // claim: a lost claim leaves nothing behind to clean up.
     const ledgerReason = refundLedgerReason(params.reason);
     try {
-        await db.batch([
+        await writeOrderRows(db, params.orderId, [
             buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${claimCondition})`, REFUND_CLAIM_CONFLICT),
             // The guarded order claim must execute before this transaction creates
             // its own active refund rows. D1 batches are sequential: placing this
@@ -2502,7 +2499,7 @@ export async function processRefund(
             db.update(orders).set({
                 version: claimVersion,
                 updatedAt: sql`unixepoch()`,
-            }).where(claimCondition),
+            }).where(eq(orders.id, params.orderId)),
             // The refund record and its lines come before its attempts:
             // `refund.created` fires on the first attempt with every line written.
             db.insert(orderRefunds).values({
@@ -2532,6 +2529,8 @@ export async function processRefund(
             // The lines' bounds trigger counts named units only: a settlement that withheld units
             // since the lines were read must leave room too (named + withheld <= the line's quantity).
             ...(refundLines.length > 0 ? [buildBatchGuard(db, refundLinesFitCondition(params.orderId, refundLines), REFUND_LINES_CONFLICT)] : []),
+            // Every card it gives to or takes from, by their ids, as a checkout that pays with them: neither waits in a circle.
+            ...holdRows(db, giftCards, [...allocations.flatMap((allocation) => allocation.giftCardId ?? []), ...giftCardClawback.clawbacks.map((card) => card.giftCardId)]),
             ...allocations.flatMap((allocation) => {
                 const mode = allocationSettlementMode(allocation);
                 const internal = isInternalSettlement(mode);
@@ -2569,7 +2568,7 @@ export async function processRefund(
                         currency: currency.code,
                     })),
                     // Credit back to the tender's card, keyed by the attempt key (G5).
-                    ...(mode === "gift_card" ? [buildGiftCardRefundStatement(db, {
+                    ...(mode === "gift_card" ? buildGiftCardRefundStatement(db, {
                         giftCardId: allocation.giftCardId!,
                         // The card's own currency: its share of the tender's debit.
                         amountMinor: giftCardRefundCreditMinor(allocation.sourcePayment, allocation.amountMinor, allocation.refundedBeforeMinor),
@@ -2579,7 +2578,7 @@ export async function processRefund(
                         idempotencyKey: getRefundAttemptKeyForRequest(params, allocation),
                         actor,
                         reason: ledgerReason,
-                    })] : []),
+                    }) : []),
                 ];
             }),
             // One new card for the whole refund, after the attempt it belongs to.
@@ -2593,8 +2592,7 @@ export async function processRefund(
                 refundAttemptId: getRefundAttemptId(allocations[0]!),
                 actor,
             }),
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Drizzle D1 batch typing limitation
-        ] as any);
+        ]);
     } catch (error: unknown) {
         if (giftCardClawback.clawbacks.length > 0 && isGiftCardLedgerError(error)) {
             // A card the order bought was spent between the read and the claim: nothing was written.
@@ -2639,7 +2637,7 @@ export async function processRefund(
     try {
         for (const allocation of allocations) {
             if (isInternalSettlement(allocationSettlementMode(allocation))) continue;
-            await markRefundAttemptProcessing(db, allocation, refundGroupId);
+            await markRefundAttemptProcessing(db, params.orderId, allocation, refundGroupId);
             dispatched.add(allocation.id);
             // Paid back by hand (cash on delivery, recorded, or a late payment staff return): nothing is sent.
             const answer = allocationSettlementMode(allocation) === "manual_external" ? undefined : await dispatchRefund(
@@ -2666,15 +2664,15 @@ export async function processRefund(
             try {
                 if (!accepted) {
                     // Its reference is kept at once: a run that takes it over (its lease ran out) probes this refund.
-                    await db.update(refundAttempts).set({
+                    await writeOrderRow(db, params.orderId, db.update(refundAttempts).set({
                         providerRefundId: ownRefundId(taken.refundId),
                         providerStatus: taken.providerStatus,
                         updatedAt: sql`unixepoch()`,
-                    }).where(heldByRequest(getRefundAttemptId(allocation), refundGroupId, ["processing"]));
+                    }).where(heldByRequest(getRefundAttemptId(allocation), refundGroupId, ["processing"])));
                     continue;
                 }
                 const completedAllocation = { ...allocation, refundId };
-                await markRefundAllocationAccepted(db, completedAllocation, refundGroupId, buildRefundMetadata({
+                await markRefundAllocationAccepted(db, params.orderId, completedAllocation, refundGroupId, buildRefundMetadata({
                     request: params,
                     allocation,
                     groupId: refundGroupId,
@@ -2791,7 +2789,7 @@ export async function processRefund(
             { actorUserId: params.actorUserId ?? null },
         );
     } catch (finalizeError: unknown) {
-        await markRefundAttemptsReconcileRequired(db, completedAllocations, refundGroupId, finalizeError);
+        await markRefundAttemptsReconcileRequired(db, params.orderId, completedAllocations, refundGroupId, finalizeError);
         if (caught === null && open.length === 0) throw finalizeError;
         throw new ServiceUnavailableError(
             `Refund partially processed: ${display(completedAmount)} was completed, but local order reconciliation failed. Please review before retrying.`,

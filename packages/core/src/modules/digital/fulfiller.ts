@@ -15,7 +15,7 @@
 // runs out between the plan and the batch still aborts the batch (the guard),
 // ledger rows included, and the sweep retries.
 import type { Database } from "@scalius/database/client";
-import { buildBatchGuard, chunkRowsForD1, D1_ID_CHUNK_SIZE } from "@scalius/database/client";
+import { buildBatchGuard, chunkRowsForD1, D1_ID_CHUNK_SIZE, holdRows } from "@scalius/database/client";
 import { digitalAssets, digitalEntitlements, digitalLicenceKeys } from "@scalius/database/schema";
 import type { BatchItem } from "drizzle-orm/batch";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
@@ -120,6 +120,7 @@ export async function planDigitalDelivery(
     const assets = await readReadyAssets(db, context.lines.map((line) => line.productId));
     const fileRows: Array<typeof digitalEntitlements.$inferInsert> = [];
     const keyStatements: BatchItem<"sqlite">[] = [];
+    const keyPools = new Set<string>();
     // Keys left in each pool as lines take them in order.
     const remaining = new Map<string, number>();
     const short = new Map<string, DigitalShortPool>();
@@ -156,6 +157,7 @@ export async function planDigitalDelivery(
         }
         if (pool) {
             keyEntitlements += 1;
+            keyPools.add(pool.id);
             const entitlementId = `dge_${nanoid(16)}`;
             keyStatements.push(
                 db.insert(digitalEntitlements).values({
@@ -198,7 +200,8 @@ export async function planDigitalDelivery(
         db.insert(digitalEntitlements).values(rows)
             .onConflictDoNothing({ target: [digitalEntitlements.orderItemId, digitalEntitlements.assetId] }) as BatchItem<"sqlite">);
     return {
-        statements: [...fileStatements, ...keyStatements],
+        // Two orders of one pool take its keys one after the other: each its own oldest, never the same.
+        statements: [...fileStatements, ...holdRows(db, digitalAssets, [...keyPools]), ...keyStatements],
         deliveredLineIds,
         shortPools,
         shortLines,

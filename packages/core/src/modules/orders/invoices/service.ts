@@ -2,7 +2,7 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { fromMinor, toMinor } from "@scalius/shared/money";
 
-import { safeBatch, isDatabaseError, CONSTRAINT_KINDS, type Database } from "@scalius/database/client";
+import { isDatabaseError, CONSTRAINT_KINDS, type Database } from "@scalius/database/client";
 import {
   orderItems,
   invoiceIssueCommands,
@@ -17,7 +17,7 @@ import {
   ServiceUnavailableError,
   ValidationError,
 } from "@scalius/core/errors";
-import { foldBuyerOrderLines, unitsLeftSql } from "../../order-kernel";
+import { foldBuyerOrderLines, unitsLeftSql, writeOrderRows } from "../../order-kernel";
 import { getBusinessSettings } from "../../settings";
 import { readInvoiceOrderSource, readInvoiceOrderToday } from "./order-reader";
 import {
@@ -332,10 +332,7 @@ async function attemptIssueInvoice(params: {
   )).returning({ key: invoiceSequences.key });
 
   try {
-    const results = await safeBatch(
-      params.db,
-      [invoiceInsert, commandInsert, orderUpdate, sequenceUpdate] as never,
-    ) as { id?: string; key?: string }[][];
+    const results = await writeOrderRows(params.db, params.orderId, [invoiceInsert, commandInsert, orderUpdate, sequenceUpdate]) as { id?: string; key?: string }[][];
     if (results.every((rows) => rows.length > 0)) {
       return invoiceSnapshotToDocument(invoiceSnapshot, contentHash);
     }

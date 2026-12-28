@@ -12,7 +12,7 @@ Import by subpath only (`exports` in `package.json`): `schema`, `client` (`getDb
 |----------|-----------|
 | D1 | `drizzle-orm/d1` over `env.DB`. Each request uses one `first-primary` session: the first read observes the primary and later reads may use a replica. |
 | TursoDB | Fetch-only `@tursodatabase/serverless`. A `turso://` URL selects concurrent atomic batches; `libsql://` and `https://` keep immediate transactions. |
-| PostgreSQL | A `*.neon.tech` URL uses Neon's one-shot HTTP transport. Other URLs and `HYPERDRIVE` use native `pg`; each operation owns and closes its client. |
+| PostgreSQL | A `*.neon.tech` URL uses Neon's one-shot HTTP transport. Other URLs and `HYPERDRIVE` use native `pg`; each operation owns and closes its client. A host may hand over its own (`env.POSTGRES_CONNECTION`). All three are one interface, `src/postgres-connection.ts`. |
 
 Raw `db.all(sql)` and `db.get(sql)` return named objects on every provider, also inside `safeBatch()`. Mapped builders and `db.values(sql)` keep positional rows.
 
@@ -27,7 +27,7 @@ Raw `db.all(sql)` and `db.get(sql)` return named objects on every provider, also
 - **Money** is an integer `*_minor` column. Rates are basis points (`discount_bps`, `rate_bps`).
 - **Concurrency**: a `revision`, `version`, `aggregate_revision` or `stock_version` column is a compare-and-swap counter. Writers read it and update `WHERE` it still matches.
 - **Entity ids** are text primary keys, `<prefix>_<nanoid>` for most tables (`prod_`, `var_` for SKUs, `cust_`). Better Auth's tables use its own ids. An article is a `pages` row with `content_type = 'article'` and an `article_` id. An order's id is 16 Crockford base32 characters (`generateOrderId()`).
-- **Order numbers** start at 1001 and are allocated in the order INSERT (`nextOrderNumberSql(db)`): `MAX + 1` on SQLite, a native sequence on PostgreSQL, where a rollback may leave a gap.
+- **Order numbers** start at 1001 and are allocated in the order INSERT (`nextOrderNumberSql(db)`): `MAX + 1` on SQLite, a sequence behind `next_order_number()` on PostgreSQL, where a rollback may leave a gap.
 - **JSON columns** are `text()` columns, some with a `json_valid` check. The owning domain validates their shape.
 - **Enums** are `const` objects in `src/schema/enums.ts`. `orders.payment_method` and `delivery_providers.type` are plain text because they can also hold an app provider id (`<plugin id>:<provider id>`).
 

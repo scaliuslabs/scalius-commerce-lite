@@ -4,9 +4,10 @@
 // owes, so what one app adds in a UTC day (cards it issues plus positive
 // adjustments) is bounded by the merchant's `gift_cards.appDailyLimitMinor`
 // setting, in minor units of the store currency. The running total is one
-// small `system_kv` row per app and day, checked and advanced inside the
-// issue or adjustment's own batch: the guard and the increment commit with the
-// ledger row or not at all, so concurrent writes can never pass the limit.
+// small `system_kv` row per app and day, advanced and then checked inside the
+// issue or adjustment's own batch: the increment holds the row, so what the
+// guard then reads counts every other write, and both commit with the ledger
+// row or not at all: concurrent writes can never pass the limit.
 // Staff and agents (confirmation-gated) are not capped.
 import { sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
@@ -30,7 +31,7 @@ export function appGiftCardValueKey(pluginId: string, nowSeconds: number): strin
 }
 
 /**
- * The guard and the increment for `amountMinor` added by one app, to run in
+ * The increment and the guard for `amountMinor` added by one app, to run in
  * the same batch as the ledger row that adds it. The batch fails with
  * `isAppGiftCardLimitError` when the day's total would pass `limitMinor`.
  */
@@ -44,12 +45,12 @@ export function buildAppGiftCardValueStatements(
   const expiresAt = (Math.floor(now / DAY_SECONDS) + 2) * DAY_SECONDS;
   const used = sql`coalesce((SELECT CAST(${systemKv.value} AS BIGINT) FROM ${systemKv} WHERE ${systemKv.key} = ${key}), 0)`;
   return [
-    buildBatchGuard(db, sql`${used} + ${input.amountMinor} <= ${input.limitMinor}`, APP_GIFT_CARD_LIMIT_GUARD) as Statement,
     db.insert(systemKv).values({ key, value: String(input.amountMinor), expiresAt })
       .onConflictDoUpdate({
         target: systemKv.key,
         set: { value: sql`CAST(CAST(${systemKv.value} AS BIGINT) + CAST(${input.amountMinor} AS BIGINT) AS TEXT)` },
       }) as unknown as Statement,
+    buildBatchGuard(db, sql`${used} <= ${input.limitMinor}`, APP_GIFT_CARD_LIMIT_GUARD) as Statement,
   ];
 }
 

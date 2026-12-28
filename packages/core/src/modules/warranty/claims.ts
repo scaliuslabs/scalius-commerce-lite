@@ -18,7 +18,7 @@
 // refund through the refund dialog, both started by staff from the order.
 
 import type { Database } from "@scalius/database/client";
-import { buildBatchGuard, isBatchGuardError, safeBatch, isDatabaseError, CONSTRAINT_KINDS } from "@scalius/database/client";
+import { buildBatchGuard, holdRows, isBatchGuardError, safeBatch, isDatabaseError, CONSTRAINT_KINDS } from "@scalius/database/client";
 import {
   conversationAttachments,
   conversations,
@@ -382,7 +382,10 @@ export async function openWarrantyClaim(
       },
     ];
     const plan = planConversationAppend(db, { id: threadId, lastSeq: reserved?.lastSeq ?? 0 }, lines, { notify: true });
-    const statements: BatchStatement[] = [activeWarrantyGuard(db, warranty.id, staff) as unknown as BatchStatement];
+    const statements: BatchStatement[] = [
+      ...holdRows(db, orderItemWarranties, warranty.id) as unknown as BatchStatement[],
+      activeWarrantyGuard(db, warranty.id, staff) as unknown as BatchStatement,
+    ];
     if (!reserved) {
       statements.push(db.insert(conversations).values({
         id: threadId,

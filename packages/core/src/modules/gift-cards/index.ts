@@ -23,6 +23,7 @@ export {
 export {
     GIFT_CARD_PAYMENT_METHOD,
     buildGiftCardRedemptionStatements,
+    byGiftCard,
     buildGiftCardRefundStatement,
     buildGiftCardReleaseStatements,
     buildGiftCardTransactionInsert,

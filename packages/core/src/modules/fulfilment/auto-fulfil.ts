@@ -1,7 +1,7 @@
 // Automatic fulfilment: hand over eligible digital and gift-card units
 // with their ledger, entitlements, cards and notifications in one batch.
 // Preparation does no handover; the batch rechecks the authority it read.
-import { buildBatchGuard, isBatchGuardError, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
+import { buildBatchGuard, isBatchGuardError, isDatabaseError, type Database } from "@scalius/database/client";
 import { orderItems, orderPayments, orders, settings, OrderStatus, PaymentStatus } from "@scalius/database/schema";
 import type { BatchItem } from "drizzle-orm/batch";
 import { and, asc, eq, gt, inArray, isNull, notInArray, sql } from "drizzle-orm";
@@ -24,7 +24,7 @@ import { buildFulfilmentInsertStatements, FULFILMENT_REQUEST_KEY_UNIQUE } from "
 import { applyOrderStatusChange, listOrderHolds, noOpenOrderHoldCondition } from "../orders";
 import { awaitingAppHoldDecision } from "./hold-window";
 import { type AutoFulfilMode, checkoutDocument } from "../settings";
-import { noActiveRefundAttemptForOrderIdCondition, orderFulfilmentStatusSql, unitsLeftSql } from "../order-kernel";
+import { noActiveRefundAttemptForOrderIdCondition, orderFulfilmentStatusSql, unitsLeftSql, writeOrderRows } from "../order-kernel";
 import { setAsideRowSql } from "../payments";
 import { DIGITAL_KEYS_EXHAUSTED } from "../digital";
 import { ConflictError } from "../../errors";
@@ -262,7 +262,7 @@ export async function autoFulfilOrder(
             }).where(eq(orders.id, orderId)) as BatchItem<"sqlite">,
         ];
         try {
-            await safeBatch(db, statements);
+            await writeOrderRows(db, orderId, statements);
             result.fulfilledTypes.push(type);
             for (const line of deliveredLines) leftAfter.set(line.orderItemId, 0);
         } catch (error) {

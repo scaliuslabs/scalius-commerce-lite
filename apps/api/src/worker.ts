@@ -2,9 +2,7 @@
 // First import: zod 4 gives `.openapi()` only to schemas created after this
 // extension runs, and route families load lazily in any order.
 import "@hono/zod-openapi";
-import { WorkerEntrypoint, env as workerEnv } from "cloudflare:workers";
-import { resolveDatabaseConfiguration, type DatabaseEnvironment } from "@scalius/database/provider";
-import { startLimits, type StoreDatabase } from "@scalius/shared/capacity";
+import { WorkerEntrypoint } from "cloudflare:workers";
 import {
   ANSWER_CSP,
   applyBaselineSecurityHeaders,
@@ -36,6 +34,7 @@ import { strayScreenCall } from "./plugins/screen-call";
 import { isAgentAccessPath } from "./agent-access/paths";
 import { fetchRuntimeApiApp } from "./runtime/fetch-runtime-app";
 import { composeApiRuntimeEnv, hasMasterSecret } from "./runtime/runtime-env";
+import { openStore } from "./runtime/open-store";
 import { ENTRY_BODY_BYTES } from "./worker-entry-limits";
 
 export type { AppType } from "./app";
@@ -46,21 +45,6 @@ export { PluginBridge } from "./plugins/bridge-entrypoint";
 // The store's realtime hub (a Durable Object). The
 // class imports only the wire contract, so this export costs no startup work.
 export { RealtimeHub } from "./realtime/hub";
-
-/** The database this store is bound to; a wrong configuration, which every request then reports, has the tightest facts. */
-function boundDatabase(env: Env): StoreDatabase {
-  try {
-    return resolveDatabaseConfiguration(env as unknown as DatabaseEnvironment).provider;
-  } catch {
-    return "d1";
-  }
-}
-
-// The store's limits, once per copy of the Worker: a changed binding starts new copies.
-const boundEnv = workerEnv as Env;
-for (const { name, reason } of startLimits({ database: boundDatabase(boundEnv), own: boundEnv.SCALIUS_LIMITS })) {
-  console.error(`[limits] ${name} ${reason}; the store runs on its normal value`);
-}
 
 const PROBE_PATHS = new Set([
   "/api/v1/health",
@@ -159,8 +143,12 @@ async function fetchApiApp(
 }
 
 export default class ApiWorker extends WorkerEntrypoint<Env> {
+  fetch(incoming: Request): Promise<Response> {
+    return openStore(this.env, () => this.#serve(incoming));
+  }
+
   // HTTP: Hono handles all requests
-  async fetch(incoming: Request) {
+  async #serve(incoming: Request): Promise<Response> {
     let request = await resolveFrontProxy(incoming, this.env);
     const redirect = redirectPlaintextRequest(request);
     if (redirect) return redirect;
@@ -312,12 +300,13 @@ export default class ApiWorker extends WorkerEntrypoint<Env> {
   // Cron (every minute): background drains and the sweep rotation (scheduled/slices.ts).
   async scheduled(controller: ScheduledController): Promise<void> {
     if (isDatabaseMigrationFrozen(this.env) || !hasMasterSecret(this.env)) return;
-
-    const env = await composeApiRuntimeEnv(this.env);
-    const { runScheduledMaintenance } = await import("./scheduled-maintenance");
-    await runScheduledMaintenance(env, this.ctx, {
-      cron: controller.cron,
-      scheduledTime: controller.scheduledTime,
+    await openStore(this.env, async () => {
+      const env = await composeApiRuntimeEnv(this.env);
+      const { runScheduledMaintenance } = await import("./scheduled-maintenance");
+      await runScheduledMaintenance(env, this.ctx, {
+        cron: controller.cron,
+        scheduledTime: controller.scheduledTime,
+      });
     });
   }
 }

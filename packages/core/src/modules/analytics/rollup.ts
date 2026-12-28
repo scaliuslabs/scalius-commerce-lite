@@ -3,7 +3,8 @@
 // Triggers keep facts exact on every write; these paths heal a definition
 // change or a defect, and turn finished days into buckets.
 import { sql } from "drizzle-orm";
-import { safeBatch, type Database } from "@scalius/database/client";
+import type { BatchItem } from "drizzle-orm/batch";
+import { holdNamed, safeBatch, type Database } from "@scalius/database/client";
 import {
   analyticsBucketDriftSql, analyticsFactsDriftSql, analyticsFactsRepairStatement,
   analyticsSealStatements, analyticsUnsealedDaysSql, sqlText,
@@ -31,7 +32,8 @@ export async function sealAnalyticsDays(db: Database, now: Date, options: { hole
   const through = Math.floor(now.getTime() / 1000 / DAY) * DAY;
   const days = (await db.all<{ day: number | null }>(sql.raw(analyticsUnsealedDaysSql(through, ANALYTICS_SEAL_DAYS_PER_RUN, options))))
     .map((row) => Number(row.day)).filter(Number.isSafeInteger);
-  if (days.length > 0) await safeBatch(db, analyticsSealStatements(days).map((text) => statement(db, text)));
+  // Whoever is changing an order of a finished day is waited for, and later ones find the day sealed.
+  if (days.length > 0) await safeBatch(db, [holdNamed(db, "days"), ...analyticsSealStatements(days).map((text) => statement(db, text) as unknown as BatchItem<"sqlite">)]);
   return days.length;
 }
 

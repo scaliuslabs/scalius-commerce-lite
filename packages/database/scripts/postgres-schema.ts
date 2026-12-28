@@ -26,6 +26,8 @@ import { eventDemandPostgresTrigger } from "./event-demand-triggers";
 import { conversationSearchPostgresCollation } from "./conversation-workspace";
 import { FTS5_HTML_TEXT_MIGRATION } from "./fts5-update-guards";
 import { splitSchemaMigrationStatements } from "../src/schema-upgrade";
+import { POSTGRES_TRIGGER_HOLDS_MIGRATION, postgresTriggerHoldSql } from "../src/postgres-trigger-holds";
+import { POSTGRES_STORE_FUNCTIONS_MIGRATION, POSTGRES_STORE_FUNCTIONS_SQL } from "./postgres-store-functions";
 import { statusGuardByTrigger, statusGuardPostgresCheck } from "../src/status-guards";
 import {
   SEARCH_FOLD_TABLE,
@@ -241,6 +243,8 @@ export function compileSqliteDdlForPostgres(sql: string): string {
       /(ON\s+DELETE\s+(?:NO\s+ACTION|SET\s+NULL|CASCADE|RESTRICT))(?=\s*[,)]|\s*\n)/gi,
       "$1 DEFERRABLE INITIALLY DEFERRED",
     )
+    // A random id of N bytes in hex, as the sidecars write it.
+    .replace(/\blower\(hex\(randomblob\((\d+)\)\)\)/gi, (_match, bytes: string) => `substr(md5(random()::text || clock_timestamp()::text), 1, ${Number(bytes) * 2})`)
     // SQLite accepts integer 0 as the fallback for a boolean CHECK. This
     // exact doubled-close shape is used only by the two JSON shape checks;
     // numeric COALESCE expressions continue with arithmetic instead.
@@ -498,6 +502,8 @@ function compileTriggerBody(body: string): string {
 
 export function compileSqliteTriggerForPostgres(
   definition: SqliteTriggerDefinition,
+  /** With what the trigger decides on held first (postgres-trigger-holds.ts). The migrations before that one keep the form they wrote. */
+  withHolds = false,
 ): string {
   const match = /^CREATE\s+TRIGGER\s+(.+?)\s+(BEFORE|AFTER)\s+(INSERT|DELETE|UPDATE)(?:\s+OF\s+([\s\S]+?))?\s+ON\s+(.+?)(?:\s+FOR\s+EACH\s+ROW)?(?:\s+WHEN\s+([\s\S]+?))?\s+BEGIN\s+([\s\S]*)\s+END\s*$/i.exec(
     definition.sql.trim(),
@@ -529,7 +535,7 @@ export function compileSqliteTriggerForPostgres(
     "LANGUAGE plpgsql",
     "AS $trigger_function$",
     "BEGIN",
-    `  ${whenGuard}${compileTriggerBody(rawBody!)}`,
+    `  ${withHolds ? postgresTriggerHoldSql(triggerName, returnTarget) : ""}${whenGuard}${compileTriggerBody(rawBody!)}`,
     `  RETURN ${returnTarget};`,
     "END",
     "$trigger_function$;",
@@ -697,6 +703,7 @@ export async function compileCanonicalPostgresSchema(
     const searchIndex = triggerDefinitions.some((definition) => definition.name.startsWith(`${SEARCH_INDEX_TABLE}_`))
       ? cutIncludes(options.beforeMigration, FTS5_HTML_TEXT_MIGRATION) ? searchIndexPostgresSql() : searchIndexPostgresSqlBefore0219()
       : undefined;
+    const withHolds = !options.beforeMigration || options.beforeMigration > POSTGRES_TRIGGER_HOLDS_MIGRATION;
     // Event outbox triggers likewise have a generated PostgreSQL form
     // (jsonb facts and a PostgreSQL event id), not the generic compilation.
     const compiledTriggers = triggerDefinitions.flatMap((definition) => {
@@ -710,7 +717,7 @@ export async function compileCanonicalPostgresSchema(
       if (statusGuard) return statusGuard.event === "insert" ? [`${statusGuardPostgresCheck(statusGuard.guard)};`] : [];
       const cacheDep = cacheDepPostgresTrigger(definition.name, definition.sql);
       if (cacheDep === null) return [];
-      return [cacheDep ?? eventOutboxPostgresTrigger(definition.name, definition.sql) ?? eventDemandPostgresTrigger(definition.name, definition.sql) ?? compileSqliteTriggerForPostgres(definition)];
+      return [cacheDep ?? eventOutboxPostgresTrigger(definition.name, definition.sql) ?? eventDemandPostgresTrigger(definition.name, definition.sql, withHolds) ?? compileSqliteTriggerForPostgres(definition, withHolds)];
     });
     const since0151 = !options.beforeMigration || options.beforeMigration > POSTGRES_SCALE_MIGRATION;
     const preDataSql = [
@@ -737,6 +744,7 @@ export async function compileCanonicalPostgresSchema(
       ...cacheDepFunction,
       ...compiledTriggers,
       ...changeLog,
+      ...(cutIncludes(options.beforeMigration, POSTGRES_STORE_FUNCTIONS_MIGRATION) ? POSTGRES_STORE_FUNCTIONS_SQL : []),
       ...(searchIndex?.rebuild ?? []),
       ...(searchIndex?.indexes ?? []),
       `${POSTGRES_JIT_OFF_SQL};`,

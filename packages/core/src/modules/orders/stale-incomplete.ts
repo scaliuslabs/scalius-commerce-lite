@@ -1,6 +1,6 @@
 import { and, asc, eq, getTableColumns, gt, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import { PAYMENT_HOLDING_STATUSES } from "@scalius/shared/payment-record-state";
-import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
+import { buildBatchGuard, isBatchGuardError, type Database } from "@scalius/database/client";
 import {
     orderPayments,
     paymentPlans,
@@ -12,7 +12,7 @@ import {
     PaymentStatus,
 } from "@scalius/database/schema";
 import { prepareInventoryForStatusChange } from "../inventory";
-import { isShipmentClaimHeld, isShipmentClaimLeaseLive, noActivePaymentSessionAttemptForOrderIdCondition, noActiveShipmentClaimCondition, noRefundLocksOrderForColumnCondition, validateTransition } from "../order-kernel";
+import { isShipmentClaimHeld, isShipmentClaimLeaseLive, noActivePaymentSessionAttemptForOrderIdCondition, noActiveShipmentClaimCondition, noRefundLocksOrderForColumnCondition, validateTransition, writeOrderRows } from "../order-kernel";
 import {
     deriveOrderPaymentState,
     NO_PAYMENTS,
@@ -35,7 +35,6 @@ import { abandonedCheckoutInsert, putAwaySql } from "./unplaced";
 
 export const DEFAULT_STALE_INCOMPLETE_ORDER_CLEANUP_LIMIT = 25;
 export const MAX_STALE_INCOMPLETE_ORDER_CLEANUP_LIMIT = 100;
-const STALE_GIFT_CARD_RELEASE_CONFLICT = "stale_gift_card_release_conflict";
 const STALE_ORDER_CLAIM_CONFLICT = "stale_order_claim_conflict";
 /** How long a cancelled order must sit untouched before its leftover gift-card holds are released. */
 const LEFTOVER_HOLD_GRACE_SECONDS = 600;
@@ -197,10 +196,10 @@ async function endUnpaidCheckout(
         // them first (durable commands, under this claim); the order
         // keeps its stock until a later run finds them closed.
         const authority = sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${stillOrdered})`;
-        await safeBatch(db, [
+        await writeOrderRows(db, order.id, [
             buildBatchGuard(db, authority, STALE_ORDER_CLAIM_CONFLICT),
             requestSessionCancelStatement(db, order.id, authority),
-        ] as never).catch(async (error: unknown) => {
+        ]).catch(async (error: unknown) => {
             // The buyer came back (or a payment landed) since the read: leave it.
             if (isBatchGuardError(error, STALE_ORDER_CLAIM_CONFLICT) && !(await claimStillHolds(db, stillOrdered))) return;
             throw error;
@@ -247,9 +246,12 @@ async function endUnpaidCheckout(
         ? stillOrdered
         : and(stillOrdered, sql`NOT ${openProviderSessionCondition(sweptOrderId)}`)!;
     try {
-        await safeBatch(db, [
-            // The claim's own precondition first: a lost claim writes nothing.
+        await writeOrderRows(db, order.id, [
+            // The claim's own precondition first: a lost claim writes nothing, and the order it proved is held.
             buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${claimable})`, STALE_ORDER_CLAIM_CONFLICT),
+            ...release.statements,
+            // Before the order ends: that gives the use of its code back, and a new order takes its SKUs before its code's use.
+            ...(inventory?.statements ?? []),
             // The cancel and the archive are one write: apps hear `order.expired` and no update after it.
             db.update(orders)
                 .set({
@@ -267,19 +269,7 @@ async function endUnpaidCheckout(
                     version: archivedVersion,
                     updatedAt: sql`unixepoch()`,
                 })
-                .where(claimable),
-            ...(inventory?.statements ?? []),
-            ...(release.statements.length > 0
-                ? [
-                    buildBatchGuard(db, sql`EXISTS (
-                        SELECT 1 FROM ${orders}
-                        WHERE ${orders.id} = ${order.id}
-                          AND ${orders.version} = ${archivedVersion}
-                          AND ${orders.status} = ${OrderStatus.CANCELLED}
-                    )`, STALE_GIFT_CARD_RELEASE_CONFLICT),
-                    ...release.statements,
-                ]
-                : []),
+                .where(eq(orders.id, order.id)),
             db.update(paymentPlans)
                 .set({
                     status: PaymentPlanStatus.CANCELLED,
@@ -302,7 +292,7 @@ async function endUnpaidCheckout(
                   AND ${orders.version} = ${archivedVersion} AND ${orders.status} = ${OrderStatus.CANCELLED}
             )`)] : []),
             ...(ending.byBuyer ? [] : [abandonedCheckoutInsert(db, order)]),
-        ] as never);
+        ]);
     } catch (error: unknown) {
         // The order moved since the read (another sweep, a payment): leave it.
         if (isBatchGuardError(error, STALE_ORDER_CLAIM_CONFLICT) && !(await claimStillHolds(db, claimable))) {
@@ -463,7 +453,8 @@ async function releaseLeftoverCancelledGiftCardHolds(
             // Settled for a while: never race a cleanup or a cancel still in flight.
             sql`${orders.updatedAt} <= unixepoch() - ${LEFTOVER_HOLD_GRACE_SECONDS}`,
         ))
-        .groupBy(orders.id)
+        // Every column it selects: only a table tells PostgreSQL that the id names the rest, a view does not.
+        .groupBy(orders.id, orders.version, orders.paymentStatus, orders.paidAmountMinor, orders.totalAmountMinor)
         .orderBy(asc(orders.id))
         .limit(limit);
     result.lastGiftCardOrderId = held.at(-1)?.id ?? null;

@@ -1,12 +1,15 @@
 import * as schema from "./schema";
 import { sql, type SQL } from "drizzle-orm";
+import { readWorkerVersion } from "@scalius/shared/cache-generation";
 import { FIRST_ORDER_NUMBER } from "@scalius/shared/order-utils";
 import { createD1Database } from "./d1-adapter";
 export { withD1Errors } from "./d1-adapter";
 import {
+  registerDatabaseVersion,
   registeredDatabaseProvider,
   registerSnapshotWrites,
   resolveDatabaseConfiguration,
+  type DatabaseConfiguration,
   type DatabaseEnvironment,
   type DatabaseProvider,
 } from "./provider";
@@ -20,6 +23,7 @@ export type {
   DatabaseProvider,
 } from "./provider";
 export {
+  databaseVersion,
   getDatabaseProviderCapabilities,
   parseTursoDatabaseUrl,
   resolveDatabaseConfiguration,
@@ -41,11 +45,15 @@ function whenFirstQueried(provider: "turso" | "postgres", load: () => Promise<Re
 /**
  * Compose a database client for the current request or Worker event.
  *
- * D1 remains the default. Complete Turso or PostgreSQL credentials select the
- * corresponding adapter unless DATABASE_PROVIDER explicitly pins one provider.
+ * D1 remains the default. Complete Turso or PostgreSQL credentials, or a
+ * connection the host hands over, select the corresponding adapter unless
+ * DATABASE_PROVIDER explicitly pins one provider.
  */
 export function getDb(env?: DatabaseEnvironment): Database {
-  const config = resolveDatabaseConfiguration(env);
+  return registerDatabaseVersion(connectDatabase(resolveDatabaseConfiguration(env)), readWorkerVersion(env));
+}
+
+function connectDatabase(config: DatabaseConfiguration): Database {
 
   if (config.provider === "turso") {
     const { url, authToken, writeBatchMode } = config;
@@ -53,15 +61,16 @@ export function getDb(env?: DatabaseEnvironment): Database {
   }
 
   if (config.provider === "postgres") {
-    const { connectionString, transport } = config;
     return whenFirstQueried("postgres", async () => {
       const [{ postgresCallbacks }, connect] = await Promise.all([
         import("./postgres-callbacks"),
-        transport === "neon-http"
-          ? import("./postgres-neon").then((driver) => driver.connectNeonPostgres)
-          : import("./postgres-native").then((driver) => driver.connectNativePostgres),
+        config.transport === "given"
+          ? () => config.connection
+          : config.transport === "neon-http"
+            ? import("./postgres-neon").then((driver) => () => driver.connectNeonPostgres(config.connectionString))
+            : import("./postgres-native").then((driver) => () => driver.connectNativePostgres(config.connectionString)),
       ]);
-      return postgresCallbacks(connectionString, { connect });
+      return postgresCallbacks(connect());
     });
   }
 
@@ -81,7 +90,7 @@ export function getDatabaseProviderForClient(
 /** Allocate inside the order INSERT; PostgreSQL sequences may leave gaps on rollback. */
 export function nextOrderNumberSql(database: Database): SQL<number> {
   if (getDatabaseProviderForClient(database) === "postgres") {
-    return sql<number>`nextval('scalius_compat.order_number_seq')`;
+    return sql<number>`scalius_compat.next_order_number()`;
   }
   return sql<number>`(SELECT coalesce(max("order_number"), ${FIRST_ORDER_NUMBER - 1}) + 1 FROM "orders")`;
 }
@@ -97,7 +106,12 @@ export {
   reportedRowsWritten,
   safeBatch,
   holdCacheClock,
+  holdNamed,
+  holdRow,
+  holdRows,
+  holdRowsWhere,
 } from "./batch-helper";
+export { PASS_OVER_TAKEN_ROWS } from "./waiting-writes";
 export {
   CONSTRAINT_KINDS,
   DatabaseError,

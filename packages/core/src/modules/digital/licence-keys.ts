@@ -4,7 +4,7 @@
 // is the same with `-n`. Checkout then reserves stock as usual, so demand can
 // never exceed the keys still unassigned. Staff see `last4` only.
 import type { Database } from "@scalius/database/client";
-import { buildBatchGuard, chunkForD1, chunkRowsForD1, isBatchGuardError, isDatabaseError, D1_ID_CHUNK_SIZE } from "@scalius/database/client";
+import { buildBatchGuard, chunkForD1, chunkRowsForD1, holdRows, isBatchGuardError, isDatabaseError, D1_ID_CHUNK_SIZE } from "@scalius/database/client";
 import {
     digitalAssets,
     digitalLicenceKeys,
@@ -154,6 +154,7 @@ export async function importLicenceKeys(
         createdAt: now,
     })));
     const companions: BatchItem<"sqlite">[] = [
+        ...holdRows(db, digitalAssets, input.assetId),
         // One import per request key: a racing import under the key that committed first stops this one.
         buildBatchGuard(db, sql`NOT EXISTS (SELECT 1 FROM ${digitalLicenceKeys} WHERE ${digitalLicenceKeys.assetId} = ${input.assetId} AND ${digitalLicenceKeys.importId} = ${importId})`, "licence_import_raced"),
         ...chunkRowsForD1(rows, KEY_INSERT_PARAMS).map((chunk) => db.insert(digitalLicenceKeys).values(chunk) as BatchItem<"sqlite">),
@@ -242,8 +243,9 @@ export async function revokeLicenceKeys(
         reason: "Revoked",
     }, input.adminUserId, {
         companionStatements: [
-            // Checked before the update, in the same batch: the stock falls by the keys
-            // this batch moves, so a key another request sold or revoked first aborts it.
+            // The pool is held, as a delivery holds it to take its keys, and then asked: the stock falls by
+            // the keys this batch moves, so a key another request sold or revoked first aborts it.
+            ...holdRows(db, digitalAssets, input.assetId),
             buildBatchGuard(db, sql`(SELECT count(*) FROM ${digitalLicenceKeys} WHERE ${inArray(digitalLicenceKeys.id, targets)} AND ${digitalLicenceKeys.status} = 'available') = ${targets.length}`, "licence_keys_changed"),
             db.update(digitalLicenceKeys).set({ status: "revoked", revokedAt: sql`unixepoch()` })
                 .where(and(inArray(digitalLicenceKeys.id, targets), eq(digitalLicenceKeys.status, "available"))) as BatchItem<"sqlite">,

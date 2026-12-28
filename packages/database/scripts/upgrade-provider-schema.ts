@@ -7,7 +7,7 @@ import {
   connect,
 } from "@tursodatabase/serverless";
 
-import { connectPostgres, type PostgresHttpConnection } from "../src/postgres-adapter";
+import { connectPostgres, type PostgresConnection } from "../src/postgres-adapter";
 import { POSTGRES_JIT_OFF_SQL } from "../src/postgres-jit";
 import {
   CURRENT_DATABASE_SCHEMA,
@@ -319,33 +319,27 @@ export async function applyTursoSchemaUpgrades(
   }
 }
 
-function postgresScalar(result: Awaited<ReturnType<PostgresHttpConnection["query"]>>): unknown {
-  return result.rows[0]?.[0];
+async function readPostgres(connection: PostgresConnection, text: string, values: readonly unknown[] = []): Promise<unknown[][]> {
+  const [result] = await connection.run([{ text, values }], { isolation: "ReadCommitted", readOnly: true });
+  return result!.rows;
 }
 
 async function readPostgresSchemaState(
-  connection: PostgresHttpConnection,
+  connection: PostgresConnection,
   artifacts: readonly SchemaUpgradeArtifact[],
 ): Promise<DatabaseSchemaState> {
-  const table = await connection.query(
-    "SELECT to_regclass('public.scalius_schema_migrations')::text",
-    [],
-  );
-  if (!postgresScalar(table)) {
-    const baselineTable = await connection.query(
-      "SELECT to_regclass($1)::text",
-      [POSTGRES_MIGRATION_STATE_REGCLASS],
-    );
-    if (!postgresScalar(baselineTable)) {
+  const [table] = await readPostgres(connection, "SELECT to_regclass('public.scalius_schema_migrations')::text");
+  if (!table?.[0]) {
+    const [baselineTable] = await readPostgres(connection, "SELECT to_regclass($1)::text", [POSTGRES_MIGRATION_STATE_REGCLASS]);
+    if (!baselineTable?.[0]) {
       throw new Error("PostgreSQL schema baseline authority is missing.");
     }
-    const baseline = await connection.query(
+    const [row] = await readPostgres(
+      connection,
       `SELECT schema_version, schema_sha256, phase
        FROM ${postgresMigrationControlTable(POSTGRES_MIGRATION_STATE_TABLE)}
        ORDER BY updated_at DESC LIMIT 1`,
-      [],
     );
-    const row = baseline.rows[0];
     if (
       !row
       || row[0] !== DATABASE_SCHEMA_LEGACY_BASELINE.postgresSchemaBundleVersion
@@ -358,11 +352,8 @@ async function readPostgresSchemaState(
     }
     return DATABASE_SCHEMA_LEGACY_BASELINE;
   }
-  const result = await connection.query(
-    "SELECT version, name, source_sha256 FROM scalius_schema_migrations ORDER BY version",
-    [],
-  );
-  return validateAppliedSchemaMigrations(result.rows.map((row) => ({
+  const rows = await readPostgres(connection, "SELECT version, name, source_sha256 FROM scalius_schema_migrations ORDER BY version");
+  return validateAppliedSchemaMigrations(rows.map((row) => ({
     version: row[0],
     name: row[1],
     sourceSha256: row[2],
@@ -377,14 +368,17 @@ function postgresErrorCode(error: unknown): string | undefined {
 }
 
 export async function inspectPostgresSchemaUpgrade(
-  connection: PostgresHttpConnection,
+  connection: PostgresConnection,
   artifacts: readonly SchemaUpgradeArtifact[],
 ): Promise<DatabaseSchemaState> {
   return readPostgresSchemaState(connection, artifacts);
 }
 
+/** One upgrade at a time holds the migration lock, which the guard takes first; what it then reads must be what stands after that. */
+const UPGRADE = { isolation: "ReadCommitted", readOnly: false } as const;
+
 export async function applyPostgresSchemaUpgrades(
-  connection: PostgresHttpConnection,
+  connection: PostgresConnection,
   artifacts: readonly SchemaUpgradeArtifact[],
 ): Promise<{ before: DatabaseSchemaState; after: DatabaseSchemaState; applied: SchemaUpgradeArtifact[] }> {
   const before = await readPostgresSchemaState(connection, artifacts);
@@ -393,26 +387,17 @@ export async function applyPostgresSchemaUpgrades(
     const state = await readPostgresSchemaState(connection, artifacts);
     const artifact = nextArtifact(state, artifacts);
     if (!artifact) {
-      await connection.query(POSTGRES_JIT_OFF_SQL, []);
+      await connection.run([{ text: POSTGRES_JIT_OFF_SQL, values: [] }], UPGRADE);
       return { before, after: state, applied };
     }
     const previous = previousSchemaIdentity(artifacts, artifact);
-    const queries = [
-      connection.query(buildPostgresSchemaUpgradeGuard(
-        artifact,
-        previous,
-        previousSchemaMigrations(artifacts, artifact),
-      ), []),
-      ...artifact.postgresStatements.map((statement) => connection.query(statement, [])),
-    ];
+    const statements = [
+      buildPostgresSchemaUpgradeGuard(artifact, previous, previousSchemaMigrations(artifacts, artifact)),
+      ...artifact.postgresStatements,
+    ].map((text) => ({ text, values: [] }));
     try {
-      const results = await connection.transaction(queries, {
-        arrayMode: true,
-        fullResults: true,
-        isolationLevel: "Serializable",
-        readOnly: false,
-      });
-      if (results.length !== queries.length) {
+      const results = await connection.run(statements, UPGRADE);
+      if (results.length !== statements.length) {
         throw new Error(`PostgreSQL schema upgrade ${artifact.name} returned incomplete results.`);
       }
       applied.push(artifact);
