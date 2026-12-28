@@ -97,18 +97,22 @@ export function ProductBulkActions({ target, filter, done, run }: {
         skipped.push(...result.skipped.map((row) => row.name));
         return result.matching ?? { processed: 0, skipped: 0, next: null };
       });
-      return { changed: totals.processed, skipped };
+      return { ...totals, changed: totals.processed, skipped };
     }
     await inChunks(rows, async (chunk) => {
       const result = await apiData(postApiV1AdminProductsBulkUpdate({ body: { products: claims(chunk), ...changes } }));
       changed += result.products.length;
       skipped.push(...result.skipped.map((row) => row.name));
     });
-    return { changed, skipped };
+    return { changed, skipped, stopped: false };
   };
 
   const setStatus = useResourceMutation(async (isActive: boolean) => {
-    const { changed, skipped } = await update({ isActive }, t(isActive ? "settingActive" : "settingDraft"));
+    const { changed, skipped, stopped } = await update({ isActive }, t(isActive ? "settingActive" : "settingDraft"));
+    if (stopped) {
+      toast.warning(t(isActive ? "bulkActivated" : "bulkDrafted", { count: changed }), { description: r("bulkStopped", { count: changed }) });
+      return;
+    }
     // Products without a price stay as they were; say which, and whether anything changed.
     if (skipped.length === 0) {
       toast.success(t(isActive ? "bulkActivated" : "bulkDrafted", { count: changed }));
@@ -151,8 +155,7 @@ export function ProductBulkActions({ target, filter, done, run }: {
 
   const change = useResourceMutation(async ({ kind, id }: { kind: Picker; id: string }) => {
     if (kind === "category") {
-      await update({ categoryId: id }, t("changingCategory"));
-      return;
+      return update({ categoryId: id }, t("changingCategory"));
     }
     let expectedRevision = manualCollections.find((collection) => collection.id === id)?.revision ?? 1;
     await inChunks(rows, async (chunk) => {
