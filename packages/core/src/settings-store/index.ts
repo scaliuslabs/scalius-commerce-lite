@@ -685,9 +685,14 @@ export function defineSettingsDocument<T extends object>(
         return { value: cached, revision: 0, stored: true, invalid: false, secretErrors: {}, secretsConfigured: {} };
       }
     }
-    const result = await resolveRow(await readRowOnce(db), ctx);
-    // Never cache the defaults that stand in for an unreadable row as if saved.
-    if (!result.invalid) await writeCache(ctx, result.value);
+    const row = await readRowOnce(db);
+    const result = await resolveRow(row, ctx);
+    if (definition.cacheKey && ctx.kv) {
+      // The mirror holds the merchant's own values, and each read lays over them what its host fixes: the next one may fix nothing.
+      const saved = Object.keys(fixedFields()).length > 0 ? await resolveRow(row, ctx, {}) : result;
+      // Never cache the defaults that stand in for an unreadable row as if saved.
+      if (!saved.invalid) await writeCache(ctx, saved.value);
+    }
     return result;
   }
 
@@ -717,6 +722,8 @@ export function defineSettingsDocument<T extends object>(
     const merged: Record<string, unknown> = {
       ...((options.replace ? definition.defaults : current.value) as Record<string, unknown>),
     };
+    // Left out of the save, so as saved: the merchant's own value stands again when the host takes its own away.
+    for (const field of Object.keys(fixed)) merged[field] = current.value[field as keyof T];
     for (const field of patched) merged[field] = patch[field as keyof T];
     const validated = validate(merged);
     if (!validated.ok) {
@@ -740,7 +747,7 @@ export function defineSettingsDocument<T extends object>(
       value: saved,
       guard: revisionGuard(db, label, current.revision),
       statement: writeStatement(db, encoded, current.revision),
-      committed: () => writeCache(ctx, saved),
+      committed: () => writeCache(ctx, validated.value),
     };
   }
 
