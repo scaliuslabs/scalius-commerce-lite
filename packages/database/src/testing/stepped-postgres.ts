@@ -3,8 +3,8 @@
  * test can let somebody else commit between any two of them. The production adapter otherwise: its levels, its lock
  * timeout, its reruns.
  *
- * `naive` is the way not to do it, for a test that shows what the holds are for: every write waits, and none holds a row
- * it only asks about.
+ * `way` is one not to do it, for a test that shows what the levels and the holds are for. None holds a row it only asks
+ * about; every write waits (`naive`), or is SERIALIZABLE, as each was until migration 0302.
  *
  * Never import this from Worker code.
  */
@@ -40,7 +40,7 @@ export interface SteppedPostgres {
   close(): Promise<void>;
 }
 
-export function steppedPostgres(store: Pick<NativePostgres, "url">, options: { naive?: boolean } = {}): SteppedPostgres {
+export function steppedPostgres(store: Pick<NativePostgres, "url">, options: { way?: "naive" | "serializable" } = {}): SteppedPostgres {
   const name = `stepped_${randomUUID()}`;
   const pool = new Pool({ connectionString: store.url, max: 10, application_name: name });
   pool.on("error", () => undefined);
@@ -64,13 +64,13 @@ export function steppedPostgres(store: Pick<NativePostgres, "url">, options: { n
     },
     transaction: (queries: object[], { isolationLevel, readOnly }: { isolationLevel: keyof typeof BEGIN; readOnly: boolean }) => inSession(async (session) => {
       const statements = queries.map((query) => asked.get(query)!);
-      await session.query(`BEGIN ISOLATION LEVEL ${options.naive && !readOnly ? "READ COMMITTED" : BEGIN[isolationLevel]}${readOnly ? " READ ONLY" : ""}`);
+      await session.query(`BEGIN ISOLATION LEVEL ${!options.way || readOnly ? BEGIN[isolationLevel] : options.way === "naive" ? "READ COMMITTED" : "SERIALIZABLE"}${readOnly ? " READ ONLY" : ""}`);
       try {
         const results = [];
         let at = 0;
         const of = statements.length - 1;
         for (const { sql, params } of statements) {
-          if (options.naive && (HOLD.test(sql) || NAMED_HOLD.test(sql))) {
+          if (options.way && (HOLD.test(sql) || NAMED_HOLD.test(sql))) {
             results.push({ rows: [], fields: [] });
             at += 1;
             continue;
