@@ -68,6 +68,16 @@ export const priceListPricesQueryOptions = (id: string, page: number, search: st
     staleTime: 0,
   });
 
+/** Every SKU of the list whose product name or SKU holds `search`, over all of its pages, read now. */
+export async function fetchPriceListVariants(id: string, search: string): Promise<PriceListVariant[]> {
+  const found: PriceListVariant[] = [];
+  for (let page = 1; ; page += 1) {
+    const { items, total } = await apiData(getApiV1AdminPriceListsByIdPrices({ path: { id }, query: { page, limit: 100, search: search.trim().slice(0, 120) } }));
+    found.push(...items);
+    if (items.length === 0 || found.length >= total) return found;
+  }
+}
+
 export async function savePriceList(id: string, body: UpdatePriceListBody): Promise<PriceList> {
   return (await apiData(patchApiV1AdminPriceListsById({ path: { id }, body }))).priceList;
 }
