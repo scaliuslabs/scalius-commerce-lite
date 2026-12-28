@@ -2,7 +2,9 @@
 // checks it, and draws it, or says plainly why it can't. An app page, a
 // resource card and a home widget are each one of these. Table pages
 // re-request it with `cursor`; an action's `refresh` requests it again and
-// its `ui` replaces the tree until then. Nothing an app sends can break the
+// its `ui` replaces the tree until then. An answer nobody on this surface asked
+// for (a live job's next read, a reconnect) updates the tree in place, so what
+// staff are typing stays. Nothing an app sends can break the
 // page around it: failures stay inside the surface. While the tree shows a
 // `live` progress (a background job), the surface is read again every few
 // seconds, for at most ten minutes in a row. A resource card's refresh reads
@@ -94,10 +96,15 @@ export function PluginSurface({ app, route, query, resource = null, variant, tit
       return Date.now() - liveSince.current < APP_LIVE_REFRESH_MAX_MS ? APP_LIVE_REFRESH_MS : false;
     },
   });
+  // The forms start afresh for another page or route, once its answer is here, and after an action's refresh; never for a read of the same page.
+  const asked = JSON.stringify([app.id, route, request, locale]);
+  const [answered, setAnswered] = useState(asked);
+  if (answered !== asked && !document.isPlaceholderData) setAnswered(asked);
+  const [refreshes, setRefreshes] = useState(0);
   const parsed = useMemo(() => (document.data === undefined ? null : parsePluginUiDocument(document.data)), [document.data]);
-  // An action's replacement tree, shown until the document is requested again.
-  const [replacement, setReplacement] = useState<{ document: PluginUiDocument; basis: number; serial: number } | null>(null);
-  const shown = replacement && replacement.basis === document.dataUpdatedAt ? replacement : null;
+  // An action's replacement tree, shown until the document is requested again and answers something else.
+  const [replacement, setReplacement] = useState<{ document: PluginUiDocument; basis: unknown; serial: number } | null>(null);
+  const shown = replacement && replacement.basis === document.data ? replacement : null;
 
   if (!declared) {
     return (
@@ -107,7 +114,7 @@ export function PluginSurface({ app, route, query, resource = null, variant, tit
     );
   }
   if (document.isPending) return <SurfaceSkeleton variant={variant === "page" ? "page" : "embedded"} title={title} />;
-  if (document.isError) {
+  if (document.isLoadingError) {
     return (
       <StateFrame variant={variant} title={title}>
         <SurfaceLoadError
@@ -135,24 +142,33 @@ export function PluginSurface({ app, route, query, resource = null, variant, tit
       setReplacement(null);
       // On a record's page the app may have changed the record (its own custom field): every
       // query the page shows reads again, this card's document among them.
-      if (resource) void queryClient.invalidateQueries({ refetchType: "active" });
-      else void document.refetch();
+      const read: Promise<unknown> = resource ? queryClient.invalidateQueries({ refetchType: "active" }) : document.refetch();
+      void read.then(() => setRefreshes((count) => count + 1));
     },
-    replace: (next) => setReplacement((current) => ({ document: next, basis: document.dataUpdatedAt, serial: (current?.serial ?? 0) + 1 })),
+    replace: (next) => setReplacement((current) => ({ document: next, basis: document.data, serial: (current?.serial ?? 0) + 1 })),
     paginate: {
       go: (next) => setCursors((visited) => [...visited, next]),
       back: cursors.length > 0 ? () => setCursors((visited) => visited.slice(0, -1)) : null,
     },
   };
-  // A new answer (or replacement) starts its forms afresh.
   return (
-    <PluginUiRenderer
-      key={`${document.dataUpdatedAt}:${shown?.serial ?? 0}`}
-      document={tree}
-      host={host}
-      variant={variant}
-      fallbackTitle={title}
-      badge={badge}
-    />
+    <>
+      {/* A later read failed: say so, and keep the tree and what was typed in it. */}
+      {document.isRefetchError ? (
+        <SurfaceLoadError
+          message={appErrorMessage(document.error, "loadFailedBody")}
+          retrying={document.isFetching}
+          onRetry={() => void document.refetch()}
+        />
+      ) : null}
+      <PluginUiRenderer
+        key={`${answered}:${refreshes}:${shown?.serial ?? 0}`}
+        document={tree}
+        host={host}
+        variant={variant}
+        fallbackTitle={title}
+        badge={badge}
+      />
+    </>
   );
 }
