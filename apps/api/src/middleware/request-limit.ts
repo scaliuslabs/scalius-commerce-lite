@@ -204,6 +204,15 @@ async function chargeGuesses(c: LimitContext, guesses: NonNullable<RouteLimit["g
   }
 }
 
+/** Charges a body the route keeps by its size, to the address it came from. */
+async function chargeKeptBody(c: LimitContext, route: { method: string; path: string }): Promise<void> {
+  const kilobytes = Math.ceil((await c.req.arrayBuffer()).byteLength / 1_000);
+  const perMinute = storeLimits().requests.savedCartKilobytesPerMinute;
+  if (kilobytes > 0 && !(await isWithinRateLimit(c.env, "RL_STANDARD", `kept:${route.method} ${route.path}`, getTrustedClientIp(c), perMinute, kilobytes))) {
+    refuse(c, "Too many requests. Please try again in a minute.");
+  }
+}
+
 interface RequestLimitDeps {
   /** The tried-secret memo; defaults to the data center's Cache API (none where it is missing). */
   guessMemo?: () => GuessMemo | null;
@@ -218,6 +227,7 @@ function createRequestLimitMiddleware(deps: RequestLimitDeps = {}): MiddlewareHa
     if (!route || !limit) return next();
     const address = clientAddress(c);
     await chargeBudget(c, limit, route, address);
+    if (limit.keepsBody && address) await chargeKeptBody(c, route);
     if (limit.guesses) await chargeGuesses(c, limit.guesses, memoOf(), address);
     await next();
     // A callback always comes from the internet; one the route refused is charged now.

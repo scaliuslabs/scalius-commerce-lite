@@ -1,4 +1,4 @@
-import { and, asc, isNull, lte, sql } from "drizzle-orm";
+import { and, asc, isNull, lte, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { abandonedCheckouts } from "@scalius/database/schema";
 import { isOnlinePaymentMethod } from "../../payments";
@@ -14,6 +14,8 @@ export interface AbandonedCheckoutCleanupOptions {
     retentionDays?: number;
     emptyMaxAgeMinutes?: number;
     limit?: number;
+    /** Also trims the carts nobody ordered to this many bytes (`trimUnorderedCarts`). */
+    keepBytes?: number;
 }
 
 export interface AbandonedCheckoutCleanupResult {
@@ -73,6 +75,30 @@ export function isAbandonedCheckoutEmpty(checkout: {
     } catch {
         return true;
     }
+}
+
+/** What a kept cart weighs beside its text: its other columns and index entries. */
+const CART_ROW_BYTES = 512;
+
+/**
+ * Bounds what carts nobody ordered take in the store's database: past
+ * `keepBytes` the largest go, so made-up full carts go before any ordinary
+ * one. The details typed at checkout and the browsers' carts each keep that
+ * much. A browser whose cart went puts it back with its next save.
+ */
+async function trimUnorderedCarts(db: Database, keepBytes: number): Promise<void> {
+    const trim = (table: SQL, text: SQL, kept: SQL) => db.run(sql`
+        DELETE FROM ${table} WHERE id IN (
+            SELECT id FROM (
+                SELECT id, bytes,
+                    SUM(bytes) OVER (ORDER BY bytes DESC, id ROWS UNBOUNDED PRECEDING) AS gone,
+                    SUM(bytes) OVER () AS stored
+                FROM (SELECT id, octet_length(${text}) + ${CART_ROW_BYTES} AS bytes FROM ${table} WHERE ${kept}) AS carts
+            ) AS weighed
+            WHERE gone - bytes < stored - ${keepBytes}
+        )`);
+    await trim(sql`abandoned_checkouts`, sql`checkout_data`, sql`1 = 1`);
+    await trim(sql`agent_storefront_contexts`, sql`cart_json`, sql`grant_id IS NULL`);
 }
 
 export async function cleanupStaleAbandonedCheckouts(
@@ -157,6 +183,8 @@ export async function cleanupStaleAbandonedCheckouts(
             .returning({ id: abandonedCheckouts.id });
         result.deletedEmpty = deleted.length;
     }
+
+    if (options.keepBytes !== undefined) await trimUnorderedCarts(db, options.keepBytes);
 
     // The NULL-to-timestamp edge emits checkout.abandoned once, even after a buyer resumes.
     await db.run(sql`

@@ -492,6 +492,12 @@ export const LIMITS = /* @__PURE__ */ (() => ({
       from: "Estimate: a job at its full limit takes about 25 ms",
       floor: 0.05, ceiling: 1, ceilingWhy: "1 is the full limit", step: 0.05, fixed: true,
     }),
+    unorderedCartBytes: limit({
+      means: "Carts nobody ordered that the store keeps, and as much again of the details typed at checkout; the largest go first.",
+      costs: { databaseBytes: [400_000_000, 3], dbRowsReadPerDay: [4_500_000, 0.02] },
+      from: "Estimate: 2.5 KB each, read once an hour; the typed details are also in the search index",
+      floor: 10_000_000, ceiling: 1_000_000_000, ceilingWhy: "about 400,000 carts, all read every hour",
+    }),
     retentionRowsPerDay: limit({
       means: "Rows of old order history deleted a day.",
       costs: { dbRowsWrittenPerDay: ofTheDay(RETENTION_WRITES, 1) },
@@ -660,6 +666,12 @@ export const LIMITS = /* @__PURE__ */ (() => ({
       costs: { dbRowsWrittenPerDay: [40_000, 17_300] },
       from: `${BUDGETS}, checkout-20-commit (173 rows written). Estimate: at the cap for 100 minutes a day`,
       floor: 60, ceiling: 600, ceilingWhy: "more orders a minute from one address are not buyers",
+    }),
+    savedCartKilobytesPerMinute: limit({
+      means: "Kilobytes of carts, and of checkout details apart, that one address saves a minute without ordering.",
+      costs: { databaseBytes: [400_000_000, 60 * 3_000] },
+      from: "Estimate: an address at its cap for the hour between two clean-ups; an ordinary cart is 1 to 5 KB",
+      floor: 1_000, ceiling: 6_000, ceilingWhy: "a flood, not a network of buyers",
     }),
     providerCallbacksPerMinute: limit({
       means: "Payment and courier callbacks a minute from one network that fail their check.",
