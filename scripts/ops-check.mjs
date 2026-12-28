@@ -23,7 +23,6 @@ const defaultRootDir = resolve(__dirname, "..");
 const defaultApiDir = "apps/api";
 const defaultApiConfigPath = resolve(defaultRootDir, defaultApiDir, "wrangler.jsonc");
 
-const DEFAULT_API_BASE_URL = "https://api.scalius.com";
 const DEFAULT_READYZ_SAMPLES = 4;
 const DEFAULT_TIMEOUT_MS = 10_000;
 const READYZ_SAMPLE_DELAY_MS = 1_000;
@@ -104,9 +103,18 @@ export function normalizeApiBaseUrl(value) {
   return url.toString().replace(/\/$/, "");
 }
 
-export function parseOpsCheckArgs(rawArgs, {
-  defaultApiBaseUrl = DEFAULT_API_BASE_URL,
-} = {}) {
+/**
+ * The store to check: its flag, else its variable. There is no address to fall
+ * back on: these checks send tokens, and a guess would send them to another
+ * store.
+ */
+export function storeAddress(flagValue, flag, variable, env = process.env) {
+  const address = flagValue || env[variable]?.trim();
+  if (!address) throw new Error(`Say which store to check: ${flag} <origin>, or ${variable} in the shell. Nothing was sent.`);
+  return address;
+}
+
+export function parseOpsCheckArgs(rawArgs, { env = process.env } = {}) {
   const rawOptions = parseRawOptions(rawArgs);
   if (rawOptions.help) return { help: true };
 
@@ -121,7 +129,7 @@ export function parseOpsCheckArgs(rawArgs, {
   return {
     help: false,
     json: rawOptions.json === true,
-    apiBaseUrl: normalizeApiBaseUrl(rawOptions["api-base-url"] ?? defaultApiBaseUrl),
+    apiBaseUrl: normalizeApiBaseUrl(storeAddress(rawOptions["api-base-url"], "--api-base-url", "SCALIUS_API_URL", env)),
     samples,
     timeoutMs,
     skipWrangler,
@@ -723,7 +731,7 @@ function printUsage() {
 Read-only production ops smoke checks.
 
 Options:
-  --api-base-url <url>  API base URL (default ${DEFAULT_API_BASE_URL})
+  --api-base-url <url>  The store's API (or SCALIUS_API_URL); required
   --samples <count>     /readyz sample count (default ${DEFAULT_READYZ_SAMPLES})
   --timeout-ms <ms>     Per-request/per-command timeout (default ${DEFAULT_TIMEOUT_MS})
   --skip-wrangler       Skip Cloudflare Wrangler deployment proof
