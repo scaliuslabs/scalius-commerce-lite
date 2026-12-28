@@ -5,6 +5,7 @@ import { toast } from "~/lib/toast";
 import {
   deleteApiV1AdminRbacRolesById,
   postApiV1AdminRbacRoles,
+  getApiV1AdminRbacRolesById,
   putApiV1AdminRbacRolesById,
 } from "@scalius/api-client/sdk";
 import { Button } from "~/components/ui/button";
@@ -41,6 +42,7 @@ import { useMessages } from "~/i18n";
 import { settingsMessages, settingsNavMessages } from "~/i18n/settings";
 import { usersMessages } from "~/i18n/settings-users";
 import { pageHead } from "~/i18n/page-titles";
+import { roleSaveBody } from "~/components/admin/settings/role-save";
 import { sameFormValue } from "~/lib/form-values";
 import { useCommand } from "~/lib/use-command";
 
@@ -128,8 +130,13 @@ function RoleForm({ role, initial, readOnly = false }: {
       const displayName = draft.name.trim();
       try {
         if (role) {
-          await apiData(putApiV1AdminRbacRolesById({ path: { id: role.id }, body: { displayName, permissions: draft.permissions } }));
-          setSaved(draft);
+          const path = { id: role.id };
+          const body = await roleSaveBody(saved, draft, async () => (await apiData(getApiV1AdminRbacRolesById({ path }))).role.permissions);
+          const after = (await apiData(putApiV1AdminRbacRolesById({ path, body }))).role;
+          // The page goes on from the role as it is now, a colleague's changes included.
+          const now = { name: displayName, permissions: [...after.permissions].sort() };
+          setSaved(now);
+          setDraft(now);
           await refresh();
           return;
         }

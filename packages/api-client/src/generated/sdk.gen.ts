@@ -10307,7 +10307,7 @@ export const getApiV1AdminSettingsDeliveryLocationsCountries = <ThrowOnError ext
 /**
  * Import one chunk of a place dataset
  *
- * Idempotent: places match by key, then legacyId, then courier id, then name under the same parent. Send parents before children, at most 500 places per call; finish on the last call makes the dataset's own places it did not list inactive. Never deletes a place and never changes the status of a merchant's own place.
+ * Idempotent: places match by key, then legacyId, then courier id, then name under the same parent. Send parents before children, at most 500 places per call; finish on the last call (with its version) makes the places an earlier version listed and this one does not inactive. Never deletes a place and never changes the status of a merchant's own place.
  */
 export const postApiV1AdminSettingsDeliveryLocationsImport = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminSettingsDeliveryLocationsImportData, ThrowOnError>): RequestResult<PostApiV1AdminSettingsDeliveryLocationsImportResponses, PostApiV1AdminSettingsDeliveryLocationsImportErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminSettingsDeliveryLocationsImportResponses, PostApiV1AdminSettingsDeliveryLocationsImportErrors, ThrowOnError>({
     url: '/api/v1/admin/settings/delivery-locations/import',

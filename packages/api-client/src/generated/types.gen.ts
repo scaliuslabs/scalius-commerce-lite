@@ -66289,6 +66289,10 @@ export type PutApiV1AdminRbacRolesByIdData = {
         displayName?: string;
         description?: string;
         permissions?: Array<string>;
+        /**
+         * With `permissions`: the ones the role had when you read it. When it has others now the change is refused (409), so it gives back nothing a colleague just took away.
+         */
+        expectedPermissions?: Array<string>;
     };
     path: {
         id: string;
@@ -66314,6 +66318,10 @@ export type PutApiV1AdminRbacRolesByIdErrors = {
      * Not found
      */
     404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
     /**
      * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
      */
@@ -103167,9 +103175,9 @@ export type PostApiV1AdminSettingsDeliveryLocationsImportData = {
          */
         source: string;
         /**
-         * The dataset version (its manifest sha256)
+         * The dataset version (its manifest sha256). Leave it out for a live refresh from a courier's own list: no version of the dataset listed those places, so finishing one never turns them off.
          */
-        version: string;
+        version?: string;
         places: Array<{
             key: string;
             level: number;
