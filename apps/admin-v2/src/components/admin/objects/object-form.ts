@@ -65,7 +65,8 @@ export function typeDraftOf(definition: ObjectType): TypeDraft {
     handleEdited: true,
     description: definition.description ?? "",
     fields: definition.fields.map((field) => ({
-      rowId: nextRowId(),
+      // The same row on every read of the type: a key never changes.
+      rowId: `row-${field.key}`,
       name: field.name,
       key: field.key,
       keyEdited: true,
@@ -81,11 +82,6 @@ export function typeDraftOf(definition: ObjectType): TypeDraft {
     storefront: definition.storefront,
     compoundIndexes: definition.indexes.filter((index): index is string[] => Array.isArray(index)),
   };
-}
-
-/** What a draft would save: the draft without row identities, to tell edits from none. */
-export function typeDraftSnapshot(draft: TypeDraft): string {
-  return JSON.stringify({ ...draft, fields: draft.fields.map(({ rowId: _rowId, ...field }) => field) });
 }
 
 /** A key from free text that none of `taken` uses ("title", "title_2", …). */

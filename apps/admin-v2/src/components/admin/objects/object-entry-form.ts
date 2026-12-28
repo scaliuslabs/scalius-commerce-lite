@@ -58,9 +58,6 @@ export function changedKeys(definition: ObjectType, form: EntryForm, base: Entry
     .map((field) => field.key);
 }
 
-export const sameEntryForm = (definition: ObjectType, form: EntryForm, base: EntryForm) =>
-  form.handle.trim() === base.handle.trim() && form.status === base.status && changedKeys(definition, form, base).length === 0;
-
 type EntryProblem = { kind: "required" } | { kind: "value"; problem: DraftProblem };
 
 export interface EntryProblems {
@@ -107,13 +104,25 @@ export function createEntryBody(definition: ObjectType, form: EntryForm, context
   return { data, expectedRevision: null, status: form.status, ...(definition.handleEnabled && form.handle.trim() ? { handle: form.handle.trim() } : {}) };
 }
 
-/** PUT replaces the complete record at the revision read. */
+/**
+ * PUT replaces the complete data at the revision read: the data as it was read,
+ * with the edited fields in it. The status goes every time, because the API
+ * checks the required fields by the one it is sent.
+ */
 export function updateEntryBody(
   definition: ObjectType,
+  entry: ObjectRecord,
   form: EntryForm,
-  _base: EntryForm,
-  expectedRevision: number,
   context: CustomFieldCodecContext,
 ): UpdateObjectRecordBody {
-  return { ...createEntryBody(definition, form, context), expectedRevision };
+  const base = entryFormOf(definition, entry);
+  const next = createEntryBody(definition, form, context);
+  const edited = changedKeys(definition, form, base);
+  const kept = Object.fromEntries(Object.entries(entry.data).filter(([key]) => !edited.includes(key)));
+  return {
+    expectedRevision: entry.revision,
+    data: { ...kept, ...Object.fromEntries(edited.flatMap((key) => key in next.data ? [[key, next.data[key]]] : [])) },
+    status: next.status,
+    ...(next.handle !== undefined && next.handle !== entry.handle ? { handle: next.handle } : {}),
+  };
 }
