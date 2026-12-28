@@ -11,7 +11,7 @@ import type { ObjectTypeDeclaration } from "@scalius/shared/plugins/objects";
 import { compactPhone } from "@scalius/shared/phone-input";
 import { and, asc, eq, gt, gte, or, sql, type SQL } from "drizzle-orm";
 import { inJsonArray } from "../../utils/in-json-array";
-import { fillSlots, holdTypes, isStoredType, type ObjectSlots } from "../objects";
+import { fillSlots, isStoredType, type ObjectSlots } from "../objects";
 
 const PAGE = 5_000;
 /** The longest country code: what a number typed without it may lack. */
@@ -96,7 +96,6 @@ export async function eraseRecordContacts(db: Database, types: readonly ContactT
         u1: lost(slots.u1) ? null : sql`${objectRecords.u1}`, u2: lost(slots.u2) ? null : sql`${objectRecords.u2}`,
       }).where(and(eq(objectRecords.typeId, type.id), eq(objectRecords.id, row.id), eq(objectRecords.revision, row.revision), isStoredType(type.id, type))));
     }
-    statements.push(...holdTypes(db, [type.id]));
   }
   return statements;
 }

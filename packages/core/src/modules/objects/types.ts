@@ -1,5 +1,5 @@
 import { objectTypes, objectRecords, type ObjectTypeRow } from "@scalius/database/schema";
-import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
+import { buildBatchGuard, holdRows, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
 import { and, asc, count, eq, isNotNull, sql } from "drizzle-orm";
 import {
   OBJECT_MERCHANT_NAMESPACE, OBJECT_TYPES_MAX, objectTypeId, objectTypeHandle, objectTypeInputSchema,
@@ -139,6 +139,7 @@ async function planTypeUpdate(db: Database, current: ObjectTypeView, spec: Objec
   const restated = current.storefront !== spec.storefront || current.events !== spec.events || current.handleEnabled !== spec.handle;
   return [
     // With the slots as read: another update, or an index grown for one, moves them.
+    ...holdRows(db, objectTypes, current.id),
     buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${objectTypes} WHERE ${objectTypes.id} = ${current.id} AND ${objectTypes.revision} = ${current.revision})`, TYPE_REVISION_MARKER),
     ...(freed.includes("u1") ? [db.update(objectRecords).set({ u1: null }).where(holding(objectRecords.u1))] : []),
     ...(freed.includes("u2") ? [db.update(objectRecords).set({ u2: null }).where(holding(objectRecords.u2))] : []),
@@ -154,7 +155,7 @@ const TYPE_REVISION_MARKER = "object_type_revision_conflict";
 export const isObjectTypeMoved = (error: unknown): boolean => isBatchGuardError(error, TYPE_REVISION_MARKER);
 /** The first pages of what types lack; what this leaves undone, or fails at, the maintenance drain goes on with. */
 async function buildAtOnce(db: Database, typeId: string): Promise<void> {
-  await buildObjectTypes(db, { pages: PAGES_AT_ONCE, writes: Infinity }, typeId).catch((error: unknown) => {
+  await buildObjectTypes(db, { pages: PAGES_AT_ONCE, writes: Infinity, waits: true }, typeId).catch((error: unknown) => {
     console.warn(`[objects] ${typeId} is built later (${error instanceof Error ? error.name : "error"})`);
   });
 }

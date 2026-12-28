@@ -10,7 +10,6 @@
 // writes, and commits only while the type still says so. It starts from what
 // this process last saw of the type; when that is old the guard refuses the
 // batch, and the write reads the type and runs again.
-import { registeredSnapshotWrites } from "@scalius/database/provider";
 import type { Database } from "@scalius/database/client";
 import { objectTypes } from "@scalius/database/schema";
 import { OBJECT_INDEX_COLUMNS, OBJECT_UNIQUE_COLUMNS, objectIndexId, objectTotalId } from "@scalius/shared/plugins/app-storage";
@@ -115,7 +114,8 @@ export function growSlots(slots: ObjectSlots, declared: Fields & Pick<ObjectShap
  * What a change of the type still fills (build.ts): `slots` names columns and totals (`totalSlot`),
  * `done` of `total` the records walked past, `blocked` what the walk stands still at, `told` the day the app's log last said so.
  */
-export interface ObjectBuild { slots: string[]; after: string; done?: number; total?: number; blocked?: string; told?: string }
+/** `seen`: when the walk first saw what is missing (seconds; `walkMayBegin`, build.ts), and `settled` once it may go. */
+export interface ObjectBuild { slots: string[]; after: string; done?: number; total?: number; blocked?: string; told?: string; seen?: number; settled?: true }
 export const parseBuild = (text: string | null): ObjectBuild | null => (text ? JSON.parse(text) as ObjectBuild : null);
 /** How much is built, whole percent: never 100 while something is missing. */
 export const buildPercent = ({ done = 0, total = 0 }: ObjectBuild): number => (total > 0 ? Math.min(99, Math.floor((done * 100) / total)) : 0);
@@ -219,10 +219,3 @@ export const reopenSlots = (db: Database, typeId: string, buildJson: string | nu
   return db.update(objectTypes).set({ buildJson: JSON.stringify({ ...build, slots: [...new Set([...build?.slots ?? [], ...unfilled])], after: "", done: 0 } satisfies ObjectBuild) }).where(eq(objectTypes.id, typeId));
 };
 
-/**
- * Under snapshot isolation (Turso's concurrent writes) two batches that write different rows both commit, though one read
- * what the other changed. So a write of a record also writes its type's row there, and meets a change of the type at the commit.
- * Every other database sees the read itself.
- */
-export const holdTypes = (db: Database, typeIds: readonly string[]) => registeredSnapshotWrites(db)
-  ? [...new Set(typeIds)].map((typeId) => db.update(objectTypes).set({ revision: sql`${objectTypes.revision}` }).where(eq(objectTypes.id, typeId))) : [];
