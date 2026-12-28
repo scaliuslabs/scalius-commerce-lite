@@ -19,7 +19,7 @@
 
 import { base64UrlToText, textToBase64Url } from "@scalius/shared/base64url";
 import { hmacSha256Hex, sha256Hex } from "@scalius/shared/hash";
-import { appSignIns, pluginInstallations, session, user } from "@scalius/database/schema";
+import { appSignIns, pluginInstallations, scannerTokenClaims, session, user } from "@scalius/database/schema";
 import type { Database } from "@scalius/database/client";
 import { and, desc, eq, exists, gt, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import { nanoid } from "nanoid";
@@ -331,8 +331,8 @@ export async function endAppSignIn(
 
 /**
  * Signs a person out everywhere: their dashboard sessions, and with them the
- * devices they signed in to apps. Every place that ends a person's sessions
- * uses this one, so a device never outlives them. `keep` names the session
+ * devices they signed in to apps and the phones they paired as scanners. Every
+ * place that ends a person's sessions uses this one, so no device outlives them. `keep` names the session
  * that stays (this browser's); `when` guards both, for a caller whose own
  * session must still be live.
  */
@@ -340,11 +340,15 @@ export function endStaffSignIns(db: Database, userId: string, options: { keep?: 
   return [
     db.delete(session).where(and(eq(session.userId, userId), options.keep ? sql`NOT (${options.keep})` : undefined, options.when))
       .returning({ id: session.id }),
-    endStaffAppSignIns(db, userId, options.when),
+    ...endStaffDevices(db, userId, options.when),
   ] as const;
 }
 
 /** The half of `endStaffSignIns` for a change whose dashboard sessions Better Auth ends itself. */
-export function endStaffAppSignIns(db: Database, userId: string, when?: SQL) {
-  return db.delete(appSignIns).where(and(eq(appSignIns.userId, userId), when)).returning({ id: appSignIns.id });
+export function endStaffDevices(db: Database, userId: string, when?: SQL) {
+  return [
+    db.delete(appSignIns).where(and(eq(appSignIns.userId, userId), when)).returning({ id: appSignIns.id }),
+    // A code no phone used yet goes too, and names no session.
+    db.delete(scannerTokenClaims).where(and(eq(scannerTokenClaims.adminId, userId), when)).returning({ id: scannerTokenClaims.consumedSessionHash }),
+  ] as const;
 }

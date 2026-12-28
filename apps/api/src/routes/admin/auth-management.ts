@@ -23,7 +23,6 @@ import {
     adminInvitations,
     permissions,
     roles,
-    scannerTokenClaims,
     session as sessionTable,
     twoFactor as twoFactorTable,
     user,
@@ -72,7 +71,7 @@ import {
 import { RESET_LINK_PREFIX, RESET_TOKEN_MARKER_TTL_MS, liveResetTokenHash, resetTokenMarkerIdentifierForHash } from "@scalius/core/auth/reset-token-markers";
 import { emailOwnerNewOrders, readStoreName } from "@scalius/core/modules/notifications";
 import { createScannerTokenClaim } from "@scalius/core/auth/scanner-token-claims";
-import { endStaffAppSignIns, endStaffSignIns } from "@scalius/core/auth/app-sign-ins";
+import { endStaffDevices, endStaffSignIns } from "@scalius/core/auth/app-sign-ins";
 import { SCANNER_TOKEN_TTL_SECONDS } from "@scalius/shared/scanner-auth";
 
 import { ok, created } from "../../utils/api-response";
@@ -886,8 +885,6 @@ app.openapi(setAdminSuspensionRoute, async (c) => {
                 })
                 .where(and(eq(user.id, userId), eq(user.banned, false))),
             ...endStaffSignIns(db, userId),
-            // Phones they paired as scanners stop with their sign-in.
-            db.delete(scannerTokenClaims).where(eq(scannerTokenClaims.adminId, userId)),
         ] as unknown as Parameters<typeof safeBatch>[1]));
     } catch (error) {
         if (isBatchGuardError(error, "ADMIN_SUSPENSION_CONFLICT")) {
@@ -996,8 +993,8 @@ app.openapi(changePasswordRoute, async (c) => {
         db.update(user)
             .set({ mustChangePassword: false, updatedAt: sql`unixepoch()` })
             .where(eq(user.id, sessionUser.id)),
-        // Better Auth ended the other sessions; the devices in apps end with them.
-        endStaffAppSignIns(db, sessionUser.id),
+        // Better Auth ended the other sessions; the devices end with them.
+        ...endStaffDevices(db, sessionUser.id),
         ...(rotatedToken && session.twoFactorVerified === true
             ? [db.update(sessionTable)
                 .set({ twoFactorVerified: true, updatedAt: changedAt })
@@ -2239,7 +2236,7 @@ app.openapi(revokeOtherAccountSessionsRoute, async (c) => {
         throw new UnauthorizedError("No active session found");
     }
     if (!currentSession) {
-        const revoked = (await db.batch(endStaffSignIns(db, sessionUser.id))).flat();
+        const revoked = (await db.batch(endStaffSignIns(db, sessionUser.id))).flat().filter((ended) => ended.id !== null);
         return ok(c, {
             message: revoked.length === 0
                 ? "No active browser sessions were found"
@@ -2260,7 +2257,7 @@ app.openapi(revokeOtherAccountSessionsRoute, async (c) => {
     const revoked = (await db.batch(endStaffSignIns(db, sessionUser.id, {
         keep: eq(sessionTable.id, currentSession.id),
         when: activeCurrentAccountSessionGuard(sessionUser.id, currentSession.id),
-    }))).flat();
+    }))).flat().filter((ended) => ended.id !== null);
 
     return ok(c, {
         message: revoked.length === 0
