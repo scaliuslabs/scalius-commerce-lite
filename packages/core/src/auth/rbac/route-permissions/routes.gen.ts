@@ -16,12 +16,13 @@ const RULE_11: RoutePermission = {"anyOf":["settings.general.view","settings.not
 const RULE_12: RoutePermission = {"anyOf":["settings.notification_templates.edit","settings.notifications.edit"]};
 const RULE_13: RoutePermission = {"allowAnyAdmin":true};
 const RULE_14: RoutePermission = {"anyOf":["team.manage_roles","team.view"]};
-const RULE_15: RoutePermission = {"anyOf":["agent_access.manage","agent_access.view","analytics.create","analytics.edit","analytics.toggle","analytics.view","apps.manage","apps.use","apps.view","attributes.create","attributes.delete","attributes.edit","attributes.view","categories.create","categories.delete","categories.edit","categories.permanent_delete","categories.restore","categories.view","collections.create","collections.delete","collections.edit","collections.restore","collections.toggle_status","collections.view","conversations.reply","conversations.view","customers.create","customers.delete","customers.edit","customers.export","customers.reset_sign_in","customers.view","customers.view_history","dashboard.analytics","dashboard.view","discounts.create","discounts.delete","discounts.edit","discounts.toggle_status","discounts.view","gift_cards.manage","gift_cards.view","inventory.manage","inventory.view","marketing.send","media.delete","media.manage_folders","media.upload","media.view","objects.edit","objects.view","orders.change_status","orders.charge_saved_methods","orders.create","orders.delete","orders.edit","orders.export","orders.issue_invoice","orders.manage_digital_access","orders.manage_shipments","orders.manage_warranties","orders.record_payment","orders.refund","orders.restore","orders.view","pages.create","pages.delete","pages.edit","pages.publish","pages.view","payouts.manage","products.adjust_stock","products.bulk_operations","products.create","products.delete","products.edit","products.permanent_delete","products.restore","products.view","products.view_costs","reviews.moderate","reviews.view","settings.cache.manage","settings.delivery_locations.edit","settings.delivery_locations.import","settings.delivery_locations.view","settings.delivery_providers.edit","settings.delivery_providers.view","settings.fraud_checker.edit","settings.fraud_checker.view","settings.general.edit","settings.general.view","settings.header.edit","settings.markets.edit","settings.notification_templates.edit","settings.notifications.edit","settings.payment_keys.edit","settings.seo.edit","settings.shipping_methods.edit","settings.shipping_methods.view","settings.theme.edit","staff.view","taxes.manage","taxes.view","team.manage","team.manage_roles","team.view","translations.edit","translations.view","webhooks.manage","webhooks.view"]};
-const RULE_16: RoutePermission = {"allOf":["media.upload","products.edit"]};
-const RULE_17: RoutePermission = {"anyOf":["products.view","settings.general.view"]};
-const RULE_18: RoutePermission = {"allOf":["conversations.reply","orders.edit"]};
-const RULE_19: RoutePermission = {"anyOf":["attributes.view","products.view"]};
-const RULE_20: RoutePermission = {"permission":"apps.view","orOfApp":true};
+const RULE_15: RoutePermission = {"anyOf":["agent_access.manage","agent_access.view","analytics.create","analytics.edit","analytics.toggle","analytics.view","apps.manage","apps.use","apps.view","attributes.create","attributes.delete","attributes.edit","attributes.view","categories.create","categories.delete","categories.edit","categories.permanent_delete","categories.restore","categories.view","collections.create","collections.delete","collections.edit","collections.restore","collections.toggle_status","collections.view","conversations.reply","conversations.view","customers.create","customers.delete","customers.edit","customers.export","customers.reset_sign_in","customers.view","customers.view_history","dashboard.analytics","dashboard.view","discounts.create","discounts.delete","discounts.edit","discounts.toggle_status","discounts.view","gift_cards.manage","gift_cards.view","inventory.manage","inventory.view","marketing.send","media.delete","media.manage_folders","media.upload","media.view","objects.edit","objects.view","orders.change_status","orders.charge_saved_methods","orders.create","orders.delete","orders.edit","orders.export","orders.issue_invoice","orders.manage_digital_access","orders.manage_shipments","orders.manage_warranties","orders.record_payment","orders.refund","orders.restore","orders.view","pages.create","pages.delete","pages.edit","pages.publish","pages.view","payouts.manage","products.adjust_stock","products.bulk_operations","products.create","products.delete","products.edit","products.permanent_delete","products.restore","products.view","products.view_costs","reviews.moderate","reviews.view","settings.cache.manage","settings.delivery_locations.edit","settings.delivery_locations.import","settings.delivery_locations.view","settings.delivery_providers.edit","settings.delivery_providers.view","settings.fraud_checker.edit","settings.fraud_checker.view","settings.general.edit","settings.general.view","settings.header.edit","settings.markets.edit","settings.notification_templates.edit","settings.notifications.edit","settings.payment_keys.edit","settings.seo.edit","settings.shipping_methods.edit","settings.shipping_methods.view","settings.theme.edit","staff.view","taxes.manage","taxes.view","team.manage","team.manage_roles","team.view","translations.edit","translations.view","webhooks.manage","webhooks.view"],"orOfApp":true};
+const RULE_16: RoutePermission = {"anyOf":["agent_access.manage","agent_access.view","analytics.create","analytics.edit","analytics.toggle","analytics.view","apps.manage","apps.use","apps.view","attributes.create","attributes.delete","attributes.edit","attributes.view","categories.create","categories.delete","categories.edit","categories.permanent_delete","categories.restore","categories.view","collections.create","collections.delete","collections.edit","collections.restore","collections.toggle_status","collections.view","conversations.reply","conversations.view","customers.create","customers.delete","customers.edit","customers.export","customers.reset_sign_in","customers.view","customers.view_history","dashboard.analytics","dashboard.view","discounts.create","discounts.delete","discounts.edit","discounts.toggle_status","discounts.view","gift_cards.manage","gift_cards.view","inventory.manage","inventory.view","marketing.send","media.delete","media.manage_folders","media.upload","media.view","objects.edit","objects.view","orders.change_status","orders.charge_saved_methods","orders.create","orders.delete","orders.edit","orders.export","orders.issue_invoice","orders.manage_digital_access","orders.manage_shipments","orders.manage_warranties","orders.record_payment","orders.refund","orders.restore","orders.view","pages.create","pages.delete","pages.edit","pages.publish","pages.view","payouts.manage","products.adjust_stock","products.bulk_operations","products.create","products.delete","products.edit","products.permanent_delete","products.restore","products.view","products.view_costs","reviews.moderate","reviews.view","settings.cache.manage","settings.delivery_locations.edit","settings.delivery_locations.import","settings.delivery_locations.view","settings.delivery_providers.edit","settings.delivery_providers.view","settings.fraud_checker.edit","settings.fraud_checker.view","settings.general.edit","settings.general.view","settings.header.edit","settings.markets.edit","settings.notification_templates.edit","settings.notifications.edit","settings.payment_keys.edit","settings.seo.edit","settings.shipping_methods.edit","settings.shipping_methods.view","settings.theme.edit","staff.view","taxes.manage","taxes.view","team.manage","team.manage_roles","team.view","translations.edit","translations.view","webhooks.manage","webhooks.view"]};
+const RULE_17: RoutePermission = {"allOf":["media.upload","products.edit"]};
+const RULE_18: RoutePermission = {"anyOf":["products.view","settings.general.view"]};
+const RULE_19: RoutePermission = {"allOf":["conversations.reply","orders.edit"]};
+const RULE_20: RoutePermission = {"anyOf":["attributes.view","products.view"]};
+const RULE_21: RoutePermission = {"permission":"apps.view","orOfApp":true};
 
 export const ROUTE_PERMISSIONS: RoutePermissionTable = {
   "/api/v1/admin/abandoned-checkouts": { DELETE: "orders.delete", GET: "orders.view" },
@@ -43,7 +44,7 @@ export const ROUTE_PERMISSIONS: RoutePermissionTable = {
   "/api/v1/admin/agent-access/device-authorizations/*/deny": { POST: "agent_access.manage" },
   "/api/v1/admin/agent-access/device-authorizations/lookup": { POST: "agent_access.manage" },
   "/api/v1/admin/agent-access/grants/*": { DELETE: "agent_access.manage", PATCH: "agent_access.manage" },
-  "/api/v1/admin/agent-access/my-approvals": { GET: RULE_15 },
+  "/api/v1/admin/agent-access/my-approvals": { GET: RULE_16 },
   "/api/v1/admin/agent-access/revoke-all": { POST: "agent_access.manage" },
   "/api/v1/admin/agent-access/tokens": { POST: "agent_access.manage" },
   "/api/v1/admin/agent-access/tokens/*/rotate": { POST: "agent_access.manage" },
@@ -58,16 +59,16 @@ export const ROUTE_PERMISSIONS: RoutePermissionTable = {
   "/api/v1/admin/analytics/tracking-health": { GET: "analytics.view" },
   "/api/v1/admin/app-sign-ins": { GET: RULE_13 },
   "/api/v1/admin/app-sign-ins/*": { DELETE: RULE_13 },
-  "/api/v1/admin/app-sign-ins/allow": { POST: RULE_20 },
+  "/api/v1/admin/app-sign-ins/allow": { POST: RULE_21 },
   "/api/v1/admin/app-sign-ins/apps/*": { GET: "apps.manage" },
   "/api/v1/admin/app-sign-ins/apps/*/*": { DELETE: "apps.manage" },
-  "/api/v1/admin/app-sign-ins/lookup": { POST: RULE_20 },
-  "/api/v1/admin/app-sign-ins/refuse": { POST: RULE_20 },
-  "/api/v1/admin/app-sign-ins/typed/*": { GET: RULE_20 },
+  "/api/v1/admin/app-sign-ins/lookup": { POST: RULE_21 },
+  "/api/v1/admin/app-sign-ins/refuse": { POST: RULE_21 },
+  "/api/v1/admin/app-sign-ins/typed/*": { GET: RULE_21 },
   "/api/v1/admin/apps": { GET: "apps.view" },
   "/api/v1/admin/apps/*": { GET: "apps.view" },
   "/api/v1/admin/apps/*/activate": { POST: "apps.manage" },
-  "/api/v1/admin/apps/*/assets/*": { GET: RULE_15 },
+  "/api/v1/admin/apps/*/assets/*": { GET: RULE_16 },
   "/api/v1/admin/apps/*/deactivate": { POST: "apps.manage" },
   "/api/v1/admin/apps/*/deliveries": { GET: "apps.view" },
   "/api/v1/admin/apps/*/deliveries/*/retry": { POST: "apps.manage" },
@@ -78,7 +79,7 @@ export const ROUTE_PERMISSIONS: RoutePermissionTable = {
   "/api/v1/admin/apps/*/logs": { GET: "apps.view" },
   "/api/v1/admin/apps/*/merchant-hosts": { POST: "apps.manage" },
   "/api/v1/admin/apps/*/merchant-hosts/*": { DELETE: "apps.manage" },
-  "/api/v1/admin/apps/*/screens/*": { GET: RULE_20 },
+  "/api/v1/admin/apps/*/screens/*": { GET: RULE_21 },
   "/api/v1/admin/apps/*/settings": { PUT: "apps.manage" },
   "/api/v1/admin/apps/*/stop": { POST: "apps.manage" },
   "/api/v1/admin/apps/*/uninstall": { POST: "apps.manage" },
@@ -93,15 +94,15 @@ export const ROUTE_PERMISSIONS: RoutePermissionTable = {
   "/api/v1/admin/apps/removed-data/*/hand-over": { POST: "apps.manage" },
   "/api/v1/admin/apps/stop-all": { POST: "apps.manage" },
   "/api/v1/admin/apps/storefront-problems": { GET: {"anyOf":["apps.view","settings.theme.edit"]} },
-  "/api/v1/admin/apps/surfaces": { GET: RULE_20 },
+  "/api/v1/admin/apps/surfaces": { GET: RULE_21 },
   "/api/v1/admin/apps/upload": { POST: "apps.manage" },
-  "/api/v1/admin/attributes": { GET: RULE_19 },
+  "/api/v1/admin/attributes": { GET: RULE_20 },
   "/api/v1/admin/attributes/*/convert-type": { POST: "attributes.edit" },
   "/api/v1/admin/attributes/*/permanent": { DELETE: "attributes.delete" },
   "/api/v1/admin/attributes/*/values": { DELETE: "attributes.edit", GET: "attributes.view", PUT: "attributes.edit" },
   "/api/v1/admin/attributes/bulk-delete": { POST: "attributes.delete" },
   "/api/v1/admin/attributes/bulk-restore": { POST: "attributes.edit" },
-  "/api/v1/admin/attributes/groups": { GET: RULE_19 },
+  "/api/v1/admin/attributes/groups": { GET: RULE_20 },
   "/api/v1/admin/attributes/groups/order": { PUT: "attributes.edit" },
   "/api/v1/admin/auth/2fa/disable": { POST: RULE_13 },
   "/api/v1/admin/auth/2fa/info": { GET: RULE_13 },
@@ -251,7 +252,7 @@ export const ROUTE_PERMISSIONS: RoutePermissionTable = {
   "/api/v1/admin/gift-cards/summary": { GET: "gift_cards.view" },
   "/api/v1/admin/import/customers": { POST: {"anyOf":["customers.create","customers.edit"]} },
   "/api/v1/admin/import/inventory": { POST: "products.adjust_stock" },
-  "/api/v1/admin/import/product-images": { POST: RULE_16 },
+  "/api/v1/admin/import/product-images": { POST: RULE_17 },
   "/api/v1/admin/import/products": { POST: {"anyOf":["products.create","products.edit"]} },
   "/api/v1/admin/inventory": { GET: "products.view" },
   "/api/v1/admin/inventory/*/adjust": { POST: "products.adjust_stock" },
@@ -376,7 +377,7 @@ export const ROUTE_PERMISSIONS: RoutePermissionTable = {
   "/api/v1/admin/orders/*/timeline": { GET: "orders.view", POST: "orders.edit" },
   "/api/v1/admin/orders/*/timeline/*": { DELETE: "orders.edit" },
   "/api/v1/admin/orders/*/uploads": { GET: "orders.view" },
-  "/api/v1/admin/orders/*/warranty-claims": { POST: RULE_18 },
+  "/api/v1/admin/orders/*/warranty-claims": { POST: RULE_19 },
   "/api/v1/admin/orders/app-fields": { POST: "orders.create" },
   "/api/v1/admin/orders/archive": { POST: "orders.delete" },
   "/api/v1/admin/orders/bulk-cod-collect": { POST: "orders.record_payment" },
@@ -582,7 +583,7 @@ export const ROUTE_PERMISSIONS: RoutePermissionTable = {
   "/api/v1/admin/settings/allowed-countries": { GET: "settings.general.view", PUT: "settings.general.edit" },
   "/api/v1/admin/settings/auth": { GET: "settings.general.view", POST: "settings.general.edit" },
   "/api/v1/admin/settings/business": { GET: {"anyOf":["orders.issue_invoice","settings.general.view"]}, POST: "settings.general.edit" },
-  "/api/v1/admin/settings/catalog": { GET: RULE_15, POST: "settings.seo.edit" },
+  "/api/v1/admin/settings/catalog": { GET: RULE_16, POST: "settings.seo.edit" },
   "/api/v1/admin/settings/checkout-flow": { GET: "settings.general.view", PUT: "settings.general.edit" },
   "/api/v1/admin/settings/checkout-languages": { GET: "settings.general.view", POST: "settings.general.edit" },
   "/api/v1/admin/settings/checkout-languages/*": { DELETE: "settings.general.edit", GET: "settings.general.view", PATCH: "settings.general.edit", PUT: "settings.general.edit" },
@@ -623,13 +624,13 @@ export const ROUTE_PERMISSIONS: RoutePermissionTable = {
   "/api/v1/admin/settings/providers": { GET: {"anyOf":["settings.delivery_providers.view","settings.fraud_checker.view","settings.general.view","settings.markets.edit","taxes.view"]} },
   "/api/v1/admin/settings/providers/*/test": { POST: {"anyOf":["settings.delivery_providers.edit","settings.fraud_checker.view","settings.general.edit","settings.markets.edit","settings.notifications.edit","taxes.manage"]} },
   "/api/v1/admin/settings/providers/*/turn-on": { POST: {"anyOf":["settings.general.edit","settings.notifications.edit"]} },
-  "/api/v1/admin/settings/sales-channels": { GET: RULE_17 },
-  "/api/v1/admin/settings/sales-channels/*": { GET: RULE_17, PATCH: "settings.general.edit" },
+  "/api/v1/admin/settings/sales-channels": { GET: RULE_18 },
+  "/api/v1/admin/settings/sales-channels/*": { GET: RULE_18, PATCH: "settings.general.edit" },
   "/api/v1/admin/settings/sales-channels/*/products": { GET: "products.view" },
   "/api/v1/admin/settings/security": { GET: "settings.general.view", POST: "settings.general.edit" },
   "/api/v1/admin/settings/security/image-hosts": { GET: "settings.general.view" },
   "/api/v1/admin/settings/security/runtime-sources": { GET: "settings.general.view" },
-  "/api/v1/admin/settings/seo": { GET: RULE_15, POST: "settings.seo.edit" },
+  "/api/v1/admin/settings/seo": { GET: RULE_16, POST: "settings.seo.edit" },
   "/api/v1/admin/settings/seo/feed-diagnostics": { GET: "settings.general.view" },
   "/api/v1/admin/settings/seo/feed-files/registered": { POST: "settings.seo.edit" },
   "/api/v1/admin/settings/seo/feed-row-preview/*": { GET: {"allOf":["products.view","settings.general.view"]} },
@@ -641,10 +642,10 @@ export const ROUTE_PERMISSIONS: RoutePermissionTable = {
   "/api/v1/admin/settings/store-defaults": { GET: RULE_15, POST: "settings.general.edit" },
   "/api/v1/admin/settings/store-setup": { GET: "settings.general.view", POST: "settings.general.edit" },
   "/api/v1/admin/settings/store-setup/sample-catalog": { GET: "products.create" },
-  "/api/v1/admin/settings/store-setup/sample-catalog/photos": { POST: RULE_16 },
+  "/api/v1/admin/settings/store-setup/sample-catalog/photos": { POST: RULE_17 },
   "/api/v1/admin/settings/store-setup/sample-catalog/products": { POST: "products.create" },
   "/api/v1/admin/settings/store-setup/sample-catalog/trash": { POST: "products.bulk_operations" },
-  "/api/v1/admin/settings/storefront-url": { GET: RULE_15, POST: "settings.general.edit" },
+  "/api/v1/admin/settings/storefront-url": { GET: RULE_16, POST: "settings.general.edit" },
   "/api/v1/admin/settings/stripe": { DELETE: "settings.payment_keys.edit", GET: "settings.general.view", POST: "settings.payment_keys.edit" },
   "/api/v1/admin/settings/stripe/test": { POST: "settings.general.edit" },
   "/api/v1/admin/settings/theme/ai-draft": { POST: "settings.theme.edit" },
@@ -675,7 +676,7 @@ export const ROUTE_PERMISSIONS: RoutePermissionTable = {
   "/api/v1/admin/url-redirects": { GET: RULE_8, POST: RULE_8 },
   "/api/v1/admin/url-redirects/*": { DELETE: RULE_8 },
   "/api/v1/admin/warranty-claims": { GET: "orders.view" },
-  "/api/v1/admin/warranty-claims/*": { GET: "orders.view", PATCH: RULE_18 },
+  "/api/v1/admin/warranty-claims/*": { GET: "orders.view", PATCH: RULE_19 },
   "/api/v1/admin/warranty-policies": { GET: "products.view", POST: "products.edit" },
   "/api/v1/admin/warranty-policies/*": { DELETE: "products.edit", GET: "products.view", PUT: "products.edit" },
   "/api/v1/admin/warranty-policies/*/restore": { POST: "products.edit" },

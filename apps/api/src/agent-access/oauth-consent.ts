@@ -9,6 +9,8 @@ import {
   readStoredCredentialStrict,
 } from "@scalius/core/utils/credential-encryption";
 import { buildBatchGuard, isBatchGuardError, safeBatch } from "@scalius/database/client";
+import { constantTimeEqual } from "../utils/timing-safe";
+import type { OAuthCompletion } from "./paths";
 import { hmacAgentOpaqueValue } from "./pat";
 import { resolveAgentPrincipalFromGrant } from "./principal";
 import type {
@@ -166,10 +168,21 @@ export async function completeAgentAuthorization(
 const COMPLETION_NOT_CLAIMABLE = "OAUTH_COMPLETION_NOT_CLAIMABLE";
 const COMPLETION_UNAVAILABLE = "OAuth authorization completion is unavailable";
 
+/**
+ * What completes a decided request, handed out only in the answer to the
+ * owner's decision. The request's id is not enough: whoever started the
+ * sign-in was sent to it, holds the code verifier, and could otherwise ask
+ * for the code before the owner's own browser does.
+ */
+export async function oauthCompletionTicket(requestId: string, env: Env): Promise<string> {
+  return hmacAgentOpaqueValue("oauth-completion-ticket", requestId, requireTokenPepper(env));
+}
+
 export async function claimAgentAuthorizationCompletion(
-  requestId: string,
+  { requestId, ticket }: OAuthCompletion,
   env: Env,
 ): Promise<ClaimedAuthorizationCompletion> {
+  if (!constantTimeEqual(ticket, await oauthCompletionTicket(requestId, env))) throw new Error(COMPLETION_UNAVAILABLE);
   const db = getDb(env);
   const now = new Date();
   const state = await db.select({

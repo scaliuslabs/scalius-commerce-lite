@@ -21,6 +21,7 @@ import {
   OAUTH_AUTHORIZE_PATH,
   OAUTH_REGISTER_PATH,
   OAUTH_TOKEN_PATH,
+  type OAuthCompletion,
 } from "./paths";
 import { DashboardMcpHandler } from "./mcp/dashboard";
 import { StorefrontMcpHandler } from "./mcp/storefront";
@@ -339,11 +340,12 @@ export async function purgeExpiredOAuthData(env: Env): Promise<void> {
 }
 
 export async function completeOAuthAuthorization(
-  requestId: string,
+  completion: OAuthCompletion,
   env: Env,
 ): Promise<Response> {
+  const { requestId } = completion;
   const backend = await loadAgentAccessBackend();
-  const claimed = await backend.claimAuthorizationCompletion(requestId, env);
+  const claimed = await backend.claimAuthorizationCompletion(completion, env);
   let irreversibleProviderCompletion = false;
   try {
     let redirectTo: string;

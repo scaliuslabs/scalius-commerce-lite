@@ -7528,6 +7528,15 @@
            "listing"
           ]
          }
+        },
+        "consent": {
+         "default": "marketing",
+         "type": "string",
+         "enum": [
+          "necessary",
+          "analytics",
+          "marketing"
+         ]
         }
        },
        "required": [

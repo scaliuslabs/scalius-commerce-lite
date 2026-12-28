@@ -30,6 +30,7 @@ import { OBJECT_MERCHANT_NAMESPACE, objectTypeDeclarationSchema, OBJECT_TYPE_PAT
 import { FUNCTION_READS_MAX, functionReadDeclarationSchema, functionReadIssues, isCustomFieldsRead, isListRead } from "./function-reads";
 import { PROVIDER_KINDS } from "./providers/kinds";
 import { providerRequiredScopes } from "./protected-data";
+import { SCRIPT_CONSENTS } from "./script-consent";
 import { PIXEL_CONSENT_CATEGORIES, PIXEL_EVENT_NAMES } from "./buyer-events";
 import { nameKnownKeys } from "./unknown-keys";
 import { comparePluginVersions } from "./versions";
@@ -419,6 +420,12 @@ const storefrontSchema = z.object({
     src: z.string().url().max(2048).refine((value) => value.startsWith("https://"), "Scripts load over https."),
     placement: z.enum(["head", "body-end"]).default("body-end"),
     pages: z.array(z.enum(PLUGIN_STOREFRONT_SCRIPT_PAGES)).min(1).default(["all"]),
+    /**
+     * The visitor's cookie choice it waits for. `necessary` (a chat, a size
+     * guide: what the page offers, nothing that follows the visitor) loads
+     * with the page, and the merchant reads that before approving it.
+     */
+    consent: z.enum(SCRIPT_CONSENTS).default("marketing"),
   }).strict()).max(5).default([]),
   /** `/apps/<plugin id>/*` on the storefront origin proxies to the plugin's public routes. */
   proxy: z.boolean().default(false),

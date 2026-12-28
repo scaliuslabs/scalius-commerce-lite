@@ -9,6 +9,10 @@
  * Regenerate after a deliberate change with `pnpm capacity:budget --record`,
  * which prints this file's `BUDGETS` source.
  *
+ * Carts nobody ordered are bounded (2026-12-28): once an hour the abandoned checkout sweep weighs them in two
+ * statements of the batch that marks who left, so no call more: standard cron-idle 75 -> 77 statements,
+ * drain-idle-pages 91 -> 93, and in both one full scan more (15 -> 16).
+ *
  * A save ranks its own product alone, and only when it moved what ranks it; the bulk edit's products are listed and
  * ranked before it, as a shop's are (2026-12-25): admin-bulk-edit-20 at standard 158 -> 96 statements.
  * A search ranks its best matches in one read of the index (2026-12-25): page-search-miss 634 -> 326 rows, 16 -> 11 scans.
@@ -778,10 +782,10 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "order-refund-gift-card": { d1Calls: 23, d1Statements: 60, externalFetches: 0, rowsWritten: 22, rowsRead: 40, fullScans: 2 },
     "sku-stock-change": { d1Calls: 9, d1Statements: 17, externalFetches: 0, rowsWritten: 6, rowsRead: 14, fullScans: 2 },
     "market-currency-change": { d1Calls: 21, d1Statements: 30, externalFetches: 0, rowsWritten: 20006, rowsRead: 10024, fullScans: 3 },
-    "cron-idle": { d1Calls: 52, d1Statements: 75, externalFetches: 0, rowsWritten: 96, rowsRead: 7033, fullScans: 15, meanRowsWritten: 0, meanRowsRead: 1.7 },
+    "cron-idle": { d1Calls: 52, d1Statements: 77, externalFetches: 0, rowsWritten: 96, rowsRead: 7033, fullScans: 16, meanRowsWritten: 0, meanRowsRead: 1.7 },
     "cron-nightly": { d1Calls: 31, d1Statements: 345, externalFetches: 0, rowsWritten: 197, rowsRead: 20987, fullScans: 38 },
     "drain-busy": { d1Calls: 9, d1Statements: 26, externalFetches: 0, rowsWritten: 15, rowsRead: 632, fullScans: 15 },
-    "drain-idle-pages": { d1Calls: 66, d1Statements: 91, externalFetches: 0, rowsWritten: 116, rowsRead: 7613, fullScans: 15 },
+    "drain-idle-pages": { d1Calls: 66, d1Statements: 93, externalFetches: 0, rowsWritten: 116, rowsRead: 7613, fullScans: 16 },
     "order-3-line-commit": { d1Calls: 12, d1Statements: 59, externalFetches: 0, rowsWritten: 54, rowsRead: 53, fullScans: 19 },
     "order-lifecycle": { d1Calls: 12, d1Statements: 59, externalFetches: 0, rowsWritten: 54, rowsRead: 53, fullScans: 19 },
     "bulk-run-chunk": { d1Calls: 6, d1Statements: 195, externalFetches: 0, rowsWritten: 460, rowsRead: 276, fullScans: 2 },

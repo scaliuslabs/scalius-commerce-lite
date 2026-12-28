@@ -12,6 +12,7 @@ import {
   parseOpsCheckArgs,
   readApiWranglerConfig,
   runOpsCheck,
+  storeAddress,
 } from "./ops-check.mjs";
 import { readinessOperatorToken } from "./readiness-operator.mjs";
 import { breakingRows, judge } from "./contract-lock.mjs";
@@ -21,9 +22,6 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const defaultRootDir = resolve(__dirname, "..");
 const defaultApiConfigPath = resolve(defaultRootDir, "apps/api/wrangler.jsonc");
 
-const DEFAULT_API_BASE_URL = "https://api.scalius.com";
-const DEFAULT_STOREFRONT_URL = "https://storefront.scalius.com";
-export const DEFAULT_DASHBOARD_URL = "https://dashboard.scalius.com";
 const DEFAULT_TIMEOUT_MS = 10_000;
 const RELEASE_READYZ_SAMPLES = 4;
 const MAX_BODY_PREVIEW_LENGTH = 180;
@@ -173,27 +171,27 @@ export function normalizeHttpBaseUrl(value, label = "URL") {
   return url.toString().replace(/\/$/, "");
 }
 
-export function parseReleaseCheckArgs(rawArgs, {
-  defaultApiBaseUrl = DEFAULT_API_BASE_URL,
-  defaultStorefrontUrl = DEFAULT_STOREFRONT_URL,
-  defaultDashboardUrl = DEFAULT_DASHBOARD_URL,
-} = {}) {
+export function parseReleaseCheckArgs(rawArgs, { env = process.env } = {}) {
   const rawOptions = parseRawOptions(rawArgs);
   if (rawOptions.help) return { help: true };
+  const skipLive = rawOptions["skip-live"] === true;
+  /** An address of the store. Only the local gates (--skip-live) run without one. */
+  const address = (flag, variable, label) => skipLive && !rawOptions[flag] ? null
+    : normalizeHttpBaseUrl(storeAddress(rawOptions[flag], `--${flag}`, variable, env), label);
 
   return {
     help: false,
     json: rawOptions.json === true,
-    skipLive: rawOptions["skip-live"] === true,
+    skipLive,
     skipWrangler: rawOptions["skip-wrangler"] === true,
     allowStrictSeoPolicyFallback:
       rawOptions["allow-strict-seo-policy-fallback"] === true,
     timeoutMs: rawOptions["timeout-ms"] === undefined
       ? DEFAULT_TIMEOUT_MS
       : parsePositiveInteger(rawOptions["timeout-ms"], "timeout-ms"),
-    apiBaseUrl: normalizeHttpBaseUrl(rawOptions["api-base-url"] ?? defaultApiBaseUrl, "API base URL"),
-    storefrontUrl: normalizeHttpBaseUrl(rawOptions["storefront-url"] ?? defaultStorefrontUrl, "Storefront URL"),
-    dashboardUrl: normalizeHttpBaseUrl(rawOptions["dashboard-url"] ?? defaultDashboardUrl, "Dashboard URL"),
+    apiBaseUrl: address("api-base-url", "SCALIUS_API_URL", "API base URL"),
+    storefrontUrl: address("storefront-url", "SCALIUS_STOREFRONT_URL", "Storefront URL"),
+    dashboardUrl: address("dashboard-url", "SCALIUS_DASHBOARD_URL", "Dashboard URL"),
     notes: rawOptions.notes ?? null,
     expectCommit: rawOptions["expect-commit"] ?? null,
   };
@@ -1746,9 +1744,7 @@ async function checkApiOps(options, {
   ];
   if (options.skipWrangler) opsArgs.push("--skip-wrangler");
 
-  const opsOptions = parseOpsCheckArgs(opsArgs, {
-    defaultApiBaseUrl: options.apiBaseUrl,
-  });
+  const opsOptions = parseOpsCheckArgs(opsArgs);
   const result = await runOpsCheck(opsOptions, {
     apiConfig,
     fetchImpl,
@@ -2695,9 +2691,11 @@ export async function runReleaseCheck(options, {
 } = {}) {
   const result = {
     status: "running",
-    apiBaseUrl: redactUrl(options.apiBaseUrl),
-    storefrontUrl: redactUrl(options.storefrontUrl),
-    dashboardUrl: redactUrl(options.dashboardUrl),
+    ...(options.skipLive ? {} : {
+      apiBaseUrl: redactUrl(options.apiBaseUrl),
+      storefrontUrl: redactUrl(options.storefrontUrl),
+      dashboardUrl: redactUrl(options.dashboardUrl),
+    }),
     checks: {},
     warnings: [],
     requiredActions: [],
@@ -2781,9 +2779,9 @@ Read-only production release smoke checks. This complements pnpm ops:check with
 storefront, dashboard, discovery XML/feed, UCP catalog discovery, and doc gates.
 
 Options:
-  --api-base-url <url>     API base URL (default ${DEFAULT_API_BASE_URL})
-  --storefront-url <url>   Storefront URL (default ${DEFAULT_STOREFRONT_URL})
-  --dashboard-url <url>    Dashboard URL (default ${DEFAULT_DASHBOARD_URL})
+  --api-base-url <url>     The store's API (or SCALIUS_API_URL); required
+  --storefront-url <url>   Its storefront (or SCALIUS_STOREFRONT_URL); required
+  --dashboard-url <url>    Its dashboard (or SCALIUS_DASHBOARD_URL); required unless --skip-live
   --timeout-ms <ms>        Per-request/per-command timeout (default ${DEFAULT_TIMEOUT_MS})
   --notes <file>           The release notes: they must carry every contract Breaking row since the last tag
   --expect-commit <ref>    The commit both live Workers must run (their version tag; default HEAD)

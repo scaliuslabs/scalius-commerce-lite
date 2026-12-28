@@ -8,17 +8,15 @@ export function getTrustedOAuthCompletionUrl(
   } catch {
     return null;
   }
+  // The decided request and the ticket the decision was answered with, and nothing else.
   if (
     completion.origin !== trustedApiOrigin ||
-    !completion.pathname.startsWith("/oauth/complete/") ||
-    completion.pathname.slice("/oauth/complete/".length).includes("/") ||
+    !/^\/oauth\/complete\/aar_[A-Za-z0-9_-]{8,120}\/[0-9a-f]{64}$/.test(completion.pathname) ||
     completion.search !== "" ||
     completion.hash !== ""
   ) {
     return null;
   }
-  const requestId = completion.pathname.slice("/oauth/complete/".length);
-  if (!/^aar_[A-Za-z0-9_-]{8,120}$/.test(requestId)) return null;
   return completion.href;
 }
 

@@ -873,12 +873,12 @@ export const getApiV1CustomerAuthOrders = <ThrowOnError extends boolean = false>
 /**
  * Send a code to the signed-in account's own phone, or to a new number its phone moves to
  */
-export const postApiV1CustomerAuthPhoneSendCode = <ThrowOnError extends boolean = false>(options?: Options<PostApiV1CustomerAuthPhoneSendCodeData, ThrowOnError>): RequestResult<PostApiV1CustomerAuthPhoneSendCodeResponses, PostApiV1CustomerAuthPhoneSendCodeErrors, ThrowOnError> => (options?.client ?? client).post<PostApiV1CustomerAuthPhoneSendCodeResponses, PostApiV1CustomerAuthPhoneSendCodeErrors, ThrowOnError>({
+export const postApiV1CustomerAuthPhoneSendCode = <ThrowOnError extends boolean = false>(options: Options<PostApiV1CustomerAuthPhoneSendCodeData, ThrowOnError>): RequestResult<PostApiV1CustomerAuthPhoneSendCodeResponses, PostApiV1CustomerAuthPhoneSendCodeErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1CustomerAuthPhoneSendCodeResponses, PostApiV1CustomerAuthPhoneSendCodeErrors, ThrowOnError>({
     url: '/api/v1/customer-auth/phone/send-code',
     ...options,
     headers: {
         'Content-Type': 'application/json',
-        ...options?.headers
+        ...options.headers
     }
 });
 
@@ -4112,7 +4112,7 @@ export const getApiV1AdminCustomersById = <ThrowOnError extends boolean = false>
 /**
  * Update a customer
  *
- * Changes the contact and tax fields sent. Tags are replaced with `PUT /api/v1/admin/customers/{id}/tags` and addresses through `/addresses`; a field this body does not declare is refused (400 `validation_error`), nothing saved.
+ * Changes the contact and tax fields sent. Tags are replaced with `PUT /api/v1/admin/customers/{id}/tags` and addresses through `/addresses`; a field this body does not declare is refused (400 `validation_error`), nothing saved. An app needs the read_customer_* scope that reads each contact field it sends (403 `contact_scope_required`, naming every field and scope missing).
  */
 export const putApiV1AdminCustomersById = <ThrowOnError extends boolean = false>(options: Options<PutApiV1AdminCustomersByIdData, ThrowOnError>): RequestResult<PutApiV1AdminCustomersByIdResponses, PutApiV1AdminCustomersByIdErrors, ThrowOnError> => (options.client ?? client).put<PutApiV1AdminCustomersByIdResponses, PutApiV1AdminCustomersByIdErrors, ThrowOnError>({
     url: '/api/v1/admin/customers/{id}',
@@ -10307,7 +10307,7 @@ export const getApiV1AdminSettingsDeliveryLocationsCountries = <ThrowOnError ext
 /**
  * Import one chunk of a place dataset
  *
- * Idempotent: places match by key, then legacyId, then courier id, then name under the same parent. Send parents before children, at most 500 places per call; finish on the last call makes the dataset's own places it did not list inactive. Never deletes a place and never changes the status of a merchant's own place.
+ * Idempotent: places match by key, then legacyId, then courier id, then name under the same parent. Send parents before children, at most 500 places per call; finish on the last call (with its version) makes the places an earlier version listed and this one does not inactive. Never deletes a place and never changes the status of a merchant's own place.
  */
 export const postApiV1AdminSettingsDeliveryLocationsImport = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminSettingsDeliveryLocationsImportData, ThrowOnError>): RequestResult<PostApiV1AdminSettingsDeliveryLocationsImportResponses, PostApiV1AdminSettingsDeliveryLocationsImportErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminSettingsDeliveryLocationsImportResponses, PostApiV1AdminSettingsDeliveryLocationsImportErrors, ThrowOnError>({
     url: '/api/v1/admin/settings/delivery-locations/import',

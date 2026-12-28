@@ -116,20 +116,28 @@ export function bundleGroupPricing(
       savings.set(line.key, (line.unitPriceMinor - unitMinor) * line.quantity);
     }
   } else if (tier?.discountType === "fixed_price") {
-    // Every unit, dearest first; line order breaks ties.
-    const units = lines
-      .flatMap((line, index) => Array.from({ length: line.quantity }, () => ({ index, priceMinor: line.unitPriceMinor })))
+    // Dearest units first; line order breaks ties. Sets of one line alone are
+    // all the same set, so a line of a million units costs one, not a million.
+    const runs = lines
+      .map((line, index) => ({ key: line.key, index, priceMinor: line.unitPriceMinor, left: line.quantity }))
       .sort((a, b) => b.priceMinor - a.priceMinor || a.index - b.index);
-    const sets = Math.floor(quantity / tier.quantity);
-    for (let set = 0; set < sets; set += 1) {
-      const members = units.slice(set * tier.quantity, (set + 1) * tier.quantity);
+    let sets = Math.floor(quantity / tier.quantity);
+    let at = 0;
+    while (sets > 0) {
+      const alike = Math.max(1, Math.floor(runs[at]!.left / tier.quantity));
+      const members: Array<(typeof runs)[number]> = [];
+      while (members.length < tier.quantity) {
+        const run = runs[at]!;
+        const taken = Math.min(run.left, tier.quantity - members.length);
+        for (let unit = 0; unit < taken; unit += 1) members.push(run);
+        run.left -= taken * alike;
+        if (run.left === 0) at += 1;
+      }
       const setPlainMinor = members.reduce((sum, member) => sum + member.priceMinor, 0);
       const savingMinor = setPlainMinor - Math.min(tier.priceMinor, setPlainMinor);
       const shares = allocateCappedMinor(savingMinor, members.map((member) => member.priceMinor), incrementMinor);
-      members.forEach((member, position) => {
-        const key = lines[member.index]!.key;
-        savings.set(key, savings.get(key)! + shares[position]!);
-      });
+      members.forEach(({ key }, position) => savings.set(key, savings.get(key)! + shares[position]! * alike));
+      sets -= alike;
     }
   }
   const lineSavings = lines.map((line) => ({ key: line.key, savingMinor: savings.get(line.key)! }));

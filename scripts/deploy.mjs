@@ -425,11 +425,14 @@ export function resolveDeploymentDatabaseProvider(config, inputArgs = []) {
   );
 }
 
-/** External upgrades are separate; a deploy proves both schema and live provider. */
+/** `--local` names the local database, never a deploy. External upgrades are separate; a deploy proves both schema and live provider. */
 export function assertDatabaseDeploymentOptions({
   provider, targetHost, apiUrl, onlyTarget = null,
   dryRun = false, migrateOnly = false, local = false, healthOnly = false,
 }) {
+  if (local && !migrateOnly) {
+    throw new Error("--local only migrates the local database, so it goes with --migrate-only. A deploy always ships the real Workers. Nothing was changed.");
+  }
   if (provider === "d1") return;
   if (migrateOnly || local) {
     throw new Error("--migrate-only and --local apply only to D1; use upgrade:schema for an external database.");

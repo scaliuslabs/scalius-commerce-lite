@@ -125,7 +125,7 @@ export const SDK_SIZE_BUDGETS_KIB = {
     "./fixtures": 16.5, // 15.0 (15.0)
     // What three parts of the app platform declare: an order slot's fields and a route's proof, the link that saves
     // a file with its two limits, a chat's words and pay link, and the styles of a theme's looks.
-    "./manifest": 1516, // 1513.6 with customs facts, typed hosts, line answers and what rules start from; 1507.9 (1460.2)
+    "./manifest": 1517, // 1513.6 with customs facts, typed hosts, line answers and what rules start from; 1507.9 (1460.2)
     // The harness answers every stable operation as the sealed contract does (+105, the wave's operations) and
     // checks and sends an admin screen as the dashboard does (+21, the newer blocks and the form logic).
     // It also runs a full screen and an app's own device outside the dashboard as the store does.

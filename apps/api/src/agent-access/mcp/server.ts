@@ -609,6 +609,8 @@ async function dispatchStep(
   confirmation?: { by: AgentConfirmation; token: string } | null,
 ): Promise<ShapedStep> {
   const label = { step: step.id, operationId: step.operation.operationId };
+  // A value an earlier step gave was read by nobody: no approval covers it, and the request's own gate judges it (../confirm-gate.ts).
+  const judged = !containsStepReference(step.input);
   return tracePhase("step", async () => {
     try {
       const result = await dispatchAgentOperation({
@@ -618,9 +620,9 @@ async function dispatchStep(
         env: deps.env,
         ctx: deps.ctx,
         ...(confirmation ? { rateCharged: true as const } : {}),
-        ...(confirmation && stepGated(step) ? { confirmedBy: confirmation.by } : {}),
-        ...(confirmation?.by === "approval" && stepGated(step) ? { approvalId: confirmation.token } : {}),
-        ...(step.changedMoneyFields ? { moneyFieldsChanged: step.changedMoneyFields } : {}),
+        ...(judged && confirmation && stepGated(step) ? { confirmedBy: confirmation.by } : {}),
+        ...(judged && confirmation?.by === "approval" && stepGated(step) ? { approvalId: confirmation.token } : {}),
+        ...(judged && step.changedMoneyFields ? { moneyFieldsChanged: step.changedMoneyFields } : {}),
       });
       const shaped = await tracePhase("result.shape", () => shapeOperationResult(step.operation, result, options, principal), label);
       if (input.idempotencyKey && step.operation.idempotency !== "none") shaped.meta.idempotencyKey = input.idempotencyKey;

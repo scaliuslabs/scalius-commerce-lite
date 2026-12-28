@@ -1999,7 +1999,7 @@ Body:
 | --- | --- | --- | --- |
 | `country` | string | yes | pattern `^[A-Za-z]{2}$` |
 | `source` | string | yes | The dataset id (bd): the source of the places this import creates; 1 to 64 characters |
-| `version` | string | yes | The dataset version (its manifest sha256); 1 to 128 characters |
+| `version` | string |  | The dataset version (its manifest sha256). Leave it out for a live refresh from a courier's own list: no version of the dataset listed those places, so finishing one never turns them off; 1 to 128 characters |
 | `places` | { key: string, level: integer, parent: string \| null, name: string, externalIds?: Record<string, string \| number>, active: boolean, homeDelivery?: boolean, pickup?: boolean, legacyId?: string }[] | yes | at most 500 items |
 | `finish` | boolean |  |  |
 

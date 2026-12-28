@@ -183,7 +183,8 @@ export function AppAccess({ app, consent }: { app: AppDetail; consent?: ReactNod
         {request.publicRoutes ? row("public", t("publicRoutes"), added?.publicRoutes === true) : null}
         {request.storefrontScripts.map((host) => {
           // "Loads scripts from {host}", with the host as code wherever the language puts it.
-          const [before, after] = t("scriptsFrom", { host: "\u0000" }).split("\u0000");
+          const atOnce = app.storefront?.scripts.some((script) => script.consent === "necessary" && new URL(script.src).host === host);
+          const [before, after] = t(atOnce ? "scriptsFromAtOnce" : "scriptsFrom", { host: "\u0000" }).split("\u0000");
           return row(`script:${host}`, <span className="break-all">{before}<code>{host}</code>{after}</span>, isNew("storefrontScripts", host));
         })}
         {connect.map((host) => {

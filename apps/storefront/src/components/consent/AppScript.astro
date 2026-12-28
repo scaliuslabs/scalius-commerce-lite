@@ -1,0 +1,14 @@
+---
+/** One script of an app: on the page, or held until the visitor allows what it is for (consent-scripts.ts). */
+import type { StorefrontAppScript } from "@/lib/app-scripts";
+
+interface Props {
+  script: StorefrontAppScript;
+}
+
+const { script } = Astro.props;
+---
+
+{script.consent === "necessary"
+  ? <script is:inline async src={script.src} data-app-script={script.pluginId}></script>
+  : <template data-scalius-consent={script.consent}><script is:inline async src={script.src} data-app-script={script.pluginId}></script></template>}

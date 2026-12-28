@@ -13,7 +13,6 @@ import {
   account,
   adminFcmTokens,
   adminInvitations,
-  scannerTokenClaims,
   twoFactor,
   user,
   userPermissions,
@@ -63,7 +62,6 @@ export async function removeStaffMember(
       db.delete(userRoles).where(eq(userRoles.userId, userId)),
       db.delete(userPermissions).where(eq(userPermissions.userId, userId)),
       db.delete(adminFcmTokens).where(eq(adminFcmTokens.userId, userId)),
-      db.delete(scannerTokenClaims).where(eq(scannerTokenClaims.adminId, userId)),
       deleteStaffPreferencesStatement(db, userId),
       db.delete(verification).where(and(
         startsWithText(verification.identifier, RESET_LINK_PREFIX),
