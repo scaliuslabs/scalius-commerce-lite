@@ -32,15 +32,17 @@ const encoder = new TextEncoder();
 
 /**
  * `build_json` after a change of a type's slots: what `added` lacks its records, beside what was still being built and
- * stands where it stood. A walk nothing joined goes on from where it is.
+ * stands where it stood. A walk nothing joined goes on from where it is. A type without records needs none, but where
+ * writes run beside each other the first one may be on its way, written as the type was: there it is walked all the same.
  */
-export function buildJsonSql(typeId: string, before: string | null, from: ObjectSlots, to: ObjectSlots, added: readonly string[], records: number): SQL<string | null> | string | null {
+export function buildJsonSql(db: Database, typeId: string, before: string | null, from: ObjectSlots, to: ObjectSlots, added: readonly string[], records: number): SQL<string | null> | string | null {
   const build = parseBuild(before);
   const kept = (build?.slots ?? []).filter((slot) => !added.includes(slot) && (slot.startsWith("t:") ? to.t?.includes(slot.slice(2)) : to[slot as "k1"] === from[slot as "k1"] && to[slot as "k1"] !== undefined));
   if (!added.length) return build && kept.length ? JSON.stringify({ ...build, slots: kept }) : null;
   const slots = [...kept, ...added];
   const walks = new Set(slots.map((slot) => slot.startsWith("u"))).size;
-  return sql<string | null>`CASE WHEN EXISTS (SELECT 1 FROM ${objectRecords} WHERE ${objectRecords.typeId} = ${typeId}) THEN ${JSON.stringify({ slots, after: "", done: 0, total: records * walks } satisfies ObjectBuild)} ELSE NULL END`;
+  const walk = JSON.stringify({ slots, after: "", done: 0, total: records * walks } satisfies ObjectBuild);
+  return registeredSnapshotWrites(db) ? walk : sql<string | null>`CASE WHEN EXISTS (SELECT 1 FROM ${objectRecords} WHERE ${objectRecords.typeId} = ${typeId}) THEN ${walk} ELSE NULL END`;
 }
 
 /**
@@ -136,7 +138,7 @@ async function walkMayBegin(db: Database, type: BuildingType, build: ObjectBuild
     if (!saved.length) return null;
   }
   for (let look = 0; ; look += 1) {
-    const before = await settledBefore(db);
+    const before = await settledBefore(db, "begun");
     const [row] = await db.select({ over: sql<number>`CASE WHEN ${before} > ${noted.seen} THEN 1 ELSE 0 END` }).from(sql`(SELECT 1) AS clock`).all();
     if (Number(row!.over) === 1) return { ...noted, settled: true };
     if (!waits || look >= WALK_WAITS) return null;

@@ -2,7 +2,7 @@
 // Changeable while the order is open, also after a part of it left: each
 // parcel took its stock from the location the order named then, and returns
 // there. The change and its timeline line commit in one batch.
-import type { Database } from "@scalius/database/client";
+import { holdRows, type Database } from "@scalius/database/client";
 import { inventoryLevels, inventoryLocations, orderItems, orders } from "@scalius/database/schema";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -174,7 +174,8 @@ export async function setOrderFulfillmentLocation(
           AND ${orders.version} = ${nextVersion}
           AND ${data.locationId === null ? isNull(orders.fulfillmentLocationId) : eq(orders.fulfillmentLocationId, data.locationId)}
     )`);
-    const [updated] = await writeOrderRows(db, orderId, [update, event]) as [Array<{ version: number }>];
+    const held = data.locationId ? holdRows(db, inventoryLocations, data.locationId) : [];
+    const updated = (await writeOrderRows(db, orderId, [...held, update, event])).at(held.length) as Array<{ version: number }>;
     const row = updated[0];
     if (!row) throw new OrderRevisionConflictError();
     return {

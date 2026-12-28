@@ -2,7 +2,7 @@ import { and, asc, count, desc, eq, gt, inArray, isNull, lte, or, sql } from "dr
 import { nanoid } from "nanoid";
 import { alias } from "drizzle-orm/sqlite-core";
 import type { Database } from "@scalius/database/client";
-import { buildBatchGuard, isBatchGuardError, safeBatch } from "@scalius/database/client";
+import { holdRows, buildBatchGuard, isBatchGuardError, safeBatch } from "@scalius/database/client";
 import {
   agentArtifactHandles,
   agentAuditEvents,
@@ -219,7 +219,8 @@ export async function createCredentialGrant(
     : null;
   try {
     await safeBatch(db, [
-      ...(parentGuard ? [parentGuard] : []),
+      // Held: who disconnects every agent in the same moment takes the new key too, or it is refused.
+      ...(parentGuard ? [...holdRows(db, agentGrants, input.parentAuthority!.grantId), parentGuard] : []),
       grantInsert,
       credentialInsert,
     ]);

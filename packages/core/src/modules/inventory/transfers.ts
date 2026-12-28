@@ -725,9 +725,6 @@ function commandResult(
   };
 }
 
-const settledTransfer = async (db: Database, result: TransferCommandResult): Promise<TransferCommandResult> =>
-  ({ ...result, lines: await landedStock(db, result.lines) });
-
 /**
  * Ships a draft: every line leaves the origin (`transfer_out`) in one batch.
  * Refused before writing when the origin does not hold a line's units or
@@ -742,7 +739,7 @@ export async function shipTransfer(db: Database, id: string, input: ShipTransfer
     subjectId: id,
     request: { expectedRevision: data.expectedRevision },
     createdBy: actorId ?? null,
-    settle: (result) => settledTransfer(db, result),
+    landed: landedStock(db),
     plan: async () => {
       const { header, lines } = await readForCommand(db, id);
       assertCommand(header, "ship", "shipped");
@@ -797,7 +794,7 @@ export async function receiveTransfer(db: Database, id: string, input: ReceiveTr
     subjectId: id,
     request: { lines: [...data.lines].sort((left, right) => left.lineId.localeCompare(right.lineId)) },
     createdBy: actorId ?? null,
-    settle: (result) => settledTransfer(db, result),
+    landed: landedStock(db),
     plan: async () => {
       const { header, lines } = await readForCommand(db, id);
       assertCommand(header, "receive", "received");
@@ -896,7 +893,7 @@ export async function cancelTransfer(db: Database, id: string, input: CancelTran
     subjectId: id,
     request: { expectedRevision: data.expectedRevision, ...(data.lost ? { lost: true } : {}) },
     createdBy: actorId ?? null,
-    settle: (result) => settledTransfer(db, result),
+    landed: landedStock(db),
     plan: async () => {
       const { header: current, lines: all } = await readForCommand(db, id);
       assertCommand(current, "cancel", "cancelled");

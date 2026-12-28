@@ -34,12 +34,13 @@
 // has due events, and nothing else.
 
 import type { Database } from "@scalius/database/client";
-import { safeBatch } from "@scalius/database/client";
+import { holdRow, safeBatch } from "@scalius/database/client";
 import type { BatchItem } from "drizzle-orm/batch";
 import {
   pluginEventDeliveries,
   type PluginEventDeliveryRow,
   type PluginEventDeliveryStatus,
+  pluginInstallations,
 } from "@scalius/database/schema";
 import { topicMatchesAnyFilter } from "@scalius/shared/events";
 import { storeLimits } from "@scalius/shared/capacity";
@@ -172,10 +173,14 @@ export async function claimPluginEventDelivery(
   /** `alone`: sent by itself (a delivery that keeps dying): no other send shares its invocation's fate. */
   options: { maxInFlight?: number; alone?: boolean } = {},
 ): Promise<PluginDeliveryClaim> {
-  const claimed = await PLUGIN_DELIVERY_QUEUE.claim(db, and(
-    eq(pluginEventDeliveries.id, deliveryId),
-    underInFlightLimit(options.maxInFlight ?? PLUGIN_DELIVERY_MAX_IN_FLIGHT),
-  )!, { alone: options.alone === true }).returning();
+  const [, claimed] = await safeBatch(db, [
+    // The app itself: two claims of one app count one after the other.
+    holdRow(db, pluginInstallations, sql`${pluginInstallations.pluginId} = (SELECT ${pluginEventDeliveries.pluginId} FROM ${pluginEventDeliveries} WHERE ${pluginEventDeliveries.id} = ${deliveryId})`),
+    PLUGIN_DELIVERY_QUEUE.claim(db, and(
+      eq(pluginEventDeliveries.id, deliveryId),
+      underInFlightLimit(options.maxInFlight ?? PLUGIN_DELIVERY_MAX_IN_FLIGHT),
+    )!, { alone: options.alone === true }).returning(),
+  ] as const);
   if (claimed[0]?.status === "exhausted") return { status: "exhausted", pluginId: claimed[0].pluginId };
   if (claimed[0]) return { status: "claimed", delivery: claimed[0], claimId: claimed[0].claimId! };
   const existing = await db

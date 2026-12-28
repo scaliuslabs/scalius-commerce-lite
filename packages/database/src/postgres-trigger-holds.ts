@@ -23,7 +23,7 @@ export interface TriggerHold {
   unless?: string;
   /** Hold only when this is true, from the row's own columns. */
   when?: string;
-  /** The write that changes nothing. */
+  /** The write that changes nothing, or a lock that many may have at once (`placeOpen`). */
   hold: string;
 }
 
@@ -32,6 +32,8 @@ export const postgresNamedHoldSql = (name: string) => `INSERT INTO checkout_fenc
 /** One of 256 rows an address falls to, in every language and of every kind of page: two that are alike meet there, and strangers seldom. */
 const address = `INSERT INTO checkout_fences (scope, revision) VALUES ('hold:address:' || substr(md5(NEW.slug), 1, 2), 1) ON CONFLICT (scope) DO UPDATE SET revision = checkout_fences.revision`;
 const row = (table: string, key: string, column = "updated_at") => `UPDATE ${table} SET ${column} = ${column} WHERE ${key}`;
+/** Units arrive at a place beside each other, and never while it is archived: only the archive writes the place, and waits for them. */
+const placeOpen = (place: string) => `PERFORM 1 FROM inventory_locations WHERE ${place} FOR SHARE`;
 const each = (names: readonly string[], hold: TriggerHold) => names.map((name) => [name, hold] as const);
 
 /** The buyer's row, made when it is missing: the first two orders of a buyer meet on it too. */
@@ -95,6 +97,9 @@ export const POSTGRES_TRIGGER_HOLDS: ReadonlyMap<string, TriggerHold> = new Map<
   // The category tree has one shape: two moves can only be judged one after the other.
   ["categories_localized_slug_taken_insert", { hold: `${postgresNamedHoldSql("categories")};\n    ${address}` }],
   ["categories_tree_cycle_guard", { when: "NEW.parent_id IS DISTINCT FROM OLD.parent_id", hold: postgresNamedHoldSql("categories") }],
+  // Nothing goes under a category that is put in the trash.
+  ["categories_tree_parent_insert_guard", { when: "NEW.parent_id IS NOT NULL", hold: row("categories", "id = NEW.parent_id") }],
+  ["categories_tree_parent_update_guard", { when: "NEW.parent_id IS NOT NULL AND NEW.parent_id IS DISTINCT FROM OLD.parent_id", hold: row("categories", "id = NEW.parent_id") }],
   // One address belongs to one page, whatever language it is written in.
   ...each(["products_localized_slug_taken_insert", "brands_localized_slug_taken_insert", "pages_localized_slug_taken_insert", "localized_slugs_source_taken_insert"], { hold: address }),
   ...each(["products_localized_slug_taken_update", "categories_localized_slug_taken_update", "brands_localized_slug_taken_update"], { when: "NEW.slug IS DISTINCT FROM OLD.slug", hold: address }),
@@ -102,6 +107,9 @@ export const POSTGRES_TRIGGER_HOLDS: ReadonlyMap<string, TriggerHold> = new Map<
   ["localized_slugs_source_taken_update", { when: "NEW.slug IS DISTINCT FROM OLD.slug OR NEW.resource_id IS DISTINCT FROM OLD.resource_id OR NEW.resource_type IS DISTINCT FROM OLD.resource_type", hold: address }],
   // A channel and a place made at the same moment find each other.
   ...each(["sales_channels_link_locations", "inventory_locations_link_channels"], { hold: postgresNamedHoldSql("channels") }),
+
+  ["inventory_movements_location_required", { when: "NEW.stock_delta > 0 AND NEW.location_id IS NOT NULL", hold: placeOpen("id = NEW.location_id") }],
+  ["product_variants_level_seed", { when: "NEW.stock > 0", hold: placeOpen("is_default = 1") }],
 
   // A channel keeps a place to sell from.
   ["sales_channel_locations_active_required", { hold: row("sales_channels", "id = OLD.channel_id") }],
@@ -122,6 +130,8 @@ export const POSTGRES_TRIGGER_HOLDS: ReadonlyMap<string, TriggerHold> = new Map<
   ["places_parent_guard_insert", { when: "NEW.parent_id IS NOT NULL", hold: row("places", "id = NEW.parent_id") }],
   ["places_parent_guard_update", { when: "NEW.parent_id IS NOT NULL", hold: row("places", "id = NEW.parent_id") }],
   ["product_media_insert_ready_guard", { hold: row("media", "id = NEW.media_id") }],
+  // What is taken back of a payout is added up with what was before, never beside it.
+  ["payout_reversals_payout_paid", { hold: row("payouts", "id = NEW.payout_id") }],
   // Nobody deletes an attribute, or one of its values, while a product is given it.
   ["product_attribute_values_type_insert_guard", { hold: row("product_attributes", "id = NEW.attribute_id") }],
   ["product_attribute_values_type_update_guard", { when: "NEW.attribute_id IS DISTINCT FROM OLD.attribute_id OR NEW.value_id IS DISTINCT FROM OLD.value_id", hold: row("product_attributes", "id = NEW.attribute_id") }],

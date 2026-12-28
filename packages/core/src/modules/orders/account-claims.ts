@@ -1,5 +1,5 @@
 import { NO_PHONE, phoneOrNull } from "@scalius/shared/customer-auth-policy";
-import type { Database } from "@scalius/database/client";
+import { holdRows, safeBatch, type Database } from "@scalius/database/client";
 import { customers, orders } from "@scalius/database/schema";
 import { and, eq, isNull, sql, type SQL } from "drizzle-orm";
 
@@ -130,7 +130,8 @@ export async function claimGuestOrderToAccount(
   const provenMatch = (phoneMatches && account.phoneVerifiedAt !== null) || (emailMatches && account.emailVerifiedAt !== null);
   if (!provenMatch) throw claimRefused(phoneMatches || emailMatches ? "contact_not_proven" : "contact_mismatch");
 
-  const claimed = await db
+  // The account is held: it is not erased between the question and the claim.
+  const claimed = (await safeBatch(db, [...holdRows(db, customers, input.customerId), db
     .update(orders)
     .set({
       // Filed under the account on both sides (see customer-identity.ts).
@@ -144,7 +145,7 @@ export async function claimGuestOrderToAccount(
       isNull(orders.deletedAt),
       provenContactCondition(input.customerId),
     ))
-    .returning({ id: orders.id });
+    .returning({ id: orders.id })])).at(-1) as Array<{ id: string }>;
 
   if (claimed.length > 0) {
     return { orderId: input.orderId, customerId: input.customerId, alreadyClaimed: false };
