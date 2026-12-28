@@ -637,9 +637,10 @@ export function defineSettingsDocument<T extends object>(
     const kept = Object.entries(stored ?? {}).filter(([field]) => !patched.has(field) && !secretFields.includes(field as keyof T & string)
       && (!Object.hasOwn(saved, field) || current.unread.includes(field) || (!whole && JSON.stringify(next[field]) === JSON.stringify(saved[field]))));
     const row = { ...next, ...Object.fromEntries(kept) };
-    // Where no field can be named, what is kept would hide what is saved.
+    // Where the fault is no one field's (or the whole document is read by one of them), what is kept would hide what is saved.
     const back = withDefaults({ ...row, ...Object.fromEntries(secretFields.map((field) => [field, next[field]])) }, {}, "document as saved");
-    return [...patched].every((field) => !back.unread.includes(field)) ? row : { ...Object.fromEntries(kept.filter(([field]) => !Object.hasOwn(saved, field))), ...next };
+    const same = (field: string) => JSON.stringify((back.value as Record<string, unknown>)[field]) === JSON.stringify(next[field]);
+    return [...patched].every(same) ? row : { ...Object.fromEntries(kept.filter(([field]) => !Object.hasOwn(saved, field))), ...next };
   }
 
   /**

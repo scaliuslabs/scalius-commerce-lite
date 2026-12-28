@@ -460,17 +460,24 @@ export function resolvePluginSettingValues(schema: PluginSettingsSchema, stored:
 
 /**
  * The entries of a stored list, choice of several or products that still
- * parse, at most as many as the field takes now, so one that no longer does
- * never drops the rest. In a list's item, an optional field that does not
- * parse reads as unset, one the field no longer has is left out, and an item
- * without a required one goes. A save still refuses them all.
+ * parse, so one that no longer does never drops the rest. One with more than
+ * the field takes is not cut: which to leave out is the merchant's to say. In
+ * a list's item, an optional field that does not parse reads as unset, one the
+ * field no longer has is left out, and an item without a required one goes. A
+ * choice or products of which nothing parses read as the field's default. A
+ * save still refuses them all.
  */
-function readableEntries(field: PluginSettingField, raw: readonly unknown[]): unknown[] {
+function readableEntries(field: PluginSettingField, raw: readonly unknown[]): unknown {
+  const entries = parsedEntries(field, raw);
+  return entries.length === 0 && raw.length > 0 && field.type !== "list" ? undefined : entries;
+}
+
+function parsedEntries(field: PluginSettingField, raw: readonly unknown[]): unknown[] {
   if (field.type === "multiselect") {
     const options = new Set<unknown>(field.options.map((option) => option.value));
-    return raw.filter((entry) => options.has(entry)).slice(0, field.options.length);
+    return raw.filter((entry) => options.has(entry));
   }
-  if (field.type === "products") return raw.filter((entry) => typeof entry === "string" && PLUGIN_PRODUCT_ID.test(entry)).slice(0, PLUGIN_SETTING_PRODUCTS_MAX);
+  if (field.type === "products") return raw.filter((entry) => typeof entry === "string" && PLUGIN_PRODUCT_ID.test(entry));
   if (field.type !== "list") return [...raw];
   return raw.flatMap((item) => {
     if (typeof item !== "object" || item === null || Array.isArray(item)) return [];
@@ -487,7 +494,7 @@ function readableEntries(field: PluginSettingField, raw: readonly unknown[]): un
       else read[itemField.key] = null;
     }
     return [read];
-  }).slice(0, field.max);
+  });
 }
 
 /**

@@ -16,8 +16,8 @@ import { SAVED_KEY_UNREADABLE, type AppProviders } from "../../integrations/prov
 import { claimSystemKv } from "../../utils/system-kv";
 import { selectSettingsDocuments, type SettingsDocument } from "../../settings-store";
 import * as tracking from "../../integrations/tracking/settings";
-import { platformDocument } from "../platform/document";
-import * as settingsDocuments from "../settings/documents";
+import { platformDocument } from "../platform";
+import * as settingsDocuments from "../settings";
 import { notificationsDocument, notificationTemplatesDocument } from "./documents";
 import { getAdminNotificationChannels } from "./channel-settings";
 import { MESSAGE_COPY } from "./message-copy";

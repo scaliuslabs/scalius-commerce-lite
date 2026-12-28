@@ -12,6 +12,7 @@ import { and, asc, eq, inArray, isNotNull, ne, sql, type SQL } from "drizzle-orm
 import type { BatchItem } from "drizzle-orm/batch";
 import type { Database } from "@scalius/database/client";
 import { qualifiedColumn } from "../../utils/qualified-column";
+import { buyerLineNames } from "../order-kernel";
 import { isOnlinePaymentMethod, lateMoneyToReturnSql, SESSION_HOLD } from "../payments";
 import { GIFT_CARD_PAYMENT_METHOD } from "../gift-cards";
 
@@ -28,7 +29,7 @@ export function putAwaySql(): SQL {
 async function savedCartOf(db: Database, order: typeof orders.$inferSelect): Promise<SavedCart> {
     const [items, codes] = await db.batch([
         db.select({
-            productId: orderItems.productId, variantId: orderItems.variantId, slug: products.slug, name: orderItems.productName,
+            productId: orderItems.productId, variantId: orderItems.variantId, slug: products.slug, name: buyerLineNames().productName, kitTitle: buyerLineNames().kitTitle,
             quantity: orderItems.quantity, unitPriceMinor: orderItems.unitPriceMinor, imageMediaId: orderItems.productImageMediaId, properties: orderItems.properties,
         }).from(orderItems).leftJoin(products, eq(products.id, orderItems.productId)).where(eq(orderItems.orderId, order.id)).orderBy(asc(orderItems.id)),
         db.selectDistinct({ code: orderDiscountAllocations.promotionCode }).from(orderDiscountAllocations)
@@ -38,7 +39,7 @@ async function savedCartOf(db: Database, order: typeof orders.$inferSelect): Pro
     const lines = new Map<string, SavedCartLine>();
     for (const [index, item] of items.entries()) {
         const bundle = readOrderLineBundle(item.properties, item.quantity);
-        const bought = bundle?.parent && bundle.units ? { ...bundle.parent, units: bundle.units, title: bundle.title } : null;
+        const bought = bundle?.parent && bundle.units ? { ...bundle.parent, units: bundle.units, title: item.kitTitle ?? bundle.title } : null;
         const key = bought ? `bundle:${bundle!.id}` : `line:${index}`;
         const answers = readOrderLineProperties(item.properties).filter((entry) => isLineInputEntry(entry.key) && entry.type !== "file")
             .map(({ key, value, label, revision }) => ({ key, value, label, ...(revision ? { revision } : {}) }));

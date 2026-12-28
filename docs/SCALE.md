@@ -120,7 +120,7 @@ Small capacity; the standard budgets are in the same file. The table is generate
 | `sku-stock-change` | 9 | 17 | 6 | 14 | 2 | - |
 | `market-currency-change` | 21 | 28 | 6,672 | 3,357 | 3 | - |
 | `cron-idle` | 10 | 19 | 92 | 7,020 | 7 | 0 / 1.65 |
-| `cron-nightly` | 25 | 49 | 197 | 20,313 | 38 | - |
+| `cron-nightly` | 26 | 50 | 197 | 20,316 | 38 | - |
 | `drain-busy` | 8 | 19 | 13 | 620 | 13 | - |
 | `drain-idle-pages` | 10 | 12 | 2 | 3 | 0 | - |
 | `order-3-line-commit` | 12 | 59 | 54 | 53 | 19 | - |
