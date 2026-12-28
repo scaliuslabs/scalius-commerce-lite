@@ -14,9 +14,9 @@ import { ADDRESSES, CREDENTIAL_ENCRYPTION_KEY, LISTENER_URL, PLACE, PRICE, SCALI
 interface Plan {
   /** This run's name: its buyers carry it, so its orders can be told from every other. */
   run: string;
-  /** Each buyer's database, by its place in `urls`. */
-  buyers: number[];
-  urls: string[];
+  /** This process's own: as in a deployment, one copy of the Worker serves one store. */
+  url: string;
+  buyers: number;
   connections: number;
   trips: Trips;
   products: number;
@@ -25,7 +25,6 @@ interface Plan {
 
 /** One order as the buyer saw it. */
 interface Outcome {
-  database: number;
   /** The order's id; null when none was placed. */
   order: string | null;
   /** Why not: the HTTP status and the store's own code. */
@@ -84,7 +83,7 @@ Object.assign(globalThis, { caches: { default: openCache("default"), open: async
 
 const pass = { limit: async () => ({ success: true }) };
 const nothing = { get: async () => null, head: async () => null, put: async () => null, delete: async () => undefined, list: async () => ({ objects: [], truncated: false }) };
-const envFor = (url: string) => ({
+const envFor = ({ url }: Plan) => ({
   DATABASE_PROVIDER: "postgres",
   HYPERDRIVE: { connectionString: url },
   SCALIUS_SECRET,
@@ -105,7 +104,7 @@ function cart(plan: Plan): Array<{ cartKey: string; productId: string; variantId
 }
 
 /** One buyer's whole visit to the checkout. */
-async function buy(plan: Plan, env: unknown, database: number): Promise<Outcome> {
+async function buy(plan: Plan, env: unknown): Promise<Outcome> {
   const after: Promise<unknown>[] = [];
   const worker = new (ApiWorker as unknown as new () => WorkerLike)();
   worker.env = env;
@@ -154,14 +153,13 @@ async function buy(plan: Plan, env: unknown, database: number): Promise<Outcome>
   while (after.length > 0) await Promise.all(after.splice(0));
   const order = status === 201 ? String(answer?.data?.orderId ?? "") : null;
   return {
-    database, order, at, quoteMs, placeMs, afterMs: performance.now() - answered,
+    order, at, quoteMs, placeMs, afterMs: performance.now() - answered,
     refusal: order ? null : status === 0 ? "no answer" : `${status} ${answer?.error?.code ?? "?"}: ${answer?.error?.message ?? ""}`.slice(0, 200),
     soldOut: !order && (answer?.error?.details?.itemIssues ?? []).some(({ code }) => code === "quantity_unavailable"),
   };
 }
 
 let plan: Plan;
-let envs: unknown[];
 
 /** Buyers arrive over `rampMs`, then each buys again and again until `until`. */
 async function rush(rampMs: number, from: number, until: number): Promise<void> {
@@ -175,10 +173,11 @@ async function rush(rampMs: number, from: number, until: number): Promise<void> 
     const used = process.cpuUsage(cpu);
     cpuMs = (used.user + used.system) / 1_000;
   }, until - Date.now());
-  await Promise.all(plan.buyers.map(async (database, index) => {
-    await new Promise((resolve) => setTimeout(resolve, (rampMs * index) / plan.buyers.length));
+  const env = envFor(plan);
+  await Promise.all(Array.from({ length: plan.buyers }, async (_, index) => {
+    await new Promise((resolve) => setTimeout(resolve, (rampMs * index) / plan.buyers));
     while (Date.now() < until) {
-      const outcome = await buy(plan, envs[database], database);
+      const outcome = await buy(plan, env);
       outcomes.push(outcome);
       // A store that fails answers at once: nobody presses again faster than this.
       if (outcome.refusal && !outcome.soldOut) await new Promise((resolve) => setTimeout(resolve, 100));
@@ -191,8 +190,7 @@ async function rush(rampMs: number, from: number, until: number): Promise<void> 
 process.on("message", async (message: { kind: "plan"; plan: Plan } | { kind: "go"; rampMs: number; from: number; until: number }) => {
   if (message.kind === "go") return rush(message.rampMs, message.from, message.until);
   plan = message.plan;
-  envs = plan.urls.map(envFor);
-  await Promise.all([...new Set(plan.buyers)].map((database) => openConnections(plan.urls[database]!, plan.connections, plan.trips)));
+  await openConnections(plan.url, plan.connections, plan.trips);
   process.send!({ kind: "ready" });
 });
 process.on("disconnect", () => process.exit());

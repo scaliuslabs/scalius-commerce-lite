@@ -32,42 +32,39 @@ export const asked = { calls: 0, statements: 0 };
 /** What they refused, by SQLSTATE and constraint. The store runs many of these again: a buyer may never hear of one. */
 export const refused: Record<string, number> = {};
 
-const sessions = new Map<string, Session[]>();
+const sessions: Session[] = [];
 /** Transactions waiting for a connection of their own (`--trips store`). */
-const queues = new Map<string, Array<(session: Session) => void>>();
-let trips: Trips = "one";
+const queue: Array<(session: Session) => void> = [];
+let connection: PostgresHttpConnection;
 
 async function openSession(url: string): Promise<Session> {
   const client = new Client({ connectionString: url, pipeline: true, keepAlive: true, application_name: "order-rush" });
   const session = { client, waiting: 0 };
   // A connection the server closed: its transactions fail, the next ones take another, and a new one replaces it.
   client.on("error", () => {
-    const open = sessions.get(url);
-    if (!open?.includes(session)) return;
-    open.splice(open.indexOf(session), 1);
-    openSession(url).then((next) => open.push(next), () => undefined);
+    if (!sessions.includes(session)) return;
+    sessions.splice(sessions.indexOf(session), 1);
+    openSession(url).then((next) => sessions.push(next), () => undefined);
   });
   await client.connect();
   return session;
 }
 
 /** Opens the connections before the first buyer, so no order pays for one. */
-export async function openConnections(url: string, count: number, mode: Trips): Promise<void> {
-  trips = mode;
-  sessions.set(url, await Promise.all(Array.from({ length: count }, () => openSession(url))));
+export async function openConnections(url: string, count: number, trips: Trips): Promise<void> {
+  sessions.push(...await Promise.all(Array.from({ length: count }, () => openSession(url))));
+  connection = trips === "one" ? inOneTrip() : inStoreTrips(url);
 }
 
 export async function closeConnections(): Promise<void> {
-  await Promise.all([...sessions.values()].flat().map(({ client }) => client.end()));
-  sessions.clear();
+  await Promise.all(sessions.splice(0).map(({ client }) => client.end()));
 }
 
 /** The connection with the least to do. */
-function leastBusy(url: string): Session {
-  const open = sessions.get(url)!;
-  if (open.length === 0) throw Object.assign(new Error("The database closed every connection."), { code: "08006" });
-  let best = open[0]!;
-  for (const session of open) if (session.waiting < best.waiting) best = session;
+function leastBusy(): Session {
+  let best = sessions[0];
+  if (!best) throw Object.assign(new Error("The database closed every connection."), { code: "08006" });
+  for (const session of sessions) if (session.waiting < best.waiting) best = session;
   return best;
 }
 
@@ -82,8 +79,8 @@ function counted(error: unknown): unknown {
 }
 
 /** Sends the statements together and answers with their results, or with the first refusal: the cause of the rest. */
-async function send(url: string, statements: readonly Statement[]): Promise<PostgresFullResult[]> {
-  const session = leastBusy(url);
+async function send(statements: readonly Statement[]): Promise<PostgresFullResult[]> {
+  const session = leastBusy();
   session.waiting += 1;
   asked.calls += 1;
   asked.statements += statements.length;
@@ -102,20 +99,20 @@ async function send(url: string, statements: readonly Statement[]): Promise<Post
 
 const ISOLATION = { ReadCommitted: "READ COMMITTED", RepeatableRead: "REPEATABLE READ", Serializable: "SERIALIZABLE" } as const;
 
-function inOneTrip(url: string): PostgresHttpConnection {
+function inOneTrip(): PostgresHttpConnection {
   const statements = new WeakMap<object, Statement>();
   return {
     query(text, params) {
       const statement = { text, values: [...params] };
       let alone: Promise<PostgresFullResult> | undefined;
       const query: PromiseLike<PostgresFullResult> = {
-        then: (done, failed) => (alone ??= send(url, [statement]).then(([result]) => result!)).then(done, failed),
+        then: (done, failed) => (alone ??= send([statement]).then(([result]) => result!)).then(done, failed),
       };
       statements.set(query, statement);
       return query;
     },
     async transaction(queries, { isolationLevel, readOnly }) {
-      const results = await send(url, [
+      const results = await send([
         { text: `BEGIN ISOLATION LEVEL ${ISOLATION[isolationLevel]} ${readOnly ? "READ ONLY" : "READ WRITE"}`, values: [] },
         ...queries.map((query) => statements.get(query as object)!),
         { text: "COMMIT", values: [] },
@@ -127,12 +124,11 @@ function inOneTrip(url: string): PostgresHttpConnection {
 
 /** The store's own transport; each transaction has a connection to itself until it ends. */
 function inStoreTrips(url: string): PostgresHttpConnection {
-  const queue = queues.get(url) ?? queues.set(url, []).get(url)!;
   const createClient = () => {
     let session: Session;
     return {
       async connect() {
-        const free = sessions.get(url)!.find(({ waiting }) => waiting === 0);
+        const free = sessions.find(({ waiting }) => waiting === 0);
         session = free ?? await new Promise<Session>((resolve) => { queue.push(resolve); });
         session.waiting = 1;
       },
@@ -155,10 +151,7 @@ function inStoreTrips(url: string): PostgresHttpConnection {
   return storeTransport(url, { createClient: createClient as never });
 }
 
-const connections = new Map<string, PostgresHttpConnection>();
-
-export function connectNativePostgres(url: string): PostgresHttpConnection {
-  let connection = connections.get(url);
-  if (!connection) connections.set(url, connection = trips === "one" ? inOneTrip(url) : inStoreTrips(url));
+/** The store asks for its database by address on every request: a process has one. */
+export function connectNativePostgres(): PostgresHttpConnection {
   return connection;
 }

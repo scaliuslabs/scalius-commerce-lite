@@ -8,7 +8,7 @@
 // answer is done (the event, the app that listens to it, the buyer's email). Give an empty database: the first run
 // builds the store in it, later runs sell from the same shelves. A hosted database far away is fine: a transaction
 // goes out whole and connections are reused, so the distance costs each buyer time and the database none; give more
-// --buyers there. Several --postgres share the buyers between them.
+// --buyers there. Several --postgres share the buyers and the processes between them.
 //
 //   --postgres <url>       a postgres:// address, or the name of an environment variable that holds one
 //   --orders-for <seconds> how long orders are counted, after WARM_UP_SECONDS of warming up
@@ -70,19 +70,13 @@ export function parseArgs(argv, env = process.env) {
     if (options[name] === null) throw new Error(`${flag} is missing`);
   }
   if (options.urls.length === 0) throw new Error("--postgres is missing");
-  if (options.buyers < options.processes * options.urls.length) throw new Error("Give at least one buyer for each process and database");
+  if (options.processes % options.urls.length !== 0) throw new Error(`Give every database as many processes: --processes ${options.urls.length}, or a multiple of it`);
+  if (options.buyers < options.processes) throw new Error("Give at least one buyer for each process");
   if (options.fresh && options.anyStore) throw new Error("--fresh rebuilds only a store this tool prepared: it does not go with --any-store");
   return options;
 }
 
 const say = (value) => (value === null ? "-" : value.toLocaleString("en-US"));
-
-/** Each process's buyers, as the database each of them buys from: every process serves every database. */
-export function seatBuyers({ buyers, processes, databases }) {
-  const seats = Array.from({ length: processes }, () => []);
-  for (let buyer = 0; buyer < buyers; buyer += 1) seats[buyer % processes].push(Math.floor(buyer / processes) % databases);
-  return seats;
-}
 
 export function percentile(sorted, share) {
   return sorted.length === 0 ? null : sorted[Math.min(sorted.length - 1, Math.ceil(share * sorted.length) - 1)];
@@ -250,7 +244,7 @@ async function openStores(options, stores) {
 
 /** The connections each process opens to every database. */
 async function connectionsEach(options, stores) {
-  let most = options.connections ?? Math.min(100, 2 * Math.ceil(options.buyers / stores.length));
+  let most = options.connections ?? Math.min(100, 2 * Math.floor(options.buyers / stores.length));
   for (const { client, url } of stores) {
     const { rows: [row] } = await client.query("SELECT current_setting('max_connections')::int - (SELECT count(*) FROM pg_stat_activity WHERE backend_type = 'client backend') AS free");
     const beside = stores.filter((store) => new URL(store.url).host === new URL(url).host).length;
@@ -258,13 +252,13 @@ async function connectionsEach(options, stores) {
     if (options.connections > room) throw new Error(`${place(url)}: the server has room for ${room} connections, not ${options.connections}.`);
     most = Math.min(most, room);
   }
-  return Math.max(1, Math.floor(most / options.processes));
+  return Math.max(1, Math.floor((most * stores.length) / options.processes));
 }
 
 /** What each statement at work waits for; a wait for another transaction names the table that is written. */
 const WAITS_SQL = `SELECT CASE WHEN wait_event IS NULL THEN 'nothing: on the processor' WHEN wait_event_type = 'Lock'
     THEN 'another transaction, to write ' || coalesce(substring(query FROM '(?i)(?:insert into|update|delete from) "?(\\w+)'), wait_event) ELSE wait_event_type || ' ' || wait_event END AS event, count(*) AS n
-  FROM pg_stat_activity WHERE datname = current_database() AND state = 'active' AND pid <> pg_backend_pid() GROUP BY 1`;
+  FROM pg_stat_activity WHERE datname = current_database() AND state = 'active' AND backend_type = 'client backend' AND pid <> pg_backend_pid() GROUP BY 1`;
 
 /** Counts them once a second. */
 function watchWaits(client) {
@@ -281,22 +275,22 @@ function watchWaits(client) {
 }
 
 async function rush(options, stores, bundle) {
-  const seats = seatBuyers({ buyers: options.buyers, processes: options.processes, databases: stores.length });
   const run = `${RUN}${Date.now().toString(36)}`;
   const connections = await connectionsEach(options, stores);
   for (const store of stores) {
-    store.connections = connections * options.processes;
+    store.connections = (connections * options.processes) / stores.length;
     store.roundTripMs = await roundTrip(store.client);
     store.shelf = await shelfCount(store.client);
     store.sizeBefore = await sizes(store.client);
     store.before = await settledCounters(store.client);
   }
-  const children = seats.map(() => fork(bundle, [], { execArgv: ["--enable-source-maps"], serialization: "advanced", env: childEnv() }));
+  // Process by process around the databases, and buyer by buyer around the processes.
+  const children = Array.from({ length: options.processes }, () => fork(bundle, [], { execArgv: ["--enable-source-maps"], serialization: "advanced", env: childEnv() }));
   try {
     await Promise.all(children.map(async (child, index) => {
       const ready = heard(child, "ready");
       child.send({ kind: "plan", plan: {
-        run, buyers: seats[index], urls: options.urls, connections, trips: options.trips, lines: options.lines, products: options.products === "one" ? 1 : PRODUCTS,
+        run, url: stores[index % stores.length].url, buyers: Math.floor((options.buyers + options.processes - 1 - index) / options.processes), connections, trips: options.trips, lines: options.lines, products: options.products === "one" ? 1 : PRODUCTS,
       } });
       await ready;
     }));
@@ -340,7 +334,7 @@ export async function orderRush(options) {
     let activeMs = 0;
     for (const [index, store] of stores.entries()) {
       const after = await settledCounters(store.client);
-      const placed = outcomes.filter(({ database, order }) => database === index && order);
+      const placed = reports.filter((_, process) => process % stores.length === index).flatMap((report) => report.outcomes).filter(({ order }) => order);
       const counted = placed.filter(({ at }) => at >= from && at < until);
       const worked = after.activeMs - store.before.activeMs;
       activeMs += worked;
