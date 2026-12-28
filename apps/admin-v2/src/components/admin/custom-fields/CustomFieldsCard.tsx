@@ -5,7 +5,7 @@
 // without one (the order page) it shows its own Save and Discard. A plugin's
 // fields are shown read-only: only the plugin writes its namespace.
 import { InlineError } from "~/components/admin/states/InlineError";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { toast } from "~/lib/toast";
@@ -39,6 +39,7 @@ import { Field } from "~/components/ui/field";
 import { Skeleton } from "~/components/ui/skeleton";
 import { usePermissions } from "~/contexts/PermissionContext";
 import { useCurrency } from "~/hooks/use-currency";
+import { useRecordDraft } from "~/hooks/use-record-draft";
 import { hasMessage, useMessages } from "~/i18n";
 import { customFieldMessages, type CustomFieldMessageKey } from "~/i18n/custom-fields";
 import { saveBarMessages } from "~/i18n/save-bar";
@@ -48,7 +49,6 @@ import {
   customFieldValuesQueryOptions,
   saveCustomFieldValues,
   type CustomFieldEntry,
-  type CustomFieldOwnerValues,
 } from "~/lib/api-query-options/custom-fields";
 import { checkDraft, draftFromValue, sameDraft, valueFromDraft, type CustomFieldDraft, type DraftProblem } from "./custom-field-draft";
 import { CustomFieldInput } from "./CustomFieldInput";
@@ -105,26 +105,42 @@ function CustomFieldsEditor({ ownerType, ownerId, canEdit }: EditorProps) {
     () => data?.fields.map((field) => ({ ...field, definition: localizedCustomField(field.definition, appText(field.definition.namespace)) })),
     [data, appText],
   );
-  const [saved, setSaved] = useState<Drafts>({});
-  const [drafts, setDrafts] = useState<Drafts>({});
   const [serverProblems, setServerProblems] = useState<Record<string, string>>({});
   const [ownSaving, setOwnSaving] = useState(false);
   const [ownError, setOwnError] = useState<string | null>(null);
-  const sentRef = useRef<string[]>([]);
-
+  const entryOf = (id: string) => fields!.find((field) => field.definition.id === id)!;
+  const { draft: drafts, setDraft: setDrafts, base, entry } = useRecordDraft(data ?? null, {
+    toDraft: (from): Drafts => draftsOf(from?.fields ?? []),
+    latest: () => queryClient.fetchQuery({ ...customFieldValuesQueryOptions(ownerType, ownerId), staleTime: 0 }),
+    send: async (_draft, _from, changed) => {
+      const values = Object.entries(changed((next) => next) as Drafts)
+        .map(([id, draft]) => ({ definitionId: id, value: valueFromDraft(entryOf(id).definition.type, draft, context)?.value ?? null }));
+      try {
+        queryClient.setQueryData(customFieldValuesQueryOptions(ownerType, ownerId).queryKey, await saveCustomFieldValues(ownerType, ownerId, values));
+        setServerProblems({});
+      } catch (error) {
+        const issues = error instanceof AdminApiResponseError
+          ? (error.details as { issues?: Array<{ path?: unknown[]; code?: string; limit?: string | number }> } | undefined)?.issues
+          : undefined;
+        if (!issues?.length) throw error;
+        const found: Record<string, string> = {};
+        for (const issue of issues) {
+          const id = typeof issue.path?.[1] === "number" ? values[issue.path[1]]?.definitionId : undefined;
+          if (!id || !issue.code) continue;
+          const index = typeof issue.path?.[3] === "number" ? issue.path[3] : undefined;
+          found[id] = problemText(entryOf(id), { issue: { code: issue.code as never, limit: issue.limit, ...(index === undefined ? {} : { index }) } });
+        }
+        setServerProblems(found);
+        throw new SaveNotCompleted(t("cardSaveFailed"), Object.values(found).length ? Object.values(found) : [getServerFnError(error, t("cardSaveFailed"))]).because(error);
+      }
+    },
+    fields: (path) => `custom-field-${path}`,
+  });
+  const saved = useMemo(() => draftsOf(base?.fields ?? []), [base]);
   const changedIds = (fields ?? [])
     .filter((field) => writable(field) && !sameDraft(drafts[field.definition.id] ?? "", saved[field.definition.id] ?? ""))
     .map((field) => field.definition.id);
-  const dirty = canEdit && changedIds.length > 0;
-
-  useEffect(() => {
-    if (!fields || dirty) return;
-    const loaded = draftsOf(fields);
-    setSaved(loaded);
-    setDrafts(loaded);
-    // A fresh read replaces the drafts only while they have no edits.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fields]);
+  const dirty = canEdit && entry.dirty && changedIds.length > 0;
 
   const problems = useMemo(() => {
     const found: Record<string, string> = {};
@@ -137,60 +153,23 @@ function CustomFieldsEditor({ ownerType, ownerId, canEdit }: EditorProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fields, drafts, saved, context]);
 
-  const applySaved = (result: CustomFieldOwnerValues) => {
-    queryClient.setQueryData(customFieldValuesQueryOptions(ownerType, ownerId).queryKey, result);
-    const next = draftsOf(result.fields);
-    setSaved(next);
-    setDrafts(next);
-    setServerProblems({});
-  };
-
-  const save = async () => {
-    if (!fields) return;
-    if (Object.keys(problems).length > 0) throw new SaveNotCompleted(t("cardSaveFailed"), Object.values(problems));
-    const values = changedIds.map((id) => {
-      const field = fields.find((entry) => entry.definition.id === id)!;
-      return { definitionId: id, value: valueFromDraft(field.definition.type, drafts[id] ?? "", context)?.value ?? null };
-    });
-    sentRef.current = values.map((value) => value.definitionId);
-    try {
-      applySaved(await saveCustomFieldValues(ownerType, ownerId, values));
-    } catch (error) {
-      if (isAdminApiConflictError(error)) throw new SaveConflict(t("cardConflict"));
-      const issues = error instanceof AdminApiResponseError
-        ? (error.details as { issues?: Array<{ path?: unknown[]; code?: string; limit?: string | number }> } | undefined)?.issues
-        : undefined;
-      if (issues?.length) {
-        const found: Record<string, string> = {};
-        for (const issue of issues) {
-          const id = typeof issue.path?.[1] === "number" ? sentRef.current[issue.path[1]] : undefined;
-          const field = fields.find((entry) => entry.definition.id === id);
-          if (!field || !issue.code) continue;
-          const index = typeof issue.path?.[3] === "number" ? issue.path[3] : undefined;
-          found[field.definition.id] = problemText(field, { issue: { code: issue.code as never, limit: issue.limit, ...(index === undefined ? {} : { index }) } });
-        }
-        setServerProblems(found);
-        throw new SaveNotCompleted(t("cardSaveFailed"), Object.values(found).length ? Object.values(found) : [getServerFnError(error, t("cardSaveFailed"))]).because(error);
-      }
-      throw error;
-    }
-  };
+  const save = () => entry.save().catch((error: unknown) => {
+    // Another save of the values was merged already: the fields themselves changed.
+    throw isAdminApiConflictError(error) ? new SaveConflict(t("cardConflict")) : error;
+  });
   const discard = () => {
-    setDrafts(saved);
+    entry.discard();
     setServerProblems({});
     setOwnError(null);
   };
 
   const inScope = useSaveBar({
+    ...entry,
     label: t("cardTitle"),
     dirty,
-    problems: problemsAt(Object.fromEntries(Object.entries(problems).map(([id, message]) => [`custom-field-${id}`, message]))),
     save,
+    problems: problemsAt(Object.fromEntries(Object.entries(problems).map(([id, message]) => [`custom-field-${id}`, message]))),
     discard,
-    reload: async () => {
-      const latest = await refetch();
-      if (latest.data) setSaved(draftsOf(latest.data.fields));
-    },
   });
 
   if (isError) {
@@ -207,6 +186,7 @@ function CustomFieldsEditor({ ownerType, ownerId, canEdit }: EditorProps) {
     setOwnSaving(true);
     setOwnError(null);
     try {
+      if (Object.keys(problems).length > 0) throw new SaveNotCompleted(t("cardSaveFailed"), Object.values(problems));
       await save();
       toast.success(t("savedToast"));
     } catch (error) {
@@ -299,7 +279,7 @@ export function CustomFieldsCard({ ownerType, ownerId, canEdit }: EditorProps) {
         ) : null}
       </CardHeader>
       <CardContent>
-        <CustomFieldsEditor ownerType={ownerType} ownerId={ownerId} canEdit={canEdit} />
+        <CustomFieldsEditor key={ownerId} ownerType={ownerType} ownerId={ownerId} canEdit={canEdit} />
       </CardContent>
     </Card>
   );
@@ -342,7 +322,7 @@ export function VariantCustomFieldsDialog({ variantId, sku, canEdit, open, onOpe
               </DialogHeader>
               <div className="space-y-4">
                 <SaveErrorBanner />
-                {variantId ? <CustomFieldsEditor ownerType="variant" ownerId={variantId} canEdit={canEdit} /> : null}
+                {variantId ? <CustomFieldsEditor key={variantId} ownerType="variant" ownerId={variantId} canEdit={canEdit} /> : null}
               </div>
               <DialogFooter>
                 <Button type="button" variant="outline" disabled={state.busy} onClick={() => requestClose(state)}>{t("cancel")}</Button>

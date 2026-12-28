@@ -6,9 +6,9 @@
 // a badge says whether one is set, the box starts empty and is sent only when
 // typed in, and "Remove" sends null. A translatable text setting shows one
 // more box per other store language; an empty one falls back to the text above.
-import { useState, type CSSProperties, type ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { SaveConflict, useSaveBar, useFieldProblem, problemsAt } from "~/components/admin/shared/SaveBar";
+import { useSaveBar, useFieldProblem, problemsAt } from "~/components/admin/shared/SaveBar";
 import { SettingsField } from "~/components/admin/settings/SettingsPage";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -19,19 +19,19 @@ import { SAVED_SECRET, SecretField } from "~/components/admin/settings/SecretFie
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { ChoiceField } from "~/components/ui/field";
 import { Textarea } from "~/components/ui/textarea";
+import { useRecordDraft } from "~/hooks/use-record-draft";
 import { useLocale, useMessages } from "~/i18n";
 import { languageName } from "~/lib/language-name";
 import { storeLanguagesQueryOptions } from "~/lib/api-query-options/store-languages";
 import { installedAppsMessages, type InstalledAppsMessageKey } from "~/i18n/apps";
 import { AdminApiResponseError } from "~/lib/admin-api-error";
-import { type AppDetail, type AppSettingField } from "~/lib/api-query-options/apps";
-import { appSettingErrors, isAppChangedError, saveAppSettings } from "~/lib/api-mutations/apps";
+import { appQueryOptions, type AppDetail, type AppSettingField } from "~/lib/api-query-options/apps";
+import { appSettingErrors, saveAppSettings } from "~/lib/api-mutations/apps";
 import { queryKeys } from "~/lib/query-keys";
 import {
   STORE_PAGE_EXAMPLE,
   checkSettings,
   draftFromSettings,
-  sameDraft,
   settingsBody,
   translationProblemKey,
   translationsBody,
@@ -141,9 +141,7 @@ export interface AppSettingsDraftApi {
 
 /**
  * The draft of `keys` (every field when left out), registered with the
- * surrounding save scope (the app page's save bar, a sheet's footer). Save
- * sends the whole settings document: these fields as edited, the others as
- * last saved.
+ * surrounding save scope (the app page's save bar, a sheet's footer).
  */
 export function useAppSettingsDraft(app: AppDetail, options: { canManage: boolean; keys?: readonly string[]; label?: string; idPrefix?: string }): AppSettingsDraftApi {
   const t = useMessages(installedAppsMessages);
@@ -159,72 +157,63 @@ export function useAppSettingsDraft(app: AppDetail, options: { canManage: boolea
       .map(([locale, texts]) => [locale, Object.fromEntries(Object.entries(texts).filter(([key, text]) => keySet.has(key) && text !== ""))])
       .filter(([, texts]) => Object.keys(texts as object).length > 0)),
   });
-  const [saved, setSaved] = useState(() => draftFromSettings(settings));
-  const [draft, setDraft] = useState(saved);
-  const [seenRevision, setSeenRevision] = useState(app.revision);
-  const dirty = canManage && !sameDraft(pick(draft), pick(saved));
-  // A newer app (reloaded, activated, saved from another section or sheet) is the new baseline; unsaved edits stay.
-  if (app.revision !== seenRevision) {
-    setSeenRevision(app.revision);
-    const next = draftFromSettings(settings);
-    setSaved(next);
-    if (!dirty) setDraft(next);
-  }
+  const { draft, setDraft, entry } = useRecordDraft(app, {
+    toDraft: (from) => pick(draftFromSettings(from!.settings)),
+    // A newer app (reloaded, activated, saved from another section or sheet) goes under the edits.
+    revisionOf: (from) => from.revision,
+    latest: () => queryClient.fetchQuery({ ...appQueryOptions(app.id), staleTime: 0 }),
+    send: async (next, from) => {
+      // The API takes the settings whole: these fields as edited, every other field as last saved.
+      const rest = draftFromSettings(from!.settings);
+      const body = settingsBody(settings.fields, { values: { ...rest.values, ...next.values }, secrets: next.secrets, translations: {} });
+      const translations: SettingsDraft["translations"] = {};
+      for (const [locale, texts] of [...Object.entries(rest.translations).map(([locale, texts]) =>
+        [locale, Object.fromEntries(Object.entries(texts).filter(([key]) => !keySet.has(key)))] as const), ...Object.entries(next.translations)]) {
+        translations[locale] = { ...translations[locale], ...texts };
+      }
+      const saved = await saveAppSettings(from!, body, settings.fields.some((field) => field.translatable)
+        ? translationsBody(settings.fields, { ...next, translations }) : undefined);
+      queryClient.setQueryData(queryKeys.apps.detail(app.id), saved);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.apps.list() });
+      // Readiness on the capability pages (SMS, email, couriers, payments, fraud, tax) reads these settings.
+      for (const queryKey of PROVIDER_READINESS_KEYS) void queryClient.invalidateQueries({ queryKey });
+    },
+    fields: (path) => {
+      const key = path.split(".").find((part) => keySet.has(part));
+      return key && settingFieldId(path.includes(`${key}.`) ? path : key, idPrefix);
+    },
+    describe: (path) => settings.fields.find((field) => path.split(".").includes(field.key))?.label,
+    // A typed key is never shown side by side.
+    show: (path) => path.startsWith("secrets.") ? SAVED_SECRET : undefined,
+  });
   // A stored value the setting no longer takes stays marked, with the API's message, until it is changed.
-  const problems = checkSettings(fields, draft, settings.secrets, { invalid: settings.invalid, saved });
+  const problems = checkSettings(fields, draft, settings.secrets, { invalid: settings.invalid, saved: pick(draftFromSettings(settings)) });
   // One of another section's: this save would send it as stored and the API would refuse it, so say so before.
   const outside = settings.fields
     .filter((field) => !keySet.has(field.key) && settings.invalid[field.key] !== undefined)
     .map((field) => ({ message: `${field.label}: ${storedIssueText(t, settings.invalid[field.key]!)}` }));
 
   useSaveBar({
+    ...entry,
     label: options.label ?? t("settingsTitle"),
-    dirty,
+    dirty: canManage && entry.dirty,
     problems: [
       ...problemsAt(Object.fromEntries(Object.entries(problems).map(([key, problem]) => [settingFieldId(key, idPrefix), settingProblemText(t, problem)]))),
       ...outside,
     ],
     fields: (path) => (keySet.has(path) || keySet.has(path.split(".")[0]!) ? settingFieldId(path, idPrefix) : undefined),
-    save: async () => {
-      // These fields as edited; every other field as last saved (never a stale copy).
-      const edited = pick(draft);
-      const body = settingsBody(settings.fields, { values: { ...saved.values, ...edited.values }, secrets: edited.secrets, translations: {} });
-      // The whole set of translations: these fields' as edited, every other field's as last saved.
-      const otherTranslations = Object.fromEntries(Object.entries(saved.translations)
-        .map(([locale, texts]) => [locale, Object.fromEntries(Object.entries(texts).filter(([key]) => !keySet.has(key)))]));
-      const merged: SettingsDraft["translations"] = {};
-      for (const source of [otherTranslations, edited.translations]) {
-        for (const [locale, texts] of Object.entries(source)) merged[locale] = { ...merged[locale], ...texts };
-      }
-      const translations = settings.fields.some((field) => field.translatable) ? translationsBody(settings.fields, { ...edited, translations: merged }) : undefined;
-      try {
-        const next = await saveAppSettings(app, body, translations);
-        const fresh = draftFromSettings(next.settings);
-        setSaved(fresh);
-        setDraft(fresh);
-        setSeenRevision(next.revision);
-        queryClient.setQueryData(queryKeys.apps.detail(app.id), next);
-        void queryClient.invalidateQueries({ queryKey: queryKeys.apps.list() });
-        // Readiness on the capability pages (SMS, email, couriers, payments, fraud, tax) reads these settings.
-        for (const queryKey of PROVIDER_READINESS_KEYS) void queryClient.invalidateQueries({ queryKey });
-      } catch (error) {
-        if (isAppChangedError(error)) throw new SaveConflict(t("changedElsewhere"));
-        const refused = appSettingErrors(error);
-        if (refused) {
-          // Marked on the fields themselves by the save bar.
-          throw new AdminApiResponseError(t("settingsRefused"), 400, "validation_error", {
-            // A field of another section is named by its label in the banner.
-            issues: refused.map((issue) => ({
-              path: keySet.has(issue.key) ? issue.key : settings.fields.find((field) => field.key === issue.key)?.label ?? issue.key,
-              message: issue.message === "Required." ? t("problem_required") : issue.message,
-            })),
-          });
-        }
-        throw error;
-      }
-    },
-    discard: () => setDraft(saved),
-    reload: () => queryClient.refetchQueries({ queryKey: queryKeys.apps.detail(app.id) }),
+    save: () => entry.save().catch((error: unknown) => {
+      const refused = appSettingErrors(error);
+      if (!refused) throw error;
+      // Marked on the fields themselves by the save bar.
+      throw new AdminApiResponseError(t("settingsRefused"), 400, "validation_error", {
+        // A field of another section is named by its label in the banner.
+        issues: refused.map((issue) => ({
+          path: keySet.has(issue.key) ? issue.key : settings.fields.find((field) => field.key === issue.key)?.label ?? issue.key,
+          message: issue.message === "Required." ? t("problem_required") : issue.message,
+        })),
+      });
+    }),
   });
 
   return {
@@ -240,10 +229,9 @@ export function useAppSettingsDraft(app: AppDetail, options: { canManage: boolea
       }),
     setTranslation: (key, locale, text) =>
       setDraft((current) => {
-        const texts = { ...current.translations[locale] };
-        if (text === "") delete texts[key];
-        else texts[key] = text;
-        return { ...current, translations: { ...current.translations, [locale]: texts } };
+        const { [locale]: { [key]: _before, ...texts } = {}, ...others } = current.translations;
+        if (text !== "") texts[key] = text;
+        return { ...current, translations: Object.keys(texts).length > 0 ? { ...others, [locale]: texts } : others };
       }),
   };
 }

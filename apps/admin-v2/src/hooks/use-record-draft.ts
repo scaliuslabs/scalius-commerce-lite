@@ -62,9 +62,9 @@ export function useRecordDraft<Item, T extends object>(record: Item | null, {
   const onto = (now: State, item: Item) => rebaseSettingsDraft<T, Item | null>(now, toDraft(item), item, coupled);
   let state = stored;
   // Forward only: right after a merge the parent may still hold the older read.
-  if (record && record !== read) {
+  if (record && record !== read && (revisionOf || newer(record, read))) {
     setRead(record);
-    if (newer(record, revisionOf ? stored.savedRevision : read)) {
+    if (!revisionOf || newer(record, stored.savedRevision)) {
       state = onto(stored, record);
       setState(state);
     }

@@ -1,13 +1,13 @@
-import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { ChoiceField, Field } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
 import { Switch } from "~/components/ui/switch";
+import { useRecordDraft } from "~/hooks/use-record-draft";
 import { getServerFnError } from "~/lib/api-helpers";
 import { saveCustomerTaxExemption } from "~/lib/api-mutations/customers";
-import type { CustomerDto } from "~/lib/api-query-options/customers";
+import { customerQueryOptions, type CustomerDto } from "~/lib/api-query-options/customers";
 import { queryKeys } from "~/lib/query-keys";
 import { toast } from "~/lib/toast";
 import { useMessages } from "~/i18n";
@@ -33,33 +33,23 @@ export function CustomerTaxExemptionCard({ customerId, taxExempt, taxExemptionId
   const t = useMessages(customerTaxExemptionMessages);
   const r = useMessages(resourceMessages);
   const queryClient = useQueryClient();
-  const [exempt, setExempt] = useState(taxExempt);
-  const [number, setNumber] = useState(taxExemptionId ?? "");
-  const dirty = exempt !== taxExempt || (exempt && number.trim() !== (taxExemptionId ?? ""));
-
-  // A fresh read replaces the fields only while there are no edits.
-  useEffect(() => {
-    if (dirty) return;
-    setExempt(taxExempt);
-    setNumber(taxExemptionId ?? "");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [taxExempt, taxExemptionId]);
-
-  const save = useCommand({
-    mutationFn: () => saveCustomerTaxExemption(customerId, {
-      taxExempt: exempt,
-      taxExemptionId: exempt ? number.trim() || null : null,
-    }),
-    onSuccess: (result) => {
-      setExempt(result.taxExempt);
-      setNumber(result.taxExemptionId ?? "");
+  const { draft: { taxExempt: exempt, taxExemptionId: number }, setDraft, entry } = useRecordDraft({ taxExempt, taxExemptionId }, {
+    toDraft: (from: Pick<CustomerDto, "taxExempt" | "taxExemptionId"> | null) => ({ taxExempt: from!.taxExempt, taxExemptionId: from!.taxExemptionId ?? "" }),
+    latest: () => queryClient.fetchQuery({ ...customerQueryOptions(customerId), staleTime: 0 }),
+    send: async (_draft, from, changed) => {
+      const result = await saveCustomerTaxExemption(customerId, {
+        ...changed((next) => ({ taxExempt: next.taxExempt, taxExemptionId: next.taxExempt ? next.taxExemptionId.trim() || null : null })),
+        expectedTaxExempt: from!.taxExempt,
+        expectedTaxExemptionId: from!.taxExemptionId,
+      });
       queryClient.setQueryData<CustomerDto>(queryKeys.customers.detail(customerId), (customer) =>
         customer ? { ...customer, ...result } : customer);
       void queryClient.invalidateQueries({ queryKey: queryKeys.customers.list() });
       void queryClient.invalidateQueries({ queryKey: queryKeys.customers.history(customerId) });
-      toast.success(t("saved"));
     },
+    fields: (path) => ({ taxExempt: "customer-tax-exempt", taxExemptionId: "customer-tax-exemption-id" } as Record<string, string>)[path],
   });
+  const save = useCommand({ mutationFn: entry.save, onSuccess: () => toast.success(t("saved")) });
 
   return (
     <Card>
@@ -79,7 +69,7 @@ export function CustomerTaxExemptionCard({ customerId, taxExempt, taxExemptionId
                   checked={exempt}
                   disabled={save.isPending}
                   aria-describedby="customer-tax-exempt-help"
-                  onCheckedChange={setExempt}
+                  onCheckedChange={(on) => setDraft((current) => ({ ...current, taxExempt: on }))}
                 />
               )}
             />
@@ -91,14 +81,14 @@ export function CustomerTaxExemptionCard({ customerId, taxExempt, taxExemptionId
                   maxLength={EXEMPTION_NUMBER_MAX}
                   disabled={save.isPending}
                   autoComplete="off"
-                  onChange={(event) => setNumber(event.target.value)}
+                  onChange={(event) => setDraft((current) => ({ ...current, taxExemptionId: event.target.value }))}
                 />
               </Field>
             ) : null}
             {save.isError ? (
               <p role="alert" className="text-body text-destructive">{getServerFnError(save.error, r("actionFailed"))}</p>
             ) : null}
-            {dirty ? (
+            {entry.dirty ? (
               <Button type="button" loading={save.isPending} onClick={() => save.mutate()}>{t("save")}</Button>
             ) : null}
           </>
