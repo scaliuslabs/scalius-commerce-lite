@@ -100,6 +100,7 @@ One word per thing, in everything a merchant or a buyer reads (a test refuses th
 | Page message | `Alert`, with a tone variant |
 | Fields | [Fields](#fields) |
 | Choosing one option | `SearchableSelect`: `options` for a loaded list, or `load` and `queryKey` for a large one (searches on the server and pages). Its search never goes in the page URL. Never `NativeSelect`, Radix Select or a raw `<select>` (lint). A delivery address uses `LocationPicker`. |
+| A list of short values (tags, addresses, e-mails, codes) | `TagField` (`tag-field.tsx`), with `TagRules` for what parts and checks an entry; chips of values picked elsewhere are `TagList`. Never a row per value, a comma-separated input or a one-per-line box. A value that carries its own state or actions is a row |
 | Small edit or confirmation | `Dialog`: a bottom sheet on phones, centred from `sm` |
 | Destructive or irreversible confirmation | `AlertDialog`: no outside-click dismiss |
 | In-context preview | `Sheet` |

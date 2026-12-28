@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { seededName, savedSeededName } from "~/lib/seeded-names";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, Plus, X } from "lucide-react";
+import { ChevronRight, Plus } from "lucide-react";
 import { BangladeshPlacesNotice, useBangladeshPlacesMissing } from "./BangladeshPlacesNotice";
 import { UndeliveredCountries } from "./UndeliveredCountries";
 import { toast } from "~/lib/toast";
@@ -11,6 +11,9 @@ import { ChoiceField } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
 import { NumberTextInput } from "~/components/ui/number-input";
 import { SearchableSelect } from "~/components/ui/searchable-select";
+import { LateTagField } from "~/components/ui/late-tag-field";
+import { TagList } from "~/components/ui/tag-list";
+import { WORD_SEPARATOR } from "~/components/ui/tag-values";
 import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
 import { Textarea } from "~/components/ui/textarea";
 import { useHasPermission } from "~/contexts/PermissionContext";
@@ -509,24 +512,11 @@ function PlacePicker({
   return (
     <SettingsField id="zone-places" label={t("zonePlaces")} help={t("zonePlacesHelp")}>
       <div className="space-y-2">
-        {selected.length ? (
-          <ul className="flex flex-wrap gap-2" aria-label={t("placeCount", { count: selected.length })}>
-            {selected.map((item) => (
-              <li key={item.id} className="flex items-center gap-1 rounded-lg bg-secondary py-0.5 ps-2 text-body">
-                {item.parentName ? `${item.name}, ${item.parentName}` : item.name}
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={t("removePlace", { name: item.name })}
-                  onClick={() => onChange(selected.filter((other) => other.id !== item.id))}
-                >
-                  <X aria-hidden="true" />
-                </Button>
-              </li>
-            ))}
-          </ul>
-        ) : null}
+        <TagList
+          label={t("placeCount", { count: selected.length })}
+          items={selected.map((item) => ({ id: item.id, label: item.parentName ? `${item.name}, ${item.parentName}` : item.name }))}
+          onRemove={(id) => onChange(selected.filter((other) => other.id !== id))}
+        />
         {/* Any city, thana or area, searched on the server; picking one adds it. */}
         <SearchableSelect
           id="zone-places"
@@ -596,27 +586,21 @@ export interface CountryDraft {
   code: string;
   whole: boolean;
   adminAreas: string[];
-  /** As typed: prefixes separated by commas. */
-  postalPrefixes: string;
-}
-
-/** The prefixes typed for a country, as the API takes them. */
-function prefixesOf(country: CountryDraft): string[] {
-  return [...new Set(country.postalPrefixes.split(/[\s,;]+/).map((value) => value.trim().toUpperCase()).filter(Boolean))];
+  postalPrefixes: string[];
 }
 
 /** A zone's countries as the editor shows them. */
 export function countryDraftsOf(zone: { regions: ReadonlyArray<Pick<Zone["regions"][number], "countryCode" | "adminArea" | "postalPrefix">>; places: readonly Place[] } | null): CountryDraft[] {
   const byCode = new Map<string, CountryDraft>();
   for (const region of zone?.regions ?? []) {
-    const draft = byCode.get(region.countryCode) ?? { code: region.countryCode, whole: false, adminAreas: [], postalPrefixes: "" };
+    const draft = byCode.get(region.countryCode) ?? { code: region.countryCode, whole: false, adminAreas: [], postalPrefixes: [] };
     if (region.adminArea) draft.adminAreas.push(region.adminArea);
-    else if (region.postalPrefix) draft.postalPrefixes = draft.postalPrefixes ? `${draft.postalPrefixes}, ${region.postalPrefix}` : region.postalPrefix;
+    else if (region.postalPrefix) draft.postalPrefixes.push(region.postalPrefix);
     else draft.whole = true;
     byCode.set(region.countryCode, draft);
   }
   if ((zone?.places.length ?? 0) > 0 && !byCode.has(BD)) {
-    byCode.set(BD, { code: BD, whole: false, adminAreas: [], postalPrefixes: "" });
+    byCode.set(BD, { code: BD, whole: false, adminAreas: [], postalPrefixes: [] });
   }
   return [...byCode.values()].sort((left, right) => left.code.localeCompare(right.code));
 }
@@ -628,7 +612,7 @@ export function zoneRegionsBody(countries: readonly CountryDraft[], places: read
     if (country.code === BD) return [];
     return [
       ...country.adminAreas.map((adminArea) => ({ countryCode: country.code, adminArea })),
-      ...prefixesOf(country).map((postalPrefix) => ({ countryCode: country.code, postalPrefix })),
+      ...country.postalPrefixes.map((postalPrefix) => ({ countryCode: country.code, postalPrefix })),
     ];
   });
   const bangladeshPart = countries.some((country) => country.code === BD && !country.whole);
@@ -639,7 +623,7 @@ export function zoneRegionsBody(countries: readonly CountryDraft[], places: read
 export function countryIssue(country: CountryDraft, places: readonly Place[]): "partRequired" | "placesRequiredFor" | null {
   if (country.whole) return null;
   if (country.code === BD) return places.length > 0 ? null : "placesRequiredFor";
-  return country.adminAreas.length > 0 || prefixesOf(country).length > 0 ? null : "partRequired";
+  return country.adminAreas.length > 0 || country.postalPrefixes.length > 0 ? null : "partRequired";
 }
 
 /** "Bangladesh: Dhaka, Mirpur", "United States: CA, postal codes 941", "France". */
@@ -649,7 +633,7 @@ function regionSummary(zone: Zone, t: ReturnType<typeof useMessages<keyof typeof
     if (country.whole) return name;
     const parts = country.code === BD
       ? zone.places.length <= 2 ? zone.places.map((place) => place.name) : [t("placeCount", { count: zone.places.length })]
-      : [...country.adminAreas, ...(prefixesOf(country).length ? [t("postalSummary", { prefixes: prefixesOf(country).join(", ") })] : [])];
+      : [...country.adminAreas, ...(country.postalPrefixes.length ? [t("postalSummary", { prefixes: country.postalPrefixes.join(", ") })] : [])];
     return `${name}: ${parts.join(", ")}`;
   }).join(" · ") || t("noPlacesInZone");
 }
@@ -756,13 +740,21 @@ function CountryScope({
             label={t("postalPrefixes")}
             help={t("postalPrefixesHelp")}
           >
-            <Input
+            <LateTagField
               id={`${id}-postal`}
+              label={t("postalPrefixes")}
               value={country.postalPrefixes}
-              autoComplete="off"
-              inputMode="text"
-              aria-describedby={`${id}-postal-note`}
-              onChange={(event) => onChange({ ...country, postalPrefixes: event.target.value })}
+              rules={{
+                separator: WORD_SEPARATOR,
+                // As the database keeps one: letters and digits, at most 10.
+                read: (entry) => {
+                  const prefix = entry.toUpperCase();
+                  return /^[A-Z0-9]{1,10}$/.test(prefix) ? { value: prefix } : { problem: t("postalPrefixInvalid") };
+                },
+              }}
+              autoCapitalize="characters"
+              spellCheck={false}
+              onChange={(postalPrefixes) => onChange({ ...country, postalPrefixes })}
             />
           </SettingsField>
         </>
@@ -841,7 +833,7 @@ function ZoneForm({ zone, zones }: { zone: Zone | null; zones: Zone[] }) {
       ...current,
       countries: codes.map((code) => current.countries.find((country) => country.code === code)
         // A country another zone holds whole starts as part of it.
-        ?? { code, whole: !taken.whole.has(code), adminAreas: [], postalPrefixes: "" }),
+        ?? { code, whole: !taken.whole.has(code), adminAreas: [], postalPrefixes: [] }),
       places: codes.includes(BD) ? current.places : [],
     }));
   useSaveBar({
@@ -876,7 +868,6 @@ function ZoneForm({ zone, zones }: { zone: Zone | null; zones: Zone[] }) {
             search: t("countrySearch"),
             none: t("countryNone"),
             noneSelected: t("countryNoneSelected"),
-            remove: (country) => t("removeCountry", { country }),
           }}
           onChange={setCountries}
         />

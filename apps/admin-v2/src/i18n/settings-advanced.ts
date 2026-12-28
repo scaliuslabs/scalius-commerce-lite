@@ -8,8 +8,6 @@ export const advancedSettingsMessages = defineMessages({
     trustedInvalid: "Enter a full address like https://chat.example.com",
     trustedHttps: "Use https.",
     trustedPath: "Enter just the site address, without a path.",
-    trustedDuplicate: "This website is already listed.",
-    trustedEmpty: "No websites added.",
     trustedLoad: "Trusted websites",
     imageHostsLabel: "Image hosts",
     imageHostsPaymentOnly: "Blocked on payment pages only",
@@ -24,7 +22,8 @@ export const advancedSettingsMessages = defineMessages({
     imagesHost: "Image host",
     imagesHostHelp: "Leave empty to use the default host.",
     imagesAliases: "Old image hosts",
-    imagesAliasesHelp: "One per line. Old links from these hosts keep working.",
+    imagesAliasesHelp: "Old links from these hosts keep working.",
+    imagesAliasInvalid: "Enter a host like old.yourshop.com",
     imagesLoad: "Image delivery",
 
     signInTitle: "Sign-in and access",
@@ -52,7 +51,6 @@ export const advancedSettingsMessages = defineMessages({
     cookieDomainHelp: "e.g. yourshop.com. Leave empty if unsure.",
     cookieDomainInvalid: "Use a domain like yourshop.com",
     corsLabel: "Sites allowed to call your store",
-    corsLimit: "You can add up to {count} sites.",
     platformLoad: "Sign-in and access",
 
     roomTitle: "Database size",
@@ -80,8 +78,6 @@ export const advancedSettingsMessages = defineMessages({
     trustedInvalid: "https://chat.example.com এর মতো পুরো ঠিকানা দিন",
     trustedHttps: "https ব্যবহার করুন।",
     trustedPath: "শুধু সাইটের ঠিকানা দিন, পাথ ছাড়া।",
-    trustedDuplicate: "এই ওয়েবসাইট আগেই যোগ করা আছে।",
-    trustedEmpty: "কোনো ওয়েবসাইট যোগ করা হয়নি।",
     trustedLoad: "বিশ্বস্ত ওয়েবসাইট",
     imageHostsLabel: "ছবির সাইট",
     imageHostsPaymentOnly: "শুধু পেমেন্ট পেজে বন্ধ",
@@ -96,7 +92,8 @@ export const advancedSettingsMessages = defineMessages({
     imagesHost: "ছবির হোস্ট",
     imagesHostHelp: "ডিফল্ট হোস্ট ব্যবহার করতে খালি রাখুন।",
     imagesAliases: "পুরনো ছবির হোস্ট",
-    imagesAliasesHelp: "প্রতি লাইনে একটি। এসব হোস্টের পুরনো লিংক কাজ করবে।",
+    imagesAliasesHelp: "এসব হোস্টের পুরনো লিংক কাজ করবে।",
+    imagesAliasInvalid: "old.yourshop.com এর মতো একটি হোস্ট দিন",
     imagesLoad: "ছবি দেখানো",
 
     signInTitle: "সাইন ইন ও অ্যাক্সেস",
@@ -124,7 +121,6 @@ export const advancedSettingsMessages = defineMessages({
     cookieDomainHelp: "যেমন yourshop.com। নিশ্চিত না হলে খালি রাখুন।",
     cookieDomainInvalid: "yourshop.com এর মতো ডোমেইন দিন",
     corsLabel: "যেসব সাইট স্টোরে কল করতে পারবে",
-    corsLimit: "সর্বোচ্চ {count}টি সাইট যোগ করা যাবে।",
     platformLoad: "সাইন ইন ও অ্যাক্সেস",
 
     roomTitle: "ডেটাবেসের আকার",

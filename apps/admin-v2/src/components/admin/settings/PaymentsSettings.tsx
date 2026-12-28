@@ -5,11 +5,9 @@ import { ArrowDown, ArrowUp, Banknote, FileText, TriangleAlert, Wallet } from "l
 import { toast } from "~/lib/toast";
 import {
   deleteApiV1AdminSettingsStripe,
-  getApiV1AdminSettingsCheckoutFlow,
   postApiV1AdminSettingsPaymentMethods,
   postApiV1AdminSettingsProvidersByIdTest,
   postApiV1AdminSettingsStripe,
-  putApiV1AdminSettingsCheckoutFlow,
 } from "@scalius/api-client/sdk";
 import { getStripeCredentialEnvironment } from "@scalius/shared/payment-gateway-environment";
 import { cn } from "@scalius/shared/utils";
@@ -21,6 +19,9 @@ import { SecretField } from "./SecretField";
 import { useCurrency } from "~/hooks/use-currency";
 import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
 import { SearchableSelect } from "~/components/ui/searchable-select";
+import { Skeleton } from "~/components/ui/skeleton";
+import { LazyPart } from "~/components/admin/states/loading-sign";
+import { lazy } from "~/lib/lazy";
 import { Checkbox } from "~/components/ui/checkbox";
 import { ChoiceField } from "~/components/ui/field";
 import { useHasPermission } from "~/contexts/PermissionContext";
@@ -63,12 +64,12 @@ import {
   type MethodKey,
 } from "./payment-method-outcome";
 import { COD_METHOD, NET_TERMS_METHOD, paymentMethodRows, type PaymentMethodRow } from "./payment-method-rows";
-import { NetTermsPanel } from "./NetTermsPanel";
 import { DEFAULT_NET_TERMS_SETTINGS, netTermsNamesAnyone, type NetTermsSettings } from "@scalius/shared/net-terms";
 import { OfficialProviderMark, PROVIDER_MARKS, type ProviderMarkId } from "./provider-marks";
 import { AppIcon } from "~/components/admin/apps/AppIcon";
 import { appProviderSetupPath } from "~/components/admin/apps/app-sections";
 import { SettingsLoadFailure } from "./SettingsLoadFailure";
+import { useCanEditPayments, useCheckoutFlowForm, type CheckoutFlow } from "./checkout-flow-form";
 import { InlineError } from "~/components/admin/states/InlineError";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { MoneyInput, useWholeUnitPrices } from "../shared/MoneyInput";
@@ -82,10 +83,11 @@ import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { useCommand } from "~/lib/use-command";
 import { problemsAt, type SaveProblem } from "~/components/admin/shared/SaveBar";
 
+const NetTermsPanel = lazy(() => import("./NetTermsPanel").then((module) => ({ default: module.NetTermsPanel })));
+
 /** An app provider whose last test is unknown: only a test run here has anything to say. */
 const NOT_TESTABLE = { status: "none", testedAt: null, message: null } as const;
 
-type CheckoutFlow = Omit<ApiResult<typeof getApiV1AdminSettingsCheckoutFlow>, "revision">;
 type GatewayKey = "secretKey" | "publishableKey" | "webhookSecret";
 /**
  * Every key a built-in gateway needs before it can be turned on, and the
@@ -103,41 +105,9 @@ function useKeyList() {
     formatList(keys.map((key) => t(`key_${key as GatewayKey}`)), getLocale());
 }
 
-function useCanEditPayments() {
-  return useHasPermission(ADMIN_PERMISSIONS.SETTINGS_GENERAL_EDIT);
-}
-
 /** Whose account card payments go to: a permission of its own, off for Managers. */
 function useCanEditPaymentKeys() {
   return useHasPermission(ADMIN_PERMISSIONS.SETTINGS_PAYMENT_KEYS_EDIT);
-}
-
-/** The checkout flow (guest checkout, gateways, advance payment, when downloads are sent). */
-export function useCheckoutFlowForm(problems?: (draft: CheckoutFlow) => SaveProblem[], label?: string) {
-  const common = useMessages(settingsMessages);
-  return useSettingsForm<CheckoutFlow, CheckoutFlow>({
-    label,
-    queryKey: checkoutFlowQuery.queryKey,
-    fetchFn: checkoutFlowQuery.queryFn,
-    saveFn: (draft, expectedRevision, changed) =>
-      apiData(putApiV1AdminSettingsCheckoutFlow({
-        body: {
-          // The API asks for these four with every change.
-          guestCheckoutEnabled: draft.guestCheckoutEnabled,
-          checkoutMode: draft.checkoutMode,
-          partialPaymentEnabled: draft.partialPaymentEnabled,
-          partialPaymentAmount: draft.partialPaymentAmount,
-          ...changed(({ requireFullBillingAddress, requireTermsAcceptance, autoFulfilMode }) => ({ requireFullBillingAddress, requireTermsAcceptance, autoFulfilMode })),
-          expectedRevision,
-        },
-      })),
-    resolveSavedValues: (saved) => saved,
-    invalidateQueryKeys: [queryKeys.settings.checkoutReadiness(), paymentMethodsQuery.queryKey],
-    defaultValues: {} as CheckoutFlow,
-    errorMessage: common("saveFailed"),
-    canEdit: useCanEditPayments(),
-    problems,
-  });
 }
 
 function usableMethods(methods: PaymentMethods | undefined) {
@@ -681,11 +651,13 @@ export function PaymentMethodsCard() {
           />
         </label>
         {invoiceRow && selected ? (
-          <NetTermsPanel
-            value={values.netTerms ?? DEFAULT_NET_TERMS_SETTINGS}
-            disabled={!canEdit}
-            onChange={(netTerms) => setValues((draft) => ({ ...draft, netTerms }))}
-          />
+          <LazyPart fallback={<Skeleton className="h-64 w-full" />}>
+            <NetTermsPanel
+              value={values.netTerms ?? DEFAULT_NET_TERMS_SETTINGS}
+              disabled={!canEdit}
+              onChange={(netTerms) => setValues((draft) => ({ ...draft, netTerms }))}
+            />
+          </LazyPart>
         ) : null}
       </li>
     );

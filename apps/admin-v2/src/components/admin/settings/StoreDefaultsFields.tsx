@@ -1,12 +1,13 @@
 /** Store-default editing controls load inside the existing SettingsDialog/save scope. */
 import { useMemo, useState } from "react";
-import { Search, X } from "lucide-react";
+import { Search } from "lucide-react";
 import { getCountries, getCountryCallingCode } from "@scalius/shared/customer-utils";
 import { SYSTEM_WEIGHT_UNITS, type UnitSystem, type WeightUnit } from "@scalius/shared/store-defaults";
 import { postApiV1AdminSettingsStoreDefaults, putApiV1AdminSettingsAllowedCountries } from "@scalius/api-client/sdk";
 import { Input } from "~/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
 import { SearchableSelect } from "~/components/ui/searchable-select";
+import { TagList } from "~/components/ui/tag-list";
 import { useHasPermission } from "~/contexts/PermissionContext";
 import { useSettingsForm } from "~/hooks/use-settings-form";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
@@ -168,23 +169,11 @@ export function CountryFields() {
           </label>
         ))}
       </RadioGroup>
-      {selected.length > 0 ? (
-        <div className="flex flex-wrap gap-1.5">
-          {selected.map((code) => (
-            <span key={code} className="inline-flex items-center gap-1 rounded-lg bg-secondary py-0.5 ps-2 pe-0.5 text-body text-secondary-foreground">
-              {countryName(code)}
-              <button
-                type="button"
-                aria-label={t("removeCountry", { country: countryName(code) })}
-                className="grid size-8 place-items-center rounded-full hover:bg-muted-foreground/20 sm:size-6"
-                onClick={() => toggle(code)}
-              >
-                <X className="size-3.5" aria-hidden="true" />
-              </button>
-            </span>
-          ))}
-        </div>
-      ) : null}
+      <TagList
+        label={t(values.allowedCountriesMode === "include" ? "onlySelected" : "allExceptSelected")}
+        items={selected.map((code) => ({ id: code, label: countryName(code) }))}
+        onRemove={(code) => toggle(code as Country)}
+      />
       <div className="relative">
         <Search className="pointer-events-none absolute inset-s-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
         <Input

@@ -308,7 +308,7 @@ export const catalogueImageHostsQuery = {
 
 export interface MediaValues {
   canonicalCdnUrl: string;
-  aliases: string;
+  aliases: string[];
 }
 
 export const mediaQuery = {
@@ -321,7 +321,7 @@ export const mediaQuery = {
     };
     return {
       canonicalCdnUrl: data.canonicalCdnUrl ?? "",
-      aliases: (data.canonicalHostAliases ?? []).join("\n"),
+      aliases: data.canonicalHostAliases ?? [],
       revision: data.revision,
     };
   },

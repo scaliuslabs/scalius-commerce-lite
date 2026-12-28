@@ -42,7 +42,7 @@ import { settingsMessages } from "~/i18n/settings";
 import { checkoutMessages } from "~/i18n/settings-checkout";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { useSaveBar, problemsAt } from "../shared/SaveBar";
-import { useCheckoutFlowForm } from "./PaymentsSettings";
+import { useCheckoutFlowForm } from "./checkout-flow-form";
 import { SettingsLoadFailure } from "./SettingsLoadFailure";
 import { SettingsCard, SettingsDialog, SettingsField, SettingsRow, SettingsCardLoading } from "./SettingsPage";
 import { SettingsCheckbox } from "./SettingsCheckbox";

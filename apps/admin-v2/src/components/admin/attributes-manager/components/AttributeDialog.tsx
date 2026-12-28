@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { PresenceSlot, announceSave, presenceKey } from "~/lib/realtime/store";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { X } from "lucide-react";
 import { toast } from "~/lib/toast";
 import { getApiV1AdminAttributes, patchApiV1AdminResourcesAttributesById, postApiV1AdminResourcesAttributes } from "@scalius/api-client/sdk";
 import { Button } from "~/components/ui/button";
-import { Badge } from "~/components/ui/badge";
+import { TagField } from "~/components/ui/tag-field";
+import { PHRASE_SEPARATOR } from "~/components/ui/tag-values";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "~/components/ui/dialog";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
@@ -103,8 +103,7 @@ export function AttributeDialog({ open, attribute, onOpenChange }: AttributeDial
   const change = (patch: Partial<typeof draft>) => setDraft((current) => ({ ...current, ...patch }));
   const [converting, setConverting] = useState(false);
   const hasPresets = valueType === "text" || valueType === "enum";
-  const [draftValue, setDraftValue] = useState("");
-  const [duplicate, setDuplicate] = useState<string | null>(null);
+  const [pendingValue, setPendingValue] = useState(false);
   const [checked, setChecked] = useState({ name: false, slug: false });
   const [serverError, setServerError] = useState<{ field: "slug" | "form"; message: string } | null>(null);
 
@@ -138,21 +137,9 @@ export function AttributeDialog({ open, attribute, onOpenChange }: AttributeDial
     }
   };
 
-  const dirty = entry.dirty || draftValue.trim() !== "";
+  const dirty = entry.dirty || (hasPresets && pendingValue);
   // Esc, an outside click or Cancel with unsaved edits asks first.
   const { requestClose, discardDialog } = useDirtyDialogClose({ dirty, busy: entry.saving, onClose });
-
-  const addValue = () => {
-    const value = draftValue.trim();
-    if (!value) return;
-    const existing = options.find((option) => option.toLowerCase() === value.toLowerCase());
-    if (existing) {
-      setDuplicate(existing);
-      return;
-    }
-    change({ options: [...options, value] });
-    setDraftValue("");
-  };
 
   return (
     <>
@@ -264,48 +251,19 @@ export function AttributeDialog({ open, attribute, onOpenChange }: AttributeDial
               </Field>
             </FieldRow>
             {hasPresets ? (
-            <div className="flex flex-col gap-2">
-            <Field id="attribute-value" label={t("presetValues")} help={duplicate ? t("valueAlreadyAdded", { value: duplicate }) : t("presetValuesHint")}>
-              <div className="flex gap-2">
-                <Input
-                  id="attribute-value"
-                  maxLength={100}
-                  value={draftValue}
-                  aria-describedby="attribute-value-help"
-                  onChange={(event) => {
-                    setDraftValue(event.target.value);
-                    setDuplicate(null);
+              <Field id="attribute-value" label={t("presetValues")} help={t("presetValuesHint")}>
+                <TagField
+                  label={t("presetValues")}
+                  placeholder={t("addValue")}
+                  value={options}
+                  rules={{
+                    separator: PHRASE_SEPARATOR,
+                    read: (entry) => (entry.length <= 100 ? { value: entry } : { problem: t("valueTooLong") }),
                   }}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") {
-                      event.preventDefault();
-                      addValue();
-                    }
-                  }}
+                  onTextChange={(text) => setPendingValue(text.trim() !== "")}
+                  onChange={(next) => change({ options: next })}
                 />
-                <Button type="button" variant="outline" onClick={addValue} disabled={!draftValue.trim()}>
-                  {t("addValue")}
-                </Button>
-              </div>
-            </Field>
-              {options.length > 0 ? (
-                <div className="flex flex-wrap gap-1.5">
-                  {options.map((option) => (
-                    <Badge key={option} variant="secondary">
-                      {option}
-                      <button
-                        type="button"
-                        onClick={() => change({ options: options.filter((item) => item !== option) })}
-                        aria-label={t("removeValue", { value: option })}
-                        className="ms-1 rounded-full"
-                      >
-                        <X className="size-3" />
-                      </button>
-                    </Badge>
-                  ))}
-                </div>
-              ) : null}
-            </div>
+              </Field>
             ) : null}
             <div className="flex items-center justify-between gap-4 rounded-lg border p-3">
               <div>

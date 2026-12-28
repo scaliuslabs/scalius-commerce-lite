@@ -148,7 +148,6 @@ export const inboxMessages = defineMessages({
     archiveReplyHelp: "It will no longer appear in the reply picker. Existing messages stay unchanged.",
     cancel: "Cancel",
     addProduct: "Add product",
-    removeProduct: "Remove product",
     product: "Product",
     variant: "Variant",
 
@@ -335,7 +334,6 @@ export const inboxMessages = defineMessages({
     archiveReplyHelp: "উত্তরের তালিকায় এটি আর থাকবে না। আগের মেসেজ বদলাবে না।",
     cancel: "বাতিল",
     addProduct: "পণ্য যোগ করুন",
-    removeProduct: "পণ্য সরান",
     product: "পণ্য",
     variant: "ভ্যারিয়েন্ট",
 

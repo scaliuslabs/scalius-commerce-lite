@@ -94,7 +94,7 @@ export const SETTINGS_CARDS = [
   { page: "privacy", card: "customerData" },
   { page: "notifications", card: "customerNotifications", subPage: "customerMessages", anchors: ["customer-rule-"] },
   { page: "notifications", card: "browserNotifications", subPage: "customerMessages" },
-  { page: "notifications", card: "staffNotifications", subPage: "staffAlerts", anchors: ["staff-email-"] },
+  { page: "notifications", card: "staffNotifications", subPage: "staffAlerts", anchors: ["staff-emails"] },
   { page: "notifications", card: "sending", subPage: "sending", anchors: ["sending-"] },
   { page: "notifications", card: "chatApps", subPage: "sending" },
   { page: "webhooks", card: "webhooks" },

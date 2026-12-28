@@ -1,7 +1,6 @@
 import { isEmailAddress } from "@scalius/shared/text-scan";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Plus, X } from "lucide-react";
 import { isTemplatedNotificationType, type NotificationType } from "@scalius/core/modules/notifications/browser";
 import {
   getApiV1AdminSettingsAuth,
@@ -23,6 +22,7 @@ import { Input } from "~/components/ui/input";
 import { SAVED_SECRET, SecretField } from "./SecretField";
 import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
 import { SearchableSelect } from "~/components/ui/searchable-select";
+import { LateTagField } from "~/components/ui/late-tag-field";
 import { useHasPermission, usePermissions } from "~/contexts/PermissionContext";
 import { useSettingsForm } from "~/hooks/use-settings-form";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
@@ -278,10 +278,7 @@ export function CustomerNotificationsCard() {
 
 const STAFF_EMAILS_MAX = 10;
 
-function staffEmailValid(email: string): boolean {
-  const trimmed = email.trim();
-  return !trimmed || isEmailAddress(trimmed, { forbiddenCharacters: "<>" });
-}
+const staffEmailValid = (email: string) => isEmailAddress(email, { forbiddenCharacters: "<>" });
 
 export function StaffNotificationsCard() {
   const t = useMessages(notificationsMessages);
@@ -297,24 +294,21 @@ export function StaffNotificationsCard() {
       apiData(putApiV1AdminSettingsNotificationChannelsAdminChannels({
         body: {
           channels: serializeAdminNotificationConfig(buildAdminNotificationConfig(draft.adminChannels)),
-          emailRecipients: draft.staffEmailRecipients.map((email) => email.trim()).filter(Boolean),
+          emailRecipients: draft.staffEmailRecipients,
           expectedRevision,
         },
       })),
     defaultValues: {} as CustomerRules,
     errorMessage: common("saveFailed"),
     canEdit,
-    problems: (draft) => problemsAt(Object.fromEntries((draft.staffEmailRecipients ?? []).map((email, index) =>
-      [`staff-email-${index}`, !staffEmailValid(email) && t("staffEmailInvalid")]))),
-    fields: (path) => (path.startsWith("emailRecipients.") ? `staff-email-${path.split(".")[1]}` : undefined),
+    // An address saved before the field checked them.
+    problems: (draft) => problemsAt({ "staff-emails": !(draft.staffEmailRecipients ?? []).every(staffEmailValid) && t("staffEmailInvalid") }),
+    fields: (path) => (path.startsWith("emailRecipients") ? "staff-emails" : undefined),
   });
   if (isLoadError) return <SettingsLoadFailure title={t("loadRules")} onRetry={refetch} />;
   if (!values.adminChannels) return <SettingsCardLoading />;
   const config = buildAdminNotificationConfig(values.adminChannels);
   const pushReady = isReady(values.push);
-  const recipients = values.staffEmailRecipients;
-  const setRecipients = (update: (current: string[]) => string[]) =>
-    setValues((draft) => ({ ...draft, staffEmailRecipients: update(draft.staffEmailRecipients) }));
   return (
     <SettingsCard id="staffNotifications" title={t("staffTitle")} description={t("staffDescription")}>
       <RulesTable
@@ -342,58 +336,26 @@ export function StaffNotificationsCard() {
           <Link to="/admin/account" hash="this-device">{push("settingsOpen")}</Link>
         </Button>
       </div>
-      <div className="space-y-3 border-t border-border pt-4">
-        <div className="space-y-1">
-          <h3 className="text-heading-sm">{t("staffEmails")}</h3>
-          <p className="text-body text-muted-foreground">{t("staffEmailsHelp")}</p>
-        </div>
-        {recipients.map((email, index) => (
-          <div key={index} className="flex items-start gap-2">
-            <div className="min-w-0 flex-1">
-              <SettingsField
-                id={`staff-email-${index}`}
-                label={<span className="sr-only">{t("staffEmail", { number: index + 1 })}</span>}
-              >
-                <Input
-                  id={`staff-email-${index}`}
-                  type="email"
-                  inputMode="email"
-                  autoComplete="off"
-                  // A row the merchant just added is where they type next.
-                  autoFocus={!email && index === recipients.length - 1}
-                  value={email}
-                  disabled={!canEdit}
-                  placeholder="name@example.com"
-                  onChange={(event) =>
-                    setRecipients((current) => current.map((value, at) => (at === index ? event.target.value : value)))}
-                />
-              </SettingsField>
-            </div>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="mt-1.5"
-              disabled={!canEdit}
-              aria-label={t("removeStaffEmail", { email: email || t("staffEmail", { number: index + 1 }) })}
-              onClick={() => setRecipients((current) => current.filter((_, at) => at !== index))}
-            >
-              <X aria-hidden="true" />
-            </Button>
-          </div>
-        ))}
-        {recipients.length < STAFF_EMAILS_MAX ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={!canEdit}
-            onClick={() => setRecipients((current) => [...current, ""])}
-          >
-            <Plus aria-hidden="true" />
-            {t("addStaffEmail")}
-          </Button>
-        ) : null}
+      <div className="border-t border-border pt-4">
+        <SettingsField id="staff-emails" label={t("staffEmails")} help={t("staffEmailsHelp")}>
+          <LateTagField
+            id="staff-emails"
+            label={t("staffEmails")}
+            value={values.staffEmailRecipients}
+            readOnly={!canEdit}
+            rules={{
+              separator: /[\s,;<>]+/,
+              read: (entry) => (staffEmailValid(entry) ? { value: entry } : { problem: t("staffEmailInvalid") }),
+            }}
+            max={STAFF_EMAILS_MAX}
+            inputMode="email"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            placeholder="name@example.com"
+            onChange={(staffEmailRecipients) => setValues((draft) => ({ ...draft, staffEmailRecipients }))}
+          />
+        </SettingsField>
       </div>
     </SettingsCard>
   );

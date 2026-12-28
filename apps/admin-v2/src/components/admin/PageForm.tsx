@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import { presenceKey } from "~/lib/realtime/store";
 import { useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
@@ -12,6 +12,7 @@ import { Textarea } from "../ui/textarea";
 import { Alert, AlertDescription, AlertTitle } from "../ui/alert";
 import { Checkbox } from "../ui/checkbox";
 import { SearchableSelect } from "../ui/searchable-select";
+import { LateTagField } from "../ui/late-tag-field";
 import { FormContainer } from "@/components/admin/shared/FormContainer";
 import { RecordField, RecordImageCard, RichTextRecordField, ViewOnStoreButton } from "@/components/admin/shared/record-fields";
 import { RecordSearchListing } from "@/components/admin/search-listing/RecordSearchListing";
@@ -46,34 +47,6 @@ interface PageFormProps {
   /** Where the back arrow goes instead of the list (a page opened from Settings → Policies). */
   backUrl?: string;
   contentType?: "page" | "article";
-}
-
-function ArticleTagsInput({ value, onChange }: { value: string[]; onChange: (value: string[]) => void }) {
-  const t = useMessages(pageFormMessages);
-  const [draft, setDraft] = useState(() => value.join(", "));
-
-  return (
-    <Input
-      placeholder={t("tagsPlaceholder")}
-      value={draft}
-      onChange={(event) => {
-        const nextDraft = event.target.value;
-        setDraft(nextDraft);
-        const seen = new Set<string>();
-        onChange(
-          nextDraft
-            .split(",")
-            .map((tag) => tag.trim())
-            .filter((tag) => {
-              const normalized = tag.toLocaleLowerCase("en-US");
-              if (!tag || seen.has(normalized)) return false;
-              seen.add(normalized);
-              return true;
-            }),
-        );
-      }}
-    />
-  );
 }
 
 export function PageForm({ defaultValues, isEdit = false, contentType = "page", backUrl }: PageFormProps) {
@@ -290,10 +263,20 @@ export function PageForm({ defaultValues, isEdit = false, contentType = "page", 
                   {(field) => <Input value={field.value ?? ""} onChange={(event) => field.onChange(event.target.value || null)} />}
                 </RecordField>
                 <RecordField
-                  control={form.control} name="tags" label={t("tags")} help={t("tagsHelp")}
+                  control={form.control} name="tags" label={t("tags")}
                   readOnly={!canSave} saved={formatList(saved.tags ?? [], getLocale())}
                 >
-                  {(field) => <ArticleTagsInput value={field.value} onChange={field.onChange} />}
+                  {(field) => (
+                    <LateTagField
+                      label={t("tags")}
+                      value={field.value ?? []}
+                      max={20}
+                      rules={{ read: (tag) => (tag.length <= 60 ? { value: tag } : { problem: t("tagTooLong") }) }}
+                      placeholder={t("tagsPlaceholder")}
+                      onChange={field.onChange}
+                      onBlur={field.onBlur}
+                    />
+                  )}
                 </RecordField>
               </CardContent>
             </Card>

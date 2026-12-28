@@ -11,7 +11,6 @@ import { Label } from "~/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Switch } from "~/components/ui/switch";
-import { Textarea } from "~/components/ui/textarea";
 import { useMessages } from "~/i18n";
 import { reviewsMessages } from "~/i18n/reviews";
 import { getServerFnError } from "~/lib/api-helpers";
@@ -25,11 +24,14 @@ import {
   type ReviewSettingsForm,
 } from "./reviews-api";
 import { Field } from "~/components/ui/field";
+import { TagField } from "~/components/ui/tag-field";
+import { PHRASE_SEPARATOR } from "~/components/ui/tag-values";
+import { REVIEW_LIMITS } from "@scalius/shared/reviews";
 import { useDirtyDialogClose } from "~/components/admin/shared/use-dirty-dialog-close";
 import { useRecordDialog } from "~/hooks/use-record-dialog";
 
 /** Under the skeleton while the settings load. */
-const LOADING: ReviewSettingsForm = { enabled: false, moderation: "auto", requestsEnabled: false, requestDelayDays: "", blockWords: "" };
+const LOADING: ReviewSettingsForm = { enabled: false, moderation: "auto", requestsEnabled: false, requestDelayDays: "", blockWords: [] };
 
 /** The body of settings the dialog has checked. */
 function settingsFields(form: ReviewSettingsForm) {
@@ -196,17 +198,21 @@ function SettingsForm({
         </fieldset>
 
         <div className="border-t pt-4">
-          <Field
-            id={ids.words}
-            label={t("blockWords")}
-            help={t("blockWordsHelp")}
-            error={invalid === "blockWordsTooMany" || invalid === "blockWordTooLong" ? t(invalid) : undefined}
-          >
-            <Textarea
-              rows={4}
+          <Field id={ids.words} label={t("blockWords")} help={t("blockWordsHelp")}>
+            <TagField
+              label={t("blockWords")}
+              placeholder={t("blockWordPlaceholder")}
               disabled={saving}
               value={form.blockWords}
-              onChange={(event) => set("blockWords", event.target.value)}
+              max={REVIEW_LIMITS.blockWords}
+              rules={{
+                separator: PHRASE_SEPARATOR,
+                read: (entry) => {
+                  const word = entry.replace(/\s+/g, " ");
+                  return Array.from(word).length <= REVIEW_LIMITS.blockWordLength ? { value: word } : { problem: t("blockWordTooLong") };
+                },
+              }}
+              onChange={(blockWords) => set("blockWords", blockWords)}
             />
           </Field>
         </div>

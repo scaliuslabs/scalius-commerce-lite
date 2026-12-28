@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "~/lib/toast";
 import {
+  CUSTOM_FIELD_CHOICES_MAX,
   CUSTOM_FIELD_MERCHANT_NAMESPACE,
   CUSTOM_FIELD_SCALAR_TYPES,
   customFieldBoundKind,
@@ -39,7 +40,8 @@ import { Input } from "~/components/ui/input";
 import { NumberTextInput } from "~/components/ui/number-input";
 import { Label } from "~/components/ui/label";
 import { SearchableSelect } from "~/components/ui/searchable-select";
-import { Textarea } from "~/components/ui/textarea";
+import { TagField } from "~/components/ui/tag-field";
+import { PHRASE_SEPARATOR } from "~/components/ui/tag-values";
 import { useCurrency } from "~/hooks/use-currency";
 import { useMessages } from "~/i18n";
 import { customFieldMessages, type CustomFieldMessageKey } from "~/i18n/custom-fields";
@@ -67,7 +69,7 @@ interface Draft {
   min: string;
   max: string;
   regex: string;
-  choices: string;
+  choices: string[];
   to: string;
 }
 
@@ -106,7 +108,7 @@ function draftOf(definition: CustomFieldDefinition | null, context: BoundContext
     min: definition ? boundDraft(definition.type, definition.validations.min, context) : "",
     max: definition ? boundDraft(definition.type, definition.validations.max, context) : "",
     regex: definition?.validations.regex ?? "",
-    choices: definition?.validations.choices?.join("\n") ?? "",
+    choices: [...definition?.validations.choices ?? []],
     to: definition?.validations.to ?? "",
   };
 }
@@ -129,12 +131,11 @@ function validationsOf(draft: Draft, context: BoundContext): CustomFieldWireVali
     return value;
   };
   const kind = customFieldBoundKind(type);
-  const choices = draft.choices.split("\n").map((choice) => choice.trim()).filter(Boolean);
   return {
     min: kind ? bound(draft.min) : null,
     max: kind ? bound(draft.max) : null,
     regex: customFieldSupportsRegex(type) && draft.regex.trim() ? draft.regex.trim() : null,
-    choices: customFieldSupportsChoices(type) && choices.length > 0 ? choices : null,
+    choices: customFieldSupportsChoices(type) && draft.choices.length > 0 ? draft.choices : null,
     ...(draft.itemType === "object_reference" ? { to: draft.to.trim() } : {}),
   };
 }
@@ -338,7 +339,7 @@ export function CustomFieldDefinitionDialog({ ownerType, definition, open, onOpe
                 onValueChange={(value) => {
                   const next = CUSTOM_FIELD_SCALAR_TYPES.find((item) => item === value);
                   if (!next) return;
-                  setDraft((current) => ({ ...current, itemType: next, list: LISTABLE.has(next) && current.list, min: "", max: "", regex: "", choices: "", to: "" }));
+                  setDraft((current) => ({ ...current, itemType: next, list: LISTABLE.has(next) && current.list, min: "", max: "", regex: "", choices: [], to: "" }));
                   setErrors({});
                 }}
                 options={CUSTOM_FIELD_SCALAR_TYPES.map((item) => ({ value: item, label: t(`type.${item}` as CustomFieldMessageKey) }))}
@@ -408,11 +409,14 @@ export function CustomFieldDefinitionDialog({ ownerType, definition, open, onOpe
                 ) : null}
                 {customFieldSupportsChoices(type) ? (
                   <Field id="custom-field-definition-choices" label={t("choices")} help={t("choicesHelp")} error={errors.choices}>
-                    <Textarea
+                    <TagField
                       id="custom-field-definition-choices"
-                      rows={3}
+                      label={t("choices")}
+                      placeholder={t("addItem")}
                       value={draft.choices}
-                      onChange={(event) => set("choices", event.target.value)}
+                      max={CUSTOM_FIELD_CHOICES_MAX}
+                      rules={{ separator: PHRASE_SEPARATOR, key: (choice) => choice }}
+                      onChange={(choices) => set("choices", choices)}
                     />
                   </Field>
                 ) : null}

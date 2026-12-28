@@ -1,9 +1,8 @@
 import { useState } from "react";
 import { seededName } from "~/lib/seeded-names";
-import { useQuery } from "@tanstack/react-query";
-import { X } from "lucide-react";
-import { Button } from "~/components/ui/button";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { SearchableSelect } from "~/components/ui/searchable-select";
+import { TagList } from "~/components/ui/tag-list";
 import {
   deliveryLocationByIdQueryOptions,
   deliveryLocationLoader,
@@ -13,21 +12,6 @@ import { queryKeys } from "~/lib/query-keys";
 import { useMessages } from "~/i18n";
 import { customerSegmentMessages } from "~/i18n/customer-segments";
 import { SEGMENT_VALUES_MAX } from "./segment-draft";
-
-/** A chosen place, named from the search that found it or looked up by its id. */
-function PlaceChip({ id, name, disabled, onRemove }: { id: string; name?: string; disabled: boolean; onRemove: () => void }) {
-  const t = useMessages(customerSegmentMessages);
-  const lookup = useQuery({ ...deliveryLocationByIdQueryOptions(id), enabled: !name });
-  const label = name ?? lookup.data?.name ?? id;
-  return (
-    <li className="flex min-w-0 items-center gap-1 rounded-lg bg-secondary py-0.5 ps-2 text-body">
-      <span className="min-w-0 break-words">{label}</span>
-      <Button type="button" variant="ghost" size="icon-sm" disabled={disabled} aria-label={t("removePlace", { name: label })} onClick={onRemove}>
-        <X aria-hidden="true" />
-      </Button>
-    </li>
-  );
-}
 
 /**
  * Cities or thanas for a segment filter: chips for the chosen ones and a
@@ -53,22 +37,23 @@ export function LocationIdsPicker({
   const t = useMessages(customerSegmentMessages);
   // Names of places found by the search, so a new chip needs no lookup.
   const [names] = useState(() => new Map<string, string>());
+  // A saved place's name is looked up by its id.
+  const queryClient = useQueryClient();
+  const unnamed = ids.filter((placeId) => !names.has(placeId));
+  const saved = useQuery({
+    queryKey: [...queryKeys.settings.deliveryLocations(), "names", unnamed],
+    queryFn: () => Promise.all(unnamed.map((placeId) => queryClient.ensureQueryData(deliveryLocationByIdQueryOptions(placeId)))),
+    enabled: unnamed.length > 0,
+  });
   const full = ids.length >= SEGMENT_VALUES_MAX;
   return (
     <div className="space-y-2">
-      {ids.length > 0 ? (
-        <ul className="flex flex-wrap gap-1.5" aria-label={t(type === "city" ? "field.city" : "field.zone")}>
-          {ids.map((placeId) => (
-            <PlaceChip
-              key={placeId}
-              id={placeId}
-              name={names.get(placeId)}
-              disabled={disabled}
-              onRemove={() => onChange(ids.filter((other) => other !== placeId))}
-            />
-          ))}
-        </ul>
-      ) : null}
+      <TagList
+        label={t(type === "city" ? "field.city" : "field.zone")}
+        disabled={disabled}
+        items={ids.map((placeId) => ({ id: placeId, label: names.get(placeId) ?? saved.data?.find((place) => place?.id === placeId)?.name ?? placeId }))}
+        onRemove={(placeId) => onChange(ids.filter((other) => other !== placeId))}
+      />
       <SearchableSelect
         id={id}
         value=""
