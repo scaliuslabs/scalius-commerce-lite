@@ -248,7 +248,7 @@ What decides the rate on PostgreSQL, measured with it on one 64-core machine (28
 | 160 buyers of different products | 379 | 792 |
 | 48 buyers of one product | 105 | 250 |
 
-Planning is five sixths of the database's time for an order, and `--plans kept` (a named statement is planned once a connection) saves it. After that the disk that confirms each commit is the limit, not the processor. No order was refused or lost and no product oversold in any run.
+Planning is most of the database's time for an order. The store names the statements it sends again and again, so they are planned once a connection (`--plans new` shows the rate without), as long as connections last: behind Hyperdrive or a pooler that keeps names ([DATABASE-PORTABILITY.md](./DATABASE-PORTABILITY.md#runtime-contract)). After that the disk that confirms each commit is the limit, not the processor. No order was refused or lost and no product oversold in any run.
 
 ## Findings
 
