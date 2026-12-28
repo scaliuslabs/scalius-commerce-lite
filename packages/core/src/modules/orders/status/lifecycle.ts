@@ -560,6 +560,7 @@ async function attemptOrderStatusChange(
     const unplaced = changed && currentStatus === OrderStatus.INCOMPLETE && nextStatus === OrderStatus.CANCELLED
         ? await db.select().from(orders).where(eq(orders.id, orderId)).get()
         : undefined;
+    const savedCheckout = unplaced ? await abandonedCheckoutInsert(db, unplaced, { byStaff: true }) : [];
     const inventory = await prepareInventoryForStatusChange(db, orderId, nextStatus);
     // The change took effect: every dependent write after the CAS is conditioned on it.
     const landed = sql`EXISTS (
@@ -601,7 +602,7 @@ async function attemptOrderStatusChange(
             version: newVersion,
             updatedAt: sql`unixepoch()`,
         }).where(eq(orders.id, orderId)) as SQLiteBatchItem);
-        if (unplaced) statements.push(abandonedCheckoutInsert(db, unplaced, { byStaff: true }) as SQLiteBatchItem);
+        if (unplaced) statements.push(...savedCheckout);
         else if (currentStatus === OrderStatus.INCOMPLETE) statements.push(checkoutPlacedLine(db, orderId) as SQLiteBatchItem);
     }
     if (isDeliveredOrCompleted) statements.push(manualDeliveryEvidenceUpdate(db, orderId));

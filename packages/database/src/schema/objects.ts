@@ -62,6 +62,7 @@ export const objectRecords = sqliteTable("object_records", {
   ...(["k1", "k2", "k3", "k4"] as const).map((key) => index(`object_records_${key}`).on(table.typeId, table[key], table.id).where(sql`${table[key]} IS NOT NULL`)),
   ...(["u1", "u2"] as const).map((key) => uniqueIndex(`object_records_${key}`).on(table.typeId, table[key]).where(sql`${table[key]} IS NOT NULL`)),
   uniqueIndex("object_records_handle").on(table.typeId, table.handle).where(sql`${table.handle} IS NOT NULL`),
+  index("object_records_media_text").on(table.typeId, table.id).where(sql`instr(${table.dataJson}, 'media') > 0`),
   index("object_records_public_position").on(table.typeId, table.position, table.id).where(sql`${table.pub} = 1`),
   check("object_records_id_length", sql`length(${table.id}) BETWEEN 1 AND 128`),
   check("object_records_handle_shape", sql`${table.handle} IS NULL OR (length(${table.handle}) BETWEEN 1 AND 100 AND ${table.handle} NOT GLOB '*[^a-z0-9-]*' AND substr(${table.handle}, 1, 1) <> '-' AND substr(${table.handle}, length(${table.handle}), 1) <> '-')`),

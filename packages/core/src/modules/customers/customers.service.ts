@@ -22,6 +22,7 @@ import { nanoid } from "nanoid";
 import { currencyExponent } from "@scalius/shared/currency-policy";
 import { fromMinor } from "@scalius/shared/money";
 import { buyerContacts } from "./buyer-contacts";
+import { deleteThreadsOf } from "./customer-erasure";
 import { eraseOptOutContacts } from "./marketing-opt-outs";
 import { customerKind, findContactCustomer, guestRecordForContact, normalizeContactEmail, trustOrderPhones } from "./customer-identity";
 import { insertCustomer, isSignInChangedError, SIGN_IN_RECOVERY_DAYS, signInChangedConflict, trashCustomers, writeCustomerWhere, writeSignIn } from "./sign-in-writes";
@@ -918,8 +919,8 @@ async function findActiveCustomerWithPhone(db: Database, phone: string, exceptId
 
 /**
  * Trashes customers, or with `permanent` deletes them for good: nothing readable
- * of them stays, so an address that said no to marketing is left as its digest,
- * as an erasure leaves it (`env` holds the key; without it such a delete is refused).
+ * of them stays. Their threads with the store go, their files too; an address
+ * that said no to marketing is left as its digest, as an erasure leaves it (`env` holds the key; without it such a delete is refused).
  */
 export async function bulkDeleteCustomers(db: Database, ids: string[], permanent = false, actorId: string | null = null, env: MasterSecretEnvironment = {}): Promise<void> {
     if (ids.length === 0) return;
@@ -939,13 +940,16 @@ export async function bulkDeleteCustomers(db: Database, ids: string[], permanent
         }
         const records = await db.select({ phone: customers.phone, email: customers.email }).from(customers).where(inSet(customers.id)).all();
         const optOuts = await eraseOptOutContacts(db, env, await buyerContacts(db, records, inSet));
-        await db.batch([
+        await safeBatch(db, [
             ...optOuts,
+            // In trash first: only the threads of such a customer may go.
+            trashCustomers(db, and(inSet(customers.id), isNull(customers.deletedAt))!),
+            ...deleteThreadsOf(db, inSet),
             permanentDeleteRecord(db, actorId, inSet(customers.id)),
             db.delete(customerSessions).where(inSet(customerSessions.customerId)),
             db.delete(customerHistory).where(inSet(customerHistory.customerId)),
             db.delete(customers).where(inSet(customers.id)),
-        ] as unknown as Parameters<Database["batch"]>[0]);
+        ] as unknown as Parameters<typeof safeBatch>[1]);
     } else {
         // Already trashed, merged or erased records keep their own last word; logged before the write that hides who was live.
         const live = and(inSet(customers.id), isNull(customers.deletedAt), isNull(customers.erasedAt))!;

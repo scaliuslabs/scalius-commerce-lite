@@ -7,8 +7,11 @@
 //                  key = "document", value = JSON, revision = optimistic
 //                  concurrency counter (0 means "not stored yet").
 //   * validation - one zod schema. Reads merge stored fields over the declared
-//                  defaults and fail soft to the defaults with a masked warning;
-//                  writes throw `ValidationError`.
+//                  defaults; a stored value that does not parse reads as its own
+//                  default, with a masked warning, and costs no other field.
+//                  Writes throw `ValidationError`, and change only what they were
+//                  given: every other stored field stays as it is in the row,
+//                  the ones that do not parse or are not known here included.
 //   * secrets    - declared fields are encrypted with CREDENTIAL_ENCRYPTION_KEY
 //                  as v2 envelopes bound to (settings, document key, field), so
 //                  a ciphertext copied to another document or field does not
@@ -116,10 +119,13 @@ export interface SettingsDocumentReadResult<T> {
   /** Whether a row exists (it may still have failed validation). */
   stored: boolean;
   /**
-   * A stored row that is not JSON or fails validation; `value` is then the
-   * defaults. Checkout authority readers must refuse rather than guess.
+   * A stored row that is not JSON, or has a value that does not parse; `value`
+   * then has the default in its place. Checkout authority readers must refuse
+   * rather than guess.
    */
   invalid: boolean;
+  /** The stored fields that do not parse: each stays in the row until a save gives it a value (`unreadable-settings.ts` tells staff). */
+  unread: string[];
   /** Strict-read failures per secret field. Never contains secret material. */
   secretErrors: Partial<Record<keyof T & string, string>>;
   /** Whether each secret field resolved to a usable, non-placeholder value. */
@@ -365,6 +371,12 @@ function describeValidationFailure(error: unknown): string {
     .join("; ");
 }
 
+/** The fields a failed validation names. */
+function failedFields(error: unknown): string[] {
+  const issues = (error as { issues?: Array<{ path?: PropertyKey[] }> })?.issues ?? [];
+  return [...new Set(issues.flatMap((issue) => typeof issue.path?.[0] === "string" ? [issue.path[0]] : []))];
+}
+
 function decodeRecord(raw: string): Record<string, unknown> | null {
   try {
     const decoded = JSON.parse(raw) as unknown;
@@ -488,14 +500,22 @@ export function defineSettingsDocument<T extends object>(
     return validated?.ok ? validated.value : { ...definition.defaults };
   }
 
-  function withDefaults(plain: Record<string, unknown>, fixed: Record<string, unknown>, where: string): { value: T; invalid: boolean } {
-    const validated = validate({ ...definition.defaults, ...plain, ...fixed });
-    if (validated.ok) return { value: validated.value, invalid: false };
-    // Fail soft: a merchant never loses the storefront to one bad row.
-    console.warn(
-      `[Settings] ${label} ${where} ${describeValidationFailure(validated.error)}; using defaults.`,
-    );
-    return { value: withoutRow(fixed), invalid: true };
+  /** `plain` over the defaults. A field that does not parse has its default, and so has every field when none can be named. */
+  function withDefaults(plain: Record<string, unknown>, fixed: Record<string, unknown>, where: string): { value: T; invalid: boolean; unread: string[] } {
+    const candidate: Record<string, unknown> = { ...definition.defaults, ...plain, ...fixed };
+    const unread = new Set<string>();
+    for (let validated = validate(candidate); ; validated = validate(candidate)) {
+      if (validated.ok) return { value: validated.value, invalid: unread.size > 0, unread: [...unread] };
+      // Fail soft: a merchant never loses the storefront, or the rest of the document, to one bad value.
+      console.warn(`[Settings] ${label} ${where} ${describeValidationFailure(validated.error)}; using defaults.`);
+      const failed = failedFields(validated.error).filter((field) => Object.hasOwn(candidate, field) && !unread.has(field));
+      if (failed.length === 0) return { value: withoutRow(fixed), invalid: true, unread: Object.keys(plain) };
+      for (const field of failed) {
+        unread.add(field);
+        if (Object.hasOwn(definition.defaults, field)) candidate[field] = definition.defaults[field as keyof T];
+        else delete candidate[field];
+      }
+    }
   }
 
   async function resolveRow(
@@ -508,7 +528,7 @@ export function defineSettingsDocument<T extends object>(
     const secretsConfigured: Partial<Record<keyof T & string, boolean>> = {};
     if (!row) {
       for (const field of secretFields) secretsConfigured[field] = false;
-      return { value: withoutRow(fixed), revision: 0, stored: false, invalid: false, secretErrors, secretsConfigured };
+      return { value: withoutRow(fixed), revision: 0, stored: false, invalid: false, unread: [], secretErrors, secretsConfigured };
     }
 
     const plain = decodeRecord(row.value);
@@ -520,6 +540,7 @@ export function defineSettingsDocument<T extends object>(
         revision: row.revision,
         stored: true,
         invalid: true,
+        unread: [],
         secretErrors,
         secretsConfigured,
       };
@@ -595,6 +616,33 @@ export function defineSettingsDocument<T extends object>(
     }
   }
 
+  async function forgetCache(ctx: SettingsDocumentContext): Promise<void> {
+    if (!definition.cacheKey || !ctx.kv) return;
+    try {
+      await ctx.kv.delete(definition.cacheKey);
+    } catch (error: unknown) {
+      console.warn(`[Settings] mirror delete failed for ${label}:`, maskedMessage(error));
+    }
+  }
+
+  /**
+   * What a save leaves in the row: the values it was given, and every other
+   * stored field as it stands there, so a value that does not parse, or that
+   * another version of the store wrote, is still there to repair. A document
+   * saved whole (`replace`) leaves out the known fields it was not given.
+   */
+  function keepStored(value: T, patched: ReadonlySet<string>, stored: Record<string, unknown> | null, current: SettingsDocumentReadResult<T>, whole: boolean): Record<string, unknown> {
+    const next: Record<string, unknown> = { ...(value as Record<string, unknown>) };
+    const saved = current.value as Record<string, unknown>;
+    const kept = Object.entries(stored ?? {}).filter(([field]) => !patched.has(field) && !secretFields.includes(field as keyof T & string)
+      && (!Object.hasOwn(saved, field) || current.unread.includes(field) || (!whole && JSON.stringify(next[field]) === JSON.stringify(saved[field]))));
+    const row = { ...next, ...Object.fromEntries(kept) };
+    // Where the fault is no one field's (or the whole document is read by one of them), what is kept would hide what is saved.
+    const back = withDefaults({ ...row, ...Object.fromEntries(secretFields.map((field) => [field, next[field]])) }, {}, "document as saved");
+    const same = (field: string) => JSON.stringify((back.value as Record<string, unknown>)[field]) === JSON.stringify(next[field]);
+    return [...patched].every(same) ? row : { ...Object.fromEntries(kept.filter(([field]) => !Object.hasOwn(saved, field))), ...next };
+  }
+
   /**
    * Encodes the stored row. A secret the caller did not patch is carried over
    * as the exact stored ciphertext when it is already a v2 envelope under the
@@ -604,12 +652,11 @@ export function defineSettingsDocument<T extends object>(
    * request had no key to read.
    */
   async function encodeRow(
-    value: T,
+    plain: Record<string, unknown>,
     patched: ReadonlySet<string>,
     storedPlain: Record<string, unknown> | null,
     ctx: SettingsDocumentContext,
   ): Promise<string> {
-    const plain: Record<string, unknown> = { ...(value as Record<string, unknown>) };
     const writer = typeof ctx.encryptionKey === "string" ? ctx.encryptionKey : ctx.encryptionKey?.[0];
     const writerId = writer ? await credentialKeyId(writer) : null;
     for (const field of secretFields) {
@@ -682,7 +729,7 @@ export function defineSettingsDocument<T extends object>(
     if (!options.skipCache) {
       const cached = await readCache(ctx);
       if (cached) {
-        return { value: cached, revision: 0, stored: true, invalid: false, secretErrors: {}, secretsConfigured: {} };
+        return { value: cached, revision: 0, stored: true, invalid: false, unread: [], secretErrors: {}, secretsConfigured: {} };
       }
     }
     const row = await readRowOnce(db);
@@ -732,12 +779,11 @@ export function defineSettingsDocument<T extends object>(
       );
     }
 
-    const encoded = await encodeRow(
-      validated.value,
-      patched,
-      row ? decodeRecord(row.value) : null,
-      ctx,
-    );
+    const stored = row ? decodeRecord(row.value) : null;
+    const plain = keepStored(validated.value, patched, stored, current, options.replace === true);
+    const encoded = await encodeRow(plain, patched, stored, ctx);
+    // The mirror never has the default that stands in for a value nobody could read.
+    const unread = current.unread.some((field) => !patched.has(field));
     const saved = Object.keys(fixed).length > 0
       ? withDefaults(validated.value as Record<string, unknown>, fixed, "document as saved").value
       : validated.value;
@@ -747,7 +793,7 @@ export function defineSettingsDocument<T extends object>(
       value: saved,
       guard: revisionGuard(db, label, current.revision),
       statement: writeStatement(db, encoded, current.revision),
-      committed: () => writeCache(ctx, validated.value),
+      committed: () => unread ? forgetCache(ctx) : writeCache(ctx, validated.value),
     };
   }
 
@@ -778,14 +824,7 @@ export function defineSettingsDocument<T extends object>(
     async writeCached(ctx = {}, value) {
       await writeCache(ctx, value);
     },
-    async invalidate(ctx = {}) {
-      if (!definition.cacheKey || !ctx.kv) return;
-      try {
-        await ctx.kv.delete(definition.cacheKey);
-      } catch (error: unknown) {
-        console.warn(`[Settings] mirror delete failed for ${label}:`, maskedMessage(error));
-      }
-    },
+    invalidate: (ctx = {}) => forgetCache(ctx),
   };
   return document;
 }

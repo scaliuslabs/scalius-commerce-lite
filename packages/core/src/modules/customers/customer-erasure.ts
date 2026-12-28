@@ -75,6 +75,7 @@ import {
   authOtpDeliveryReceipts,
   buyerUploads,
   conversationAttachments,
+  conversationCartShares,
   accountOrderTotals,
   conversationChannelContacts,
   conversationChannelMessages,
@@ -104,7 +105,7 @@ import {
   trackingDeliveries,
 } from "@scalius/database/schema";
 import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
-import { and, eq, isNotNull, lte, ne, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, lte, ne, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { nanoid } from "nanoid";
 import { NO_PHONE } from "@scalius/shared/customer-auth-policy";
@@ -264,6 +265,30 @@ function enqueueFileTasks(
       AND ${conversationAttachments.uploaderType} IN (${sql.join(BUYER_AUTHORS.map((type) => sql`${type}`), sql`, `)})
       ${openOrderThreads}
   `).onConflictDoNothing() as unknown as SQLiteBatchItem;
+}
+
+/**
+ * The threads of customers about to be deleted for good, and everything in
+ * them, staff's answers too: a thread that no order holds has no other owner.
+ * Its files become delete tasks. The customers are in trash already: the
+ * database lets no other thread go (migration 0305).
+ */
+export function deleteThreadsOf(db: Database, theirs: (column: SQLWrapper) => SQL): SQLiteBatchItem[] {
+  const threads = and(theirs(conversations.customerId), isNull(conversations.orderId))!;
+  const inThreads = (column: SQLWrapper): SQL => sql`${column} IN (SELECT ${conversations.id} FROM ${conversations} WHERE ${threads})`;
+  return [
+    // First, so a message on its way waits here; without a last message the thread is out of the inbox's counts.
+    db.update(conversations).set({ lastMessageAt: null }).where(threads),
+    db.insert(customerErasureTasks).select(sql`
+      SELECT 'file:' || ${conversationAttachments.id}, ${conversations.customerId}, 'delete_file', NULL, ${conversationAttachments.r2Key},
+        0, unixepoch(), NULL, unixepoch()
+      FROM ${conversationAttachments} INNER JOIN ${conversations} ON ${conversations.id} = ${conversationAttachments.conversationId}
+      WHERE ${threads}
+    `).onConflictDoNothing(),
+    ...[conversationSearchTerms, conversationChannelMessages, conversationChannelContacts, conversationCartShares, conversationAttachments, conversationMessages]
+      .map((table) => db.delete(table).where(inThreads(table.conversationId))),
+    db.delete(conversations).where(threads),
+  ] as unknown as SQLiteBatchItem[];
 }
 
 /** One detach task an active saved method; written before the batch deletes the method rows. */

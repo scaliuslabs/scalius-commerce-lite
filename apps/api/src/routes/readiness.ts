@@ -13,6 +13,7 @@ import {
   assertDatabaseSchemaCompatible,
   readDatabaseSchemaState,
 } from "@scalius/database/schema-contract";
+import { liveGiftCardOpens } from "@scalius/core/modules/gift-cards";
 import { d1ResultStorage, type DatabaseStorageState } from "@scalius/core/modules/platform";
 import { parseFixedSettings } from "@scalius/core/settings-store";
 import { getRequestCorrelation } from "../utils/http-correlation";
@@ -284,6 +285,28 @@ function configCheck(env: Env): CheckResult {
   );
 }
 
+/**
+ * Whether the installed key is the one the store's gift cards were sealed
+ * with. Another key finds no card and opens none, and unlike a provider's
+ * credentials nobody can type a sold card again: the operator puts the earlier
+ * key back while it is still known. A database that does not answer is
+ * `databaseCheck`'s to report.
+ */
+async function giftCardKeyCheck(env: Env): Promise<CheckResult> {
+  const name = "gift_card_key";
+  const key = String(env.CREDENTIAL_ENCRYPTION_KEY ?? "").trim();
+  const opens = key ? await withTimeout(liveGiftCardOpens(getDb(env), key)).catch(() => null) : null;
+  if (opens !== false) return { name, required: true, check: { status: "ok", detail: opens ? "opens the store's gift cards" : "no live gift card to check" } };
+  return {
+    name,
+    required: true,
+    check: {
+      status: "error",
+      detail: "CREDENTIAL_ENCRYPTION_KEY is not the key this store's gift cards were sealed with, so nobody can spend them. Put the earlier key back. If it is lost, turn those cards off under Gift cards and issue new ones.",
+    },
+  };
+}
+
 /** Platform origins are merchant-configured; they gate CORS, cookies, links, and discovery. */
 function platformCheck(env: Env): CheckResult {
   return readinessCheck(
@@ -317,7 +340,7 @@ type ReadinessReason = "database" | "storage" | "rate_limit" | "configuration" |
 function reasonOf(name: string): ReadinessReason {
   if (name === "r2") return "storage";
   if (name === "rl_strict" || name === "rl_standard") return "rate_limit";
-  if (name === "runtime_config") return "configuration";
+  if (name === "runtime_config" || name === "gift_card_key") return "configuration";
   if (name === "platform_config") return "setup";
   return "database";
 }
@@ -351,6 +374,7 @@ app.get("/readyz", async (c) => {
   const asyncChecks = await Promise.all([
     databaseCheck(env),
     r2Check("r2", env.BUCKET),
+    giftCardKeyCheck(env),
   ]);
   const operator = await operatorCheck;
   if (operator === false) {

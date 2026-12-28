@@ -4571,14 +4571,14 @@ export const getApiV1AdminMediaByIdOriginal = <ThrowOnError extends boolean = fa
 /**
  * List where a file is used
  *
- * Distinct places that show the file (up to 50, products first) and how many past order lines keep it. A file in use can be moved to trash (it keeps showing) but not deleted permanently.
+ * Distinct places that show the file (up to 50, products first) and how many past order lines keep it. A file in use can be moved to trash (it keeps showing) but not deleted permanently. Not looked at: earlier versions and other saved designs of the theme, data an app keeps for itself, and other websites that link to the file.
  */
 export const getApiV1AdminMediaByIdUsage = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminMediaByIdUsageData, ThrowOnError>): RequestResult<GetApiV1AdminMediaByIdUsageResponses, GetApiV1AdminMediaByIdUsageErrors, ThrowOnError> => (options.client ?? client).get<GetApiV1AdminMediaByIdUsageResponses, GetApiV1AdminMediaByIdUsageErrors, ThrowOnError>({ url: '/api/v1/admin/media/{id}/usage', ...options });
 
 /**
  * Permanently delete unreferenced trashed media
  *
- * Refused with 409 media_dependency_conflict while the file is used anywhere (see dashboard.media.usage) or kept by past orders.
+ * Refused with 409 media_dependency_conflict while the file is used anywhere (see dashboard.media.usage, which also says what is not looked at) or kept by past orders.
  */
 export const deleteApiV1AdminMediaByIdPermanent = <ThrowOnError extends boolean = false>(options: Options<DeleteApiV1AdminMediaByIdPermanentData, ThrowOnError>): RequestResult<DeleteApiV1AdminMediaByIdPermanentResponses, DeleteApiV1AdminMediaByIdPermanentErrors, ThrowOnError> => (options.client ?? client).delete<DeleteApiV1AdminMediaByIdPermanentResponses, DeleteApiV1AdminMediaByIdPermanentErrors, ThrowOnError>({ url: '/api/v1/admin/media/{id}/permanent', ...options });
 

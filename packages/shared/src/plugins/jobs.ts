@@ -118,14 +118,14 @@ const JOB_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+
 
 /**
  * `at` as the platform keeps it: unix seconds, rounded up so nothing runs
- * early. A past time is taken (the step is due at once); one more than
- * PLUGIN_JOB_AHEAD_MAX_DAYS after `nowMs` is refused.
+ * early. A past time is now: kept as given it would go before every job that
+ * waited longer. One more than PLUGIN_JOB_AHEAD_MAX_DAYS after `nowMs` is refused.
  */
 export function checkPluginJobTime(value: unknown, nowMs: number): { ok: true; seconds: number } | { ok: false; message: string } {
   const time = typeof value === "string" && JOB_TIME.test(value) ? Date.parse(value) : Number.NaN;
   if (!Number.isFinite(time) || time < 0) return { ok: false, message: "at is an ISO 8601 time with its offset (2027-01-31T09:00:00Z)." };
   if (time > nowMs + PLUGIN_JOB_AHEAD_MAX_DAYS * 86_400_000) return { ok: false, message: `at is at most ${PLUGIN_JOB_AHEAD_MAX_DAYS} days ahead.` };
-  return { ok: true, seconds: Math.ceil(time / 1000) };
+  return { ok: true, seconds: time <= nowMs ? Math.floor(nowMs / 1000) : Math.ceil(time / 1000) };
 }
 
 /**

@@ -79,6 +79,7 @@ export const translations = sqliteTable("translations", {
     ),
     index("translations_locale_idx").on(table.locale),
     index("translations_market_idx").on(table.marketId),
+    index("translations_media_text_idx").on(table.id).where(sql`instr(${table.fields}, 'media') > 0`),
     index("translations_search_name_pending_idx").on(table.id).where(sql`${table.searchName} IS NULL AND ${table.resourceType} IN ('product', 'category', 'page')`),
     check("translations_id_shape", sql`substr(${table.id}, 1, 3) = 'tr_' AND length(${table.id}) BETWEEN 6 AND 40`),
     check("translations_resource_type_check", sql`${table.resourceType} IN (${quoted(TRANSLATION_RESOURCE_TYPES)})`),

@@ -241,6 +241,7 @@ async function endUnpaidCheckout(
         ? await prepareInventoryForStatusChange(db, order.id, OrderStatus.CANCELLED)
         : null;
 
+    const saved = ending.byBuyer ? [] : await abandonedCheckoutInsert(db, order);
     // Every session it handed out is closed (or never existed).
     const claimable = ending.closesSessionsAfter
         ? stillOrdered
@@ -291,7 +292,7 @@ async function endUnpaidCheckout(
                 SELECT 1 FROM ${orders} WHERE ${orders.id} = ${order.id}
                   AND ${orders.version} = ${archivedVersion} AND ${orders.status} = ${OrderStatus.CANCELLED}
             )`)] : []),
-            ...(ending.byBuyer ? [] : [abandonedCheckoutInsert(db, order)]),
+            ...saved,
         ]);
     } catch (error: unknown) {
         // The order moved since the read (another sweep, a payment): leave it.
