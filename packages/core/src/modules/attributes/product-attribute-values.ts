@@ -10,9 +10,9 @@
 //   CONFLICT DO NOTHING) and that value's display text;
 // - number: `value_number` plus canonical display (optional trailing unit);
 // - boolean: 0/1 plus "Yes"/"No".
-// Two statements, each with at most three bound parameters.
+// Two statements behind the attributes' holds, each with at most three bound parameters.
 import { attributeValues, productAttributes, productAttributeValues, products } from "@scalius/database/schema";
-import type { Database } from "@scalius/database/client";
+import { holdRows, type Database } from "@scalius/database/client";
 import { asc, inArray, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { ValidationError } from "@scalius/core/errors";
@@ -153,7 +153,8 @@ export async function prepareProductAttributeValueRows(
         }
     }
 
-    const statements: AttributeBatchItem[] = [];
+    // Held before the values are read: a batch that waits for its rows would else write the name a rename just replaced.
+    const statements: AttributeBatchItem[] = holdRows(db, productAttributes, entries.map((entry) => entry.attributeId)) as AttributeBatchItem[];
     const newByAttribute = new Map<string, NewAttributeValueRow[]>();
     for (const value of newEnumValues.values()) {
         const list = newByAttribute.get(value.attributeId) ?? [];

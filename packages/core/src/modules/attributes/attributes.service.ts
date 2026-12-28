@@ -1065,10 +1065,9 @@ export async function renameAttributeValue(
     }
 
     if (attribute.valueType === "enum" && preset) {
-        await db.update(attributeValues)
+        await safeBatch(db, [...holdRows(db, productAttributes, attributeId), db.update(attributeValues)
             .set({ value: target, normalizedValue: sql`lower(trim(${target}))`, updatedAt: sql`unixepoch()`, revision: nextRevision("attribute_value") })
-            .where(and(eq(attributeValues.id, preset.id), isNull(attributeValues.deletedAt)))
-            .run();
+            .where(and(eq(attributeValues.id, preset.id), isNull(attributeValues.deletedAt)))]);
         await refreshProductsReferencingValues(db, [preset.id], refresh, { rewriteDisplay: true });
         return;
     }

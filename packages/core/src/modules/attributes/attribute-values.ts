@@ -190,6 +190,8 @@ export async function updateAttributeValueRow(
     let results: unknown[];
     try {
         results = await safeBatch(db, [
+            // A product given this value meanwhile wrote the attribute's row first: it reads the new text, or is rewritten with the rest.
+            ...holdRows(db, productAttributes, attributeId),
             ...revisionGuards(db, "attribute_value", valueId, options.expectedRevision),
             db.update(attributeValues)
                 .set({
