@@ -13,13 +13,13 @@ import {
   STOREFRONT_LAYOUT_BLOCK,
   STOREFRONT_LAYOUT_KINDS,
   STOREFRONT_LAYOUT_SKIN_UNIT,
-  STOREFRONT_READY_LAYOUTS,
   addStorefrontLayout,
   removeStorefrontLayout,
   renameStorefrontLayout,
   storefrontLayoutList,
   storefrontLayoutOf,
   storefrontLayoutSketch,
+  storefrontLayoutSuits,
   storefrontThemeFromLayoutView,
   storefrontThemeWithLayout,
   type StorefrontLayoutKind,
@@ -108,7 +108,7 @@ export async function listThemeLayouts(db: Database): Promise<{ layouts: LayoutL
       ...storefrontLayoutList(draft, kind).filter((option) => !shown.some((each) => each.id === option.id)).map((option) => ({ option, state: "draft" as const })),
     ].map(({ option: { layout, ...option }, state }): LayoutListItem => ({
       ...option, state, use: null, sketch: storefrontLayoutSketch(layout),
-      suits: STOREFRONT_READY_LAYOUTS.find((each) => each.kind === kind && each.id === option.id)?.suits ?? [], uses: uses.get(`${kind}/${option.id}`) ?? {},
+      suits: storefrontLayoutSuits(state === "live" ? live : draft, kind, option.id), uses: uses.get(`${kind}/${option.id}`) ?? {},
     }));
     const known = new Set(listed.map((each) => each.id));
     const gone = [...uses.keys()].filter((key) => key.startsWith(`${kind}/`)).map((key) => key.slice(kind.length + 1)).filter((id) => !known.has(id))

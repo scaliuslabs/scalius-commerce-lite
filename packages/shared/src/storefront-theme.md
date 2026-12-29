@@ -107,7 +107,7 @@ A layout is what one kind of page looks like: its fixed part and the sections be
 
 - **Which one a thing uses** is decided by one rule (`chooseStorefrontLayout`), asked by the shop, the API and the previews with the document (`resolveStorefrontLayout`) and by the dashboard's forms with the list they read: the thing's own choice; for a product then the nearest category that names one; then a ready-made one that suits the kind of thing (`suits`); then the default. `"default"` as a choice is the theme's own, whatever a category says. An id nobody holds is passed over. A product layout may name another for a product with few facts (`fewFacts`).
 - **A page draws the document as its layout sees it** (`storefrontThemeWithLayout`: the layout in the default's place), so no renderer, skin, preview or editor panel knows of layouts. `storefrontThemeFromLayoutView` takes an edited view back.
-- **The app design** of a layout: `skin` absent is the theme's own, `null` the store's, a value that design with its own settings. A layout keeps no design of a theme the store left.
+- **The app design** of a layout: `skin` absent is the theme's own, `null` the store's, a value that design with its own settings. A ready-made layout is always the store's, in the theme's colours: an app's design has one arrangement, and the merchant chose another. There no ready-made one draws a thing by itself. A layout keeps no design of a theme the store left.
 - **Cost.** A named layout is in the theme the page already has; its sections cost one read when it has some. A product's categories are read with the product (`cl:<category id>`).
 - **Preview.** Under a live preview, `?_layout=<id>` on any page draws that layout whatever the thing uses; on a buyer's page it says nothing.
 
