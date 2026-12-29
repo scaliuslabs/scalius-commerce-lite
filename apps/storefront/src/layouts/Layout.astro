@@ -12,7 +12,6 @@ import CheckoutHeader from "../components/CheckoutHeader.astro";
 import PrivateControlsStrip from "../components/footer/PrivateControlsStrip.astro";
 import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
 import type { PrivateControlPlace } from "@scalius/shared/storefront-theme";
-import SidebarNav from "../components/header/SidebarNav.astro";
 import ThemeFonts from "../components/ThemeFonts.astro";
 import ThemeHead from "../components/ThemeHead.astro";
 import ThemePreviewBar from "../components/ThemePreviewBar.astro";
@@ -106,12 +105,6 @@ interface Props {
   hideHeader?: boolean;
   hideFooter?: boolean;
   pageLead?: HomepageHeaderLead;
-  /**
-   * Keeps the `sidebar` navigation style's column off focused transactional
-   * pages (order status, the payment page). Pages without the header
-   * (cart, checkout) never show it.
-   */
-  hideNavigationSidebar?: boolean;
   /** Pre-fetched layout data for parallel loading optimization */
   layoutData?: LayoutData | null;
   // SEO props — per CAN-01, CAN-02, OG-01 through OG-05, SEO-05, SEO-06
@@ -165,7 +158,6 @@ const {
   hideHeader = false,
   hideFooter = false,
   pageLead,
-  hideNavigationSidebar = false,
   layoutData: providedLayoutData,
   canonicalUrl,
   ogImage,
@@ -270,13 +262,6 @@ const tiktokPixelEnabled = analyticsScripts.some((script) => {
 const navigationData = layoutData?.navigation || [];
 // The theme's navigation source renders the menu, the category tree or both.
 const categoryTree = layoutData?.categoryTree ?? null;
-// The menu's column beside the content (computers) and the bottom tab bar
-// (phones) both belong to the header, so pages without it show neither.
-const showNavigationSidebar =
-  !hideHeader &&
-  !hideNavigationSidebar &&
-  themeLayout.navigation === "sidebar" &&
-  (navigationData.length > 0 || (categoryTree?.nodes.length ?? 0) > 0);
 // No phone tab bar where the buyer is paying (the one list, cache-policy.ts), the theme's chrome
 // there included; the receipt and the account pages keep it. Every header draws the bar from this.
 const showMobileTabs = !hideHeader && !isPayingStorefrontPathname(Astro.url.pathname) && themeLayout.mobileNavigation === "tabs";
@@ -577,13 +562,6 @@ const pageStoreTimeZone = storeTimeZone();
     <WindowGlobals values={runtimeGlobals} />
     {partytownBootstrap && <script is:inline set:html={PARTYTOWN_BOOTSTRAP_SCRIPT} data-loader={partytownBootstrap["data-loader"]} data-forward={partytownBootstrap["data-forward"]}></script>}
 
-    {/* Without JavaScript the phone menu and search buttons and the drawers'
-        close buttons do nothing; each renders a <noscript> link in its place
-        (the drawer's :target, /search, "#"), so the dead buttons are hidden
-        instead of shown twice. Astro never evaluates expressions inside
-        <style>, so this rule stays static. */}
-    <noscript><style is:inline>#mobile-menu-toggle,#mobile-search-toggle,[data-drawer-close]{display:none!important}</style></noscript>
-
     <link rel="icon" href={faviconUrl} />
     <meta name="generator" content={Astro.generator} />
     <title>{documentTitle}</title>
@@ -669,10 +647,6 @@ const pageStoreTimeZone = storeTimeZone();
             navigation={navigationData}
             categoryTree={categoryTree}
             storeName={storeDisplayName}
-            storePhone={storePhone}
-            social={storeSocial}
-            variant={themeLayout.header}
-            navigationStyle={themeLayout.navigation}
             mobileNavigation={showMobileTabs ? "tabs" : "drawer"}
             buyerChrome={buyerHeader}
             colorScheme={htmlColorScheme}
@@ -680,14 +654,9 @@ const pageStoreTimeZone = storeTimeZone();
         )
       }
       {privateHeader && <CheckoutHeader layoutData={layoutData} copy={privateHeader.copy} controls={privateHeader.controls === "header" ? { localization: footerLocalization } : undefined} />}
-      {/* With the sidebar, <main> is the content column: full-bleed sections
-          span the column, never the sidebar. */}
-      <div class="site-shell" data-site-shell={showNavigationSidebar ? "sidebar" : undefined}>
-        {showNavigationSidebar && <SidebarNav navigation={navigationData} categoryTree={categoryTree} />}
-        <main id="main-content" tabindex="-1" class="w-full focus:outline-none">
-          <slot />
-        </main>
-      </div>
+      <main id="main-content" tabindex="-1" class="w-full focus:outline-none">
+        <slot />
+      </main>
     </div>
 
     {/* What a theme's chrome replaced of the store's controls, outside its shadow root: the theme's footer ends the page. */}
@@ -701,9 +670,7 @@ const pageStoreTimeZone = storeTimeZone();
             storePhone={storePhone}
             social={storeSocial}
             policies={layoutData?.policies ?? []}
-            variant={themeLayout.footer}
             business={businessInfo}
-            languageCode={layoutData?.storefrontCopy?.languageCode}
             localization={footerLocalization}
             buyerChrome={buyerFooter}
             colorScheme={htmlColorScheme}

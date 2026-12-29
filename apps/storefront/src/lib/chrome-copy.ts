@@ -9,45 +9,31 @@ export interface ChromeCopy {
   /** The close button of a box an app floats in (components/apps/AppFloat.astro). */
   close: string;
   home: string;
-  topBar: { trackOrder: string };
   header: {
     openMenu: string;
     closeMenu: string;
     search: string;
     searchProducts: string;
-    /** The department select beside the search field. */
-    searchIn: string;
-    allScopes: string;
     account: string;
     cart: string;
     call: (phone: string) => string;
+    /** The one button that starts a talk with the shop. */
+    ask: string;
+    /** Where is my order: beside the account on a computer. */
+    track: string;
+    clearSearch: string;
     /** The colour switch's one name; the switch is pressed while dark colours show. */
     darkColors: string;
   };
   nav: {
     main: string;
-    mobileMenu: string;
-    mobileNavigation: string;
     menu: string;
-    shopByDepartment: string;
     allCategories: string;
-    allDepartments: string;
-    more: string;
     categories: string;
-    storeLinks: string;
-    shortcuts: string;
-    callSupport: string;
     trackOrder: string;
     social: string;
     /** The first row of a department's level: "All Shoes". */
     allOf: (title: string) => string;
-    /** The link that ends a fly-out column: "Show all Shoes". */
-    showAll: (title: string) => string;
-    featuredIn: (title: string) => string;
-    /** A mega panel's closing link to the whole department. */
-    viewAllOf: (title: string) => string;
-    /** Names the button that opens a department's submenu. */
-    submenu: (title: string) => string;
   };
   tabs: {
     label: string;
@@ -62,6 +48,7 @@ export interface ChromeCopy {
   footer: {
     callUs: string;
     callUsLabel: string;
+    mail: string;
     messageUs: string;
     whatsapp: string;
     visitUs: string;
@@ -91,39 +78,27 @@ export const CHROME_EN: ChromeCopy = {
   skipToContent: "Skip to content",
   close: "Close",
   home: "Home",
-  topBar: { trackOrder: "Track your order" },
   header: {
     openMenu: "Open menu",
     closeMenu: "Close menu",
     search: "Search",
     searchProducts: "Search products",
-    searchIn: "Search in",
-    allScopes: "All",
     account: "Account",
     cart: "Cart",
     call: (phone) => `Call ${phone}`,
+    ask: "Ask us",
+    track: "Track",
+    clearSearch: "Clear the search",
     darkColors: "Dark colours",
   },
   nav: {
     main: "Main navigation",
-    mobileMenu: "Mobile menu",
-    mobileNavigation: "Mobile navigation",
     menu: "Menu",
-    shopByDepartment: "Shop by department",
     allCategories: "All categories",
-    allDepartments: "All departments",
-    more: "More",
     categories: "Categories",
-    storeLinks: "Store links",
-    shortcuts: "Shortcuts",
-    callSupport: "Call support",
     trackOrder: "Track your order",
     social: "Social",
     allOf: (title) => `All ${title}`,
-    showAll: (title) => `Show all ${title}`,
-    featuredIn: (title) => `Featured in ${title}`,
-    viewAllOf: (title) => `View all ${title}`,
-    submenu: (title) => `${title} submenu`,
   },
   tabs: {
     label: "Shortcuts",
@@ -138,6 +113,7 @@ export const CHROME_EN: ChromeCopy = {
   footer: {
     callUs: "Call us:",
     callUsLabel: "Call us",
+    mail: "E-mail",
     messageUs: "Message us",
     whatsapp: "WhatsApp",
     visitUs: "Visit us",
@@ -167,39 +143,27 @@ export const CHROME_BN: ChromeCopy = {
   skipToContent: "মূল অংশে যান",
   close: "বন্ধ করুন",
   home: "হোম",
-  topBar: { trackOrder: "অর্ডার ট্র্যাক করুন" },
   header: {
     openMenu: "মেনু খুলুন",
     closeMenu: "মেনু বন্ধ করুন",
     search: "খুঁজুন",
     searchProducts: "পণ্য খুঁজুন",
-    searchIn: "যে বিভাগে খুঁজবেন",
-    allScopes: "সব",
     account: "অ্যাকাউন্ট",
     cart: "কার্ট",
     call: (phone) => `${phone} নম্বরে কল করুন`,
+    ask: "জিজ্ঞেস করুন",
+    track: "ট্র্যাক",
+    clearSearch: "খোঁজা মুছুন",
     darkColors: "গাঢ় রং",
   },
   nav: {
     main: "প্রধান মেনু",
-    mobileMenu: "মোবাইল মেনু",
-    mobileNavigation: "মোবাইল নেভিগেশন",
     menu: "মেনু",
-    shopByDepartment: "বিভাগ অনুযায়ী কিনুন",
     allCategories: "সব ক্যাটাগরি",
-    allDepartments: "সব বিভাগ",
-    more: "আরও",
     categories: "ক্যাটাগরি",
-    storeLinks: "স্টোরের লিংক",
-    shortcuts: "শর্টকাট",
-    callSupport: "সাপোর্টে কল করুন",
     trackOrder: "অর্ডার ট্র্যাক করুন",
     social: "সোশ্যাল",
     allOf: (title) => `সব ${title}`,
-    showAll: (title) => `সব ${title} দেখুন`,
-    featuredIn: (title) => `${title}-এ বিশেষ`,
-    viewAllOf: (title) => `সব ${title} দেখুন`,
-    submenu: (title) => `${title} সাবমেনু`,
   },
   tabs: {
     label: "শর্টকাট",
@@ -214,6 +178,7 @@ export const CHROME_BN: ChromeCopy = {
   footer: {
     callUs: "কল করুন:",
     callUsLabel: "কল করুন",
+    mail: "ই-মেইল",
     messageUs: "মেসেজ করুন",
     whatsapp: "হোয়াটসঅ্যাপ",
     visitUs: "আমাদের ঠিকানা",

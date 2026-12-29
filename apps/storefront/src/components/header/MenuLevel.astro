@@ -1,0 +1,49 @@
+---
+// One level of the menu (SiteMenu.astro): a category is a link, one with
+// categories in it a `<details>` that opens them, its own page first as "All
+// of Shoes". On a phone an open level covers the one before it, on a computer
+// it stands beside the list; without script it opens under its name.
+import type { NavigationItem } from "@/lib/api";
+import { ariaCurrent, navigationChildren, navigationCurrent, navigationLinkAttributes } from "./navigation-state";
+import { mediaImageUrl } from "@/lib/media-url";
+
+interface Props {
+  items: NavigationItem[];
+  /** 0: the list itself; deeper levels are read as groups on a computer. */
+  depth?: number;
+  pictures?: boolean;
+  allOf: (title: string) => string;
+}
+
+const { items, depth = 0, pictures = false, allOf } = Astro.props;
+const page = Astro.url;
+---
+
+<ul class="menu-list" data-depth={depth}>
+  {items.map((item, index) => {
+    const children = navigationChildren(item);
+    const current = ariaCurrent(navigationCurrent(item, page));
+    const picture = pictures && item.imageUrl ? mediaImageUrl(item.imageUrl, 160) : null;
+    if (children.length === 0) {
+      return <li><a href={item.href} class="menu-row" aria-current={current} {...navigationLinkAttributes(item)}>{picture && <img src={picture} alt="" width="40" height="40" loading="lazy" decoding="async" />}<span>{item.title}</span></a></li>;
+    }
+    return (
+      <li data-menu-item={depth === 0 ? index : undefined}>
+        <details class="menu-branch" name={depth === 0 ? "site-menu" : undefined}>
+          <summary class="menu-row" data-current={current ? "" : undefined}>
+            {picture && <img src={picture} alt="" width="40" height="40" loading="lazy" decoding="async" />}<span>{item.title}</span>
+            <svg class="menu-arrow" viewBox="0 0 24 24" aria-hidden="true" data-dir-icon><path d="m9 6 6 6-6 6" /></svg>
+          </summary>
+          <div class="menu-level">
+            <button type="button" class="menu-back" data-menu-back>
+              <svg viewBox="0 0 24 24" aria-hidden="true" data-dir-icon><path d="m15 6-6 6 6 6" /></svg><span>{item.title}</span>
+            </button>
+            {item.href && <a href={item.href} class="menu-row menu-whole" aria-current={navigationCurrent(item, page) === "page" ? "page" : undefined} {...navigationLinkAttributes(item)}><span>{depth === 0 ? allOf(item.title) : <><b class="menu-group-name">{item.title}</b><b class="menu-whole-name">{allOf(item.title)}</b></>}</span></a>}
+            {!item.href && depth > 0 && <p class="menu-row menu-whole menu-group-only"><span>{item.title}</span></p>}
+            <Astro.self items={children} depth={depth + 1} allOf={allOf} />
+          </div>
+        </details>
+      </li>
+    );
+  })}
+</ul>
