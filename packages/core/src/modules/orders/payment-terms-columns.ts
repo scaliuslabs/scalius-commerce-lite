@@ -1,22 +1,27 @@
-// The terms columns of a deferred (net terms) order, shared by the storefront
-// commit and staff/app orders (`@scalius/shared/payment-terms`, migration 0161).
+// When an order is placed, and the terms columns of a deferred (net terms) one,
+// shared by the storefront commit and staff/app orders (`@scalius/shared/payment-terms`, migration 0161).
 import { sql, type SQL } from "drizzle-orm";
 import { orders } from "@scalius/database/schema";
 import { CLOSED_ORDER_STATUSES, orderDueMinor } from "@scalius/shared/order-due";
 import { isPaymentOverdue, isPaymentTermsDays } from "@scalius/shared/payment-terms";
 import { ValidationError } from "../../errors";
 
+/** The moment an order is placed, as an SQL literal: the insert's own time, or a past order's (checked whole seconds). */
+export function placedAtValue(placedAt?: number | null): SQL<Date> {
+    return placedAt == null ? sql`unixepoch()` : sql.raw(String(Math.trunc(placedAt))) as SQL<Date>;
+}
+
 /**
- * `payment_terms_days`, and `payment_due_at` = the insert's time + the terms,
+ * `payment_terms_days`, and `payment_due_at` = when it is placed + the terms,
  * written as SQL literals of a checked whole number of days, so they bind no
  * value; nothing at all for any other order.
  */
-export function deferredOrderColumns(days: number | null | undefined) {
+export function deferredOrderColumns(days: number | null | undefined, placedAt?: number | null) {
     if (days === null || days === undefined) return {};
     if (!isPaymentTermsDays(days)) throw new ValidationError("The order's payment terms are invalid.");
     return {
         paymentTermsDays: sql.raw(String(days)),
-        paymentDueAt: sql.raw(`(unixepoch() + ${days * 86_400})`),
+        paymentDueAt: sql`(${placedAtValue(placedAt)} + ${sql.raw(String(days * 86_400))})`,
     } as unknown as { paymentTermsDays: number; paymentDueAt: Date };
 }
 

@@ -645,6 +645,8 @@ export interface StorefrontOrderShippingMethodSnapshot {
  */
 export type OrderFacts = OrderShippingAddressFields & Partial<OrderBillingAddressFields> & {
     id: string;
+    /** A past order's own moment (epoch seconds), which only a staff or app order has; any other is placed as it is written. */
+    placedAt?: number | null;
     customerName: string;
     /** Null without a phone; stored as NO_PHONE (`storedPhone`). */
     customerPhone: string | null;

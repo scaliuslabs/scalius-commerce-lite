@@ -56,6 +56,8 @@ const OVERTAKING_FACTS = [
     "refund_undone",
     /** The request it names was answered. */
     "request_answered",
+    /** The order is history, entered after its day: only news of a return or a request, which its buyer started now, is news. */
+    "past_order",
 ] as const;
 export type OvertakingFact = (typeof OVERTAKING_FACTS)[number];
 
@@ -67,25 +69,25 @@ export type OvertakingFact = (typeof OVERTAKING_FACTS)[number];
  */
 export const ORDER_MESSAGE_OVERTAKEN_BY: Readonly<Record<OrderNotificationType, readonly OvertakingFact[]>> = {
     // "We have it": also said once confirmed, and of a download or a sale at the counter, which are done at once.
-    order_created: ["cancelled", "refunded", "returned", "left"],
+    order_created: ["cancelled", "refunded", "returned", "left", "past_order"],
     // "We're getting it ready."
-    order_confirmed: ["cancelled", "refunded", "returned", "left", "handed_over", "ready"],
-    order_processing: ["cancelled", "refunded", "returned", "left", "handed_over", "ready"],
-    order_shipped: ["cancelled", "refunded", "returned", "handed_over", "parcel_over"],
-    order_ready_for_pickup: ["cancelled", "refunded", "returned", "handed_over"],
-    order_delivered: ["returned"],
-    order_completed: ["refunded", "returned", "delivered_after_all"],
-    order_cancelled: ["refunded", "returned", "delivered_after_all", "completed"],
-    order_returned: ["delivered_after_all", "completed"],
+    order_confirmed: ["cancelled", "refunded", "returned", "left", "handed_over", "ready", "past_order"],
+    order_processing: ["cancelled", "refunded", "returned", "left", "handed_over", "ready", "past_order"],
+    order_shipped: ["cancelled", "refunded", "returned", "handed_over", "parcel_over", "past_order"],
+    order_ready_for_pickup: ["cancelled", "refunded", "returned", "handed_over", "past_order"],
+    order_delivered: ["returned", "past_order"],
+    order_completed: ["refunded", "returned", "delivered_after_all", "past_order"],
+    order_cancelled: ["refunded", "returned", "delivered_after_all", "completed", "past_order"],
+    order_returned: ["delivered_after_all", "completed", "past_order"],
     // It shows the order as it is when it goes.
-    order_updated: ["cancelled", "refunded", "returned"],
+    order_updated: ["cancelled", "refunded", "returned", "past_order"],
     return_approved: ["return_over"],
     return_received: [],
     refund_processing: ["refund_over"],
     refund_failed: ["refund_retried"],
-    order_refunded: ["refund_undone"],
-    order_partially_refunded: ["refund_undone"],
-    payment_balance_paid: [],
+    order_refunded: ["refund_undone", "past_order"],
+    order_partially_refunded: ["refund_undone", "past_order"],
+    payment_balance_paid: ["past_order"],
     support_request_submitted: ["request_answered"],
     support_request_status_updated: ["request_answered"],
 };

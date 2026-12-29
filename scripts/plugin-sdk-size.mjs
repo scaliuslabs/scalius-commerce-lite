@@ -132,7 +132,7 @@ export const SDK_SIZE_BUDGETS_KIB = {
     // Its records are found, ordered and added up by the store's own planner (+9.9).
     // An app's files and chat messages in the test kit, checked as the store checks them, and the contract that grew with them.
     // It reads another app's records and sends to an address the merchant types as the store does, and knows two more theme operations (+17).
-    "./testing": 2443, // 2439.9 (2352.9), a developer's own tests: the sealed contract is most of it
+    "./testing": 2444, // 2443.4 with a past order's day; 2439.9 (2352.9), a developer's own tests: the sealed contract is most of it
     "./storefront/testing": 1030, // 981.8 (980.8)
   },
   // Apps bundled against the packed SDK: `plugin.js` (unminified) and `storefront.js` (minified).

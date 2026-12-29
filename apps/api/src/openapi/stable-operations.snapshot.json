@@ -17724,6 +17724,11 @@
           "additionalProperties": false,
           "description": "An in-person sale (channel `pos`): handed over at the counter of `locationId`, one of the sales channel's locations, whose stock it takes; paid by its `tenders` as it is placed (each recorded as a payment of its `via`, so an app needs `write_payments` too; only cash gives change, `changeMinor` on the order's `pointOfSale`), and attributed to `staffMemberId` (staff.list). Send no delivery method or address, `shippingMinor: 0`, and no paymentMethod or paymentTerms. Refused before anything is written when the tenders do not cover the total (422 `pos_tender_short`, `pos_change_without_cash`) or the location lacks the units (409 `inventory_location_shortfall`)."
          },
+         "placedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "A past order, from another shop: when it was placed, at most ten years ago. It counts on that day, takes no stock and its buyer is not written to. No downloads, gift cards or in-person sale."
+         },
          "expectedTotalMinor": {
           "type": "integer",
           "minimum": 0,

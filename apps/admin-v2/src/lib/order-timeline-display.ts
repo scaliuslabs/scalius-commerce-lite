@@ -78,7 +78,7 @@ export function describeTimelineEvent(
     case "placed": {
       // A manual order names whoever created it (a staff member or an app); a storefront order has no actor.
       const actor = text(event.actor);
-      return { text: actor ? t("timeline.createdBy", { name: actor }) : t("timeline.placed"), detail: null };
+      return { text: actor ? t("timeline.createdBy", { name: actor }) : t("timeline.placed"), detail: typeof data.enteredAt === "number" ? t("timeline.enteredLater", { when: formatOrderDate(data.enteredAt) ?? "" }) : null };
     }
     case "comment":
       return { text: body ?? "", detail: null };

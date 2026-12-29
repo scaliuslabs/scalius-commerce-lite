@@ -32,7 +32,7 @@ import { recordOrderPayment } from "@scalius/core/modules/payments";
 import { PaymentResource, RECORD_PAYMENT } from "../../openapi/operation-registry/operations/payments";
 import { validatedRequest } from "../../openapi/operation-registry/define";
 import { paymentTermsSchema } from "@scalius/shared/payment-terms";
-import { placeManualOrder, quoteManualOrderPlacementOfRequest } from "./orders/create";
+import { pastOrderDateSchema, placeManualOrder, quoteManualOrderPlacementOfRequest } from "./orders/create";
 import { created, ok } from "../../utils/api-response";
 import { resourcePage, resourcePageQuery, resourcePageQueryOf, updatedOrder } from "../../utils/resource-page";
 import {
@@ -281,6 +281,7 @@ const orderCreateObject = z.object({
   pointOfSale: pointOfSaleInputSchema.optional().openapi({
     description: "An in-person sale (channel `pos`): handed over at the counter of `locationId`, one of the sales channel's locations, whose stock it takes; paid by its `tenders` as it is placed (each recorded as a payment of its `via`, so an app needs `write_payments` too; only cash gives change, `changeMinor` on the order's `pointOfSale`), and attributed to `staffMemberId` (staff.list). Send no delivery method or address, `shippingMinor: 0`, and no paymentMethod or paymentTerms. Refused before anything is written when the tenders do not cover the total (422 `pos_tender_short`, `pos_change_without_cash`) or the location lacks the units (409 `inventory_location_shortfall`).",
   }),
+  placedAt: pastOrderDateSchema,
   expectedTotalMinor: minorMoney(z.number().int().min(0).max(MAX_MINOR_AMOUNT)).optional().openapi({
     description: "The total a quote (orders.quote) showed, in minor units: an order that would total anything else now (a price, a discount or tax changed since) is refused with 409 `manual_order_total_changed` and nothing is written.",
   }),
@@ -316,7 +317,7 @@ const orderCreateBody = orderCreateObject.refine((value) => Boolean(value.custom
   path: ["paymentTerms"],
 }).refine(pointOfSaleBodyRule, pointOfSaleBodyIssue);
 
-const orderQuoteBody = orderCreateObject.omit({ contact: true, conversationId: true, expectedTotalMinor: true }).extend({
+const orderQuoteBody = orderCreateObject.omit({ contact: true, conversationId: true, placedAt: true, expectedTotalMinor: true }).extend({
   customerId: z.string().trim().min(1).max(128).optional().openapi({
     description: "The customer it would be for: a tax-exempt customer pays no tax. No contact is needed to price an order.",
   }),
@@ -421,6 +422,7 @@ app.openapi(createRoute({
     customerPhone: contact.phone,
     customerEmail: contact.email,
     ...(body.conversationId ? { conversationId: body.conversationId } : {}),
+    ...(body.placedAt ? { placedAt: body.placedAt } : {}),
     ...(body.expectedTotalMinor !== undefined ? { expectedTotalMinor: body.expectedTotalMinor } : {}),
   });
   if (!parsed.success) throw invalidOrder(parsed.error.issues);

@@ -43,7 +43,7 @@ import { mayHaveGone, sendFailureOf, SENDER_NOT_SET_UP } from "@scalius/core/int
 import type { ProviderError } from "@scalius/shared/plugins/providers";
 import { claimSend, releaseSend, type SendWindow } from "@scalius/core/utils/send-limit";
 import { dealtWithSql } from "@scalius/core/modules/customers";
-import { orderConversationSql, wasPlacedSql } from "@scalius/core/modules/order-kernel";
+import { isPastOrderSql, orderConversationSql, wasPlacedSql } from "@scalius/core/modules/order-kernel";
 import type { Database } from "@scalius/database/client";
 import { and, eq, gt, isNull, lte, sql } from "drizzle-orm";
 import { pluginWithinRate } from "./authority";
@@ -95,14 +95,14 @@ async function requireRate(context: PluginMessagingContext): Promise<void> {
   }
 }
 
-/** A buyer as a message finds them: the contact, the customer whose consent counts, the account whose browsers a push reaches, and the language they shopped in. Undefined for an unknown one or a trashed order. A checkout that was never placed, and a customer known only from one, have no contact here: reminding them is marketing, which asks their consent. */
+/** A buyer as a message finds them: the contact, the customer whose consent counts, the account whose browsers a push reaches, and the language they shopped in. Undefined for an unknown one or a trashed order. A past order entered as history has no contact here: its buyer had their messages then. Nor has a checkout that was never placed, or a customer known only from one: reminding them is marketing, which asks their consent. */
 export async function readBuyer(context: PluginMessagingContext, buyer: Buyer) {
   const { buyerLanguage, buyerLocaleSql, latestOrderPresenceSql } = await import("@scalius/core/modules/notifications");
   const db = context.runtime.db();
   const row = "order" in buyer
     ? await db.select({
         email: orders.customerEmail, phone: orders.customerPhone, customerId: orders.customerId, accountId: orders.accountOwnerCustomerId,
-        locale: buyerLocaleSql(orders.presence), known: wasPlacedSql(), conversationId: orderConversationSql(),
+        locale: buyerLocaleSql(orders.presence), known: sql<number>`${wasPlacedSql()} - ${isPastOrderSql()}`, conversationId: orderConversationSql(),
       }).from(orders).where(and(eq(orders.id, buyer.order), isNull(orders.deletedAt))).get()
     : await db.select({
         email: customers.email, phone: customers.phone, customerId: customers.id, accountId: customers.id,

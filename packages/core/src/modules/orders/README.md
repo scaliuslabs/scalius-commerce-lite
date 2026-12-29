@@ -8,6 +8,7 @@ The order record and everything staff and buyers do with it: lists and detail, m
 - **A key never changes meaning.** The same key with another payload is refused with the order id it already made, so the dashboard opens that order instead of risking a duplicate. While the first attempt still runs the form asks to retry shortly. A new key is allowed only once the old attempt is `failed`; an expired one is fenced to `failed` first, so an overdue worker cannot commit after it.
 - **One batch.** `commitOrder()` (`commit-order.ts`) is the one commit of staff, app, agent and storefront orders: the attempt guard, stock holds, customer, order, items, tax, COD state, app facts and the replay response stand or fall together, so no compensating release exists. A batch that committed despite an error replays.
 - Every item must name a live SKU of an active product, checked before anything is written.
+- A past order (`placedAt`) is history: it stands on its own day and takes no stock (`pastOrderPlacedAt`).
 - A new order keeps `inventoryAction = "reserved"`. Handing it over deducts the stock.
 
 ## Order money
