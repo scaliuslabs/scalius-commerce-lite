@@ -1,10 +1,9 @@
-// Listing paging and view enhancements. Every mode is plain links first:
-// "Load more" is a link to `?page=n+1` and infinite scroll is numbered
-// pagination, so crawlers and buyers without JavaScript page through
-// ordinary, self-canonical page URLs (Google's guidance for infinite
-// scroll). With JavaScript, the next page's own HTML (edge-cached like any
-// page) supplies the cards, and the address bar follows the last page shown.
-
+// The goods of a listing past its first page, and how they stand. Every page is
+// a link first (`?page=2`), so crawlers and a browser without script walk
+// through ordinary pages. With script "Show 24 more" adds the next page's
+// goods below; a computer adds the first page's next 24 by itself, once. Who
+// comes back from a product finds the same goods loaded and stands where he
+// stood. Pictures or rows is the buyer's own choice, kept in this browser.
 import { formatCount } from "./store-time-zone";
 
 /** "484", or "1,000+" when the API counted to its cap and more products match. */
@@ -12,201 +11,152 @@ export function catalogCountText(total: number, capped = false): string {
   return `${formatCount(total)}${capped ? "+" : ""}`;
 }
 
-/**
- * The progress line's words in the store's language: `{from}`, `{to}` and
- * `{total}` stand for the numbers. The server writes them on the line
- * (`data-progress-one`, …) for the pages appended in the browser.
- */
-export interface CatalogProgressWords {
-  progressOne: string;
-  progressMany: string;
-  countOne: string;
-  countMany: string;
-}
+const GRID = "[data-catalog-results] .product-grid";
+const VIEW_KEY = "scalius:listing-view";
 
-const ENGLISH_PROGRESS_WORDS: CatalogProgressWords = {
-  progressOne: "Showing {from}–{to} of {total} product",
-  progressMany: "Showing {from}–{to} of {total} products",
-  countOne: "{total} product",
-  countMany: "{total} products",
-};
-
-/** The words a server-rendered progress line carries; English when it carries none. */
-function progressWordsOf(element: HTMLElement): CatalogProgressWords {
-  const { progressOne, progressMany, countOne, countMany } = element.dataset;
-  return progressOne && progressMany && countOne && countMany
-    ? { progressOne, progressMany, countOne, countMany }
-    : ENGLISH_PROGRESS_WORDS;
-}
-
-/** "Showing 21–40 of 484 products". */
-export function catalogProgressLabel(
-  from: number,
-  to: number,
-  total: number,
-  capped = false,
-  words: CatalogProgressWords = ENGLISH_PROGRESS_WORDS,
-): string {
-  const one = total === 1 && !capped;
-  const fill = (template: string) => template
-    .replace("{from}", formatCount(from))
-    .replace("{to}", formatCount(to))
-    .replace("{total}", catalogCountText(total, capped));
-  if (to <= 0) return fill(one ? words.countOne : words.countMany);
-  return fill(one ? words.progressOne : words.progressMany);
-}
-
-/** Infinite scroll loads this many pages by itself, then hands over to the button so the footer stays reachable. */
-const CATALOG_INFINITE_AUTO_PAGES = 4;
-
-const RESULTS = "[data-catalog-results]";
-
-interface PagingParts {
-  grid: HTMLElement;
-  link: HTMLAnchorElement;
-  progress: HTMLElement | null;
-}
-
-/** The cards and the paging state of a listing page's HTML. */
-function readPage(root: ParentNode) {
-  const grid = root.querySelector<HTMLElement>(`${RESULTS} .product-grid`);
-  const paging = root.querySelector<HTMLElement>("[data-catalog-paging]");
-  return {
-    cards: grid ? [...grid.children] : [],
-    next: paging?.querySelector<HTMLAnchorElement>("a[data-catalog-load-more]")?.getAttribute("href") ?? null,
-    to: Number(paging?.querySelector<HTMLElement>("[data-catalog-progress]")?.dataset.to ?? NaN),
-  };
-}
-
-/**
- * Appends the next page's cards to the grid and resolves to the first new
- * card; null when the page could not be used (the caller then follows the
- * link instead).
- */
-async function loadNextCatalogPage(parts: PagingParts, fetcher: typeof fetch = fetch): Promise<HTMLElement | null> {
-  const { grid, link, progress } = parts;
-  const href = link.href;
-  const response = await fetcher(href, { headers: { Accept: "text/html" }, credentials: "same-origin" });
+/** The goods of another page of this listing, and where the page after it is. */
+async function readPage(href: string): Promise<{ cards: Element[]; next: string | null } | null> {
+  const response = await fetch(href, { headers: { Accept: "text/html" }, credentials: "same-origin" });
   if (!response.ok) return null;
-  const next = readPage(new DOMParser().parseFromString(await response.text(), "text/html"));
-  if (next.cards.length === 0) return null;
-  for (const card of next.cards) {
-    // Appended photos are below the fold by definition.
-    card.querySelectorAll("img").forEach((image) => {
-      image.loading = "lazy";
-      image.decoding = "async";
-      image.removeAttribute("fetchpriority");
-    });
+  const page = new DOMParser().parseFromString(await response.text(), "text/html");
+  const cards = [...(page.querySelector(GRID)?.children ?? [])];
+  for (const image of cards.flatMap((card) => [...card.querySelectorAll("img")])) {
+    // What is added lies below the screen.
+    image.loading = "lazy";
+    image.decoding = "async";
+    image.removeAttribute("fetchpriority");
   }
-  const firstNew = next.cards[0] as HTMLElement;
-  grid.append(...next.cards.map((card) => document.adoptNode(card)));
-  if (progress && Number.isFinite(next.to)) {
-    progress.dataset.to = String(next.to);
-    progress.textContent = catalogProgressLabel(Number(progress.dataset.from), next.to, Number(progress.dataset.total), progress.dataset.capped === "true", progressWordsOf(progress));
-  }
-  history.replaceState(history.state, "", href);
-  if (next.next) link.setAttribute("href", next.next);
-  else link.remove();
-  return firstNew;
+  return cards.length > 0 ? { cards, next: page.querySelector("a[data-catalog-load-more]")?.getAttribute("href") ?? null } : null;
 }
 
-/** "Load more" and infinite scroll over the server-rendered paging block. */
+interface Note {
+  /** Pages of goods that lay in the list, how high it was, and where the buyer stood. */
+  pages: number;
+  high: number;
+  y: number;
+}
+
 export function setupCatalogPaging(): void {
-  const block = document.querySelector<HTMLElement>("[data-catalog-paging]");
-  const grid = document.querySelector<HTMLElement>(`${RESULTS} .product-grid`);
-  if (!block || !grid || block.dataset.pagingBound === "true") return;
-  const mode = block.dataset.catalogPaging;
-  if (mode !== "load-more" && mode !== "infinite") return;
-  block.dataset.pagingBound = "true";
-
-  const loader = block.querySelector<HTMLElement>("[data-catalog-load-more-block]");
-  const link = block.querySelector<HTMLAnchorElement>("a[data-catalog-load-more]");
-  if (!loader || !link) return;
-  const progress = block.querySelector<HTMLElement>("[data-catalog-progress]");
-  const label = link.textContent ?? "Load more";
-  const loadingLabel = link.dataset.loadingLabel || "Loading…";
+  const more = document.querySelector<HTMLElement>("[data-catalog-more]");
+  const grid = document.querySelector<HTMLElement>(GRID);
+  const link = more?.querySelector<HTMLAnchorElement>("a[data-catalog-load-more]");
+  if (!more || !grid || !link || more.dataset.bound) return;
+  more.dataset.bound = "true";
+  const progress = more.querySelector<HTMLElement>("[data-catalog-progress]");
+  const bar = more.querySelector<HTMLElement>(".lst-bar > span");
+  const failed = more.querySelector<HTMLElement>("[data-catalog-failed]");
+  const note = `listing:${location.pathname}${location.search}`;
+  let pages = 1;
   let busy = false;
-  let autoPages = 0;
-  let observer: IntersectionObserver | undefined;
 
-  const load = async (auto: boolean) => {
-    if (busy || !link.isConnected) return;
+  const load = async (): Promise<HTMLElement | null> => {
+    if (busy || !link.isConnected) return null;
     busy = true;
     link.setAttribute("aria-busy", "true");
-    link.textContent = loadingLabel;
-    const target = link.href;
-    const firstNew = await loadNextCatalogPage({ grid, link, progress }).catch(() => null);
-    if (!firstNew) {
-      window.location.href = target;
-      return;
-    }
-    busy = false;
+    if (failed) failed.textContent = "";
+    const page = await readPage(link.href).catch(() => null);
     link.removeAttribute("aria-busy");
-    link.textContent = label;
-    if (!auto) {
-      // Keyboard and screen-reader users continue at the first new product.
-      firstNew.querySelector<HTMLElement>("a[href]")?.focus();
+    busy = false;
+    if (!page) {
+      // The page stays, with everything on it; the button tries again.
+      if (failed) failed.textContent = link.dataset.failed ?? "";
+      return null;
     }
-    if (!link.isConnected || (auto && ++autoPages >= CATALOG_INFINITE_AUTO_PAGES)) observer?.disconnect();
+    pages += 1;
+    const [first] = page.cards.map((card) => document.adoptNode(card) as HTMLElement);
+    grid.append(...page.cards);
+    const total = Number(progress?.dataset.total);
+    const shown = Number(new URL(link.href).searchParams.get("page")) * Number(link.dataset.limit) - Number(link.dataset.limit) + page.cards.length;
+    if (progress) progress.textContent = (progress.dataset.words ?? "").replace("{shown}", formatCount(shown)).replace("{total}", progress.dataset.totalText ?? formatCount(total));
+    if (bar) bar.style.inlineSize = `${Math.round((shown / Math.max(1, total)) * 100)}%`;
+    if (page.next) {
+      link.setAttribute("href", page.next);
+      link.textContent = (link.dataset.words ?? "").replace("{count}", formatCount(Math.min(Number(link.dataset.limit), Math.max(1, total - shown))));
+    } else link.remove();
+    document.dispatchEvent(new CustomEvent("catalog:more"));
+    return first ?? null;
   };
 
   link.addEventListener("click", (event) => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    void load(false);
+    const keyboard = event.detail === 0;
+    // The keyboard goes on at the first new product; a finger stays where it is.
+    void load().then((first) => { if (keyboard) first?.querySelector<HTMLElement>("a[href]")?.focus({ preventScroll: true }); });
   });
 
-  if (mode === "infinite") {
-    // The numbered pagination stays for crawlers and without JavaScript.
-    block.querySelector<HTMLElement>("nav[data-catalog-pagination]")?.setAttribute("hidden", "");
-    loader.hidden = false;
-    if ("IntersectionObserver" in window && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      // Well ahead of the reader, so the next cards land below the screen
-      // and nothing the buyer sees moves (CLS).
-      observer = new IntersectionObserver((entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) void load(true);
-      }, { rootMargin: "1600px 0px" });
-      observer.observe(loader);
+  // Back from a product: the same goods, the same place.
+  window.addEventListener("pagehide", () => {
+    try {
+      if (pages > 1) sessionStorage.setItem(note, JSON.stringify({ pages, high: grid.offsetHeight, y: window.scrollY } satisfies Note));
+      else sessionStorage.removeItem(note);
+    } catch {
+      // No storage: the page opens at its first goods.
     }
+  });
+  const [navigation] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
+  let kept: Note | null = null;
+  try {
+    if (navigation?.type === "back_forward") kept = JSON.parse(sessionStorage.getItem(note) ?? "null") as Note | null;
+  } catch {
+    kept = null;
   }
+  if (kept) {
+    // Its height first, so that the place is there before the goods are.
+    grid.style.minBlockSize = `${kept.high}px`;
+    window.scrollTo(0, kept.y);
+    void (async () => {
+      while (pages < kept.pages && await load());
+      grid.style.removeProperty("min-block-size");
+    })();
+    return;
+  }
+  if (new URL(link.href).searchParams.get("page") !== "2" || !window.matchMedia("(min-width: 64rem) and (hover: hover)").matches) return;
+  const ahead = new IntersectionObserver((entries) => {
+    if (!entries.some((entry) => entry.isIntersecting)) return;
+    ahead.disconnect();
+    void load();
+  }, { rootMargin: "1200px 0px" });
+  ahead.observe(more);
 }
 
-const CATALOG_VIEW_STORAGE_KEY = "scalius:listing-view";
-export const catalogViewStorageKey = (kind: "search" | "browse") => `${CATALOG_VIEW_STORAGE_KEY}:${kind}`;
-
 /**
- * The inline scripts that restore the buyer's grid or list choice before the
- * results paint: the frame just before the script names its storage key
- * (`data-catalog-view-storage-key`). Constant code, so the page policy names
- * each by its hash. The shelves' frame has no phone layout to undo.
+ * Puts the buyer's own choice of pictures or rows before the goods paint: the
+ * frame just before the script names the pictures' grid. Constant code, so the
+ * page policy names it by its hash.
  */
-export const CATALOG_SHELF_VIEW_RESTORE_SCRIPT = '(function(s){try{var f=s.previousElementSibling,v=localStorage.getItem(f.getAttribute("data-catalog-view-storage-key"));if(v==="grid"||v==="list")f.setAttribute("data-catalog-results",v)}catch(e){}})(document.currentScript)';
-export const CATALOG_VIEW_RESTORE_SCRIPT = '(function(s){try{var f=s.previousElementSibling,v=localStorage.getItem(f.getAttribute("data-catalog-view-storage-key"));if(v==="grid"||v==="list"){f.setAttribute("data-catalog-results",v);if(v==="grid")f.querySelector(".product-grid").removeAttribute("data-phone-layout")}}catch(e){}})(document.currentScript)';
+export const CATALOG_VIEW_RESTORE_SCRIPT = '(function(s){try{var f=s.previousElementSibling,v=localStorage.getItem("scalius:listing-view");if(v)f.firstElementChild.setAttribute("data-grid",v==="rows"?v:f.getAttribute("data-pictures"))}catch(e){}})(document.currentScript)';
 
-/** The grid/list toggle (Daraz): a per-browser preference, applied before the grid paints. */
-export function setupCatalogViewToggle(): void {
-  const toggles = [...document.querySelectorAll<HTMLElement>("[data-catalog-view-toggle]")];
-  const frame = document.querySelector<HTMLElement>(RESULTS);
-  if (toggles.length === 0 || !frame) return;
-  const sync = () => {
-    const phoneRows = frame.dataset.catalogResults === "grid" && Boolean(frame.querySelector(".product-grid[data-phone-layout='list-row']"));
-    toggles.forEach((toggle) => toggle.querySelectorAll<HTMLButtonElement>("button[data-view]").forEach((button) =>
-      button.setAttribute("aria-pressed", String(button.dataset.view === (phoneRows && toggle.hasAttribute("data-catalog-view-mobile") ? "list" : frame.dataset.catalogResults)))));
-  };
-  for (const toggle of toggles) {
-    if (toggle.dataset.toggleBound === "true") continue;
-    toggle.dataset.toggleBound = "true";
-    toggle.querySelectorAll<HTMLButtonElement>("button[data-view]").forEach((button) => button.addEventListener("click", () => {
-      const view = button.dataset.view === "list" ? "list" : "grid";
-      frame.dataset.catalogResults = view;
-      if (view === "grid") frame.querySelector(".product-grid")?.removeAttribute("data-phone-layout");
-      try {
-        localStorage.setItem(frame.dataset.catalogViewStorageKey ?? catalogViewStorageKey("browse"), view);
-      } catch {
-        // Private mode: the choice lasts for this page only.
-      }
-      sync();
-    }));
-  }
-  sync();
+export function setupCatalogSwitch(): void {
+  const box = document.querySelector<HTMLElement>("[data-catalog-switch]");
+  const grid = document.querySelector<HTMLElement>(GRID);
+  const pictures = grid?.parentElement?.dataset.pictures;
+  if (!box || !grid || !pictures) return;
+  const mark = () => box.querySelectorAll<HTMLButtonElement>("button").forEach((button) => button.setAttribute("aria-pressed", String((button.dataset.view === "rows") === (grid.dataset.grid === "rows"))));
+  mark();
+  box.addEventListener("click", (event) => {
+    const view = (event.target as Element).closest<HTMLElement>("button")?.dataset.view;
+    if (!view) return;
+    grid.dataset.grid = view === "rows" ? "rows" : pictures;
+    try {
+      localStorage.setItem(VIEW_KEY, view);
+    } catch {
+      // Private mode: the choice lasts for this page only.
+    }
+    mark();
+  });
+}
+
+/** On a phone the row of filters leaves while one reads on and is back with the first move up. */
+export function setupCatalogTools(): void {
+  const tools = document.querySelector<HTMLElement>("[data-catalog-tools]");
+  if (!tools || tools.dataset.bound) return;
+  tools.dataset.bound = "true";
+  let last = window.scrollY;
+  window.addEventListener("scroll", () => {
+    const y = window.scrollY;
+    if (Math.abs(y - last) < 8) return;
+    tools.toggleAttribute("data-away", y > last && y > tools.offsetTop + 200);
+    last = y;
+  }, { passive: true });
 }

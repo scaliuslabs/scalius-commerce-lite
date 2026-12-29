@@ -199,7 +199,6 @@ settlePhotoFrame(await resolveRequestTheme(Astro, layoutData, resourceBindingCon
       description: pagination.page === 1 ? collectionDescription : null,
       count: pagination.total,
       countCapped: pagination.totalIsCapped,
-      links: categories.map((category) => ({ label: category.name, href: `/categories/${category.slug}` })),
     }}
     listing={{
       products,
@@ -210,14 +209,12 @@ settlePhotoFrame(await resolveRequestTheme(Astro, layoutData, resourceBindingCon
       queryState,
       pathname: collectionPath,
       resetPath: collectionPath,
-      searchLabel: copy.listing.searchCollection,
       newestLabel: categories.length > 0 ? copy.sort.latest : copy.sort.featured,
       countEndpoint: collectionPath,
       currencySymbol,
       currencyCode,
       listingName: collection.name,
       subListings: catalogCategoryLinks(categories),
-      listingTemplate: collection.listingTemplate ?? null,
     }}
     content={!hasListingQuery && collectionContent ? { html: collectionContent, label: copy.listing.guide(collection.name) } : null}
   >

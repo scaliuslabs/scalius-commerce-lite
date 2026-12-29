@@ -1,80 +1,53 @@
-/* Listing templates (lib/catalog-listing.ts). Colours, radius and type come
-   from the theme tokens; this file arranges the listing's parts and the
-   filter styles' measured numbers (Amazon
-   262px / 22px rows / 14px labels, Daraz 190 / 18 / 13, Star Tech
-   225-265 / 32 / 14), which arrive from the theme as
-   --catalog-filter-column, --catalog-filter-row and --catalog-filter-label. */
-
-/* ─── Title band ─────────────────────────────────────────────────────────
-   Breadcrumb, h1, result count and the view controls on one line on
-   computers (Amazon's results bar, Star Tech's toolbar), never a hero. */
-.catalog-band {
-  container: catalog-band / inline-size;
+/*
+ * A listing (CatalogListing.astro), from the top: title and count, one row of
+ * what cuts it down, the goods, then what is only read. The filters are one
+ * `<dialog>`: a sheet from the foot on a phone, a column or a row of buttons
+ * in a computer's page.
+ */
+.lst {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  column-gap: 1rem;
-  row-gap: 0.25rem;
-  padding-block: 0.5rem;
-  min-height: 3rem;
+  flex-direction: column;
 }
 
-.catalog-band-heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  column-gap: 0.625rem;
-  row-gap: 0.125rem;
-  min-width: 0;
-  /* The title keeps this much beside the controls, or they go to a line of their own. */
-  flex: 1 1 14rem;
+.lst svg,
+.flt svg {
+  flex: none;
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
-.catalog-band-title {
-  font: var(--theme-title-weight) var(--theme-text-page) / var(--theme-line-section) var(--theme-font-heading);
-  letter-spacing: var(--theme-title-tracking);
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-/* The trail has its own line over the title. */
-.catalog-band-crumbs {
-  flex: 0 0 100%;
-  font-size: var(--theme-text-small);
+/* The path: over the title on a computer, under the goods on a phone, where the way back is the browser's. */
+.lst > .catalog-band-crumbs {
+  order: 1;
+  margin-block-start: var(--theme-space-end);
   color: var(--muted-foreground);
+  font-size: var(--theme-text-small);
+  line-height: var(--theme-line-small);
 }
 
 .catalog-band-crumbs ol {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.catalog-band-crumbs li + li::before {
-  content: "";
-  display: inline-block;
-  inline-size: 0.375rem;
-  block-size: 0.375rem;
-  margin-inline-end: 0.5rem;
-  border: solid currentColor;
-  border-width: 1px 1px 0 0;
-  transform: translateY(-1px) rotate(45deg);
-}
-
-[dir="rtl"] .catalog-band-crumbs li + li::before {
-  border-width: 1px 0 0 1px;
-  transform: translateY(-1px) rotate(-45deg);
-}
-
-.catalog-band-crumbs [aria-current="page"] {
-  color: var(--foreground);
+.catalog-band-crumbs li:not(:first-child):not(.sr-only)::before {
+  margin-inline: 0.5rem;
+  content: "›";
 }
 
 .catalog-band-crumbs a {
   display: inline-block;
-  margin-block: -0.75rem;
   padding-block: 0.75rem;
+  color: inherit;
+  text-decoration: none;
 }
 
 .catalog-band-crumbs a:hover {
@@ -82,1014 +55,646 @@
   text-decoration: underline;
 }
 
-/* Air between the trail and the title. */
-.catalog-band-crumbs:not(.sr-only) {
-  margin-block-end: 0.5rem;
+.lst-head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.625rem;
+  padding-block-start: 0.75rem;
 }
 
-@media (min-width: 64rem) {
-  .catalog-band-crumbs:not(.sr-only) {
-    margin-block-end: 0.75rem;
-  }
+.lst-head > * {
+  margin: 0;
 }
 
-/* The phone's filter and sort bar rests against the header as part of it:
-   the page's full width and solid, so no name shows around or through it. */
-@media (max-width: 63.99rem) {
-  [data-catalog-phone-bar].sticky:not(.catalog-marketplace-phone-bar) {
-    --bar-gutter: var(--theme-gutter);
-    top: var(--header-height, 3.5rem);
-    margin-inline: calc(var(--bar-gutter) * -1);
-    padding: 0.5rem var(--bar-gutter);
-    border-block-end: 1px solid var(--border);
-    border-radius: 0;
-    background: var(--background);
-    backdrop-filter: none;
-  }
-}
-
-@media (min-width: 40rem) and (max-width: 63.99rem) {
-  [data-catalog-phone-bar].sticky:not(.catalog-marketplace-phone-bar) {
-    --bar-gutter: var(--theme-gutter);
-  }
-}
-
-.catalog-band-count {
-  font-size: var(--theme-text-small);
+.lst-count {
   color: var(--muted-foreground);
-}
-
-.site-root .catalog-spec-pills {
-  flex-wrap: wrap;
-  overflow-x: visible;
-}
-
-@media (max-width: 63.999rem) {
-  .site-root .catalog-spec-search-pills {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  .catalog-spec-search-pills::-webkit-scrollbar {
-    display: none;
-  }
-
-  .site-root .catalog-spec-search-pills a {
-    max-width: min(12rem, 75vw);
-  }
-
-  .site-root .catalog-spec-search-pills a span {
-    min-width: 0;
-  }
-}
-
-/* Category breadcrumbs name the page on phones; the populated spec search
-   field names its query. Keep the heading in the accessibility tree. */
-@media (max-width: 63.99rem) {
-  .catalog-spec-results-band:is([data-visible-breadcrumb], [data-spec-search]) {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-}
-
-.catalog-spec-results-band[data-catalog-kind="search"] {
-  margin-bottom: 0.5rem;
-}
-
-/* The store's own listing: the band's controls are the computer's; its
-   phone bar carries them below 64rem. A skin's toolbar (data-every-width)
-   has no phone bar beside it, so it shows at every width and wraps. */
-.catalog-band-tools {
-  display: none;
-}
-
-.catalog-band-tools[data-every-width] {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 0.75rem;
-}
-
-@media (max-width: 63.99rem) {
-  .catalog-band-tools[data-every-width] select {
-    min-height: 2.75rem;
-  }
-}
-
-@media (min-width: 64rem) {
-  .catalog-spec-results-band {
-    min-height: 3rem;
-    margin-bottom: 0.5rem;
-    padding: 0.5rem 1rem;
-    border: 1px solid var(--border);
-    border-radius: var(--theme-card-radius);
-    background: var(--background);
-  }
-
-  .catalog-band-tools {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem 0.75rem;
-    margin-inline-start: auto;
-  }
-}
-
-/* Four controls or more fill a small computer's line: the title keeps the one above them, whatever the font's width,
-   so the page does not move when the font arrives. */
-@container catalog-band (width < 72rem) {
-  .catalog-band-heading:has(~ .catalog-band-tools > :nth-child(4)) {
-    flex-basis: 100%;
-  }
-}
-
-/* Between a column of departments and one of filters the controls keep one line: the chosen order says what it is, its label is only heard. */
-@container catalog-band (width < 32rem) {
-  .catalog-band-tools:not([data-every-width], .catalog-boutique-tools) label[for^="sortBy"] {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-}
-
-/* Boutique bar listings give the title and controls separate breathing room. */
-.catalog-band[data-boutique-bar] {
-  display: block;
-  padding-block: 1rem 0.5rem;
-}
-
-.catalog-band[data-boutique-bar] .catalog-band-heading {
-  display: block;
-}
-
-.catalog-band[data-boutique-bar] .catalog-band-crumbs {
-  margin-bottom: 0.75rem;
-}
-
-.catalog-boutique-phone-bar {
-  min-height: 3rem;
-  margin-bottom: 1rem;
-  background: var(--background);
-  backdrop-filter: none;
-}
-
-.catalog-boutique-phone-bar label:has([data-catalog-sort]) {
-  min-width: 0;
-  max-width: 8rem;
-}
-
-.catalog-boutique-phone-bar .catalog-boutique-filter-toggle,
-.catalog-boutique-phone-bar select {
-  border: 0;
-  border-radius: 0;
-  background-color: transparent;
-  box-shadow: none;
-  font-weight: 400;
-}
-
-.catalog-boutique-phone-bar .catalog-boutique-filter-toggle {
-  padding-inline-start: 0;
-}
-
-.catalog-boutique-phone-bar .catalog-band-count {
-  font-size: var(--theme-text-small);
-  white-space: nowrap;
-}
-
-@media (min-width: 64rem) {
-  .catalog-band[data-boutique-bar] {
-    padding-block: 2.5rem 0;
-  }
-
-  /* Dawn's line reads left to right: the filters first, then the sort and
-     the count at the end, and the results under both. Where the filters
-     would be left no line (a column of departments beside them), the sort
-     and the count take a line of their own. */
-  [data-catalog-layout="bar"][data-catalog-boutique] {
-    flex-flow: row wrap;
-    align-items: center;
-    gap: 1.5rem 1.25rem;
-  }
-
-  [data-catalog-layout="bar"][data-catalog-boutique] > #filter-section {
-    flex: 1 1 28rem;
-    min-width: 0;
-  }
-
-  [data-catalog-layout="bar"][data-catalog-boutique] > :last-child {
-    flex: 0 0 100%;
-    min-width: 0;
-  }
-
-  .catalog-boutique-tools select {
-    border: 0;
-    border-radius: 0;
-    background-color: transparent;
-  }
-
-  [data-catalog-layout="bar"][data-catalog-boutique] .catalog-filter-groups::before {
-    content: var(--catalog-filter-by);
-    font-size: var(--theme-text-small);
-  }
-
-  .site-root [data-catalog-layout="bar"][data-catalog-boutique] .catalog-facet-summary {
-    border: 0;
-    background: transparent;
-    font-weight: 400;
-  }
-}
-
-/* ─── Filter form ────────────────────────────────────────────────────────
-   One GET form; its placement (sidebar, bar or drawer) is decided on
-   computers. On phones and tablets it is a bottom sheet with 44px rows. */
-.catalog-filter-form {
-  --catalog-row: 2.75rem;
-  --catalog-label: var(--theme-text-body);
-}
-
-.catalog-filter-groups {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  padding: 1rem 1rem 7rem;
-}
-
-.catalog-filter-form[data-placement="drawer"] .catalog-filter-groups {
-  padding-bottom: 1rem;
-}
-
-.catalog-filter-search {
-  margin-bottom: 0.5rem;
-}
-
-.catalog-facet {
-  border-bottom: 1px solid var(--border);
-}
-
-.catalog-facet-summary {
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
-  min-height: 2.75rem;
-  cursor: pointer;
-  list-style: none;
-  font-weight: 600;
-  font-size: var(--theme-text-body);
-  color: var(--foreground);
-}
-
-.catalog-facet-summary::-webkit-details-marker {
-  display: none;
-}
-
-.catalog-facet-selected {
-  font-weight: 400;
-  color: var(--muted-foreground);
-}
-
-.catalog-facet-chevron {
-  width: 1rem;
-  height: 1rem;
-  margin-inline-start: auto;
-  flex-shrink: 0;
-  color: var(--muted-foreground);
-  transition: transform var(--theme-duration-base) var(--theme-ease);
-}
-
-.catalog-facet[open] > .catalog-facet-summary .catalog-facet-chevron {
-  transform: rotate(180deg);
-}
-
-.catalog-facet-body {
-  padding-bottom: 0.625rem;
-  min-width: 0;
-}
-
-.catalog-facet-values--swatch {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.375rem;
-}
-
-.catalog-facet-row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-height: var(--catalog-row);
-  font-size: var(--catalog-label);
-  line-height: var(--theme-line-small);
-  color: var(--foreground);
-  cursor: pointer;
-}
-
-.catalog-facet-row:has(input:disabled) {
-  cursor: not-allowed;
-  opacity: 0.4;
-}
-
-.catalog-facet-row[hidden] {
-  display: none;
-}
-
-.catalog-facet-check {
-  width: 1rem;
-  height: 1rem;
-  flex-shrink: 0;
-  accent-color: var(--primary);
-}
-
-.catalog-facet-label {
-  min-width: 0;
-  flex: 1 1 auto;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.catalog-facet-count {
-  flex-shrink: 0;
   font-size: var(--theme-text-small);
   font-variant-numeric: tabular-nums;
+}
+
+.lst-note {
+  min-block-size: 1.25rem;
+  margin: 0.25rem 0 0;
   color: var(--muted-foreground);
+  font-size: var(--theme-text-small);
+  line-height: 1.25rem;
 }
 
-.catalog-facet-link:is(a):hover .catalog-facet-label {
-  text-decoration: underline;
+/* ── The categories in this one ── */
+.lst-near {
+  display: flex;
+  gap: var(--theme-space-pair);
+  margin: 0.75rem calc(var(--theme-gutter) * -1) 0;
+  padding-inline: var(--theme-gutter);
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
-/* Customer rating ("4★ & up"): the stars then "& up", as Amazon and Daraz list them. */
-.catalog-rating-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-}
-
-.catalog-rating-stars {
-  --sc-star: 0.9375rem;
-}
-
-.catalog-facet-links {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.catalog-swatch {
-  flex: 0 0 auto;
-  gap: 0.375rem;
-  padding: 0.125rem 0.625rem 0.125rem 0.25rem;
+.lst-near > a {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-block-size: var(--theme-control-small);
+  padding-inline: 0.75rem;
   border: 1px solid var(--border);
+  border-radius: var(--theme-button-radius);
+  color: inherit;
+  font-size: var(--theme-text-small);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.lst-near[data-pictured] > a {
+  align-content: start;
+  gap: 0.375rem;
+  inline-size: 4.75rem;
+  padding: 0;
+  border: 0;
+  text-align: center;
+  white-space: normal;
+}
+
+.lst-near img {
+  inline-size: 4rem;
+  block-size: 4rem;
   border-radius: 9999px;
+  background: var(--muted);
+  object-fit: cover;
 }
 
-.catalog-swatch:has(input:checked) {
-  border-color: var(--foreground);
-  box-shadow: 0 0 0 1px var(--foreground);
+.lst-near[data-pictured] span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.125rem;
 }
 
-.catalog-swatch:has(input:focus-visible) {
-  outline: 2px solid var(--ring);
+/* ── Filter, sort, the most used values ── */
+.lst-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--theme-space-pair);
+  margin-inline: calc(var(--theme-gutter) * -1);
+  padding-block: 0.75rem;
+}
+
+.lst-chips {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--theme-space-pair);
+  min-inline-size: 0;
+  /* Room for what a chip takes a press on, and for its ring. */
+  margin-block: -0.5rem;
+  padding: 0.5rem var(--theme-gutter);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.sf-container .lst .lst-chips[data-h-rail] {
+  margin-inline: 0;
+}
+
+.lst-chips::-webkit-scrollbar,
+.lst-near::-webkit-scrollbar {
+  display: none;
+}
+
+.lst .chip {
+  flex: none;
+  white-space: nowrap;
+}
+
+.lst-sort {
+  position: relative;
+  padding-inline-end: 0;
+}
+
+.site-root .lst-sort > select:not([multiple], [size]) {
+  min-block-size: 0;
+  margin-inline-start: -0.25rem;
+  padding: 0 1.75rem 0 0;
+  border: 0;
+  outline: none;
+  background-color: transparent;
+  background-position: right 0.5rem center;
+  background-size: 0.875rem;
+  color: inherit;
+  /* A phone zooms the page into a field whose letters are under 16. */
+  font: 400 1rem / 1.25 var(--theme-font-body);
+  cursor: pointer;
+  field-sizing: content;
+}
+
+[dir="rtl"] .site-root .lst-sort > select {
+  padding: 0 0 0 1.75rem;
+  background-position-x: left 0.5rem;
+}
+
+.lst-sort:focus-within {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
   outline-offset: 2px;
 }
 
-.catalog-swatch .catalog-facet-label {
-  flex: 0 1 auto;
+.lst-switch {
+  display: flex;
+  flex: none;
+  margin-inline-end: calc(var(--theme-gutter) - 0.625rem);
 }
 
-.catalog-swatch-dot {
-  width: 1.5rem;
-  height: 1.5rem;
-  flex-shrink: 0;
-  border-radius: 9999px;
-  border: 1px solid color-mix(in oklab, var(--foreground) 15%, transparent);
+.lst-switch > button {
+  display: grid;
+  place-items: center;
+  inline-size: 2.5rem;
+  block-size: var(--theme-control);
+  border: 0;
+  background: none;
+  color: var(--muted-foreground);
+  cursor: pointer;
 }
 
-.catalog-facet-more {
-  display: inline-flex;
+.lst-switch > button[aria-pressed="true"] {
+  color: var(--foreground);
+}
+
+.lst-switch > button[aria-pressed="true"] svg {
+  stroke-width: 2.25;
+}
+
+.lst-chosen {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  min-height: var(--catalog-row);
+  gap: var(--theme-space-pair);
+  margin-block-end: 0.75rem;
+}
+
+.lst-chosen svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+
+.lst-clear {
+  padding: 0.75rem 0.5rem;
   font-size: var(--theme-text-small);
+}
+
+@media (max-width: 63.99rem) {
+  .lst-tools {
+    position: sticky;
+    inset-block-start: var(--header-height, 3.5rem);
+    z-index: 30;
+    background: var(--background);
+    transition: translate var(--theme-duration-base) var(--theme-ease), visibility 0s;
+  }
+
+  .lst-tools[data-away] {
+    translate: 0 -100%;
+    visibility: hidden;
+    transition: translate var(--theme-duration-base) var(--theme-ease), visibility 0s var(--theme-duration-base);
+  }
+}
+
+/* ── The end of the goods ── */
+.lst-more {
+  display: grid;
+  justify-items: center;
+  gap: var(--theme-space-pair);
+  padding-block-start: var(--theme-space-end);
+}
+
+.lst-more > p {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: var(--theme-text-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.lst-more > p:empty {
+  display: none;
+}
+
+.lst-bar {
+  inline-size: 10rem;
+  block-size: 2px;
+  margin-block-end: var(--theme-space-pair);
+  background: var(--border);
+}
+
+.lst-bar > span {
+  display: block;
+  block-size: 100%;
+  background: var(--foreground);
+}
+
+.lst-more > .button-line {
+  min-inline-size: 13rem;
+  min-block-size: var(--theme-control-main);
+}
+
+.lst-about {
+  margin-block-start: var(--theme-section-gap);
+}
+
+.lst-words {
+  max-inline-size: 35rem;
+}
+
+.lst-about[data-long]:not(:has(details[open])) > .lst-words {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+.lst-about summary {
+  display: inline-block;
+  padding-block: 0.75rem;
+  font-size: var(--theme-text-small);
+  list-style: none;
+  cursor: pointer;
+}
+
+.lst-about summary::-webkit-details-marker {
+  display: none;
+}
+
+.lst-about :is(details[open] summary > span:first-child, details:not([open]) summary > span:nth-child(2)) {
+  display: none;
+}
+
+.lst-shelves {
+  display: grid;
+  gap: var(--theme-section-gap);
+}
+
+.lst-shelves > section {
+  min-inline-size: 0;
+}
+
+/* ── The filters, as a sheet ── */
+.flt {
+  --sheet-width: 32.5rem;
+  font-size: var(--theme-text-small);
+}
+
+.flt-head {
+  justify-content: space-between;
+  border-block-end: 1px solid var(--border);
+}
+
+.flt-head > p {
+  margin: 0;
+}
+
+.flt-form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-block-size: 0;
+}
+
+.flt-groups {
+  padding-inline: var(--theme-gutter-phone, 1rem);
+}
+
+.flt-group {
+  border-block-end: 1px solid var(--border);
+}
+
+.flt-group > summary,
+.flt-more {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--theme-space-pair);
+  inline-size: 100%;
+  min-block-size: 3rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--foreground);
+  font: 600 var(--theme-text-group) / var(--theme-line-group) var(--theme-font-body);
+  text-align: start;
+  list-style: none;
+  cursor: pointer;
+}
+
+.flt-group > summary::-webkit-details-marker {
+  display: none;
+}
+
+.flt-group[open] > summary svg,
+.flt-more[aria-expanded="true"] svg {
+  rotate: 180deg;
+}
+
+.flt-form:not([data-all]) .flt-group[data-extra] {
+  display: none;
+}
+
+.flt-body {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0 0 1rem;
+  border: 0;
+}
+
+.flt-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--theme-space-pair);
+}
+
+.flt-value {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-block-size: var(--theme-control);
+  padding-inline: 0.75rem;
+  border: 1px solid var(--input);
+  border-radius: var(--theme-button-radius);
+  color: var(--foreground);
+  line-height: 1.25;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.flt-value[hidden] {
+  display: none;
+}
+
+.flt-value:has(:checked) {
+  border-color: var(--foreground);
+  box-shadow: inset 0 0 0 1px var(--foreground);
   font-weight: 600;
-  color: var(--primary);
 }
 
-.catalog-facet-more:hover {
-  text-decoration: underline;
+.flt-value:has(:disabled) {
+  opacity: 0.45;
+  cursor: default;
 }
 
-.catalog-facet-note {
-  margin-top: 0.25rem;
-  font-size: var(--theme-text-small);
+.flt-value:has(:focus-visible) {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: 2px;
+}
+
+.flt-value > input {
+  position: absolute;
+  opacity: 0;
+}
+
+.flt-count {
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+}
+
+.flt-swatch {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  border-radius: 9999px;
+  background: var(--muted);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground) 22%, transparent);
+}
+
+.flt-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--theme-space-pair);
+}
+
+.flt-money {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-inline-size: 0;
+  block-size: var(--theme-control);
+  padding-inline: 0.75rem;
+  border: 1px solid var(--input);
+  border-radius: var(--radius-control);
   color: var(--muted-foreground);
 }
 
-.catalog-facet-search {
-  margin-bottom: 0.375rem;
+.flt-money:focus-within {
+  border-color: var(--foreground);
+  box-shadow: inset 0 0 0 1px var(--foreground);
 }
 
-.catalog-filter-input {
-  width: 100%;
-  min-width: 0;
-  height: 2.75rem;
-  padding-inline: 0.625rem;
-  border: 1px solid var(--input);
-  border-radius: var(--radius);
-  background: var(--background);
+.site-root .flt-money > input {
+  flex: 1;
+  min-inline-size: 0;
+  min-block-size: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
   color: var(--foreground);
-  font-size: var(--theme-text-body);
+  font: 400 var(--theme-text-body) / 1.25 var(--theme-font-body);
 }
 
-/* Leading currency symbol or search icon inside the field. */
-.catalog-filter-input.catalog-filter-input--lead {
-  padding-inline-start: 1.5rem;
+.flt-prices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--theme-space-pair);
+  margin-block-start: var(--theme-space-field);
 }
 
-.catalog-filter-input.catalog-filter-input--icon {
-  padding-inline-start: 2rem;
+.flt-search {
+  margin-block-end: var(--theme-space-pair);
 }
 
-/* The compact sort in the phone chip row keeps its label's width. */
-[data-catalog-phone-bar].catalog-chip-row label {
-  flex-shrink: 0;
+.flt-search > p {
+  margin: 0.5rem 0 0;
+  color: var(--muted-foreground);
 }
 
-.catalog-filter-input:focus {
-  border-color: var(--primary);
-  outline: 2px solid var(--ring);
-  outline-offset: 0;
-}
-
-.catalog-price-fields {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
-  gap: 0.5rem;
-  align-items: center;
-}
-
-.catalog-filter-form[data-placement="drawer"] .catalog-price-fields {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-}
-
-.catalog-filter-go {
-  height: 2.75rem;
-  padding-inline: 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--background);
+.flt-all {
+  display: inline-block;
+  padding-block: 0.75rem;
   color: var(--foreground);
-  font-size: var(--theme-text-small);
   font-weight: 600;
+  text-underline-offset: 0.25em;
 }
 
-.catalog-filter-go:hover {
-  background: var(--muted);
-}
-
-/* Star Tech's price slider: two thumbs on one track (JavaScript only). */
-.catalog-price-slider {
-  position: relative;
-  height: 1.75rem;
-  margin-bottom: 0.375rem;
-}
-
-.catalog-price-slider::before {
-  content: "";
-  position: absolute;
-  inset-inline: 0.5rem;
-  top: 50%;
-  height: 4px;
-  margin-top: -2px;
-  border-radius: var(--radius);
-  background: var(--primary);
-}
-
-.catalog-price-slider input[type="range"] {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  margin: 0;
-  background: transparent;
-  pointer-events: none;
-  appearance: none;
-  -webkit-appearance: none;
-}
-
-.catalog-price-slider input[type="range"]::-webkit-slider-thumb {
-  pointer-events: auto;
-  width: 1.125rem;
-  height: 1.125rem;
-  border-radius: 9999px;
-  border: 3px solid var(--primary);
-  background: var(--background);
-  -webkit-appearance: none;
-  appearance: none;
-  cursor: pointer;
-}
-
-.catalog-price-slider input[type="range"]::-moz-range-thumb {
-  pointer-events: auto;
-  width: 1.125rem;
-  height: 1.125rem;
-  border-radius: 9999px;
-  border: 3px solid var(--primary);
-  background: var(--background);
-  cursor: pointer;
-}
-
-.catalog-price-slider input[type="range"]::-webkit-slider-runnable-track {
-  background: transparent;
-}
-
-.catalog-filter-clear {
+.flt-open {
   display: none;
 }
 
-.catalog-bar-more {
-  display: none;
+.flt-foot {
+  display: flex;
+  gap: var(--theme-space-pair);
 }
 
-/* ─── Computers ──────────────────────────────────────────────────────── */
+.flt-foot > .button-line {
+  min-block-size: var(--theme-control-main);
+}
+
+.flt-foot > .button-main {
+  flex: 1;
+}
+
+/* ── A computer ── */
 @media (min-width: 64rem) {
-  /* The column: sidebar-dense (Amazon, Daraz, Star Tech) is flat rows under
-     bold headings; sidebar-comfortable (Apple Gadgets, Fabrilife, Game
-     Ghor) sets each group on its own surface. */
-  #filter-section[data-placement="sidebar"] {
-    width: var(--catalog-filter-column, 16.875rem);
+  .lst > .catalog-band-crumbs {
+    order: 0;
+    margin-block-start: 0.5rem;
   }
 
-  /* The facet column flows with the page. A column that scrolls inside the
-     page hid its last groups (no scrollbar, the wheel scrolled it first),
-     and a sticky column taller than the screen cannot show its end. */
-  [data-catalog-layout="sidebar"] > #filter-section[data-placement="sidebar"] {
-    align-self: flex-start;
+  .catalog-band-crumbs a {
+    padding-block: 0.375rem;
   }
 
-  .catalog-filter-form:is([data-placement="sidebar"], [data-placement="bar"]) {
-    /* Never under 24px: the row is the check box's clear space (WCAG 2.5.8). */
-    --catalog-row: max(1.5rem, var(--catalog-filter-row, 1.75rem));
-    --catalog-label: var(--catalog-filter-label, 0.875rem);
+  /* The order and the switch end the title's line; the values stand in the filters beside them. */
+  .lst-tools {
+    align-self: end;
+    margin: -2.75rem 0 0;
+    padding-block: 0;
+  }
+
+  .lst > .lst-head {
+    min-block-size: 3.25rem;
+    padding-inline-end: 16rem;
+  }
+
+  .lst-near,
+  .lst-body {
+    order: 1;
+  }
+
+  .sf-container .lst .lst-chips[data-h-rail] {
+    margin: 0;
+    padding: 0;
     overflow: visible;
   }
 
-  .catalog-filter-form[data-placement="sidebar"] .catalog-filter-groups {
-    padding: 0;
-    gap: 0;
-  }
-
-  .catalog-filter-form[data-placement="sidebar"] .catalog-facet-summary {
-    min-height: 2rem;
-    font-size: var(--theme-text-small);
-  }
-
-  .catalog-filter-form[data-placement="sidebar"] .catalog-facet-check {
-    width: 0.875rem;
-    height: 0.875rem;
-  }
-
-  .catalog-filter-form[data-placement="sidebar"] .catalog-facet-body {
-    padding-bottom: 0.5rem;
-  }
-
-  .catalog-filter-form[data-filter-style="sidebar-dense"] .catalog-facet {
-    border-bottom: 0;
-    padding-bottom: 0.25rem;
-  }
-
-  /* Amazon's and Daraz's group headings sit one row above their values. */
-  .catalog-filter-form[data-filter-style="sidebar-dense"] .catalog-facet-summary {
-    min-height: calc(var(--catalog-row) + 0.25rem);
-  }
-
-  .catalog-filter-form[data-filter-style="sidebar-dense"] .catalog-facet-body {
-    padding-bottom: 0.25rem;
-  }
-
-  /* A dense column searches a long list once it is unfolded (See more),
-     so the first screen stays values. */
-  .catalog-filter-form[data-filter-style="sidebar-dense"]
-    .catalog-facet-body:not(:has([data-catalog-facet-more][aria-expanded="true"])) [data-catalog-facet-search] {
+  .lst-chips > a.chip,
+  .lst[data-place] .lst-chips > [data-catalog-filter-open] {
     display: none;
   }
 
-  .catalog-filter-form[data-filter-style="sidebar-comfortable"] .catalog-filter-groups {
-    gap: 0.5rem;
+  .lst-switch {
+    margin-inline-end: -0.625rem;
   }
 
-  .catalog-filter-form[data-filter-style="sidebar-comfortable"] .catalog-facet {
-    padding-inline: 0.875rem;
-    border: 1px solid var(--border);
-    border-radius: var(--theme-card-radius);
-    background: var(--background, var(--background));
+  /* In the page the filters are no sheet. */
+  .flt:not([open]) {
+    position: static;
+    display: block;
+    inline-size: auto;
+    max-block-size: none;
+    border-radius: 0;
+    box-shadow: none;
+    overflow: visible;
   }
 
-  .catalog-filter-form[data-filter-style="sidebar-comfortable"] .catalog-facet-summary {
-    min-height: 2.5rem;
-    font-size: var(--theme-text-body);
+  .flt:not([open]) :is(.flt-head, .flt-foot) {
+    display: none;
   }
 
-  /* A ruled rail (`filters.ruled`, Fabrilife's department rail) is a flat list. Keep the merchant's filter width, row
-     pitch, colours and radius tokens. */
-  [data-catalog-layout="sidebar"][data-catalog-rail="fashion"] > #filter-section[data-placement="sidebar"] {
-    padding-inline-end: 0.5rem;
-    border-inline-end: 1px solid var(--border);
-    background: var(--background);
+  .flt:not([open]) .flt-groups {
+    padding: 0;
+    overflow: visible;
   }
 
-  [data-catalog-rail="fashion"] .catalog-filter-groups {
+  /* A column at the left: rows with a box and how many. */
+  .lst[data-place="left"] > .lst-body {
+    display: grid;
+    padding-block-start: 0.75rem;
+    grid-template-columns: 16rem minmax(0, 1fr);
+    gap: 1.5rem;
+    align-items: start;
+  }
+
+  .flt[data-place="left"]:not([open]) .flt-group:first-of-type {
+    border-block-start: 1px solid var(--border);
+  }
+
+  .flt[data-place="left"]:not([open]) .flt-values {
+    display: grid;
     gap: 0;
   }
 
-  [data-catalog-rail="fashion"] .catalog-filter-form[data-placement="sidebar"] .catalog-facet {
-    padding: 0.25rem 0.75rem 0.375rem 0;
+  .flt[data-place="left"]:not([open]) .flt-value {
+    min-block-size: 2rem;
+    padding: 0;
     border: 0;
-    border-bottom: 1px solid var(--border);
-    border-radius: 0;
-    background: transparent;
+    box-shadow: none;
   }
 
-  [data-catalog-rail="fashion"] .catalog-filter-form[data-placement="sidebar"] .catalog-facet-summary {
-    min-height: 2rem;
-    font-size: var(--theme-text-small);
+  .flt[data-place="left"]:not([open]) .flt-value > input {
+    position: static;
+    inline-size: 1rem;
+    block-size: 1rem;
+    margin: 0 0.25rem 0 0;
+    opacity: 1;
+    accent-color: var(--foreground);
   }
 
-  [data-catalog-rail="fashion"] .catalog-facet-count {
-    min-width: 1.75rem;
-    padding: 0.125rem 0.375rem;
-    border-radius: 9999px;
-    background: var(--muted);
-    text-align: center;
+  .flt[data-place="left"]:not([open]) .flt-value:hover .flt-word {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
   }
 
-  .catalog-filter-form:is([data-placement="sidebar"], [data-placement="bar"]) :is(.catalog-filter-input, .catalog-filter-go) {
-    height: 2rem;
-    font-size: var(--theme-text-small);
+  .flt[data-place="left"]:not([open]) .flt-count {
+    margin-inline-start: auto;
   }
 
-  .catalog-filter-form[data-placement="sidebar"] .catalog-filter-clear {
+  /* A row of buttons over the goods, each with its list under it. */
+  .flt[data-place="above"]:not([open]) .flt-groups {
     display: flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 2.25rem;
-    margin-top: 0.75rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    font-size: var(--theme-text-small);
-    font-weight: 600;
-  }
-
-  /* The bar (Dawn, Aarong): the groups become dropdown buttons in one row
-     above a full-width grid; groups past the bar's count wait behind
-     "More filters". */
-  #filter-section[data-placement="bar"] {
-    width: 100%;
-  }
-
-  .catalog-filter-form[data-placement="bar"] .catalog-filter-groups {
-    flex-direction: row;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.5rem;
-    padding: 0;
+    gap: var(--theme-space-pair);
+    padding-block: 0.75rem;
   }
 
-  .catalog-filter-form[data-placement="bar"] .catalog-facet {
+  .flt[data-place="above"]:not([open]) .flt-group {
     position: relative;
     border: 0;
   }
 
-  .catalog-filter-form[data-placement="bar"] .catalog-facet-summary {
-    min-height: 2.25rem;
+  .flt[data-place="above"]:not([open]) :is(.flt-group:not([data-button]), .flt-more) {
+    display: none;
+  }
+
+  .flt[data-place="above"]:not([open]) .flt-group > summary {
+    min-block-size: var(--theme-control-small);
     padding-inline: 0.75rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--background);
-    font-size: var(--theme-text-small);
-    font-weight: 400;
-    white-space: nowrap;
+    border: 1px solid var(--input);
+    border-radius: var(--theme-button-radius);
+    font: 400 var(--theme-text-small) / 1.25 var(--theme-font-body);
   }
 
-  .catalog-filter-form[data-placement="bar"] .catalog-facet[open] > .catalog-facet-summary,
-  .catalog-filter-form[data-placement="bar"] .catalog-facet-summary:hover {
+  .flt[data-place="above"]:not([open]) .flt-group:is([open], [data-chosen]) > summary {
     border-color: var(--foreground);
+    box-shadow: inset 0 0 0 1px var(--foreground);
   }
 
-  .catalog-filter-form[data-placement="bar"] .catalog-facet-chevron {
-    margin-inline-start: 0.125rem;
+  .flt[data-place="above"]:not([open]) .flt-group > summary svg {
+    inline-size: 1rem;
+    block-size: 1rem;
   }
 
-  .catalog-filter-form[data-placement="bar"] .catalog-facet-body {
+  .flt[data-place="above"]:not([open]) .flt-body {
     position: absolute;
-    top: calc(100% + 0.25rem);
+    inset-block-start: calc(100% + 0.25rem);
     inset-inline-start: 0;
     z-index: 40;
-    width: max-content;
-    min-width: 15rem;
-    max-width: 22rem;
-    max-height: 24rem;
+    inline-size: 20rem;
+    max-block-size: 24rem;
+    padding: 1rem;
     overflow-y: auto;
-    padding: 0.625rem 0.875rem;
     border: 1px solid var(--border);
-    border-radius: var(--theme-sheet-radius);
+    border-radius: var(--radius-sheet);
     background: var(--background);
     box-shadow: var(--theme-float-shadow);
   }
 
-  .catalog-filter-form[data-placement="bar"]:not([data-bar-open]) [data-bar-overflow] {
-    display: none;
-  }
-
-  .catalog-filter-form[data-placement="bar"] .catalog-bar-more,
-  .catalog-filter-form[data-placement="bar"] .catalog-filter-clear {
+  .flt:not([open]) .flt-open {
     display: inline-flex;
-    align-items: center;
-    min-height: 2.25rem;
-    padding-inline: 0.75rem;
-    font-size: var(--theme-text-small);
-    font-weight: 600;
-    color: var(--foreground);
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
-
-  .catalog-filter-form[data-placement="drawer"] .catalog-filter-groups {
-    padding: 1.25rem;
-  }
-}
-
-/* The filter panel: a bottom sheet over a dimmed page on phones and
-   tablets (tapping the dim area closes it), and for the drawer layouts a
-   panel from the left on computers. */
-@media (max-width: 63.99rem) {
-  #filter-section:not(.hidden) {
-    display: flex;
-    flex-direction: column;
-    justify-content: flex-end;
-  }
-}
-
-@media (min-width: 64rem) {
-  #filter-section[data-catalog-dialog="drawer"]:not(.hidden) {
-    display: flex;
-    flex-direction: row;
-    justify-content: flex-start;
-  }
-}
-
-/* ─── Results ────────────────────────────────────────────────────────── */
-
-/* List results (the list layout, or the grid/list toggle): one product per
-   row, the photo beside its facts (Amazon: a 258px photo column, title,
-   rating, bought count, price, delivery and the action down the row). Every
-   card variant keeps its own anatomy. */
-.product-grid-frame[data-catalog-results="list"] > .product-grid {
-  --listing-row-media: min(40%, 10rem);
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.75rem;
-}
-
-@container product-grid (min-width: 36rem) {
-  .product-grid-frame[data-catalog-results="list"] > .product-grid {
-    --listing-row-media: 11rem;
-    gap: 0.75rem;
-  }
-}
-
-@container product-grid (min-width: 60rem) {
-  .product-grid-frame[data-catalog-results="list"] > .product-grid {
-    --listing-row-media: 16rem;
-  }
-}
-
-.site-root .product-grid-frame[data-catalog-results="list"] [data-theme-component="product-card"] {
-  display: grid;
-  grid-template-columns: var(--listing-row-media) minmax(0, 1fr);
-  align-items: start;
-}
-
-.site-root .product-grid-frame[data-catalog-results="list"] .product-card-body {
-  min-height: 100%;
-  padding: 0.5rem 0.75rem;
-  gap: 0.25rem;
-}
-
-/* A row reads top to bottom instead of pinning the action to the bottom of
-   a tall photo. */
-.site-root .product-grid-frame[data-catalog-results="list"] .product-card-action {
-  margin-block-start: 0.5rem;
-}
-
-@container product-grid (min-width: 60rem) {
-  .site-root .product-grid-frame[data-catalog-results="list"] .product-card-body {
-    padding: 0.75rem 1rem;
-    max-width: 44rem;
-  }
-}
-
-/* Shelves (Aarong): one horizontal row per sub-listing, CSS scroll-snap
-   only. 2.1 cards show on phones (the next card peeks), then 3 and 4 where
-   the results have the room, whatever stands beside them. */
-.catalog-shelf-track {
-  --shelf-gap: 0.75rem;
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: 46%;
-  gap: var(--shelf-gap);
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scroll-snap-type: x mandatory;
-  scrollbar-width: thin;
-  padding-bottom: 0.5rem;
-}
-
-.catalog-shelf-track > * {
-  scroll-snap-align: start;
-}
-
-.product-grid-frame[data-catalog-shelf-view][data-catalog-results="list"] .catalog-shelf-track {
-  --listing-row-media: min(40%, 10rem);
-  grid-auto-flow: row;
-  grid-auto-columns: auto;
-  grid-template-columns: minmax(0, 1fr);
-  overflow-x: visible;
-  scroll-snap-type: none;
-}
-
-@container product-grid (min-width: 36rem) {
-  .product-grid-frame[data-catalog-shelf-view][data-catalog-results="list"] .catalog-shelf-track { --listing-row-media: 11rem; }
-}
-
-@container product-grid (min-width: 60rem) {
-  .product-grid-frame[data-catalog-shelf-view][data-catalog-results="list"] .catalog-shelf-track { --listing-row-media: 16rem; }
-}
-
-@container product-grid (width < 36rem) {
-  [data-catalog-heritage] .catalog-shelf-track {
-    grid-auto-columns: 50%;
-  }
-}
-
-@container product-grid (min-width: 36rem) {
-  .catalog-shelf-track {
-    --shelf-gap: 1rem;
-    grid-auto-columns: calc((100% - 2 * var(--shelf-gap)) / 3);
-  }
-
-  [data-catalog-heritage] .catalog-shelf-track {
-    --shelf-gap: 2.5rem;
-  }
-}
-
-@container product-grid (min-width: 52rem) {
-  .catalog-shelf-track {
-    grid-auto-columns: calc((100% - 3 * var(--shelf-gap)) / 4);
-  }
-}
-
-/* Chip rows scroll sideways on phones instead of wrapping into a wall. */
-.catalog-chip-row {
-  /* A chip half off the screen comes whole when the keyboard reaches it. */
-  scroll-padding-inline: 1rem;
-  scrollbar-width: none;
-}
-
-/* The chosen chip is filled, and the row cuts what leaves it: its ring lies inside, in its own ink. */
-.catalog-chip-row a.bg-foreground:focus-visible {
-  outline-color: currentColor;
-  outline-offset: -4px;
-}
-
-.catalog-chip-row::-webkit-scrollbar {
-  display: none;
-}
-
-/* Collection links (`listing.links: tabs`) read as one navigation strip at every width. */
-.catalog-showcase-tabs {
-  width: 100%;
-  gap: 0;
-  flex-wrap: nowrap;
-  border: 1px solid var(--border);
-  background: var(--background);
-}
-
-.catalog-showcase-tabs a {
-  flex: 1 0 7rem;
-  justify-content: center;
-  border: 0;
-  border-inline-end: 1px solid var(--border);
-  border-radius: 0;
-  background: transparent;
-  font-size: var(--theme-text-small);
-  font-weight: 600;
-}
-
-.catalog-showcase-tabs a:last-child {
-  border-inline-end: 0;
-}
-
-.catalog-showcase-tabs a[aria-current] {
-  background: var(--primary);
-  color: var(--primary-foreground);
-}
-
-.catalog-showcase-tabs a svg {
-  display: none;
-}
-
-/* ─── A skin's bar of dropdowns on phones ─────────────────────────────
-   The store's own listing puts the filters behind its phone sheet; a skin's
-   `<Filters />` stays in the page, where a column of open groups pushed
-   every product below the first screen (about 450px at 320px). The bar is
-   one row of closed dropdowns that scrolls sideways; a dropdown opens as a
-   sheet over the page with the apply button under it. */
-@media (max-width: 63.99rem) {
-  .catalog-filter-form[data-placement="bar"][data-inline] .catalog-filter-groups {
-    flex-direction: row;
-    flex-wrap: nowrap;
-    align-items: center;
-    gap: 0.5rem;
-    overflow-x: auto;
-    overscroll-behavior-inline: contain;
-    scrollbar-width: none;
-    padding: 0.5rem 0;
-  }
-
-  .catalog-filter-form[data-placement="bar"][data-inline] .catalog-facet {
-    flex: none;
-    border: 0;
-  }
-
-  .catalog-filter-form[data-placement="bar"][data-inline] .catalog-facet-summary {
-    padding-inline: 0.875rem;
-    border: 1px solid var(--border);
-    border-radius: 9999px;
-    background: var(--background);
-    font-size: var(--theme-text-small);
-    font-weight: 400;
-    white-space: nowrap;
-  }
-
-  .catalog-filter-form[data-placement="bar"][data-inline] .catalog-facet[open] > .catalog-facet-summary {
-    border-color: var(--foreground);
-  }
-
-  /* Every group is in the row (it scrolls); nothing waits behind "More filters". */
-  .catalog-filter-form[data-placement="bar"][data-inline] [data-bar-overflow] {
-    display: block;
-  }
-
-  .catalog-filter-form[data-placement="bar"][data-inline] .catalog-bar-more {
-    display: none;
-  }
-
-  .catalog-filter-form[data-placement="bar"][data-inline] .catalog-filter-clear {
-    flex: none;
-    white-space: nowrap;
-  }
-
-  /* The open dropdown: a sheet over the page reaching the screen's bottom
-     edge, the apply bar laid over its foot. The sheet keeps room for the bar
-     under its rows, so no gap opens between them whatever the bar's height
-     (a safe-area inset, a second button); it once floated 5.25rem up and the
-     listing showed through below it. */
-  .catalog-filter-form[data-placement="bar"][data-inline] .catalog-facet[open] > .catalog-facet-body {
-    position: fixed;
-    inset-inline: 0;
-    bottom: 0;
-    z-index: var(--scalius-z-overlay, 70);
-    max-height: min(70vh, 34rem);
-    overflow-y: auto;
-    padding: 1rem 1rem calc(6.5rem + env(safe-area-inset-bottom));
-    border-top: 1px solid var(--border);
-    border-radius: var(--theme-sheet-radius) var(--theme-sheet-radius) 0 0;
-    background: var(--background);
-  }
-
-  .catalog-filter-form[data-placement="bar"][data-inline] > [data-catalog-apply-bar] {
-    display: none;
-  }
-
-  .catalog-filter-form[data-placement="bar"][data-inline]:has(.catalog-facet[open]) > [data-catalog-apply-bar] {
-    display: block;
-    position: fixed;
-    inset-inline: 0;
-    bottom: 0;
-    z-index: calc(var(--scalius-z-overlay, 70) + 1);
-  }
-
-  .catalog-filter-form[data-placement="bar"][data-inline]:has(.catalog-facet[open])::before {
-    content: "";
-    position: fixed;
-    inset: 0;
-    z-index: var(--scalius-z-overlay, 70);
-    background: color-mix(in oklab, var(--foreground) 40%, transparent);
   }
 }

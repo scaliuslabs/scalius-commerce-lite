@@ -1,498 +1,183 @@
 ---
-// The shared product listing body for /search, categories, collections and
-// brands, laid out by the theme's listing template (lib/catalog-listing.ts)
-// or the listing's own `listing_template`.
-//
-// Top to bottom: the compact title band (breadcrumb, h1, result count and
-// the view controls on one line), the phone bar (Filters, Sort), the
-// sub-category pills, then the facets where the filter style places them
-// (an open column beside the results, a dropdown bar above them, or a
-// drawer) and the results (grid, list rows, shelves on the plain first
-// page, Chaldal's quick-add grid). Filters are a GET form, so they work
-// without JavaScript.
+// The one listing: /search, a category, a collection, a brand. From the top:
+// the title and how many, one row of what cuts the list down (filter, sort,
+// the most used values), what the buyer has chosen, the goods. Everything that
+// is only read (the path on a phone, a description, a guide) follows them, so
+// the first product stands as high as it can.
 import "./catalog-listing.css";
 import type { BuyerPriceRange, Product, ProductFacet, RatingFacetValue } from "@/lib/api";
-import AppliedCatalogFilters from "./AppliedCatalogFilters.astro";
-import CatalogAspectChips from "./CatalogAspectChips.astro";
-import CatalogBandTools from "./CatalogBandTools.astro";
+import ProductCard from "@/components/cards/ProductCard.astro";
+import ProductGrid from "@/components/cards/ProductGrid.astro";
+import { cardFactNames } from "@/components/cards/card-model";
 import CatalogBreadcrumb from "./CatalogBreadcrumb.astro";
-import CatalogChipLinks from "./CatalogChipLinks.astro";
 import CatalogFilters from "./CatalogFilters.astro";
-import ListingWait from "./ListingWait.astro";
-import CatalogPaging from "./CatalogPaging.astro";
-import CatalogResults from "./CatalogResults.astro";
+import CatalogMore from "./CatalogMore.astro";
 import CatalogShelves from "./CatalogShelves.astro";
-import CatalogViewSelect from "./CatalogViewSelect.astro";
-import CatalogViewToggle from "./CatalogViewToggle.astro";
-import { CATALOG_SHELF_VIEW_RESTORE_SCRIPT, catalogViewStorageKey } from "@/lib/catalog-paging";
-import {
-  DEFAULT_PRODUCT_LIST_PAGE_SIZE,
-  PRODUCT_LIST_SHOW_ALL_PARAM,
-  buildProductListHref,
-  countActiveProductListFilters,
-  type ProductListQueryState,
-} from "@/lib/product-list-query";
-import {
-  catalogFacetGroups,
-  catalogFacetValueCounts,
-  catalogRatingRows,
-  showsCatalogPriceFilter,
-  visibleCatalogFacets,
-} from "@/lib/catalog-filters";
-import {
-  catalogAspectChips,
-  catalogFacetValueChips,
-  catalogCardContext,
-  catalogCategoryFacetLinks,
-  catalogListingControls,
-  catalogListingPresentation,
-  catalogPopularFilters,
-  catalogQuickFilters,
-  catalogShelves,
-  catalogSortOptions,
-  type CatalogListingLink,
-} from "@/lib/catalog-listing";
-import { STOREFRONT_FILTER_VALUES_IN_HTML } from "@scalius/shared/storefront-theme";
+import CatalogSort from "./CatalogSort.astro";
+import ChosenFilters from "./ChosenFilters.astro";
+import ListingWait from "./ListingWait.astro";
+import { PRODUCT_LIST_SHOW_ALL_PARAM, buildProductListHref, type ProductListQueryState } from "@/lib/product-list-query";
+import { catalogCardSlot, catalogListingPresentation, catalogShelves, catalogSortOptions, catalogValueChips, type CatalogListingLink } from "@/lib/catalog-listing";
+import { catalogControls } from "@/lib/catalog-controls";
+import { CATALOG_VIEW_RESTORE_SCRIPT } from "@/lib/catalog-paging";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { catalogCopy } from "@/lib/catalog-copy";
+import { storefrontCopy } from "@/lib/storefront-copy";
 import { formatCount } from "@/lib/store-time-zone";
+import { mediaImageUrl } from "@/lib/media-url";
 import { THEME_EDITOR_MARKS } from "@scalius/shared/theme-editor-bridge";
-import Icon from "@/components/icons/Icon.astro";
 
 export interface CatalogBand {
   title: string;
   /** Home, then the published ancestors (the current page is the h1). */
   breadcrumb?: Array<{ label: string; href: string }> | null;
-  /** "3,780 products", or a search's own count line. */
+  /** "58", or null while there is nothing to count. */
+  count?: string | null;
+  /** The same in words ("58 products"), read aloud. */
   countLabel?: string | null;
 }
 
 interface Props {
   kind?: "category" | "collection" | "brand" | "search";
   products: Product[];
-  /** Extra bounded child samples for a category shelf landing. */
+  /** Extra bounded child samples for an overview's rows. */
   shelfProducts?: Product[];
   pagination: { page: number; totalPages: number; total: number; totalIsCapped?: boolean };
   facets: ProductFacet[];
-  /** "N★ & up" rows of the listing's scope (the API's `ratingFacet`). */
   ratingFacet?: RatingFacetValue[];
   priceRange?: BuyerPriceRange;
   queryState: ProductListQueryState;
   pathname: string;
   resetPath: string;
-  searchLabel: string;
-  /** Label of the default "newest" order ("Latest", or "Featured" for curated collections). */
+  /** Label of the default "newest" order ("Newest", or "Featured" for curated collections). */
   newestLabel?: string;
-  /** Product-list API path used for the live "Show N products" count and "See more". */
+  /** Product-list API path used for the live "Show 34 products" and "See more". */
   countEndpoint: string;
   currencySymbol: string;
   currencyCode: string;
-  /** The listing's name, for the shelf of products outside every sub-listing. */
+  /** The listing's name, for the row of products outside every sub-listing. */
   listingName?: string;
-  /** Sub-listings: sub-category pills, and the shelves of the shelves layout. */
+  /** The categories in this one (a category), or the ones its goods lie in (a collection). */
   subListings?: CatalogListingLink[];
-  /** Links always shown as pills (a collection's categories). */
-  pills?: CatalogListingLink[];
-  /** The listing's own `listing_template` (category, collection or brand). */
-  listingTemplate?: string | null;
   band: CatalogBand;
 }
 
-const {
-  kind,
-  products,
-  shelfProducts = [],
-  pagination,
-  facets,
-  ratingFacet = [],
-  priceRange,
-  queryState,
-  pathname,
-  resetPath,
-  searchLabel,
-  newestLabel,
-  countEndpoint,
-  currencySymbol,
-  currencyCode,
-  listingName,
-  subListings = [],
-  pills = [],
-  listingTemplate = null,
-  band,
-} = Astro.props;
+const { kind, products, shelfProducts = [], pagination, facets, ratingFacet = [], priceRange, queryState, pathname, resetPath, newestLabel, countEndpoint, currencySymbol, currencyCode, listingName, subListings = [], band } = Astro.props;
 const { currentFilters, sortBy, defaultSort, query, limit } = queryState;
-const { resolved, preview, language } = await currentRequestTheme(Astro.locals);
-// The listing's own words, in the store's language.
+const { resolved, layout, preview, language } = await currentRequestTheme(Astro.locals);
 const copy = catalogCopy(language);
-const listingPresentation = catalogListingPresentation(resolved, listingTemplate);
-// The listing's page chrome (blocks.listing): the title band and the link style.
-const { band: bandStyle, links } = resolved.blocks.listing;
-// A search can spend the results width on products (Star Tech): a sidebar's
-// facets move into the drawer; category pages keep the column.
-const specSearch = kind === "search" && listingPresentation.filters.placement === "sidebar" && listingPresentation.filters.searchPlacement === "drawer";
-const presentation = specSearch
-  ? { ...listingPresentation, filters: { ...listingPresentation.filters, placement: "drawer" as const, columnPx: 0 } }
-  : listingPresentation;
-// The header's own search field shows the query then, so the band drops its copy.
-const specSearchShowsQuery = specSearch && Boolean(query) && resolved.blocks.header.variant === "search-first" && resolved.blocks.header.settings.search === "field";
-const results = kind === "search" && query && resolved.blocks.listing.searchLayout !== "same"
-  ? resolved.blocks.listing.searchLayout
-  : presentation.results;
-const piece = (name: Parameters<typeof presentation.toolbar.has>[0]) => presentation.toolbar.has(name);
-const placement = presentation.filters.placement;
-const drawer = placement === "drawer";
-// Dawn's band: the title alone, then the count and controls over the facet bar.
-const boutiqueBar = bandStyle === "inline" && placement === "bar";
-
-// Filters beyond the search itself (a search is undone by its chip).
-const refinementCount = countActiveProductListFilters(currentFilters) - (query ? 1 : 0);
-const shownFacets = visibleCatalogFacets(facets, currentFilters);
-const filterFacets = shownFacets.filter((facet) => facet.kind !== "category");
-const showsPrice = showsCatalogPriceFilter(priceRange, currentFilters);
-// Reviews show only once the store has a published review (and reviews are on).
 const hasReviews = resolved.facts.hasReviews;
-const ratingRows = catalogRatingRows(ratingFacet, currentFilters, hasReviews);
-// The small-catalogue rule: sort needs two results, filters eight and a
-// facet (or the price) with two values; either stays while the buyer needs
-// it to undo a refinement.
-const controls = catalogListingControls({
-  total: pagination.total,
-  refinementCount,
-  facetValueCounts: [
-    ...catalogFacetValueCounts(shownFacets, showsPrice ? priceRange : undefined),
-    ratingRows.filter(({ count }) => count > 0).length,
-  ],
-  storeShown: resolved.blocks.listing.filters.shown,
-});
-const showSort = controls.sort && piece("sort");
-const showFilters = controls.filters;
-// Fabrilife: a ruled rail.
-const ruledRail = showFilters && placement === "sidebar" && presentation.filters.ruled;
-// Star Tech: the breadcrumb above, the title band in the results column beside the facets.
-const specRail = bandStyle === "beside-filters" && (placement === "sidebar" || specSearch);
+const controls = catalogControls({ facets, ratingFacet, priceRange, currentFilters, query, total: pagination.total, hasReviews, storeShown: resolved.blocks.listing.filters.shown });
+const presentation = catalogListingPresentation(resolved.blocks, products, pagination.total);
+const { refinementCount } = controls;
+
+// The categories in this one that hold goods (the category facet names them), as pictures from three on, and only on
+// the plain list: once the buyer cuts it down he is no longer looking for another category.
+const live = controls.facets.find((facet) => facet.kind === "category");
+const filled = live ? new Set(live.values.filter(({ count }) => count > 0).map(({ value }) => value)) : null;
+const children = subListings.filter((link) => !filled || kind === "collection" || filled.has(decodeURIComponent(link.href.split("/").at(-1) ?? "")));
+const plain = pagination.page === 1 && refinementCount === 0 && !query;
+const near = plain && children.length >= 3 ? children : [];
+const pictured = near.length > 0 && near.every((link) => link.image);
+const shelves = presentation.layout === "overview" && plain && !currentFilters.sortBy
+  ? catalogShelves({ groups: subListings, items: shelfProducts.length > 0 ? shelfProducts : products, maxShelves: 8, restTitle: copy.listing.moreFrom(listingName ?? copy.listing.thisListing) })
+  : [];
+
+// One who browses children sees them as pictures, not once more as a filter.
+const groups = near.length > 0 ? controls.groups.filter((group) => group.kind !== "category") : controls.groups;
+const chips = controls.filters && shelves.length === 0 ? catalogValueChips({ groups, currentFilters, pathname, total: pagination.total }) : [];
+const showSort = controls.sort && shelves.length === 0;
+const showFilters = controls.filters && shelves.length === 0;
 const sortOptions = catalogSortOptions({ defaultSort, sortBy, newestLabel: newestLabel ?? copy.sort.latest, hasReviews, copy: copy.sort });
-const viewSelect = { pathname, currentFilters };
-// More than one page, or a size the buyer chose: the page size helps.
-const showPageSize = piece("per-page") && (pagination.total > limit || limit !== DEFAULT_PRODUCT_LIST_PAGE_SIZE);
-const pageUrl = (page: number) =>
-  buildProductListHref({ pathname, currentFilters, overrides: { page, [PRODUCT_LIST_SHOW_ALL_PARAM]: null } });
-
-// Sub-category pills (Star Tech): the children that still hold products
-// (the category facet names them), else every child; a collection's own
-// category links always show.
-const categoryFacet = shownFacets.find((facet) => facet.kind === "category");
-const liveChildren = categoryFacet ? new Set(categoryFacet.values.filter(({ count }) => count > 0).map(({ value }) => value)) : null;
-const childPills = piece("subcategory-pills") && subListings.length > 1
-  ? subListings.filter((link) => !liveChildren || liveChildren.has(decodeURIComponent(link.href.split("/").at(-1) ?? "")))
-  : [];
-const showcaseTabs = links === "tabs" && kind !== "search";
-const searchPills = specRail && kind === "search" && categoryFacet
-  ? catalogCategoryFacetLinks(categoryFacet, currentFilters)
-      .filter((link) => link.href)
-      .slice(0, STOREFRONT_FILTER_VALUES_IN_HTML)
-      .map((link) => ({ id: link.href, label: link.label, href: link.href }))
-  : [];
-const rawPillLinks = showcaseTabs && !piece("subcategory-pills") ? [] : pills.length > 0 ? pills : childPills.length > 1 ? childPills : searchPills;
-const pillLinks = showcaseTabs && rawPillLinks.length > 1
-  ? [{ id: "all", label: copy.listing.all, href: pathname, active: true }, ...rawPillLinks]
-  : rawPillLinks;
-const pillLabel = pills.length > 0 || searchPills.length > 0 ? copy.listing.categories : copy.listing.subCategories;
-
-const groups = catalogFacetGroups(shownFacets, {
-  valuesInHtml: STOREFRONT_FILTER_VALUES_IN_HTML,
-  showAll: typeof currentFilters[PRODUCT_LIST_SHOW_ALL_PARAM] === "string" ? currentFilters[PRODUCT_LIST_SHOW_ALL_PARAM] as string : null,
-});
-const aspectChips = piece("aspect-chips") && showFilters
-  ? catalogAspectChips(filterFacets, {
-      shown: showsPrice,
-      applied: Boolean(currentFilters.minPrice || currentFilters.maxPrice),
-    }, copy.filters.price)
-  : [];
-const popularFilters = piece("popular-filter-chips") && products.length > 0
-  ? catalogPopularFilters({ facets: filterFacets, currentFilters, pathname, total: pagination.total })
-  : [];
-const facetValueChips = piece("facet-value-chips")
-  ? catalogFacetValueChips({ facets: filterFacets, currentFilters, pathname })
-  : null;
-// Aspect chips share the phone bar's line when there is one.
-const phoneChips = aspectChips.length > 0 && showFilters;
-const quickFilters = drawer && showFilters ? catalogQuickFilters({ currentFilters, pathname, copy: copy.filters }) : [];
-
-// Shelves are a browse landing: the plain first page, never a filtered,
-// sorted or later page (those list products in the grid).
-// The bare first page: no order named (a named one, even today's default, is a choice).
-const landing = pagination.page === 1 && refinementCount === 0 && !query && !currentFilters.sortBy;
-const shelves = presentation.shelves && landing
-  ? catalogShelves({
-      groups: subListings,
-      items: shelfProducts.length > 0 ? shelfProducts : products,
-      maxShelves: presentation.maxShelves,
-      restTitle: copy.listing.moreFrom(listingName ?? copy.listing.thisListing),
-    })
-  : [];
-const showViewToggle = piece("grid-list-toggle") && (products.length > 1 || (shelves.length > 0 && shelfProducts.length > 1));
-const shelfViewStorageKey = catalogViewStorageKey(kind === "search" ? "search" : "browse");
-const phoneDefaultView = results === "list" || (results !== "quick" && presentation.phoneLayout === "list-row") ? "list" : "grid";
-const showPhoneBar = showSort || showFilters || showViewToggle;
-const paging = shelves.length > 0 ? "numbered" : presentation.paging;
-const countLabel = piece("result-count") ? band.countLabel : null;
-const breadcrumbVisible = piece("breadcrumb");
-const visibleBreadcrumb = breadcrumbVisible && Boolean(band.breadcrumb?.length);
-const bandTools = {
-  drawerButton: drawer && showFilters,
-  refinementCount,
-  quickFilters,
-  showPageSize,
-  showSort,
-  showViewToggle,
-  limit,
-  sortBy,
-  sortOptions,
-  viewSelect,
-  results,
-};
+const slot = catalogCardSlot(presentation, showFilters);
+const rows = presentation.show === "rows";
+const facts = cardFactNames(products);
+const pageUrl = (page: number) => buildProductListHref({ pathname, currentFilters, overrides: { page, [PRODUCT_LIST_SHOW_ALL_PARAM]: null } });
 ---
 
-{specRail && band.breadcrumb && (
-  <CatalogBreadcrumb crumbs={band.breadcrumb} current={band.title} hidden={!breadcrumbVisible} showCurrent={false} class="mb-3 py-3" />
-)}
+<div class="lst" data-place={showFilters ? presentation.filters : undefined} data-catalog-kind={kind}>
+  {band.breadcrumb && <CatalogBreadcrumb crumbs={band.breadcrumb} current={band.title} showCurrent={false} />}
+  <header class="lst-head">
+    <h1 class="type-page">{band.title}</h1>
+    {band.count && <p class="lst-count"><span aria-hidden="true">{band.count}</span><span class="sr-only">{band.countLabel}</span></p>}
+  </header>
+  <slot name="note" />
 
-{!specRail && <div
-  class="catalog-band"
-  data-catalog-band
-  data-placement={placement}
-  data-boutique-bar={boutiqueBar ? "" : undefined}
->
-  <div class="catalog-band-heading">
-    {band.breadcrumb && <CatalogBreadcrumb crumbs={band.breadcrumb} current={band.title} hidden={!breadcrumbVisible} />}
-    <h1 class="catalog-band-title">{band.title}</h1>
-    {/* A search's count names the query, too long to stand beside the title on a phone: its own row from the first paint. */}
-    {countLabel && (!boutiqueBar || !showPhoneBar) && <p class:list={["catalog-band-count", kind === "search" && "max-sm:basis-full"]} aria-live="polite">{countLabel}</p>}
-  </div>
-  {!boutiqueBar && <CatalogBandTools {...bandTools} />}
-</div>}
-
-{!specRail && <slot name="description" />}
-
-{specRail && <CatalogChipLinks label={pillLabel} links={pillLinks} class={specSearch ? "catalog-spec-pills catalog-spec-search-pills mb-2 pb-1" : "catalog-spec-pills mb-3 pb-1"} />}
-
-{showPhoneBar && (
-  <div
-    class:list={[
-      specSearch ? "z-30 mb-2 bg-background lg:hidden" : "sticky top-[calc(var(--header-height,3.5rem)+0.5rem)] z-30 mb-3 bg-background/95 backdrop-blur lg:hidden",
-      boutiqueBar && "catalog-boutique-phone-bar",
-      // eBay's phone row: Filters, sort and one chip per facet on one
-      // scrolling line, so the results start one row higher.
-      phoneChips || (showViewToggle && !boutiqueBar)
-        ? "catalog-chip-row -mx-4 flex items-center gap-2 overflow-x-auto px-4 py-1"
-        : boutiqueBar ? "flex items-center gap-2" : ["-mx-1 grid gap-2 rounded-card p-1", showFilters && showSort ? "grid-cols-2" : "grid-cols-1"],
-    ]}
-    data-catalog-phone-bar
-  >
-    {showFilters && (
-      <button
-        type="button"
-        id="mobile-filter-toggle"
-        aria-controls="filter-section"
-        aria-expanded="false"
-        class:list={[
-          "relative flex min-h-11 shrink-0 items-center justify-center gap-2 border border-border bg-background px-3 py-2 text-sm font-semibold text-foreground",
-          phoneChips ? "rounded-full" : "rounded-button",
-          boutiqueBar && "catalog-boutique-filter-toggle",
-        ]}
-      >
-        <Icon name="sliders-horizontal" class="h-4 w-4" />
-        <span>{copy.listing.filters}</span>
-        {refinementCount > 0 && (
-          <span class="absolute -inset-e-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 type-badge text-primary-foreground">
-            {formatCount(refinementCount)}
-          </span>
-        )}
-      </button>
-    )}
-    {showSort && <CatalogViewSelect id="sortByMobile" name="sortBy" variant="compact" options={sortOptions} selected={sortBy} {...viewSelect} />}
-    {showViewToggle && !phoneChips && <CatalogViewToggle defaultView={phoneDefaultView} mobile />}
-    {phoneChips && <CatalogAspectChips chips={aspectChips} inline />}
-    {countLabel && boutiqueBar && <p class="catalog-band-count ms-auto shrink-0">{countLabel}</p>}
-  </div>
-)}
-
-{!specRail && <CatalogChipLinks label={pillLabel} links={pillLinks} class={showcaseTabs && pillLinks.length > 1 ? "catalog-showcase-tabs mb-3" : "mb-3 pb-1"} />}
-{!phoneChips && <CatalogAspectChips chips={aspectChips} />}
-{/* One chip row on phones: the sub-categories. Popular filters are in the Filters sheet. */}
-<CatalogChipLinks label={copy.listing.popularFilters} links={popularFilters} class="mb-3 pb-1 max-lg:hidden" />
-
-<div class:list={["flex flex-col", placement === "sidebar" ? "gap-6 lg:flex-row" : "gap-3"]} data-catalog-layout={placement} data-catalog-kind={kind} data-catalog-rail={ruledRail ? "fashion" : undefined} data-catalog-boutique={boutiqueBar ? "" : undefined} style={boutiqueBar ? `--catalog-filter-by:"${copy.filters.filterBy}"` : undefined}>
-  {showFilters && (
-    <aside
-      id="filter-section"
-      data-theme-section-id={preview ? THEME_EDITOR_MARKS.listingFilters : undefined}
-      aria-labelledby="mobile-filter-title"
-      data-catalog-dialog={drawer ? "drawer" : undefined}
-      data-placement={placement}
-      style={presentation.filters.styleVars || undefined}
-      class:list={[
-        "fixed inset-0 z-[var(--scalius-z-overlay,70)] hidden bg-black/50",
-        !drawer && "lg:static lg:z-auto lg:block lg:shrink-0 lg:bg-transparent",
-      ]}
-    >
-      <div
-        class:list={[
-          "filter-sheet flex max-h-[88dvh] w-full flex-col rounded-t-sheet bg-background text-foreground",
-          drawer
-            ? "lg:h-full lg:max-h-none lg:w-[22.5rem] lg:max-w-[calc(100vw-3rem)] lg:rounded-none lg:shadow-float"
-            : "lg:max-h-none lg:rounded-none lg:bg-transparent",
-        ]}
-      >
-        <div class:list={["flex items-center justify-between border-b border-border bg-background p-4", !drawer && "lg:hidden"]}>
-          {/* A label, not a heading: on some layouts the filters come before the page title in the source. */}
-          <p id="mobile-filter-title" class="type-group">{copy.listing.filters}</p>
-          <button
-            type="button"
-            id="mobile-filter-close"
-            aria-label={copy.listing.closeFilters}
-            class="inline-flex h-11 w-11 items-center justify-center rounded-button hover:bg-muted"
-          >
-            <Icon name="x" class="h-5 w-5" />
-          </button>
-        </div>
-        <CatalogFilters
-          groups={groups}
-          priceRange={priceRange}
-          currentFilters={currentFilters}
-          query={query}
-          total={pagination.total}
-          totalIsCapped={pagination.totalIsCapped}
-          pathname={pathname}
-          resetPath={resetPath}
-          searchLabel={searchLabel}
-          countEndpoint={countEndpoint}
-          currencySymbol={currencySymbol}
-          currencyCode={currencyCode}
-          presentation={presentation.filters}
-          withoutCategories={pillLinks.length > 0 && pills.length === 0 && searchPills.length === 0}
-          ratingRows={ratingRows}
-        />
-      </div>
-    </aside>
+  {near.length > 0 && (
+    <nav class="lst-near" data-pictured={pictured ? "" : undefined} aria-label={kind === "collection" ? copy.listing.categories : copy.listing.subCategories}>
+      {near.map((link) => (
+        <a href={link.href}>{pictured && <img src={mediaImageUrl(link.image!, 160)} alt="" width="64" height="64" loading="eager" decoding="async" />}<span>{link.label}</span></a>
+      ))}
+    </nav>
   )}
 
-  {/* Dawn: the sort and the count end the filter line. */}
-  {boutiqueBar && <CatalogBandTools {...bandTools} countLabel={showPhoneBar ? countLabel : null} class="catalog-boutique-tools" />}
-
-  <div class="min-w-0 flex-1">
-    {specRail && (
-      <div class="catalog-band catalog-spec-results-band" data-catalog-band data-catalog-kind={kind} data-spec-search={specSearchShowsQuery ? "" : undefined} data-visible-breadcrumb={visibleBreadcrumb ? "" : undefined} data-placement={placement}>
-        <div class="catalog-band-heading">
-          <h1 class="catalog-band-title">{band.title}</h1>
-          {countLabel && <p class="catalog-band-count" aria-live="polite">{countLabel}</p>}
-        </div>
-        <div class="catalog-band-tools">
-          {drawer && showFilters && (
-            <button type="button" data-catalog-filter-toggle aria-controls="filter-section" aria-expanded="false" class="inline-flex min-h-10 items-center gap-2 rounded-button border border-border bg-background px-3 text-sm font-semibold text-foreground hover:bg-muted">
-              <Icon name="sliders-horizontal" class="h-4 w-4" /> {copy.listing.filters}
-            </button>
-          )}
-          {showPageSize && <CatalogViewSelect id="pageSizeDesktop" name="limit" variant="labelled" selected={String(limit)} {...viewSelect} />}
-          {showSort && <CatalogViewSelect id="sortByDesktop" name="sortBy" variant="labelled" options={sortOptions} selected={sortBy} {...viewSelect} />}
-          {showViewToggle && <CatalogViewToggle defaultView={results === "list" ? "list" : "grid"} />}
-        </div>
-      </div>
-    )}
-    {specRail && <slot name="description" />}
-    {piece("applied-chips") && <AppliedCatalogFilters
-      facets={filterFacets}
-      currentFilters={currentFilters}
-      pathname={pathname}
-      resetPath={resetPath}
-      currencySymbol={currencySymbol}
-      currencyCode={currencyCode}
-      hideSearch={specSearchShowsQuery}
-    />}
-
-    {/* One chip row on phones: these choices are in the Filters sheet. */}
-    {facetValueChips && (
-      <div class="mb-4 flex items-center gap-2 overflow-x-auto pb-1 max-lg:hidden lg:flex-wrap">
-        <span class="shrink-0 text-sm font-normal text-muted-foreground">{facetValueChips.label}</span>
-        <CatalogChipLinks label={copy.listing.choices(facetValueChips.label)} links={facetValueChips.links} inline />
-      </div>
-    )}
-
-    {products.length === 0 ? (
-      <slot name="empty" />
-    ) : shelves.length > 0 ? (
-      <Fragment>
-        <div class="product-grid-frame" data-catalog-results={showViewToggle ? "grid" : undefined} data-catalog-view-storage-key={showViewToggle ? shelfViewStorageKey : undefined} data-catalog-shelf-view={showViewToggle ? "" : undefined}>
-          <CatalogShelves shelves={shelves} heritage={presentation.shelfSpacing === "airy"} currencySymbol={currencySymbol} currencyCode={currencyCode} />
-        </div>
-        {showViewToggle && <script is:inline set:html={CATALOG_SHELF_VIEW_RESTORE_SCRIPT} />}
-        <CatalogPaging mode="numbered" page={pagination.page} totalPages={pagination.totalPages} total={pagination.total} totalIsCapped={pagination.totalIsCapped} shown={products.length} limit={limit} getPageUrl={pageUrl} />
-      </Fragment>
-    ) : (
-      <Fragment>
-        {paging !== "numbered" && pagination.page > 1 && (
-          <p class="mb-4">
-            <a href={pageUrl(pagination.page - 1)} class="inline-flex min-h-11 items-center text-sm font-semibold text-foreground underline underline-offset-4">
-              {copy.listing.showPrevious}
-            </a>
-          </p>
+  {(showFilters || showSort || presentation.switch) && (
+    <div class="lst-tools" data-catalog-tools>
+      <div class="lst-chips" data-h-rail>
+        {showFilters && (
+          <button type="button" class="chip" id="mobile-filter-toggle" data-catalog-filter-open aria-haspopup="dialog" aria-current={refinementCount > 0 ? "true" : undefined}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M16 4.5v5M8 14.5v5" /></svg>{copy.listing.filter}{refinementCount > 0 && ` (${formatCount(refinementCount)})`}
+          </button>
         )}
-        <CatalogResults
-          products={products}
-          results={results}
-          kind={kind === "search" ? "search" : "browse"}
-          context={catalogCardContext(presentation, showFilters)}
-          filterColumnPx={presentation.filters.columnPx}
-          restoreView={showViewToggle}
-          marked={showViewToggle || paging !== "numbered"}
-          currencySymbol={currencySymbol}
-          currencyCode={currencyCode}
+        {showSort && <CatalogSort options={sortOptions} selected={sortBy} pathname={pathname} currentFilters={currentFilters} />}
+        {chips.map((chip) => <a class="chip" href={chip.href} rel="nofollow">{chip.label}</a>)}
+      </div>
+      {presentation.switch && shelves.length === 0 && (
+        <div class="lst-switch" role="group" aria-label={copy.view.showAs} data-catalog-switch>
+          <button type="button" data-view="pictures" aria-pressed={!rows} aria-label={copy.view.pictures}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" /></svg></button>
+          <button type="button" data-view="rows" aria-pressed={rows} aria-label={copy.view.rows}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h5v5H4zM4 14h5v5H4zM12 6h8M12 9h5M12 15h8M12 18h5" /></svg></button>
+        </div>
+      )}
+    </div>
+  )}
+
+  <div class="lst-body">
+    {showFilters && (
+      <div class="lst-filters" data-theme-section-id={preview ? THEME_EDITOR_MARKS.listingFilters : undefined}>
+        <CatalogFilters
+          groups={groups} priceRange={priceRange} showsPrice={controls.showsPrice} ratingRows={controls.ratingRows} currentFilters={currentFilters} refinementCount={refinementCount}
+          query={query} total={pagination.total} totalIsCapped={pagination.totalIsCapped} pathname={pathname} resetPath={resetPath} countEndpoint={countEndpoint}
+          currencySymbol={currencySymbol} currencyCode={currencyCode} placement={presentation.filters}
         />
-        <CatalogPaging
-          mode={paging}
-          page={pagination.page}
-          totalPages={pagination.totalPages}
-          total={pagination.total}
-          totalIsCapped={pagination.totalIsCapped}
-          shown={products.length}
-          limit={limit}
-          getPageUrl={pageUrl}
-        />
-      </Fragment>
+      </div>
     )}
+    <div class="lst-goods" data-catalog-results>
+      <ChosenFilters facets={controls.facets.filter((facet) => facet.kind !== "category")} currentFilters={currentFilters} pathname={pathname} resetPath={resetPath} currencySymbol={currencySymbol} currencyCode={currencyCode} />
+      {products.length === 0 ? <slot name="empty" /> : shelves.length > 0 ? <CatalogShelves shelves={shelves} currencySymbol={currencySymbol} currencyCode={currencyCode} /> : (
+        <Fragment>
+          {/* The page's outline: h1 (the listing), then this h2, then each card's h3. */}
+          <h2 class="sr-only">{storefrontCopy(language).card.products}</h2>
+          <ProductGrid grid={rows ? "rows" : undefined} count={pagination.page === 1 ? products.length : undefined} data-pictures={presentation.switch ? layout.grid : undefined}>
+            {products.map((product, index) => (
+              <ProductCard product={product} currencySymbol={currencySymbol} currencyCode={currencyCode} index={index} aboveFold context={slot.context} filterColumnPx={slot.filterColumnPx} count={pagination.page === 1 ? products.length : undefined} facts={facts} />
+            ))}
+          </ProductGrid>
+          {presentation.switch && <script is:inline set:html={CATALOG_VIEW_RESTORE_SCRIPT} />}
+          <CatalogMore page={pagination.page} totalPages={pagination.totalPages} total={pagination.total} totalIsCapped={pagination.totalIsCapped} shown={(pagination.page - 1) * limit + products.length} limit={limit} getPageUrl={pageUrl} />
+        </Fragment>
+      )}
+    </div>
   </div>
 </div>
 
 <ListingWait />
 
-{showFilters && (
-  <noscript>
-    <style>
-      #filter-section.hidden { display: block; position: static; background: transparent; margin-bottom: 1rem; }
-      #filter-section .filter-sheet { max-height: none; }
-      #filterForm > div:last-child { position: static; }
-      #mobile-filter-toggle, [data-catalog-filter-toggle], #mobile-filter-close { display: none !important; }
-    </style>
-  </noscript>
-)}
-
 <script>
-  import { setupCatalogFilterDialog } from "@/lib/catalog-filter-dialog";
   import { setupCatalogFilters } from "@/lib/catalog-filters";
   import { setupCatalogSorts } from "@/lib/catalog-sort";
   import { returnListingFocus } from "@/lib/listing-focus";
   import { watchListingLinks } from "@/lib/listing-wait";
-  import { setupCatalogPaging, setupCatalogViewToggle } from "@/lib/catalog-paging";
+  import { setupCatalogPaging, setupCatalogSwitch, setupCatalogTools } from "@/lib/catalog-paging";
 
-  const setupCatalog = () => {
-    setupCatalogFilterDialog();
+  const setup = () => {
     setupCatalogFilters();
     setupCatalogSorts();
+    setupCatalogSwitch();
+    setupCatalogTools();
     setupCatalogPaging();
-    setupCatalogViewToggle();
     returnListingFocus();
     watchListingLinks();
   };
-  document.addEventListener("DOMContentLoaded", setupCatalog);
-  document.addEventListener("astro:page-load", setupCatalog);
+  document.addEventListener("DOMContentLoaded", setup);
+  document.addEventListener("astro:page-load", setup);
 </script>

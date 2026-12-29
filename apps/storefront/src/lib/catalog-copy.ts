@@ -96,17 +96,20 @@ export interface CatalogCopy {
     topRated: string;
     bestSelling: string;
   };
-  view: { showAs: string; grid: string; list: string };
+  view: { showAs: string; pictures: string; rows: string };
   paging: {
     label: string;
     previous: string;
     next: string;
     page: (page: Count) => string;
     of: (total: Count) => string;
-    loadMore: string;
+    /** "Show 24 more". */
+    more: (count: string) => string;
     loading: string;
-    /** "Showing 21–40 of 484 products". */
-    progress: (from: string, to: string, total: string, one: boolean) => string;
+    /** "24 of 58". */
+    progress: (shown: string, total: string) => string;
+    /** The line is gone: under the button, which stays. */
+    failed: string;
   };
   filters: {
     /** The store's own facets, which the API names in English; every other facet is the merchant's words. */
@@ -131,12 +134,15 @@ export interface CatalogCopy {
     go: string;
     apply: (name: string) => string;
     applyPrice: string;
+    under: (amount: string) => string;
+    over: (amount: string) => string;
     upTo: (amount: string) => string;
     fromAmount: (amount: string) => string;
     seeMore: (count: Count) => string;
     seeLess: string;
     searchIn: (name: string) => string;
     noMatches: string;
+    allFilters: string;
     moreFilters: string;
     clearAll: string;
     applyFilters: string;
@@ -344,26 +350,27 @@ const EN: CatalogCopy = {
     sortBy: "Sort by:",
     show: "Show:",
     bestMatch: "Best match",
-    latest: "Latest",
+    latest: "Newest",
     featured: "Featured",
-    priceLowHigh: "Price: Low to High",
-    priceHighLow: "Price: High to Low",
+    priceLowHigh: "Price, low to high",
+    priceHighLow: "Price, high to low",
     nameAZ: "Name: A to Z",
     nameZA: "Name: Z to A",
     biggestDiscount: "Biggest discount",
     topRated: "Top rated",
     bestSelling: "Best selling",
   },
-  view: { showAs: "Show products as", grid: "Grid", list: "List" },
+  view: { showAs: "Show products as", pictures: "Pictures", rows: "Rows" },
   paging: {
     label: "Pagination",
     previous: "Previous page",
     next: "Next page",
     page: (page) => `Page ${page}`,
     of: (total) => `of ${total}`,
-    loadMore: "Load more",
+    more: (count) => `Show ${count} more`,
     loading: "Loading…",
-    progress: (from, to, total, one) => `Showing ${from}–${to} of ${total} ${one ? "product" : "products"}`,
+    progress: (shown, total) => `${shown} of ${total}`,
+    failed: "No connection. Try again.",
   },
   filters: {
     brand: "Brand",
@@ -387,12 +394,15 @@ const EN: CatalogCopy = {
     go: "Go",
     apply: (name) => `(apply ${name})`,
     applyPrice: "(apply price)",
+    under: (amount) => `Under ${amount}`,
+    over: (amount) => `Over ${amount}`,
     upTo: (amount) => `Up to ${amount}`,
     fromAmount: (amount) => `From ${amount}`,
     seeMore: (count) => `See more (${count})`,
     seeLess: "See less",
     searchIn: (name) => `Search ${name}`,
     noMatches: "No matches",
+    allFilters: "All filters",
     moreFilters: "More filters",
     clearAll: "Clear all",
     applyFilters: "Apply filters",
@@ -586,16 +596,17 @@ const BN: CatalogCopy = {
     topRated: "সেরা রেটিং",
     bestSelling: "সবচেয়ে বেশি বিক্রি",
   },
-  view: { showAs: "পণ্য যেভাবে দেখাবে", grid: "গ্রিড", list: "তালিকা" },
+  view: { showAs: "পণ্য যেভাবে দেখাবে", pictures: "ছবি", rows: "সারি" },
   paging: {
     label: "পেজ",
     previous: "আগের পেজ",
     next: "পরের পেজ",
     page: (page) => `পেজ ${page}`,
     of: (total) => `মোট ${total}`,
-    loadMore: "আরও দেখুন",
+    more: (count) => `আরও ${count}টি দেখুন`,
     loading: "লোড হচ্ছে…",
-    progress: (from, to, total) => `${total}টির মধ্যে ${from}–${to} দেখানো হচ্ছে`,
+    progress: (shown, total) => `${total}টির মধ্যে ${shown}টি`,
+    failed: "সংযোগ নেই। আবার চেষ্টা করুন।",
   },
   filters: {
     brand: "ব্র্যান্ড",
@@ -619,12 +630,15 @@ const BN: CatalogCopy = {
     go: "যান",
     apply: (name) => `(${name} প্রয়োগ করুন)`,
     applyPrice: "(দাম প্রয়োগ করুন)",
+    under: (amount) => `${amount} এর নিচে`,
+    over: (amount) => `${amount} এর বেশি`,
     upTo: (amount) => `${amount} পর্যন্ত`,
     fromAmount: (amount) => `${amount} থেকে`,
     seeMore: (count) => `আরও দেখুন (${count})`,
     seeLess: "কম দেখুন",
     searchIn: (name) => `${name} খুঁজুন`,
     noMatches: "কিছু মেলেনি",
+    allFilters: "সব ফিল্টার",
     moreFilters: "আরও ফিল্টার",
     clearAll: "সব মুছুন",
     applyFilters: "ফিল্টার প্রয়োগ করুন",

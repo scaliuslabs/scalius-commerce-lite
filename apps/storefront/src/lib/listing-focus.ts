@@ -16,6 +16,8 @@ interface Note {
   control: string | null;
   /** The buyer was on the keyboard: the control is scrolled to. A tap or click keeps the page's top. */
   keyboard: boolean;
+  /** How far down the page the buyer was. */
+  y: number;
 }
 
 /** Its id, else its name (and value: a facet's boxes share one name). */
@@ -31,8 +33,8 @@ function selectorOf(control: HTMLElement): string | null {
 export function noteListingFocus(): void {
   showListingWait();
   const control = document.activeElement;
-  if (!(control instanceof HTMLElement) || control === document.body) return;
-  const note: Note = { path: location.pathname, at: Date.now(), control: selectorOf(control), keyboard: control.matches(":focus-visible") };
+  if (!(control instanceof HTMLElement)) return;
+  const note: Note = { path: location.pathname, at: Date.now(), control: selectorOf(control), keyboard: control.matches(":focus-visible"), y: window.scrollY };
   try {
     sessionStorage.setItem(KEY, JSON.stringify(note));
   } catch {
@@ -50,6 +52,9 @@ export function returnListingFocus(): void {
     return;
   }
   if (!note || note.path !== location.pathname || Date.now() - note.at > GOOD_FOR_MS) return;
+  // A buyer who was down among the goods stays there, but never below the first of the new ones.
+  const goods = document.querySelector<HTMLElement>("[data-catalog-results]");
+  if (goods && note.y > 0) window.scrollTo(0, Math.min(note.y, goods.getBoundingClientRect().top + window.scrollY - parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop || "0") - 64));
   if (document.activeElement && document.activeElement !== document.body) return;
   const control = note.control ? document.querySelector<HTMLElement>(note.control) : null;
   // A dropdown closes with the page: its toggle stands for the choice inside it.

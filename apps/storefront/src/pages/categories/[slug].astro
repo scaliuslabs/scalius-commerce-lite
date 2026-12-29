@@ -250,7 +250,7 @@ settlePhotoFrame(await resolveRequestTheme(Astro, layoutData, resourceBindingCon
       description: pagination.page === 1 ? categoryDescription : null,
       count: pagination.total,
       countCapped: pagination.totalIsCapped,
-      banner: category.imageUrl
+      image: category.imageUrl
         ? { src: mediaImageUrl(category.imageUrl, 1440), srcset: mediaImageSrcSet(category.imageUrl), alt: "" }
         : null,
     }}
@@ -264,13 +264,11 @@ settlePhotoFrame(await resolveRequestTheme(Astro, layoutData, resourceBindingCon
       queryState,
       pathname: productListPathname,
       resetPath: `/categories/${category.slug}`,
-      searchLabel: copy.listing.searchCategory,
       countEndpoint: `/categories/${encodeURIComponent(slug)}/products`,
       currencySymbol,
       currencyCode,
       listingName: category.name,
       subListings: catalogChildLinks(category),
-      listingTemplate: category.listingTemplate ?? null,
     }}
     content={!hasListingQuery && categoryContent ? { html: categoryContent, label: copy.listing.guide(category.name) } : null}
     childCategories={category.children ?? []}

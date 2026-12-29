@@ -163,12 +163,10 @@ settlePhotoFrame(await resolveRequestTheme(Astro, layoutData, resourceBindingCon
       queryState,
       pathname: Astro.url.pathname,
       resetPath: brandPath,
-      searchLabel: copy.listing.searchIn(brand.name),
       countEndpoint: `${brandPath}/products`,
       currencySymbol,
       currencyCode,
       listingName: brand.name,
-      listingTemplate: brand.listingTemplate,
     }}
   >
     <CatalogEmptyState
