@@ -49,6 +49,13 @@ const plan = planHeaderNavigation(
       padding-inline-start: 2rem;
     }
 
+    /* A small computer gives the page beside it the room first. */
+    @media (max-width: 79.99rem) {
+      .site-shell[data-site-shell="sidebar"] {
+        grid-template-columns: 12rem minmax(0, 1fr);
+      }
+    }
+
     /* The divider belongs to the content column, so it runs the page's full
        height instead of stopping where the sticky menu ends. */
     .site-shell[data-site-shell="sidebar"] > main {

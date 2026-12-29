@@ -405,6 +405,21 @@ const style = `--hdr-main: ${spec.mainHeight}rem; --hdr-menu: ${spec.menuHeight 
     }
   }
 
+  /* A third icon leaves a name in words little room: a long one takes two lines, as tall as the bar holds. */
+  @media (min-width: 23.75rem) and (max-width: 29.99rem) {
+    :global(:root[data-color-scheme-switch]:not([data-color-scheme-switch-yields])) .hdr[data-hdr-switch]:not([data-phone-drop~="account"]) .hdr-logo-text:not(.dark\:hidden) {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      font-size: min(var(--theme-text-section), 1.25rem);
+      line-height: 1.15;
+      /* Bangla's signs stand above and below such a line: room for them inside the cut. */
+      padding-block: 0.125em;
+      text-align: center;
+      white-space: normal;
+    }
+  }
+
   :root[dir="rtl"] .hdr-logo {
     transform: translate(50%, -50%);
   }
@@ -429,6 +444,7 @@ const style = `--hdr-main: ${spec.mainHeight}rem; --hdr-menu: ${spec.menuHeight 
       -webkit-line-clamp: 2;
       font-size: var(--theme-text-body);
       line-height: 1.15;
+      padding-block: 0.125em;
       text-align: center;
       white-space: normal;
     }

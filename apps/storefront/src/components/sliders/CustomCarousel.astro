@@ -717,12 +717,13 @@ if (images.length === 0) return;
   }
 
   /* The slide link fills a rounded overflow-hidden frame, so an outside ring
-     would be clipped away (WCAG 2.4.7). Draw it inside instead: a white ring
-     at the edge plus a dark inner ring, visible on any photo. Outlines and
-     the ::after layer paint above the image; an inset box-shadow would not. */
+     would be clipped away (WCAG 2.4.7). Draw it inside instead: the ink at
+     the edge, which reads against the page, and the page's colour inside it,
+     so one of the two shows on any photo. Outlines and the ::after layer
+     paint above the image; an inset box-shadow would not. */
   /* Scoped through the carousel root: the slide frame is a dynamic a/div tag. */
   [data-carousel-type] :global(.slide-link:focus-visible) {
-    outline: 2px solid #fff;
+    outline: 2px solid var(--foreground);
     outline-offset: -2px;
   }
 
@@ -732,7 +733,7 @@ if (images.length === 0) return;
     inset: 2px;
     z-index: 1;
     border-radius: inherit;
-    box-shadow: inset 0 0 0 2px rgb(0 0 0 / 0.85);
+    box-shadow: inset 0 0 0 2px var(--background);
     pointer-events: none;
   }
 </style>
