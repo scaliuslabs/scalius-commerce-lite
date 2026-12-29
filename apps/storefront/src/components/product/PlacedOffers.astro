@@ -9,6 +9,7 @@
 // (`OFFER_FORM_ID`, empty and hidden) posting their own SKU to its product's
 // buy route, so an offer buys without JavaScript; product-controller.ts adds
 // it in place with it. They never carry the page's own options or inputs.
+// None is filled: the page's own buy button is the one next step.
 import type { StorefrontPlacedOffer } from "@scalius/shared/plugins/storefront-protocol";
 import { formatCount } from "@/lib/store-time-zone";
 import type { CatalogCopy } from "@/lib/catalog-copy";
@@ -72,7 +73,7 @@ const headingId = "placed-offers-title";
                 </p>
               </div>
             </div>
-            {offer.kit && <KitContents kit={offer.kit} words={words} language={language} moreUrl={offer.url} />}
+            {offer.kit && <KitContents plain kit={offer.kit} words={words} language={language} moreUrl={offer.url} />}
             {offer.needsChoices ? (
               <a href={offer.url} class="flex min-h-11 items-center justify-center rounded-button border border-primary bg-background px-2 text-sm font-medium text-primary hover:bg-primary-soft-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" data-offer-part="choose" aria-describedby={titleId}>{words.chooseOptions}</a>
             ) : (
@@ -102,7 +103,7 @@ const headingId = "placed-offers-title";
                 aria-describedby={titleId}
                 disabled={off}
                 hidden={off}
-                class="flex min-h-11 flex-1 items-center justify-center rounded-button border border-primary bg-primary px-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                class="flex min-h-11 flex-1 items-center justify-center rounded-button border border-primary bg-background px-2 text-sm font-medium text-primary hover:bg-primary-soft-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               >{buyLabel}</button>
             </div>
             )}
