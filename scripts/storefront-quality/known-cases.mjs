@@ -42,7 +42,7 @@ export const KNOWN_CASES = {
   },
   "squeezed-text": {
     bad: [page(`<div class="row" style="width:300px"><p style="width:76px;flex:none">Nakshi Kantha Cushion Cover set</p><button class="btn">Add</button></div>`), page(`<p style="width:90px;overflow-wrap:anywhere">Unstitchedembroidery</p>`)],
-    good: [page(`<p style="width:150px">Nakshi Kantha Cushion Cover set of two</p>`), page(`<p style="width:90px">Size<br>Colour<br>Fabric</p>`)],
+    good: [page(`<p style="width:150px">Nakshi Kantha Cushion Cover set of two</p>`), page(`<p style="width:90px">Size<br>Colour<br>Fabric</p>`), page(`<h2 style="width:250px;font-size:48px;line-height:1.1">Winter shawls are here</h2>`)],
   },
   "lines-touch": {
     bad: [page(`<h2 lang="bn" style="width:260px;font-size:28px;line-height:.92;font-family:'Noto Sans Bengali','Hind Siliguri','Lohit Bengali',sans-serif">হাতে বোনা ঢাকাই জামদানি শাড়ি, সুতি ও রেশমের কুঁড়ি</h2>`)],
@@ -84,7 +84,11 @@ export const KNOWN_CASES = {
   },
   "contrast": {
     bad: [page(`<p style="color:#9a9a9a">Delivery in two days</p>`), page(`<div style="width:300px;height:160px;padding:24px;color:#fff;background:linear-gradient(#eee,#ccc)"><h2>Eid edit</h2></div>`), page(`<label>Phone<br><input type="text" style="border-color:#e5e5e5"></label>`)],
-    good: [page(`<p style="color:#59635d">Delivery in two days</p>`), page(`<div style="width:300px;height:160px;padding:24px;color:#fff;background:linear-gradient(#333,#111)"><h2>Eid edit</h2></div>`), page(`<label>Phone<br><input type="text"></label>`)],
+    good: [page(`<p style="color:#59635d">Delivery in two days</p>`), page(`<div style="width:300px;height:160px;padding:24px;color:#fff;background:linear-gradient(#333,#111)"><h2>Eid edit</h2></div>`), page(`<label>Phone<br><input type="text"></label>`),
+      // No shade under the words is the merchant's own choice, and the theme editor tells him how they read.
+      page(`<div data-words-bare style="width:300px;height:160px;padding:24px;color:#fff;background:linear-gradient(#eee,#ccc)"><h2>Eid edit</h2></div>`),
+      // Words on their way under a bar, as the buyer scrolls.
+      page(`<header style="position:sticky;top:0;height:60px;margin:0 -16px;background:#18201c"></header>${`<p>${words}</p>`.repeat(12)}<script>addEventListener("load",()=>scrollTo(0,107))</script>`)],
   },
   "focus-ring": {
     focus: true,
@@ -125,9 +129,8 @@ export const KNOWN_CASES = {
     good: [page(`<style>:root{--theme-image-fit:contain}</style><img alt="" src="/media/product-1.svg" style="width:300px;height:300px;object-fit:contain">`), page(`<style>:root{--theme-image-fit:cover}</style><img alt="" src="/media/product-1.svg" style="width:300px;height:300px;object-fit:cover">`)],
   },
   "paper": {
-    state: "print",
-    bad: [page(`<h1>Order 1042</h1><p>৳2,560 to pay</p><a href="#" class="btn main">Pay now</a>`), page(`<p>৳2,560 to pay</p>`)],
-    good: [page(`<h1 style="font-size:28px">Order 1042</h1><p>৳2,560 to pay, <a href="#">at the shop</a></p>`)],
+    bad: [{ state: "print", html: page(`<h1>Order 1042</h1><p>৳2,560 to pay</p><a href="#" class="btn main">Pay now</a>`) }, { state: "print", html: page(`<p>৳2,560 to pay</p>`) }],
+    good: [{ state: "print", html: page(`<h1 style="font-size:28px">Order 1042</h1><p>৳2,560 to pay, <a href="#">at the shop</a></p>`) }],
   },
   "stretched-photo": {
     bad: [page(`<img alt="" width="200" height="100" style="width:200px;height:200px" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='100'%3E%3Crect width='200' height='100'/%3E%3C/svg%3E">`)],
@@ -150,7 +153,8 @@ export async function runKnownCases() {
     }
     for (const rule of Object.keys(DESIGN_RULES)) if (!KNOWN_CASES[rule] && rule !== "silent-setting") wrong.push(`${rule}: no known-bad page`);
     for (const [rule, { width = 360, kind = "page", focus = false, shift = false, bad, good }] of Object.entries(KNOWN_CASES)) {
-      for (const [expected, pages] of [[true, bad], [false, good]]) for (const [index, html] of pages.entries()) {
+      for (const [expected, pages] of [[true, bad], [false, good]]) for (const [index, drawing] of pages.entries()) {
+        const { html, ...told } = typeof drawing === "string" ? { html: drawing } : drawing;
         const page = await browser.newPage({ viewport: { width, height: 660 } });
         await page.addInitScript(CLS_INIT);
         // A document of its own, so the init script and layout shifts work as on a real page.
@@ -158,7 +162,7 @@ export async function runKnownCases() {
         await page.route("http://known.test/media/*", (route) => route.fulfill({ contentType: "image/svg+xml", body: `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="600"><rect width="300" height="600" fill="#cbd"/></svg>` }));
         await page.goto("http://known.test/");
         if (shift) await page.waitForTimeout(400);
-        const measured = await page.evaluate(measureDesign, { touch: width < 768, page: kind, state: KNOWN_CASES[rule].state ?? "top" });
+        const measured = await page.evaluate(measureDesign, { touch: width < 768, page: kind, state: "top", ...told });
         measured.scrollY = 0;
         const rules = new Set([...measured.findings, ...await contrastFindings(page, measured)].map((finding) => finding.rule));
         if (focus) { await page.keyboard.press("Tab"); for (const finding of await page.evaluate(measureFocus, {})) rules.add(finding.rule); }

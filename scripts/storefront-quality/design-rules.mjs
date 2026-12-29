@@ -363,7 +363,9 @@ export function measureDesign({ touch, page, state, focusOnly = false }) {
     const box = visiblePart(boxOf(block), block);
     const tokens = text.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word));
     const inline = own.every((each) => blockOf(each.el) === block);
-    if (tops.length >= 3 && tokens.length >= 3 && inline && tokens.length / tops.length < 1.4 && text.length / tokens.length < 14 && !own.some((each) => each.el.matches("br") || each.style.whiteSpace.startsWith("pre")) && !block.querySelector("br,li,p,div")) {
+    // (Four large words of a headline stand well one under the other.)
+    const headline = tokens.length <= 4 && main.size >= 24;
+    if (tops.length >= 3 && tokens.length >= 3 && !headline && inline && tokens.length / tops.length < 1.4 && text.length / tokens.length < 14 && !own.some((each) => each.el.matches("br") || each.style.whiteSpace.startsWith("pre")) && !block.querySelector("br,li,p,div")) {
       add("squeezed-text", block, `${tokens.length} words on ${tops.length} lines in ${Math.round(box.w)} px: "${text.slice(0, 60)}".`, box);
     }
     if (main.lines.length >= 2) {
@@ -711,9 +713,12 @@ export function measureDesign({ touch, page, state, focusOnly = false }) {
   }
 
   // ── For the pixels: what is on this screen ──
-  const onScreen = (box) => box.t >= scrollY && box.b <= scrollY + H && box.l >= 0 && box.r <= W;
+  // (Not half under a bar, or in its shadow: the scroll brings those words whole.)
+  const bars = scrollY > 0 ? [...document.querySelectorAll("body *")].filter((el) => /sticky|fixed/.test(styleOf(el).position) && seen(el) && boxOf(el).w > W * 0.5 && boxOf(el).h < H * 0.5).map(boxOf) : [];
+  const underBar = (box) => bars.some((bar) => box.t < bar.b + 8 && box.b > bar.t - 8 && !(box.t >= bar.t && box.b <= bar.b) && box.l < bar.r && box.r > bar.l);
+  const onScreen = (box) => box.t >= scrollY && box.b <= scrollY + H && box.l >= 0 && box.r <= W && !underBar(box);
   const toView = (box) => ({ x: box.l - scrollX, y: box.t - scrollY, w: box.r - box.l, h: box.b - box.t });
-  const disabled = (el) => Boolean(el.closest(":disabled,[aria-disabled=true],[data-disabled]"));
+  const disabled = (el) => Boolean(el.closest(":disabled,[aria-disabled=true],[data-disabled],[data-words-bare]"));
   const opacityOf = (el) => { let value = 1; for (let node = el; node; node = node.parentElement) value *= Number(styleOf(node).opacity); return value; };
   const report = (el) => ({ at: origin(el), what: words(el) });
   const sampleTexts = texts.filter((text) => !disabled(text.el) && text.visible.length > 0).flatMap((text) => {
