@@ -6,6 +6,8 @@
 import { CLS_INIT } from "../quality-shared/page-checks.mjs";
 import { DESIGN_RULES, measureDesign, measureFocus, measureScrollJump, pageFingerprint } from "./design-rules.mjs";
 import { contrastFindings } from "./pixel-rules.mjs";
+import { usePressCases } from "./press-cases.mjs";
+import { PRESS_RULES } from "./press-page.mjs";
 
 const BASE = `<style>
 :root{--primary:#17493a;--theme-text-banner:48px;--theme-text-page:28px;--theme-text-product:26px;--theme-text-section:24px;--theme-text-price:22px;--theme-text-block:16px;--theme-text-body:16px;--theme-text-small:14px;--theme-text-note:12px}
@@ -188,9 +190,10 @@ export async function runKnownCases() {
         await page.close();
       }
     }
+    wrong.push(...await usePressCases(browser));
   } finally {
     await browser.close();
   }
-  console.log(wrong.length ? wrong.join("\n") : `Every design rule reports its bad pages and leaves its good ones alone (${drawn} pages, ${Object.keys(DESIGN_RULES).length} rules).`);
+  console.log(wrong.length ? wrong.join("\n") : `Every rule reports its bad pages and leaves its good ones alone (${drawn} pages looked at under ${Object.keys(DESIGN_RULES).length} rules, the ones to use under ${Object.keys(PRESS_RULES).length}).`);
   return wrong.length ? 1 : 0;
 }

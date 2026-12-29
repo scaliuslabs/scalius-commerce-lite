@@ -1,0 +1,159 @@
+// What each rule of `--press` must report, and what it must leave alone:
+// small shops that go wrong when they are used, and one as near to each as a
+// good shop comes. `pnpm quality:storefront --known-cases` uses them all. A
+// new rule starts here; a false alarm on a real page becomes a good page here.
+import { buyer, installOn } from "./buyer.mjs";
+import { PRESS_RULES } from "./press-page.mjs";
+
+const BASE = `<style>
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 Arial,sans-serif;color:#18201c;background:#fff}main{padding:16px}h1,h2,p{margin:0 0 12px}fieldset{border:0;margin:0 0 16px;padding:0}
+button,a.btn,select,input{height:44px;min-width:60px;padding:0 14px;border:1px solid #7f8a83;border-radius:6px;background:#fff;color:inherit;font:16px Arial}
+[aria-pressed=true]{background:#18201c;color:#fff}img{display:block}.photo{width:320px;height:320px}[hidden]{display:none!important}
+</style>`;
+const page = (body) => `<!doctype html><html lang="en"><meta name="viewport" content="width=device-width">${BASE}<main>${body}</main></html>`;
+const filler = (count) => `<p>Handwoven on a pit loom in Narayanganj from a cotton and silk blend, chosen for its soft drape.</p>`.repeat(count);
+const PHOTO = (colour) => `/media/${colour}.svg`;
+
+/** A product with two colours; `choose` is what a press does beside marking the choice. */
+const product = ({ choose = "", above = "", below = "", mark = "each.setAttribute('aria-pressed',String(each===button))", colours = ["Black", "Maroon"], price = "৳2,450", after = filler(8) } = {}) => page(`
+<h1>Cotton Panjabi</h1>${above}<img id="photo" class="photo" alt="Black" src="${PHOTO("black")}">
+<p data-sx-buy="price" id="price">${price}</p>
+<fieldset data-sx-buy="option-group" data-option-definition-id="color"><legend>Colour</legend><div data-sx-buy="option-values">${colours.map((colour, index) => `<button type="button" data-sx-buy="option" data-option-value="${colour}" aria-pressed="${index === 0}">${colour}</button> `).join("")}</div></fieldset>
+<p id="note" hidden>Only two left in this colour, order today.</p>${below}${after}
+<script>const buttons=[...document.querySelectorAll('[data-sx-buy="option"]')];for(const button of buttons)button.addEventListener("click",()=>{for(const each of buttons){${mark}}${choose}})</script>`);
+const swap = "photo.src=button.dataset.optionValue==='Black'?'/media/black.svg':'/media/maroon.svg';";
+
+/** The buy bar as the store's own stands on the page. */
+const bar = (words, price = "৳2,450", at = "bottom:0") => `<div data-sticky-buy style="position:fixed;inset-inline:0;${at};padding:8px 16px;background:#fff;border-top:1px solid #ccc;display:flex;justify-content:space-between"><span data-sticky-buy-price>${price}</span><button type="button" data-sticky-buy-action data-choose-label="Choose options" onclick="this.textContent=this.textContent==='Added'?'Added again':'Added'">${words}</button></div>`;
+const button = (script, words = "Show the size chart") => page(`<h1>Sizes</h1><button type="button" id="b">${words}</button><p id="out">Chest 38 in</p>${filler(8)}<script>let n=0;b.addEventListener("click",()=>{n+=1;${script}})</script>`);
+const dialog = ({ open = "d.showModal()", close = "", body = `<h2>Size chart</h2><button type="button" onclick="d.close()">Close</button>`, tag = "" } = {}) => page(`<h1>Sizes</h1><button type="button" id="b" aria-haspopup="dialog">Size chart</button>${filler(3)}<dialog id="d" ${tag}>${body}</dialog><script>b.addEventListener("click",()=>{${open}});${close}</script>`);
+
+/** rule: { bad, good }: each a page, or `{ html, touch, row }`. */
+export const PRESS_CASES = {
+  "dead-press": { bad: [button(""), button("console.debug('later')")], good: [button("out.textContent='Chest '+(38+n)+' in'"), button("b.setAttribute('aria-pressed',String(n%2===1))"),
+    // A new page, a choice that is already made, a link to another shop.
+    page(`<h1>Shop</h1><a class="btn" href="/other">Sarees</a>`), product({ colours: ["Black"] })] },
+  "page-scrolled": {
+    // 30 December 2026: the chosen photo's thumbnail stood below the fold, and scrollIntoView took the page along.
+    bad: [
+      product({ choose: `${swap}thumbs.children[buttons.indexOf(button)].scrollIntoView({behavior:'smooth',block:'nearest'});`, below: `${filler(9)}<div id="thumbs" style="display:flex;gap:8px;overflow-x:auto"><img alt="" src="/media/black.svg" width="88" height="88"><img alt="" src="/media/maroon.svg" width="88" height="88"></div>` }),
+      product({ choose: `${swap}scrollTo({top:0,behavior:'instant'});`, above: filler(9) }),
+    ],
+    good: [
+      // Only the strip moves; a link inside the page is asked to go there; a refused form shows its first field.
+      product({ choose: `${swap}thumbs.scrollLeft=buttons.indexOf(button)*96;`, below: `${filler(9)}<div id="thumbs" style="display:flex;gap:8px;overflow-x:auto;width:120px"><img alt="" src="/media/black.svg" width="88" height="88"><img alt="" src="/media/maroon.svg" width="88" height="88"></div>` }),
+      page(`<h1>Cotton Panjabi</h1><a class="btn" href="#details">View details</a>${filler(12)}<h2 id="details">Details</h2>${filler(12)}`),
+      page(`<h1>Your details</h1><form novalidate onsubmit="event.preventDefault();n.setAttribute('aria-invalid','true');e.hidden=false;n.scrollIntoView({block:'center'});n.focus({preventScroll:true})"><label for="n">Name</label><input id="n" name="name"><p id="e" role="alert" hidden>Enter your name.</p>${filler(12)}<button type="submit">Place order</button></form>`),
+      // The page behind a sheet is held where it is.
+      dialog({ open: "document.body.style.cssText='position:fixed;top:'+(-scrollY)+'px';d.showModal()", close: "d.addEventListener('close',()=>{const y=-parseInt(document.body.style.top)||0;document.body.style.cssText='';scrollTo({top:y,behavior:'instant'})});" }),
+    ],
+  },
+  "contradiction": {
+    bad: [
+      { row: { page: "page" }, html: product({ choose: "price.textContent='৳2,900';", below: bar("Add to cart"), after: filler(14) }) },
+      product({ below: bar("Choose options"), after: "" }),
+      page(`<h1>Tee</h1><p data-sx-buy="price">৳1,960</p><del data-sx-buy="regular-price">৳2,450</del><span data-sx-buy="discount">-35%</span>`),
+    ],
+    good: [
+      page(`<h1>Tee</h1><p data-sx-buy="price">৳1,960</p><del data-sx-buy="regular-price">৳2,450</del><span data-sx-buy="discount">-20%</span>`),
+      page(`<h1>টি</h1><p data-sx-buy="price">৳১,৯৬০</p><del data-sx-buy="regular-price">৳২,৪৫০</del><span data-sx-buy="discount">-২০%</span>`),
+    ],
+  },
+  "not-chosen": {
+    bad: [product({ mark: "each.title=String(each===button)", choose: "price.textContent='৳2,4'+(50+buttons.indexOf(button));" }), product({ mark: "if(each===button)each.setAttribute('aria-pressed','true')" }),
+      page(`<h1>Sizes</h1><label for="q">Name</label> <input id="q" name="name" onkeyup="this.value=''">`)],
+    good: [product(), page(`<h1>Sizes</h1><label><input type="radio" name="s" checked> Small</label><br><label><input type="radio" name="s"> Large</label>`), page(`<h1>You</h1><label for="q">Name</label> <input id="q" name="name">`)],
+  },
+  "forgotten": {
+    bad: [{ row: { page: "product" }, html: product() }],
+    good: [{ row: { page: "product" }, html: product({ choose: "history.replaceState(null,'','?colour='+button.dataset.optionValue);", after: `<script>const was=new URLSearchParams(location.search).get('colour');if(was)for(const each of document.querySelectorAll('[data-sx-buy="option"]'))each.setAttribute('aria-pressed',String(each.dataset.optionValue===was))</script>` }) }],
+  },
+  "script-error": { bad: [button("out.textContent='38 in';missing.size()"), button("out.textContent='38 in'+n;console.error('The size chart could not be read.')")], good: [button("out.textContent='38 in'+n;console.info('shown')")] },
+  "control-covered": {
+    bad: [page(`<h1>Sizes</h1><div style="position:relative"><button type="button" onclick="this.textContent='Shown'">Size chart</button><div style="position:absolute;inset:0;background:#fff8">Free delivery</div></div>`)],
+    good: [page(`<h1>Sizes</h1><div style="position:relative"><button type="button" onclick="this.textContent='Shown'+Date.now()">Size chart</button><div style="position:absolute;inset:0;pointer-events:none">New</div></div>`),
+      // The whole card is its product's link, and so is its name.
+      page(`<h1>Sarees</h1><article style="position:relative;height:200px"><h2><a href="/p" style="display:block;padding:12px 0">Jamdani</a></h2><a href="/p" aria-label="Jamdani" style="position:absolute;inset:0"></a></article>`)],
+  },
+  "answer-hidden": {
+    bad: [page(`<h1>Your details</h1><form novalidate onsubmit="event.preventDefault();n.setAttribute('aria-invalid','true');e.hidden=false"><label for="n">Name</label><input id="n" name="name"><p id="e" role="alert" hidden>Enter your name.</p>${filler(14)}<button type="submit">Place order</button></form>`)],
+    good: [page(`<h1>Your details</h1><form novalidate onsubmit="event.preventDefault();e.hidden=false">${filler(14)}<button type="submit">Place order</button><p id="e" role="alert" hidden>Enter your name above.</p></form>`)],
+  },
+  "control-moved": {
+    bad: [page(`<h1>Sizes</h1><p id="top" hidden>Saved to your list. Sign in to keep it on every device you use to shop here.</p><button type="button" id="b" onclick="document.getElementById('top').hidden=!document.getElementById('top').hidden">Save</button>${filler(2)}`)],
+    good: [page(`<h1>Sizes</h1><button type="button" id="b" onclick="document.getElementById('after').hidden=!document.getElementById('after').hidden">Save</button><p id="after" hidden>Saved to your list.</p>${filler(2)}`),
+      // A finger's feedback: it shrinks in place.
+      page(`<style>#b:active{transform:scale(.96)}</style><h1>Sizes</h1><button type="button" id="b" onclick="out.textContent+='.'">Save</button><p id="out">Saved</p>`)],
+  },
+  "photo-blinks": {
+    bad: [product({ choose: "photo.style.visibility='hidden';photo.style.opacity=0;setTimeout(()=>{photo.src=button.dataset.optionValue==='Black'?'/media/black.svg':'/media/maroon.svg';photo.style.visibility='';photo.style.opacity=1},220);" })],
+    good: [product({ choose: "const next=new Image();next.src=button.dataset.optionValue==='Black'?'/media/black.svg':'/media/maroon.svg';next.decode().then(()=>{photo.src=next.src});" })],
+  },
+  "content-blinks": {
+    bad: [page(`<h1>Sarees</h1><button type="button" id="b">Newest first</button><div id="list">${filler(4)}</div><script>b.addEventListener("click",()=>{const was=list.innerHTML;list.innerHTML='';b.setAttribute('data-on','');setTimeout(()=>{list.innerHTML=was},200)})</script>`)],
+    good: [page(`<h1>Sarees</h1><button type="button" id="b">Newest first</button><div id="list">${filler(4)}</div><script>b.addEventListener("click",()=>{list.style.opacity=.6;setTimeout(()=>{list.innerHTML=list.innerHTML;list.style.opacity=1},200)})</script>`)],
+  },
+  "page-shifts": {
+    bad: [product({ choose: "note.hidden=button.dataset.optionValue==='Black';" })],
+    good: [product({ choose: "note.style.visibility=button.dataset.optionValue==='Black'?'hidden':'visible';", after: `${filler(8)}<script>note.hidden=false;note.style.visibility='hidden'</script>` }),
+      // A choice that asks one more question opens it under itself.
+      page(`<h1>Gift</h1><label><input type="radio" name="g" checked onchange="w.hidden=true"> For me</label><br><label><input type="radio" name="g" onchange="w.hidden=false"> A gift</label><p id="w" hidden><label>Card <input name="card"></label></p>${filler(3)}`)],
+  },
+  "late-shift": {
+    bad: [button("out.textContent='38 in'+n;setTimeout(()=>{out.style.marginBottom=30*n+'px'},570)")],
+    good: [button("out.textContent='38 in'+n;out.style.marginBottom=6*n+'px'")],
+  },
+  "slow-answer": { bad: [button("setTimeout(()=>{out.textContent='38 in'+n},240)")], good: [button("out.textContent='38 in'+n")] },
+  "slow-done": { bad: [button("b.textContent='Loading';setTimeout(()=>{out.textContent='38 in'+n},560)")], good: [button("b.textContent='Loading';setTimeout(()=>{out.textContent='38 in'+n},120)")] },
+  "swipe-ignored": {
+    bad: [page(`<h1>Photos</h1><div style="overflow-x:auto;white-space:nowrap;touch-action:pan-y" class="strip">${"<span style='display:inline-block;width:200px;height:120px'>Loom</span>".repeat(6)}</div>`)],
+    good: [page(`<h1>Photos</h1><div style="overflow-x:auto;white-space:nowrap" class="strip">${"<span style='display:inline-block;width:200px;height:120px'>Loom</span>".repeat(6)}</div>`)],
+  },
+  "focus-astray": {
+    bad: [dialog({ open: "d.hidden=false", tag: "hidden role=dialog aria-modal=true open style='position:fixed;inset:40px 20px auto'", body: `<h2>Size chart</h2><button type="button" onclick="d.hidden=true">Close</button>`, close: "addEventListener('keydown',(event)=>{if(event.key==='Escape')d.hidden=true});" }),
+      page(`<h1>Sarees</h1>${"<p style='margin:0'><a href='/p' style='display:block;height:60px'>Jamdani</a></p>".repeat(30)}<div style="position:fixed;inset:auto 0 0;height:200px;background:#fff">Free delivery</div>`)],
+    good: [dialog(), page(`<style>html{scroll-padding-bottom:210px}</style><h1>Sarees</h1>${"<p style='margin:0'><a href='/p' style='display:block;height:60px'>Jamdani</a></p>".repeat(8)}<p style="height:240px"></p>`)],
+  },
+  "escape-ignored": { bad: [dialog({ close: "d.addEventListener('cancel',(event)=>event.preventDefault());d.addEventListener('keydown',(event)=>{if(event.key==='Escape')event.preventDefault()});" })], good: [dialog()] },
+  "said-twice": {
+    bad: [product({ below: `<button type="button" data-sx-buy="add" onclick="this.textContent='Added '+Math.random()">Add to cart</button>${bar("Add to cart")}`, after: "" })],
+    good: [product({ above: `<div style="height:900px"></div>`, below: `<button type="button" data-sx-buy="add" onclick="this.textContent='Added '+Math.random()">Add to cart</button><div style="height:900px"></div><style>[data-sticky-buy]{display:none!important}</style>${bar("Add to cart")}` })],
+  },
+  "no-name": { bad: [page(`<h1>Tee</h1><button type="button" onclick="this.style.background='#eee'"><svg width="20" height="20"><path d="M0 0h20v20z"/></svg></button>`)], good: [page(`<h1>Tee</h1><button type="button" aria-label="Close" onclick="this.style.background=this.style.background?'':'#eee'"><svg width="20" height="20"><path d="M0 0h20v20z"/></svg></button>`)] },
+  "field-zooms": { bad: [page(`<h1>You</h1><label for="q">Name</label> <input id="q" name="name" style="font-size:14px">`)], good: [page(`<h1>You</h1><label for="q">Name</label> <input id="q" name="name">`), { touch: false, html: page(`<h1>You</h1><label for="q">Name</label> <input id="q" name="name" style="font-size:14px">`) }] },
+};
+
+/** Uses every known page; returns what a rule missed or reported wrongly, and how many pages it used. */
+export async function usePressCases(browser, only = []) {
+  const wrong = Object.keys(PRESS_RULES).filter((rule) => !PRESS_CASES[rule]).map((rule) => `${rule}: no known-bad page`);
+  const cases = Object.entries(PRESS_CASES).filter(([rule]) => only.length === 0 || only.includes(rule))
+    .flatMap(([rule, { bad, good }]) => [[true, bad], [false, good]].flatMap(([expected, pages]) => pages.map((drawing, index) => ({ rule, expected, index, ...(typeof drawing === "string" ? { html: drawing } : drawing) }))));
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    for (let next = cases.shift(); next; next = cases.shift()) {
+      const { rule, expected, index, html, touch = true, row = { page: "page" } } = next;
+      const context = await browser.newContext(touch ? { viewport: { width: 390, height: 740 }, isMobile: true, hasTouch: true } : { viewport: { width: 1280, height: 800 } });
+      await context.route("http://known.test/**", async (route) => {
+        const { pathname } = new URL(route.request().url());
+        if (pathname.startsWith("/media/")) {
+          await new Promise((done) => setTimeout(done, 60));
+          return route.fulfill({ contentType: "image/svg+xml", body: `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320"><rect width="320" height="320" fill="${pathname.includes("maroon") ? "#7a1f2b" : "#15151a"}"/><circle cx="160" cy="160" r="90" fill="#eee"/></svg>` });
+        }
+        return route.fulfill({ contentType: "text/html; charset=utf-8", body: pathname === "/" ? html : page("<h1>Another page</h1>") });
+      });
+      const shop = await context.newPage();
+      await installOn(shop);
+      try {
+        await shop.goto("http://known.test/");
+        const visitor = await buyer(shop, { touch, row });
+        await visitor.usePage();
+        const rules = new Set(visitor.found.map((finding) => finding.rule));
+        const said = visitor.found.map((finding) => `${finding.rule} (${finding.message})`).join("; ");
+        if (rules.has(rule) !== expected) wrong.push(`${rule}: ${expected ? "missed its bad page" : "reports its good page"} ${index + 1}${said ? `: ${said}` : ""}`);
+        // A good page is good by every rule.
+        else if (!expected && rules.size > 0) wrong.push(`${rule}: its good page ${index + 1} is reported by ${said}`);
+      } catch (error) { wrong.push(`${rule}: its ${expected ? "bad" : "good"} page ${index + 1} could not be used: ${String(error.message).split("\n")[0]}`); }
+      await context.close();
+    }
+  }));
+  return wrong.sort();
+}

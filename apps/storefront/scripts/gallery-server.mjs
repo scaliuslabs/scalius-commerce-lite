@@ -157,9 +157,10 @@ function galleryTables(shared, privatePages, context, page = "cart") {
  * with NODE_ENV=production: the gallery is never part of a deployment.
  * `audit`: every element names the source line it is written on (Astro's own
  * marks for its toolbar), and the browser keeps the modules it loaded, since
- * no file changes during an audit.
+ * no file changes during an audit. `photoMs`: a photo takes this long the
+ * first time, as on a buyer's line, so one that is taken away too early shows.
  */
-export async function startStorefrontGallery({ port = DEFAULT_GALLERY_PORT, host = "127.0.0.1", quiet = false, audit = false } = {}) {
+export async function startStorefrontGallery({ port = DEFAULT_GALLERY_PORT, host = "127.0.0.1", quiet = false, audit = false, photoMs = 0 } = {}) {
   if (process.env.NODE_ENV === "production") {
     throw new Error("The storefront gallery is dev and test only; it does not run with NODE_ENV=production.");
   }
@@ -465,6 +466,7 @@ export async function startStorefrontGallery({ port = DEFAULT_GALLERY_PORT, host
       if (url.pathname.startsWith(`${GALLERY_PREFIX}/media/`)) {
         const media = gallery.galleryMedia(decodeURIComponent(url.pathname.slice(`${GALLERY_PREFIX}/media/`.length)));
         if (!media) return sendJson(response, 404, { error: "unknown media" });
+        if (photoMs) await new Promise((done) => setTimeout(done, photoMs));
         response.writeHead(200, { "Content-Type": media.contentType, "Cache-Control": "public, max-age=3600" });
         return response.end(media.body);
       }
@@ -570,7 +572,8 @@ const invokedDirectly = process.argv[1] && fileURLToPath(import.meta.url) === pr
 if (invokedDirectly) {
   const portIndex = process.argv.indexOf("--port");
   const port = portIndex > 0 ? Number(process.argv[portIndex + 1]) : DEFAULT_GALLERY_PORT;
-  const { url, close } = await startStorefrontGallery({ port, quiet: process.argv.includes("--quiet"), audit: process.argv.includes("--audit") });
+  const photoIndex = process.argv.indexOf("--photo-ms");
+  const { url, close } = await startStorefrontGallery({ port, photoMs: photoIndex > 0 ? Number(process.argv[photoIndex + 1]) : 0, quiet: process.argv.includes("--quiet"), audit: process.argv.includes("--audit") });
   // The audit runs several of these as children: it reads each one's address here.
   process.send?.({ url });
   console.log(`Storefront gallery: ${url}${GALLERY_PREFIX}/`);
