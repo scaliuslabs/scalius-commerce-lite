@@ -27,6 +27,7 @@ import {
   type StorefrontBlockSlot,
   type StorefrontThemeBlocks,
 } from "./blocks";
+import { storefrontPageBlockSchema, storefrontPostBlockSchema } from "./content-blocks";
 import { storefrontAppValuesSchema, storefrontSkinRefSchemaOf, storefrontThemeAppsSchemaOf } from "./apps";
 import { storefrontThemeBrandSchema } from "./brand";
 import { storefrontSectionStyleSchema } from "./section-style";
@@ -46,6 +47,8 @@ import {
 import { storefrontThemeTranslationsSchema } from "./text";
 import { storefrontPrivatePagesSchema } from "./private-schema";
 import { STOREFRONT_THEME_DOCUMENT_VERSION } from "./version";
+import { storefrontLayoutIdSchema } from "./layout-ids";
+import { storefrontLayoutsSchemasOf } from "./layouts";
 
 export { STOREFRONT_THEME_DOCUMENT_VERSION };
 
@@ -170,6 +173,12 @@ export function buildStorefrontThemeDocumentSchemas(name: StorefrontSchemaNamer 
   const sections = name("StorefrontSectionList", storefrontSectionListSchemaOf({ skin, bindings, productSource, appValues, keptFrom, eyebrow, text, cta, style }));
   const landingPage = name("StorefrontLandingPage", storefrontLandingPageSchemaOf(sections));
   const pageTemplate = name("StorefrontPageTemplate", storefrontPageTemplateSchemaOf(sections));
+  const plainBlocks = storefrontThemeBlocksSchemaOf(bindings, appValues);
+  // Named once: the default layout's blocks and every named layout's are the same.
+  const product = name("StorefrontProductBlock", plainBlocks.shape.product);
+  const listing = name("StorefrontListingBlock", plainBlocks.shape.listing);
+  const blocks = plainBlocks.extend({ product, listing });
+  const { layout, layouts, removed } = storefrontLayoutsSchemasOf({ product, listing, page: storefrontPageBlockSchema, post: storefrontPostBlockSchema, skin, sections });
   const tokens = storefrontThemeTokensSchemaOf(name("StorefrontThemeColors", storefrontThemeColorsSchema));
   const document = z.object({
     version: z.literal(STOREFRONT_THEME_DOCUMENT_VERSION),
@@ -184,7 +193,7 @@ export function buildStorefrontThemeDocumentSchemas(name: StorefrontSchemaNamer 
     tokens,
     /** The logo, its width, the footer logo and the tab icon (media ids). */
     brand: storefrontThemeBrandSchema,
-    blocks: storefrontThemeBlocksSchemaOf(bindings, appValues),
+    blocks,
     /**
      * The units app skins draw (header, footer, product card, product page,
      * listing) and the app template the look came from. Absent: core draws
@@ -202,7 +211,17 @@ export function buildStorefrontThemeDocumentSchemas(name: StorefrontSchemaNamer 
       homeMode: storefrontHomeModeSchema,
       landing: storefrontLandingPagesSchemaOf(landingPage),
       templates: storefrontPageTemplatesSchemaOf(pageTemplate),
+      /** The layout of the search page (`layouts`); absent: the default listing. */
+      searchLayout: storefrontLayoutIdSchema.optional(),
     }).strict(),
+    /**
+     * Layouts a single product, listing, page or post can use beside its
+     * kind's default (layouts.ts), by id: the merchant's own and those an
+     * app's theme brought.
+     */
+    layouts: layouts.optional(),
+    /** Layouts removed while things still named them, and what those use instead. */
+    removedLayouts: removed.optional(),
     /**
      * The words of sections, skins, the announcement, the footer and landing
      * pages in the store's other languages, keyed by the source words
@@ -216,7 +235,7 @@ export function buildStorefrontThemeDocumentSchemas(name: StorefrontSchemaNamer 
      */
     privatePages: name("StorefrontPrivatePages", storefrontPrivatePagesSchema),
   }).strict();
-  return { document, sections, landingPage, pageTemplate };
+  return { document, sections, landingPage, pageTemplate, layout };
 }
 
 /**

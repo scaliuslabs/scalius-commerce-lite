@@ -29,6 +29,7 @@ export type EditorPage =
   | { kind: "search" }
   | { kind: "cart" }
   | { kind: "page" }
+  | { kind: "post" }
   | { kind: "checkout" }
   | { kind: "receipt" }
   | { kind: "account" };
@@ -63,6 +64,7 @@ export function pageTemplate(page: EditorPage): StorefrontPageTemplate | null {
     case "collection":
     case "category": return "collection";
     case "page": return "page";
+    case "post": return "post";
     default: return null;
   }
 }
@@ -148,7 +150,8 @@ export function pageFixedPart(page: EditorPage): string | null {
     case "category":
     case "search": return EDITOR_PARTS.listing;
     case "cart": return EDITOR_PARTS.cart;
-    case "page": return EDITOR_PARTS.pageContent;
+    case "page":
+    case "post": return EDITOR_PARTS.pageContent;
     case "checkout": return EDITOR_PARTS.checkout;
     case "receipt": return EDITOR_PARTS.receipt;
     case "account": return EDITOR_PARTS.account;

@@ -24,6 +24,8 @@ import { storefrontAppValuesSchema, storefrontProductAppBlocksSchemaOf } from ".
 import { storefrontLinkSchema, storefrontStorePathSchema } from "./links";
 import { PLUGIN_ID_PATTERN } from "../plugins/ids";
 import { storefrontSettingBindingsSchema, type StorefrontSettingBindings } from "./bindings";
+import { STOREFRONT_PAGE_BLOCK_DEFAULT, STOREFRONT_POST_BLOCK_DEFAULT, storefrontPageBlockSchema, storefrontPostBlockSchema } from "./content-blocks";
+import { STOREFRONT_FEW_FACTS_MAX, storefrontLayoutChoiceSchema } from "./layout-ids";
 import { isCustomFieldKey, isCustomFieldNamespace } from "../custom-field-keys";
 import {
   storefrontAccountBlockSchema,
@@ -869,8 +871,19 @@ export const storefrontThemeBlocksSchemaOf = (
       phone: z.enum(STOREFRONT_PRODUCT_STICKY.phone),
       desktop: z.enum(STOREFRONT_PRODUCT_STICKY.desktop),
     }).strict(),
+    /**
+     * A product with fewer than `below` facts to show draws in another layout
+     * (`use`, layouts.ts), so a page made for facts never stands half empty.
+     */
+    fewFacts: z.object({
+      below: z.number().int().min(1).max(STOREFRONT_FEW_FACTS_MAX),
+      use: storefrontLayoutChoiceSchema,
+    }).strict().optional(),
   }).strict(),
   footer: blockSchema(STOREFRONT_FOOTER_VARIANTS, bindings),
+  /** How a content page and a blog post set the merchant's words (content-blocks.ts). */
+  page: storefrontPageBlockSchema.default(() => ({ ...STOREFRONT_PAGE_BLOCK_DEFAULT })),
+  post: storefrontPostBlockSchema.default(() => ({ ...STOREFRONT_POST_BLOCK_DEFAULT })),
   /**
    * The buyer's private pages not yet drawn from named parts (private-pages.ts):
    * closed choices core draws with, never a part an app draws. What a buyer

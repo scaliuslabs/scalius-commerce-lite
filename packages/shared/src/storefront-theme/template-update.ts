@@ -24,7 +24,7 @@
 // arrangement, a label and an icon whole (an arrangement is a layout: two
 // edits of one tree merged node by node make a layout no one designed); a
 // private token by page, part and token. Any other list (tabs, a product
-// page's modules, a receipt's cards) is one value. An object whose
+// page's modules, a receipt's cards) and a layout the template brings is one value. An object whose
 // discriminator (`variant`, `type`, `kind`, `app`, `layout`, `style`) differs
 // between the three is one value too: its fields belong to that choice.
 //
@@ -42,13 +42,13 @@
 import type { StorefrontThemeDocument } from "./document";
 import { storefrontCanonicalJson, storefrontFingerprint } from "./fingerprint";
 import type { StorefrontSection } from "./sections";
-import { withStorefrontPartTranslations, type StorefrontAppTemplateTheme, type StorefrontLanguages } from "./app-templates";
+import { storefrontTemplateLayouts, withStorefrontPartTranslations, type StorefrontAppTemplateTheme, type StorefrontLanguages } from "./app-templates";
 import { textByLanguage, wordsIn } from "../plugins/reader-text";
 import type { StorefrontSettingField, StorefrontSettingsSchema } from "../plugins/settings-schema";
 import { storefrontDarkColorsAreMade, storefrontDarkPalette, storefrontThemeShowsDarkColors } from "./tokens";
 
 /** Where an item sits: the template part it belongs to. */
-export type StorefrontTemplateUpdateArea = "tokens" | "blocks" | "skins" | "privatePages" | "home" | "words";
+export type StorefrontTemplateUpdateArea = "tokens" | "blocks" | "skins" | "privatePages" | "home" | "layouts" | "words";
 
 /** One change the update brings. */
 export interface StorefrontTemplateUpdateItem {
@@ -204,6 +204,30 @@ function planLook(input: StorefrontTemplateUpdateInput, items: StorefrontTemplat
   }
 }
 
+/**
+ * The layouts the template brings (layouts.ts), each one value: the store's
+ * while the merchant has not changed it (`from`), and then the update's. One
+ * the merchant changed is his, and one he removed is only offered back.
+ */
+function planLayouts(input: StorefrontTemplateUpdateInput, items: StorefrontTemplateUpdateItem[]): void {
+  const { mine, theirs, base, key } = input;
+  const [before, after] = [base?.layouts ?? {}, theirs.layouts ?? {}];
+  const made = storefrontTemplateLayouts(mine, theirs);
+  for (const id of [...new Set([...Object.keys(before), ...Object.keys(after)])].sort()) {
+    const store = mine.layouts?.[id];
+    if ((store && store.from === undefined) || (base && same(before[id], after[id]))) continue;
+    const next = made[id] ? { ...made[id], from: key } : undefined;
+    if (same(store, next)) continue;
+    const asked = !base || (!store && before[id] !== undefined);
+    if (!next && asked) continue;
+    const path = ["layouts", id];
+    items.push({
+      id: itemId(path), kind: asked ? "conflict" : "improvement", area: "layouts", change: next ? (store ? "set" : "add") : "remove", path,
+      ...(store ? { mine: store } : {}), ...(next ? { theirs: next } : {}),
+    });
+  }
+}
+
 /** A value nothing is drawn for, whichever way it is written. */
 const nothing = (value: unknown) => value === undefined || value === null || value === "" || (Array.isArray(value) && value.length === 0);
 
@@ -335,10 +359,11 @@ function planAll(input: StorefrontTemplateUpdateInput): { items: StorefrontTempl
   const all: StorefrontTemplateUpdateItem[] = [];
   planLook(input, all);
   planHome(input, all);
+  planLayouts(input, all);
   const alike = all.filter((item) => showsTheSame(input, item));
   const items = all.filter((item) => !alike.includes(item));
   const taken = withItems(input, items.filter((item) => item.kind === "improvement"));
-  return { items: [...items, ...planWords(input, alike, texts([taken.pages.home, taken.blocks, taken.apps?.skins]))], alike };
+  return { items: [...items, ...planWords(input, alike, texts([taken.pages.home, taken.blocks, taken.apps?.skins, taken.layouts]))], alike };
 }
 
 /** What a merchant who chooses nothing takes: every improvement, no conflict. */

@@ -370,9 +370,10 @@ const themeAppPartSchema = z.object({
   target: z.string().optional().openapi({ description: "A skin's target: the unit, or section:<store section type>." }),
   path: z.string().openapi({ description: "The theme document path of the reference." }),
   place: z.object({
-    page: z.enum(["home", "landing", "template", "theme"]),
+    page: z.enum(["home", "landing", "template", "layout", "theme"]),
     slug: z.string().optional().openapi({ description: "A landing page's handle." }),
     template: z.enum(STOREFRONT_PAGE_TEMPLATES).optional(),
+    layout: z.string().optional().openapi({ description: "A named layout's id; `template` is then its kind of page." }),
     index: z.number().int().nonnegative().optional().openapi({ description: "The section's or block's position, from 0." }),
   }),
   name: z.string().optional().openapi({ description: "The app's name for the part; absent when it no longer declares it." }),

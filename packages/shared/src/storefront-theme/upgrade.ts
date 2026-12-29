@@ -53,20 +53,21 @@ const V11_KEBAB_SECTION_TYPES: ReadonlySet<string> = new Set([
 /** The skin units version 11 wrote kebab-case (`apps.skins` keys). */
 const V11_KEBAB_SKIN_UNITS: ReadonlySet<string> = new Set(["product-card", "product-main", "listing-main"]);
 
-/** Each section list of a (partial) document through `map`: the homepage, each landing page, each page template. */
+/** Each section list of a (partial) document through `map`: the homepage, each landing page, each page template, each named layout. */
 function mapSectionLists(document: Json, map: (list: unknown) => unknown): Json {
   const pages = document.pages;
-  if (!isRecord(pages)) return document;
   const each = (record: unknown) => isRecord(record)
     ? Object.fromEntries(Object.entries(record).map(([key, page]) => [key, isRecord(page) && "sections" in page
       ? { ...page, sections: map(page.sections) }
       : page]))
     : record;
+  const layouts = "layouts" in document ? { layouts: each(document.layouts) } : {};
+  if (!isRecord(pages)) return { ...document, ...layouts };
   const next: Json = { ...pages };
   if ("home" in pages) next.home = map(pages.home);
   if ("landing" in pages) next.landing = each(pages.landing);
   if ("templates" in pages) next.templates = each(pages.templates);
-  return { ...document, pages: next };
+  return { ...document, ...layouts, pages: next };
 }
 
 /** Version 11 → 12: core section types and skin units in snake_case. */

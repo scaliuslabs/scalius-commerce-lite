@@ -149,6 +149,9 @@ export interface ResolvedStorefrontTheme {
       sticky: StorefrontThemeBlocks["product"]["sticky"];
     };
     footer: ResolvedStorefrontBlock;
+    /** How a content page and a blog post set their words, as the document states them. */
+    page: StorefrontThemeBlocks["page"];
+    post: StorefrontThemeBlocks["post"];
     /** The private pages' presentation, as the document states it (no fit rule applies). */
     checkout: StorefrontThemeBlocks["checkout"];
     receipt: StorefrontThemeBlocks["receipt"];
@@ -285,7 +288,10 @@ function renders<Render>(slot: StorefrontBlockSlot, block: ResolvedStorefrontBlo
   return (storefrontVariantSpec(slot, block.variant).renders as (settings: unknown) => Render)(block.settings);
 }
 
-/** Resolve a valid document against the store's shape. */
+/**
+ * Resolve a valid document against the store's shape. A page with a layout of
+ * its own resolves the document as that layout's pages see it (layouts.ts).
+ */
 export function resolveStorefrontTheme(document: StorefrontThemeDocument, shape: StoreShape): ResolvedStorefrontTheme {
   const fallbacks: StorefrontThemeFallback[] = [];
   // The navigation source first: menu patterns fit against what the header renders.
@@ -336,6 +342,8 @@ export function resolveStorefrontTheme(document: StorefrontThemeDocument, shape:
       },
       product: { gallery: resolved.gallery, buyBox: resolved.buyBox, below, sticky: product.sticky },
       footer: resolved.footer,
+      page: document.blocks.page,
+      post: document.blocks.post,
       checkout: document.blocks.checkout,
       receipt: document.blocks.receipt,
       account: document.blocks.account,

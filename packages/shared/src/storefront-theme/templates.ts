@@ -13,6 +13,7 @@ import {
   type StorefrontProductModule,
   type StorefrontThemeBlocks,
 } from "./blocks";
+import { STOREFRONT_PAGE_BLOCK_DEFAULT, STOREFRONT_POST_BLOCK_DEFAULT } from "./content-blocks";
 import { DEFAULT_STOREFRONT_THEME_BRAND } from "./brand";
 import { storefrontPrivatePageDefaults } from "./private-pages";
 import { storefrontPrivatePagesDefault } from "./private-schema";
@@ -120,6 +121,8 @@ function blocks(spec: BlocksSpec): StorefrontThemeBlocks {
       sticky: { phone: "buy-bar", desktop: "none" },
     },
     footer: pick("footer", ...spec.footer),
+    page: { ...STOREFRONT_PAGE_BLOCK_DEFAULT },
+    post: { ...STOREFRONT_POST_BLOCK_DEFAULT },
     // Every look draws the buyer's private pages alike.
     ...storefrontPrivatePageDefaults(),
   } as StorefrontThemeBlocks;
