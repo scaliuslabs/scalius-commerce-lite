@@ -245,6 +245,7 @@
  "orderReceiptIncompleteTitleText",
  "orderReceiptItemDiscountText",
  "orderReceiptItemsText",
+ "orderReceiptLineTotalText",
  "orderReceiptLoadingCardText",
  "orderReceiptMissingProofText",
  "orderReceiptMissingReferenceText",

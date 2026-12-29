@@ -127,6 +127,11 @@ export const storefrontTemplateDeclarationSchema = z.object({
   id: key,
   name: title,
   description: description.optional(),
+  /**
+   * What a shop on this template sells, in the merchant's words ("Furniture, home, light"): each is one more answer to
+   * the question that picks a theme, beside the built-in themes' own (storefront-theme/starts.ts).
+   */
+  sells: z.array(title).min(1).max(6).optional(),
   /** The theme document version `theme` was written for (`STOREFRONT_THEME_DOCUMENT_VERSION` for this release). */
   themeVersion: themeVersion("the template's theme is"),
   theme: z.record(z.string(), z.unknown()).refine((value) => JSON.stringify(value).length <= STOREFRONT_APP_TEMPLATE_MAX_BYTES, "A template's theme is at most 64 KiB."),
