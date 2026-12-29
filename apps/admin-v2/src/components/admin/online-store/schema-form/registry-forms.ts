@@ -10,6 +10,8 @@ import {
   storefrontSectionStyleSchema,
   storefrontThemeTokensSchema,
   storefrontBlockVariants,
+  storefrontPageBlockSchema,
+  storefrontPostBlockSchema,
   storefrontVariantSpec,
   type StorefrontBlockSlot,
   type StorefrontSectionType,
@@ -53,6 +55,12 @@ export function sectionStyleSpec(): SettingSpec {
   return described("section-style", storefrontSectionStyleSchema);
 }
 
+/** How a content page (`blocks.page`) or a post (`blocks.post`) sets its words. */
+export const READING_LABEL_SCOPE: LabelScope = ["b.page"];
+export function readingSettingSpec(kind: "page" | "post"): SettingSpec {
+  return described(`reading:${kind}`, kind === "page" ? storefrontPageBlockSchema : storefrontPostBlockSchema);
+}
+
 /** True when a spec has something to edit. */
 export function hasSettings(spec: SettingSpec): boolean {
   return spec.kind !== "object" || spec.fields.length > 0;
@@ -69,6 +77,7 @@ export function registryForms(): RegistryForm[] {
   return [
     { id: "tokens:style", scope: STYLE_LABEL_SCOPE, spec: styleTokensSpec() },
     { id: "section-style", scope: SECTION_STYLE_LABEL_SCOPE, spec: sectionStyleSpec() },
+    ...(["page", "post"] as const).map((kind) => ({ id: `reading:${kind}`, scope: READING_LABEL_SCOPE, spec: readingSettingSpec(kind) })),
     ...STOREFRONT_SECTION_TYPES.map((type) => ({ id: `section:${type}`, scope: sectionLabelScope(type), spec: sectionSettingSpec(type) })),
     ...STOREFRONT_BLOCK_SLOTS.flatMap((slot) => storefrontBlockVariants(slot)
       .map((variant) => ({ id: `block:${slot}:${variant}`, scope: blockLabelScope(slot, variant), spec: blockSettingSpec(slot, variant) }))

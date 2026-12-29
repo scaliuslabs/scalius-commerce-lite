@@ -26,7 +26,7 @@ import type { StorefrontSkinRef, storefrontSkinRefSchema } from "./apps";
 import type { StorefrontThemeBlocks, storefrontThemeBlocksSchema } from "./blocks";
 import type { StorefrontThemeDocument } from "./document";
 import { chooseStorefrontLayout, type StorefrontLayoutDecision } from "./layout-choice";
-import { STOREFRONT_DEFAULT_LAYOUT, storefrontLayoutChoiceSchema, storefrontLayoutIdSchema } from "./layout-ids";
+import { STOREFRONT_DEFAULT_LAYOUT, STOREFRONT_LAYOUTS_MAX, storefrontLayoutChoiceSchema, storefrontLayoutIdSchema } from "./layout-ids";
 import { STOREFRONT_READY_LAYOUTS } from "./layouts-ready";
 import { STOREFRONT_PAGE_TEMPLATES, type StorefrontPageTemplate } from "./pages";
 import { STOREFRONT_MAX_SECTIONS, type StorefrontSection, type storefrontSectionListSchema } from "./sections";
@@ -37,7 +37,6 @@ export type StorefrontLayoutKind = StorefrontPageTemplate;
 
 /** The most layouts a merchant makes, and the most a document reads (a theme's own included; it only rises). */
 export const STOREFRONT_OWN_LAYOUTS_MAX = 30;
-export const STOREFRONT_LAYOUTS_MAX = 60;
 /** The most layouts of one kind an app's theme brings. */
 export const STOREFRONT_THEME_LAYOUTS_PER_KIND = 4;
 /** The most removed layouts remembered for the things that still name them; the oldest is forgotten first. */
@@ -160,7 +159,8 @@ export function completeStorefrontLayout(theme: Theme, declared: StorefrontLayou
     ...(declared.for === undefined ? {} : { for: declared.for }),
     sections: [...declared.sections ?? []],
     main: declared.main ?? 0,
-    [block]: { ...theme.blocks[block], ...own },
+    // A choice declared as undefined takes the default's away: the key goes, as in the stored document.
+    [block]: Object.fromEntries(Object.entries({ ...theme.blocks[block], ...own }).filter(([, value]) => value !== undefined)),
     ...(skin === undefined ? {} : { skin }),
   } as unknown as StorefrontLayout;
 }

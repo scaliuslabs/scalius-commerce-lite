@@ -90,6 +90,9 @@ import {
   type StorefrontTemplateSwitchPlan,
   type StorefrontThemeDocument,
   type StorefrontThemeSaveIssue,
+  storefrontLayoutOf,
+  storefrontThemeFromLayoutView,
+  storefrontThemeWithLayout,
   type StorefrontThemeSaveReason,
   type StorefrontThemeReadRepair,
   type ThemeDocumentChange,
@@ -1413,7 +1416,8 @@ export const THEME_DRAFT_SECTIONS_MAX = 8;
 export type ThemeDraftSectionsScope =
   | { kind: "home" }
   | { kind: "landing"; slug: string }
-  | { kind: "template"; template: StorefrontPageTemplate; region: "before" | "after" };
+  /** Around the fixed part of a kind's default layout, or of the named one. */
+  | { kind: "template"; template: StorefrontPageTemplate; region: "before" | "after"; layout?: string };
 
 /**
  * Drafted sections as they may enter a document: each validated against the
@@ -1464,6 +1468,10 @@ export function themeWithDraftedSections(
       return { ...theme, pages: { ...theme.pages, landing: { ...theme.pages.landing, [scope.slug]: { ...page, sections: insert(page.sections) } } } };
     }
     case "template": {
+      if (scope.layout) {
+        const drawn = themeWithDraftedSections(layoutView(theme, scope), { ...scope, layout: undefined }, sections, afterId);
+        return storefrontThemeFromLayoutView(theme, scope.template, scope.layout, drawn);
+      }
       const template = theme.pages.templates[scope.template];
       const before = scope.region === "before";
       const next = before ? insert(template.sections, 0, template.main) : insert(template.sections, template.main);
@@ -1478,11 +1486,18 @@ export function themeWithDraftedSections(
   }
 }
 
+/** The document as the pages of a scope's named layout see it. */
+function layoutView(theme: StorefrontThemeDocument, scope: Extract<ThemeDraftSectionsScope, { kind: "template" }>): StorefrontThemeDocument {
+  if (!scope.layout) return theme;
+  if (!storefrontLayoutOf(theme, scope.template, scope.layout)) throw new NotFoundError("That layout is not in the draft.");
+  return storefrontThemeWithLayout(theme, scope.template, scope.layout);
+}
+
 /** The sections of a scope's page (ids are unique per page). */
 function scopeSections(theme: StorefrontThemeDocument, scope: ThemeDraftSectionsScope): readonly StorefrontSection[] {
   if (scope.kind === "home") return theme.pages.home;
   if (scope.kind === "landing") return theme.pages.landing[scope.slug]?.sections ?? [];
-  return theme.pages.templates[scope.template].sections;
+  return layoutView(theme, scope).pages.templates[scope.template].sections;
 }
 
 /**

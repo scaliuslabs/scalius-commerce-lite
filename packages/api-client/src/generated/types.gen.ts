@@ -69899,6 +69899,7 @@ export type PostApiV1AdminSettingsThemeDraftSectionsData = {
             kind: 'template';
             template: 'product' | 'collection' | 'page' | 'post';
             region: 'before' | 'after';
+            layout?: string;
         };
         afterId?: string | null;
         sections: Array<{

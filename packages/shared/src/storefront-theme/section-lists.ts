@@ -2,6 +2,7 @@
 // the landing pages, the default layouts (`pages.templates`) and the named
 // ones (`layouts`). A new place for sections is added here, and media,
 // samples, stylesheets, app parts and binding checks then see it.
+import type { StorefrontSkinRef } from "./apps";
 import type { StorefrontThemeDocument } from "./document";
 import type { StorefrontPageTemplate } from "./pages";
 import type { StorefrontSection } from "./sections";
@@ -41,6 +42,12 @@ export function storefrontThemeSectionLists(theme: Pages): StorefrontSectionList
 /** Every section of the document, in document order. */
 export function storefrontThemeSections(theme: Pages): StorefrontSection[] {
   return storefrontThemeSectionLists(theme).flatMap((list) => list.sections);
+}
+
+/** Every design of an app a page of the document is drawn in: the units' (`apps.skins`), then the named layouts' own. */
+export function storefrontThemeSkinValues(theme: Pick<StorefrontThemeDocument, "apps" | "layouts">): StorefrontSkinRef[] {
+  return [...Object.values(theme.apps?.skins ?? {}), ...Object.values(theme.layouts ?? {}).map((layout) => "skin" in layout ? layout.skin : undefined)]
+    .filter((skin): skin is StorefrontSkinRef => Boolean(skin));
 }
 
 /** The document with each section list through `map` (which keeps a list's length); the same document when no list changed. */

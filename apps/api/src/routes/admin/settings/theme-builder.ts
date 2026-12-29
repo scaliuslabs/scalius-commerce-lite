@@ -16,6 +16,7 @@ import {
   STOREFRONT_START_IDS,
   STOREFRONT_TEMPLATE_IDS,
   storefrontLandingSlugSchema,
+  storefrontLayoutIdSchema,
   type StorefrontTemplateChoice,
   type StorefrontTemplateId,
 } from "@scalius/shared/storefront-theme";
@@ -490,7 +491,7 @@ app.openapi(createRoute({
 const draftScopeSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("home") }).strict(),
   z.object({ kind: z.literal("landing"), slug: storefrontLandingSlugSchema }).strict(),
-  z.object({ kind: z.literal("template"), template: z.enum(STOREFRONT_PAGE_TEMPLATES), region: z.enum(["before", "after"]) }).strict(),
+  z.object({ kind: z.literal("template"), template: z.enum(STOREFRONT_PAGE_TEMPLATES), region: z.enum(["before", "after"]), layout: storefrontLayoutIdSchema.optional() }).strict(),
 ]);
 
 app.openapi(createRoute({
@@ -498,7 +499,7 @@ app.openapi(createRoute({
   path: "/theme/draft-sections",
   tags: ["Admin - Settings"],
   summary: "Add drafted sections to the shared theme draft (an AI's draft for the merchant to review)",
-  description: `Adds up to ${THEME_DRAFT_SECTIONS_MAX} sections to a page of the shared draft: the homepage, a landing page, or a template before or after its fixed part, after \`afterId\` or at the end. Each is \`{ type, settings }\` from the section registry (read the draft with \`document_get\` to see the shapes); invalid ones are left out and counted, app sections are not accepted. The sections are marked as AI drafts until someone opens them in the editor, and the publish summary names them. Nothing goes live until someone publishes.`,
+  description: `Adds up to ${THEME_DRAFT_SECTIONS_MAX} sections to a page of the shared draft: the homepage, a landing page, or a template before or after its fixed part (a kind's default layout, or the one \`layout\` names), after \`afterId\` or at the end. Each is \`{ type, settings }\` from the section registry (read the draft with \`document_get\` to see the shapes); invalid ones are left out and counted, app sections are not accepted. The sections are marked as AI drafts until someone opens them in the editor, and the publish summary names them. Nothing goes live until someone publishes.`,
   operationId: "dashboard.theme.draft_sections",
   permission: PERMISSIONS.SETTINGS_THEME_EDIT,
   agent: { revision: "required", limits: { request: 65_536, response: 4096 } },
