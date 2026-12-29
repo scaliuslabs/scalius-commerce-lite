@@ -107,15 +107,19 @@ export interface PriceProps {
 /**
  * The price, and while discounted the struck regular price after it. Screen
  * readers hear "Sale price …, Regular price …". Style it with
- * `[data-price]`, `[data-price-current]` and `[data-price-regular]`.
+ * `[data-price]`, `[data-price-current]` ("From" in it: `[data-price-from]`) and `[data-price-regular]`.
  */
 export function Price(props: PriceProps): Html {
   const { price, compareAt, context } = props;
   const discounted = compareAt !== null && compareAt !== undefined && compareAt.amountMinor > price.amountMinor;
-  const current = props.from ? t(context, { en: `From ${price.formatted}`, bn: `${price.formatted} থেকে` }) : price.formatted;
+  // The word stands in an element of its own (`data-price-from`), so a theme can set it quieter than the amount.
+  const words = props.from ? t(context, { en: "From #", bn: "# থেকে" }).split("#") : [];
+  const current = props.from
+    ? words.map((word) => (word.trim() ? `<span data-price-from>${escapeHtml(word)}</span>` : "")).join(escapeHtml(price.formatted))
+    : escapeHtml(price.formatted);
   const label = discounted ? t(context, { en: "Sale price", bn: "বিক্রয় মূল্য" }) : t(context, { en: "Price", bn: "মূল্য" });
   let out = `<span data-price${props.class ? ` class="${escapeHtml(props.class)}"` : ""}${discounted ? " data-discounted" : ""}>`;
-  out += `<span class="sr-only">${escapeHtml(label)}</span><span data-price-current>${escapeHtml(current)}</span>`;
+  out += `<span class="sr-only">${escapeHtml(label)}</span><span data-price-current>${current}</span>`;
   if (discounted) {
     out += `<span class="sr-only">${escapeHtml(t(context, { en: "Regular price", bn: "নিয়মিত মূল্য" }))}</span>`;
     out += `<s data-price-regular>${escapeHtml(compareAt.formatted)}</s>`;
