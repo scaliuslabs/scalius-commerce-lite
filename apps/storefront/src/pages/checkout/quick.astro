@@ -705,7 +705,7 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
           </div>
         ))}
 
-        <MarketingConsentField consent={marketingConsent} selected={Object.keys(form.marketingConsent)} idPrefix="quick" />
+        <MarketingConsentField consent={marketingConsent} selected={Object.keys(form.marketingConsent).map((key) => key.replace("marketingConsent_", ""))} idPrefix="quick" />
         <CheckoutTermsAgreement agreement={agreement} errorText={copy.termsRequiredText} id="quickTermsAccepted" checked={form.termsAccepted} error={termsMissing} focus={termsMissing && fieldErrors.length === 0 && Object.keys(foreignErrors).length === 0 && Object.keys(billingErrors).length === 0} />
 
         {placeable ? (
