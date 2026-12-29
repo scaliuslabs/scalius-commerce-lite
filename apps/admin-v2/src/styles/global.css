@@ -912,6 +912,8 @@ body.editor-fullscreen-active [data-slot="dialog-content"] {
 @layer components {
   :is([data-slot="table"], [data-slot="index-table"]) :is(a[href], button) {
     display: inline-block;
+    /* One line stands in the middle of the taller target, level with the row's plain text. */
+    align-content: center;
     min-height: 2.75rem;
     min-width: 1.5rem;
     @media (min-width: 40rem) and (pointer: fine) {

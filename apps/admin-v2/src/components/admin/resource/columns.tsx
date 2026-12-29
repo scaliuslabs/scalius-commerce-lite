@@ -1,3 +1,4 @@
+import { cn } from "@scalius/shared/utils";
 import { DataTableColumnHeader } from "~/components/admin/data-table/DataTableColumnHeader";
 import type { Column, TableRowData } from "~/components/admin/data-table/table-config";
 
@@ -9,10 +10,10 @@ export function sortHeader(title: string) {
   return Object.assign(SortHeader, { label: title, sortableHeader: true as const });
 }
 
-/** Square thumbnail (or icon) in front of a row title. */
-export function Thumb({ src, icon: Icon }: { src?: string | null; icon: React.ComponentType<{ className?: string }> }) {
+/** Square thumbnail (or icon) in front of a row title; `small` (28px) is the one a 40px row holds. */
+export function Thumb({ src, icon: Icon, small }: { src?: string | null; icon: React.ComponentType<{ className?: string }>; small?: boolean }) {
   return (
-    <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-muted">
+    <span className={cn("flex shrink-0 items-center justify-center overflow-hidden rounded-md border bg-muted", small ? "size-7" : "size-10")}>
       {src ? <img src={src} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : <Icon className="h-4 w-4 text-muted-foreground" />}
     </span>
   );

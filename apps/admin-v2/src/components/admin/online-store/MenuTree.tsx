@@ -32,9 +32,12 @@ import { queryKeys } from "~/lib/query-keys";
 import { useMessages } from "~/i18n";
 import { onlineStoreMessages } from "~/i18n/online-store";
 import { useDragWords } from "~/components/admin/shared/drag-words";
+import { TreeNode } from "~/components/admin/shared/TreeNode";
+import type { TreeRowLines } from "~/lib/tree-lines";
 
 /** Menus nest at most three levels deep. */
 const MAX_DEPTH = 3;
+const NO_LINES: readonly boolean[] = [];
 
 export interface MoveDestination {
   parentId: string | null;
@@ -96,6 +99,7 @@ function MenuRow({
   targetTitle,
   childCount,
   depth,
+  lines,
   expanded,
   dragging,
   previous,
@@ -109,6 +113,8 @@ function MenuRow({
   targetTitle: string | null;
   childCount: number;
   depth: number;
+  /** The lines that tie the row to its parent and its sub-items. */
+  lines: TreeRowLines;
   expanded: boolean;
   dragging: string | null;
   previous?: NavigationMenuItemRow;
@@ -129,7 +135,7 @@ function MenuRow({
       : targetTitle ?? t(`link_${item.targetType}` as "link_label");
 
   return (
-    <div className="relative">
+    <div className="relative" data-tree-moving={isDragging ? "" : undefined}>
       <div
         // The dragged row follows the pointer (runtime offset as custom properties).
         style={{
@@ -142,22 +148,23 @@ function MenuRow({
           !item.isEnabled && "text-muted-foreground",
         )}
       >
-        {Array.from({ length: depth }, (_, index) => (
-          <span key={index} className="w-6 shrink-0" aria-hidden />
-        ))}
-        <Button
-          ref={draggable.setNodeRef}
-          type="button"
-          variant="ghost"
-          size="icon"
-          className="cursor-grab touch-none"
-          aria-label={t("reorderItem", { name: item.label })}
-          data-focus-key={`menu-item:${item.id}`}
-          {...draggable.attributes}
-          {...draggable.listeners}
-        >
-          <GripVertical />
-        </Button>
+        <div className="flex shrink-0 items-center self-stretch [--tree-node:2.75rem] [--tree-reach:-0.375rem] sm:pointer-fine:[--tree-node:2.25rem]">
+          <TreeNode lines={lines}>
+            <Button
+              ref={draggable.setNodeRef}
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="cursor-grab touch-none"
+              aria-label={t("reorderItem", { name: item.label })}
+              data-focus-key={`menu-item:${item.id}`}
+              {...draggable.attributes}
+              {...draggable.listeners}
+            >
+              <GripVertical />
+            </Button>
+          </TreeNode>
+        </div>
         <button
           type="button"
           onClick={() => handlers.onEdit(item.id)}
@@ -232,6 +239,7 @@ function MenuLevel({
   menu,
   parent,
   depth,
+  linesAbove = NO_LINES,
   collapsed,
   dragging,
   onToggle,
@@ -242,6 +250,8 @@ function MenuLevel({
   empty?: ReactNode;
   parent?: NavigationMenuItemRow;
   depth: number;
+  /** Which lines of the levels above run on past this one's rows. */
+  linesAbove?: readonly boolean[];
   collapsed: Set<string>;
   dragging: string | null;
   onToggle: (itemId: string) => void;
@@ -273,6 +283,8 @@ function MenuLevel({
     <>
       {rows.map(({ item, targetTitle, childCount }, index) => {
         const expanded = !collapsed.has(item.id);
+        const nested = expanded && childCount > 0 && depth + 1 < MAX_DEPTH;
+        const open = depth > 0 ? [...linesAbove, index < rows.length - 1 || query.hasNextPage] : [];
         return (
           <div key={item.id}>
             <MenuRow
@@ -280,6 +292,7 @@ function MenuLevel({
               targetTitle={targetTitle}
               childCount={childCount}
               depth={depth}
+              lines={{ open, hasChildren: nested, underParent: true }}
               expanded={expanded}
               dragging={dragging}
               previous={rows[index - 1]?.item}
@@ -288,11 +301,12 @@ function MenuLevel({
               onToggle={() => onToggle(item.id)}
               handlers={handlers}
             />
-            {expanded && childCount > 0 && depth + 1 < MAX_DEPTH ? (
+            {nested ? (
               <MenuLevel
                 menu={menu}
                 parent={item}
                 depth={depth + 1}
+                linesAbove={open}
                 collapsed={collapsed}
                 dragging={dragging}
                 onToggle={onToggle}

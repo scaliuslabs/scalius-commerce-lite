@@ -49,17 +49,18 @@ export const CELL_PADDING = 12;
 /** A sortable heading's arrow and its gap. */
 export const SORT_ARROW = 18;
 
-/** The narrowest window that shows the navigation panel (`NAV_PANEL_QUERY`, nav-button.ts); narrower ones use the menu drawer. */
-export const NAV_PANEL_MIN_WIDTH = 1100;
+/** The narrowest windows that show the navigation panel and its icon rail (`NAV_PANEL_QUERY`, `NAV_RAIL_QUERY`, nav-button.ts); narrower ones use the menu drawer. */
+export const NAV_PANEL_MIN_WIDTH = 976;
+export const NAV_RAIL_MIN_WIDTH = 816;
 
 /**
  * The list table's width in a window this wide: the navigation panel open
- * (240px) from 1100px, else the canvas' 8px inset on its left too; the
+ * (216px) from 976px, its icon rail (56px) from 816px, else the canvas' 8px inset on its left too; the
  * canvas' 8px inset, the page's 24px padding each side, a 15px scrollbar
  * gutter (Windows) and the page's 1280px cap.
  */
 export function tableWidth(viewport: number): number {
-  const navigation = viewport >= NAV_PANEL_MIN_WIDTH ? 240 : 8;
+  const navigation = viewport >= NAV_PANEL_MIN_WIDTH ? 216 : viewport >= NAV_RAIL_MIN_WIDTH ? 56 : 8;
   return Math.min(1280, viewport - navigation - 8 - 48 - 15);
 }
 
