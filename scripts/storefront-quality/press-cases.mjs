@@ -18,7 +18,7 @@ const PHOTO = (colour) => `/media/${colour}.svg`;
 const product = ({ choose = "", above = "", below = "", mark = "each.setAttribute('aria-pressed',String(each===button))", colours = ["Black", "Maroon"], price = "৳2,450", after = filler(8) } = {}) => page(`
 <h1>Cotton Panjabi</h1>${above}<img id="photo" class="photo" alt="Black" src="${PHOTO("black")}">
 <p data-sx-buy="price" id="price">${price}</p>
-<fieldset data-sx-buy="option-group" data-option-definition-id="color"><legend>Colour</legend><div data-sx-buy="option-values">${colours.map((colour, index) => `<button type="button" data-sx-buy="option" data-option-value="${colour}" aria-pressed="${index === 0}">${colour}</button> `).join("")}</div></fieldset>
+<fieldset data-buy-part="options" data-sx-buy="option-group" data-option-definition-id="color"><legend>Colour</legend><div data-sx-buy="option-values">${colours.map((colour, index) => `<button type="button" data-sx-buy="option" data-option-value="${colour}" aria-pressed="${index === 0}">${colour}</button> `).join("")}</div></fieldset>
 <p id="note" hidden>Only two left in this colour, order today.</p>${below}${after}
 <script>const buttons=[...document.querySelectorAll('[data-sx-buy="option"]')];for(const button of buttons)button.addEventListener("click",()=>{for(const each of buttons){${mark}}${choose}})</script>`);
 const swap = "photo.src=button.dataset.optionValue==='Black'?'/media/black.svg':'/media/maroon.svg';";

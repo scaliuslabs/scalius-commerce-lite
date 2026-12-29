@@ -250,6 +250,7 @@ export async function buyer(page, { touch, row = {}, deep = false, take = () => 
         if (await page.evaluate(() => Boolean(window.__press.dialog())).catch(() => true)) await comeHome(true);
       }
     }
+    if (journey) await checkJourney();
     if (take("keyboard", false) && Date.now() < until) await walk();
   }
 
