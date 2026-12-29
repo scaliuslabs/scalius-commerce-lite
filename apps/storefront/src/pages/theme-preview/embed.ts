@@ -1,18 +1,14 @@
 import type { APIRoute } from "astro";
 
-import {
-  redeemThemePreviewContinuation,
-  themePreviewMethodNotAllowed,
-  themePreviewRelayResponse,
-} from "@/lib/theme-preview-continuation";
+import { embedThemePreview, themePreviewMethodNotAllowed } from "@/lib/theme-preview-continuation";
+import { themePreviewEmbedPage } from "@/lib/theme-preview-embed";
 
 export const prerender = false;
 
-// The theme editor's frame: the relay answers only its parent (the dashboard
-// origin, which alone may frame it), sets a partitioned preview cookie the
-// frame can carry, and lands on the page itself.
-export const GET: APIRoute = async () => themePreviewRelayResponse("embed");
+// The theme editor's canvas opens here: the page that takes the session's
+// code and shows the last picture of the page being loaded.
+export const GET: APIRoute = async () => themePreviewEmbedPage();
 
-export const POST: APIRoute = async ({ request, url }) => redeemThemePreviewContinuation(request, url, "embed");
+export const POST: APIRoute = async ({ request, url }) => embedThemePreview(request, url);
 
 export const ALL: APIRoute = async () => themePreviewMethodNotAllowed();

@@ -20,6 +20,15 @@
 /* Right-to-left follows the `dir` the locale sets on <html> (i18n/index.ts), as the [dir="rtl"] rules below do; Tailwind's default lists every RTL language tag in each rule. */
 @custom-variant rtl (&:where([dir="rtl"], [dir="rtl"] *));
 
+/* A layer row's picture gives its place to the grip while a pointer or the keyboard is on the row, and always on a touch screen. */
+.layer-grip,
+[data-tree-row]:is(:hover, :focus-within) .layer-picture {
+  display: none;
+}
+[data-tree-row]:is(:hover, :focus-within) .layer-grip {
+  display: block;
+}
+
 /* Layer handles and their spacers share one touch target, including hybrids. */
 @media (any-pointer: coarse) {
   .theme-layer-grip,
@@ -30,6 +39,12 @@
   }
   .touch-reveal {
     opacity: 1;
+  }
+  .layer-picture {
+    display: none;
+  }
+  .layer-grip {
+    display: block;
   }
 }
 

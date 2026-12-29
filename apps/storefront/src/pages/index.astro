@@ -8,7 +8,6 @@ import HomepageSections from "@/components/homepage/HomepageSections.astro";
 import {
   getCheckoutConfig, isCheckoutConfigReadFailure,
   getHomepageData,
-  getThemePreviewHomepageSections,
   getShippingMethods,
 } from "@/lib/api";
 import { loadPageWithLayout } from "@/lib/page-data";
@@ -39,7 +38,7 @@ import { mediaImageSrcSet, mediaImageUrl } from "@/lib/media-url";
 import { MEDIA_DISCOVERY_IMAGE_WIDTH } from "@scalius/shared/media-variants";
 import { layoutCurrency } from "@/lib/currency";
 import { homeSectionsShowDeliveryFacts } from "@scalius/shared/storefront-theme";
-import { applyRequestThemeBindings, resolveRequestTheme, settlePhotoFrame } from "@/lib/storefront-theme-context";
+import { applyRequestThemeBindings, previewSections, resolveRequestTheme, settlePhotoFrame } from "@/lib/storefront-theme-context";
 import { catalogCopy } from "@/lib/catalog-copy";
 import { pageLanguage } from "@/lib/store-time-zone";
 
@@ -67,8 +66,8 @@ if (!layoutData || !homepageData) {
 // product home all preview with the draft.
 const requestTheme = await resolveRequestTheme(Astro, layoutData);
 let sectionData = homepageData.sections ?? EMPTY_HOMEPAGE_SECTION_DATA;
-if (requestTheme.preview && requestTheme.previewToken) {
-  const previewData = await getThemePreviewHomepageSections(requestTheme.previewToken, { presence: getRuntimePresence() });
+if (requestTheme.preview) {
+  const previewData = await previewSections(Astro, {});
   if (previewData === null) return storefrontDataUnavailableResponse();
   sectionData = previewData;
 }

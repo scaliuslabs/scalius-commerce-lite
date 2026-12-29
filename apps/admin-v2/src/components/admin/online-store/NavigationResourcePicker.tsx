@@ -5,10 +5,12 @@ import { cn } from "@scalius/shared/utils";
 import { useDebounce } from "~/hooks/use-debounce";
 import { navigationResourcesQueryOptions } from "~/lib/api-query-options/navigation";
 import type {
+  NavigationContentType,
   NavigationResourceOption,
   NavigationResourceType,
 } from "~/lib/api-query-options/navigation";
 import { Button } from "~/components/ui/button";
+import { selectTriggerClassName } from "~/components/ui/input";
 import {
   Command,
   CommandGroup,
@@ -37,6 +39,8 @@ export const LandingPageLinks = createContext<ReadonlyArray<{ slug: string; titl
 interface NavigationResourcePickerProps {
   id: string;
   type: NavigationResourceType;
+  /** Of pages, only blog posts or only the rest. */
+  contentType?: NavigationContentType;
   /** Let the merchant switch between these kinds inside the picker. */
   types?: NavigationResourceType[];
   value: string;
@@ -59,6 +63,7 @@ function uniqueOptions(pages: Array<{ items: NavigationResourceOption[] }>): Nav
 export function NavigationResourcePicker({
   id,
   type: initialType,
+  contentType,
   types,
   value,
   fallbackLabel,
@@ -74,6 +79,7 @@ export function NavigationResourcePicker({
   const resourceQuery = useInfiniteQuery({
     ...navigationResourcesQueryOptions({
       type,
+      contentType,
       query: debouncedSearch,
       limit: RESOURCE_PAGE_SIZE,
       selectedId: value || undefined,
@@ -83,7 +89,7 @@ export function NavigationResourcePicker({
   const landingPages = useContext(LandingPageLinks);
   const options = useMemo(() => {
     const words = debouncedSearch.toLowerCase();
-    const landing = type === "page" ? landingPages.filter((page) => page.title.toLowerCase().includes(words) || page.slug.includes(words)) : [];
+    const landing = type === "page" && !contentType ? landingPages.filter((page) => page.title.toLowerCase().includes(words) || page.slug.includes(words)) : [];
     return [
       ...landing.map((page): NavigationResourceOption => ({ id: `${LANDING_PAGE_OPTION}${page.slug}`, name: page.title, type: "page", url: `/pages/${page.slug}`, available: true })),
       ...uniqueOptions(resourceQuery.data?.pages ?? []),
@@ -111,22 +117,21 @@ export function NavigationResourcePicker({
     >
       <PopoverTrigger asChild>
         {trigger ?? (
-          <Button
+          <button
             id={id}
             type="button"
-            variant="outline"
             role="combobox"
             aria-expanded={open}
             aria-label={t(`choose_${type}`)}
             aria-invalid={invalid || undefined}
             aria-describedby={invalid ? `${id}-error` : undefined}
-            className="w-full justify-between"
+            className={cn(selectTriggerClassName, "justify-between")}
           >
             <span className="min-w-0 truncate">
               {selected?.name || fallbackLabel || t(`choose_${type}`)}
             </span>
-            <ChevronsUpDown className="ms-2 h-4 w-4 shrink-0 opacity-50" />
-          </Button>
+            <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          </button>
         )}
       </PopoverTrigger>
       <PopoverContent align="start" className="w-80 p-0">

@@ -2,7 +2,7 @@
  * The parts two people both changed, as rows of the dashboard's one
  * side-by-side choice (lib/merge-choice.ts). Loaded when a merchant opens it.
  */
-import { STOREFRONT_BLOCK_TEXT, STOREFRONT_LANDING_TEXT, STOREFRONT_SECTION_TEXT, type StorefrontSection, type StorefrontThemeDocument } from "@scalius/shared/storefront-theme";
+import { STOREFRONT_BLOCK_TEXT, STOREFRONT_LANDING_TEXT, STOREFRONT_SECTION_TEXT, storefrontThemeSections, type StorefrontSection, type StorefrontThemeDocument } from "@scalius/shared/storefront-theme";
 import { translate } from "~/i18n";
 import { onlineStoreMessages } from "~/i18n/online-store";
 import { themeEditorFull } from "~/i18n/theme-editor-panes";
@@ -27,11 +27,7 @@ const t = (key: keyof (typeof themeEditorFull)["en"], params?: Record<string, st
 
 export function settleClashes(clashes: readonly DraftClash[], documents: readonly StorefrontThemeDocument[], sectionName: (section: StorefrontSection) => string) {
   const label = changeText(t, (key) => translate(onlineStoreMessages, key), documents, sectionName);
-  const sections = new Map(documents.flatMap((document) => [
-    ...document.pages.home,
-    ...Object.values(document.pages.landing).flatMap((page) => page.sections),
-    ...Object.values(document.pages.templates).flatMap((page) => page.sections),
-  ]).map((section) => [section.id, section]));
+  const sections = new Map(documents.flatMap((document) => storefrontThemeSections(document)).map((section) => [section.id, section]));
   const show = (clash: DraftClash, side: "theirs" | "mine") => {
     const [value, other] = side === "theirs" ? [clash.theirs, clash.mine] : [clash.mine, clash.theirs];
     if (value === undefined) return t("clashRemoved");

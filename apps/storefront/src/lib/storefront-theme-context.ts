@@ -20,6 +20,7 @@ import {
   readSentStoreShape,
   resolveStorefrontLayout,
   storefrontThemeDrawing,
+  STOREFRONT_DEFAULT_LAYOUT,
   STOREFRONT_LAYOUT_PREVIEW_QUERY,
   storefrontThemeDocumentSchema,
   storefrontThemeWithoutSamples,
@@ -34,8 +35,18 @@ import {
   type SettingBindingContext,
   type StorefrontLayoutFacts,
   type StorefrontLayoutKind,
+  type StorefrontPageTemplate,
 } from "@scalius/shared/storefront-theme";
-import { resolveThemePreview, type CategoryNavigationNode, type ThemePreviewData } from "./api/storefront";
+import {
+  getThemePreviewHomepageSections,
+  resolveThemePreview,
+  type CategoryNavigationNode,
+  type HomepageSectionData,
+  type ThemePreviewData,
+  type ThemePreviewResolution,
+  type ThemePreviewSectionsRead,
+} from "./api/storefront";
+import { getRuntimePresence } from "./api/runtime";
 import { resolveStoreDisplayName } from "./store-identity";
 import { getAbsoluteStorefrontSeoBaseUrl } from "./seo-base-url";
 import { readThemePreviewCookie } from "./theme-preview-cookie";
@@ -137,6 +148,70 @@ function objectReadersOf(appExtensions: unknown): RequestTheme["objectReaders"] 
 
 interface ThemeLocals {
   storefrontTheme?: Promise<RequestTheme>;
+  themePreview?: RequestPreview | null;
+}
+
+interface RequestPreview {
+  token: string;
+  resolution: Promise<ThemePreviewResolution>;
+  /** The read of the draft's sections this page starts with, by its key. */
+  sections?: { key: string; data: Promise<HomepageSectionData | null> };
+  /** A document nobody saved, drawn in the draft's place (`previewDocument`). */
+  document?: StorefrontThemeDocument;
+}
+
+/** The sections a page's draft shows, as far as its address tells: the homepage's, a landing page's or a layout's (the one it names, else the default). */
+function previewSectionsAt({ pathname, searchParams }: URL): ThemePreviewSectionsRead | null {
+  const [root = "", handle, ...rest] = pathname.replace(/^\/|\/$/g, "").split("/");
+  if (rest.length > 0) return null;
+  if (!handle && root === "") return {};
+  if (handle && root === "pages") return { pageSlug: handle };
+  const template = handle ? PAGE_TEMPLATES[root] : root === "search" || root === "cart" || root === "compare" ? undefined : "page";
+  const layout = searchParams.get(STOREFRONT_LAYOUT_PREVIEW_QUERY);
+  return template ? { template, layout: layout === STOREFRONT_DEFAULT_LAYOUT ? null : layout } : null;
+}
+const PAGE_TEMPLATES: Readonly<Record<string, StorefrontPageTemplate | undefined>> = { products: "product", collections: "collection", categories: "collection", brands: "collection", blog: "post" };
+
+/**
+ * The preview the request's cookie asks for, or null: its draft is read once
+ * per request, and a page's draft sections with it, so the middleware starts
+ * both beside the layout read and a preview waits one trip, not three. A
+ * buyer's own page never draws a draft, whatever asked for it (a frame, a
+ * fetch, an object): the cookie is not even read there.
+ */
+function requestThemePreview(astro: { request: Request; locals: object }): RequestPreview | null {
+  const locals = astro.locals as ThemeLocals;
+  if (locals.themePreview !== undefined) return locals.themePreview;
+  const { pathname } = new URL(astro.request.url);
+  const token = isBuyerOwnPagePath(pathname) ? "" : readThemePreviewCookie(astro.request.headers.get("cookie"));
+  return locals.themePreview = token ? { token, resolution: resolveThemePreview(token) } : null;
+}
+
+/** Starts a page's preview reads (the middleware, before the page's own reads). */
+export function startThemePreview(astro: { request: Request; locals: object }): void {
+  const preview = requestThemePreview(astro);
+  const read = preview && astro.request.method === "GET" ? previewSectionsAt(new URL(astro.request.url)) : null;
+  if (read) void previewSections(astro, read);
+}
+
+/** From here the request draws this document, which nobody saved, as its draft (`/theme-preview/look`). */
+export function previewDocument(astro: { request: Request; locals: object }, preview: ThemePreviewData, document: StorefrontThemeDocument): void {
+  const locals = astro.locals as ThemeLocals;
+  const { token } = requestThemePreview(astro)!;
+  locals.themePreview = { token, document, resolution: Promise.resolve({ state: "live", preview: { ...preview, theme: document } }) };
+  delete locals.storefrontTheme;
+}
+
+/** The draft's section data for a page (null: it could not be read). Read once while the page asks for what its address told. */
+export function previewSections(astro: { request: Request; locals: object }, read: ThemePreviewSectionsRead): Promise<HomepageSectionData | null> {
+  const preview = requestThemePreview(astro);
+  if (!preview) return Promise.resolve(null);
+  const key = JSON.stringify([read.template, read.pageSlug, read.resource, read.layout ?? null]);
+  // The API knows the saved draft's sections only: an unsaved document sends its own.
+  const { document } = preview;
+  const sections = document && !read.pageSlug ? { sections: read.template ? document.pages.templates[read.template as StorefrontPageTemplate].sections : document.pages.home } : {};
+  if (preview.sections?.key !== key) preview.sections = { key, data: getThemePreviewHomepageSections(preview.token, { ...read, ...sections, presence: getRuntimePresence() }) };
+  return preview.sections.data;
 }
 
 export interface StorefrontThemeRead {
@@ -345,12 +420,9 @@ export function resolveRequestTheme(
 ): Promise<RequestTheme> {
   const locals = astro.locals as ThemeLocals;
   locals.storefrontTheme ??= (async () => {
-    // A buyer's own page never draws a draft, whatever asked for it (a frame,
-    // a fetch, an object): the preview cookie is not even read there.
-    const previewToken = isBuyerOwnPagePath(new URL(astro.request.url).pathname)
-      ? null
-      : readThemePreviewCookie(astro.request.headers.get("cookie")) || null;
-    const resolution = previewToken ? await resolveThemePreview(previewToken) : null;
+    const asked = requestThemePreview(astro);
+    const previewToken = asked?.token ?? null;
+    const resolution = asked ? await asked.resolution : null;
     const preview = resolution?.state === "live" ? resolution.preview : null;
     // A live preview renders the draft and its brand images; its validation
     // failing renders the default (without images), never the published

@@ -130,9 +130,11 @@ function reading(sketch: Extract<StorefrontLayoutSketch, { kind: "page" | "post"
 }
 
 function bands(sketch: StorefrontLayoutSketch): Band[] {
-  const fixed = sketch.kind === "product" ? [PRODUCT[sketch.layout], ...sketch.below.map((module) => MODULES[module] ?? lines(3))]
-    : sketch.kind === "collection" ? listing(sketch) : reading(sketch);
-  return [...sketch.before.map(sectionBand), ...fixed, ...sketch.after.map(sectionBand)];
+  const [before, after] = [sketch.before.map(sectionBand), sketch.after.map(sectionBand)];
+  if (sketch.kind !== "product") return [...before, ...(sketch.kind === "collection" ? listing(sketch) : reading(sketch)), ...after];
+  // The sections after the product stand where its row `sections` does, else at the page's end.
+  const rows = sketch.below.flatMap((module) => (module === "sections" ? after : [MODULES[module] ?? lines(3)]));
+  return [...before, PRODUCT[sketch.layout], ...rows, ...(sketch.below.includes("sections") ? [] : after)];
 }
 
 export function LayoutPicture({ sketch, className }: { sketch: StorefrontLayoutSketch; className?: string }) {

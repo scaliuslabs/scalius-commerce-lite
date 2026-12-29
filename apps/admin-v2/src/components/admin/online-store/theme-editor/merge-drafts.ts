@@ -2,7 +2,7 @@
  * Two people's edits to one theme draft, combined: BASE is the draft this
  * editor last saved or read, THEIRS the one saved since, MINE the working
  * document. The parts are the ones the editor names: each section, each
- * page's order, each landing page's own fields, each settings area (colours
+ * page's order, each landing page's and each layout's own fields, each settings area (colours
  * with their dark colours, the header with its app skin) and each translated
  * text. A part one person changed takes that change; one both changed
  * differently is a clash the merchant settles, never a mix of the two.
@@ -119,6 +119,26 @@ function mergeTranslations(base: Translations, theirs: Translations, mine: Trans
   });
 }
 
+type Layouts = NonNullable<Theme["layouts"]>;
+
+function mergeLayouts(base: Theme, theirs: Theme, mine: Theme, pick: Pick): Layouts {
+  const merged: Layouts = {};
+  const [before, saved, edited] = [base.layouts ?? {}, theirs.layouts ?? {}, mine.layouts ?? {}];
+  for (const id of new Set([...Object.keys(before), ...Object.keys(saved), ...Object.keys(edited)])) {
+    const page = `layout/${id}`;
+    const [b, t, m] = [before[id], saved[id], edited[id]];
+    if (b && t && m) {
+      const own = ({ sections: _sections, main: _main, ...fields }: Layouts[string]) => fields;
+      const { sections, main } = mergeList(page, b, t, m, pick);
+      merged[id] = { ...pick(`page/${page}`, { kind: "page-changed", page }, own(b), own(t), own(m)), sections, main: main ?? 0 } as Layouts[string];
+    } else {
+      const next = pick(`page/${page}`, { kind: "page-changed", page }, b, t, m);
+      if (next) merged[id] = next;
+    }
+  }
+  return merged;
+}
+
 /**
  * The combined document, and the parts both changed. A clash without a choice
  * holds THEIRS, so a result with open clashes is for asking, never for saving.
@@ -173,6 +193,13 @@ export function mergeThemeDrafts(base: Theme, theirs: Theme, mine: Theme, choice
     const { sections, main } = mergeList(`template/${kind}`, base.pages.templates[kind], theirs.pages.templates[kind], mine.pages.templates[kind], pick);
     return [kind, { sections, main: main ?? 0 }];
   })) as Theme["pages"]["templates"];
+  const layouts = mergeLayouts(base, theirs, mine, pick);
+  if (Object.keys(layouts).length > 0) merged.layouts = layouts;
+  else delete merged.layouts;
+  // What a removed layout's things use instead: both sides' words, theirs first where they differ.
+  const removed = Object.fromEntries(Object.entries({ ...mine.removedLayouts, ...theirs.removedLayouts }).filter(([id]) => !layouts[id]));
+  if (Object.keys(removed).length > 0) merged.removedLayouts = removed;
+  else delete merged.removedLayouts;
   merged.pages = { ...merged.pages, home: mergeList("home", home(base), home(theirs), home(mine), pick).sections, landing, templates };
   return { theme: merged, clashes };
 }

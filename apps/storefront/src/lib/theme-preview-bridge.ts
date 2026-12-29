@@ -13,6 +13,9 @@
  *   sections drawn by the preview-only render route and theme settings
  *   painted by the preview-only paint route (both same-origin POSTs that
  *   carry the preview cookie);
+ * - says when the page's first screen is complete (`drawn`), so the editor
+ *   brings a frame up only then, and keeps a picture of it in this browser
+ *   (the page's HTML without scripts) for the next time the editor opens;
  * - scrolls only when the editor asks to reveal a part outside the view;
  * - measures how a banner's words read on the photo under them when the
  *   merchant chose no shade (`words`), so the editor can warn;
@@ -30,21 +33,26 @@ import {
   THEME_PREVIEW_FORWARDED_KEYS,
   THEME_PREVIEW_MARKS_MAX,
   THEME_PREVIEW_PAINT_PATH,
+  THEME_PREVIEW_PICTURE_KEY,
+  THEME_PREVIEW_PICTURES,
   THEME_PREVIEW_RENDER_PATH,
   THEME_PREVIEW_SOURCE,
 } from "@scalius/shared/theme-editor-bridge";
 import { serializeJsonForInlineScript } from "@/lib/safe-json";
+import { CANVAS_GRID } from "@/lib/theme-paint";
 
 const json = serializeJsonForInlineScript;
 
 /**
  * The bridge: constant code, so the page policy names it by its hash. The
- * dashboard origin rides on its element (`data-dashboard`,
- * `themePreviewBridgeAttributes`); without one it does nothing.
+ * dashboard origin and the document the page is drawn from ride on its
+ * element (`themePreviewBridgeAttributes`); without an origin it does nothing.
  */
 export const THEME_PREVIEW_BRIDGE_SCRIPT = `(() => {
-  const DASHBOARD = document.currentScript && document.currentScript.getAttribute("data-dashboard");
+  const own = document.currentScript;
+  const DASHBOARD = own && own.getAttribute("data-dashboard");
   if (!DASHBOARD) return;
+  const SHOWS = { kind: own.getAttribute("data-kind"), revision: Number(own.getAttribute("data-revision")) };
   const SELF = ${json(THEME_PREVIEW_SOURCE)};
   const EDITOR = ${json(THEME_EDITOR_SOURCE)};
   const RENDER = ${json(THEME_PREVIEW_RENDER_PATH)};
@@ -61,6 +69,7 @@ export const THEME_PREVIEW_BRIDGE_SCRIPT = `(() => {
   const VALUE = /^[^;{}<>\\\\]{0,240}$/;
   const parent = window.parent;
   if (parent === window) return;
+  const wait = (ms) => new Promise((done) => setTimeout(done, ms));
   const post = (message) => parent.postMessage(Object.assign({ source: SELF }, message), DASHBOARD);
   const valid = (id) => typeof id === "string" && ID.test(id) ? id : null;
   const find = (id) => document.querySelector("[" + MARK + '="' + id + '"]');
@@ -251,13 +260,25 @@ export const THEME_PREVIEW_BRIDGE_SCRIPT = `(() => {
       : window.scrollY + rect.bottom - view + margin;
     window.scrollTo({ top, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   };
-  const tokens = (vars) => {
+  const attribute = (name, value) => {
+    if (/^data-(theme|card)-[a-z0-9-]+$/.test(name) && typeof value === "string") document.body.setAttribute(name, value);
+  };
+  const tokens = (vars, attributes, grid) => {
     if (!vars || typeof vars !== "object") return;
     const entries = Object.entries(vars).slice(0, MAX_MARKS);
     for (const target of [document.documentElement, document.body]) {
       for (const [name, value] of entries) {
         if (NAME.test(name) && typeof value === "string" && VALUE.test(value)) target.style.setProperty("--" + name, value);
       }
+    }
+    for (const [name, value] of Object.entries(attributes || {})) attribute(name, value);
+    const style = document.querySelector("style[data-theme-tokens]");
+    const [start, end] = ${json(CANVAS_GRID)};
+    const css = style ? style.textContent : "";
+    const at = css.indexOf(start);
+    // The rules are the dashboard's own constants with the theme's choices; nothing in them loads or leaves the page.
+    if (at >= 0 && typeof grid === "string" && grid.length < 20000 && !grid.includes("url(") && !grid.includes("@import") && !css.includes(start + grid + end)) {
+      style.textContent = css.slice(0, at + start.length) + grid + css.slice(css.indexOf(end, at));
     }
     report();
   };
@@ -268,6 +289,24 @@ export const THEME_PREVIEW_BRIDGE_SCRIPT = `(() => {
     const element = fieldElement(id, field);
     if (!element || (field === "body" && !appSection(find(id)))) return;
     element.textContent = value;
+    report();
+  };
+  // A section's own style, on the frame its markup sits in (SectionFrame.astro); the render that follows is the truth.
+  const styleFrame = (message) => {
+    const unit = unitOf(valid(message.id) && find(message.id));
+    if (!unit || typeof message.css !== "string" || !VALUE.test(message.css.replaceAll(";", ""))) return;
+    let frame = unit.querySelector(":scope > [data-section-frame]");
+    if (!frame) {
+      frame = document.createElement("div");
+      frame.setAttribute("data-section-frame", "");
+      frame.append(...unit.childNodes);
+      unit.append(frame);
+    }
+    frame.style.cssText = message.css;
+    for (const [name, value] of [["data-section-scheme", message.scheme], ["data-section-hide", message.hideOn]]) {
+      if (valid(value)) frame.setAttribute(name, value);
+      else frame.removeAttribute(name);
+    }
     report();
   };
   const unitOf = (element) => element && (element.closest("[data-home-render-unit]") || element);
@@ -315,19 +354,25 @@ export const THEME_PREVIEW_BRIDGE_SCRIPT = `(() => {
     }
     return response.ok ? response : null;
   };
-  // Only the newest render of each target lands (typing sends several).
+  // The newest revision of each thing an edit touches: an answer drawn from an
+  // older one never undoes it (words typed while a section was being drawn).
+  const touched = {};
+  const touches = (message) => message.type === "tokens" || message.type === "paint" ? "paint"
+    : message.type === "arrange" ? "regions"
+    : message.type === "render" ? (typeof message.body.only === "string" ? "unit:" + message.body.only : "regions")
+    : "unit:" + message.id;
+  const fresh = (revision, key) => revision === 0 || (key === "regions" ? Object.keys(touched).filter((each) => each !== "paint") : key === "paint" ? [key] : [key, "regions"])
+    .every((each) => revision >= (touched[each] || 0));
   const latest = {};
-  let latestRevision = 0;
-  const fresh = (revision) => revision === 0 || revision >= latestRevision;
   const render = async (body, revision) => {
-    const key = body && typeof body.only === "string" ? "unit:" + body.only : "regions";
+    const key = touches({ type: "render", body });
     const ticket = (latest[key] = (latest[key] || 0) + 1);
     const response = await send(RENDER, body, "text/html");
-    if (ticket !== latest[key] || !fresh(revision)) return "stale";
+    if (ticket !== latest[key] || !fresh(revision, key)) return "stale";
     if (!response) return false;
     const template = document.createElement("template");
     template.innerHTML = await response.text();
-    if (ticket !== latest[key] || !fresh(revision)) return "stale";
+    if (ticket !== latest[key] || !fresh(revision, key)) return "stale";
     // An app section, skin or block the editor just added brings its app's
     // stylesheet: link the ones the head lacks before the markup lands.
     const linked = new Set(Array.from(document.head.querySelectorAll("link[data-app-stylesheet]"), (link) => link.getAttribute("href")));
@@ -371,10 +416,10 @@ export const THEME_PREVIEW_BRIDGE_SCRIPT = `(() => {
   const paint = async (theme, revision) => {
     const ticket = ++painted;
     const response = await send(PAINT, { theme }, "application/json");
-    if (ticket !== painted || !fresh(revision)) return "stale";
+    if (ticket !== painted || !fresh(revision, "paint")) return "stale";
     if (!response) return false;
     const result = await response.json();
-    if (ticket !== painted || !fresh(revision)) return "stale";
+    if (ticket !== painted || !fresh(revision, "paint")) return "stale";
     const tokensStyle = document.querySelector("style[data-theme-tokens]");
     const fontsStyle = document.querySelector("style[data-theme-fonts]");
     if (tokensStyle && typeof result.css === "string") tokensStyle.textContent = result.css;
@@ -387,9 +432,7 @@ export const THEME_PREVIEW_BRIDGE_SCRIPT = `(() => {
       for (const name of Array.from(document.body.getAttributeNames())) {
         if ((name.startsWith("data-theme-") || name.startsWith("data-card-")) && !(name in result.attributes)) document.body.removeAttribute(name);
       }
-      for (const [name, value] of Object.entries(result.attributes)) {
-        if (/^data-(theme|card)-[a-z0-9-]+$/.test(name) && typeof value === "string") document.body.setAttribute(name, value);
-      }
+      for (const [name, value] of Object.entries(result.attributes)) attribute(name, value);
     }
     // The colour scheme the editor shows (lib/color-scheme.ts settles \`system\` the same way).
     const scheme = result.colorScheme;
@@ -398,6 +441,68 @@ export const THEME_PREVIEW_BRIDGE_SCRIPT = `(() => {
     else document.documentElement.removeAttribute("data-color-scheme");
     report();
     return true;
+  };
+  // The first screen is complete once its scripts ran and its fonts and photos
+  // are there: a page behind the shown one comes up only then. One slow photo
+  // never holds it for long.
+  const inView = (element) => {
+    const rect = element.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < window.innerHeight;
+  };
+  const arrives = (element) => new Promise((done) => {
+    element.addEventListener("load", done, { once: true });
+    element.addEventListener("error", done, { once: true });
+  });
+  let place = null;
+  const complete = async () => {
+    if (document.readyState === "loading") await new Promise((done) => document.addEventListener("DOMContentLoaded", done, { once: true }));
+    if (place !== null) window.scrollTo(0, place);
+    void document.body.offsetHeight;
+    await Promise.all([document.fonts && document.fonts.ready, ...Array.from(document.querySelectorAll("img")).filter(inView)
+      .map((image) => (image.complete ? Promise.resolve() : arrives(image)).then(() => image.decode && image.decode()).catch(() => {}))]);
+  };
+  const drawn = async () => {
+    await Promise.race([complete(), wait(900)]);
+    // Two frames put what arrived on the screen; a timer stands in where none are drawn.
+    await Promise.race([new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))), wait(80)]);
+    post({ type: "drawn" });
+    keepPicture();
+  };
+  // The last picture of the page: its first two screens as they stand, without
+  // scripts, for the embed page to show while the next one loads.
+  let pictureTimer = 0;
+  const keepPicture = () => {
+    clearTimeout(pictureTimer);
+    pictureTimer = setTimeout(() => takePicture().catch(() => {}), 1500);
+  };
+  const takePicture = async () => {
+    if (SHOWS.kind !== "draft" || window.scrollY > 8 || !window.caches) return;
+    // A document of its own: nothing in the copy runs or loads.
+    const copy = document.implementation.createHTMLDocument("").importNode(document.documentElement, true);
+    const twins = copy.querySelectorAll("body *");
+    const drop = Array.from(copy.querySelectorAll('head > :not(style, link[rel=stylesheet], meta[name=viewport])'));
+    document.querySelectorAll("body *").forEach((element, index) => {
+      const twin = twins[index];
+      if (element.matches("script, noscript, template, iframe, video, canvas, link:not([rel=stylesheet])") || element.getBoundingClientRect().top > window.innerHeight * 2) return drop.push(twin);
+      if (element.shadowRoot && !twin.shadowRoot) {
+        const sheets = Array.from(element.shadowRoot.adoptedStyleSheets, (sheet) => "<style>" + Array.from(sheet.cssRules, (rule) => rule.cssText).join("") + "</style>");
+        twin.attachShadow({ mode: "open", serializable: true }).innerHTML = sheets.join("") + element.shadowRoot.innerHTML;
+      }
+      if (element.tagName === "IMG") {
+        for (const name of ["srcset", "sizes", "loading"]) twin.removeAttribute(name);
+        twin.setAttribute("src", element.currentSrc || element.src);
+      } else if (element.tagName === "SOURCE") drop.push(twin);
+    });
+    for (const element of drop) element.remove();
+    const shell = copy.cloneNode(false).outerHTML;
+    const html = "<!doctype html>" + shell.slice(0, shell.lastIndexOf("</")) + (copy.getHTML ? copy.getHTML({ serializableShadowRoots: true }) : copy.innerHTML) + "</html>";
+    if (html.length > 1500000) return;
+    const pictures = await caches.open(${json(THEME_PREVIEW_PICTURES)});
+    const key = ${json(THEME_PREVIEW_PICTURE_KEY)} + encodeURIComponent(location.pathname + location.search);
+    await pictures.delete(key);
+    await pictures.put(key, new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8" } }));
+    // The oldest go first.
+    for (const old of (await pictures.keys()).slice(0, -12)) await pictures.delete(old);
   };
   // A transport retry reuses the in-flight work or its completed acknowledgement.
   const inflight = new Set();
@@ -426,18 +531,25 @@ export const THEME_PREVIEW_BRIDGE_SCRIPT = `(() => {
     if (!message || typeof message !== "object" || message.source !== EDITOR) return;
     if (message.type === "connect") {
       inspector = message.inspector !== false;
-      if (typeof message.scrollY === "number") window.scrollTo(0, message.scrollY);
+      if (typeof message.scrollY === "number") {
+        place = message.scrollY;
+        window.scrollTo(0, place);
+      }
       connected = true;
       ready();
+      void drawn();
       return;
     }
     if (!connected) return;
-    const edits = ["tokens", "text", "arrange", "render", "paint"].includes(message.type);
+    const edits = ["tokens", "frame", "text", "arrange", "render", "paint"].includes(message.type);
     if (message.revision !== undefined && (!Number.isSafeInteger(message.revision) || message.revision <= 0)) return;
     const revision = message.revision || 0;
     if (edits) {
-      if (!fresh(revision)) return ack(message.seq, { status: "stale" });
-      latestRevision = Math.max(latestRevision, revision);
+      if (message.type === "render" && (!message.body || typeof message.body !== "object")) return;
+      const key = touches(message);
+      if (!fresh(revision, key)) return ack(message.seq, { status: "stale" });
+      touched[key] = Math.max(touched[key] || 0, revision);
+      keepPicture();
     }
     switch (message.type) {
       case "inspector":
@@ -458,7 +570,10 @@ export const THEME_PREVIEW_BRIDGE_SCRIPT = `(() => {
         report();
         break;
       case "tokens":
-        tokens(message.vars);
+        tokens(message.vars, message.attributes, message.grid);
+        break;
+      case "frame":
+        styleFrame(message);
         break;
       case "text":
         if (valid(message.id)) patchText(message.id, message.field, message.value);
@@ -468,9 +583,7 @@ export const THEME_PREVIEW_BRIDGE_SCRIPT = `(() => {
         break;
       case "render":
         // Acknowledged once it landed or failed (a failure also says render-failed).
-        if (message.body && typeof message.body === "object") {
-          asynchronous(message, () => render(message.body, revision));
-        }
+        asynchronous(message, () => render(message.body, revision));
         return;
       case "paint":
         if (message.theme && typeof message.theme === "object") asynchronous(message, () => paint(message.theme, revision));
@@ -539,10 +652,10 @@ export const THEME_PREVIEW_BRIDGE_SCRIPT = `(() => {
   window.addEventListener("resize", report);
   // A photo that arrives (the next slide's) may carry words to measure.
   document.addEventListener("load", report, true);
-  post({ type: "hello", path: location.pathname });
+  post({ type: "hello", path: location.pathname, shows: SHOWS });
 })();`;
 
-/** The bridge element's attributes for a dashboard origin. */
-export function themePreviewBridgeAttributes(dashboardOrigin: string): Record<string, string> {
-  return { "data-dashboard": dashboardOrigin };
+/** The bridge element's attributes: the dashboard's origin, and the draft or published version the page is drawn from. */
+export function themePreviewBridgeAttributes(dashboardOrigin: string, preview: { token: string; revision: number }): Record<string, string> {
+  return { "data-dashboard": dashboardOrigin, "data-kind": preview.token.startsWith("tpv_V") ? "version" : "draft", "data-revision": String(preview.revision) };
 }

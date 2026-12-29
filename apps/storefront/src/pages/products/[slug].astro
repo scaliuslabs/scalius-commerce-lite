@@ -149,7 +149,7 @@ settlePhotoFrame(requestTheme, recommendations);
 const editorMarks = requestTheme.preview !== null;
 const shop = shopCopy(requestTheme.language);
 const productWords = catalogCopy(requestTheme.language).product;
-const templateData = await templateSectionData("product", requestTheme);
+const templateData = await templateSectionData(Astro, "product", requestTheme);
 const productTemplate = requestTheme.resolved.pages.templates.product;
 
 // The product's layout, chosen with the request's theme, and the merchant's choices in it.

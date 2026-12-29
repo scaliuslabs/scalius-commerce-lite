@@ -107,24 +107,37 @@ Categories, collections, brands and search. With a listing skin only the keys ma
 
 ### Product page
 
-With a product page skin these keys draw the store's parts you place: `<Gallery />`, `<BuyForm />`, `<ProductModule />` and the bars that stay in view.
+With a product page skin these keys draw the store's parts you place: `<Gallery />`, `<BuyForm />` and `<ProductModule />`.
 
 | Key | Values | Default theme | What it changes | With your skin |
 | --- | --- | --- | --- | --- |
-| `product.gallery.variant` | `classic`, `thumbs-below`, `thumbs-left`, `stacked`, `portrait`, `image-grid` | `thumbs-left` | `<Gallery />`: thumbnails beside or below, stacked photos, a grid | counts |
-| `product.gallery.settings.phoneSideThumbnails` | `true`, `false` (`thumbs-left`) | `false` | Thumbnails beside the photo on phones too | counts |
-| `product.buyBox.variant` | `classic` | `classic` | `<BuyForm />`: one column, or a delivery column beside it | counts |
-| `product.buyBox.settings.cta` | `row`, `stack` | `row` | The two buttons side by side or stacked | counts |
-| `product.buyBox.settings.features` | `true`, `false` | `true` | The product's key features under the buttons | counts |
-| `product.buyBox.settings.details` | `buy-box`, `below` | `below` | The description in the buy box or below | no |
-| `product.buyBox.settings.emi` | `true`, `false` | `false` | The cheapest monthly payment | counts |
-| `product.buyBox.settings.whatsapp` | `true`, `false` | `false` | The store's contact links | counts |
-| `product.below` | list of `key_attributes`, `about_bullets`, `spec_table`, `description`, `content_blocks`, `compare_similar`, `reviews`, `policies`, `related`, `recently_viewed` | a list | The modules of the page, in order. `<ProductModule />` draws only a module this list names (`description` always) | counts |
+| `product.layout` | `facts`, `quick`, `looks`, `stage`, `order` | `facts` | How the page stands; the table below says what each layout fixes | counts |
+| `product.quantity` | `true`, `false` | `true` | "How many" on the page; it is always in the cart | counts |
+| `product.secondButton` | `true`, `false` | `true` | Add to cart and Buy now; `false`: the layout's one button | counts |
+| `product.emi` | `true`, `false` | `false` | The cheapest monthly payment under the buttons | counts |
+| `product.whatsapp` | `true`, `false` | `false` | The store's WhatsApp and phone number under the buttons | counts |
+| `product.below` | list of `description`, `spec_table`, `content_blocks`, `policies`, `reviews`, `sections`, `compare_similar`, `related`, `recently_viewed` | a list | The modules of the page, in order. `<ProductModule />` draws only a module this list names (`description` always) | counts |
 | `product.apps` | up to 10 |  | Components of apps, in order | counts |
-| `product.sticky.phone` | `none`, `buy-bar` | `buy-bar` | The price and Add to cart that stay at the bottom on phones | counts |
-| `product.sticky.desktop` | `none`, `product-bar` | `none` | What stays in view on computers | counts |
-| `product.fewFacts.below` | 1 to 20 |  | A product with fewer facts to show (key details, options, offers) draws in another layout | counts |
-| `product.fewFacts.use` | text |  | That layout: a ready-made one, or one of `layouts` | counts |
+| `product.fewFacts.below` | 1 to 20 | `3` | A product with fewer facts to show (key details, options, offers) draws in another layout | counts |
+| `product.fewFacts.use` | text | `quick` | That layout: a ready-made one, or one of `layouts` | counts |
+
+What a layout fixes, and where its choices start. Nothing else depends on the layout.
+
+| | `facts` | `quick` | `looks` | `stage` | `order` |
+| --- | --- | --- | --- | --- | --- |
+| Photos on a computer: `one` large with small ones beside it, all in `pairs`, or all in a `column` | `one` | `one` | `pairs` | `column` | `one` |
+| Columns on a wide computer | `3` | `2` | `2` | `2` | `2` |
+| The most a photo takes of a phone's height, in percent | `46` | `37` | `46` | `46` | `46` |
+| Small photos under the large one on a phone, from five photos on | `true` | `false` | `false` | `true` | `false` |
+| The key facts: a table beside the photo, or one line | `table` | `line` | `line` | `line` | `line` |
+| The rows on a computer: beside the photos, or below them | `below` | `beside` | `beside` | `beside` | `beside` |
+| The one button; the filled one of two | `buy` | `add` | `add` | `add` | `buy` |
+| The filled button says what the buyer pays | `false` | `false` | `false` | `false` | `true` |
+| `product.quantity` starts as | `true` | `true` | `false` | `false` | `true` |
+| `product.secondButton` starts as | `true` | `false` | `false` | `false` | `false` |
+| `product.emi` starts as | `true` | `false` | `false` | `false` | `false` |
+| `product.whatsapp` starts as | `false` | `false` | `false` | `true` | `true` |
+| `product.fewFacts` starts as | `{"below":3,"use":"quick"}` |  |  |  |  |
 
 ### Pages and blog posts
 

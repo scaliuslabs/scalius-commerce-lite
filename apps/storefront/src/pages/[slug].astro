@@ -129,7 +129,7 @@ const canonicalUrl = buildResourceCanonicalSeoUrl(
 const pagePaths = localizedPaths(page, (handle) => `/${handle}`);
 // The page's layout: its own sections around the page's content.
 const pageRequestTheme = await resolveRequestTheme(Astro, layoutData, resourceBindingContext(page, `/${page.slug}`), { kind: "page", named: [page.layout] });
-const templateData = await templateSectionData("page", pageRequestTheme);
+const templateData = await templateSectionData(Astro, "page", pageRequestTheme);
 // How the page's layout sets its words and photo.
 const look = pageRequestTheme.resolved.blocks.page;
 // Each product shortcode is drawn on the server as the listing's card.

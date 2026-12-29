@@ -107,7 +107,7 @@ A layout is what one kind of page looks like: its fixed part and the sections be
 
 - **Which one a thing uses** is decided by one rule (`chooseStorefrontLayout`), asked by the shop, the API and the previews with the document (`resolveStorefrontLayout`) and by the dashboard's forms with the list they read: the thing's own choice; for a product then the nearest category that names one; then a ready-made one that suits the kind of thing (`suits`); then the default. `"default"` as a choice is the theme's own, whatever a category says. An id nobody holds is passed over. A product layout may name another for a product with few facts (`fewFacts`).
 - **A page draws the document as its layout sees it** (`storefrontThemeWithLayout`: the layout in the default's place), so no renderer, skin, preview or editor panel knows of layouts. `storefrontThemeFromLayoutView` takes an edited view back.
-- **The app design** of a layout: `skin` absent is the theme's own, `null` the store's, a value that design with its own settings. A layout keeps no design of a theme the store left.
+- **The app design** of a layout: `skin` absent is the theme's own, `null` the store's, a value that design with its own settings. A ready-made layout is always the store's, in the theme's colours: an app's design has one arrangement, and the merchant chose another. There no ready-made one draws a thing by itself. A layout keeps no design of a theme the store left.
 - **Cost.** A named layout is in the theme the page already has; its sections cost one read when it has some. A product's categories are read with the product (`cl:<category id>`).
 - **Preview.** Under a live preview, `?_layout=<id>` on any page draws that layout whatever the thing uses; on a buyer's page it says nothing.
 
@@ -168,8 +168,10 @@ The service is `packages/core/src/modules/settings/site-settings.service.ts`. Th
 
 ## Editor
 
-Online store > Theme shows the current theme with Customize, Preview and Publish, and the template library. The editor is at `/admin/online-store/theme/editor`; its code is in `apps/admin-v2/src/components/admin/online-store/theme-editor/`.
+Online store > Theme shows the current theme with Customize, Preview and Publish, and asks "What do you sell?": each answer is a picture of the merchant's own home page as that start would draw it (`POST /theme-preview/look`), and one is suggested from the names of the store's categories and goods (`start-suggestion.ts`). The editor is at `/admin/online-store/theme/editor`; its code is in `apps/admin-v2/src/components/admin/online-store/theme-editor/`.
 
+- **The canvas is never empty.** Every page is a frame of its own, stacked in one place. The next page is drawn under the shown one and comes up in one frame once its fonts and first photos are there; a few pages stay alive, and the likely ones are drawn ahead (`use-preview.ts`). While the first page is on its way the canvas shows the last picture of it, kept in the browser by the preview itself, or its structure.
+- **Layouts.** The editor works on the document as the open layout's pages see it (`pageView`, `editPageView` in `editor-pages.ts`), so no panel knows of layouts. The canvas asks the store for that layout by the address (`storefrontLayoutPreviewPath`).
 - **The canvas never moves.** The frame's box depends only on the canvas size, the device, the width and the zoom, never on selecting, hovering, saving or opening a panel. A click selects and never scrolls.
 - **Saving.** Edits autosave 800 ms after the last one, against the draft revision. An invalid field holds back only its own part (`saveable-draft.ts`), and the status says what is held. Undo and redo survive autosave. A conflict keeps the edits and names who saved; reload or overwrite.
 - **Generated forms.** Settings forms come from the registry's zod schemas (`schema-form/`). A block list is edited as rows of the tree, never inside its section's form. A new setting needs a label in `apps/admin-v2/src/i18n/theme-settings.ts` (English and Bangla) and no form code.
@@ -182,14 +184,16 @@ The editor shows each edit in the frame before it is saved, without a page load:
 
 | Edit | What the frame does |
 |---|---|
-| A colour or other token | Sets the CSS custom properties at once, then repaints from `POST /theme-preview/paint` |
+| A colour or other token | Sets the CSS custom properties, the body's attributes and the grid's rules at once (`paint.ts`, the storefront's own functions), then repaints from `POST /theme-preview/paint` |
 | Typing in a text setting | Replaces the text in place, then draws the section again |
+| A section's own style | Styles the frame around it at once, then draws the section |
 | Move or hide a section | Moves or hides the rendered units in the page at once |
 | Any other section setting, or a new section | Draws that section, or the page's regions, from `POST /theme-preview/render` |
-| Header, footer, product modules, card settings | Saves at once, then loads the page again in a hidden second frame and swaps it in |
+| Header, menus, footer, announcement, card settings, logo, a page's fixed part, app designs, translations | Saves at once, then draws the page again under the shown one, at the same place |
 
 - The message contract is `@scalius/shared/theme-editor-bridge`; the storefront side is `apps/storefront/src/lib/theme-preview-bridge.ts`. Both sides check the other's exact origin and window. The page acknowledges every command, and the editor sends an unacknowledged one again, so no edit is lost.
-- The two preview routes accept a same-origin JSON body only with a valid preview cookie, answer `no-store` and never enter a cache, so the buyer caches never see draft data.
+- The preview routes accept a same-origin JSON body only with a valid preview cookie, answer `no-store` and never enter a cache, so the buyer caches never see draft data.
+- `pnpm test:editor` tries all of it in a real browser on a slow line: every page, panel and view, how long each change takes, that nothing jumps or is cut off, and that every control has a reason in its list.
 - Only a preview page carries the editor marks, the bridge and a `frame-ancestors` that names the dashboard. A buyer's page is byte-identical with or without the editor.
 
 ### Draft with AI

@@ -1,8 +1,8 @@
 /**
  * The editor's top bar (research P13): one 48 px row that never wraps from
  * 768 px, with a status slot of fixed width and labels that never change
- * width. Left: back, the sidebar toggle, the theme's state and the one
- * autosave status. Centre: the page switcher, the previewed market and
+ * width. Left: back, the sidebar toggle and the one status (saved,
+ * live, or what to fix). Centre: the page switcher, the previewed market and
  * language, the device and the frame's size. Right: the inspector, undo and
  * redo, history, more, and Publish. Narrower windows move the less used
  * controls into More; a phone moves Undo and Redo there too, so the page
@@ -31,7 +31,6 @@ import {
   Undo2,
 } from "lucide-react";
 import { cn } from "@scalius/shared/utils";
-import { Badge } from "~/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "~/components/ui/tooltip";
 import {
   DropdownMenu,
@@ -176,9 +175,6 @@ export function EditorTopBar({
             <PanelLeftClose aria-hidden="true" />
           </TopBarButton>
         )}
-        {phone ? null : (
-          <Badge variant={live ? "success" : "warning"} className="hidden shrink-0 lg:inline-flex">{t(live ? "live" : "draftBadge")}</Badge>
-        )}
         {/* One save status, always there; a phone shows its dot (the words stay for screen readers). */}
         <span role="status" aria-live="polite" data-save-status={status} className={cn("flex min-w-0 shrink-0 items-center gap-1.5 text-body", phone ? "w-6 justify-center px-0" : "w-44 px-1")}>
           {fixable && phone ? (
@@ -239,9 +235,8 @@ export function EditorTopBar({
                 type="button"
                 title={t("frameSize", { size: device === "phone" ? t("device_phone") : sizeName(desktopWidth), scale: String(scalePercent(scale)) })}
                 // A fixed width: switching device never moves the controls beside it.
-                className="hidden h-9 w-24 shrink-0 items-center justify-between gap-1 rounded-lg bg-topbar-subdued px-2.5 text-body text-topbar-foreground hover:bg-topbar-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-topbar-progress md:flex xl:w-44"
+                className="hidden h-9 w-20 shrink-0 items-center justify-between gap-1 rounded-lg bg-topbar-subdued px-2.5 text-body text-topbar-foreground hover:bg-topbar-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-topbar-progress md:flex"
               >
-                <span className="hidden min-w-0 tabular-nums xl:inline">{device === "phone" ? t("device_phone") : sizeName(desktopWidth)}</span>{" "}
                 <span className="font-medium tabular-nums">{scalePercent(scale)}%</span>
                 <ChevronDown className="size-4 shrink-0 opacity-60" aria-hidden="true" />
               </button>

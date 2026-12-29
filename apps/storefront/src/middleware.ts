@@ -34,7 +34,7 @@ import {
   isFramedBrowserContinuationRelayPathname,
 } from "@/lib/browser-continuation-relay";
 import { themeEditorOrigin } from "@scalius/shared/theme-editor-bridge";
-import { currentRequestTheme, pageRendersDegradedTheme, resolveRequestTheme } from "@/lib/storefront-theme-context";
+import { currentRequestTheme, pageRendersDegradedTheme, resolveRequestTheme, startThemePreview } from "@/lib/storefront-theme-context";
 import { readStorefrontExtensions } from "@scalius/shared/plugins/storefront-components";
 import { themeAppConnectHosts } from "@/lib/extensions/stylesheets";
 import { appendClearThemePreviewCookies, readThemePreviewCookie, THEME_PREVIEW_COOKIE_NAME } from "@/lib/theme-preview-cookie";
@@ -208,6 +208,8 @@ const requestRuntimeMiddleware = defineMiddleware(({ request, url, routePattern,
     }
     const batchedPage =
       request.method === "GET" && isLayoutBatchedPagePath(url.pathname);
+    // A merchant's preview reads its draft with the layout, not after it; the page's other requests (its cart, its search) need none.
+    if (batchedPage || (url.pathname.startsWith("/theme-preview/") && !isBrowserContinuationRelayPathname(url.pathname))) startThemePreview({ request, locals });
     if (!batchedPage) await layout;
     return next();
   });

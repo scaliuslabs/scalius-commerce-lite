@@ -49,7 +49,7 @@ import {
 } from "@/lib/commerce-structured-data";
 import { serializeJsonForInlineScript } from "@/lib/safe-json";
 import { appServiceGlobals } from "@/lib/app-services";
-import { THEME_PREVIEW_BRIDGE_SCRIPT } from "@/lib/theme-preview-bridge";
+import { THEME_PREVIEW_BRIDGE_SCRIPT, themePreviewBridgeAttributes } from "@/lib/theme-preview-bridge";
 import { showsThemePreviewBar, themePreviewBarCopy } from "@/lib/theme-preview-bar";
 import { THEME_EDITOR_MARKS, themeEditorOrigin } from "@scalius/shared/theme-editor-bridge";
 import {
@@ -204,6 +204,7 @@ const {
   layout: themeLayout,
   brand: themeBrand,
   preview: themePreview,
+  previewToken,
   language: themeLanguage,
 } = await resolveRequestTheme(Astro, layoutData);
 const chromeCopy = storefrontCopy(themeLanguage).chrome;
@@ -220,9 +221,9 @@ const appStylesheets = appComponentsRenderOn(storefrontAppPage(Astro.url.pathnam
   ? themeAppStylesheets(storefrontTheme, readStorefrontExtensions(layoutData?.appExtensions), Astro.url.pathname)
   : [];
 // The theme editor's bridge, only under a valid preview: buyers never get it.
-const themeEditorBridgeOrigin = isThemePreview && !libraryPreview
-  ? themeEditorOrigin(getRuntimeDashboardUrl())
-  : "";
+const themeEditorBridge = themePreview && previewToken && !libraryPreview
+  ? themePreviewBridgeAttributes(themeEditorOrigin(getRuntimeDashboardUrl()), { token: previewToken, revision: themePreview.draftRevision })
+  : null;
 // The merchant browsing the storefront under a live preview is told so, and can leave it.
 const themePreviewBar = showsThemePreviewBar(isThemePreview, Astro.request)
   ? themePreviewBarCopy(layoutData?.storefrontCopy?.languageCode)
@@ -741,7 +742,7 @@ const pageStoreTimeZone = storeTimeZone();
     <AppFloat close={chromeCopy.close} />
     {appPixels.length > 0 && <BuyerPixels pixels={appPixels} />}
 
-    {themeEditorBridgeOrigin && <script is:inline set:html={THEME_PREVIEW_BRIDGE_SCRIPT} data-dashboard={themeEditorBridgeOrigin}></script>}
+    {themeEditorBridge && <script is:inline set:html={THEME_PREVIEW_BRIDGE_SCRIPT} {...themeEditorBridge}></script>}
 
     {
       reactRefreshPreamble && (

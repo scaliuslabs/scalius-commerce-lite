@@ -7,13 +7,13 @@
  * for AI drafts: it warns, it never forces a tick. Parts of apps that are off
  * or no longer have them are listed too: shoppers see nothing there.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Sparkles, TriangleAlert } from "lucide-react";
 import { compareThemeDocuments, storefrontSectionsWithSamples, type StorefrontSection, type StorefrontThemeDocument } from "@scalius/shared/storefront-theme";
 import { Alert, AlertDescription } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "~/components/ui/dialog";
-import { Textarea } from "~/components/ui/textarea";
+import { Input } from "~/components/ui/input";
 import { useMessages } from "~/i18n";
 import { themeEditorFull } from "~/i18n/theme-editor-panes";
 import { useChangeText } from "./ThemeHistory";
@@ -45,6 +45,7 @@ export function PublishDialog({ open, onOpenChange, live, draft, held, keptHere 
 }) {
   const t = useMessages(themeEditorFull);
   const [note, setNote] = useState("");
+  const publish = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!open) setNote("");
   }, [open]);
@@ -55,7 +56,16 @@ export function PublishDialog({ open, onOpenChange, live, draft, held, keptHere 
   const settings = changes.filter((change) => change.kind === "settings-changed");
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg" data-publish-dialog>
+      <DialogContent
+        className="sm:max-w-lg"
+        data-publish-dialog
+        // He pressed Publish to publish: the keyboard starts there, not in the note.
+        onOpenAutoFocus={(event) => {
+          if (!publish.current || publish.current.disabled) return;
+          event.preventDefault();
+          publish.current.focus();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{t("publishTitle")}</DialogTitle>
           <DialogDescription>{t("publishHelp")}</DialogDescription>
@@ -139,13 +149,13 @@ export function PublishDialog({ open, onOpenChange, live, draft, held, keptHere 
             </section>
           ) : null}
           <Field id="theme-publish-note" label={t("publishNote")} help={t("publishNoteHelp")}>
-            <Textarea id="theme-publish-note" maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} aria-describedby="theme-publish-note-help" />
+            <Input id="theme-publish-note" maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} />
           </Field>
         </div>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>{t("cancel")}</Button>
           {/* A held edit would not go live: publishing waits until it is fixed. */}
-          <Button type="button" loading={publishing} disabled={changes.length === 0 || held > 0} onClick={() => onPublish(note.trim())}>{t("publish")}</Button>
+          <Button ref={publish} type="button" loading={publishing} disabled={changes.length === 0 || held > 0} onClick={() => onPublish(note.trim())}>{t("publish")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

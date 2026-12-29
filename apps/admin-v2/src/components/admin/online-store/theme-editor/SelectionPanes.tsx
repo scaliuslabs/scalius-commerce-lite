@@ -8,6 +8,7 @@ import { DynamicSourcePicker } from "../schema-form/DynamicSourcePicker";
 import { Suspense, useState, type FocusEvent, type ReactNode } from "react";
 import { ChevronRight, Plus } from "lucide-react";
 import {
+  STOREFRONT_READY_LAYOUTS,
   storefrontSectionBlockLists,
   storefrontSettingAt,
   type ResolvedStorefrontTheme,
@@ -29,7 +30,7 @@ import { blockId } from "./editor-selection";
 import { blockListSpec } from "./editor-state";
 import { useBlockName } from "./use-editor-tree";
 import type { SetTheme, Theme } from "../theme-fields";
-import { EDITOR_PARTS, selectedModule, type EditorPage } from "./editor-pages";
+import { EDITOR_PARTS, isResourcePage, selectedModule, type EditorPage } from "./editor-pages";
 import { ListingFilterSettings, ListingGridSettings, ListingToolbarSettings } from "./ListingPanels";
 import { CartContent, CmsPageContent, HomePageSettings, LandingPageSettings } from "./PagePanels";
 import { ProductAppBlocksSettings } from "./ProductAppBlocks";
@@ -38,6 +39,7 @@ import { AnnouncementSettings, FooterSettings, HeaderSettings } from "./ThemeSet
 import { AppSkinSettings, SectionSkinSettings } from "./AppSkinSettings";
 
 export { AppSectionSettings } from "./AppSectionSettings";
+export { LayoutPane } from "./LayoutPane";
 export { ThemeTranslations } from "./ThemeTranslations";
 export { SectionLeftOutNotice, WordsContrastNotice } from "./SectionLeftOutNotice";
 export { addBlock, newSection } from "./new-content";
@@ -100,18 +102,22 @@ export function SectionPane({ section, media, apps, canEdit, reveal, onSelectBlo
   return (
     <div className="space-y-4" onBlurCapture={onBlur}>
       <SectionSkinSettings section={section} apps={apps} media={media} onChange={onSkinChange}>
+        {/* What is in the section comes first: its slides, questions or cards, then its words and choices. */}
+        <BlockLinks
+          section={section}
+          onSelectBlock={onSelectBlock}
+          onAddBlock={canEdit ? onAddBlock : null}
+          // A hero's slides come from Files, several at once.
+          addSlides={section.type === "hero" && canEdit ? <HeroAddSlides slides={section.settings.slides} media={media} onChange={(slides) => onChange({ ...section.settings, slides })} /> : null}
+        />
         <SectionSettingsForm key={section.id} section={section} undrawn={undrawnWords(section, appSkinsByKey(apps))} media={media} errors={errors} onChange={onChange} />
-        <BlockLinks section={section} onSelectBlock={onSelectBlock} onAddBlock={canEdit ? onAddBlock : null} />
-        {section.type === "hero" && canEdit ? (
-          <HeroAddSlides slides={section.settings.slides} media={media} onChange={(slides) => onChange({ ...section.settings, slides })} />
-        ) : null}
       </SectionSkinSettings>
     </div>
   );
 }
 
 /** A section's blocks (slides, questions, cards) as links to their own settings. */
-function BlockLinks({ section, onSelectBlock, onAddBlock }: { section: StorefrontPlatformSection; onSelectBlock: (id: string) => void; onAddBlock: ((path: string) => void) | null }) {
+function BlockLinks({ section, onSelectBlock, onAddBlock, addSlides }: { section: StorefrontPlatformSection; onSelectBlock: (id: string) => void; onAddBlock: ((path: string) => void) | null; addSlides: ReactNode }) {
   const labels = useMessages(themeSettingMessages);
   const blockName = useBlockName();
   const lists = storefrontSectionBlockLists(section.type)
@@ -128,7 +134,7 @@ function BlockLinks({ section, onSelectBlock, onAddBlock }: { section: Storefron
       {lists.map((list) => {
         const key = settingLabelKey(sectionLabelScope(section.type), list.path);
         return (
-          <section key={list.path} className="space-y-1" data-block-links={list.path}>
+          <section key={list.path} className="relative space-y-1.5" data-block-links={list.path}>
             <h3 className="text-body font-medium">{key ? labels(key) : list.path}</h3>
             <DynamicSourcePicker id={`${sectionFieldPrefix(section.id)}-${list.path}`} path={list.path} type="list" label={key ? labels(key) : list.path} />
             {list.items.length > 0 ? <ul className="divide-y divide-border rounded-lg border border-border">
@@ -145,7 +151,7 @@ function BlockLinks({ section, onSelectBlock, onAddBlock }: { section: Storefron
                 </li>
               ))}
             </ul> : null}
-            {/* A hero's slides come from Files (HeroAddSlides). */}
+            {list.path === "slides" ? addSlides : null}
             {onAddBlock && list.path !== "slides" && (list.max === null || list.items.length < list.max) ? (
               <Button type="button" variant="outline" size="sm" onClick={() => onAddBlock(list.path)}>
                 <Plus aria-hidden="true" />
@@ -201,7 +207,7 @@ export function PartSettings({ selected, page, theme, resolved, media, apps, cms
       if (page.kind === "home") return <HomePageSettings theme={theme} setDraft={setDraft} />;
       if (page.kind === "landing") return <LandingPageSettings theme={theme} slug={page.slug} setDraft={setDraft} onRemove={() => onRemoveLanding(page.slug)} />;
       return null;
-    case EDITOR_PARTS.pageContent: return <CmsPageContent pageId={cmsPageId} />;
+    case EDITOR_PARTS.pageContent: return <CmsPageContent theme={theme} setDraft={setDraft} media={media} post={page.kind === "post"} pageId={cmsPageId} />;
     case EDITOR_PARTS.cart:
       return (
         <div className="space-y-6">
@@ -215,7 +221,7 @@ export function PartSettings({ selected, page, theme, resolved, media, apps, cms
     case EDITOR_PARTS.productMain:
       return (
         <AppSkinSettings unit="product_main" theme={theme} apps={apps} media={media} setDraft={setDraft}>
-          {() => <ProductMainSettings {...shared} />}
+          {() => <ProductMainSettings {...shared} fixedLayout={isResourcePage(page) && STOREFRONT_READY_LAYOUTS.some(({ id }) => id === page.layout)} />}
         </AppSkinSettings>
       );
     case EDITOR_PARTS.productApps: return <ProductAppBlocksSettings theme={theme} apps={apps} media={media} setDraft={setDraft} />;

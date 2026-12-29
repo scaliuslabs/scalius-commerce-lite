@@ -1,30 +1,40 @@
 /**
  * Choosing what the editor shows, Shopify's page switcher in the centre of
- * the top bar (research P21): the homepage, the product, collection,
- * category, cart and CMS page templates, search results and the theme's
- * landing pages (and making a new one). Product, collection, category and
- * CMS pages preview one of the store's own; the tree says which ("Previewing
- * …"), with a way to change it.
+ * the top bar (research P21): the store's pages, each with the merchant's own
+ * layouts under it, the steps of buying and the theme's landing pages (and
+ * making a new one), a row each. A page kind with layouts previews one of the
+ * store's own; the sidebar says in which layout and which one, and changes
+ * either.
  */
 import { Suspense, useRef, useState, type ComponentProps } from "react";
-import { useInfiniteQuery } from "@tanstack/react-query";
-import { Check, ChevronDown, Plus } from "lucide-react";
+import { useQueries } from "@tanstack/react-query";
 import {
+  Check, ChevronDown, CreditCard, FileText, FolderTree, House, LayoutGrid, LayoutTemplate, Megaphone, Newspaper, Plus, ReceiptText, Search, ShoppingBag, ShoppingCart, UserRound,
+  type LucideIcon,
+} from "lucide-react";
+import {
+  STOREFRONT_DEFAULT_LAYOUT,
   STOREFRONT_MAX_LANDING_PAGES,
+  STOREFRONT_OWN_LAYOUTS_MAX,
+  storefrontLayoutName,
+  storefrontLayoutOf,
+  storefrontOwnLayoutCount,
 } from "@scalius/shared/storefront-theme";
 import { cn } from "@scalius/shared/utils";
 import { Button } from "~/components/ui/button";
 import { useOpenedOnce } from "~/hooks/use-opened-once";
-import { Command, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from "~/components/ui/command";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "~/components/ui/command";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "~/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "~/components/ui/popover";
-import { useMessages } from "~/i18n";
+import { SearchableSelect } from "~/components/ui/searchable-select";
+import { getLocale, useMessages } from "~/i18n";
 import { themeEditorMessages } from "~/i18n/theme-editor";
-import { navigationResourcesQueryOptions, type NavigationResourceOption } from "~/lib/api-query-options/navigation";
+import { firstNavigationResourceQueryOptions, type NavigationContentType, type NavigationResourceOption, type NavigationResourceType } from "~/lib/api-query-options/navigation";
 import { lazy } from "~/lib/lazy";
 import { NavigationResourcePicker } from "../NavigationResourcePicker";
 import type { Theme } from "../theme-fields";
-import { STORE_PAGE_KINDS, samePage, type EditorPage, type ResourcePageKind } from "./editor-pages";
+import { RESOURCE_PAGE_KINDS, STORE_PAGE_GROUPS, isResourcePage, pageLayout, pageTemplate, samePage, type EditorPage, type ResourcePageKind } from "./editor-pages";
+import { layoutOptions } from "./layout-options";
 
 const loadCreateLandingDialog = () => import("./CreateLandingDialog");
 const CreateLandingDialogContent = lazy(() => loadCreateLandingDialog().then((module) => ({ default: module.CreateLandingDialogContent })));
@@ -57,14 +67,33 @@ export function CreateLandingDialog(props: ComponentProps<typeof CreateLandingDi
 
 export function usePageName() {
   const t = useMessages(themeEditorMessages);
-  return (page: EditorPage, theme: Theme): string =>
-    page.kind === "landing" ? theme.pages.landing[page.slug]?.title ?? page.slug : t(`page_${page.kind}`);
+  return (page: EditorPage, theme: Theme): string => {
+    if (page.kind === "landing") return theme.pages.landing[page.slug]?.title ?? page.slug;
+    const layout = layoutName(theme, page);
+    return layout === null ? t(`page_${page.kind}`) : `${t(`page_${page.kind}`)} · ${layout}`;
+  };
 }
 
-export function PagePicker({ theme, page, onPage, onCreate, className }: {
+/** The name of the named layout a page shows; null for the theme's default. */
+export function layoutName(theme: Theme, page: EditorPage): string | null {
+  const id = isResourcePage(page) ? page.layout : undefined;
+  const layout = id ? storefrontLayoutOf(theme, pageTemplate(page)!, id) : null;
+  return layout && storefrontLayoutName(layout, getLocale());
+}
+
+const PAGE_ICONS: Record<EditorPage["kind"], LucideIcon> = {
+  home: House, product: ShoppingBag, collection: LayoutGrid, category: FolderTree, search: Search, cart: ShoppingCart,
+  page: FileText, post: Newspaper, checkout: CreditCard, receipt: ReceiptText, account: UserRound, landing: Megaphone,
+};
+/** A pointer crossing the list on its way to a page asks for none of those it passes. */
+const REACH_MS = 80;
+
+export function PagePicker({ theme, page, onPage, onReach, onCreate, className }: {
   theme: Theme;
   page: EditorPage;
   onPage: (page: EditorPage) => void;
+  /** The pointer or the arrow keys rest on a page: it can be drawn ahead of the choice. */
+  onReach: (page: EditorPage) => void;
   /** Absent for staff who may only view the theme. */
   onCreate?: () => void;
   className?: string;
@@ -73,21 +102,51 @@ export function PagePicker({ theme, page, onPage, onCreate, className }: {
   const name = usePageName();
   const [open, setOpen] = useState(false);
   const landing = Object.entries(theme.pages.landing);
+  /** A page kind, and under it the merchant's own layouts (a collection's and a category's are the same ones: listed once). */
+  const withLayouts = (kind: (typeof STORE_PAGE_GROUPS)[number]["kinds"][number]): EditorPage[] => [
+    { kind },
+    ...(isResourcePage({ kind }) && kind !== "category"
+      ? Object.entries(theme.layouts ?? {}).filter(([, layout]) => layout.kind === pageTemplate({ kind })).map(([id]) => ({ kind: kind as ResourcePageKind, layout: id }))
+      : []),
+  ];
+  const pages: EditorPage[] = [...STORE_PAGE_GROUPS.flatMap(({ kinds }) => kinds.flatMap(withLayouts)), ...landing.map(([slug]) => ({ kind: "landing" as const, slug }))];
+  const keyOf = (each: EditorPage) => (each.kind === "landing" ? `landing:${each.slug}` : isResourcePage(each) && each.layout ? `${each.kind}:${each.layout}` : each.kind);
+  const [rested, setRested] = useState("");
+  const reach = useRef(0);
+  const rest = (key: string) => {
+    setRested(key);
+    window.clearTimeout(reach.current);
+    const reached = pages.find((each) => keyOf(each) === key);
+    if (reached && !samePage(reached, page)) reach.current = window.setTimeout(() => onReach(reached), REACH_MS);
+  };
   const choose = (next: EditorPage) => {
+    window.clearTimeout(reach.current);
     onPage(next);
     setOpen(false);
   };
-  const item = (value: EditorPage, label: string, description?: string) => (
-    <CommandItem key={value.kind === "landing" ? `landing:${value.slug}` : value.kind} value={`${label} ${description ?? ""}`} onSelect={() => choose(value)} className="cursor-pointer">
-      <Check className={samePage(value, page) ? "size-4 opacity-100" : "size-4 opacity-0"} aria-hidden="true" />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate">{label}</span>
-        {description ? <span className="block truncate text-muted-foreground">{description}</span> : null}
-      </span>
-    </CommandItem>
-  );
+  const row = (value: EditorPage) => {
+    const layout = layoutName(theme, value);
+    const Icon = layout === null ? PAGE_ICONS[value.kind] : LayoutTemplate;
+    const label = layout ?? name(value, theme);
+    return (
+      // What the page is for finds it too ("policy" finds Pages), without a second line on every row.
+      <CommandItem key={keyOf(value)} value={keyOf(value)} keywords={[label, value.kind === "landing" ? `/pages/${value.slug}` : t(`pageHint_${value.kind}`)]} title={label} onSelect={() => choose(value)} className={cn("cursor-pointer", layout !== null && "ps-8")}>
+        <Icon aria-hidden="true" />
+        <span className="min-w-0 flex-1 truncate">{label}</span>
+        {samePage(value, page) ? <Check aria-label={t("pageShown")} /> : null}
+      </CommandItem>
+    );
+  };
   return (
-    <Popover open={open} onOpenChange={(next) => { setOpen(next); if (next && onCreate) void loadCreateLandingDialog().catch(() => undefined); }}>
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) return window.clearTimeout(reach.current);
+        setRested(keyOf(page));
+        if (onCreate) void loadCreateLandingDialog().catch(() => undefined);
+      }}
+    >
       <PopoverTrigger asChild>
         <button
           type="button"
@@ -100,85 +159,114 @@ export function PagePicker({ theme, page, onPage, onCreate, className }: {
           <ChevronDown className="size-4 shrink-0 opacity-60" aria-hidden="true" />
         </button>
       </PopoverTrigger>
-      <PopoverContent align="center" className="w-80 p-0">
-        <Command>
+      {/* The list alone scrolls: the popover is as tall as the screen lets it be, and never cuts a row or what stands under it. */}
+      <PopoverContent align="center" className="flex max-h-(--radix-popover-content-available-height) w-72 flex-col overflow-clip p-0">
+        <Command value={rested} onValueChange={rest} className="min-h-0">
           <CommandInput aria-label={t("findPage")} placeholder={t("findPage")} />
-          <CommandList>
-            <CommandGroup heading={t("pageGroupStore")}>
-              {STORE_PAGE_KINDS.map((kind) => item({ kind } as EditorPage, t(`page_${kind}`), t(`pageHint_${kind}`)))}
-            </CommandGroup>
-            <CommandSeparator />
-            <CommandGroup heading={t("landingPages")}>
-              {landing.map(([slug, value]) => item({ kind: "landing", slug }, value.title, `/pages/${slug}`))}
-              {onCreate ? (
-                <CommandItem
-                  value={t("newLanding")}
-                  disabled={landing.length >= STOREFRONT_MAX_LANDING_PAGES}
-                  onSelect={() => { setOpen(false); onCreate(); }}
-                  className="cursor-pointer"
-                >
-                  <Plus className="size-4" aria-hidden="true" />
-                  <span>{landing.length >= STOREFRONT_MAX_LANDING_PAGES ? t("landingLimit") : t("newLanding")}</span>
-                </CommandItem>
-              ) : null}
-            </CommandGroup>
+          <CommandList className="max-h-none min-h-0 flex-1">
+            <CommandEmpty>{t("pageNotFound")}</CommandEmpty>
+            {STORE_PAGE_GROUPS.map((group) => (
+              <CommandGroup key={group.id} heading={t(`pageGroup_${group.id}`)}>{group.kinds.flatMap((kind) => withLayouts(kind).map(row))}</CommandGroup>
+            ))}
+            {landing.length > 0 ? <CommandGroup heading={t("landingPages")}>{landing.map(([slug]) => row({ kind: "landing", slug }))}</CommandGroup> : null}
           </CommandList>
         </Command>
-        {/* Pages a store has that this editor does not list, and why. */}
-        <p className="border-t border-border px-3 py-2 text-body text-muted-foreground">{t("otherPagesNote")}</p>
+        {onCreate ? (
+          <div className="shrink-0 border-t border-border p-1.5">
+            <Button
+              type="button"
+              variant="ghost"
+              className="w-full justify-start px-2"
+              disabled={landing.length >= STOREFRONT_MAX_LANDING_PAGES}
+              onClick={() => { setOpen(false); onCreate(); }}
+            >
+              <Plus aria-hidden="true" />
+              {t(landing.length >= STOREFRONT_MAX_LANDING_PAGES ? "landingLimit" : "newLanding")}
+            </Button>
+          </div>
+        ) : null}
       </PopoverContent>
     </Popover>
   );
 }
 
-/**
- * The store's first product (collection, category, page) for a page that
- * previews one, until the merchant picks another. Null while it loads or
- * when the store has none (or the staff member may not browse them).
- */
-export function useDefaultResource(kind: ResourcePageKind | null) {
-  const query = useInfiniteQuery({
-    ...navigationResourcesQueryOptions({ type: kind ?? "product", limit: 1 }),
-    enabled: kind !== null,
-  });
-  const first = query.data?.pages[0]?.items.find((item) => item.available) ?? null;
-  return { resource: first, loading: kind !== null && query.isPending, failed: query.isError };
+/** How the store lists what a page kind previews: a blog post is a page of another content type. */
+function resourceList(kind: ResourcePageKind): { type: NavigationResourceType; contentType?: NavigationContentType } {
+  return kind === "post" ? { type: "page", contentType: "article" } : kind === "page" ? { type: "page", contentType: "page" } : { type: kind };
 }
 
-/** "Previewing Cotton shirt · Change", above the tree of a page that shows one of the store's own. */
-export function PreviewResource({ kind, resource, loading, failed, onChange }: {
-  kind: ResourcePageKind;
-  resource: NavigationResourceOption | null;
-  loading: boolean;
-  failed: boolean;
-  onChange: (resource: NavigationResourceOption) => void;
+/** One of the store's own to preview a page with, or why there is none yet. */
+export interface DefaultResource { resource: NavigationResourceOption | null; loading: boolean; failed: boolean }
+
+/**
+ * The store's first product (collection, category, page) for each page that
+ * previews one, until the merchant picks another. Asked for as soon as the
+ * canvas is up, so no page waits for it when it is opened; the first answer
+ * stays (a page never changes under the merchant because a list did).
+ */
+export function useDefaultResources(current: ResourcePageKind | null, ahead: boolean): Record<ResourcePageKind, DefaultResource> {
+  const first = useRef<Partial<Record<ResourcePageKind, NavigationResourceOption>>>({});
+  const queries = useQueries({
+    queries: RESOURCE_PAGE_KINDS.map((kind) => ({ ...firstNavigationResourceQueryOptions(resourceList(kind)), enabled: ahead || kind === current })),
+  });
+  return Object.fromEntries(RESOURCE_PAGE_KINDS.map((kind, index) => {
+    const query = queries[index]!;
+    if (query.data) first.current[kind] ??= query.data;
+    return [kind, { resource: first.current[kind] ?? null, loading: query.isPending, failed: query.isError }];
+  })) as Record<ResourcePageKind, DefaultResource>;
+}
+
+/**
+ * Above the tree of a page kind that has layouts: which one is edited (and
+ * making another), and which of the store's own the canvas shows it with.
+ * Search results are a listing with nothing of the store's to choose: their
+ * layout is chosen for them here.
+ */
+export function PageHead({ theme, page, shown, onLayout, onNewLayout, onResource }: {
+  theme: Theme;
+  page: EditorPage;
+  /** What the canvas shows it with; null for search results. */
+  shown: DefaultResource | null;
+  /** Null: the theme's default. */
+  onLayout: (id: string | null) => void;
+  /** Absent for staff who may only view the theme. */
+  onNewLayout?: () => void;
+  onResource: (resource: NavigationResourceOption) => void;
 }) {
   const t = useMessages(themeEditorMessages);
+  const layout = pageLayout(theme, page);
+  if (!layout) return null;
+  const full = storefrontOwnLayoutCount(theme) >= STOREFRONT_OWN_LAYOUTS_MAX;
   return (
-    // One line, the same height as every page's strip (the tree below never moves between pages).
-    <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-4" data-preview-resource={kind}>
-      <p className="min-w-0 flex-1 truncate text-body">
-        {resource ? (
-          <>
-            <span className="text-muted-foreground">{t("previewing")}: </span>
-            <span className="font-medium">{resource.name}</span>
-          </>
-        ) : (
-          <span className="text-muted-foreground">{t(loading ? "previewLoading" : failed ? "resourceFailed" : `resourceNone_${kind}`)}</span>
-        )}
-      </p>
-      <NavigationResourcePicker
-        id={`theme-preview-${kind}`}
-        type={kind}
-        value={resource?.id ?? ""}
-        onValueChange={onChange}
-        trigger={<Button type="button" variant="outline" size="sm" disabled={failed}>{t(resource ? "changePreview" : "choosePreview")}</Button>}
-      />
+    <div className="grid shrink-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 border-b border-border px-4 py-3 text-body" data-page-head={page.kind}>
+      <label htmlFor="theme-page-layout" className="text-muted-foreground">{t("layout")}</label>
+      <div className="flex min-w-0 items-center gap-1">
+        <SearchableSelect
+          id="theme-page-layout"
+          value={layout.id ?? STOREFRONT_DEFAULT_LAYOUT}
+          onValueChange={(id) => onLayout(id === STOREFRONT_DEFAULT_LAYOUT ? null : id)}
+          options={layoutOptions(theme, layout.kind, t)}
+          disabled={page.kind === "search" && !onNewLayout}
+          triggerClassName="min-w-0 flex-1"
+        />
+        {onNewLayout && page.kind !== "search" ? (
+          <Button type="button" variant="ghost" size="icon" aria-label={t("layoutNew")} title={full ? t("layoutLimit", { count: STOREFRONT_OWN_LAYOUTS_MAX }) : t("layoutNew")} disabled={full} onClick={onNewLayout}>
+            <Plus aria-hidden="true" />
+          </Button>
+        ) : null}
+      </div>
+      {shown && isResourcePage(page) ? (
+        <>
+          <label htmlFor={`theme-preview-${page.kind}`} className="text-muted-foreground">{t("previewedWith")}</label>
+          <NavigationResourcePicker
+            id={`theme-preview-${page.kind}`}
+            {...resourceList(page.kind)}
+            value={shown.resource?.id ?? ""}
+            fallbackLabel={shown.resource?.name ?? (shown.loading ? "…" : t(shown.failed ? "resourceFailed" : "previewedNone"))}
+            onValueChange={onResource}
+          />
+        </>
+      ) : null}
     </div>
   );
-}
-
-/** The strip above the tree on a page previewed without a chosen record: what the page is, at the same height as PreviewResource. */
-export function PageStrip({ text }: { text: string }) {
-  return <p className="flex h-12 shrink-0 items-center truncate border-b border-border px-4 text-body text-muted-foreground" data-page-strip>{text}</p>;
 }

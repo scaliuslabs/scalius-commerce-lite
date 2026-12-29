@@ -7,9 +7,11 @@
 import { PLUGIN_HOME_SECTIONS_MAX } from "@scalius/shared/plugins/storefront";
 import {
   STOREFRONT_MAX_SECTIONS,
+  mapStorefrontThemeSections,
   storefrontNextSectionId,
   storefrontSettingAt,
   storefrontSettingWith,
+  storefrontThemeSections,
   type StorefrontAppSection,
   type StorefrontSection,
   type StorefrontSectionStyle,
@@ -75,26 +77,9 @@ export function changedLeaf(before: unknown, after: unknown, path = ""): string 
   return found;
 }
 
-/** Every section list of a document, rewritten by `update` (unchanged lists keep their identity). */
-function mapSectionLists(theme: Theme, update: (sections: Section[]) => Section[]): Theme {
-  const home = update(theme.pages.home);
-  let changed = home !== theme.pages.home;
-  const landing = Object.fromEntries(Object.entries(theme.pages.landing).map(([slug, page]) => {
-    const sections = update(page.sections);
-    if (sections !== page.sections) changed = true;
-    return [slug, sections === page.sections ? page : { ...page, sections }];
-  }));
-  const templates = Object.fromEntries(Object.entries(theme.pages.templates).map(([kind, template]) => {
-    const sections = update(template.sections);
-    if (sections !== template.sections) changed = true;
-    return [kind, sections === template.sections ? template : { ...template, sections }];
-  })) as Theme["pages"]["templates"];
-  return changed ? { ...theme, pages: { ...theme.pages, home, landing, templates } } : theme;
-}
-
 /** The document without the AI mark on one section (wherever it is). */
 export function withoutAiMark(theme: Theme, id: string): Theme {
-  return mapSectionLists(theme, (sections) => sections.some((section) => section.id === id && section.aiDraft)
+  return mapStorefrontThemeSections(theme, (sections) => sections.some((section) => section.id === id && section.aiDraft)
     ? sections.map((section) => {
       if (section.id !== id || !section.aiDraft) return section;
       const { aiDraft: _mark, ...rest } = section;
@@ -105,11 +90,7 @@ export function withoutAiMark(theme: Theme, id: string): Theme {
 
 /** Every AI-drafted section no one has opened yet, with where it is. */
 export function unopenedAiSections(theme: Theme): Section[] {
-  return [
-    ...theme.pages.home,
-    ...Object.values(theme.pages.landing).flatMap((page) => page.sections),
-    ...Object.values(theme.pages.templates).flatMap((template) => template.sections),
-  ].filter((section) => section.aiDraft === true);
+  return storefrontThemeSections(theme).filter((section) => section.aiDraft === true);
 }
 
 export function editorHistory(state: EditorHistory, action: EditorAction): EditorHistory {
