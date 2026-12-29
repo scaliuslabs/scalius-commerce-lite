@@ -129,7 +129,7 @@ export type PluginUiNodeType = (typeof NODE_TYPES)[number];
  * route and navigate actions, links to app pages, resources and https
  * sites, images by https URL. `buyer`: content nodes, buttons, checkout `field`s,
  * `disclosure`s, `mark`s and toned stacks (no pages, forms or tables),
- * route, cart and navigate actions, links to store paths,
+ * route, cart and navigate actions, links to store paths and to the app's own pages,
  * images from the store's media or the app's public files. A tree is also
  * held to its surface's node count, depth and size.
  */
@@ -146,7 +146,7 @@ export const PLUGIN_UI_SURFACES = {
   buyer: {
     nodes: ["stack", "columns", "heading", "text", "badge", "banner", "key-value", "image", "link", "divider", "button", "field", "disclosure", "mark"],
     actions: ["route", "cart", "navigate"],
-    targets: ["store"],
+    targets: ["store", "app-page"],
     images: "asset",
     maxNodes: 200,
     maxDepth: 8,
@@ -212,7 +212,8 @@ const json: z.ZodType<PluginUiJson> = z.lazy(() => jsonUnion).meta({ id: "Plugin
 /**
  * Where a link goes. Admin: one of this app's pages (by manifest page id), a
  * Scalius resource's detail page, an https site (a new tab), or one of this
- * app's files (`ctx.files`), which is saved. Buyer: a path on the store.
+ * app's files (`ctx.files`), which is saved. Buyer: a path on the store, or
+ * one of this app's own pages (`app-page`, by the name of its public route).
  */
 export const pluginUiTargetSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("app-page"), page: z.string().regex(PLUGIN_URL_NAME_PATTERN, PLUGIN_URL_NAME_RULE), query: query.optional() }).strict(),
@@ -974,7 +975,7 @@ function attachedButtons(node: PluginUiNode): readonly PluginUiButton[] {
 }
 
 /** Every link target a node names (its own, its text's links, its table's rows and cells). */
-function nodeTargets(node: PluginUiNode): PluginUiTarget[] {
+export function nodeTargets(node: PluginUiNode): PluginUiTarget[] {
   if (node.type === "link") return [node.to];
   if (node.type === "text") return typeof node.text === "string" ? [] : node.text.flatMap((span) => (span.to ? [span.to] : []));
   if (node.type === "rich-text") return pluginUiRichPieces(node.blocks).flatMap((piece) => (piece.to ? [piece.to] : []));

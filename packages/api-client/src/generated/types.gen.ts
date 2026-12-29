@@ -10554,7 +10554,7 @@ export type AppGrant = {
      */
     storefrontBuyerPages: boolean;
     /**
-     * Asks buyers to upload files (a checkout attribute or line input of type file): it receives their files.
+     * Asks buyers for files (a checkout attribute or line input of type file, or a form on one of its pages): it receives them.
      */
     buyerFiles: boolean;
     /**
@@ -53232,6 +53232,117 @@ export type PostApiV1AdminMediaUploadsImportUrlResponses = {
 };
 
 export type PostApiV1AdminMediaUploadsImportUrlResponse = PostApiV1AdminMediaUploadsImportUrlResponses[keyof PostApiV1AdminMediaUploadsImportUrlResponses];
+
+export type PostApiV1AdminMediaUploadsImportFileData = {
+    body: {
+        /**
+         * The file's `id`, from `request.files` or `ctx.files`.
+         */
+        fileId: string;
+        /**
+         * Its name in Files; left out, the file's own. The extension follows the photo's type.
+         */
+        filename?: string;
+        folderId?: string | null;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/media/uploads/import-file';
+};
+
+export type PostApiV1AdminMediaUploadsImportFileErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+    /**
+     * Service unavailable
+     */
+    503: ErrorResponse;
+};
+
+export type PostApiV1AdminMediaUploadsImportFileError = PostApiV1AdminMediaUploadsImportFileErrors[keyof PostApiV1AdminMediaUploadsImportFileErrors];
+
+export type PostApiV1AdminMediaUploadsImportFileResponses = {
+    /**
+     * The store's photo
+     */
+    201: {
+        success: true;
+        data: {
+            file: {
+                id: string;
+                filename: string;
+                url: string;
+                kind: 'image' | 'video';
+                objectKey: string;
+                size: number;
+                mimeType: string;
+                altText?: string | null;
+                caption?: string | null;
+                width?: number | null;
+                height?: number | null;
+                variantWidth?: number | null;
+                durationMs?: number | null;
+                posterMediaId?: string | null;
+                posterUrl: string | null;
+                folderId: string | null;
+                status: 'ready' | 'trashed' | 'deleting' | 'deleted';
+                /**
+                 * Send it as `expectedRevision` to change the file; every change advances it.
+                 */
+                revision: number;
+                createdAt: string;
+                updatedAt: string;
+                trashedAt: string | null;
+                deletedAt: string | null;
+            };
+        };
+    };
+};
+
+export type PostApiV1AdminMediaUploadsImportFileResponse = PostApiV1AdminMediaUploadsImportFileResponses[keyof PostApiV1AdminMediaUploadsImportFileResponses];
 
 export type DeleteApiV1AdminMediaUploadsByIdData = {
     body?: never;

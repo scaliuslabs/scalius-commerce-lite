@@ -7,12 +7,12 @@ import type { BundledPluginEntry } from "./loaders/bundled";
 export const BUNDLED_PLUGINS: Readonly<Record<string, BundledPluginEntry>> = {
   "scalius.bangladesh": {
     version: "2.3.0",
-    sha256: "f288ca827de46ef918258abf391d7dbb80dee51c8c59b772b53c88a96c8d753b",
+    sha256: "48cc572d6e31e08aae98608e42e3c3dee795ba745f90a63cf644cb381233ddec",
     load: () => import("../../../../plugins/bangladesh/src/index"),
   },
   "scalius.noor": {
     version: "2.1.0",
-    sha256: "b1acc095acde6fda0b03345c4a534b2f6045a94dec32337aabbd517afba964fc",
+    sha256: "a8bbd0c03dff8848f62188d14e95418c94f6fe98bf43f8681fed5372e6153e12",
     draws: {"noor_hero":["eyebrow"],"noor_products_tabs":["eyebrow","text","cta"],"noor_products_grid":["eyebrow","text","cta"],"noor_products_rail":["eyebrow","text","cta"],"noor_tiles_categories":["eyebrow","text","cta"],"noor_tiles_cards":["eyebrow","text","cta"],"noor_promo_tiles":["heading","eyebrow","text","cta"],"noor_look":["eyebrow","text","cta"],"noor_sale":["eyebrow","text","cta"],"noor_promises":["heading","eyebrow","text"],"noor_story":["eyebrow","cta"],"noor_text":["eyebrow","cta"],"noor_specifications":["eyebrow","text"],"noor_faq":["eyebrow","text","cta"],"noor_signup":["eyebrow"]},
     load: () => import("../../../../plugins/noor/src/index"),
   },

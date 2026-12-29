@@ -606,10 +606,28 @@ export const LIMITS = /* @__PURE__ */ (() => ({
       floor: 1, ceiling: 10, ceilingWhy: "a checkout form with more is not usable", fixed: true,
     }),
     stagedPerVisitor: limit({
-      means: "Files one visitor can have waiting before they order.",
+      means: "Files one person can have waiting: before they order, or with one app.",
       costs: { dbRowsWrittenPerDay: [90_000, 500] },
       from: "Estimate: 5 rows written a file, 100 such visitors a day",
       floor: 1, ceiling: 60, ceilingWhy: "more is abuse, not shopping",
+    }),
+    pageBytesPerPerson: limit({
+      means: "Files one person may have waiting with one app, given on its own pages, together.",
+      costs: {},
+      from: "The same everywhere: ten of a phone's photos",
+      floor: 50 * MIB, ceiling: 50 * MIB, ceilingWhy: "a page takes a few photos, not an archive",
+    }),
+    pageBytesPerApp: limit({
+      means: "Files people may have waiting with one app, given on its own pages, together.",
+      costs: {},
+      from: "The same everywhere: twenty people at their most",
+      floor: 1_024 * MIB, ceiling: 1_024 * MIB, ceilingWhy: "files are handed over, not archived",
+    }),
+    pageBytesPerStore: limit({
+      means: "The same for all apps of the store together.",
+      costs: {},
+      from: "The same everywhere: under half of the 10 GB a free account keeps",
+      floor: 4_096 * MIB, ceiling: 4_096 * MIB, ceilingWhy: "the storage is the store's own photos first",
     }),
     sweepPerRun: limit({
       means: "Unused files one run removes.",

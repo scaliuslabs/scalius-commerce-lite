@@ -186,7 +186,7 @@ const grantSchema = z.object({
   adminScreens: z.boolean().openapi({ description: "Runs its own code in full screens of the dashboard, each in a sealed frame without the dashboard's cookies, storage or network." }),
   storefrontPixel: z.boolean().openapi({ description: "Runs a pixel that hears buyer events on every page, checkout included, in a sandboxed frame, once the buyer's consent allows it." }),
   storefrontBuyerPages: z.boolean().openapi({ description: "Draws its header or footer on the buyer's account, receipt and order pages, rebuilt inert inside a shadow root: no app code runs there and nothing it draws takes input." }),
-  buyerFiles: z.boolean().openapi({ description: "Asks buyers to upload files (a checkout attribute or line input of type file): it receives their files." }),
+  buyerFiles: z.boolean().openapi({ description: "Asks buyers for files (a checkout attribute or line input of type file, or a form on one of its pages): it receives them." }),
   requiredQuestions: z.array(z.string()).openapi({ description: "Buyer questions an order cannot be placed without: attribute.<key> (a required checkout attribute) or line.<key> (a line input that needs a decision). One not granted is asked as an optional question." }),
   features: z.array(z.string()).openapi({ description: "The app's features that are on (empty for apps that declare none)." }),
   messageRecipients: z.array(z.string()).openapi({ description: "Fields of the app's own records (<object>.<field>) whose email addresses or phone numbers it may message." }),

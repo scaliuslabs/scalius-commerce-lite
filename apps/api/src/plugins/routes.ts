@@ -15,7 +15,9 @@
 // plugin gets `request.customer = { id, roles }` (its own roles), never the cookie.
 // A public route that declares `needs` runs only for a buyer who proved it: the
 // order the page names, by the receipt this browser holds or the account it is
-// saved to (`request.order`), or a sign-in. The store answers everybody else.
+// saved to (`request.order`), or a sign-in. The store answers everybody else,
+// before a byte of the body is read. Such a route may also declare `files`: its
+// form's files are kept first and handed over as `request.files` (page-files.ts).
 //
 // The platform owns the edges: only active plugins answer; only declared
 // routes and methods; bodies are capped; request headers are filtered (no
@@ -36,6 +38,7 @@ import {
   APP_FORM_TOKEN_PURPOSE,
   appFormSessionOfCookie,
   isCrossSiteSendableEncoding,
+  isMultipartForm,
   verifyAppFormToken,
 } from "@scalius/shared/plugins/app-form";
 import { deriveRuntimeSecret, readMasterSecret } from "@scalius/shared/runtime-secrets";
@@ -43,8 +46,9 @@ import { STOREFRONT_CORE_ROUTES } from "@scalius/shared/storefront-routes";
 import { ANSWER_CSP } from "@scalius/shared/http-security";
 import { contentDispositionAttachment } from "@scalius/shared/digital";
 import { PLUGIN_FILE_ID_PATTERN } from "@scalius/shared/plugins/ids";
+import { mayTakeFile } from "@scalius/shared/plugins/uploads";
 import type { findAppFile } from "@scalius/core/modules/app-files";
-import type { PluginRouteRequest } from "@scalius/plugin-sdk";
+import type { PluginFile, PluginRouteRequest } from "@scalius/plugin-sdk";
 import type { PluginCustomerRole } from "@scalius/shared/plugins/customer-roles";
 import { adminAuthMiddleware } from "../middleware/admin-auth";
 import { dashboardOriginGuardMiddleware } from "../middleware/cookie-origin-guard";
@@ -55,6 +59,7 @@ import { PayloadTooLargeError, readLimitedText } from "@scalius/shared/request-b
 import { APP_SCREEN_HEADER, isAppRouteSubpath, readAppScreenHeader } from "@scalius/shared/plugins/route-path";
 import { appSignInAuth, unlessAppSignIn } from "./app-sign-in";
 import type { PluginHostOptions, PluginInvocationFailure } from "./host";
+import { dropPageFiles, keepPageFiles, noPageFiles, pageFileRefusal, readPageForm, withinPageFileRate, type PageFileGiver, type PageForm } from "./page-files";
 import { staffInApp } from "./staff-in-app";
 
 export type PluginRouteSurface = "admin" | "public" | "webhooks";
@@ -189,6 +194,10 @@ function jsonError(status: number, code: string, message: string, headers: Recor
   });
 }
 
+/** The same for an answer about one person: never kept anywhere. */
+const privateError = (status: number, code: string, message: string, headers: Record<string, string> = {}): Response =>
+  jsonError(status, code, message, { "Cache-Control": "private, no-store", ...headers });
+
 const FAILURE_STATUS: Record<PluginInvocationFailure, { status: number; code: string; message: string }> = {
   inactive: { status: 404, code: "not_found", message: "This app is not available." },
   outdated: { status: 503, code: "app_updating", message: "The app was just updated. Try again in a few seconds." },
@@ -313,29 +322,53 @@ export async function handlePluginRoute(c: Context<{ Bindings: Env }>, deps: Plu
     }
   }
 
-  let raw: string | null;
-  try {
-    raw = (await readLimitedText(c.req.raw, PLUGIN_ROUTE_BODY_LIMITS[target.surface])) || null;
-  } catch (error) {
-    if (error instanceof PayloadTooLargeError) return jsonError(413, "payload_too_large", "The request body is too large.");
-    throw error;
-  }
-  const parsed = parseBody(raw, c.req.header("content-type") ?? "");
-  if (!parsed.ok) return jsonError(400, "invalid_json", "The request body is not valid JSON.");
   const user = target.surface === "admin" ? (c.get("user") as { id?: string } | undefined) : undefined;
   const proxied = target.surface === "public" && Boolean(c.req.header(PLUGIN_APP_PROXY_HEADER)) && installation.manifest.storefront.proxy;
-  if (proxied && !(await appFormVerified(c.env as unknown as Record<string, unknown>, target.pluginId, method, c.req.header("cookie"), c.req.header("content-type"), parsed.body))) {
-    return jsonError(403, "form_expired", "This form has expired. Reload the page and try again.");
-  }
   const customer = proxied ? await proxiedCustomer(c, db, target.pluginId) : null;
-  const needs = target.surface === "public" ? installation.manifest.routes.public.find((entry) => entry.name === target.name)?.needs : undefined;
+  const { needs, files: fileFields } = (target.surface === "public" && installation.manifest.routes.public.find((entry) => entry.name === target.name)) || {};
   let order: string | null = null;
   if (needs) {
     if (needs === "order" && proxied) {
       const { proveBuyerOrder } = await import("@scalius/core/modules/orders");
       order = await proveBuyerOrder(db, { orderId: url.searchParams.get("order"), receiptToken: c.req.header(RECEIPT_TOKEN_HEADER), customerId: customer?.id });
     }
-    if (needs === "order" ? !order : !customer) return jsonError(401, PROOF_NEEDED[needs].code, PROOF_NEEDED[needs].message, { "Cache-Control": "private, no-store" });
+    if (needs === "order" ? !order : !customer) return privateError(401, PROOF_NEEDED[needs].code, PROOF_NEEDED[needs].message);
+  }
+
+  const contentType = c.req.header("content-type") ?? "";
+  // The person is proven: from here on their form may be larger, and hold files.
+  const giver: PageFileGiver | null = fileFields && method === "POST" && isMultipartForm(contentType)
+    ? { appId: target.pluginId, route: target.name, customerId: customer?.id ?? null, orderId: order } : null;
+  if (giver && !(await withinPageFileRate(c.env, giver))) {
+    return privateError(429, "rate_limited", "Too many files. Try again in a minute.", { "Retry-After": String(RATE_LIMIT_WINDOW_SECONDS) });
+  }
+  let raw: string | null = null;
+  let form: PageForm | null = null;
+  try {
+    if (giver) form = await readPageForm(c.req.raw, fileFields!);
+    else raw = (await readLimitedText(c.req.raw, PLUGIN_ROUTE_BODY_LIMITS[target.surface])) || null;
+  } catch (error) {
+    if (error instanceof PayloadTooLargeError) return jsonError(413, "payload_too_large", "The request body is too large.");
+    throw error;
+  }
+  if (giver && !form) return privateError(400, "invalid_form", "The form could not be read.");
+  const parsed = form ? { ok: true as const, body: form.body } : parseBody(raw, contentType);
+  if (!parsed.ok) return jsonError(400, "invalid_json", "The request body is not valid JSON.");
+  if (proxied && !(await appFormVerified(c.env as unknown as Record<string, unknown>, target.pluginId, method, c.req.header("cookie"), contentType, parsed.body))) {
+    return jsonError(403, "form_expired", "This form has expired. Reload the page and try again.");
+  }
+  const { PluginHost } = await import("./host");
+  const host = new PluginHost({ env: c.env, ctx: c.executionCtx as unknown as ExecutionContext, db, ...(deps.loaderFor ? { loaderFor: deps.loaderFor } : {}) });
+  let files: Record<string, PluginFile[]> | undefined = fileFields && noPageFiles(fileFields);
+  if (giver && form!.given.size > 0) {
+    try {
+      files = await keepPageFiles(db, c.env, giver, fileFields!, form!.given);
+    } catch (error) {
+      const refusal = pageFileRefusal(error);
+      if (!refusal) throw error;
+      if (refusal.code === "uploads_full") host.notice(installation, `route:public/${target.name}`, ["The store cannot keep more files people send this app: delete those it is done with (ctx.files.delete), or keep them for a shorter time (ttlSeconds)."]);
+      return privateError(refusal.status, refusal.code, refusal.message);
+    }
   }
   const request: PluginRouteRequest = {
     method,
@@ -348,12 +381,13 @@ export async function handlePluginRoute(c: Context<{ Bindings: Env }>, deps: Plu
     rights,
     customer,
     ...(order ? { order: { id: order } } : {}),
+    ...(files ? { files } : {}),
     routes: target.surface === "public" ? STOREFRONT_CORE_ROUTES : null,
   };
 
-  const { PluginHost } = await import("./host");
-  const host = new PluginHost({ env: c.env, ctx: c.executionCtx as unknown as ExecutionContext, db, ...(deps.loaderFor ? { loaderFor: deps.loaderFor } : {}) });
   const outcome = await host.invokeRoute(installation, target.surface, target.name, request, user?.id ? { operator: { userId: user.id } } : {});
+  // A form the app refused leaves nothing behind.
+  if (files && (outcome.value?.status ?? 500) >= 400) await dropPageFiles(db, c.env, files);
   if (!outcome.ok || !outcome.value) {
     const failure = FAILURE_STATUS[outcome.failure ?? "error"];
     // Staff see the app's own reason (masked like its log); buyers never do.
@@ -393,9 +427,13 @@ export async function handlePluginRoute(c: Context<{ Bindings: Env }>, deps: Plu
   if (fileId) {
     const { findAppFile } = await import("@scalius/core/modules/app-files");
     const file = await findAppFile(db, target.pluginId, fileId);
-    const answer = file && await fileResponse(c.env, file, { status, headers, seen: c.req.header("if-none-match") });
+    const theirs = file !== null && mayTakeFile(file.givenBy, { customerId: customer?.id ?? null, orderId: order });
+    if (file?.givenBy) headers.set("Cache-Control", "private, no-store");
+    const answer = theirs && await fileResponse(c.env, file, { status, headers, seen: c.req.header("if-none-match") });
     if (answer) return answer;
-    host.notice(installation, `route:${target.surface}/${target.name}`, [`The route answered the file ${fileId}, which was deleted, ended or never was. Make the next one before you delete it.`]);
+    host.notice(installation, `route:${target.surface}/${target.name}`, [file && !theirs
+      ? `The route answered the file ${fileId}, which somebody else gave: a person's file goes back to them alone. Make it a store photo with media.import_file to show it.`
+      : `The route answered the file ${fileId}, which was deleted, ended or never was. Make the next one before you delete it.`]);
     return jsonError(404, "not_found", "This file is not available.");
   }
   const empty = status === 204 || status === 205 || status === 304 || method === "HEAD";
@@ -457,6 +495,8 @@ export function createPluginRoutes(deps: PluginRouteDependencies = {}) {
   app.use("/plugins/:pluginId/admin/*", unlessAppSignIn(adminAuthMiddleware));
   app.use("/plugins/:pluginId/files/*", privateNoStore, dashboardOriginGuardMiddleware, adminAuthMiddleware);
   app.get("/plugins/:pluginId/files/:fileId", handleStaffFile);
+  // On its own for its body: a form with files is larger (runtime/route-limits.ts).
+  app.post("/plugins/:pluginId/public/*", (c) => handlePluginRoute(c, deps));
   app.all("/plugins/*", (c) => handlePluginRoute(c, deps));
   return app;
 }

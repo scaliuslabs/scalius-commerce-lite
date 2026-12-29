@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "b5b4b496-c0db-43eb-b977-6ae450e3c1f8",
-  "prevId": "1b042a99-283b-4e26-a6c9-12ef2d610e44",
+  "id": "03ec8c31-d8c0-4d6a-88a0-4155f3df328a",
+  "prevId": "b5b4b496-c0db-43eb-b977-6ae450e3c1f8",
   "tables": {
     "account": {
       "name": "account",
@@ -30263,6 +30263,20 @@
           "notNull": false,
           "autoincrement": false
         },
+        "customer_id": {
+          "name": "customer_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "integer",
@@ -30276,19 +30290,38 @@
         "buyer_uploads_orphan_idx": {
           "name": "buyer_uploads_orphan_idx",
           "columns": [
-            "created_at"
+            "expires_at"
           ],
           "isUnique": false,
-          "where": "\"buyer_uploads\".\"order_id\" IS NULL"
+          "where": "\"buyer_uploads\".\"attached_at\" IS NULL"
         },
         "buyer_uploads_uploader_idx": {
           "name": "buyer_uploads_uploader_idx",
           "columns": [
             "uploader_key",
-            "created_at"
+            "expires_at",
+            "size_bytes"
           ],
           "isUnique": false,
-          "where": "\"buyer_uploads\".\"order_id\" IS NULL"
+          "where": "\"buyer_uploads\".\"attached_at\" IS NULL"
+        },
+        "buyer_uploads_page_idx": {
+          "name": "buyer_uploads_page_idx",
+          "columns": [
+            "app_id",
+            "expires_at",
+            "size_bytes"
+          ],
+          "isUnique": false,
+          "where": "\"buyer_uploads\".\"target\" = 'page'"
+        },
+        "buyer_uploads_customer_idx": {
+          "name": "buyer_uploads_customer_idx",
+          "columns": [
+            "customer_id"
+          ],
+          "isUnique": false,
+          "where": "\"buyer_uploads\".\"customer_id\" IS NOT NULL"
         },
         "buyer_uploads_order_idx": {
           "name": "buyer_uploads_order_idx",
@@ -30322,11 +30355,11 @@
         },
         "buyer_uploads_target_check": {
           "name": "buyer_uploads_target_check",
-          "value": "\"buyer_uploads\".\"target\" IN ('line', 'attribute', 'admin')"
+          "value": "\"buyer_uploads\".\"target\" IN ('line', 'attribute', 'admin', 'page')"
         },
         "buyer_uploads_target_product": {
           "name": "buyer_uploads_target_product",
-          "value": "(\"buyer_uploads\".\"target\" = 'line' AND \"buyer_uploads\".\"product_id\" IS NOT NULL) OR (\"buyer_uploads\".\"target\" IN ('attribute', 'admin') AND \"buyer_uploads\".\"product_id\" IS NULL)"
+          "value": "(\"buyer_uploads\".\"target\" = 'line' AND \"buyer_uploads\".\"product_id\" IS NOT NULL) OR (\"buyer_uploads\".\"target\" IN ('attribute', 'admin', 'page') AND \"buyer_uploads\".\"product_id\" IS NULL)"
         },
         "buyer_uploads_r2_key_private": {
           "name": "buyer_uploads_r2_key_private",
@@ -30354,7 +30387,11 @@
         },
         "buyer_uploads_attach_shape": {
           "name": "buyer_uploads_attach_shape",
-          "value": "(\"buyer_uploads\".\"order_id\" IS NULL AND \"buyer_uploads\".\"order_item_id\" IS NULL AND \"buyer_uploads\".\"attached_at\" IS NULL) OR (\"buyer_uploads\".\"order_id\" IS NOT NULL AND \"buyer_uploads\".\"attached_at\" IS NOT NULL AND \"buyer_uploads\".\"target\" <> 'admin' AND (\"buyer_uploads\".\"target\" = 'line') = (\"buyer_uploads\".\"order_item_id\" IS NOT NULL))"
+          "value": "(\"buyer_uploads\".\"attached_at\" IS NULL AND \"buyer_uploads\".\"order_item_id\" IS NULL AND (\"buyer_uploads\".\"order_id\" IS NULL OR \"buyer_uploads\".\"target\" = 'page')) OR (\"buyer_uploads\".\"attached_at\" IS NOT NULL AND \"buyer_uploads\".\"order_id\" IS NOT NULL AND \"buyer_uploads\".\"target\" IN ('line', 'attribute') AND (\"buyer_uploads\".\"target\" = 'line') = (\"buyer_uploads\".\"order_item_id\" IS NOT NULL))"
+        },
+        "buyer_uploads_page_person": {
+          "name": "buyer_uploads_page_person",
+          "value": "(\"buyer_uploads\".\"target\" = 'page' AND (\"buyer_uploads\".\"customer_id\" IS NOT NULL OR \"buyer_uploads\".\"order_id\" IS NOT NULL)) OR (\"buyer_uploads\".\"target\" <> 'page' AND \"buyer_uploads\".\"customer_id\" IS NULL)"
         }
       }
     },

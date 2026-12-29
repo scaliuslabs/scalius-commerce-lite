@@ -24,13 +24,15 @@ export type PluginRouteTextType = (typeof PLUGIN_ROUTE_TEXT_TYPES)[number];
 const EXTENSIONS: Readonly<Record<PluginFileType, string>> = {
   "text/csv": "csv", "text/plain": "txt", "application/json": "json", "application/xml": "xml", "application/pdf": "pdf",
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx", "image/png": "png", "image/jpeg": "jpg",
+  "image/webp": "webp",
 };
-/** The bytes a file of the type starts with; a type of text has none. */
-const SIGNATURES: Readonly<Partial<Record<PluginFileType, readonly number[]>>> = {
+/** The bytes a file of the type starts with (null: any byte); a type of text has none. */
+const SIGNATURES: Readonly<Partial<Record<PluginFileType, readonly (number | null)[]>>> = {
   "application/pdf": [0x25, 0x50, 0x44, 0x46, 0x2d],
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [0x50, 0x4b, 0x03, 0x04],
   "image/png": [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
   "image/jpeg": [0xff, 0xd8, 0xff],
+  "image/webp": [0x52, 0x49, 0x46, 0x46, null, null, null, null, 0x57, 0x45, 0x42, 0x50],
 };
 
 /** Whether `ctx.files.read` reads it: slices are text. */
@@ -39,7 +41,7 @@ export const isTextFile = (mediaType: string): boolean => (PLUGIN_FILE_TYPES as 
 /** Why a file cannot be of the type it was given, from its first bytes; null when it can. */
 export function pluginFileTypeProblem(mediaType: PluginFileType, start: Uint8Array): string | null {
   const signature = SIGNATURES[mediaType];
-  return !signature || signature.every((byte, index) => start[index] === byte) ? null : `What was given is no ${mediaType} file: its first bytes are something else.`;
+  return !signature || signature.every((byte, index) => byte === null || start[index] === byte) ? null : `What was given is no ${mediaType} file: its first bytes are something else.`;
 }
 
 /** `data` as bytes, or a message for `files_invalid`. */

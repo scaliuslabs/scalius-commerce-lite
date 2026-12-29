@@ -43,10 +43,13 @@ import {
     MEDIA_MULTIPART_PART_SIZE_BYTES,
     MEDIA_SIGNATURE_READ_BYTES,
 } from "@scalius/shared/media-policy";
-import { ValidationError } from "@scalius/core/errors";
+import { AppError, ValidationError } from "@scalius/core/errors";
 
 import { readExactMediaPart, readMediaVariantsForm } from "./media-upload-body";
+import { importMediaFromAppFile } from "./media-app-file";
 import { importMediaFromUrl } from "./media-url-import";
+import { requestAppId } from "./request-actor";
+import { PLUGIN_FILE_ID_PATTERN } from "@scalius/shared/plugins/ids";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
@@ -218,6 +221,32 @@ app.openapi(importUrlRoute, async (c) => {
         filename: input.filename,
         folderId: input.folderId,
     });
+    return created(c, { file: fileWire(file) });
+});
+
+const importFileRoute = createRoute({
+    method: "post",
+    path: "/uploads/import-file",
+    tags: ["Admin - Media"],
+    summary: "Make one of the app's own files a photo of the store",
+    description: "Apps only. Puts a photo from the calling app's own files (`ctx.files`: one a person gave its page, or one it made or fetched) into the store's Files, where products and pages can show it. JPEG, PNG or WebP by its bytes, up to 20 MiB. The photo is stored without what a phone writes into it (the place, the time, the device), and must be whole. The app's file stays as it was: delete it with ctx.files.delete when it is no longer needed. Another app's file, a deleted or an ended one is not found.",
+    operationId: "dashboard.media.import_file",
+    permission: PERMISSIONS.MEDIA_UPLOAD,
+    agent: { batch: "forbidden", principals: ["app"] },
+    when: "Use when an app shows a photo it was given or made on a product or page.",
+    request: { body: jsonBody(z.object({
+        fileId: z.string().regex(PLUGIN_FILE_ID_PATTERN).openapi({ description: "The file's `id`, from `request.files` or `ctx.files`." }),
+        filename: z.string().trim().min(1).max(200).optional().openapi({ description: "Its name in Files; left out, the file's own. The extension follows the photo's type." }),
+        folderId: z.string().min(8).max(160).nullable().optional(),
+    })) },
+    responses: { 201: jsonResponse("The store's photo", successEnvelope(z.object({ file: mediaSchema }))) },
+    errors: [403, 404, 409, 503],
+});
+app.openapi(importFileRoute, async (c) => {
+    const { fileId, filename, folderId } = c.req.valid("json");
+    const appId = requestAppId(c);
+    if (!appId) throw new AppError(403, "app_principal_required", "Only an app puts its own files into the store's photos.");
+    const file = await importMediaFromAppFile({ db: c.get("db"), bucket: c.env.BUCKET, appId, fileId, filename, folderId });
     return created(c, { file: fileWire(file) });
 });
 

@@ -26600,7 +26600,8 @@
      "navigate"
     ],
     "targets": [
-     "store"
+     "store",
+     "app-page"
     ],
     "images": "asset",
     "maxNodes": 200,
@@ -30966,6 +30967,7 @@
      ],
      "form": [
       "action",
+      "enctype",
       "method"
      ],
      "img": [
@@ -30979,6 +30981,7 @@
       "width"
      ],
      "input": [
+      "accept",
       "autocomplete",
       "checked",
       "disabled",
@@ -30987,6 +30990,7 @@
       "maxlength",
       "min",
       "minlength",
+      "multiple",
       "name",
       "pattern",
       "placeholder",
@@ -31150,6 +31154,7 @@
      "checkbox",
      "date",
      "email",
+     "file",
      "hidden",
      "number",
      "radio",
@@ -31175,6 +31180,9 @@
       "auto",
       "ltr",
       "rtl"
+     ],
+     "enctype": [
+      "multipart/form-data"
      ],
      "fetchpriority": [
       "auto",

@@ -1,8 +1,9 @@
 // An app's files (`ctx.files`, @scalius/shared/plugins/uploads): those it makes
-// (schema/app-files.ts) and those staff gave its admin forms (the
-// buyer-uploads store, target `admin`), read and handed out one way. Only their
-// app reads them: another app's id, a buyer's upload, an ended or a deleted
-// file are the same `files_not_found`. Logs carry ids only.
+// (schema/app-files.ts) and those staff gave its admin forms or a person one of
+// its pages (the uploads store, targets `admin` and `page`), read and handed out
+// one way. Only their app reads them: another app's id, a buyer's answer at
+// checkout, an ended or a deleted file are the same `files_not_found`. Logs
+// carry ids only.
 //
 // Deleting a file ends it now and leaves its bytes to the sweep a little
 // later, so a feed swapped while a reader is in the middle of it is still read
@@ -10,7 +11,6 @@
 import type { Database } from "@scalius/database/client";
 import { appFiles, buyerUploads } from "@scalius/database/schema";
 import { sha256Hex } from "@scalius/shared/hash";
-import { BUYER_UPLOAD_ORPHAN_SECONDS } from "@scalius/shared/buyer-uploads";
 import { storeLimits } from "@scalius/shared/capacity";
 import {
   pluginUploadReadBounds,
@@ -21,9 +21,9 @@ import {
 } from "@scalius/shared/plugins/uploads";
 import { PLUGIN_FILE_LIMITS, isTextFile, pluginFileTypeProblem, type CheckedPluginFile } from "@scalius/shared/plugins/app-files";
 import { PLUGIN_FILE_ID_PATTERN, PLUGIN_FILE_ID_RULE } from "@scalius/shared/plugins/ids";
-import { and, asc, count, eq, gt, isNull, lt, sql, sum } from "drizzle-orm";
+import { and, asc, count, eq, gt, inArray, lt, sql, sum } from "drizzle-orm";
 import { AppError } from "../../errors";
-import { newBuyerUploadId } from "../buyer-uploads";
+import { deleteUploads, newBuyerUploadId } from "../buyer-uploads";
 
 /** A refusal of `ctx.files`: the bridge hands `fileCode` to the app as its sealed error code. */
 export class AppFileError extends AppError {
@@ -91,10 +91,13 @@ const liveRow = (db: Database, appId: string, id: string, now: number) => db.sel
 
 function viewOf(row: AppFileRow): PluginFile {
     return {
-        id: row.id, name: row.name, mediaType: row.mediaType as PluginFileType, sizeBytes: row.sizeBytes, route: null,
+        id: row.id, name: row.name, mediaType: row.mediaType as PluginFileType, sizeBytes: row.sizeBytes, route: null, givenBy: null,
         createdAt: iso(row.createdAt), expiresAt: iso(row.expiresAt),
     };
 }
+
+/** A file somebody gave the app itself: staff its admin form, a person its page. A buyer's answer at checkout is read with its order. */
+const givenTo = (appId: string, id: string) => and(eq(buyerUploads.id, id), eq(buyerUploads.appId, appId), inArray(buyerUploads.target, ["admin", "page"]))!;
 
 /** One of the app's files with where its bytes are, or null. */
 export async function findAppFile(db: Database, appId: string, idInput: unknown, now = nowSeconds()): Promise<OwnAppFile | null> {
@@ -105,12 +108,12 @@ export async function findAppFile(db: Database, appId: string, idInput: unknown,
         const pieces = storedPieces(row).map(([key, bytes]) => ({ key: prefixOf(appId, id) + key, bytes }));
         return { ...viewOf(row), pieces, etag: `"${(await sha256Hex(`${id}:${row.revision}`)).slice(0, 32)}"` };
     }
-    const row = await db.select().from(buyerUploads)
-        .where(and(eq(buyerUploads.id, id), eq(buyerUploads.appId, appId), eq(buyerUploads.target, "admin"), isNull(buyerUploads.orderId))).get();
-    if (!row || row.createdAt < now - BUYER_UPLOAD_ORPHAN_SECONDS) return null;
+    const row = await db.select().from(buyerUploads).where(and(givenTo(appId, id), gt(buyerUploads.expiresAt, now))).get();
+    if (!row) return null;
     return {
         id, name: row.filename, mediaType: row.mediaType as PluginFileType, sizeBytes: row.sizeBytes, route: row.fieldKey.slice(appId.length + 1),
-        createdAt: iso(row.createdAt), expiresAt: iso(row.createdAt + BUYER_UPLOAD_ORPHAN_SECONDS),
+        createdAt: iso(row.createdAt), expiresAt: iso(row.expiresAt),
+        givenBy: row.target === "page" ? { customerId: row.customerId, orderId: row.orderId } : null,
         pieces: [{ key: row.r2Key, bytes: row.sizeBytes }], etag: `"${row.sha256.slice(0, 32)}"`,
     };
 }
@@ -208,7 +211,7 @@ function olderRun(run: AppFileStep, last: AppFileStep): boolean {
  */
 export async function appendAppFile(db: Database, bucket: R2Bucket, appId: string, idInput: unknown, bytes: Uint8Array, run: AppFileStep | null): Promise<PluginFile> {
     const id = requireFileId(idInput);
-    if (!id.startsWith("fil_")) invalid("A file staff gave a form is theirs as they gave it: make a new one with ctx.files.create.");
+    if (!id.startsWith("fil_")) invalid("A file somebody gave is theirs as they gave it: make a new one with ctx.files.create.");
     const key = newPieceKey();
     const limit = storeLimits().plugins.fileBytes;
     let stored = false;
@@ -299,19 +302,15 @@ const endFiles = (db: Database, which: ReturnType<typeof and>) => {
 export async function deleteAppFile(db: Database, bucket: R2Bucket | undefined, appId: string, idInput: unknown): Promise<boolean> {
     const id = requireFileId(idInput);
     if (id.startsWith("fil_")) return (await endFiles(db, and(eq(appFiles.id, id), eq(appFiles.pluginId, appId), gt(appFiles.revision, 0)))).length > 0;
-    const [row] = await db.delete(buyerUploads)
-        .where(and(eq(buyerUploads.id, id), eq(buyerUploads.appId, appId), eq(buyerUploads.target, "admin"), isNull(buyerUploads.orderId)))
-        .returning({ r2Key: buyerUploads.r2Key });
-    if (!row) return false;
-    await bucket?.delete(row.r2Key).catch((error: unknown) => {
-        console.error(`[app-files] ${id} not deleted from storage:`, error instanceof Error ? error.name : "unknown error");
-    });
-    return true;
+    return (await deleteUploads(db, bucket, givenTo(appId, id))).length > 0;
 }
 
-/** Ends every file the app made, in the batch that deletes the app's data; the sweep removes them. */
-export const endAppFilesStatement = (db: Database, appId: string) => db.update(appFiles).set({ expiresAt: sql`unixepoch()` })
-    .where(and(eq(appFiles.pluginId, appId), gt(appFiles.expiresAt, sql`unixepoch()`)));
+/** Ends every file the app made or was given on its pages, in the batch that deletes the app's data; the sweeps remove them. */
+export const endAppFilesStatements = (db: Database, appId: string) => [
+    db.update(appFiles).set({ expiresAt: sql`unixepoch()` }).where(and(eq(appFiles.pluginId, appId), gt(appFiles.expiresAt, sql`unixepoch()`))),
+    db.update(buyerUploads).set({ expiresAt: sql`unixepoch()` })
+        .where(and(eq(buyerUploads.appId, appId), eq(buyerUploads.target, sql.raw("'page'")), gt(buyerUploads.expiresAt, sql`unixepoch()`))),
+];
 
 /** Whether a file waits to be removed: one column of the cron's one due-work statement, one step of an index. */
 export const appFileDueProbe = (db: Database) => db.select({ id: appFiles.id }).from(appFiles)
