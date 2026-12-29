@@ -1,0 +1,47 @@
+/* A product over its list (product-sheet.ts): 48 of the list stay in sight on a phone; 520 wide in the middle of a computer. */
+.product-sheet {
+  --sheet-width: 32.5rem;
+}
+
+.product-sheet[data-side="foot"] {
+  block-size: calc(100dvh - 3rem);
+  max-block-size: none;
+}
+
+@media (min-width: 40rem) {
+  .product-sheet[data-side="foot"] {
+    block-size: min(100dvh - 3rem, 45rem);
+  }
+}
+
+.product-sheet-close {
+  position: absolute;
+  z-index: 50;
+  inset-block-start: 0.5rem;
+  inset-inline-end: 0.5rem;
+  inline-size: var(--theme-control-main);
+  block-size: var(--theme-control-main);
+  border-radius: 9999px;
+  background-color: var(--background);
+  font-size: var(--theme-text-section);
+  line-height: 1;
+}
+
+/* The photo 16:9 across the sheet, the row's own until the product's are there: nothing moves when they come. */
+.product-sheet :is(.gallery-photo, .product-sheet-preview > img) {
+  block-size: calc(100cqi * 9 / 16);
+}
+
+.product-sheet .sheet-middle {
+  container-type: inline-size;
+}
+
+.product-sheet-preview > img {
+  inline-size: 100%;
+  background: var(--muted);
+  object-fit: contain;
+}
+
+.product-sheet-preview > p {
+  padding: calc(var(--theme-space-field) * 2) var(--theme-gutter);
+}

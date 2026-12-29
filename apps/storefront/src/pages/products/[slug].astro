@@ -951,36 +951,10 @@ const productCategoryAnalytics = productCategory
   installStickyColumns();
 </script>
 <script>
-  import type { Product, Category, ProductVariant } from "@/lib/api";
-  import { scheduleNonCriticalAnalytics } from "@/lib/non-critical-analytics";
+  import { productViewed } from "@/lib/buyer-events/product-viewed";
 
-  // `product_viewed` (buyer-events.ts), outside the first paint: the product,
-  // the SKU shown when the page names one price, and its category.
-  document.addEventListener("DOMContentLoaded", () => {
-    const container = document.getElementById("product-container");
-    const { fbProductDetails, fbCategoryDetails, fbVariantsDetails } = container?.dataset ?? {};
-    if (!fbProductDetails || !fbCategoryDetails || !fbVariantsDetails) return;
-    try {
-      const product: Product = JSON.parse(fbProductDetails);
-      const category: Category | null = JSON.parse(fbCategoryDetails);
-      const [variant]: ProductVariant[] = JSON.parse(fbVariantsDetails);
-      // The bus loads then too, off the first paint.
-      scheduleNonCriticalAnalytics(() => {
-        // Each import names what it takes, so neither module ships a namespace of every export.
-        void Promise.all([
-          import("@/lib/buyer-events/bus").then(({ emitBuyerEvent }) => emitBuyerEvent),
-          import("@/lib/buyer-events/lines").then(({ merchandise }) => merchandise),
-        ]).then(([emitBuyerEvent, merchandise]) => {
-          emitBuyerEvent("product_viewed", {
-            merchandise: merchandise({ productId: product.id, variantId: variant?.id ?? null, title: product.name, price: product.discountedPrice }),
-            category: category?.name ?? null,
-          });
-        }, () => undefined);
-      });
-    } catch (error: unknown) {
-      console.error("product_viewed: the page's product data did not parse", error);
-    }
-  });
+  // Outside the first paint.
+  document.addEventListener("DOMContentLoaded", () => productViewed(document.getElementById("product-container")));
 </script>
 
 <style is:inline>

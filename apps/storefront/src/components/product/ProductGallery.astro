@@ -275,21 +275,21 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
     display: none;
   }
 
-  @media (max-width: 63.99rem) {
+  @container product (max-width: 62.99rem) {
     .gallery-strip-box[data-phone] {
       display: block;
       margin-block-start: var(--theme-space-pair);
     }
   }
 
-  @media (max-width: 47.99rem) {
+  @container product (max-width: 46.99rem) {
     .gallery-strip-box {
       margin-inline: var(--theme-gutter);
     }
   }
 
   /* ── On a computer ── */
-  @media (min-width: 64rem) {
+  @container product (min-width: 63rem) {
     .gallery {
       --photo-room: calc(100svh - var(--header-height, 4.5rem) - 3rem);
     }

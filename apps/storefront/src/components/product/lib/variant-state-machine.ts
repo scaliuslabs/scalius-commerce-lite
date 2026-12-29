@@ -107,7 +107,7 @@ export function valuePhotos(option: ProductOptionDefinition, variants: readonly 
 }
 
 /**
- * The choice a page opens with (rules/catalog/opening-choice.md): what is
+ * The choice a page opens with: what is
  * chosen by looking (the first one that can be bought: the photo needs one),
  * and an option with one value, which is no choice. Every other question, a
  * size above all, stays open: a size nobody looked at comes back at the shop's
