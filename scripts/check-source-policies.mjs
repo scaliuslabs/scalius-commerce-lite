@@ -514,6 +514,7 @@ export const policies = [
       "apps/storefront/src/lib/catalog-paging.ts": "HTML the storefront's own server rendered (Astro escapes every value), fetched from its own route",
       "apps/storefront/src/lib/receipt-download-poll.ts": "HTML the storefront's own server rendered (Astro escapes every value), fetched from its own route",
       "apps/storefront/src/lib/theme-preview-bridge.ts": "HTML the storefront's own server rendered (Astro escapes every value), fetched from its own route (the theme editor's preview)",
+      "apps/storefront/src/lib/theme-preview-embed.ts": "a script-free copy of the store's own page that the bridge kept in this browser, shown under a policy that runs no script but the page's own (by its hash)",
       "apps/storefront/src/components/conversation/OrderConversationPanel.astro": "code-built markup: every value it interpolates goes through escapeHtml",
       "apps/storefront/src/components/order/DigitalLineDelivery.astro": "code-built markup: every value it interpolates goes through escapeHtml",
       "apps/storefront/src/components/order/ReviewLineAction.astro": "code-built markup: every value it interpolates goes through escapeHtml",

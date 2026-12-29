@@ -229,6 +229,8 @@ export function useThemeDraft({ workspace, refetch, canEdit, apps, staffId = nul
    * earlier save as a conflict.
    */
   const rememberSaved = useCallback((next: SavedDraft) => {
+    // A read that began before this save would put the older draft back.
+    void queryClient.cancelQueries({ queryKey: themeWorkspaceQueryOptions().queryKey });
     queryClient.setQueryData(themeWorkspaceQueryOptions().queryKey, (current) => (current
       ? { ...current, draft: { ...current.draft, theme: next.theme as typeof current.draft.theme, revision: next.revision, basePublishedRevision: next.basePublishedRevision } }
       : current));

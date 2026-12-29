@@ -11,10 +11,12 @@ import { warmThemePreview } from "~/components/admin/online-store/theme-editor/p
 export const Route = createFileRoute("/admin/online-store/theme_/editor")({
   // Runs when the pointer reaches for a link here, then again on the click: the workspace is read afresh and the
   // canvas' session opened. The editor does not wait for a read it has an earlier one of: it takes the newer
-  // draft when that arrives (useThemeDraft), and combines the two if the merchant was faster.
+  // draft when that arrives (useThemeDraft), and combines the two if the merchant was faster. A store seen without a
+  // draft is read again first: the editor makes the first one, and must not make it twice.
   loader: ({ context: { queryClient } }) => {
     const options = themeWorkspaceQueryOptions();
-    const known = queryClient.getQueryData(options.queryKey);
+    const read = queryClient.getQueryData(options.queryKey);
+    const known = read && read.draft.revision > 0 ? read : null;
     const fresh = queryClient.fetchQuery({ ...options, staleTime: INTENT_PREFETCH_MOUNT_GRACE_MS });
     if (known) warmThemePreview(queryClient, known.draft.revision);
     else void fresh.then((workspace) => warmThemePreview(queryClient, workspace.draft.revision)).catch(() => undefined);

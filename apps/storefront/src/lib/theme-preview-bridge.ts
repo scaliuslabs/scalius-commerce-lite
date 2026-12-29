@@ -489,7 +489,7 @@ export const THEME_PREVIEW_BRIDGE_SCRIPT = `(() => {
     const html = "<!doctype html>" + shell.slice(0, shell.lastIndexOf("</")) + (copy.getHTML ? copy.getHTML({ serializableShadowRoots: true }) : copy.innerHTML) + "</html>";
     if (html.length > 1500000) return;
     const pictures = await caches.open(${json(THEME_PREVIEW_PICTURES)});
-    const key = ${json(THEME_PREVIEW_PICTURE_KEY)} + encodeURIComponent(location.pathname);
+    const key = ${json(THEME_PREVIEW_PICTURE_KEY)} + encodeURIComponent(location.pathname + location.search);
     await pictures.delete(key);
     await pictures.put(key, new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8" } }));
     // The oldest go first.

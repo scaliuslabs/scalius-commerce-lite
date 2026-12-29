@@ -144,7 +144,7 @@ function previewSectionsAt(pathname: string): ThemePreviewSectionsRead | null {
  * buyer's own page never draws a draft, whatever asked for it (a frame, a
  * fetch, an object): the cookie is not even read there.
  */
-export function requestThemePreview(astro: { request: Request; locals: object }): RequestPreview | null {
+function requestThemePreview(astro: { request: Request; locals: object }): RequestPreview | null {
   const locals = astro.locals as ThemeLocals;
   if (locals.themePreview !== undefined) return locals.themePreview;
   const { pathname } = new URL(astro.request.url);
