@@ -8,7 +8,11 @@
 //   each message once per message id in the contact's thread). The
 //   subscription check (a GET with `hub.challenge`) is echoed back.
 // - `send`: a staff reply goes out once per idempotency key (its `outbox`
-//   object), answering the channel's message id for receipts.
+//   object), answering the channel's message id for receipts. It takes a photo
+//   beside the words (`sendsPhotos`): an address the channel fetches.
+// - `locateMedia`: where the store fetches a buyer's photo. One that came with
+//   an address is there; for one that came as an id, the account's token opens
+//   it. The store does the fetching, so no photo passes through the app.
 //
 // It also helps the store on the stable inbox operations: on
 // `conversation.message_received` it reads the thread and its line
@@ -23,11 +27,15 @@
 // paid: in words while WhatsApp still takes them, else by the merchant's own
 // template. Every step is keyed by the buyer's message, so a redelivery repeats
 // nothing.
+// Beside each chat in the inbox it shows the sale it is in (`admin.cards` on `conversation`), and its action hands the
+// chat to who presses it (`conversations.update`). Its page lists the sales, each a link to its chat.
 // On the store's pages it shows a chat button (`float.button`, src/storefront.tsx): a link that needs no JavaScript, and
 // with it (src/islands/contact.ts) a panel in the same box.
 // Deterministic and offline: a test fixture, not a shipped app.
 
 import {
+  adminContext,
+  adminLocale,
   defineMessagingProvider,
   definePlugin,
   PLUGIN_API_VERSION,
@@ -38,7 +46,9 @@ import {
   type PluginManifestInput,
   type PluginRouteRequest,
   type PluginRouteResponse,
+  ProviderError,
   t,
+  ui,
 } from "@scalius/plugin-sdk";
 
 export const CHAT_PROVIDER = "acme.chat:channels";
@@ -46,6 +56,8 @@ export const CHAT_PROVIDER = "acme.chat:channels";
 export const LINE_CHANNEL = "acme.chat:line";
 /** The fixture channel's push signature (a test value, not a secret). */
 export const CHAT_WEBHOOK_SIGNATURE = "acme-chat-test-signature";
+/** Where the fixture channel keeps what buyers send, by its media id. */
+export const CHAT_MEDIA_HOST = "media.acme-chat.example";
 export const CHAT_ACKNOWLEDGEMENT = "Thanks for your message! A teammate will reply here shortly.";
 
 export const manifest = {
@@ -58,9 +70,25 @@ export const manifest = {
   // The contact's name and number are protected customer data.
   scopes: ["read_conversations", "write_conversations", "read_customers", "read_customer_names", "read_customer_phones", "read_orders", "write_orders"],
   events: ["conversation.message_received"],
-  routes: { admin: [{ name: "offer", methods: ["POST"] }] },
+  // Where the store may fetch buyers' photos: the channel's own hosts, and the ones it redirects to.
+  allowedHosts: [CHAT_MEDIA_HOST, "*.cdn.acme-chat.example"],
+  routes: {
+    admin: [
+      { name: "offer", methods: ["POST"] },
+      { name: "sale", methods: ["GET"] },
+      { name: "take", methods: ["POST"] },
+      { name: "sales", methods: ["GET"] },
+    ],
+  },
+  admin: {
+    pages: [{ id: "sales", title: "Sales in chats", route: "sales" }],
+    cards: [{ id: "sale", target: "conversation", title: "Sale in this chat", route: "sale" }],
+    actions: [{ id: "take", target: "conversation", label: "Take this chat", route: "take" }],
+  },
   jobs: [{ name: "remind", title: "Remind a buyer to pay" }],
   settings: [
+    { key: "token", label: "Access token", type: "secret", help: "From your chat account. It opens the photos buyers send." },
+    { key: "sales_topic", label: "Topic for sales", type: "text", help: "The key of one of your conversation topics: a chat someone takes is filed under it." },
     { key: "reminder_template", label: "Reminder template", type: "text", help: "The name of a template approved in your WhatsApp account, with the pay link as its one value." },
     { key: "reminder_language", label: "Its language", type: "text", default: "en", help: "As WhatsApp lists it: en, en_US or bn." },
     // The number is the storefront's to know (`public`): the button links to it.
@@ -84,6 +112,7 @@ export const manifest = {
         { key: "to", name: "To", type: "single_line_text" },
         { key: "channel", name: "Channel", type: "single_line_text" },
         { key: "calls", name: "Calls", type: "integer" },
+        { key: "photo", name: "With a photo", type: "boolean" },
       ],
     },
     seen: {
@@ -106,15 +135,16 @@ export const manifest = {
       name: "Acme Chat",
       channels: ["whatsapp", "messenger"],
       customChannels: [{ key: "line", name: "LINE" }],
-      operations: ["verifyWebhook"],
+      operations: ["verifyWebhook", "locateMedia"],
       // The outbox object applies a send once per key.
       dedupesOnIdempotencyKey: true,
+      sendsPhotos: true,
     }],
   },
 } satisfies PluginManifestInput;
 
-// The words are the buyer's, and may carry a pay link: they are handed on and never kept.
-interface OutboxRecord extends Record<string, unknown> { to: string; channel: string; calls: number }
+// The words are the buyer's, and may carry a pay link; a photo's address opens it to anybody: both are handed on and never kept.
+interface OutboxRecord extends Record<string, unknown> { to: string; channel: string; calls: number; photo: boolean }
 
 const channelProvider = defineMessagingProvider({
   async send(input, ctx) {
@@ -124,7 +154,7 @@ const channelProvider = defineMessagingProvider({
     if (sent) {
       await outbox.update(key, { calls: sent.calls + 1 });
     } else {
-      await outbox.put(key, { to: input.to, channel: input.channel, calls: 1 });
+      await outbox.put(key, { to: input.to, channel: input.channel, calls: 1, photo: input.photo !== undefined });
     }
     return { providerRef: `wamid.out.${key}` };
   },
@@ -138,6 +168,12 @@ const channelProvider = defineMessagingProvider({
     const body = JSON.parse(request.rawBody) as { events?: unknown[] };
     if (!Array.isArray(body.events) || body.events.length === 0) return { status: "ignored", reason: "Nothing for the inbox" };
     return { status: "events", events: body.events as never };
+  },
+  async locateMedia({ attachment }, ctx) {
+    if (attachment.url) return { url: attachment.url };
+    const token = ctx.settings.token;
+    if (!token) throw new ProviderError("misconfigured", { en: "Enter the access token of your chat account.", bn: "আপনার চ্যাট অ্যাকাউন্টের অ্যাক্সেস টোকেন দিন।" });
+    return { url: `https://${CHAT_MEDIA_HOST}/${encodeURIComponent(attachment.ref!)}`, headers: { authorization: `Bearer ${String(token)}` } };
   },
 });
 
@@ -172,6 +208,47 @@ async function offer(request: PluginRouteRequest, ctx: PluginContext): Promise<P
     ...deliveryOptions.map((option, index) => `${index + 1}. ${option.name}: ${amount(option.amountMinor)}`),
   ].join("\n"), `acme-chat-offer:${request.headers["idempotency-key"] ?? crypto.randomUUID()}`);
   return { body: { options: deliveryOptions.length } };
+}
+
+const ADMIN_TEXT = {
+  en: { none: "No sale in this chat yet.", buyer: "Buyer", phone: "Phone", state: "State", waiting: "Waiting for the buyer's answer", ordered: "Ordered", open: "Open the chat", taken: "This chat is yours", changed: "The chat changed. Try again.", failed: "The chat could not be taken." },
+  bn: { none: "এই চ্যাটে এখনও কোনো বিক্রি নেই।", buyer: "ক্রেতা", phone: "ফোন", state: "অবস্থা", waiting: "ক্রেতার উত্তরের অপেক্ষায়", ordered: "অর্ডার হয়েছে", open: "চ্যাট খুলুন", taken: "চ্যাটটি এখন আপনার", changed: "চ্যাটটি বদলে গেছে। আবার চেষ্টা করুন।", failed: "চ্যাটটি নেওয়া যায়নি।" },
+} as const;
+
+/** The card beside a chat: what is being sold in it. */
+async function saleCard(request: PluginRouteRequest, ctx: PluginContext): Promise<PluginRouteResponse> {
+  const { id, locale } = adminContext(request);
+  const words = ADMIN_TEXT[locale];
+  const sale = id ? await ctx.objects.sales!.get(id) as Sale | null : null;
+  if (!sale) return { body: ui.view([ui.text(words.none)]) };
+  return { body: ui.view([ui.keyValue([
+    { label: words.buyer, value: sale.name },
+    { label: words.phone, value: sale.phone },
+    { label: words.state, value: sale.chosen_by ? words.ordered : words.waiting },
+  ])]) };
+}
+
+/** Hands the chat to who pressed the button, open again and under the sales topic: as their own rights allow, and only as it was read. */
+async function takeChat(request: PluginRouteRequest, ctx: PluginContext): Promise<PluginRouteResponse> {
+  const { id, locale } = adminContext(request);
+  const words = ADMIN_TEXT[locale];
+  const read = id ? await ctx.api.call("conversations.get", { path: { id } }) : null;
+  if (!id || !read?.ok || !read.data) return { body: ui.result({ toast: { message: words.failed, tone: "critical" } }) };
+  const topic = ctx.settings.sales_topic;
+  const taken = await ctx.api.call("conversations.update", {
+    path: { id },
+    body: { expectedRevision: read.data.conversation.revision, assigneeUserId: request.staffId, status: "open", ...(topic ? { topic: String(topic) } : {}) },
+  });
+  if (taken.ok) return { body: ui.result({ toast: words.taken, refresh: true }) };
+  return { body: ui.result({ toast: { message: taken.error?.code === "conversation_revision_conflict" ? words.changed : words.failed, tone: "critical" } }) };
+}
+
+/** The app's page: its latest sales, each a link to its chat. */
+async function salesPage(request: PluginRouteRequest, ctx: PluginContext): Promise<PluginRouteResponse> {
+  const words = ADMIN_TEXT[adminLocale(request)];
+  const { records } = await ctx.objects.sales!.query({ limit: 20 });
+  return { body: ui.page(records.length === 0 ? [ui.empty(words.none)] : records.map(({ id, data }) =>
+    ui.card(String(data.name), [ui.text(data.chosen_by ? words.ordered : words.waiting), ui.link(words.open, ui.to.resource("conversation", id))]))) };
 }
 
 /** The buyer's number is their choice: the order is placed at the total just quoted, and its pay link goes out. */
@@ -237,7 +314,7 @@ async function onMessage(event: PluginEvent, ctx: PluginContext): Promise<void> 
 export default definePlugin({
   manifest,
   providers: { channels: channelProvider },
-  routes: { admin: { offer } },
+  routes: { admin: { offer, sale: saleCard, take: takeChat, sales: salesPage } },
   jobs: { remind },
   events: { "conversation.message_received": onMessage },
 });

@@ -32,6 +32,8 @@ const TABLE_TOPICS = {
   customer_marketing_consents: "customers",
   conversations: "inbox",
   conversation_messages: "inbox",
+  // A photo that arrived after its message.
+  conversation_channel_photos: "inbox",
   conversation_cart_shares: "inbox",
   product_reviews: "reviews",
   suppliers: "inventory",

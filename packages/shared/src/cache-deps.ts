@@ -1282,6 +1282,7 @@ export const CACHE_DEP_EXEMPT_TABLES: Readonly<Record<string, string>> = {
   conversation_search_terms: PRIVATE,
   conversation_channel_contacts: PRIVATE,
   conversation_channel_messages: PRIVATE,
+  conversation_channel_photos: PRIVATE,
   meta_conversions_logs: PRIVATE,
   meta_capi_purchase_outbox: PRIVATE,
   order_tracking_signals: PRIVATE,

@@ -32,6 +32,7 @@ export {
   readThread,
   resolveBuyerThread,
   updateStaffThread,
+  writeStaffThread,
   type ConversationLine,
   type PostMessageInput,
   type PostMessageResult,
@@ -66,6 +67,16 @@ export {
   type ChannelReceiveOutcome,
   type ReceiveChannelMessageInput,
 } from "./channels";
+export {
+  CHANNEL_PHOTO_LINK,
+  CHANNEL_PHOTO_QUEUE,
+  ChannelPhotoError,
+  channelPhotoDueProbes,
+  keepChannelPhotos,
+  readSentChannelPhoto,
+  type ChannelPhotoFetcher,
+  type ChannelPhotoRequest,
+} from "./channel-photos";
 export {
   CONVERSATION_PAGE_MAX,
   conversationMessageRepresentations,

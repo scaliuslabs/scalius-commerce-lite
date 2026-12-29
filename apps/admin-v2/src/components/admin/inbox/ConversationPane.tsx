@@ -183,7 +183,7 @@ export function ConversationPane({
         followRequest={followRequest} className="min-h-0 flex-1 overflow-y-auto px-3 py-4 sm:px-4" />
       <footer className="shrink-0 border-t p-2 sm:p-3">
         {canReply ? (
-          <ConversationComposer key={data.id} conversationId={data.id} focusRequest={focusRequest?.conversationId === data.id ? focusRequest : undefined}
+          <ConversationComposer key={data.id} conversationId={data.id} chat={data.channel ? { sendsPhotos: data.sendsPhotos } : undefined} focusRequest={focusRequest?.conversationId === data.id ? focusRequest : undefined}
             onPosted={(posted) => { setFindOpenFor(undefined); setFollowRequest({ conversationId: posted.id, seq: posted.messages.at(-1)?.seq ?? 0 }); }} />
         ) : (
           <p className="text-body text-muted-foreground">{t("readOnly")}</p>

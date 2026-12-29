@@ -103,9 +103,11 @@ export interface UploadedImage {
 export async function uploadConversationImage(
   file: File,
   target: { conversationId?: string | null; orderId?: string | null },
+  /** A chat channel's photo is always a JPEG: not every channel takes WebP. */
+  type?: "image/jpeg",
 ): Promise<UploadedImage> {
   const form = new FormData();
-  form.set("file", (await preparePhoto(file)) ?? file);
+  form.set("file", (await preparePhoto(file, type)) ?? file);
   if (target.conversationId) form.set("conversationId", target.conversationId);
   else if (target.orderId) form.set("orderId", target.orderId);
   const response = await fetch(withDashboardBasePath("/api/v1/admin/conversations/attachments"), {

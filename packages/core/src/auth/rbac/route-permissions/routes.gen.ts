@@ -453,7 +453,7 @@ export const ROUTE_PERMISSIONS: RoutePermissionTable = {
   "/api/v1/admin/resources/collections": { GET: "collections.view" },
   "/api/v1/admin/resources/collections/*": { GET: "collections.view" },
   "/api/v1/admin/resources/conversations": { GET: "conversations.view" },
-  "/api/v1/admin/resources/conversations/*": { GET: "conversations.view" },
+  "/api/v1/admin/resources/conversations/*": { GET: "conversations.view", PATCH: "conversations.reply" },
   "/api/v1/admin/resources/conversations/*/messages": { GET: "conversations.view", POST: "conversations.reply" },
   "/api/v1/admin/resources/customer-consents": { POST: "marketing.send" },
   "/api/v1/admin/resources/customer-segments": { GET: "customers.view", POST: "customers.edit" },

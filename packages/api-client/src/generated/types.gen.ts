@@ -2555,7 +2555,7 @@ export type PluginUiNode = {
                 };
             } | {
                 kind: 'resource';
-                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
                 id: string;
             } | {
                 kind: 'external';
@@ -2636,7 +2636,7 @@ export type PluginUiNode = {
                 };
             } | {
                 kind: 'resource';
-                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
                 id: string;
             } | {
                 kind: 'external';
@@ -2704,7 +2704,7 @@ export type PluginUiNode = {
             };
         } | {
             kind: 'resource';
-            resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+            resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
             id: string;
         } | {
             kind: 'external';
@@ -2751,7 +2751,7 @@ export type PluginUiNode = {
                 };
             } | {
                 kind: 'resource';
-                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
                 id: string;
             } | {
                 kind: 'external';
@@ -2832,7 +2832,7 @@ export type PluginUiNode = {
                     };
                 } | {
                     kind: 'resource';
-                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
                     id: string;
                 } | {
                     kind: 'external';
@@ -2859,7 +2859,7 @@ export type PluginUiNode = {
             };
         } | {
             kind: 'resource';
-            resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+            resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
             id: string;
         } | {
             kind: 'external';
@@ -2907,7 +2907,7 @@ export type PluginUiNode = {
                 };
             } | {
                 kind: 'resource';
-                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
                 id: string;
             } | {
                 kind: 'external';
@@ -2970,7 +2970,7 @@ export type PluginUiNode = {
         };
     } | {
         kind: 'resource';
-        resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+        resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
         id: string;
     } | {
         kind: 'external';
@@ -3006,7 +3006,7 @@ export type PluginUiNode = {
             };
         } | {
             kind: 'resource';
-            resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+            resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
             id: string;
         } | {
             kind: 'external';
@@ -3344,7 +3344,7 @@ export type PluginUiNode = {
                 };
             } | {
                 kind: 'resource';
-                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
                 id: string;
             } | {
                 kind: 'external';
@@ -3372,7 +3372,7 @@ export type PluginUiNode = {
                 };
             } | {
                 kind: 'resource';
-                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
                 id: string;
             } | {
                 kind: 'external';
@@ -3400,7 +3400,7 @@ export type PluginUiNode = {
                 };
             } | {
                 kind: 'resource';
-                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
                 id: string;
             } | {
                 kind: 'external';
@@ -3429,7 +3429,7 @@ export type PluginUiNode = {
                 };
             } | {
                 kind: 'resource';
-                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
                 id: string;
             } | {
                 kind: 'external';
@@ -3739,7 +3739,7 @@ export type CustomerAccountSummary = {
                         };
                     } | {
                         kind: 'resource';
-                        resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                        resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
                         id: string;
                     } | {
                         kind: 'external';
@@ -3820,7 +3820,7 @@ export type CustomerAccountSummary = {
                         };
                     } | {
                         kind: 'resource';
-                        resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                        resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
                         id: string;
                     } | {
                         kind: 'external';
@@ -3888,7 +3888,7 @@ export type CustomerAccountSummary = {
                     };
                 } | {
                     kind: 'resource';
-                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
                     id: string;
                 } | {
                     kind: 'external';
@@ -3935,7 +3935,7 @@ export type CustomerAccountSummary = {
                         };
                     } | {
                         kind: 'resource';
-                        resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                        resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
                         id: string;
                     } | {
                         kind: 'external';
@@ -4016,7 +4016,7 @@ export type CustomerAccountSummary = {
                             };
                         } | {
                             kind: 'resource';
-                            resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                            resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
                             id: string;
                         } | {
                             kind: 'external';
@@ -4043,7 +4043,7 @@ export type CustomerAccountSummary = {
                     };
                 } | {
                     kind: 'resource';
-                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
                     id: string;
                 } | {
                     kind: 'external';
@@ -4091,7 +4091,7 @@ export type CustomerAccountSummary = {
                         };
                     } | {
                         kind: 'resource';
-                        resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                        resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
                         id: string;
                     } | {
                         kind: 'external';
@@ -4154,7 +4154,7 @@ export type CustomerAccountSummary = {
                 };
             } | {
                 kind: 'resource';
-                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
                 id: string;
             } | {
                 kind: 'external';
@@ -4190,7 +4190,7 @@ export type CustomerAccountSummary = {
                     };
                 } | {
                     kind: 'resource';
-                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
                     id: string;
                 } | {
                     kind: 'external';
@@ -4528,7 +4528,7 @@ export type CustomerAccountSummary = {
                         };
                     } | {
                         kind: 'resource';
-                        resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                        resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
                         id: string;
                     } | {
                         kind: 'external';
@@ -4556,7 +4556,7 @@ export type CustomerAccountSummary = {
                         };
                     } | {
                         kind: 'resource';
-                        resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                        resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
                         id: string;
                     } | {
                         kind: 'external';
@@ -4584,7 +4584,7 @@ export type CustomerAccountSummary = {
                         };
                     } | {
                         kind: 'resource';
-                        resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                        resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
                         id: string;
                     } | {
                         kind: 'external';
@@ -4613,7 +4613,7 @@ export type CustomerAccountSummary = {
                         };
                     } | {
                         kind: 'resource';
-                        resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                        resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
                         id: string;
                     } | {
                         kind: 'external';
@@ -6190,6 +6190,7 @@ export type ConversationResource = {
         providerId: string;
     } | null;
     assigneeUserId: string | null;
+    topic?: string | null;
     lastSeq: number;
     lastMessageAt: string | null;
     lastMessage: {
@@ -9932,13 +9933,13 @@ export type AppAdminSurfaces = {
     }>;
     cards: Array<{
         id: string;
-        target: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+        target: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
         title: string;
         route: string;
     }>;
     actions: Array<{
         id: string;
-        target: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+        target: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
         label: string;
         route: string;
         bulk: boolean;
@@ -10408,12 +10409,12 @@ export type AppDetail = AppSummary & {
         }>;
         cards: Array<{
             id: string;
-            target: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+            target: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
             title: string;
         }>;
         actions: Array<{
             id: string;
-            target: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+            target: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
             label: string;
             bulk: boolean;
         }>;
@@ -18720,7 +18721,7 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                                 };
                             } | {
                                 kind: 'resource';
-                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
                                 id: string;
                             } | {
                                 kind: 'external';
@@ -18801,7 +18802,7 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                                 };
                             } | {
                                 kind: 'resource';
-                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
                                 id: string;
                             } | {
                                 kind: 'external';
@@ -18869,7 +18870,7 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                             };
                         } | {
                             kind: 'resource';
-                            resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                            resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
                             id: string;
                         } | {
                             kind: 'external';
@@ -18916,7 +18917,7 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                                 };
                             } | {
                                 kind: 'resource';
-                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
                                 id: string;
                             } | {
                                 kind: 'external';
@@ -18997,7 +18998,7 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                                     };
                                 } | {
                                     kind: 'resource';
-                                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
                                     id: string;
                                 } | {
                                     kind: 'external';
@@ -19024,7 +19025,7 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                             };
                         } | {
                             kind: 'resource';
-                            resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                            resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
                             id: string;
                         } | {
                             kind: 'external';
@@ -19072,7 +19073,7 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                                 };
                             } | {
                                 kind: 'resource';
-                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
                                 id: string;
                             } | {
                                 kind: 'external';
@@ -19135,7 +19136,7 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                         };
                     } | {
                         kind: 'resource';
-                        resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                        resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
                         id: string;
                     } | {
                         kind: 'external';
@@ -19171,7 +19172,7 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                             };
                         } | {
                             kind: 'resource';
-                            resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                            resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
                             id: string;
                         } | {
                             kind: 'external';
@@ -19509,7 +19510,7 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                                 };
                             } | {
                                 kind: 'resource';
-                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
                                 id: string;
                             } | {
                                 kind: 'external';
@@ -19537,7 +19538,7 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                                 };
                             } | {
                                 kind: 'resource';
-                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
                                 id: string;
                             } | {
                                 kind: 'external';
@@ -19565,7 +19566,7 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                                 };
                             } | {
                                 kind: 'resource';
-                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
                                 id: string;
                             } | {
                                 kind: 'external';
@@ -19594,7 +19595,7 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                                 };
                             } | {
                                 kind: 'resource';
-                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
                                 id: string;
                             } | {
                                 kind: 'external';
@@ -28090,7 +28091,7 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                                     };
                                 } | {
                                     kind: 'resource';
-                                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
                                     id: string;
                                 } | {
                                     kind: 'external';
@@ -28171,7 +28172,7 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                                     };
                                 } | {
                                     kind: 'resource';
-                                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
                                     id: string;
                                 } | {
                                     kind: 'external';
@@ -28239,7 +28240,7 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                                 };
                             } | {
                                 kind: 'resource';
-                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
                                 id: string;
                             } | {
                                 kind: 'external';
@@ -28286,7 +28287,7 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                                     };
                                 } | {
                                     kind: 'resource';
-                                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
                                     id: string;
                                 } | {
                                     kind: 'external';
@@ -28367,7 +28368,7 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                                         };
                                     } | {
                                         kind: 'resource';
-                                        resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                        resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
                                         id: string;
                                     } | {
                                         kind: 'external';
@@ -28394,7 +28395,7 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                                 };
                             } | {
                                 kind: 'resource';
-                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
                                 id: string;
                             } | {
                                 kind: 'external';
@@ -28442,7 +28443,7 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                                     };
                                 } | {
                                     kind: 'resource';
-                                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
                                     id: string;
                                 } | {
                                     kind: 'external';
@@ -28505,7 +28506,7 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                             };
                         } | {
                             kind: 'resource';
-                            resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                            resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
                             id: string;
                         } | {
                             kind: 'external';
@@ -28541,7 +28542,7 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                                 };
                             } | {
                                 kind: 'resource';
-                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
                                 id: string;
                             } | {
                                 kind: 'external';
@@ -28879,7 +28880,7 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                                     };
                                 } | {
                                     kind: 'resource';
-                                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
                                     id: string;
                                 } | {
                                     kind: 'external';
@@ -28907,7 +28908,7 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                                     };
                                 } | {
                                     kind: 'resource';
-                                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
                                     id: string;
                                 } | {
                                     kind: 'external';
@@ -28935,7 +28936,7 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                                     };
                                 } | {
                                     kind: 'resource';
-                                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
                                     id: string;
                                 } | {
                                     kind: 'external';
@@ -28964,7 +28965,7 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                                     };
                                 } | {
                                     kind: 'resource';
-                                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return';
+                                    resource: 'product' | 'variant' | 'order' | 'customer' | 'category' | 'collection' | 'brand' | 'page' | 'return' | 'conversation';
                                     id: string;
                                 } | {
                                     kind: 'external';
@@ -37801,6 +37802,93 @@ export type GetApiV1AdminResourcesConversationsByIdResponses = {
 };
 
 export type GetApiV1AdminResourcesConversationsByIdResponse = GetApiV1AdminResourcesConversationsByIdResponses[keyof GetApiV1AdminResourcesConversationsByIdResponses];
+
+export type PatchApiV1AdminResourcesConversationsByIdData = {
+    body: {
+        /**
+         * The thread's `revision` you read.
+         */
+        expectedRevision: number;
+        status?: 'open' | 'pending' | 'closed';
+        /**
+         * A staff member's id (staff.list), or null for nobody.
+         */
+        assigneeUserId?: string | null;
+        /**
+         * One of the store's topic keys, or null for none.
+         */
+        topic?: string | null;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/resources/conversations/{id}';
+};
+
+export type PatchApiV1AdminResourcesConversationsByIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PatchApiV1AdminResourcesConversationsByIdError = PatchApiV1AdminResourcesConversationsByIdErrors[keyof PatchApiV1AdminResourcesConversationsByIdErrors];
+
+export type PatchApiV1AdminResourcesConversationsByIdResponses = {
+    /**
+     * The thread after the change
+     */
+    200: {
+        success: true;
+        data: {
+            conversation: ConversationResource;
+        };
+    };
+};
+
+export type PatchApiV1AdminResourcesConversationsByIdResponse = PatchApiV1AdminResourcesConversationsByIdResponses[keyof PatchApiV1AdminResourcesConversationsByIdResponses];
 
 export type GetApiV1AdminResourcesConversationsByIdMessagesData = {
     body?: never;
@@ -85569,6 +85657,7 @@ export type GetApiV1AdminConversationsOrderByOrderIdResponses = {
                 version: number;
                 channel: string | null;
                 channelName: string | null;
+                sendsPhotos: boolean;
                 lastSeq: number;
                 staffReadSeq: number;
                 customerReadSeq: number;
@@ -85605,6 +85694,15 @@ export type GetApiV1AdminConversationsOrderByOrderIdResponses = {
                         sizeBytes: number;
                         width: number | null;
                         height: number | null;
+                    }>;
+                    channelFiles?: Array<{
+                        /**
+                         * image, video, audio, file, sticker or location.
+                         */
+                        kind: string;
+                        name: string | null;
+                        state: 'on_its_way' | 'not_kept' | 'on_channel';
+                        reason: 'too_large' | 'not_a_photo' | 'unavailable' | null;
                     }>;
                 }>;
                 hasMore: boolean;
@@ -85736,6 +85834,7 @@ export type PostApiV1AdminConversationsOrderByOrderIdMessagesResponses = {
                 version: number;
                 channel: string | null;
                 channelName: string | null;
+                sendsPhotos: boolean;
                 lastSeq: number;
                 staffReadSeq: number;
                 customerReadSeq: number;
@@ -85772,6 +85871,15 @@ export type PostApiV1AdminConversationsOrderByOrderIdMessagesResponses = {
                         sizeBytes: number;
                         width: number | null;
                         height: number | null;
+                    }>;
+                    channelFiles?: Array<{
+                        /**
+                         * image, video, audio, file, sticker or location.
+                         */
+                        kind: string;
+                        name: string | null;
+                        state: 'on_its_way' | 'not_kept' | 'on_channel';
+                        reason: 'too_large' | 'not_a_photo' | 'unavailable' | null;
                     }>;
                 }>;
                 hasMore: boolean;
@@ -85882,6 +85990,7 @@ export type GetApiV1AdminConversationsByIdResponses = {
                 version: number;
                 channel: string | null;
                 channelName: string | null;
+                sendsPhotos: boolean;
                 lastSeq: number;
                 staffReadSeq: number;
                 customerReadSeq: number;
@@ -85918,6 +86027,15 @@ export type GetApiV1AdminConversationsByIdResponses = {
                         sizeBytes: number;
                         width: number | null;
                         height: number | null;
+                    }>;
+                    channelFiles?: Array<{
+                        /**
+                         * image, video, audio, file, sticker or location.
+                         */
+                        kind: string;
+                        name: string | null;
+                        state: 'on_its_way' | 'not_kept' | 'on_channel';
+                        reason: 'too_large' | 'not_a_photo' | 'unavailable' | null;
                     }>;
                 }>;
                 hasMore: boolean;
@@ -86044,6 +86162,7 @@ export type PatchApiV1AdminConversationsByIdResponses = {
                 version: number;
                 channel: string | null;
                 channelName: string | null;
+                sendsPhotos: boolean;
                 lastSeq: number;
                 staffReadSeq: number;
                 customerReadSeq: number;
@@ -86080,6 +86199,15 @@ export type PatchApiV1AdminConversationsByIdResponses = {
                         sizeBytes: number;
                         width: number | null;
                         height: number | null;
+                    }>;
+                    channelFiles?: Array<{
+                        /**
+                         * image, video, audio, file, sticker or location.
+                         */
+                        kind: string;
+                        name: string | null;
+                        state: 'on_its_way' | 'not_kept' | 'on_channel';
+                        reason: 'too_large' | 'not_a_photo' | 'unavailable' | null;
                     }>;
                 }>;
                 hasMore: boolean;
@@ -86211,6 +86339,7 @@ export type PostApiV1AdminConversationsByIdMessagesResponses = {
                 version: number;
                 channel: string | null;
                 channelName: string | null;
+                sendsPhotos: boolean;
                 lastSeq: number;
                 staffReadSeq: number;
                 customerReadSeq: number;
@@ -86247,6 +86376,15 @@ export type PostApiV1AdminConversationsByIdMessagesResponses = {
                         sizeBytes: number;
                         width: number | null;
                         height: number | null;
+                    }>;
+                    channelFiles?: Array<{
+                        /**
+                         * image, video, audio, file, sticker or location.
+                         */
+                        kind: string;
+                        name: string | null;
+                        state: 'on_its_way' | 'not_kept' | 'on_channel';
+                        reason: 'too_large' | 'not_a_photo' | 'unavailable' | null;
                     }>;
                 }>;
                 hasMore: boolean;

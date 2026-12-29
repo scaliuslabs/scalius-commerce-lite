@@ -26,6 +26,7 @@ import { INVITATION_MACHINE } from "./auth/invitation-state";
 import { META_PURCHASE_QUEUE } from "./integrations/meta/purchase-outbox";
 import { TRACKING_QUEUE } from "./integrations/tracking/deliveries";
 import { GRANT_MACHINE, PAIRING_MACHINE } from "./modules/agent-access";
+import { CHANNEL_PHOTO_QUEUE } from "./modules/conversations";
 import { EVENT_QUEUE, WEBHOOK_DELIVERY_QUEUE } from "./modules/events";
 import { PURCHASE_ORDER_MACHINE, SUPPLIER_MACHINE } from "./modules/inventory";
 import { MEDIA_MACHINE, MEDIA_UPLOAD_MACHINE } from "./modules/media";
@@ -65,6 +66,7 @@ export const MACHINES: Readonly<Record<StateColumn, AnyMachine | readonly AnyMac
     "webhook_event_deliveries.status": WEBHOOK_DELIVERY_QUEUE.machine,
     "plugin_event_deliveries.status": PLUGIN_DELIVERY_QUEUE.machine,
     "notification_outbox.status": NOTIFICATION_QUEUE.machine,
+    "conversation_channel_photos.status": CHANNEL_PHOTO_QUEUE.machine,
     "tracking_deliveries.status": TRACKING_QUEUE.machine,
     "meta_capi_purchase_outbox.status": META_PURCHASE_QUEUE.machine,
 };

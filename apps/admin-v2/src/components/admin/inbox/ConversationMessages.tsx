@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Lock } from "lucide-react";
+import { Lock, Paperclip } from "lucide-react";
 import { flushSync } from "react-dom";
 import { Button } from "~/components/ui/button";
 import { commerceCalendarDateKey } from "@scalius/shared/commerce-time";
@@ -11,7 +11,7 @@ import { inboxMessages } from "~/i18n/inbox";
 import { orderDetailLabel, orderDetailMessages } from "~/i18n/order-detail";
 import { orderMessages } from "~/i18n/orders";
 import { formatOrderTimestamp } from "../orderview/formatters";
-import { authorName, eventText } from "./conversation-format";
+import { authorName, channelFileText, channelLabel, eventText } from "./conversation-format";
 import { useStaffActorText } from "~/components/admin/shared/ActorName";
 import { fetchOlderMessages, fetchMessagesAround, type StaffMessage, type StaffThread } from "~/lib/api-query-options/inbox";
 import { ConversationProductCards } from "./ConversationProductCards";
@@ -365,9 +365,17 @@ function ThreadMessages({ thread, currentUserId, className, restoreFocus, active
                       </p>
                     ) : null}
                     {message.body ? <MessageBody body={message.body} preservePosition={preservePosition} /> : null}
+                    {message.channelFiles ? (
+                      <ul className={cn("flex flex-col gap-1 text-muted-foreground", message.body && "mt-1")}>
+                        {message.channelFiles.map((file, position) => <li key={position} className="flex items-start gap-2">
+                          <Paperclip aria-hidden className="mt-0.5 size-4 shrink-0" />
+                          <span className="min-w-0 wrap-anywhere">{channelFileText(t, file, channelLabel(t, thread.channel ?? "", thread.channelName))}</span>
+                        </li>)}
+                      </ul>
+                    ) : null}
                     {message.products?.length ? <div className="mt-2"><ConversationProductCards products={message.products} /></div> : null}
                     {message.attachments.length > 0 ? (
-                      <div className="mt-2 flex flex-wrap gap-1">
+                      <div className={cn("flex flex-wrap gap-1", (message.body || message.channelFiles) && "mt-2")}>
                         {message.attachments.map((attachment) => (
                           <a
                             key={attachment.id}

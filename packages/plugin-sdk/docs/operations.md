@@ -2,7 +2,7 @@
 
 # Stable app API reference
 
-Every operation an app may call with `ctx.api.call(name, { path, query, body, idempotencyKey })`: 283 operations in 69 areas, generated from the contract this SDK release is sealed with (`stableContract` in `@scalius/plugin-sdk/testing`, which `createContractApi` checks calls against). Each answers `{ ok, status, data, error }`; `data` is the response below. A scope listed is enough on its own: a `write_*` scope includes its `read_*`. An app gets the whole answer (buyer contact fields read `null` without their scope) or a refusal, never an answer with fields left out. Money is integer minor units beside a `currency`; every list takes `cursor` and `limit` and answers `nextCursor`.
+Every operation an app may call with `ctx.api.call(name, { path, query, body, idempotencyKey })`: 284 operations in 69 areas, generated from the contract this SDK release is sealed with (`stableContract` in `@scalius/plugin-sdk/testing`, which `createContractApi` checks calls against). Each answers `{ ok, status, data, error }`; `data` is the response below. A scope listed is enough on its own: a `write_*` scope includes its `read_*`. An app gets the whole answer (buyer contact fields read `null` without their scope) or a refusal, never an answer with fields left out. Money is integer minor units beside a `currency`; every list takes `cursor` and `limit` and answers `nextCursor`.
 
 ## Operations
 
@@ -19,7 +19,7 @@ Every operation an app may call with `ctx.api.call(name, { path, query, body, id
 | bulk_runs | [`get`](#bulk_runsget), [`list`](#bulk_runslist) |
 | categories | [`batch_create`](#categoriesbatch_create), [`create`](#categoriescreate), [`get`](#categoriesget), [`list`](#categorieslist), [`restore`](#categoriesrestore), [`set_status`](#categoriesset_status), [`trash`](#categoriestrash), [`update`](#categoriesupdate) |
 | collections | [`create`](#collectionscreate), [`get`](#collectionsget), [`list`](#collectionslist), [`restore`](#collectionsrestore), [`trash`](#collectionstrash), [`update`](#collectionsupdate), [`update_products`](#collectionsupdate_products) |
-| conversations | [`create_message`](#conversationscreate_message), [`get`](#conversationsget), [`list`](#conversationslist), [`list_messages`](#conversationslist_messages) |
+| conversations | [`create_message`](#conversationscreate_message), [`get`](#conversationsget), [`list`](#conversationslist), [`list_messages`](#conversationslist_messages), [`update`](#conversationsupdate) |
 | custom_field_definitions | [`get`](#custom_field_definitionsget), [`list`](#custom_field_definitionslist) |
 | custom_fields | [`get_brand_values`](#custom_fieldsget_brand_values), [`get_category_values`](#custom_fieldsget_category_values), [`get_collection_values`](#custom_fieldsget_collection_values), [`get_customer_values`](#custom_fieldsget_customer_values), [`get_order_values`](#custom_fieldsget_order_values), [`get_page_values`](#custom_fieldsget_page_values), [`get_product_values`](#custom_fieldsget_product_values), [`get_variant_values`](#custom_fieldsget_variant_values), [`set_brand_values`](#custom_fieldsset_brand_values), [`set_category_values`](#custom_fieldsset_category_values), [`set_collection_values`](#custom_fieldsset_collection_values), [`set_customer_values`](#custom_fieldsset_customer_values), [`set_order_values`](#custom_fieldsset_order_values), [`set_page_values`](#custom_fieldsset_page_values), [`set_product_values`](#custom_fieldsset_product_values), [`set_variant_values`](#custom_fieldsset_variant_values) |
 | customer_consents | [`create`](#customer_consentscreate) |
@@ -1293,6 +1293,34 @@ Response `data`:
 | --- | --- | --- | --- |
 | `messages` | [ConversationMessageResource](#conversationmessageresource)[] | yes |  |
 | `nextCursor` | string \| null | yes | Pass it as `cursor` for the next page; null on the last page |
+
+### conversations.update
+
+`PATCH /api/v1/admin/resources/conversations/{id}`. Scopes: any one of `write_conversations`. Risk: write.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+- Revision: required: pass the `revision` you read as `expectedRevision`; a changed resource answers 409.
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | path | string | yes | 1 to 128 characters |
+
+Body:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `expectedRevision` | integer | yes | The thread's `revision` you read; at least 1 |
+| `status` | "open" \| "pending" \| "closed" |  |  |
+| `assigneeUserId` | string \| null |  | A staff member's id (staff.list), or null for nobody; 1 to 128 characters |
+| `topic` | string \| null |  | One of the store's topic keys, or null for none; 1 to 40 characters |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `conversation` | [ConversationResource](#conversationresource) | yes |  |
 
 ## custom_field_definitions
 
@@ -7213,6 +7241,7 @@ The resources and shapes the operations name.
 | `subject` | string \| null | yes | at most 4000 characters |
 | `contact` | { name: string \| null, address: string \| null, providerId: string } \| null | yes |  |
 | `assigneeUserId` | string \| null | yes | 1 to 128 characters |
+| `topic` | string \| null |  |  |
 | `lastSeq` | integer | yes |  |
 | `lastMessageAt` | string \| null | yes | 1 to 40 characters; ISO 8601 date-time |
 | `lastMessage` | { id: string, seq: integer, kind: "message" \| "event", visibility: "public" \| "internal", author: "customer" \| "staff" \| "app" \| "system", appId: string \| null, body: string \| null, eventKind: string \| null, attachments: { kind, mediaType, name, sizeBytes, ref, url }[], delivery: { direction, status, providerId } \| null, createdAt: string } \| null | yes |  |

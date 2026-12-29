@@ -18,7 +18,7 @@ export const APP_ERROR_CODE_NAMES = [
   "navigation_revision_conflict", "object_revision_conflict", "supplier_revision_conflict",
   "purchase_order_revision_conflict", "purchase_order_state_conflict", "inventory_transfer_revision_conflict",
   "order_revision_conflict", "stock_version_conflict", "admin_order_create_request_mismatch",
-  "return_revision_conflict", "return_command_in_progress", "segment_revision_conflict",
+  "return_revision_conflict", "return_command_in_progress", "segment_revision_conflict", "conversation_revision_conflict",
   "tax_region_revision_conflict", "tax_rate_revision_conflict", "tax_class_revision_conflict",
   "tax_settings_revision_conflict", "market_revision_conflict", "inventory_transfer_state_conflict",
   "review_revision_conflict", "review_state_conflict", "shipping_zone_revision_conflict",

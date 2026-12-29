@@ -14,7 +14,7 @@ import { translationScope, type TranslationScope } from "@scalius/core/modules/t
 import { conversationTopicLabel, type ConversationTopic } from "@scalius/shared/conversation";
 import { MARKET_PRESENCE_QUERY_PARAM } from "@scalius/shared/markets";
 import { getPluginInstallation } from "@scalius/core/modules/plugins";
-import { parseCustomChannelId } from "@scalius/shared/plugins/providers";
+import { parseCustomChannelId, parseQualifiedProviderId } from "@scalius/shared/plugins/providers";
 import { hydrateConversationProducts } from "./conversation-products";
 import { projectConversationCartShare } from "./conversation-cart-share";
 
@@ -94,8 +94,20 @@ export async function presentStaffSummaries<T extends Pick<StaffConversationSumm
   });
 }
 
+/** Whether the app a chat's replies go out through says it takes a photo (what the composer offers; the post asks again). */
+async function takesPhotos(db: Database, providerId: string): Promise<boolean> {
+  const { pluginId, providerId: id } = parseQualifiedProviderId(providerId)!;
+  const installation = await getPluginInstallation(db, pluginId);
+  return installation?.status === "active"
+    && installation.manifest.providers.some((provider) => provider.kind === "messaging" && provider.id === id && provider.sendsPhotos === true);
+}
+
 /** One thread as this caller may read it: the order and its cases only with the caller's own right to orders. */
-export async function presentStaffConversation(db: Database, permissions: ReadonlySet<string>, thread: StaffConversationThread) {
-  const [named] = await presentStaffSummaries(db, [thread]);
-  return hydrateConversationProducts(db, permissions.has(PERMISSIONS.ORDERS_VIEW) ? named! : { ...named!, order: null, cases: [] });
+export async function presentStaffConversation(db: Database, permissions: ReadonlySet<string>, { channelProviderId, ...thread }: StaffConversationThread) {
+  const [[named], sendsPhotos] = await Promise.all([
+    presentStaffSummaries(db, [thread]),
+    thread.channel ? channelProviderId !== null && takesPhotos(db, channelProviderId) : true,
+  ]);
+  const view = { ...named!, sendsPhotos };
+  return hydrateConversationProducts(db, permissions.has(PERMISSIONS.ORDERS_VIEW) ? view : { ...view, order: null, cases: [] });
 }

@@ -20,6 +20,7 @@ import {
   markStaffRead,
   postConversationMessage,
   postStaffOrderMessage,
+  readChannelContact,
   readThread,
   resolveConversationAttachment,
   stageConversationAttachment,
@@ -35,7 +36,7 @@ import {
 } from "../../schemas/responses";
 import { protectedField as pii } from "../../schemas/protected";
 import {
-  attachmentPhotoContent,
+  staffAttachmentPhotoContent,
   attachmentUploadRequest,
   attachmentUploadResponseSchema,
   staffMessagePageQuerySchema,
@@ -61,6 +62,7 @@ import { fromMinor } from "@scalius/shared/money";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { NotFoundError, ValidationError } from "../../utils/api-error";
 import { notificationSender } from "../../background/notification-sender";
+import { requestAppProviders } from "../../plugins/providers/app-providers";
 import { requireStaffId } from "./request-actor";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
@@ -70,6 +72,13 @@ const app = adminRouter();
 
 function staffActor(c: Context<{ Bindings: Env }>): ConversationActor & { kind: "staff" } {
   return { kind: "staff", userId: requireStaffId(c, "Sign in again to use the inbox.") };
+}
+
+/** Whether the app that carries this chat is ready and takes photos now. */
+async function chatTakesPhotos(c: Context<{ Bindings: Env }>, conversationId: string): Promise<boolean> {
+  const contact = await readChannelContact(c.get("db"), conversationId);
+  const choice = contact ? await requestAppProviders(c).resolve("messaging", contact.providerId) : null;
+  return choice?.provider?.sendsPhotos === true;
 }
 
 const conversationParam = z.object({ id: conversationIdSchema });
@@ -348,8 +357,12 @@ app.openapi(createRoute({
   const request = { actor, body: body.body, visibility: body.visibility, clientMessageKey: body.requestKey, attachmentIds: body.attachmentIds, products: body.products };
   const replay = await replayConversationPost(db, thread.id, request);
   const products = !replay && body.products?.length ? await validateConversationProductRefs(db, body.products, { orderId: thread.orderId }) : undefined;
+  // Asked of the app only for a photo: words go whatever it takes.
+  const takesPhotos = !replay && thread.channel && body.visibility === "public" && body.attachmentIds?.length
+    ? await chatTakesPhotos(c, thread.id) : false;
   if (!replay) await postConversationMessage(db, thread, {
     actor,
+    channelTakesPhotos: takesPhotos,
     products,
     body: body.body,
     visibility: body.visibility,
@@ -387,7 +400,7 @@ app.openapi(createRoute({
   summary: "Read one image of a conversation",
   request: { params: conversationParam.extend({ attachmentId: conversationAttachmentIdSchema }) },
   responses: {
-    200: { description: "The photo", content: attachmentPhotoContent },
+    200: { description: "The photo", content: staffAttachmentPhotoContent },
   },
 }), async (c) => {
   const actor = staffActor(c);

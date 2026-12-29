@@ -1,6 +1,7 @@
 // Chat-channel pushes into the inbox (the messaging port's `verifyWebhook`):
 //
-//   GET|POST /webhooks/messaging/{provider}   an app messaging provider (`<plugin id>:<provider id>`)
+//   GET|POST /webhooks/messaging/{provider}              an app messaging provider (`<plugin id>:<provider id>`)
+//   GET      /webhooks/messaging/photos/{id}/{exp}/{sig}  a photo staff sent, for the channel to fetch
 //
 // A channel's subscription check is a GET (Meta echoes `hub.challenge`): the
 // app answers it with `reply`. The app authenticates every push before
@@ -10,12 +11,15 @@
 // `receiveChannelMessage`), so a channel may resend freely; a message on a
 // channel the provider does not declare is ignored. Receipts move the store's
 // own outbound lines forward only (`applyChannelReceipt`). Only the port's
-// validated answer is applied, never the raw body. Logs carry ids only.
+// validated answer is applied, never the raw body. A message's photos are
+// fetched after the channel has its answer (background/channel-photos.ts).
+// Logs carry ids only.
 import { OpenAPIHono } from "@hono/zod-openapi";
 import { apiNotFoundResponse } from "../../runtime/not-found";
 import type { Context } from "hono";
 import type { Database } from "@scalius/database/client";
-import { applyChannelReceipt, receiveChannelMessage } from "@scalius/core/modules/conversations";
+import { applyChannelReceipt, CHANNEL_PHOTO_LINK, readSentChannelPhoto, receiveChannelMessage } from "@scalius/core/modules/conversations";
+import { verifyFileLink } from "@scalius/core/utils/signed-file-link";
 import { resolveChannelContactCustomer } from "@scalius/core/modules/customers";
 import {
   isQualifiedProviderId,
@@ -28,6 +32,7 @@ import {
 } from "@scalius/shared/plugins/providers";
 import { notificationSender } from "../../background/notification-sender";
 import { assertAppProviderInstalled, requestAppProviders } from "../../plugins/providers/app-providers";
+import { serveConversationAttachment } from "../../utils/conversation-http";
 
 const HEADER_NAME = /^[a-z0-9!#$%&'*+.^_`|~-]{1,128}$/;
 
@@ -90,6 +95,7 @@ async function handleMessagingWebhook(c: Context<{ Bindings: Env }>, providerId:
   const appId = parseQualifiedProviderId(provider.id)!.pluginId;
   const carries = new Set(provider.channels ?? []);
   const send = notificationSender(c);
+  const withPhotos: string[] = [];
   const outcomes = { filed: 0, duplicate: 0, ignored: 0, receipts: 0 };
   for (const event of verification.events) {
     if (event.type === "status") {
@@ -104,10 +110,22 @@ async function handleMessagingWebhook(c: Context<{ Bindings: Env }>, providerId:
       providerId: provider.id,
       message: event,
       customerFor: (contact) => resolveChannelContactCustomer(db, contact, appId),
+      locatesMedia: provider.locateMedia !== undefined,
     }, { send });
+    if (filed.status === "received" && event.attachments?.some(({ kind }) => kind === "image")) withPhotos.push(filed.messageId);
     outcomes[filed.status === "received" ? "filed" : "duplicate"] += 1;
   }
+  if (withPhotos.length > 0) await (await import("../../background/channel-photos")).keepPhotosAfterResponse(c, db, withPhotos);
   return answer(c, verification.reply, { received: true, ...outcomes });
+}
+
+/** A photo of a staff reply, at the short-lived address its channel was handed. Every failure is the same 404. */
+async function sentPhoto(c: Context<{ Bindings: Env }>): Promise<Response> {
+  const { id = "", exp = "", sig = "" } = c.req.param() as { id?: string; exp?: string; sig?: string };
+  const link = { id, expiresAt: /^\d{1,12}$/u.test(exp) ? Number(exp) : Number.NaN, signature: sig };
+  const valid = await verifyFileLink(c.env, CHANNEL_PHOTO_LINK, link).catch(() => false);
+  const photo = valid ? await readSentChannelPhoto(c.get("db") as Database, id) : null;
+  return photo ? serveConversationAttachment(c.env, photo) : apiNotFoundResponse();
 }
 
 const app = new OpenAPIHono<{ Bindings: Env }>();
@@ -116,6 +134,7 @@ const route = async (c: Context<{ Bindings: Env }>): Promise<Response> => {
   if (!isQualifiedProviderId(providerId)) return apiNotFoundResponse();
   return handleMessagingWebhook(c, providerId);
 };
+app.get("/photos/:id/:exp/:sig", sentPhoto);
 app.get("/:provider", route);
 app.post("/:provider", route);
 export const messagingWebhookRoutes = app;

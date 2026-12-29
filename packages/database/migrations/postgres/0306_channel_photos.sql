@@ -1,0 +1,40 @@
+-- See ../0306_channel_photos.sql.
+CREATE TABLE "conversation_channel_photos" (
+	"id" text COLLATE "C" PRIMARY KEY NOT NULL,
+	"message_id" text COLLATE "C" NOT NULL,
+	"conversation_id" text COLLATE "C" NOT NULL,
+	"position" bigint NOT NULL,
+	"status" text COLLATE "C" DEFAULT 'pending' NOT NULL,
+	"attempts" bigint DEFAULT 0 NOT NULL,
+	"next_attempt_at" bigint DEFAULT (cast(strftime('%s','now') as int)) NOT NULL,
+	"claim_id" text COLLATE "C",
+	"claim_expires_at" bigint,
+	"last_error" text COLLATE "C",
+	"kept_at" bigint,
+	"media_type" text COLLATE "C",
+	"size_bytes" bigint,
+	"width" bigint,
+	"height" bigint,
+	"created_at" bigint DEFAULT (cast(strftime('%s','now') as int)) NOT NULL,
+	"updated_at" bigint DEFAULT (cast(strftime('%s','now') as int)) NOT NULL,
+	FOREIGN KEY ("message_id") REFERENCES "conversation_messages"("id") ON UPDATE no action ON DELETE restrict DEFERRABLE INITIALLY DEFERRED,
+	FOREIGN KEY ("conversation_id") REFERENCES "conversations"("id") ON UPDATE no action ON DELETE restrict DEFERRABLE INITIALLY DEFERRED,
+	CONSTRAINT "conversation_channel_photos_id_shape" CHECK(substr("conversation_channel_photos"."id", 1, 4) = 'att_' AND length("conversation_channel_photos"."id") BETWEEN 12 AND 68),
+	CONSTRAINT "conversation_channel_photos_position_check" CHECK("conversation_channel_photos"."position" BETWEEN 0 AND 9),
+	CONSTRAINT "conversation_channel_photos_status_check" CHECK("conversation_channel_photos"."status" IN ('pending', 'fetching', 'retrying', 'kept', 'given_up')),
+	CONSTRAINT "conversation_channel_photos_kept_shape" CHECK("conversation_channel_photos"."status" <> 'kept' OR ("conversation_channel_photos"."media_type" IS NOT NULL AND "conversation_channel_photos"."size_bytes" IS NOT NULL AND "conversation_channel_photos"."width" IS NOT NULL AND "conversation_channel_photos"."height" IS NOT NULL AND "conversation_channel_photos"."kept_at" IS NOT NULL)),
+	CONSTRAINT "conversation_channel_photos_type_check" CHECK("conversation_channel_photos"."media_type" IS NULL OR "conversation_channel_photos"."media_type" IN ('image/webp', 'image/jpeg', 'image/png')),
+	CONSTRAINT "conversation_channel_photos_size_bounds" CHECK("conversation_channel_photos"."size_bytes" IS NULL OR "conversation_channel_photos"."size_bytes" BETWEEN 1 AND 5242880),
+	CONSTRAINT "conversation_channel_photos_dimensions_positive" CHECK(("conversation_channel_photos"."width" IS NULL OR "conversation_channel_photos"."width" > 0) AND ("conversation_channel_photos"."height" IS NULL OR "conversation_channel_photos"."height" > 0)),
+	CONSTRAINT "conversation_channel_photos_error_length" CHECK("conversation_channel_photos"."last_error" IS NULL OR length("conversation_channel_photos"."last_error") <= 200)
+);
+--> statement-breakpoint
+CREATE UNIQUE INDEX "conversation_channel_photos_message_unique" ON "conversation_channel_photos" ("message_id","position");
+--> statement-breakpoint
+CREATE INDEX "conversation_channel_photos_conversation_idx" ON "conversation_channel_photos" ("conversation_id");
+--> statement-breakpoint
+CREATE INDEX "conversation_channel_photos_due_idx" ON "conversation_channel_photos" ("status","next_attempt_at");
+--> statement-breakpoint
+CREATE INDEX "conversation_channel_photos_claim_idx" ON "conversation_channel_photos" ("status","claim_expires_at");
+--> statement-breakpoint
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (306, '0306_channel_photos', '1108ae4f8eb2ccb333f90ce97aef8983accae1100df648d9c91b4848f8b7dd6c');

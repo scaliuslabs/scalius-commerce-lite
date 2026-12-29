@@ -18,6 +18,20 @@ export interface ConversationAttachmentView {
   height: number | null;
 }
 
+/**
+ * Something a buyer sent on a chat channel that the thread names in words: a
+ * photo the store does not have (yet), or a kind it does not keep.
+ */
+export interface ChannelFileView {
+  /** `image`, `video`, `audio`, `file`, `sticker` or `location`. */
+  kind: string;
+  /** The file's own name, when the channel gave one. */
+  name: string | null;
+  /** `on_its_way`: being fetched, or tried again; `not_kept`: given up, `reason` says why; `on_channel`: only there. */
+  state: "on_its_way" | "not_kept" | "on_channel";
+  reason: "too_large" | "not_a_photo" | "unavailable" | null;
+}
+
 /** One stored line: everything a staff view may show. */
 export interface ConversationMessageRecord {
   products?: ConversationProductCard[];
@@ -33,6 +47,8 @@ export interface ConversationMessageRecord {
   eventData: Record<string, unknown> | null;
   createdAt: number;
   attachments: ConversationAttachmentView[];
+  /** What came with a chat-channel line and is not among `attachments`; absent when nothing did. */
+  channelFiles?: ChannelFileView[];
 }
 
 /** A line as a buyer sees it: public only, no staff identity beyond "the store". */
@@ -129,6 +145,8 @@ export interface StaffConversationThread extends StaffConversationSummary {
   } | null;
   /** The order's support-request cases, newest first. */
   cases: StaffConversationCase[];
+  /** The messaging app provider a chat-channel thread's replies go out through; null on every other thread. */
+  channelProviderId: string | null;
 }
 
 export interface StaffInboxSummary {

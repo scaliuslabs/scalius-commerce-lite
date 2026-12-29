@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "7c7371f4-0674-4a54-ab97-76567153e50a",
-  "prevId": "e24b7b37-1090-4dcb-bc65-f850f40d6912",
+  "id": "4b31963f-ac58-4f2d-978f-0a3639cb7268",
+  "prevId": "7c7371f4-0674-4a54-ab97-76567153e50a",
   "tables": {
     "account": {
       "name": "account",
@@ -16728,6 +16728,232 @@
         "conversation_channel_messages_failure_length": {
           "name": "conversation_channel_messages_failure_length",
           "value": "\"conversation_channel_messages\".\"failure\" IS NULL OR length(\"conversation_channel_messages\".\"failure\") BETWEEN 1 AND 300"
+        }
+      }
+    },
+    "conversation_channel_photos": {
+      "name": "conversation_channel_photos",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "message_id": {
+          "name": "message_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "conversation_id": {
+          "name": "conversation_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'pending'"
+        },
+        "attempts": {
+          "name": "attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "next_attempt_at": {
+          "name": "next_attempt_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(cast(strftime('%s','now') as int))"
+        },
+        "claim_id": {
+          "name": "claim_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "claim_expires_at": {
+          "name": "claim_expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "last_error": {
+          "name": "last_error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "kept_at": {
+          "name": "kept_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "media_type": {
+          "name": "media_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "size_bytes": {
+          "name": "size_bytes",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "width": {
+          "name": "width",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "height": {
+          "name": "height",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(cast(strftime('%s','now') as int))"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(cast(strftime('%s','now') as int))"
+        }
+      },
+      "indexes": {
+        "conversation_channel_photos_message_unique": {
+          "name": "conversation_channel_photos_message_unique",
+          "columns": [
+            "message_id",
+            "position"
+          ],
+          "isUnique": true
+        },
+        "conversation_channel_photos_conversation_idx": {
+          "name": "conversation_channel_photos_conversation_idx",
+          "columns": [
+            "conversation_id"
+          ],
+          "isUnique": false
+        },
+        "conversation_channel_photos_due_idx": {
+          "name": "conversation_channel_photos_due_idx",
+          "columns": [
+            "status",
+            "next_attempt_at"
+          ],
+          "isUnique": false
+        },
+        "conversation_channel_photos_claim_idx": {
+          "name": "conversation_channel_photos_claim_idx",
+          "columns": [
+            "status",
+            "claim_expires_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "conversation_channel_photos_message_id_conversation_messages_id_fk": {
+          "name": "conversation_channel_photos_message_id_conversation_messages_id_fk",
+          "tableFrom": "conversation_channel_photos",
+          "tableTo": "conversation_messages",
+          "columnsFrom": [
+            "message_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "conversation_channel_photos_conversation_id_conversations_id_fk": {
+          "name": "conversation_channel_photos_conversation_id_conversations_id_fk",
+          "tableFrom": "conversation_channel_photos",
+          "tableTo": "conversations",
+          "columnsFrom": [
+            "conversation_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "conversation_channel_photos_id_shape": {
+          "name": "conversation_channel_photos_id_shape",
+          "value": "substr(\"conversation_channel_photos\".\"id\", 1, 4) = 'att_' AND length(\"conversation_channel_photos\".\"id\") BETWEEN 12 AND 68"
+        },
+        "conversation_channel_photos_position_check": {
+          "name": "conversation_channel_photos_position_check",
+          "value": "\"conversation_channel_photos\".\"position\" BETWEEN 0 AND 9"
+        },
+        "conversation_channel_photos_status_check": {
+          "name": "conversation_channel_photos_status_check",
+          "value": "\"conversation_channel_photos\".\"status\" IN ('pending', 'fetching', 'retrying', 'kept', 'given_up')"
+        },
+        "conversation_channel_photos_kept_shape": {
+          "name": "conversation_channel_photos_kept_shape",
+          "value": "\"conversation_channel_photos\".\"status\" <> 'kept' OR (\"conversation_channel_photos\".\"media_type\" IS NOT NULL AND \"conversation_channel_photos\".\"size_bytes\" IS NOT NULL AND \"conversation_channel_photos\".\"width\" IS NOT NULL AND \"conversation_channel_photos\".\"height\" IS NOT NULL AND \"conversation_channel_photos\".\"kept_at\" IS NOT NULL)"
+        },
+        "conversation_channel_photos_type_check": {
+          "name": "conversation_channel_photos_type_check",
+          "value": "\"conversation_channel_photos\".\"media_type\" IS NULL OR \"conversation_channel_photos\".\"media_type\" IN ('image/webp', 'image/jpeg', 'image/png')"
+        },
+        "conversation_channel_photos_size_bounds": {
+          "name": "conversation_channel_photos_size_bounds",
+          "value": "\"conversation_channel_photos\".\"size_bytes\" IS NULL OR \"conversation_channel_photos\".\"size_bytes\" BETWEEN 1 AND 5242880"
+        },
+        "conversation_channel_photos_dimensions_positive": {
+          "name": "conversation_channel_photos_dimensions_positive",
+          "value": "(\"conversation_channel_photos\".\"width\" IS NULL OR \"conversation_channel_photos\".\"width\" > 0) AND (\"conversation_channel_photos\".\"height\" IS NULL OR \"conversation_channel_photos\".\"height\" > 0)"
+        },
+        "conversation_channel_photos_error_length": {
+          "name": "conversation_channel_photos_error_length",
+          "value": "\"conversation_channel_photos\".\"last_error\" IS NULL OR length(\"conversation_channel_photos\".\"last_error\") <= 200"
         }
       }
     },

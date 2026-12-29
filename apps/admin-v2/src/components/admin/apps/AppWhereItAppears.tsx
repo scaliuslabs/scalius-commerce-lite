@@ -41,6 +41,7 @@ const TARGET_LIST: Readonly<Record<string, string>> = {
   brand: "/admin/brands",
   page: "/admin/pages",
   return: "/admin/orders",
+  conversation: "/admin/inbox",
 };
 
 const GROUP_ORDER: readonly AppearsGroup[] = ["settings", "navigation", "resources", "home", "store"];

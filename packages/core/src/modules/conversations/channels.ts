@@ -9,7 +9,9 @@
 // - A message is applied once per provider and message id
 //   (`conversation_channel_messages`, unique per provider): a redelivered
 //   push finds the row and changes nothing. Attachments are kept as
-//   references (the provider's media id or an https URL), never the bytes.
+//   references (the provider's media id or an https URL); each photo among
+//   them gets its own row in the same batch, and is fetched after the
+//   channel had its answer (channel-photos.ts).
 // - A staff (or app) public reply in a channel thread records an outbound
 //   row `pending` in the post's batch; the reply notification sends it
 //   through the thread's provider (notifications/conversation-notifications.ts)
@@ -33,6 +35,7 @@ import type {
 import { and, eq, inArray, notLike, sql } from "drizzle-orm";
 import { ConflictError } from "../../errors";
 import { setChannelDelivery, type NotificationSender } from "../notifications";
+import { attachmentsOnlyBody, planChannelPhotos } from "./channel-photos";
 import {
   newConversationId,
   planConversationAppend,
@@ -70,6 +73,8 @@ export interface ReceiveChannelMessageInput {
    * caller (the customers domain sits beside this one, not below it).
    */
   customerFor: (contact: ChannelContact) => Promise<string>;
+  /** The provider says where a photo can be fetched (`locateMedia`); without it only one that came with an address can. */
+  locatesMedia?: boolean;
 }
 
 function nowSeconds(): number {
@@ -87,8 +92,7 @@ export function channelMessageBody(message: Pick<MessagingInboundMessage, "text"
     const body = normalizeConversationBody(candidate);
     if (body.ok) return body.value;
   }
-  const kinds = [...new Set((message.attachments ?? []).map((attachment) => attachment.kind))];
-  return kinds.length ? `[${kinds.join(", ")}]` : "[message]";
+  return message.attachments?.length ? attachmentsOnlyBody(message.attachments) : "[message]";
 }
 
 /** The references kept for a message, within the column's bound: URLs go before references do. */
@@ -271,7 +275,7 @@ export async function receiveChannelMessage(
       attachments,
       createdAt: now,
       updatedAt: now,
-    }));
+    }), ...planChannelPhotos(db, { id: posted.id, conversationId: id, attachments, locates: input.locatesMedia === true }));
     try {
       await db.batch(statements as unknown as BatchStatements);
     } catch (error) {

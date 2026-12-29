@@ -49,10 +49,10 @@ async function encodeJpeg(surface: Surface, context: CanvasRenderingContext2D | 
 
 /**
  * `file` scaled to at most `BROWSER_IMAGE_MAX_EDGE_PX` on its longest side,
- * turned upright, and encoded as a still `<name>.webp` or `<name>.jpg`; null
- * when the browser cannot read the picture.
+ * turned upright, and encoded as a still `<name>.webp` or `<name>.jpg` (always
+ * the latter for `type`); null when the browser cannot read the picture.
  */
-export async function preparePhoto(file: File): Promise<File | null> {
+export async function preparePhoto(file: File, type?: "image/jpeg"): Promise<File | null> {
   if (typeof createImageBitmap !== "function") return null;
   let bitmap: ImageBitmap | null = null;
   try {
@@ -68,7 +68,7 @@ export async function preparePhoto(file: File): Promise<File | null> {
     context.imageSmoothingEnabled = true;
     context.imageSmoothingQuality = "high";
     context.drawImage(bitmap, 0, 0, width, height);
-    const blob = await encode(surface, "image/webp", WEBP_QUALITY) ?? await encodeJpeg(surface, context);
+    const blob = (type ? null : await encode(surface, "image/webp", WEBP_QUALITY)) ?? await encodeJpeg(surface, context);
     if (!blob) return null;
     const base = file.name.replace(/\.[A-Za-z0-9]{1,5}$/, "") || "photo";
     return new File([blob], `${base}.${blob.type === "image/webp" ? "webp" : "jpg"}`, { type: blob.type });

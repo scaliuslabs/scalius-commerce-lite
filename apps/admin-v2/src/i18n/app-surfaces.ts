@@ -43,6 +43,7 @@ export const appSurfacesMessages = defineMessages({
     target_brand: "brand",
     target_page: "page",
     target_return: "return",
+    target_conversation: "conversation",
 
     kind_payment: "Payment provider",
     kind_courier: "Courier",
@@ -103,6 +104,7 @@ export const appSurfacesMessages = defineMessages({
     target_brand: "ব্র্যান্ড",
     target_page: "পেজ",
     target_return: "রিটার্ন",
+    target_conversation: "কথোপকথন",
 
     kind_payment: "পেমেন্ট প্রোভাইডার",
     kind_courier: "কুরিয়ার",

@@ -16,14 +16,15 @@ import { recordStaffAlert } from "./staff-alerts";
 //   conversation_message (buyer → staff): push ("New message about #1234", no
 //     text) and, when enabled, the staff email recipients.
 //   A chat-channel thread (0202) replies on its channel only: the line's
-//     outbound row (`pending`, committed with the post) is sent as text
-//     through the thread's messaging app provider, keyed by the message id,
+//     outbound row (`pending`, committed with the post) is sent as text, with
+//     its photo when it has one (a signed address made as it leaves), through the thread's messaging app provider, keyed by the message id,
 //     and moves to `sent` or `failed`; never email or SMS.
 // Reads the conversation tables directly (no conversations-domain import):
 // notifications sits below conversations in the domain graph.
 
 import type { Database } from "@scalius/database/client";
 import {
+  conversationAttachments,
   conversationChannelContacts,
   conversationChannelMessages,
   conversationMessages,
@@ -41,7 +42,7 @@ import { isReady } from "@scalius/shared/readiness";
 import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { sendEmail, type EmailRuntimeContext } from "../../integrations/email";
 import { mayHaveGone, resolveAppProvider, sendFailureOf, type AppProviders } from "../../integrations/provider-port";
-import type { MessageSent, MessagingChannel } from "@scalius/shared/plugins/providers";
+import { MESSAGING_PHOTO_TYPE, type MessageSent, type MessagingChannel, type MessagingPhoto } from "@scalius/shared/plugins/providers";
 import { notificationsDocument } from "./documents";
 import { getAdminNotificationChannels, getNotificationChannels } from "./channel-settings";
 import { MESSAGE_COPY, type MessageLanguage } from "./message-copy";
@@ -88,6 +89,8 @@ export interface ConversationNotificationOptions {
   appProviders?: AppProviders;
   /** The reply's words with a fresh pay link of `orderId`, made now, and what to note once they left; null when there is none to send any more. */
   withPayLink?: (input: { orderId: string; words: string; channel: string; address: string; conversationId: string }) => Promise<{ words: string; left: () => Promise<void> } | null>;
+  /** A short-lived address of a photo in a chat reply; null when the store has no https address of its own. */
+  photoAddress?: (attachmentId: string) => Promise<Pick<MessagingPhoto, "url" | "expiresAt"> | null>;
 }
 
 export type ConversationNotificationResult =
@@ -447,8 +450,8 @@ export async function setChannelDelivery(db: Database, which: SQL, delivery: Par
 }
 
 /**
- * A staff reply in a chat-channel thread, as text through the thread's
- * messaging provider. Sent once: only a `pending` outbound row is sent, under
+ * A staff reply in a chat-channel thread, words and at most one photo, through
+ * the thread's messaging provider. Sent once: only a `pending` outbound row is sent, under
  * the message id as the provider's idempotency key; a send that was refused or
  * may have gone ends the line `failed` for staff to resend.
  */
@@ -484,12 +487,20 @@ async function sendReplyOnChannel(db: Database, thread: ThreadFacts, options: Co
   const linked = payLink ? await options.withPayLink?.({ orderId: payLink, words, channel: thread.channel!, address: row.to, conversationId: thread.id }) : { words, left: async () => {} };
   if (!linked) return fail("The reply was not sent: its order can't be paid by a link any more.");
   const text = linked.words.slice(0, 4096);
+  const attached = await db
+    .select({ id: conversationAttachments.id, sizeBytes: conversationAttachments.sizeBytes, width: conversationAttachments.width, height: conversationAttachments.height })
+    .from(conversationAttachments).where(eq(conversationAttachments.messageId, thread.messageId)).limit(1).get();
+  // The app may have changed since the reply was written: never hand it an input it does not know.
+  if (attached && !provider.sendsPhotos) return fail("The messaging app that carries this chat takes no photos.");
+  const address = attached ? await options.photoAddress?.(attached.id) : null;
+  if (attached && !address) return fail("The photo was not sent: the store's API has no https address the channel could fetch it from.");
   let sent: MessageSent;
   try {
     sent = await provider.send({
       channel: thread.channel as MessagingChannel,
       to: row.to,
       text,
+      ...(attached && address ? { photo: { ...address, mediaType: MESSAGING_PHOTO_TYPE, sizeBytes: attached.sizeBytes, width: attached.width!, height: attached.height! } } : {}),
       idempotencyKey: thread.messageId,
     }, { signal: AbortSignal.timeout(CHANNEL_SEND_TIMEOUT_MS) });
   } catch (error: unknown) {

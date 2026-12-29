@@ -135,6 +135,14 @@ export const staffConversationSummarySchema = z.object({
   channelName: z.string().nullable(),
 });
 
+/** What came with a chat-channel line and is not a picture here: a photo on its way or not kept, or a kind that stays on the channel. */
+const channelFileSchema = z.object({
+  kind: z.string().openapi({ description: "image, video, audio, file, sticker or location." }),
+  name: z.string().nullable(),
+  state: z.enum(["on_its_way", "not_kept", "on_channel"]),
+  reason: z.enum(["too_large", "not_a_photo", "unavailable"]).nullable(),
+});
+
 const staffConversationMessageSchema = z.object({
   products: z.array(conversationProductCardSchema).optional(),
   id: z.string(),
@@ -149,9 +157,12 @@ const staffConversationMessageSchema = z.object({
   eventData: eventDataSchema,
   createdAt: z.number().int(),
   attachments: z.array(conversationAttachmentSchema),
+  channelFiles: z.array(channelFileSchema).optional(),
 });
 
 export const staffConversationThreadSchema = staffConversationSummarySchema.extend({
+  /** A reply here may carry photos: always in the store's own threads, in a chat only when its app takes them (one a message). */
+  sendsPhotos: z.boolean(),
   lastSeq: z.number().int(),
   staffReadSeq: z.number().int(),
   customerReadSeq: z.number().int(),
@@ -220,6 +231,8 @@ export const attachmentUploadResponseSchema = z.object({
 const photoBytes = { schema: z.string().openapi({ format: "binary" }) };
 /** What a stored photo is served as: the type its row names. */
 export const attachmentPhotoContent = { "image/webp": photoBytes, "image/jpeg": photoBytes };
+/** Staff also open what a chat channel brought, a PNG too. */
+export const staffAttachmentPhotoContent = { ...attachmentPhotoContent, "image/png": photoBytes };
 
 /** Multipart form: `file` plus the thread (`conversationId`) or the order whose thread to use (`orderId`). */
 export const attachmentUploadRequest = {

@@ -37,6 +37,10 @@ export async function sendThroughApp(
   if (!PROVIDER_PORTS[kind].send.input.safeParse(input).success) {
     throw new ProviderError("declined", `The message does not fit the ${kind} provider port.`, { code: "message_does_not_fit" });
   }
+  // An app that never said it takes photos never gets one, whoever asks.
+  if ((input as { photo?: unknown }).photo !== undefined && !("sendsPhotos" in declaration && declaration.sendsPhotos === true)) {
+    throw new ProviderError("declined", `${declaration.name} takes no photos.`, { code: "photos_not_supported" });
+  }
   try {
     const sent = await run() as MessageSent;
     return sent.rawStatus === undefined ? sent : { ...sent, rawStatus: safeProviderText(sent.rawStatus) ?? "accepted" };

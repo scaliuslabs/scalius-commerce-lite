@@ -8053,7 +8053,8 @@
                      "collection",
                      "brand",
                      "page",
-                     "return"
+                     "return",
+                     "conversation"
                     ]
                    },
                    "id": {
@@ -8561,7 +8562,8 @@
                      "collection",
                      "brand",
                      "page",
-                     "return"
+                     "return",
+                     "conversation"
                     ]
                    },
                    "id": {
@@ -9005,7 +9007,8 @@
                    "collection",
                    "brand",
                    "page",
-                   "return"
+                   "return",
+                   "conversation"
                   ]
                  },
                  "id": {
@@ -9298,7 +9301,8 @@
                      "collection",
                      "brand",
                      "page",
-                     "return"
+                     "return",
+                     "conversation"
                     ]
                    },
                    "id": {
@@ -9822,7 +9826,8 @@
                       "collection",
                       "brand",
                       "page",
-                      "return"
+                      "return",
+                      "conversation"
                      ]
                     },
                     "id": {
@@ -9987,7 +9992,8 @@
                  "collection",
                  "brand",
                  "page",
-                 "return"
+                 "return",
+                 "conversation"
                 ]
                },
                "id": {
@@ -10272,7 +10278,8 @@
                     "collection",
                     "brand",
                     "page",
-                    "return"
+                    "return",
+                    "conversation"
                    ]
                   },
                   "id": {
@@ -10658,7 +10665,8 @@
               "collection",
               "brand",
               "page",
-              "return"
+              "return",
+              "conversation"
              ]
             },
             "id": {
@@ -10875,7 +10883,8 @@
                   "collection",
                   "brand",
                   "page",
-                  "return"
+                  "return",
+                  "conversation"
                  ]
                 },
                 "id": {
@@ -13145,7 +13154,8 @@
                       "collection",
                       "brand",
                       "page",
-                      "return"
+                      "return",
+                      "conversation"
                      ]
                     },
                     "id": {
@@ -13310,7 +13320,8 @@
                       "collection",
                       "brand",
                       "page",
-                      "return"
+                      "return",
+                      "conversation"
                      ]
                     },
                     "id": {
@@ -13475,7 +13486,8 @@
                       "collection",
                       "brand",
                       "page",
-                      "return"
+                      "return",
+                      "conversation"
                      ]
                     },
                     "id": {
@@ -13647,7 +13659,8 @@
                        "collection",
                        "brand",
                        "page",
-                       "return"
+                       "return",
+                       "conversation"
                       ]
                      },
                      "id": {
@@ -19564,7 +19577,8 @@
                      "collection",
                      "brand",
                      "page",
-                     "return"
+                     "return",
+                     "conversation"
                     ]
                    },
                    "id": {
@@ -20071,7 +20085,8 @@
                      "collection",
                      "brand",
                      "page",
-                     "return"
+                     "return",
+                     "conversation"
                     ]
                    },
                    "id": {
@@ -20515,7 +20530,8 @@
                    "collection",
                    "brand",
                    "page",
-                   "return"
+                   "return",
+                   "conversation"
                   ]
                  },
                  "id": {
@@ -20807,7 +20823,8 @@
                      "collection",
                      "brand",
                      "page",
-                     "return"
+                     "return",
+                     "conversation"
                     ]
                    },
                    "id": {
@@ -21331,7 +21348,8 @@
                       "collection",
                       "brand",
                       "page",
-                      "return"
+                      "return",
+                      "conversation"
                      ]
                     },
                     "id": {
@@ -21496,7 +21514,8 @@
                  "collection",
                  "brand",
                  "page",
-                 "return"
+                 "return",
+                 "conversation"
                 ]
                },
                "id": {
@@ -21780,7 +21799,8 @@
                     "collection",
                     "brand",
                     "page",
-                    "return"
+                    "return",
+                    "conversation"
                    ]
                   },
                   "id": {
@@ -22166,7 +22186,8 @@
               "collection",
               "brand",
               "page",
-              "return"
+              "return",
+              "conversation"
              ]
             },
             "id": {
@@ -22382,7 +22403,8 @@
                   "collection",
                   "brand",
                   "page",
-                  "return"
+                  "return",
+                  "conversation"
                  ]
                 },
                 "id": {
@@ -24651,7 +24673,8 @@
                       "collection",
                       "brand",
                       "page",
-                      "return"
+                      "return",
+                      "conversation"
                      ]
                     },
                     "id": {
@@ -24816,7 +24839,8 @@
                       "collection",
                       "brand",
                       "page",
-                      "return"
+                      "return",
+                      "conversation"
                      ]
                     },
                     "id": {
@@ -24981,7 +25005,8 @@
                       "collection",
                       "brand",
                       "page",
-                      "return"
+                      "return",
+                      "conversation"
                      ]
                     },
                     "id": {
@@ -25153,7 +25178,8 @@
                        "collection",
                        "brand",
                        "page",
-                       "return"
+                       "return",
+                       "conversation"
                       ]
                      },
                      "id": {
@@ -25757,6 +25783,12 @@
      "reason": {
       "type": "string"
      },
+     "allowed": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
      "issues": {
       "type": "array",
       "maxItems": 20,
@@ -26039,6 +26071,10 @@
   "return_command_in_progress": {
    "status": 409,
    "meaning": "Another return command (a receipt, a racing request) is running on the order; retry shortly with the same key."
+  },
+  "conversation_revision_conflict": {
+   "status": 409,
+   "meaning": "The conversation changed since its revision was read: a new message changes it too."
   },
   "segment_revision_conflict": {
    "status": 409,

@@ -11,6 +11,10 @@
 // channel for channel threads (sent once through the thread's messaging
 // provider after the line commits). `conversations.create_message` takes the
 // required Idempotency-Key: a repeat answers the line it first posted.
+//
+// `conversations.update` assigns a thread, moves its status and sets its topic
+// through the dashboard's own writer, under the revision that was read. The
+// audit log names the app.
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import type { Context } from "hono";
@@ -27,6 +31,7 @@ import {
   readConversationRepresentation,
   readThread,
   replayConversationPost,
+  writeStaffThread,
   type ThreadRow,
 } from "@scalius/core/modules/conversations";
 import { keysetCondition } from "@scalius/core/utils/keyset";
@@ -34,6 +39,7 @@ import { conversationMessageRepresentationSchema, EVENT_REPRESENTATION_SCHEMAS }
 import { MESSAGING_CHANNEL_ID_MAX, MESSAGING_CHANNELS, parseCustomChannelId } from "@scalius/shared/plugins/providers";
 import type { ListCursorShape } from "@scalius/shared/pagination";
 import { adminRouter } from "./admin-router";
+import { CONVERSATION_STATUSES, CONVERSATION_TOPIC_LIMITS } from "@scalius/shared/conversation";
 import { idempotencyKeyHeaderSchema, scopedRequestKey } from "./idempotency";
 import { requestAppApproverId, requestAppId, requireStaffId } from "./request-actor";
 import {
@@ -266,6 +272,36 @@ app.openapi(createRoute({
   const [message] = await conversationMessageRepresentations(db, line ? [line] : []);
   const answer = { conversation: conversation!, message: message! };
   return posted.created ? created(c, answer) : ok(c, answer);
+});
+
+app.openapi(createRoute({
+  operationId: "dashboard.resources.conversations.update",
+  permission: PERMISSIONS.CONVERSATIONS_REPLY,
+  agent: { revision: "required", batch: "forbidden" },
+  when: "Use when an app hands an inbox thread to a teammate, takes them off it, closes, reopens or parks it, or files it under a topic.",
+  method: "patch",
+  path: "/conversations/{id}",
+  tags: [TAG],
+  summary: "Assign a thread, set its status or its topic",
+  description: "Changes the fields sent, together or not at all, under the revision read; a thread changed since (a new message changes it too) is refused with 409 conversation_revision_conflict and nothing changes. A status is the inbox's own: `open` waits on the store, `pending` on the buyer, `closed` is done until the buyer writes again; setting the one it has changes nothing. The assignee is an active teammate who may reply to conversations. A topic is one of the store's keys: any other is 400 validation_error, whose details.allowed lists them.",
+  request: {
+    params: idParam,
+    headers: idempotencyKeyHeaderSchema,
+    body: jsonBody(z.object({
+      expectedRevision: z.number().int().min(1).openapi({ description: "The thread's `revision` you read." }),
+      status: z.enum(CONVERSATION_STATUSES).optional(),
+      assigneeUserId: z.string().min(1).max(128).nullable().optional().openapi({ description: "A staff member's id (staff.list), or null for nobody." }),
+      topic: z.string().min(1).max(CONVERSATION_TOPIC_LIMITS.keyLength).nullable().optional().openapi({ description: "One of the store's topic keys, or null for none." }),
+    }).strict().refine((body) => body.status !== undefined || body.assigneeUserId !== undefined || body.topic !== undefined, "Send a status, an assigneeUserId or a topic.")),
+  },
+  responses: { 200: jsonResponse("The thread after the change", conversationEnvelope) },
+  errors: [409],
+}), async (c) => {
+  const db = c.get("db");
+  const { id } = c.req.valid("param");
+  const { expectedRevision, ...change } = c.req.valid("json");
+  await writeStaffThread(db, id, { version: expectedRevision, ...change });
+  return ok(c, { conversation: (await readConversationRepresentation(db, id))! });
 });
 
 export { app as adminResourceConversationRoutes };

@@ -2,7 +2,9 @@
 // lines and author names. Shared by the inbox and the order page card.
 import { CONVERSATION_LIMITS } from "@scalius/shared/conversation";
 import { formatOrderNumber } from "~/lib/order-number";
-import type { InboxMessageKey } from "~/i18n/inbox";
+import { hasMessage } from "~/i18n";
+import { inboxMessages, type InboxMessageKey } from "~/i18n/inbox";
+import type { StaffMessage } from "~/lib/api-query-options/inbox";
 import { staffActor, type Actor } from "~/lib/actor";
 
 type T = (key: InboxMessageKey, vars?: Record<string, string | number>) => string;
@@ -21,7 +23,7 @@ export interface ThreadTitleSource {
 const BUILT_IN_CHANNELS = new Set(["whatsapp", "messenger", "instagram", "telegram", "viber"]);
 
 /** A chat channel's name: a built-in from the catalog, an app's own as its manifest names it. */
-function channelLabel(t: T, channel: string, channelName: string | null | undefined): string {
+export function channelLabel(t: T, channel: string, channelName: string | null | undefined): string {
   if (BUILT_IN_CHANNELS.has(channel)) return t(`channel.${channel}` as InboxMessageKey);
   return channelName?.trim() || t("channel.app");
 }
@@ -67,6 +69,14 @@ export function threadPreview(
     default:
       return "";
   }
+}
+
+/** What came with a chat line and is no picture here: what it is, and where staff find it. */
+export function channelFileText(t: T, file: NonNullable<StaffMessage["channelFiles"]>[number], channel: string): string {
+  if (file.state === "on_its_way") return t("file.onItsWay");
+  if (file.state === "not_kept") return t(`file.${file.reason ?? "unavailable"}`, { channel });
+  const kind = t(hasMessage(inboxMessages, `file.${file.kind}`) ? `file.${file.kind}` as "file.file" : "file.file");
+  return t("file.onChannel", { kind: file.name ? `${kind} (${file.name})` : kind, channel });
 }
 
 export interface EventSource {
@@ -132,8 +142,8 @@ const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 export type ImageRejection = "attachTooMany" | "attachTooBig" | "attachType";
 
-/** Which picked files may be uploaded next to `alreadyAttached`, and why the rest can't. */
-export function acceptImages(files: readonly File[], alreadyAttached: number): { accepted: File[]; rejection: ImageRejection | null } {
+/** Which picked files may be uploaded next to `alreadyAttached` (at most `max` on one message), and why the rest can't. */
+export function acceptImages(files: readonly File[], alreadyAttached: number, max = MAX_IMAGES): { accepted: File[]; rejection: ImageRejection | null } {
   const accepted: File[] = [];
   let rejection: ImageRejection | null = null;
   for (const file of files) {
@@ -145,7 +155,7 @@ export function acceptImages(files: readonly File[], alreadyAttached: number): {
       rejection ??= "attachTooBig";
       continue;
     }
-    if (alreadyAttached + accepted.length >= MAX_IMAGES) {
+    if (alreadyAttached + accepted.length >= max) {
       rejection ??= "attachTooMany";
       continue;
     }

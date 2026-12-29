@@ -8,6 +8,8 @@ import { useHasPermission } from "~/contexts/PermissionContext";
 import { apiData } from "~/lib/api";
 import { pollWhileOffline } from "~/lib/admin-query-client";
 import { Button } from "~/components/ui/button";
+import { AppActionsMenu } from "../apps/ui/AppActionsMenu";
+import { AppResourceCards } from "../apps/ui/AppResourceCards";
 import { ListDate } from "../data-table/ListDate";
 import { ConversationAmount, ConversationProductCards } from "./ConversationProductCards";
 import { Link } from "@tanstack/react-router";
@@ -24,7 +26,7 @@ import { statusBadgeVariant } from "../orderview/status-badges";
 import type { StaffThread } from "~/lib/api-query-options/inbox";
 import { SubjectContext } from "./subject-context";
 
-/** The thread's context (Shopify Inbox's right rail): customer, order and its requests. */
+/** The thread's context (Shopify Inbox's right rail): customer, order and its requests, then what apps add to it. */
 export function ContextRail({ thread, className }: { thread: StaffThread; className?: string }) {
   const t = useMessages(inboxMessages);
   const od = useMessages(orderDetailMessages);
@@ -102,6 +104,8 @@ export function ContextRail({ thread, className }: { thread: StaffThread; classN
           )}
         </section>
       ) : null}
+      <section className="p-4 empty:hidden"><AppActionsMenu target="conversation" id={thread.id} size="sm" /></section>
+      <AppResourceCards target="conversation" id={thread.id} inline className="space-y-3 px-4 pb-4 *:first:border-t-0" />
     </aside>
   );
 }

@@ -571,6 +571,18 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     return list === undefined || list.includes("order" in to ? to.order : to.customer);
   };
 
+  /** Why no request of the app goes to this https address, or null. */
+  const hostRefusal = (url: string): string | null => {
+    const { hostname, port } = new URL(url);
+    return isPluginHostAllowed(hostname, manifest.allowedHosts, port) || (manifest.merchantHosts && isPluginHostAllowed(hostname, [...merchantHosts], port))
+      ? null : merchantHostRefusal(port ? `${hostname}:${port}` : hostname, manifest.merchantHosts === true);
+  };
+  /** The store fetches a buyer's photo under the app's own approval. */
+  const unreachable = (url: string) => {
+    const message = hostRefusal(url);
+    return message ? { path: "url", message } : null;
+  };
+
   const bridge: PluginRuntimeBridge = {
     apiCall: async (operation, input) => copy(options.api
       ? await options.api(operation, input as PluginApiCallInput | undefined, { scopes: [...manifest.scopes] })
@@ -728,19 +740,16 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     },
     httpFetch: async (url, init) => {
       let host = "";
-      let port = "";
       try {
         const parsedUrl = new URL(url);
         if (parsedUrl.protocol !== "https:") refuse("http_not_allowed", "The URL must start with https://.");
         host = parsedUrl.hostname;
-        port = parsedUrl.port;
       } catch (error) {
         if (error instanceof Error && error.message.startsWith("[")) throw error;
         refuse("http_not_allowed", "Enter a full URL.");
       }
-      if (!isPluginHostAllowed(host, manifest.allowedHosts, port) && !(manifest.merchantHosts && isPluginHostAllowed(host, [...merchantHosts], port))) {
-        refuse("http_not_allowed", merchantHostRefusal(port ? `${host}:${port}` : host, manifest.merchantHosts === true));
-      }
+      const refusal = hostRefusal(url);
+      if (refusal) refuse("http_not_allowed", refusal);
       if (!options.fetch) refuse("http_failed", `The request to ${host} failed.`);
       const response = await options.fetch(url, copy(init));
       return { status: response.status, headers: response.headers ?? {}, body: response.body };
@@ -1323,6 +1332,9 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       if (!schemas) throw new Error(`The ${declaration.kind} port has no ${operation} operation.`);
       const checked = schemas.input.safeParse(input);
       if (!checked.success) throw new TypeError(`Invalid ${declaration.kind}.${operation} input: ${checked.error.issues[0]?.path.join(".")} ${checked.error.issues[0]?.message}`);
+      if (declaration.kind === "messaging" && operation === "send" && (checked.data as { photo?: unknown }).photo !== undefined && declaration.sendsPhotos !== true) {
+        throw new Error(`The store never hands ${providerId} a photo: declare sendsPhotos: true on the provider when its channels take one.`);
+      }
       const notAllowed = async () => refuse("messaging_not_allowed", "Provider operations reach their provider with ctx.http, not the store's messaging.");
       const result = await run(
         { kind: "provider", provider: providerId, operation, input: checked.data },
@@ -1331,7 +1343,8 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       if (!result.ok) return result;
       const answer = schemas.output.safeParse(result.value);
       const issue = answer.success
-        ? declaration.kind === "payment" ? repeatedRefundId(providerId, operation, checked.data as RefundQuestion, answer.data as RefundAnswer) : null
+        ? declaration.kind === "payment" ? repeatedRefundId(providerId, operation, checked.data as RefundQuestion, answer.data as RefundAnswer)
+          : operation === "locateMedia" ? unreachable((answer.data as { url: string }).url) : null
         : { path: answer.error.issues[0]?.path.join("."), message: answer.error.issues[0]?.message };
       if (answer.success && !issue) return { ...result, value: answer.data };
       return {

@@ -284,8 +284,8 @@ export const PLUGIN_SCOPES = {
    */
   read_conversations: { rbac: ["conversations.view"], staff: "conversations.view", sensitive: true },
   /**
-   * Reply in a thread and add staff notes (`conversations.create_message`):
-   * a public reply reaches the buyer by the thread's own way (email for
+   * Reply in a thread and add staff notes (`conversations.create_message`), and
+   * assign it, set its status or its topic (`conversations.update`): a public reply reaches the buyer by the thread's own way (email for
    * storefront threads, the chat channel for channel threads), as a staff
    * reply does, and names the app. Sensitive: it speaks for the store.
    */

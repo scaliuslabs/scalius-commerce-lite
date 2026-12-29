@@ -110,7 +110,8 @@ export const SDK_SIZE_BUDGETS_KIB = {
     // scopes and codes (+5.2), the dashboard UI builders (+1.9) and the code names the runtime reads (+4.4).
     // An app route open to devices, and full screens in the manifest's types and rules (+2).
     // The codes, scopes and words of rights, totals, ranges, files, floats and order margins (+1.4): an app bundles none it does not name.
-    ".": 98, // 97.3 with the part of the day Bangla times say; 95.6 (94.9)
+    // The words of a chat's photos and of a changed conversation (+0.4).
+    ".": 99, // 98.4; 97.3 with the part of the day Bangla times say; 95.6 (94.9)
     // Nobody loads this entry by itself: its size is the generated wrapper's, minified, which every sandbox loads.
     "./runtime": 22, // 21.1
     // Image's phone density cap (@scalius/shared/responsive-sizes, +3.1 unminified, about 1 minified in a theme)
@@ -125,14 +126,16 @@ export const SDK_SIZE_BUDGETS_KIB = {
     "./fixtures": 16.5, // 15.0 (15.0)
     // What three parts of the app platform declare: an order slot's fields and a route's proof, the link that saves
     // a file with its two limits, a chat's words and pay link, and the styles of a theme's looks.
-    "./manifest": 1517, // 1513.6 with customs facts, typed hosts, line answers and what rules start from; 1507.9 (1460.2)
+    // A chat's photos both ways and conversations as a dashboard target.
+    "./manifest": 1523, // 1519.7; 1513.6 with customs facts, typed hosts, line answers and what rules start from; 1507.9 (1460.2)
     // The harness answers every stable operation as the sealed contract does (+105, the wave's operations) and
     // checks and sends an admin screen as the dashboard does (+21, the newer blocks and the form logic).
     // It also runs a full screen and an app's own device outside the dashboard as the store does.
     // Its records are found, ordered and added up by the store's own planner (+9.9).
     // An app's files and chat messages in the test kit, checked as the store checks them, and the contract that grew with them.
     // It reads another app's records and sends to an address the merchant types as the store does, and knows two more theme operations (+17).
-    "./testing": 2443, // 2439.9 (2352.9), a developer's own tests: the sealed contract is most of it
+    // Conversations an app assigns, and photos in a chat (+8).
+    "./testing": 2452, // 2447.9; 2439.9 (2352.9), a developer's own tests: the sealed contract is most of it
     "./storefront/testing": 1030, // 981.8 (980.8)
   },
   // Apps bundled against the packed SDK: `plugin.js` (unminified) and `storefront.js` (minified).
@@ -148,7 +151,7 @@ export const SDK_SIZE_BUDGETS_KIB = {
     "empty island": 0.2, // 0.1 (1.5 until 2026-12-25)
     "example cart-recovery plugin.js": 15, // 12.7 (32.8)
     "example cash-fee plugin.js": 21, // 19.3
-    "example chat plugin.js": 29, // 27.2 (13.7): it sells in the chat now, with money written for the reader
+    "example chat plugin.js": 45.5, // 43.6 with the dashboard's blocks for its card, action and page; 27.2 (13.7): it sells in the chat now, with money written for the reader
     "example chat storefront.js": 12.5, // 10.8
     "example country plugin.js": 20, // 17.9
     "example delivery-slots plugin.js": 25, // 23.0 (41.3)

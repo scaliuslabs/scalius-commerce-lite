@@ -37,6 +37,8 @@ export type BoundProvider<K extends ProviderKind> = ProviderPort<K, ProviderCall
   readonly countries?: ProviderCountries;
   /** The chat channels a messaging provider carries (`whatsapp`, ...); absent for other ports. */
   readonly channels?: readonly string[];
+  /** A messaging provider whose `send` takes a photo beside its text. */
+  readonly sendsPhotos?: boolean;
 };
 
 /** A built-in call: the adapter's saved settings travel with the call. */

@@ -53,8 +53,9 @@ export const PROVIDER_OPERATIONS = {
   // AI drafting (the theme editor's "Draft with AI"): no built-in provider or key, apps only.
   ai: { required: ["generate"], optional: ["testConnection"] },
   // Chat channels (WhatsApp, Messenger, …): the built-in WhatsApp sender or an app's.
-  // Inbound messages and delivery receipts arrive through `verifyWebhook` (the inbox).
-  messaging: { required: ["send"], optional: ["testConnection", "verifyWebhook"] },
+  // Inbound messages and delivery receipts arrive through `verifyWebhook` (the inbox); `locateMedia` says
+  // where the store fetches a buyer's photo.
+  messaging: { required: ["send"], optional: ["testConnection", "verifyWebhook", "locateMedia"] },
   // A push service with its own subscribers; Web Push (VAPID) is built in.
   push: { required: ["send"], optional: ["testConnection"] },
   // Product ids for a buyer's words; built-in full-text search is the fallback.

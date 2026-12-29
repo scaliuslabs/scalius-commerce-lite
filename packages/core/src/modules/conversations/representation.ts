@@ -136,6 +136,7 @@ export async function conversationRepresentations(db: Database, threads: readonl
       subject: thread.subject,
       contact: contact ? { name: contact.contactName, address: contact.contactKey, providerId: contact.providerId } : null,
       assigneeUserId: thread.assigneeUserId,
+      topic: thread.topic,
       lastSeq: thread.lastSeq,
       lastMessageAt: thread.lastMessageAt === null ? null : iso(thread.lastMessageAt),
       lastMessage: lastOf.get(thread.id) ?? null,

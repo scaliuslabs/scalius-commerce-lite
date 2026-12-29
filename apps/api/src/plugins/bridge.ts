@@ -20,11 +20,8 @@ import type {
 import { PluginError } from "@scalius/core/modules/plugins";
 import { ObjectError, type ObjectRecordVersion, type ObjectOperation, type ObjectQueryResult } from "@scalius/core/modules/objects";
 import type { ObjectTypeDeclaration } from "@scalius/shared/plugins/objects";
-import { merchantHostRefusal } from "@scalius/shared/plugins/merchant-hosts";
 import { appObjectAbsent, appObjectReadOnly, appObjectWithheld, holdsContacts } from "@scalius/shared/plugins/app-object-reads";
-import { checkOutboundUrl, describeOutboundUrlIssue } from "@scalius/shared/outbound-url";
-import { MAX_IN_REQUEST_TIMEOUT_MS, ProviderTimeoutError, providerFetch } from "@scalius/core/integrations/provider-fetch";
-import { isPluginHostAllowed } from "@scalius/shared/plugins/manifest";
+import { MAX_IN_REQUEST_TIMEOUT_MS } from "@scalius/core/integrations/provider-fetch";
 import type { PluginCustomerRoleGrant } from "@scalius/shared/plugins/customer-roles";
 import type { PluginJob } from "@scalius/shared/plugins/jobs";
 import type { PluginMessageResult } from "@scalius/shared/plugins/messaging";
@@ -34,8 +31,8 @@ import type { PluginFile, PluginFileSlice } from "@scalius/shared/plugins/upload
 import { checkPluginFile, pluginFileBytes } from "@scalius/shared/plugins/app-files";
 import type { AppFileStep } from "@scalius/core/modules/app-files";
 import type { PluginPrincipal } from "../agent-access/types";
-import { lentRightsMetadata, pluginWithinRate, readLiveApproval, resolvePluginPrincipal } from "./authority";
-import { storeLimits } from "@scalius/shared/capacity";
+import { lentRightsMetadata, readLiveApproval, resolvePluginPrincipal } from "./authority";
+import { requestForApp } from "./app-request";
 
 /** What the host lets one installation do, derived from its manifest and approved grant. */
 export interface PluginBridgeAuthority {
@@ -173,16 +170,9 @@ export interface PluginBridgeEnvironment {
   afterResponse?: (work: () => Promise<unknown>) => void;
 }
 
-export const PLUGIN_HTTP_MAX_REDIRECTS = 5;
 export const PLUGIN_HTTP_MAX_RESPONSE_BYTES = 1024 * 1024;
-export const PLUGIN_HTTP_MAX_REQUEST_BYTES = 1024 * 1024;
-export const PLUGIN_HTTP_DEFAULT_TIMEOUT_MS = 10_000;
-const HTTP_METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"]);
-/** Request headers a plugin may not set: the runtime, the platform and the network own them. */
-const FORBIDDEN_REQUEST_HEADERS = /^(?:host|content-length|connection|keep-alive|transfer-encoding|upgrade|te|trailer|proxy-.*|cf-.*|x-forwarded-.*|x-real-ip|forwarded|via)$/i;
-const CREDENTIAL_HEADERS = /^(?:authorization|cookie|proxy-authorization)$/i;
 
-export { isPluginHostAllowed };
+export { isPluginHostAllowed } from "@scalius/shared/plugins/manifest";
 
 function fail(code: ConstructorParameters<typeof PluginError>[0], message: string): never {
   throw new PluginError(code, message);
@@ -460,111 +450,10 @@ export class PluginBridgeHost implements PluginBridgeApi {
     });
   }
 
-  /** One request of the app, for its code (`ctx.http`) or for a file of its (`ctx.files.create({ from })`): every address on the way is checked, and the answer is the last one's, its body unread. */
-  private async request(url: string, init: PluginHttpInit): Promise<Response> {
-    const { allowedHosts, merchantHosts } = this.props.authority;
-    if (allowedHosts.length === 0 && !merchantHosts) fail("http_not_allowed", "This plugin declares no allowedHosts, so it has no network access.");
-    let agreed: Promise<readonly string[]> | null = null;
-    const agreedHosts = () => (agreed ??= this.agreedHosts());
-    if (!isRecord(init)) fail("http_invalid_request", "init is an object with method, headers, body and timeoutMs.");
-    let method = typeof init.method === "string" ? init.method.toUpperCase() : "GET";
-    if (!HTTP_METHODS.has(method)) fail("http_invalid_request", `Unsupported method ${method}.`);
-    let headers: Record<string, string> = {};
-    if (init.headers !== undefined) {
-      if (!isRecord(init.headers)) fail("http_invalid_request", "headers is an object of strings.");
-      for (const [name, value] of Object.entries(init.headers)) {
-        if (typeof value !== "string" || !/^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,64}$/.test(name) || /[\r\n]/.test(value)) {
-          fail("http_invalid_request", `Invalid header ${name}.`);
-        }
-        if (FORBIDDEN_REQUEST_HEADERS.test(name)) fail("http_invalid_request", `The ${name} header is set by the platform.`);
-        headers[name] = value;
-      }
-    }
-    const rawBody: unknown = init.body;
-    if (rawBody !== undefined && typeof rawBody !== "string") fail("http_invalid_request", "body is a string.");
-    let body = rawBody as string | undefined;
-    if (body !== undefined && (method === "GET" || method === "HEAD")) fail("http_invalid_request", `${method} requests have no body.`);
-    if (body !== undefined && new TextEncoder().encode(body).byteLength > PLUGIN_HTTP_MAX_REQUEST_BYTES) {
-      fail("http_invalid_request", "Request bodies are at most 1 MiB.");
-    }
-    const rawTimeout: unknown = init.timeoutMs ?? PLUGIN_HTTP_DEFAULT_TIMEOUT_MS;
-    if (typeof rawTimeout !== "number" || !Number.isInteger(rawTimeout) || rawTimeout < 1 || rawTimeout > MAX_IN_REQUEST_TIMEOUT_MS) {
-      fail("http_invalid_request", `timeoutMs is 1 to ${MAX_IN_REQUEST_TIMEOUT_MS}.`);
-    }
-    const timeoutMs = rawTimeout as number;
-    // A provider operation runs only when the platform calls it (a send, a
-    // lookup, a booking), paced by the request or background run that needs it, so its
-    // calls to its own provider are not the app's to limit: an SMS gateway
-    // must keep up with a burst of sign-in codes.
-    const perMinute = storeLimits().plugins.callsPerMinute;
-    if (!this.props.provider && !(await pluginWithinRate(this.runtime.env, "http", this.pluginId, perMinute))) {
-      fail("rate_limited", `Over ${perMinute} outbound requests a minute; try again in a minute.`);
-    }
-
-    const deadline = Date.now() + timeoutMs;
-    let current = url;
-    for (let hop = 0; hop <= PLUGIN_HTTP_MAX_REDIRECTS; hop += 1) {
-      const target = await this.checkTarget(current, agreedHosts);
-      const remaining = deadline - Date.now();
-      if (remaining <= 0) fail("http_timeout", "The request timed out.");
-      let response: Response;
-      try {
-        // The app's run waits for the answer (its wall time ends it anyway), so up to the in-request limit.
-        response = await providerFetch(target.href, {
-          method,
-          headers,
-          ...(body === undefined ? {} : { body }),
-          redirect: "manual",
-        }, { timeoutMs: remaining, withinRequest: true });
-      } catch (error) {
-        const timedOut = error instanceof ProviderTimeoutError
-          || (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError"));
-        fail(timedOut ? "http_timeout" : "http_failed", timedOut ? "The request timed out." : `The request to ${target.host} failed.`);
-      }
-      const location = response.headers.get("Location");
-      if (response.status >= 300 && response.status < 400 && location) {
-        await response.body?.cancel().catch(() => undefined);
-        let next: URL;
-        try {
-          next = new URL(location, target);
-        } catch {
-          fail("http_failed", "The redirect location is invalid.");
-        }
-        if (next.origin !== target.origin) {
-          headers = Object.fromEntries(Object.entries(headers).filter(([name]) => !CREDENTIAL_HEADERS.test(name)));
-        }
-        if (response.status === 303 || ((response.status === 301 || response.status === 302) && method === "POST")) {
-          method = "GET";
-          body = undefined;
-        }
-        current = next.href;
-        continue;
-      }
-      return response;
-    }
-    fail("http_too_many_redirects", `More than ${PLUGIN_HTTP_MAX_REDIRECTS} redirects.`);
-  }
-
-  /**
-   * https, public, an allowed host, and the default port unless the
-   * manifest names that exact `host:port`; checked again on every redirect hop.
-   * A host the merchant typed is one the store owner agreed to, as it stands
-   * in the database now: one taken away ends here, in a run that has begun too.
-   */
-  private async checkTarget(value: string, agreedHosts: () => Promise<readonly string[]>): Promise<URL> {
-    const checked = checkOutboundUrl(value);
-    if (!checked.ok) fail("http_not_allowed", describeOutboundUrlIssue(checked.issue));
-    const { hostname, port } = checked.url;
-    const { allowedHosts, merchantHosts } = this.props.authority;
-    if (!isPluginHostAllowed(hostname, allowedHosts, port) && !(merchantHosts && isPluginHostAllowed(hostname, await agreedHosts(), port))) {
-      fail("http_not_allowed", merchantHostRefusal(port ? `${hostname}:${port}` : hostname, merchantHosts === true));
-    }
-    return checked.url;
-  }
-
-  private async agreedHosts(): Promise<readonly string[]> {
-    const live = await readLiveApproval(this.runtime.db(), this.pluginId);
-    return live?.installation.version === this.props.version ? live.installation.merchantHosts.map(({ host }) => host) : [];
+  /** One request of the app, for its code (`ctx.http`) or for a file of its (`ctx.files.create({ from })`); its body is unread. */
+  private request(url: string, init: PluginHttpInit): Promise<Response> {
+    const { env } = this.runtime;
+    return requestForApp({ env, db: () => this.runtime.db(), pluginId: this.pluginId, version: this.props.version, authority: this.props.authority, paced: !this.props.provider }, url, init);
   }
 
   // ── custom fields ──────────────────────────────────────────────────────
