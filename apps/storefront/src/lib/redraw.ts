@@ -6,10 +6,14 @@
 /** One drawn item among its neighbours: a cart line, a delivery option, an add-on row, a chip. */
 const ITEM = "[data-line-key],[data-rate-id],[data-add-on-key],[data-item-key]";
 
-/** What a control is, and whose: never its label or its next quantity, which each press changes. */
+/**
+ * What a control is, and whose: never its label or its next quantity, which each press changes. A stepper's button is
+ * its side, not its call: its first one removes at one piece and lowers above it, and counting calls gave plus's focus to minus.
+ */
 function identity(control: Element): string {
   const { lineKey, rateId, addOnKey, itemKey } = control.closest<HTMLElement>(ITEM)?.dataset ?? {};
-  return [lineKey, rateId, addOnKey, itemKey, control.id, control.getAttribute("data-cart-call")].join("\n");
+  const side = ["data-stepper-less", "data-stepper-more"].find((name) => control.hasAttribute(name));
+  return [lineKey, rateId, addOnKey, itemKey, control.id, side ?? control.getAttribute("data-cart-call")].join("\n");
 }
 
 /**
