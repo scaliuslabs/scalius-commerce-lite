@@ -128,6 +128,21 @@ export function readOrderReceiptFinalizeCookie(
   return null;
 }
 
+/**
+ * The orders this browser holds the receipt of (it placed them, or opened them with a code), with their proofs. An id
+ * comes back from its cookie's own name: whole there, or its check does not match and it is left out.
+ */
+export function heldOrderReceipts(cookieHeader: string | null | undefined): Array<{ orderId: string; proof: string }> {
+  return (cookieHeader ?? "").split(";").flatMap((pair) => {
+    const name = pair.slice(0, Math.max(0, pair.indexOf("="))).trim();
+    if (!name.startsWith(RECEIPT_COOKIE_PREFIX) || name.startsWith(RECEIPT_FINALIZE_COOKIE_PREFIX)) return [];
+    const orderId = name.slice(RECEIPT_COOKIE_PREFIX.length, name.lastIndexOf("_"));
+    if (!orderId || getOrderReceiptCookieName(orderId) !== name) return [];
+    const proof = readOrderReceiptCookie(cookieHeader, orderId);
+    return proof ? [{ orderId, proof }] : [];
+  });
+}
+
 export function readOrderReceiptCookie(cookieHeader: string | null | undefined, orderId: string): string {
   return readProofCookie(cookieHeader, orderId, getOrderReceiptCookieName(orderId));
 }

@@ -112,13 +112,12 @@ export function describeOrderCodeSendRefusal(
   copy: CheckoutLanguageData,
   failure: Pick<OrderCodeFailure, "status" | "message" | "retryAfterSeconds" | "reason"> & { errorCode?: string },
   unavailableText: string,
-  /** The page's own "a code was sent" words, for a refusal whose last code still works. */
-  codeSentText: string,
 ): OrderCodeSendRefusal {
   if (failure.status === 429) {
     return {
+      // None went out: the last one still works, and the resend button says when the next can be asked for.
       message: isCodeStillValidRefusal(failure.reason)
-        ? codeSentText
+        ? copy.orderCodeStillWorksText
         : getOrderCodeFailureText(copy, { ...failure, retryAfterSeconds: undefined }, "send", unavailableText),
       codeSent: true,
       resendAfterSeconds: positiveSeconds(failure.retryAfterSeconds) ?? 0,
