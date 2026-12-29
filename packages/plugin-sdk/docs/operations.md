@@ -3874,7 +3874,7 @@ Response `data`:
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `order` | [OrderResource](#orderresource) | yes |  |
-| `deliveryChange` | { currencyCode: string, currentMinor: integer, currentMethodName: string \| null, offered: { methodId, methodName, methodDescription, baseMinor, amountMinor } \| null, applied: boolean, locked: "invoice" \| "deposit" \| "refunded" \| "held" \| "paying" \| "tax" \| "discount" \| "cash" \| null \| null, after: { totalAmountMinor, balanceDueMinor, giveBackMinor } \| null } \| null | yes | Set when the address belongs to another delivery method than the order's; null otherwise |
+| `deliveryChange` | { currencyCode: string, currentMinor: integer, currentMethodName: string \| null, offered: { methodId, methodName, methodDescription, deliveryDays, baseMinor, amountMinor } \| null, applied: boolean, locked: "invoice" \| "deposit" \| "refunded" \| "held" \| "paying" \| "tax" \| "discount" \| "cash" \| null \| null, after: { totalAmountMinor, balanceDueMinor, giveBackMinor } \| null } \| null | yes | Set when the address belongs to another delivery method than the order's; null otherwise |
 
 ### orders.update_line_inputs
 
@@ -5625,7 +5625,7 @@ Body:
 | `name` | string | yes | The zone's name in the dashboard and reports; 1 to 100 characters |
 | `regions` | { countryCode: string, scope?: "country" \| "admin_area" \| "postal_prefix", adminArea?: string \| null, postalPrefix?: string \| null }[] |  | Every country, admin area and postal prefix the zone serves; a region belongs to one zone. A country the zone serves in part is served whole only with `scope: country` (or a null part). The regions `shipping_zones.get` reads can be sent back as they are; at most 500 items |
 | `placeIds` | string[] |  | Every delivery place (`delivery_locations.list`: a Bangladesh city, thana or area) the zone serves; a place belongs to one zone; at most 2000 items |
-| `rates` | { id?: string, name?: string, feeMinor?: integer, freeOverMinor?: integer \| null, rateSource?: string, rateService?: string \| null, fallbackFeeMinor?: integer \| null, description?: string \| null, pickupAddress?: string \| null, pickupHours?: string \| null, isActive?: boolean }[] |  | The zone's whole rate list, in the order checkout offers it: an entry with `id` keeps that rate (send `{ id }` alone to leave it as it is), one without is a new rate, and a rate left out is removed (orders keep what they were charged); at most 20 items |
+| `rates` | { id?: string, name?: string, feeMinor?: integer, freeOverMinor?: integer \| null, rateSource?: string, rateService?: string \| null, fallbackFeeMinor?: integer \| null, description?: string \| null, pickupAddress?: string \| null, pickupHours?: string \| null, deliveryDays?: { from, to } \| null, isActive?: boolean }[] |  | The zone's whole rate list, in the order checkout offers it: an entry with `id` keeps that rate (send `{ id }` alone to leave it as it is), one without is a new rate, and a rate left out is removed (orders keep what they were charged); at most 20 items |
 
 Response `data`:
 
@@ -5713,7 +5713,7 @@ Body:
 | `name` | string |  | 1 to 100 characters |
 | `regions` | { countryCode: string, scope?: "country" \| "admin_area" \| "postal_prefix", adminArea?: string \| null, postalPrefix?: string \| null }[] |  | Every country, admin area and postal prefix the zone serves; a region belongs to one zone. A country the zone serves in part is served whole only with `scope: country` (or a null part). The regions `shipping_zones.get` reads can be sent back as they are; at most 500 items |
 | `placeIds` | string[] |  | Every delivery place (`delivery_locations.list`: a Bangladesh city, thana or area) the zone serves; a place belongs to one zone; at most 2000 items |
-| `rates` | { id?: string, name?: string, feeMinor?: integer, freeOverMinor?: integer \| null, rateSource?: string, rateService?: string \| null, fallbackFeeMinor?: integer \| null, description?: string \| null, pickupAddress?: string \| null, pickupHours?: string \| null, isActive?: boolean }[] |  | The zone's whole rate list, in the order checkout offers it: an entry with `id` keeps that rate (send `{ id }` alone to leave it as it is), one without is a new rate, and a rate left out is removed (orders keep what they were charged); at most 20 items |
+| `rates` | { id?: string, name?: string, feeMinor?: integer, freeOverMinor?: integer \| null, rateSource?: string, rateService?: string \| null, fallbackFeeMinor?: integer \| null, description?: string \| null, pickupAddress?: string \| null, pickupHours?: string \| null, deliveryDays?: { from, to } \| null, isActive?: boolean }[] |  | The zone's whole rate list, in the order checkout offers it: an entry with `id` keeps that rate (send `{ id }` alone to leave it as it is), one without is a new rate, and a rate left out is removed (orders keep what they were charged); at most 20 items |
 
 Response `data`:
 
@@ -8196,6 +8196,7 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `description` | string \| null | yes |  |
 | `pickupAddress` | string \| null | yes | Where a buyer collects the order (kind `pickup`) |
 | `pickupHours` | string \| null | yes |  |
+| `deliveryDays` | { from: integer, to: integer } \| null | yes | How many days the delivery takes; buyers read the dates it makes. Null: nothing is promised |
 | `isActive` | boolean | yes | Only an active rate is offered at checkout |
 | `profileRates` | { profileId: string, feeMinor: integer, minWeightGrams: integer \| null, maxWeightGrams: integer \| null, minSubtotalMinor: integer \| null, maxSubtotalMinor: integer \| null, freeOverMinor: integer \| null }[] | yes | The profile-specific rates behind this option: a profile's items pay the cheapest one whose weight and value bounds hold; items of a profile without one pay `feeMinor` |
 

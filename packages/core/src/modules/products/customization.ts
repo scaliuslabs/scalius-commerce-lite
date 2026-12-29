@@ -74,7 +74,7 @@ export function assertBuyerInputLimitsNamed(stored: string | null, sent: Customi
     if (!before.ok || !before.schema) return;
     const fields = before.schema.fields.map((field) => ({ ...field, price: "priceMinor" in field && field.priceMinor > 0 ? field.priceMinor : null }));
     const name = (entry: Readonly<Record<string, unknown>>) => `${String(entry.type)}:${String(entry.key)}`;
-    refuse(leftOutLimit(fields, sent.fields.map((field) => ({ ...field })), name, () => ["price", "required", "digits", "date"]), ["fields"]);
+    refuse(leftOutLimit(fields, sent.fields.map((field) => ({ ...field })), name, () => ["price", "required", "digits"]), ["fields"]);
     sent.fields.forEach((field, index) => {
         const held = before.schema?.fields.find((candidate) => candidate.key === field.key);
         if (held?.type !== "select" || field.type !== "select") return;

@@ -163,7 +163,7 @@ checkout style chrome :is([data-private="core-header"],[data-private="core-foote
 checkout style scheme [data-host="scheme"] button tokens=text,ring,radius
 checkout style localization [data-host="localization"] tokens=text,muted,link fields
 receipt root data-private=receipt frames=standard|wide
-receipt part status mandatory hooks=status,status-mark,status-title,status-message,status-steps,status-retry,pay
+receipt part status mandatory hooks=status,status-mark,status-title,status-message,order-number,status-steps,status-retry,pay
 receipt part tracking mandatory hooks=tracking
 receipt part summary mandatory hooks=order,order-facts,order-number,status-badge,summary,summary-heading,summary-total-label,add-on-details,add-on-detail
 receipt part delivery mandatory hooks=delivery,section-heading,delivery-contact

@@ -29,7 +29,7 @@ export function DateInputFields({ value, onChange, errorFor }: {
     <div className="space-y-4">
       <Field id="buyer-input-notice" label={t("dateNotice")} help={t("dateNoticeHelp")} error={errorFor("notice") ?? undefined}>
         <div className="flex items-center gap-2">
-          <NumberInput id="buyer-input-notice" integer className="w-28" value={value.noticeAmount} aria-invalid={Boolean(errorFor("notice")) || undefined} onValueChange={(noticeAmount) => onChange({ noticeAmount })} />
+          <NumberInput id="buyer-input-notice" integer className="w-28" value={value.noticeCount} aria-invalid={Boolean(errorFor("notice")) || undefined} onValueChange={(noticeCount) => onChange({ noticeCount })} />
           <SearchableSelect
             value={value.noticeUnit}
             ariaLabel={t("dateNoticeUnit")}

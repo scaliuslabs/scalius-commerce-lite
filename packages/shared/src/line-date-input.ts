@@ -14,7 +14,7 @@ export interface DateInputRules {
    * How long before it the buyer must order. `days`: calendar days, 0 is the
    * same day. `hours`: before the time chosen, so only with `times`.
    */
-  notice: { amount: number; unit: "days" | "hours" };
+  notice: { count: number; unit: "days" | "hours" };
   /** The last day that can be chosen, in days after today. */
   maxDays: number;
   /** Weekdays never offered: 0 Sunday to 6 Saturday. */
@@ -38,16 +38,16 @@ export function isDateInputTime(value: string): boolean {
   return more === undefined && TIME.test(start!) && (end === undefined || (TIME.test(end) && end > start!));
 }
 
-/** The rules as stored, or why they are refused. */
+/** The rules as stored, or why they are refused. Left out they are refused too: an edit would open every day. */
 export function readDateInputRules(raw: unknown, path: string, issues: string[]): DateInputRules {
   const input = isRecord(raw) ? raw : {};
-  if (raw !== undefined && raw !== null && !isRecord(raw)) issues.push(`${path} must be an object`);
+  if (!isRecord(raw)) issues.push(`${path} is required: how long before it to order, the last day, closed weekdays and times`);
   const whole = (value: unknown, max: number): value is number => typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= max;
-  const notice = isRecord(input.notice) ? input.notice : { amount: 0, unit: "days" };
+  const notice = isRecord(input.notice) ? input.notice : { count: 0, unit: "days" };
   const unit = notice.unit === "hours" ? "hours" : "days";
   const most = unit === "hours" ? DATE_INPUT_LIMITS.noticeHours : DATE_INPUT_LIMITS.noticeDays;
   if (notice.unit !== "hours" && notice.unit !== "days") issues.push(`${path}.notice.unit is days or hours`);
-  if (!whole(notice.amount, most)) issues.push(`${path}.notice.amount must be a whole number from 0 to ${most}`);
+  if (!whole(notice.count, most)) issues.push(`${path}.notice.count must be a whole number from 0 to ${most}`);
   const maxDays = input.maxDays ?? DATE_INPUT_LIMITS.noticeDays;
   if (!whole(maxDays, DATE_INPUT_LIMITS.maxDays)) issues.push(`${path}.maxDays must be a whole number from 0 to ${DATE_INPUT_LIMITS.maxDays}`);
   const closed = Array.isArray(input.closedWeekdays) ? input.closedWeekdays : [];
@@ -60,7 +60,7 @@ export function readDateInputRules(raw: unknown, path: string, issues: string[])
   const times = [...new Set(listed.map(String))].sort();
   if (unit === "hours" && times.length === 0) issues.push(`${path}.notice in hours needs times`);
   const rules = {
-    notice: { amount: whole(notice.amount, most) ? notice.amount : 0, unit },
+    notice: { count: whole(notice.count, most) ? notice.count : 0, unit },
     maxDays: whole(maxDays, DATE_INPUT_LIMITS.maxDays) ? maxDays : DATE_INPUT_LIMITS.noticeDays,
     closedWeekdays,
     times,
@@ -69,7 +69,7 @@ export function readDateInputRules(raw: unknown, path: string, issues: string[])
   return rules;
 }
 
-const noticeDays = ({ notice }: DateInputRules) => notice.unit === "days" ? notice.amount : Math.floor(notice.amount / 24);
+const noticeDays = ({ notice }: DateInputRules) => notice.unit === "days" ? notice.count : Math.floor(notice.count / 24);
 
 export interface DateAnswer {
   /** `YYYY-MM-DD`. */
@@ -99,7 +99,7 @@ const weekday = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay();
 function inTime(rules: DateInputRules, day: string, time: string, clock: DateInputClock): boolean {
   const [hours, minutes] = time.slice(0, 5).split(":").map(Number);
   const starts = commerceWallTimeToEpoch(clock.timeZone, day, hours!, minutes!);
-  const notice = rules.notice.unit === "hours" ? rules.notice.amount * 3_600 : 0;
+  const notice = rules.notice.unit === "hours" ? rules.notice.count * 3_600 : 0;
   return starts !== null && starts * 1_000 >= Number(clock.now) + notice * 1_000;
 }
 
@@ -107,8 +107,8 @@ function inTime(rules: DateInputRules, day: string, time: string, clock: DateInp
 export function dateInputBounds(rules: DateInputRules, clock: DateInputClock): { min: string; max: string } {
   const today = commerceCalendarDateKey(clock.timeZone, clock.now);
   const first = rules.notice.unit === "days"
-    ? shiftCommerceCalendarDateKey(today, rules.notice.amount)
-    : commerceCalendarDateKey(clock.timeZone, Number(clock.now) + rules.notice.amount * 3_600_000);
+    ? shiftCommerceCalendarDateKey(today, rules.notice.count)
+    : commerceCalendarDateKey(clock.timeZone, Number(clock.now) + rules.notice.count * 3_600_000);
   // A day whose last time is over (or too soon) is no choice.
   const open = rules.times.length === 0 || rules.times.some((time) => inTime(rules, first, time, clock));
   let min = open ? first : shiftCommerceCalendarDateKey(first, 1);
