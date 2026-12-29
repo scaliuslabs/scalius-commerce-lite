@@ -92,7 +92,7 @@ export const CACHE_DEP_LATER_TABLES: Readonly<Record<string, string>> = {
   // Whether a live gift card exists (`gc`): checkout configuration's giftCardsLive.
   gift_cards: "0228_gift_card_liveness",
   // Whether a code is used up (`promo`): checkout configuration's discountCodesLive.
-  promotion_usage: "0310_used_up_codes",
+  promotion_usage: "0311_used_up_codes",
 };
 /**
  * Triggers added after their table's migration, by trigger name: the table's
@@ -433,7 +433,7 @@ export interface DroppedCacheDepRules {
  * triggers on both chains.
  */
 export const CACHE_DEP_DROPPED_RULES: Readonly<Record<string, DroppedCacheDepRules>> = {
-  // A code's uses: their counts (`promotion_usage`, 0310) say when one is used up.
+  // A code's uses: their counts (`promotion_usage`, 0311) say when one is used up.
   promotion_redemptions: {
     after: "promotion_effects",
     inBaseline: true,

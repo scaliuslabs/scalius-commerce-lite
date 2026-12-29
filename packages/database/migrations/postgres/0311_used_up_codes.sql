@@ -1,4 +1,4 @@
--- See ../0310_used_up_codes.sql.
+-- See ../0311_used_up_codes.sql.
 CREATE OR REPLACE FUNCTION scalius_compat."cdep_promotion_usage_ins_fn"()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -73,4 +73,4 @@ FOR EACH ROW
 WHEN ((OLD."promotion_id" IS DISTINCT FROM NEW."promotion_id" OR OLD."uses" IS DISTINCT FROM NEW."uses" OR OLD."currency_code" IS DISTINCT FROM NEW."currency_code" OR OLD."discount_minor" IS DISTINCT FROM NEW."discount_minor"))
 EXECUTE FUNCTION scalius_compat."cdep_promotion_usage_upd_old_fn"();
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (310, '0310_used_up_codes', '23dab72c84a689d04f96ebb01566460ec3df21ffd0b4321b1c7030b971abf850');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (311, '0311_used_up_codes', '23dab72c84a689d04f96ebb01566460ec3df21ffd0b4321b1c7030b971abf850');
