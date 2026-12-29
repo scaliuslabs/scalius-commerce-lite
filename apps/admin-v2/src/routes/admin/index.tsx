@@ -2,20 +2,17 @@ import { Suspense, type ReactNode } from "react";
 import { createFileRoute, lazyRouteComponent, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarClock, ChevronRight, Code2, CreditCard, ImageOff, Inbox, Link2, Menu, Package, TriangleAlert, Truck } from "lucide-react";
-import { formatOrderNumber } from "~/lib/order-number";
 import { unixToDate } from "@scalius/shared/timestamps";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
-import { Badge } from "~/components/ui/badge";
 import { Skeleton } from "~/components/ui/skeleton";
 import { InlineError } from "~/components/admin/states/InlineError";
-import { statusBadgeVariant } from "~/components/admin/orderview/status-badges";
-import { orderMessages, orderStatusLabel } from "~/i18n/orders";
+import { orderMessages } from "~/i18n/orders";
+import { OrderRow } from "~/components/admin/shared/OrderRow";
 import { PageHeader } from "~/components/admin/resource/PageHeader";
 import { AppHomeWidgets } from "~/components/admin/apps/ui/AppResourceCards";
 import { useAppTexts } from "~/components/admin/apps/app-owner";
 import { usePermissions } from "~/contexts/PermissionContext";
-import { useOrderCurrency } from "~/hooks/use-order-currency";
 import { canAccessAdminPath } from "~/lib/admin-access";
 import { homeSmsQueryOptions } from "~/lib/api-query-options/dashboard-home";
 import { databaseSizeVars, roomUntilMonth } from "~/lib/database-room";
@@ -88,7 +85,6 @@ const HomeMoreActions = lazyRouteComponent(() => import("~/components/admin/onbo
 function HomePage() {
   const t = useMessages(homeMessages);
   const to = useMessages(orderMessages);
-  const { fmtIn } = useOrderCurrency();
   const { permissions, isSuperAdmin } = usePermissions();
   const canOpen = (to: string) => canAccessAdminPath(to, { permissions, isSuperAdmin });
   const canSeeOrders = canOpen("/admin/orders");
@@ -197,7 +193,7 @@ function HomePage() {
           <Card className="min-w-0 lg:col-span-2">
             <CardHeader className="flex-row items-center justify-between">
               <CardTitle>{t("recentOrders")}</CardTitle>
-              <Button variant="ghost" size="sm" asChild>
+              <Button variant="link" size="sm" asChild>
                 <Link to="/admin/orders">{t("viewAll")}</Link>
               </Button>
             </CardHeader>
@@ -212,25 +208,15 @@ function HomePage() {
                 <ul className="divide-y border-t">
                   {recentOrders.map((order) => {
                     const placed = unixToDate(order.createdAt);
-                    const title = `${formatOrderNumber(order.orderNumber, order.id)} · ${shownText(order.customerName, to("erasedCustomer"))}`;
                     return (
-                      <li key={order.id}>
-                        <Link
-                          to="/admin/orders/$orderId"
-                          params={{ orderId: order.id }}
-                          className="flex min-h-11 items-center gap-3 px-4 py-2 text-body hover:bg-muted md:pointer-fine:min-h-10"
-                        >
-                          <span className="min-w-0 flex-1">
-                            <span title={title} className="block truncate font-medium">{title}</span>
-                            {/* One line on a phone ("Sep 20, 10:55 PM"); the full date on hover. */}
-                            <span className="block truncate text-muted-foreground" title={placed ? formatDateTime(placed, { dateStyle: "full", timeStyle: "short" }) : undefined}>
-                              {placed ? formatDateTime(placed, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : null}
-                            </span>
-                          </span>
-                          <Badge variant={statusBadgeVariant(order.status, "order")}>{orderStatusLabel(to, order.status)}</Badge>
-                          <span className="tabular-nums">{fmtIn(order.totalAmount, order.currencyCode)}</span>
-                        </Link>
-                      </li>
+                      <OrderRow
+                        key={order.id}
+                        order={order}
+                        name={shownText(order.customerName, to("erasedCustomer")) ?? undefined}
+                        // One line on a phone ("Sep 20, 10:55 PM"); the full date on hover.
+                        placed={placed ? formatDateTime(placed, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : null}
+                        placedTitle={placed ? formatDateTime(placed, { dateStyle: "full", timeStyle: "short" }) : undefined}
+                      />
                     );
                   })}
                 </ul>
