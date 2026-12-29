@@ -4,6 +4,7 @@
  * or hidden) and the app blocks. They are the theme's `blocks.product`, the
  * same template every product page renders.
  */
+import { useContext } from "react";
 import {
   STOREFRONT_PRODUCT_STICKY,
   storefrontBlockVariants,
@@ -16,9 +17,10 @@ import { useMessages } from "~/i18n";
 import { onlineStoreMessages } from "~/i18n/online-store";
 import { themeEditorFull } from "~/i18n/theme-editor-panes";
 import type { MediaPreviews } from "../schema-form/resource-fields";
-import { BlockSettingsFields, FitNote, useFitReason, variantRenders, type SetTheme, type Theme } from "../theme-fields";
-import { BuyBoxSketch, ProductPageSketch, VisualChoice } from "../ThemeChoices";
-import { blockFallback, blockVariant, setBlockVariant, toggleProductModule } from "../theme-settings";
+import { BlockSettingsFields, variantRenders, type SetTheme, type Theme } from "../theme-fields";
+import { ProductPageSketch, VisualChoice } from "../ThemeChoices";
+import { blockVariant, setBlockVariant, toggleProductModule } from "../theme-settings";
+import { ShowPreviewDeviceContext } from "../theme-reveal";
 import { SwitchField } from "./ListingPanels";
 import { Field } from "~/components/ui/field";
 
@@ -37,10 +39,12 @@ export function ProductMainSettings({ theme, resolved, media, setDraft }: {
 }) {
   const t = useMessages(onlineStoreMessages);
   const editor = useMessages(themeEditorFull);
-  const fitReason = useFitReason(resolved.facts);
   const sticky = theme.blocks.product.sticky;
-  const setSticky = (next: Partial<Product["sticky"]>) =>
+  const showDevice = useContext(ShowPreviewDeviceContext);
+  const setSticky = (next: Partial<Product["sticky"]>) => {
     setProduct(setDraft, (current) => ({ ...current, sticky: { ...current.sticky, ...next } }));
+    showDevice?.(next.phone ? "phone" : "desktop");
+  };
   return (
     <div className="space-y-5">
       <div className="space-y-3">

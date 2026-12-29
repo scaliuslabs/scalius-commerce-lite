@@ -449,7 +449,8 @@ export async function startStorefrontGallery({ port = DEFAULT_GALLERY_PORT, host
         return sendJson(response, 200, { entries: gallery.galleryIndex(origin) });
       }
       if (url.pathname === `${GALLERY_PREFIX}/pairs.json`) {
-        const { combinations } = await vite.ssrLoadModule("/src/gallery/combinations.ts");
+        const { combinations, singleChanges } = await vite.ssrLoadModule("/src/gallery/combinations.ts");
+        if (url.searchParams.has("singles")) return sendJson(response, 200, { singles: singleChanges().map((single) => ({ ...single, storage: gallery.galleryStorage(single.id, origin) })) });
         return sendJson(response, 200, combinations(Number(url.searchParams.get("seed") ?? 1)));
       }
       if (url.pathname === `${GALLERY_PREFIX}/pairs-storage.json`) {

@@ -231,6 +231,9 @@ async function runCase(size, name) {
       });
       await page.waitForTimeout(500);
       must("a dialog on arrival", await dialog(), false);
+      // A point nothing covers: neither the consent banner nor the buy bar reaches the middle of the screen.
+      await page.locator("h1").first().evaluate((name) => name.scrollIntoView({ block: "center", behavior: "instant" }));
+      await page.waitForTimeout(150);
       const { x, y } = await page.locator("h1").first().boundingBox();
       await page.mouse.move(x + 20, y + 10);
       await page.mouse.down();
