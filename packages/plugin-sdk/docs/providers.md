@@ -86,7 +86,7 @@ Every port also takes the optional `testConnection`. List the optional operation
 
 A **stable** port has a real provider behind it and changes only additively within the contract version. A **beta** port may be implemented by any app, but its schemas may still change, and the consent screen labels it Beta. A port moves from beta to stable, never back.
 
-The merchant picks a provider in Settings > Payments, Shipping and delivery, Notifications (SMS and email) or Integrations (fraud).
+The merchant picks a provider in Settings > Payments, Shipping and delivery, Notifications (SMS and email) or Integrations (fraud, search).
 
 ## Rules for every provider
 
@@ -296,10 +296,28 @@ Money from the store to a payee, such as a marketplace's seller. Apps start one 
 
 `calculate` gets the discounted taxable lines, the shipping charge, `pricesIncludeTax`, the destination and origin, and the `customer` (`exempt` buyers must be charged no tax). Answer `{ calculationId, lines: [{ lineId, taxes }], shipping }`, each tax `{ taxMinor, rateBps, jurisdiction, name?, rateRef? }`; `taxMinor` is what counts. The store rounds each amount to the market's price increment. `commit` follows the order, `void` a cancellation and `refund` a refund, each idempotent on its `idempotencyKey`. When staff change an order, you get a `void` of its old `calculationId` and a `commit` of the new one. A provider that cannot answer refuses checkout with `tax_unavailable`.
 
+### Search
+
+Your app ranks every search of the store: the results page, a category's, brand's or collection's own search, the suggestions while a buyer types, and agents. The [`search` example](../examples/search) is a complete one.
+
+- `search({ query, locale, marketId, limit })` answers `{ productIds, hasMore?, correctedQuery? }`: product ids, best first, the whole answer and not a page of it. `query` is lower case with single spaces; `limit` is 1,000, or 300 at small capacity.
+- **You rank, the store does the rest.** It reads the products itself: the market's prices, stock, what is published, filters, facets with their counts, other sorts and pages. An id it does not sell is skipped. So keep no price or stock in your index unless you rank by it.
+- `hasMore: true`, or an answer of `limit` ids, says that more products match. The count then reads "300+", and a filter works on the ids you named: name as many as you can.
+- `correctedQuery` is what you searched for instead of the buyer's words: "Showing results for …".
+- **You are asked once** for some words in one market and language, for five minutes, whatever pages, sorts and filters buyers open. A search keeps the order it began in for half an hour, also when your index changes.
+- **Answer within 800 ms**: the store's own search answers after that, for all pages of that search. Make one request, never retry, and throw at once when your service is down. After five failures in two minutes the store asks again five minutes later. The same happens when you name nothing the store sells, so an index still being filled empties no page. Your log says so.
+- **The merchant decides** which search app answers and how many questions a day the store may ask it (10,000 by default). A spent day falls back to the store's own search.
+
+**Keep your index right.**
+
+- Fill it in a job your `lifecycle.activate` starts: `products.list` with `updatedSince` from 1970, then `translations.list` (`resourceType: "product"`) for each other language of `languages.list`. `categories.list`, `brands.list` and `product_specs.list` give the words around a product, and each takes `updatedSince`.
+- `product.created`, `product.updated`, `product.deleted` and `product.translation_changed` say which product to read again. `product.publication_changed` and `variant.sellable_changed` matter only if you rank by them.
+- Catch up every night with `updatedSince`: events wait while your app is off, up to a bound.
+- Build again under a new generation and drop the old one at the end, so searches never meet half an index.
+
 ### Others
 
 - **Push.** `send({ audience, to, notification, idempotencyKey? })`: `to` lists staff or customer ids; map them to your own subscribers. `dedupesOnIdempotencyKey` works as for SMS. Web Push is built in; your app replaces it for buyers when chosen.
-- **Search.** `search({ query, locale, marketId, limit })` answers `{ productIds, correctedQuery? }`, best first. The store reads, prices and filters the products itself, and uses its own search when you fail or take more than 1.5 s. Keep your index current from `product.*` events.
 - **Address.** `suggest({ query, country, locale, sessionToken })` answers up to 8 suggestions; `resolve({ id, … })` the address fields. Declare `countries`. The form still validates the address.
 - **FX.** `rates({ base, quotes })` answers exact decimal rates (`"0.0084"`). A scheduled job asks, never a buyer's request; a failure keeps the last rate.
 - **Identity.** `authorize({ state, nonce, codeChallenge, redirectUri, locale })` answers the provider's https sign-in URL. `exchange({ code, codeVerifier, nonce, redirectUri })` checks the ID token and answers `{ subject, email?, emailVerified, phone?, phoneVerified, name? }`. Set `emailVerified` only when the provider verified it: only verified facts link to an existing account.

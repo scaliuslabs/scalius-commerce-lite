@@ -203,6 +203,8 @@ export async function readSearchRanking(db: Database, key: SearchRankingKey, now
   market: { marketId: string; locale: string } | null;
 }> {
   const named = rankingId === null ? null : keptAtOf(rankingId);
+  // The language and market of the page's presence.
+  deps.translationLocales();
   const [row] = await db.select({ marketId: marketPresences.marketId, locale: marketPresences.locale, kept: RANKING_COLUMNS })
     .from(marketPresences)
     .leftJoin(searchRankings, sql`${searchIdentity(key)} AND ${searchRankings.keptAt} = COALESCE(

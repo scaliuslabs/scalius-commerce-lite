@@ -12,6 +12,7 @@ CREATE TABLE "search_rankings" (
 	"fresh_until" bigint NOT NULL,
 	"expires_at" bigint NOT NULL,
 	PRIMARY KEY("plugin_id", "provider", "presence", "words", "kept_at"),
+	FOREIGN KEY ("plugin_id") REFERENCES "plugin_installations"("plugin_id") ON UPDATE no action ON DELETE cascade DEFERRABLE INITIALLY DEFERRED,
 	CONSTRAINT "search_rankings_plugin_id_shape" CHECK(length("search_rankings"."plugin_id") BETWEEN 3 AND 100 AND "search_rankings"."plugin_id" !~ '[^a-z0-9.-]' AND position('.' in "search_rankings"."plugin_id") > 1 AND position('.' in "search_rankings"."plugin_id") < length("search_rankings"."plugin_id")),
 	CONSTRAINT "search_rankings_provider_length" CHECK(length("search_rankings"."provider") <= 160),
 	CONSTRAINT "search_rankings_presence_length" CHECK(length("search_rankings"."presence") <= 40),
@@ -81,4 +82,4 @@ FOR EACH ROW
 WHEN (OLD."resource_type" = 'product')
 EXECUTE FUNCTION scalius_compat."evt_translations_removed_fn"();
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (311, '0311_search_app_answers', 'a1f4c5f63605f2fa95baef439964d039052f685dcc0aa137cf48f825a96cc531');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (311, '0311_search_app_answers', 'fe457cb17cd3ed42f47a973c6aa3ada80ff1275e866745ffc340d8da24d08935');

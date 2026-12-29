@@ -214,7 +214,8 @@ export const pluginRegistrations = sqliteTable("plugin_registrations", {
  * the app had no answer: built-in search answers those words.
  */
 export const searchRankings = sqliteTable("search_rankings", {
-    pluginId: text("plugin_id").notNull(),
+    // An uninstalled app leaves no buyer's words behind.
+    pluginId: text("plugin_id").notNull().references(() => pluginInstallations.pluginId, { onDelete: "cascade" }),
     /** The provider the merchant chose (`<plugin id>:<provider id>`), or empty for the app that answers without a choice. */
     provider: text("provider").notNull(),
     /** The page's market and language: its presence, empty at the root. */

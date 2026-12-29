@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "0b3d050f-4fd7-4d46-b66d-3035b859ffd8",
+  "id": "feedbe49-7043-40dc-a232-f21a172f5e20",
   "prevId": "b5b4b496-c0db-43eb-b977-6ae450e3c1f8",
   "tables": {
     "account": {
@@ -34817,7 +34817,21 @@
           "isUnique": false
         }
       },
-      "foreignKeys": {},
+      "foreignKeys": {
+        "search_rankings_plugin_id_plugin_installations_plugin_id_fk": {
+          "name": "search_rankings_plugin_id_plugin_installations_plugin_id_fk",
+          "tableFrom": "search_rankings",
+          "tableTo": "plugin_installations",
+          "columnsFrom": [
+            "plugin_id"
+          ],
+          "columnsTo": [
+            "plugin_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
       "compositePrimaryKeys": {
         "search_rankings_plugin_id_provider_presence_words_kept_at_pk": {
           "columns": [

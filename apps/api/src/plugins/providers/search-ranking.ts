@@ -107,8 +107,9 @@ export async function storeSearchRanking(c: SearchContext, query: string | null 
       deps.uncacheable("search-ranking-ending");
       return kept.ranking ? { ranking: kept.ranking, rankedBy: kept.ranking.id } : builtIn;
     }
-    // An address no market serves: the page itself answers 404.
+    // An address no market serves (the page itself answers 404), or a cursor whose ranking has ended: nothing to ask.
     if (!market) return {};
+    if (continues) return builtIn;
 
     if (functionCircuitOpen(app, nowSeconds)) return serve(null, app.openUntil!);
     const { left, resetsIn } = searchAppAsksLeft(app, store.settings, nowSeconds);
