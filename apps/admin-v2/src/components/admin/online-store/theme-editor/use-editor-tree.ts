@@ -258,9 +258,6 @@ export function useEditorTree({ theme, page, pageName, resolved, appSections, ap
   const main = pageMain(theme, page);
   const items = sections ? pageItems(sections, main) : [];
   const pageRows: TreeItemModel[] = [];
-  if (page.kind === "home" || page.kind === "landing") {
-    pageRows.push(part(EDITOR_PARTS.page, Settings2, t(page.kind === "home" ? "homeSettings" : "pageSettings")));
-  }
   items.forEach((item, index) => {
     pageRows.push(item.kind === "fixed" ? fixedRow(index, items.length) : sectionRow(item.section, index, items.length));
   });
@@ -268,25 +265,31 @@ export function useEditorTree({ theme, page, pageName, resolved, appSections, ap
   if (sections && editable) {
     pageRows.push({ id: "add-section", name: t("addSection"), add: () => handlers.addSectionAt(items.length) });
   }
+  // Set once, if ever: after what the merchant came for.
+  if (page.kind === "home" || page.kind === "landing") {
+    pageRows.push(part(EDITOR_PARTS.page, Settings2, t(page.kind === "home" ? "homeSettings" : "pageSettings")));
+  }
 
   const shared = pageShowsSharedParts(page);
+  const template = pageTemplate(page);
   const homeIsProduct = page.kind === "home" && theme.pages.homeMode.kind === "product";
   return [
-    {
+    // The cart and the payment page show neither header nor footer: nothing is listed that is not on the page.
+    ...(shared ? [{
       id: "header",
       label: t("groupShared"),
       shared: true,
-      note: shared ? undefined : t(page.kind === "checkout" ? "sharedHiddenOnCheckout" : "sharedHiddenOnCart"),
-      items: shared ? [
+      items: [
         part(EDITOR_PARTS.announcement, Megaphone, t("announcement"), theme.blocks.topBar.variant === "none" ? { note: t("off") } : {}),
         part(EDITOR_PARTS.header, PanelTop, t("headerRow")),
-      ] : [],
-    },
+      ],
+    }] : []),
     {
       id: "page",
-      label: pageName,
+      // A template's sections are on every product (collection, page) at once: the heading says so before the first edit.
+      label: template ? t(`groupTemplate_${template}`) : t("groupPage"),
       treeLabel: t("treeSections", { page: pageName }),
-      note: homeIsProduct ? t("homeIsProduct") : page.kind === "search" ? t("searchNoSections") : isSamplePage(page) ? t("sampleNote") : pageTemplate(page) ? t("templateNote", { pages: t(`templateName_${pageTemplate(page)!}`) }) : undefined,
+      note: homeIsProduct ? t("homeIsProduct") : page.kind === "search" ? t("searchNoSections") : isSamplePage(page) ? t("sampleNote") : undefined,
       items: pageRows,
     },
     ...(shared ? [{

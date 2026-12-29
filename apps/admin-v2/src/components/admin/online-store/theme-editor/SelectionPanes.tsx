@@ -100,18 +100,22 @@ export function SectionPane({ section, media, apps, canEdit, reveal, onSelectBlo
   return (
     <div className="space-y-4" onBlurCapture={onBlur}>
       <SectionSkinSettings section={section} apps={apps} media={media} onChange={onSkinChange}>
+        {/* What is in the section comes first: its slides, questions or cards, then its words and choices. */}
+        <BlockLinks
+          section={section}
+          onSelectBlock={onSelectBlock}
+          onAddBlock={canEdit ? onAddBlock : null}
+          // A hero's slides come from Files, several at once.
+          addSlides={section.type === "hero" && canEdit ? <HeroAddSlides slides={section.settings.slides} media={media} onChange={(slides) => onChange({ ...section.settings, slides })} /> : null}
+        />
         <SectionSettingsForm key={section.id} section={section} undrawn={undrawnWords(section, appSkinsByKey(apps))} media={media} errors={errors} onChange={onChange} />
-        <BlockLinks section={section} onSelectBlock={onSelectBlock} onAddBlock={canEdit ? onAddBlock : null} />
-        {section.type === "hero" && canEdit ? (
-          <HeroAddSlides slides={section.settings.slides} media={media} onChange={(slides) => onChange({ ...section.settings, slides })} />
-        ) : null}
       </SectionSkinSettings>
     </div>
   );
 }
 
 /** A section's blocks (slides, questions, cards) as links to their own settings. */
-function BlockLinks({ section, onSelectBlock, onAddBlock }: { section: StorefrontPlatformSection; onSelectBlock: (id: string) => void; onAddBlock: ((path: string) => void) | null }) {
+function BlockLinks({ section, onSelectBlock, onAddBlock, addSlides }: { section: StorefrontPlatformSection; onSelectBlock: (id: string) => void; onAddBlock: ((path: string) => void) | null; addSlides: ReactNode }) {
   const labels = useMessages(themeSettingMessages);
   const blockName = useBlockName();
   const lists = storefrontSectionBlockLists(section.type)
@@ -128,7 +132,7 @@ function BlockLinks({ section, onSelectBlock, onAddBlock }: { section: Storefron
       {lists.map((list) => {
         const key = settingLabelKey(sectionLabelScope(section.type), list.path);
         return (
-          <section key={list.path} className="space-y-1" data-block-links={list.path}>
+          <section key={list.path} className="relative space-y-1.5" data-block-links={list.path}>
             <h3 className="text-body font-medium">{key ? labels(key) : list.path}</h3>
             <DynamicSourcePicker id={`${sectionFieldPrefix(section.id)}-${list.path}`} path={list.path} type="list" label={key ? labels(key) : list.path} />
             {list.items.length > 0 ? <ul className="divide-y divide-border rounded-lg border border-border">
@@ -145,7 +149,7 @@ function BlockLinks({ section, onSelectBlock, onAddBlock }: { section: Storefron
                 </li>
               ))}
             </ul> : null}
-            {/* A hero's slides come from Files (HeroAddSlides). */}
+            {list.path === "slides" ? addSlides : null}
             {onAddBlock && list.path !== "slides" && (list.max === null || list.items.length < list.max) ? (
               <Button type="button" variant="outline" size="sm" onClick={() => onAddBlock(list.path)}>
                 <Plus aria-hidden="true" />

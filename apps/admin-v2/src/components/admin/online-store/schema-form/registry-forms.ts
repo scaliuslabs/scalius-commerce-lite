@@ -28,9 +28,21 @@ function described(id: string, schema: unknown): SettingSpec {
   return spec;
 }
 
-/** A section type's settings spec (an object, or variants for the editorial section). */
+/** Settings that say how a section is laid out, though they hold more than one choice. */
+const LAYOUT_GROUPS: ReadonlySet<string> = new Set(["look"]);
+/** What a section holds (its words, pictures, products, links) before how it is laid out (choices, numbers, switches). */
+function contentFirst(spec: SettingSpec): SettingSpec {
+  if (spec.kind === "variants") return { ...spec, options: spec.options.map((option) => ({ ...option, spec: contentFirst(option.spec) as ObjectSpec })) };
+  if (spec.kind !== "object") return spec;
+  const layout = (field: ObjectSpec["fields"][number]) => ["choice", "number", "boolean"].includes(field.spec.kind) || LAYOUT_GROUPS.has(field.key);
+  return { ...spec, fields: [...spec.fields.filter((field) => !layout(field)), ...spec.fields.filter(layout)] };
+}
+
+/** A section type's settings spec (an object, or variants for the editorial section), its content first. */
 export function sectionSettingSpec(type: StorefrontSectionType): SettingSpec {
-  return described(`section:${type}`, STOREFRONT_SECTION_REGISTRY[type].settings);
+  const id = `section:${type}`;
+  if (!cache.has(id)) cache.set(id, contentFirst(described(`${id}:schema`, STOREFRONT_SECTION_REGISTRY[type].settings)));
+  return cache.get(id)!;
 }
 
 /** A block variant's settings spec (always an object; empty when the variant has none). */

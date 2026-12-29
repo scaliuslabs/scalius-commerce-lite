@@ -128,6 +128,22 @@ function Row({ entry, selected, focused, expanded, picked, onFocusRow, onSelect,
         sortable.isDragging ? "z-20 bg-card opacity-80 shadow-popover" : "transition-transform duration-200 motion-reduce:transition-none",
       )}
     >
+      {hasChildren ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          tabIndex={-1}
+          aria-label={t(expanded ? "collapseItem" : "expandItem", { name: item.name })}
+          onClick={onToggleExpanded}
+          className="w-7"
+        >
+          <ChevronRight className={cn(expanded && "rotate-90")} aria-hidden="true" />
+        </Button>
+      ) : (
+        <span className="size-7 shrink-0" aria-hidden="true" />
+      )}
+      {/* The row's picture turns into its grip under the pointer (on a touch screen it always is one): one column for both. */}
       {item.move ? (
         <span className="theme-layer-grip flex shrink-0">
           <Button
@@ -144,31 +160,17 @@ function Row({ entry, selected, focused, expanded, picked, onFocusRow, onSelect,
               event.stopPropagation();
               event.currentTarget.closest<HTMLElement>("[data-tree-row]")?.focus();
             }}
-            className="cursor-grab touch-none"
+            className="cursor-grab touch-none text-muted-foreground"
           >
-            <GripVertical className="size-4" aria-hidden="true" />
+            {Icon ? <Icon className="layer-picture size-4" aria-hidden="true" /> : null}
+            <GripVertical className={cn("size-4", Icon && "layer-grip")} aria-hidden="true" />
           </Button>
         </span>
       ) : (
-        <span className="theme-layer-grip size-7 shrink-0" aria-hidden="true" />
+        <span className="theme-layer-grip grid size-7 shrink-0 place-items-center text-muted-foreground">{Icon ? <Icon className="size-4" aria-hidden="true" /> : null}</span>
       )}
-      {hasChildren ? (
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          tabIndex={-1}
-          aria-label={t(expanded ? "collapseItem" : "expandItem", { name: item.name })}
-          onClick={onToggleExpanded}
-        >
-          <ChevronRight className={cn(expanded && "rotate-90")} aria-hidden="true" />
-        </Button>
-      ) : (
-        <span className="size-7 shrink-0" aria-hidden="true" />
-      )}
-      {Icon ? <span className="flex h-lh items-center text-muted-foreground"><Icon className="size-4" aria-hidden="true" /></span> : null}
       {/* One line for every row (research P14): a note is an icon, its words on hover and for screen readers. */}
-      <span className={cn("flex min-w-0 flex-1 items-center gap-1.5 ps-1.5 text-body", (item.hidden || item.add) && "text-muted-foreground")} title={item.note}>
+      <span className={cn("flex min-w-0 flex-1 items-center gap-1.5 ps-1 text-body", (item.hidden || item.add) && "text-muted-foreground")} title={item.note}>
         <span className="truncate">{item.name}</span>
         {item.badge === "ai" ? (
           <Badge variant="info" className="shrink-0"><Sparkles aria-hidden="true" />{t("aiDraftBadge")}</Badge>

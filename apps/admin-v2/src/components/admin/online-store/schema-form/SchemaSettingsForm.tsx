@@ -611,7 +611,7 @@ function SettingControl({ fieldKey, spec, path, dataPath, value, parent, onChang
 function Setting(props: Parameters<typeof SettingControl>[0]) {
   const form = useForm();
   const labels = useLabels();
-  return <div className="space-y-1">
+  return <div className="relative space-y-1">
     <SettingControl {...props} />
     <DynamicSourcePicker id={settingFieldId(form.idPrefix, props.dataPath)} path={props.dataPath}
       type={bindingSettingType(props.spec.kind, props.fieldKey)} label={labels.label(props.path, props.fieldKey)} />

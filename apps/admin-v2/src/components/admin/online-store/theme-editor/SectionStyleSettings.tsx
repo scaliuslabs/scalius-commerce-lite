@@ -1,5 +1,5 @@
 /**
- * The style every section takes, first in its settings whoever draws it (the
+ * The style every section takes, last in its settings whoever draws it (the
  * platform, an app's section, an app's design): colors, a picture behind it,
  * width, space above and below, and the screens it shows on. The form is the
  * shared schema (section-style.ts); nothing chosen stores nothing.
@@ -23,7 +23,7 @@ export function SectionStyleSettings({ section, media, onChange }: {
   const id = useId();
   const [open, setOpen] = useState(false);
   return (
-    <section className="-mx-4 -mt-4 mb-4 border-b border-border" data-section-style>
+    <section className="-mx-4 mt-4 border-y border-border" data-section-style>
       <h3>
         <button
           type="button"

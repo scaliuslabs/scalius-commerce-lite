@@ -196,18 +196,20 @@ export function SectionLibrary({ open, onOpenChange, theme, samples, options, ap
       app: entry ? { id: entry.app.id, name: entry.app.name } : null,
     };
   });
-  const active = entries.find((entry) => entry.key === selected);
+  // Beside the list there is always a section to look at: the merchant's choice, else the first one he can add.
+  const [reached, setReached] = useState<string | null>(null);
   const needle = query.trim().toLowerCase();
   const shown = entries.filter((entry) =>
     (category === "all" || entry.category === category)
     && (!needle || `${entry.name} ${entry.description} ${entry.words} ${entry.app?.name ?? ""}`.toLowerCase().includes(needle)));
+  const active = entries.find((entry) => entry.key === selected) ?? (desktop ? shown.find((entry) => entry.option.blocked === null) ?? shown[0] : undefined);
   const categories: Category[] = ["all", "banners", "products", "text", ...(entries.some((entry) => entry.category === "apps") ? ["apps" as const] : [])];
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="left" bar="editor" className="flex flex-col sm:max-w-6xl" data-section-library>
         <SheetHeader>
           <SheetTitle>{t("libraryTitle")}</SheetTitle>
-          <SheetDescription>{t("libraryHelp")}</SheetDescription>
+          <SheetDescription className="sr-only">{t("libraryHelp")}</SheetDescription>
         </SheetHeader>
         <div className="flex min-h-0 flex-1 gap-4 p-4">
         <div className={cn("min-h-0 max-w-sm flex-1 flex-col gap-3", active && detail ? "hidden md:flex" : "flex")}>
@@ -241,11 +243,15 @@ export function SectionLibrary({ open, onOpenChange, theme, samples, options, ap
                 <button
                   type="button"
                   role="radio"
-                  aria-checked={selected === entry.key}
-                  tabIndex={selected === entry.key || (!shown.some((item) => item.key === selected) && shown[0]?.key === entry.key) ? 0 : -1}
-                  aria-describedby={`library-${entry.key}-note`}
-                  ref={selected === entry.key ? selectedButton : undefined}
+                  aria-checked={active?.key === entry.key}
+                  tabIndex={active?.key === entry.key || (!shown.some((item) => item.key === active?.key) && shown[0]?.key === entry.key) ? 0 : -1}
+                  aria-describedby={entry.option.blocked ?? entry.option.note ? `library-${entry.key}-note` : undefined}
+                  ref={active?.key === entry.key ? selectedButton : undefined}
+                  onPointerEnter={() => setReached(entry.key)}
+                  onPointerLeave={() => setReached(null)}
                   onClick={() => { setSelected(entry.key); setDetail(true); }}
+                  // A merchant who knows it adds it at once.
+                  onDoubleClick={() => { if (!entry.option.blocked) onAdd(entry.option.choice); }}
                   onKeyDown={(event) => {
                     const delta = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 0;
                     if (!delta) return;
@@ -258,7 +264,7 @@ export function SectionLibrary({ open, onOpenChange, theme, samples, options, ap
                     }
                   }}
                   data-library-item={entry.key}
-                  className={cn("flex w-full flex-col gap-1.5 rounded-xl bg-card p-1.5 text-start shadow-button hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", selected === entry.key && "ring-2 ring-ring")}
+                  className={cn("flex w-full flex-col gap-1.5 rounded-xl bg-card p-1.5 text-start shadow-button hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", active?.key === entry.key && "ring-2 ring-ring")}
                 >
                   <Sketch palette={palette}>
                     <SectionSketch type={entry.sketch} />
@@ -267,9 +273,10 @@ export function SectionLibrary({ open, onOpenChange, theme, samples, options, ap
                     <span className="min-w-0 truncate">{entry.name}</span>
                     {entry.app ? <Badge variant="secondary">{t("appBadge")}</Badge> : null}
                   </span>
-                  <span id={`library-${entry.key}-note`} className="block px-1 pb-0.5 text-body text-muted-foreground">
-                    {entry.option.blocked ?? entry.option.note ?? entry.description}
-                  </span>
+                  {/* What it is, its drawing and name say, and the preview beside it; here only what stands in its way. */}
+                  {entry.option.blocked ?? entry.option.note ? (
+                    <span id={`library-${entry.key}-note`} className="block px-1 pb-0.5 text-body text-muted-foreground">{entry.option.blocked ?? entry.option.note}</span>
+                  ) : null}
                 </button>
                 {entry.app ? (
                   <Link to="/admin/apps/$pluginId" params={{ pluginId: entry.app.id }} className="mt-1 inline-block px-2 text-body text-link hover:underline">
@@ -290,14 +297,14 @@ export function SectionLibrary({ open, onOpenChange, theme, samples, options, ap
                 <p className="text-body text-muted-foreground">{active.description}</p>
               </div>
             </div>
-            {open && (desktop || detail) ? <SectionLibraryPreview selection={active.key} name={active.name} samples={samples} preview={preview} /> : null}
+            {open && (desktop || detail) ? <SectionLibraryPreview selection={active.key} reached={reached} name={active.name} samples={samples} preview={preview} /> : null}
             {/* Why a section cannot be added is information, not an error. */}
             {active.option.blocked || active.option.note ? <p className="flex gap-1.5 text-body text-muted-foreground">
               {active.option.blocked ? <span className="flex h-lh shrink-0 items-center"><Info aria-hidden="true" className="size-4" /></span> : null}
               <span>{active.option.blocked ?? active.option.note}</span>
             </p> : null}
             <Button type="button" disabled={active.option.blocked !== null} onClick={() => onAdd(active.option.choice)}>{t("libraryAdd", { name: active.name })}</Button>
-          </> : <p className="m-auto p-6 text-center text-body text-muted-foreground">{t("librarySelectPrompt")}</p>}
+          </> : null}
         </div>
         </div>
       </SheetContent>
