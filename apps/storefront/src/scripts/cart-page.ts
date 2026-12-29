@@ -658,6 +658,11 @@ export function startCartPage(abroad: Abroad | null = null): void {
     const totalNode = document.getElementById("total");
     const submitTotal = document.getElementById("submitButtonTotal");
     const summaryBarTotal = document.getElementById("orderSummaryToggleTotal");
+    const deliveryNode = document.getElementById("shippingCost");
+    const toCome = document.querySelectorAll<HTMLElement>("[data-delivery-to-come]");
+    const dockDelivery = document.querySelector<HTMLElement>("[data-dock-delivery]");
+    const dockAmount = dockDelivery?.querySelector("[data-amount]");
+    const dockName = dockDelivery?.querySelector("[data-dock-delivery-name]");
     let submitShowsLabel = true;
     // The total as the buyer last saw it beside Place order (an amount, never "Calculating…").
     let lastShownTotal = "";
@@ -669,10 +674,22 @@ export function startCartPage(abroad: Abroad | null = null): void {
       const amountSlot = submitTotal?.querySelector("[data-amount]");
       if (amountSlot && amountSlot.textContent !== amount) amountSlot.textContent = amount;
       if (submitTotal) submitTotal.hidden = !amount || !submitShowsLabel || checkoutUnavailable;
+      // The delivery price in that total: named beside the button once known, "+ Delivery" until then.
+      // (its own amount: the struck old price and the code stay in the summary's row).
+      const fee = [...(deliveryNode?.childNodes ?? [])].find((node) => node.nodeType === Node.TEXT_NODE)?.textContent?.trim() ?? "";
+      const known = fee !== "" && !deliveryNode?.hasAttribute("data-to-come") && fee !== "—";
+      const mode = readCheckoutDeliveryMode();
+      for (const note of toCome) note.hidden = !amount || known || mode !== "delivery";
+      if (dockDelivery) {
+        dockDelivery.hidden = !known || mode === "none";
+        if (dockAmount && dockAmount.textContent !== fee) dockAmount.textContent = fee;
+        const name = mode === "pickup" ? checkoutCopy.deliveryModePickupText : checkoutCopy.shippingText;
+        if (dockName && dockName.textContent !== name) dockName.textContent = name;
+      }
     };
     if (totalNode) {
       const totalWatch = new MutationObserver(syncOrderTotal);
-      totalWatch.observe(totalNode, { childList: true, characterData: true, subtree: true });
+      for (const node of [totalNode, deliveryNode]) if (node) totalWatch.observe(node, { childList: true, characterData: true, subtree: true });
       cartPageSignal.addEventListener("abort", () => totalWatch.disconnect(), { once: true });
     }
     syncOrderTotal();
@@ -830,10 +847,8 @@ export function startCartPage(abroad: Abroad | null = null): void {
         }));
       }
       const phoneInput = document.getElementById("customerPhone-input");
-      const nameInput = document.getElementById("customerName");
-      // Visual order: name, phone, then the rest.
-      let first: HTMLElement | null = firstField;
-      if (phoneMessage && phoneInput && (!first || first !== nameInput)) first = phoneInput;
+      // The phone is the first field on screen.
+      let first: HTMLElement | null = (phoneMessage && phoneInput) || firstField;
       // Delivery options that couldn't be read leave nothing to choose: their
       // note says so; the order waits on its Try again.
       if (!first && readCheckoutDeliveryMode() !== "none") {
@@ -1125,7 +1140,7 @@ export function startCartPage(abroad: Abroad | null = null): void {
         });
         // What was handed over stands: nothing is changed any more while the page leaves.
         form.inert = true;
-        window.location.href = pagePath("/checkout");
+        window.location.href = pagePath(giftCardChosen ? "/checkout#giftCardSection" : "/checkout");
         return false;
       }
 

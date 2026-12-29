@@ -101,9 +101,12 @@ const galleryItems = galleryMedia.map((item) => {
 const thumbnailLabel = (item: (typeof galleryItems)[number], index: number) =>
   (item.item.kind === "video" ? words.playVideo : words.viewImage)(count(index + 1), item.altText);
 const galleryImages = galleryItems.filter(({ item }) => item.kind === "image");
-// Phones swipe between the photos of every gallery (the strip stays for
-// direct picks), with the position shown on the photo and read out.
+// Phones swipe between the photos of every gallery, with the position shown
+// on the photo and read out. The strip of small photos under it is for the
+// layouts that name one (thumbnails below) and for a video, which no swipe
+// reaches; elsewhere the name and price stand on the first screen instead.
 const mobileSwipe = galleryImages.length > 1;
+const phoneStrip = (layout.gallery === "beside" && thumbnails === "below") || layout.phoneSideThumbnails || galleryImages.length < galleryItems.length;
 
 const initialMedia =
   galleryItems.find(({ item }) => item.id === featuredMedia?.id) ?? null;
@@ -160,6 +163,7 @@ const listHidden = Math.max(0, listMedia.length - LIST_VISIBLE);
   data-gallery={layout.gallery}
   data-phone-thumbnails={layout.phoneSideThumbnails ? "beside" : undefined}
   data-mobile-swipe={mobileSwipe ? "" : undefined}
+  data-phone-strip={phoneStrip ? undefined : "none"}
   class="group/gallery relative w-full md:col-span-6 lg:col-span-7 xl:col-span-6"
 >
   <div
@@ -748,6 +752,9 @@ const listHidden = Math.max(0, listMedia.length - LIST_VISIBLE);
     [data-thumbnail-rail="mobile"]:not(.\#) > div:not(.\#) {
       flex-direction: row;
       height: 100%;
+    }
+    [data-phone-strip="none"]:not(.\#) .gallery-mobile-rail:not(.\#) {
+      display: none;
     }
     .gallery-mobile-rail:not(.\#) .thumbnail-btn:not(.\#) {
       width: 4.25rem;

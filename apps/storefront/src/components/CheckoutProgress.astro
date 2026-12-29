@@ -3,16 +3,15 @@ import { ENGLISH_CHECKOUT_LANGUAGE_DATA } from "@scalius/shared/checkout-languag
 
 interface Props {
   current: "information" | "payment" | "confirmation";
-  paymentRequired?: boolean;
   /** The page may drop the payment step once the buyer's methods leave cash alone (the cart page's script). */
   paymentStepMayHide?: boolean;
   copy?: import("@scalius/shared/checkout-language").CheckoutLanguageData;
 }
 
-const { current, paymentRequired = true, paymentStepMayHide = false, copy = ENGLISH_CHECKOUT_LANGUAGE_DATA } = Astro.props;
+const { current, paymentStepMayHide = false, copy = ENGLISH_CHECKOUT_LANGUAGE_DATA } = Astro.props;
 const allSteps = [
   { id: "information", label: copy.informationStepText },
-  ...(paymentRequired || paymentStepMayHide ? [{ id: "payment", label: copy.paymentStepText }] : []),
+  { id: "payment", label: copy.paymentStepText },
   { id: "confirmation", label: copy.confirmationStepText },
 ] as const;
 ---
@@ -20,7 +19,7 @@ const allSteps = [
 {/* A step the cart may drop once the quote decides: the row keeps its space, unseen, until then (no shift). */}
 <nav
   aria-label={copy.checkoutProgressLabel}
-  class:list={["mb-5", paymentStepMayHide && "invisible"]}
+  class:list={["mb-4", paymentStepMayHide && "invisible"]}
   data-checkout-progress-pending={paymentStepMayHide ? "" : undefined}
 >
   {/* Without JavaScript no quote decides: the row shows as drawn, payment step included (that checkout goes through it). */}
@@ -41,7 +40,6 @@ const allSteps = [
         return (
           <li
             class="contents"
-            hidden={step.id === "payment" && !paymentRequired}
             data-checkout-payment-step={step.id === "payment" && paymentStepMayHide ? "" : undefined}
           >
             {canReturnToInformation ? (

@@ -286,12 +286,12 @@ export function quickCheckoutFieldErrors(
   emailNeed: "required" | "optional" | "hidden" = "optional",
 ): QuickCheckoutFieldError[] {
   const errors: QuickCheckoutFieldError[] = [];
-  if (!form.customerName) errors.push("customerName");
   try {
     validateAndFormatPhone(form.customerPhone, { country: quickCheckoutPhoneCountry(form, mode) });
   } catch {
     errors.push("customerPhone");
   }
+  if (!form.customerName) errors.push("customerName");
   if (emailNeed === "required" && !form.customerEmail) errors.push("customerEmailRequired");
   else if (emailNeed !== "hidden" && form.customerEmail && !isAcceptedEmail(form.customerEmail)) errors.push("customerEmail");
   if (form.customerWhatsapp.trim() && !readPagePhone(form.customerWhatsapp, quickCheckoutPhoneCountry(form, mode))) errors.push("customerWhatsapp");
@@ -301,9 +301,9 @@ export function quickCheckoutFieldErrors(
       if (!form.shippingAddress) errors.push("shippingAddress");
       return errors;
     }
-    if (form.shippingAddress.length < minAddressLength) errors.push("shippingAddress");
     if (!form.city) errors.push("city");
     else if (!form.zone) errors.push("zone");
+    if (form.shippingAddress.length < minAddressLength) errors.push("shippingAddress");
   }
   return errors;
 }

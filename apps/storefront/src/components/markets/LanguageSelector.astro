@@ -58,6 +58,7 @@ const selected = market.presences.find((each) => each.value === (presence ?? "")
   }
   /* Phones: the label above, the choice as wide as the page. */
   @media (max-width: 39.99rem) {
+    .language-selector :is(select, button) { min-height: 2.75rem; }
     .language-selector { flex: 1 1 100%; }
     .language-selector label { flex-basis: 100%; }
     .language-selector select { flex: 1 1 0; min-inline-size: 0; }

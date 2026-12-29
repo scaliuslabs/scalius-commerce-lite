@@ -25,12 +25,12 @@ const rights = copyrightName ? copy.footer.rights(year, copyrightName) : copy.fo
 ---
 
 <div class:list={[marketplace ? "py-6" : "pt-5 lg:mt-6 lg:border-t lg:border-border"]}>
-  <div class:list={["flex flex-col sm:flex-row items-center gap-6", marketplace ? "justify-center" : "justify-between"]}>
-    <div class="flex flex-col items-center gap-2 text-sm sm:items-start">
+  <div class:list={["flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-6", marketplace ? "items-center justify-center" : "justify-between"]}>
+    <div class:list={["flex flex-col gap-2 text-sm", marketplace && "max-sm:items-center"]}>
       {
         showPolicies && policyLinks.length > 0 && (
           <nav aria-label={copy.footer.storePolicies}>
-            <ul class="flex flex-wrap justify-center gap-x-4 gap-y-1 sm:justify-start">
+            <ul class:list={["flex flex-wrap gap-x-4 sm:gap-y-1", marketplace && "max-sm:justify-center"]}>
               {policyLinks.map((link) => (
                 <li>
                   <a href={link.href} class="inline-flex min-h-11 items-center underline-offset-4 hover:underline sm:min-h-0">
@@ -42,7 +42,7 @@ const rights = copyrightName ? copy.footer.rights(year, copyrightName) : copy.fo
           </nav>
         )
       }
-      <span class="text-center sm:text-start">{rights}</span>
+      <span class:list={[marketplace && "max-sm:text-center"]}>{rights}</span>
       {trackOrderInBottomRow && (
         <a href={TRACK_ORDER_PATH} class="inline-flex min-h-11 items-center underline underline-offset-4 sm:min-h-0">
           {copy.footer.trackOrder}
@@ -52,7 +52,7 @@ const rights = copyrightName ? copy.footer.rights(year, copyrightName) : copy.fo
 
     {
       social.length > 0 && (
-        <ul class="flex items-center justify-center gap-3 flex-wrap">
+        <ul class="flex flex-wrap items-center gap-3">
           {social.map((item) => {
             const href = item.url;
             const glyph = socialGlyph(item.url, item.label);

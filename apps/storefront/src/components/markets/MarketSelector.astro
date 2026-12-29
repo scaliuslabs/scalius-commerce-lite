@@ -58,6 +58,7 @@ const selected = selectedMarketCountry(matrix, presence);
   }
   /* Phones: the label above, the choice as wide as the page. */
   @media (max-width: 39.99rem) {
+    .market-selector :is(select, button) { min-height: 2.75rem; }
     .market-selector { flex: 1 1 100%; }
     .market-selector label { flex-basis: 100%; }
     .market-selector select { flex: 1 1 0; min-inline-size: 0; }

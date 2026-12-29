@@ -24,13 +24,13 @@ const { merchantReceiptName, statusView, paymentNeedsBuyer, showsSuccessHero, or
   {merchantReceiptName && <p class="order-success-print-merchant hidden font-semibold">{merchantReceiptName}</p>}
   {statusView && !paymentNeedsBuyer ? null : showsSuccessHero ? (
     <div class="success-checkmark" aria-hidden="true" data-part="status-mark">
-      <svg class="h-10 w-10" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+      <svg class="size-8" viewBox="0 0 24 24" fill="none" stroke="currentColor">
         <path d="m5 12 4 4L19 6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"></path>
       </svg>
     </div>
   ) : (
-    <div data-part="status-mark" class={`mx-auto mb-5 flex h-20 w-20 items-center justify-center rounded-full ${orderSuccessView.kind === "payment_issue" ? "bg-destructive text-destructive-foreground" : orderSuccessView.kind === "payment_pending" ? "bg-warning/15 text-foreground" : "bg-muted text-foreground"}`}>
-      <svg class="h-10 w-10" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <div data-part="status-mark" class={`mx-auto mb-4 flex size-16 items-center justify-center rounded-full ${orderSuccessView.kind === "payment_issue" ? "bg-destructive text-destructive-foreground" : orderSuccessView.kind === "payment_pending" ? "bg-warning/15 text-foreground" : "bg-muted text-foreground"}`}>
+      <svg class="size-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d={orderSuccessView.kind === "payment_issue" ? "M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" : orderSuccessView.kind === "payment_pending" ? "M12 6v6l4 2m6-2a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z" : "M12 16h.01M12 8v4m9 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"}></path>
       </svg>
     </div>
@@ -66,14 +66,13 @@ const { merchantReceiptName, statusView, paymentNeedsBuyer, showsSuccessHero, or
 <style>
   /* A short, unambiguous success cue that remains visible after motion ends. */
   .success-checkmark {
-    width: 80px;
-    height: 80px;
-    margin: 0 auto 20px;
+    width: 4rem;
+    height: 4rem;
+    margin: 0 auto 1rem;
     display: flex;
     align-items: center;
     justify-content: center;
     border-radius: 50%;
-    border: 2px solid color-mix(in srgb, var(--color-primary) 38%, transparent);
     background: color-mix(in srgb, var(--color-primary) 12%, transparent);
     color: var(--color-primary);
     animation: success-pop 320ms ease-out both;

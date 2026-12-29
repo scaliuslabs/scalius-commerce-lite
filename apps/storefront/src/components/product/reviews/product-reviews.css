@@ -37,7 +37,8 @@
     gap: 3rem;
     align-items: start;
   }
-  .product-reviews-summary {
+  .product-reviews-summary:not(.product-reviews-aside > *),
+  .product-reviews-aside {
     position: sticky;
     top: calc(var(--header-height, 3.5rem) + 1rem);
   }
@@ -164,6 +165,17 @@ a.product-reviews-bar:hover .product-reviews-bar-track,
 .product-reviews-sort-option[aria-current] {
   border-color: var(--foreground);
   font-weight: 600;
+}
+
+/* Three choices on one row of a phone: the row's name is for screen readers there. */
+@media (max-width: 39.99rem) {
+  .product-reviews-sort-label {
+    display: none;
+  }
+  .product-reviews-sort-option {
+    min-height: 2.75rem;
+    padding-inline: 0.75rem;
+  }
 }
 
 .product-reviews-filter {
@@ -341,7 +353,7 @@ a.product-reviews-bar:hover .product-reviews-bar-track,
   opacity: 0.55;
 }
 
-/* The review call to action beside the heading, and the buyer's own review or
+/* The heading; the review call to action under the stars and bars, and the buyer's own review or
    form beneath it (review-cta.ts fills both after hydration). */
 .product-reviews-head {
   display: flex;
@@ -350,6 +362,23 @@ a.product-reviews-bar:hover .product-reviews-bar-track,
   justify-content: space-between;
   gap: 0.5rem 1rem;
   margin-bottom: 1rem;
+}
+
+.product-reviews-aside {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+
+.product-reviews-cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.product-reviews-empty + div {
+  margin-top: 1rem;
 }
 
 .product-reviews-write {
@@ -383,7 +412,6 @@ a.product-reviews-bar:hover .product-reviews-bar-track,
 
 .product-reviews-own {
   max-width: 42rem;
-  margin-bottom: 1.5rem;
   border: 1px solid var(--border);
   border-radius: var(--theme-card-radius);
   background: var(--card);

@@ -159,7 +159,7 @@ export const CHECKOUT_FIRST_PAINT_SCRIPT = `(function () {
 
 /** Apply pressed before the checkout script has loaded: kept for it, never posted (buyer QA M4). The button's pending words ride on `data-applying`. */
 export const GIFT_CARD_EARLY_APPLY_SCRIPT =
-  '(function(c){var f=document.getElementById("giftCardForm");if(!f)return;var t=c.getAttribute("data-applying");f.addEventListener("submit",function(e){if(f.dataset.bound==="true")return;e.preventDefault();f.dataset.pending="true";var b=document.getElementById("giftCardApply");if(b)b.textContent=t;});})(document.currentScript);';
+  '(function(c){var f=document.getElementById("giftCardForm"),o=document.getElementById("giftCardFold");if(!f)return;if(o&&location.hash==="#giftCardSection")o.open=true;var t=c.getAttribute("data-applying");f.addEventListener("submit",function(e){if(f.dataset.bound==="true")return;e.preventDefault();f.dataset.pending="true";var b=document.getElementById("giftCardApply");if(b)b.textContent=t;});})(document.currentScript);';
 
 /** Footer menus fold on phones and stay open on wide screens. */
 export const FOOTER_MENU_FOLD_SCRIPT =

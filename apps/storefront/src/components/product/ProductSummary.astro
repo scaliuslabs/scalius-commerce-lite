@@ -95,7 +95,7 @@ interface Props {
   /** The stock line's words (the store's language); sold out is the checkout language's. */
   stockWords?: { inStock: string; lowStock: string };
   /** The sold-out view's words: a note and a link to similar items. */
-  soldOutCopy?: { note: string; similar: string };
+  soldOutLink?: string;
   /** The description tabs sit in the buy box (classic, Dawn); false moves them below the fold. */
   details?: boolean;
   /** The key features show in the buy box or in "About this item": the tabs leave them out. */
@@ -144,7 +144,7 @@ const {
   fulfilmentBadge = null,
   look = CLASSIC_LOOK,
   stockWords: givenStockWords,
-  soldOutCopy: givenSoldOutCopy,
+  soldOutLink: givenSoldOutLink,
   details = true,
   detailsFeatures = true,
   title = true,
@@ -161,7 +161,7 @@ const catalogWords = catalogCopy(language).product;
 // The store's words unless the page passed its own.
 const shopWords = shopCopy(language).product;
 const stockWords = givenStockWords ?? shopWords.stock;
-const soldOutCopy = givenSoldOutCopy ?? { note: shopWords.soldOutNote, similar: shopWords.seeSimilar };
+const soldOutLink = givenSoldOutLink ?? shopWords.seeSimilar;
 const pageCopy: CheckoutLanguageData = { ...ENGLISH_CHECKOUT_LANGUAGE_DATA, ...providedCopy };
 const actionCopy: ProductActionCopy = pageCopy;
 const formatPrice = (price: number) => formatMoney(price, { code: currencyCode, symbol: currencySymbol });
@@ -467,7 +467,8 @@ function optionAriaLabel(
     <script is:inline type="application/json" id="product-variants-data" data-sx-buy="variants" set:html={variantsJson} />
     <script is:inline type="application/json" id="product-options-data" data-sx-buy="options" set:html={optionsJson} />
 
-    <div class="space-y-3 pt-1 lg:pt-2">
+    {/* Its rows keep the form's own distance, whatever margins a skin gives a part. */}
+    <div class="grid grid-cols-[minmax(0,1fr)] gap-3 pt-1 lg:pt-2">
       <div id="variant-unavailable-query-notice" data-sx-buy="unavailable-notice" class="hidden rounded-control border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive" role="alert"></div>
 
       {showPart("options") && <BuyFormOptions groups={optionGroups} layout={optionsLayout} />}
@@ -510,16 +511,16 @@ function optionAriaLabel(
 
       {/* The purchase's messages: the choice for screen readers, and a refused add's problem (product-controller.ts). */}
       {showPart("status") && <BuyFormStatus />}
-      {showPart("actions") && <BuyFormActions formId={buyFormId} actions={actionPresentation} off={!nativeActions} />}
+      {showPart("actions") && <BuyFormActions formId={buyFormId} actions={actionPresentation} off={!nativeActions || allSoldOut} />}
+      {/* Nothing sells: the stock line says so, and the one button leads on. */}
       {allSoldOut && (
-        <div class="space-y-2" data-product-sold-out>
-          <p class="text-sm text-muted-foreground">{soldOutCopy.note}</p>
-          <a href={similarHref} class="flex min-h-12 items-center justify-center rounded-button border border-primary bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{soldOutCopy.similar}</a>
+        <div data-product-sold-out>
+          <a href={similarHref} class="flex min-h-12 items-center justify-center rounded-button border border-primary bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{soldOutLink}</a>
         </div>
       )}
       </div>
     </div>
-    <slot name="after-actions" />
+    <div class="buy-box-after"><slot name="after-actions" /></div>
     {details && <ProductDetails product={product} features={detailsFeatures} />}
   </div>
 </div>
@@ -588,6 +589,10 @@ function optionAriaLabel(
   [data-buy-part="status"][data-state="idle"]:not(.\#) {
     display: contents;
   }
+  /* What stands under the buttons (features, facts, warranty, an app's block): one distance between all of it. */
+  :where(.buy-box-after) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+  :where(.buy-box-after):has(> :not([hidden], script, style, template)) { margin-block-start: 1.25rem; }
+  .buy-box-after > *:not(.\#) { margin-block: 0; }
   .buy-box-ctas:not(.\#) > button:not(.\#) {
     font-size: var(--theme-text-small);
   }
