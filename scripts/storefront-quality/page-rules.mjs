@@ -35,6 +35,10 @@ export function pageChecks({ focus, locale, dir }) {
     if (nodes.length) findings.push({ rule, source: "harness", impact, message, count: nodes.length, nodes: nodes.slice(0, 10).map(describe) });
   };
 
+  if (!/\S/.test(document.body.innerText)) {
+    findings.push({ rule: "focus-missing", source: "harness", impact: "critical", message: "The page draws no words at all.", count: 1, nodes: ["body"] });
+    return { findings, metrics: {} };
+  }
   if (roots.length === 0) {
     findings.push({ rule: "focus-missing", source: "harness", impact: "serious", message: `Nothing on the page matches the entry's region (${focus.include.join(", ")}): the variant rendered nothing.`, count: 1, nodes: focus.include });
     return { findings, metrics: {} };

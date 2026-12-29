@@ -488,6 +488,13 @@ export async function startStorefrontGallery({ port = DEFAULT_GALLERY_PORT, host
             }),
           ),
         );
+        // A page that answers with another (a one-product homepage) sends the browser there, in the same entry.
+        const elsewhere = rendered.status >= 300 && rendered.status < 400 ? rendered.headers.get("location") : null;
+        if (elsewhere) {
+          const target = new URL(elsewhere, origin);
+          response.writeHead(302, { Location: `${target.pathname}${target.search}${target.search ? "&" : "?"}__gallery_entry=${encodeURIComponent(id)}`, "Cache-Control": "no-store" });
+          return response.end();
+        }
         const html = await finalizeHtml(await rendered.text(), plan.page, fixtureApiUrl, id);
         response.writeHead(rendered.status === 200 ? 200 : rendered.status, {
           "Content-Type": "text/html; charset=utf-8",

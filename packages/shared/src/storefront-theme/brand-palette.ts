@@ -3,6 +3,7 @@
 // the readable-text pairs and the helper-text rules (tested over the whole
 // colour cube), whatever the colour: dark, pale, neon, grey or red.
 import {
+  STOREFRONT_THEME_COLOR_KEYS,
   STOREFRONT_THEME_MAX_MUTED_CHROMA,
   STOREFRONT_THEME_MIN_CONTRAST,
   STOREFRONT_THEME_MIN_MUTED_ERROR_DISTANCE,
@@ -40,6 +41,19 @@ function inkOn(surface: string, hint: string): string {
   return storefrontThemeReadableOn(storefrontThemeMix(base, hint, 0.14), [surface], base, STOREFRONT_THEME_MIN_CONTRAST + 1.5);
 }
 
+/** Whether a colour can be a store's buttons and links as it is, or a shade deeper: a pale one is a highlight. */
+export function storefrontColorIsAction(color: string, surfaces: readonly string[] = ["#ffffff"], ink = "#111111"): boolean {
+  return storefrontThemeColorDistance(color, storefrontThemeReadableOn(color, surfaces, ink)) <= MAX_BUTTON_SHIFT;
+}
+
+/** The one brand colour a colour set was made from (`storefrontBrandPalette`), or null: another palette, or edited since. */
+export function storefrontBrandOf(colors: StorefrontThemeColors): string | null {
+  return [colors.primary, colors.accent].find((brand) => {
+    const made = storefrontBrandPalette(brand);
+    return STOREFRONT_THEME_COLOR_KEYS.every((key) => made[key] === colors[key]);
+  }) ?? null;
+}
+
 /**
  * The colours of a store whose brand is `brand` (#rrggbb), on a white page:
  * - The brand is the buttons and links, a shade deeper where it would not
@@ -56,7 +70,7 @@ export function storefrontBrandPalette(brand: string): StorefrontThemeColors {
   const tint = storefrontThemeMix("#f1f1f0", paled(brand, 0.75), 0.22);
   const muted = paled(tint, 0.88);
   const deepened = storefrontThemeReadableOn(brand, [background, muted], ink);
-  const isButton = storefrontThemeColorDistance(brand, deepened) <= MAX_BUTTON_SHIFT;
+  const isButton = storefrontColorIsAction(brand, [background, muted], ink);
   const primary = isButton ? deepened : ink;
   // A pale brand is the highlight itself; a strong one, a tint of it under its own words.
   const accent = isButton ? paled(brand, 0.78) : brand;
