@@ -344,7 +344,7 @@ function template(start: StorefrontStartId): StorefrontTemplate {
 export const STOREFRONT_TEMPLATES: readonly StorefrontTemplate[] = deepFreeze(STOREFRONT_START_IDS.map(template));
 
 export function storefrontTemplate(id: StorefrontTemplateId, start: StorefrontStartId = storefrontTemplateStarts(id)[0]!): StorefrontTemplate {
-  return STOREFRONT_TEMPLATES.find((each) => each.id === id && each.start === start) ?? storefrontTemplate(id);
+  return STOREFRONT_TEMPLATES.find((each) => each.id === id && each.start === start) ?? STOREFRONT_TEMPLATES.find((each) => each.id === id)!;
 }
 
 /** The complete document a theme stands for, in one of its starts (its own by default; a start of another theme reads as that). */

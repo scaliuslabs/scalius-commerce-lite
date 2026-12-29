@@ -5,10 +5,11 @@
  * holds them equal to `@scalius/shared/storefront-theme`.
  */
 
-/** A product page: today's page (classic) or one template's own product page. */
+/** A product page: one theme's own. */
 export const PRODUCT_PAGE_TEMPLATE_IDS = [
-  "classic",
-  "department",
+  "market",
+  "daily",
+  "simple",
   "boutique",
   "one-product",
 ] as const;

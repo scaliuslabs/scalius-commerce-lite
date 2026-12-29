@@ -184,7 +184,7 @@ export const STOREFRONT_TOP_BAR_VARIANTS = {
   announcement: variant({ settings: announcement, defaults: NO_ANNOUNCEMENT, renders: true }),
   // Game Ghor, Target: the announcement at the start; call, track order and
   // account at the end. Computers only (phones reach them in the menu).
-  utility: variant({ settings: announcement, defaults: NO_ANNOUNCEMENT, contrastPairs: [["foreground", "muted"]], renders: true }),
+  utility: variant({ settings: announcement, defaults: NO_ANNOUNCEMENT, renders: true }),
 };
 
 /**
@@ -210,21 +210,18 @@ export const STOREFRONT_HEADER_VARIANTS = {
   "inline-nav": variant({
     settings: headerSettings(["icon", "field"]),
     defaults: { search: "icon", rowTone: "page", cartTotal: false },
-    contrastPairs: [["foreground", "muted"]],
     renders: "classic",
   }),
   // The logo, a wide search and account and cart over a row for the menu.
   "search-first": variant({
     settings: headerSettings(["field", "scoped"]),
     defaults: { search: "field", rowTone: "page", cartTotal: false },
-    contrastPairs: [["foreground", "muted"]],
     renders: "marketplace",
   }),
   // The logo in the middle, search and cart at the sides, the menu centred under it.
   "centered-logo": variant({
     settings: headerSettings(["icon", "field"]),
     defaults: { search: "icon", rowTone: "page", cartTotal: false },
-    contrastPairs: [["foreground", "muted"]],
     renders: "centered",
   }),
 };
@@ -741,14 +738,12 @@ export const STOREFRONT_FOOTER_VARIANTS = {
   columns: variant({
     settings: { ...footerTone, ...footerContent },
     defaults: { tone: "page", ...NO_FOOTER_CONTENT },
-    contrastPairs: [["foreground", "muted"]],
     renders: "columns",
   }),
   // One centred stack: the logo, the newsletter signup, grouped links, the hotline.
   "centered-compact": variant({
     settings: { ...footerTone, ...footerContent },
     defaults: { tone: "muted", ...NO_FOOTER_CONTENT },
-    contrastPairs: [["foreground", "muted"]],
     renders: "compact",
   }),
   // A curated directory of categories (about 60 links). `style: bands` is a
