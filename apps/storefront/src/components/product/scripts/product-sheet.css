@@ -3,13 +3,13 @@
   --sheet-width: 32.5rem;
 }
 
-.product-sheet[data-side="foot"] {
+.sheet.product-sheet[data-side="foot"] {
   block-size: calc(100dvh - 3rem);
   max-block-size: none;
 }
 
 @media (min-width: 40rem) {
-  .product-sheet[data-side="foot"] {
+  .sheet.product-sheet[data-side="foot"] {
     block-size: min(100dvh - 3rem, 45rem);
   }
 }
@@ -23,8 +23,26 @@
   block-size: var(--theme-control-main);
   border-radius: 9999px;
   background-color: var(--background);
-  font-size: var(--theme-text-section);
-  line-height: 1;
+}
+
+.product-sheet-close::before,
+.product-sheet-close::after {
+  position: absolute;
+  inset: calc(50% - 1px) auto auto calc(50% - 0.625rem);
+  inline-size: 1.25rem;
+  block-size: 2px;
+  background: currentColor;
+  content: "";
+  rotate: 45deg;
+}
+
+.product-sheet-close::after {
+  rotate: -45deg;
+}
+
+/* The way up stays on the page, and with it the room over the name. */
+.product-sheet .product-page > .buy {
+  padding-block-start: var(--theme-space-title);
 }
 
 /* The photo 16:9 across the sheet, the row's own until the product's are there: nothing moves when they come. */
@@ -43,5 +61,5 @@
 }
 
 .product-sheet-preview > p {
-  padding: calc(var(--theme-space-field) * 2) var(--theme-gutter);
+  padding: var(--theme-space-title) var(--theme-gutter);
 }

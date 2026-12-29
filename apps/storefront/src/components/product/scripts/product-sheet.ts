@@ -75,7 +75,6 @@ export async function openProductSheet(link: HTMLAnchorElement): Promise<void> {
   cross.className = "button-icon product-sheet-close";
   cross.dataset.sheetClose = "";
   cross.setAttribute("aria-label", link.dataset.productSheet ?? "");
-  cross.textContent = "×";
   const middle = document.createElement("div");
   middle.className = "sheet-middle";
   middle.append(preview(link));

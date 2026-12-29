@@ -9,20 +9,20 @@
   gap: var(--theme-space-group);
 }
 
-/* On its own page the bars stand beside the list, on the product's page above it. */
-@media (min-width: 64rem) {
-  .product-reviews.is-page {
+/* Where there is room, its own page and under both columns of a product, the bars stand beside the list. */
+@container (min-width: 60rem) {
+  .product-reviews:has(> .product-reviews-summary) {
     grid-template-columns: 18rem minmax(0, 42.5rem);
     align-items: start;
     column-gap: 4rem;
   }
 
-  .product-reviews.is-page > :not(.product-reviews-summary) {
+  .product-reviews:has(> .product-reviews-summary) > :not(.product-reviews-summary) {
     grid-column: 2;
   }
 
-  .product-reviews.is-page > .product-reviews-summary {
-    grid-row: 1 / span 4;
+  .product-reviews > .product-reviews-summary {
+    grid-row: 1 / span 6;
   }
 }
 
