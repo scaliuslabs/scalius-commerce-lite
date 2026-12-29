@@ -272,7 +272,8 @@ adminDigitalAssetRoutes.openapi(createRoute({
     let stream: ReadableStream | ArrayBuffer;
     if (FixedLength) {
         const fixed = new FixedLength(size);
-        void body.pipeTo(fixed.writable).catch(() => undefined);
+        // What stops the body stops the write to R2, which would wait for the rest forever.
+        void body.pipeTo(fixed.writable).catch((error: unknown) => fixed.writable.abort(error).catch(() => undefined));
         stream = fixed.readable;
     } else {
         stream = await new Response(body).arrayBuffer();

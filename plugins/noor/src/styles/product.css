@@ -95,10 +95,10 @@
 /* What cannot be bought stays, struck through; chosen, the form says it is sold out. */
 .noor-pdp-buy [data-option-availability]:not([data-option-availability="available"]) { color: var(--n-muted); }
 .noor-pdp-buy [data-option-availability="incompatible"] { border-style: dashed; }
-/* A colour: its dot and its name. */
-.noor-pdp-buy [data-option-swatch] { gap: 0.5rem; padding-inline: 0.625rem 0.875rem; }
+/* A colour: its dot and its name, as wide as they are; a long name wraps inside it. */
+.noor-pdp-buy [data-option-swatch] { gap: 0.5rem; inline-size: auto; max-inline-size: 100%; padding-inline: 0.625rem 0.875rem; }
 .noor-pdp-buy [data-option-swatch] > :first-child { flex: none; inline-size: 1.25rem; block-size: 1.25rem; min-inline-size: 0; }
-.noor-pdp-buy [data-option-swatch] [data-buy-field-part="name"] { position: static; inline-size: auto; block-size: auto; margin: 0; overflow: visible; clip-path: none; }
+.noor-pdp-buy [data-option-swatch] [data-buy-field-part="name"] { position: static; inline-size: auto; block-size: auto; margin: 0; overflow: visible; clip-path: none; white-space: normal; overflow-wrap: anywhere; text-align: start; }
 
 .noor-pdp-buy [data-buy-part="quantity"] { display: flex; align-items: center; justify-content: space-between; margin-block-start: 1rem; }
 .noor-pdp-buy [data-buy-part="quantity"][hidden] { display: none; }

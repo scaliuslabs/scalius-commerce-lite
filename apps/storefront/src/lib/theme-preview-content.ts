@@ -4,6 +4,7 @@ import { layoutCurrency } from "@/lib/currency";
 import { getCheckoutConfig, isCheckoutConfigReadFailure, getShippingMethods, getThemePreviewHomepageSections, type LayoutData } from "@/lib/api";
 import { presenceMarketCountries } from "@/lib/checkout/shipping-country";
 import { buildDeliveryFacts } from "@/lib/delivery-facts";
+import { resolveProductPageCopy } from "@/components/product/lib/buyer-inputs";
 import { pageMoney } from "@/lib/currency";
 import { automaticContent } from "@/lib/storefront-theme-context";
 import { EMPTY_HOMEPAGE_SECTION_DATA, homepageContent } from "@/lib/homepage-sections";
@@ -17,7 +18,7 @@ export async function readThemePreviewContent(token: string, sections: Storefron
   const [shippingMethods, checkoutConfig] = delivery ? await Promise.all([getShippingMethods(), getCheckoutConfig()]) : [null, null];
   if (delivery && (shippingMethods === null || checkoutConfig === null || isCheckoutConfigReadFailure(checkoutConfig))) return null;
   const facts = delivery ? buildDeliveryFacts({
-    shippingMethods, checkoutConfig, returnPolicy: layout.seo?.returnPolicy,
+    shippingMethods, checkoutConfig, returnPolicy: layout.seo?.returnPolicy, storeCopy: resolveProductPageCopy(layout.storefrontCopy),
     formatMoney: pageMoney({ code: currencyCode, symbol: currencySymbol }),
     countries: presenceMarketCountries(layout.markets, presence),
   }) : [];

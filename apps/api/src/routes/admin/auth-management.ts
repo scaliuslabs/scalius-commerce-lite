@@ -10,7 +10,7 @@ import type { Context } from "hono";
 import { ADMIN_SETUP_TOKEN_HEADER } from "@scalius/shared/setup-token";
 import { settingsMirror } from "@scalius/core/settings-store";
 import { inJsonArray } from "@scalius/core/utils/in-json-array";
-import { and, desc, eq, gt, inArray, isNotNull, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { getCookies, parseSetCookieHeader, splitSetCookieHeader } from "better-auth/cookies";
 import {
     buildBatchGuard,
@@ -324,7 +324,8 @@ app.openapi(listUsersRoute, async (c) => {
                 })
                 .from(userPermissions)
                 .innerJoin(permissions, eq(userPermissions.permissionId, permissions.id))
-                .where(inArray(userPermissions.userId, userIds)),
+                .where(inArray(userPermissions.userId, userIds))
+                .orderBy(asc(permissions.name)),
         ] as const);
 
         for (const row of roleRows) {

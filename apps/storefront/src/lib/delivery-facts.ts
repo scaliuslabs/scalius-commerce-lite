@@ -4,6 +4,7 @@
  * configuration and the saved return policy. Nothing is claimed when the
  * underlying setting is missing or unreadable.
  */
+import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
 import type { CheckoutConfig } from "./api/checkout";
 import type { ProductVariant, ShippingMethod } from "./api/types";
 import type { StorefrontReturnPolicySettings } from "./commerce-structured-data";
@@ -35,16 +36,14 @@ export interface DeliveryFactsInput {
    * stated only for physical goods; a service is paid when it is done.
    */
   fulfilment?: ProductFulfilment;
-  /** Cash-on-delivery wording for a service ("Pay when the service is done"). */
-  payAtServiceText?: string;
   /**
    * The countries the page's market sells to (`presenceMarketCountries`):
    * only delivery to them is stated. All rates when absent.
    */
   countries?: readonly string[];
-  /** The pickup fact's title ("Pickup available"), from the checkout language. */
-  pickupAvailableText?: string;
-  /** The facts' words; the page's language by default. */
+  /** The checkout language's words, the merchant's own among them (`resolveProductPageCopy`): "Pickup available", "Pay when the service is done". */
+  storeCopy: Pick<CheckoutLanguageData, "pickupAvailableText" | "payAtServiceText">;
+  /** The facts' other words; the page's language by default. */
   copy?: DeliveryCopy;
 }
 
@@ -273,7 +272,7 @@ function pickupFact(
   formatMoney: (amount: number, code?: string) => string,
   freeDelivery: boolean,
   copy: DeliveryCopy,
-  title = "Pickup available",
+  title: string,
 ): DeliveryFact | null {
   const { pickup } = rates;
   if (pickup.length === 0) return null;
@@ -349,14 +348,14 @@ export function buildDeliveryFacts(input: DeliveryFactsInput): DeliveryFact[] {
   return [
     physical && handedOver ? deliveryFact(rates, input.formatMoney, freeDelivery, copy) : null,
     physical && handedOver
-      ? pickupFact(rates, input.formatMoney, freeDelivery, copy, input.pickupAvailableText?.trim() || undefined)
+      ? pickupFact(rates, input.formatMoney, freeDelivery, copy, input.storeCopy.pickupAvailableText)
       : null,
     // Nothing is handed over for a digital item, so there is no cash on delivery.
     fulfilment === "digital" || !handedOver
       ? null
       : codFact(
         input.checkoutConfig,
-        fulfilment === "service" ? (input.payAtServiceText?.trim() || "Pay when the service is done.") : null,
+        fulfilment === "service" ? input.storeCopy.payAtServiceText : null,
         input.countries,
         copy,
       ),

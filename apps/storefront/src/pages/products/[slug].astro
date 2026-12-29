@@ -458,8 +458,7 @@ const deliveryFacts = buildDeliveryFacts({
   returnPolicy: layoutData.seo?.returnPolicy,
   freeDelivery: product.freeDelivery,
   fulfilment: pageFulfilment,
-  payAtServiceText: productPageCopy.payAtServiceText,
-  pickupAvailableText: productPageCopy.pickupAvailableText,
+  storeCopy: productPageCopy,
   formatMoney: pageMoney({ code: currencyCode, symbol: currencySymbol }),
   countries: pageCountries,
 });

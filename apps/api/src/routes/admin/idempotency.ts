@@ -268,7 +268,9 @@ const REPLAYED_BETA_OPERATIONS: ReadonlySet<string> = new Set([
  * Whether a repeated key gets the first response here: every stable write,
  * every write that declares no retry rule of its own (the dashboard's creates
  * among them), and the beta writes above. One with its own (an order, a gift
- * card, an import) keeps its key in its own record.
+ * card, an import) keeps its key in its own record. An upload is never held:
+ * a part sent again replaces the one stored, a staged file nobody uses is
+ * swept, and reading its body here would leave its route none.
  */
 export function replaysFirstResponse(
   operation: Pick<AgentOperationPolicy, "operationId" | "stability" | "idempotency" | "risk" | "transport">,
