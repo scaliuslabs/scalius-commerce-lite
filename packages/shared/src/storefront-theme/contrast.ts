@@ -40,9 +40,11 @@ export const STOREFRONT_THEME_TEXT_PAIRS = [
   ["primary-foreground", "primary"],
   ["primary", "background"],
   ["muted-foreground", "background"],
+  ["foreground", "muted"],
   ["muted-foreground", "muted"],
   ["accent-foreground", "accent"],
   ["destructive", "background"],
+  ["destructive", "muted"],
   ["header-foreground", "header-background"],
 ] as const satisfies ReadonlyArray<StorefrontThemeContrastPair>;
 
