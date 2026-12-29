@@ -1,0 +1,54 @@
+---
+// A row or a grid of goods under its title: every home section that shows
+// products is this one, whatever it takes them from. The row slides and is as
+// high as one card; the grid shows whole rows only. The way to all of them ends
+// the title's line; what a section adds (a countdown) stands in it too.
+import type { Product } from "@/lib/api";
+import ProductCard from "@/components/cards/ProductCard.astro";
+import ProductGrid from "@/components/cards/ProductGrid.astro";
+import ProductRow from "@/components/cards/ProductRow.astro";
+import { cardFactNames } from "@/components/cards/card-model";
+import Container from "@/components/ui/Container.astro";
+import SectionHeader from "@/components/ui/SectionHeader.astro";
+
+interface Props {
+  title: string;
+  /** The section's settings, for the merchant's words around the heading. */
+  words?: object;
+  subtitle?: string | null;
+  products: Product[];
+  show: "row" | "grid";
+  /** The page shows no other goods: a few of them stand larger instead of beside a hole. */
+  alone?: boolean;
+  href: string | null;
+  hrefLabel?: string;
+  headingId: string;
+  aboveFold: boolean;
+  currencySymbol: string;
+  currencyCode: string;
+}
+
+const { title, words, subtitle, products, show, alone = false, href, hrefLabel, headingId, aboveFold, currencySymbol, currencyCode } = Astro.props;
+const facts = cardFactNames(products);
+---
+
+{products.length > 0 && (
+  <section class="home-section goods" aria-labelledby={headingId}>
+    <Container>
+      <SectionHeader id={headingId} title={title} words={words} subtitle={subtitle} href={href} linkLabel={hrefLabel}><slot name="line" slot="line" /></SectionHeader>
+      {show === "row"
+        ? <ProductRow title={title} products={products} currencySymbol={currencySymbol} currencyCode={currencyCode} aboveFold={aboveFold} />
+        : (
+          <ProductGrid count={alone ? products.length : undefined} wholeRows>
+            {products.map((product, index) => <ProductCard product={product} currencySymbol={currencySymbol} currencyCode={currencyCode} index={index} aboveFold={aboveFold} count={alone ? products.length : undefined} facts={facts} />)}
+          </ProductGrid>
+        )}
+    </Container>
+  </section>
+)}
+
+<style>
+  .goods {
+    overflow-x: clip;
+  }
+</style>

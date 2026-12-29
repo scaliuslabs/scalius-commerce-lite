@@ -38,25 +38,24 @@ const columnClass = ["", "", "sm:grid-cols-2", "sm:grid-cols-3", "sm:grid-cols-2
 {settings.layout === "rich-text" && <RichTextSection previewMarks={previewMarks} id={section.id} heading={settings.heading} body={settings.body} words={settings} />}
 
 {settings.layout === "image-with-text" && (
-  <section class="home-section w-full" aria-labelledby={heading ? headingId : undefined} aria-label={heading ? undefined : copy.ourStory}>
+  <section class="home-section" aria-labelledby={heading ? headingId : undefined} aria-label={heading ? undefined : copy.ourStory}>
     <Container>
-      <div class:list={["grid items-center gap-6 md:gap-10", photo && "md:grid-cols-2"]}>
+      <div class:list={["story", photo && "story-photo"]} data-side={settings.imageSide}>
         {photo && (
-          <div class:list={["overflow-hidden rounded-card bg-muted", settings.imageSide === "end" && "md:order-last"]}>
+          <div class="story-frame">
             <img
               src={mediaImageUrl(photo.url, 960)}
               srcset={mediaImageSrcSet(photo.url)}
-              sizes={coverSizes("(max-width: 767px) calc(100vw - 2rem), 50vw", 4 / 3, photo)}
+              sizes={coverSizes("(max-width: 767px) calc(100vw - 2rem), 50vw", 3 / 2, photo)}
               alt={photo.alt}
               width={photo.width ?? 1200}
               height={photo.height ?? 900}
               loading={aboveFold ? "eager" : "lazy"}
               decoding="async"
-              class="aspect-[4/3] h-auto w-full object-cover"
             />
           </div>
         )}
-        <div class="max-w-2xl [overflow-wrap:anywhere]">
+        <div class="story-words">
           <SectionWords settings={{ eyebrow: settings.eyebrow }}>{heading && <h2 data-theme-field={previewMarks ? "heading" : undefined} id={headingId} class="type-section text-foreground">{heading}</h2>}</SectionWords>
           <TextBlocks blocks={seoTextBlocks(settings.body)} previewMarks={previewMarks} />
           <SectionWords settings={{ cta: settings.cta }} />
@@ -67,14 +66,14 @@ const columnClass = ["", "", "sm:grid-cols-2", "sm:grid-cols-3", "sm:grid-cols-2
 )}
 
 {settings.layout === "multicolumn" && columns.length > 0 && (
-  <section class="home-section w-full" aria-labelledby={heading ? headingId : undefined} aria-label={heading ? undefined : copy.highlights}>
+  <section class="home-section" aria-labelledby={heading ? headingId : undefined} aria-label={heading ? undefined : copy.highlights}>
     <Container>
-      <SectionWords settings={{ eyebrow: settings.eyebrow }}>{heading && <h2 id={headingId} class="type-section mb-4 text-foreground md:mb-6">{heading}</h2>}</SectionWords>
-      <ul class={`grid gap-6 ${columnClass}`}>
+      <SectionWords settings={{ eyebrow: settings.eyebrow }}>{heading && <h2 id={headingId} class="type-section mb-title">{heading}</h2>}</SectionWords>
+      <ul class={`grid gap-group ${columnClass}`}>
         {columns.map((column) => (
           <li class="[overflow-wrap:anywhere]">
             {column.title && <h3 class="text-base font-semibold text-foreground">{column.title}</h3>}
-            {column.text && <p class="mt-1.5 whitespace-pre-line text-sm text-muted-foreground">{column.text}</p>}
+            {column.text && <p class="mt-tie whitespace-pre-line text-sm text-muted-foreground">{column.text}</p>}
           </li>
         ))}
       </ul>
@@ -84,14 +83,14 @@ const columnClass = ["", "", "sm:grid-cols-2", "sm:grid-cols-3", "sm:grid-cols-2
 )}
 
 {settings.layout === "testimonial" && quotes.length > 0 && (
-  <section class="home-section w-full" aria-label={copy.customersSay}>
+  <section class="home-section" aria-label={copy.customersSay}>
     <Container>
-      <ul class:list={["grid gap-4 md:gap-6", quotes.length > 1 && "md:grid-cols-2", quotes.length > 2 && "lg:grid-cols-3"]}>
+      <ul class:list={["grid gap-group", quotes.length > 1 && "md:grid-cols-2", quotes.length > 2 && "lg:grid-cols-3"]}>
         {quotes.map((quote) => (
           <li>
-            <figure class="h-full rounded-card border border-border bg-background p-5 md:p-6 [overflow-wrap:anywhere]">
+            <figure class="box-line h-full [overflow-wrap:anywhere]">
               <blockquote class="text-base text-foreground">“{quote.quote}”</blockquote>
-              {quote.author && <figcaption class="mt-3 text-sm font-semibold text-muted-foreground">{quote.author}</figcaption>}
+              {quote.author && <figcaption class="mt-pair text-sm text-muted-foreground">{quote.author}</figcaption>}
             </figure>
           </li>
         ))}
@@ -99,3 +98,49 @@ const columnClass = ["", "", "sm:grid-cols-2", "sm:grid-cols-3", "sm:grid-cols-2
     </Container>
   </section>
 )}
+
+<style is:global>
+  .story {
+    display: grid;
+    gap: var(--theme-space-inside);
+  }
+
+  .story-frame > img {
+    aspect-ratio: 3 / 2;
+    inline-size: 100%;
+    block-size: auto;
+    border-radius: var(--theme-card-radius);
+    background: var(--muted);
+    object-fit: cover;
+  }
+
+  .story-words {
+    max-inline-size: 35rem;
+    overflow-wrap: anywhere;
+  }
+
+  @media (max-width: 47.99rem) {
+    .story-frame > img {
+      inline-size: 100vw;
+      max-inline-size: none;
+      margin-inline: calc(var(--theme-gutter) * -1);
+      border-radius: 0;
+    }
+  }
+
+  @media (min-width: 48rem) {
+    .story-photo {
+      grid-template-columns: minmax(0, 744fr) minmax(0, 440fr);
+      gap: 3rem;
+      align-items: center;
+    }
+
+    .story-photo[data-side="end"] {
+      grid-template-columns: minmax(0, 440fr) minmax(0, 744fr);
+    }
+
+    .story-photo[data-side="end"] > .story-frame {
+      order: 1;
+    }
+  }
+</style>

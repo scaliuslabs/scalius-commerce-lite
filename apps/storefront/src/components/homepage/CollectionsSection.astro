@@ -10,8 +10,7 @@ import type { CollectionWithProducts, Product } from "@/lib/api";
 import { collectionShowsProducts } from "@/lib/homepage-sections";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
-import ProductGridSection from "./ProductGridSection.astro";
-import ProductRail from "./ProductRail.astro";
+import ProductSection from "./ProductSection.astro";
 
 interface Props {
   section: StorefrontSectionOf<"collections">;
@@ -27,8 +26,6 @@ interface Props {
 const { section, collections, fallbackProducts, currencySymbol, currencyCode, lead } = Astro.props;
 const { language } = await currentRequestTheme(Astro.locals);
 const copy = storefrontCopy(language).home;
-const RAIL_WIDTH = { large: "collection", compact: "shelf" } as const satisfies Record<typeof section.settings.carousel, "collection" | "shelf">;
-const railWidth = RAIL_WIDTH[section.settings.carousel];
 // Only the first collection that shows products can sit above the fold.
 const firstShownCollectionId = collections.find(collectionShowsProducts)?.id;
 
@@ -43,42 +40,19 @@ const collectionHref = (collection: CollectionWithProducts) => `/collections/${e
 ---
 
 {collections.map((collection) => (
-  <Fragment>
-    {collection.presentation === "grid" && (
-      <ProductGridSection
-        title={collection.config?.title || collection.name}
-        products={gridProducts(collection)}
-        href={collectionHref(collection)}
-        collection={{ subtitle: collection.config?.subtitle || "" }}
-        headingId={`home-collection-${collection.id}-title`}
-        currencySymbol={currencySymbol}
-        currencyCode={currencyCode}
-        aboveFold={lead && collection.id === firstShownCollectionId}
-      />
-    )}
-    {collection.presentation === "carousel" && (
-      <ProductRail
-        width={railWidth}
-        headingId={`home-collection-${collection.id}-title`}
-        title={collection.config?.title || collection.name}
-        products={collection.products ?? []}
-        href={collectionHref(collection)}
-        currencySymbol={currencySymbol}
-        currencyCode={currencyCode}
-        aboveFold={lead && collection.id === firstShownCollectionId}
-      />
-    )}
-  </Fragment>
+  <ProductSection
+    title={collection.config?.title || collection.name}
+    subtitle={collection.config?.subtitle || null}
+    products={collection.presentation === "grid" ? gridProducts(collection) : collection.products ?? []}
+    show={collection.presentation === "grid" ? "grid" : "row"}
+    href={collectionHref(collection)}
+    headingId={`home-collection-${collection.id}-title`}
+    currencySymbol={currencySymbol}
+    currencyCode={currencyCode}
+    aboveFold={lead && collection.id === firstShownCollectionId}
+  />
 ))}
 
 {fallbackProducts.length > 0 && (
-  <ProductGridSection
-    title={section.settings.title || copy.newArrivals}
-    headingId="home-products-title"
-    products={fallbackProducts}
-    href="/search"
-    currencySymbol={currencySymbol}
-    currencyCode={currencyCode}
-    aboveFold={lead && !firstShownCollectionId}
-  />
+  <ProductSection title={section.settings.title || copy.newArrivals} headingId="home-products-title" products={fallbackProducts} show="grid" href="/search" currencySymbol={currencySymbol} currencyCode={currencyCode} aboveFold={lead && !firstShownCollectionId} />
 )}

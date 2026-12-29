@@ -53,8 +53,6 @@ if (extension && schema && extension.sections.includes(component.type)) {
     const model = productCardModel(card, {
       currencySymbol: currency.symbol,
       currencyCode: currency.code,
-      // The app decides whether to show the second photo.
-      hoverImage: true,
       ratings: resolved.facts.hasReviews,
       language,
     });

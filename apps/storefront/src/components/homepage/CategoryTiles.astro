@@ -1,419 +1,259 @@
 ---
-// The categories the section names (its `categoryIds`, in order; only
-// published ones arrive), or the store's own top ones, under its title, as tiles.
-// - photo / photo-grid: portrait photos with captions. A scrolling row on
-//   phones (the next tile peeks in), a grid from 640px.
-// - icons: an icon grid, 3 across on phones.
-// - round / round-small / round-row: round images (round-row is one scrolling
-//   row on phones).
-// - square: a square gallery.
-// Grids use the widest column count that leaves no stranded row
-// (balancedColumns), so twelve tiles are 6 or 4 across, never 8 + 4. A
-// category without a photo shows CategoryMonogram in the same box; photo
-// tiles where no category has a photo are name cards instead of a wall of
-// empty frames.
+// The categories, each a photo with its name under it, never on it: a name on
+// a photo cannot be read over a light one. `round`: one row that slides, the
+// last cut, so one sees that there are more; `tiles`: small squares, eight on a
+// phone's first screen; `tall`: two across; `wide`: rooms. A category without
+// a photo shows a product's (the API sends it), else its first letter; where
+// none has any they stand as words.
 import type { StorefrontSectionOf } from "@scalius/shared/storefront-theme";
 import type { HomepageCategory } from "@/lib/api/storefront";
-import { balancedColumns } from "@/lib/homepage-sections";
-import { mediaImageSrcSet, mediaImageUrl } from "@/lib/media-url";
 import Container from "@/components/ui/Container.astro";
 import SectionHeader from "@/components/ui/SectionHeader.astro";
-import CategoryMonogram from "./CategoryMonogram.astro";
+import { mediaImageSrcSet, mediaImageUrl } from "@/lib/media-url";
 
 interface Props {
   section: StorefrontSectionOf<"category_tiles">;
-  /** `homepageCategoryTilesTitle(section)`. */
   title: string;
-  /** `homepageCategoryTiles(ids, content)`: the section's categories, in its order. */
   categories: HomepageCategory[];
+  /** It opens the page: its first photos load at once. */
+  aboveFold: boolean;
 }
 
-const { section, title, categories } = Astro.props;
-const style = section.settings.style;
-const photo = style === "photo" || style === "photo-grid";
-const round = style === "round" || style === "round-small" || style === "round-row";
-const compactRound = style === "round-small";
+const { section, title, categories, aboveFold } = Astro.props;
+const { style } = section.settings;
 const headingId = `home-${section.id}-title`;
-const hrefOf = (category: (typeof categories)[number]) =>
-  category.canonicalPath || `/categories/${encodeURIComponent(category.slug)}`;
-const count = categories.length;
-// Columns per width step: phone, 640px, 1024px.
-const columns = (phone: number, tablet: number, desktop: number) =>
-  `--cols-phone:${balancedColumns(count, phone)};--cols-tablet:${balancedColumns(count, tablet)};--cols-desktop:${balancedColumns(count, desktop)};`;
-const shown = photo ? count >= 1 : count >= 2;
-const named = photo && categories.every((category) => !category.imageUrl);
+const pictured = categories.some((category) => category.imageUrl);
+const SIZES = { round: "(min-width: 1024px) 96px, 64px", tiles: "(min-width: 1024px) 140px, 22vw", tall: "(min-width: 1024px) 25vw, 50vw", wide: "(min-width: 1024px) 33vw, 78vw" } as const;
+// Small pictures say what they are: a title over the first row of a page would push the goods down.
+const quiet = style === "round" || style === "tiles";
+/** One among pictures that has none shows its first letter, so that no circle is empty. */
+const initial = (name: string) => [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(name.trim())][0]?.segment.toLocaleUpperCase() ?? "";
+const own = section.settings.title.trim() || section.settings.text || section.settings.cta;
 ---
 
-{shown && (
-  <section class="home-section w-full" aria-labelledby={headingId}>
-    <Container>
-      <SectionHeader id={headingId} title={title} words={section.settings} />
+<section class="home-section cats" data-style={style} data-count={categories.length} aria-labelledby={headingId}>
+  <Container>
+    {quiet && !own ? <h2 id={headingId} class="sr-only">{title}</h2> : <SectionHeader id={headingId} title={title} words={section.settings} href={section.settings.cta === undefined ? "/categories" : undefined} />}
+    <ul class="cats-list" data-pictured={pictured ? "" : undefined}>
+      {categories.map((category, at) => (
+        <li>
+          <a href={category.canonicalPath || `/categories/${encodeURIComponent(category.slug)}`}>
+            {pictured && (
+              <span class="cats-photo">
+                {category.imageUrl ? <img src={mediaImageUrl(category.imageUrl, 480)} srcset={mediaImageSrcSet(category.imageUrl)} sizes={SIZES[style]} alt="" width="320" height="320" loading={aboveFold && at < 6 ? "eager" : "lazy"} decoding="async" /> : <b aria-hidden="true">{initial(category.name)}</b>}
+              </span>
+            )}
+            <span>{category.name}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  </Container>
+</section>
 
-      {named && (
-        <ul class="cat-names" style={columns(2, 3, 4)}>
-          {categories.map((category) => (
-            <li>
-              <a href={hrefOf(category)} class="cat-name">
-                <span class="cat-name-text">{category.name}</span>
-                <svg aria-hidden="true" data-dir-icon viewBox="0 0 24 24" width="18" height="18"><path d="M5 12h14m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {photo && !named && (
-        <ul
-          class="cat-photos"
-          style={columns(3, 3, style === "photo-grid" ? 4 : 6)}
-          data-heritage-departments={style === "photo-grid" ? "" : undefined}
-        >
-          {categories.map((category) => (
-            <li>
-              <a href={hrefOf(category)} class="group cat-photo">
-                {category.imageUrl ? (
-                  <img
-                    src={mediaImageUrl(category.imageUrl, 480)}
-                    srcset={mediaImageSrcSet(category.imageUrl)}
-                    sizes="(max-width: 639px) min(42vw, 176px), (max-width: 1023px) 30vw, 20vw"
-                    alt=""
-                    width="520"
-                    height="620"
-                    loading="lazy"
-                    decoding="async"
-                    class="h-full w-full object-cover transition-transform group-hover:scale-[1.025] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
-                  />
-                ) : (
-                  <CategoryMonogram name={category.name} />
-                )}
-                <span class="cat-photo-scrim" aria-hidden="true"></span>
-                <span class="cat-photo-name">{category.name}</span>
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {style === "icons" && (
-        <ul class="cat-icons" style={columns(3, 6, 8)}>
-          {categories.map((category) => (
-            <li>
-              <a href={hrefOf(category)} class="cat-icon-tile">
-                <span class="cat-icon-box" aria-hidden="true">
-                  {category.imageUrl ? (
-                    <img src={mediaImageUrl(category.imageUrl, 160)} srcset={mediaImageSrcSet(category.imageUrl)} sizes="56px" alt="" width="56" height="56" loading="lazy" decoding="async" class="h-full w-full object-contain" />
-                  ) : (
-                    <CategoryMonogram name={category.name} />
-                  )}
-                </span>
-                <span class="cat-label">{category.name}</span>
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {round && (
-        <ul class:list={["cat-round", style === "round-row" && "cat-round-row"]} style={columns(3, 4, 8)}>
-          {categories.map((category) => (
-            <li>
-              <a href={hrefOf(category)} class="group cat-round-tile">
-                <span class:list={["cat-round-photo", compactRound && "cat-round-small"]} aria-hidden="true">
-                  {category.imageUrl ? (
-                    <img src={mediaImageUrl(category.imageUrl, compactRound ? 160 : 320)} srcset={mediaImageSrcSet(category.imageUrl)} sizes={compactRound ? "56px" : "(max-width: 639px) 30vw, 112px"} alt="" width={compactRound ? "56" : "112"} height={compactRound ? "56" : "112"} loading="lazy" decoding="async" class="h-full w-full object-cover" />
-                  ) : (
-                    <CategoryMonogram name={category.name} />
-                  )}
-                </span>
-                <span class="cat-label">{category.name}</span>
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {style === "square" && (
-        <ul class="cat-square" style={columns(3, 4, 7)}>
-          {categories.map((category) => (
-            <li>
-              <a href={hrefOf(category)} class="group block h-full">
-                <span class="cat-square-photo" aria-hidden="true">
-                  {category.imageUrl ? (
-                    <img src={mediaImageUrl(category.imageUrl, 320)} srcset={mediaImageSrcSet(category.imageUrl)} sizes="(max-width: 639px) 30vw, (max-width: 1023px) 23vw, 14vw" alt="" width="320" height="320" loading="lazy" decoding="async" class="h-full w-full object-contain transition-transform duration-slow group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100" />
-                  ) : (
-                    <CategoryMonogram name={category.name} />
-                  )}
-                </span>
-                <span class="cat-label cat-label-start">{category.name}</span>
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
-
-    </Container>
-  </section>
-)}
-
-<style>
-  ul {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  /* A photo that does not load leaves its quiet box, never the browser's broken mark (lib/inline-boot-scripts.ts marks it). */
-  img[data-failed] { visibility: hidden; }
-
-  .cat-label {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    overflow: hidden;
-    margin-block-start: 0.5rem;
-    color: var(--foreground);
-    font-size: var(--theme-text-small);
-    font-weight: 400;
-    line-height: var(--theme-line-small);
-    text-align: center;
-    overflow-wrap: break-word;
-    hyphens: auto;
-  }
-
-  .cat-label-start {
-    text-align: start;
-  }
-
-  /* Photo tiles: a scrolling row on phones, a balanced grid from 640px. */
-  .cat-photos {
+<style is:global>
+  .cats-list {
     display: flex;
-    gap: 0.75rem;
-    margin-inline: calc(var(--theme-gutter) * -1);
-    padding-inline: var(--theme-gutter);
-    scroll-padding-inline: var(--theme-gutter);
+    gap: var(--theme-space-pair);
+    margin: 0 calc(var(--theme-gutter) * -1);
+    padding: 0 var(--theme-gutter);
     overflow-x: auto;
-    scroll-snap-type: x mandatory;
+    list-style: none;
     scrollbar-width: none;
   }
 
-  .cat-photos::-webkit-scrollbar { display: none; }
+  .cats-list::-webkit-scrollbar {
+    display: none;
+  }
 
-  .cat-photos > li {
-    flex: 0 0 42vw;
-    max-inline-size: 11rem;
+  .cats-list > li {
+    flex: none;
+  }
+
+  .cats-list a {
+    display: grid;
+    color: inherit;
+    font-size: var(--theme-text-small);
+    line-height: 1.125rem;
+    text-decoration: none;
+  }
+
+  .cats-list:not([data-pictured]) a {
+    place-items: center;
+    min-block-size: var(--theme-control);
+    padding-inline: 1rem;
+    border: 1px solid var(--input);
+    border-radius: var(--theme-button-radius);
+    white-space: nowrap;
+  }
+
+  .cats-photo {
+    display: block;
+    overflow: hidden;
+    background: var(--muted);
+  }
+
+  .cats-photo > b {
+    display: grid;
+    place-items: center;
+    inline-size: 100%;
+    block-size: 100%;
+    color: var(--muted-foreground);
+    font: var(--theme-title-weight) var(--theme-text-section) / 1 var(--theme-font-heading);
+  }
+
+  .cats-photo > img {
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+    transition: opacity var(--theme-duration-base) var(--theme-ease);
+  }
+
+  :root:not([data-color-scheme="dark"]) .cats-photo > img {
+    mix-blend-mode: multiply;
+  }
+
+  .cats-list a > span:last-child {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow-wrap: anywhere;
+  }
+
+  @media (hover: hover) {
+    .cats-list a:hover > span:last-child {
+      text-decoration: underline;
+      text-underline-offset: 0.2em;
+    }
+  }
+
+  .cats[data-style="round"] .cats-list[data-pictured] > li {
+    inline-size: calc((100vw - 2 * var(--theme-gutter) - 4 * 0.5rem) / 4.6);
+    max-inline-size: 7rem;
+  }
+
+  .cats[data-style="round"] .cats-list[data-pictured] a {
+    justify-items: center;
+    gap: 0.5rem;
+    text-align: center;
+  }
+
+  .cats[data-style="round"] .cats-photo {
+    inline-size: 4rem;
+    block-size: 4rem;
+    border-radius: 9999px;
+  }
+
+  .cats[data-style="tiles"] .cats-list[data-pictured] {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin: 0;
+    padding: 0;
+  }
+
+  .cats[data-style="tiles"] .cats-list[data-pictured] a {
+    gap: 0.375rem;
+    text-align: center;
+  }
+
+  .cats[data-style="tiles"] .cats-photo {
+    aspect-ratio: 1;
+    border-radius: var(--theme-card-radius);
+  }
+
+  .cats[data-style="tall"] .cats-list[data-pictured] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem 0.5rem;
+    margin: 0;
+    padding: 0;
+  }
+
+  .cats:is([data-style="tall"], [data-style="wide"]) .cats-list[data-pictured] a {
+    gap: 0.5rem;
+    font-size: var(--theme-text-body);
+    line-height: var(--theme-line-group);
+  }
+
+  .cats[data-style="tall"] .cats-photo {
+    aspect-ratio: 3 / 4;
+  }
+
+  /* Three of them: the first has the width, so that none is left alone. */
+  .cats[data-style="tall"]:is([data-count="3"], [data-count="5"]) .cats-list[data-pictured] > li:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .cats[data-style="tall"]:is([data-count="3"], [data-count="5"]) .cats-list[data-pictured] > li:first-child .cats-photo {
+    aspect-ratio: 3 / 2;
+  }
+
+  .cats[data-style="wide"] .cats-list[data-pictured] {
+    gap: 0.75rem;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: var(--theme-gutter);
+  }
+
+  .cats[data-style="wide"] .cats-list[data-pictured] > li {
+    inline-size: 74%;
+    max-inline-size: 26rem;
     scroll-snap-align: start;
   }
 
-  .cat-photo {
-    position: relative;
-    display: block;
-    aspect-ratio: 4 / 5;
-    overflow: hidden;
-    border-radius: var(--theme-card-radius);
-    background: var(--muted);
+  .cats[data-style="wide"] .cats-photo {
+    aspect-ratio: 4 / 3;
   }
 
-  .cat-photo-scrim {
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(to top, rgb(0 0 0 / 0.7), rgb(0 0 0 / 0.05) 60%, transparent);
-  }
+  @media (min-width: 64rem) {
+    .cats-list {
+      margin: 0;
+      padding: 0;
+    }
 
-  .cat-photo-name {
-    position: absolute;
-    inset-inline: 0;
-    inset-block-end: 0;
-    padding: 0.75rem;
-    color: #fff;
-    font-size: var(--theme-text-small);
-    font-weight: 600;
-    line-height: var(--theme-line-small);
-    overflow-wrap: break-word;
-  }
+    .cats[data-style="round"] .cats-list[data-pictured] {
+      justify-content: space-between;
+      overflow: visible;
+    }
 
-  @media (min-width: 40rem) {
-    .cat-photos {
+    .cats[data-style="round"] .cats-list[data-pictured] > li {
+      flex: 1;
+      inline-size: auto;
+      max-inline-size: none;
+    }
+
+    .cats[data-style="round"] .cats-photo {
+      inline-size: 6rem;
+      block-size: 6rem;
+    }
+
+    .cats[data-style="tiles"] .cats-list[data-pictured] {
+      grid-template-columns: repeat(8, minmax(0, 1fr));
+      gap: 0.75rem;
+    }
+
+    .cats:is([data-style="tall"], [data-style="wide"]) .cats-list[data-pictured] {
       display: grid;
-      grid-template-columns: repeat(var(--cols-tablet), minmax(0, 1fr));
+      grid-auto-columns: minmax(0, 1fr);
+      grid-auto-flow: column;
+      grid-template-columns: none;
       gap: 1rem;
-      margin-inline: 0;
-      padding-inline: 0;
-      overflow: visible;
     }
 
-    .cat-photos > li { max-inline-size: none; }
-    .cat-photo-name { font-size: var(--theme-text-body); padding: 1rem; }
-  }
-
-  @media (min-width: 64rem) {
-    .cat-photos { grid-template-columns: repeat(var(--cols-desktop), minmax(0, 1fr)); }
-    .cat-photo { aspect-ratio: 1; }
-  }
-
-  /* Name cards: photo tiles when no category has a photo. */
-  .cat-names {
-    display: grid;
-    grid-template-columns: repeat(var(--cols-phone), minmax(0, 1fr));
-    gap: 0.5rem;
-  }
-
-  .cat-name {
-    display: flex;
-    block-size: 100%;
-    min-block-size: 3.5rem;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-    padding: 0.75rem 1rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--background);
-    color: var(--foreground);
-    font-size: var(--theme-text-small);
-    font-weight: 600;
-    line-height: var(--theme-line-small);
-  }
-
-  .cat-name-text { min-inline-size: 0; overflow-wrap: break-word; }
-  .cat-name svg { flex: none; color: var(--muted-foreground); }
-
-  @media (hover: hover) {
-    .cat-name:hover { border-color: var(--primary); }
-    .cat-name:hover svg { color: var(--foreground); }
-  }
-
-  @media (min-width: 40rem) {
-    .cat-names { grid-template-columns: repeat(var(--cols-tablet), minmax(0, 1fr)); gap: 0.75rem; }
-    .cat-name { min-block-size: 4.5rem; padding-inline: 1.25rem; font-size: var(--theme-text-body); }
-  }
-
-  @media (min-width: 64rem) {
-    .cat-names { grid-template-columns: repeat(var(--cols-desktop), minmax(0, 1fr)); }
-  }
-
-  /* Icon tiles: 3 across on phones so names fit whole. */
-  .cat-icons {
-    display: grid;
-    grid-template-columns: repeat(var(--cols-phone), minmax(0, 1fr));
-    gap: 0.5rem;
-  }
-
-  .cat-icon-tile {
-    display: flex;
-    block-size: 100%;
-    flex-direction: column;
-    align-items: center;
-    padding: 0.75rem 0.5rem;
-    border: 1px solid var(--border);
-    border-radius: var(--theme-card-radius);
-    background: var(--background);
-    text-align: center;
-  }
-
-  .cat-icon-box {
-    display: block;
-    overflow: hidden;
-    inline-size: 3rem;
-    block-size: 3rem;
-    border-radius: var(--radius);
-    background: var(--muted);
-  }
-
-  @media (hover: hover) {
-    .cat-icon-tile:hover { border-color: var(--primary); }
-  }
-
-  @media (min-width: 40rem) {
-    .cat-icons { grid-template-columns: repeat(var(--cols-tablet), minmax(0, 1fr)); gap: 0.75rem; }
-    .cat-icon-box { inline-size: 3.5rem; block-size: 3.5rem; }
-  }
-
-  @media (min-width: 64rem) {
-    .cat-icons { grid-template-columns: repeat(var(--cols-desktop), minmax(0, 1fr)); }
-  }
-
-  /* Round tiles. */
-  .cat-round {
-    display: grid;
-    grid-template-columns: repeat(var(--cols-phone), minmax(0, 1fr));
-    gap: 1rem 0.75rem;
-  }
-
-  .cat-round-tile {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-  }
-
-  .cat-round-photo {
-    display: block;
-    overflow: hidden;
-    inline-size: 100%;
-    max-inline-size: 7rem;
-    aspect-ratio: 1;
-    border-radius: 9999px;
-    background: var(--muted);
-    box-shadow: 0 0 0 1px var(--border);
-    transition: box-shadow var(--theme-duration-base) var(--theme-ease);
-  }
-
-  .cat-round-small {
-    inline-size: 3.5rem;
-    block-size: 3.5rem;
-  }
-
-  @media (hover: hover) {
-    .cat-round-tile:hover .cat-round-photo { box-shadow: 0 0 0 2px var(--primary); }
-  }
-
-  /* Target's row: one scrolling row on phones. */
-  .cat-round-row {
-    display: flex;
-    margin-inline: calc(var(--theme-gutter) * -1);
-    padding-inline: var(--theme-gutter);
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  .cat-round-row::-webkit-scrollbar { display: none; }
-  .cat-round-row > li { flex: 0 0 30%; }
-
-  @media (min-width: 40rem) {
-    .cat-round,
-    .cat-round-row {
-      display: grid;
-      grid-template-columns: repeat(var(--cols-tablet), minmax(0, 1fr));
-      margin-inline: 0;
-      padding-inline: 0;
-      overflow: visible;
+    .cats:is([data-style="tall"], [data-style="wide"]):is([data-count="6"], [data-count="7"], [data-count="8"]) .cats-list[data-pictured] {
+      grid-auto-flow: row;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      row-gap: 1.5rem;
     }
-  }
 
-  @media (min-width: 64rem) {
-    .cat-round,
-    .cat-round-row { grid-template-columns: repeat(var(--cols-desktop), minmax(0, 1fr)); }
-  }
+    .cats .cats-list[data-pictured] > li:is(li) {
+      grid-column: auto;
+      inline-size: auto;
+      max-inline-size: none;
+    }
 
-  /* Square gallery. */
-  .cat-square {
-    display: grid;
-    grid-template-columns: repeat(var(--cols-phone), minmax(0, 1fr));
-    gap: 1.25rem 0.75rem;
-  }
-
-  .cat-square-photo {
-    display: block;
-    overflow: hidden;
-    aspect-ratio: 1;
-    border-radius: var(--theme-card-radius);
-    background: var(--muted);
-  }
-
-  @media (min-width: 40rem) {
-    .cat-square { grid-template-columns: repeat(var(--cols-tablet), minmax(0, 1fr)); }
-  }
-
-  @media (min-width: 64rem) {
-    .cat-square { grid-template-columns: repeat(var(--cols-desktop), minmax(0, 1fr)); column-gap: 1rem; }
+    .cats[data-style="tall"] .cats-list[data-pictured] > li:first-child .cats-photo {
+      aspect-ratio: 3 / 4;
+    }
   }
 </style>
