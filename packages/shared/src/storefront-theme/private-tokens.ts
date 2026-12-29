@@ -1292,6 +1292,9 @@ function tracksFit(value: Tracks, gap: number, floors: readonly number[]): numbe
  * grid's columns only where they fit. Values were checked by type: nothing
  * here is a theme's text.
  */
+/** Parts whose own rows keep 16px at their sides (`--part-room`: cart.astro, CheckoutPaymentStep.astro) while the theme sets no padding on them. */
+const PARTS_WITH_ROOM: ReadonlySet<string> = /* @__PURE__ */ new Set(["lines", "summary", "gift-card"]);
+
 function shapeCss(page: PrivatePageKey, tokens: Record<string, Values>, context: PrivateTokenContext): string {
   const spec: PrivatePageSpec = PRIVATE_PAGES[page];
   const pageNodes = hookedNodes(context.layout);
@@ -1344,7 +1347,9 @@ function shapeCss(page: PrivatePageKey, tokens: Record<string, Values>, context:
         // Never under what it outranks: a row the host keeps at 14px stays under a total its narrow box would shrink.
         declare(false, selectors, `font-size:max(${sizeFloor(spec, tokens, target)}px,min(${value as number}px,max(12px,${PAGE_FIT})))`);
       } else if (name === "padding") {
-        declare(false, selectors, `padding:max(min(${value as number}px,4vw),${room}px)`);
+        // The theme's padding is all the room the part has: what the store's own markup keeps inside it goes.
+        const inner = PARTS_WITH_ROOM.has(target) ? ";--part-room:0px" : "";
+        declare(false, selectors, `padding:max(min(${value as number}px,4vw),${room}px)${inner}`);
       } else if (name === "gap" && hook !== null) {
         declare(false, `${PRIVATE_TOKEN_MODE} :where(${selector},${selector}>[data-tracks])`, token.write!(value as never));
       } else if (name === "gap" && target.startsWith("ui.")) {
@@ -1543,10 +1548,10 @@ const UI_WORDS_CSS = /* @__PURE__ */ (() => {
 
 export const PRIVATE_TOKEN_MODE_CSS = {
   // Words inherit their row's colour (no store rule picks a palette colour for them, a long answer's toggle
-  // included); the store's one focus ring (theme-foundation.css) reads `--focus-ring-color`: the row's ring.
-  before: `${classRules(SURFACE_CLASSES)}${PRIVATE_TOKEN_MODE} :where(${IN_SCOPE}){color:inherit;--focus-ring-color:var(--pt-r)}`
+  // included); the store's one focus ring (theme-foundation.css) reads `--focus-ring-color` and `--focus-ring-ink`: the row's ring.
+  before: `${classRules(SURFACE_CLASSES)}${PRIVATE_TOKEN_MODE} :where(${IN_SCOPE}){color:inherit;--focus-ring-color:var(--pt-r);--focus-ring-ink:var(--pt-r)}`
     // A part on the store's own look stands on its own surface with the palette's words, never the row around it.
-    + `${PRIVATE_TOKEN_MODE} :where(${PRIVATE_OWN_LOOK_HOOKS.map((hook) => `[data-part="${hook}"]`).join(",")}){color:var(--color-foreground);--focus-ring-color:var(--color-ring)}`
+    + `${PRIVATE_TOKEN_MODE} :where(${PRIVATE_OWN_LOOK_HOOKS.map((hook) => `[data-part="${hook}"]`).join(",")}){color:var(--color-foreground);--focus-ring-color:var(--color-ring);--focus-ring-ink:var(--color-ring)}`
     // The recommendations paint the palette's page under them: the store's own cards on the store's own page.
     + `${PRIVATE_TOKEN_MODE} :where([data-part="recommendations"]){background-color:var(--color-background)}`
     + `${PRIVATE_TOKEN_MODE} :where(${IN_SCOPE}:focus-visible){outline-color:var(--pt-r)}${UI_WORDS_CSS}`

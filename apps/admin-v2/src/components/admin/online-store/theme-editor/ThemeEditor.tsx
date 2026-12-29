@@ -76,7 +76,7 @@ import { useFitReason } from "../use-fit-reason";
 import { appBlocksByKey, appSkinsByKey, resolveThemeForStore, toggleProductModule, withSectionSkin } from "../theme-settings";
 import { actionErrorText } from "../action-error";
 import { useTemplateName } from "../use-template-name";
-import { PreviewColorSetContext, themeProblemTarget, type ThemeRevealRequest } from "../theme-reveal";
+import { PreviewColorSetContext, ShowPreviewDeviceContext, themeProblemTarget, type ThemeRevealRequest } from "../theme-reveal";
 import { useOpenThemePreview } from "../theme-preview";
 import type { AiPage } from "./AiDraftDialog";
 import { DESKTOP_WIDTHS, type DesktopWidth, type FrameBox, type PreviewDevice, type PreviewZoom } from "./canvas-geometry";
@@ -91,6 +91,7 @@ import {
   pageSections,
   pageTemplate,
   previewPath,
+  productCardsMark,
   samePage,
   selectedModule,
   withPageSections,
@@ -454,6 +455,11 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
     unseen.current = null;
     preview.send({ type: "reveal", id: mark!, ...(slide === undefined ? {} : { slide }) });
   }, [markShown]); // eslint-disable-line react-hooks/exhaustive-deps -- once the new section is drawn
+
+  const showCards = () => {
+    const cards = productCardsMark(theme, preview.marks);
+    if (cards) preview.send({ type: "reveal", id: cards });
+  };
 
   const canStartText = canEdit && previewRevision === null && !draft.busy && !draft.conflict
     && inspector && preview.fieldsEnabled && preview.phase === "ready" && preview.shownPath === path;
@@ -994,7 +1000,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
         <fieldset disabled={!editable} className="min-w-0">
           <Suspense fallback={null}>
             <PreviewColorSetContext.Provider value={previewColors}>
-              <ThemeSettingsPanel theme={theme} resolved={resolved} media={media} apps={workspace.apps} setDraft={setDraft} reveal={themeReveal} />
+              <ThemeSettingsPanel theme={theme} resolved={resolved} media={media} apps={workspace.apps} setDraft={setDraft} reveal={themeReveal} onShowCards={showCards} />
             </PreviewColorSetContext.Provider>
           </Suspense>
         </fieldset>
@@ -1073,6 +1079,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
   const heldCount = useMemo(() => Math.max(1, heldSettingCount(theme, draft.held, draftApps)), [theme, draft.held, draftApps]);
 
   return (
+    <ShowPreviewDeviceContext.Provider value={setDevice}>
     <div className="grid h-svh grid-rows-[auto_minmax(0,1fr)_auto] bg-background text-foreground" data-theme-editor>
       <h1 className="sr-only">{t("title")}</h1>
       <EditorTopBar
@@ -1417,6 +1424,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
         }}
       />
     </div>
+    </ShowPreviewDeviceContext.Provider>
   );
 }
 

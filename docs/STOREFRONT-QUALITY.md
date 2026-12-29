@@ -1,9 +1,10 @@
 # Storefront quality harness
 
-It renders the storefront's registered variants and measures them in a browser. It has two parts:
+It renders the storefront's registered variants, and combinations of their settings, and measures them in a browser. It has three parts:
 
 - **The section gallery** (`apps/storefront/src/gallery/`, served by `apps/storefront/scripts/gallery-server.mjs`) renders the real storefront pages through Vite over a fixture store and a fixture API. It needs no API, database or secret.
 - **The audit** (`scripts/storefront-quality.mjs`) opens each gallery entry in headless Chromium at 390, 768, 1280 and 1440 px, runs the checks, takes screenshots and writes a report.
+- **The combinations** (`--pairs`, `scripts/storefront-quality/pairs.mjs`) open pages that together hold every pair of settings that can share a screen, and judge them as a designer would ([below](#combinations-and-the-design-rules)).
 
 It does not cover every installed app or a whole buyer journey. For composed pages, transitions and what you may claim from a run, see [UI verification](UI-VERIFICATION.md). For production timing, use `pnpm perf:storefront`: the gallery renders in Vite dev mode.
 
@@ -20,7 +21,17 @@ pnpm quality:storefront --base-url http://127.0.0.1:4799                    # au
 pnpm quality:storefront --base-url http://localhost:4322 --paths /,/cart    # audit real pages of a running `pnpm dev`
 ```
 
-A full run is about 390 entries and takes more than 10 minutes with 4 pages at a time (`--concurrency`).
+```sh
+pnpm quality:storefront --pairs quick                     # 260 pages, 94% of all pairs
+pnpm quality:storefront --pairs deep                      # every pair (about 700 pages), then every setting alone
+pnpm quality:storefront --pairs quick --only singles      # only the last: which settings say nothing
+pnpm quality:storefront --pairs quick --only look=noor,page=product   # pages with these settings; or numbers: --only 12,40
+pnpm quality:storefront --known-cases                     # the design rules on pages they must and must not report
+```
+
+`--seed` gives another set of pages with the same pairs, `--pages` and `--servers` how many work at once (by default as the machine has processors).
+
+A full run of the entries is about 390 and takes more than 10 minutes with 4 pages at a time (`--concurrency`).
 
 Output goes to `.quality/storefront/` (gitignored): `index.html` (findings beside screenshots), `results.json`, `shots/<entry>/<width>.jpg` and, with a baseline, `diffs/`.
 
@@ -45,10 +56,35 @@ To accept a gating finding, add it to `scripts/storefront-quality/allowlist.json
 
 A required interaction is recorded as `passed`, `failed`, `not-run` or `not-applicable` (excluded by its `maxWidth`). A click needs an `expectVisible` selector; a selection or typed text must persist. A failed action stops that width: the harness keeps a failure screenshot and does not measure the wrong state. An empty entry selection fails.
 
+## Combinations and the design rules
+
+`apps/storefront/src/gallery/combinations.ts` holds the factors: the page, the theme (the store's own or Noor), every closed token and block setting (read from their schemas, so a new option joins by itself), the merchant's colours (every palette, and eight brand colours from neon to pale through `storefrontBrandPalette`), light and dark, English, Bangla and Arabic, seven widths from 320 to 1440, content at its worst (one, none, a very long name, eight-figure prices, photos of odd shapes, sold out) and the page's state. A factor counts only where it is on screen. The rows are a covering array: every pair of values that can share a screen is on one page. The risky triples of [UI verification](UI-VERIFICATION.md) and every kind of page come first; the same seed gives the same rows.
+
+A state is reached as a buyer reaches it (`states.mjs`): scrolled past the first screen, at the end, the menu, search, cart drawer or filters open, options chosen, added to the cart, the form sent empty, prices still loading, back from another page, and the keyboard's way through every control. Phones are opened as touch devices.
+
+`design-rules.mjs` measures the page, `pixel-rules.mjs` compares words and icons with the pixels really behind them:
+
+| Rule | Fails when |
+|---|---|
+| `overlap`, `stray-mark` | Words or controls lie over each other; a badge or dot is not on what it marks |
+| `cut-text`, `squeezed-text`, `lines-touch`, `tight-line`, `long-lines` | Letters are cut; about one word a line, or a word broken inside; lines touch each other or a border (under 4 px); over 95 letters a line |
+| `small-target` | Under 44 x 44 px on a phone; a plain link needs 44 px of height or no other link within a thumb |
+| `uneven-row`, `uneven-baseline`, `uneven-edge`, `sliver` | Controls in a row differ in height; words side by side stand apart by 1.5 to 9 px; an edge is 2 to 9 px off the parts around it; a strip under 24 px between two bands of one ground |
+| `off-scale`, `too-many-styles` | A text size outside the theme's scale; more than 7 sizes or 4 weights on one screen |
+| `contrast`, `focus-ring` | Words under 4.5:1 (large ones, icons and the edge of an empty field under 3:1); a focus ring missing, under 3:1 or cut off |
+| `two-next-steps`, `next-step-hidden` | Two filled main buttons on one screen; a product's price and buy button, or the button of a page's opening, not on the first phone screen |
+| `layout-shift`, `covered` | The page moves by more than 0.05 while it loads; a bar covers what has the focus or what a link on the page leads to |
+| `corners`, `hole`, `cut-photo`, `stretched-photo` | A corner that does not fit the one around it; 140 px (a computer: 200) of nothing; a product's own photo cut or stretched |
+| `silent-setting` | A choice in the settings leaves every page as it was, at 360 and 1280 px. `SEEN_IN_TIME` in `pairs.mjs` names what a still page cannot show |
+
+The report (`pairs.html`, `findings.txt`, `pairs.json`) groups findings by rule and by the line of code they come from, names the settings every failing page shares, and outlines each cause. `sheets/causes-*.jpg` and `sheets/<page>-<theme>-*.jpg` are contact sheets: look at them too, since a page may pass every rule and still be dull.
+
+To add a rule, write a bad and a good page for it in `known-cases.mjs` first. When a rule reports a page a good designer would let go, add that page as a good one and correct the rule.
+
 ## What it cannot show
 
-- Storage is cleared at every navigation, motion is reduced, only Chromium runs, and screenshots are taken at the top of the page. So it says nothing about sticky positions after a scroll, session recovery, normal motion or other browsers.
-- Settings vary one at a time, not in pairs.
+- Motion is reduced and only Chromium runs. The entries clear storage at every navigation and are drawn at the top of the page; scrolling and session recovery belong to the combinations' states.
+- Pairs, not triples: a fault that needs three settings at once shows only by luck or as a named risky row.
 - `integration:noor` loads a real packed app (its module, stylesheet and islands) through the production host. It covers product tabs, listing, cart, landing checkout and headers, not scroll, anchor, focus or recovery journeys.
 
 ## How to add a section

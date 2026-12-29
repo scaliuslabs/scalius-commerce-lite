@@ -77,11 +77,11 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
-import { inflateSync } from "node:zlib";
 import { availableParallelism } from "node:os";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import { chromium } from "playwright";
+import { decodePng as decode } from "../../../scripts/quality-shared/png.mjs";
 
 const args = process.argv.slice(2);
 const option = (name) => {
@@ -798,49 +798,6 @@ const TAB_BAR_CASES = {
   "a current tab apart by 1.5:1 words alone": { refused: "contrast", refusedFor: /current tab is told apart by its hue alone/, request: { tabs: true, toggle: true, scheme: "system", page: "home", tabBar: { bar: { height: 72 }, label: { text: { light: "#555555", dark: "#a0a0a0" }, weight: "500" }, current: { text: { light: "#000000", dark: "#e6e6e6" }, weight: "600" } } }, states: ["base"] },
 };
 Object.assign(REGRESSIONS, TAB_BAR_CASES);
-
-// ─── PNG pixels (Chromium's 8-bit RGB or RGBA screenshots) ────────────────
-
-function decode(png) {
-  let at = 8;
-  let width = 0, height = 0, type = 0;
-  const data = [];
-  while (at < png.length) {
-    const length = png.readUInt32BE(at);
-    const kind = png.toString("ascii", at + 4, at + 8);
-    const body = png.subarray(at + 8, at + 8 + length);
-    if (kind === "IHDR") { width = body.readUInt32BE(0); height = body.readUInt32BE(4); type = body[9]; }
-    if (kind === "IDAT") data.push(body);
-    at += length + 12;
-  }
-  const raw = inflateSync(Buffer.concat(data));
-  const channels = type === 6 ? 4 : 3;
-  const stride = width * channels;
-  const out = Buffer.alloc(height * stride);
-  for (let y = 0; y < height; y += 1) {
-    const filter = raw[y * (stride + 1)];
-    const row = y * (stride + 1) + 1;
-    const here = y * stride;
-    const above = here - stride;
-    for (let x = 0; x < stride; x += 1) {
-      const value = raw[row + x];
-      const left = x >= channels ? out[here + x - channels] : 0;
-      const up = y > 0 ? out[above + x] : 0;
-      let predicted = 0;
-      if (filter === 1) predicted = left;
-      else if (filter === 2) predicted = up;
-      else if (filter === 3) predicted = (left + up) >> 1;
-      else if (filter === 4) {
-        const corner = x >= channels && y > 0 ? out[above + x - channels] : 0;
-        const p = left + up - corner;
-        const pa = Math.abs(p - left), pb = Math.abs(p - up), pc = Math.abs(p - corner);
-        predicted = pa <= pb && pa <= pc ? left : pb <= pc ? up : corner;
-      }
-      out[here + x] = (value + predicted) & 255;
-    }
-  }
-  return { width, height, channels, data: out };
-}
 
 /**
  * A text's contrast is its worst pixel behind it, with no budget (measured: three runs of a named case and a page
