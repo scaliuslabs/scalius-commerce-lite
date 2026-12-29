@@ -829,56 +829,56 @@
     "snapshot": "./abi.sdk.snapshot.txt",
     "from": "25b00b55d1cc465c",
     "change": "sdk.packages/plugin-sdk/src/testing.d.ts#FunctionDeclaration:createPluginTestHarness: an existing signature changed or gained a required member.",
-    "reason": "W7: the harness's options name the manifest and its scopes, which gained the read_staff, read_reviews, write_reviews and read_analytics scopes; the function itself is unchanged and every existing call still type-checks.",
+    "reason": "W7: the harness's options name the manifest and its scopes, which gained the read_staff, read_reviews, write_reviews and read_analytics scopes; the function itself is unchanged and every existing call still type-checks. G5 buyer uploads (COMMERCE-HOOKS H17): line inputs and checkout attributes gain the `file` type with optional accept, maxBytes and maxFiles. Every manifest valid before is still valid; the declaration type only widens, which the declaration fingerprint reads as a changed signature. Additive (COMMERCE-HOOKS H18, gaps G8 and G10): the union grew by members only. A new provider kind `payout` (createPayout, payoutStatus, optional verifyWebhook) and the messaging port's optional verifyWebhook; scopes read_conversations, write_conversations and write_payouts; topics conversation.message_received, payout.created and payout.updated with the conversation and payout representations; app error codes payout_provider_unavailable, payout_request_mismatch, payout_outcome_unknown, conversation_channel_unavailable and conversation_scope_required. Every existing member keeps its shape; only an exhaustive switch over the union sees the new members. Follows PluginManifest: the harness is typed by the manifest, whose storefront components gained a reads list. Pre-release (COMMERCE-HOOKS H16, G11): a storefront component may declare object reads (storefront.components[].reads, defaulting to []) and a read's where value may bind the page's resource ({ resource }); the parsed manifest's component type gains a required reads list and the input type a wider filter union. Existing manifests parse unchanged.",
     "type": "pre-lock"
   },
   {
     "snapshot": "./abi.sdk.snapshot.txt",
     "from": "25b00b55d1cc465c",
     "change": "sdk.packages/shared/src/events-representations.d.ts#variable:EVENT_REPRESENTATION_SCHEMAS: an existing signature changed or gained a required member.",
-    "reason": "W7: the order representation gains pointOfSale (an in-person sale's receipt facts, null for every other order); the review representation gains orderItemId, verified, appId and moderationReason, seals status to REVIEW_STATUSES, bounds body at 5,000 characters as the database does, and protects authorDisplayName as a buyer's name (null without read_customer_names). Additive for readers; a test that builds an order or review literal adds the new fields.",
+    "reason": "W7: the order representation gains pointOfSale (an in-person sale's receipt facts, null for every other order); the review representation gains orderItemId, verified, appId and moderationReason, seals status to REVIEW_STATUSES, bounds body at 5,000 characters as the database does, and protects authorDisplayName as a buyer's name (null without read_customer_names). Additive for readers; a test that builds an order or review literal adds the new fields. Pre-release (COMMERCE-HOOKS H16, G7): the checkout representation becomes the whole checkout (status, customer, contact, currency, presence, language, lines, totals in minor units, consents, recovery link); every earlier field keeps its name and type, the output only gains required members.",
     "type": "pre-lock"
   },
   {
     "snapshot": "./abi.sdk.snapshot.txt",
     "from": "25b00b55d1cc465c",
     "change": "sdk.packages/shared/src/plugins/app-errors.d.ts#TypeAliasDeclaration:AppErrorCode: an existing signature changed or gained a required member.",
-    "reason": "W7: sealed codes are only added (APP_ERROR_CODES): the review, digital access and point-of-sale refusals (review_*, digital_*, pos_*). Every existing code keeps its status; only an exhaustive switch over AppErrorCode sees the new members.",
+    "reason": "W7: sealed codes are only added (APP_ERROR_CODES): the review, digital access and point-of-sale refusals (review_*, digital_*, pos_*). Every existing code keeps its status; only an exhaustive switch over AppErrorCode sees the new members. Additive (COMMERCE-HOOKS H18, gaps G8 and G10): the union grew by members only. A new provider kind `payout` (createPayout, payoutStatus, optional verifyWebhook) and the messaging port's optional verifyWebhook; scopes read_conversations, write_conversations and write_payouts; topics conversation.message_received, payout.created and payout.updated with the conversation and payout representations; app error codes payout_provider_unavailable, payout_request_mismatch, payout_outcome_unknown, conversation_channel_unavailable and conversation_scope_required. Every existing member keeps its shape; only an exhaustive switch over the union sees the new members.",
     "type": "growth"
   },
   {
     "snapshot": "./abi.sdk.snapshot.txt",
     "from": "25b00b55d1cc465c",
     "change": "sdk.packages/shared/src/plugins/features.d.ts#TypeAliasDeclaration:PluginFeature: an existing signature changed or gained a required member.",
-    "reason": "W7 (G9 and the wider stable tier): PluginScope gains read_staff, read_reviews, write_reviews and read_analytics (read_settings also confers delivery zones and tax regions). Only added: every existing scope keeps its meaning; only an exhaustive switch over PluginScope sees the new members.",
+    "reason": "W7 (G9 and the wider stable tier): PluginScope gains read_staff, read_reviews, write_reviews and read_analytics (read_settings also confers delivery zones and tax regions). Only added: every existing scope keeps its meaning; only an exhaustive switch over PluginScope sees the new members. Additive (COMMERCE-HOOKS H18, gaps G8 and G10): the union grew by members only. A new provider kind `payout` (createPayout, payoutStatus, optional verifyWebhook) and the messaging port's optional verifyWebhook; scopes read_conversations, write_conversations and write_payouts; topics conversation.message_received, payout.created and payout.updated with the conversation and payout representations; app error codes payout_provider_unavailable, payout_request_mismatch, payout_outcome_unknown, conversation_channel_unavailable and conversation_scope_required. Every existing member keeps its shape; only an exhaustive switch over the union sees the new members.",
     "type": "growth"
   },
   {
     "snapshot": "./abi.sdk.snapshot.txt",
     "from": "25b00b55d1cc465c",
     "change": "sdk.packages/shared/src/plugins/features.d.ts#TypeAliasDeclaration:PluginFeatureInput: an existing signature changed or gained a required member.",
-    "reason": "W7 (G9 and the wider stable tier): PluginScope gains read_staff, read_reviews, write_reviews and read_analytics (read_settings also confers delivery zones and tax regions). Only added: every existing scope keeps its meaning; only an exhaustive switch over PluginScope sees the new members.",
+    "reason": "W7 (G9 and the wider stable tier): PluginScope gains read_staff, read_reviews, write_reviews and read_analytics (read_settings also confers delivery zones and tax regions). Only added: every existing scope keeps its meaning; only an exhaustive switch over PluginScope sees the new members. Additive (COMMERCE-HOOKS H18, gaps G8 and G10): the union grew by members only. A new provider kind `payout` (createPayout, payoutStatus, optional verifyWebhook) and the messaging port's optional verifyWebhook; scopes read_conversations, write_conversations and write_payouts; topics conversation.message_received, payout.created and payout.updated with the conversation and payout representations; app error codes payout_provider_unavailable, payout_request_mismatch, payout_outcome_unknown, conversation_channel_unavailable and conversation_scope_required. Every existing member keeps its shape; only an exhaustive switch over the union sees the new members.",
     "type": "growth"
   },
   {
     "snapshot": "./abi.sdk.snapshot.txt",
     "from": "25b00b55d1cc465c",
     "change": "sdk.packages/shared/src/plugins/manifest.d.ts#TypeAliasDeclaration:PluginManifest: an existing signature changed or gained a required member.",
-    "reason": "W7 (G9 and the wider stable tier): PluginScope gains read_staff, read_reviews, write_reviews and read_analytics (read_settings also confers delivery zones and tax regions). Only added: every existing scope keeps its meaning; only an exhaustive switch over PluginScope sees the new members.",
+    "reason": "W7 (G9 and the wider stable tier): PluginScope gains read_staff, read_reviews, write_reviews and read_analytics (read_settings also confers delivery zones and tax regions). Only added: every existing scope keeps its meaning; only an exhaustive switch over PluginScope sees the new members. G5 buyer uploads (COMMERCE-HOOKS H17): line inputs and checkout attributes gain the `file` type with optional accept, maxBytes and maxFiles. Every manifest valid before is still valid; the declaration type only widens, which the declaration fingerprint reads as a changed signature. Additive (COMMERCE-HOOKS H18, gaps G8 and G10): the union grew by members only. A new provider kind `payout` (createPayout, payoutStatus, optional verifyWebhook) and the messaging port's optional verifyWebhook; scopes read_conversations, write_conversations and write_payouts; topics conversation.message_received, payout.created and payout.updated with the conversation and payout representations; app error codes payout_provider_unavailable, payout_request_mismatch, payout_outcome_unknown, conversation_channel_unavailable and conversation_scope_required. Every existing member keeps its shape; only an exhaustive switch over the union sees the new members. Pre-release (COMMERCE-HOOKS H16, G11): a storefront component may declare object reads (storefront.components[].reads, defaulting to []) and a read's where value may bind the page's resource ({ resource }); the parsed manifest's component type gains a required reads list and the input type a wider filter union. Existing manifests parse unchanged.",
     "type": "growth"
   },
   {
     "snapshot": "./abi.sdk.snapshot.txt",
     "from": "25b00b55d1cc465c",
     "change": "sdk.packages/shared/src/plugins/manifest.d.ts#TypeAliasDeclaration:PluginManifestInput: an existing signature changed or gained a required member.",
-    "reason": "W7 (G9 and the wider stable tier): PluginScope gains read_staff, read_reviews, write_reviews and read_analytics (read_settings also confers delivery zones and tax regions). Only added: every existing scope keeps its meaning; only an exhaustive switch over PluginScope sees the new members.",
+    "reason": "W7 (G9 and the wider stable tier): PluginScope gains read_staff, read_reviews, write_reviews and read_analytics (read_settings also confers delivery zones and tax regions). Only added: every existing scope keeps its meaning; only an exhaustive switch over PluginScope sees the new members. G5 buyer uploads (COMMERCE-HOOKS H17): line inputs and checkout attributes gain the `file` type with optional accept, maxBytes and maxFiles. Every manifest valid before is still valid; the declaration type only widens, which the declaration fingerprint reads as a changed signature. Additive (COMMERCE-HOOKS H18, gaps G8 and G10): the union grew by members only. A new provider kind `payout` (createPayout, payoutStatus, optional verifyWebhook) and the messaging port's optional verifyWebhook; scopes read_conversations, write_conversations and write_payouts; topics conversation.message_received, payout.created and payout.updated with the conversation and payout representations; app error codes payout_provider_unavailable, payout_request_mismatch, payout_outcome_unknown, conversation_channel_unavailable and conversation_scope_required. Every existing member keeps its shape; only an exhaustive switch over the union sees the new members. Pre-release (COMMERCE-HOOKS H16, G11): a storefront component may declare object reads (storefront.components[].reads, defaulting to []) and a read's where value may bind the page's resource ({ resource }); the parsed manifest's component type gains a required reads list and the input type a wider filter union. Existing manifests parse unchanged.",
     "type": "growth"
   },
   {
     "snapshot": "./abi.sdk.snapshot.txt",
     "from": "25b00b55d1cc465c",
     "change": "sdk.packages/shared/src/plugins/scopes.d.ts#TypeAliasDeclaration:PluginScope: an existing signature changed or gained a required member.",
-    "reason": "W7 (G9 and the wider stable tier): PluginScope gains read_staff, read_reviews, write_reviews and read_analytics (read_settings also confers delivery zones and tax regions). Only added: every existing scope keeps its meaning; only an exhaustive switch over PluginScope sees the new members.",
+    "reason": "W7 (G9 and the wider stable tier): PluginScope gains read_staff, read_reviews, write_reviews and read_analytics (read_settings also confers delivery zones and tax regions). Only added: every existing scope keeps its meaning; only an exhaustive switch over PluginScope sees the new members. Additive (COMMERCE-HOOKS H18, gaps G8 and G10): the union grew by members only. A new provider kind `payout` (createPayout, payoutStatus, optional verifyWebhook) and the messaging port's optional verifyWebhook; scopes read_conversations, write_conversations and write_payouts; topics conversation.message_received, payout.created and payout.updated with the conversation and payout representations; app error codes payout_provider_unavailable, payout_request_mismatch, payout_outcome_unknown, conversation_channel_unavailable and conversation_scope_required. Every existing member keeps its shape; only an exhaustive switch over the union sees the new members.",
     "type": "growth"
   },
   {
@@ -2901,7 +2901,7 @@
     "snapshot": "./abi.sdk.snapshot.txt",
     "from": "73274f81298e2d40",
     "change": "sdk.packages/shared/src/events-representations.d.ts#variable:EVENT_REPRESENTATION_SCHEMAS: an existing signature changed or gained a required member.",
-    "reason": "Pre-lock contract fix (rc.1 state machines): the payment record state `confirmed` and the shipment state `processing` leave their lists. `confirmed` had no writer in this codebase's history; `processing` has had none since July 2026, but a store older than that may hold such a parcel and may have sent it as a shipment's status or previous status. Migration 0227 rewrites any stored row to `pending` and `in_transit` without enqueueing an event. The event fact and representation schemas narrow by the same two members.",
+    "reason": "Pre-lock contract fix (rc.1 state machines): the payment record state `confirmed` and the shipment state `processing` leave their lists. `confirmed` had no writer in this codebase's history; `processing` has had none since July 2026, but a store older than that may hold such a parcel and may have sent it as a shipment's status or previous status. Migration 0227 rewrites any stored row to `pending` and `in_transit` without enqueueing an event. The event fact and representation schemas narrow by the same two members. Pre-release (rc.1, before the freeze): one add-on shape everywhere an app or a theme reads one. A function's cart line, the cart's UI line and an order row carry `LineAddOn` `{ appId, title, totalMinor, amountMinor, per }`: `totalMinor` the exact amount on the line, `amountMinor` per unit or per bundle unit only when exact (else null), `per` unit or bundle; `appId` null only on an add-on frozen before apps were named. The order representation's `adjustments` becomes `addOns` in that shape; an island's cart line add-ons take it with `StorefrontMoney` (`total`, `amount` or null, `per`), and `onCart` hears `{ count, subtotal }`, an integer-summed items subtotal instead of an unnamed float `total`. Settled now because the seal forbids a field becoming nullable after the freeze.",
     "type": "pre-lock"
   },
   {
@@ -3062,7 +3062,7 @@
     "snapshot": "./abi.sdk.snapshot.txt",
     "from": "73274f81298e2d40",
     "change": "sdk.packages/shared/src/events.d.ts#variable:EVENT_FACT_SCHEMAS: an existing signature changed or gained a required member.",
-    "reason": "Pre-release (rc.1 contract decisions, Nov 27, 2026): the reserved privacy-request topics `customer.redact_requested` and `customer.data_requested` leave the event catalogue, because nothing emits them; every sealed topic now has an emitter. They return, with a `requestId` fact, only with the buyer request flow. A manifest that names either is refused at install (no app could have received one).",
+    "reason": "Pre-release (rc.1 contract decisions, Nov 27, 2026): the reserved privacy-request topics `customer.redact_requested` and `customer.data_requested` leave the event catalogue, because nothing emits them; every sealed topic now has an emitter. They return, with a `requestId` fact, only with the buyer request flow. A manifest that names either is refused at install (no app could have received one). Pre-lock contract fix (rc.1 state machines): the payment record state `confirmed` and the shipment state `processing` leave their lists. `confirmed` had no writer in this codebase's history; `processing` has had none since July 2026, but a store older than that may hold such a parcel and may have sent it as a shipment's status or previous status. Migration 0227 rewrites any stored row to `pending` and `in_transit` without enqueueing an event. The event fact and representation schemas narrow by the same two members.",
     "type": "pre-lock"
   },
   {
@@ -3209,7 +3209,7 @@
     "snapshot": "./abi.sdk.snapshot.txt",
     "from": "ceaed8f82750d7e3",
     "change": "sdk.packages/shared/src/plugins/app-errors.d.ts#variable:APP_ERROR_CODES: an existing signature changed or gained a required member.",
-    "reason": "Pre-release (rc.1 merge of the contract decisions with the declared error details, Nov 27, 2026): the details table declares `payment_in_progress { paymentAttemptId?, status? }`, `idempotency_key_reused { payoutId?, reversalId? }` and `stock_version_conflict { variantId? }` (optional: other producers of the same code send none), and drops the two payout mismatch codes the contract decisions removed.",
+    "reason": "Pre-release (rc.1 merge of the contract decisions with the declared error details, Nov 27, 2026): the details table declares `payment_in_progress { paymentAttemptId?, status? }`, `idempotency_key_reused { payoutId?, reversalId? }` and `stock_version_conflict { variantId? }` (optional: other producers of the same code send none), and drops the two payout mismatch codes the contract decisions removed. Pre-lock contract fix (rc.1 response seal review, round two, Nov 27): `validation_error` now says where an issue's path points: into the operation's input; for an address, the field within that address; where the operation checks a normalised form of its input (products.create, orders.create), into that form. Its producers on stable operations send the path as keys and list indexes (two sent a dotted string), and the bridge delivers a dotted path from an older producer as keys and indexes. The details declarations moved into one table (DETAILS) with no change to any field.",
     "type": "pre-lock"
   },
   {
@@ -5050,7 +5050,7 @@
     "snapshot": "./abi.sdk.snapshot.txt",
     "from": "c68b95648c5713c8",
     "change": "sdk.packages/shared/src/events-representations.d.ts#variable:EVENT_REPRESENTATION_SCHEMAS: an existing signature changed or gained a required member.",
-    "reason": "Pre-release (a message in its reader's language, Dec 25, 2026): an order carries `language`, the one the buyer shopped in. A receiver changes nothing; a test that writes an order by hand adds it.",
+    "reason": "Pre-release (a message in its reader's language, Dec 25, 2026): an order carries `language`, the one the buyer shopped in. A receiver changes nothing; a test that writes an order by hand adds it. Pre-release (when an order was placed, Dec 25, 2026): the order gains `placedAt`, always sent, null where it was never placed or it is not known. Nothing to change in an app that reads orders; a test that builds an order by hand adds the field.",
     "type": "break"
   },
   {
@@ -5631,7 +5631,7 @@
     "snapshot": "./abi.sdk.snapshot.txt",
     "from": "b694ad678310802b",
     "change": "sdk.packages/shared/src/storefront-theme/app-templates.d.ts#variable:storefrontAppTemplateThemeSchema: an existing signature changed or gained a required member.",
-    "reason": "The standard design (Dec 26, 2026): three looks with styles. A template's tokens leave out `container` (the page has one width), `typeScale` is `standard` or `display`, `radius` has no `soft`, `buttonShape` no `square`, `surface` no `raised`; `product.sticky` is `{ phone, desktop }`; `listing.phoneBar`, the `marketplace-3col` buy box and the `quad` tiles are gone. Write `themeVersion: 17`; a template written for 16 is upgraded when it is read.",
+    "reason": "The standard design (Dec 26, 2026): three looks with styles. A template's tokens leave out `container` (the page has one width), `typeScale` is `standard` or `display`, `radius` has no `soft`, `buttonShape` no `square`, `surface` no `raised`; `product.sticky` is `{ phone, desktop }`; `listing.phoneBar`, the `marketplace-3col` buy box and the `quad` tiles are gone. Write `themeVersion: 17`; a template written for 16 is upgraded when it is read. A template's `privatePages.tokens` is typed by page, target and token. It was `unknown`, so the compiler refused every template that set one in a typed manifest; what a store takes is unchanged.",
     "type": "break"
   },
   {
@@ -5659,7 +5659,7 @@
     "snapshot": "./abi.sdk.snapshot.txt",
     "from": "b694ad678310802b",
     "change": "sdk.packages/shared/src/events-representations.d.ts#variable:EVENT_REPRESENTATION_SCHEMAS: an existing signature changed or gained a required member.",
-    "reason": "Pre-release (what an app's rules start from, Dec 26, 2026): an order always carries `tags` and a SKU always carries `sellable`, the units a buyer could order now (null when nothing limits it). Only a test that writes out a whole record by hand adds them; an app that reads one gains two fields.",
+    "reason": "Pre-release (what an app's rules start from, Dec 26, 2026): an order always carries `tags` and a SKU always carries `sellable`, the units a buyer could order now (null when nothing limits it). Only a test that writes out a whole record by hand adds them; an app that reads one gains two fields. Pre-release (units lost in a transfer, Dec 26, 2026): each line of a stock transfer gains `lostQuantity`, always sent: units written off when the transfer was cancelled, which went back to no location. A receiver that reads the rest of a cancelled transfer as returned reads `returnedQuantity` instead; a test that writes a transfer by hand adds the field. Pre-release (customs facts of a SKU, Dec 26, 2026): every variant of a product carries `customs`, what customs asks when a parcel with it leaves the country, or null. An app that reads products reads them as before.",
     "type": "break"
   },
   {
@@ -5684,12 +5684,20 @@
     "type": "break"
   },
   {
-<<<<<<< HEAD
     "snapshot": "./abi.sdk.snapshot.txt",
     "from": "8afe889475d463aa",
     "change": "sdk.packages/shared/src/storefront-theme/app-templates.d.ts#TypeAliasDeclaration:StorefrontAppTemplateDeclaration: an existing signature changed or gained a required member.",
-    "reason": "Pre-release (layouts for each thing, Dec 30, 2026): a theme may bring named layouts (`layouts`) and set how a content page and a post read (`blocks.page`, `blocks.post`). All optional: a declaration that states none is taken as before.",
-=======
+    "reason": "Pre-release (layouts for each thing, Dec 30, 2026): a theme may bring named layouts (`layouts`) and set how a content page and a post read (`blocks.page`, `blocks.post`). All optional: a declaration that states none is taken as before. Pre-release (one foundation for every theme, Dec 30, 2026): a theme's tokens are its colours, lettering, corners, grid, card size, photo shape and header; the values a store no longer has left the types.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "8afe889475d463aa",
+    "change": "sdk.packages/shared/src/storefront-theme/blocks.d.ts#TypeAliasDeclaration:StorefrontThemeBlocks: an existing signature changed or gained a required member.",
+    "reason": "Pre-release (layouts for each thing, Dec 30, 2026): the blocks gain `page` and `post`, how a content page's and a post's words are set. A stored document without them reads as the defaults, which draw what was drawn before. Pre-release (one foundation for every theme, Dec 30, 2026): a theme's tokens are its colours, lettering, corners, grid, card size, photo shape and header; the values a store no longer has left the types.",
+    "type": "break"
+  },
+  {
     "snapshot": "./abi.protocol.snapshot.json",
     "from": "755ad7b4cdacc9fd",
     "change": "tables.hostCssVariables: \"--card\" was removed.",
@@ -5790,25 +5798,7 @@
   {
     "snapshot": "./abi.sdk.snapshot.txt",
     "from": "8afe889475d463aa",
-    "change": "sdk.packages/shared/src/storefront-theme/app-templates.d.ts#TypeAliasDeclaration:StorefrontAppTemplateDeclaration: an existing signature changed or gained a required member.",
-    "reason": "Pre-release (one foundation for every theme, Dec 30, 2026): a theme's tokens are its colours, lettering, corners, grid, card size, photo shape and header; the values a store no longer has left the types.",
-    "type": "break"
-  },
-  {
-    "snapshot": "./abi.sdk.snapshot.txt",
-    "from": "8afe889475d463aa",
     "change": "sdk.packages/shared/src/storefront-theme/app-templates.d.ts#variable:storefrontAppTemplateThemeSchema: an existing signature changed or gained a required member.",
-    "reason": "Pre-release (one foundation for every theme, Dec 30, 2026): a theme's tokens are its colours, lettering, corners, grid, card size, photo shape and header; the values a store no longer has left the types.",
->>>>>>> wt/family
-    "type": "break"
-  },
-  {
-    "snapshot": "./abi.sdk.snapshot.txt",
-    "from": "8afe889475d463aa",
-    "change": "sdk.packages/shared/src/storefront-theme/blocks.d.ts#TypeAliasDeclaration:StorefrontThemeBlocks: an existing signature changed or gained a required member.",
-<<<<<<< HEAD
-    "reason": "Pre-release (layouts for each thing, Dec 30, 2026): the blocks gain `page` and `post`, how a content page's and a post's words are set. A stored document without them reads as the defaults, which draw what was drawn before.",
-=======
     "reason": "Pre-release (one foundation for every theme, Dec 30, 2026): a theme's tokens are its colours, lettering, corners, grid, card size, photo shape and header; the values a store no longer has left the types.",
     "type": "break"
   },
@@ -5817,7 +5807,6 @@
     "from": "8afe889475d463aa",
     "change": "sdk.packages/shared/src/storefront-theme/contrast.d.ts#TypeAliasDeclaration:StorefrontThemeContrastRole: an existing signature changed or gained a required member.",
     "reason": "Pre-release (one foundation for every theme, Dec 30, 2026): a theme's tokens are its colours, lettering, corners, grid, card size, photo shape and header; the values a store no longer has left the types.",
->>>>>>> wt/family
     "type": "break"
   }
 ]
