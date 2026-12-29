@@ -76,7 +76,7 @@ const narrow = arranged ? arranged.frame === "narrow" : top;
         <button
           id="orderSummaryToggle"
           type="button"
-          class={top ? "flex min-h-12 w-full items-center justify-between gap-3 rounded-card px-(--part-room,1rem) py-3 text-start" : "flex min-h-12 w-full items-center justify-between gap-3 rounded-card px-(--part-room,1rem) py-3 text-start lg:hidden"}
+          class={top ? "flex min-h-12 w-full items-center justify-between gap-3 rounded-card px-(--part-room,1rem) py-3 text-start focus-visible:-outline-offset-2" : "flex min-h-12 w-full items-center justify-between gap-3 rounded-card px-(--part-room,1rem) py-3 text-start focus-visible:-outline-offset-2 lg:hidden"}
           aria-expanded="false"
           aria-controls="summaryPanel"
           data-part="fold-toggle"
@@ -132,7 +132,7 @@ const narrow = arranged ? arranged.frame === "narrow" : top;
           {/* Few buyers have one: the field stands folded behind its name until it is pressed or a link asks for it
               (`#giftCardSection`, opened by the script below before the first paint). */}
           <details id="giftCardFold" class="group/fold">
-            <summary class="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 text-foreground focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+            <summary class="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
               <h2 id="giftCardHeading" class="text-sm font-semibold">{giftCopy.giftCardTitleText}</h2>
               <svg class="size-4 shrink-0 transition-transform group-open/fold:rotate-180" viewBox="0 0 20 20" fill="none" stroke="currentColor" aria-hidden="true">
                 <path d="m5 7.5 5 5 5-5" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" />

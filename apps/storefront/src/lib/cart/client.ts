@@ -1250,12 +1250,12 @@ function hasCartRuleErrors(): boolean {
 }
 
 /**
- * What is wrong with the cart is known and stands there to be fixed (a line, a rule, a payment, or a check that
- * did not answer, with its Try again). A refusal of the whole cart that names nothing to fix leaves the button
- * on: the next press asks again, instead of a grey button only a reload gets past.
+ * What is wrong with the cart is known and stands there to be fixed (a line, a rule, a payment). A check that did
+ * not answer (no connection), or a refusal of the whole cart that names nothing to fix, leaves the button on: the
+ * next press asks again, instead of a grey button only a reload gets past.
  */
 const cartHoldsButton = (): boolean =>
-  cartIssueCount() > 0 || hasCartRuleErrors() || paymentRefusedForCart() || (Boolean(cartValidationGlobalError) && cartValidationRetryable);
+  cartIssueCount() > 0 || hasCartRuleErrors() || paymentRefusedForCart();
 
 function hasBlockingCartIssues(): boolean {
   return Boolean(cartValidationGlobalError) || cartIssueCount() > 0 || hasCartRuleErrors() || paymentRefusedForCart();
@@ -2470,6 +2470,8 @@ export async function initCartFunctionality() {
     }
   });
 
+  // A lost connection is back: what could not be checked is checked, without a press or a reload.
+  window.addEventListener("online", scheduleCartValidation, { signal: runtimeSignal });
   window.addEventListener(
     "shippingLocationChange",
     (e) => {
