@@ -116,7 +116,7 @@ export function LayoutPane({ theme, kind, id, published, onTheme, onRemove }: {
         <Button type="button" variant="outline" size="sm" onClick={() => setConfirmAll(true)}>{t("layoutForAll")}</Button>
       </section>
       {layout.source === "own" ? (
-        <Button type="button" variant={layout.changed ? "outline" : "destructive"} size="sm" onClick={onRemove}>{t(layout.changed ? "layoutReset" : "layoutRemove")}</Button>
+        <Button type="button" variant="outline" size="sm" onClick={onRemove}>{t(layout.changed ? "layoutReset" : "layoutRemove")}</Button>
       ) : null}
       {giving ? (
         <ThingsDialog

@@ -39,6 +39,7 @@ import {
   THEME_PREVIEW_SOURCE,
 } from "@scalius/shared/theme-editor-bridge";
 import { serializeJsonForInlineScript } from "@/lib/safe-json";
+import { CANVAS_GRID } from "@/lib/theme-paint";
 
 const json = serializeJsonForInlineScript;
 

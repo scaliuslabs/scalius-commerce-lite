@@ -235,7 +235,8 @@ export function SectionLibrary({ open, onOpenChange, theme, samples, options, ap
             </Button>
           ))}
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        {/* The scroller stands a little wider than its tiles: a chosen one shows its whole ring. */}
+        <div className="-m-1 min-h-0 flex-1 overflow-y-auto p-1">
           {shown.length === 0 ? <p className="p-4 text-center text-body text-muted-foreground">{t("libraryEmpty")}</p> : null}
           <ul className="grid grid-cols-2 gap-3" role="radiogroup" aria-label={t("libraryTitle")}>
             {shown.map((entry) => (
@@ -264,7 +265,7 @@ export function SectionLibrary({ open, onOpenChange, theme, samples, options, ap
                     }
                   }}
                   data-library-item={entry.key}
-                  className={cn("flex w-full flex-col gap-1.5 rounded-xl bg-card p-1.5 text-start shadow-button hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", active?.key === entry.key && "ring-2 ring-ring")}
+                  className={cn("flex w-full flex-col gap-1.5 rounded-xl bg-card p-1.5 text-start shadow-button hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", active?.key === entry.key && "ring-2 ring-ring", entry.option.blocked && "opacity-60")}
                 >
                   <Sketch palette={palette}>
                     <SectionSketch type={entry.sketch} />
@@ -273,10 +274,8 @@ export function SectionLibrary({ open, onOpenChange, theme, samples, options, ap
                     <span className="min-w-0 truncate">{entry.name}</span>
                     {entry.app ? <Badge variant="secondary">{t("appBadge")}</Badge> : null}
                   </span>
-                  {/* What it is, its drawing and name say, and the preview beside it; here only what stands in its way. */}
-                  {entry.option.blocked ?? entry.option.note ? (
-                    <span id={`library-${entry.key}-note`} className="block px-1 pb-0.5 text-body text-muted-foreground">{entry.option.blocked ?? entry.option.note}</span>
-                  ) : null}
+                  {/* What stands in its way is said beside its preview; every tile keeps one height. */}
+                  {entry.option.blocked ?? entry.option.note ? <span id={`library-${entry.key}-note`} className="sr-only">{entry.option.blocked ?? entry.option.note}</span> : null}
                 </button>
                 {entry.app ? (
                   <Link to="/admin/apps/$pluginId" params={{ pluginId: entry.app.id }} className="mt-1 inline-block px-2 text-body text-link hover:underline">

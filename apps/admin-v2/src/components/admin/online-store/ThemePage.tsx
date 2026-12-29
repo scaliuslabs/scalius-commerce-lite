@@ -12,7 +12,7 @@
  * update (`ThemeUpdateCard`).
  */
 import { Suspense, useMemo, useState, type ReactNode } from "react";
-import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { toast } from "~/lib/toast";
 import {
@@ -21,14 +21,18 @@ import {
 } from "@scalius/api-client/sdk";
 import {
   storefrontRestoredTemplatePlan,
+  storefrontStartTemplate,
+  storefrontTemplateStarts,
+  suggestStorefrontStart,
   storefrontThemeTemplateKey,
   switchStorefrontTemplate,
   type ResolvedStorefrontThemeLayout,
   type StoreShape,
   type StorefrontSection,
   STOREFRONT_STARTS,
+  STOREFRONT_START_IDS,
   STOREFRONT_START_QUESTION,
-  STOREFRONT_TEMPLATE_WORDS,
+  STOREFRONT_TEMPLATE_IDS,
   type StorefrontOwnWords,
   type StorefrontStartId,
   type StorefrontTemplateChoice,
@@ -50,18 +54,23 @@ import { themeEditorFull } from "~/i18n/theme-editor-panes";
 import { isAdminApiConflictError } from "~/lib/admin-api-error";
 import { themePublisher } from "~/lib/actor";
 import { apiData } from "~/lib/api";
+import { navigationResourcesListOptions } from "~/lib/api-query-options/navigation";
 import { themeWorkspaceQueryOptions, type ThemeWorkspaceDocument } from "~/lib/api-query-options/online-store";
 import { lazy } from "~/lib/lazy";
 import { OnlineStorePage, SectionCard, actionErrorText } from "./shared";
+import { ShopPicture } from "./ShopPicture";
 import { HeaderRows, ProductTile, Sketch, VisualChoice } from "./ThemeChoices";
 import { useOpenThemePreview } from "./theme-preview";
-import { START_THEMES, TEMPLATE_THEMES, appTemplates, applyAppTemplate, editedDarkColorsReplaced, resolveThemeForStore, selectedStart } from "./theme-settings";
+import { appTemplates, applyAppTemplate, editedDarkColorsReplaced, resolveThemeForStore, selectedStart } from "./theme-settings";
 import { appSectionsByKey } from "./theme-editor/section-names";
 import { useSectionName } from "./theme-editor/section-names";
 import { useTemplateName } from "./use-template-name";
 import { ThemePartsNotShownAlert } from "~/components/admin/apps/ThemeAppParts";
 import { PrivatePagesFallbackAlert } from "./PrivatePagesFallbackAlert";
 import { themePartsNotShown } from "~/components/admin/apps/theme-parts-not-shown";
+
+/** How many answers to "What do you sell?" stand in sight at first. */
+const STARTS_IN_SIGHT = 6;
 
 type Theme = StorefrontThemeDocument;
 type MessageKey = keyof (typeof onlineStoreMessages)["en"];
@@ -124,6 +133,25 @@ function ThemeOverview({ workspace, refetch }: {
   const builtIn = match?.id ?? null;
   const selected = appTemplate?.key ?? builtIn;
   const templateName = useTemplateName(workspace.apps);
+  // What he sells, as his categories and goods say it: the start marked as the suggestion.
+  const categories = useQuery(navigationResourcesListOptions("category"));
+  const goods = useQuery(navigationResourcesListOptions("product"));
+  const suggested = useMemo(() => (categories.data && goods.data
+    ? suggestStorefrontStart({ categories: categories.data, goods: goods.data, goodsCount: storeShape.productCount }) : null), [categories.data, goods.data, storeShape]);
+  const [allStarts, setAllStarts] = useState(false);
+  const current = match?.start ?? null;
+  /** Six in sight: his own and the suggestion, then each theme's first, in the order the question asks them; the rest on request. */
+  const starts = useMemo(() => {
+    const first = STOREFRONT_TEMPLATE_IDS.map((id) => storefrontTemplateStarts(id)[0]!);
+    const chosen = new Set([current, suggested, ...first, ...STOREFRONT_START_IDS].filter((id) => id !== null));
+    const sight = [...chosen].slice(0, STARTS_IN_SIGHT);
+    return allStarts ? [...STOREFRONT_START_IDS] : STOREFRONT_START_IDS.filter((id) => sight.includes(id));
+  }, [allStarts, current, suggested]);
+  /** His own shop as each start would make it: the draft with its content carried over, as the switch does. */
+  const shops = useMemo(() => new Map(STOREFRONT_START_IDS.map((start) => {
+    const id = storefrontStartTemplate(start);
+    return [start, start === current ? draft : switchStorefrontTemplate(draft, { kind: "core", key: id, start }).theme] as const;
+  })), [draft, current]);
   /** The theme by name. An app's keeps the app's name while the app is off: it is still that theme, and comes back with it. */
   const currentName = () => {
     if (selected) return templateName(selected);
@@ -200,12 +228,15 @@ function ThemeOverview({ workspace, refetch }: {
     if (result !== "opened") toast.error(t("themePreviewFailed"));
   };
 
+  /** What stands in a picture's place until the store has drawn it. */
+  const sketch = (theme: Theme) => <TemplatePreview theme={theme} layout={resolveThemeForStore(theme, storeShape).layout} className="h-full" />;
+
   return (
     <>
       <SectionCard title={editor("currentTheme")}>
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start" data-current-theme>
-          <div className="w-full shrink-0 sm:w-56">
-            <TemplatePreview theme={draft} layout={resolveThemeForStore(draft, storeShape).layout} className="h-32" />
+          <div className="w-36 shrink-0">
+            <ShopPicture theme={draft} draftRevision={workspace.draft.revision} sketch={sketch(draft)} />
           </div>
           <div className="min-w-0 flex-1 space-y-3">
             <div className="space-y-1">
@@ -262,44 +293,35 @@ function ThemeOverview({ workspace, refetch }: {
         />
       </Suspense>
 
-      <SectionCard title={t("themeTemplates")} description={editor(canEdit ? "templatesHelp" : "readOnly")}>
+      <SectionCard title={words(STOREFRONT_START_QUESTION)} description={editor(canEdit ? "templatesHelp" : "readOnly")}>
         <VisualChoice
-          label={t("themeTemplates")}
-          value={selected}
+          label={words(STOREFRONT_START_QUESTION)}
+          value={appTemplate?.key ?? current}
           className="grid-cols-2 sm:grid-cols-3"
           options={[
-            ...TEMPLATE_THEMES.map((template) => ({
-              value: template.id as string,
-              label: templateName(template.id),
-              help: words(STOREFRONT_TEMPLATE_WORDS[template.id].help),
-              sketch: <TemplatePreview theme={template.theme} layout={resolveThemeForStore(template.theme, storeShape).layout} />,
+            ...starts.map((start) => ({
+              value: start as string,
+              label: words(STOREFRONT_STARTS[start].name),
+              badge: start === suggested ? <Badge variant="secondary">{editor("startFits")}</Badge> : undefined,
+              help: words(STOREFRONT_STARTS[start].help),
+              sketch: <ShopPicture theme={shops.get(start)!} draftRevision={workspace.draft.revision} className="aspect-390/480" sketch={sketch(shops.get(start)!)} />,
             })),
             ...fromApps.map(({ template, theme }) => ({
               value: template.key,
               label: template.name,
               badge: <Badge variant="secondary">{editor("appBadge")}</Badge>,
               help: [template.description, editor("appFrom", { app: template.app.name })].filter(Boolean).join(" "),
-              sketch: <TemplatePreview theme={theme} layout={resolveThemeForStore(theme, storeShape).layout} />,
+              sketch: <ShopPicture theme={theme} draftRevision={workspace.draft.revision} className="aspect-390/480" sketch={sketch(theme)} />,
             })),
           ]}
-          onChange={(id) => { if (canEdit && id !== selected && busy === null) setPending({ template: id }); }}
+          onChange={(chosen) => {
+            if (!canEdit || busy !== null) return;
+            setPending(Object.hasOwn(STOREFRONT_STARTS, chosen)
+              ? { template: storefrontStartTemplate(chosen as StorefrontStartId), start: chosen as StorefrontStartId } : { template: chosen });
+          }}
         />
-        {draft.apps?.template ? null : (
-          <div className="mt-4 border-t border-border pt-4">
-            <VisualChoice
-              label={words(STOREFRONT_START_QUESTION)}
-              showLabel
-              value={match?.id === draft.template ? match.start : null}
-              className="grid-cols-2 sm:grid-cols-4"
-              options={START_THEMES.filter(({ id }) => id === draft.template).map(({ start, theme }) => ({
-                value: start,
-                label: words(STOREFRONT_STARTS[start].name),
-                help: words(STOREFRONT_STARTS[start].help),
-                sketch: <TemplatePreview theme={theme} layout={resolveThemeForStore(theme, storeShape).layout} />,
-              }))}
-              onChange={(start) => { if (canEdit && busy === null) setPending({ template: draft.template, start }); }}
-            />
-          </div>
+        {allStarts ? null : (
+          <Button type="button" variant="outline" className="mt-4 w-full" onClick={() => setAllStarts(true)}>{editor("startMore")}</Button>
         )}
       </SectionCard>
 

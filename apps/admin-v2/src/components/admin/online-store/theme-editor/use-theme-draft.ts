@@ -9,7 +9,7 @@
  */
 import { announceSave, presenceKey } from "~/lib/realtime/store";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import {
   postApiV1AdminSettingsThemeDiscard,
   postApiV1AdminSettingsThemeDraft,
@@ -107,6 +107,20 @@ export interface Conflict {
 /** Asks which version of each clashing part to keep; null when the merchant leaves without choosing. */
 export type SettleClashes = (clashes: readonly DraftClash[]) => Promise<Record<string, MergeChoice> | null>;
 
+/**
+ * One save at a time in this tab, whichever editor asks: two in one tick (the
+ * editor drawn twice as it opens, a shortcut beside autosave) would both send
+ * the same revision, and the second would read as someone else's draft.
+ */
+const saves = new WeakMap<QueryClient, { run: Promise<boolean> | null }>();
+function saveOf(client: QueryClient): { run: Promise<boolean> | null } {
+  const known = saves.get(client);
+  if (known) return known;
+  const save = { run: null };
+  saves.set(client, save);
+  return save;
+}
+
 export function useThemeDraft({ workspace, refetch, canEdit, apps, staffId = null }: {
   workspace: ThemeWorkspaceDocument;
   refetch: () => Promise<{ data?: ThemeWorkspaceDocument }>;
@@ -163,14 +177,8 @@ export function useThemeDraft({ workspace, refetch, canEdit, apps, staffId = nul
 
   const latest = useRef({ working, pending, saved, published, conflict, busy });
   latest.current = { working, pending, saved, published, conflict, busy };
-  /**
-   * One save at a time, decided before React re-renders: two calls in one
-   * tick (the first-draft effect run twice, a shortcut beside autosave) would
-   * otherwise both send the same revision and the second would answer 409.
-   */
-  const inFlight = useRef(false);
   /** The save under way, so an action that needs the draft saved waits for it instead of acting on the old revision. */
-  const saveRun = useRef<Promise<boolean> | null>(null);
+  const underWay = saveOf(queryClient);
   /** The document last sent, as soon as its save answers (state reaches `lastSent` only on the next render). */
   const sentRef = useRef<Theme>(lastSent);
 
@@ -238,8 +246,7 @@ export function useThemeDraft({ workspace, refetch, canEdit, apps, staffId = nul
 
   const save = useCallback(async () => {
     const { pending: sending, saved: base, conflict: blocked, busy: replacing } = latest.current;
-    if (!sending || inFlight.current || blocked || replacing) return false;
-    inFlight.current = true;
+    if (!sending || underWay.run !== null || blocked || replacing) return false;
     setSaving(true);
     setUrgent(false);
     const run = (async () => { try {
@@ -262,11 +269,10 @@ export function useThemeDraft({ workspace, refetch, canEdit, apps, staffId = nul
       else setFailure({ for: sending, message: actionErrorText(error) });
       return false;
     } finally {
-      inFlight.current = false;
-      saveRun.current = null;
+      underWay.run = null;
       setSaving(false);
     } })();
-    saveRun.current = run;
+    underWay.run = run;
     return run;
   }, [combine, rememberSaved]);
 
@@ -276,8 +282,8 @@ export function useThemeDraft({ workspace, refetch, canEdit, apps, staffId = nul
    * unsaved. False when a save failed: acting then would use an older revision.
    */
   const settle = useCallback(async () => {
-    while (saveRun.current) {
-      if (!(await saveRun.current)) return false;
+    while (underWay.run) {
+      if (!(await underWay.run)) return false;
     }
     const { pending: now } = latest.current;
     return now && !sameFormValue(now, sentRef.current) ? save() : true;
@@ -333,7 +339,7 @@ export function useThemeDraft({ workspace, refetch, canEdit, apps, staffId = nul
    */
   useEffect(() => {
     if (workspace.draft.revision <= latest.current.saved.revision) return;
-    if (unsavedEdits || saving || busy || inFlight.current) return;
+    if (unsavedEdits || saving || busy || underWay.run !== null) return;
     adopt(workspace, workspace.draft.theme as Theme);
   }, [workspace, unsavedEdits, saving, busy, adopt]);
 

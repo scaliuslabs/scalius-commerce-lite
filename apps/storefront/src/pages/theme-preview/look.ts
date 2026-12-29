@@ -13,7 +13,10 @@ export const ALL: APIRoute = async (context) => {
   if (post instanceof Response) return post;
   previewDocument(context, post.requestTheme.preview!, post.body.theme);
   const { url, request } = context;
-  const page = await context.rewrite(new Request(new URL("/", url), { headers: request.headers }));
+  const asked = new Headers(request.headers);
+  // Drawn as the editor's canvas is: a picture has no bar to leave the preview.
+  asked.set("sec-fetch-dest", "iframe");
+  const page = await context.rewrite(new Request(new URL("/", url), { headers: asked }));
   const headers = new Headers(page.headers);
   for (const [name, value] of Object.entries(THEME_PREVIEW_ROUTE_HEADERS)) headers.set(name, value);
   return new Response(page.body, { status: page.status, headers });

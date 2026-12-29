@@ -52,6 +52,12 @@ export const firstNavigationResourceQueryOptions = ({ type, contentType }: { typ
   },
 });
 
+/** The names of the store's first hundred of a kind. */
+export const navigationResourcesListOptions = (type: NavigationResourceType) => queryOptions({
+  queryKey: [...queryKeys.navigation.resources({ type, query: "", limit: 100, selectedId: undefined }), "names"] as const,
+  queryFn: async () => (await apiData(getApiV1AdminNavigationResources({ query: { type, q: "", limit: 100 } }))).items.map((item) => item.name),
+});
+
 export const navigationResourcesQueryOptions = (input: {
   type: NavigationResourceType;
   contentType?: NavigationContentType;
