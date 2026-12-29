@@ -1,7 +1,7 @@
 import { appScopedKey, appScopedKeyAppId, isAppScopedKey } from "./plugins/ids";
 import { toLatinDigits } from "./phone-input";
 import { sha256HexSync } from "./hash";
-import { dateAnswerText, dateInputProblem, readDateInputRules, type DateInputClock, type DateInputProblem, type DateInputRules } from "./line-date-input";
+import { dateAnswerText, dateInputProblem, readDateInputRules, type DateInputClock, type DateInputProblem, type DateInputRules, type DateUnavailableProblem } from "./line-date-input";
 import { LINE_ADJUSTMENT_KEY, LINE_BUNDLE_KEY, LINE_ENTRY_WORDS_EN } from "./line-entry-words";
 import { ADD_ON_DETAILS_MAX, readAddOnDetails } from "./add-on-totals";
 import {
@@ -935,7 +935,8 @@ export type ResolveLinePropertiesResult =
       /** Sum of the surcharges; the line's unit price is base + this. */
       propertiesPriceMinor: number;
     }
-  | { ok: false; code: LinePropertyIssueCode; key: string | null; reason: string };
+  | { ok: false; code: Exclude<LinePropertyIssueCode, "date_unavailable">; key: string | null; reason: string }
+  | { ok: false; code: "date_unavailable"; key: string; reason: string; dateProblem: DateUnavailableProblem };
 
 const CHECKBOX_TICKED = "true";
 const CHECKBOX_DISPLAY = LINE_ENTRY_WORDS_EN.lineCheckedText;
@@ -1012,36 +1013,39 @@ function fieldValueProblem(
   field: CustomizationField,
   value: string,
   clock: DateInputClock | undefined,
-): (Exclude<LineInputProblem, { kind: "required" }> & { reason: string }) | null {
+): { problem: Exclude<LineInputProblem, { kind: "required" }>; reason: string } | null {
   switch (field.type) {
     case "date": {
       // Never judged without the store's clock: a date that has passed would be taken.
       if (!clock) throw new RangeError("A date input is checked against the store's clock.");
       const problem = dateInputProblem(field.date, value, clock);
-      return problem && { ...problem, reason: DATE_PROBLEM_REASONS[problem.kind]("day" in problem ? problem.day : "") };
+      return problem && { problem, reason: DATE_PROBLEM_REASONS[problem.kind]("day" in problem ? problem.day : "") };
     }
     case "text":
     case "textarea":
       if (characterLength(value) > field.maxLength) {
-        return { kind: "too_long", maxLength: field.maxLength, reason: `at most ${field.maxLength} characters` };
+        return { problem: { kind: "too_long", maxLength: field.maxLength }, reason: `at most ${field.maxLength} characters` };
       }
       if (hasControlCharacter(value) || (field.type === "text" && LINE_BREAKS.test(value))) {
-        return { kind: "invalid", reason: "contains characters that are not allowed" };
+        return { problem: { kind: "invalid" }, reason: "contains characters that are not allowed" };
       }
       if (field.type === "text" && field.digits && !/^[0-9]+$/.test(fieldValue(field, value)!)) {
-        return { kind: "not_digits", reason: "numbers only (0-9)" };
+        return { problem: { kind: "not_digits" }, reason: "numbers only (0-9)" };
       }
       return null;
     case "checkbox":
-      return value === CHECKBOX_TICKED ? null : { kind: "invalid", reason: "a ticked box sends \"true\"" };
+      return value === CHECKBOX_TICKED ? null : { problem: { kind: "invalid" }, reason: "a ticked box sends \"true\"" };
     case "select":
-      return field.options.some((option) => option.value === value) ? null : { kind: "invalid", reason: "not one of the choices" };
+      return field.options.some((option) => option.value === value) ? null : { problem: { kind: "invalid" }, reason: "not one of the choices" };
     case "file":
       return parseBuyerUploadValue(value, field.maxFiles)
         ? null
-        : { kind: "invalid", reason: `upload ids, at most ${field.maxFiles}` };
+        : { problem: { kind: "invalid" }, reason: `upload ids, at most ${field.maxFiles}` };
   }
 }
+
+const isDateUnavailable = (problem: LineInputProblem): problem is DateUnavailableProblem =>
+  problem.kind in DATE_PROBLEM_REASONS && problem.kind !== "invalid";
 
 const DATE_PROBLEM_REASONS: Record<DateInputProblem["kind"], (day: string) => string> = {
   too_early: (day) => `too soon: ${day} is the first day possible now`,
@@ -1083,9 +1087,7 @@ export function lineInputIssues(
       continue;
     }
     const refused = fieldValueProblem(field, value, clock);
-    if (!refused) continue;
-    const { reason: _reason, ...problem } = refused;
-    issues.push({ key: field.key, problem });
+    if (refused) issues.push({ key: field.key, problem: refused.problem });
   }
   return issues;
 }
@@ -1133,8 +1135,11 @@ export function resolveLineProperties(
     }
     const value = normalizePropertyText(entry.value);
     if (!value) continue;
-    const problem = fieldValueProblem(field, value, clock);
-    if (problem) return { ok: false, code: field.type === "date" && problem.kind !== "invalid" ? "date_unavailable" : "properties_invalid", key: entry.key, reason: problem.reason };
+    const refused = fieldValueProblem(field, value, clock);
+    if (refused) {
+      const { problem, reason } = refused;
+      return isDateUnavailable(problem) ? { ok: false, code: "date_unavailable", key: entry.key, reason, dateProblem: problem } : invalid(entry.key, reason);
+    }
     values.set(entry.key, fieldValue(field, value)!);
     if (entry.revision !== undefined && entry.revision !== null) {
       if (typeof entry.revision !== "string" || !LINE_PROPERTY_REVISION_PATTERN.test(entry.revision)) return invalid(entry.key, "a malformed revision");

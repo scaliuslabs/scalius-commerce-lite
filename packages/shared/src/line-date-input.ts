@@ -132,6 +132,9 @@ export type DateInputProblem =
   | { kind: "time_unavailable" }
   | { kind: "invalid" };
 
+/** Why a day that is one can't be had now (`date_unavailable`), as a cart, a quote or an order answers it. */
+export type DateUnavailableProblem = Exclude<DateInputProblem, { kind: "invalid" }>;
+
 /** Why an answer can't be taken now; null when it can. */
 export function dateInputProblem(rules: DateInputRules, value: string, clock: DateInputClock): DateInputProblem | null {
   const answer = readDateAnswer(value);

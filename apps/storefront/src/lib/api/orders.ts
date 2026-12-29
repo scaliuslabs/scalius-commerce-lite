@@ -1,5 +1,6 @@
 // src/lib/api/orders.ts
 
+import type { DateUnavailableProblem } from "@scalius/shared/line-date-input";
 import type { DeliveryPromise } from "@scalius/shared/delivery-promise";
 import { apiFetch } from "./transport";
 import { runStorefrontContextStep } from "../checkout/context-session";
@@ -92,6 +93,8 @@ export type CartValidationIssue = {
   currentPrice?: number;
   /** The buyer input a PROPERTIES_* issue is about, when it is one field. */
   propertyKey?: string | null;
+  /** On `date_unavailable`: why the day can't be had now (`dateProblemText` says it in the page's language). */
+  dateProblem?: DateUnavailableProblem;
 };
 
 /**

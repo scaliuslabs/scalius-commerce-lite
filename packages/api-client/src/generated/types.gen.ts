@@ -1914,6 +1914,25 @@ export type StorefrontCartIssue = {
     submittedPrice?: number;
     currentPrice?: number;
     propertyKey?: string | null;
+    dateProblem?: {
+        kind: 'too_early';
+        /**
+         * The first day possible now (YYYY-MM-DD).
+         */
+        day: string;
+    } | {
+        kind: 'too_late';
+        /**
+         * The last day possible now (YYYY-MM-DD).
+         */
+        day: string;
+    } | {
+        kind: 'closed_day';
+    } | {
+        kind: 'time_required';
+    } | {
+        kind: 'time_unavailable';
+    };
     componentVariantId?: string | null;
 };
 

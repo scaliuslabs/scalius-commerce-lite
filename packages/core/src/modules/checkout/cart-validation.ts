@@ -9,6 +9,7 @@ import { discountedPriceMinor, fromMinor, toMinor } from "@scalius/shared/money"
 import { addOnFoldLabel, addOnTotals, lineAddOnsOf, type AddOnFolding } from "@scalius/shared/add-on-folding";
 import type { AddOnTotals } from "@scalius/shared/add-on-totals";
 import { isLineAmountInRange, MAX_ORDER_LINES } from "@scalius/shared/order-limits";
+import type { DateUnavailableProblem } from "@scalius/shared/line-date-input";
 import { lineAdjustmentProperty, mapCustomizationPrices, NO_PROPERTIES_HASH } from "@scalius/shared/line-properties";
 import { isForeignPresentment, shopPresentment, type PresentmentMoney } from "@scalius/shared/presentment";
 import { normalizeMarketCountry } from "@scalius/shared/markets";
@@ -213,6 +214,8 @@ export interface StorefrontCartItemIssue {
     currentPrice?: number;
     /** The buyer input a PROPERTIES_* issue is about, when it is one field. */
     propertyKey?: string | null;
+    /** On `date_unavailable`: why the day can't be had now, with the first or last day that can (`lineInputIssues` says the same). */
+    dateProblem?: DateUnavailableProblem;
     /**
      * On a bundle line (a kit, an app's expanded bundle): the component SKU
      * the issue is about (out of stock, no longer sold), so the buyer or an
@@ -1081,6 +1084,7 @@ export function resolveStorefrontCartValidationFromRows(
                 productName: product.name,
                 variantLabel: requestedVariantLabel,
                 propertyKey: resolvedProperties.key,
+                ...(resolvedProperties.code === "date_unavailable" ? { dateProblem: resolvedProperties.dateProblem } : {}),
             });
             return;
         }
