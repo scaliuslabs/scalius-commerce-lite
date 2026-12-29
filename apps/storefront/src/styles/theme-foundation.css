@@ -101,7 +101,7 @@
   --theme-space-end: 2rem;
   --theme-section-gap: var(--theme-section-gap-phone, 2rem);
   --theme-gutter: var(--theme-gutter-phone, 1rem);
-  --theme-grid-gap: var(--theme-grid-gap-phone, 0.5rem 0.5rem);
+  --theme-grid-gap: var(--theme-grid-row-gap-phone, 0.5rem) var(--theme-grid-gap-phone, 0.5rem);
   /* What is pressed. */
   --theme-control: 2.75rem;
   --theme-control-main: 3rem;
@@ -148,7 +148,7 @@
 @media (min-width: 40rem) {
   :where(:root) {
     --theme-gutter: var(--theme-gutter-tablet, 1.5rem);
-    --theme-grid-gap: var(--theme-grid-gap-tablet, 0.75rem 0.75rem);
+    --theme-grid-gap: var(--theme-grid-row-gap-tablet, 0.75rem) var(--theme-grid-gap-tablet, 0.75rem);
   }
 }
 
@@ -160,7 +160,7 @@
     --theme-space-end: 3rem;
     --theme-section-gap: var(--theme-section-gap-desktop, 3rem);
     --theme-gutter: var(--theme-gutter-desktop, 2rem);
-    --theme-grid-gap: var(--theme-grid-gap-desktop, 1rem 1rem);
+    --theme-grid-gap: var(--theme-grid-row-gap-desktop, 1rem) var(--theme-grid-gap-desktop, 1rem);
   }
 }
 
@@ -621,7 +621,7 @@ html {
 }
 
 /* ── What is pressed ────────────────────────────────────────────────────
-   Every state, the same everywhere (tokens.ts STOREFRONT_CONTROLS):
+   Every state, the same everywhere:
    rest · hover, a breath of its own ink over it, only with a mouse · pressed,
    98% · focus, the one ring above · chosen, a 2px ink line inside, never
    colour alone · busy, its width kept, a turning ring after 300ms. Nothing is

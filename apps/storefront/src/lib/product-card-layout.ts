@@ -62,7 +62,7 @@ function cardImagePlan(layout: ProductGridLayout, { context = "grid", filterColu
     sizes: `(max-width: 639px) 72vw, (max-width: 1023px) 33vw, (max-width: 1279px) 25vw, min(20vw, ${RAIL_MAX_WIDTH}px)`,
     maxCssWidth: 639 * 0.72,
   };
-  if (context === "shelf") return { sizes: SHELF_CARD_SIZES, maxCssWidth: 1279 * 0.23 };
+  if (context === "shelf") return { sizes: SHELF_CARD_SIZES, maxCssWidth: 1023 * 0.3 };
   const key = `${layout.grid}|${layout.cardSize}|${filterColumnPx}|${count}`;
   const known = plans.get(key);
   if (known) return known;

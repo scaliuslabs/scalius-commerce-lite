@@ -102,50 +102,8 @@ export const STOREFRONT_TYPE_ROLES = {
 export type StorefrontTypeRoleId = keyof typeof STOREFRONT_TYPE_ROLES;
 /** The banner of the `poster` pair. */
 export const STOREFRONT_POSTER_BANNER = [36, 56] as const;
-/** The smallest text of a Bangla page. */
-export const STOREFRONT_BANGLA_MIN_TEXT = 14;
 /** A product name with more letters than this takes the `product-long` size. */
 export const STOREFRONT_LONG_NAME = 60;
-
-/** The steps of space, in px. Nothing between them, nothing past them. */
-export const STOREFRONT_SPACE_STEPS = [4, 8, 12, 16, 20, 24, 32, 48, 64] as const;
-
-/**
- * Space by what stands on its two sides, in px on a phone and from 1024 wide.
- * The rule behind it: a gap inside a group is at most half the gap around it.
- * `section` and `page` are the theme's (its `grid`).
- */
-export const STOREFRONT_GAPS = {
-  /** Name to price; a helper line to its field. */
-  tie: [4, 4],
-  /** Icon to its word; price to old price; label to its control. */
-  pair: [8, 8],
-  /** Field to field; a row of chips to what stands above and below it. */
-  field: [12, 12],
-  /** One group to the next, in a form or among options. */
-  group: [20, 24],
-  /** A section's title to its content. */
-  title: [12, 16],
-  /** A box to what it holds. */
-  inside: [12, 16],
-  /** The last content to the footer. */
-  end: [32, 48],
-} as const satisfies Record<string, readonly [phone: number, computer: number]>;
-
-/** The heights of what is pressed, in px. It may look smaller than it takes a press on: STOREFRONT_PRESS_AREA. */
-export const STOREFRONT_CONTROLS = {
-  /** The one main button of a page or a sheet. */
-  "control-main": 48,
-  /** Every control on a touch screen, the search field, header icons, option values; fields on a computer. */
-  control: 44,
-  /** With a mouse only: chips, sort, filter boxes, small buttons. */
-  "control-small": 36,
-  /** A checkout field: its label (14) stands at the top from the start, its value (16) under it. */
-  "control-form": 56,
-} as const;
-
-/** What takes the press, in px each way: a control that looks smaller grows this far into the gaps round it (CSS: `press-area`). */
-export const STOREFRONT_PRESS_AREA = 48;
 
 /** `min` at 400px of page width, `max` from 1024px, growing evenly between. */
 export function storefrontFluidSize([min, max]: readonly [number, number]): string {
@@ -154,13 +112,6 @@ export function storefrontFluidSize([min, max]: readonly [number, number]): stri
   const round = (value: number) => Math.round(value * 1000) / 1000;
   return `clamp(${min / 16}rem, ${round((min - slope * 400) / 16)}rem + ${round(slope * 100)}vw, ${max / 16}rem)`;
 }
-
-/** Motion in ms, on one curve: a press (fast), colours, photos and a sheet leaving (base), a sheet coming (slow). Reduced motion turns all off. */
-export const STOREFRONT_MOTION_MS = { fast: 120, base: 200, slow: 280 } as const;
-export const STOREFRONT_MOTION_EASE = "cubic-bezier(0.2, 0, 0, 1)";
-
-/** The one shadow: only what floats over the page has it (a menu, a sheet, a sticky bar). */
-export const STOREFRONT_FLOAT_SHADOW = "0 2px 6px rgb(0 0 0 / 0.06), 0 12px 32px -8px rgb(0 0 0 / 0.22)";
 
 /**
  * `success` (in stock, paid, verified) and `warning`, for a light and a dark
@@ -178,11 +129,6 @@ export const STOREFRONT_CORNERS = {
   soft: { control: 6, card: 8, sheet: 12, pill: false },
   round: { control: 10, card: 14, sheet: 20, pill: true },
 } as const satisfies Record<StorefrontThemeRadius, { control: number; card: number; sheet: number; pill: boolean }>;
-
-/** A box in a box: its corner is the outer one less the space between them, never under 0 (CSS: `rounded-inside`). */
-export function storefrontInnerCorner(outer: number, padding: number): number {
-  return Math.max(0, outer - padding);
-}
 
 /** The page's widest, its margins included; a `menu` is a narrower page. */
 export const STOREFRONT_PAGE_WIDTH_PX = 1440;
@@ -636,7 +582,9 @@ export function buildStorefrontTokenCss(tokens: StorefrontThemeTokens): Record<s
     "theme-button-radius": corners.pill ? "9999px" : rem(corners.control),
     ...Object.fromEntries(widths.flatMap((width, at) => [
       [`theme-gutter-${width}`, rem(grid.margin[at]!)],
-      [`theme-grid-gap-${width}`, `${rem(grid.gap[at]![1])} ${rem(grid.gap[at]![0])}`],
+      // Across and down, each a length of its own: an app's stylesheet may reckon with either.
+      [`theme-grid-gap-${width}`, rem(grid.gap[at]![0])],
+      [`theme-grid-row-gap-${width}`, rem(grid.gap[at]![1])],
     ])),
     "theme-container-width": rem(grid.page),
     "theme-section-gap-phone": rem(grid.section[0]),

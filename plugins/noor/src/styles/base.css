@@ -60,9 +60,9 @@
 
   --n-gutter: var(--theme-gutter-phone, 1rem);
   --n-max: var(--theme-container-width, 85rem);
-  /* The theme's grid: the space between cards, and from it the space below them. */
+  /* The theme's grid: the space between cards, across and down. */
   --n-gap: var(--theme-grid-gap-phone, 0.75rem);
-  --n-gap-down: calc(var(--n-gap) * 8 / 3);
+  --n-gap-down: var(--theme-grid-row-gap-phone, 1.5rem);
   --n-section: var(--theme-section-gap-phone, 4rem);
   --n-head: 1.5rem;
 
@@ -86,7 +86,7 @@
   .noor-s, .noor-header-shell, .noor-footer, .noor-marquee, .noor-card:not(.noor-s *), [data-private="cart-drawer"] {
     --n-gutter: var(--theme-gutter-desktop, 2rem);
     --n-gap: var(--theme-grid-gap-desktop, 1.5rem);
-    --n-gap-down: calc(var(--n-gap) * 2);
+    --n-gap-down: var(--theme-grid-row-gap-desktop, 3rem);
     --n-section: var(--theme-section-gap-desktop, 6rem);
     --n-head: 2rem;
   }

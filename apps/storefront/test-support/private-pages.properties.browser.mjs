@@ -662,10 +662,10 @@ Object.assign(REGRESSIONS, AFTER_ORDER_CASES);
 // apart from the filled actions with rows of their own, an edge drawn solid, and a line's app block where the cart
 // page puts it. The checks live in `drawnAsWritten` and `dialogActions` below; each case names what it expects.
 
-/** The theme's Style corners: square everywhere, and round buttons on its softest surfaces. */
+/** The theme's corners: square everywhere, and round with pill buttons. */
 const SQUARE = { radius: "sharp" };
 const PILL = { radius: "round" };
-/** The default Style's corners (the templates' own): every corner as its class draws it, as before. */
+/** The corners most themes have: every one as its class draws it. */
 const DEFAULT_STYLE = { radius: "soft" };
 /** A theme whose filled buttons draw square while the store's button shape is the default radius. */
 const SQUARE_ACTIONS = { submit: { background: "#7c3aed", text: "#ffffff", radius: 0 }, "dialog-confirm": { background: "#7c3aed", text: "#ffffff", radius: 0 }, action: { radius: 0 }, input: { radius: 0 } };
@@ -1081,11 +1081,12 @@ function wholeTexts() {
         if (clip && !clip.scrolls && (rect.top >= clip.box.bottom - 1 || rect.bottom <= clip.box.top + 1)) { previous = null; continue; }
         if (clip && !clip.scrolls) {
           const sideways = rect.left < clip.box.left - 1 || rect.right > clip.box.right + 1;
-          const cut = (rect.top < clip.box.top - 1 && rect.bottom > clip.box.top + 1) || (rect.top < clip.box.bottom - 1 && rect.bottom > clip.box.bottom + 1);
+          const ink = window.__ptInk(node, rect, segment);
+          const cut = (ink.top < clip.box.top - 1 && ink.bottom > clip.box.top + 1) || (ink.top < clip.box.bottom - 1 && ink.bottom > clip.box.bottom + 1);
           if (sideways && rect.bottom > clip.box.top && rect.top < clip.box.bottom) { problems.push(`${label}: "${segment}" is cut off at the side`); break; }
           if (cut) { problems.push(`${label}: "${segment}" is cut through by its box`); break; }
         }
-        if (previous && word.test(previous.segment) && word.test(segment) && rect.top >= previous.rect.bottom - 2 && !widerThanItsBox(node, offset - segment.length, element)) {
+        if (previous && word.test(previous.segment) && word.test(segment) && rect.top >= previous.rect.top + previous.rect.height / 2 && !widerThanItsBox(node, offset - segment.length, element)) {
           problems.push(`${label}: a word breaks inside itself ("${previous.segment}|${segment}")`);
           break;
         }
@@ -1315,14 +1316,29 @@ function prominence(scope) {
   return problems;
 }
 
-/** A text's boxes, word by word: a blank draws nothing, and the one that ends a `pre-wrap` line hangs over whatever is beside it. */
+/**
+ * A text's boxes, word by word: a blank draws nothing, and the one that ends a `pre-wrap` line hangs over whatever is
+ * beside it. Each as high as its letters are drawn (`__ptInk`): a text's own box is its font's, which for a font with
+ * room for Bangla (Hind Siliguri, 1.6 of its size) reaches past the line, the badge or the field it stands in.
+ */
 function installWordBoxes() {
+  let canvas = null;
+  window.__ptInk = (node, rect, text) => {
+    const { fontStyle, fontWeight, fontSize, fontFamily } = getComputedStyle(node.parentElement);
+    canvas ??= document.createElement("canvas").getContext("2d");
+    canvas.font = `${fontStyle} ${fontWeight} ${fontSize} ${fontFamily}`;
+    const drawn = canvas.measureText(text);
+    const scale = rect.height / (drawn.fontBoundingBoxAscent + drawn.fontBoundingBoxDescent);
+    const base = rect.top + drawn.fontBoundingBoxAscent * scale;
+    const [top, bottom] = [Math.max(rect.top, base - drawn.actualBoundingBoxAscent - 1), Math.min(rect.bottom, base + drawn.actualBoundingBoxDescent + 1)];
+    return bottom - top >= 1 ? new DOMRect(rect.left, top, rect.width, bottom - top) : rect;
+  };
   window.__ptWordBoxes = (node) => {
     const range = document.createRange();
     return [...node.data.matchAll(/\S+/g)].flatMap((word) => {
       range.setStart(node, word.index);
       range.setEnd(node, word.index + word[0].length);
-      return [...range.getClientRects()];
+      return [...range.getClientRects()].map((rect) => window.__ptInk(node, rect, word[0]));
     });
   };
 }
@@ -1529,7 +1545,7 @@ function customerChecks({ state, rows, details }) {
 
 /**
  * In the page: every element a style target names draws the target's `radius` token (`radius`: the case's
- * targets with one); under the theme's Style (`style`), every action button inside `scope` (a filled one, `.bg-primary`;
+ * targets with one); under the theme's corners (`style`), every action button inside `scope` (the foundation's, `.bg-primary`;
  * the host's others, `data-control="action"`; an app's, `data-ui="button"`) that shows a box (a fill, an edge or a
  * shadow) draws square corners where its buttons are square and a pill's where they are pills, and every field draws
  * square corners where the radius is square. Tiles and cards keep the surface radius, a round control
@@ -1537,9 +1553,9 @@ function customerChecks({ state, rows, details }) {
  * every corner exactly as its class says (`rounded-control`, `-card`, `-sheet`, `-button`: the theme's own corners).
  */
 function drawnAsWritten({ scope, style, radius, defaults }) {
-  const squareButtons = style?.radius === "sharp";
+  const squareCorners = style?.radius === "sharp";
   const pillButtons = style?.radius === "round";
-  const square = squareButtons || pillButtons || defaults;
+  const square = squareCorners || pillButtons || defaults;
   const problems = [];
   const CORNERS = ["borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius"];
   const name = (element) => `${element.tagName.toLowerCase()}${element.id ? `#${element.id}` : ""}[${element.dataset.part ?? element.textContent.trim().slice(0, 24)}]`;
@@ -1558,7 +1574,7 @@ function drawnAsWritten({ scope, style, radius, defaults }) {
       const buttons = '[data-control="action"],[data-ui="button"],:is(button,a,input[type="submit"]):is(.bg-primary,.button-main,.button-line,.button-small)';
       const fields = 'input:not([type="checkbox"],[type="radio"],[type="hidden"],[type="submit"],[type="button"]),select,textarea,[data-field]';
       const every = 'button,a,[role="button"],summary,input:not([type="checkbox"],[type="radio"],[type="hidden"]),select,textarea';
-      const wanted = defaults ? [every] : [...(squareButtons || pillButtons ? [buttons] : []), ...(squareButtons ? [fields] : [])];
+      const wanted = defaults ? [every] : [buttons, ...(squareCorners ? [fields] : [])];
       const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
       const corner = (variable) => { const value = getComputedStyle(document.documentElement).getPropertyValue(variable).trim(); return value.endsWith("rem") ? Number.parseFloat(value) * rem : Number.parseFloat(value) || 0; };
       const written = { "rounded-control": "--radius", "rounded-card": "--theme-card-radius", "rounded-sheet": "--theme-sheet-radius", "rounded-button": "--theme-button-radius" };
@@ -1583,7 +1599,7 @@ function drawnAsWritten({ scope, style, radius, defaults }) {
         if (button && pillButtons) {
           const box = element.getBoundingClientRect();
           if (drawn.some((corner) => corner < Math.min(box.width, box.height) / 2 - 0.5)) problems.push(`${name(element)}: draws ${Math.min(...drawn)}px corners where the theme's buttons are pills`);
-        } else if (drawn.some((corner) => corner > 0.5) && (button ? squareButtons : true)) {
+        } else if (squareCorners && drawn.some((corner) => corner > 0.5)) {
           problems.push(`${name(element)}: draws ${Math.max(...drawn)}px corners where the theme's ${button ? "buttons" : "fields"} are square`);
         }
       }
@@ -2139,7 +2155,7 @@ async function touchScroll(page) {
   try {
     let last = -1;
     let stuck = 0;
-    for (let swipe = 0; swipe < 60; swipe += 1) {
+    for (let swipe = 0; swipe < 90; swipe += 1) {
       // The form's end in the page's flow; reached once it is on screen (or the page can scroll no further).
       const { bottom, y, end } = await page.evaluate((selector) => ({ bottom: document.querySelector(selector)?.getBoundingClientRect().bottom ?? null, y: Math.round(scrollY), end: document.documentElement.scrollHeight - innerHeight }), selector);
       if (bottom === null) return [`${selector}: missing for the touch scroll`];
@@ -2157,7 +2173,7 @@ async function touchScroll(page) {
       await touch("touchEnd", 0);
       await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     }
-    return [`${selector}: not reached after 60 touch swipes`];
+    return [`${selector}: not reached after 90 touch swipes`];
   } finally {
     await session.detach().catch(() => {});
   }

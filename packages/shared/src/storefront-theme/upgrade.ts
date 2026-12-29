@@ -310,11 +310,21 @@ const V17_COLORS: Readonly<Record<string, string>> = {
   "card-foreground": "foreground", "popover-foreground": "foreground", "secondary-foreground": "foreground",
 };
 
-/** A private page's token values with the colours that went named as the one each repeated. */
-function elevenColorNames(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(elevenColorNames);
-  if (isRecord(value)) return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, elevenColorNames(entry)]));
-  return typeof value === "string" ? V17_COLORS[value] ?? value : value;
+/**
+ * A private page's token values with the colours that went: each as the one it repeated, or, in a theme that gave it a
+ * colour of its own (grey cards on a white page), as that colour itself, so the page keeps its look.
+ */
+function elevenColorNames(value: unknown, light: Json, dark: Json | null): unknown {
+  if (Array.isArray(value)) return value.map((entry) => elevenColorNames(entry, light, dark));
+  if (isRecord(value)) return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key,
+    // One colour a scheme: each name is of its own scheme's colours.
+    key === "light" ? elevenColorNames(entry, light, null) : key === "dark" ? elevenColorNames(entry, dark ?? light, null) : elevenColorNames(entry, light, dark)]));
+  const moved = typeof value === "string" ? V17_COLORS[value] : undefined;
+  if (moved === undefined) return value;
+  const own = (colors: Json) => typeof colors[value as string] === "string" && colors[value as string] !== colors[moved];
+  const color = (colors: Json) => colors[value as string] ?? colors[moved];
+  if (!own(light) && !(dark && own(dark))) return moved;
+  return dark ? { light: color(light), dark: color(dark) } : color(light);
 }
 
 /** Version 17 → 18: one foundation for every theme. The tokens that said how large, how dense and how framed become `grid`. */
@@ -340,7 +350,10 @@ function oneFoundation(document: Json): Json {
     };
   }
   const { privatePages } = next;
-  if (isRecord(privatePages) && "tokens" in privatePages) next.privatePages = { ...privatePages, tokens: elevenColorNames(privatePages.tokens) };
+  if (isRecord(privatePages) && "tokens" in privatePages) {
+    const { colors, darkColors } = isRecord(document.tokens) ? document.tokens : {} as Json;
+    next.privatePages = { ...privatePages, tokens: elevenColorNames(privatePages.tokens, isRecord(colors) ? colors : {}, isRecord(darkColors) ? darkColors : null) };
+  }
   return mapSectionLists(next, (list) => Array.isArray(list)
     ? list.map((section) => isRecord(section) && typeof section.keptFrom === "string" ? { ...section, keptFrom: V17_TEMPLATES[section.keptFrom] ?? section.keptFrom } : section)
     : list);
