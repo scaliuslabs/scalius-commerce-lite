@@ -153,7 +153,7 @@ function OrderDateCell({ order, people, dateField }: { order: OrderListItem; peo
       <span className="flex items-center gap-1.5">
         <OrderNumberLink order={order} overNote />
         <AttentionMarker order={order} />
-        <RowPresence people={people} className="w-0 grow" />
+        <RowPresence people={people} className="w-0 flex-1" />
       </span>
       <ListDate value={order[dateField]} className="block" />
     </div>

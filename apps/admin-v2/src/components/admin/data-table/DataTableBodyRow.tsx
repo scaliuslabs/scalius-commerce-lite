@@ -109,7 +109,10 @@ export function DataTableHeadCell<TData extends TableRowData>({
       // INDEX_CELL's padding, written out for the class checker.
       className={cn("px-1.5 first:ps-3 last:pe-3", size !== undefined && "w-(--column-width)", holdWidth && "min-w-(--column-min)")}
       style={{
-        ...style,
+        "--pin-min": style?.["--pin-min"],
+        "--pin-start": style?.["--pin-start"],
+        "--primary-min": style?.["--primary-min"],
+        "--column-max": style?.["--column-max"],
         "--column-width": size === undefined ? undefined : `${size}px`,
         "--column-min": holdWidth ? `${layoutColumnOf(column).minWidth}px` : undefined,
       } as CSSProperties}

@@ -24,7 +24,7 @@ export const SELECT_COLUMN = "select";
 export const ACTIONS_COLUMN = "actions";
 
 /** The row menu: a 28px button with the cell's 6px and the table's 12px edge. */
-export const ACTIONS_WIDTH = 46;
+const ACTIONS_WIDTH = 46;
 
 /** A column's share of the layout, from its `meta` (see `ServerColumnMeta`). */
 export interface LayoutColumn {
