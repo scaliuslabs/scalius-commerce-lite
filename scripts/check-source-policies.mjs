@@ -302,6 +302,7 @@ export const policies = [
     allow: {
       "packages/core/src/modules/orders/admin/list.ts": "staff",
       "packages/core/src/modules/orders/admin/detail.ts": "staff, with the buyer's name beside it",
+      "packages/core/src/modules/orders/admin/line-answers.ts": "the staff timeline, and the cart apps price",
       "apps/api/src/routes/admin/orders/detail.ts": "staff, with the buyer's name beside it",
       "apps/api/src/agent-access/approval-records.ts": "staff",
       "packages/core/src/modules/warranty/claims.ts": "staff's claims, and a claim's subject as staff file it",

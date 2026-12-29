@@ -12,7 +12,7 @@
 import type { BatchItem } from "drizzle-orm/batch";
 import { safeBatch } from "@scalius/database/client";
 import { eq } from "drizzle-orm";
-import { orderItems, orders } from "@scalius/database/schema";
+import { orderItems, currentLineEntries, orders } from "@scalius/database/schema";
 import {
     GIFT_CARD_LINE_PROPERTY_KEYS,
     buildGiftCardIssueStatements,
@@ -80,7 +80,7 @@ export const giftCardFulfiller: AutoFulfiller = {
             baseUnitPriceMinor: orderItems.baseUnitPriceMinor,
             unitPriceMinor: orderItems.unitPriceMinor,
             propertiesPriceMinor: orderItems.propertiesPriceMinor,
-            properties: orderItems.properties,
+            properties: currentLineEntries,
         }).from(orderItems).where(inJsonArray(orderItems.id, context.lines.map((line) => line.orderItemId))).all();
         const itemById = new Map(items.map((item) => [item.id, item]));
         // A recipient's phone typed without its country code is read as the cart checked it.

@@ -17,11 +17,12 @@ import { assertContactWriteAllowed } from "./contact-access";
 import { orderDeliveryChangeSchema } from "./orders/delivery-change";
 import { idempotencyKeyHeaderSchema } from "./idempotency";
 import { OrderResource, readOrderResource } from "./order-resource";
+import { updateAppLineInputs } from "./order-line-inputs";
 import { requestActorId } from "./request-actor";
 import { orderBillingAddressInputSchema, orderBillingFieldsOf, orderShippingFieldsOf, postalAddressLinesInputSchema } from "../../schemas/postal-address";
 import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { ok } from "../../utils/api-response";
-import { ValidationError } from "../../utils/api-error";
+import { AppError, ValidationError } from "../../utils/api-error";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
@@ -158,6 +159,38 @@ app.openapi(createRoute({
   const orderId = c.req.valid("param").id;
   const { deliveryChange } = await updateOrderDetails(db, orderId, orderDetailsEditOf(body), requestActorId(c));
   return ok(c, { order: await readOrderResource(db, orderId), deliveryChange });
+});
+
+const lineInputsBody = z.object({
+  expectedRevision: z.number().int().min(1).openapi({
+    description: "The order `revision` you read; a change since is refused with 409 `order_revision_conflict`. The same answers again change nothing and are never refused for it.",
+  }),
+  inputs: z.record(z.string().min(1).max(64), z.string().max(4_000).nullable())
+    .refine((inputs) => Object.keys(inputs).length > 0 && Object.keys(inputs).length <= 10, "Send one to ten answers.")
+    .openapi({ description: "Your own line inputs by the key your manifest gives them (`from`, not `<app id>.from`): the new answer, or null to clear one that is optional. Those left out stay." }),
+}).strict();
+
+app.openapi(createRoute({
+  operationId: "dashboard.resources.orders.update_line_inputs",
+  permission: PERMISSIONS.ORDERS_EDIT,
+  agent: { principals: ["app"], revision: "required", batch: "forbidden" },
+  when: "Use when an app moves its own answer on a placed order's item (a booking's date, an engraving) at the same price.",
+  method: "patch",
+  path: "/orders/{id}/lines/{lineId}/inputs",
+  tags: ["App API - Orders"],
+  summary: "Change your app's answers on an order's line",
+  description: "Changes what the buyer answered to your own `checkout.lineInputs` on one line, paid or not, and nothing else: the price, the quantity and the stock stay. Only answers the line carries; another app's or the merchant's are never reached. A new answer passes the input's own checks as at checkout (400 `validation_error`); your `cart.validate` is not asked, because you are the one changing it. 409 `line_input_changes_price` when an app would charge the order otherwise with the new answer; 409 `order_line_locked` once anything was sent, the order is closed or archived, a courier is being booked, or its invoice is issued. The order's timeline names your app with the old and the new answer, `order.updated` follows, and the receipt, the account, messages and packing show the new one. Answers the order.",
+  request: { params: z.object({ id: z.string().min(1).max(128), lineId: z.string().min(1).max(128) }), headers: idempotencyKeyHeaderSchema, body: jsonBody(lineInputsBody) },
+  responses: { 200: jsonResponse("The order", successEnvelope(z.object({ order: OrderResource }))) },
+  errors: [409, 503],
+}), async (c) => {
+  const plugin = c.get("pluginPrincipal");
+  if (!plugin) throw new AppError(403, "app_principal_required", "Only an app changes its own answers.");
+  const db = c.get("db");
+  const { id: orderId, lineId } = c.req.valid("param");
+  const { expectedRevision, inputs } = c.req.valid("json");
+  await updateAppLineInputs(c, { orderId, lineId, appId: plugin.pluginId, answers: inputs, expectedRevision });
+  return ok(c, { order: await readOrderResource(db, orderId) });
 });
 
 const orderTags = z.array(z.string().max(200));

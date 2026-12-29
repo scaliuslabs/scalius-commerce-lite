@@ -4,7 +4,7 @@
 // branches on which courier it is.
 import { cashForDueMinor } from "@scalius/shared/currency-policy";
 import { orderDueMinor } from "@scalius/shared/order-due";
-import { DEFAULT_SHIPPING_PROFILE_ID, deliveryProviders, deliveryShipments, orders, orderItems, products, productVariants, shippingProfiles, ShipmentStatus, type Order } from "@scalius/database/schema";
+import { DEFAULT_SHIPPING_PROFILE_ID, deliveryProviders, deliveryShipments, orders, orderItems, currentLineEntries, products, productVariants, shippingProfiles, ShipmentStatus, type Order } from "@scalius/database/schema";
 import { fromMinor } from "@scalius/shared/money";
 import { DELIVERY_HIERARCHY_COUNTRY } from "@scalius/shared/markets";
 import { takesCashAtDoor } from "@scalius/shared/order-admin-actions";
@@ -538,7 +538,7 @@ export async function readParcel(
       id: orderItems.id,
       from,
       variantId: orderItems.variantId,
-      properties: orderItems.properties,
+      properties: currentLineEntries,
       unitPriceMinor: orderItems.unitPriceMinor,
       quantity: orderItems.quantity,
       left: unitsLeftSql(),

@@ -1,0 +1,129 @@
+// An app changes its own answer on a placed order: the rentals example through
+// the real checkout, payment and stable API, on D1 and PostgreSQL
+// (order-line-answers.d1.test.ts, order-line-answers.postgres-native.test.ts).
+import { sql } from "drizzle-orm";
+import { expect, it } from "vitest";
+import { eraseCustomer } from "@scalius/core/modules/customers";
+import { recordOrderFulfilment } from "@scalius/core/modules/fulfilment";
+import { findOrderMessageContext } from "@scalius/core/modules/notifications";
+import { issueInvoice, listOrderTimeline, updateOrderStatus } from "@scalius/core/modules/orders";
+import { processPaymentConfirmed } from "@scalius/core/modules/payments";
+import { businessDocument } from "@scalius/core/modules/settings";
+import { readOrderRepresentations } from "../events/representations";
+import { UNPAID_CODE_ENV, type UnpaidCodeStore } from "../routes/storefront-orders/unpaid-code.scenario";
+import { callPluginOperation } from "./api-call";
+import { chargeStores } from "./order-charges.fixture";
+import { setPluginCustomFieldValues } from "./custom-fields";
+import { manifest } from "../../../../packages/plugin-sdk/examples/rentals/src/index";
+import { pluginTestCtx } from "./testing/fixtures";
+
+const day = (n: number) => `2027-01-${String(n).padStart(2, "0")}`;
+const rent = (from: number, to: number, extra: Array<{ key: string; value: string }> = []) => ({
+  items: [{ cartKey: "line:0", productId: "p_tea", variantId: "v_tea", quantity: 1, price: 500 * (to - from), properties: [{ key: "acme.rentals.from", value: day(from) }, { key: "acme.rentals.to", value: day(to) }, ...extra] }],
+});
+
+export function orderLineAnswerTests(open: () => Promise<UnpaidCodeStore> | UnpaidCodeStore): void {
+  const { shopWith, buy } = chargeStores(open);
+  type Shop = Awaited<ReturnType<typeof shopWith>>;
+
+  async function rented(options: Parameters<typeof shopWith>[0] = {}) {
+    const shop = await shopWith({ ...options, apps: { "acme.rentals": {}, ...options.apps } });
+    await setPluginCustomFieldValues(shop.db, "acme.rentals", manifest.customFields as never, "product", "p_tea", { deposit_percent: 25 });
+    // 3 days × ৳500 + ৳60 = ৳1,560; a quarter now.
+    const { quoted, placed } = await buy(shop, "stripe", rent(10, 13));
+    if (!options.rows) expect(quoted.due).toMatchObject({ type: "deposit", nowMinor: 39_000, laterMinor: 117_000 });
+    await processPaymentConfirmed(shop.db, { orderId: placed.orderId, provider: "stripe", amountMinor: quoted.due.nowMinor, currency: "BDT", providerRef: `dep_${placed.orderId}`, secondaryRef: `ch_${placed.orderId}` });
+    return { shop, orderId: placed.orderId, lineId: await shop.line(placed.orderId) };
+  }
+  const read = async (shop: Shop, orderId: string) => (await readOrderRepresentations(shop.db, [orderId]))[0]!;
+  const answers = async (shop: Shop, orderId: string) => Object.fromEntries((await read(shop, orderId)).lines[0]!.properties.map((entry) => [entry.key, entry.value]));
+  async function change(shop: Shop, orderId: string, lineId: string, inputs: Record<string, string | null>, more: { revision?: number; app?: string; key?: string } = {}) {
+    return callPluginOperation({
+      pluginId: more.app ?? "acme.rentals", version: "0.1.0", operationId: "orders.update_line_inputs", db: shop.db, env: shop.env, ctx: pluginTestCtx(),
+      input: { path: { id: orderId, lineId }, body: { expectedRevision: more.revision ?? Number((await shop.order(orderId)).version), inputs }, idempotencyKey: more.key ?? `move-${crypto.randomUUID()}` },
+    });
+  }
+
+  it("moves a part-paid booking to other days at the same price, says so everywhere, and touches no money or stock", async () => {
+    const { shop, orderId, lineId } = await rented();
+    const before = await shop.order(orderId);
+    const stock = async () => (await shop.db.all(sql`SELECT stock, reserved_stock FROM product_variants WHERE id = 'v_tea'`))[0];
+    const held = await stock();
+    await shop.run("INSERT INTO event_demand (filter) VALUES ('order.updated') ON CONFLICT DO NOTHING");
+    const heard = async () => Number((await shop.db.all<{ n: number }>(sql`SELECT COUNT(*) AS n FROM event_outbox WHERE topic = 'order.updated' AND resource_id = ${orderId}`))[0]!.n);
+    const heardBefore = await heard();
+    const moved = await change(shop, orderId, lineId, { from: day(20), to: day(23) }, { key: "move-one-1" });
+    expect(moved, JSON.stringify(moved)).toMatchObject({ ok: true, status: 200 });
+    expect(await answers(shop, orderId)).toMatchObject({ "acme.rentals.from": day(20), "acme.rentals.to": day(23) });
+
+    const after = await shop.order(orderId);
+    expect({ ...after, version: 0, updated_at: 0 }).toEqual({ ...before, version: 0, updated_at: 0 });
+    expect(Number(after.version)).toBe(Number(before.version) + 1);
+    expect(await stock()).toEqual(held);
+    expect(await heard()).toBe(heardBefore + 1);
+    // The message and the page read the new days, and what was sold stays on record.
+    const message = await findOrderMessageContext({ orderId, type: "order_confirmed", data: {} } as never, shop.db);
+    expect(JSON.stringify(message!.facts)).toContain(day(20));
+    expect(JSON.stringify(message!.facts)).not.toContain(day(10));
+    expect(String((await shop.db.all<{ sold: string }>(sql`SELECT properties AS sold FROM order_items WHERE id = ${lineId}`))[0]!.sold)).toContain(day(10));
+    // The history names the app, the old answer and the new one.
+    const line = (await listOrderTimeline(shop.db, orderId, "owner")).find((event) => event.kind === "details_edited");
+    expect(line).toMatchObject({ actorId: "app:acme.rentals", data: { answers: [{ label: "From", from: day(10), to: day(20) }, { label: "To", from: day(13), to: day(23) }] } });
+
+    // The same request again, and the same answers under an old revision, change nothing.
+    expect(await change(shop, orderId, lineId, { from: day(20), to: day(23) }, { key: "move-one-1", revision: Number(before.version) })).toMatchObject({ ok: true });
+    expect(await change(shop, orderId, lineId, { from: day(20) }, { revision: Number(before.version) })).toMatchObject({ ok: true });
+    expect(Number((await shop.order(orderId)).version)).toBe(Number(after.version));
+  });
+
+  it("refuses an answer that would cost otherwise, is malformed, or is not the app's own", async () => {
+    const { shop, orderId, lineId } = await rented({ rows: [{ key: "tip", title: "Tip", amountMinor: 3_000, taxable: false }] });
+    const refused = (inputs: Record<string, string | null>, more?: Parameters<typeof change>[4]) => change(shop, orderId, lineId, inputs, more);
+    expect(await refused({ to: day(14) })).toMatchObject({ ok: false, status: 409, error: { code: "line_input_changes_price" } });
+    expect(await refused({ from: "2027-01-10 or later" })).toMatchObject({ ok: false, status: 400, error: { code: "validation_error" } });
+    expect(await refused({ colour: "red" })).toMatchObject({ ok: false, status: 400 });
+    expect(await refused({ from: day(11) }, { revision: 1 })).toMatchObject({ ok: false, status: 409, error: { code: "order_revision_conflict" } });
+    expect(await change(shop, orderId, "item_of_nobody", { from: day(11) })).toMatchObject({ ok: false, status: 404 });
+    // Another app never reaches these answers.
+    expect((await refused({ from: day(11) }, { app: "acme.charges" })).ok).toBe(false);
+    expect(await answers(shop, orderId)).toMatchObject({ "acme.rentals.from": day(10), "acme.rentals.to": day(13) });
+  });
+
+  it("refuses once the invoice is issued, the goods left, or the order is closed, and says which", async () => {
+    const { shop, orderId, lineId } = await rented();
+    const reason = async () => (await change(shop, orderId, lineId, { from: day(20), to: day(23) })) as { error: { code: string; details: { reason: string } } | null };
+    await shop.run(`UPDATE orders SET archived_at = 1 WHERE id = '${orderId}'`);
+    expect(await reason()).toMatchObject({ error: { code: "order_line_locked", details: { reason: "archived" } } });
+    await shop.run(`UPDATE orders SET archived_at = NULL WHERE id = '${orderId}'`);
+    const over = await rented();
+    await over.shop.run(`UPDATE orders SET status = 'cancelled' WHERE id = '${over.orderId}'`);
+    expect(await change(over.shop, over.orderId, over.lineId, { from: day(20), to: day(23) })).toMatchObject({ error: { code: "order_line_locked", details: { reason: "closed" } } });
+    await updateOrderStatus(shop.db, orderId, "confirmed");
+    const billed = await rented();
+    await updateOrderStatus(billed.shop.db, billed.orderId, "confirmed");
+    await businessDocument.write(billed.shop.db, { companyName: "Acme Rentals" });
+    await issueInvoice(billed.shop.db, billed.orderId, { operationKey: "invoice-one-1", expectedOrderVersion: Number((await billed.shop.order(billed.orderId)).version) } as never, "owner");
+    expect(await change(billed.shop, billed.orderId, billed.lineId, { from: day(20), to: day(23) })).toMatchObject({ error: { code: "order_line_locked", details: { reason: "invoiced" } } });
+    await recordOrderFulfilment(shop.db, orderId, { kind: "ship", requestKey: "send-1", sendUnpaid: true } as never, { type: "admin", id: null });
+    expect(await reason()).toMatchObject({ error: { code: "order_line_locked", details: { reason: "shipped" } } });
+  });
+
+  it("lets one of two changes made at the same moment through", async () => {
+    const { shop, orderId, lineId } = await rented();
+    const revision = Number((await shop.order(orderId)).version);
+    const both = await Promise.all([[20, 23], [24, 27]].map(([from, to]) => change(shop, orderId, lineId, { from: day(from!), to: day(to!) }, { revision })));
+    expect(both.filter((answer) => answer.ok)).toHaveLength(1);
+    expect(both.find((answer) => !answer.ok)).toMatchObject({ status: 409, error: { code: "order_revision_conflict" } });
+    expect(Number((await shop.order(orderId)).version)).toBe(revision + 1);
+  });
+
+  it("clears the new answer and its history with the buyer's erasure", async () => {
+    const { shop, orderId, lineId } = await rented();
+    await change(shop, orderId, lineId, { from: day(20), to: day(23) });
+    await shop.run(`UPDATE orders SET status = 'completed' WHERE id = '${orderId}'`);
+    const customer = String((await shop.order(orderId)).customer_id);
+    await eraseCustomer(shop.db, { customerId: customer, actorId: "owner", env: shop.env as never, encryptionKey: UNPAID_CODE_ENV.CREDENTIAL_ENCRYPTION_KEY });
+    const [kept] = await shop.db.all(sql`SELECT properties, answers, (SELECT group_concat(data, ' ') FROM order_events WHERE order_id = ${orderId}) AS history FROM order_items WHERE id = ${lineId}`);
+    expect(JSON.stringify(kept)).not.toMatch(/2027-01/);
+  });
+}

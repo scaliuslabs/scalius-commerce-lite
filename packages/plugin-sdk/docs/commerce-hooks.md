@@ -679,6 +679,23 @@ For a renewal, or a deposit now and the rest later. Core runs no subscription lo
 | Declared in | `checkout.purchaseOptions` (up to 10) | `checkout.lineInputs` (up to 10) |
 | You must answer it in `cart.line_prices` | Yes, or checkout is refused | Only if it costs something |
 
+### Changing your answer after the order
+
+`orders.update_line_inputs` (scope `write_orders`) changes your own line inputs on one line of a placed order, paid or not: a booking's date, an engraving. Nothing else moves, so it is refused when the new answer would cost otherwise (`line_input_changes_price`) and once anything was sent, the order is closed or its invoice issued (`order_line_locked`, `details.reason`).
+
+```ts fragment
+await ctx.api.call("orders.update_line_inputs", {
+  path: { id: orderId, lineId },
+  body: { expectedRevision: order.revision, inputs: { from: "2027-01-20", to: "2027-01-23" } },
+  idempotencyKey: `move:${lineId}:2027-01-20`,
+});
+```
+
+- `inputs` takes your manifest's own keys. `null` clears an optional answer; those you leave out stay. Only answers the line carries can change, never a buyer's files nor a choice the buyer must agree to.
+- The answer passes the input's own checks. Your `cart.validate` does not run: check your own records first.
+- The order's history names your app with both answers, `order.updated` fires, and the receipt, the account and later messages show the new one.
+- **Your record and the order are two writes.** Hold the new thing in your record, then change the order, then let the old thing go. Stopped anywhere, both are held and running it again finishes; when the order refuses, give the new one back. [`rentals`](../examples/rentals/src/index.ts) does exactly this in a job, whose tries are the running again (`move_booking`).
+
 ### Purchase options
 
 Each is `{ key, title, description? }`.

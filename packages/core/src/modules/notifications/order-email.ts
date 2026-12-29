@@ -2,7 +2,7 @@ import { isEmailAddress } from "@scalius/shared/text-scan";
 import { countryDisplayName, usesDeliveryHierarchy } from "@scalius/shared/address";
 import { addressRulesFor, formatAddressLines } from "@scalius/shared/address-metadata";
 import { safeBatch, type Database } from "@scalius/database/client";
-import { deliveryShipments, orderPayments, orderReturnLines, orders, orderItems, paymentPlans } from "@scalius/database/schema";
+import { deliveryShipments, orderPayments, orderReturnLines, orders, orderItems, currentLineEntries, paymentPlans } from "@scalius/database/schema";
 import { asBuyerReads, buyerLineNames, cameBackSql, foldBuyerOrderLines, parcelItemsSql, type ParcelItem, readOrderCharges, readParcelItems, refundedMinorSql, returnedNotChargedMinorSql, returnOwedMinorSql, unitsLeftSql } from "../order-kernel";
 import { orderGiftCardTendersColumn, orderGiftCardTendersFromJson } from "../gift-cards";
 import { orderDiscountLineStatements, resolveOrderDiscountLines } from "../promotions";
@@ -202,7 +202,7 @@ function orderFactStatements(db: Database, input: OrderMessageInput) {
     quantity: orderItems.quantity,
     unitPriceMinor: orderItems.unitPriceMinor,
     lineSubtotalMinor: orderItems.lineSubtotalMinor,
-    properties: orderItems.properties,
+    properties: currentLineEntries,
     fulfillmentType: orderItems.fulfillmentType,
     // Null with the line's other columns when the order has none.
     left: sql<number>`CASE WHEN ${orderItems.id} IS NOT NULL THEN ${unitsLeftSql()} END`.mapWith(Number),

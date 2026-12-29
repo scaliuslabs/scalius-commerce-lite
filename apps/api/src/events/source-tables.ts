@@ -6,6 +6,7 @@
 export const EVENT_SOURCE_TABLES: ReadonlySet<string> = new Set([
   "orders",
   "order_amendments",
+  "order_items",
   "order_fulfillments",
   "order_fulfillment_lines",
   "order_refunds",

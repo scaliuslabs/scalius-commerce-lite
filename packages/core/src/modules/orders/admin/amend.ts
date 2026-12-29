@@ -4,6 +4,7 @@ import {
     firstCustomerAddressId,
     orders,
     orderItems,
+    currentLineEntries,
     orderAmendments,
     orderInvoices,
     orderReturns,
@@ -194,7 +195,7 @@ async function loadRetainedUnitPrices(db: Database, orderId: string) {
         quantity: orderItems.quantity,
         unitPriceMinor: orderItems.unitPriceMinor,
         fulfillmentType: orderItems.fulfillmentType,
-        properties: orderItems.properties,
+        properties: currentLineEntries,
         propertiesPriceMinor: orderItems.propertiesPriceMinor,
         baseUnitPriceMinor: orderItems.baseUnitPriceMinor,
     }).from(orderItems).where(eq(orderItems.orderId, orderId)).all();
@@ -677,7 +678,7 @@ export async function confirmManualOrderAmendment(
                     ...itemValues,
                     productImageMediaId: preparedItem.item.productImageMediaId,
                     fulfillmentType: preparedItem.item.fulfillmentType,
-                    properties: preparedItem.item.properties,
+                    soldProperties: preparedItem.item.properties,
                     propertiesPriceMinor: preparedItem.item.propertiesPriceMinor,
                     baseUnitPriceMinor: preparedItem.item.baseUnitPriceMinor,
                     // An added line freezes its SKU's effective warranty, as at checkout.

@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "1b042a99-283b-4e26-a6c9-12ef2d610e44",
-  "prevId": "4b31963f-ac58-4f2d-978f-0a3639cb7268",
+  "id": "b5b4b496-c0db-43eb-b977-6ae450e3c1f8",
+  "prevId": "1b042a99-283b-4e26-a6c9-12ef2d610e44",
   "tables": {
     "account": {
       "name": "account",
@@ -10650,6 +10650,13 @@
         },
         "properties": {
           "name": "properties",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "answers": {
+          "name": "answers",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

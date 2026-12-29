@@ -9,6 +9,7 @@ import {
   customers,
   media,
   orderItems,
+  currentLineEntries,
   orders,
 } from "@scalius/database/schema";
 import { storedObjectKeyUrl } from "@scalius/core/integrations/storage";
@@ -604,7 +605,7 @@ export async function getAgentStorefrontReceipt(
       discountAmountMinor: orderItems.discountAmountMinor,
       taxableAmountMinor: orderItems.taxableAmountMinor,
       taxAmountMinor: orderItems.taxAmountMinor,
-      properties: orderItems.properties,
+      properties: currentLineEntries,
     }).from(orderItems)
       .leftJoin(media, eq(media.id, orderItems.productImageMediaId))
       .where(eq(orderItems.orderId, orderId)),

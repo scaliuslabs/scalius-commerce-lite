@@ -73,24 +73,25 @@ const holdsText = (column: SQLWrapper): SQL => sql`(${column} IS NOT NULL AND ${
 const holdsReason = (column: SQLWrapper): SQL => and(holdsText(column), notInArray(column as SQL, [...REFUND_REASON_CODES]))!;
 
 /**
- * An order line's frozen entries without what the buyer typed or uploaded:
+ * An order line's entries, as sold and as an app changed them, without what the buyer typed or uploaded:
  * the entry keeps its label and price ("Engraving, +5.00") and reads the
  * marker, a gift card's recipient included. A choice from a list, a ticked
  * box, a bundle, a purchase option and an add-on's title say what was sold and
  * stay; an add-on's detail lines (an app's text about the choice) go.
  */
-function scrubLineEntries(db: Database, scope: ErasureTextScope): SQLiteBatchItem {
+function scrubLineEntries(db: Database, scope: ErasureTextScope, stored: "soldProperties" | "answers"): SQLiteBatchItem {
+  const column = orderItems[stored];
   const field = (path: string): SQL => sql`json_extract(entry.value, ${sql.raw(`'$.${path}'`)})`;
   const typed = sql`(${field("type")} NOT IN ('select', 'checkbox') AND ${field("key")} NOT IN (${LINE_BUNDLE_PROPERTY_KEY}, ${LINE_PURCHASE_OPTION_PROPERTY_KEY}, ${LINE_ADJUSTMENT_PROPERTY_KEY}))`;
   return db.update(orderItems).set({
-    properties: sql`(SELECT json_group_array(json(CASE
+    [stored]: sql`(SELECT json_group_array(json(CASE
         WHEN ${typed} THEN json_remove(json_set(entry.value, '$.value', ${ERASED_TEXT}, '$.displayValue', ${ERASED_TEXT}), '$.details')
         ELSE json_remove(entry.value, '$.details') END))
-      FROM (SELECT line_entry.value AS value FROM json_each(${orderItems.properties}) AS line_entry ORDER BY CAST(line_entry.key AS INTEGER)) AS entry)`,
+      FROM (SELECT line_entry.value AS value FROM json_each(${column}) AS line_entry ORDER BY CAST(line_entry.key AS INTEGER)) AS entry)`,
   }).where(and(
     scope.orderIdSet(orderItems.orderId),
-    isNotNull(orderItems.properties),
-    sql`EXISTS (SELECT 1 FROM json_each(${orderItems.properties}) AS entry
+    isNotNull(column),
+    sql`EXISTS (SELECT 1 FROM json_each(${column}) AS entry
       WHERE json_type(entry.value, '$.details') IS NOT NULL
         OR (${typed} AND (${field("value")} <> ${ERASED_TEXT} OR ${field("displayValue")} <> ${ERASED_TEXT})))`,
   )) as unknown as SQLiteBatchItem;
@@ -99,7 +100,7 @@ function scrubLineEntries(db: Database, scope: ErasureTextScope): SQLiteBatchIte
 /**
  * The order's timeline keeps each line, its kind, time and amounts. Its words
  * go: comments, notes and reasons, the buyer's reason repeated in a request's
- * facts, and the fields an app wrote beside its message. The platform's own
+ * facts, the fields an app wrote beside its message, and an answer it changed. The platform's own
  * text stays: a refund's reason code, and why stock is held.
  */
 function scrubTimeline(db: Database, scope: ErasureTextScope): SQLiteBatchItem {
@@ -111,10 +112,11 @@ function scrubTimeline(db: Database, scope: ErasureTextScope): SQLiteBatchItem {
     data: sql`CASE
       WHEN ${has("request_submitted", "$.reason")} THEN json_remove(${orderEvents.data}, '$.reason')
       WHEN ${has("app_event", "$.fields")} THEN json_remove(${orderEvents.data}, '$.fields')
+      WHEN ${has("details_edited", "$.answers")} THEN json_remove(${orderEvents.data}, '$.answers')
       ELSE ${orderEvents.data} END`,
   }).where(and(
     scope.orderIdSet(orderEvents.orderId),
-    or(words, has("request_submitted", "$.reason"), has("app_event", "$.fields")),
+    or(words, has("request_submitted", "$.reason"), has("app_event", "$.fields"), has("details_edited", "$.answers")),
   )) as unknown as SQLiteBatchItem;
 }
 
@@ -211,7 +213,8 @@ export function scrubOrderText(db: Database, scope: ErasureTextScope): SQLiteBat
   // The cards they own, and the cards they bought: the recipient and the message are what they typed.
   const theirCards = foundByAny(giftCards.id, inIds(giftCards.customerId), orderIdSet(giftCards.sourceOrderId));
   return [
-    scrubLineEntries(db, scope),
+    scrubLineEntries(db, scope, "soldProperties"),
+    scrubLineEntries(db, scope, "answers"),
     scrubTimeline(db, scope),
     // Returns and requests keep their lines, quantities and decisions.
     db.update(orderReturns).set({ reason: ERASED_TEXT, notes: null })

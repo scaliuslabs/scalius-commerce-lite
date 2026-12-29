@@ -54,7 +54,10 @@ function editDetail(data: Record<string, unknown>, t: DetailT, money: (amount: n
   const delivery = data.delivery as { from?: unknown; to?: unknown; method?: unknown } | undefined;
   const charge = delivery ? { from: money(count(delivery.from)), to: money(count(delivery.to)) } : null;
   const method = text(delivery?.method);
+  // An app moved its own answer: "From: 10 Jan → 12 Jan".
+  const answers = (Array.isArray(data.answers) ? data.answers : []) as Array<{ label?: unknown; from?: unknown; to?: unknown }>;
   return [
+    ...answers.map((answer) => `${text(answer.label) ?? ""}: ${text(answer.from) ?? ""} → ${text(answer.to) ?? "—"}`),
     ...(parts.length > 0 ? [t("timeline.changed", { fields: formatList(parts, getLocale()) })] : []),
     ...(charge ? [method ? t("timeline.deliveryChargeMethod", { ...charge, method }) : t("timeline.deliveryCharge", charge)] : []),
   ].join(" · ") || null;
@@ -110,7 +113,8 @@ export function describeTimelineEvent(
     }
     case "details_edited":
       return {
-        text: data.total === undefined ? t("timeline.detailsEdited")
+        text: Array.isArray(data.answers) || data.orderItemId !== undefined ? t("timeline.answersChanged", { item: text(data.item) ?? "" })
+          : data.total === undefined ? t("timeline.detailsEdited")
           : t("timeline.orderEdited", { from: money(count(data.previousTotal)), to: money(count(data.total)) }),
         detail: editDetail(data, t, money),
       };

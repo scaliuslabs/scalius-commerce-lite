@@ -18,7 +18,7 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
-import { customerPaymentMethods, orderItems, type CustomerPaymentMethodStatus } from "@scalius/database/schema";
+import { customerPaymentMethods, orderItems, currentLineEntries, type CustomerPaymentMethodStatus } from "@scalius/database/schema";
 import { readLinePurchaseOptions, readOrderLineProperties, LINE_PURCHASE_OPTION_PROPERTY_KEY } from "@scalius/shared/line-properties";
 import { purchaseOptionAppId } from "@scalius/shared/plugins/ids";
 import type { Database } from "@scalius/database/client";
@@ -116,7 +116,7 @@ export interface KeptMethodTerms {
 
 /** The purchase options an order's lines were bought with, in the words its buyer read. Empty: its payment keeps no method. */
 export async function readKeptMethodTerms(db: Database, orderId: string): Promise<KeptMethodTerms[]> {
-  const lines = await db.select({ properties: orderItems.properties }).from(orderItems).where(eq(orderItems.orderId, orderId)).all();
+  const lines = await db.select({ properties: currentLineEntries }).from(orderItems).where(eq(orderItems.orderId, orderId)).all();
   const terms = new Map<string, KeptMethodTerms>();
   for (const line of lines) {
     for (const entry of readOrderLineProperties(line.properties)) {
@@ -141,7 +141,7 @@ function purchaseOptionTitleOf(properties: string | null, option: string): strin
  * apps (or none) own nothing: no app may charge that method, only staff.
  */
 export async function readSavedPaymentMethodOwner(db: Database, orderId: string): Promise<SavedPaymentMethodOwner> {
-  const lines = await db.select({ properties: orderItems.properties }).from(orderItems).where(eq(orderItems.orderId, orderId)).all();
+  const lines = await db.select({ properties: currentLineEntries }).from(orderItems).where(eq(orderItems.orderId, orderId)).all();
   const options = new Map<string, string | null>();
   for (const line of lines) {
     for (const option of readLinePurchaseOptions(line.properties)) {

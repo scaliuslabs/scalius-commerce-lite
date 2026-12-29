@@ -34661,6 +34661,95 @@ export type PutApiV1AdminResourcesPriceListsByIdPricesResponses = {
 
 export type PutApiV1AdminResourcesPriceListsByIdPricesResponse = PutApiV1AdminResourcesPriceListsByIdPricesResponses[keyof PutApiV1AdminResourcesPriceListsByIdPricesResponses];
 
+export type PatchApiV1AdminResourcesOrdersByIdLinesByLineIdInputsData = {
+    body: {
+        /**
+         * The order `revision` you read; a change since is refused with 409 `order_revision_conflict`. The same answers again change nothing and are never refused for it.
+         */
+        expectedRevision: number;
+        /**
+         * Your own line inputs by the key your manifest gives them (`from`, not `<app id>.from`): the new answer, or null to clear one that is optional. Those left out stay.
+         */
+        inputs: {
+            [key: string]: string | null;
+        };
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        id: string;
+        lineId: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/resources/orders/{id}/lines/{lineId}/inputs';
+};
+
+export type PatchApiV1AdminResourcesOrdersByIdLinesByLineIdInputsErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+    /**
+     * Service unavailable
+     */
+    503: ErrorResponse;
+};
+
+export type PatchApiV1AdminResourcesOrdersByIdLinesByLineIdInputsError = PatchApiV1AdminResourcesOrdersByIdLinesByLineIdInputsErrors[keyof PatchApiV1AdminResourcesOrdersByIdLinesByLineIdInputsErrors];
+
+export type PatchApiV1AdminResourcesOrdersByIdLinesByLineIdInputsResponses = {
+    /**
+     * The order
+     */
+    200: {
+        success: true;
+        data: {
+            order: OrderResource;
+        };
+    };
+};
+
+export type PatchApiV1AdminResourcesOrdersByIdLinesByLineIdInputsResponse = PatchApiV1AdminResourcesOrdersByIdLinesByLineIdInputsResponses[keyof PatchApiV1AdminResourcesOrdersByIdLinesByLineIdInputsResponses];
+
 export type PutApiV1AdminResourcesOrdersByIdTagsData = {
     body: {
         tags: Array<string>;

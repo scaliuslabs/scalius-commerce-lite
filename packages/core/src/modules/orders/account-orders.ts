@@ -20,6 +20,7 @@ import {
     media,
     notificationOutbox,
     orderItems,
+    currentLineEntries,
     orderPayments,
     orderSupportRequests,
     orders,
@@ -110,7 +111,7 @@ export function buildCustomerOrderItemDetailProjection() {
         fulfillmentType: orderItems.fulfillmentType,
         fulfilledQuantity: orderItems.fulfilledQuantity,
         fulfillableQuantity: unitsLeftSql(),
-        properties: orderItems.properties,
+        properties: currentLineEntries,
         propertiesPriceMinor: orderItems.propertiesPriceMinor,
         baseUnitPriceMinor: orderItems.baseUnitPriceMinor,
         createdAt: sql<number>`CAST(${orderItems.createdAt} AS INTEGER)`,
@@ -613,7 +614,7 @@ export async function getCustomerOrders(
                     productSlug: products.slug,
                     productImageObjectKey: publishedMediaObjectKey(),
                     productImageStatus: media.status,
-                    properties: orderItems.properties,
+                    properties: currentLineEntries,
                 })
                 .from(orderItems)
                 .leftJoin(products, eq(products.id, orderItems.productId))

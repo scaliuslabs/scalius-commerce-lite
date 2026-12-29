@@ -863,6 +863,11 @@ export interface StableOperations {
     input: { path: { id: string }; body: { expectedRevision: number; contact?: { name?: string; email?: string | null; phone?: string }; shippingAddress?: { countryCode: string; company?: string | null; line1: string; line2?: string | null; dependentLocality?: string | null; locality?: string | null; adminArea?: string | null; postalCode?: string | null; placeIds?: { city?: string | null; zone?: string | null; area?: string | null } }; billingAddress?: { countryCode: string; company?: string | null; line1?: string | null; line2?: string | null; dependentLocality?: string | null; locality?: string | null; adminArea?: string | null; postalCode?: string | null; placeIds?: { city?: string | null; zone?: string | null; area?: string | null }; name?: string | null } | null; deliveryCharge?: "update" | "keep" }; idempotencyKey?: string };
     data: { order: StableSchemas["OrderResource"]; deliveryChange: { currencyCode: string; currentMinor: number; currentMethodName: string | null; offered: { methodId: string; methodName: string; methodDescription: string | null; baseMinor: number; amountMinor: number } | null; applied: boolean; locked: "invoice" | "deposit" | "refunded" | "held" | "paying" | "tax" | "discount" | "cash" | (string & {}) | null; after: { totalAmountMinor: number; balanceDueMinor: number; giveBackMinor: number } | null } | null };
   };
+  /** PATCH /api/v1/admin/resources/orders/{id}/lines/{lineId}/inputs */
+  "orders.update_line_inputs": {
+    input: { path: { id: string; lineId: string }; body: { expectedRevision: number; inputs: Record<string, string | null> }; idempotencyKey?: string };
+    data: { order: StableSchemas["OrderResource"] };
+  };
   /** GET /api/v1/admin/resources/pages */
   "pages.list": {
     input: { query?: { cursor?: string; limit?: number; updatedSince?: string; contentType?: "page" | "article"; trashed?: "true" | "false" } };

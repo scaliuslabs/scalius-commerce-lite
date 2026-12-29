@@ -26850,6 +26850,33 @@
    "status": 409,
    "meaning": "The stock transfer changed since its revision was read."
   },
+  "order_line_locked": {
+   "status": 409,
+   "meaning": "The order's line can no longer be changed: details.reason says why. `shipped` and `part_sent`: something was sent; `closed`, `archived`; `busy`: a courier booking is running, try again in a minute; `invoiced`: its invoice is issued and names the old answer.",
+   "details": {
+    "type": "object",
+    "properties": {
+     "reason": {
+      "type": "string",
+      "enum": [
+       "shipped",
+       "part_sent",
+       "closed",
+       "archived",
+       "busy",
+       "invoiced"
+      ]
+     }
+    },
+    "required": [
+     "reason"
+    ]
+   }
+  },
+  "line_input_changes_price": {
+   "status": 409,
+   "meaning": "The new answer would change what the apps charge for the order, so nothing changed."
+  },
   "order_revision_conflict": {
    "status": 409,
    "meaning": "The order changed since the revision the write named (`expectedRevision`) was read, or before the write committed."

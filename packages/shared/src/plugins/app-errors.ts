@@ -106,6 +106,8 @@ export const APP_ERROR_CODES = {
   purchase_order_revision_conflict: { status: 409, meaning: "The purchase order changed since its revision was read." },
   purchase_order_state_conflict: { status: 409, meaning: "The purchase order's status refuses the write (an ordered one's lines, a received or cancelled one)." },
   inventory_transfer_revision_conflict: { status: 409, meaning: "The stock transfer changed since its revision was read." },
+  order_line_locked: { status: 409, meaning: "The order's line can no longer be changed: details.reason says why. `shipped` and `part_sent`: something was sent; `closed`, `archived`; `busy`: a courier booking is running, try again in a minute; `invoiced`: its invoice is issued and names the old answer.", details: fields({ reason: { type: "string", enum: ["shipped", "part_sent", "closed", "archived", "busy", "invoiced"] } }) },
+  line_input_changes_price: { status: 409, meaning: "The new answer would change what the apps charge for the order, so nothing changed." },
   order_revision_conflict: { status: 409, meaning: "The order changed since the revision the write named (`expectedRevision`) was read, or before the write committed." },
   stock_version_conflict: { status: 409, meaning: "The SKU's stock changed since the stockVersion the write named (`expectedStockVersion`) was read (a stock write, a counted line of a stock command); a bulk run lists the SKU in its failures with this code.", details: fields({ variantId: id }, ["variantId"]) },
   admin_order_create_request_mismatch: {

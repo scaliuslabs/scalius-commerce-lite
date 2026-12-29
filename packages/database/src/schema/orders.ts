@@ -541,8 +541,13 @@ export const orderItems = sqliteTable("order_items", {
      * Only the ledger moves it; never write it directly.
      */
     fulfilledQuantity: integer("fulfilled_quantity").notNull().default(0),
-    /** Frozen buyer inputs `[{key,type,label,value,displayValue,priceMinor}]` (JSON); immutable. */
-    properties: text("properties"),
+    /**
+     * Buyer inputs as they were sold `[{key,type,label,value,displayValue,priceMinor}]` (JSON); immutable.
+     * What they say now is `currentLineEntries`: every reader takes that.
+     */
+    soldProperties: text("properties"),
+    /** The same entries once an app changed its own answer on the placed order (orders/line-answers.ts); null: as sold. */
+    answers: text("answers"),
     /** Sum of the property surcharges in `unitPriceMinor`; immutable. */
     propertiesPriceMinor: integer("properties_price_minor").notNull().default(0),
     /** Unit price before surcharges (the product/variant sale applies to it only). */
@@ -564,7 +569,7 @@ export const orderItems = sqliteTable("order_items", {
     ),
     check(
         "order_items_properties_check",
-        sql`${table.properties} IS NULL OR (json_valid(${table.properties}) AND length(${table.properties}) <= 65536)`,
+        sql`${table.soldProperties} IS NULL OR (json_valid(${table.soldProperties}) AND length(${table.soldProperties}) <= 65536)`,
     ),
     check("order_items_properties_price_nonnegative", sql`${table.propertiesPriceMinor} >= 0`),
     // Live recommendations read a co-buy order's products from this covering index.
@@ -582,6 +587,9 @@ export const orderItems = sqliteTable("order_items", {
         .where(sql`${table.fulfillmentType} IN ('digital', 'gift_card') AND ${table.fulfilledQuantity} < ${table.quantity}`),
     // Trigger: order_items_warranty_immutable.
 ]);
+
+/** A line's entries as they are now (receipt, account, messages, packing, invoice, apps): in the column's place in a select. */
+export const currentLineEntries = sql<string | null>`COALESCE(${orderItems.answers}, ${orderItems.soldProperties})`;
 
 /** One live real-order/product pair, independent of duplicate order lines. */
 export const recommendationOrderProducts = sqliteTable("recommendation_order_products", {

@@ -603,7 +603,7 @@ function orderRowStatements(db: Database, plan: OrderPlan, customer: OrderCustom
                 taxAmountMinor: count("tx"),
                 fulfilledQuantity: sql`0`,
                 fulfillmentType: field("f"),
-                properties: field("pr"),
+                soldProperties: field("pr"),
                 propertiesPriceMinor: count("pp"),
                 baseUnitPriceMinor: count("b"),
                 warrantyRevisionId: currentWarrantyRevisionSql(field("v")),
