@@ -258,7 +258,7 @@ A target is a **box** (a surface that holds other things), a **field** (its own 
 | `gift-card` | The gift card form | box (`card`), holds fields | where `gift-card` sits |
 | `payment-method` | One payment method's card | box (`card`) | where `payment` sits |
 | `payment-chosen` | The method the buyer chose (drawn over `payment-method`) | box | `payment-method` |
-| `payment-details` | The chosen method's details: its notice, the provider's surface, the terms and Pay | box | `payment-chosen`; with `tiles`, where `payment` sits |
+| `payment-details` | The chosen method's details, under all the methods: its notice, the provider's surface, the terms and Pay | box | where `payment` sits |
 
 The payment provider's own surface (`data-part="gateway"`: its card form, its frame) has no target: it keeps the store's colours, and nothing of yours covers or reorders it. The provider's mark keeps its white badge.
 

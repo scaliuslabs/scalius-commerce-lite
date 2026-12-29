@@ -605,8 +605,9 @@ const CHECKOUT_STYLES: Record<string, PrivateStyleSpec> = {
   // One payment method, and the one the buyer chose (drawn after it, so it wins where both reach).
   "payment-method": { selector: '[data-part="payment-method"]', tokens: [...BOX_TOKENS], kind: "box", surface: "background", ink: "foreground", part: "payment" },
   "payment-chosen": { selector: '[data-part="payment-method"][data-chosen]', tokens: ["background", "text", "muted", "border", "border-width", "shadow"], kind: "box", surface: "under", ink: "foreground", on: "payment-method" },
-  // The chosen method's details (its notice, Pay, the terms): in its card, or (`tiles`) under the grid on what the methods stand on.
-  "payment-details": { selector: '[data-part="payment-details"]', tokens: ["background", "text", "muted", "link", "error", "border", "border-width", "radius", "padding"], kind: "box", surface: "under", ink: "foreground", on: "payment-chosen", outside: ["tiles"] },
+  // The chosen method's details (its notice, Pay, the terms): under all the methods, on what they stand on, so that no
+  // method moves when another is chosen.
+  "payment-details": { selector: '[data-part="payment-details"]', tokens: ["background", "text", "muted", "link", "error", "border", "border-width", "radius", "padding"], kind: "box", surface: "under", ink: "foreground", part: "payment" },
   submit: {
     selector: '[data-part="pay"]', tokens: [...BUTTON_TOKENS], kind: "control", surface: "primary", ink: "primary-foreground", on: "payment-details", boundary: "fill", hostSize: 16, hostWeight: 600, typeFrom: "action",
     outranks: { why: "Pay is the page's one filled action: never smaller or lighter than the store's other filled buttons", over: { action: ["size", "weight"] } },

@@ -185,7 +185,8 @@ const narrow = arranged ? arranged.frame === "narrow" : top;
           <div class="h-16 animate-pulse rounded-card border border-border bg-muted/50" aria-hidden="true"></div>
           <span class="sr-only" role="status">{copy.loadingPaymentMethodsText}</span>
         </div>
-        {tiles && <div id={PAYMENT_CHOICE_DETAILS_ID} class="mt-3 space-y-3 empty:hidden"></div>}
+        {/* The one place of what the chosen method asks and of Pay, under all the methods: no row moves when another is chosen. */}
+        <div id={PAYMENT_CHOICE_DETAILS_ID} class="mt-group empty:hidden"></div>
         </Fragment>
 
         <div slot="parking" id="paymentActionParking" class="hidden">

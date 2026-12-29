@@ -66,7 +66,6 @@ import {
   clearPaymentChoices,
   handlePaymentChoiceKeyDown,
   paymentChoiceDetails,
-  paymentChoiceStyle,
   placePaymentChoice,
 } from "./payment-choices";
 import { readLastPlacedOrderId, rememberSubmittedCart } from "./submitted-cart";
@@ -1011,7 +1010,6 @@ function drawPaymentChoices(
 ): void {
   const stripeSection = document.getElementById("stripeSection");
   const singleMethod = shown.length === 1;
-  const style = paymentChoiceStyle(container, shown.length);
   // The arrow keys choose through the same function a click does, never a synthetic click:
   // the theme editor's frame takes clicks for selecting parts (its inspector), not a method.
   const byControl = new Map<HTMLElement, CheckoutConfig["gateways"][number]>();
@@ -1027,7 +1025,6 @@ function drawPaymentChoices(
       label: presentation.buyerLabel,
       single: singleMethod,
       first: index === 0,
-      style,
     });
     if (parts.control instanceof HTMLButtonElement) {
       byControl.set(parts.control, gw);
@@ -1035,7 +1032,7 @@ function drawPaymentChoices(
       parts.control.addEventListener("keydown", (event) => handlePaymentChoiceKeyDown(event, chooseControl));
     }
     if (gw.id === "stripe" && stripeSection) parts.details.appendChild(stripeSection);
-    placePaymentChoice(container, parts, style);
+    placePaymentChoice(container, parts);
   });
 }
 
@@ -1094,10 +1091,8 @@ async function renderGateways(repricedAway = false): Promise<void> {
   container.setAttribute("aria-busy", "false");
   const restoredMethod = readCheckoutPaymentSelection();
   const initialGateway =
-    eligibleGateways.find((gateway) => gateway.id === restoredMethod) ??
-    eligibleGateways.find(
-      (gateway) => gateway.id === checkoutConfig?.activeDefaultMethod,
-    ) ?? eligibleGateways[0];
+    // The buyer's own choice, else the merchant's first.
+    eligibleGateways.find((gateway) => gateway.id === restoredMethod) ?? eligibleGateways[0];
   if (initialGateway) await selectMethod(initialGateway.id, initialGateway, repricedAway);
 }
 
@@ -1127,6 +1122,15 @@ async function selectMethod(
     showError(checkoutCopy.paymentMethodUnavailableMessage);
     setPayButton(checkoutCopy.paymentMethodUnavailableText, true);
     return;
+  }
+  // Pay stands in its place at once, working, whatever this method still has to load; the last one's notes go.
+  const keepsNote = document.getElementById("keepsMethodNote");
+  redirectNote?.classList.add("hidden");
+  keepsNote?.classList.add("hidden");
+  stripeSection?.classList.add("hidden");
+  if (actionHost) {
+    if (actionHost.parentElement !== details) details.appendChild(actionHost);
+    actionHost.classList.remove("hidden");
   }
 
   // Courier rates may charge differently for cash collection, and a store app
@@ -1163,10 +1167,6 @@ async function selectMethod(
   }
 
   if (testNotice && testNotice.parentElement !== details) details.prepend(testNotice);
-  if (actionHost) {
-    if (actionHost.parentElement !== details) details.appendChild(actionHost);
-    actionHost.classList.remove("hidden");
-  }
   testNotice?.classList.toggle(
     "hidden",
     methodId === "cod" || gw.flow === "deferred" || gw.testMode !== true,
@@ -1177,7 +1177,6 @@ async function selectMethod(
     redirectNote.classList.toggle("hidden", !redirectMessage);
   }
 
-  const keepsNote = document.getElementById("keepsMethodNote");
   if (keepsNote) {
     const note = keepsMethodNote(authoritativeTaxQuote?.keepsPaymentMethod, { id: methodId, label: choicePresentation(gw).buyerLabel }, checkoutCopy);
     redraw(keepsNote, []);
@@ -1189,11 +1188,7 @@ async function selectMethod(
     keepsNote.classList.toggle("hidden", !note);
   }
 
-  if (methodId === "stripe") {
-    stripeSection?.classList.remove("hidden");
-  } else {
-    stripeSection?.classList.add("hidden");
-  }
+  if (methodId === "stripe") stripeSection?.classList.remove("hidden");
 
   // Delegate to handler's onSelect if present
   if (handler?.onSelect) {
