@@ -48,7 +48,7 @@ function takenBefore(order: OrderOfParcel, back: readonly BackLine[], returns: R
 }
 
 /** The press, what it does in words, and the question before it where one is asked. */
-export function useParcelPress({ order, shipmentId, courier }: { order: OrderOfParcel; shipmentId: string; courier: string }) {
+export function useParcelPress({ order, shipmentId, courier }: { order: OrderOfParcel; shipmentId: string; /** null: your own rider, for whom staff speak. */ courier: string | null }) {
   const t = useMessages(parcelMessages);
   const o = useMessages(orderDetailMessages);
   const mutation = useParcelBack();
@@ -71,6 +71,7 @@ export function useParcelPress({ order, shipmentId, courier }: { order: OrderOfP
   /** Said before the press: goods of this parcel's lines that came back before it. */
   const before = (back: readonly BackLine[]) => takenBefore(order, back, data?.returns ?? []).map((line) => t("parcelBack.takenBefore", line)).join(" ");
   const way = asked?.way;
+  const unsaid = courier === null ? null : t("parcelBack.confirmHelp", { courier });
   return {
     pending: mutation.isPending,
     press,
@@ -84,8 +85,8 @@ export function useParcelPress({ order, shipmentId, courier }: { order: OrderOfP
           onOpenChange={setOpen}
           title={t(way === "nothing" ? "parcelBack.nothingTitle" : "parcelBack.confirmTitle")}
           description={way === "nothing" ? t("parcelBack.nothingHelp")
-            : way === "again" ? t("parcelBack.againConfirmHelp", { courier })
-              : [t("parcelBack.confirmHelp", { courier }), before(asked.back), effect(asked.back)].filter(Boolean).join(" ")}
+            : [unsaid, ...(way === "again" ? [t("parcelBack.againConfirmHelp")] : [before(asked.back), effect(asked.back)])].filter(Boolean).join(" ")}
+          variant={way === "nothing" ? "destructive" : "default"}
           confirmLabel={way === "nothing" ? t("parcelBack.nothing") : way === "again" ? t("parcelBack.again") : o("parcelBack")}
           isLoading={mutation.isPending}
           onConfirm={() => press(asked.way, asked.count)}

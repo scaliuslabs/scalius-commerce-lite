@@ -1,4 +1,4 @@
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { CANCELLABLE_SHIPMENT_STATUSES, isSettledShipment } from "@scalius/shared/shipment-state";
 import { Button } from "~/components/ui/button";
 import { useOpenedOnce } from "~/hooks/use-opened-once";
@@ -19,24 +19,29 @@ export function cancellableCourier(order: Pick<Order, "deliveryProviders">, ship
 
 /** Whether every parcel still with a courier can be cancelled there: then that is the way to cancel the order. */
 export function bookingsCanBeCancelled(order: Pick<Order, "shipments" | "deliveryProviders">): boolean {
-  const open = (order.shipments ?? []).filter((shipment) => !isSettledShipment(shipment.status));
+  const open = openParcels(order);
   return open.length > 0 && open.every((shipment) => cancellableCourier(order, shipment) !== null);
 }
+
+export const openParcels = (order: Pick<Order, "shipments">) => (order.shipments ?? []).filter((shipment) => !isSettledShipment(shipment.status));
 
 /**
  * Asks the courier to cancel a booked parcel. Anything but its yes leaves the
  * parcel where it is, so staff read what may still happen to it, its cash
  * included, and what they can do meanwhile.
  */
-export function CancelBooking({ orderId, shipmentId, courier, cash }: {
+export function CancelBooking({ orderId, shipmentId, courier, cash, askedFor }: {
   orderId: string;
   shipmentId: string;
   courier: string;
   /** What the rider collects at the door, formatted; null when it is paid. */
   cash: string | null;
+  /** "Cancel booking" was pressed on the status card: each press its own number. */
+  askedFor?: number | undefined;
 }) {
   const t = useMessages(orderDetailMessages);
   const [confirming, setConfirming] = useState(false);
+  useEffect(() => { if (askedFor !== undefined) setConfirming(true); }, [askedFor]);
   const opened = useOpenedOnce(confirming);
   const mutation = useCancelBooking();
   const answer = mutation.data;
