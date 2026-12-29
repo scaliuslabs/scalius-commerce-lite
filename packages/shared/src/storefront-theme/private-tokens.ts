@@ -1423,7 +1423,9 @@ const IN_SCOPE = /* @__PURE__ */ (() => `:is(${[...TOKEN_SCOPE, ...TOKEN_SCOPE.m
  */
 export const PRIVATE_TOKEN_MODE_CLASSES: Readonly<Record<string, readonly [declaration: string, state?: string]>> = /* @__PURE__ */ (() => Object.fromEntries([
   ...["bg-background", "bg-muted", "bg-muted/40", "bg-muted/50", "bg-muted/60", "bg-primary", "bg-primary/10", "bg-primary/5", "bg-destructive", "bg-destructive/10",
-    "bg-success/10", "bg-warning/10", "dark:bg-background",
+    "bg-success/10", "bg-warning/10", "dark:bg-background", "lg:bg-muted",
+    // The receipt's mark: its own row's ink on what is around it.
+    "bg-foreground",
     // The foundation's own (theme-foundation.css): a button, a field, a box. Their lines and states: FOUNDATION_CSS.
     "button-main", "button-line", "button-small", "chip", "field", "field-form", "box-fill", "lg:box-fill",
   ].map((name) => [name, ["background-color:transparent"]] as const),
@@ -1452,6 +1454,7 @@ export const PRIVATE_TOKEN_MODE_CLASSES: Readonly<Record<string, readonly [decla
   ["ring-border", ["--tw-ring-color:var(--pt-b)"]],
   ["ring-destructive", ["--tw-ring-color:var(--pt-e)"]],
   ["accent-primary", ["accent-color:var(--pt-l)"]],
+  ["accent-foreground", ["accent-color:var(--pt-t)"]],
   ["focus-visible:outline-ring", ["outline-color:var(--pt-r)", ":focus-visible"]],
   ["has-[:focus-visible]:outline-ring", ["outline-color:var(--pt-r)", ":has(:focus-visible)"]],
   ...["focus-visible:ring-ring", "focus-visible:ring-ring/30"].map((name) => [name, ["--tw-ring-color:var(--pt-r)", ":focus-visible"]] as const),
