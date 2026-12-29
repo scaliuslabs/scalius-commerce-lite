@@ -8965,6 +8965,7 @@ export type ThemeAppSurfaces = {
         id: string;
         name: string;
         description: string | null;
+        sells: Array<string>;
         theme: {
             [key: string]: unknown;
         };

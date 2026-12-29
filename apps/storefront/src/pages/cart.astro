@@ -874,7 +874,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
               </div>
               {contactFields.email === "optional" && (
                 <FoldField label={cartWords.addEmail} id="emailFold">
-                  <FormField for="customerEmail" label={emailLabel} required={contactFields.email === "required"} errorId="customerEmail-error">
+                  <FormField for="customerEmail" label={emailLabel} errorId="customerEmail-error">
                     <input
                       type="email"
                       id="customerEmail"
@@ -883,7 +883,6 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
                       inputmode="email"
                       aria-describedby="customerEmail-error"
                       maxlength="254"
-                      required={contactFields.email === "required"}
                       placeholder={copy.customerEmailPlaceholder}
                     />
                   </FormField>
