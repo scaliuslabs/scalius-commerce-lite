@@ -125,6 +125,8 @@ interface RequestPreview {
   resolution: Promise<ThemePreviewResolution>;
   /** The read of the draft's sections this page starts with, by its key. */
   sections?: { key: string; data: Promise<HomepageSectionData | null> };
+  /** A document nobody saved, drawn in the draft's place (`previewDocument`). */
+  document?: StorefrontThemeDocument;
 }
 
 /** The sections a page's draft shows, as far as its address tells: the homepage's, a landing page's or a template's. */
@@ -159,12 +161,23 @@ export function startThemePreview(astro: { request: Request; locals: object }): 
   if (read) void previewSections(astro, read);
 }
 
+/** From here the request draws this document, which nobody saved, as its draft (`/theme-preview/look`). */
+export function previewDocument(astro: { request: Request; locals: object }, preview: ThemePreviewData, document: StorefrontThemeDocument): void {
+  const locals = astro.locals as ThemeLocals;
+  const { token } = requestThemePreview(astro)!;
+  locals.themePreview = { token, document, resolution: Promise.resolve({ state: "live", preview: { ...preview, theme: document } }) };
+  delete locals.storefrontTheme;
+}
+
 /** The draft's section data for a page (null: it could not be read). Read once while the page asks for what its address told. */
 export function previewSections(astro: { request: Request; locals: object }, read: ThemePreviewSectionsRead): Promise<HomepageSectionData | null> {
   const preview = requestThemePreview(astro);
   if (!preview) return Promise.resolve(null);
   const key = JSON.stringify([read.template, read.pageSlug, read.resource]);
-  if (preview.sections?.key !== key) preview.sections = { key, data: getThemePreviewHomepageSections(preview.token, { ...read, presence: getRuntimePresence() }) };
+  // The API knows the saved draft's sections only: an unsaved document sends its own.
+  const { document } = preview;
+  const sections = document && !read.pageSlug ? { sections: read.template ? document.pages.templates[read.template].sections : document.pages.home } : {};
+  if (preview.sections?.key !== key) preview.sections = { key, data: getThemePreviewHomepageSections(preview.token, { ...read, ...sections, presence: getRuntimePresence() }) };
   return preview.sections.data;
 }
 

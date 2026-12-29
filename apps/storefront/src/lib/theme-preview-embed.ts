@@ -6,6 +6,8 @@
  * shows the draft. And while the page its address names (`#/path`) is still
  * on its way, it shows the last picture of it: the page's own HTML without
  * scripts, which the bridge kept in this browser (theme-preview-bridge.ts).
+ * On the dashboard's word (`look`) it shows the store's home page in a theme
+ * nobody saved, drawn by `/theme-preview/look`: a picture as well.
  * The page holds nothing of the merchant's, so the browser keeps it for a
  * few minutes and the canvas opens on it at once.
  */
@@ -13,6 +15,7 @@ import { cspHashSource } from "@scalius/shared/http-security";
 import {
   THEME_EDITOR_SOURCE,
   THEME_PREVIEW_CODE,
+  THEME_PREVIEW_LOOK_PATH,
   THEME_PREVIEW_PICTURE_KEY,
   THEME_PREVIEW_PICTURES,
   THEME_PREVIEW_SOURCE,
@@ -28,9 +31,23 @@ const EMBED_SCRIPT = `(() => {
   if (!DASHBOARD || parent === window) return;
   const post = (message) => parent.postMessage(Object.assign({ source: ${json(THEME_PREVIEW_SOURCE)} }, message), DASHBOARD);
   let traded = false;
+  let asked = 0;
+  const look = async (theme) => {
+    const mine = asked += 1;
+    const answer = await fetch(${json(THEME_PREVIEW_LOOK_PATH)}, {
+      method: "POST", credentials: "same-origin", cache: "no-store", referrerPolicy: "no-referrer",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ theme }),
+    }).catch(() => null);
+    if (mine !== asked) return;
+    if (!answer || !answer.ok) return post({ type: answer && answer.status === 401 ? "expired" : "render-failed" });
+    const html = await answer.text();
+    if (mine === asked) await show(html);
+  };
   window.addEventListener("message", async (event) => {
     const message = event.data;
-    if (event.source !== parent || event.origin !== DASHBOARD || traded || !message || message.source !== ${json(THEME_EDITOR_SOURCE)} || message.type !== "code") return;
+    if (event.source !== parent || event.origin !== DASHBOARD || !message || message.source !== ${json(THEME_EDITOR_SOURCE)}) return;
+    if (message.type === "look") return look(message.theme);
+    if (traded || message.type !== "code") return;
     if (typeof message.code !== "string" || !(new RegExp(${json(THEME_PREVIEW_CODE.source)})).test(message.code)) return;
     traded = true;
     let expiresAt = null;
@@ -49,8 +66,9 @@ const EMBED_SCRIPT = `(() => {
   const picture = async () => {
     const path = decodeURIComponent(location.hash.slice(1));
     const kept = await (await caches.open(${json(THEME_PREVIEW_PICTURES)})).match(${json(THEME_PREVIEW_PICTURE_KEY)} + encodeURIComponent(path));
-    if (!kept) return;
-    const html = await kept.text();
+    if (kept) await show(await kept.text());
+  };
+  const show = async (html) => {
     const page = Document.parseHTMLUnsafe ? Document.parseHTMLUnsafe(html) : new DOMParser().parseFromString(html, "text/html");
     document.replaceChild(document.adoptNode(page.documentElement), document.documentElement);
     await inTime(Promise.all(Array.from(document.querySelectorAll("link[rel=stylesheet]"), (link) => link.sheet || loaded(link))), 1000);

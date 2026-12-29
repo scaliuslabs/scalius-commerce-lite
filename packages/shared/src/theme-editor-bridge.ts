@@ -21,7 +21,8 @@
  * Before any page, the embed page (`/theme-preview/embed`) speaks: it says
  * `embed`, takes the one-time code of a preview session, answers `session`
  * once the frame's cookie is set, and `picture` when it shows the last
- * picture of the page its address names (`#/path`).
+ * picture of the page its address names (`#/path`). Asked with `look`, it
+ * shows the store's home page as an unsaved theme draws it, a picture too.
  */
 
 export const THEME_EDITOR_SOURCE = "scalius-theme-editor";
@@ -38,6 +39,8 @@ export const THEME_PREVIEW_RENDER_PATH = "/theme-preview/render";
 export const THEME_PREVIEW_PAINT_PATH = "/theme-preview/paint";
 /** The page that takes a session's code and shows a page's last picture. */
 export const THEME_PREVIEW_EMBED_PATH = "/theme-preview/embed";
+/** Draws the store's home page with a theme nobody saved (the embed page's `look`). */
+export const THEME_PREVIEW_LOOK_PATH = "/theme-preview/look";
 /** Where the storefront keeps those pictures: this Cache Storage, in the dashboard's partition of its origin. */
 export const THEME_PREVIEW_PICTURES = "scalius-theme-pictures";
 /** The key a page's picture is kept under, before its encoded path (no request ever asks for it). */
@@ -103,6 +106,8 @@ export type ThemePreviewMessage =
 export type ThemeEditorCommand =
   /** A preview session's one-time code, to the embed page. */
   | { source: typeof THEME_EDITOR_SOURCE; type: "code"; code: string }
+  /** The home page as this theme draws it, to the embed page: a picture, not a page to edit. */
+  | { source: typeof THEME_EDITOR_SOURCE; type: "look"; theme: unknown }
   /** Start editing; `scrollY` restores the place a replaced frame showed. */
   | { source: typeof THEME_EDITOR_SOURCE; type: "connect"; inspector: boolean; scrollY: number | null }
   /** Inspector on: a click selects. Off: the page behaves as buyers see it. */
@@ -125,8 +130,8 @@ export type ThemeEditorCommand =
   | { source: typeof THEME_EDITOR_SOURCE; type: "render"; body: unknown; after: string | null };
 
 export type ThemeEditorMessage =
-  | Extract<ThemeEditorCommand, { type: "connect" | "code" }>
-  | (Exclude<ThemeEditorCommand, { type: "connect" | "code" }> & { seq?: number; revision?: number });
+  | Extract<ThemeEditorCommand, { type: "connect" | "code" | "look" }>
+  | (Exclude<ThemeEditorCommand, { type: "connect" | "code" | "look" }> & { seq?: number; revision?: number });
 
 function record(value: unknown): Record<string, unknown> | null {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : null;
