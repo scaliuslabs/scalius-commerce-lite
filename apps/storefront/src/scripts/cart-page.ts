@@ -766,7 +766,9 @@ export function startCartPage(abroad: Abroad | null = null): void {
       checkoutFormMessage.textContent = message;
       checkoutFormMessage.classList.remove("hidden");
       checkoutFormMessage.scrollIntoView?.({ behavior: "smooth", block: "center" });
-      (focusTarget ?? checkoutFormMessage).focus({ preventScroll: true });
+      // A button that is off takes no focus: the message does, so the keyboard and a screen reader stay where the words are.
+      const target = focusTarget instanceof HTMLButtonElement && focusTarget.disabled ? null : focusTarget;
+      (target ?? checkoutFormMessage).focus({ preventScroll: true });
     };
 
     const clearCheckoutFormError = () => {

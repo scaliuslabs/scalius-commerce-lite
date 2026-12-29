@@ -1288,6 +1288,17 @@ function renderCartRuleBanner(): boolean {
   return !banner.classList.contains("hidden");
 }
 
+/** The one line that holds the cart back, by name and in its own words ("Mug: Sold out. …"); the generic line until they have loaded. */
+function oneLineBlockedMessage(): string {
+  const generic = activeCheckoutCopy().cartItemChangedText;
+  const cartKey = Object.keys(cartValidationIssues)[0]!;
+  const item = cartStore.get().items[cartKey];
+  const words = item ? cartLineIssueText(cartKey, currentCartLineView(cartKey, item, false)) : generic;
+  if (!item?.name || words === generic) return generic;
+  const name = [...item.name];
+  return `${name.length > 40 ? `${name.slice(0, 40).join("").trimEnd()}…` : item.name}: ${words}`;
+}
+
 function cartBlockedMessage(): string {
   if (cartValidationGlobalError) return cartValidationGlobalError;
   if (cartIssueCount() === 0 && hasCartRuleErrors()) return activeCheckoutCopy().cartRulesBlockedText;
@@ -1296,7 +1307,7 @@ function cartBlockedMessage(): string {
   if (count <= 0) return "";
   if (cartValidationSummaryMessage) return cartValidationSummaryMessage;
   return count === 1
-    ? activeCheckoutCopy().cartItemChangedText
+    ? oneLineBlockedMessage()
     : checkoutText(activeCheckoutCopy().cartItemsNeedAttentionText, { count });
 }
 
@@ -1653,6 +1664,13 @@ function renderIssueAction(
   );
 }
 
+/** What stops a line, when it is its stock, in the drawer's words; null for any other issue. */
+const cartLineStockIssueText = (view: CartLineView) =>
+  view.stock && view.stock.state !== "at-limit" ? refusalWordsNow()?.cartLineStockText(view) ?? null : null;
+
+const cartLineIssueText = (cartKey: string, view: CartLineView) =>
+  cartLineStockIssueText(view) ?? [...new Set((cartValidationIssues[cartKey] ?? []).map((entry) => entry.message))].join(" ");
+
 /**
  * A line's issue under its quantity and price, whole (never clipped), with the
  * first issue's repair. A stock issue says the line's stock in the words the
@@ -1662,8 +1680,8 @@ function renderCartItemIssues(cartKey: string, describedBy: string, view: CartLi
   const issues = cartValidationIssues[cartKey] ?? [];
   const issue = issues[0];
   if (!issue) return "";
-  const stock = view.stock && view.stock.state !== "at-limit" ? refusalWordsNow()?.cartLineStockText(view) ?? null : null;
-  const message = stock ?? [...new Set(issues.map((entry) => entry.message))].join(" ");
+  const stock = cartLineStockIssueText(view);
+  const message = cartLineIssueText(cartKey, view);
   // Units his own unpaid order holds need no repair: that order is paid, or ended from the notice above the cart.
   const action = stock && refusalWordsNow()?.heldInOwnOrder() ? "" : renderIssueAction(cartKey, issue, describedBy);
   return `<div class="mt-1 flex flex-wrap items-center justify-between gap-x-3" role="alert" data-cart-line-issue data-part="line-issue">
@@ -1925,6 +1943,19 @@ function setLineDiscounts(next: Map<string, { discountMinor: number; quantity: n
   if (changed) paintCartLines();
 }
 
+/** A line as the latest check, quote and limits show it. */
+function currentCartLineView(cartKey: string, item: VariantCartItem, mixed: boolean): CartLineView {
+  const copy = activeCheckoutCopy();
+  return cartLineView(cartKey, item, {
+    discount: quotedLineDiscounts.get(cartKey),
+    quantityLimit: Object.prototype.hasOwnProperty.call(cartQuantityLimits, cartKey) ? cartQuantityLimits[cartKey] ?? null : "checking",
+    mixedFulfilment: mixed,
+    words: copy,
+    surchargeText: copy.customizationSurchargeText,
+    issues: cartValidationIssues[cartKey] ?? [],
+  });
+}
+
 function renderCartLine(
   cartKey: string,
   item: VariantCartItem,
@@ -1934,15 +1965,7 @@ function renderCartLine(
   mixed = false,
 ): string {
   const copy = activeCheckoutCopy();
-  const quantityKnown = Object.prototype.hasOwnProperty.call(cartQuantityLimits, cartKey);
-  const view = cartLineView(cartKey, item, {
-    discount: quotedLineDiscounts.get(cartKey),
-    quantityLimit: quantityKnown ? cartQuantityLimits[cartKey] ?? null : "checking",
-    mixedFulfilment: mixed,
-    words: copy,
-    surchargeText: copy.customizationSurchargeText,
-    issues: cartValidationIssues[cartKey] ?? [],
-  });
+  const view = currentCartLineView(cartKey, item, mixed);
   // A store app's rule about this line: under its controls, which name it for assistive technology.
   const ruleErrorsId = cartLineRuleErrorsId(position);
   const ruleBlock = renderCartLineRuleErrors(ruleErrors, ruleErrorsId);
