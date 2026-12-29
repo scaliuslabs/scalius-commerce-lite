@@ -266,10 +266,12 @@ const navigationData = layoutData?.navigation || [];
 const categoryTree = layoutData?.categoryTree ?? null;
 // No phone tab bar where the buyer is paying (the one list, cache-policy.ts), the theme's chrome
 // there included; the receipt and the account pages keep it. Every header draws the bar from this.
+/** In a market's or a language's folder too (`/en-in/products/…`). */
+const onProduct = /^\/(?:[^/]+\/)?products\//.test(Astro.url.pathname);
 const showMobileTabs = !hideHeader && !isPayingStorefrontPathname(Astro.url.pathname) && themeLayout.mobileNavigation === "tabs";
 // Where goods are added in the list itself (a basket, a menu), a phone keeps the cart under the thumb. A product's own
 // page has its buy row there.
-const showCartBar = !hideHeader && !isPayingStorefrontPathname(Astro.url.pathname) && !/\/products\//.test(Astro.url.pathname)
+const showCartBar = !hideHeader && !isPayingStorefrontPathname(Astro.url.pathname) && !onProduct
   && ["basket", "menu"].includes(storefrontTheme.tokens.grid);
 
 // The theme's brand images (the draft's under a preview): the tab icon, the
@@ -449,9 +451,7 @@ const htmlColorScheme = paint.colorScheme?.scheme;
 // the drawer mounts in the browser, so it reads them from the page. The default writes nothing.
 const drawerPlan = libraryPreview ? null : cartDrawerPlan(storefrontTheme, documentLanguage, privateAssetUrls(readStorefrontExtensions(layoutData?.appExtensions)));
 const pageStyle = privateStyle ?? "";
-const storefrontRouteKind = Astro.url.pathname.startsWith("/products/")
-  ? "product"
-  : "standard";
+const storefrontRouteKind = onProduct ? "product" : "standard";
 
 // Partytown loads only when an enabled script actually runs in it.
 const partytownBootstrap = analyticsScripts.some((script) => script.usePartytown)
