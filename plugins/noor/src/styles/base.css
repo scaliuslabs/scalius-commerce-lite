@@ -5,6 +5,8 @@
   /* The light table: the ground of every product photo, on the page's root so the store's own parts lie on it too. */
   --noor-table: var(--secondary);
   --noor-table-ink: var(--foreground);
+  /* The rating's amber, toward the page's ink until it shows (3 to 1). */
+  --noor-star: color-mix(in srgb, var(--theme-rating) 72%, var(--foreground));
 }
 /* Light in every colour scheme, since a photo is multiplied into it: the soft ground's own hue, never darker than this. */
 @supports (color: oklch(from red l c h)) {
@@ -173,9 +175,6 @@
 .noor-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 0.75rem 1.5rem; margin-block-end: var(--n-head); }
 .noor-head-copy { display: grid; gap: 0.5rem; min-inline-size: 0; max-inline-size: 44rem; }
 .noor-head-side { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.5rem; }
-.noor-head.is-center { flex-direction: column; align-items: center; text-align: center; }
-.noor-head.is-center .noor-head-copy { justify-items: center; }
-.noor-head.is-center .noor-lede { margin-inline: auto; }
 
 .noor-more {
   display: inline-flex;
@@ -281,14 +280,11 @@
 .noor-price [data-price-current] { font-weight: 600; }
 .noor-price [data-price-regular] { font-size: var(--n-14); color: var(--n-muted); }
 .noor-price:has([data-price-regular]) [data-price-current] { color: var(--n-sale); }
+/* The amount speaks, not the word before it. */
+.noor-price [data-price-from] { color: var(--n-muted); font-size: var(--n-14); font-weight: 400; }
 .noor-price:is(.is-large, .is-xl) { font-size: var(--n-20); }
 
-.noor-save { color: var(--n-sale); font-size: var(--n-14); font-weight: 600; }
 .noor-rating-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; font-size: var(--n-14); color: var(--n-muted); }
-
-.noor-checks { display: grid; gap: 0.5rem; }
-.noor-checks li { display: flex; gap: 0.75rem; align-items: flex-start; }
-.noor-checks .noor-icon { margin-block-start: 0.3em; }
 
 .noor-empty { padding: 1.5rem; border: 1px dashed var(--n-field); color: var(--n-muted); text-align: center; font-size: var(--n-14); }
 

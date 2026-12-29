@@ -51,6 +51,8 @@
 .noor-card:hover .noor-card-title a { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
 .noor-card-price, .noor-card-more { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.75rem; }
 .noor-card-more { align-items: center; min-block-size: 1.5rem; }
+/* A long fact shortens, so the rating keeps its place on the line. */
+.noor-card-more > .noor-card-note { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .noor-card-note, .noor-card-rating { font-size: var(--n-14); line-height: 1.5; color: var(--n-muted); }
 .noor-card-rating { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .noor-card-rating b { font-weight: 400; color: var(--n-star); }
@@ -120,22 +122,3 @@
   .noor-rail-nav .noor-round { pointer-events: auto; box-shadow: var(--n-shadow); }
   .noor-rail-nav .noor-round:disabled { opacity: 0; }
 }
-
-/* ── The store's own photos, on the same table ──────────────────────────── */
-
-/* The product page's gallery: the stage, the stacked photos and the thumbnails. */
-.noor-pdp-media :is([data-image-stage], .gallery-list > li, .thumbnail-btn) { isolation: isolate; }
-.noor-pdp-media :is([data-image-stage], .gallery-list > li, .thumbnail-btn) img { background: none; mix-blend-mode: multiply; filter: brightness(1.05); }
-
-/* The cart drawer: lines on the page with a thin rule between them, not cards on a tinted ground. */
-[data-private="cart-drawer"] [data-part="drawer-scroll"] { background: none; }
-[data-private="cart-drawer"] [data-part="line"] { padding: 0 0 1rem; border: 0; border-block-end: 1px solid var(--n-line); border-radius: 0; background: none; box-shadow: none; }
-[data-private="cart-drawer"] [data-part="line-image"] { inline-size: 4rem; block-size: auto; aspect-ratio: var(--theme-image-ratio, 4 / 5); border: 0; border-radius: 0; background: var(--n-table); isolation: isolate; }
-[data-private="cart-drawer"] [data-part="line-image"] img { mix-blend-mode: multiply; filter: brightness(1.05); }
-[data-private="cart-drawer"] [data-part="line-title"] { font-family: var(--n-text); font-size: var(--n-16); font-weight: 400; line-height: 1.4; }
-[data-private="cart-drawer"] [data-part="line-price"] { font-size: var(--n-16); font-weight: 600; }
-[data-private="cart-drawer"] [data-part="drawer-recommendations"] h3 { font-family: var(--n-text); font-size: var(--n-16); font-weight: 600; }
-[data-private="cart-drawer"] [data-part="drawer-recommendations"] ul { gap: 0.75rem; }
-/* The photo and its words share one link, so the link paints the table as tall as the photo's frame. */
-[data-private="cart-drawer"] [data-part="drawer-recommendations"] li > a { padding: 0; border: 0; border-radius: 0; background: linear-gradient(var(--n-table) 0 0) no-repeat 0 0 / 100% calc(7rem / (var(--theme-image-ratio, 4 / 5))); isolation: isolate; }
-[data-private="cart-drawer"] [data-part="drawer-recommendations"] li img { aspect-ratio: var(--theme-image-ratio, 4 / 5); border-radius: 0; background: none; object-fit: var(--theme-image-fit, contain); mix-blend-mode: multiply; filter: brightness(1.05); }

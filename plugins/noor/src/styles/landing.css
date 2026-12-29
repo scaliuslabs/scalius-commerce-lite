@@ -1,104 +1,113 @@
-/* ── Landing kit ───────────────────────────────────────────────────────────── */
+/* ── Landing kit: one product, one button ──────────────────────────────────── */
 
 .noor-lhero { display: grid; gap: 1.25rem; align-items: start; }
-@media (min-width: 56rem) {
-  .noor-lhero { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: clamp(2rem, 5vw, 4.5rem); }
+/* On phones the photo touches the bar above it. */
+@media (max-width: 47.99rem) { .noor-s-lhero:first-child { padding-block-start: 0; } }
+@media (min-width: 48rem) {
+  .noor-lhero { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(2rem, 6vw, 6rem); }
   .noor-lhero.is-flipped .noor-lhero-gallery { order: 2; }
-  .noor-lhero > .noor-lhero-gallery { position: sticky; inset-block-start: var(--noor-sticky); }
 }
-.noor-lhero-gallery { position: relative; display: grid; gap: 0.625rem; min-inline-size: 0; margin-inline: calc(var(--n-gutter) * -1); }
-@media (min-width: 40rem) { .noor-lhero-gallery { margin-inline: 0; } }
-.noor-lhero-photos { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; background: var(--n-soft); }
+/* The product whole, in the shop's one frame, as on its own page. */
+.noor-lhero-gallery { position: relative; display: grid; gap: 0.5rem; min-inline-size: 0; margin-inline: calc(var(--n-gutter) * -1); }
+@media (min-width: 48rem) {
+  .noor-lhero-gallery { margin-inline: 0; }
+  /* The shorter of the two waits beside the longer. */
+  .noor-lhero-gallery, .noor-lhero-info { position: sticky; inset-block-start: var(--noor-sticky); }
+}
+.noor-lhero-photos { display: flex; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
 .noor-lhero-photos::-webkit-scrollbar { display: none; }
-.noor-lhero-photos li { position: relative; flex: 0 0 100%; aspect-ratio: 1; max-block-size: 72svh; scroll-snap-align: start; }
-.noor-lhero-photos .noor-cover { position: absolute; inset: 0; }
-@media (min-width: 40rem) { .noor-lhero-photos { } }
+.noor-lhero-photos li { flex: 0 0 100%; scroll-snap-align: start; scroll-snap-stop: always; }
+.noor-lhero-gallery > .noor-badge { inset-inline-start: 0.5rem; }
 .noor-thumbs:not([hidden]) { display: flex; gap: 0.5rem; margin: 0; padding: 0 var(--n-gutter); overflow-x: auto; list-style: none; scrollbar-width: none; }
-@media (min-width: 40rem) { .noor-thumbs:not([hidden]) { padding: 0; } }
-.noor-thumbs button { position: relative; display: block; inline-size: 4rem; block-size: 4rem; padding: 0; overflow: hidden; border: 2px solid transparent; background: var(--n-soft); cursor: pointer; transition: border-color var(--n-press), opacity var(--n-press); opacity: 0.7; }
-.noor-thumbs button[aria-current="true"] { border-color: var(--n-ink); opacity: 1; }
+@media (min-width: 48rem) { .noor-thumbs:not([hidden]) { padding: 0; } }
+.noor-thumbs button { position: relative; display: block; inline-size: 3.5rem; block-size: 3.5rem; overflow: hidden; background: var(--n-table); cursor: pointer; }
+.noor-thumbs button::after { content: ""; position: absolute; inset: 0; border: 2px solid transparent; transition: border-color var(--n-press); }
+.noor-thumbs button:hover::after { border-color: var(--n-field); }
+.noor-thumbs button[aria-current="true"]::after { border-color: var(--n-table-ink); }
 .noor-thumbs .noor-cover { position: absolute; inset: 0; }
 
-.noor-lhero-info { display: grid; gap: 1rem; align-content: start; justify-items: start; }
-.noor-lhero-price { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; padding-block: 0.25rem; }
-.noor-lhero-timer { display: grid; gap: 0.5rem; padding: 0.875rem 1rem; background: color-mix(in oklab, var(--n-sale) 8%, var(--n-surface)); border: 1px solid color-mix(in oklab, var(--n-sale) 22%, transparent); inline-size: 100%; }
-.noor-urgency { font-size: var(--n-14); font-weight: 600; color: var(--n-sale); }
-.noor-lhero-actions { display: grid; gap: 0.625rem; inline-size: 100%; }
-.noor-lhero-actions > .noor-btn { inline-size: 100%; }
-.noor-contact-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.625rem; }
-.noor-cod-line { display: flex; align-items: center; gap: 0.5rem; font-size: var(--n-14); color: var(--n-muted); }
-.noor-soldout { padding: 0.875rem 1rem; background: var(--n-soft); font-weight: 600; }
-.noor-soldout.is-center { text-align: center; }
-@media (min-width: 56rem) { .noor-lhero-actions > .noor-btn { inline-size: auto; min-inline-size: 18rem; justify-self: start; } }
+.noor-lhero-info { display: grid; gap: 1rem; align-content: start; justify-items: start; min-inline-size: 0; }
+.noor-lhero-info > .noor-eyebrow:first-child { margin-block-end: -0.75rem; }
+.noor-lhero-timer { display: grid; gap: 0.5rem; }
+.noor-lhero-actions { display: grid; gap: 0.75rem; inline-size: 100%; max-inline-size: 28rem; }
+.noor-lhero-actions .noor-btn { inline-size: 100%; }
+.noor-lhero-actions .is-solid { min-block-size: 3.25rem; }
+.noor-contact-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.75rem; }
+.noor-contact-row .noor-btn { padding-inline: 0.75rem; }
+.noor-soldout { padding: 1rem 1.25rem; background: var(--n-soft); font-weight: 600; }
 
-/* Features: cards, steps, photo rows */
-.noor-features { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--n-gap); counter-reset: noor-step; }
-.noor-features.count-1 { grid-template-columns: minmax(0, 1fr); }
-@media (min-width: 64rem) {
-  .noor-features { grid-template-columns: repeat(var(--f-cols, 4), minmax(0, 1fr)); }
-  .noor-features.count-3 { --f-cols: 3; }
-  .noor-features.count-2 { --f-cols: 2; max-inline-size: 52rem; margin-inline: auto; }
-}
-.noor-feature { display: grid; gap: 0.5rem; align-content: start; padding: 1.25rem; background: var(--n-surface); }
-.noor-s[data-tone="plain"] .noor-feature { border: 1px solid var(--n-line); }
-.noor-feature p { font-size: var(--n-14); line-height: 1.55; color: var(--n-muted); }
-.noor-feature-icon { display: grid; place-items: center; inline-size: 2.75rem; block-size: 2.75rem; margin-block-end: 0.25rem; background: var(--n-soft); color: var(--n-brand); }
-.noor-s[data-tone="soft"] .noor-feature-icon { background: var(--n-tint); color: var(--n-tint-ink); }
-.noor-feature-photo { position: relative; display: block; aspect-ratio: 4 / 3; margin: -1.25rem -1.25rem 0.5rem; overflow: hidden; }
+/* ── Why, and how: under lines of their own, not in boxes ─────────────────── */
+
+.noor-features { display: grid; }
+.noor-feature { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.125rem 1rem; align-content: start; padding-block: 1rem; border-block-start: 1px solid var(--n-line); }
+.noor-feature:last-child { border-block-end: 1px solid var(--n-line); }
+.noor-feature > :first-child { grid-row: span 2; }
+.noor-feature > .noor-icon { margin-block-start: 0.0625rem; }
+.noor-feature h3 { font-family: var(--n-text); font-size: var(--n-16); font-weight: 600; line-height: 1.6; letter-spacing: 0; text-transform: none; }
+.noor-feature p { font-size: var(--n-14); line-height: 1.6; color: var(--n-muted); text-wrap: pretty; }
+.noor-feature-photo { position: relative; display: block; inline-size: 7rem; aspect-ratio: 1; overflow: hidden; background: var(--n-table); }
 .noor-feature-photo .noor-cover { position: absolute; inset: 0; }
-@media (max-width: 39.99rem) {
-  .noor-features.is-cards { grid-template-columns: minmax(0, 1fr); }
-  .noor-features.is-cards .noor-feature:not(:has(.noor-feature-photo)) { grid-template-columns: auto minmax(0, 1fr); column-gap: 0.875rem; padding: 1rem; }
-  .noor-features.is-cards .noor-feature:not(:has(.noor-feature-photo)) .noor-feature-icon { grid-row: span 2; margin: 0; }
+.noor-step { min-inline-size: 1.5rem; font-family: var(--n-display); font-size: var(--n-28); line-height: 1; }
+@media (min-width: 48rem) {
+  .noor-features { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem var(--n-gap); }
+  .noor-features.count-1 { grid-template-columns: minmax(0, 1fr); }
+  .noor-features.count-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .noor-feature, .noor-feature:last-child { grid-template-columns: minmax(0, 1fr); padding-block: 1.25rem 0.5rem; border-block-end: 0; }
+  .noor-feature > :first-child { grid-row: auto; margin-block-end: 0.625rem; }
+  .noor-feature-photo { inline-size: 100%; aspect-ratio: 4 / 3; }
 }
-.noor-features.is-steps { grid-template-columns: minmax(0, 1fr); }
-@media (min-width: 48rem) { .noor-features.is-steps { grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); } }
-.noor-step { display: grid; place-items: center; inline-size: 2.5rem; block-size: 2.5rem; margin-block-end: 0.25rem; border-radius: 999px; background: var(--n-brand); color: var(--n-brand-ink); font-weight: 600; }
-@media (max-width: 47.99rem) {
-  .noor-features.is-steps .noor-feature { grid-template-columns: auto minmax(0, 1fr); column-gap: 0.875rem; padding: 1rem; }
-  .noor-features.is-steps .noor-step { grid-row: span 2; margin: 0; }
-}
+@media (min-width: 64rem) { .noor-features.count-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .noor-rows { display: grid; gap: clamp(2rem, 4vw, 4rem); }
 .noor-features + .noor-actions-row, .noor-rows + .noor-actions-row { margin-block-start: 1.5rem; }
 
-/* The order: summary beside the store's form */
-.noor-s-order[id] { scroll-margin-block-start: 1rem; }
-.noor-order { display: grid; gap: 1rem; max-inline-size: 64rem; margin-inline: auto; }
-@media (min-width: 56rem) { .noor-order { grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); gap: 1.5rem; align-items: start; } .noor-order-summary { position: sticky; inset-block-start: var(--noor-sticky); } }
-.noor-order-summary, .noor-order-form { padding: 1.25rem; background: var(--n-surface); }
-.noor-s[data-tone="plain"] :is(.noor-order-summary, .noor-order-form) { border: 1px solid var(--n-line); }
-@media (min-width: 40rem) { .noor-order-summary, .noor-order-form { padding: 1.75rem; } }
-.noor-order-summary { display: grid; gap: 1.25rem; align-content: start; }
-.noor-order-product { display: flex; gap: 1rem; align-items: center; }
-.noor-order-thumb { flex: none; inline-size: 5rem; block-size: 5rem; object-fit: cover; background: var(--n-soft); }
-.noor-order-name { font-weight: 600; line-height: 1.35; }
-.noor-order-price { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-block-start: 0.25rem; font-size: var(--n-20); }
-.noor-order-price .noor-save { font-size: var(--n-12); }
-.noor-assure { display: grid; gap: 0.625rem; padding-block-start: 1.25rem; border-block-start: 1px solid var(--n-line); font-size: var(--n-14); }
-.noor-assure li { display: flex; gap: 0.625rem; align-items: flex-start; }
-.noor-assure .noor-icon { color: var(--n-brand); margin-block-start: 0.1em; }
-.noor-order-call { display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 1rem; border-radius: var(--n-radius); background: var(--n-soft); color: inherit; font-weight: 600; text-decoration: none; }
-.noor-order-call small { display: block; font-size: var(--n-12); font-weight: 400; color: var(--n-muted); }
-.noor-order-call:hover { background: color-mix(in oklab, var(--n-soft) 80%, var(--n-ink)); }
+/* ── The order: what it is beside the store's form ────────────────────────── */
 
-/* The store's order form, in Noor's dress */
-.noor-order-form .scalius-order-form { --of-radius: var(--n-radius); --of-line: var(--n-field); --of-focus: var(--n-brand); gap: 0.875rem; }
+.noor-s-order[id] { scroll-margin-block-start: 1rem; }
+.noor-order { display: grid; gap: 1.5rem; }
+.noor-order-side { display: grid; gap: 1rem; align-content: start; min-inline-size: 0; }
+.noor-order-side .noor-head { margin-block-end: 0.25rem; }
+@media (min-width: 48rem) {
+  .noor-order { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(2rem, 6vw, 6rem); align-items: start; }
+  .noor-order-side { position: sticky; inset-block-start: var(--noor-sticky); }
+}
+.noor-order-product { display: flex; gap: 1rem; align-items: center; }
+.noor-order-product > .noor-table { flex: none; inline-size: 4.5rem; }
+.noor-order-name { font-weight: 600; line-height: 1.4; }
+.noor-assure { display: grid; gap: 0.5rem; }
+.noor-assure li, .noor-order-call { display: flex; gap: 0.75rem; align-items: center; font-size: var(--n-16); line-height: 1.5; }
+.noor-order-call { min-block-size: 2.75rem; color: inherit; text-decoration: none; }
+.noor-order-call strong { font-weight: 600; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.3em; }
+
+/* The store's order form, in Noor's dress: fields on white, whatever ground the section has. */
+.noor-order-form { min-inline-size: 0; }
+.noor-s:not([data-tone="plain"]) .noor-order-form { padding: 1.25rem 1rem; background: var(--background); color: var(--foreground); }
+/* On phones the form is the page's own ground from edge to edge, to the section's end. */
+@media (max-width: 47.99rem) {
+  .noor-s-order:not([data-tone="plain"]) { padding-block-end: 0; }
+  .noor-s:not([data-tone="plain"]) .noor-order-form { margin-inline: calc(var(--n-gutter) * -1); padding-inline: var(--n-gutter); }
+}
+@media (min-width: 48rem) { .noor-s:not([data-tone="plain"]) .noor-order-form { padding: 2rem; } }
+.noor-order-form .scalius-order-form { --of-radius: var(--n-radius); --of-line: var(--input); --of-focus: var(--foreground); position: relative; gap: 1rem; }
 /* The section's heading already says it: the form's own title stays for screen readers. */
 .noor-order-form .scalius-order-form-title { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.noor-order-form .scalius-order-form { position: relative; }
-.noor-order-form .scalius-order-form-submit { min-block-size: 3.5rem; border-radius: var(--n-radius); background: var(--n-brand); color: var(--n-brand-ink); font-size: var(--n-16); }
-.noor-order-form .scalius-order-form-submit:hover { background: color-mix(in oklab, var(--n-brand) 88%, var(--n-ink)); }
+/* Options as small as their words, side by side: a buyer sees them all before the first field. */
+.noor-order-form .scalius-order-form-options:not(.scalius-order-form-delivery) { display: flex; flex-wrap: wrap; }
+.noor-order-form .scalius-order-form-options:not(.scalius-order-form-delivery) .scalius-order-form-option { gap: 0.5rem; min-block-size: 2.75rem; padding: 0.5rem 0.875rem; font-size: var(--n-14); }
+.noor-order-form .scalius-order-form-submit { min-block-size: 3.25rem; border-radius: var(--n-radius); background: var(--primary); color: var(--primary-foreground); font-size: var(--n-16); font-weight: 600; }
+.noor-order-form .scalius-order-form-submit:hover { background: color-mix(in oklab, var(--primary) 88%, var(--foreground)); }
 /* When the form cannot take this order: the store's explanation above its link to the product. */
 .noor-order-form .scalius-order-form-unavailable { gap: 1rem; }
-.noor-order-form .scalius-order-form-unavailable-text { color: var(--n-muted); font-size: var(--n-16); line-height: 1.6; }
+.noor-order-form .scalius-order-form-unavailable-text { color: var(--muted-foreground); font-size: var(--n-16); line-height: 1.6; }
 
-/* The phone order bar */
-.noor-bar { position: fixed; inset-inline: 0; inset-block-end: 0; z-index: 35; display: none; padding: 0.625rem var(--n-gutter) calc(0.625rem + env(safe-area-inset-bottom)); background: var(--n-surface); border-block-start: 1px solid var(--n-line); transition: transform var(--n-change); }
+/* ── The phone's order bar ────────────────────────────────────────────────── */
+
+.noor-bar { position: fixed; inset-inline: 0; inset-block-end: 0; z-index: 35; display: none; padding: 0.5rem var(--n-gutter) calc(0.5rem + env(safe-area-inset-bottom)); background: var(--n-surface); border-block-start: 1px solid var(--n-line); transition: transform var(--n-change); }
 .noor-bar[data-ready] { display: block; }
 .noor-bar[data-hidden] { transform: translateY(110%); }
 .noor-btn[data-noor-order-link][hidden] { display: none; }
 .noor-bar-inner { display: flex; align-items: center; justify-content: space-between; gap: 1rem; max-inline-size: 36rem; margin: 0 auto; }
-.noor-bar-price { font-size: var(--n-16); }
-.noor-bar .noor-btn { flex: 1; max-inline-size: 14rem; min-block-size: 3rem; }
-body:has(.noor-bar) { padding-block-end: 4.5rem; }
-@media (min-width: 56rem) { .noor-bar[data-ready] { display: none; } body:has(.noor-bar) { padding-block-end: 0; } }
+.noor-bar .noor-btn { flex: 1; max-inline-size: 14rem; }
+body:has(.noor-bar) { padding-block-end: 4rem; }
+@media (min-width: 48rem) { .noor-bar[data-ready] { display: none; } body:has(.noor-bar) { padding-block-end: 0; } }
+/* One order button at a time: where the bar carries it, the header above keeps only the name. */
+@media (max-width: 47.99rem) { body:has(.noor-bar) .noor-header-shell.is-campaign [data-noor-order-link] { display: none; } }

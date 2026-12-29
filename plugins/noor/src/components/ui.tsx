@@ -92,13 +92,12 @@ export function Empty({ context, words }: { context: Context; words: { en: strin
   return context.preview ? <Section name="landing-empty" space="s"><p class="noor-empty">{t(context, words)}</p></Section> : null;
 }
 
-export function SectionHead({ eyebrow, heading, body, link, linkLabel, align = "start", level = 2, context, children }: {
+export function SectionHead({ eyebrow, heading, body, link, linkLabel, level = 2, context, children }: {
   eyebrow?: string | null;
   heading?: string | null;
   body?: string | null;
   link?: string | null;
   linkLabel?: string | null;
-  align?: "start" | "center";
   level?: 1 | 2;
   context: Context;
   children?: Renderable;
@@ -106,7 +105,7 @@ export function SectionHead({ eyebrow, heading, body, link, linkLabel, align = "
   if (!eyebrow && !heading && !body && !(link && linkLabel) && !children) return null;
   const Heading = level === 1 ? "h1" : "h2";
   return (
-    <header class={cx("noor-head", align === "center" && "is-center")}>
+    <header class="noor-head">
       <div class="noor-head-copy">
         {eyebrow ? <p class="noor-eyebrow" {...editable(context, "eyebrow")}>{eyebrow}</p> : null}
         {heading ? <Heading class={cx("noor-h2", hand(heading))} {...editable(context, "heading")}>{heading}</Heading> : null}

@@ -90,7 +90,6 @@ export interface OpeningsSettings {
   height: string;
   tone?: string;
   autoplay: boolean;
-  interval: number;
 }
 
 /** One photo, or several as slides. */
@@ -103,7 +102,7 @@ export function Openings({ settings, context, instanceId, eager = true }: Pick<S
   if (slides.length === 1) return <Section name="hero" tone={settings.tone} space="none" bleed><div class={height}>{draw(slides[0]!, 0)}</div></Section>;
   return (
     <Section name="hero" tone={settings.tone} space="none" bleed label={t(context, { en: "Featured", bn: "বিশেষ" })}>
-      <Island name="slideshow" hydrate="visible" props={{ autoplay: settings.autoplay, interval: settings.interval }} class={cx("noor-slideshow-island", height)}>
+      <Island name="slideshow" hydrate="visible" props={{ autoplay: settings.autoplay }} class={cx("noor-slideshow-island", height)}>
         <ul class="noor-slides" data-track tabindex="0" aria-roledescription="carousel">
           {slides.map((slide, index) => (
             <li class="noor-slide" data-slide aria-roledescription="slide" aria-label={`${digits(context, index + 1)} / ${digits(context, slides.length)}`} id={`noor-${instanceId}-slide-${index}`}>
@@ -144,7 +143,7 @@ export interface NamedOpeningSettings {
   products: StorefrontProductCard[];
 }
 
-/** The opening of a shop without a photo of its own: its name and a sentence beside the photos of its newest products. */
+/** The opening of a shop without a photo of its own: the photos of its newest products, large, with its name and a sentence under them, beside them on computers. */
 export function NamedOpening({ settings, context, eager = true }: { settings: NamedOpeningSettings; context: Context; eager?: boolean }) {
   const heading = text(settings.heading) ?? context.store.name;
   const products = settings.products.filter((product) => product.image).slice(0, 3);
@@ -153,6 +152,16 @@ export function NamedOpening({ settings, context, eager = true }: { settings: Na
     <Section name="hero" space="none" bleed>
       <div class={`h-${choice(settings.height, HEIGHTS, "l")}`}>
         <div class={cx("noor-open is-named", `count-${products.length}`)}>
+          {products.length > 0 ? (
+            <ul class="noor-open-products">
+              {products.map((product, index) => (
+                <li><a class="noor-table" href={product.url} aria-label={product.title}>
+                  <ProductPhoto image={product.image} title={product.title} eager={!eager ? undefined : index === 0 ? "high" : "normal"}
+                    sizes={index === 0 ? `(min-width: 48rem) 36vw, ${products.length === 2 ? 50 : products.length === 1 ? 100 : 66}vw` : `(min-width: 48rem) 22vw, ${products.length === 2 ? 50 : 34}vw`} />
+                </a></li>
+              ))}
+            </ul>
+          ) : null}
           <div class="noor-open-copy">
             <h2 class={headline(heading)}>{heading}</h2>
             <p class="noor-open-text">{open
@@ -160,16 +169,6 @@ export function NamedOpening({ settings, context, eager = true }: { settings: Na
               : t(context, { en: "We are setting up the shop. Please come back soon.", bn: "দোকান সাজানো চলছে। শিগগিরই আবার আসুন।" })}</p>
             {open ? <div class="noor-actions-row"><Button href={text(settings.link) ?? "/search"} context={context}>{text(settings.label) ?? t(context, { en: "See all products", bn: "সব পণ্য দেখুন" })}</Button></div> : null}
           </div>
-          {products.length > 0 ? (
-            <ul class="noor-open-products">
-              {products.map((product, index) => (
-                <li><a class="noor-table" href={product.url} aria-label={product.title}>
-                  <ProductPhoto image={product.image} title={product.title} eager={!eager ? undefined : index === 0 ? "high" : "normal"}
-                    sizes={index === 0 ? "(min-width: 48rem) 36vw, 34vw" : "(min-width: 48rem) 22vw, 34vw"} />
-                </a></li>
-              ))}
-            </ul>
-          ) : null}
         </div>
       </div>
     </Section>
@@ -179,7 +178,6 @@ export function NamedOpening({ settings, context, eager = true }: { settings: Na
 export interface SlideshowSettings {
   slides: Opening[];
   autoplay: boolean;
-  interval: number;
   height: string;
 }
 

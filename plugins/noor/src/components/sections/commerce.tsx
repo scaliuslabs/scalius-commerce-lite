@@ -218,7 +218,8 @@ export function CollectionTiles({ settings, context }: SectionProps<TilesSetting
           <>
             <span class="noor-tile-photo" aria-hidden="true">{item.image
               ? <Image image={item.image} alt="" class="noor-cover" sizes={layout === "mosaic" && index === 0 ? "(min-width: 64rem) 50vw, 100vw" : sizes} />
-              : layout === "circles" ? null : <span class={cx("noor-plate", hand(item.title))}><span>{item.title}</span></span>}</span>
+              : layout === "circles" ? <span class="noor-plate is-letter">{[...item.title!.trim()][0]}</span>
+                : <span class={cx("noor-plate", hand(item.title))}><span>{item.title}</span></span>}</span>
             <span class="noor-tile-copy">
               <span class={cx("noor-tile-title", hand(item.title))}>{item.title}</span>
               {text(item.subtitle) && layout !== "circles" ? <span class="noor-tile-sub">{item.subtitle}</span> : null}
@@ -231,8 +232,7 @@ export function CollectionTiles({ settings, context }: SectionProps<TilesSetting
   );
   return (
     <Section name="tiles" tone={settings.tone} space={settings.spacing}>
-      <SectionHead eyebrow={text(settings.eyebrow)} heading={heading} body={text(settings.text)} link={text(settings.link)} linkLabel={text(settings.label)}
-        align={layout === "circles" ? "center" : "start"} context={context} />
+      <SectionHead eyebrow={text(settings.eyebrow)} heading={heading} body={text(settings.text)} link={text(settings.link)} linkLabel={text(settings.label)} context={context} />
       {layout === "mosaic" ? list : <Rail label={heading ?? t(context, { en: "Categories", bn: "ক্যাটাগরি" })} context={context}>{list}</Rail>}
     </Section>
   );

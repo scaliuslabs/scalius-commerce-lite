@@ -1,6 +1,6 @@
 // Noor's own sections: the ones the store has no equivalent of. Each `type`
 // is a key of `sections` in storefront.tsx, where its component is named.
-import { buttonFields, heading, heroHeight, icon, phoneForOrders, photoSide, points, POSITIONS, secondsPerSlide, smallHeading, spacing, text, tone } from "./fields";
+import { buttonFields, heading, heroHeight, icon, phoneForOrders, photoSide, points, POSITIONS, smallHeading, spacing, text, tone } from "./fields";
 import { COMMON, DEFAULTS, HELP, PARTS } from "./words";
 
 const { slideshow, marquee, featured, testimonials, video, gallery, landingHero, landingFeatures, landingOrder } = PARTS;
@@ -23,7 +23,7 @@ export const sections = [
         ],
       },
       { key: "autoplay", label: slideshow.autoplay, type: "boolean", default: false },
-      secondsPerSlide, heroHeight,
+      heroHeight,
     ],
   },
   {

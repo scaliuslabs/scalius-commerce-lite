@@ -1,21 +1,21 @@
 /* ── Product page ───────────────────────────────────────────────────────── */
 
-/* The way back: on phones the one step up, on computers the whole path. */
+/* The way back: on computers the whole path; on phones and tablets the one step up, over the name. */
 .noor-crumbs ol { display: flex; align-items: center; gap: 0.25rem; min-block-size: 3rem; font-size: var(--n-14); line-height: 1.5; color: var(--n-muted); }
 .noor-crumbs li { display: inline-flex; align-items: center; gap: 0.25rem; min-inline-size: 0; }
 .noor-crumbs li:not(:last-child) { flex: none; }
 .noor-crumbs li > :is(a, [aria-current]) { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .noor-crumbs a { display: inline-flex; align-items: center; min-block-size: 2.75rem; }
-.noor-pdp-buy > .noor-eyebrow a { display: inline-block; margin-block: -0.625rem; padding-block: 0.625rem; }
 .noor-crumbs a:hover { color: var(--n-ink); text-decoration: underline; text-underline-offset: 0.2em; }
+.noor-pdp-buy > .noor-eyebrow { display: flex; flex-wrap: wrap; }
+.noor-pdp-buy > .noor-eyebrow a { display: inline-flex; align-items: center; gap: 0.25rem; margin-block: -0.625rem; padding-block: 0.625rem; }
 @media (max-width: 63.99rem) {
-  .noor-crumbs li:not(:nth-last-child(2)) { display: none; }
-  .noor-crumbs li { flex-direction: row-reverse; }
-  .noor-crumbs .noor-icon.is-dir { scale: -1 1; }
-  [dir="rtl"] .noor-crumbs .noor-icon.is-dir { scale: 1 1; }
+  .noor-crumbs { display: none; }
+  .noor-up + a::before { content: "·"; margin-inline: 0.5rem 0.25rem; }
 }
+@media (min-width: 64rem) { .noor-pdp-buy > .noor-eyebrow.is-phone, .noor-pdp-buy > .noor-eyebrow > .noor-up { display: none; } }
 
-.noor-pdp { display: grid; gap: 1rem; align-items: start; }
+.noor-pdp { display: grid; gap: 1.25rem; align-items: start; }
 .noor-pdp-media, .noor-pdp-buy { min-inline-size: 0; }
 /* The store's parts bring the page's container; inside Noor's wrap they add no second gutter. */
 .site-root .noor-s-pdp .noor-wrap .sf-container { max-inline-size: none; padding-inline: 0; }
@@ -40,12 +40,14 @@
 .noor-photos-island:has(video) .noor-photos-count { inset-block: 0.75rem auto; }
 /* Without a photo a phone's page begins with the name, once; beside the column on a wider screen it stands on the plate. */
 .noor-pdp-media:has(> .noor-photos-none) { display: none; }
+.noor-pdp-media:has(> .noor-photos-none) + .noor-pdp-buy { padding-block-start: 1.5rem; }
 
 @media (min-width: 48rem) {
-  .noor-pdp { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2rem; }
+  .noor-pdp { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2rem; padding-block-start: 1.5rem; }
   .noor-pdp.is-flipped .noor-pdp-media { order: 2; }
   .noor-photos-island { margin-inline: 0; }
   .noor-pdp-media:has(> .noor-photos-none) { display: block; }
+  .noor-pdp-media:has(> .noor-photos-none) + .noor-pdp-buy { padding-block-start: 0; }
   .noor-photos-none { aspect-ratio: 4 / 3; }
   .noor-photos-none .noor-plate { padding: 1.5rem; font-size: var(--n-40-64); }
   /* The shorter of the two waits beside the longer. */
@@ -53,6 +55,7 @@
 }
 @media (min-width: 64rem) {
   .noor-pdp { grid-template-columns: minmax(0, 7fr) minmax(0, 4.4fr); gap: clamp(2.5rem, 6vw, 6rem); }
+  .noor-crumbs + .noor-pdp { padding-block-start: 0; }
   .noor-pdp.is-flipped { grid-template-columns: minmax(0, 4.4fr) minmax(0, 7fr); }
   .noor-photos { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; overflow: visible; }
   /* The first is large; an even number ends large, so no hole is left beside the last. */
@@ -146,6 +149,11 @@
 .noor-fold::details-content { block-size: 0; overflow: clip; transition: block-size var(--n-change), content-visibility var(--n-change); transition-behavior: allow-discrete; }
 .noor-fold[open]::details-content { block-size: auto; }
 .noor-fold-body { padding-block-end: 1.5rem; }
+/* The merchant's short points stand open among them. */
+.noor-folds [data-product-module="about"] { margin: 0; padding: 1rem 0 1.25rem; border-block-start: 1px solid var(--n-line); }
+.noor-folds [data-product-module="about"] h2 { margin-block-end: 0.75rem; font-family: var(--n-text); font-size: var(--n-16); font-weight: 600; line-height: 1.5; letter-spacing: 0; text-transform: none; }
+.noor-folds [data-product-features] { font-size: var(--n-16); line-height: 1.6; color: var(--n-muted); }
+.noor-folds [data-product-features] li + li { margin-block-start: 0.375rem; }
 
 /* The merchant's own text. */
 .noor-rich { font-size: var(--n-16); line-height: 1.6; color: var(--n-muted); overflow-wrap: anywhere; }
@@ -171,6 +179,9 @@
 .noor-answers dd { color: var(--n-muted); white-space: pre-line; }
 
 /* ── Below: what others say, what else to look at ───────────────────────── */
+
+/* One amber for every star on the page, the store's and Noor's. */
+.noor-pdp-buy, .noor-pdp-more { --theme-rating: var(--noor-star); }
 
 .noor-pdp-more { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--n-section); padding-block: var(--n-section); }
 .noor-pdp-more > *:empty { display: none; }

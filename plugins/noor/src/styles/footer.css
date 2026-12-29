@@ -11,9 +11,9 @@
 @media (min-width: 64rem) {
   .noor-footer-main { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 3rem; padding-block: 4rem 3rem; }
   .noor-footer-main > * { grid-column: auto; }
-  .noor-footer-main.has-menu-row { grid-auto-flow: row; grid-template-columns: repeat(12, minmax(0, 1fr)); }
-  .has-menu-row > :is(.noor-footer-brand, .noor-footer-contact, .noor-footer-letter) { grid-column: span 4; }
-  .has-menu-row > .noor-footer-menu { grid-column: span 3; }
+  /* Two rows on the same columns: the shop's own parts, and under them its menus. The brand takes what the row has left. */
+  .noor-footer-main.has-menu-row { grid-auto-flow: row; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); }
+  .has-menu-row > .noor-footer-brand { grid-column: span var(--lead); }
 }
 .noor-footer-brand { display: grid; gap: 1rem; align-content: start; justify-items: start; }
 .noor-footer-logo { color: inherit; text-decoration: none; }

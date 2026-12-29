@@ -47,7 +47,6 @@ interface HeroSkinSettings {
   second_label: string | null;
   second_link: string | null;
   autoplay: boolean;
-  interval: number;
   heading: string | null;
   text: string | null;
   label: string | null;
@@ -62,7 +61,7 @@ export function HeroSkin({ settings, data, context, instanceId }: SectionSkinPro
   if (slides.length === 0) return <NamedOpening settings={{ ...settings, products: listOf(data.cards) }} context={context} eager={eager} />;
   return (
     <Openings instanceId={instanceId} context={context} eager={eager} settings={{
-      layout: settings.layout, height: settings.height, tone: settings.tone, autoplay: settings.autoplay, interval: settings.interval,
+      layout: settings.layout, height: settings.height, tone: settings.tone, autoplay: settings.autoplay,
       slides: slides.map((slide, index) => ({
         image: photo(slide.image, slide.alt),
         phone_image: photo(slide.phoneImage, slide.alt),
