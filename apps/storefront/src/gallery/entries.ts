@@ -593,14 +593,14 @@ function productEntries(): GalleryEntry[] {
     }
   }
   for (const product of ["fashion", "electronics", "sold-out", "no-image", "bangla", "simple", "one-image"] as const) {
-    entries.push({ id: entryId("product", "state", product), family: "product:state", title: `Product page, ${product}`, page: "product", theme: clone(base), focus: product === "one-image" ? { include: ["[data-product-gallery] img[data-mobile-main-image], [data-product-gallery] img[data-desktop-main-image]"] } : MAIN, scenario: { product, ...(product === "bangla" ? { locale: "bn" as const } : {}) } });
+    entries.push({ id: entryId("product", "state", product), family: "product:state", title: `Product page, ${product}`, page: "product", theme: clone(base), focus: product === "one-image" ? { include: ["[data-product-gallery] [data-gallery-photo] img"] } : MAIN, scenario: { product, ...(product === "bangla" ? { locale: "bn" as const } : {}) } });
   }
   const content = clone(base);
   content.blocks.product.below = ["description", "content_blocks", "reviews"];
   entries.push({ id: "product-content-blocks", family: "product:state", title: "Authored body content and FAQ", page: "product", theme: content, focus: { include: ["[data-product-content-blocks] [data-content-block]"] }, scenario: { product: "fashion", productContent: true } });
   for (const locale of [undefined, "ar"] as const) {
     const theme = clone(base);
-    entries.push({ id: locale ? "product-tabs-dense-rtl" : "product-tabs-dense", family: "product:state", title: `Dense detail tabs, ${locale ? "RTL" : "LTR"}`, page: "product", theme, focus: { include: ["[data-product-details-tabs] #tab-nav"] }, scenario: { product: "fashion", productInfo: "dense-tabs", ...(locale ? { locale } : {}) } });
+    entries.push({ id: locale ? "product-rows-many-rtl" : "product-rows-many", family: "product:state", title: `Five headings of the shop's own, ${locale ? "RTL" : "LTR"}`, page: "product", theme, focus: { include: [".product-row"] }, scenario: { product: "fashion", productInfo: "dense-tabs", ...(locale ? { locale } : {}) } });
   }
   const recent = clone(base);
   recent.pages.home = [contentSection("recently_viewed", "recent")];
