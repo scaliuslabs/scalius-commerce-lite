@@ -565,14 +565,16 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
       </Fragment>
       <Fragment slot="foldBar">
         {/* Phones (Shopify): the summary folds into one bar with the total, so
-            the form starts near the top. Works before the page scripts load. */}
+            the form starts near the top. Works before the page scripts load.
+            Two lines of its words fit its height, so the total or a line that
+            needs fixing arrives without moving the form. */}
         <button
           type="button"
           id="orderSummaryToggle"
           aria-controls="orderSummaryBody"
           aria-expanded="false"
           data-part="fold-toggle"
-          class="flex min-h-12 w-full items-center justify-between gap-3 rounded-control border border-border bg-card px-4 py-2 text-start text-sm font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring group-data-[summary=open]:mb-3 lg:hidden group-data-[cart-state=empty]:hidden"
+          class="flex min-h-12 w-full items-center justify-between gap-3 rounded-control border border-border bg-card px-4 text-start text-sm font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring group-data-[summary=open]:mb-3 lg:hidden group-data-[cart-state=empty]:hidden"
         >
           <span class="flex items-center gap-1.5">
             <span class="group-data-[summary=open]:hidden group-data-cart-needs:hidden">{foldWords.show}</span>
@@ -592,7 +594,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
       <Fragment slot="linesHeader">
           {/* Inside the card by default; above it (`heading-above`), on what the lines stand on. The intro, when the theme writes one, sits under the heading. */}
           <div
-            class={headingAbove ? "flex flex-wrap items-end justify-between gap-x-4 gap-y-2" : "flex flex-wrap items-center justify-between gap-x-2 border-b border-border px-(--part-room,1rem) py-2 sm:py-3"}
+            class={headingAbove ? "flex flex-wrap items-end justify-between gap-x-4 gap-y-2" : "flex flex-wrap items-center justify-between gap-x-1 border-b border-border px-(--part-room,1rem) py-2 sm:py-3"}
             data-part={headingAbove ? "lines-header" : undefined}
           >
             {linesIntro ? (
@@ -771,12 +773,13 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
           {emptyCartCategories.length > 0 && (
             <nav aria-labelledby="cartEmptyCategoriesTitle">
               <h2 id="cartEmptyCategoriesTitle" class="mb-3 text-base font-semibold text-foreground">{cartWords.shopByCategory}</h2>
-              <ul class="flex flex-wrap gap-2">
+              {/* Equal cells: the names' own widths would set the rows again when the store's font arrives. */}
+              <ul class="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {emptyCartCategories.map((node) => (
                   <li>
                     <a
                       href={node.canonicalPath ?? `/categories/${encodeURIComponent(node.slug)}`}
-                      class="inline-flex min-h-11 items-center rounded-button border border-border bg-card px-4 text-sm font-medium text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                      class="flex h-full min-h-11 items-center justify-center rounded-button border border-border bg-card px-3 py-2 text-center text-sm font-medium text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                     >{node.name}</a>
                   </li>
                 ))}
@@ -1180,7 +1183,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
         <button
           type="submit"
           form="checkoutForm"
-          class="flex min-h-14 w-full flex-wrap items-center justify-center rounded-button bg-primary px-4 py-1.5 text-center text-base font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50"
+          class="flex min-h-14 w-full flex-wrap items-center justify-center rounded-button bg-primary px-2 py-1.5 text-center text-base font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50"
           id="submitButton"
           data-part="details-submit"
           aria-describedby={checkoutUnavailable ? "submitButtonReason" : undefined}
