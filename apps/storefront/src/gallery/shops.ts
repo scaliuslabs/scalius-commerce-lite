@@ -36,6 +36,8 @@ interface Shop {
   /** How many goods the shop says it has; its list repeats. */
   total: number;
   goods: Goods[];
+  /** The photo the shop opens with (a name in the photos' file) and what it says; most small shops have none. */
+  banner?: { photo: string; heading: [string, string]; text: [string, string]; button: [string, string] };
 }
 
 const INK: [string, string] = ["Black", "#1c1c1c"];
@@ -56,17 +58,17 @@ const SHOPS: Record<GalleryShop, Shop> = {
       ["Phones", "ফোন", ["Samsung", "Xiaomi", "Realme"]], ["Laptops", "ল্যাপটপ"], ["Wearables", "ওয়্যারেবল"], ["Smart home", "স্মার্ট হোম"],
     ],
     goods: [
-      { en: "QuietKey Wireless Keyboard", bn: "কোয়ায়েটকি ওয়্যারলেস কিবোর্ড", in: 0, price: 2890, old: 3400, specs: ["Layout: 75%", "Battery: 6 months", "Link: 2.4 GHz"], rating: [4.6, 214] },
-      { en: "Orbit GaN Charger 65W, two ports, folding plug", bn: "অরবিট গ্যান চার্জার ৬৫ ওয়াট, দুই পোর্ট", in: 1, price: 2450, specs: ["Power: 65 W", "Ports: USB-C x 2", "Plug: Folding"], rating: [4.8, 402] },
-      { en: "Vault 10K Power Bank", bn: "ভল্ট ১০কে পাওয়ার ব্যাংক", in: 2, price: 1990, old: 2300, specs: ["Capacity: 10000 mAh", "Output: 22.5 W", "Weight: 212 g"], rating: [4.4, 96] },
-      { en: "Echo Mini Bluetooth Speaker", bn: "ইকো মিনি ব্লুটুথ স্পিকার", in: 3, price: 1650, specs: ["Power: 5 W", "Battery: 12 h", "Water: IPX5"], rating: [4.2, 58] },
-      { en: "Frame Aluminum Laptop Stand", bn: "ফ্রেম অ্যালুমিনিয়াম ল্যাপটপ স্ট্যান্ড", in: 4, price: 2150, specs: ["Fits: 11 to 16 in", "Weight: 860 g", "Material: Aluminium"] },
-      { en: "Dock 7-in-1 USB-C Hub, HDMI 4K, card reader, 100W", bn: "ডক ৭-ইন-১ ইউএসবি-সি হাব", in: 5, price: 3490, old: 3990, specs: ["Ports: 7", "Video: 4K 60 Hz", "Power: 100 W"], rating: [4.7, 131] },
-      { en: "Beam Magnetic Desk Light", bn: "বিম ম্যাগনেটিক ডেস্ক লাইট", in: 6, price: 1780, specs: ["Light: 400 lm", "Battery: 40 h", "Colour: 3 whites"] },
-      { en: "Pebble Silent Mouse", bn: "পেবল সাইলেন্ট মাউস", in: 0, price: 990, specs: ["Sensor: 1600 dpi", "Battery: 18 months", "Link: Bluetooth"], rating: [4.5, 640] },
-      { en: "Halo Magnetic Phone Stand", bn: "হ্যালো ম্যাগনেটিক ফোন স্ট্যান্ড", in: 4, price: 1290, specs: ["Fits: MagSafe", "Weight: 340 g"], soldOut: true },
-      { en: "Loom Braided USB-C Cable", bn: "লুম ব্রেইডেড ইউএসবি-সি ক্যাবল", in: 1, price: 490, specs: ["Length: 1.5 m", "Power: 100 W", "Data: 480 Mbps"], rating: [4.3, 88] },
-      { en: "Metro Tech Sleeve", bn: "মেট্রো টেক স্লিভ", in: 7, price: 1450, specs: ["Fits: 13 to 14 in", "Material: Felt", "Weight: 180 g"] },
+      { en: "QuietKey Wireless Keyboard", bn: "কোয়ায়েটকি ওয়্যারলেস কিবোর্ড", in: 0, price: 2890, old: 3400, specs: ["Link: 2.4 GHz", "Weight: 620 g", "Warranty: 2 years"], rating: [4.6, 214] },
+      { en: "Orbit GaN Charger 65W, two ports, folding plug", bn: "অরবিট গ্যান চার্জার ৬৫ ওয়াট, দুই পোর্ট", in: 1, price: 2450, specs: ["Link: USB-C x 2", "Weight: 118 g", "Warranty: 18 months"], rating: [4.8, 402] },
+      { en: "Vault 10K Power Bank", bn: "ভল্ট ১০কে পাওয়ার ব্যাংক", in: 2, price: 1990, old: 2300, specs: ["Link: USB-C", "Weight: 212 g", "Warranty: 1 year"], rating: [4.4, 96] },
+      { en: "Echo Mini Bluetooth Speaker", bn: "ইকো মিনি ব্লুটুথ স্পিকার", in: 3, price: 1650, specs: ["Link: Bluetooth 5.3", "Weight: 180 g", "Warranty: 1 year"], rating: [4.2, 58] },
+      { en: "Frame Aluminum Laptop Stand", bn: "ফ্রেম অ্যালুমিনিয়াম ল্যাপটপ স্ট্যান্ড", in: 4, price: 2150, specs: ["Link: None", "Weight: 860 g", "Warranty: 5 years"] },
+      { en: "Dock 7-in-1 USB-C Hub, HDMI 4K, card reader, 100W", bn: "ডক ৭-ইন-১ ইউএসবি-সি হাব", in: 5, price: 3490, old: 3990, specs: ["Link: USB-C", "Weight: 96 g", "Warranty: 1 year"], rating: [4.7, 131] },
+      { en: "Beam Magnetic Desk Light", bn: "বিম ম্যাগনেটিক ডেস্ক লাইট", in: 6, price: 1780, specs: ["Link: Magnetic", "Weight: 240 g", "Warranty: 1 year"] },
+      { en: "Pebble Silent Mouse", bn: "পেবল সাইলেন্ট মাউস", in: 0, price: 990, specs: ["Link: Bluetooth 5.3", "Weight: 74 g", "Warranty: 2 years"], rating: [4.5, 640] },
+      { en: "Halo Magnetic Phone Stand", bn: "হ্যালো ম্যাগনেটিক ফোন স্ট্যান্ড", in: 4, price: 1290, specs: ["Link: Magnetic", "Weight: 340 g"], soldOut: true },
+      { en: "Loom Braided USB-C Cable", bn: "লুম ব্রেইডেড ইউএসবি-সি ক্যাবল", in: 1, price: 490, specs: ["Link: USB-C", "Weight: 38 g", "Warranty: 1 year"], rating: [4.3, 88] },
+      { en: "Metro Tech Sleeve", bn: "মেট্রো টেক স্লিভ", in: 7, price: 1450, specs: ["Link: None", "Weight: 180 g", "Warranty: 6 months"] },
     ],
   },
   grocery: {
@@ -74,6 +76,7 @@ const SHOPS: Record<GalleryShop, Shop> = {
     tagline: "Groceries at your door in two hours.",
     total: 486,
     categories: [["Honey & gur", "মধু ও গুড়"], ["Tea & coffee", "চা ও কফি"], ["Oil & ghee", "তেল ও ঘি"], ["Spices", "মসলা"], ["Kitchen", "রান্নাঘর"], ["Glasses & cups", "গ্লাস ও কাপ"], ["Cleaning", "পরিষ্কার"], ["Baby care", "শিশুর যত্ন"]],
+    banner: { photo: "Dhaka Spice Tin", heading: ["Seven whole spices, one tin", "সাত পদ মশলা, এক কৌটায়"], text: ["Ground at home, ৳650", "ঘরে গুঁড়া করুন, ৳৬৫০"], button: ["See spices", "মশলা দেখুন"] },
     goods: [
       { en: "Sundarban Honey", bn: "সুন্দরবনের মধু", in: 0, price: 780, old: 850, pack: "500 g", rating: [4.9, 312] },
       { en: "Srimangal Black Tea", bn: "শ্রীমঙ্গল চা", in: 1, price: 290, pack: "250 g" },
@@ -111,6 +114,7 @@ const SHOPS: Record<GalleryShop, Shop> = {
     tagline: "Bags, shoes and cotton made in Dhaka.",
     total: 184,
     categories: [["Bags", "ব্যাগ"], ["Shoes", "জুতা"], ["Clothes", "পোশাক"], ["New in", "নতুন"], ["Under ৳2,000", "২,০০০ টাকার নিচে"]],
+    banner: { photo: "Khadi Panjabi", heading: ["Cotton for the hot months", "গরমের দিনের সুতি"], text: ["Cut and sewn in Dhaka", "ঢাকায় কাটা ও সেলাই"], button: ["See the new pieces", "নতুনগুলো দেখুন"] },
     goods: [
       { en: "Khadi Panjabi", bn: "খাদি পাঞ্জাবি", in: 2, price: 2450, colours: [MILK, NAVY, RUST], sizes: ["S", "M", "L", "XL"] },
       { en: "Orin Commuter Tote", bn: "ওরিন কমিউটার টোট", in: 0, price: 3290, colours: [SAND, INK] },
@@ -131,6 +135,7 @@ const SHOPS: Record<GalleryShop, Shop> = {
     tagline: "Lamps, wood and cloth for rooms people live in.",
     total: 46,
     categories: [["Living room", "বসার ঘর"], ["Bedroom", "শোবার ঘর"], ["Lights", "আলো"]],
+    banner: { photo: "Clay Table Lamp", heading: ["Light a room by hand", "হাতে গড়া আলো"], text: ["Clay, cane and linen from workshops we visit", "মাটি, বেত ও লিনেন, আমাদের চেনা কারিগরের হাতে"], button: ["See the lamps", "ল্যাম্প দেখুন"] },
     goods: [
       { en: "Arka Round Wall Mirror", bn: "আর্কা গোল দেয়াল আয়না", in: 0, price: 7490, specs: ["Size: 60 cm", "Material: Brass"] },
       { en: "Mira Pleated Bedside Lamp", bn: "মীরা প্লিটেড বেডসাইড ল্যাম্প", in: 2, price: 4850, specs: ["Size: 38 x 24 cm", "Material: Linen, oak"] },
@@ -178,6 +183,19 @@ const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, "-").re
 export function shopName(shop: GalleryShop, bangla: boolean): string {
   return SHOPS[shop].name[bangla ? 1 : 0];
 }
+/** The shop's opening photo as the slides of its home page's banner. */
+export function shopSlides(shop: GalleryShop, bangla: boolean) {
+  const banner = SHOPS[shop].banner;
+  if (!banner) return [];
+  const at = bangla ? 1 : 0;
+  return [{ image: `shop-${shop}`, focalPoint: { x: 50, y: 50 }, alt: "", heading: banner.heading[at], text: banner.text[at], buttonLabel: banner.button[at], link: "/search" }];
+}
+/** That photo as the API sends it. */
+export function shopMedia(id: string) {
+  const shop = GALLERY_SHOPS.find((each) => id === `shop-${each}`);
+  const banner = shop && SHOPS[shop].banner;
+  return banner ? { id, url: shopPhoto(shop, banner.photo) ?? imageUrl("banner-eid"), alt: "", width: 1200, height: 1200 } : null;
+}
 export const shopTagline = (shop: GalleryShop): string => SHOPS[shop].tagline;
 export const shopTotal = (shop: GalleryShop): number => SHOPS[shop].total;
 
@@ -191,6 +209,7 @@ export function shopProducts(shop: GalleryShop, count: number, offset: number, b
     const image = each.photo === false ? null : shopPhoto(shop, each.en) ?? imageUrl(`${shop === "clothes" ? "product" : "square"}-${slug(each.en)}`);
     const category = categories[each.in];
     const base = cardProduct(index);
+    const parent = category ? `cat-${each.in}` : null;
     const name = bangla ? each.bn : each.en;
     return {
       ...base,
@@ -199,7 +218,8 @@ export function shopProducts(shop: GalleryShop, count: number, offset: number, b
       discountType: each.old ? "flat" : null, discountAmount: each.old ? each.old - each.price : 0, discountPercentage: each.old ? Math.round((1 - each.price / each.old) * 100) : 0,
       priceVaries: false, availableForSale: !each.soldOut, hasVariants: Boolean(each.colours || each.sizes),
       quickAddEligible: !each.soldOut && !each.colours && !each.sizes, freeDelivery: false,
-      category: { id: `cat_${each.in}`, name: category?.[bangla ? 1 : 0] ?? "", slug: slug(category?.[0] ?? ""), canonicalPath: null },
+      categoryId: parent,
+      category: { id: parent ?? "", name: category?.[bangla ? 1 : 0] ?? "", slug: slug(category?.[0] ?? ""), canonicalPath: null },
       imageUrl: image, imageMediaId: image ? `shop-${index}` : null, imageAlt: image ? name : null, secondaryImageUrl: null,
       rating: each.rating ? { average: each.rating[0], count: each.rating[1] } : null,
       cardFacts: {
@@ -234,6 +254,14 @@ export function shopCategory(shop: GalleryShop, bangla: boolean, at = 0) {
   return { ...node, description: `<p>${SHOPS[shop].tagline}</p>`, content: null, metaTitle: null, metaDescription: null, noIndex: false, depth: 0, listingTemplate: null, children: nodes.filter((each) => each.parentId === node.id), breadcrumb: [{ id: node.id, name: node.name, slug: node.slug, canonicalPath: null, depth: 0 }], createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-09-01T00:00:00.000Z" };
 }
 
+/** What a home row reads: the shop's own goods, each once; \`from\` is where the row starts, so that two rows differ. */
+export function shopRow(shop: GalleryShop, limit: number, offers: boolean, from: number, bangla: boolean): CardProduct[] {
+  const { goods, total } = SHOPS[shop];
+  const all = shopProducts(shop, Math.min(goods.length, total), 0, bangla);
+  const row = offers ? all.filter((product) => product.discountedPrice < product.price) : [...all.slice(from % all.length), ...all.slice(0, from % all.length)];
+  return row.slice(0, limit);
+}
+
 /** The merchant's own links beside the categories. */
 export function shopMenu(shop: GalleryShop, bangla: boolean): MenuItem[] {
   return shop === "new" || shop === "honey" ? [] : [
@@ -246,7 +274,7 @@ export function shopMenu(shop: GalleryShop, bangla: boolean): MenuItem[] {
 export function shopFacets(shop: GalleryShop) {
   const { goods } = SHOPS[shop];
   const facet = (id: string, name: string, kind: string, display: string, values: Array<[string, string | null]>) =>
-    ({ id, name, slug: id, kind, display, unit: null, range: null, values: values.map(([label, swatch], at) => ({ value: slug(label), label, count: 60 - at * 7, swatch })) });
+    ({ id, name, slug: id, kind, display, unit: null, range: null, values: values.map(([label, swatch], at) => ({ value: slug(label), label, count: Math.max(1, Math.round(SHOPS[shop].total * (0.4 - at * 0.05))), swatch })) });
   const labels = [...new Set(goods.flatMap((each) => (each.specs ?? []).map((spec) => spec.split(": ")[0]!)))].slice(0, 7);
   return [
     ...(shop === "clothes" ? [

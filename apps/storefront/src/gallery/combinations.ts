@@ -19,7 +19,6 @@ import {
   privateCartPresetArrangement,
   STOREFRONT_ACCOUNT_NAVIGATION_STYLES,
   STOREFRONT_BLOCK_REGISTRY,
-  STOREFRONT_LISTING_TOOLBAR,
   STOREFRONT_PAYMENT_CHOICE_STYLES,
   STOREFRONT_PRIVATE_SUMMARY_PLACEMENTS,
   STOREFRONT_PRODUCT_MODULES,
@@ -127,14 +126,14 @@ function noorSkinFactors(): Factor[] {
 
 function blockFactors(): Factor[] {
   const at: Partial<Record<StorefrontBlockSlot, readonly GalleryPage[]>> = {
-    topBar: PUBLIC, header: PUBLIC, desktopNav: PUBLIC, mobileNav: PUBLIC, footer: PUBLIC, card: CARDS, listing: LISTINGS, gallery: ["product"], buyBox: ["product"],
+    topBar: PUBLIC, header: PUBLIC, mobileNav: PUBLIC, footer: PUBLIC, card: CARDS, listing: LISTINGS, gallery: ["product"], buyBox: ["product"],
   };
   // Noor draws its own header, footer and card; its menu, gallery and buy form are the store's.
-  const own = new Set<StorefrontBlockSlot>(["topBar", "header", "desktopNav", "mobileNav", "footer", "card"]);
+  const own = new Set<StorefrontBlockSlot>(["topBar", "header", "mobileNav", "footer", "card"]);
   return (Object.keys(STOREFRONT_BLOCK_REGISTRY) as StorefrontBlockSlot[]).flatMap((slot) => {
     const pages = at[slot] ?? [];
     const shows = ({ page, look, width }: Place) => pages.includes(page) && !(own.has(slot) && look === "noor")
-      && !(slot === "desktopNav" && width < 1024) && !(slot === "mobileNav" && width >= 1024);
+      && !(slot === "mobileNav" && width >= 1024);
     const variants = Object.keys(STOREFRONT_BLOCK_REGISTRY[slot]);
     // A block of one variant (the card, the buy box) is its settings; of several, its variants each with one setting changed.
     if (variants.length === 1) {
@@ -175,7 +174,6 @@ export function combinationFactors(): Factor[] {
     ...blockFactors(),
     ...noorSkinFactors(),
     ...settingChoices(schemaOf("listing")).filter(({ path }) => !path.startsWith("layout.")).map(({ path, values }): Factor => ({ name: `listing.${path}`, levels: values.map(String), shows: ({ page }) => LISTINGS.includes(page) })),
-    { name: "toolbar", levels: ["chosen", "all", "none"], shows: ({ page }) => LISTINGS.includes(page) },
     { name: "results", levels: ["large", "extremes", "few", "one", "none"], shows: ({ page }) => LISTINGS.includes(page) },
     { name: "goods", levels: ["ordinary", "extremes"], shows: ({ page }) => page === "home" },
     { name: "home", levels: Object.keys(HOMES), shows: ({ page, look }, level) => page === "home" && (look === "store" || level in NOOR_HOMES) },
@@ -231,7 +229,7 @@ const RISKY: CombinationRow[] = [
   { page: "product", look: "store", width: "360", state: "top", locale: "bn", product: "huge-price", "token.typography": "poster" },
   { page: "cart", look: "store", width: "360", state: "returned", locale: "bn", cart: "three" },
   { page: "cart", look: "noor", width: "360", state: "errors", locale: "bn", cart: "one" },
-  { page: "category", look: "store", width: "360", state: "filters", locale: "bn", "listing.filters.style": "bar-dropdowns", results: "large" },
+  { page: "category", look: "store", width: "360", state: "filters", locale: "bn", "listing.filters": "above", results: "large" },
   { page: "category", look: "noor", width: "360", state: "top", locale: "bn", results: "extremes" },
   { page: "home", look: "noor", width: "360", state: "menu", locale: "ar", menu: "large" },
   { page: "product", look: "noor", width: "360", state: "options", locale: "en", product: "long-words" },
@@ -423,19 +421,14 @@ function rowTheme(row: CombinationRow, index: number): StorefrontThemeDocument {
       }
     }
   }
-  // Dropdown filters are never open by themselves: the one pair the schema refuses keeps the filters' style.
-  if (!schemaOf("listing").safeParse(theme.blocks.listing).success) theme.blocks.listing = settingWith(theme.blocks.listing, "filters.openByDefault", false);
   const colors = colours(row.colours!, theme);
-  // The customiser's one choice of the header's colour (theme-color-edits.ts `setHeaderTone`), unless the row names the header's own.
-  if (row["token.headerTone"] && !row.header) theme.blocks.header = settingWith(theme.blocks.header, "settings.rowTone", row["token.headerTone"] === "light" ? "page" : "header");
   theme.tokens = { ...theme.tokens, colors, darkColors: storefrontDarkPalette(colors), colorScheme: row.scheme as "light" | "dark" };
   if (row["navigation.source"]) theme.blocks.navigation = { ...theme.blocks.navigation, source: row["navigation.source"] as typeof theme.blocks.navigation.source };
-  if (row.toolbar && row.toolbar !== "chosen") theme.blocks.listing = { ...theme.blocks.listing, toolbar: (row.toolbar === "all" ? Object.keys(STOREFRONT_LISTING_TOOLBAR) : []) as typeof theme.blocks.listing.toolbar };
   const product = theme.blocks.product;
   if (row.below === "all") product.below = Object.keys(STOREFRONT_PRODUCT_MODULES) as typeof product.below;
   product.sticky = { phone: (row["sticky.phone"] ?? product.sticky.phone) as typeof product.sticky.phone, desktop: (row["sticky.desktop"] ?? product.sticky.desktop) as typeof product.sticky.desktop };
-  if (theme.blocks.topBar.variant !== "none") theme.blocks.topBar = settingWith(theme.blocks.topBar, "settings.text", WORDS.announcement[locale]);
-  theme.blocks.footer = settingWith(settingWith(theme.blocks.footer, "settings.tagline", WORDS.tagline[locale]), "settings.about", index % 2 ? WORDS.tagline[locale] : "");
+  theme.blocks.topBar = settingWith(theme.blocks.topBar, "settings.text", WORDS.announcement[locale]);
+  theme.blocks.footer = settingWith(theme.blocks.footer, "settings.about", index % 2 ? WORDS.tagline[locale] : "");
   if (row["checkout.summary"]) theme.blocks.checkout = settingWith(theme.blocks.checkout, "summary", row["checkout.summary"]);
   if (row["checkout.payment"]) theme.blocks.checkout = settingWith(theme.blocks.checkout, "paymentChoices", row["checkout.payment"]);
   if (row["receipt.layout"]) theme.blocks.receipt = { ...theme.blocks.receipt, layout: row["receipt.layout"] as typeof theme.blocks.receipt.layout };
@@ -484,7 +477,7 @@ function rowScenario(row: CombinationRow, index: number): GalleryScenario {
  * that says nothing. The base itself is the row without `setting`.
  */
 export interface SingleChange { id: string; row: CombinationRow; setting: string | null; ground: string }
-const SETTINGS = /^(?:token\.|topBar|header$|desktopNav|mobileNav|footer|card\.|listing|gallery|buyBox\.|noor_|navigation\.|toolbar|sticky\.|cart\.|checkout\.|receipt\.|account\.)/;
+const SETTINGS = /^(?:token\.|topBar|header$|mobileNav|footer|card\.|listing|gallery|buyBox\.|noor_|navigation\.|sticky\.|cart\.|checkout\.|receipt\.|account\.)/;
 function noorDefault(setting: string): boolean {
   const [name = "", level] = setting.split("=");
   const [skin, key] = name.split(".");
@@ -494,9 +487,6 @@ function noorDefault(setting: string): boolean {
 
 /** What a setting stands on: alone it is another setting's silence, not its own. */
 const WITH: ReadonlyArray<[RegExp, CombinationRow]> = [
-  [/^listing\.band=inline/, { "listing.filters.style": "bar-dropdowns" }],
-  [/^listing\.(?:band=beside-filters|filters\.(?:ruled|searchPlacement))/, { "listing.filters.style": "sidebar-dense" }],
-  [/^listing\.(?:links|phoneBanner)/, { toolbar: "all" }],
   [/^noor_(?:header\.transparent_home|hero\.position=center)/, { "noor_hero.layout": "overlay" }],
 ];
 /** The store's own parts that Noor draws instead: their settings wait, folded, for the day it does not. */

@@ -45,7 +45,7 @@ import { galleryArticle, galleryArticles, galleryComparison, galleryGiftCardBala
 import { NOOR_EXTENSION, noorSectionSurfaces } from "./noor";
 import { GALLERY_LISTING_EXTENSION } from "./listing-app-extension";
 import { galleryFloatExtensions } from "./float-app-extension";
-import { shopCategories, shopCategory, shopFacets, shopMenu, shopName, shopProducts, shopTotal } from "./shops";
+import { shopCategories, shopCategory, shopFacets, shopMedia, shopMenu, shopName, shopProducts, shopRow, shopTotal } from "./shops";
 import { GALLERY_CHROME_EXTENSION, GALLERY_FORGED_CHROME_EXTENSION, galleryProbeChromeApp } from "./chrome-app-extension";
 
 /**
@@ -75,7 +75,7 @@ export function entryTheme(entry: GalleryEntry): StorefrontThemeDocument {
 
 const inBangla = (entry: GalleryEntry) => entry.scenario.locale === "bn";
 /** The store's categories: a whole shop's own, else the 1,000+ link tree. */
-const categoryTree = (entry: GalleryEntry) => entry.scenario.shop ? { nodes: shopCategories(entry.scenario.shop, inBangla(entry)), truncated: false } : fixtureCategoryTree();
+const categoryTree = (entry: GalleryEntry) => entry.scenario.young ? { nodes: [], truncated: false } : entry.scenario.shop ? { nodes: shopCategories(entry.scenario.shop, inBangla(entry)), truncated: false } : fixtureCategoryTree();
 
 export function galleryNavigation(entry: GalleryEntry) {
   if (entry.scenario.shop) return shopMenu(entry.scenario.shop, inBangla(entry));
@@ -116,11 +116,6 @@ export function galleryStoreShape(entry: GalleryEntry) {
   });
 }
 
-function categoryTree(entry: GalleryEntry): ReturnType<typeof fixtureCategoryTree> {
-  const tree = fixtureCategoryTree();
-  return entry.scenario.young ? { ...tree, nodes: [] } : tree;
-}
-
 function markets(entry: GalleryEntry) {
   // Two markets, the first in two languages: the footer offers a country and a language.
   if (entry.scenario.localization) {
@@ -156,7 +151,7 @@ function layout(entry: GalleryEntry) {
     analytics: [],
     navigation: galleryNavigation(entry),
     categoryTree: categoryTree(entry),
-    footerMenus: entry.scenario.young ? [] : fixtureFooterMenus(),
+    footerMenus: entry.scenario.young || entry.scenario.shop === "new" || entry.scenario.shop === "honey" ? [] : fixtureFooterMenus(),
     currency: { code: "BDT", symbol: "৳", decimalPlaces: 2, priceIncrementMinor: 100 },
     ...(markets(entry) ? { markets: markets(entry) } : {}),
     theme,
@@ -255,13 +250,13 @@ function sectionData(entry: GalleryEntry, sections: readonly StorefrontSection[]
   return {
     lists: requests.lists.map((list, index) => ({
       key: list.key,
-      products: entry.scenario.shop && list.source.kind === "on-sale"
-        ? catalogProducts(entry, 200).filter((product) => product.discountedPrice < product.price).slice(0, Math.min(list.limit, HOME_PRODUCT_LIST_LIMIT))
-        : catalogProducts(entry, Math.min(list.limit, HOME_PRODUCT_LIST_LIMIT), entry.scenario.catalogSize === undefined && !entry.scenario.shop ? index * 5 : 0),
+      products: entry.scenario.shop
+        ? shopRow(entry.scenario.shop, Math.min(list.limit, HOME_PRODUCT_LIST_LIMIT), list.source.kind === "on-sale", list.source.kind === "popular" ? 5 : 0, inBangla(entry))
+        : catalogProducts(entry, Math.min(list.limit, HOME_PRODUCT_LIST_LIMIT), entry.scenario.catalogSize === undefined ? index * 5 : 0),
       category: list.source.kind === "category" ? { id: list.source.categoryId, name: "Sarees", slug: "sarees", canonicalPath: null } : null,
       collection: list.source.kind === "collection" ? { id: list.source.collectionId, title: "Eid edit" } : null,
     })),
-    media: entry.scenario.missingSectionMedia ? [] : [...new Set([...requests.mediaIds, ...objectMediaIds(objects)])].map((id) => mediaAsset(id, `Photo: ${id.replace(/-/g, " ")}`)),
+    media: entry.scenario.missingSectionMedia ? [] : [...new Set([...requests.mediaIds, ...objectMediaIds(objects)])].map((id) => shopMedia(id) ?? mediaAsset(id, `Photo: ${id.replace(/-/g, " ")}`)),
     brands: requests.brandLimit > 0 && !entry.scenario.young ? fixtureBrands(requests.brandLimit) : [],
     promotions: requests.promotionIds.map((id) => ({ id, endsAt: "2026-12-31T18:00:00.000Z" })),
     categories: entry.scenario.young ? [] : entry.scenario.shop ? shopCategories(entry.scenario.shop, inBangla(entry)).filter((node) => !node.parentId).slice(0, requests.topCategories ?? 12).map((node) => ({ ...node, description: null, top: true as const })) : [...requests.categoryIds.map(homeCategory), ...FIXTURE_CATEGORY_IDS.slice(0, requests.topCategories ?? 0).map((id) => ({ ...homeCategory(id), top: true as const }))],
