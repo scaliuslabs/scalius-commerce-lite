@@ -44,8 +44,8 @@ interface Props {
   /** Where the page says everything about delivery (`#delivery`); null when it does not. */
   deliveryHref?: string | null;
   canPurchaseAny: boolean;
-  /** The SKUs the page's opening choice still allows: their shared warranty shows, and the contents of the first that can be bought. */
-  opening: readonly ProductVariant[];
+  /** The SKUs the page's opening choice still allows: their shared warranty shows, and the contents of the first that can be bought. Every SKU without it. */
+  opening?: readonly ProductVariant[];
   /** The parts a product_main skin places apart from the form (`<BuyFormPart />`): the form leaves them out. */
   placed?: readonly StorefrontBuyFormPart[];
   /** Draw only this part, where a skin placed it (a `buy_form_part` embed). */
@@ -57,7 +57,7 @@ interface Props {
   placedOffers?: boolean;
 }
 
-const { summary, reviewCopy, emi, contactLinks, contactCopy, blockData, fulfilment, deliveryFacts, deliveryHref = null, canPurchaseAny, opening, placed = [], only, placedOffers = true } = Astro.props;
+const { summary, reviewCopy, emi, contactLinks, contactCopy, blockData, fulfilment, deliveryFacts, deliveryHref = null, canPurchaseAny, opening = summary.variants, placed = [], only, placedOffers = true } = Astro.props;
 const { product } = summary;
 // What a kit SKU of the page's own holds (the chosen one shows), and the offers placed under the
 // page's own, from the projection a skin gets: the same data, the store's own drawing.

@@ -218,9 +218,15 @@ export function init() {
     currencyDecimalPlaces: Number.parseInt(cache.container.dataset.currencyDecimalPlaces ?? "", 10),
   };
 
-  const requestedId = new URLSearchParams(window.location.search).get(
-    "variant",
-  );
+  // A cart line being edited ("Edit" in the cart; products with buyer
+  // inputs only) is known at once: the buttons say "Update cart" from the
+  // first frame, and its answers fill the fields the buyer has not touched.
+  // The buyer inputs are the buy form itself (ProductBuyerInputs.astro), never a look-alike.
+  const buyerForm = cache.form?.hasAttribute("data-buyer-inputs") ? cache.form : null;
+  const productId = cache.container.dataset.productId;
+  state.edit = buyerForm && productId ? readCartLineEdit(productId) : null;
+  // A link names its SKU, an edited line is of one.
+  const requestedId = new URLSearchParams(window.location.search).get("variant") ?? state.edit?.variantId;
   state.hasRequestedVariant = Boolean(requestedId);
   state.hasVariantSelectionInteraction = false;
   const requested = requestedId
@@ -245,13 +251,6 @@ export function init() {
   state.error = null;
   missingOptions.clear();
   state.buyerInputs = null;
-  // A cart line being edited ("Edit" in the cart; products with buyer
-  // inputs only) is known at once: the buttons say "Update cart" from the
-  // first frame, and its answers fill the fields the buyer has not touched.
-  // The buyer inputs are the buy form itself (ProductBuyerInputs.astro), never a look-alike.
-  const buyerForm = cache.form?.hasAttribute("data-buyer-inputs") ? cache.form : null;
-  const productId = cache.container.dataset.productId;
-  state.edit = buyerForm && productId ? readCartLineEdit(productId) : null;
   prefilled.clear();
   if (state.edit) prefillEdit(state.edit);
   // The inputs' own script loads only for a product that has them.
@@ -268,7 +267,7 @@ export function init() {
   loadExtras();
   window.addEventListener("pageshow", restoreFromHistory, { signal: extrasBinding!.signal });
   for (const input of purchaseOptionInputs()) input.addEventListener("change", changed);
-  document.addEventListener(QUANTITY_PRICES_EVENT, changed, { signal: extrasBinding!.signal });
+  document.addEventListener(QUANTITY_PRICES_EVENT, () => { updateSkuParts(); changed(); }, { signal: extrasBinding!.signal });
   refresh(true);
   // The pre-paint hold of a `?variant=` link (VARIANT_PREPAINT_SCRIPT) ends in
   // the frame that paints the linked SKU.

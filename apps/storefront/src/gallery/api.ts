@@ -75,8 +75,6 @@ export function entryTheme(entry: GalleryEntry): StorefrontThemeDocument {
 }
 
 const inBangla = (entry: GalleryEntry) => entry.scenario.locale === "bn";
-/** The store's categories: a whole shop's own, else the 1,000+ link tree. */
-const categoryTree = (entry: GalleryEntry) => entry.scenario.shop ? { nodes: shopCategories(entry.scenario.shop, inBangla(entry)), truncated: false } : fixtureCategoryTree();
 
 export function galleryNavigation(entry: GalleryEntry) {
   if (entry.scenario.shop) return shopMenu(entry.scenario.shop, inBangla(entry));
@@ -117,7 +115,9 @@ export function galleryStoreShape(entry: GalleryEntry) {
   });
 }
 
+/** The store's categories: a whole shop's own, else the 1,000+ link tree; none in a young one. */
 function categoryTree(entry: GalleryEntry): ReturnType<typeof fixtureCategoryTree> {
+  if (entry.scenario.shop) return { nodes: shopCategories(entry.scenario.shop, inBangla(entry)), truncated: false };
   const tree = fixtureCategoryTree();
   return entry.scenario.young ? { ...tree, nodes: [] } : tree;
 }

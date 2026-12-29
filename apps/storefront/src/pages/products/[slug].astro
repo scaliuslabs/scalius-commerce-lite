@@ -638,7 +638,7 @@ const skinBuyBox = {
     nativeOptions: skinBuyFormData.options !== "false",
     optionsLayout: buyFormOptionLayoutOf(skinBuyFormData["options-layout"]) ?? "swatches",
     nativeActions: skinBuyFormData.actions !== "false",
-    nativeQuantity: skinBuyFormData.quantity !== "false" && choices.quantity,
+    nativeQuantity: skinBuyFormData.quantity !== "false",
     actionCopy: {
       ...buyBox.summary.actionCopy,
       ...(skinBuyLabels.add ? { addToCartText: skinBuyLabels.add } : {}),
