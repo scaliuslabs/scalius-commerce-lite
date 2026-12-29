@@ -33,7 +33,6 @@ const GOODS: Record<string, CombinationRow> = {
 };
 
 const ID = new RegExp(`^layout-(${STOREFRONT_PRODUCT_LAYOUT_IDS.join("|")})-(${Object.keys(GOODS).join("|")})(?:-(bn|ar|dark))?$`);
-export const PRODUCT_LAYOUT_GOODS = Object.keys(GOODS);
 
 const made = new Map<string, GalleryEntry>();
 export function productLayoutEntry(id: string): GalleryEntry | null {

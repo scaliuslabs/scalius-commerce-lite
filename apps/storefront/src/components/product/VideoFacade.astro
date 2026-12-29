@@ -71,8 +71,7 @@ const {
 <script>
   import { bindVideoFacades } from "./scripts/video-facade";
 
-  // Facades outside the gallery (the stacked list, content blocks); the
-  // gallery's controller binds its own stage facade.
+  // Every facade of the page: the gallery's, the content blocks'.
   bindVideoFacades();
   document.addEventListener("astro:page-load", () => bindVideoFacades());
 </script>
