@@ -14,7 +14,8 @@ import { RETURN_STATUSES } from "./resource-states";
 export const RETURN_MACHINE = defineMachine({
   name: "return",
   states: RETURN_STATUSES,
-  initial: ["requested"],
+  // Goods that are in the shop already need no review.
+  initial: ["requested", "approved"],
   final: ["completed", "rejected", "cancelled"],
   moves: {
     approve: { from: ["requested"], to: "approved" },
@@ -140,6 +141,8 @@ export const INVENTORY_TRANSFER_MACHINE = defineMachine({
     receive_all: { from: ["in_transit", "partially_received"], to: "received" },
     // A draft just closes; units still on the road go back to the origin.
     cancel: { from: ["draft", "in_transit", "partially_received"], to: "cancelled" },
+    // Part arrived and the rest got lost: what was sent was received, with a loss.
+    lose_rest: { from: ["partially_received"], to: "received" },
   },
 });
 
@@ -148,7 +151,7 @@ export const INVENTORY_TRANSFER_LIFECYCLE = defineRecordLifecycle(INVENTORY_TRAN
   update: { in: ["draft"] },
   ship: { moves: ["ship"] },
   receive: { moves: ["receive_part", "receive_all"] },
-  cancel: { moves: ["cancel"] },
+  cancel: { moves: ["cancel", "lose_rest"] },
   delete: { in: ["draft"] },
 });
 

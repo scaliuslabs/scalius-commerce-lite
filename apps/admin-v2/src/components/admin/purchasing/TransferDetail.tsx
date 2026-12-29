@@ -17,7 +17,7 @@ import { formatNumber, useMessages } from "~/i18n";
 import { purchasingMessages } from "~/i18n/purchasing";
 import { useTransferCommand, type Transfer } from "~/lib/api-query-options/purchasing";
 import { formatDay, formatMoment, lineName } from "./purchasing-format";
-import { isOpenTransfer, TransferStatusBadge } from "./purchasing-status";
+import { isOpenTransfer, TransferStatusBadge, receivedText } from "./purchasing-status";
 import { Fact, LineProduct, usePurchaseMoney, useUnitsText } from "./purchasing-ui";
 import { DocumentColumns, DocumentLines, NotesCard, useDocumentProblem, type LineColumn } from "./stock-document";
 import { Page } from "~/components/admin/resource/Page";
@@ -42,6 +42,7 @@ export function TransferDetail({ transfer, onReload }: { transfer: Transfer; onR
   const open = isOpenTransfer(transfer.status);
   const shipped = transfer.lines.reduce((sum, line) => sum + line.shippedQuantity, 0);
   const progress = shipped > 0 ? Math.round((transfer.receivedQuantity / shipped) * 100) : 0;
+  const arrived = receivedText(t, "receivedProgress", { received: transfer.receivedQuantity, total: shipped, lost: transfer.lostQuantity });
 
   const end = (action: "cancel" | "writeOff") => {
     command.mutate({ id: transfer.id, revision: transfer.revision, action }, {
@@ -64,7 +65,7 @@ export function TransferDetail({ transfer, onReload }: { transfer: Transfer; onR
         presence={<PresenceSlot presenceKey={presenceKey("transfer", transfer.id)} revision={transfer.revision} dirty={false} readOnly={!canEdit} />}
         backTo="/admin/inventory/transfers"
         title={transfer.displayNumber}
-        status={<TransferStatusBadge status={transfer.status} />}
+        status={<TransferStatusBadge transfer={transfer} />}
         actions={canEdit && open ? (
           <>
             <Button type="button" variant="outline" disabled={command.isPending} onClick={() => setEnding("writeOff")}>
@@ -93,13 +94,11 @@ export function TransferDetail({ transfer, onReload }: { transfer: Transfer; onR
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <CardTitle>{t("products")}</CardTitle>
                 {shipped > 0 ? (
-                  <span className="text-body text-muted-foreground tabular-nums">
-                    {t("receivedProgress", { received: transfer.receivedQuantity, total: shipped })}
-                  </span>
+                  <span className="text-body text-muted-foreground tabular-nums">{arrived}</span>
                 ) : null}
               </div>
               {shipped > 0 ? (
-                <Progress value={progress} aria-label={t("receivedProgress", { received: transfer.receivedQuantity, total: shipped })} />
+                <Progress value={progress} aria-label={arrived} />
               ) : null}
             </CardHeader>
             <TransferLines transfer={transfer} />
@@ -122,7 +121,7 @@ export function TransferDetail({ transfer, onReload }: { transfer: Transfer; onR
                 <Fact label={t("createdOn")}>{formatMoment(transfer.createdAt) ?? "—"}</Fact>
                 {transfer.shippedAt ? <Fact label={t("shippedOn")}>{formatMoment(transfer.shippedAt)}</Fact> : null}
                 {transfer.receivedAt ? <Fact label={t("receivedOn")}>{formatMoment(transfer.receivedAt)}</Fact> : null}
-                {transfer.cancelledAt ? <Fact label={t("cancelledOn")}>{formatMoment(transfer.cancelledAt)}</Fact> : null}
+                {transfer.cancelledAt ? <Fact label={t(transfer.lostQuantity > 0 ? "colLost" : "cancelledOn")}>{formatMoment(transfer.cancelledAt)}</Fact> : null}
               </dl>
             </CardContent>
           </Card>
@@ -160,7 +159,7 @@ export function TransferDetail({ transfer, onReload }: { transfer: Transfer; onR
         open={ending === "writeOff" && canEdit}
         onOpenChange={closeConfirm}
         title={t("writeOffTitle", { number: transfer.displayNumber })}
-        description={t("writeOffBody", { units: unitsText(transfer.inTransitQuantity) })}
+        description={t("writeOffBody", { count: transfer.inTransitQuantity })}
         confirmLabel={t("writeOff")}
         cancelLabel={t("keepTransfer")}
         isLoading={command.isPending}

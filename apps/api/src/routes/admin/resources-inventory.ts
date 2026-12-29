@@ -774,7 +774,7 @@ app.openapi(createRoute({
   path: "/inventory-transfers/{id}/cancel",
   tags: [TAG],
   summary: "Cancel a stock transfer",
-  description: "A draft just closes. One in transit ends in one atomic write: every unit still on the road returns to the origin (ledger `transfer_in` there), or with `lost` is written off at its cost and goes back on sale nowhere (ledger `transfer_lost`).",
+  description: "A draft just closes. One in transit ends in one atomic write: every unit still on the road returns to the origin (ledger `transfer_in` there), or with `lost` is written off at its cost and goes back on sale nowhere (ledger `transfer_lost`). With `lost`, a transfer whose first part was received ends as `received`, else as `cancelled`.",
   request: {
     params: idParam,
     headers: stockCommandHeaders,
