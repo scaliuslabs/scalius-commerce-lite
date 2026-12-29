@@ -4,6 +4,7 @@ import WindowGlobals from "@/components/WindowGlobals.astro";
 import { checkoutText, pageOrderNumber } from "@/lib/checkout-text";
 import OrderConversationPanel from "@/components/conversation/OrderConversationPanel.astro";
 import ReceiptCards from "@/components/order/ReceiptCards.astro";
+import OrderWishes from "@/components/order/OrderWishes.astro";
 import ReceiptStatusHeader from "@/components/order/ReceiptStatusHeader.astro";
 import { orderReceiptView } from "@/lib/order-receipt-view";
 import { resolveRequestTheme, settlePhotoFrame } from "@/lib/storefront-theme-context";
@@ -32,6 +33,7 @@ import { getCheckoutConfig, pageCheckoutConfig, type CheckoutConfig } from "@/li
 import {
   createPurchaseTrackingPayload,
   getOrderSuccessNextSteps,
+  orderIsOnItsWay,
   getOrderSuccessViewState,
   isOrderStatusView,
   readReceiptGiftCardTenders,
@@ -253,9 +255,12 @@ const merchantReceiptName = layoutData?.business?.companyName?.trim()
   || layoutData?.business?.legalName?.trim()
   || null;
 const orderNumber = receiptView?.orderNumber ?? "";
-const nextSteps = order && orderSuccessView ? getOrderSuccessNextSteps(order, orderSuccessView.kind, copy, paidInPart && receiptView
-  ? payCopy(checkoutLanguage.code).partReceived(receiptView.formatReceiptAmount(order.paidAmount), receiptView.formatReceiptAmount(visibleBalanceDue))
-  : null) : [];
+const nextSteps = order && orderSuccessView ? getOrderSuccessNextSteps(order, orderSuccessView.kind, copy, {
+  partReceived: paidInPart && receiptView
+    ? payCopy(checkoutLanguage.code).partReceived(receiptView.formatReceiptAmount(order.paidAmount), receiptView.formatReceiptAmount(visibleBalanceDue))
+    : null,
+  money: receiptView?.formatReceiptAmount,
+}) : [];
 // Opened by tracking or later: a status page ("Order #1057", where it is) instead of the checkout confirmation.
 const statusView = orderSuccessView
   ? isOrderStatusView(orderSuccessView.kind, {
@@ -300,7 +305,7 @@ settlePhotoFrame(receiptTheme, orderRecommendations);
 >
   <meta slot="head" name="robots" content="noindex,nofollow" />
   <section
-    class={receiptBlock.layout === "split" ? "container mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8" : "container mx-auto max-w-3xl px-4 py-6 sm:py-8"}
+    class={receiptBlock.layout === "split" ? "mx-auto w-full max-w-5xl space-y-group px-page pb-end pt-group" : "mx-auto w-full max-w-2xl space-y-group px-page pb-end pt-group"}
     data-private="receipt"
     data-order-success-print={order ? "receipt" : undefined}
     data-fb-order-details={purchaseTrackingPayload ? JSON.stringify(purchaseTrackingPayload) : undefined}
@@ -325,35 +330,38 @@ settlePhotoFrame(receiptTheme, orderRecommendations);
       orderSuccessView={orderSuccessView}
       statusTitle={statusTitle}
       nextSteps={nextSteps}
+      customerName={order.customerName}
+      orderNumber={orderNumber}
       copy={copy}
     >
+      <OrderWishes slot="wishes" orderId={order.id} orderNumber={orderNumber} access="receipt" contact={storeContactLinks(layoutData?.business)} onItsWay={orderIsOnItsWay(order)} class="mt-field" />
       {payLink && (
         <a
           href={payLink.href}
           data-part="status-retry"
-          class={`no-print mt-5 inline-flex min-h-12 items-center justify-center rounded-button border px-6 text-base font-semibold transition-colors ${paymentAwaited ? "border-primary bg-primary text-primary-foreground hover:bg-primary-hover" : "border-border bg-background text-foreground hover:bg-muted"}`}
+          class={`no-print mt-title w-full ${paymentAwaited ? "button-main" : "button-line"}`}
         >{payLink.text}</a>
       )}
-      {payLink && cashInHand && <p class="no-print mt-2 text-sm text-muted-foreground" data-pay-optional>{payCopy(checkoutLanguage.code).payInsteadNote}</p>}
+      {payLink && cashInHand && <p class="no-print mt-pair text-sm text-muted-foreground" data-pay-optional>{payCopy(checkoutLanguage.code).payInsteadNote}</p>}
       {payRefusal && (
-        <p class="no-print mt-4 text-sm text-muted-foreground" data-retry-refusal>{payRefusal}</p>
+        <p class="no-print mt-title text-sm text-muted-foreground" data-retry-refusal>{payRefusal}</p>
       )}
       {order.status === "incomplete" && paymentAwaited && (
-        <StartCheckoutOver orderId={order.id} language={checkoutLanguage.code} checkoutConfig={checkoutConfig} class="mx-auto mt-3 max-w-sm" />
+        <StartCheckoutOver orderId={order.id} language={checkoutLanguage.code} checkoutConfig={checkoutConfig} class="mt-field" />
       )}
       {refusalNeedsStore && (
-        <StoreContact layoutData={layoutData} label={copy.storeContactLabelText} class="no-print mt-2 text-sm text-muted-foreground" />
+        <StoreContact layoutData={layoutData} label={copy.storeContactLabelText} class="no-print mt-pair text-sm text-muted-foreground" />
       )}
     </ReceiptStatusHeader>
 
     {tracking && (
-      <section class="no-print mb-6 rounded-card border border-border bg-background p-4 sm:p-6" aria-label={copy.orderReceiptStatusText} data-part="tracking">
+      <section class="no-print border-t border-border pt-group" aria-label={copy.orderReceiptStatusText} data-part="tracking">
         {tracking.progress && <div set:html={orderProgressMarkup(tracking.progress, trackingText)} />}
-        {trackingShipments && <div class="mt-4 space-y-3" set:html={trackingShipments} />}
+        {trackingShipments && <div class="mt-group space-y-field" set:html={trackingShipments} />}
         {tracking.timeline.length > 0 && (
           <>
-            <h2 class="mb-3 mt-6 text-sm font-semibold text-foreground">{copy.orderTrackingUpdatesText}</h2>
-            <ol class="space-y-3 border-s border-border ps-4" set:html={orderTimelineMarkup(tracking.timeline, trackingText)} />
+            <h2 class="type-group mb-field mt-group text-foreground">{copy.orderTrackingUpdatesText}</h2>
+            <ol class="space-y-field border-s border-border ps-inside" set:html={orderTimelineMarkup(tracking.timeline, trackingText)} />
           </>
         )}
       </section>
@@ -374,7 +382,7 @@ settlePhotoFrame(receiptTheme, orderRecommendations);
     <div
       data-buyer-ui-target={statusView ? "account.order" : "order.confirmation"}
       data-buyer-ui={JSON.stringify(order.buyerUi ?? [])}
-      class="mt-6 empty:hidden print:hidden"
+      class="empty:hidden print:hidden"
     ></div>
     <OrderSuccessButtons
       orderId={order.id}
@@ -393,10 +401,10 @@ settlePhotoFrame(receiptTheme, orderRecommendations);
       client:load
     />
     {/* The order's conversation with the store, through this browser's receipt proof. */}
-    <OrderConversationPanel orderId={orderId} access="receipt" class="mt-6 rounded-card border border-border bg-background p-5 print:hidden" />
+    <OrderConversationPanel orderId={orderId} access="receipt" class="border-t border-border pt-group print:hidden" />
     {orderRecommendations && orderRecommendations.products.length > 0 && (
-      <section aria-labelledby="order-recommendations" class="mt-10 print:hidden" data-part="recommendations">
-        <h2 id="order-recommendations" class="mb-4 type-section text-foreground">
+      <section aria-labelledby="order-recommendations" class="border-t border-border pt-group print:hidden" data-part="recommendations">
+        <h2 id="order-recommendations" class="type-section mb-title text-foreground">
           {recommendationTitle(orderRecommendations.reason)}
         </h2>
         <ProductGrid wholeRows>
@@ -412,16 +420,13 @@ settlePhotoFrame(receiptTheme, orderRecommendations);
     )}
     </>
     ) : (
-      <div class="mx-auto max-w-lg py-10 text-center">
-        <div class="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full bg-primary/10">
-          <svg class="h-8 w-8 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5.586a1 1 0 0 1 .707.293l5.414 5.414a1 1 0 0 1 .293.707V19a2 2 0 0 1-2 2Z"></path></svg>
-        </div>
-        <h1 class="mb-3 type-page text-foreground">{recoveryState?.title}</h1>
-        <p class="mb-6 text-muted-foreground">{recoveryState?.message}</p>
+      <div class="mx-auto max-w-form py-section text-center">
+        <h1 class="type-page text-foreground">{recoveryState?.title}</h1>
+        <p class="mt-tie text-base text-muted-foreground">{recoveryState?.message}</p>
         {recoveryState && (
-          <div class="flex flex-col justify-center gap-3 sm:flex-row">
-            <a href={recoveryState.action.href} class="inline-flex min-h-11 items-center justify-center rounded-button bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover">{recoveryState.action.label}</a>
-            <a href={recoveryState.second?.href ?? "/"} class="inline-flex min-h-11 items-center justify-center rounded-button border border-border px-5 py-2.5 text-sm font-semibold text-foreground transition-colors hover:bg-muted">{recoveryState.second?.label ?? copy.continueShoppingText}</a>
+          <div class="mt-group flex flex-col justify-center gap-pair sm:flex-row">
+            <a href={recoveryState.action.href} class="button-main">{recoveryState.action.label}</a>
+            <a href={recoveryState.second?.href ?? "/"} class="button-line">{recoveryState.second?.label ?? copy.continueShoppingText}</a>
           </div>
         )}
       </div>

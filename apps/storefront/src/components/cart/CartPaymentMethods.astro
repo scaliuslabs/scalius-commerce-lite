@@ -5,14 +5,13 @@
 // server from the public checkout configuration, so nothing arrives late; the
 // buyer's quote then says which of them can pay this order (lib/cart/
 // payment-choice.ts): one that can't keeps its place and says so.
-import type { GatewayConfig } from "@/lib/api/checkout";
-import { gatewayInPageLanguage } from "@/lib/api/checkout";
+import { gatewayInPageLanguage, type CheckoutConfig } from "@/lib/api/checkout";
 import { getGatewayPresentation } from "@/lib/checkout/gateway-presentation";
 import { CHOICE_RADIO, CHOICE_ROW } from "@/lib/checkout/choice-row";
 import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
 
 interface Props {
-  gateways: GatewayConfig[];
+  gateways: CheckoutConfig["gateways"];
   copy: CheckoutLanguageData;
   heading: string;
   /** Said by a method that can't pay this order. */

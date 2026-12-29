@@ -68,6 +68,23 @@ export interface ShopCopy {
     /** Said by a way to pay that can't pay this order. */
     notForThisOrder: string;
   };
+  /** The page after an order, and the order's own page. */
+  receipt: {
+    thankYou: (name: string) => string;
+    copyNumber: string;
+    copied: string;
+    /** What the buyer has ready at the door, so that the parcel is not sent back for it. */
+    haveReady: (amount: string) => string;
+    haveReadyPickup: (amount: string) => string;
+    /** One press each, sent to the shop in the order's conversation as the buyer's own words. */
+    anotherDay: string;
+    anotherDayMessage: string;
+    callMe: string;
+    callMeMessage: string;
+    whatsapp: string;
+    /** What opens in WhatsApp: the shop reads at once which order it is. */
+    whatsappMessage: (orderNumber: string) => string;
+  };
   /** A landing page's order form when it cannot take this order (buyers get the product's page instead). */
   orderForm: {
     unavailable: string;
@@ -131,6 +148,19 @@ const EN: ShopCopy = {
     haveCode: "Have a discount code?",
     notForThisOrder: "Can't be used for this order",
   },
+  receipt: {
+    thankYou: (name) => `Thank you, ${name}`,
+    copyNumber: "Copy number",
+    copied: "Copied",
+    haveReady: (amount) => `Please have ${amount} ready for the courier.`,
+    haveReadyPickup: (amount) => `Please bring ${amount} when you collect it.`,
+    anotherDay: "Another day",
+    anotherDayMessage: "The delivery day doesn't suit me. Please bring it on another day.",
+    callMe: "Call me first",
+    callMeMessage: "Please call me before you bring it.",
+    whatsapp: "WhatsApp",
+    whatsappMessage: (orderNumber) => `Hello, this is about my order ${orderNumber}.`,
+  },
   orderForm: {
     unavailable: "This product can't be ordered on this page right now. Its page has all its options and details.",
     productUnavailable: "This product isn't available right now.",
@@ -188,6 +218,19 @@ const BN: ShopCopy = {
     addNote: "দোকানের জন্য নোট লিখুন",
     haveCode: "ডিসকাউন্ট কোড আছে?",
     notForThisOrder: "এই অর্ডারে ব্যবহার করা যাবে না",
+  },
+  receipt: {
+    thankYou: (name) => `ধন্যবাদ, ${name}`,
+    copyNumber: "নম্বর কপি করুন",
+    copied: "কপি হয়েছে",
+    haveReady: (amount) => `কুরিয়ারের জন্য ${amount} প্রস্তুত রাখুন।`,
+    haveReadyPickup: (amount) => `নিতে আসার সময় ${amount} সঙ্গে আনুন।`,
+    anotherDay: "অন্য দিন",
+    anotherDayMessage: "এই দিনে ডেলিভারি নিতে পারব না। অনুগ্রহ করে অন্য দিন পাঠান।",
+    callMe: "আগে ফোন করুন",
+    callMeMessage: "পাঠানোর আগে অনুগ্রহ করে আমাকে ফোন করুন।",
+    whatsapp: "WhatsApp",
+    whatsappMessage: (orderNumber) => `আসসালামু আলাইকুম, আমার অর্ডার ${orderNumber} সম্পর্কে জানতে চাই।`,
   },
   orderForm: {
     unavailable: "এই পণ্যটি এখন এই পেজ থেকে অর্ডার করা যাচ্ছে না। পণ্যের পেজে এর সব অপশন ও বিস্তারিত আছে।",

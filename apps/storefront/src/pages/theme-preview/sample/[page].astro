@@ -137,8 +137,8 @@ const noticeClass = "mx-auto mt-3 w-fit max-w-[calc(100%-2rem)] rounded-full bor
     </>
   )}
   {page === "receipt" && receiptOrder && receiptState && receiptView && (
-    <section class={blocks.receipt.layout === "split" ? "container mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8" : "container mx-auto max-w-3xl px-4 py-6 sm:py-8"} data-private="receipt" data-order-success-print="receipt" data-order-success-state={receiptState.kind} data-theme-section-id={THEME_EDITOR_MARKS.receipt}>
-      <p class={`${noticeClass} mb-4`} role="note" data-theme-preview-sample>{words.notice}</p>
+    <section class={blocks.receipt.layout === "split" ? "mx-auto w-full max-w-5xl space-y-group px-page pb-end pt-group" : "mx-auto w-full max-w-2xl space-y-group px-page pb-end pt-group"} data-private="receipt" data-order-success-print="receipt" data-order-success-state={receiptState.kind} data-theme-section-id={THEME_EDITOR_MARKS.receipt}>
+      <p class={noticeClass} role="note" data-theme-preview-sample>{words.notice}</p>
       <ReceiptStatusHeader
         merchantReceiptName={layoutData?.business?.companyName?.trim() || null}
         statusView={false}
@@ -146,7 +146,9 @@ const noticeClass = "mx-auto mt-3 w-fit max-w-[calc(100%-2rem)] rounded-full bor
         showsSuccessHero={receiptState.kind === "order_placed"}
         orderSuccessView={receiptState}
         statusTitle={checkoutText(copy.orderStatusTitleText, { orderNumber: receiptView.orderNumber })}
-        nextSteps={getOrderSuccessNextSteps(receiptOrder, receiptState.kind, copy)}
+        nextSteps={getOrderSuccessNextSteps(receiptOrder, receiptState.kind, copy, { money: receiptView.formatReceiptAmount })}
+        customerName={receiptOrder.customerName}
+        orderNumber={receiptView.orderNumber}
         copy={copy}
       />
       <ReceiptCards
@@ -159,7 +161,7 @@ const noticeClass = "mx-auto mt-3 w-fit max-w-[calc(100%-2rem)] rounded-full bor
         block={blocks.receipt}
       />
       {/* Where the store apps' typed blocks land on a buyer's receipt. */}
-      <div data-buyer-ui-target="order.confirmation" data-buyer-ui="[]" class="mt-6 empty:hidden print:hidden"></div>
+      <div data-buyer-ui-target="order.confirmation" data-buyer-ui="[]" class="empty:hidden print:hidden"></div>
     </section>
   )}
   {page === "account" && account && (

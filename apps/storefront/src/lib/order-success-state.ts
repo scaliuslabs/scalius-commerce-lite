@@ -20,6 +20,7 @@ import { formatUnitRange } from "@scalius/shared/locale-words";
 import { expectedDeliveryLine } from "./delivery-promise";
 import { readDeliveryDuration } from "@scalius/shared/delivery-promise";
 import { storefrontLanguage } from "./storefront-language";
+import { shopCopy } from "./storefront-shop-copy";
 import { pageLanguage, storeRegion } from "./store-time-zone";
 import { isPaymentMethodIdShape } from "./payment-method-id";
 import { orderPaymentKind } from "@scalius/shared/order-payment-methods";
@@ -309,41 +310,46 @@ export function localizedDeliveryEstimate(description: string, language: string,
  */
 type ReceiptLineFacts = Pick<OrderItem, "quantity" | "fulfillmentType" | "fulfilledQuantity" | "fulfillableQuantity">;
 
-/**
- * A downloadable line whose files and keys are still being prepared: the
- * payment has settled and fulfilment runs in the background, so the receipt
- * says so and checks back instead of looking finished.
- */
-export function isDigitalLinePreparing(
-  line: ReceiptLineFacts,
-  order: Pick<OrderReceipt, "status" | "paymentStatus"> & { balanceDue?: number | null },
-): boolean {
-  if (line.fulfillmentType !== "digital") return false;
-  if ((line.fulfillableQuantity ?? line.quantity - (line.fulfilledQuantity ?? 0)) <= 0) return false;
-  if (["cancelled", "returned", "refunded"].includes(normalize(order.status))) return false;
-  return normalize(order.paymentStatus) === "paid" || order.balanceDue === 0;
+/** Handed over, or never to be: no day to expect and no sum to have ready. */
+const HANDED_OVER_WORDS: ReadonlySet<BuyerOrderStatusWord> = new Set<BuyerOrderStatusWord>(["delivered", "picked_up", "completed", "cancelled", "returned", "refunded", "coming_back", "checkout_expired"]);
+
+/** The order still goes to the buyer's door: its day can be asked to change, and its sum has to be there. */
+export function orderIsOnItsWay(order: OrderDeliveryFacts & { buyerView: Pick<BuyerOrderView, "status" | "kind"> }): boolean {
+  return orderDeliveryMode(order) === "ship" && !HANDED_OVER_WORDS.has(order.buyerView.status)
+    && (order.buyerView.kind === "order_placed" || order.buyerView.kind === "order_updated");
 }
 
+/**
+ * What happens next, the thing to know first: the day, the sum to have ready, then who does what. Most parcels that
+ * come back meet a buyer who is away or has no money at hand, so an order on its way keeps saying the first two.
+ */
 export function getOrderSuccessNextSteps(
   order: Pick<OrderReceipt, "paymentMethod" | "shippingMethodDescription" | "expectedDelivery"> & OrderDeliveryFacts & {
     items?: readonly ReceiptLineFacts[];
+    buyerView: Pick<BuyerOrderView, "status">;
+    balanceDue?: number;
   },
   kind: OrderSuccessStateKind,
   copy: CheckoutLanguageData,
-  /** The order is paid in part: what came and what is left, in place of "your payment is confirmed". */
-  partReceived: string | null = null,
+  /** The amounts as the receipt writes them; `partReceived`: what came and what is left of an order paid in part, in place of "your payment is confirmed". */
+  { partReceived = null, money }: { partReceived?: string | null; money?: (amount: number) => string } = {},
 ): string[] {
-  if (kind !== "order_placed") return [];
+  if ((kind !== "order_placed" && kind !== "order_updated") || HANDED_OVER_WORDS.has(order.buyerView.status)) return [];
   const paid = isPrepaidPaymentMethod(order.paymentMethod);
   const mode = orderDeliveryMode(order);
+  const words = shopCopy(pageLanguage()).receipt;
+  const cash = normalize(order.paymentMethod) === "cod" && money && (order.balanceDue ?? 0) > 0 ? money(order.balanceDue!) : null;
+  const ready = !cash ? [] : mode === "ship" ? [words.haveReady(cash)] : mode === "pickup" ? [words.haveReadyPickup(cash)] : [];
   // The day promised, else how long the merchant's own note says it takes.
   const promised = mode === "ship" ? expectedDeliveryLine(order) : "";
   const estimate = mode === "ship" && !promised ? localizedDeliveryEstimate(order.shippingMethodDescription ?? "", storefrontLanguage(pageLanguage()), storeRegion()) : null;
-  const estimated = promised ? [promised] : estimate ? [checkoutText(copy.orderReceiptDeliveryEstimateText, { estimate })] : [];
-  if (paid && partReceived) return [partReceived, ...estimated];
+  const day = promised ? [promised] : estimate ? [checkoutText(copy.orderReceiptDeliveryEstimateText, { estimate })] : [];
+  // On its way: who calls and packs is past.
+  if (kind === "order_updated") return [...day, ...ready];
+  if (paid && partReceived) return [partReceived, ...day];
   // Nothing goes to a courier for a pickup or a service.
   if (mode === "pickup") {
-    return [paid ? copy.orderReceiptNextStepsPickupPaidText : copy.orderReceiptNextStepsPickupCodText];
+    return [paid ? copy.orderReceiptNextStepsPickupPaidText : copy.orderReceiptNextStepsPickupCodText, ...ready];
   }
   // Downloads arrive on the receipt and by email; nobody calls to arrange them.
   if (mode === "none" && order.items?.length && order.items.every((line) => line.fulfillmentType === "digital")) {
@@ -352,7 +358,7 @@ export function getOrderSuccessNextSteps(
   if (mode === "none") {
     return [paid ? copy.orderReceiptNextStepsServicePaidText : copy.orderReceiptNextStepsServiceCodText];
   }
-  return [paid ? copy.orderReceiptNextStepsPaidText : copy.orderReceiptNextStepsCodText, ...estimated];
+  return [...day, ...ready, paid ? copy.orderReceiptNextStepsPaidText : copy.orderReceiptNextStepsCodText];
 }
 
 /** The checkout's cart is done with once the order is placed or moved on, and not closed. */
