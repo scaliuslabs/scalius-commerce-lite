@@ -9,6 +9,7 @@
 @source not "../gallery";
 @import "./theme-foundation.css";
 @import "./rating-stars.css";
+@import "./sheet.css";
 
 /* A field's hint is secondary text, at 4.5:1 in every theme (contrast.ts); Tailwind's own is half the ink, 3.3:1. */
 @layer base {

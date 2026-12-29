@@ -64,7 +64,8 @@ import type {
 import type { StorefrontKit as ProductKit, StorefrontPlacedOffer as ProductPlacedOffer } from "@/lib/api/types";
 import type { StorefrontBusinessInfo } from "@/lib/commerce-structured-data";
 import { productCardModel, type ProductCardModel, type ProductCardProduct } from "@/components/cards/card-model";
-import { footerWords, socialProfileIconUrl } from "@/components/footer/footer-model";
+import { specificationText } from "@/lib/specification-text";
+import { socialProfileIconUrl } from "@/components/footer/footer-model";
 import { skuWarranties, warrantyTerms } from "@/components/product/sku-warranties";
 import { pickWarrantyCopy, warrantySummaryText } from "@/lib/account-warranties";
 import { newsletterCopy } from "@/lib/newsletter-copy";
@@ -297,7 +298,7 @@ export function footerData(input: {
 }): StorefrontFooterData {
   const { resolved } = input.theme;
   const business = input.business ?? {};
-  const words = footerWords(resolved.blocks.footer.settings);
+  const { about } = resolved.blocks.footer.settings;
   const address = [business.addressLine1, business.addressLine2, business.city, business.postalCode]
     .map((part) => part?.trim()).filter(Boolean).join(", ");
   return {
@@ -311,9 +312,9 @@ export function footerData(input: {
       phone: input.storePhone?.trim() || null,
       email: business.email?.trim() || null,
       address: address || null,
-      tagline: words.tagline || null,
-      about: words.about || null,
-      copyright: words.copyright || null,
+      tagline: null,
+      about: typeof about === "string" && about ? about : null,
+      copyright: null,
       social: input.social.flatMap((link) => {
         if (!/^https:\/\//.test(link.url)) return [];
         const network = socialNetworkOf(link.url, link.label);
@@ -425,7 +426,7 @@ export function productCardData(product: ProductCardProduct, model: ProductCardM
   const hover = model.hoverImage
     ? { url: getProductImageUrl(model.hoverImage.url, 480), srcset: getProductImageSrcSet(model.hoverImage.url) ?? null, width: null, height: null, alt: "" }
     : null;
-  const facts = [...model.facts.keySpecs, ...(model.facts.packSize ? [model.facts.packSize] : []), ...(model.condition ? [model.condition] : [])];
+  const facts = [...model.facts.keySpecRows.map((spec) => `${spec.label}: ${specificationText(spec)}`), ...(model.facts.packSize ? [model.facts.packSize] : []), ...(model.condition ? [model.condition] : [])];
   // The facts beside the key specs, typed, in the core card's words.
   const delivery = model.facts.delivery;
   const words = delivery ? storefrontCopy(storefrontLanguage(pageLanguage())).card : null;
@@ -497,7 +498,7 @@ export function productCardsOf(
   products: readonly ProductCardProduct[],
   options: { currencySymbol: string; currencyCode: string; ratings: boolean },
 ): StorefrontProductCard[] {
-  return products.map((product) => productCardData(product, productCardModel(product, { ...options, hoverImage: true }), options));
+  return products.map((product) => productCardData(product, productCardModel(product, options), options));
 }
 
 /** A resource's storefront-visible custom fields by `<namespace>.<key>` (money with the store's text). */

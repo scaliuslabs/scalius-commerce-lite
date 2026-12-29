@@ -15,11 +15,11 @@
   overscroll-behavior: contain;
 }
 
-.sheet:not([open]) {
+.sheet:not([open], :popover-open) {
   display: none;
 }
 
-.sheet[open] {
+.sheet:is([open], :popover-open) {
   display: flex;
   flex-direction: column;
   animation: sheet-in var(--theme-duration-slow) var(--theme-ease);
