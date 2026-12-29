@@ -40,6 +40,11 @@ export function headerMenu(source: StorefrontNavigationSource, menu: readonly Na
   return { offers, categories, links, names, all, pictures: categories.length > 1 && categories.every((item) => item.imageUrl) };
 }
 
+/** What stands for a category without a photo among some that have one: its first letter, never an empty box. */
+export function categoryInitial(name: string): string {
+  return [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(name.trim())][0]?.segment.toLocaleUpperCase() ?? "";
+}
+
 /** The class that draws the logo in one light colour where it stands on a dark surface ("" for never). */
 export function lightLogoClass(theme: Pick<StorefrontThemeDocument, "tokens" | "brand">, surface: "header" | "background"): "" | "logo-light" | "dark:logo-light" {
   const { tokens, brand } = theme;

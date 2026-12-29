@@ -7,7 +7,7 @@
 // both languages; the test fails when one language lacks a key.
 import type { ProductCondition } from "@scalius/shared/product-condition";
 import { CHROME_BN, CHROME_EN, type ChromeCopy } from "./chrome-copy";
-import { SEARCH_PALETTE_BN, SEARCH_PALETTE_EN, type SearchPaletteCopy } from "./search-palette-copy";
+import { SEARCH_SHEET_BN, SEARCH_SHEET_EN, type SearchSheetCopy } from "./search-sheet-copy";
 import { SIGN_IN_BN, SIGN_IN_EN, type SignInCopy } from "./sign-in-copy";
 
 import { priceCopy, type PriceCopy } from "./price-copy";
@@ -62,8 +62,8 @@ export interface StorefrontCopy {
   quickBuy: { title: string; preparing: string; failed: string; continue: string };
   /** Header, menus, drawers and footer (chrome-copy.ts). */
   chrome: ChromeCopy;
-  /** The search palette (search-palette-copy.ts). */
-  searchPalette: SearchPaletteCopy;
+  /** The search that opens over a page (search-sheet-copy.ts). */
+  searchSheet: SearchSheetCopy;
   /** The sign-in dialog (sign-in-copy.ts). */
   signIn: SignInCopy;
   /** The home page's sections, hero and carousels. */
@@ -154,7 +154,7 @@ const EN: StorefrontCopy = {
     continue: "Continue to checkout",
   },
   chrome: CHROME_EN,
-  searchPalette: SEARCH_PALETTE_EN,
+  searchSheet: SEARCH_SHEET_EN,
   signIn: SIGN_IN_EN,
   home: {
     emptyHero: {
@@ -255,7 +255,7 @@ const BN: StorefrontCopy = {
     continue: "চেকআউটে যান",
   },
   chrome: CHROME_BN,
-  searchPalette: SEARCH_PALETTE_BN,
+  searchSheet: SEARCH_SHEET_BN,
   signIn: SIGN_IN_BN,
   home: {
     emptyHero: {

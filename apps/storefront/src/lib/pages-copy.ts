@@ -9,7 +9,7 @@
 import { storefrontLanguage } from "./storefront-language";
 
 export interface PagesCopy {
-  notFound: { title: string; message: string; continueShopping: string; searchProducts: string };
+  notFound: { title: string; message: string };
   unavailable: { title: string; message: string; retry: string; home: string };
   appPage: { unavailable: string };
   blog: {
@@ -43,10 +43,8 @@ export interface PagesCopy {
 
 const EN: PagesCopy = {
   notFound: {
-    title: "Page not found",
-    message: "That link may be out of date. Continue shopping or search for what you need.",
-    continueShopping: "Continue shopping",
-    searchProducts: "Search products",
+    title: "This page is gone",
+    message: "The address may be old. What you look for may still be here.",
   },
   unavailable: {
     title: "Page unavailable",
@@ -85,9 +83,7 @@ const EN: PagesCopy = {
 const BN: PagesCopy = {
   notFound: {
     title: "পেজটি পাওয়া যায়নি",
-    message: "লিংকটি হয়তো পুরোনো। কেনাকাটা চালিয়ে যান অথবা যা দরকার খুঁজে নিন।",
-    continueShopping: "কেনাকাটা চালিয়ে যান",
-    searchProducts: "পণ্য খুঁজুন",
+    message: "লিংকটি হয়তো পুরোনো। আপনি যা খুঁজছেন তা এখনো এখানে থাকতে পারে।",
   },
   unavailable: {
     title: "পেজটি এখন দেখানো যাচ্ছে না",

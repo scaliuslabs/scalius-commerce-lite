@@ -233,7 +233,7 @@ export function startAppFloats(root: Document = document): void {
     for (const box of root.querySelectorAll<HTMLElement>("dialog[data-app-float][open]")) close(box);
   };
   // First of all listeners: the one that loads a drawer keeps the event to itself until the drawer is there.
-  for (const name of ["open-cart", "add-to-cart", "open-search-palette"]) root.addEventListener(name, drawer, { capture: true });
+  for (const name of ["open-cart", "add-to-cart", "open-search"]) root.addEventListener(name, drawer, { capture: true });
   addEventListener("open-auth-modal", drawer, { capture: true });
   const strip = root.querySelector<HTMLElement>("[data-app-floats]");
   strip?.setAttribute("data-live", "");

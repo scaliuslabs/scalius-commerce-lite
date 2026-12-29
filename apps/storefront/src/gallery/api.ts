@@ -45,7 +45,7 @@ import { galleryArticle, galleryArticles, galleryComparison, galleryGiftCardBala
 import { NOOR_EXTENSION, noorSectionSurfaces } from "./noor";
 import { GALLERY_LISTING_EXTENSION } from "./listing-app-extension";
 import { galleryFloatExtensions } from "./float-app-extension";
-import { shopCategories, shopCategory, shopFacets, shopMedia, shopMenu, shopName, shopProducts, shopRow, shopTotal } from "./shops";
+import { shopCategories, shopCategory, shopFacets, shopMedia, shopMenu, shopName, shopProductOf, shopProducts, shopRow, shopTotal } from "./shops";
 import { GALLERY_CHROME_EXTENSION, GALLERY_FORGED_CHROME_EXTENSION, galleryProbeChromeApp } from "./chrome-app-extension";
 
 /**
@@ -542,12 +542,20 @@ function answer(entry: GalleryEntry, path: string, search: URLSearchParams): unk
   if (path === "/api/v1/products/recommendations") {
     const limit = Math.min(positiveInteger(search.get("limit"), 8), 20);
     const sources = new Set((search.get("productIds") ?? "").split(",").filter(Boolean));
+    if (entry.scenario.shop) return { reason: "popular", products: shopRow(entry.scenario.shop, limit, false, 2, inBangla(entry)) };
     const products = entry.scenario.catalogSize === undefined
       ? cardProducts(limit, 3, { bangla: entry.scenario.locale === "bn" })
       : catalogProducts(entry, entry.scenario.catalogSize).filter((product) => !sources.has(product.id)).slice(0, limit);
     return { reason: sources.size ? "also_bought" : "popular", products };
   }
   const product = /^\/api\/v1\/products\/([^/]+)$/.exec(path);
+  if (product && entry.scenario.shop) {
+    const card = shopProductOf(entry.scenario.shop, decodeURIComponent(product[1]!), inBangla(entry));
+    if (!card) return undefined;
+    const detail = productDetail("simple");
+    const price = { price: card.price, discountType: card.discountType, discountAmount: card.discountAmount, discountPercentage: card.discountPercentage };
+    return { ...detail, product: { ...detail.product, ...card, bundles: [] }, variants: detail.variants.map((variant) => ({ ...variant, ...price, productId: card.id, imageUrl: card.imageUrl })) };
+  }
   if (product) {
     const index = fixtureProductIndexOf(decodeURIComponent(product[1]!));
     if (index === null || (!entry.scenario.young && index >= (entry.scenario.catalogSize ?? 1240))) return undefined;
@@ -610,7 +618,15 @@ function answer(entry: GalleryEntry, path: string, search: URLSearchParams): unk
     };
   }
   if (path === "/api/v1/products") return listing(entry, search);
-  if (path === "/api/v1/products/search/suggestions" || path === "/api/v1/search/suggestions") return { suggestions: [], categories: [] };
+  // Search as you type; "honye" is corrected, as the shop's search does.
+  if (path === "/api/v1/search") {
+    const typed = (search.get("q") ?? "").toLocaleLowerCase();
+    const word = typed === "honye" ? "honey" : typed;
+    const fits = (name: string) => name.toLocaleLowerCase().includes(word);
+    const products = catalogProducts(entry, 24).filter((each) => fits(each.name)).map((each) => ({ ...each, imageAlt: null })).slice(0, 8);
+    const categories = (categoryTree(entry).nodes as Array<{ id: string; name: string; slug: string }>).filter((each) => fits(each.name)).slice(0, 4);
+    return { products, categories, pages: fits("Returns and refunds") ? [{ id: "page-returns", title: "Returns and refunds", slug: "returns" }] : [], correctedQuery: word === typed ? null : word };
+  }
   const page = /^\/api\/v1\/(?:storefront\/)?pages\/(?:slug\/)?([^/]+)$/.exec(path);
   if (page) return { page: fixturePage(decodeURIComponent(page[1]!), entry.scenario.locale === "bn") };
   if (path === "/api/v1/locations/zones") return [{ id: "dhanmondi", name: "Dhanmondi" }, { id: "gulshan", name: "Gulshan" }];

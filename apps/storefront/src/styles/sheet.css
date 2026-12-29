@@ -100,7 +100,8 @@
   background: var(--background);
 }
 
-html:has(.sheet[open]:not([data-leaving])) {
+/* The page behind stands still; under the search panel of a computer it may move, so nothing beside it does. */
+html:has(.sheet[open]:not([data-leaving], .srch)) {
   overflow: hidden;
   scrollbar-gutter: stable;
 }

@@ -74,7 +74,6 @@ const body = extension ? appMarkup(extension, "component", html) : null;
     </div>
   ) : (
     <ErrorPageState
-      code={answer.status === 404 ? "404" : "500"}
       title={copy.unavailable.title}
       message={copy.unavailable.message}
       primaryHref={retryPath(Astro.request)}

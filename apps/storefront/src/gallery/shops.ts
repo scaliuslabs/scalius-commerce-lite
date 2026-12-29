@@ -254,6 +254,10 @@ export function shopCategory(shop: GalleryShop, bangla: boolean, at = 0) {
   return { ...node, description: `<p>${SHOPS[shop].tagline}</p>`, content: null, metaTitle: null, metaDescription: null, noIndex: false, depth: 0, listingTemplate: null, children: nodes.filter((each) => each.parentId === node.id), breadcrumb: [{ id: node.id, name: node.name, slug: node.slug, canonicalPath: null, depth: 0 }], createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-09-01T00:00:00.000Z" };
 }
 
+/** One of the shop's goods by its address. */
+export const shopProductOf = (shop: GalleryShop, handle: string, bangla: boolean): CardProduct | undefined =>
+  shopProducts(shop, SHOPS[shop].total, 0, bangla).find((product) => product.slug === handle);
+
 /** What a home row reads: the shop's own goods, each once; \`from\` is where the row starts, so that two rows differ. */
 export function shopRow(shop: GalleryShop, limit: number, offers: boolean, from: number, bangla: boolean): CardProduct[] {
   const { goods, total } = SHOPS[shop];

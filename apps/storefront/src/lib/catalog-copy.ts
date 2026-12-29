@@ -45,6 +45,24 @@ export interface CatalogCopy {
     browseAll: string;
     chip: (query: string) => string;
   };
+  /** Where a page has nothing to show (components/catalog/NothingHere.astro). */
+  nothing: {
+    search: (query: string) => string;
+    searchText: string;
+    filters: string;
+    filtersText: string;
+    clear: string;
+    listing: string;
+    listingText: string;
+    /** The shop is asked for what it does not show, and in which words. */
+    ask: string;
+    wanted: (query: string) => string;
+    /** A word the shop corrected: what was typed, what is shown. */
+    corrected: (query: string, shown: string) => string;
+    categories: string;
+    find: string;
+    go: string;
+  };
   listing: {
     /** "12 products". */
     products: (count: string, one: boolean) => string;
@@ -314,6 +332,21 @@ const EN: CatalogCopy = {
     browseAll: "Browse all products",
     chip: (query) => `Search: “${query}”`,
   },
+  nothing: {
+    search: (query) => `Nothing found for “${query}”`,
+    searchText: "Try another word, or look here.",
+    filters: "Nothing fits all of these at once",
+    filtersText: "Take one of them off, or all.",
+    clear: "Clear all",
+    listing: "Nothing here right now",
+    listingText: "Look here instead.",
+    ask: "Ask us for it",
+    wanted: (query) => `Do you have “${query}”?`,
+    corrected: (query, shown) => `Nothing for “${query}”, so this is “${shown}”.`,
+    categories: "Categories",
+    find: "Search products",
+    go: "Search",
+  },
   listing: {
     products: (count, one) => `${count} ${one ? "product" : "products"}`,
     searchCategory: "Search this category",
@@ -549,6 +582,21 @@ const BN: CatalogCopy = {
     browseCategories: "ক্যাটাগরি দেখুন",
     browseAll: "সব পণ্য দেখুন",
     chip: (query) => `খোঁজ: “${query}”`,
+  },
+  nothing: {
+    search: (query) => `“${query}”-এর কিছু পাওয়া যায়নি`,
+    searchText: "অন্য শব্দে খুঁজুন, বা এখানে দেখুন।",
+    filters: "সবগুলো একসাথে মেলে এমন কিছু নেই",
+    filtersText: "একটি সরান, বা সবগুলো।",
+    clear: "সব মুছুন",
+    listing: "এখানে এখন কিছু নেই",
+    listingText: "এর বদলে এখানে দেখুন।",
+    ask: "আমাদের জিজ্ঞেস করুন",
+    wanted: (query) => `আপনাদের কাছে “${query}” আছে?`,
+    corrected: (query, shown) => `“${query}”-এর কিছু নেই, তাই “${shown}” দেখানো হচ্ছে।`,
+    categories: "ক্যাটাগরি",
+    find: "পণ্য খুঁজুন",
+    go: "খুঁজুন",
   },
   listing: {
     products: (count) => `${count}টি পণ্য`,

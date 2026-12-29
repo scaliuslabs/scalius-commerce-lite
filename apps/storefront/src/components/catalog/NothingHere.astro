@@ -1,0 +1,110 @@
+---
+// Where a page has nothing to show: a search without a hit, a category that is
+// empty for now, filters that no product fits, an address that is gone. One
+// sentence that says so, what undoes it or asks the shop for it, and then the
+// way on: the categories, and goods that sell. No frame and no drawing: they
+// would push the way on out of sight.
+import type { ProductRecommendations } from "@/lib/api";
+import { getLayoutData } from "@/lib/api";
+import CategoryTiles from "@/components/homepage/CategoryTiles.astro";
+import ProductSection from "@/components/homepage/ProductSection.astro";
+import { headerMenu } from "@/components/header/header-model";
+import { catalogCopy } from "@/lib/catalog-copy";
+import { layoutCurrency } from "@/lib/currency";
+import { recommendationTitle } from "@/lib/recommendations";
+import { storeContactLinks } from "@/lib/store-contact";
+import { currentRequestTheme } from "@/lib/storefront-theme-context";
+
+interface Props {
+  /** Left out where the page's own title says it. */
+  title?: string;
+  text: string;
+  /** What undoes it (the filters taken off). */
+  undo?: { href: string; label: string } | null;
+  /** The words searched for: the shop is asked for them. */
+  wanted?: string;
+  /** It is the page itself (an address that is gone): its sentence is the page's title, and a field stands under it. */
+  whole?: boolean;
+  goods?: ProductRecommendations | null;
+}
+
+const { title, text, undo = null, wanted = "", whole = false, goods = null } = Astro.props;
+const { resolved, language } = await currentRequestTheme(Astro.locals);
+const copy = catalogCopy(language).nothing;
+const layout = await getLayoutData();
+const chat = wanted ? storeContactLinks(layout?.business).find((link) => link.kind === "whatsapp") : undefined;
+const nodes = layout?.categoryTree?.nodes ?? [];
+const categories = undo ? [] : headerMenu(resolved.blocks.navigation.source, layout?.navigation ?? [], nodes).categories.slice(0, 6)
+  .flatMap((item) => (item.href ? [{ id: item.id ?? item.href, name: item.title, slug: "", canonicalPath: item.href, description: null, imageUrl: item.imageUrl ?? null }] : []));
+const currency = layoutCurrency(layout);
+const Title = whole ? "h1" : "h2";
+---
+
+<div class="none" data-catalog-empty-state>
+  <div class="none-say">
+    {title && <Title class={whole ? "type-page" : "type-group"}>{title}</Title>}
+    <p>{text}</p>
+    {whole && (
+      <form role="search" action="/search" method="get" class="none-find" data-header-search>
+        <input type="search" name="q" class="field" aria-label={copy.find} placeholder={copy.find} enterkeyhint="search" maxlength="200" />
+        <button type="submit" class="button-line">{copy.go}</button>
+      </form>
+    )}
+    {undo && <a href={undo.href} class="button-line">{undo.label}</a>}
+    {chat && <a href={`${chat.href}?text=${encodeURIComponent(copy.wanted(wanted))}`} class="button-line" target="_blank" rel="noopener noreferrer">{copy.ask}</a>}
+  </div>
+  {categories.length > 1 && <CategoryTiles section={{ id: "none-categories", type: "category_tiles", version: 1, settings: { style: "round", title: "", categoryIds: [] } }} title={copy.categories} categories={categories} aboveFold />}
+  {goods && goods.products.length > 0 && <ProductSection title={recommendationTitle(goods.reason, language)} products={goods.products} show="grid" href="/search" headingId="none-goods-title" aboveFold={false} currencySymbol={currency.symbol} currencyCode={currency.code} />}
+</div>
+
+<style is:global>
+  .none-say {
+    display: grid;
+    justify-items: start;
+    gap: var(--theme-space-field);
+    padding-block: 0.75rem 1.25rem;
+    overflow-wrap: anywhere;
+  }
+
+  .none-say > :is(h1, h2, p) {
+    max-inline-size: 35rem;
+    margin: 0;
+  }
+
+  .none-say > p {
+    margin-block-start: calc(var(--theme-space-pair) * -1);
+    color: var(--muted-foreground);
+    font-size: var(--theme-text-body);
+    line-height: var(--theme-line-body);
+  }
+
+  .none-find {
+    display: flex;
+    gap: var(--theme-space-pair);
+    inline-size: 100%;
+    max-inline-size: 35rem;
+  }
+
+  .none-find > input {
+    flex: 1;
+    min-inline-size: 0;
+  }
+
+  .none .home-section {
+    padding-block: 0 var(--theme-section-gap);
+  }
+
+  .none .goods.goods {
+    overflow: visible;
+  }
+
+  .none-say > p:first-child {
+    margin: 0;
+  }
+
+  /* What stands here has the page's margins already. */
+  .none .sf-container {
+    max-inline-size: none;
+    padding-inline: 0;
+  }
+</style>

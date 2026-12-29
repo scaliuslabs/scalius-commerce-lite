@@ -56,7 +56,9 @@ import { GALLERY_SHOPS, shopSlides, shopTagline, type GalleryShop } from "./shop
 import { NOOR_SECTION_FIXTURES, NOOR_REPEATED_FIXTURES, repeatedNoorValues } from "./noor-content";
 
 export type GalleryPage =
-  | "home" | "landing" | "product" | "category" | "collection" | "brand" | "search" | "cart" | "page"
+  | "home" | "landing" | "product" | "category" | "categories" | "collection" | "brand" | "search" | "cart" | "page"
+  /** An address that is gone. */
+  | "not-found"
   /** Beside the shelves (gallery/pages.ts): the comparison, the journal, a gift card's balance, the page an order is paid on. */
   | "compare" | "journal" | "article" | "gift-card" | "pay"
   /** The theme editor's sample pages (the entry's theme as a live preview's draft). */
@@ -304,15 +306,18 @@ const SHOP_LOOKS: Record<GalleryShop, [StorefrontTemplateId, StorefrontStartId] 
 
 /** Every kind of shop in the look made for it, on the pages a buyer finds things by, in both languages. */
 function shopEntries(): GalleryEntry[] {
-  const pages: GalleryPage[] = ["home", "category", "search"];
-  return GALLERY_SHOPS.flatMap((shop) => pages.flatMap((page) => (["en", "bn"] as const).map((language) => {
+  const pages: Array<[name: string, page: GalleryPage, scenario?: GalleryScenario]> = [
+    ["home", "home"], ["category", "category"], ["search", "search"], ["categories", "categories"], ["not-found", "not-found"],
+    ["search-none", "search", { listing: "empty" }], ["category-empty", "category", { listing: "empty" }],
+  ];
+  return GALLERY_SHOPS.flatMap((shop) => pages.flatMap(([name, page, scenario]) => (["en", "bn"] as const).map((language) => {
     const look = SHOP_LOOKS[shop];
     const theme = look === NOOR_ID ? noorTheme(storefrontTemplateTheme("boutique")) : storefrontTemplateTheme(...look);
     theme.blocks.footer = { ...theme.blocks.footer, settings: { ...theme.blocks.footer.settings, about: shopTagline(shop) } } as typeof theme.blocks.footer;
     for (const section of theme.pages.home) if (section.type === "hero") section.settings.slides = shopSlides(shop, language === "bn");
     return {
-      id: entryId("shop", shop, page, ...(language === "bn" ? ["bn"] : [])), family: `shop:${shop}`, title: `The ${shop} shop, ${page}, ${language}`, page, theme, focus: WHOLE_PAGE,
-      scenario: { shop, ...(language === "bn" ? { locale: "bn" as const } : {}), ...(look === NOOR_ID ? { noor: "active" as const } : {}) },
+      id: entryId("shop", shop, name, ...(language === "bn" ? ["bn"] : [])), family: `shop:${shop}`, title: `The ${shop} shop, ${name}, ${language}`, page, theme, focus: WHOLE_PAGE,
+      scenario: { shop, ...scenario, ...(language === "bn" ? { locale: "bn" as const } : {}), ...(look === NOOR_ID ? { noor: "active" as const } : {}) },
     };
   })));
 }

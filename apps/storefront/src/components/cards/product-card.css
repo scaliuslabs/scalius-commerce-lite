@@ -177,6 +177,7 @@
   margin-inline-end: 0.1875rem;
   vertical-align: -0.125rem;
   fill: var(--theme-rating, #f59e0b);
+  stroke: none;
 }
 
 .site-root .product-card-stars b {

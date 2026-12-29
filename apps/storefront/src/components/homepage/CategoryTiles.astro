@@ -7,6 +7,7 @@
 // none has any they stand as words.
 import type { StorefrontSectionOf } from "@scalius/shared/storefront-theme";
 import type { HomepageCategory } from "@/lib/api/storefront";
+import { categoryInitial } from "@/components/header/header-model";
 import Container from "@/components/ui/Container.astro";
 import SectionHeader from "@/components/ui/SectionHeader.astro";
 import { mediaImageSrcSet, mediaImageUrl } from "@/lib/media-url";
@@ -26,8 +27,6 @@ const pictured = categories.some((category) => category.imageUrl);
 const SIZES = { round: "(min-width: 1024px) 96px, 64px", tiles: "(min-width: 1024px) 140px, 22vw", tall: "(min-width: 1024px) 25vw, 50vw", wide: "(min-width: 1024px) 33vw, 78vw" } as const;
 // Small pictures say what they are: a title over the first row of a page would push the goods down.
 const quiet = style === "round" || style === "tiles";
-/** One among pictures that has none shows its first letter, so that no circle is empty. */
-const initial = (name: string) => [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(name.trim())][0]?.segment.toLocaleUpperCase() ?? "";
 const own = section.settings.title.trim() || section.settings.text || section.settings.cta;
 ---
 
@@ -40,7 +39,7 @@ const own = section.settings.title.trim() || section.settings.text || section.se
           <a href={category.canonicalPath || `/categories/${encodeURIComponent(category.slug)}`}>
             {pictured && (
               <span class="cats-photo">
-                {category.imageUrl ? <img src={mediaImageUrl(category.imageUrl, 480)} srcset={mediaImageSrcSet(category.imageUrl)} sizes={SIZES[style]} alt="" width="320" height="320" loading={aboveFold && at < 6 ? "eager" : "lazy"} decoding="async" /> : <b aria-hidden="true">{initial(category.name)}</b>}
+                {category.imageUrl ? <img src={mediaImageUrl(category.imageUrl, 480)} srcset={mediaImageSrcSet(category.imageUrl)} sizes={SIZES[style]} alt="" width="320" height="320" loading={aboveFold && at < 6 ? "eager" : "lazy"} decoding="async" /> : <b aria-hidden="true">{categoryInitial(category.name)}</b>}
               </span>
             )}
             <span>{category.name}</span>
@@ -212,12 +211,12 @@ const own = section.settings.title.trim() || section.settings.text || section.se
     }
 
     .cats[data-style="round"] .cats-list[data-pictured] {
-      justify-content: space-between;
+      gap: 0;
       overflow: visible;
     }
 
     .cats[data-style="round"] .cats-list[data-pictured] > li {
-      flex: 1;
+      flex: 0 1 12.5%;
       inline-size: auto;
       max-inline-size: none;
     }

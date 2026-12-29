@@ -2,6 +2,7 @@
 // The /categories page: every category with what is in it, two levels at one
 // glance. On a phone each has its name, then its own categories as pictures or
 // words three across; categories with nothing in them are pictures alone.
+import { categoryInitial } from "@/components/header/header-model";
 import { navigationChildren } from "@/components/header/navigation-state";
 import type { NavigationItem } from "@/lib/api";
 import { mediaImageSrcSet, mediaImageUrl } from "@/lib/media-url";
@@ -13,6 +14,7 @@ interface Props {
 }
 
 const { departments, anchor } = Astro.props;
+const pictures = departments.some((department) => department.imageUrl);
 const plain = departments.every((department) => navigationChildren(department).length === 0);
 const photo = (item: NavigationItem) => item.imageUrl ? { src: mediaImageUrl(item.imageUrl, 320), srcset: mediaImageSrcSet(item.imageUrl) } : null;
 ---
@@ -21,7 +23,7 @@ const photo = (item: NavigationItem) => item.imageUrl ? { src: mediaImageUrl(ite
   <ul class="dir-tiles">
     {departments.map((department, index) => {
       const image = photo(department);
-      return <li id={anchor(index)}><a href={department.href}>{image && <img {...image} sizes="(min-width: 1024px) 220px, 30vw" alt="" width="320" height="320" loading={index < 9 ? "eager" : "lazy"} decoding="async" />}<span>{department.title}</span></a></li>;
+      return <li id={anchor(index)}><a href={department.href}>{image ? <img {...image} sizes="(min-width: 1024px) 220px, 30vw" alt="" width="320" height="320" loading={index < 9 ? "eager" : "lazy"} decoding="async" /> : pictures && <b aria-hidden="true">{categoryInitial(department.title)}</b>}<span>{department.title}</span></a></li>;
     })}
   </ul>
 ) : (
@@ -31,7 +33,7 @@ const photo = (item: NavigationItem) => item.imageUrl ? { src: mediaImageUrl(ite
       const pictured = groups.length > 0 && groups.every((group) => group.imageUrl);
       return (
         <section id={anchor(index)} aria-labelledby={`${anchor(index)}-title`}>
-          <h2 id={`${anchor(index)}-title`} class="type-section"><a href={department.href}>{department.title}<svg viewBox="0 0 24 24" aria-hidden="true" data-dir-icon><path d="m9 6 6 6-6 6" /></svg></a></h2>
+          <h2 id={`${anchor(index)}-title`} class="type-group"><a href={department.href}>{pictures && (department.imageUrl ? <img src={mediaImageUrl(department.imageUrl, 160)} alt="" width="40" height="40" loading="lazy" decoding="async" /> : <b aria-hidden="true">{categoryInitial(department.title)}</b>)}<span>{department.title}</span><svg viewBox="0 0 24 24" aria-hidden="true" data-dir-icon><path d="m9 6 6 6-6 6" /></svg></a></h2>
           {groups.length > 0 && (
             <ul class={pictured ? "dir-tiles" : "dir-words"}>
               {groups.map((group) => {
@@ -53,20 +55,48 @@ const photo = (item: NavigationItem) => item.imageUrl ? { src: mediaImageUrl(ite
 )}
 
 <style>
-  .dir {
-    display: grid;
-    gap: var(--theme-section-gap);
+  /* A line for each, with what is in it under it. */
+  .dir > section {
+    padding-block-end: 0.5rem;
+    border-block-start: 1px solid var(--border);
+  }
+
+  .dir > section:not(:has(ul)) {
+    padding: 0;
   }
 
   .dir h2 {
-    margin: 0 0 var(--theme-space-pair);
+    margin: 0;
   }
 
   .dir h2 > a {
-    display: inline-flex;
+    display: flex;
     align-items: center;
-    gap: 0.25rem;
-    min-block-size: var(--theme-control);
+    gap: var(--theme-space-field);
+    min-block-size: 3.5rem;
+  }
+
+  .dir h2 > a > span {
+    flex: 1;
+    min-inline-size: 0;
+  }
+
+  .dir h2 :is(img, b) {
+    flex: none;
+    inline-size: 2.5rem;
+    block-size: 2.5rem;
+    border-radius: 9999px;
+    background: var(--muted);
+    object-fit: cover;
+  }
+
+  .dir b,
+  .dir-tiles b {
+    display: grid;
+    place-items: center;
+    background: var(--muted);
+    color: var(--muted-foreground);
+    font: var(--theme-title-weight) var(--theme-text-section) / 1 var(--theme-font-heading);
   }
 
   .dir svg {
@@ -115,7 +145,7 @@ const photo = (item: NavigationItem) => item.imageUrl ? { src: mediaImageUrl(ite
     overflow-wrap: anywhere;
   }
 
-  .dir-tiles img {
+  .dir-tiles :is(img, b) {
     aspect-ratio: 1;
     inline-size: 100%;
     block-size: auto;
@@ -131,6 +161,11 @@ const photo = (item: NavigationItem) => item.imageUrl ? { src: mediaImageUrl(ite
     font-size: var(--theme-text-small);
   }
 
+  /* Under the name, past its picture. */
+  .dir section:has(h2 :is(img, b)) > .dir-words {
+    padding-inline-start: 3.25rem;
+  }
+
   .dir-words a {
     display: flex;
     align-items: center;
@@ -143,13 +178,21 @@ const photo = (item: NavigationItem) => item.imageUrl ? { src: mediaImageUrl(ite
   }
 
   @media (min-width: 64rem) {
+    .dir {
+      columns: 3;
+      column-gap: 3rem;
+    }
+
+    .dir > section {
+      break-inside: avoid;
+    }
+
     .dir-tiles {
       grid-template-columns: repeat(8, minmax(0, 1fr));
     }
 
     .dir-words {
-      grid-template-columns: repeat(5, minmax(0, 1fr));
-      gap: 1rem 1.5rem;
+      gap: 0 1.5rem;
     }
 
     .dir-words a {

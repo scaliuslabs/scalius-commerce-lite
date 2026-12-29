@@ -96,6 +96,7 @@ import { hasSeveralMarkets, languageOptions, pageMarket, returnPath, selectedMar
 import { hasSeveralPresences, presencePageLanguage } from "@/lib/page-language";
 import type { FooterLocalizationModel } from "../components/footer/footer-localization";
 import MarketSuggestion from "../components/markets/MarketSuggestion.astro";
+import SearchSheet from "../components/search/SearchSheet.astro";
 import type { LocalizedPaths } from "@/lib/localized-paths";
 import type { HomepageHeaderLead } from "@/lib/homepage-sections";
 
@@ -679,6 +680,8 @@ const pageStoreTimeZone = storeTimeZone();
       )
     }
     {privateHeader?.controls === "footer" && <PrivateControlsStrip localization={footerLocalization} />}
+
+    {!hideHeader && <SearchSheet navigation={navigationData} categoryTree={categoryTree} />}
 
     {/* Google accepts JSON-LD in body. Keep it in initial SSR HTML while
         placing machine-only bytes after buyer-visible content. */}
