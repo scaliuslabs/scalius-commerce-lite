@@ -2,6 +2,7 @@
 // checkout language catalogue (English and Bangla), keyed by the store's
 // language like lib/storefront-copy.ts. Both languages carry every key, so a
 // Bangla store never mixes English into these parts.
+import { pageLanguage } from "./store-time-zone";
 import { storefrontLanguage, type StorefrontLanguage } from "./storefront-language";
 
 export interface ShopCopy {
@@ -244,4 +245,10 @@ const BN: ShopCopy = {
 
 export function shopCopy(language: StorefrontLanguage | string | null | undefined): ShopCopy {
   return (language === "bn" || storefrontLanguage(language) === "bn") ? BN : EN;
+}
+
+/** "Please have ৳6,176 ready for the courier." in the page's words, for a receipt's amounts. */
+export function haveReadyText(money: (amount: number) => string): (balanceDue: number, place: "ship" | "pickup") => string {
+  const words = shopCopy(pageLanguage()).receipt;
+  return (balanceDue, place) => (place === "ship" ? words.haveReady : words.haveReadyPickup)(money(balanceDue));
 }

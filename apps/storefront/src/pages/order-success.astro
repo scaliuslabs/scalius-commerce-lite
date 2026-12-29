@@ -5,6 +5,7 @@ import { checkoutText, pageOrderNumber } from "@/lib/checkout-text";
 import OrderConversationPanel from "@/components/conversation/OrderConversationPanel.astro";
 import ReceiptCards from "@/components/order/ReceiptCards.astro";
 import OrderWishes from "@/components/order/OrderWishes.astro";
+import { haveReadyText } from "@/lib/storefront-shop-copy";
 import ReceiptStatusHeader from "@/components/order/ReceiptStatusHeader.astro";
 import { orderReceiptView } from "@/lib/order-receipt-view";
 import { resolveRequestTheme, settlePhotoFrame } from "@/lib/storefront-theme-context";
@@ -259,7 +260,7 @@ const nextSteps = order && orderSuccessView ? getOrderSuccessNextSteps(order, or
   partReceived: paidInPart && receiptView
     ? payCopy(checkoutLanguage.code).partReceived(receiptView.formatReceiptAmount(order.paidAmount), receiptView.formatReceiptAmount(visibleBalanceDue))
     : null,
-  money: receiptView?.formatReceiptAmount,
+  haveReady: receiptView ? haveReadyText(receiptView.formatReceiptAmount) : undefined,
 }) : [];
 // Opened by tracking or later: a status page ("Order #1057", where it is) instead of the checkout confirmation.
 const statusView = orderSuccessView

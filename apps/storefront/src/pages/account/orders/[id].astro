@@ -10,6 +10,9 @@ import Layout from "@/layouts/Layout.astro";
 import AccountShell from "@/components/account/AccountShell.astro";
 import StoreContact from "@/components/StoreContact.astro";
 import OrderConversationPanel from "@/components/conversation/OrderConversationPanel.astro";
+import OrderWishes from "@/components/order/OrderWishes.astro";
+import { storeContactLinks } from "@/lib/store-contact";
+import { shopCopy } from "@/lib/storefront-shop-copy";
 import { getActiveCheckoutLanguage, getLayoutData } from "@/lib/api";
 import { accountCopy } from "@/lib/account-copy";
 import { serializeJsonForInlineScript } from "@/lib/safe-json";
@@ -47,6 +50,7 @@ const checkoutCopy = checkoutLanguage?.languageData && checkoutLanguageBaseCode(
 Astro.response.headers.set("Cache-Control", PRIVATE_NO_STORE_CACHE_CONTROL);
 const trackHref = `/track-order?${new URLSearchParams({ order: orderId })}`;
 const receiptHref = isOrderId(orderId) ? `/order-success?${new URLSearchParams({ orderId })}` : null;
+const receiptWords = shopCopy(pageLanguage()).receipt;
 const card = `${ui.card} ${ui.cardBody}`;
 const heading = `${ui.cardTitle} mb-title`;
 const skeleton = "theme-skeleton block";
@@ -120,6 +124,12 @@ const look = privateRouteLook(Astro, (await resolveRequestTheme(Astro, layoutDat
           {receiptHref && <a href={receiptHref} data-order-receipt class={`${ui.secondaryButton} no-print min-h-10`}>{orderWords.receipt}</a>}
         </header>
 
+        {/* On its way to the door: the day, the sum to have ready, and one press to change either (the script knows when). */}
+        <div id="orderNext" class={`${ui.notice} mb-group hidden max-w-form`} data-order-next>
+          <p id="orderExpectedDelivery" class="hidden text-base font-semibold"></p>
+          <p id="orderHaveReady" data-text={receiptWords.haveReady("{amount}")} class="hidden text-base"></p>
+          <OrderWishes orderId={orderId} orderNumber="{orderNumber}" access="account" contact={storeContactLinks(layoutData?.business)} onItsWay class="mt-field" />
+        </div>
         <div id="orderRefundNotice" role="status" class={`${ui.notice} mb-title hidden`}></div>
 
         <div class="grid items-start gap-group lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
@@ -127,7 +137,6 @@ const look = privateRouteLook(Astro, (await resolveRequestTheme(Astro, layoutDat
             <section class={card} aria-labelledby="statusHeading" data-part="card">
               <h2 id="statusHeading" data-part="card-title" class={heading}>{orderWords.status}</h2>
               <div id="orderProgress"></div>
-              <p id="orderExpectedDelivery" class="mt-field hidden text-sm text-muted-foreground"></p>
               <details class="group mt-title border-t border-border pt-pair" open>
                 <summary class="flex min-h-control cursor-pointer list-none items-center justify-between text-sm font-semibold text-foreground">
                   {orderWords.updates}

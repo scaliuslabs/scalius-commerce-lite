@@ -27,6 +27,7 @@ import {
   refundUpdateText,
 } from "@/lib/account-format";
 import { expectedDeliveryLine } from "@/lib/delivery-promise";
+import { cashAtTheDoor, orderIsOnItsWay } from "@/lib/order-success-state";
 import { accountCopy } from "@/lib/account-copy";
 import { formatCount, formatStoreDateTime, pageLanguage, storeRegion } from "@/lib/store-time-zone";
 import { presentCheckoutAttributes } from "@scalius/shared/plugins/checkout-attribute-text";
@@ -308,14 +309,30 @@ function renderProgress(detail: AccountOrderDetail): void {
   // pickup and no-delivery orders track as "Ready for pickup"/"Picked up" or "Preparing"/"Completed".
   const worded = presentOrderTracking(detail, detail.order, copy);
   if (progress && worded.progress) progress.innerHTML = orderProgressMarkup(worded.progress, trackingText());
-  const expected = byId("orderExpectedDelivery");
-  if (expected) {
-    const line = resolveOrderDeliveryBlock(detail.order, copy).mode === "ship" ? expectedDeliveryLine(detail.order, detail.progress) : "";
-    expected.textContent = line;
-    expected.classList.toggle("hidden", !line);
-  }
+  renderNext(detail);
   const timeline = byId("orderTimeline");
   if (timeline) timeline.innerHTML = orderTimelineMarkup(worded.timeline, trackingText());
+}
+
+/** An order on its way to the door: its day, the cash to have ready, and one press to change either; else none of it. */
+function renderNext(detail: AccountOrderDetail): void {
+  const next = byId("orderNext");
+  if (!next) return;
+  const { order, buyerView } = detail;
+  const onItsWay = orderIsOnItsWay({ ...order, buyerView });
+  const cash = cashAtTheDoor({ paymentMethod: order.paymentMethod, balanceDue: orderPaymentLine(paymentFacts(detail), copy).balanceDue });
+  const say = (id: string, line: string) => {
+    const element = byId(id);
+    if (!element) return;
+    element.textContent = line;
+    element.classList.toggle("hidden", !line);
+  };
+  say("orderExpectedDelivery", onItsWay ? expectedDeliveryLine(order, detail.progress) : "");
+  say("orderHaveReady", onItsWay && cash > 0 ? checkoutText(byId("orderHaveReady")?.dataset.text ?? "", { amount: accountMoney(cash, order.currencyCode) }) : "");
+  // The shop reads at once which order the chat is about.
+  const chat = next.querySelector<HTMLAnchorElement>("[data-order-wishes] a");
+  if (chat) chat.href = chat.href.replace(encodeURIComponent("{orderNumber}"), encodeURIComponent(pageOrderNumber(order.orderNumber, order.id)));
+  next.classList.toggle("hidden", !onItsWay);
 }
 
 function renderItemsAndSummary(detail: AccountOrderDetail): void {

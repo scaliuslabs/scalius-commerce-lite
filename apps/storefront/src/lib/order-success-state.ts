@@ -20,7 +20,6 @@ import { formatUnitRange } from "@scalius/shared/locale-words";
 import { expectedDeliveryLine } from "./delivery-promise";
 import { readDeliveryDuration } from "@scalius/shared/delivery-promise";
 import { storefrontLanguage } from "./storefront-language";
-import { shopCopy } from "./storefront-shop-copy";
 import { pageLanguage, storeRegion } from "./store-time-zone";
 import { isPaymentMethodIdShape } from "./payment-method-id";
 import { orderPaymentKind } from "@scalius/shared/order-payment-methods";
@@ -310,6 +309,21 @@ export function localizedDeliveryEstimate(description: string, language: string,
  */
 type ReceiptLineFacts = Pick<OrderItem, "quantity" | "fulfillmentType" | "fulfilledQuantity" | "fulfillableQuantity">;
 
+/**
+ * A downloadable line whose files and keys are still being prepared: the
+ * payment has settled and fulfilment runs in the background, so the receipt
+ * says so and checks back instead of looking finished.
+ */
+export function isDigitalLinePreparing(
+  line: ReceiptLineFacts,
+  order: Pick<OrderReceipt, "status" | "paymentStatus"> & { balanceDue?: number | null },
+): boolean {
+  if (line.fulfillmentType !== "digital") return false;
+  if ((line.fulfillableQuantity ?? line.quantity - (line.fulfilledQuantity ?? 0)) <= 0) return false;
+  if (["cancelled", "returned", "refunded"].includes(normalize(order.status))) return false;
+  return normalize(order.paymentStatus) === "paid" || order.balanceDue === 0;
+}
+
 /** Handed over, or never to be: no day to expect and no sum to have ready. */
 const HANDED_OVER_WORDS: ReadonlySet<BuyerOrderStatusWord> = new Set<BuyerOrderStatusWord>(["delivered", "picked_up", "completed", "cancelled", "returned", "refunded", "coming_back", "checkout_expired"]);
 
@@ -317,6 +331,11 @@ const HANDED_OVER_WORDS: ReadonlySet<BuyerOrderStatusWord> = new Set<BuyerOrderS
 export function orderIsOnItsWay(order: OrderDeliveryFacts & { buyerView: Pick<BuyerOrderView, "status" | "kind"> }): boolean {
   return orderDeliveryMode(order) === "ship" && !HANDED_OVER_WORDS.has(order.buyerView.status)
     && (order.buyerView.kind === "order_placed" || order.buyerView.kind === "order_updated");
+}
+
+/** What is still to be paid in cash as the goods are handed over; 0 where nothing is. */
+export function cashAtTheDoor(order: { paymentMethod?: string | null; balanceDue?: number }): number {
+  return normalize(order.paymentMethod) === "cod" ? Math.max(0, order.balanceDue ?? 0) : 0;
 }
 
 /**
@@ -332,14 +351,17 @@ export function getOrderSuccessNextSteps(
   kind: OrderSuccessStateKind,
   copy: CheckoutLanguageData,
   /** The amounts as the receipt writes them; `partReceived`: what came and what is left of an order paid in part, in place of "your payment is confirmed". */
-  { partReceived = null, money }: { partReceived?: string | null; money?: (amount: number) => string } = {},
+  { partReceived = null, haveReady }: {
+    partReceived?: string | null;
+    /** What to have at hand for a sum still owed in cash, at the door or at the counter. */
+    haveReady?: (balanceDue: number, place: "ship" | "pickup") => string;
+  } = {},
 ): string[] {
   if ((kind !== "order_placed" && kind !== "order_updated") || HANDED_OVER_WORDS.has(order.buyerView.status)) return [];
   const paid = isPrepaidPaymentMethod(order.paymentMethod);
   const mode = orderDeliveryMode(order);
-  const words = shopCopy(pageLanguage()).receipt;
-  const cash = normalize(order.paymentMethod) === "cod" && money && (order.balanceDue ?? 0) > 0 ? money(order.balanceDue!) : null;
-  const ready = !cash ? [] : mode === "ship" ? [words.haveReady(cash)] : mode === "pickup" ? [words.haveReadyPickup(cash)] : [];
+  const cash = cashAtTheDoor(order);
+  const ready = haveReady && cash > 0 && mode !== "none" ? [haveReady(cash, mode)] : [];
   // The day promised, else how long the merchant's own note says it takes.
   const promised = mode === "ship" ? expectedDeliveryLine(order) : "";
   const estimate = mode === "ship" && !promised ? localizedDeliveryEstimate(order.shippingMethodDescription ?? "", storefrontLanguage(pageLanguage()), storeRegion()) : null;
