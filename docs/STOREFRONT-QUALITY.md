@@ -75,7 +75,7 @@ A state is reached as a buyer reaches it (`states.mjs`): scrolled past the first
 |---|---|
 | `overlap`, `stray-mark` | Words or controls lie over each other; a badge or dot is not on what it marks |
 | `cut-text`, `squeezed-text`, `lines-touch`, `tight-line`, `long-lines` | Letters are cut; about one word a line, or a word broken inside; lines touch each other or a border (under 4 px); over 95 letters a line |
-| `small-target` | Under 44 x 44 px on a phone; a plain link needs 44 px of height or no other link within a thumb |
+| `small-target` | A press area under 48 x 48 px on a phone; a plain link needs 44 px of height or no other link within a thumb |
 | `uneven-row`, `uneven-baseline`, `uneven-edge`, `sliver` | Controls in a row differ in height; words side by side stand apart by 1.5 to 9 px; an edge is 2 to 9 px off the parts around it; a strip under 24 px between two bands of one ground |
 | `off-scale`, `too-many-styles` | A text size outside the theme's scale; more than 7 sizes or 4 weights on one screen |
 | `contrast`, `focus-ring` | Words under 4.5:1 (large ones, icons and the edge of an empty field under 3:1); a focus ring missing, under 3:1 or cut off |
@@ -101,15 +101,19 @@ To add a rule, write a bad and a good page for it in `known-cases.mjs` first. Wh
 
 | Rule | Fails when |
 |---|---|
+| `pays-under-finger` | Within 600 ms of a press, a control that pays, orders or deletes stands where the finger is, though another was pressed |
 | `dead-press`, `slow-answer`, `slow-done` | Nothing visible changes; the first change comes after 100 ms; what was asked is there after 400 ms |
-| `page-scrolled`, `control-moved`, `page-shifts`, `late-shift` | The page or the pressed control moves over 4 px, what stands around a choice over 2 px, anything 500 ms later. Asked to: a link inside the page, a refused form's first field, "Choose options" |
-| `contradiction`, `said-twice` | The bar, the badge, the photo, the price or the stock line says what another place denies; the bar repeats what stands in view |
-| `not-chosen`, `forgotten` | A choice does not show as chosen; it, the price, the cart or the place on the page is lost after reload, back or forward |
-| `control-covered`, `answer-hidden` | Something lies over a control; a message stands off the screen or under a bar |
-| `photo-blinks`, `content-blinks` | A photo or the words go before the next ones are there |
-| `focus-astray`, `escape-ignored`, `no-name`, `field-zooms` | The keyboard is behind a dialog, under a bar or not returned; Escape closes nothing; a control has no name; a phone field is under 16 px |
-| `swipe-ignored`, `rest-moves-badly`, `rest-only` | A swipe moves nothing; what a resting pointer moves jumps, runs on or ignores reduced motion; what it shows has no other way |
-| `script-error` | A press ends in an error |
+| `page-scrolled`, `control-moved`, `page-shifts`, `late-shift`, `comes-uninvited` | The page or the pressed control moves over 4 px, what stands around a choice over 2 px, anything 500 ms later, or without a press. Asked to: a link inside the page, a refused form's first field, "Choose options", the next field |
+| `buy-out-of-reach`, `button-changes`, `counted-twice`, `sold-out-silent` | No buy button on the screen beside a product; it changes its box with the choice; two quick presses make two lines; a sold-out choice is not told in words |
+| `contradiction`, `said-twice`, `two-bars` | The bar, the badge, the photo, the price or the stock line says what another place denies; the bar repeats what stands in view; two bars lie over the foot |
+| `not-chosen`, `forgotten` | A choice does not show as chosen; it, the price, the cart, the goods of a list or the place on the page is lost after reload, back or forward |
+| `refusal-unclear`, `missing-not-marked`, `answer-hidden` | A refused press does not lead the keyboard to what is missing, marks a part of it, or says it off the screen or under a bar |
+| `control-covered`, `focus-astray`, `escape-ignored`, `outside-ignored` | Something lies over a control; the keyboard is behind a dialog, under a bar or not returned; Escape or a press beside it closes nothing |
+| `photo-blinks`, `content-blinks`, `motion-despite` | A photo or the words go before the next ones are there; something still moves for over 120 ms with less motion asked for |
+| `swipe-ignored`, `rest-moves-badly`, `rest-only`, `menu-hasty`, `strip-misleads`, `zoom-uninvited` | A swipe moves nothing; what a resting pointer moves jumps, runs on or ignores reduced motion; what it shows has no other way; the menu does not wait 300 ms to open and 500 to close; the thumbnails or the zoom follow a pointer that only passes |
+| `no-name`, `field-zooms`, `small-text`, `script-error` | A control has no name; a phone field is under 16 px; words to be read are under 14 (12 on a photo's badge and the cart's count); a press ends in an error |
+
+What was settled for the shop's own pages is judged too, as the page stands: `colours-hidden`, `sizes-in-list`, `dots-not-number`, `row-ends-flush`, `quiet-outlined`, `parts-differ`, `reading-size`, `stars-without-number`, `best-case-day` (product); `goods-loading`, `facts-differ`, `chips-name-filters`, `filters-order`, `card-forgets`, `search-no-button` (lists); `cart-form-place`, `dead-minus`, `field-size`, `label-moves`, `payment-first` (cart and checkout). `PRESS_RULES` holds each rule's sentence, `press-cases.mjs` a wrong and a right page for it. Two marks are read from the page: a card's facts are `data-card-facts` with `data-fact="<key>"` on each, the parts below the buying part `<details data-product-part>`. A cause that a planned redesign removes is reported as waiting for it (`waitsForRedesign`); it is a cause all the same.
 
 Each cause is then done again on a quieter machine and filmed (`films/`: before, the first answer, the worst moment, the end, with the control outlined). A time that was only the busy machine's is dropped; what does not happen again is listed apart. The report is `pressed.html`, `pressed.txt` and `pressed.json`.
 
@@ -119,8 +123,8 @@ The gallery serves Vite's modules one by one, so a first press that loads its co
 
 All limits stand in `limits.mjs`.
 
-- `--numbers` draws each built-in theme on its home, listing, three products, cart and payment step at 390 x 844 and 1440 x 900: px down to the price, the first choice and the end of the buy buttons, whole products on the first two screens, and every space between neighbours. The page is cut as the eye cuts it: into rows, each row into columns, each column into rows. It lists the spaces off the steps, labels nearer to what is above them than to their control, and questions that stick together.
-- `--speed` runs Lighthouse (phone profile, median of three) on the built Worker in the platform's runtime, with the gallery's fixtures as its API and photos of a photo's weight. It reports the four scores and what costs points. Lighthouse is a dev dependency of the repository only.
+- `--numbers` draws every look the store offers, read from its own list, on its home, listing, search, three products, cart and payment step at 390 x 844 and 1440 x 900: px down to the photo, the price, the first choice and the end of the buy buttons, products on the first two screens, what is missing on the first screen as a phone's browser leaves it (390 x 664 and 360 x 640), and every space between neighbours. The page is cut as the eye cuts it: into rows, each row into columns, each column into rows. It lists the spaces off the steps, labels nearer to what is above them than to their control, and questions that stick together.
+- `--speed` runs Lighthouse (phone and computer, median of three) on the built Worker in the platform's runtime, with the gallery's fixtures as its API and photos of a photo's weight. It reports the four scores and what costs points. Lighthouse is a dev dependency of the repository only.
 
 ## What it cannot show
 

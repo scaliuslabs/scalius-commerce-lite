@@ -69,6 +69,8 @@ export const PRESS_CASES = {
     good: [page(`<h1>Payment</h1><button type="button" aria-pressed="true" onclick="this.setAttribute('aria-pressed','true');this.nextElementSibling.setAttribute('aria-pressed','false')">Cash</button><button type="button" aria-pressed="false" onclick="this.setAttribute('aria-pressed','true');this.previousElementSibling.setAttribute('aria-pressed','false')">Card</button><p style="margin-top:40px"><button type="button" onclick="this.textContent='Paying '+(this.n=(this.n||0)+1)">Pay 3,110</button></p>`)],
   },
   "dead-press": { bad: [button(""), button("console.debug('later')")], good: [button("out.textContent='Chest '+(38+n)+' in'"),
+    // A long text folds away slowly, and nothing under it was on the screen.
+    page(`<style>details::details-content{height:0;overflow:clip;transition:height .2s,content-visibility .2s allow-discrete}details[open]::details-content{height:2400px}</style><h1>Tee</h1><details open><summary style="padding:12px 0">Description</summary>${filler(12)}</details>`),
     // An island draws inside an element without a box.
     page(`<h1>Sizes</h1><div style="display:contents"><button type="button" onclick="o.textContent+=' in'">Show</button><p id="o">38</p></div>`), button("b.setAttribute('aria-pressed',String(n%2===1))"),
     // A new page, a choice that is already made, a link to another shop.
@@ -98,9 +100,11 @@ export const PRESS_CASES = {
       { row: { page: "page" }, html: product({ choose: "price.textContent='৳2,900';", below: bar("Add to cart"), after: filler(14) }) },
       product({ below: bar("Choose options"), after: "" }),
       page(`<h1>Tee</h1><p data-sx-buy="price">৳1,960</p><del data-sx-buy="regular-price">৳2,450</del><span data-sx-buy="discount">-35%</span>`),
+      page(`<h1>Tee</h1><ul style="padding:0"><li data-gallery-photo="b" data-current data-at="2/2"><img class="photo" alt="" src="/media/b.svg"></li></ul><button type="button" data-gallery-thumbnail value="a" aria-current="true" aria-label="Photo 1" onclick="this.style.color='#555'">1</button>`),
     ],
     good: [
       page(`<h1>Tee</h1><p data-sx-buy="price">৳1,960</p><del data-sx-buy="regular-price">৳2,450</del><span data-sx-buy="discount">-20%</span>`),
+      page(`<h1>Tee</h1><ul style="padding:0"><li data-gallery-photo="b" data-current data-at="2/2"><img class="photo" alt="" src="/media/b.svg"></li></ul><button type="button" data-gallery-thumbnail value="a" aria-label="Photo 1" onclick="this.style.color='#555'">1</button><button type="button" data-gallery-thumbnail value="b" aria-current="true" aria-label="Photo 2" onclick="this.style.color='#555'">2</button>`),
       page(`<h1>টি</h1><p data-sx-buy="price">৳১,৯৬০</p><del data-sx-buy="regular-price">৳২,৪৫০</del><span data-sx-buy="discount">-২০%</span>`),
     ],
   },
@@ -243,7 +247,7 @@ export const PRESS_CASES = {
   "reading-size": { bad: [reading("width:680px;font-size:16px")], good: [reading("width:560px;font-size:18px")] },
   "parts-differ": {
     bad: [{ row: { page: "product" }, html: page(`<h1>Tee</h1>${part("Details")}<section data-product-module><h2>Reviews</h2></section>`) }, { row: { page: "product" }, html: page(`<h1>Tee</h1>${part("Details")}${part("Size", "height:64px")}`) }],
-    good: [{ row: { page: "product" }, html: page(`<h1>Tee</h1>${part("Details")}${part("Size and fit")}`) }],
+    good: [{ row: { page: "product" }, html: page(`<h1>Tee</h1>${part("Details")}${part("Size and fit")}<section class="product-shelf" data-product-module><h2>More like this</h2></section>`) }],
   },
   "card-forgets": {
     bad: [page(`<h1>Shop</h1><ul><li>Tee <button type="button" onclick="${cart("'tee'").replace(/this\.textContent=.*$/, "this.textContent='Added'")}">Add</button></li></ul>`)],

@@ -22,7 +22,7 @@ const PHOTO_MS = 120;
 const TIMED = new Set(["slow-answer", "slow-done", "late-shift", "photo-blinks", "content-blinks", "comes-uninvited"]);
 
 /** A page of the gallery, open, watched and ready to be used. */
-export async function openEntry(contexts, server, { id, row, storage }) {
+async function openEntry(contexts, server, { id, row, storage }) {
   const width = Number(row.width);
   const touch = width < 1024;
   const context = touch ? contexts.phone : contexts.computer;
@@ -81,8 +81,9 @@ export async function runPress(args) {
 
     // The same part of the shop on the same kind of device is used on a few pages, the buying part on every one.
     const taken = new Map();
+    const keyFor = (row, name, core) => `${name}|${row.look}|${Number(row.width) < 1024 ? "phone" : "computer"}${core ? "" : `|${row.locale === "ar" ? "rtl" : ""}`}`;
     const takeFor = (row) => (name, core) => {
-      const key = `${name}|${row.look}|${Number(row.width) < 1024 ? "phone" : "computer"}${core ? "" : `|${row.locale === "ar" ? "rtl" : ""}`}`;
+      const key = keyFor(row, name, core);
       const count = taken.get(key) ?? 0;
       if (count >= (core ? run.core : run.spread)) return false;
       taken.set(key, count + 1);
@@ -99,7 +100,7 @@ export async function runPress(args) {
     };
     const results = [];
     await work(jobs, pages, async (job, contexts, server) => {
-      const result = { id: job.id, row: job.row, findings: [], uses: 0, left: 0, error: null, ms: 0 };
+      const result = { id: job.id, row: job.row, findings: [], uses: 0, left: [], error: null, ms: 0 };
       const at = Date.now();
       let page = null;
       try {
@@ -145,14 +146,16 @@ export async function runPress(args) {
     const kept = causes.filter((cause) => !(TIMED.has(cause.rule) && cause.seen !== true) && !(cause.rule === "photo-blinks" && cause.blank === false));
     // What a second visit did not show again is kept apart: a chance of the machine more often than a fault of the shop.
     const [once, sure] = [kept.filter((cause) => cause.seen === false), kept.filter((cause) => cause.seen !== false)];
+    // Out of time on every page that has them: nobody has pressed these, on this look and kind of device.
+    const never = [...new Set(results.flatMap((result) => result.left.map(([name, core]) => keyFor(result.row, name, core))))].filter((key) => !taken.has(key)).sort();
     const report = {
-      seed: args.seed, mode: args.press, pages: results.length, uses: results.reduce((sum, result) => sum + result.uses, 0), left: results.reduce((sum, result) => sum + result.left, 0),
+      seed: args.seed, mode: args.press, pages: results.length, uses: results.reduce((sum, result) => sum + result.uses, 0), never,
       seconds: Math.round((Date.now() - began) / 1000), used, errors: results.filter((result) => result.error).map(({ id, error }) => ({ id, error })), dropped: causes.length - kept.length, causes: sure, once,
       spent: Object.fromEntries(Object.entries(results.flatMap((result) => Object.entries(result.spent ?? {})).reduce((sum, [name, ms]) => ({ ...sum, [name]: (sum[name] ?? 0) + ms }), {})).toSorted((a, b) => b[1] - a[1]).map(([name, ms]) => [name, Math.round(ms / 1000)])),
       slowest: results.toSorted((a, b) => b.ms - a.ms).slice(0, 5).map(({ id, ms, uses }) => ({ id, ms, uses })),
     };
     const file = writePressReport(out, report);
-    console.log(`\n${report.pages} pages, ${report.uses} uses, ${sure.length} causes (${once.length} more seen once, ${report.dropped} only while the machine was busy), ${report.errors.length} errors, ${report.left} groups left for time; used after ${used}, done after ${since()}`);
+    console.log(`\n${report.pages} pages, ${report.uses} uses, ${sure.length} causes (${once.length} more seen once, ${report.dropped} only while the machine was busy), ${report.errors.length} errors, ${never.length} of ${never.length + taken.size} kinds of control never used for want of time; used after ${used}, done after ${since()}`);
     for (const [rule, own] of Object.entries(Object.groupBy(sure, (cause) => cause.rule))) console.log(`  ${rule.padEnd(16)} ${String(own.length).padStart(4)} causes on ${new Set(own.flatMap((cause) => cause.ids)).size} pages`);
     for (const { id, error } of report.errors.slice(0, 6)) console.log(`  error ${id}: ${error}`);
     console.log(`Seconds by what was done: ${Object.entries(report.spent).map(([name, seconds]) => `${name} ${seconds}`).join(", ")}; the slowest page ${report.slowest[0]?.id} ${Math.round((report.slowest[0]?.ms ?? 0) / 1000)}s`);
@@ -164,7 +167,7 @@ export async function runPress(args) {
 }
 
 /** Every picture the browser draws between `start` and `stop`, with its time. */
-export async function filmOf(page) {
+async function filmOf(page) {
   const session = await page.context().newCDPSession(page);
   const shots = [];
   session.on("Page.screencastFrame", ({ data, metadata, sessionId }) => {
