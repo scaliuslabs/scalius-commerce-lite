@@ -53,7 +53,7 @@ async function judge({ contexts, server, row, id, known, out, cropLeft }) {
     result.state = await STATES[row.state](page);
     // What the page defers below the fold is drawn before it is measured (the browser does so as a buyer scrolls).
     await page.addStyleTag({ content: "*{content-visibility:visible!important}" }).catch(() => {});
-    const measured = await page.evaluate(measureDesign, { touch, page: row.page, state: row.state, buyBar: row["sticky.phone"] !== "none" });
+    const measured = await page.evaluate(measureDesign, { touch, page: row.page, state: row.state });
     if (row.state === "print") measured.findings = measured.findings.filter(({ rule }) => ON_PAPER.includes(rule));
     measured.scrollY = await page.evaluate(() => scrollY);
     result.findings.push(...measured.findings, ...await contrastFindings(page, measured));
@@ -175,13 +175,7 @@ export async function runPairs(args) {
 
 /** What a still page cannot show, with the reason; every other choice must show somewhere. */
 const SEEN_IN_TIME = {
-  "noor_hero.autoplay": "slides move by themselves only as time passes",
-  "noor_header.landing_header": "campaign pages alone (a pair with `page=landing` draws them)",
-  "noor_footer.landing_footer": "campaign pages alone",
-  "sticky.desktop": "the bar comes when the buy buttons have scrolled away",
-  "desktopNav=mega-panel+promoImages": "pictures in a menu that must be open",
-  "navigation.source": "the gallery's menu and its categories hold the same links",
-  "listing.searchLayout": "the results' own layout: the same as the grid beside it",
+  "navigation.source=menu": "the gallery's menu and its categories hold the same links",
   "token.imageRatio=portrait": "what the automatic shape gives the gallery's photos",
 };
 

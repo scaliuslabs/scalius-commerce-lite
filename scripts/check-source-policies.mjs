@@ -509,15 +509,14 @@ export const policies = [
       "apps/storefront/src/components/checkout/CheckoutPageLayout.astro": "the payment step's own parts (its rendered slots) in the theme's arrangement of host layouts (lib/private-pages/html.ts)",
       "apps/storefront/src/components/apps/AppHeadTags.astro": "apps' JSON-LD, each string written by serializeSchemaJsonLd (serializeJsonLd escapes `<`) when the API read the app's head",
       "apps/storefront/src/components/icons/Icon.astro": "constant SVG glyphs",
-      "apps/storefront/src/components/footer/FooterBottom.astro": "constant SVG glyphs (socialGlyphMarkup)",
-      "apps/storefront/src/components/header/MobileMenu.astro": "constant SVG glyphs (socialGlyphMarkup)",
+      "apps/storefront/src/components/CoreFooter.astro": "constant SVG glyphs (socialGlyphMarkup)",
       "apps/storefront/src/lib/checkout/location-combobox.ts": "constant SVG icons",
       "apps/storefront/src/components/RichContentPieces.astro": "writes renderRichHtml's pieces: SafeHtml cut only at the slots its product cards fill",
-      "apps/storefront/src/components/header/nav-panels.ts": "HTML the storefront's own server rendered (Astro escapes every value), fetched from its own route",
       "apps/storefront/src/components/conversation/conversation-live.ts": "HTML the storefront's own server rendered (Astro escapes every value), fetched from its own route",
       "apps/storefront/src/components/conversation/inbox-live.ts": "HTML the storefront's own server rendered (Astro escapes every value), fetched from its own route",
       "apps/admin-v2/src/components/ui/tiptap/kept-formatting.ts": "sanitizeHtml's output parsed into an inert document and only counted, never inserted",
-      "apps/storefront/src/components/homepage/endless-grid.ts": "HTML the storefront's own server rendered (Astro escapes every value), fetched from its own route",
+      "apps/storefront/src/components/product/scripts/product-sheet.ts": "HTML the storefront's own server rendered (Astro escapes every value), fetched from its own route",
+      "apps/storefront/src/components/cards/scripts/quick-add-card.ts": "the card's stepper (lib/cart/stepper.ts), every value escaped, and the button's own glyph put back",
       "apps/storefront/src/lib/catalog-paging.ts": "HTML the storefront's own server rendered (Astro escapes every value), fetched from its own route",
       "apps/storefront/src/lib/receipt-download-poll.ts": "HTML the storefront's own server rendered (Astro escapes every value), fetched from its own route",
       "apps/storefront/src/lib/theme-preview-bridge.ts": "HTML the storefront's own server rendered (Astro escapes every value), fetched from its own route (the theme editor's preview)",
@@ -1719,8 +1718,6 @@ export const PHYSICAL_UTILITY_ALLOW = {
   // The preview frame and its outlines sit at measured pixels from the canvas' left edge (the frame never mirrors).
   "apps/admin-v2/src/components/admin/online-store/theme-editor/EditorCanvas.tsx": ["left-(--ox)", "left-0", "left-1/2"],
   "apps/admin-v2/src/components/admin/online-store/theme-editor/CanvasTextEditor.tsx": ["left-(--ox)"],
-  "apps/storefront/src/components/header/variants/ClassicHeader.astro": ["left-1/2"],
-  "apps/storefront/src/components/sliders/CustomCarousel.astro": ["left-1/2"],
 };
 
 /** A class token's utility: the part after its variants (`md:hover:` ...) and `!`. */

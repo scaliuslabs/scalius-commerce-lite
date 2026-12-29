@@ -15,8 +15,8 @@ async function press(page, selector) {
 const settle = (page, ms = 350) => page.waitForTimeout(ms);
 const appears = (page, selector, timeout = 4000) => visible(page, selector).waitFor({ state: "visible", timeout }).then(() => true, () => false);
 
-const OPEN_MENU = '#mobile-menu-toggle, button[popovertarget="noor-drawer"]:not([popovertargetaction]), [data-mobile-menu-open]';
-const MENU = '#mobile-menu-panel[aria-hidden="false"], #noor-drawer:popover-open';
+const OPEN_MENU = "#mobile-menu-toggle, [data-mobile-menu-open]";
+const MENU = "#mobile-menu-panel[open], #mobile-menu-panel:popover-open";
 const BUY = '[data-buy-part="actions"] button:not(:disabled), [data-sx-buy="ctas"] button:not(:disabled)';
 const DRAWER = '[role="dialog"]:has([data-cart-line-template]), [data-drawer][data-open], [role="dialog"][aria-modal="true"]';
 
@@ -41,7 +41,7 @@ export const STATES = {
   search: async (page) => {
     // A header with its field in view is typed into where it stands.
     if (await press(page, "[data-search-open]")) {
-      if (!(await appears(page, '[role="dialog"] input[type="search"], [role="dialog"] input'))) return "failed";
+      if (!(await appears(page, '#site-search[open] input[type="search"]'))) return "failed";
     } else if (!(await press(page, 'header input[type="search"], header [role="search"] input'))) return "absent";
     await page.keyboard.type("saree", { delay: 15 });
     await settle(page, 900);
@@ -54,7 +54,7 @@ export const STATES = {
     return "reached";
   },
   filters: async (page) => {
-    if (!(await press(page, "[data-catalog-filter-toggle], .catalog-facet > summary"))) return "absent";
+    if (!(await press(page, "[data-catalog-filter-open], .flt-group > summary"))) return "absent";
     await settle(page, 600);
     return "reached";
   },
