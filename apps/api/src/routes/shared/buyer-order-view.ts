@@ -13,6 +13,7 @@ import { ORDER_PAYMENT_WORDS } from "@scalius/shared/order-payment-words";
 import { buyerOrderFacts, type BuyerOrderFactsRow } from "@scalius/core/modules/orders";
 import { keepsPaymentMethodSchema } from "../../schemas/order-lines";
 import { PAYMENT_RECOVERY_REFUSALS, type CustomerPaymentSessionRecovery } from "../payment/payment-session-create";
+import { DEPOSIT_RESTS } from "../payment/payment-session-policy";
 
 export const buyerOrderViewSchema = z.object({
   kind: z.enum(BUYER_ORDER_KINDS),
@@ -33,6 +34,7 @@ export const buyerPaymentRecoverySchema = z.object({
   gateways: z.array(z.string()).openapi({ description: "Every method a session would be accepted for, the order's own first." }),
   paymentType: z.enum(["full", "deposit", "balance"]).nullable(),
   amountDue: z.number(),
+  restDue: z.enum(DEPOSIT_RESTS).nullable().openapi({ description: "After a deposit (`paymentType`): how the rest is paid, in cash where the order is handed over (`on_delivery`, `at_pickup`, `at_service`) or `later`, never in cash at the door. Null when this payment leaves nothing to pay." }),
   refusal: z.enum(PAYMENT_RECOVERY_REFUSALS).nullable().openapi({ description: "Why no session would start, a code the storefront words; null exactly when eligible." }),
   requiresCardForm: z.boolean(),
   hostedRedirect: z.boolean(),
