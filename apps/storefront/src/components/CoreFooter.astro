@@ -70,7 +70,7 @@ const signup = variant === "centered-compact" && !pageHasSignup
   : null;
 const marketplaceDirectory = variant === "directory" && resolved.blocks.footer.settings.style === "bands";
 const tone = resolved.blocks.footer.settings.tone;
-const TONES: Record<string, FooterSurface | undefined> = { muted: "muted", header: "header", ink: "ink" };
+const TONES: Record<string, FooterSurface | undefined> = { page: "background", muted: "muted", header: "header", ink: "ink" };
 const surfaceTone = marketplaceDirectory ? "header" : typeof tone === "string" ? TONES[tone] : undefined;
 const model = footerModel({
   words: footerWords(resolved.blocks.footer.settings),
@@ -91,7 +91,7 @@ const model = footerModel({
 <footer
   class="relative border-t border-border bg-secondary text-secondary-foreground overflow-hidden"
   data-footer-variant={variant}
-  data-footer-tone={surfaceTone}
+  data-footer-tone={surfaceTone === "background" ? "page" : surfaceTone}
   data-footer-marketplace={marketplaceDirectory ? "" : undefined}
 >
   {marketplaceDirectory && <a class="directory-back-to-top" data-footer-back-to-top href="#">{copy.footer.backToTop}</a>}
@@ -146,6 +146,11 @@ const model = footerModel({
     --secondary-foreground: var(--theme-ink-foreground, var(--background));
     --primary-foreground: var(--theme-ink-foreground, var(--background));
     --border: color-mix(in srgb, var(--theme-ink-foreground, var(--background)) 20%, transparent);
+  }
+
+  footer[data-footer-tone="page"] {
+    --secondary: var(--background);
+    --secondary-foreground: var(--foreground);
   }
 
   footer[data-footer-tone="muted"] {

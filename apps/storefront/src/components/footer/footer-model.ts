@@ -80,10 +80,10 @@ export interface FooterModel {
 }
 
 /** The surface a footer is painted on: its tone's colour (the marketplace directory wears the header's). */
-export type FooterSurface = "secondary" | "muted" | "ink" | "header";
+export type FooterSurface = "secondary" | "background" | "muted" | "ink" | "header";
 
 /** Whether a surface, as painted from one colour set, is dark. */
-export function surfaceIsDark(colors: StorefrontThemeColors, headerTone: StorefrontThemeTokens["headerTone"], surface: FooterSurface | "background"): boolean {
+export function surfaceIsDark(colors: StorefrontThemeColors, headerTone: StorefrontThemeTokens["headerTone"], surface: FooterSurface): boolean {
   const painted = buildStorefrontColorCss(colors, headerTone);
   const hex = surface === "ink" ? painted["theme-ink"]
     : surface === "header" ? painted["theme-header-background"]
