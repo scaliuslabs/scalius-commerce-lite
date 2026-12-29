@@ -712,6 +712,10 @@ const listHidden = Math.max(0, listMedia.length - LIST_VISIBLE);
   .thumbnail-btn:not(.\#) {
     contain: layout style paint;
   }
+  /* The rail scrolls: a ring drawn outside a small photo is cut off by its edge. */
+  .thumbnail-btn:focus-visible:not(.\#) {
+    outline-offset: -2px;
+  }
   .thumbnail-btn:not(.\#) img:not(.\#) {
     contain: strict;
   }

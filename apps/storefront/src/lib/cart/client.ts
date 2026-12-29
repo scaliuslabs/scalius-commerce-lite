@@ -359,7 +359,6 @@ function resetCartRuntimeListeners(): AbortSignal {
   latestAllowedPaymentMethods = null;
   latestNoPaymentMethod = null;
   // A page opened anew has revealed nothing yet and holds no quote.
-  revealedRepairs = "";
   quotedLineDiscounts = new Map();
   latestCashUnpayableNames = [];
   latestCheckoutLocation = null;
