@@ -86,13 +86,10 @@
   .noor-s-order:not([data-tone="plain"]) { padding-block-end: 0; }
   .noor-s:not([data-tone="plain"]) .noor-order-form { margin-inline: calc(var(--n-gutter) * -1); padding-inline: var(--n-gutter); }
 }
-@media (min-width: 48rem) { .noor-s:not([data-tone="plain"]) .noor-order-form { padding: 2rem; } }
+@media (min-width: 48rem) { .noor-s:not([data-tone="plain"]) .noor-order-form { padding: 2rem; border-radius: var(--n-corner); } }
 .noor-order-form .scalius-order-form { --of-radius: var(--n-radius); --of-line: var(--input); --of-focus: var(--foreground); position: relative; gap: 1rem; }
 /* The section's heading already says it: the form's own title stays for screen readers. */
 .noor-order-form .scalius-order-form-title { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-/* Options as small as their words, side by side: a buyer sees them all before the first field. */
-.noor-order-form .scalius-order-form-options:not(.scalius-order-form-delivery) { display: flex; flex-wrap: wrap; }
-.noor-order-form .scalius-order-form-options:not(.scalius-order-form-delivery) .scalius-order-form-option { gap: 0.5rem; min-block-size: 2.75rem; padding: 0.5rem 0.875rem; font-size: var(--n-14); }
 .noor-order-form .scalius-order-form-submit { min-block-size: 3.25rem; border-radius: var(--n-radius); background: var(--primary); color: var(--primary-foreground); font-size: var(--n-16); font-weight: 600; }
 .noor-order-form .scalius-order-form-submit:hover { background: color-mix(in oklab, var(--primary) 88%, var(--foreground)); }
 /* When the form cannot take this order: the store's explanation above its link to the product. */

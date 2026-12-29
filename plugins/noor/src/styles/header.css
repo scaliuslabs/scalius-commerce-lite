@@ -57,7 +57,7 @@
 /* A name takes two lines at most, tall enough for Bangla's marks; a long one speaks in the text face. */
 /* Its letters stand on the icons' middle. */
 .noor-logo .noor-logo-text { position: relative; inset-block-start: 0.07em; }
-.noor-logo-text { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-family: var(--n-display); font-size: var(--noor-name, var(--n-28)); line-height: 1.35; text-wrap: balance; overflow-wrap: anywhere; }
+.noor-logo-text { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-family: var(--n-display); font-size: var(--noor-name, var(--n-28)); font-weight: var(--theme-heading-weight, 400); line-height: 1.35; text-wrap: balance; overflow-wrap: anywhere; }
 .noor-logo-text.is-long { font-family: var(--n-text); font-size: var(--n-16); font-weight: 600; line-height: 1.3; }
 .is-center .noor-logo-text { text-align: center; }
 @media (min-width: 40rem) { .noor-header-shell { --noor-name: var(--n-28); } }

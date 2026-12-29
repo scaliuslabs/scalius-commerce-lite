@@ -33,7 +33,8 @@
 .noor-plate { position: absolute; inset: 0; background: color-mix(in oklab, var(--n-ink) 6%, var(--n-ground, var(--n-bg))); color: var(--n-ink); display: flex; align-items: flex-end; padding: 8%; font-family: var(--n-display); font-size: var(--n-16); line-height: 1.2; overflow-wrap: anywhere; }
 .noor-plate > span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4; text-wrap: balance; }
 .noor-plate.is-bangla { line-height: 1.4; }
-.noor-table:has(+ .noor-card-add, ~ .noor-card-add) .noor-plate { padding-inline-end: 3rem; }
+/* Its words end above the round button. */
+.noor-table:has(~ .noor-card-add) .noor-plate { padding-block-end: 3.25rem; }
 /* As large as the frame lets two words stand on a line. */
 @container (min-width: 10rem) { .noor-plate { font-size: var(--n-20); } }
 @container (min-width: 16rem) { .noor-plate { font-size: var(--n-28); } }
