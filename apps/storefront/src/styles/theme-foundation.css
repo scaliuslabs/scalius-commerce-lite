@@ -479,6 +479,10 @@ body {
 .site-root
   :where(
     [class*="bg-"],
+    .button-main,
+    .button-line,
+    .button-small,
+    .chip,
     [data-theme-component],
     select,
     input[type="checkbox"],
@@ -497,11 +501,11 @@ body {
 }
 
 /* (What a surface holds, not the surface: its own ring lies outside it.) */
-.site-root :where(.bg-primary, .bg-foreground, .bg-black) > :where(*) {
+.site-root :where(.bg-primary, .button-main, .bg-foreground, .bg-black) > :where(*) {
   --focus-ring-color: currentColor;
 }
 
-.site-root :where(.bg-background, .bg-muted, dialog, [popover], [role="dialog"]) > :where(*) {
+.site-root :where(.bg-background, .bg-muted, .box-fill, dialog, [popover], [role="dialog"]) > :where(*) {
   --focus-ring-color: var(--foreground);
 }
 
@@ -510,7 +514,7 @@ body {
    for theirs (a theme colours them, and its rings are checked outside). */
 .site-root
   :where([data-h-rail], [class*="overflow-"], .truncate)
-  :where(a, button, summary, [role="tab"]):where(:not(.bg-primary, .bg-foreground, [class*="-outline-offset"], [data-private] *)):focus-visible {
+  :where(a, button, summary, [role="tab"]):where(:not(.bg-primary, .button-main, .bg-foreground, [class*="-outline-offset"], [data-private] *)):focus-visible {
   outline-offset: calc(var(--focus-ring-width) * -1);
 }
 
