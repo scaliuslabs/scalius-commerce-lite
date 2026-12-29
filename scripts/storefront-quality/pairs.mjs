@@ -19,6 +19,8 @@ const HEIGHTS = { 320: 568, 360: 660, 390: 740, 768: 960, 1024: 760, 1280: 800, 
 const QUICK_ROWS = 260;
 /** A page may move this much in all before it reads as a jump (Chrome's "good" is 0.1). */
 const MAX_SHIFT = 0.05;
+/** What still matters on paper: nobody presses it, and it has sizes of its own. */
+const ON_PAPER = ["overlap", "cut-text", "squeezed-text", "lines-touch", "hole", "stretched-photo", "paper"];
 
 function startServer() {
   return new Promise((done, fail) => {
@@ -35,6 +37,13 @@ async function workerContext(browser, url, phone = false) {
   await context.addInitScript(CLS_INIT);
   await context.route((target) => !target.href.startsWith(url), (route) => route.abort());
   return context;
+}
+
+/** The page as a browser that runs no script draws it: measuring needs the browser's own scripts, so only the page's go. */
+async function withoutScripts(route) {
+  const response = await route.fetch();
+  const html = (await response.text()).replace(/<script\b[\s\S]*?<\/script>/gi, "").replace(/<\/?noscript\b[^>]*>/gi, "");
+  await route.fulfill({ response, body: html });
 }
 
 async function judge({ contexts, server, row, id, known, out, cropLeft }) {
@@ -59,6 +68,7 @@ async function judge({ contexts, server, row, id, known, out, cropLeft }) {
         for (const [key, value] of Object.entries(storage)) localStorage.setItem(key, value);
       } catch { /* storage is off */ }
     }, { id, storage: known.storage });
+    if (row.state === "scriptless") await page.route(`**/__gallery/e/${id}`, withoutScripts);
     const response = await page.goto(`${server.url}/__gallery/e/${id}`, { waitUntil: "load", timeout: 90_000 });
     if (!response || response.status() >= 400) throw new Error(`The page answered ${response?.status() ?? 0}.`);
     if (!/\S/.test(await page.evaluate(() => document.body?.innerText ?? ""))) throw new Error("The page draws no words.");
@@ -72,7 +82,9 @@ async function judge({ contexts, server, row, id, known, out, cropLeft }) {
     result.state = await STATES[row.state](page);
     // What the page defers below the fold is drawn before it is measured (the browser does so as a buyer scrolls).
     await page.addStyleTag({ content: "*{content-visibility:visible!important}" }).catch(() => {});
-    const measured = await page.evaluate(measureDesign, { touch, page: row.page, state: row.state });
+    const paper = row.state === "print";
+    const measured = await page.evaluate(measureDesign, { touch: touch && !paper, page: row.page, state: row.state });
+    if (paper) measured.findings = measured.findings.filter(({ rule }) => ON_PAPER.includes(rule));
     measured.scrollY = await page.evaluate(() => scrollY);
     result.findings.push(...measured.findings, ...await contrastFindings(page, measured));
     if (loaded.value > MAX_SHIFT) result.findings.push({ rule: "layout-shift", at: loaded.from[0] ?? "page", what: loaded.from.join(", "), message: `The page moved by ${loaded.value.toFixed(3)} while it loaded (at most ${MAX_SHIFT}).`, box: { x: 0, y: 0, w: width, h: height } });

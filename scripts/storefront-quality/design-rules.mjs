@@ -32,6 +32,7 @@ export const DESIGN_RULES = {
   "hole": { fails: true, says: "A large empty hole stands in the page." },
   "cut-photo": { fails: true, says: "A product's own photo is cut although the theme shows photos whole." },
   "stretched-photo": { fails: true, says: "A photo is stretched out of its shape." },
+  "paper": { fails: true, says: "A printed page shows a control nobody can press, or has lost its heading." },
   "silent-setting": { fails: true, says: "A choice in the theme settings changes nothing on any page a buyer sees." },
 };
 
@@ -701,6 +702,12 @@ export function measureDesign({ touch, page, state, focusOnly = false }) {
     const box = boxOf(image);
     const off = (box.w / box.h) / (image.naturalWidth / image.naturalHeight);
     if (box.w > 24 && (off > 1.03 || off < 0.97)) add("stretched-photo", image, `Drawn ${Math.round(box.w)} x ${Math.round(box.h)}, made ${image.naturalWidth} x ${image.naturalHeight}.`);
+  }
+
+  // ── paper: what is printed is read, never pressed, and says what it is ──
+  if (state === "print") {
+    for (const el of controls) if (el.matches("button,input,select,textarea,[role=button]") || paints(el)) add("paper", el, `"${words(el)}" is printed: nobody can press it on paper.`);
+    if (![...document.querySelectorAll("h1")].some(seen)) add("paper", document.querySelector("main") ?? document.body, "Nothing on the paper says what it is: the page's heading is not printed.", { l: 0, t: 0, r: W, b: Math.min(H, 240) });
   }
 
   // ── For the pixels: what is on this screen ──

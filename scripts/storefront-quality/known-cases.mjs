@@ -124,6 +124,11 @@ export const KNOWN_CASES = {
     bad: [page(`<style>:root{--theme-image-fit:contain}</style><img alt="" src="/media/product-1.svg" style="width:300px;height:300px;object-fit:cover">`)],
     good: [page(`<style>:root{--theme-image-fit:contain}</style><img alt="" src="/media/product-1.svg" style="width:300px;height:300px;object-fit:contain">`), page(`<style>:root{--theme-image-fit:cover}</style><img alt="" src="/media/product-1.svg" style="width:300px;height:300px;object-fit:cover">`)],
   },
+  "paper": {
+    state: "print",
+    bad: [page(`<h1>Order 1042</h1><p>৳2,560 to pay</p><a href="#" class="btn main">Pay now</a>`), page(`<p>৳2,560 to pay</p>`)],
+    good: [page(`<h1 style="font-size:28px">Order 1042</h1><p>৳2,560 to pay, <a href="#">at the shop</a></p>`)],
+  },
   "stretched-photo": {
     bad: [page(`<img alt="" width="200" height="100" style="width:200px;height:200px" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='100'%3E%3Crect width='200' height='100'/%3E%3C/svg%3E">`)],
     good: [page(`<img alt="" width="200" height="100" style="width:200px;height:200px;object-fit:contain" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='100'%3E%3Crect width='200' height='100'/%3E%3C/svg%3E">`)],
@@ -153,7 +158,7 @@ export async function runKnownCases() {
         await page.route("http://known.test/media/*", (route) => route.fulfill({ contentType: "image/svg+xml", body: `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="600"><rect width="300" height="600" fill="#cbd"/></svg>` }));
         await page.goto("http://known.test/");
         if (shift) await page.waitForTimeout(400);
-        const measured = await page.evaluate(measureDesign, { touch: width < 768, page: kind, state: "top" });
+        const measured = await page.evaluate(measureDesign, { touch: width < 768, page: kind, state: KNOWN_CASES[rule].state ?? "top" });
         measured.scrollY = 0;
         const rules = new Set([...measured.findings, ...await contrastFindings(page, measured)].map((finding) => finding.rule));
         if (focus) { await page.keyboard.press("Tab"); for (const finding of await page.evaluate(measureFocus, {})) rules.add(finding.rule); }

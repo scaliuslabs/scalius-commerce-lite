@@ -47,6 +47,7 @@ import {
 import { ARABIC_TEXT, BANGLA_LONG, cardProduct, type ProductScenario } from "./fixtures";
 import { fixtureProductSoldOut, GALLERY_KIT, galleryCartSeed, galleryCustomerCart, type GalleryCartSeed } from "./cart-seed";
 import { SECTION_CONTENT } from "./section-content";
+import type { COMPARED, GIFT_CARDS, JOURNALS, OFFERS, PAYMENTS } from "./pages";
 import { settingVariants, settingChoices, settingWith, type SettingsSchema } from "./variants";
 import { NOOR_ID, noorLandingSections, noorTheme } from "./noor";
 import { combinationEntry } from "./combinations";
@@ -54,6 +55,8 @@ import { NOOR_SECTION_FIXTURES, NOOR_REPEATED_FIXTURES, repeatedNoorValues } fro
 
 export type GalleryPage =
   | "home" | "landing" | "product" | "category" | "collection" | "brand" | "search" | "cart" | "page"
+  /** Beside the shelves (gallery/pages.ts): the comparison, the journal, a gift card's balance, the page an order is paid on. */
+  | "compare" | "journal" | "article" | "gift-card" | "pay"
   /** The theme editor's sample pages (the entry's theme as a live preview's draft). */
   | "sample-checkout" | "sample-receipt" | "sample-account"
   /** The buyer's own account page (signed out: its sign-in view), where a theme's chrome may draw. */
@@ -82,6 +85,13 @@ export interface GalleryScenario {
   product?: ProductScenario;
   /** Merchant-authored product detail panels alongside the description. */
   productInfo?: "tabs" | "dense-tabs";
+  /** What these pages hold (gallery/pages.ts). */
+  compared?: (typeof COMPARED)[number];
+  journal?: (typeof JOURNALS)[number];
+  giftCard?: (typeof GIFT_CARDS)[number];
+  payment?: (typeof PAYMENTS)[number];
+  /** Sets and other products' offers under the product's own. */
+  offers?: (typeof OFFERS)[number];
   /** Real authored body blocks, with their module enabled. */
   productContent?: boolean;
   /** Checkout readiness refuses the inline COD form. */

@@ -10,6 +10,7 @@ import { resolveStorefrontTheme } from "@scalius/shared/storefront-theme";
 import { answerFixtureApi, entryTheme, galleryApiBase, galleryStoreShape, GALLERY_API_PREFIX, unansweredReads } from "./api";
 import { galleryEntries, galleryEntry, GALLERY_ACCOUNT_PAGES, type GalleryEntry, type GalleryPage } from "./entries";
 import { GALLERY_ACCOUNT_SESSION, GALLERY_CLAIM, GALLERY_PAID_ORDER_ID, GALLERY_THREAD_ID } from "./account";
+import { GALLERY_ARTICLE_SLUG, galleryComparePath, galleryGiftCardForm, GALLERY_PAY_ORDER_ID } from "./pages";
 import { getOrderReceiptCookieName } from "../lib/order-receipt-cookie";
 import { galleryCartSeed } from "./cart-seed";
 import { installGalleryListingApp } from "./listing-app-extension";
@@ -31,7 +32,7 @@ export { answerFixtureApi, galleryEntry, GALLERY_API_PREFIX };
 const SAMPLE_PAGE = "/src/pages/theme-preview/sample/[page].astro";
 
 /** Each gallery page: its module, URL and route params, and (`form`) a form the request posts there. */
-const PAGES: Record<GalleryPage, { module: string; path: (entry: GalleryEntry) => string; params: (entry: GalleryEntry) => Record<string, string>; form?: () => string }> = {
+const PAGES: Record<GalleryPage, { module: string; path: (entry: GalleryEntry) => string; params: (entry: GalleryEntry) => Record<string, string>; form?: (entry: GalleryEntry) => string | null }> = {
   home: { module: "/src/pages/index.astro", path: () => "/", params: () => ({}) },
   landing: { module: "/src/pages/pages/[slug].astro", path: () => "/pages/eid-sale", params: () => ({ slug: "eid-sale" }) },
   product: {
@@ -49,6 +50,11 @@ const PAGES: Record<GalleryPage, { module: string; path: (entry: GalleryEntry) =
   },
   cart: { module: "/src/pages/cart.astro", path: () => "/cart", params: () => ({}) },
   page: { module: "/src/pages/[slug].astro", path: () => "/returns", params: () => ({ slug: "returns" }) },
+  compare: { module: "/src/pages/compare.astro", path: (entry) => galleryComparePath(entry.scenario), params: () => ({}) },
+  journal: { module: "/src/pages/blog/index.astro", path: () => "/blog", params: () => ({}) },
+  article: { module: "/src/pages/blog/[slug].astro", path: () => `/blog/${GALLERY_ARTICLE_SLUG}`, params: () => ({ slug: GALLERY_ARTICLE_SLUG }) },
+  "gift-card": { module: "/src/pages/gift-card-balance.astro", path: () => "/gift-card-balance", params: () => ({}), form: (entry) => galleryGiftCardForm(entry.scenario) },
+  pay: { module: "/src/pages/pay/index.astro", path: () => `/pay?orderId=${GALLERY_PAY_ORDER_ID}`, params: () => ({}) },
   "sample-checkout": { module: SAMPLE_PAGE, path: () => "/theme-preview/sample/checkout", params: () => ({ page: "checkout" }) },
   "sample-receipt": { module: SAMPLE_PAGE, path: () => "/theme-preview/sample/receipt", params: () => ({ page: "receipt" }) },
   "sample-account": { module: SAMPLE_PAGE, path: () => "/theme-preview/sample/account", params: () => ({ page: "account" }) },
@@ -75,6 +81,7 @@ const PAGES: Record<GalleryPage, { module: string; path: (entry: GalleryEntry) =
 /** What a signed-in buyer's request carries (a guest's claim thread: the order's receipt proof). */
 const accountHeaders = (page: GalleryPage): Record<string, string> => page === "warranty-claim"
   ? { cookie: `${getOrderReceiptCookieName(GALLERY_CLAIM.orderId)}=chk_gallery_receipt_proof` }
+  : page === "pay" ? { cookie: `${getOrderReceiptCookieName(GALLERY_PAY_ORDER_ID)}=chk_gallery_receipt_proof` }
   : { cookie: GALLERY_ACCOUNT_SESSION };
 
 /** The theme editor's sample pages answer only under a live preview: the fixture API resolves this one to the entry's theme. */
@@ -103,8 +110,8 @@ export function galleryRenderPlan(id: string, origin: string): GalleryRenderPlan
     entry,
     page: page.module,
     url: `${origin}${presence ? `/${presence}${path === "/" ? "" : path}` : path}`,
-    headers: entry.page.startsWith("sample-") ? { cookie: GALLERY_PREVIEW_COOKIE } : (GALLERY_ACCOUNT_PAGES as readonly string[]).includes(entry.page) ? accountHeaders(entry.page) : {},
-    body: page.form?.() ?? null,
+    headers: entry.page.startsWith("sample-") ? { cookie: GALLERY_PREVIEW_COOKIE } : (entry.page === "pay" || (GALLERY_ACCOUNT_PAGES as readonly string[]).includes(entry.page)) ? accountHeaders(entry.page) : {},
+    body: page.form?.(entry) ?? null,
     params: page.params(entry),
     runtime: {
       PUBLIC_API_URL: `${galleryApiBase(origin, entry.id)}/api/v1`,
@@ -112,6 +119,8 @@ export function galleryRenderPlan(id: string, origin: string): GalleryRenderPlan
       STOREFRONT_URL: origin,
       CDN_DOMAIN_URL: new URL(origin).host,
       STORE_TIME_ZONE: "Asia/Dhaka",
+      // The payment page reads its order with the store's own token (the fixture API takes any).
+      ...(entry.page === "pay" ? { API_TOKEN: "gallery" } : {}),
       inflightReads: new Map(),
       ...(presence ? { MARKET_PRESENCE: presence } : {}),
     },
