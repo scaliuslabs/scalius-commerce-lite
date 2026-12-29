@@ -45,6 +45,22 @@ export const PRESS_RULES = {
   "best-case-day": "The delivery is promised for one day, not for a span.",
   "label-moves": "A field's label starts inside it and moves.",
   "field-size": "A field of the checkout does not have the one height.",
+  "dots-not-number": "A phone's photo shows dots where the number of the photo belongs.",
+  "colours-hidden": "Colours are hidden, or a long row of them does not say how many there are.",
+  "two-bars": "Two bars lie over the foot of the page at once.",
+  "quiet-outlined": "The second buy button is outlined; it is filled with the panel's ground.",
+  "cart-form-place": "The cart hides lines, or puts its form on the wrong page.",
+  "facts-differ": "The rows of a list do not show the same facts in the same order.",
+  "chips-name-filters": "The chips above a list name filters, not values.",
+  "goods-loading": "A list does not begin with 24 goods, or loads more another way than agreed.",
+  "missing-not-marked": "A refused press marks some of what is missing, not all of it.",
+  "dead-minus": "The minus of a cart line at one is not the bin.",
+  "reading-size": "Reading text on a computer is not 18 px in a column of 560.",
+  "parts-differ": "The parts below the buying part do not follow one pattern.",
+  "filters-order": "Price, size, colour, brand and stars do not come first, or the sorting offers discounts.",
+  "card-forgets": "After Add, the card does not keep the number that lies in the cart.",
+  "stars-without-number": "Stars stand without their number.",
+  "payment-first": "The first way to pay is not the chosen one.",
   "small-text": "Words to be read are under 14 px.",
   "no-name": "A control has no name for a screen reader.",
   "field-zooms": "A field's letters are so small that iPhones zoom the page.",
@@ -54,7 +70,7 @@ export const PRESS_RULES = {
  * What today's product page breaks by its design, and its redesign puts right:
  * the rule stays, and the report says so beside the cause.
  */
-const WAITS = [/^said-twice\|/, /^contradiction\|.*StickyBuyBar/, /^buy-out-of-reach\|/, /^button-changes\|/, /^row-ends-flush\|.*(?:ProductGallery|BuyForm)/, /^strip-misleads\|/, /^zoom-uninvited\|/, /^(?:field-size|sizes-in-list|search-no-button|menu-hasty|small-text)\|/];
+const WAITS = [/^said-twice\|/, /^contradiction\|.*StickyBuyBar/, /^buy-out-of-reach\|/, /^button-changes\|/, /^row-ends-flush\|.*(?:ProductGallery|BuyForm)/, /^strip-misleads\|/, /^zoom-uninvited\|/, /^(?:field-size|sizes-in-list|search-no-button|menu-hasty|small-text|dots-not-number|colours-hidden|two-bars|quiet-outlined|cart-form-place|facts-differ|chips-name-filters|goods-loading|dead-minus|reading-size|parts-differ|filters-order|card-forgets)\|/];
 export const waitsForRedesign = ({ rule, at }) => WAITS.some((pattern) => pattern.test(`${rule}|${at}`));
 
 export function installPress(limits) {
@@ -181,7 +197,7 @@ export function installPress(limits) {
       rows.push({
         i: P.controls.push(el) - 1, at, kind, group, nth, name: words(el), core: Boolean(el.closest(CORE)), chosen: isChosen(el),
         disabled: el.matches(":disabled,[aria-disabled=true]"), set: el.getAttribute("name") ?? el.closest("fieldset,[role=radiogroup],[role=tablist]")?.getAttribute("data-option-definition-id") ?? "",
-        part: el.closest("header") ? "header" : el.closest("footer") ? "footer" : "main", href: el.getAttribute("href"), type: el.getAttribute("role") === "option" ? "option" : el.getAttribute("type"), combo: el.getAttribute("role") === "combobox" && el.matches("input"), y: box.y + scrollY,
+        part: el.closest("header") ? "header" : el.closest("footer") ? "footer" : "main", href: el.getAttribute("href"), type: el.getAttribute("role") === "option" ? "option" : el.getAttribute("type"), needs: Boolean(el.form && el.form.getAttribute("role") !== "search" && [...el.form.elements].some((field) => (field.required || field.getAttribute("aria-required") === "true") && !field.value && shown(targetOf(field)))), combo: el.getAttribute("role") === "combobox" && el.matches("input"), y: box.y + scrollY,
         value: el.getAttribute("data-option-value-id") ?? null, availability: el.getAttribute("data-option-availability"),
       });
     }
@@ -253,6 +269,95 @@ export function installPress(limits) {
       return /\d\s*(?:to|–|-)\s*\d|\bto\b|\bbetween\b/i.test(text) ? null : `"${text}" names one day.`;
     }),
   ];
+
+  /** What the closed decisions ask of a page as it stands (docs/STOREFRONT-QUALITY.md, "What was settled"). */
+  P.asSettled = ({ phone, page }) => {
+    const findings = [];
+    const say = (rule, el, message) => findings.push({ rule, at: origin(el), what: words(el), message, t: null, box: boxOf(el) });
+    const same = (values) => new Set(values).size <= 1;
+    if (page === "product" || visible('[data-sx-buy="option-group"],[data-sx-buy="buy"]').length > 0) {
+      const dots = phone ? visible("[data-gallery-dot]") : [];
+      if (dots.length > 1) say("dots-not-number", dots[0], `${dots.length} dots; the number would read "1/${dots.length}".`);
+      for (const group of visible('[data-sx-buy="option-group"][data-option-definition-id="color"]')) {
+        const all = [...group.querySelectorAll('[data-sx-buy="option"]')];
+        if (all.length < 2) continue;
+        const area = boxOf(group), rows_ = new Set(all.filter(shown).map((each) => Math.round(boxOf(each).y))).size;
+        const inside = all.filter((each) => { const box = boxOf(each); return shown(each) && box.x >= -1 && box.x + box.w <= W() + 1; });
+        if (all.length <= 12 && (inside.length < all.length || rows_ > 2)) say("colours-hidden", group, `${inside.length} of ${all.length} colours show, in ${rows_} rows (all, in at most two).`);
+        if (all.length > 12) {
+          const counted = clean(group.querySelector("legend,label")?.textContent ?? "").replace(/[০-৯٠-٩]/g, (digit) => DIGITS[digit]).includes(String(all.length));
+          if (rows_ > 1 || !counted) say("colours-hidden", group, `${all.length} colours stand in ${rows_} rows${counted ? "" : " and the label does not say how many"} (one sideways row, "${all.length} colours").`);
+        }
+        void area;
+      }
+      const buy = visible('[data-sx-buy="add"],[data-sx-buy="buy"]');
+      for (const each of buy.length > 1 ? buy : []) {
+        const style = getComputedStyle(each);
+        if (/rgba?\(0, 0, 0, 0\)|transparent/.test(style.backgroundColor) || Number.parseFloat(style.borderTopWidth) > 0 && style.borderTopColor !== style.backgroundColor) { say("quiet-outlined", each, "It is drawn with an edge."); break; }
+      }
+      // Below the buying part: rows of one height with one sign, the goods like it after the last.
+      const parts_ = visible("[data-product-part] > summary,[data-product-part] > h2 button,[data-product-module] > h2,[data-product-module] h2:first-child,[data-details-tabs] [role=tab]");
+      if (page === "product" && parts_.length > 1) {
+        const tabs = parts_.filter((each) => each.matches("[role=tab]")), heads = parts_.filter((each) => /^H[1-6]$/.test(each.tagName));
+        if (tabs.length > 0 || heads.length > 0) say("parts-differ", tabs[0] ?? heads[0], `${parts_.length - tabs.length - heads.length} parts are rows that open, ${tabs.length} are tabs, ${heads.length} stand open under a title.`);
+        else if (!same(parts_.map((each) => Math.round(boxOf(each).h)))) say("parts-differ", parts_[0], `The rows are ${[...new Set(parts_.map((each) => Math.round(boxOf(each).h)))].join(", ")} px high.`);
+      }
+    }
+    if (page === "cart") {
+      const { keys } = P.truth(), lines_ = visible("[data-part=line-title]").length, form = visible("form [name*=ddress]")[0];
+      if (keys > 0 && keys <= 3 && (lines_ < keys || !form)) say("cart-form-place", form ?? visible("[data-part=line-title]")[0] ?? document.body, lines_ < keys ? `${lines_} of ${keys} lines show.` : `The cart holds ${keys} lines, the form is on another page.`);
+      if (keys >= 4 && form) say("cart-form-place", form, `The cart holds ${keys} lines and its form on one page (from four on the cart stands alone).`);
+      for (const quantity of visible("[data-part=line-quantity]")) {
+        const minus = quantity.querySelector("button");
+        if (amount(quantity.textContent) === 1 && minus && !minus.disabled && !/remove|delete|সরান|মুছ|إزالة|حذف/i.test(nameOf(minus))) { say("dead-minus", minus, `At one the first button says "${words(minus)}".`); break; }
+      }
+      const ways = visible("[name*=ayment],[class*=payment-method-control],[role=radio][id^=payment-method]").filter((each) => /radio|button/.test(`${each.type ?? ""}${each.getAttribute("role") ?? ""}${each.tagName.toLowerCase()}`));
+      if (ways.length > 1 && !isChosen(ways[0])) say("payment-first", ways[0], `"${words(ways.find(isChosen) ?? ways[0])}" is chosen, the first is "${words(ways[0])}".`);
+    }
+    if (/^(?:category|search)$/.test(page)) {
+      const facts = visible("[data-card-facts]").map((each) => [...each.querySelectorAll("[data-fact]")].map((fact) => fact.dataset.fact).join(" "));
+      if (!same(facts)) say("facts-differ", visible("[data-card-facts]")[0], `Rows show "${facts[0]}" and "${facts.find((each) => each !== facts[0])}".`);
+      const heads = [...document.querySelectorAll(".catalog-facet-summary,.catalog-facet > summary")].map((each) => clean(each.firstElementChild?.textContent ?? each.textContent));
+      const chips = visible("[data-catalog-aspect],[data-catalog-chips] a,[data-catalog-chips] button").filter((chip) => heads.includes(words(chip)));
+      if (chips.length > 0) say("chips-name-filters", chips[0], `"${chips.slice(0, 3).map(words).join('", "')}" ${chips.length > 1 ? "are filters" : "is a filter"}, not values.`);
+      const wanted = [/price|দাম|سعر/i, /size|মাপ|মقاس/i, /colou?r|রং|لون/i, /brand|ব্র্যান্ড|علامة/i, /rating|star|রেটিং|تقييم/i];
+      const places = wanted.map((pattern) => heads.findIndex((head) => pattern.test(head))).filter((place_) => place_ >= 0);
+      if (heads.length > 0 && places.some((place_, at) => place_ !== at)) say("filters-order", document.querySelector(".catalog-facet-summary,.catalog-facet > summary"), `The filters begin with ${heads.slice(0, 5).map((head) => `"${head}"`).join(", ")}.`);
+      const sort = visible("select[name=sort]")[0];
+      if (sort && [...sort.options].some((option) => /discount|ছাড়|خصم/i.test(option.textContent))) say("filters-order", sort, "The sorting offers discounts.");
+    }
+    for (const stars of visible("[data-rating],[role=img][aria-label]").filter((each) => each.matches("[data-rating]") || /\d.*(?:out of|\/|এর মধ্যে|من).*5|৫/i.test(each.getAttribute("aria-label") ?? ""))) {
+      let near = stars;
+      for (let depth = 0; near && depth < 3; depth += 1, near = near.parentElement) if (/[\d০-৯٠-٩]/.test([...near.childNodes].filter((node) => node !== stars).map((node) => node.nodeType === 3 || node.nodeType === 1 && !/^SVG$/i.test(node.nodeName) && shown(node) ? node.textContent : "").join(""))) break;
+      if (!near || near === document.body) { say("stars-without-number", stars, "No number stands beside them."); break; }
+    }
+    if (!phone) for (const text of visible("[data-rich-content] p, .rich-content p")) {
+      const box = boxOf(text), size = Number.parseFloat(getComputedStyle(text).fontSize), beside = Boolean(text.closest("[data-sx-product-summary],[data-product-page] aside"));
+      if (clean(text.textContent).length < 160) continue;
+      const [wide, high] = beside ? [480, 16] : [560, 18];
+      if (box.w > wide + 8 || Math.abs(size - high) > 0.5) { say("reading-size", text, `${Math.round(size)} px in a column of ${Math.round(box.w)} (${high} in at most ${wide}).`); break; }
+    }
+    return findings;
+  };
+  /** The goods of a list on the page, each once. */
+  const goods = () => new Set(visible("main a[href*='/products/']").filter((link) => !link.closest("[data-recommendations],[data-recently-viewed],footer")).map((link) => link.getAttribute("href").split("?")[0]));
+  /** A list from its first goods to its end: how many at first, what loads by itself, whether a button stands after. */
+  P.goodsLoading = async (phone) => {
+    const total = amount(visible("[data-catalog-count],[data-result-count]")[0]?.textContent ?? "") ?? Number.POSITIVE_INFINITY;
+    const first = goods().size;
+    if (first === 0 || total <= 24) return [];
+    const list = visible("main a[href*='/products/']")[0], findings = [];
+    const say = (message) => findings.push({ rule: "goods-loading", at: origin(list), what: "the list", message, t: null, box: boxOf(list) });
+    if (first !== 24) say(`It begins with ${first} goods (24).`);
+    const was = scrollY;
+    for (let turn = 0; turn < 3; turn += 1) { window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }); await new Promise((done) => setTimeout(done, 700)); }
+    const loaded = goods().size, more = [...document.querySelectorAll("[data-catalog-more],[data-load-more],main button")].some((button) => shown(button) && /more|আরও|المزيد/i.test(nameOf(button)));
+    if (first === 24 && phone && loaded !== 24) say(`On a phone ${loaded - 24} more came by themselves (the button at once).`);
+    if (first === 24 && !phone && loaded !== 48) say(`On a computer ${loaded - 24} more came by themselves (24, once).`);
+    if (!more) say("No button after them shows more.");
+    window.scrollTo({ top: was, behavior: "instant" });
+    return findings;
+  };
 
   const scrollerOf = (el) => {
     for (let node = el.parentElement; node && node !== document.body; node = node.parentElement) {
@@ -348,7 +453,7 @@ export function installPress(limits) {
       // The bar's "Choose options" takes the buyer to them; its words change on the way.
       told: new Set([...document.querySelectorAll("[role=alert],[role=status],[aria-live],[aria-invalid=true]")].filter(shown).map((each) => clean(each.textContent))),
       buy: visible('[data-sx-buy="add"],[data-sx-buy="buy"]').map((button) => ({ button, box: boxOf(button), off: button.disabled, says: clean(button.textContent) })),
-      sold: el?.getAttribute("data-option-availability") === "sold_out", lines: P.truth().keys,
+      sold: el?.getAttribute("data-option-availability") === "sold_out", lines: P.truth().keys, held: P.truth().lines,
       leads: Boolean(el?.matches("[data-sticky-buy-action]")) && clean(el.textContent) === clean(el.dataset.chooseLabel),
       el, target: el ? targetOf(el) : null, grounds: grounds(first.keys()), stirred: 0, first, last: new Map(first), events: [], frames: [], t0: null, click: null, y0: scrollY, high: document.documentElement.scrollHeight,
       chosen: el ? isChosen(el) : null, active: document.activeElement, focus: document.activeElement, focused: null, front: front(), collected: now(), shifts: [], strips: new Map([...document.querySelectorAll("*")].filter((each) => each.scrollLeft > 0 || each.scrollTop > 0).map((each) => [each, each.scrollLeft + each.scrollTop])),
@@ -519,7 +624,9 @@ export function installPress(limits) {
 
     if (!["field", "select"].includes(kind) && !(record.chosen && kind === "choice") && asked.how !== "rest") {
       // A menu the pointer opened on its way is open already.
-      const hovered = kind === "opens" && el.closest("nav li")?.matches(":hover") && [...el.closest("nav li").querySelectorAll("a[href]")].some((each) => !mine(each) && shown(each));
+      let around = el.parentElement;
+      for (let depth = 0; around && depth < 2 && !around.matches("li,[data-menu]"); depth += 1) around = around.parentElement;
+      const hovered = kind === "opens" && Boolean(el.closest("header,nav")) && Boolean(around?.matches(":hover")) && [...around.querySelectorAll("a[href]")].filter((each) => !mine(each) && shown(each) && boxOf(each).y > record.box.y + record.box.h - 4).length > 1;
       if (answer === null && hovered) { /* nothing more to show */ }
       else if (answer === null) { if (!(kind === "tab" && record.chosen) && !el.matches("[aria-current]:not([aria-current=false])")) say("dead-press", "Nothing on the screen changes.", pressed); }
       else if (answer - pressed > limits.answer) say("slow-answer", `The first visible answer comes after ${ms(answer)} ms (at most ${limits.answer}).`, answer);
@@ -548,7 +655,9 @@ export function installPress(limits) {
     if (!scrolled && !opened && !closed && !strips && !more && shown(target) && record.box) {
       // A refusal may take one line under its field.
       const room = refused.length > 0 && told.length > 0 && /submit|button/.test(kind) ? Math.max(...told.map((each) => (each.matches("[role=alert],[role=status],[aria-live]") ? boxOf(each).h : 0))) + 16 : 0;
-      const away = record.frames.filter((frame) => frame.box).map((frame) => ({ t: frame.t, dx: frame.box.x + frame.box.w / 2 - record.box.x - record.box.w / 2, dy: frame.box.y + frame.box.h / 2 - record.box.y - record.box.h / 2 }))
+      /** A button that grows with its words keeps one of its edges, or its middle. */
+      const sideways = (box) => [box.x - record.box.x, box.x + box.w - record.box.x - record.box.w, box.x + box.w / 2 - record.box.x - record.box.w / 2].reduce((least, each) => (Math.abs(each) < Math.abs(least) ? each : least));
+      const away = record.frames.filter((frame) => frame.box).map((frame) => ({ t: frame.t, dx: sideways(frame.box), dy: frame.box.y + frame.box.h / 2 - record.box.y - record.box.h / 2 }))
         .filter(({ dx, dy, t }) => t > t0 && Math.max(Math.abs(dx), Math.abs(dy)) > limits.control + room);
       const own = last.get(el) && first.get(el) && first.get(el).what.split("|")[0] !== last.get(el).what.split("|")[0];
       if (away.length > 1 && !(own && away.every(({ dy }) => Math.abs(dy) <= limits.control))) {
@@ -562,7 +671,9 @@ export function installPress(limits) {
     const steady = seen.filter(([part, state]) => !state.image && !part.querySelector("img") && !mine(part) && !record.front?.contains(part) && !inFront?.contains(part) && !(scrollerOf(part) && scrollerOf(part) !== scrollerOf(target)));
     const pushed = steady.map(([part, state]) => ({ part, state, dy: last.get(part).y - state.y + (scrolled ? gone : 0) })).filter(({ dy }) => Math.abs(dy) > limits.around);
     const reveals = events.some((event) => ["new", "gone"].includes(event.kind) && event.el.matches("input,select,textarea,iframe,[data-buyer-input]"));
-    if (pushed.length > 0 && !opened && !closed && !scrolled && !reveals && !el.closest("[data-catalog-view-toggle]") && (asked.how === "rest" || ["choice", "toggle"].includes(kind) || /^(?:add|buy)$/.test(el.getAttribute("data-sx-buy") ?? "") || /decrease|increase/.test(el.getAttribute("data-buy-field-part") ?? ""))) {
+    // Another shelf in the place of the first: most of what stood there is gone.
+    const swapped = [...first].filter(([part, state]) => state.y < H() && state.y + state.h > 0 && !mine(part) && !last.get(part)).length > seen.length * 0.25;
+    if (pushed.length > 0 && !swapped && !opened && !closed && !scrolled && !reveals && !el.closest("[data-catalog-view-toggle]") && (asked.how === "rest" || ["choice", "toggle"].includes(kind) || /^(?:add|buy)$/.test(el.getAttribute("data-sx-buy") ?? "") || /decrease|increase/.test(el.getAttribute("data-buy-field-part") ?? ""))) {
       const top = pushed.reduce((a, b) => (b.state.y < a.state.y ? b : a));
       const cause = events.filter((event) => ["new", "gone", "what"].includes(event.kind) && !event.el.contains(top.part)).map((event) => event.el).filter((each) => boxOf(each).y <= top.state.y + 4).at(-1);
       const by = pushed.reduce((most, each) => (Math.abs(each.dy) > Math.abs(most) ? each.dy : most), 0);
@@ -619,6 +730,15 @@ export function installPress(limits) {
       if (!near) say("refusal-unclear", `"${words(missing.find((each) => each.matches("[aria-invalid=true]")))}" is missing, the keyboard stands ${now_ && now_ !== document.body ? `on "${words(now_)}"` : "nowhere"}.`);
     }
 
+    const asks = el.form ?? el.closest("form");
+    if (missing.some((each) => each.matches("[aria-invalid=true]")) && kind === "submit" && asks) {
+      const empty = [...document.querySelectorAll("input,select,textarea")].filter((field) => (field.form === asks) && (field.required || field.getAttribute("aria-required") === "true") && shown(targetOf(field)) && (field.matches("[type=checkbox],[type=radio]") ? !field.checked : !field.value) && field.getAttribute("aria-invalid") !== "true");
+      if (empty.length > 0) say("missing-not-marked", `"${words(empty[0])}" is missing too and not marked${empty.length > 1 ? `, with ${empty.length - 1} more` : ""}.`, undefined, empty[0]);
+    }
+    // Add on a card: the card says how many lie in the cart.
+    const card = el.closest("article,li");
+    if (asked.how === "press" && card && !el.closest("[data-sx-product-summary],[role=dialog]") && P.truth().lines > record.held && !/[1-9১-৯١-٩]/.test([...card.querySelectorAll("button,[data-card-quantity]")].filter(shown).map((each) => clean(each.textContent)).join(" "))) say("card-forgets", "It is in the cart; the card shows no number.");
+
     // The answer stands where the buyer looks.
     if (told.length > 0) {
       const there = told.map((each) => ({ each, box: boxOf(each) }));
@@ -658,7 +778,7 @@ export function installPress(limits) {
       const items = Object.values(JSON.parse(localStorage.getItem("cart:v3") ?? "{}").items ?? {});
       [lines, keys] = [items.reduce((sum, line) => sum + (line.quantity ?? 0), 0), items.length];
     } catch { /* storage is off */ }
-    return { chosen, price: latin(visible('[data-sx-buy="price"]')[0]?.textContent), photo: photo?.currentSrc ?? null, fields, lines, keys, y: scrollY, query: location.search.replace(/[?&]__gallery_entry=[^&]*/, "") };
+    return { chosen, price: latin(visible('[data-sx-buy="price"]')[0]?.textContent), photo: photo?.currentSrc ?? null, fields, lines, keys, goods: goods().size, y: scrollY, query: location.search.replace(/[?&]__gallery_entry=[^&]*/, "") };
   };
   P.contradictions = () => {
     const findings = [];
@@ -751,16 +871,23 @@ export function installPress(limits) {
   P.buyInReach = async () => {
     const row = visible('[data-buy-part="actions"],[data-sx-buy="ctas"]')[0], add = visible('[data-sx-buy="add"]')[0];
     if (!row || !add || add.disabled) return [];
-    const until = boxOf(row).y + scrollY, was = scrollY, without = [];
+    const until = boxOf(row).y + scrollY, was = scrollY, without = [], twice = new Set();
     for (let y = 0; y <= Math.max(0, until - 40); y += Math.round(H() / 3)) {
       window.scrollTo({ top: y, behavior: "instant" });
       await frames(3);
       await new Promise((done) => setTimeout(done, 260));
       const there = visible('[data-sx-buy="add"],[data-sx-buy="buy"],[data-sticky-buy-action]').some((each) => { const box = boxOf(each); return box.y >= -2 && box.y + box.h <= H() + 2; });
       if (!there) without.push(Math.round(scrollY));
+      const bars = new Set();
+      for (const x of [0.1, 0.5, 0.9]) for (const y_ of [8, 40, 72, 104]) for (let node = document.elementFromPoint(W() * x, H() - y_); node && node !== document.body; node = node.parentElement) {
+        const style = getComputedStyle(node), box = boxOf(node);
+        if (/fixed|sticky/.test(style.position) && box.w > W() * 0.8 && box.h < 160 && box.y > H() * 0.6 && node.querySelector("a[href],button")) { bars.add(node); break; }
+      }
+      if (bars.size > 1 && twice.size === 0) for (const bar of bars) twice.add(bar);
     }
     window.scrollTo({ top: was, behavior: "instant" });
-    return without.length ? [{ rule: "buy-out-of-reach", at: origin(row), what: words(add), message: `Scrolled to ${[...new Set(without)].slice(0, 4).join(", ")} px, no buy button is on the screen.`, t: null, box: boxOf(row) }] : [];
+    const second = twice.size > 1 ? [{ rule: "two-bars", at: origin([...twice][1]), what: words([...twice][1]), message: `"${[...twice].map((bar) => words(bar).slice(0, 24)).join('" and "')}" lie over the foot together.`, t: null, box: boxOf([...twice][1]) }] : [];
+    return second.concat(without.length ? [{ rule: "buy-out-of-reach", at: origin(row), what: words(add), message: `Scrolled to ${[...new Set(without)].slice(0, 4).join(", ")} px, no buy button is on the screen.`, t: null, box: boxOf(row) }] : []);
   };
   /** What still moves with less motion asked for. */
   P.motion = () => {

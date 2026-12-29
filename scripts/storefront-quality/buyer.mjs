@@ -238,13 +238,20 @@ export async function buyer(page, { touch, row = {}, deep = false, take = () => 
   async function usePage() {
     await ready(page);
     add(await page.evaluate(() => window.__press.rest(1100)), []);
-    add([...await page.evaluate(([phone, kind]) => [...window.__press.nameless(), ...window.__press.flushRows(), ...window.__press.asItStands({ phone, page: kind }), ...(phone ? window.__press.smallFields() : []), ...window.__press.contradictions()], [touch, row.page ?? "page"])], []);
+    add([...await page.evaluate(([phone, kind]) => [...window.__press.nameless(), ...window.__press.flushRows(), ...window.__press.asItStands({ phone, page: kind }), ...window.__press.asSettled({ phone, page: kind }), ...(phone ? window.__press.smallFields() : []), ...window.__press.contradictions()], [touch, row.page ?? "page"])], []);
     const start = await page.evaluate(() => window.__press.truth());
     const { rows } = await page.evaluate(() => window.__press.collect());
     const groups = [...Map.groupBy(rows, (each) => `${each.group}|${each.set}|${each.core ? each.part : ""}`).values()]
       .filter(([first]) => !["away", "other"].includes(first.kind))
       .toSorted(([a], [b]) => Number(b.core) - Number(a.core) || ["main", "header", "footer"].indexOf(a.part) - ["main", "header", "footer"].indexOf(b.part) || (a.core ? RANK[a.kind] - RANK[b.kind] : 0) || a.y - b.y);
     if (row.page === "product" || row.page === "page") add(await page.evaluate(() => window.__press.buyInReach()), []);
+    // Sent as it stands, with nothing filled in: what is missing is said, all of it.
+    for (const control of rows.filter((each) => each.kind === "submit" && each.needs && !each.disabled && each.part === "main").slice(0, 2)) {
+      if (!take(`empty|${control.at}`, false)) continue;
+      const outcome = await act(stepOf({ row: control, how: "press" }, 0.5));
+      if (outcome) await comeHome(true);
+    }
+    if (/^(?:category|search)$/.test(row.page) && take("goods", false)) await spend("goods", async () => { add(await page.evaluate((phone) => window.__press.goodsLoading(phone), touch), []); await comeHome(true); await backToGoods(); });
     let turn = 0;
     let journey = row.page === "product" || row.page === "cart";
     const swipes = touch ? await page.evaluate(() => window.__press.swipes()) : [];
@@ -267,7 +274,6 @@ export async function buyer(page, { touch, row = {}, deep = false, take = () => 
       }
     }
     if (!touch) await spend("rest", async () => { await followPointer(); await letRest(); });
-    if (take(`calm|${row.page}`, false)) await spend("calm", askForCalm);
     for (const group of groups) {
       const [{ core, group: name, kind }] = group;
       if (Date.now() > until) { done.left += 1; continue; }
@@ -301,6 +307,7 @@ export async function buyer(page, { touch, row = {}, deep = false, take = () => 
       }
     }
     if (journey) await spend("journey", checkJourney);
+    if (Date.now() < until && take(`calm|${row.page}`, false)) await spend("calm", askForCalm);
     if (take("keyboard", false) && Date.now() < until) await spend("walk", walk);
   }
 
@@ -391,7 +398,7 @@ export async function buyer(page, { touch, row = {}, deep = false, take = () => 
           const outcome = await page.evaluate((asked) => window.__press.done(asked), { how: "rest" }).catch(() => null);
           if (outcome) add(outcome.findings.filter(({ rule }) => ["page-scrolled", "photo-blinks", "page-shifts", "late-shift"].includes(rule)), [step], outcome);
           if (each.way === "menu") {
-            await page.mouse.move(x, y + 400);
+            await away();
             await page.waitForTimeout(900);
             const opening = page.evaluate((i) => window.__press.menuTime(i, 1200, true), each.i);
             await page.mouse.move(x, y);
@@ -457,6 +464,29 @@ export async function buyer(page, { touch, row = {}, deep = false, take = () => 
     const stood = outcome.stood ?? before.y;
     if (Math.abs(after.y - stood) > 700 && after.y < 40) add([{ rule: "forgotten", at: `back (${row.page ?? "page"})`, what: step.key.name, why: "place", message: `After a link and back the page stands at its top, not ${Math.round(stood)} px down where the buyer was.`, t: null }], outcome.trail);
   }
+  /** More of a list, a product of it, and back: the same goods at the same place. */
+  async function backToGoods() {
+    const { rows } = await page.evaluate(() => window.__press.collect());
+    const more = rows.find((each) => each.part === "main" && each.kind !== "link" && /more|আরও|المزيد/i.test(each.name) && !/filter|read|ফিল্টার|পড়ুন/i.test(each.name));
+    const step = more && stepOf({ row: more, how: "press" }, 0.6);
+    if (step) { const outcome = await act(step); if (!outcome || outcome.leaving || outcome.away) return comeHome(true); }
+    const last = await page.evaluate(() => window.__press.collect().rows.filter((each) => each.part === "main" && each.kind === "link" && /\/products\//.test(each.href ?? "")).at(-3)?.i ?? -1);
+    const spot = last < 0 ? null : await page.evaluate((i) => window.__press.place(i, 0.5), last);
+    if (!spot || spot.runs || spot.cover) return comeHome(true);
+    const before = await page.evaluate(() => window.__press.truth());
+    await (touch ? page.touchscreen.tap(spot.x, spot.y) : page.mouse.click(spot.x, spot.y));
+    await page.waitForURL((url) => /\/products\//.test(url.pathname), { timeout: 12_000 }).catch(() => {});
+    if (!/\/products\//.test(new URL(page.url()).pathname)) return comeHome(true);
+    await page.goBack({ waitUntil: "load", timeout: 20_000 }).catch(() => {});
+    await ready(page);
+    await calm(page, 20);
+    const after = await page.evaluate(() => window.__press.truth()).catch(() => null);
+    const label = `back (${row.page})`;
+    if (after && after.goods < before.goods) add([{ rule: "forgotten", at: label, what: "the list", why: "goods", message: `Back from a product ${after.goods} goods stand there, before it were ${before.goods}.`, t: null, stills: [await still("after back")] }], []);
+    else if (after && Math.abs(after.y - before.y) > 120) add([{ rule: "forgotten", at: label, what: "the list", why: "place", message: `Back from a product the page stands at ${Math.round(after.y)} px, before it at ${Math.round(before.y)}.`, t: null, stills: [await still("after back")] }], []);
+    await comeHome(true);
+  }
+
   /** Reload, then away and back and forward and back: what was chosen (and, in the cart, typed) is still there. */
   async function checkJourney() {
     const before = await page.evaluate(() => window.__press.truth()).catch(() => null);
@@ -492,7 +522,9 @@ export async function buyer(page, { touch, row = {}, deep = false, take = () => 
     for (let press = 0; press < (deep ? 70 : 40); press += 1) {
       await page.keyboard.press("Tab");
       if (press % 2 === 0) await calm(page, 2);
-      const focus = await page.evaluate(() => window.__press.focus()).catch(() => null);
+      let focus = await page.evaluate(() => window.__press.focus()).catch(() => null);
+      // On its way into sight: once more when it has arrived.
+      if (focus && !focus.tiny && (!focus.inView || focus.cover)) { await calm(page, 24); focus = await page.evaluate(() => window.__press.focus()).catch(() => null); }
       if (!focus) { if (press > 2) break; continue; }
       if (focus.tiny) continue;
       if (!focus.inView) add([{ rule: "focus-astray", at: focus.at, what: focus.what, message: "The keyboard stands on it out of sight.", t: null, box: focus.box, stills: [await still(`Tab ${press + 1}`)] }], []);

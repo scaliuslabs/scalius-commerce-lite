@@ -6,7 +6,7 @@ import { buyer, installOn } from "./buyer.mjs";
 import { PRESS_RULES } from "./press-page.mjs";
 
 const BASE = `<style>
-*{box-sizing:border-box}body{margin:0;font:16px/1.5 Arial,sans-serif;color:#18201c;background:#fff}main{padding:16px}h1,h2,p{margin:0 0 12px}fieldset{border:0;margin:0 0 16px;padding:0}
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 Arial,sans-serif;color:#18201c;background:#fff}main{padding:16px}h1,h2,p{margin:0 0 12px}fieldset{border:0;margin:0 0 16px;padding:0;min-width:0}
 button,a.btn,select,input{height:44px;min-width:60px;padding:0 14px;border:1px solid #7f8a83;border-radius:6px;background:#fff;color:inherit;font:16px Arial}
 [aria-pressed=true]{background:#18201c;color:#fff}img{display:block}.photo{width:320px;height:320px}[hidden]{display:none!important}
 </style>`;
@@ -44,6 +44,21 @@ const row = (width, item) => page(`<h1>Colours</h1><div style="display:flex;gap:
 const strip = (on) => ({ touch: false, html: page(`<h1>Panjabi</h1><img id="photo" class="photo" alt="" data-desktop-main-image src="/media/a.svg"><div id="rail" style="height:300px;width:100px;overflow-y:auto">${[..."abcdefgh"].map((name) => `<button type="button" data-gallery-thumbnail data-media-kind="image" data-media-url="/media/${name}.svg" aria-label="Photo ${name}" style="display:block;width:80px;height:80px;margin:0 0 10px">${name}</button>`).join("")}</div>${filler(3)}<script>const show=(button)=>{photo.src=button.dataset.mediaUrl};let wait;for(const button of rail.children){button.onclick=()=>{show(button);button.style.background='#ddd'};button.addEventListener("mouseenter",()=>{${on}});button.addEventListener("mouseleave",()=>clearTimeout(wait))}</script>`) });
 const zoom = (on) => ({ touch: false, html: page(`<h1>Panjabi</h1><div data-desktop-image-zoom style="position:relative;width:400px;height:400px"><img class="photo" alt="" src="/media/a.svg"><div id="layer" data-desktop-zoom-layer style="position:absolute;inset:0;background:#7a1f2b;opacity:0">.</div></div><script>let wait;const box=document.querySelector("[data-desktop-image-zoom]");box.addEventListener("mouseenter",()=>{${on}});box.addEventListener("mouseleave",()=>{clearTimeout(wait);layer.style.opacity=0})</script>`) });
 const grows = (rule) => page(`<style>#more{transition:margin-top .3s}${rule}</style><h1>Sizes</h1><button type="button" id="b" data-buy-part="x" data-sx-buy="option" aria-pressed="false" onclick="this.setAttribute('aria-pressed','true');more.style.marginTop='1px'">M</button><p id="more">Chest 38 in</p>`);
+
+/** Colours on a phone: `count` of them, in rows of `wide` px, the label with or without their number. */
+const colours = (count, { wide = 40, row_ = "flex-wrap:wrap", label = "Colour" } = {}) => page(`<h1>Tee</h1><fieldset data-sx-buy="option-group" data-option-definition-id="color"><legend>${label}</legend><div data-sx-buy="option-values" style="display:flex;gap:8px;${row_}">${Array.from({ length: count }, (_, at) => `<button type="button" data-sx-buy="option" data-option-value="C${at}" aria-pressed="${at === 0}" aria-label="Colour ${at + 1}" onclick="for(const each of this.parentElement.children)each.setAttribute('aria-pressed',String(each===this))" style="flex:none;min-width:0;width:${wide}px;padding:0">${at + 1}</button>`).join("")}</div></fieldset>`);
+const two = (second) => page(`<h1>Tee</h1><div data-buy-part="actions"><button type="button" data-sx-buy="add" style="background:#eee;border:0" onclick="this.textContent+='.'">Add to cart</button> <button type="button" data-sx-buy="buy" style="${second}" onclick="this.textContent+='.'">Buy now</button></div>`);
+const HELD = "<script>if(!localStorage.getItem('cart:v3'))localStorage.setItem('cart:v3',JSON.stringify({items:Object.fromEntries(Array.from({length:LINES},(_,at)=>['l'+at,{quantity:1}]))}))</script>";
+/** A cart page: `held` lines in the browser, `drawn` on the page, its form or not. */
+const cartPage = (held, drawn, form, minus = "Remove") => ({ row: { page: "cart" }, html: page(`${HELD.replace("LINES", held)}<h1>Cart</h1>${Array.from({ length: drawn }, (_, at) => `<div style="height:130px"><p data-part="line-title">Tee ${at + 1}</p><div data-part="line-quantity"><button type="button" aria-label="${minus}" onclick="this.style.background='#eee'">-</button> <span>1</span> <button type="button" aria-label="More" onclick="this.style.background=this.style.background?'':'#eee'">+</button></div></div>`).join("")}${form ? `<form onsubmit="return false"><div style="border:1px solid #7f8a83;height:56px;padding:4px 12px;border-radius:6px"><label for="n" style="display:block;font-size:14px;line-height:18px">Address</label><input id="n" name="shippingAddress" style="border:0;height:24px;padding:0;width:280px"></div></form>` : ""}`) });
+const list = (body) => ({ row: { page: "category" }, html: page(`<h1>Women</h1>${body}`) });
+const facts = (names) => `<ul data-card-facts style="padding:0;list-style:none">${names.map((name) => `<li data-fact="${name}">${name} 8</li>`).join("")}</ul>`;
+const filters = (names) => names.map((name) => `<details class="catalog-facet"><summary class="catalog-facet-summary" style="padding:12px 0"><span>${name}</span></summary><p>All</p></details>`).join("");
+/** A shelf of `count` goods; more of them by `more`. */
+const shelf = (count, more, script = "") => ({ ...list(`<ul id="goods" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:0;list-style:none">${Array.from({ length: count }, (_, at) => `<li style="height:200px"><a href="/products/p${at}" style="display:block;height:48px">Tee ${at}</a></li>`).join("")}</ul>${more}<script>const add=()=>{const from=goods.children.length;for(let at=from;at<from+24;at+=1)goods.insertAdjacentHTML("beforeend",'<li style="height:200px"><a href="/products/p'+at+'" style="display:block;height:48px">Tee '+at+'</a></li>')};${script}</script>`) });
+const twoFields = (mark) => page(`<h1>You</h1><form novalidate onsubmit="event.preventDefault();${mark}"><label for="a">Name</label><input id="a" name="a" required><p id="e" role="alert" hidden>Enter what is missing.</p><label for="b">Street</label><input id="b" name="b" required><button type="submit">Place order</button></form>`);
+const part = (name, style = "height:48px") => `<details data-product-part><summary style="${style}">${name}</summary><p>Cotton.</p></details>`;
+const reading = (style) => ({ touch: false, html: page(`<h1>Loom</h1><div data-rich-content style="${style}"><p>${"Handwoven on a pit loom in Narayanganj from a cotton and silk blend. ".repeat(4)}</p></div>`) });
 
 /** rule: { bad, good }: each a page, or `{ html, touch, row }`. */
 export const PRESS_CASES = {
@@ -201,6 +216,43 @@ export const PRESS_CASES = {
   "field-size": {
     bad: [{ row: { page: "sample-checkout" }, html: page(`<h1>You</h1><form onsubmit="return false"><label for="n">Address</label><input id="n" name="address"></form>`) }],
     good: [{ row: { page: "sample-checkout" }, html: page(`<h1>You</h1><form onsubmit="return false"><div style="border:1px solid #7f8a83;height:56px;padding:4px 12px;border-radius:6px"><label for="n" style="display:block;font-size:14px;line-height:18px">Address</label><input id="n" name="address" style="border:0;height:24px;padding:0;width:280px"></div></form>`) }],
+  },
+  "dots-not-number": {
+    bad: [{ row: { page: "journal" }, html: page(`<h1>Tee</h1><fieldset data-sx-buy="option-group"></fieldset><fieldset data-sx-buy="option-group" style="height:20px">.</fieldset><p><span data-gallery-dot>.</span> <span data-gallery-dot>.</span></p>`) }],
+    good: [{ row: { page: "journal" }, html: page(`<h1>Tee</h1><fieldset data-sx-buy="option-group" style="height:20px">.</fieldset><p>1/8</p>`) }],
+  },
+  "colours-hidden": {
+    bad: [colours(12, { row_: "overflow-x:auto" }), colours(12, { wide: 100 }), colours(20), colours(20, { row_: "overflow-x:auto" })],
+    good: [colours(12, { wide: 44 }), colours(20, { wide: 56, row_: "overflow-x:auto", label: "Colour: 1 · 20 colours" })],
+  },
+  "two-bars": {
+    bad: [{ row: { page: "page" }, html: product({ below: `${ADD()}${filler(3)}`, after: `<nav style="position:fixed;inset:auto 0 0;height:48px;background:#fff"><a href="/a">Home</a></nav><div style="position:fixed;inset:auto 0 48px;height:56px;background:#eee"><button type="button" onclick="this.textContent+='.'">Ask us</button></div>` }) }],
+    good: [{ row: { page: "page" }, html: product({ below: `${ADD()}${filler(3)}`, after: `<nav style="position:fixed;inset:auto 0 0;height:48px;background:#fff"><button type="button" onclick="this.style.color=this.style.color?'':'#444'">Home</button></nav>` }) }],
+  },
+  "quiet-outlined": { bad: [two("background:#18201c;border:0;color:#fff").replace("background:#eee;border:0", "background:transparent")], good: [two("background:#18201c;border:0;color:#fff")] },
+  "cart-form-place": { bad: [cartPage(3, 1, true), cartPage(2, 2, false), cartPage(4, 4, true)], good: [cartPage(3, 3, true), cartPage(4, 4, false)] },
+  "dead-minus": { bad: [cartPage(1, 1, true, "Less")], good: [cartPage(1, 1, true)] },
+  "facts-differ": { bad: [list(facts(["ram", "screen"]) + facts(["ram"])), list(facts(["ram", "screen"]) + facts(["screen", "ram"]))], good: [list(facts(["ram", "screen"]) + facts(["ram", "screen"]))] },
+  "chips-name-filters": { bad: [list(`<p><button type="button" data-catalog-aspect onclick="this.textContent+='.'">Brand</button></p>${filters(["Price", "Brand"])}`)], good: [list(`<p><button type="button" data-catalog-aspect onclick="this.textContent+='.'">Samsung</button></p>${filters(["Price", "Brand"])}`)] },
+  "filters-order": { bad: [list(filters(["Fabric", "Price"])), list(`<select name="sort" aria-label="Sort"><option>New</option><option>Biggest discount</option></select>`)], good: [list(filters(["Price", "Brand", "Fabric"]))] },
+  "goods-loading": {
+    bad: [shelf(20, `<button type="button" onclick="add()">Show 24 more</button>`), shelf(24, ""), shelf(24, `<button type="button" onclick="add()">Show 24 more</button>`, `let once;addEventListener("scroll",()=>{if(!once&&scrollY+innerHeight>document.documentElement.scrollHeight-300){once=1;add()}})`)],
+    good: [shelf(24, `<button type="button" onclick="add();history.replaceState(null,'','?more='+goods.children.length)">Show 24 more</button>`, "const was=new URLSearchParams(location.search).get('more');if(was)while(goods.children.length<was)add();")],
+  },
+  "missing-not-marked": { bad: [twoFields("a.setAttribute('aria-invalid','true');e.hidden=false;a.focus()")], good: [twoFields("for(const each of [a,b])if(!each.value)each.setAttribute('aria-invalid','true');e.hidden=false;a.focus()")] },
+  "reading-size": { bad: [reading("width:680px;font-size:16px")], good: [reading("width:560px;font-size:18px")] },
+  "parts-differ": {
+    bad: [{ row: { page: "product" }, html: page(`<h1>Tee</h1>${part("Details")}<section data-product-module><h2>Reviews</h2></section>`) }, { row: { page: "product" }, html: page(`<h1>Tee</h1>${part("Details")}${part("Size", "height:64px")}`) }],
+    good: [{ row: { page: "product" }, html: page(`<h1>Tee</h1>${part("Details")}${part("Size and fit")}`) }],
+  },
+  "card-forgets": {
+    bad: [page(`<h1>Shop</h1><ul><li>Tee <button type="button" onclick="${cart("'tee'").replace(/this\.textContent=.*$/, "this.textContent='Added'")}">Add</button></li></ul>`)],
+    good: [page(`<h1>Shop</h1><ul><li>Tee <button type="button" onclick="${cart("'tee'").replace(/this\.textContent=.*$/, "this.textContent=cart.items[at].quantity")}">Add</button></li></ul>`)],
+  },
+  "stars-without-number": { bad: [page(`<h1>Tee</h1><p><span role="img" aria-label="4.6 out of 5">*****</span></p>`)], good: [page(`<h1>Tee</h1><p>4.6 <span role="img" aria-label="4.6 out of 5">*****</span></p>`)] },
+  "payment-first": {
+    bad: [{ row: { page: "cart" }, html: page(`<h1>Pay</h1><label><input type="radio" name="payment"> Cash</label><br><label><input type="radio" name="payment" checked> Card</label>`) }],
+    good: [{ row: { page: "cart" }, html: page(`<h1>Pay</h1><label><input type="radio" name="payment" checked> Cash</label><br><label><input type="radio" name="payment"> Card</label>`) }],
   },
   "small-text": {
     bad: [page(`<h1>Tee</h1><p style="font-size:13px">Cash on delivery</p>`), page(`<h1>Tee</h1><div style="position:relative"><img class="photo" alt="" src="/media/a.svg"><span style="position:absolute;left:8px;top:8px;font-size:11px;background:#fff">New</span></div>`)],
