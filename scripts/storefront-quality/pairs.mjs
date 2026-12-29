@@ -82,9 +82,8 @@ async function judge({ contexts, server, row, id, known, out, cropLeft }) {
     result.state = await STATES[row.state](page);
     // What the page defers below the fold is drawn before it is measured (the browser does so as a buyer scrolls).
     await page.addStyleTag({ content: "*{content-visibility:visible!important}" }).catch(() => {});
-    const paper = row.state === "print";
-    const measured = await page.evaluate(measureDesign, { touch: touch && !paper, page: row.page, state: row.state });
-    if (paper) measured.findings = measured.findings.filter(({ rule }) => ON_PAPER.includes(rule));
+    const measured = await page.evaluate(measureDesign, { touch, page: row.page, state: row.state });
+    if (row.state === "print") measured.findings = measured.findings.filter(({ rule }) => ON_PAPER.includes(rule));
     measured.scrollY = await page.evaluate(() => scrollY);
     result.findings.push(...measured.findings, ...await contrastFindings(page, measured));
     if (loaded.value > MAX_SHIFT) result.findings.push({ rule: "layout-shift", at: loaded.from[0] ?? "page", what: loaded.from.join(", "), message: `The page moved by ${loaded.value.toFixed(3)} while it loaded (at most ${MAX_SHIFT}).`, box: { x: 0, y: 0, w: width, h: height } });
