@@ -763,7 +763,7 @@ export async function submitContextCheckout(
       }),
       checkoutAuthority.taxAuthority,
       { masterSecret: readMasterSecret(c.env) },
-      { apps, channel: call.channel, paymentProviders, appProviders: requestAppProviders(c) },
+      { apps, channel: call.channel, paymentProviders, enabledMethods: checkoutAuthority.activePaymentMethods.enabledMethods, appProviders: requestAppProviders(c) },
     );
 
     const trackingRequest = data.trackingSignals

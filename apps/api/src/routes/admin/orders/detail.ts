@@ -1,7 +1,7 @@
 // One order: detail, items, payments, timeline and comments, notifications, edits, restore, recovery links and form data.
 import { readOrderLineBundle } from "@scalius/shared/line-properties";
 import { checkoutAttributeAppsSchema } from "../../../schemas/checkout-attribute-apps";
-import { orderLineBuyerName, readCheckoutAttributeApps, unitsLeftSql } from "@scalius/core/modules/order-kernel";
+import { orderLineBuyerName, orderSplitPlan, readCheckoutAttributeApps, unitsLeftSql } from "@scalius/core/modules/order-kernel";
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
@@ -736,7 +736,7 @@ app.openapi(getPaymentsRoute, (async (c: AdminRouteContext<typeof getPaymentsRou
             updatedAt: orderPayments.updatedAt,
             metadata: orderPayments.metadata,
         }).from(orderPayments).where(eq(orderPayments.orderId, orderId)).all(),
-        db.select().from(paymentPlans).where(eq(paymentPlans.orderId, orderId)).get(),
+        db.select().from(paymentPlans).where(orderSplitPlan(orderId)).get(),
         listOrderRefundAttempts(db, orderId),
         listPaymentWebhookIssuesForOrder(db, orderId),
         listOrderPaymentSessionAttempts(db, orderId),

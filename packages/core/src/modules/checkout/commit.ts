@@ -237,6 +237,8 @@ function checkoutOrderFacts(
         );
     }
 
+    // An app that asked for all of it leaves nothing to plan: its row, done from the start, says that the payment
+    // page asks for all of it whatever the store's own advance is by then.
     if (payload.deposit) {
         writes.push(db.insert(paymentPlans).values({
             id: `plan_${od.id}`,
@@ -244,7 +246,7 @@ function checkoutOrderFacts(
             totalAmountMinor: od.totalAmountMinor,
             depositAmountMinor: payload.deposit.nowMinor,
             balanceDueMinor: payload.deposit.laterMinor,
-            status: PaymentPlanStatus.PENDING,
+            status: payload.deposit.laterMinor > 0 ? PaymentPlanStatus.PENDING : PaymentPlanStatus.COMPLETED,
             rest: "later",
             createdAt: sql`unixepoch()`,
             updatedAt: sql`unixepoch()`,

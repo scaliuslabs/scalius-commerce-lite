@@ -54,7 +54,7 @@ import { DELIVERY_HIERARCHY_COUNTRY, isMarketSubfolder } from "@scalius/shared/m
 import { resolveAddressWithLocation, type ResolvedAddress } from "../customers";
 import { checkoutDocument } from "../settings";
 import { assertTermsAccepted } from "./terms-acceptance";
-import { orderDue, orderPaymentFlow, pricedPaymentMethod } from "./order-payment";
+import { orderDue, orderPaymentFlow, payableDue, pricedPaymentMethod } from "./order-payment";
 import { checkoutKeepsMethod } from "./kept-method";
 import { ValidationError } from "@scalius/core/errors";
 import {
@@ -740,6 +740,8 @@ export async function createStorefrontOrder(
         apps?: CheckoutAppFunctions;
         channel?: "online_store" | "agent";
         paymentProviders?: PaymentProviders;
+        /** The store's enabled methods, as the quote read them (`payableDue`). */
+        enabledMethods?: readonly string[];
         /** The request's app providers (an app tax provider). */
         appProviders?: AppProviders;
     } = {},
@@ -1068,7 +1070,7 @@ export async function createStorefrontOrder(
             : "Advance deposit is required. COD cannot be selected for the full amount directly.");
     }
     // What the quote said, whatever the method: a deferred one charges none of it now.
-    const due = orderDue({
+    const due = payableDue(orderDue({
         flow,
         currencyCode: taxQuote.currencyCode,
         totalMinor: taxQuote.totalMinor,
@@ -1076,7 +1078,12 @@ export async function createStorefrontOrder(
         // The advance's rest is cash.
         cashFits: allowsCashOnDelivery,
         appDepositMinor,
-    });
+    }), appOptions.enabledMethods ?? [], {
+        flow: { checkoutMode: null, ...flow },
+        currencyCode: taxQuote.currencyCode,
+        cashFits: allowsCashOnDelivery,
+        paymentCountryCode: paymentCountry,
+    }, paymentProviders);
     const requiresCashCollection = paymentMethod === PaymentMethod.COD || (due.onDeliveryMinor > 0 && !deferred);
     // An order that costs nothing keeps its free delivery whichever way it was quoted: no cash is collected.
     if (deliveryPreflight.rateToken && !nothingToPay && deliveryPreflight.rateCod !== requiresCashCollection) {
@@ -1094,7 +1101,7 @@ export async function createStorefrontOrder(
         lines: cartValidation.items,
         paymentMethod,
         // The rest of an app's deposit is no cash at the door.
-        depositPlan: depositApplies && !giftCardsApplied && due.laterMinor === 0,
+        depositPlan: depositApplies && !giftCardsApplied && !due.prepaid,
         deferred,
         // Where the order is placed: its shipping country, else its billing country.
         countryCode: deliveryPreflight.address?.countryCode ?? billing.address?.countryCode ?? null,
@@ -1230,7 +1237,7 @@ export async function createStorefrontOrder(
         ...(pricing.usesPaymentMethod && !settled && paymentProviders.get(paymentMethod) && !deferred ? { pricedForMethod: paymentMethod } : {}),
         ...(pricing.appObjectCommits.length > 0 ? { appObjectCommits: pricing.appObjectCommits } : {}),
         // An app's deposit is the order's own from now on: no app is asked again when the buyer pays.
-        ...(due.laterMinor > 0 && !deferred ? { deposit: { nowMinor: due.nowMinor, laterMinor: due.laterMinor } } : {}),
+        ...(due.prepaid && !giftCardsApplied && !deferred && !settled ? { deposit: { nowMinor: due.nowMinor, laterMinor: due.laterMinor } } : {}),
         ...(giftCardsApplied
             ? {
                 giftCardRedemptions: giftCardTender.applied.map(({ giftCardId, appliedMinor, card }) => ({
@@ -1252,7 +1259,7 @@ export async function createStorefrontOrder(
         commitPayload,
         requiresShipping,
         due,
-        depositPlan: depositApplies && !giftCardsApplied && due.laterMinor === 0,
+        depositPlan: depositApplies && !giftCardsApplied && !due.prepaid,
         linePropertiesHashes: await storefrontLinePropertiesHashes(cartValidation),
         giftCardTender,
         shippingMethod,

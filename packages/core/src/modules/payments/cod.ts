@@ -37,7 +37,7 @@ import { closedOrderPaymentReason, countsLateMoney, PAYMENT_BLOCKED_ORDER_STATUS
 import { requestSessionCancelStatement } from "./session-lifecycle";
 import { assertOrderPaymentCurrency, resolveOrderCurrencySnapshot } from "./order-currency";
 import { formatAmount, moneyLocale } from "@scalius/shared/money-format";
-import { writeOrderRow } from "../order-kernel";
+import { orderPlanInForce, writeOrderRow } from "../order-kernel";
 
 interface CodCollectionOrderSnapshot {
   status?: string;
@@ -222,7 +222,7 @@ export async function prepareCODCollection(
       status: paymentPlans.status,
     })
     .from(paymentPlans)
-    .where(eq(paymentPlans.orderId, params.orderId))
+    .where(orderPlanInForce(params.orderId))
     .get();
 
   // The collection's rows (what paid the order, and what was above it) are

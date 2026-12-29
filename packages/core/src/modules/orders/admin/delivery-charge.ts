@@ -18,6 +18,7 @@ import {
     shippingProfiles,
     orders,
 } from "@scalius/database/schema";
+import { orderSplitPlan } from "../../order-kernel";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { fromMinor } from "@scalius/shared/money";
 import { orderShopAmounts } from "@scalius/shared/money-chain";
@@ -199,7 +200,7 @@ export const NO_DELIVERY_METHOD = {
 export function deliveryChargeLockSql(orderId: string): SQL<DeliveryChargeLock | null> {
     return sql<DeliveryChargeLock | null>`CASE
         WHEN EXISTS (SELECT 1 FROM ${orderInvoices} WHERE ${orderInvoices.orderId} = ${orderId}) THEN 'invoice'
-        WHEN EXISTS (SELECT 1 FROM ${paymentPlans} WHERE ${paymentPlans.orderId} = ${orderId}) THEN 'deposit'
+        WHEN EXISTS (SELECT 1 FROM ${paymentPlans} WHERE ${orderSplitPlan(orderId)}) THEN 'deposit'
         WHEN EXISTS (SELECT 1 FROM ${refundAttempts} WHERE ${refundAttempts.orderId} = ${orderId})
           OR EXISTS (SELECT 1 FROM ${orderReturns} WHERE ${orderReturns.orderId} = ${orderId}) THEN 'refunded'
         WHEN ${heldPaymentIdSql(orderId)} IS NOT NULL THEN 'held'

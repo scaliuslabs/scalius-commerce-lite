@@ -576,7 +576,8 @@ type QuoteTender<Tender> = (taxQuote: TaxQuote) => Promise<Tender>;
  * An app's deposit (`checkout.deposit`) is asked last, of the whole total: it
  * splits the price and never moves it. Its rest is not cash, so a price made
  * for the store's advance is made again without it, and the deposit asked of
- * that one. With gift cards, or nothing to pay, none is asked.
+ * that one. It is asked beside gift cards too: they pay first, but whether an
+ * app asked decides what may be left to cash (`orderDue`).
  */
 export async function priceStorefrontCheckoutForMethod<Tender extends { appliedTotalMinor: number; amountDueMinor: number }>(
   db: Database,
@@ -590,13 +591,13 @@ export async function priceStorefrontCheckoutForMethod<Tender extends { appliedT
   return { ...later, appDepositMinor: await askAppDeposit(input, later) };
 }
 
-/** What the apps ask now of the priced order; null: all of it. */
+/** What the apps ask now of the priced order; null: they ask nothing. */
 async function askAppDeposit(
   { apps, cartValidation, currency }: StorefrontCheckoutPricingInput,
-  { pricing, giftCardTender }: { pricing: StorefrontCheckoutPricing; giftCardTender: { appliedTotalMinor: number } },
+  { pricing }: { pricing: StorefrontCheckoutPricing },
 ): Promise<number | null> {
   const { totalMinor } = pricing.taxQuote;
-  if (!apps?.points.has("checkout.deposit") || !pricing.appCart || giftCardTender.appliedTotalMinor > 0 || totalMinor === 0) return null;
+  if (!apps?.points.has("checkout.deposit") || !pricing.appCart || totalMinor === 0) return null;
   const results = await apps.run("checkout.deposit", { cart: pricing.appCart, totalMinor });
   return resolveAppDeposit(results, totalMinor, { money: cartValidation.money ?? shopPresentment(currency), fx: null });
 }

@@ -4,11 +4,13 @@
 //
 // The store of order-charges.fixture.ts: one tea at ৳500, delivery ৳60, whole
 // taka. The amounts were worked out by hand, in poisha.
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { expect, it } from "vitest";
 import { createDigitalAsset, importLicenceKeys } from "@scalius/core/modules/digital";
-import { autoFulfilOrder } from "@scalius/core/modules/fulfilment";
-import { archiveStaleIncompleteOrders } from "@scalius/core/modules/orders";
+import { autoFulfilOrder, processCodAction, recordOrderFulfilment } from "@scalius/core/modules/fulfilment";
+import { orderPaymentPlanStatusSql } from "@scalius/core/modules/order-kernel";
+import { archiveStaleIncompleteOrders, orderActionFactsSelection, orderActionsFromFacts, updateOrderStatus } from "@scalius/core/modules/orders";
+import { orders } from "@scalius/database/schema";
 import { listPluginLogs, writePluginSettings } from "@scalius/core/modules/plugins";
 import { BUILT_IN_PAYMENT_PROVIDERS, processPaymentConfirmed, recordOrderPayment, refundLatePayment } from "@scalius/core/modules/payments";
 import { checkoutDocument } from "@scalius/core/modules/settings";
@@ -41,8 +43,9 @@ export function orderDepositTests(open: () => Promise<UnpaidCodeStore> | UnpaidC
     };
   }
   /** What the payment page asks now. */
+  const policy = async (shop: Shop, id: string) => resolvePaymentSessionPolicy(shop.db, await sessionOrder(shop, id), {}, undefined, undefined, async () => "BDT");
   const asks = async (shop: Shop, id: string) => {
-    const { paymentType, chargeAmountMinor } = await resolvePaymentSessionPolicy(shop.db, await sessionOrder(shop, id), {});
+    const { paymentType, chargeAmountMinor } = await policy(shop, id);
     return [paymentType, chargeAmountMinor];
   };
   const pays = (shop: Shop, id: string, amountMinor: number, ref: string, paymentType?: "deposit" | "balance" | "full") =>
@@ -57,13 +60,14 @@ export function orderDepositTests(open: () => Promise<UnpaidCodeStore> | UnpaidC
     await writePluginSettings(shop.db, id, settings, { expectedRevision: Number(row!.revision), credentialEncryptionKey: PLUGIN_TEST_CREDENTIAL_KEY });
   };
 
-  const cases: Array<[string, Parameters<typeof shopWith>[0], { now: number; onDelivery?: number; later?: number }]> = [
+  const cases: Array<[string, Parameters<typeof shopWith>[0], { now: number; onDelivery?: number; later?: number; asked?: boolean }]> = [
     ["a share: 30% of 560", { apps: THIRTY }, { now: NOW, later: LATER }],
     ["an amount", { apps: { "acme.deposits": answer({ amountMinor: 10_000 }) } }, { now: 10_000, later: 46_000 }],
     ["an amount in the store's currency, which this cart is in", { apps: { "acme.deposits": answer({ amountMinor: 10_000, currency: "store" }) } }, { now: 10_000, later: 46_000 }],
     ["25% of all of it, a tip and tax included: 674 → 168.50, half up to whole taka", { rows: [{ key: "tip", title: "Tip", amountMinor: 3_000, taxable: false }], tax: { bps: 1_500 }, apps: { "acme.deposits": answer({ percent: 25 }) } }, { now: 16_900, later: 50_500 }],
     ["a share too small for whole taka is still something", { apps: { "acme.deposits": answer({ percent: 0.01 }) } }, { now: 100, later: 55_900 }],
-    ["the whole total or more is paid now", { apps: { "acme.deposits": answer({ amountMinor: 56_000 }) } }, { now: 56_000 }],
+    ["the whole total or more is paid now", { apps: { "acme.deposits": answer({ amountMinor: 56_000 }) } }, { now: 56_000, asked: true }],
+    ["all of it", { apps: { "acme.deposits": answer({ percent: 100 }) } }, { now: 56_000, asked: true }],
     ["no deposit", { apps: { "acme.deposits": answer(null) } }, { now: 56_000 }],
     ["two apps: the larger one meets both", { apps: { ...THIRTY, "acme.deposits-strict": answer({ amountMinor: 20_000 }) } }, { now: 20_000, later: 36_000 }],
     ["two apps, the other way round", { apps: { "acme.deposits": answer({ amountMinor: 5_000 }), "acme.deposits-strict": answer({ percent: 30 }) } }, { now: NOW, later: LATER }],
@@ -71,12 +75,13 @@ export function orderDepositTests(open: () => Promise<UnpaidCodeStore> | UnpaidC
     ["an app that answers nonsense is left out", { apps: { "acme.deposits": answer({ percent: 140 }) } }, { now: 56_000 }],
     ["a negative amount is nonsense", { apps: { "acme.deposits": answer({ amountMinor: -5 }) } }, { now: 56_000 }],
   ];
-  it.each(cases)("%s", async (_name, options, { now, onDelivery = 0, later = 0 }) => {
+  it.each(cases)("%s", async (_name, options, { now, onDelivery = 0, later = 0, asked = later > 0 }) => {
     const shop = await shopWith(options);
     const { quoted, placed } = await buy(shop, "stripe");
     expect(quoted.due).toMatchObject({ type: later > 0 ? "deposit" : "full", nowMinor: now, onDeliveryMinor: onDelivery, laterMinor: later });
-    expect(quoted.allowedPaymentMethods).toEqual(later > 0 ? ["stripe"] : ["cod", "stripe"]);
-    expect(await plan(shop, placed.orderId)).toEqual(later > 0 ? { status: "pending", rest: "later", now, later } : null);
+    // An app that asks is paid now: no cash at the door, however much it asks.
+    expect(quoted.allowedPaymentMethods).toEqual(asked ? ["stripe"] : ["cod", "stripe"]);
+    expect(await plan(shop, placed.orderId)).toEqual(asked ? { status: later > 0 ? "pending" : "completed", rest: "later", now, later } : null);
     expect(await asks(shop, placed.orderId)).toEqual([later > 0 ? "deposit" : "full", now]);
   });
 
@@ -112,6 +117,31 @@ export function orderDepositTests(open: () => Promise<UnpaidCodeStore> | UnpaidC
     const app = await buy(shop, "stripe");
     expect(app.quoted.due).toMatchObject({ type: "deposit", nowMinor: NOW, onDeliveryMinor: 0, laterMinor: LATER });
     expect(await asks(shop, app.placed.orderId)).toEqual(["deposit", NOW]);
+  });
+
+  it("asks for all of it now when the app asks for all of it, whatever the store's own advance says then", async () => {
+    const shop = await shopWith({ apps: { "acme.deposits": answer({ percent: 100 }) } });
+    await checkoutDocument.write(shop.db, { checkoutMode: "all", partialPaymentEnabled: true, partialPaymentAmount: 200 });
+    const buyer = shop.browse();
+    const quoted = await buyer.quote("stripe");
+    expect(quoted.due).toMatchObject({ type: "full", nowMinor: 56_000, onDeliveryMinor: 0, laterMinor: 0 });
+    expect((await buyer.place(quoted, "cod")).status).toBe(400);
+    const { orderId } = await buyer.place(quoted, "stripe");
+    expect(await asks(shop, orderId)).toEqual(["full", 56_000]);
+    expect(await pays(shop, orderId, 56_000, `all_${orderId}`)).toMatchObject({ success: true, paymentType: "full" });
+    expect(await money(shop, orderId)).toEqual({ status: "pending", payment: "paid", paid: 56_000, due: 0 });
+  });
+
+  it.each([["the store takes cash", false], ["the store asks its own advance", true]])("leaves nothing to cash beside a gift card of one taka when an app asks for a deposit and %s", async (_name, partialPaymentEnabled) => {
+    const shop = await shopWith({ apps: THIRTY });
+    await checkoutDocument.write(shop.db, { checkoutMode: "all", partialPaymentEnabled, partialPaymentAmount: 200 });
+    const buyer = shop.browse(await shop.giftCard(100));
+    const quoted = await buyer.quote("stripe");
+    expect(quoted.due).toMatchObject({ type: "balance", nowMinor: 55_900, onDeliveryMinor: 0, laterMinor: 0 });
+    expect(quoted.allowedPaymentMethods).toEqual(["stripe"]);
+    expect((await buyer.place(quoted, "cod")).status).toBe(400);
+    const { orderId } = await buyer.place(quoted, "stripe");
+    expect(await asks(shop, orderId)).toEqual(["balance", 55_900]);
   });
 
   it("takes no deposit beside a gift card: the card pays first and the rest is paid now", async () => {
@@ -152,6 +182,58 @@ export function orderDepositTests(open: () => Promise<UnpaidCodeStore> | UnpaidC
     // One payment more than it costs goes back.
     await givesBack(shop, orderId, await pays(shop, orderId, LATER, "again"));
     expect(await money(shop, orderId)).toMatchObject({ payment: "paid", paid: 56_000, due: 0 });
+  });
+
+  const ship = (shop: Shop, orderId: string, sendUnpaid?: true) => recordOrderFulfilment(shop.db, orderId, { kind: "ship", requestKey: `send-${orderId}`, ...(sendUnpaid ? { sendUnpaid } : {}) } as never, { type: "admin", id: null });
+  const collects = (shop: Shop, orderId: string, amountMinor: number) => processCodAction(shop.db, orderId, { action: "collected", collectedBy: "Rider", collectedAmountMinor: amountMinor });
+  /** Whether a courier booked now is told to collect what is due (delivery.service.ts asks exactly this). */
+  const atDoor = async (shop: Shop, orderId: string) => {
+    const [row] = await shop.db.select({ paymentMethod: orders.paymentMethod, paymentPlanStatus: orderPaymentPlanStatusSql(orderId) }).from(orders).where(eq(orders.id, orderId));
+    return takesCashAtDoor(row!);
+  };
+
+  it("lets the courier collect the rest once staff switched it to cash, and books it as any cash order", async () => {
+    const { shop, orderId } = await deposited();
+    await updateOrderStatus(shop.db, orderId, "confirmed");
+    expect(await atDoor(shop, orderId)).toBe(false);
+    await processCodAction(shop.db, orderId, { action: "start" });
+    expect(await atDoor(shop, orderId)).toBe(true);
+    await ship(shop, orderId);
+    await collects(shop, orderId, LATER);
+    expect(await money(shop, orderId)).toEqual({ status: "delivered", payment: "paid", paid: 56_000, due: 0 });
+  });
+
+  it("records no cash on an order whose rest is paid later and was never switched to cash", async () => {
+    const { shop, orderId } = await deposited();
+    await updateOrderStatus(shop.db, orderId, "confirmed");
+    await ship(shop, orderId, true);
+    await expect(collects(shop, orderId, LATER)).rejects.toThrow();
+    const [facts] = await shop.db.select({ ...orderActionFactsSelection(), version: orders.version }).from(orders).where(eq(orders.id, orderId));
+    expect(orderActionsFromFacts(facts as never).cod.collect).toMatchObject({ available: false });
+    expect(await money(shop, orderId)).toMatchObject({ payment: "partial", paid: NOW, due: LATER });
+  });
+
+  it("keeps the store's own advance: the courier collects its rest, and cash he brings beside an online payment is still recorded", async () => {
+    const advance = async () => {
+      const shop = await shopWith({ apps: { "acme.deposits": answer(null) } });
+      await checkoutDocument.write(shop.db, { checkoutMode: "all", partialPaymentEnabled: true, partialPaymentAmount: 200 });
+      const { placed: { orderId } } = await buy(shop, "stripe");
+      expect(await asks(shop, orderId)).toEqual(["deposit", 20_000]);
+      // As the payment's start writes it (payment-plan-session.ts).
+      await shop.run(`INSERT INTO payment_plans (id, order_id, total_amount_minor, deposit_amount_minor, balance_due_minor, status) VALUES ('plan_adv_${orderId}', '${orderId}', 56000, 20000, 36000, 'pending')`);
+      expect(await pays(shop, orderId, 20_000, `adv_${orderId}`)).toMatchObject({ success: true, paymentType: "deposit" });
+      await updateOrderStatus(shop.db, orderId, "confirmed");
+      expect(await atDoor(shop, orderId)).toBe(true);
+      await ship(shop, orderId);
+      return { shop, orderId };
+    };
+    const cash = await advance();
+    await collects(cash.shop, cash.orderId, 36_000);
+    expect(await money(cash.shop, cash.orderId)).toEqual({ status: "delivered", payment: "paid", paid: 56_000, due: 0 });
+    const online = await advance();
+    expect(await pays(online.shop, online.orderId, 36_000, `rest_${online.orderId}`)).toMatchObject({ success: true });
+    const [facts] = await online.shop.db.select({ ...orderActionFactsSelection(), version: orders.version }).from(orders).where(eq(orders.id, online.orderId));
+    expect(orderActionsFromFacts(facts as never).cod.collect).toMatchObject({ available: true });
   });
 
   it("takes the rest in two parts, one by hand and one online", async () => {

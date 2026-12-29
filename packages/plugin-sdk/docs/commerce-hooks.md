@@ -156,11 +156,12 @@ functions: [{ point: "checkout.deposit" }],
 "checkout.deposit": ({ cart }) => ({ deposit: cart.lines.some((line) => line.properties["acme.rentals.from"]) ? { percent: 30 } : null }),
 ```
 
-- `{ percent }` (at most two decimals) is a share of `totalMinor`, everything the order comes to with delivery, charges and tax. `{ amountMinor }` is in the cart's currency or, with `currency: "store"`, in the store's. Both round half up to `cart.priceIncrementMinor`. `null`, or as much as the total: all of it is paid now.
+- `{ percent }` (at most two decimals) is a share of `totalMinor`, everything the order comes to with delivery, charges and tax. `{ amountMinor }` is in the cart's currency or, with `currency: "store"`, in the store's. Both round half up to `cart.priceIncrementMinor`. As much as the total, or more: all of it is paid now. `null`: you ask nothing, and the order is paid as any other.
 - Read what decides it yourself: a product's own deposit is a custom field of yours (a declared [read](#declared-reads)), never a store setting.
 - The buyer sees both amounts before they pay, and the order keeps them: no app is asked again. A deposit that changes before the order is placed asks the buyer to look again.
 - **The rest is owed on the order and paid online later**, never in cash at the door, so it works for a service, in any currency and in any country. It is `order.balanceDueMinor`. Send the pay link (`ctx.messaging.send` with `payLink`), charge a [kept card](#charging-without-the-buyer), or record money received (`payments.create`). Core sends no reminder: that is your cron job.
-- Only a method that charges online now can pay it, so cash on delivery is not offered. A buyer who may pay by invoice still may, and pays nothing now. With a gift card no deposit is asked: the card pays first and the rest is paid now.
+- Only a method that charges online now can pay it, so cash on delivery is not offered. A buyer who may pay by invoice still may, and pays nothing now. With a gift card the card pays first and the rest is paid now. Asking at all is what counts: ask for `{ percent: 100 }`, or beside a gift card, and cash on delivery and the store's own advance stay closed.
+- The amount is rounded to what a card can be charged (ten minor units in KWD, BHD, JOD, OMR and TND). When the deposit or its rest is too small for every online method, all of it is asked now.
 - `order.paid` fires when nothing is due. Until then `paymentStatus` is `partial`, and a download is not handed over.
 - A cancelled booking's deposit goes back with `refunds.create`, like any payment.
 

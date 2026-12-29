@@ -41,6 +41,7 @@ import {
     resolveAppPaymentMethods,
     orderPaymentFlow,
     orderDue,
+    payableDue,
     payableMethods,
     paymentCountryIsStore,
     paymentCountryOf,
@@ -443,14 +444,17 @@ export async function quoteContextCheckout(
   // Where the order is handed over: the delivery's country, else the store's (cash on delivery: Bangladesh).
   const paymentCountryCode = paymentCountryOf(delivery.fulfilment, delivery.address?.countryCode, pricing.storeCountryCode);
   const flow = quoteFlow(pricing.storeCountryCode);
-  const due = orderDue({ flow, currencyCode: quote.currencyCode, totalMinor: quote.totalMinor, giftCardMinor: giftCardTender.appliedTotalMinor, cashFits, appDepositMinor });
+  const { prepaid, ...due } = payableDue(
+    orderDue({ flow, currencyCode: quote.currencyCode, totalMinor: quote.totalMinor, giftCardMinor: giftCardTender.appliedTotalMinor, cashFits, appDepositMinor }),
+    paymentMethods.enabledMethods, { flow, currencyCode: quote.currencyCode, cashFits, paymentCountryCode }, paymentProviders,
+  );
   const payable = payableMethods(paymentMethods.enabledMethods, {
     flow,
     currencyCode: quote.currencyCode,
     cashFits,
     paymentCountryCode,
     deferredOffered: offeredDeferredMethods(deferred),
-    due,
+    due: prepaid ? { ...due, prepaid } : due,
   }, paymentProviders);
   // Apps narrow and present the methods checkout allows; gift-card cover is tender, not a method.
   const payment = settled

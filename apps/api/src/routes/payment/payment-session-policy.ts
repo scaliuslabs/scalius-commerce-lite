@@ -154,8 +154,8 @@ async function paymentOwed(
     return { owed: balance(balanceDueMinor), planned: false };
   }
 
-  // Checkout made no deposit plan for an order cash can't settle: it pays in full.
-  const settings = order.status === OrderStatus.INCOMPLETE && allowsCashOnDelivery(order.fulfillmentTypes) ? await readSettings() : null;
+  // Checkout made no deposit plan for an order cash can't settle: it pays in full. So does one whose app asked for all of it (its plan is done).
+  const settings = !saved && order.status === OrderStatus.INCOMPLETE && allowsCashOnDelivery(order.fulfillmentTypes) ? await readSettings() : null;
   if (settings?.partialPaymentEnabled) {
     const configured = Number(settings.partialPaymentAmount ?? 0);
     if (!Number.isFinite(configured) || configured < 0) throw new ValidationError("Configured deposit amount is invalid");
