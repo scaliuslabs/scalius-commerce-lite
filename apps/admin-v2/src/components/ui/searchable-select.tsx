@@ -17,6 +17,8 @@ export interface SearchableSelectOption {
   description?: string;
   /** A small picture of the option, before its label; hidden from a screen reader, which hears the label. */
   picture?: React.ReactNode;
+  /** What choosing it does, under the label in the list; the closed field shows the label alone. */
+  help?: string;
   /** Options with the same group sit under one heading, in the order given. */
   group?: string;
   keywords?: string[];
@@ -118,7 +120,7 @@ function StaticSearchableSelect({ options, maxVisibleOptions, searchable, ...com
     () =>
       options.filter((option) => {
         if (!normalizedQuery) return true;
-        return [option.label, option.value, option.description ?? "", ...(option.keywords ?? [])].some((term) =>
+        return [option.label, option.value, option.description ?? "", option.help ?? "", ...(option.keywords ?? [])].some((term) =>
           term.toLocaleLowerCase().includes(normalizedQuery),
         );
       }),
@@ -380,8 +382,9 @@ function ComboboxView({
               </span>
             </>
           ) : (
-            <span className="min-w-0 truncate">
+            <span className={cn("min-w-0", !option.help && "truncate")}>
               {option.label}
+              {option.help ? <span className="block text-muted-foreground">{option.help}</span> : null}
               {option.description ? <span className="text-muted-foreground"> · {option.description}</span> : null}
             </span>
           )}

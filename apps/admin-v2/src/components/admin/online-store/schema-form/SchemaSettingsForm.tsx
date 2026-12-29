@@ -17,7 +17,7 @@ import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { NumberInput } from "~/components/ui/number-input";
-import { SearchableSelect } from "~/components/ui/searchable-select";
+import { SearchableSelect, type SearchableSelectOption } from "~/components/ui/searchable-select";
 import { Switch } from "~/components/ui/switch";
 import { Textarea } from "~/components/ui/textarea";
 import { formatNumber, useMessages } from "~/i18n";
@@ -369,6 +369,14 @@ function SwitchSetting({ id, label, help, value, onChange }: {
   );
 }
 
+/** "Wall: photo to photo" is its name, and in the list what it does under it: a closed field in a narrow panel never cuts its words. */
+function choiceOption(value: string, label: string): SearchableSelectOption {
+  const at = label.indexOf(": ");
+  if (at < 0) return { value, label };
+  const help = label.slice(at + 2);
+  return { value, label: label.slice(0, at), help: help.charAt(0).toLocaleUpperCase() + help.slice(1) };
+}
+
 function ChoiceSetting({ id, label, help, error, path, value, spec, onChange }: {
   id: string;
   label: string;
@@ -382,8 +390,8 @@ function ChoiceSetting({ id, label, help, error, path, value, spec, onChange }: 
   const labels = useLabels();
   const unset = spec.optional ? labels.suffix(path, "unset") : null;
   const options = [
-    ...(unset ? [{ value: "", label: unset }] : []),
-    ...spec.values.map((each) => ({ value: String(each), label: labels.value(path, each) })),
+    ...(unset ? [choiceOption("", unset)] : []),
+    ...spec.values.map((each) => choiceOption(String(each), labels.value(path, each))),
   ];
   // An optional choice without an unset option shows its first value (its default).
   const shown = value === undefined || value === null ? (unset ? "" : String(spec.values[0])) : String(value);
@@ -692,7 +700,7 @@ function VariantFields({ id, label, help, spec, path, dataPath, value, onChange 
         <SearchableSelect
           id={id}
           value={option.value}
-          options={spec.options.map((each) => ({ value: each.value, label: labels.value(keyPath, each.value) }))}
+          options={spec.options.map((each) => choiceOption(each.value, labels.value(keyPath, each.value)))}
           onValueChange={(next) => {
             if (next !== option.value) onChange(switchVariant(spec, value, next));
           }}

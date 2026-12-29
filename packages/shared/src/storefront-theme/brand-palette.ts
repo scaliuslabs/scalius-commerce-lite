@@ -66,7 +66,9 @@ export function storefrontBrandOf(colors: StorefrontThemeColors): string | null 
  */
 export function storefrontBrandPalette(brand: string): StorefrontThemeColors {
   const background = "#ffffff";
-  const ink = storefrontThemeReadableOn(storefrontThemeMix("#17191c", brand, 0.08), [background], "#111111", 14);
+  // A black logo: the same black is the words and the buttons.
+  const black = storefrontThemeContrast(brand, background) >= 14 && storefrontThemeChroma(brand) <= 6;
+  const ink = black ? brand : storefrontThemeReadableOn(storefrontThemeMix("#17191c", brand, 0.08), [background], "#111111", 14);
   const tint = storefrontThemeMix("#f1f1f0", paled(brand, 0.75), 0.22);
   const muted = paled(tint, 0.88);
   const deepened = storefrontThemeReadableOn(brand, [background, muted], ink);
@@ -77,7 +79,7 @@ export function storefrontBrandPalette(brand: string): StorefrontThemeColors {
   const accentInk = reads(primary, accent) ? primary : inkOn(accent, brand);
   let mutedForeground = storefrontThemeReadableOn(storefrontThemeMix(ink, background, 0.32), [background, muted], ink, 5);
   if (storefrontThemeChroma(mutedForeground) > STOREFRONT_THEME_MAX_MUTED_CHROMA) mutedForeground = "#5b5d60";
-  const clear = (error: string) => reads(error, background)
+  const clear = (error: string) => reads(error, background) && reads(error, muted)
     && storefrontThemeColorDistance(mutedForeground, error) >= STOREFRONT_THEME_MIN_MUTED_ERROR_DISTANCE;
   const destructive = ERROR_COLORS.find((error) => clear(error) && storefrontThemeColorDistance(error, primary) >= MIN_ERROR_ACTION_DISTANCE) ?? ERROR_COLORS[0];
   const border = storefrontThemeMix(muted, ink, 0.08);

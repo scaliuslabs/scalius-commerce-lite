@@ -17,10 +17,6 @@
   "dependencies": {
     "@astrojs/react": "^6.0.6",
     "@astrojs/runtime": "^0.1.4",
-    "@fontsource/anek-bangla": "catalog:",
-    "@fontsource/figtree": "catalog:",
-    "@fontsource/hind-siliguri": "catalog:",
-    "@fontsource/tiro-bangla": "catalog:",
     "@nanostores/react": "^1.1.0",
     "@qwik.dev/partytown": "^0.14.5",
     "@radix-ui/react-dialog": "catalog:",

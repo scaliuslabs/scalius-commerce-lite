@@ -56,7 +56,7 @@ export function NewLayoutDialog({ theme, kind, from, onCreate, onClose }: {
             <Input id="new-layout-name" value={name} maxLength={STOREFRONT_LAYOUT_NAME_MAX} placeholder={t(`layoutNameExample_${kind}`)} onChange={(event) => setName(event.target.value)} autoFocus />
           </Field>
           <Field id="new-layout-from" label={t("layoutFrom")}>
-            <SearchableSelect id="new-layout-from" value={source} onValueChange={setSource} options={layoutOptions(theme, kind, t)} />
+            <SearchableSelect id="new-layout-from" value={source} onValueChange={setSource} options={layoutOptions(theme, kind, t)} triggerClassName="w-full" />
           </Field>
         </form>
         <DialogFooter>
@@ -100,6 +100,7 @@ export function RemoveLayoutDialog({ theme, layout, onRemove, onClose }: {
               id="layout-instead"
               value={use}
               onValueChange={setUse}
+              triggerClassName="w-full"
               options={[
                 { value: FOLLOW, label: t(layout.kind === "product" ? "layoutFollowCategory" : "layoutFollow") },
                 ...layoutOptions(theme, layout.kind, t).filter((option) => others.some((each) => each.id === option.value && each.id !== STOREFRONT_DEFAULT_LAYOUT)),

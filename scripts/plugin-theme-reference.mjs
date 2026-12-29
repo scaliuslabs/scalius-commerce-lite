@@ -11,13 +11,10 @@ const code = (text) => `\`${text}\``;
 
 const COLOURS = {
   background: "The page", foreground: "Text on the page",
-  card: "Product cards and panels", "card-foreground": "Text on them",
-  popover: "Menus, dialogs and drawers", "popover-foreground": "Text on them",
   primary: "Buttons and links", "primary-foreground": "Text on buttons",
-  secondary: "Quiet buttons and bands", "secondary-foreground": "Text on them",
   muted: "Tinted areas", "muted-foreground": "Helper text",
   accent: "Search and highlights", "accent-foreground": "Text on highlights",
-  destructive: "Errors, and a reduced price on a card", "destructive-foreground": "Text on it",
+  destructive: "Errors, and a reduced price",
   border: "Lines", input: "The edge of a field",
 };
 
@@ -26,14 +23,10 @@ const TOKENS = {
   colorScheme: "Which colours buyers see: these, the dark ones, or what their device asks for",
   colorSchemeToggle: "A switch between light and dark in the header",
   typography: "The heading and text fonts, with a Bangla font for each",
-  typeScale: "The size of titles",
-  headingCase: "Headings as written, or in capitals",
-  density: "Card width, gaps, control height and space between sections",
-  radius: "Corners: a field, a card and a sheet, from one choice",
-  buttonShape: "Buttons with a field's corners, or round",
-  surface: "Cards without an edge, or with a line",
-  imageRatio: "The frame of a product photo on cards; `auto` takes the shape most photos of the page have",
-  imageFit: "A photo shown whole, or cropped to fill its shape",
+  grid: "How products stand together: the page's margin, the gaps, the edge of a card and how many are across",
+  cardSize: "One more or one fewer product across on a computer",
+  radius: "Corners: a field, a card and a sheet, from one choice; `round` has round buttons",
+  imageRatio: "The frame of a product photo on cards; `auto` takes the shape most photos of the page have, of those the grid allows",
   headerTone: "The colours of the store's header",
 };
 
@@ -102,7 +95,7 @@ const PARTS = [
       "listing.band": ["Where the title and the controls stand"],
       "listing.links": ["Sub-categories as chips or as tabs"],
       "listing.phoneBanner": ["The category banner on phones too"],
-      "listing.maxColumns": ["The most columns; `null`: as `density` allows"],
+      "listing.maxColumns": ["The most columns; `null`: as the grid says"],
     },
   },
   {
@@ -247,7 +240,7 @@ function defaultText(value) {
 
 /** The page, from the JSON Schemas of a template's tokens and blocks and the default theme. */
 export function renderThemeTemplateReference({ version, tokens, blocks, defaults, productLayouts }) {
-  const { colors, darkColors: _dark, pagePaint: _paint, ...plain } = tokens.properties;
+  const { colors, darkColors: _dark, ...plain } = tokens.properties;
   const tokenKeys = templateKeys({ properties: plain });
   const blockKeys = templateKeys(blocks);
   const words = new Map(PARTS.flatMap((part) => Object.entries(part.keys)));
@@ -275,7 +268,6 @@ export function renderThemeTemplateReference({ version, tokens, blocks, defaults
     "| --- | --- | --- | --- |",
     ...[...tokenKeys].map(([key, values]) => row([code(key), values, defaultText(valueAt(defaults.tokens, key)), TOKENS[key]])),
     row(["`colors`, `darkColors`", "every colour below, as `#rrggbb`; `darkColors` may be `null`", "", "The colours of light and of dark pages"]),
-    row(["`pagePaint`", "[a colour or a gradient](themes.md#templates)", "none", "The ground of every page the store draws"]),
     "",
     "### Colours",
     "",

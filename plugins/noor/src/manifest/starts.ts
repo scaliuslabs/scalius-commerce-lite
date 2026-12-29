@@ -79,6 +79,7 @@ export const templates = [{
   id: "noor",
   name: STARTS.template,
   description: STARTS.templateDescription,
+  sells: [STARTS.sellsHome, STARTS.sellsJewellery],
   themeVersion: 18,
   theme: {
     tokens,

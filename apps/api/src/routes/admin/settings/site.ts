@@ -271,6 +271,8 @@ const themeAppSurfacesSchema = z.object({
     id: z.string(),
     name: z.string(),
     description: z.string().nullable(),
+    /** What a shop on it sells: its answers to "What do you sell?", in this language. */
+    sells: z.array(z.string()).max(6),
     theme: z.record(z.string(), z.unknown()),
     /** Card fields (`<namespace>.<key>`) the template names that are not storefront-visible product fields here: left out of `theme`. */
     omittedCardFields: z.array(z.string()).max(3),
@@ -371,6 +373,7 @@ function themeAppSurfaces(
             key: pluginSurfaceKey(installation.pluginId, template.id),
             id: template.id,
             ...named(template),
+            sells: (template.sells ?? []).map(said),
             theme: theme as Record<string, unknown>,
             omittedCardFields: omitted,
           }];
