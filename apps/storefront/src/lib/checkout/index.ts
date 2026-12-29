@@ -1218,19 +1218,23 @@ async function selectMethod(
 
 // ── Process payment ───────────────────────────────────────────────────────────
 
+/** What the buyer agrees to with Pay, as the page says it: what is owed, the part taken now, and a method kept for later. */
+function agreedTo(quote: CheckoutTaxQuote | null): string {
+  return JSON.stringify(quote && [quoteAmountDue(quote).amountDueMinor, quote.due.nowMinor, quote.keepsPaymentMethod ?? null]);
+}
+
 /**
  * One press on Pay. An answer it took the focus from is priced first; the
- * press then goes on, unless that changed what the buyer pays, which they see
- * before they pay it.
+ * press then goes on, unless that changed what the buyer agrees to, which they
+ * see before they pay it.
  */
 function pressPay(): void {
-  const due = () => authoritativeTaxQuote && quoteAmountDue(authoritativeTaxQuote).amountDueMinor;
-  const seen = due();
+  const seen = agreedTo(authoritativeTaxQuote);
   const pay = () => {
     if (retrySelection) return void selectMethod(retrySelection.methodId, retrySelection.gateway);
     // Off after that re-pricing: its words say why (read from the button, which a card form switches on itself).
     if ((document.getElementById("payButton") as HTMLButtonElement | null)?.disabled) return;
-    if (due() !== seen) return showError(checkoutCopy.totalChangedReviewText);
+    if (agreedTo(authoritativeTaxQuote) !== seen) return showError(checkoutCopy.totalChangedReviewText);
     void processPayment();
   };
   whenPressEnds(() => {
