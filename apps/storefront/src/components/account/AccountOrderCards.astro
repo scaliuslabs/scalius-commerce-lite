@@ -1,6 +1,7 @@
 ---
 // The account's orders as cards (lib/account-order-cards.ts): the account
-// page and the theme editor's sample account draw the same list.
+// page and the theme editor's sample account draw the same list. On the narrowest
+// phones the total and Buy again stand under the words, which need the width.
 import { accountPill, accountUi as ui } from "@/lib/account-ui";
 import type { AccountOrderCard } from "@/lib/account-order-cards";
 import { formatCount } from "@/lib/store-time-zone";
@@ -16,7 +17,7 @@ const { cards, words } = Astro.props;
 <ul class="grid gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3" aria-label={words.title}>
   {cards.map((card) => (
     <li class="min-w-0">
-      <article data-part="card" class={`${ui.card} group relative flex h-full gap-3 p-3 transition-colors hover:border-foreground/25 sm:flex-col sm:p-4`}>
+      <article data-part="card" class={`${ui.card} group relative flex h-full gap-3 p-3 transition-colors max-[22rem]:flex-wrap hover:border-foreground/25 sm:flex-col sm:p-4`}>
         <div class="flex shrink-0 gap-2 sm:order-2" aria-hidden="true">
           {card.thumbs.map((thumb, index) => (
             <span class:list={["relative block h-16 w-16 overflow-hidden rounded-card border border-border bg-muted sm:h-14 sm:w-14", index > 0 && "hidden sm:block"]}>
@@ -41,7 +42,7 @@ const { cards, words } = Astro.props;
           <p class:list={["mt-1 text-xs [overflow-wrap:anywhere] sm:text-sm", card.detail.warn ? "font-medium text-destructive" : "text-muted-foreground"]}>{card.detail.text}</p>
         </div>
 
-        <div class="flex shrink-0 flex-col items-end justify-between gap-2 sm:order-3 sm:mt-auto sm:flex-row sm:items-center sm:border-t sm:border-border sm:pt-3">
+        <div class="flex shrink-0 flex-col items-end justify-between gap-2 max-[22rem]:w-full max-[22rem]:flex-row max-[22rem]:items-center sm:order-3 sm:mt-auto sm:flex-row sm:items-center sm:border-t sm:border-border sm:pt-3">
           <p class="text-sm font-semibold tabular-nums text-foreground sm:text-base">{card.total}</p>
           <a
             href={`${card.href}#buy-again`}
