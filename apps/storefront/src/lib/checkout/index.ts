@@ -92,6 +92,7 @@ import {
   type StoredGiftCard,
 } from "./gift-cards";
 import { logicalPathname, pagePath } from "@/lib/presence-url";
+import { dueParts } from "./due-parts";
 import { keepsMethodNote } from "./keeps-method";
 import { checkTermsAgreement, TERMS_ACCEPTED_FIELD } from "./terms-text";
 import { createSubmit, onHistoryRestore, submitBusy, withinStepLimit } from "./submit-machine";
@@ -773,16 +774,6 @@ function loadCheckoutData(): boolean {
 
 // ── Render order summary ──────────────────────────────────────────────────────
 
-/** A total paid in parts: what is due now, then what is due after it, each with its amount; none when all of it is due now. */
-function dueParts(quote: CheckoutTaxQuote): Array<[label: string, amount: string]> {
-  const { due } = quote;
-  if (due.type !== "deposit") return [];
-  return [
-    [checkoutCopy.dueNowText, currencyFmt(due.now, quote)],
-    due.laterMinor > 0 ? [checkoutCopy.dueLaterText, currencyFmt(due.later, quote)] : [checkoutCopy.dueOnDeliveryText, currencyFmt(due.onDelivery, quote)],
-  ];
-}
-
 export function renderOrderSummaryDetails(
   shown: HTMLElement,
   data: Record<string, unknown>,
@@ -874,8 +865,8 @@ export function renderOrderSummaryDetails(
       "flex justify-between rounded-card border border-primary/20 bg-primary/10 p-2 font-semibold text-primary-ink",
     ).dataset.summaryRow = "due";
   } else {
-    dueParts(quote).forEach(([label, amount], index) => {
-      appendSummaryRow(details, label, amount, index === 0
+    dueParts(quote, checkoutCopy).forEach(([label, amount], index) => {
+      appendSummaryRow(details, label, currencyFmt(amount, quote), index === 0
         ? "flex justify-between gap-3 rounded-card border border-primary/20 bg-primary/10 p-2 font-semibold text-primary-ink"
         : "flex justify-between gap-3 border-x border-transparent px-2 text-foreground").dataset.summaryRow = "due";
     });
@@ -905,13 +896,13 @@ function renderSummary(quote: CheckoutTaxQuote | null = authoritativeTaxQuote, p
   }
   const mobileDue = document.getElementById("orderSummaryToggleDue");
   if (mobileDue) {
-    const parts = dueParts(quote);
+    const parts = dueParts(quote, checkoutCopy);
     document.getElementById("checkoutPageRoot")?.toggleAttribute("data-deposit", parts.length > 0);
     redraw(mobileDue, parts.map(([label, amount], index) => {
       const row = document.createElement("span");
       row.className = index === 0 ? "flex justify-between gap-3 font-semibold" : "flex justify-between gap-3";
       appendTextElement(row, "span", "", label);
-      appendTextElement(row, "span", "", amount);
+      appendTextElement(row, "span", "", currencyFmt(amount, quote));
       return row;
     }));
   }

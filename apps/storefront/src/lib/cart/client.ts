@@ -62,6 +62,7 @@ import type { AddOnRowsShown } from "@/lib/add-on-row";
 
 import { numberLocale } from "@scalius/shared/locale-format";
 import { formatList } from "@scalius/shared/locale-words";
+import { dueParts } from "@/lib/checkout/due-parts";
 import { cartLineCopy } from "@/lib/cart-line-copy";
 import { longAnswerWords } from "@/lib/long-answer";
 import { readNoPaymentMethod, type NoMethodFacts } from "@/lib/checkout/no-payment-method";
@@ -857,17 +858,15 @@ function renderAddOnRows(subtotal: HTMLElement, addOns: AddOnTotals, currency: s
 }
 
 /** What the next step asks now and what comes after it, on the checkout button in place of the total; null: all of it, or no quote yet. */
-function renderButtonDue(due: CheckoutTaxQuote["due"] | null, currency: string): void {
+function renderButtonDue(quote: CheckoutTaxQuote | null): void {
   const slot = document.getElementById("submitButtonDue");
   if (!slot) return;
-  const copy = activeCheckoutCopy();
-  const parts: Array<[string, number]> = due?.type !== "deposit" ? []
-    : [[copy.dueNowText, due.now], due.laterMinor > 0 ? [copy.dueLaterText, due.later] : [copy.dueOnDeliveryText, due.onDelivery]];
+  const parts = quote ? dueParts(quote, activeCheckoutCopy()) : [];
   document.getElementById("cartPageRoot")?.toggleAttribute("data-deposit", parts.length > 0);
   redraw(slot, parts.map(([label, amount], index) => {
     const part = document.createElement("span");
     if (index === 0) part.className = "font-semibold";
-    part.textContent = `${label} ${formatMoney(amount, { code: currency })}`;
+    part.textContent = `${label} ${formatMoney(amount, { code: quote!.currencyCode })}`;
     return part;
   }));
 }
@@ -896,7 +895,7 @@ function renderAuthoritativeCartQuote(
 ): void {
   elements.taxRow?.classList.toggle("hidden", quote.taxMinor === 0);
   renderChargeRows(quote.charges ?? [], quote.currencyCode);
-  renderButtonDue(quote.due, quote.currencyCode);
+  renderButtonDue(quote);
   renderAddOnRows(elements.subtotal, addOnRowsOver(quote.subtotalMinor, quote.addOns), quote.currencyCode, true);
   latestAllowedPaymentMethods = quote.allowedPaymentMethods;
   latestNoPaymentMethod = quote.noPaymentMethod && { ...quote.noPaymentMethod, currency: quote.currencyCode, amount: quote.due.now };
@@ -1293,13 +1292,12 @@ function oneLineBlockedMessage(): string {
   const generic = activeCheckoutCopy().cartItemChangedText;
   const cartKey = Object.keys(cartValidationIssues)[0]!;
   const item = cartStore.get().items[cartKey];
-  const words = item ? cartLineIssueText(cartKey, currentCartLineView(cartKey, item, false)) : generic;
-  if (!item?.name || words === generic) return generic;
-  const name = [...item.name];
-  return `${name.length > 40 ? `${name.slice(0, 40).join("").trimEnd()}…` : item.name}: ${words}`;
+  const words = item?.name ? cartLineIssueText(cartKey, currentCartLineView(cartKey, item, false)) : generic;
+  return words === generic ? generic : refusalWordsNow()?.stoppedLineText(item!.name, words) ?? generic;
 }
 
-function cartBlockedMessage(): string {
+/** Why the cart stops; `named`: a single line by its name and its own words, where there is room for them. */
+function cartBlockedMessage(named = true): string {
   if (cartValidationGlobalError) return cartValidationGlobalError;
   if (cartIssueCount() === 0 && hasCartRuleErrors()) return activeCheckoutCopy().cartRulesBlockedText;
   if (cartIssueCount() === 0 && paymentRefusedForCart()) return paymentMessage();
@@ -1307,7 +1305,7 @@ function cartBlockedMessage(): string {
   if (count <= 0) return "";
   if (cartValidationSummaryMessage) return cartValidationSummaryMessage;
   return count === 1
-    ? oneLineBlockedMessage()
+    ? named ? oneLineBlockedMessage() : activeCheckoutCopy().cartItemChangedText
     : checkoutText(activeCheckoutCopy().cartItemsNeedAttentionText, { count });
 }
 
@@ -1320,11 +1318,12 @@ let repairWords: ReturnType<typeof setTimeout> | undefined;
  * press opens it. It never opens by itself: a page's worth of lines once
  * pushed the form away from under a buyer already typing in it. A check in
  * flight clears the needs for a moment: the bar keeps its words that long.
+ * Its two lines never grow, or the form under it would move: a single line is not named here.
  */
 function markCartRepairs(): void {
   const bar = document.querySelector("[data-fold-needs]");
   if (!bar) return;
-  const needs = Object.keys(cartStore.get().items).length > 0 && hasBlockingCartIssues() ? cartBlockedMessage() : "";
+  const needs = Object.keys(cartStore.get().items).length > 0 && hasBlockingCartIssues() ? cartBlockedMessage(false) : "";
   clearTimeout(repairWords);
   repairWords = setTimeout(() => {
     bar.closest("#cartPageRoot")?.toggleAttribute("data-cart-needs", needs !== "");
@@ -1745,20 +1744,14 @@ async function quoteCartForOrder(): Promise<boolean> {
  * total). Null: something else needs the buyer first.
  */
 async function takeMovedPrices(): Promise<string | null> {
-  const lines = Object.entries(cartValidationIssues).filter(([, issues]) => issues.length > 0);
-  const moved = lines.flatMap(([cartKey, issues]) => {
-    const item = cartStore.get().items[cartKey];
-    const price = issues.length === 1 && issues[0]!.action === "refresh_item" ? issues[0]!.currentPrice : undefined;
-    return item && typeof price === "number" ? [{ cartKey, name: item.name, from: item.price, to: price }] : [];
-  });
-  if (moved.length === 0 || moved.length < lines.length || hasCartRuleErrors() || paymentRefusedForCart()) return null;
-  const money = (amount: number) => formatMoney(amount, { code: cartCurrencyCode() });
-  const copy = cartLineCopy();
-  const said = [...moved.map(({ name, from, to }) => copy.priceMoved(name, money(from), money(to))), copy.priceMovedNext].join(" ");
-  for (const { cartKey } of moved) window.refreshCartIssueItem?.(cartKey);
+  if (hasCartRuleErrors() || paymentRefusedForCart()) return null;
+  await loadRefusalWords();
+  const moved = refusalWords?.movedPrices(cartValidationIssues, cartStore.get().items);
+  if (!moved) return null;
+  for (const cartKey of moved.keys) window.refreshCartIssueItem?.(cartKey);
   await validateCartSnapshot();
   await cartTotalsSettled();
-  return said;
+  return moved.said;
 }
 
 /** The last quote prices a line otherwise than the cart does: only the cart check can name it. */
@@ -1842,7 +1835,7 @@ async function refreshTotals() {
     }
     elements.taxRow?.classList.add("hidden");
     renderChargeRows([], currency);
-    renderButtonDue(null, currency);
+    renderButtonDue(null);
     showTotal(elements, Math.max(0, totalAmount + shippingFee - discount));
     changesSinceTotal = 0;
     // No quote, so no buyer's methods: the cart page keeps its payment step.

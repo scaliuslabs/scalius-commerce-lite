@@ -501,8 +501,8 @@ function renderItemsAndSummary(detail: AccountOrderDetail): void {
       returned ? row(returned.label, cell(returned.value, "text-foreground"), "returned") : "",
       refunded ? row(refunded.label, cell(refunded.value, "text-foreground"), "refunded") : "",
       // What was paid follows the total (gift cards are payment: one row a card), then what is left.
-      ...giftCards.map((card) => row(card.label, cell(card.value, "text-foreground"), "paid")),
-      paidInPart && giftCards.length === 0 ? row(copy.orderReceiptPaidText, cell(money(order.paidAmount), "text-foreground"), "paid") : "",
+      ...(paidInPart && giftCards.length === 0 ? [{ label: copy.orderReceiptPaidText, value: money(order.paidAmount) }] : giftCards)
+        .map((paid) => row(paid.label, cell(paid.value, "text-foreground"), "paid")),
       paidInPart
         ? row(paymentLine.balanceLabel, cell(money(paymentLine.balanceDue)), "due")
         : "",
