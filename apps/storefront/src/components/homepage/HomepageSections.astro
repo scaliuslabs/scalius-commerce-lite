@@ -160,10 +160,11 @@ const root = only
       const words = placeholderWords(entry.reason);
       return (
         <div class="contents" data-home-placeholder={entry.reason} data-home-section={entry.section.type} data-section-id={entry.section.id} data-theme-section-id={entry.section.id}>
-          <Container class="home-section">
-            <div class:list={["flex flex-col items-center justify-center gap-1 rounded-card border-2 border-dashed border-border bg-muted/40 px-6 text-center", entry.section.type === "hero" ? "min-h-56 md:min-h-72" : "min-h-32"]} role="note">
-              <p class="text-base font-semibold text-foreground">{words.title}</p>
-              <p class="max-w-md text-sm text-muted-foreground">{words.text}</p>
+          {/* One quiet row: the page around it keeps the proportions buyers see. */}
+          <Container class="home-section" style="--section-above:.5rem;--section-below:.5rem">
+            <div class="flex flex-wrap items-baseline justify-center gap-x-2 rounded-card border border-dashed border-border px-4 py-3 text-center text-sm" role="note">
+              <p class="font-semibold text-foreground">{words.title}</p>
+              <p class="text-muted-foreground">{words.text}</p>
             </div>
           </Container>
         </div>
