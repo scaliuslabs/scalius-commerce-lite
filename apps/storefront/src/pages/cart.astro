@@ -572,12 +572,12 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
           aria-controls="orderSummaryBody"
           aria-expanded="false"
           data-part="fold-toggle"
-          class="flex min-h-12 w-full items-center justify-between gap-3 rounded-control border border-border bg-card px-4 py-3 text-start text-sm font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring group-data-[summary=open]:mb-3 lg:hidden group-data-[cart-state=empty]:hidden"
+          class="flex min-h-12 w-full items-center justify-between gap-3 rounded-control border border-border bg-card px-4 py-2 text-start text-sm font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring group-data-[summary=open]:mb-3 lg:hidden group-data-[cart-state=empty]:hidden"
         >
           <span class="flex items-center gap-1.5">
             <span class="group-data-[summary=open]:hidden group-data-cart-needs:hidden">{foldWords.show}</span>
             {/* Lines that need fixing: the cart script's words for them stand here until they are fixed (lib/cart/client.ts). */}
-            <span class="hidden text-destructive group-data-cart-needs:inline group-data-[summary=open]:hidden!" data-fold-needs></span>
+            <span class="hidden text-xs text-destructive group-data-cart-needs:line-clamp-2 group-data-[summary=open]:hidden!" data-fold-needs></span>
             <span class="hidden group-data-[summary=open]:inline">{foldWords.hide}</span>
             <svg class="size-4 shrink-0 transition-transform group-data-[summary=open]:rotate-180" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
               <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.17l3.71-3.94a.75.75 0 1 1 1.08 1.04l-4.25 4.5a.75.75 0 0 1-1.08 0l-4.25-4.5a.75.75 0 0 1 .02-1.06Z" clip-rule="evenodd" />

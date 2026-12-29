@@ -54,7 +54,6 @@ export const PAGE_PHRASES = {
     "customizationSurchargeText",
     "decreaseQuantityText",
     "deliveryCountryUnavailableText",
-    "deliveryModePickupText",
     "deliveryRequiredText",
     "discountAlreadyAppliedText",
     "discountAlreadyUsedText",
