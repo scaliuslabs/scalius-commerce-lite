@@ -202,6 +202,14 @@
   }
 }
 
+/* Four controls or more fill a small computer's line: the title keeps the one above them, whatever the font's width,
+   so the page does not move when the font arrives. */
+@container catalog-band (width < 72rem) {
+  .catalog-band-heading:has(~ .catalog-band-tools > :nth-child(4)) {
+    flex-basis: 100%;
+  }
+}
+
 /* Between a column of departments and one of filters the controls keep one line: the chosen order says what it is, its label is only heard. */
 @container catalog-band (width < 32rem) {
   .catalog-band-tools:not([data-every-width], .catalog-boutique-tools) label[for^="sortBy"] {
