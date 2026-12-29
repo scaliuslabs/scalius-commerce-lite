@@ -157,7 +157,7 @@ If your provider takes the money only when you ask (an execute or capture call),
 
 | `kind` | Carries | Effect |
 | --- | --- | --- |
-| `confirmed` | The provider-authenticated `amountMinor` and `currency` | The money is paid. |
+| `confirmed` | The provider-authenticated `amountMinor` and `currency`, and the attempt it came from: `correlationId`, or the `providerRef` that `createSession` answered | The money is paid, and that attempt is over. An event that names no attempt pays the order too, but staff go on seeing the attempt as open. |
 | `authorized` | The same; `heldUntil` when you know when the hold ends | The money is held and counts as nothing paid until a capture. |
 | `processing` | No amount | The provider is still completing it (a bank debit that settles in days). The order is held for it, for at most 14 days, until `confirmed` or `failed`. |
 | `failed`, `cancelled` | `correlationId`, or an authorization's `providerRef` | Releases that attempt or that hold. |
