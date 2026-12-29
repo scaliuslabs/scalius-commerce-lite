@@ -212,7 +212,7 @@ function CustomerCell({ order }: { order: OrderListItem }) {
       {order.customerPhone ? (
         <span className="flex min-w-0 items-center gap-1">
           <Line text={formatPhone(order.customerPhone)} className="min-w-0 font-mono text-muted-foreground" />
-          <span className="-my-3 shrink-0 sm:pointer-fine:-my-1">
+          <span className="-mx-2 -my-3 shrink-0 sm:pointer-fine:mx-0 sm:pointer-fine:-my-1">
             <LazyFraudCheckIndicator phone={order.customerPhone} customerName={order.customerName} countryCode={order.shippingCountryCode} compact />
           </span>
         </span>

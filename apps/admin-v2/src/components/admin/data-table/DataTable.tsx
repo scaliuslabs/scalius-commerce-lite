@@ -186,8 +186,16 @@ export function DataTable<TData extends TableRowData>({
     const rendered = resultsRef.current?.querySelector("table");
     const frame = rendered?.parentElement;
     if (!rendered || !frame || !layout.canHideMore || width === 0) return;
-    if (rendered.scrollWidth > frame.clientWidth + 1) setExtraHidden({ width, count: extra + 1 });
-    // Re-measure when the width, the columns shown or the rows change.
+    const measure = () => {
+      if (rendered.scrollWidth > frame.clientWidth + 1) setExtraHidden({ width, count: extra + 1 });
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    // What a cell draws later (a tree's indents, the Bangla font) widens the table under the same rows.
+    const observer = new ResizeObserver(measure);
+    observer.observe(rendered);
+    return () => observer.disconnect();
+    // Again when the width, the columns shown or the rows change.
   }, [layout.canHideMore, layout.visible.length, width, extra, rows]);
   const columns = layout.visible;
   const visibleColumnCount = columns.length;
