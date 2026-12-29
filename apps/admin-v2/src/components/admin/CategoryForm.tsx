@@ -1,4 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
+import { SideColumn } from "~/components/admin/resource/Page";
 import { presenceKey } from "~/lib/realtime/store";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -235,7 +236,7 @@ export function CategoryForm({ defaultValues, isEdit = false, publishReadiness }
           />
         </div>
 
-        <div className="min-w-0 space-y-4">
+        <SideColumn first={
           <Card>
             <CardHeader>
               <CardTitle>{t("status")}</CardTitle>
@@ -262,6 +263,7 @@ export function CategoryForm({ defaultValues, isEdit = false, publishReadiness }
               ) : null}
             </CardContent>
           </Card>
+        }>
           <Card>
             <CardHeader>
               <CardTitle>{t("organization")}</CardTitle>
@@ -298,7 +300,7 @@ export function CategoryForm({ defaultValues, isEdit = false, publishReadiness }
               />
             </CardContent>
           </Card>
-        </div>
+        </SideColumn>
       </div>
     </FormContainer>
   );

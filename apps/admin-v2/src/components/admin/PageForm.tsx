@@ -1,4 +1,5 @@
 import { useCallback } from "react";
+import { SideColumn } from "~/components/admin/resource/Page";
 import { presenceKey } from "~/lib/realtime/store";
 import { useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
@@ -216,7 +217,7 @@ export function PageForm({ defaultValues, isEdit = false, contentType = "page", 
           />
         </div>
 
-        <div className="min-w-0 space-y-4">
+        <SideColumn first={
           <Card>
             <CardHeader>
               <CardTitle>{t("visibility")}</CardTitle>
@@ -252,7 +253,7 @@ export function PageForm({ defaultValues, isEdit = false, contentType = "page", 
               ) : null}
             </CardContent>
           </Card>
-
+        }>
           {isArticle ? (
             <Card>
               <CardHeader>
@@ -309,7 +310,7 @@ export function PageForm({ defaultValues, isEdit = false, contentType = "page", 
             <LazyCustomFieldsCard ownerType="page" ownerId={defaultValues.id} canEdit={canSave} />
           ) : null}
           {isEdit && defaultValues?.id && !isArticle ? <AppResourceCards target="page" id={defaultValues.id} /> : null}
-        </div>
+        </SideColumn>
       </div>
     </FormContainer>
   );

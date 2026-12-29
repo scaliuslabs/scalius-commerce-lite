@@ -1,4 +1,5 @@
 import { presenceKey } from "~/lib/realtime/store";
+import { SideColumn } from "~/components/admin/resource/Page";
 import { useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -190,7 +191,7 @@ export function BrandForm({ defaultValues }: { defaultValues?: BrandFormInput })
           />
         </div>
 
-        <div className="min-w-0 space-y-4">
+        <SideColumn first={
           <Card>
             <CardHeader>
               <CardTitle>{t("status")}</CardTitle>
@@ -211,6 +212,7 @@ export function BrandForm({ defaultValues }: { defaultValues?: BrandFormInput })
               {committed ? <ViewOnStoreButton path={`/brands/${committed}`} label={t("viewOnStore")} /> : null}
             </CardContent>
           </Card>
+        }>
           <Card>
             <CardHeader>
               <CardTitle>{t("sortOrder")}</CardTitle>
@@ -228,7 +230,7 @@ export function BrandForm({ defaultValues }: { defaultValues?: BrandFormInput })
           </Card>
           {defaultValues?.id ? <LazyCustomFieldsCard ownerType="brand" ownerId={defaultValues.id} canEdit={canSave} /> : null}
           {defaultValues?.id ? <AppResourceCards target="brand" id={defaultValues.id} /> : null}
-        </div>
+        </SideColumn>
       </div>
     </FormContainer>
   );

@@ -37,6 +37,7 @@ import {
   useSaveScope,
 } from "./shared/SaveBar";
 import { PageHeader } from "./resource/PageHeader";
+import { SideColumn } from "./resource/Page";
 import { ReadOnlyNotice } from "./resource/ReadOnlyNotice";
 import { appActionKey, useAppActionRunner } from "./apps/ui/AppActions";
 import { AppResourceCards } from "./apps/ui/AppResourceCards";
@@ -635,12 +636,11 @@ function ProductEditor({
               <fieldset disabled={readOnly} className="min-w-0"><LazyProductSearchListing form={form} disabled={readOnly} /></fieldset>
               </CardRows>
             </div>
-            {/* On phones the status comes first; the rest of the side column follows the main cards.
-                A flex gap, not space-y: space-y's margins would stack on the grid's gap once the column is `contents`. */}
-            <div className="flex min-w-0 flex-col gap-4 max-lg:contents">
-              <fieldset disabled={readOnly} className="min-w-0 space-y-4 max-lg:order-first">
+            <SideColumn first={
+              <fieldset disabled={readOnly} className="min-w-0">
                 <ProductStatusCard form={form} isEdit={isEdit} getStorefrontPath={getStorefrontPath} readOnly={readOnly} />
               </fieldset>
+            }>
               <fieldset disabled={readOnly} className="min-w-0 space-y-4">
               <PublishingCard form={form} readOnly={readOnly} />
               <OrganizationCard form={form} categories={categories} brandName={brandName} readOnly={readOnly} />
@@ -658,7 +658,7 @@ function ProductEditor({
               {isEdit && productId ? <RelatedObjectsCard records={relatedObjects} /> : null}
               {isEdit && productId ? <AppResourceCards target="product" id={productId} /> : null}
               </fieldset>
-            </div>
+            </SideColumn>
           </div>
           </KitSkuIdsContext.Provider>
           </ProductEditorSlotsContext.Provider>

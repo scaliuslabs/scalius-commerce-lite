@@ -77,7 +77,7 @@ export function PageHeader({ title, backTo, backLabel, backOnlyWithoutPanel = fa
       {secondary || primary ? (
         // A record page (it has a back arrow) puts its secondary actions on their own line
         // on phones, so the title and meta line keep the width.
-        <div data-slot="page-actions" className={cn("flex flex-wrap items-center gap-2", backTo && secondary && "max-sm:basis-full")}>
+        <div data-slot="page-actions" className={cn("flex flex-wrap items-center gap-2 empty:hidden", backTo && secondary && "max-sm:basis-full")}>
           {folded ? <FoldedActions label={t("moreActions")}>{actions}</FoldedActions> : actions}
           {primaryAction}
         </div>

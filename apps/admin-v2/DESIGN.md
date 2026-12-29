@@ -278,7 +278,7 @@ The harness selects by the `data-slot` names the shared components carry (`page-
 | ID | Rule | Check |
 | --- | --- | --- |
 | P1 | Header: back link, title, status badges, one meta line ("Placed Oct 8 at 3:42 PM · Online store"), then secondary actions, "More actions", previous/next. | review |
-| P2 | Two columns from 1024px: main ⅔ (the record's content), side ⅓ (status, organization, notes). On phones the side column's status card comes first, the rest after. | harness → at 1440: side / main width = 0.5 ±0.05 |
+| P2 | Two columns from 1024px: main ⅔ (the record's content), side ⅓ (status, organization, notes). Below 1024px the side column's status card comes first, the rest after the main cards (`SideColumn`). | harness → at 1440: side / main width = 0.5 ±0.05 |
 | P3 | One composer per purpose: a record has one place to write a team note. | review |
 | P4 | Save is only in the contextual save bar (and Cmd/Ctrl+S). No second Save at the page bottom. | harness → no visible `main` button named Save while `[data-save-bar]` exists |
 | P5 | A create page shows its create action (save bar or a footer primary) before the first edit. | review |
