@@ -636,7 +636,9 @@ export function buildStorefrontTokenCss(tokens: StorefrontThemeTokens): Record<s
     "theme-button-radius": corners.pill ? "9999px" : rem(corners.control),
     ...Object.fromEntries(widths.flatMap((width, at) => [
       [`theme-gutter-${width}`, rem(grid.margin[at]!)],
-      [`theme-grid-gap-${width}`, `${rem(grid.gap[at]![1])} ${rem(grid.gap[at]![0])}`],
+      // Across and down, each a length of its own: an app's stylesheet may reckon with either.
+      [`theme-grid-gap-${width}`, rem(grid.gap[at]![0])],
+      [`theme-grid-row-gap-${width}`, rem(grid.gap[at]![1])],
     ])),
     "theme-container-width": rem(grid.page),
     "theme-section-gap-phone": rem(grid.section[0]),

@@ -36,7 +36,9 @@ export function cardReadsOfTheme(value: string | null | undefined): CardReads {
     const theme = parseStoredStorefrontThemeDocument(value);
     if (!theme) return NO_CARD_READS;
     const { settings, fields } = theme.blocks.card;
-    return { facts: settings.facts !== "none" || theme.apps?.skins?.product_card !== undefined, fields: fields ?? [] };
+    // A listing left to its goods shows them as rows where they have facts, so it reads them to know.
+    const byFacts = ["auto", "rows"].includes(theme.blocks.listing.layout.variant);
+    return { facts: settings.line !== "none" || byFacts || theme.apps?.skins?.product_card !== undefined, fields: fields ?? [] };
 }
 
 /** The same in a statement of its own, for a list whose reads carry no theme. */

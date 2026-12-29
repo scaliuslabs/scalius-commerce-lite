@@ -27,6 +27,7 @@ export const STOREFRONT_HOST_CSS_VARIABLES = [
   // Shape and size: `--radius` is a control's corner.
   "--radius", "--theme-card-radius", "--theme-sheet-radius", "--theme-button-radius", "--theme-container-width",
   "--theme-gutter-phone", "--theme-gutter-tablet", "--theme-gutter-desktop", "--theme-grid-gap-phone", "--theme-grid-gap-tablet", "--theme-grid-gap-desktop",
+  "--theme-grid-row-gap-phone", "--theme-grid-row-gap-tablet", "--theme-grid-row-gap-desktop",
   "--theme-section-gap-phone", "--theme-section-gap-desktop",
   "--theme-image-ratio",
   // Surfaces and the colour roles beyond the palette.

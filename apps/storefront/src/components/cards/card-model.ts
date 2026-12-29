@@ -9,7 +9,6 @@ import type { Product } from "@/lib/api";
 import { formatMoney } from "@/lib/currency";
 import { formatDiscountBadge } from "@/components/product/lib/pricing-engine";
 import { getProductImageSrcSet, getProductImageUrl, hasProductImage, resolveProductImageUrl } from "@/lib/product-media";
-import { htmlToPlainText } from "@scalius/shared/html-sanitize";
 import { isUnrenderedMediaOriginal } from "@scalius/shared/media-variants";
 import { CARD_KEY_SPECS_MAX } from "@scalius/shared/card-facts";
 import { priceLineClaim } from "@scalius/shared/money";
@@ -188,7 +187,7 @@ export function productCardModel(
     (product.customization?.fields.length ?? 0) === 0;
   return {
     name: product.name,
-    words: nonEmpty(htmlToPlainText(product.description ?? ""))?.slice(0, 160) ?? null,
+    words: nonEmpty(product.cardFacts?.words) ?? null,
     condition: cardCondition(product.productCondition) ? storefrontCopy(storefrontLanguage(pageLanguage())).card.condition[product.productCondition!] : null,
     // A listing filtered by a colour opens the product in that colour.
     href: `/products/${product.slug}${product.chosenVariantId ? `?variant=${encodeURIComponent(product.chosenVariantId)}` : ""}`,
