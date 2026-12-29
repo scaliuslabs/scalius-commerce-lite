@@ -496,7 +496,7 @@ export async function startStorefrontGallery({ port = DEFAULT_GALLERY_PORT, host
           response.writeHead(302, { Location: `${target.pathname}${target.search}${target.search ? "&" : "?"}__gallery_entry=${encodeURIComponent(id)}`, "Cache-Control": "no-store" });
           return response.end();
         }
-        const html = await finalizeHtml(await rendered.text(), plan.page, fixtureApiUrl, id);
+        const html = (await finalizeHtml(await rendered.text(), plan.page, fixtureApiUrl, id)).replace("</head>", `${plan.before}</head>`);
         response.writeHead(rendered.status === 200 ? 200 : rendered.status, {
           "Content-Type": "text/html; charset=utf-8",
           "Cache-Control": "no-store",

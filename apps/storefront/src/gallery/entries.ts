@@ -47,6 +47,7 @@ import {
 import { ARABIC_TEXT, BANGLA_LONG, cardProduct, type ProductScenario } from "./fixtures";
 import { fixtureProductSoldOut, GALLERY_KIT, galleryCartSeed, galleryCustomerCart, type GalleryCartSeed } from "./cart-seed";
 import { SECTION_CONTENT } from "./section-content";
+import type { GalleryPaying, GalleryPayingPage } from "./paying";
 import { settingVariants, settingChoices, settingWith, type SettingsSchema } from "./variants";
 import { NOOR_ID, noorLandingSections, noorTheme } from "./noor";
 import { combinationEntry } from "./combinations";
@@ -59,7 +60,9 @@ export type GalleryPage =
   /** The buyer's own account page (signed out: its sign-in view), where a theme's chrome may draw. */
   | "account"
   /** The account's own pages as a signed-in buyer gets them (gallery/account.ts), and a guest's claim thread. */
-  | GalleryAccountPage;
+  | GalleryAccountPage
+  /** The payment step, the payment page, the receipt and the account order of an order paid in parts or by a kept card (gallery/paying.ts). */
+  | GalleryPayingPage;
 
 /** The account's pages the rendered gate draws under a theme's look (every page `PRIVATE_PAGE_ROUTES.account` names but its orders and an order, which the sample account and its own tests draw). */
 export const GALLERY_ACCOUNT_PAGES = [
@@ -86,6 +89,8 @@ export interface GalleryScenario {
   productContent?: boolean;
   /** Checkout readiness refuses the inline COD form. */
   checkout?: "no-cod";
+  /** A part is due now, or the payment keeps the buyer's card (gallery/paying.ts). */
+  paying?: GalleryPaying;
   /** The page's presence: `bn` (the root speaks Bangla) or `ar` (an Arabic, RTL subfolder). */
   locale?: "bn" | "ar";
   /** The listing's results: a large catalogue (default), none, or a few. */
@@ -764,6 +769,24 @@ function privatePageEntries(): GalleryEntry[] {
   return entries;
 }
 
+/** Paying a part now or with a kept card: from the cart to the order after it, in both languages and looks. */
+function payingEntries(): GalleryEntry[] {
+  const pages = {
+    cart: ["deposit", "advance"], "paying-checkout": ["deposit", "advance", "keeps", "keeps-deposit"],
+    "paying-pay": ["deposit", "keeps", "keeps-deposit"], "paying-receipt": ["deposit"], "paying-account-order": ["deposit"],
+  } as const satisfies Partial<Record<GalleryPage, readonly GalleryPaying[]>>;
+  const themes = { store: baseTheme(), noor: noorTheme(baseTheme()) };
+  return (Object.entries(pages) as Array<[keyof typeof pages, readonly GalleryPaying[]]>).flatMap(([page, cases]) => cases.flatMap((paying) => (["en", "bn"] as const).flatMap((language) => (["store", "noor"] as const).map((look) => {
+    const theme = clone(themes[look]);
+    // Both schemes: the audit draws the light one, `prefers-color-scheme: dark` the other.
+    theme.tokens = { ...theme.tokens, colorScheme: "system", darkColors: theme.tokens.darkColors ?? storefrontDarkPalette(theme.tokens.colors) };
+    return {
+      id: entryId("paying", page.replace("paying-", ""), paying, language, look), family: `paying:${page.replace("paying-", "")}`, title: `Paying (${paying}), ${page}, ${language}, ${look}`, page, theme, focus: MAIN,
+      scenario: { paying, delivering: true, ...(page === "cart" ? { cart: language === "bn" ? "bangla" as const : "three" as const } : {}), ...(language === "bn" ? { locale: "bn" as const, product: "bangla" as const } : {}), ...(look === "noor" ? { noor: "active" as const, menu: "compact" as const } : {}) },
+    };
+  }))));
+}
+
 function localeEntries(): GalleryEntry[] {
   const base = baseTheme();
   const rtl = clone(base);
@@ -948,6 +971,7 @@ export function galleryEntries(): GalleryEntry[] {
     ...noorSectionEntries(),
     ...pageEntries(),
     ...privatePageEntries(),
+    ...payingEntries(),
     ...localeEntries(),
   ];
   const seen = new Set<string>();

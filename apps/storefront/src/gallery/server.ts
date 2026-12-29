@@ -10,6 +10,7 @@ import { resolveStorefrontTheme } from "@scalius/shared/storefront-theme";
 import { answerFixtureApi, entryTheme, galleryApiBase, galleryStoreShape, GALLERY_API_PREFIX, unansweredReads } from "./api";
 import { galleryEntries, galleryEntry, GALLERY_ACCOUNT_PAGES, type GalleryEntry, type GalleryPage } from "./entries";
 import { GALLERY_ACCOUNT_SESSION, GALLERY_CLAIM, GALLERY_PAID_ORDER_ID, GALLERY_THREAD_ID } from "./account";
+import { GALLERY_PAYING_ORDER_ID, payingSession, PAYING_STRIPE_STUB } from "./paying";
 import { getOrderReceiptCookieName } from "../lib/order-receipt-cookie";
 import { galleryCartSeed } from "./cart-seed";
 import { installGalleryListingApp } from "./listing-app-extension";
@@ -69,11 +70,17 @@ const PAGES: Record<GalleryPage, { module: string; path: (entry: GalleryEntry) =
   "account-gift-cards": { module: "/src/pages/account/gift-cards.astro", path: () => "/account/gift-cards", params: () => ({}) },
   "account-downloads": { module: "/src/pages/account/downloads.astro", path: () => "/account/downloads", params: () => ({}) },
   "account-warranties": { module: "/src/pages/account/warranties.astro", path: () => "/account/warranties", params: () => ({}) },
+  "paying-checkout": { module: "/src/pages/checkout.astro", path: () => "/checkout", params: () => ({}) },
+  "paying-pay": { module: "/src/pages/pay/index.astro", path: () => `/pay?orderId=${GALLERY_PAYING_ORDER_ID}`, params: () => ({}) },
+  "paying-receipt": { module: "/src/pages/order-success.astro", path: () => `/order-success?orderId=${GALLERY_PAYING_ORDER_ID}&result=success`, params: () => ({}) },
+  "paying-account-order": { module: "/src/pages/account/orders/[id].astro", path: () => `/account/orders/${GALLERY_PAYING_ORDER_ID}`, params: () => ({ id: GALLERY_PAYING_ORDER_ID }) },
   "warranty-claim": { module: "/src/pages/warranty-claims/[orderId]/[claimId].astro", path: () => `/warranty-claims/${GALLERY_CLAIM.orderId}/${GALLERY_CLAIM.claimId}`, params: () => ({ ...GALLERY_CLAIM }) },
 };
 
-/** What a signed-in buyer's request carries (a guest's claim thread: the order's receipt proof). */
-const accountHeaders = (page: GalleryPage): Record<string, string> => page === "warranty-claim"
+/** What a buyer's own page asks for: the order's receipt proof (a guest's claim thread, an order being paid) or the account's session. */
+const accountHeaders = (page: GalleryPage): Record<string, string> => page === "paying-pay" || page === "paying-receipt"
+  ? { cookie: `${getOrderReceiptCookieName(GALLERY_PAYING_ORDER_ID)}=chk_gallery_receipt_proof` }
+  : page === "warranty-claim"
   ? { cookie: `${getOrderReceiptCookieName(GALLERY_CLAIM.orderId)}=chk_gallery_receipt_proof` }
   : { cookie: GALLERY_ACCOUNT_SESSION };
 
@@ -89,6 +96,8 @@ export interface GalleryRenderPlan {
   body: string | null;
   params: Record<string, string>;
   runtime: Record<string, unknown>;
+  /** What stands before the page's own scripts: the tab's hand-off to the payment step, and a card form that opens no other host. */
+  before: string;
 }
 
 /** How the server renders one entry: the real page module, its URL and request runtime. */
@@ -103,15 +112,20 @@ export function galleryRenderPlan(id: string, origin: string): GalleryRenderPlan
     entry,
     page: page.module,
     url: `${origin}${presence ? `/${presence}${path === "/" ? "" : path}` : path}`,
-    headers: entry.page.startsWith("sample-") ? { cookie: GALLERY_PREVIEW_COOKIE } : (GALLERY_ACCOUNT_PAGES as readonly string[]).includes(entry.page) ? accountHeaders(entry.page) : {},
+    headers: entry.page.startsWith("sample-") ? { cookie: GALLERY_PREVIEW_COOKIE } : (GALLERY_ACCOUNT_PAGES as readonly string[]).includes(entry.page) || entry.page.startsWith("paying-") ? accountHeaders(entry.page) : {},
     body: page.form?.() ?? null,
     params: page.params(entry),
+    before: entry.scenario.paying
+      ? `<script>${PAYING_STRIPE_STUB}for(const [key,value] of Object.entries(${JSON.stringify(payingSession(entry)).replaceAll("<", "\\u003C")}))sessionStorage.setItem(key,value)</script>`
+      : "",
     runtime: {
       PUBLIC_API_URL: `${galleryApiBase(origin, entry.id)}/api/v1`,
       PUBLIC_API_BASE_URL: galleryApiBase(origin, entry.id),
       STOREFRONT_URL: origin,
       CDN_DOMAIN_URL: new URL(origin).host,
       STORE_TIME_ZONE: "Asia/Dhaka",
+      // The payment page reads an order with the store's own token (the fixture API takes any).
+      ...(entry.page === "paying-pay" ? { API_TOKEN: "gallery" } : {}),
       inflightReads: new Map(),
       ...(presence ? { MARKET_PRESENCE: presence } : {}),
     },

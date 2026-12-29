@@ -4,6 +4,7 @@
  * envelope. An unknown read answers 404 and is recorded, so the gallery
  * index can show what a page asked for and did not get.
  */
+import { BANGLA_CHECKOUT_LANGUAGE_DATA } from "@scalius/shared/checkout-language";
 import {
   HOME_PRODUCT_LIST_LIMIT,
   homeSectionRequests,
@@ -14,6 +15,7 @@ import {
 import { GALLERY_ACCOUNT_PAGES, type GalleryEntry } from "./entries";
 import { galleryAccountAnswer } from "./account";
 import { fixtureProductSoldOut, GALLERY_CUSTOMER, GALLERY_KIT } from "./cart-seed";
+import { payingAnswer, payingCheckoutConfig, payingQuoteFacts } from "./paying";
 import {
   BANGLA_STORE_NAME,
   FIXTURE_POLICIES,
@@ -183,6 +185,7 @@ const RESOLVED_ADDRESSES: Record<string, Record<string, string>> = {
  */
 async function browserPostAnswer(entry: GalleryEntry, path: string, request: Request): Promise<unknown | null> {
   if (request.method !== "POST") return null;
+  if (path === "/api/v1/orders/payment-view") return payingAnswer(entry, path) ?? null;
   if (path === "/api/v1/abandoned-checkouts") return { saved: true };
   if (!entry.scenario.addressApp) return null;
   const body = (await request.json().catch(() => ({}))) as { id?: string };
@@ -478,7 +481,9 @@ export const unansweredReads = new Map<string, Set<string>>();
 
 function answer(entry: GalleryEntry, path: string, search: URLSearchParams): unknown {
   // The account's pages: the signed-in buyer's own reads (gallery/account.ts).
-  if ((GALLERY_ACCOUNT_PAGES as readonly string[]).includes(entry.page)) {
+  const paying = payingAnswer(entry, path);
+  if (paying !== undefined) return paying;
+  if ((GALLERY_ACCOUNT_PAGES as readonly string[]).includes(entry.page) || entry.page === "paying-account-order") {
     const own = galleryAccountAnswer(path.replace(/^\/api\/v1/, ""));
     if (own !== undefined) return own;
   }
@@ -497,6 +502,7 @@ function answer(entry: GalleryEntry, path: string, search: URLSearchParams): unk
   if (path === "/api/v1/shipping-methods") return { shippingMethods: entry.scenario.delivering ? deliveringMethods(entry) : fixtureShippingMethods() };
   if (path === "/api/v1/checkout/config") {
     const gateways = entry.scenario.checkout === "no-cod" ? [] : [{ id: "cod", name: "Cash on delivery", countries: ["BD"] }];
+    if (entry.scenario.paying) return { ...payingCheckoutConfig(entry), checkoutReadiness: { status: "ready", issues: [], hasActiveShippingMethod: true, hasActiveDeliveryHierarchy: true } };
     // A store that delivers: a Bangladesh zone serves every address and a city has its thanas, so Place order is on.
     // A store that asks for its terms to be accepted (`requireTerms`): the required box, not the sentence.
     const terms = entry.scenario.requireTerms ? { requireTermsAcceptance: true } : {};
@@ -579,7 +585,8 @@ function answer(entry: GalleryEntry, path: string, search: URLSearchParams): unk
   if (path === "/api/v1/locations/zones") return [{ id: "dhanmondi", name: "Dhanmondi" }, { id: "gulshan", name: "Gulshan" }];
   if (path === "/api/v1/locations/areas") return [];
   if (path === "/api/v1/locations/cities") return [{ id: "dhaka", name: "Dhaka" }, { id: "chattogram", name: "Chattogram" }, { id: "sylhet", name: "Sylhet" }];
-  if (path === "/api/v1/checkout-languages/active") return { language: null };
+  // A Bangla store's checkout speaks Bangla, as the API serves a store's one checkout language; any other has none saved.
+  if (path === "/api/v1/checkout-languages/active") return { language: entry.scenario.locale === "bn" ? { id: "bn", name: "বাংলা", code: "bn", languageData: BANGLA_CHECKOUT_LANGUAGE_DATA, fieldVisibility: { showOrderNotesField: true, showAreaField: true }, isActive: true, isDefault: true } : null };
   if (path === "/api/v1/navigation/categories") return fixtureCategoryTree();
   if (path === "/api/v1/navigation") return fixtureMenu();
   const rules = /^\/api\/v1\/address-rules\/([A-Z]{2})$/.exec(path);
@@ -673,6 +680,7 @@ async function taxQuote(entry: GalleryEntry, request: Request) {
     deliveryMethodKind: method ? "delivery" : null, requiresShipping: method !== null, pickup: null,
     allowedPaymentMethods: entry.scenario.checkout === "no-cod" ? [] : ["cod"],
     due: { type: "full", nowMinor: totalMinor, now: totalMinor / 100, onDeliveryMinor: 0, onDelivery: 0, laterMinor: 0, later: 0 }, noPaymentMethod: entry.scenario.checkout === "no-cod" ? { reason: "store", atLeast: null, atMost: null } : null,
+    ...(entry.scenario.paying ? payingQuoteFacts(entry, totalMinor) : {}),
     items,
     // The customer's protected accounts: the add-on's summary row, as the cart check answers it.
     ...(entry.scenario.customer === "protected" ? { addOns: customerAddOns(items.filter((item) => item.variantId === GALLERY_CUSTOMER.account.variantId).reduce((sum, item) => sum + item.quantity, 0)) } : entry.scenario.longWords ? { addOns: longWordAddOns() } : {}),
