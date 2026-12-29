@@ -36,7 +36,7 @@ export const orderDeliveryMessageMessages = defineMessages({
     removed: "Message removed",
     removeTitle: "Remove the message for {name}?",
     removeBody: "The buyer will no longer see it in their account.",
-    closedNote: "Write the buyer a note about an item, shown in their account.",
+    closedNote: "A note about an item, shown in the buyer's account.",
     showLines: "Write a message",
   },
   bn: {
@@ -73,7 +73,7 @@ export const orderDeliveryMessageMessages = defineMessages({
     removed: "বার্তা সরানো হয়েছে",
     removeTitle: "{name}-এর বার্তা সরাবেন?",
     removeBody: "কাস্টমার আর নিজের অ্যাকাউন্টে এটি দেখতে পাবেন না।",
-    closedNote: "কোনো আইটেম নিয়ে কাস্টমারকে নোট লিখুন, তাঁর অ্যাকাউন্টে দেখা যাবে।",
+    closedNote: "আইটেম নিয়ে নোট, কাস্টমারের অ্যাকাউন্টে দেখা যাবে।",
     showLines: "মেসেজ লিখুন",
   },
 });
