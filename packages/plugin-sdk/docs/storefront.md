@@ -212,10 +212,8 @@ A header or footer skin may declare `buyerPages: true` to draw on the buyer's ow
 
 | Name | Draws | Renders when |
 | --- | --- | --- |
-| `description` | The store's details tabs: the description, the merchant's extra tabs and the key features (when the buy form does not list them). Draw `descriptionHtml` yourself or place this module, never both; without it the store draws the other tabs below. | The product has any of them, even where the theme's template lists no description module |
+| `description` | The description, its key features first, and the merchant's own headings each as a row. Draw `descriptionHtml` yourself or place this module, never both; without it the store draws the other headings below. | The product has any of them, even where the theme's template lists no description module |
 | `spec_table` | The specification table | The product has specifications |
-| `key_attributes` | The key-spec highlights | The table has more rows than key specs |
-| `about_bullets` | "About this item": the key features | The theme's buy box does not list the features (`<BuyForm />` does then) |
 | `content_blocks`, `compare_similar`, `policies` | The content blocks, compare with similar items, the store's policies | The product or store has them |
 | `recently_viewed` | This browser's recently viewed products | The template lists it; it holds no space until the browser fills it, so place it below the fold |
 
@@ -728,7 +726,7 @@ Every list of values a skin or a component reads may gain members in any release
 | `STOREFRONT_KIT_DELIVERY_KINDS` | How a kit's item reaches the buyer | say nothing for a kind you do not know |
 | `STOREFRONT_PRODUCT_ERRORS` | Why the buy form refused an add | treat a code you do not know as `failed` |
 | `StorefrontAvailability` | A buyer's availability band | treat an unknown value as `untracked`: show no stock word |
-| `StorefrontHeaderData.phoneNavigation.menu` | The phone menu drawer | treat an unknown value as `accordion` |
+| `StorefrontHeaderData.phoneNavigation.menu` | The phone menu | treat an unknown value as `accordion` |
 | `StorefrontHeaderData.page.lead.kind` | The homepage's lead unit | treat a lead of a kind you do not know as none (`null`) |
 | `StorefrontBuyerInput.type` | A buyer input's control | leave an input of a type you do not know to the buy form's `inputs` part |
 | `StorefrontListingPage.kind` | What a listing lists | treat an unknown value as `collection` |

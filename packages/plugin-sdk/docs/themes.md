@@ -56,7 +56,7 @@ Each part is a pure function of three inputs: the settings the merchant chose, t
 | You need | Read it from | Never |
 | --- | --- | --- |
 | The store's name and logo | `data.store.name`, `data.store.logo` and `data.store.darkLogo` (header and footer), `data.store.footerLogo`, `context.store.name`, `context.store.logo` and `context.store.darkLogo` (every part) | A wordmark, your app's name, the header's markup |
-| The merchant's footer words | `data.store.tagline`, `data.store.about` (blank lines separate its paragraphs), `data.store.copyright ?? data.store.name` after © (footer) | Text settings of your own for them: the words would vanish under your theme |
+| The merchant's footer words | `data.store.about` (blank lines separate its paragraphs), `data.store.name` after © (footer) | Text settings of your own for them: the words would vanish under your theme |
 | Social profiles | `data.store.social` (footer): `url`, `label`, `icon`, `network`, `id`, in the merchant's order | Your own profile URLs, icon uploads or artwork settings |
 | Specifications, key specs | `product.specifications` (product page), `card.keySpecs` | Comparing a `label`: ask by `key` |
 | The store's product modules (spec table, details tabs, content blocks) in your layout | `<ProductModule name="spec_table" />`, `<ProductModule name="description" />` in a product skin | Moving the store's markup with an island |
@@ -80,7 +80,7 @@ Every header and footer skin gets `data.store`: `name`, `logo` (`StorefrontImage
 | --- | --- |
 | A header | `logo` on light pages, `darkLogo` on dark ones when there is one. Draw both, load both eagerly, and show one [by the page's scheme](#7-every-language-and-logical-css) |
 | A footer that follows the page | `footerLogo ?? logo` on light pages; on dark ones `darkLogo`, or that logo knocked out in white |
-| A footer that is always dark (Noor's) | `footerLogo` as it is, else `darkLogo`, else `logo` knocked out in white |
+| A footer that is always dark | `footerLogo` as it is, else `darkLogo`, else `logo` knocked out in white |
 
 Wrong: every store that installs the theme shows your wordmark.
 
@@ -175,7 +175,7 @@ A store that just installed your theme may have no products, categories, collect
 | In the projection | On a new store |
 | --- | --- |
 | `data.menu`, `data.categories`, footer `data.menus`, `data.policies`, `data.store.social` | `[]` |
-| `data.store.logo`, `darkLogo`, `context.store.logo`, `context.store.darkLogo`, `footerLogo`, `phone`, `email`, `address`, `tagline`, `about`, `copyright`, `data.announcement` | `null` |
+| `data.store.logo`, `darkLogo`, `context.store.logo`, `context.store.darkLogo`, `footerLogo`, `phone`, `email`, `address`, `about`, `data.announcement` | `null` |
 | A `products` setting, a section's `products.cards`, a listing's `cards` | `[]` |
 | An `image` setting | `null` |
 | A card's `image`, `hoverImage`, `compareAt`, `rating` | `null` |
@@ -263,7 +263,7 @@ A template sets tokens, blocks, which skins draw the units (`apps.skins`), the h
 
 **Private pages.** `privatePages` designs the cart page, the cart drawer and the payment step (an arrangement of the store's parts), and gives the cart page, the payment step, the receipt, the account and the phone tab bar their look (typed tokens), with your words and icons. No script, markup, stylesheet or section of yours runs on those pages. The drawer opens over public pages: it takes no tokens, and its look comes from your stylesheet ([Design the buyer's private pages](private-pages.md)). An arranged payment step (`privatePages.pages.checkout`) replaces `blocks.checkout`. The receipt and the account take their layout choices in `blocks`.
 
-**The phone bottom bar** is `blocks.mobileNav` as `{ "variant": "bottom-tabs", "settings": { "tabs": [...], "drawer": "accordion" } }` with 3 to 5 tabs in your order. Left out, it is the store's: Home, Categories, Offers, Account. It never shows where the buyer is paying. Its look is [the phone tab bar's tokens](private-pages.md#the-phone-tab-bar), not your stylesheet. A tab is one of:
+**The phone bottom bar** is `blocks.mobileNav` as `{ "variant": "bottom-tabs", "settings": { "tabs": [...] } }` with 3 to 5 tabs in your order. `{ "variant": "menu", "settings": {} }` is the menu sheet alone. It never shows where the buyer is paying. Its look is [the phone tab bar's tokens](private-pages.md#the-phone-tab-bar), not your stylesheet. A tab is one of:
 
 - a store destination, `{ "kind": "home" }` (also `categories`, `offers`, `search`, `compare`, `cart`, `account`), whose page, words and icon are the store's;
 - a link, `{ "kind": "link", "label": "News", "icon": { "source": "store", "name": "news" }, "href": "/blog" }`. The label is at most 24 characters and translatable. The icon is one of the store's (`STOREFRONT_MOBILE_TAB_ICONS`) or a file of your own app, `{ "source": "app", "app": "<your app id>", "file": "icons/support.svg" }`; another app's file is refused (`foreign_asset`). `href` is a path of the store. A save refuses a repeated tab (`tab_repeated`) and a link that leaves the store (`tab_link_external`).
@@ -335,7 +335,7 @@ You declare nothing extra. What makes an update land well:
 
 - **Set every value your look needs in the first release.** What you set later for the first time is a value the store already has of its own, so the update asks the merchant instead of improving it.
 - **A value you leave out is no opinion.** Drop a skin's or your own section's setting from the template and a merchant who changed it keeps theirs, unasked; one who did not gets the setting's default.
-- **Add a language any time.** Stores on your theme are offered it in one line ("Noor now speaks Bangla: your own words stay"). It fills only sentences the merchant has not translated.
+- **Add a language any time.** Stores on your theme are offered it in one line ("Showroom now speaks Bangla: your own words stay"). It fills only sentences the merchant has not translated.
 - **Keep section ids and the template id.** Homepage sections match by `id`, and a store matches your release by `<app id>/<template id>`; a new id is a new section or template. `scalius-plugin validate --previous <your last release.zip>` warns when one changes or disappears.
 - **Keep what merchants filled in.** A section, a skin or a setting your release no longer has takes their words, pictures and choices out of sight. The same command names each one. Keep it, or tell merchants in your release notes where it went.
 - **Change what you mean to change.** Tokens, a block's fields, a section's settings and a private page's tokens merge one value at a time. These are each one value, taken whole and only where the merchant left them as you shipped them: a private page's arrangement; a label, with all its languages; an icon; any list (tabs, product modules, a receipt's cards); a layout; and an object whose `variant`, `type`, `kind`, `app`, `layout` or `style` changed.
