@@ -1307,6 +1307,11 @@ function shapeCss(page: PrivatePageKey, tokens: Record<string, Values>, context:
     ...Object.keys(tokens).filter((target) => target.startsWith("ui.")).sort(),
     ...Object.keys(tokens).filter((target) => target.startsWith("@")).sort(),
   ];
+  // On a page or a layout node a theme paints, or painted or edged itself, a part keeps its words off its own edge.
+  const paints = (values: Values | undefined) => values !== undefined && (values.background !== undefined || values.gradient !== undefined || Number(values["border-width"] ?? 0) > 0);
+  const beneath = [tokens.page, tokens.frame, ...Object.keys(tokens).filter((target) => target.startsWith("@")).map((target) => tokens[target])].some(paints);
+  const roomy = (OPEN_PARTS[page] ?? []).filter((target) => tokens[target]?.padding === undefined && (beneath || paints(tokens[target])));
+  if (roomy.length > 0) narrow.push(`${PRIVATE_TOKEN_MODE} :where(${roomy.map((target) => `${root} ${styleOf(spec, target)!.selector}`).join(",")}){padding:var(--theme-space-inside)}`);
   for (const target of order) {
     const style = target.startsWith("@") ? null : styleOf(spec, target);
     const selector = style
@@ -1356,9 +1361,6 @@ function shapeCss(page: PrivatePageKey, tokens: Record<string, Values>, context:
       } else {
         declare(token.wide === true, selectors, token.write!(value as never));
       }
-    }
-    if (OPEN_PARTS[page]?.includes(target) && values.padding === undefined && !unseen && (values.background !== undefined || values.gradient !== undefined || Number(values["border-width"] ?? 0) > 0)) {
-      declare(false, `${PRIVATE_TOKEN_MODE} :where(${selector})`, "padding:var(--theme-space-inside)");
     }
     // What a layout node draws at its sides comes out of its own room, never out of what it holds: its side padding gives
     // way before its parts go under their floor (`100%` is the room it sits in), and what is left of it, with its

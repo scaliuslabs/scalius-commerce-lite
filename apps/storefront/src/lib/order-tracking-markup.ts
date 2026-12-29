@@ -49,7 +49,7 @@ export function orderProgressMarkup(progress: CustomerOrderProgress, text: Order
   return `<ol class="grid ${STEP_COLUMNS[steps.length] ??"grid-cols-4"} gap-pair">${steps.map((step, index) => `
     <li class="flex flex-col gap-pair" ${index === current ? 'aria-current="step"' : ""}>
       <span class="h-1.5 rounded-full ${step.done ?"bg-primary" : "bg-muted"}" aria-hidden="true"></span>
-      <span class="text-sm max-[22rem]:text-sm ${step.done ?"font-normal text-foreground" : "text-muted-foreground"}">${escapeHtml(step.label)}${step.done && index !== current ? `<span class="sr-only"> (${escapeHtml(text.done)})</span>` : ""}</span>
+      <span class="text-sm ${step.done ?"font-normal text-foreground" : "text-muted-foreground"}">${escapeHtml(step.label)}${step.done && index !== current ? `<span class="sr-only"> (${escapeHtml(text.done)})</span>` : ""}</span>
     </li>`).join("")}</ol>`;
 }
 

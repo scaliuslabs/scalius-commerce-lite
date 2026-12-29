@@ -960,7 +960,10 @@ function quotedPaymentMethodName(gateway: CheckoutConfig["gateways"][number]): s
 
 function paymentActionLabel(methodId: string): string {
   if (!checkoutConfig || !authoritativeTaxQuote) return checkoutCopy.continueText;
-  if (methodId === "cod" || isSettledAtCheckout(methodId) || isDeferredMethod(methodId)) return checkoutCopy.placeOrderText;
+  // "Place order · ৳1,500", as the cart's button says it: what is owed after gift cards, paid at the door or by invoice.
+  if (methodId === "cod" || isSettledAtCheckout(methodId) || isDeferredMethod(methodId)) {
+    return `${checkoutCopy.placeOrderText} · ${currencyFmt(quoteAmountDue(authoritativeTaxQuote).amountDue, authoritativeTaxQuote)}`;
+  }
   // What is charged is the amount due (after gift cards), never the full total; a deposit's button says so for every way of paying.
   const { due } = authoritativeTaxQuote;
   const amount = currencyFmt(due.now, authoritativeTaxQuote);

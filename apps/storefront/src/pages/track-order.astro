@@ -18,6 +18,7 @@ import StoreContact from "@/components/StoreContact.astro";
 import {
   getActiveCheckoutLanguage,
   getLayoutData,
+  getOrderReceipt,
   type CheckoutLanguageData,
   type LayoutData,
 } from "@/lib/api";
@@ -54,6 +55,10 @@ import { PRODUCT_IMAGE_FALLBACK } from "@/lib/product-media";
 
 import { shouldRejectCrossOriginCookieRequest } from "@scalius/shared/request-origin-guard";
 import { formatCount } from "@/lib/store-time-zone";
+import { getCheckoutConfig } from "@/lib/api/checkout";
+import { heldOrderReceipts } from "@/lib/order-receipt-cookie";
+import { pageWait } from "@/lib/rate-limit-wait";
+import { serverPagePath } from "@/lib/server-presence";
 import { checkoutLanguageBaseCode } from "@scalius/shared/checkout-language-format";
 import { ENGLISH_CHECKOUT_LANGUAGE_DATA } from "@scalius/shared/checkout-language";
 
@@ -72,6 +77,18 @@ const copy = checkoutLanguage?.languageData ?? ENGLISH_CHECKOUT_LANGUAGE_DATA;
 const languageCode = checkoutLanguage?.code ?? "en";
 const CHANNELS = ["email", "sms", "whatsapp"] as const;
 const isChannel = (value: unknown): value is OrderCodeChannel => CHANNELS.includes(value as OrderCodeChannel);
+
+/** The order of this reference this browser holds the receipt of, by its id; null when it holds none of it. */
+async function ownOrder(asked: string): Promise<string | null> {
+  for (const { orderId, proof } of heldOrderReceipts(Astro.request.headers.get("Cookie")).slice(-5)) {
+    if (orderId === asked) return orderId;
+    const held = await getOrderReceipt(orderId, proof).catch(() => null);
+    if (held && String(held.orderNumber ?? "") === asked) return orderId;
+  }
+  return null;
+}
+/** The shop can send a code to a phone (its chosen channels that work, Settings, Customer accounts). */
+const textsPhones = async () => (await getCheckoutConfig()).customerIdentity?.channels.some((each) => each !== "email") === true;
 
 // Emails link /track-order?order=1001 to fill the field; nothing is looked up by URL.
 let reference = normalizeOrderReference(Astro.url.searchParams.get("order")) ?? "";
@@ -95,14 +112,20 @@ if (isPost) {
   fieldErrors = getOrderLookupFieldErrors(copy, reference);
   if (intent !== "verify") fieldErrors = { ...fieldErrors, ...getOrderLookupContactError(copy, contact) };
   const lookupContact = normalizeOrderLookupContact(contact) ?? "";
+  // The device that ordered needs no code: it holds that order's receipt, which is the order's own page.
+  const own = intent === "find" && !fieldErrors.reference ? await ownOrder(reference) : null;
+  if (own) return Astro.redirect(serverPagePath(`/order-success?${new URLSearchParams({ orderId: own, view: "status" })}`), 303);
   if (!fieldErrors.reference && !fieldErrors.contact && intent === "find") {
     const result = await getOrderLookupStatus(Astro.request, reference, lookupContact);
     if (result.ok) status = result.data;
     else if (result.failure.status === 404) fieldErrors = { reference: copy.trackOrderNotFoundText };
     else {
       failed = true;
-      offerCode = result.failure.status === 429;
-      message = offerCode
+      // A code goes to the order's own contact: offered only where the shop can reach one of the kind that was typed.
+      const limited = result.failure.status === 429;
+      offerCode = limited && (lookupContact.includes("@") || (await textsPhones()));
+      needsStoreContact = true;
+      message = limited
         ? getOrderCodeFailureText(copy, result.failure, "send", copy.trackOrderUnavailableText)
         : copy.trackOrderUnavailableText;
     }
@@ -127,7 +150,9 @@ if (isPost) {
     } else {
       failed = true;
       const refusal = describeOrderCodeSendRefusal(copy, result.failure, copy.trackOrderUnavailableText, copy.trackOrderCodeSentText);
-      message = refusal.message;
+      message = refusal.codeSent && refusal.resendAfterSeconds > 0
+        ? `${refusal.message} ${checkoutText(copy.orderCodeResendInText, { time: pageWait(refusal.resendAfterSeconds) })}`
+        : refusal.message;
       codeStep = refusal.codeSent;
       needsStoreContact = refusal.needsStoreContact;
     }
