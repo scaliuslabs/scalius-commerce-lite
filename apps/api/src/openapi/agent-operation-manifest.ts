@@ -873,6 +873,17 @@ export function parseAgentOperationMetadata(
   return metadata;
 }
 
+/**
+ * What an operation's body is. One no agent calls (a browser's upload)
+ * declares no transport, so its own contract says when it takes files: such
+ * a body is left whole for its route (`replaysFirstResponse` reads only JSON).
+ */
+function bodyTransport(operation: Record<string, unknown>, declared: AgentOperationTransport): AgentOperationTransport {
+  const body = isRecord(operation.requestBody) && isRecord(operation.requestBody.content) ? Object.keys(operation.requestBody.content) : [];
+  if (declared !== "json" || body.length === 0 || body.includes("application/json")) return declared;
+  return body.includes("multipart/form-data") ? "multipart" : "octet-stream";
+}
+
 function parseRbac(value: unknown, operationLabel: string): AgentOperationRbac {
   if (!isRecord(value) || typeof value.type !== "string") {
     throw new Error(`${operationLabel} is missing x-scalius-rbac metadata.`);
@@ -1239,7 +1250,7 @@ export function buildAgentOperationManifest(
         idempotency: metadata.idempotency,
         revision: metadata.revision,
         batch: metadata.batch,
-        transport: metadata.transport,
+        transport: bodyTransport(operation, metadata.transport),
         maxResponseBytes: metadata.maximumResponseBytes,
         maxRequestBytes: metadata.maxRequestBytes,
         sensitiveOutput: metadata.sensitiveOutput,
