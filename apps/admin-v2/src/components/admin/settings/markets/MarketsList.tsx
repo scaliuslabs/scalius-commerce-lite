@@ -15,7 +15,7 @@ import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table";
 import { usePermissions } from "~/contexts/PermissionContext";
-import { useMediaQuery } from "~/hooks/use-media-query";
+import { useIsMobile } from "~/hooks/use-mobile";
 import { getLocale, useMessages } from "~/i18n";
 import { settingsMarketsMessages } from "~/i18n/settings-markets";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
@@ -102,7 +102,7 @@ export function MarketsList() {
   const canEdit = hasPermission(ADMIN_PERMISSIONS.SETTINGS_MARKETS_EDIT) || hasPermission(ADMIN_PERMISSIONS.SETTINGS_GENERAL_EDIT);
   const { data, isError, refetch } = useQuery(marketsQueryOptions());
   const [creating, setCreating] = useState(false);
-  const phone = useMediaQuery("(max-width: 639px)");
+  const phone = useIsMobile();
 
   if (isError) return <SettingsLoadFailure title={t("loadFailed")} onRetry={refetch} />;
   if (!data) return <SettingsCardLoading />;

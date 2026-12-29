@@ -78,9 +78,9 @@ export function OrderStatusSelector({
       onClick={isMenuRequested ? undefined : requestMenuOpen}
       onKeyDown={isMenuRequested ? undefined : handleKeyDown}
       // The badge keeps its size on every row and screen; the press area around it is 44px on touch (C6).
-      className="group/status -my-3 flex min-h-11 min-w-6 cursor-pointer items-center outline-none disabled:cursor-default sm:pointer-fine:-my-0.5 sm:pointer-fine:min-h-6"
+      className="group/status -my-3 flex min-h-11 min-w-6 cursor-pointer items-center rounded-lg disabled:cursor-default sm:pointer-fine:-my-0.5 sm:pointer-fine:min-h-6"
     >
-      <span className={cn(badgeVariants({ variant }), "group-hover/status:opacity-80 group-focus-visible/status:ring-2 group-focus-visible/status:ring-ring")}>
+      <span className={cn(badgeVariants({ variant }), "group-hover/status:opacity-80")}>
         {label}
         {isLoading ? <LoaderCircle aria-hidden="true" className="animate-spin" /> : <ChevronDown aria-hidden="true" />}
       </span>
