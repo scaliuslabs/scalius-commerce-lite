@@ -24,7 +24,7 @@ export function stepperView(quantity: number, moreOff = false): StepperView {
 export const STEPPER_LOOK = {
   box: "inline-flex h-control-small w-26 shrink-0 items-center rounded-control border border-input text-foreground",
   button:
-    "press press-area flex h-full min-w-0 flex-1 items-center justify-center rounded-control focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring aria-disabled:cursor-not-allowed aria-disabled:text-muted-foreground",
+    "press press-area flex h-full min-h-0 min-w-0 flex-1 items-center justify-center rounded-control focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring aria-disabled:cursor-not-allowed aria-disabled:text-muted-foreground",
   count: "pointer-events-none flex w-8 shrink-0 items-center justify-center text-sm font-semibold tabular-nums",
 } as const;
 
