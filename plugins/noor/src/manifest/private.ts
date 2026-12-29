@@ -4,8 +4,7 @@
 // One white page: what the buyer fills in stands on it without a box, what he
 // pays stands on the soft ground, a line stands round what he may press, and
 // the text face at 600 heads every group. Corners stay the merchant's own
-// (Style, Corners): no box names one. The cart page is the whole order for
-// cash on delivery, so it names no steps; country and language wait at the end.
+// (Style, Corners): no box names one. Country and language wait at the end.
 
 const heading = { font: "body", weight: "600", size: 20, leading: "snug" } as const;
 const title = { font: "heading", weight: "400", size: 28, leading: "snug" } as const;
@@ -45,23 +44,6 @@ const chrome = { background: "background", border: "border", "border-width": 0 }
 export const privatePages = {
   controls: "footer",
   icons: { "cart.empty": { app: "scalius.noor", file: "icons/bag.svg" }, "drawer.empty": { app: "scalius.noor", file: "icons/bag.svg" } },
-  pages: {
-    cart: {
-      layout: [
-        { type: "part", part: "notices" },
-        { type: "layout", layout: "columns", children: [
-          { type: "layout", layout: "stack", children: [
-            { type: "layout", layout: "fold", children: [
-              { type: "part", part: "lines" }, { type: "part", part: "summary" }, { type: "part", part: "discount" }, { type: "target", target: "cart.page.summary" },
-            ] },
-            { type: "target", target: "cart.page.below" },
-            { type: "part", part: "empty" },
-          ] },
-          { type: "part", part: "details" },
-        ] },
-      ],
-    },
-  },
   tokens: {
     cart: {
       ...fields, ...money, ...dialogs, ...orderLine,
