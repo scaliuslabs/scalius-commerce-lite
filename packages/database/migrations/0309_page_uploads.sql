@@ -87,17 +87,18 @@ BEGIN
   SELECT RAISE(ABORT, 'buyer_upload_immutable');
 END;
 --> statement-breakpoint
--- Nothing is kept for a person whose data was erased, also when their form was on its way.
+-- Nothing is kept for a person whose data was erased, or who was deleted for good, also when their form was on its way.
 CREATE TRIGGER `buyer_uploads_erased_owner_blocked`
 BEFORE INSERT ON `buyer_uploads`
-WHEN NEW.`target` = 'page' AND EXISTS (
-  SELECT 1 FROM `customers` WHERE `customers`.`erased_at` IS NOT NULL AND (`customers`.`id` = NEW.`customer_id` OR `customers`.`id` IN (
+WHEN NEW.`target` = 'page' AND (
+  (NEW.`customer_id` IS NOT NULL AND NOT EXISTS (SELECT 1 FROM `customers` WHERE `customers`.`id` = NEW.`customer_id`))
+  OR EXISTS (SELECT 1 FROM `customers` WHERE `customers`.`erased_at` IS NOT NULL AND (`customers`.`id` = NEW.`customer_id` OR `customers`.`id` IN (
     SELECT `orders`.`customer_id` FROM `orders` WHERE `orders`.`id` = NEW.`order_id`
     UNION SELECT `orders`.`account_owner_customer_id` FROM `orders` WHERE `orders`.`id` = NEW.`order_id`
-  ))
+  )))
 )
 BEGIN
   SELECT RAISE(ABORT, 'CUSTOMER_ERASED');
 END;
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (309, '0309_page_uploads', 'c2e3d4039fc6c92e947b595983db8b4cf9dfb61e6c5b7174b58dc211594e18be');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (309, '0309_page_uploads', '381a6b6ee63f9519c57f1e3dc5fb1527109161e81dcdc7305cc5caa993c0e61e');

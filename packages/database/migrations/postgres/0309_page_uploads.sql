@@ -79,11 +79,12 @@ BEGIN
   IF coalesce((NEW.target = 'page'), false) THEN
     UPDATE customers SET updated_at = updated_at WHERE id = NEW.customer_id OR id IN (SELECT customer_id FROM orders WHERE id = NEW.order_id UNION SELECT account_owner_customer_id FROM orders WHERE id = NEW.order_id);
   END IF;
-  IF NOT coalesce((NEW."target" = 'page' AND EXISTS (
-  SELECT 1 FROM "customers" WHERE "customers"."erased_at" IS NOT NULL AND ("customers"."id" = NEW."customer_id" OR "customers"."id" IN (
+  IF NOT coalesce((NEW."target" = 'page' AND (
+  (NEW."customer_id" IS NOT NULL AND NOT EXISTS (SELECT 1 FROM "customers" WHERE "customers"."id" = NEW."customer_id"))
+  OR EXISTS (SELECT 1 FROM "customers" WHERE "customers"."erased_at" IS NOT NULL AND ("customers"."id" = NEW."customer_id" OR "customers"."id" IN (
     SELECT "orders"."customer_id" FROM "orders" WHERE "orders"."id" = NEW."order_id"
     UNION SELECT "orders"."account_owner_customer_id" FROM "orders" WHERE "orders"."id" = NEW."order_id"
-  ))
+  )))
 )), false) THEN
     RETURN NEW;
   END IF;
@@ -95,4 +96,4 @@ CREATE TRIGGER "buyer_uploads_erased_owner_blocked"
 BEFORE INSERT ON "buyer_uploads"
 FOR EACH ROW EXECUTE FUNCTION scalius_compat."buyer_uploads_erased_owner_blocked_fn"();
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (309, '0309_page_uploads', 'c2e3d4039fc6c92e947b595983db8b4cf9dfb61e6c5b7174b58dc211594e18be');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (309, '0309_page_uploads', '381a6b6ee63f9519c57f1e3dc5fb1527109161e81dcdc7305cc5caa993c0e61e');
