@@ -109,8 +109,9 @@ export const CART_PLACE_SCRIPT = `(function () {
     var focused = document.activeElement;
     if (wide.matches) {
       aside.insertBefore(lines, aside.firstChild);
-      aside.appendChild(dock);
+      // What must be agreed to comes before the button it holds back.
       if (terms) aside.appendChild(terms);
+      aside.appendChild(dock);
     } else {
       grid.insertBefore(lines, form);
       if (terms) root.appendChild(terms);
