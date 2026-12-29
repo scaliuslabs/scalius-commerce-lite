@@ -16,12 +16,14 @@ import {
   HEADER_LOGO_WIDTH_STEP,
 } from "@scalius/shared/brand-presentation";
 import {
+  STOREFRONT_HEADER_TONES,
   STOREFRONT_NAVIGATION_SOURCES,
   failedFitConditions,
   storefrontBlockVariants,
   storefrontVariantSpec,
   type ResolvedStorefrontTheme,
   type ResolvedStorefrontThemeLayout,
+  type StorefrontHeaderTone,
   type StorefrontNavigationSource,
 } from "@scalius/shared/storefront-theme";
 import { SearchableSelect } from "~/components/ui/searchable-select";
@@ -29,6 +31,7 @@ import { cn } from "@scalius/shared/utils";
 import { useMessages } from "~/i18n";
 import { onlineStoreMessages } from "~/i18n/online-store";
 import { themeEditorFull } from "~/i18n/theme-editor-panes";
+import { themeSettingMessages } from "~/i18n/theme-settings";
 import type { ThemeApp } from "~/lib/api-query-options/online-store";
 import { STYLE_LABEL_SCOPE, styleTokensSpec } from "../schema-form/registry-forms";
 import { SchemaSettingsForm } from "../schema-form/SchemaSettingsForm";
@@ -36,9 +39,9 @@ import { MediaField, type MediaPreviews, type SectionMediaPreview } from "../sch
 import { BlockSettingsFields, ColorFields, FitNote, useFitReason, variantRenders, type SetTheme, type Theme } from "../theme-fields";
 import { CardStyleSketch, FooterSketch, HeaderSketch, MobileNavigationSketch, NavigationSketch, VisualChoice } from "../ThemeChoices";
 import { SwitchField } from "./ListingPanels";
-import { blockFallback, darkLogoHelp, darkLogoMissing, darkLogoOffered, lightLogoOffered, setBlockVariant, THEME_FIELD_IDS, type ThemeBlockSlot } from "../theme-settings";
+import { blockFallback, darkLogoHelp, darkLogoMissing, darkLogoOffered, headerTone, lightLogoOffered, setBlockVariant, setHeaderTone, THEME_FIELD_IDS, type ThemeBlockSlot } from "../theme-settings";
 import { TypographyCard } from "../TypographyCard";
-import { ThemeRevealContext, useThemeReveal, type ThemeRevealRequest, type ThemeSettingsGroup } from "../theme-reveal";
+import { ShowPreviewDeviceContext, ThemeRevealContext, useThemeReveal, type ThemeRevealRequest, type ThemeSettingsGroup } from "../theme-reveal";
 import { Field } from "~/components/ui/field";
 import { AppSkinSettings, type SkinSettingsPlace } from "./AppSkinSettings";
 
@@ -48,7 +51,7 @@ type MessageKey = keyof (typeof onlineStoreMessages)["en"];
 const OpenGroup = createContext<{ open: string | null | undefined; toggle: (id: string) => void } | null>(null);
 
 /** One group of settings in a panel: a heading (a toggle in Theme settings), what it is for, then its fields. */
-function SettingsGroup({ title, description, action, defaultOpen = false, name, children }: {
+function SettingsGroup({ title, description, action, defaultOpen = false, name, onOpen, children }: {
   title: ReactNode;
   /** Names the group for "setting to fix": a request for it opens the group. */
   name?: ThemeSettingsGroup;
@@ -56,6 +59,8 @@ function SettingsGroup({ title, description, action, defaultOpen = false, name, 
   action?: ReactNode;
   /** Open until the merchant opens another group. */
   defaultOpen?: boolean;
+  /** The merchant opened the group. */
+  onOpen?: () => void;
   children?: ReactNode;
 }) {
   const id = useId();
@@ -77,7 +82,10 @@ function SettingsGroup({ title, description, action, defaultOpen = false, name, 
             type="button"
             aria-expanded={open}
             aria-controls={`${id}-body`}
-            onClick={() => groups.toggle(open ? "" : id)}
+            onClick={() => {
+              groups.toggle(open ? "" : id);
+              if (!open) onOpen?.();
+            }}
             className="flex h-12 w-full items-center justify-between gap-2 px-4 text-start text-heading-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
           >
             {title}
@@ -96,19 +104,24 @@ function SettingsGroup({ title, description, action, defaultOpen = false, name, 
   );
 }
 
-/** The store-wide look beyond colours and type: header colour, spacing, width, corners, buttons, edges and photos. */
-function StyleFields({ theme, media, setDraft }: { theme: Theme; media: MediaPreviews; setDraft: SetTheme }) {
+/** The store-wide look beyond colours and type: spacing, width, corners, buttons, edges and photos. */
+function StyleFields({ theme, media, setDraft, onShowCards }: { theme: Theme; media: MediaPreviews; setDraft: SetTheme; onShowCards?: () => void }) {
   return (
     <SchemaSettingsForm
       idPrefix="theme-style"
       scope={STYLE_LABEL_SCOPE}
       spec={styleTokensSpec()}
       value={theme.tokens}
-      onChange={(tokens) => setDraft((current) => ({ ...current, tokens: { ...current.tokens, ...tokens } }))}
+      onChange={(tokens) => {
+        setDraft((current) => ({ ...current, tokens: { ...current.tokens, ...tokens } }));
+        // What only product cards show brings the preview to them.
+        if (CARD_TOKENS.some((key) => key in tokens && (tokens as Partial<Theme["tokens"]>)[key] !== theme.tokens[key])) onShowCards?.();
+      }}
       media={media}
     />
   );
 }
+const CARD_TOKENS = ["surface", "imageRatio", "imageFit"] as const;
 
 /** A block's variant picker as sketches, its fit note and its generated settings. */
 function useBlockChoice(theme: Theme, resolved: ResolvedStorefrontTheme, setDraft: SetTheme, media: MediaPreviews) {
@@ -200,7 +213,9 @@ function BrandFields({ theme, media, setDraft }: { theme: Theme; media: MediaPre
   );
 }
 
-export function ThemeSettingsPanel({ theme, resolved, media, apps, setDraft, reveal = null }: {
+export function ThemeSettingsPanel({ theme, resolved, media, apps, setDraft, reveal = null, onShowCards }: {
+  /** Brings the preview to the page's product cards: a change to them is seen where it happens. */
+  onShowCards?: () => void;
   /** Opens the group a "setting to fix" is in. */
   reveal?: ThemeRevealRequest | null;
   theme: Theme;
@@ -223,13 +238,13 @@ export function ThemeSettingsPanel({ theme, resolved, media, apps, setDraft, rev
       </SettingsGroup>
       <TypographyCard theme={theme} setDraft={setDraft} frame={SettingsGroup} />
       <SettingsGroup title={editor("styleGroup")}>
-        <StyleFields theme={theme} media={media} setDraft={setDraft} />
+        <StyleFields theme={theme} media={media} setDraft={setDraft} onShowCards={onShowCards} />
       </SettingsGroup>
       <SettingsGroup title={t("logo")} name="logo">
         <BrandFields theme={theme} media={media} setDraft={setDraft} />
       </SettingsGroup>
       {/* One card for the whole store: its facts, buy action and hover photo; its shape follows the style above. */}
-      <SettingsGroup title={t("productCards")} name="productCards">
+      <SettingsGroup title={t("productCards")} name="productCards" onOpen={onShowCards}>
         <AppSkinSettings unit="product_card" theme={theme} apps={apps} media={media} setDraft={setDraft}>
           {() => (
             <>
@@ -273,12 +288,24 @@ export function AnnouncementSettings({ theme, resolved, media, setDraft }: { the
 
 type PartProps = { theme: Theme; resolved: ResolvedStorefrontTheme; media: MediaPreviews; apps: readonly ThemeApp[]; setDraft: SetTheme };
 
-/** The header's layout and the menus it shows on computers and phones (or the app that draws the header). */
+/** The header's layout and the menus it shows on computers and phones (or the app that draws the header), and its colour, which either wears. */
 export function HeaderSettings({ theme, resolved, media, apps, setDraft }: PartProps) {
+  const words = useMessages(themeSettingMessages);
   return (
-    <AppSkinSettings unit="header" theme={theme} apps={apps} media={media} setDraft={setDraft}>
-      {(place) => <BuiltInHeaderSettings theme={theme} resolved={resolved} media={media} setDraft={setDraft} place={place} />}
-    </AppSkinSettings>
+    <div className="space-y-4">
+      <Field id="theme-header-tone" label={words("t.headerTone")}>
+        <SearchableSelect
+          id="theme-header-tone"
+          value={headerTone(theme)}
+          options={STOREFRONT_HEADER_TONES.map((tone) => ({ value: tone, label: words(`t.headerTone.${tone}`) }))}
+          onValueChange={(tone) => setDraft((current) => setHeaderTone(current, tone as StorefrontHeaderTone))}
+          triggerClassName="w-full"
+        />
+      </Field>
+      <AppSkinSettings unit="header" theme={theme} apps={apps} media={media} setDraft={setDraft}>
+        {(place) => <BuiltInHeaderSettings theme={theme} resolved={resolved} media={media} setDraft={setDraft} place={place} />}
+      </AppSkinSettings>
+    </div>
   );
 }
 
@@ -288,10 +315,11 @@ function BuiltInHeaderSettings({ theme, resolved, media, setDraft, place }: Omit
   const editor = useMessages(themeEditorFull);
   const block = useBlockChoice(theme, resolved, setDraft, media);
   const [open, setOpen] = useState<string | null | undefined>(undefined);
+  const showDevice = useContext(ShowPreviewDeviceContext);
   return (
     <OpenGroup.Provider value={{ open, toggle: (id) => setOpen(id || null) }}>
       {/* The groups run edge to edge of the panel; inside the fallback, of its box. */}
-      <div className={place === "alone" ? "-mx-4 -mt-4" : place === "below" ? "-mx-4 border-t border-border" : "-mx-3 -mb-3 border-t border-border"}>
+      <div className={place === "alone" ? "-mx-4 border-t border-border" : place === "below" ? "-mx-4 border-t border-border" : "-mx-3 -mb-3 border-t border-border"}>
       <SettingsGroup title={editor("headerLayoutGroup")} defaultOpen>
         <VisualChoice
           label={t("header")}
@@ -305,6 +333,7 @@ function BuiltInHeaderSettings({ theme, resolved, media, setDraft, place }: Omit
       </SettingsGroup>
       <SettingsGroup
         title={t("menuStyle")}
+        onOpen={() => showDevice?.("desktop")}
         description={<>{t("menuStyleHelp")} <Link to="/admin/online-store/navigation" className="text-link hover:underline">{t("editMenus")}</Link></>}
       >
         <Field id="theme-navigation-source" label={t("menuSource")}>
@@ -339,7 +368,7 @@ function BuiltInHeaderSettings({ theme, resolved, media, setDraft, place }: Omit
         {block.fitNote("desktopNav", "navigation")}
         {block.fields("desktopNav")}
       </SettingsGroup>
-      <SettingsGroup title={t("menuStylePhone")}>
+      <SettingsGroup title={t("menuStylePhone")} onOpen={() => showDevice?.("phone")}>
         <VisualChoice
           label={t("menuStylePhone")}
           value={theme.blocks.mobileNav.variant}

@@ -18,7 +18,7 @@ export function groupFindings(results) {
     if (finding.crop) group.crops.push(finding.crop);
     groups.set(key, group);
   }
-  for (const group of groups.values()) group.shows = whatShows(group, results);
+  for (const group of groups.values()) group.shows = group.rule === "silent-setting" ? [] : whatShows(group, results);
   return [...groups.values()].sort((a, b) => Object.keys(DESIGN_RULES).indexOf(a.rule) - Object.keys(DESIGN_RULES).indexOf(b.rule) || b.ids.length - a.ids.length);
 }
 

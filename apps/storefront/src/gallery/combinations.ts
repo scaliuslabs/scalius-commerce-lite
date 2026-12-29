@@ -401,6 +401,8 @@ function rowTheme(row: CombinationRow, index: number): StorefrontThemeDocument {
     }
   }
   const colors = colours(row.colours!, theme);
+  // The customiser's one choice of the header's colour (theme-settings.ts `setHeaderTone`), unless the row names the header's own.
+  if (row["token.headerTone"] && !row.header) theme.blocks.header = settingWith(theme.blocks.header, "settings.rowTone", row["token.headerTone"] === "light" ? "page" : "header");
   theme.tokens = { ...theme.tokens, colors, darkColors: storefrontDarkPalette(colors), colorScheme: row.scheme as "light" | "dark" };
   if (row["navigation.source"]) theme.blocks.navigation = { ...theme.blocks.navigation, source: row["navigation.source"] as typeof theme.blocks.navigation.source };
   if (row.toolbar && row.toolbar !== "chosen") theme.blocks.listing = { ...theme.blocks.listing, toolbar: (row.toolbar === "all" ? Object.keys(STOREFRONT_LISTING_TOOLBAR) : []) as typeof theme.blocks.listing.toolbar };
@@ -409,7 +411,8 @@ function rowTheme(row: CombinationRow, index: number): StorefrontThemeDocument {
   product.sticky = { phone: (row["sticky.phone"] ?? product.sticky.phone) as typeof product.sticky.phone, desktop: (row["sticky.desktop"] ?? product.sticky.desktop) as typeof product.sticky.desktop };
   if (theme.blocks.topBar.variant !== "none") theme.blocks.topBar = settingWith(theme.blocks.topBar, "settings.text", WORDS.announcement[locale]);
   theme.blocks.footer = settingWith(settingWith(theme.blocks.footer, "settings.tagline", WORDS.tagline[locale]), "settings.about", index % 2 ? WORDS.tagline[locale] : "");
-  if (row["checkout.summary"]) theme.blocks.checkout = { summary: row["checkout.summary"], paymentChoices: row["checkout.payment"] } as typeof theme.blocks.checkout;
+  if (row["checkout.summary"]) theme.blocks.checkout = settingWith(theme.blocks.checkout, "summary", row["checkout.summary"]);
+  if (row["checkout.payment"]) theme.blocks.checkout = settingWith(theme.blocks.checkout, "paymentChoices", row["checkout.payment"]);
   if (row["receipt.layout"]) theme.blocks.receipt = { ...theme.blocks.receipt, layout: row["receipt.layout"] as typeof theme.blocks.receipt.layout };
   if (row["account.navigation"]) theme.blocks.account = { navigation: row["account.navigation"] } as typeof theme.blocks.account;
   const arrangement = row["cart.summary"] && !noor ? privateCartPresetArrangement(row["cart.summary"] as (typeof PRIVATE_CART_PRESETS)[number]) : null;
@@ -446,7 +449,53 @@ function rowScenario(row: CombinationRow, index: number): GalleryScenario {
   };
 }
 
-const COMBINATION_ID = /^pair-(\d+)-(\d+)$/;
+/**
+ * One setting changed at a time over a theme as it ships, on every page and
+ * at every size where it is on screen: a change no page shows is a setting
+ * that says nothing. The base itself is the row without `setting`.
+ */
+export interface SingleChange { id: string; row: CombinationRow; setting: string | null; ground: string }
+const SETTINGS = /^(?:token\.|topBar|header$|desktopNav|mobileNav|footer|card\.|listing|gallery|buyBox\.|noor_|navigation\.|toolbar|sticky\.|cart\.|checkout\.|receipt\.|account\.)/;
+function noorDefault(setting: string): boolean {
+  const [name = "", level] = setting.split("=");
+  const [skin, key] = name.split(".");
+  const field = NOOR_EXTENSION.skins.find(({ id }) => id === skin)?.settings.find((each) => each.key === key) as { default?: unknown } | undefined;
+  return field?.default !== undefined && String(field.default) === level;
+}
+
+/** What a setting stands on: alone it is another setting's silence, not its own. */
+const WITH: ReadonlyArray<[RegExp, CombinationRow]> = [
+  [/^listing\.band=inline/, { "listing.filters.style": "bar-dropdowns" }],
+  [/^listing\.(?:band=beside-filters|filters\.(?:ruled|searchPlacement))/, { "listing.filters.style": "sidebar-dense" }],
+  [/^listing\.(?:links|phoneBanner)/, { toolbar: "all" }],
+  [/^noor_header\.transparent_home/, { "noor_hero.layout": "overlay" }],
+];
+/** The store's own parts that Noor draws instead: their settings wait, folded, for the day it does not. */
+const DRAWN_BY_NOOR = /^(?:gallery|buyBox\.)/;
+let singles: SingleChange[] | null = null;
+export function singleChanges(): SingleChange[] {
+  if (singles) return singles;
+  singles = (["store", "noor"] as const).flatMap((look) => (["home", "category", "search", "product", "cart", "sample-checkout", "sample-receipt", "sample-account"] as const).flatMap((page) => ([360, 1280] as const).flatMap((width) => {
+    const place: Place = { page, look, width };
+    const base: CombinationRow = {
+      page, look, width: String(width), state: "top", locale: "en", scheme: "light", colours: "own", menu: "large",
+      ...(page === "home" ? { home: "shelf" } : page === "product" ? { product: "electronics", below: "all" } : page === "cart" ? { cart: "three" } : {}),
+    };
+    const changes = combinationFactors().filter((factor) => SETTINGS.test(factor.name) && !(look === "noor" && DRAWN_BY_NOOR.test(factor.name))).flatMap((factor) =>
+      factor.levels.filter((level) => factor.shows(place, level)).map((level) => {
+        const setting = `${factor.name}=${level}`;
+        const ground = { ...base, ...WITH.find(([pattern]) => pattern.test(setting))?.[1] };
+        return { setting, ground, row: { ...ground, [factor.name]: level } };
+      }))
+      // The theme's own value, written or left out, is no change.
+      .filter(({ setting, ground, row }) => !noorDefault(setting) && JSON.stringify(rowTheme(row, 0)) !== JSON.stringify(rowTheme(ground, 0)));
+    const grounds = new Map([base, ...changes.map(({ ground }) => ground)].map((ground) => [JSON.stringify(ground), ground]));
+    return [...[...grounds.values()].map((row) => ({ setting: null, row, ground: row })), ...changes].map(({ setting, row, ground }) => ({ id: "", setting, row, ground: JSON.stringify(ground) }));
+  }))).map((change, index) => ({ ...change, id: `one-0-${index}` }));
+  return singles;
+}
+
+const COMBINATION_ID = /^(pair|one)-(\d+)-(\d+)$/;
 const entries = new Map<string, GalleryEntry>();
 
 /** `pair-<seed>-<row>` as a gallery entry, made on request (every server process answers every id). */
@@ -455,8 +504,9 @@ export function combinationEntry(id: string): GalleryEntry | null {
   if (!match) return null;
   const known = entries.get(id);
   if (known) return known;
-  const index = Number(match[2]);
-  const row = combinations(Number(match[1])).rows[index];
+  const one = match[1] === "one";
+  const index = one ? 0 : Number(match[3]);
+  const row = one ? singleChanges()[Number(match[3])]?.row : combinations(Number(match[2])).rows[index];
   if (!row) return null;
   const theme = rowTheme(row, index);
   const parsed = storefrontThemeDocumentSchema.safeParse(theme);

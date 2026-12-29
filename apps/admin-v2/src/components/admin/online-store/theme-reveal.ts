@@ -52,3 +52,9 @@ export const PreviewColorSetContext = createContext<{
   set: StorefrontThemeColorSet;
   setSet: (set: StorefrontThemeColorSet) => void;
 } | null>(null);
+
+/**
+ * Shows the preview on a phone or a computer: a group of settings that only
+ * one of them shows opens on it, so a choice there is never without effect.
+ */
+export const ShowPreviewDeviceContext = createContext<((device: "phone" | "desktop") => void) | null>(null);

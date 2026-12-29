@@ -118,7 +118,7 @@ export const MUTATIONS = {
     why: "a padding token writes a hundred times its value: the theme adds screens above Place order",
     rewrites: [
       rewrite(TOKENS, "write: (value: number) => `padding:min(${value}px,4vw)`", "write: (value: number) => `padding:${value * 100}px`"),
-      rewrite(TOKENS, "declare(false, selectors, `padding:max(min(${value as number}px,4vw),${room}px)`);", "declare(false, selectors, `padding:${(value as number) * 100}px`);"),
+      rewrite(TOKENS, "declare(false, selectors, `padding:max(min(${value as number}px,4vw),${room}px)${inner}`);", "declare(false, selectors, `padding:${(value as number) * 100}px`);"),
     ],
     cases: [DEPTH],
     expect: /^depth: the theme adds \d+px above Place order/,
@@ -166,7 +166,7 @@ export const MUTATIONS = {
     why: "no row for an app's node kinds and tones, no inherited words, and text-foreground keeps the palette's colour: dark words in a dark line",
     rewrites: [
       rewrite(TOKENS, "        ui([node.target], parent);\n", "\n"),
-      rewrite(TOKENS, "{color:inherit;--focus-ring-color:var(--pt-r)}", "{--focus-ring-color:var(--pt-r)}"),
+      rewrite(TOKENS, "{color:inherit;--focus-ring-color:var(--pt-r);--focus-ring-ink:var(--pt-r)}", "{--focus-ring-color:var(--pt-r)}"),
       rewrite(TOKENS, '...["text-foreground", "text-card-foreground", "text-primary-foreground", "text-destructive-foreground"].map(', '...["text-card-foreground", "text-primary-foreground", "text-destructive-foreground"].map('),
     ],
     cases: [B2],

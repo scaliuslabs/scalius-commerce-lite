@@ -35,11 +35,13 @@ export function sectionSettingSpec(type: StorefrontSectionType): SettingSpec {
 
 /** A block variant's settings spec (always an object; empty when the variant has none). */
 export function blockSettingSpec(slot: StorefrontBlockSlot, variant: string): ObjectSpec {
-  return described(`block:${slot}:${variant}`, storefrontVariantSpec(slot, variant).settings) as ObjectSpec;
+  const settings = storefrontVariantSpec(slot, variant).settings;
+  // Whether the header wears its colour is one choice with the colour itself (theme-settings.ts `setHeaderTone`).
+  return described(`block:${slot}:${variant}`, slot === "header" ? (settings as unknown as { omit(keys: object): unknown }).omit({ rowTone: true }) : settings) as ObjectSpec;
 }
 
-/** The store-wide look beyond colours and type: every token here gets its control in Theme settings, Style. */
-const STYLE_TOKENS = { headerTone: true, density: true, radius: true, buttonShape: true, surface: true, imageRatio: true, imageFit: true } as const;
+/** The store-wide look beyond colours and type: every token here gets its control in Theme settings, Style (the header's colour stands with the header). */
+const STYLE_TOKENS = { density: true, radius: true, buttonShape: true, surface: true, imageRatio: true, imageFit: true } as const;
 export const STYLE_LABEL_SCOPE: LabelScope = ["t"];
 export function styleTokensSpec(): SettingSpec {
   return described("tokens:style", storefrontThemeTokensSchema.pick(STYLE_TOKENS));

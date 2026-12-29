@@ -698,6 +698,8 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
               <span class="group-data-[delivery-mode=pickup]:hidden">{copy.shippingText}</span>
               <span class="hidden group-data-[delivery-mode=pickup]:inline">{copy.deliveryModePickupText}</span>
               <span id="shippingCost" class="text-end font-medium tabular-nums text-foreground">—</span>
+              {/* What an unknown price waits for, in place of the dash (the styles below pick it): the city, then the thana. */}
+              {shipsToBangladesh && ["city", "zone"].map((level) => <span class="hidden" data-delivery-waits={level}>{level === "city" ? copy.selectCityPlaceholder : copy.selectZonePlaceholder}</span>)}
             </div>
             <p id="shippingProgress" class="hidden text-sm text-primary" role="status"></p>
             <div id="discountLines" class="space-y-1" data-summary-row="discount"></div>
@@ -1239,8 +1241,10 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
       #cartPageRoot[data-cart-prepaint="items"][data-cart-state="loading"] [data-part="lines-clear"] { display: block; visibility: hidden; }
       #cartPageRoot:has(#checkoutFormCard.hidden) [data-part="dock"] { display: none; }
       #cashPaymentNote:not([hidden]) + span::before { content: "·"; margin-inline-end: 0.375rem; }
-      /* What the delivery price waits for is a hint, not an amount. */
-      #cartPageRoot[data-delivery-to-come] #shippingCost { font-weight: 400; color: inherit; }
+      /* The delivery price waits for a place of the store's list: its row says which (the thanas open once a city is chosen), not a dash. */
+      #cartPageRoot[data-delivery-to-come][data-delivery-mode="delivery"]:not(:has([data-country-block][hidden] [data-location-fields])) #shippingCost { display: none; }
+      #cartPageRoot[data-delivery-to-come][data-delivery-mode="delivery"]:not(:has([data-country-block][hidden] [data-location-fields], select[name="zone"]:enabled)) [data-delivery-waits="city"],
+      #cartPageRoot[data-delivery-to-come][data-delivery-mode="delivery"]:not(:has([data-country-block][hidden] [data-location-fields])):has(select[name="zone"]:enabled) [data-delivery-waits="zone"] { display: inline; }
       /* One line under the phone: what is wrong with it, or why it is asked. */
       #customerPhone-field:has(#customerPhone-error:not(.hidden, :empty)) > #customerPhone-help { display: none; }
       /* Focus moved by keyboard is never left under the docked Place order. */

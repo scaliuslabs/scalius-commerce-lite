@@ -260,6 +260,9 @@ function listing(entry: GalleryEntry, search: URLSearchParams) {
   const prices = finiteProducts?.map((product) => product.discountedPrice);
   return {
     products: catalogProducts(entry, Math.min(limit, Math.max(0, total - offset)), offset),
+    // The shelves of a category's landing: some of each sub-category's own products (categoryDetail's children).
+    ...(search.get("shelfPreview") === "true" && size === "large" && total >= 24
+      ? { shelfProducts: catalogProducts(entry, 24).map((product, index) => ({ ...product, subcategoryId: `cat-0-${Math.floor(index / 6)}` })) } : {}),
     pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
     priceRange: prices ? { min: prices.length ? Math.min(...prices) : 0, max: prices.length ? Math.max(...prices) : 0 } : { min: 250, max: 98500 },
     facets: finiteProducts ? [] : size === "large" ? fixtureFacets() : [],

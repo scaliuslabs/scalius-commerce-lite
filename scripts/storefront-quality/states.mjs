@@ -39,8 +39,10 @@ export const STATES = {
   focus: async () => "reached",
   menu: async (page) => ((await press(page, OPEN_MENU)) ? ((await appears(page, MENU)) ? (await settle(page), "reached") : "failed") : "absent"),
   search: async (page) => {
-    if (!(await press(page, "[data-search-open]"))) return "absent";
-    if (!(await appears(page, '[role="dialog"] input[type="search"], [role="dialog"] input'))) return "failed";
+    // A header with its field in view is typed into where it stands.
+    if (await press(page, "[data-search-open]")) {
+      if (!(await appears(page, '[role="dialog"] input[type="search"], [role="dialog"] input'))) return "failed";
+    } else if (!(await press(page, 'header input[type="search"], header [role="search"] input'))) return "absent";
     await page.keyboard.type("saree", { delay: 15 });
     await settle(page, 900);
     return "reached";
