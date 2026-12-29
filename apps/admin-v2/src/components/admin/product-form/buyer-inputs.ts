@@ -5,6 +5,7 @@ import {
   type CustomizationFieldType,
   type CustomizationSchema,
 } from "@scalius/shared/line-properties";
+import { DATE_INPUT_LIMITS, isDateInputTime, type DateInputRules } from "@scalius/shared/line-date-input";
 import type { CreateProductInput } from "@/lib/api-query-options/products";
 
 /**
@@ -26,7 +27,35 @@ export interface BuyerInputDraft {
   price: number | null;
   /** Choices of a select, each with its own surcharge. */
   options: BuyerInputOptionDraft[];
+  /** Which days and times a date input offers. */
+  date: DateInputDraft;
 }
+
+/** `DateInputRules` as the editor types them: an empty number is not set yet, an empty `to` a time without an end. */
+export interface DateInputDraft {
+  noticeAmount: number | null;
+  noticeUnit: "days" | "hours";
+  maxDays: number | null;
+  closedWeekdays: number[];
+  times: Array<{ from: string; to: string }>;
+}
+
+export const emptyDateInput = (): DateInputDraft => ({ noticeAmount: 1, noticeUnit: "days", maxDays: 60, closedWeekdays: [], times: [] });
+
+const dateDraft = (rules: DateInputRules | undefined): DateInputDraft => rules ? {
+  noticeAmount: rules.notice.amount,
+  noticeUnit: rules.notice.unit,
+  maxDays: rules.maxDays,
+  closedWeekdays: [...rules.closedWeekdays],
+  times: rules.times.map((time) => ({ from: time.split("-")[0]!, to: time.split("-")[1] ?? "" })),
+} : emptyDateInput();
+
+const dateRules = (draft: DateInputDraft): DateInputRules => ({
+  notice: { amount: draft.noticeAmount ?? 0, unit: draft.noticeUnit },
+  maxDays: draft.maxDays ?? DATE_INPUT_LIMITS.noticeDays,
+  closedWeekdays: [...draft.closedWeekdays].sort((left, right) => left - right),
+  times: draft.times.map(({ from, to }) => (to ? `${from}-${to}` : from)).sort(),
+});
 
 interface BuyerInputOptionDraft {
   value: string;
@@ -44,13 +73,14 @@ export interface CustomizationSchemaView {
     help: string | null;
     maxLength: number | null;
     digits?: boolean;
+    date?: DateInputRules;
     price: number;
     priceMinor?: number;
     options: Array<{ value: string; label: string; price: number; priceMinor?: number }>;
   }>;
 }
 
-export const BUYER_INPUT_TYPES: readonly CustomizationFieldType[] = ["text", "textarea", "select", "checkbox"];
+export const BUYER_INPUT_TYPES: readonly CustomizationFieldType[] = ["text", "textarea", "select", "checkbox", "date"];
 
 /** The most characters a text input of this type may allow. */
 export function maxLengthLimit(type: CustomizationFieldType): number {
@@ -68,6 +98,7 @@ export function draftsFromView(view: CustomizationSchemaView | null | undefined)
     digits: field.type === "text" && field.digits === true,
     price: field.type === "select" || !field.price ? null : field.price,
     options: field.options.map((option) => ({ value: option.value, label: option.label, price: option.price || null })),
+    date: dateDraft(field.date),
   }));
 }
 
@@ -83,6 +114,7 @@ export function viewFromDrafts(drafts: readonly BuyerInputDraft[]): Customizatio
       help: draft.help.trim() || null,
       maxLength: draft.type === "text" || draft.type === "textarea" ? draft.maxLength ?? maxLengthLimit(draft.type) : null,
       ...(draft.type === "text" && draft.digits ? { digits: true } : {}),
+      ...(draft.type === "date" ? { date: dateRules(draft.date) } : {}),
       price: draft.type === "select" ? 0 : draft.price ?? 0,
       options: draft.type === "select" ? draft.options.map((option) => ({ value: option.value, label: option.label, price: option.price ?? 0 })) : [],
     })),
@@ -104,6 +136,7 @@ export function customizationInput(drafts: readonly BuyerInputDraft[]): Customiz
         return { ...base, options: draft.options.map((option) => ({ value: option.value, label: option.label.trim(), price: option.price ?? 0 })) };
       }
       if (draft.type === "checkbox") return { ...base, price: draft.price ?? 0 };
+      if (draft.type === "date") return { ...base, date: dateRules(draft.date), price: draft.price ?? 0 };
       return { ...base, maxLength: draft.maxLength ?? maxLengthLimit(draft.type), ...(draft.type === "text" ? { digits: draft.digits } : {}), price: draft.price ?? 0 };
     }),
   };
@@ -121,6 +154,7 @@ export function schemaFromDrafts(drafts: readonly BuyerInputDraft[], minorFactor
         return { ...base, type: "select", options: draft.options.map((option) => ({ value: option.value, label: option.label, priceMinor: minor(option.price) })) };
       }
       if (draft.type === "checkbox") return { ...base, type: "checkbox", priceMinor: minor(draft.price) };
+      if (draft.type === "date") return { ...base, type: "date", date: dateRules(draft.date), priceMinor: minor(draft.price) };
       return { ...base, type: draft.type, maxLength: draft.maxLength ?? maxLengthLimit(draft.type), ...(draft.type === "text" && draft.digits ? { digits: true as const } : {}), priceMinor: minor(draft.price) };
     }),
   };
@@ -131,6 +165,10 @@ export type BuyerInputIssue =
   | { field: "help"; reason: "tooLong" }
   | { field: "maxLength"; reason: "range" }
   | { field: "price"; reason: "negative" }
+  | { field: "notice"; reason: "range" | "needsTimes" }
+  | { field: "maxDays"; reason: "range" | "beforeNotice" }
+  | { field: "weekdays"; reason: "allClosed" }
+  | { field: "time"; index: number; reason: "invalid" }
   | { field: "options"; reason: "required" | "tooMany" }
   | { field: "option"; index: number; reason: "required" | "tooLong" | "duplicate" | "negative" };
 
@@ -146,6 +184,17 @@ export function buyerInputIssue(draft: BuyerInputDraft): BuyerInputIssue | null 
     if (draft.maxLength !== null && (!Number.isInteger(draft.maxLength) || draft.maxLength < 1 || draft.maxLength > limit)) {
       return { field: "maxLength", reason: "range" };
     }
+  }
+  if (draft.type === "date") {
+    const { noticeAmount, noticeUnit, maxDays, closedWeekdays, times } = draft.date;
+    const whole = (value: number | null, max: number) => value !== null && Number.isInteger(value) && value >= 0 && value <= max;
+    if (!whole(noticeAmount, noticeUnit === "hours" ? DATE_INPUT_LIMITS.noticeHours : DATE_INPUT_LIMITS.noticeDays)) return { field: "notice", reason: "range" };
+    if (noticeUnit === "hours" && times.length === 0) return { field: "notice", reason: "needsTimes" };
+    if (!whole(maxDays, DATE_INPUT_LIMITS.maxDays)) return { field: "maxDays", reason: "range" };
+    if (maxDays! < (noticeUnit === "days" ? noticeAmount! : Math.floor(noticeAmount! / 24))) return { field: "maxDays", reason: "beforeNotice" };
+    if (closedWeekdays.length === 7) return { field: "weekdays", reason: "allClosed" };
+    const index = times.findIndex(({ from, to }) => !isDateInputTime(to ? `${from}-${to}` : from));
+    if (index >= 0) return { field: "time", index, reason: "invalid" };
   }
   if (draft.type !== "select" && (draft.price ?? 0) < 0) return { field: "price", reason: "negative" };
   if (draft.type === "select") {
@@ -175,5 +224,5 @@ export function moveBuyerInput<T>(list: readonly T[], index: number, direction: 
 
 /** A new input's starting values. */
 export function emptyBuyerInput(): BuyerInputDraft {
-  return { key: "", label: "", type: "text", required: false, help: "", maxLength: null, digits: false, price: null, options: [] };
+  return { key: "", label: "", type: "text", required: false, help: "", maxLength: null, digits: false, price: null, options: [], date: emptyDateInput() };
 }

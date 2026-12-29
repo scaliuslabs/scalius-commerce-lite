@@ -15,13 +15,14 @@ import { CART_LINE_INPUT_LIMITS, LINE_ADD_ONS_MAX } from "@scalius/shared/line-i
 import { ADD_ON_DETAILS_MAX, ADD_ON_ROWS_MAX, ADD_ON_TITLE_MAX } from "@scalius/shared/add-on-totals";
 import {
   CUSTOMIZATION_FIELD_TYPES,
-  LINE_INPUT_FIELD_TYPES,
+  LINE_ANSWER_TYPES,
   LINE_INPUT_SURFACES,
   LINE_PROPERTY_INPUT_LIMITS,
   LINE_PROPERTY_REVISION_PATTERN,
   LINE_PURCHASE_OPTIONS_MAX,
 } from "@scalius/shared/line-properties";
 import { APP_SCOPED_KEY_MAX_LENGTH, PURCHASE_OPTION_ID_MAX_LENGTH, PURCHASE_OPTION_ID_PATTERN } from "@scalius/shared/plugins/ids";
+import { dateInputSchema } from "@scalius/core/modules/products";
 import { nullableTimestampSchema } from "./timestamps";
 import { appOwnedField } from "./protected";
 import { buyerText } from "@scalius/shared/buyer-text";
@@ -110,7 +111,7 @@ const addOnRowDetailsSchema = z.array(buyerText(z.string().max(ADD_ON_TITLE_MAX)
 /** A resolved buyer input as priced and frozen on the order line. */
 export const orderLinePropertySchema = z.object({
   key: z.string(),
-  type: z.enum(LINE_INPUT_FIELD_TYPES).openapi({ description: "`file`: an app's upload input; `value` is the upload ids joined by commas (`order_uploads.list` reads the files)." }),
+  type: z.enum(LINE_ANSWER_TYPES).openapi({ description: "`file`: an app's upload input; `value` is the upload ids joined by commas (`order_uploads.list` reads the files)." }),
   label: z.string(),
   value: buyerText(z.string()),
   /** What to print after the label: the choice label for selects, "Yes" for ticked boxes, "2 files" for uploads. */
@@ -170,7 +171,7 @@ export const appLineInputViewSchema = z.object({
   key: z.string(),
   label: z.string(),
   help: z.string().optional(),
-  type: z.enum(LINE_INPUT_FIELD_TYPES),
+  type: z.enum(LINE_ANSWER_TYPES),
   maxLength: z.number().int().optional(),
   digits: z.boolean().optional().openapi({ description: "`text`: numbers and nothing else; Bangla digits are saved as 0-9." }),
   options: z.array(z.object({
@@ -325,7 +326,8 @@ export const customizationViewSchema = z.object({
     /** text/textarea only; null otherwise. */
     maxLength: z.number().int().nullable(),
     digits: z.literal(true).optional().openapi({ description: "text only: numbers and nothing else; Bangla digits are saved as 0-9." }),
-    /** text/textarea/checkbox surcharge per unit, in major units; 0 for selects. */
+    date: dateInputSchema.optional().openapi({ description: "date only: which days and times can be chosen now, on the store's clock. The answer is `2027-01-05`, or `2027-01-05T14:30` and `2027-01-05T10:00-12:00` with one of `times`." }),
+    /** The surcharge per unit, in major units; 0 for selects. */
     price: z.number(),
     priceMinor: z.number().int(),
     /** select choices, each with its own surcharge; empty for other types. */

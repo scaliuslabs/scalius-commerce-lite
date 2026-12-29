@@ -1748,7 +1748,7 @@ export type StorefrontCartValidation = {
             key: string;
             label: string;
             help?: string;
-            type: 'text' | 'textarea' | 'select' | 'checkbox' | 'file';
+            type: 'text' | 'textarea' | 'select' | 'checkbox' | 'date' | 'file';
             maxLength?: number;
             /**
              * `text`: numbers and nothing else; Bangla digits are saved as 0-9.
@@ -1909,7 +1909,7 @@ export type StorefrontCartIssue = {
     cartKey?: string | null;
     productId: string;
     variantId: string | null;
-    code: 'product_unavailable' | 'variant_required' | 'variant_unavailable' | 'variant_mismatch' | 'quantity_unavailable' | 'price_changed' | 'properties_required' | 'properties_invalid' | 'confirmation_required' | 'decision_required' | 'fulfilment_unavailable' | 'purchase_option_unavailable';
+    code: 'product_unavailable' | 'variant_required' | 'variant_unavailable' | 'variant_mismatch' | 'quantity_unavailable' | 'price_changed' | 'properties_required' | 'properties_invalid' | 'confirmation_required' | 'date_unavailable' | 'decision_required' | 'fulfilment_unavailable' | 'purchase_option_unavailable';
     action: 'remove' | 'select_variant' | 'reduce_quantity' | 'refresh_item' | 'edit_properties';
     message: string;
     productName: string | null;
@@ -2002,7 +2002,7 @@ export type OrderLineProperty = {
     /**
      * `file`: an app's upload input; `value` is the upload ids joined by commas (`order_uploads.list` reads the files).
      */
-    type: 'text' | 'textarea' | 'select' | 'checkbox' | 'file';
+    type: 'text' | 'textarea' | 'select' | 'checkbox' | 'date' | 'file';
     label: string;
     value: string;
     displayValue: string;
@@ -14265,7 +14265,7 @@ export type GetApiV1StorefrontLayoutResponses = {
                     key: string;
                     label: string;
                     help?: string;
-                    type: 'text' | 'textarea' | 'select' | 'checkbox' | 'file';
+                    type: 'text' | 'textarea' | 'select' | 'checkbox' | 'date' | 'file';
                     maxLength?: number;
                     /**
                      * `text`: numbers and nothing else; Bangla digits are saved as 0-9.
@@ -26482,7 +26482,7 @@ export type GetApiV1ProductsBySlugResponses = {
                     fields: Array<{
                         key: string;
                         label: string;
-                        type: 'text' | 'textarea' | 'select' | 'checkbox';
+                        type: 'text' | 'textarea' | 'select' | 'checkbox' | 'date';
                         required: boolean;
                         help: string | null;
                         maxLength: number | null;
@@ -26490,6 +26490,30 @@ export type GetApiV1ProductsBySlugResponses = {
                          * text only: numbers and nothing else; Bangla digits are saved as 0-9.
                          */
                         digits?: true;
+                        /**
+                         * date only: which days and times can be chosen now, on the store's clock. The answer is `2027-01-05`, or `2027-01-05T14:30` and `2027-01-05T10:00-12:00` with one of `times`.
+                         */
+                        date?: {
+                            /**
+                             * How long before it the buyer must order: whole days (0: the same day), or hours before the chosen time (only with `times`).
+                             */
+                            notice: {
+                                amount: number;
+                                unit: 'days' | 'hours';
+                            };
+                            /**
+                             * The last day that can be chosen, in days after today.
+                             */
+                            maxDays: number;
+                            /**
+                             * Weekdays never offered: 0 is Sunday, 6 Saturday.
+                             */
+                            closedWeekdays: Array<number>;
+                            /**
+                             * The times offered on every day, each `14:30` or a slot `10:00-12:00`; empty: a day alone.
+                             */
+                            times: Array<string>;
+                        };
                         price: number;
                         priceMinor: number;
                         options: Array<{
@@ -79978,7 +80002,7 @@ export type GetApiV1AdminOrdersCatalogProductsResponses = {
                     fields: Array<{
                         key: string;
                         label: string;
-                        type: 'text' | 'textarea' | 'select' | 'checkbox';
+                        type: 'text' | 'textarea' | 'select' | 'checkbox' | 'date';
                         required: boolean;
                         help: string | null;
                         maxLength: number | null;
@@ -79986,6 +80010,30 @@ export type GetApiV1AdminOrdersCatalogProductsResponses = {
                          * text only: numbers and nothing else; Bangla digits are saved as 0-9.
                          */
                         digits?: true;
+                        /**
+                         * date only: which days and times can be chosen now, on the store's clock. The answer is `2027-01-05`, or `2027-01-05T14:30` and `2027-01-05T10:00-12:00` with one of `times`.
+                         */
+                        date?: {
+                            /**
+                             * How long before it the buyer must order: whole days (0: the same day), or hours before the chosen time (only with `times`).
+                             */
+                            notice: {
+                                amount: number;
+                                unit: 'days' | 'hours';
+                            };
+                            /**
+                             * The last day that can be chosen, in days after today.
+                             */
+                            maxDays: number;
+                            /**
+                             * Weekdays never offered: 0 is Sunday, 6 Saturday.
+                             */
+                            closedWeekdays: Array<number>;
+                            /**
+                             * The times offered on every day, each `14:30` or a slot `10:00-12:00`; empty: a day alone.
+                             */
+                            times: Array<string>;
+                        };
                         price: number;
                         priceMinor: number;
                         options: Array<{
@@ -83786,7 +83834,7 @@ export type GetApiV1AdminOrdersByIdFormDataResponses = {
                     fields: Array<{
                         key: string;
                         label: string;
-                        type: 'text' | 'textarea' | 'select' | 'checkbox';
+                        type: 'text' | 'textarea' | 'select' | 'checkbox' | 'date';
                         required: boolean;
                         help: string | null;
                         maxLength: number | null;
@@ -83794,6 +83842,30 @@ export type GetApiV1AdminOrdersByIdFormDataResponses = {
                          * text only: numbers and nothing else; Bangla digits are saved as 0-9.
                          */
                         digits?: true;
+                        /**
+                         * date only: which days and times can be chosen now, on the store's clock. The answer is `2027-01-05`, or `2027-01-05T14:30` and `2027-01-05T10:00-12:00` with one of `times`.
+                         */
+                        date?: {
+                            /**
+                             * How long before it the buyer must order: whole days (0: the same day), or hours before the chosen time (only with `times`).
+                             */
+                            notice: {
+                                amount: number;
+                                unit: 'days' | 'hours';
+                            };
+                            /**
+                             * The last day that can be chosen, in days after today.
+                             */
+                            maxDays: number;
+                            /**
+                             * Weekdays never offered: 0 is Sunday, 6 Saturday.
+                             */
+                            closedWeekdays: Array<number>;
+                            /**
+                             * The times offered on every day, each `14:30` or a slot `10:00-12:00`; empty: a day alone.
+                             */
+                            times: Array<string>;
+                        };
                         price: number;
                         priceMinor: number;
                         options: Array<{
@@ -87449,7 +87521,7 @@ export type PostApiV1AdminProductsData = {
             fields: Array<{
                 key: string;
                 label: string;
-                type: 'text' | 'textarea' | 'select' | 'checkbox';
+                type: 'text' | 'textarea' | 'select' | 'checkbox' | 'date';
                 required?: boolean;
                 help?: string | null;
                 maxLength?: number;
@@ -87457,6 +87529,30 @@ export type PostApiV1AdminProductsData = {
                  * text only: numbers and nothing else (a player ID). Bangla digits the buyer types are saved as 0-9.
                  */
                 digits?: boolean;
+                /**
+                 * date only: which days and times a buyer may choose, on the store's clock. Left out: any day from today, a year ahead.
+                 */
+                date?: {
+                    /**
+                     * How long before it the buyer must order: whole days (0: the same day), or hours before the chosen time (only with `times`).
+                     */
+                    notice: {
+                        amount: number;
+                        unit: 'days' | 'hours';
+                    };
+                    /**
+                     * The last day that can be chosen, in days after today.
+                     */
+                    maxDays: number;
+                    /**
+                     * Weekdays never offered: 0 is Sunday, 6 Saturday.
+                     */
+                    closedWeekdays: Array<number>;
+                    /**
+                     * The times offered on every day, each `14:30` or a slot `10:00-12:00`; empty: a day alone.
+                     */
+                    times: Array<string>;
+                };
                 /**
                  * Added to one unit's price when the buyer uses this input, in major units.
                  */
@@ -89369,7 +89465,7 @@ export type GetApiV1AdminProductsByIdResponses = {
                 fields: Array<{
                     key: string;
                     label: string;
-                    type: 'text' | 'textarea' | 'select' | 'checkbox';
+                    type: 'text' | 'textarea' | 'select' | 'checkbox' | 'date';
                     required: boolean;
                     help: string | null;
                     maxLength: number | null;
@@ -89377,6 +89473,30 @@ export type GetApiV1AdminProductsByIdResponses = {
                      * text only: numbers and nothing else; Bangla digits are saved as 0-9.
                      */
                     digits?: true;
+                    /**
+                     * date only: which days and times can be chosen now, on the store's clock. The answer is `2027-01-05`, or `2027-01-05T14:30` and `2027-01-05T10:00-12:00` with one of `times`.
+                     */
+                    date?: {
+                        /**
+                         * How long before it the buyer must order: whole days (0: the same day), or hours before the chosen time (only with `times`).
+                         */
+                        notice: {
+                            amount: number;
+                            unit: 'days' | 'hours';
+                        };
+                        /**
+                         * The last day that can be chosen, in days after today.
+                         */
+                        maxDays: number;
+                        /**
+                         * Weekdays never offered: 0 is Sunday, 6 Saturday.
+                         */
+                        closedWeekdays: Array<number>;
+                        /**
+                         * The times offered on every day, each `14:30` or a slot `10:00-12:00`; empty: a day alone.
+                         */
+                        times: Array<string>;
+                    };
                     price: number;
                     priceMinor: number;
                     options: Array<{
@@ -89570,7 +89690,7 @@ export type PutApiV1AdminProductsByIdData = {
             fields: Array<{
                 key: string;
                 label: string;
-                type: 'text' | 'textarea' | 'select' | 'checkbox';
+                type: 'text' | 'textarea' | 'select' | 'checkbox' | 'date';
                 required?: boolean;
                 help?: string | null;
                 maxLength?: number;
@@ -89578,6 +89698,30 @@ export type PutApiV1AdminProductsByIdData = {
                  * text only: numbers and nothing else (a player ID). Bangla digits the buyer types are saved as 0-9.
                  */
                 digits?: boolean;
+                /**
+                 * date only: which days and times a buyer may choose, on the store's clock. Left out: any day from today, a year ahead.
+                 */
+                date?: {
+                    /**
+                     * How long before it the buyer must order: whole days (0: the same day), or hours before the chosen time (only with `times`).
+                     */
+                    notice: {
+                        amount: number;
+                        unit: 'days' | 'hours';
+                    };
+                    /**
+                     * The last day that can be chosen, in days after today.
+                     */
+                    maxDays: number;
+                    /**
+                     * Weekdays never offered: 0 is Sunday, 6 Saturday.
+                     */
+                    closedWeekdays: Array<number>;
+                    /**
+                     * The times offered on every day, each `14:30` or a slot `10:00-12:00`; empty: a day alone.
+                     */
+                    times: Array<string>;
+                };
                 /**
                  * Added to one unit's price when the buyer uses this input, in major units.
                  */

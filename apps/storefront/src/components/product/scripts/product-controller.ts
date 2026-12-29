@@ -42,7 +42,7 @@ import {
 } from "../lib/product-actions";
 import { moneyPlaces, unitPriceWithSurcharge } from "../lib/line-price";
 import { priceLineClaim } from "@scalius/shared/money";
-import { BUYER_INPUT_FIELD_PREFIX, SKIN_BUY_CONTROL, SKIN_CHOOSE_CONTROL } from "../lib/buy-form";
+import { BUYER_INPUT_FIELD_PREFIX, BUYER_INPUT_TIME_SUFFIX, SKIN_BUY_CONTROL, SKIN_CHOOSE_CONTROL } from "../lib/buy-form";
 import { buyFormQuery, buyFormQueryAll, buyFormScopes } from "../lib/buy-scope";
 import type { BuyerInputsController } from "./buyer-inputs-controller";
 import { pagePath } from "@/lib/presence-url";
@@ -292,7 +292,10 @@ function prefillEdit(edit: CartLineEdit) {
   if (cache.quantity && currentQuantity() === 1) cache.quantity.value = pageDigits(String(edit.quantity));
   const answers = new Map(edit.properties.map(({ key, value }) => [`${BUYER_INPUT_FIELD_PREFIX}${key}`, value]));
   for (const field of buyerInputFields()) {
-    const value = answers.get(field.name);
+    // A date's day and time stand in two controls.
+    const time = field.name.endsWith(BUYER_INPUT_TIME_SUFFIX);
+    const kept = answers.get(time ? field.name.slice(0, -BUYER_INPUT_TIME_SUFFIX.length) : field.name);
+    const value = time || field.type === "date" ? kept?.split("T")[time ? 1 : 0] : kept;
     // A field the buyer already answered keeps their answer.
     if (value === undefined || answer(field)) continue;
     if (field instanceof HTMLInputElement && field.type === "checkbox") field.checked = value === "true";

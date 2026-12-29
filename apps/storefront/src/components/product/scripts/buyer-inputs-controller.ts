@@ -1,6 +1,6 @@
-import type { LinePropertyInput } from "@scalius/shared/line-properties";
+import type { CustomizationDateField, LinePropertyInput } from "@scalius/shared/line-properties";
 import type { ProductCustomizationField } from "@/lib/api/types";
-import { BUYER_INPUT_FIELD_PREFIX } from "../lib/buy-form";
+import { BUYER_INPUT_FIELD_PREFIX, BUYER_INPUT_TIME_SUFFIX } from "../lib/buy-form";
 import { loadBuyerUploads } from "@/lib/buyer-uploads/load";
 import {
   buyerInputsSurchargeMinor,
@@ -11,6 +11,9 @@ import {
   type BuyerInputCopy,
   type BuyerInputsValidation,
 } from "../lib/buyer-inputs";
+import { dateAnswerValue, dateInputBounds, dateInputProblem, openDateInputTimes } from "@scalius/shared/line-date-input";
+import { dateProblemText } from "@/lib/date-input-copy";
+import { storeClock } from "@/lib/store-time-zone";
 import { onTextEdit } from "@/lib/text-edits";
 
 /**
@@ -50,6 +53,9 @@ export function initBuyerInputs(form: HTMLFormElement, onChange: () => void): Bu
 
   const control = (key: string) =>
     form.elements.namedItem(`${BUYER_INPUT_FIELD_PREFIX}${key}`) as FieldControl | null;
+  /** The time beside a date input's day, when the store offers times. */
+  const timeControl = (key: string) =>
+    form.elements.namedItem(`${BUYER_INPUT_FIELD_PREFIX}${key}${BUYER_INPUT_TIME_SUFFIX}`) as HTMLSelectElement | null;
   const container = (key: string) =>
     form.querySelector<HTMLElement>(`[data-buyer-input="${CSS.escape(key)}"]`);
 
@@ -59,7 +65,8 @@ export function initBuyerInputs(form: HTMLFormElement, onChange: () => void): Bu
     if (element instanceof HTMLInputElement && element.type === "checkbox") {
       return element.checked ? "true" : "";
     }
-    return element.value;
+    const time = timeControl(key);
+    return time ? dateAnswerValue(element.value, time.value) : element.value;
   };
 
   // An app's input for other SKUs (a disabled fieldset, product-controller.ts) is not this line's.
@@ -75,8 +82,10 @@ export function initBuyerInputs(form: HTMLFormElement, onChange: () => void): Bu
       note.textContent = message;
       note.classList.toggle("hidden", !message);
     }
-    if (message) element?.setAttribute("aria-invalid", "true");
-    else element?.removeAttribute("aria-invalid");
+    for (const part of [element, timeControl(key)]) {
+      if (message) part?.setAttribute("aria-invalid", "true");
+      else part?.removeAttribute("aria-invalid");
+    }
   };
 
   const updateCounter = (key: string) => {
@@ -90,9 +99,38 @@ export function initBuyerInputs(form: HTMLFormElement, onChange: () => void): Bu
     counter.classList.toggle("text-muted-foreground", !over);
   };
 
+  /** What can be chosen now: the page may have been drawn earlier. */
+  const updateDate = (field: CustomizationDateField) => {
+    const element = control(field.key);
+    if (!(element instanceof HTMLInputElement)) return;
+    const { min, max } = dateInputBounds(field.date, storeClock());
+    element.min = min;
+    element.max = max;
+    const open = element.value ? openDateInputTimes(field.date, element.value, storeClock()) : field.date.times;
+    for (const option of timeControl(field.key)?.options ?? []) option.disabled = option.value !== "" && !open.includes(option.value);
+  };
+  /** A day that can't be had is said at once, not first at the button; a day still without its time is not. */
+  const sayDateProblem = (field: CustomizationDateField) => {
+    const value = valueOf(field.key);
+    const problem = value ? dateInputProblem(field.date, value, storeClock()) : null;
+    if (problem && problem.kind !== "time_required") showError(field.key, dateProblemText(problem));
+  };
+
   for (const field of schema.fields) {
     const element = control(field.key);
     if (!element) continue;
+    if (field.type === "date") {
+      updateDate(field);
+      for (const part of [element, timeControl(field.key)]) {
+        part?.addEventListener("change", () => {
+          showError(field.key, "");
+          updateDate(field);
+          sayDateProblem(field);
+          onChange();
+        });
+      }
+      continue;
+    }
     const onEdit = () => {
       showError(field.key, "");
       updateCounter(field.key);

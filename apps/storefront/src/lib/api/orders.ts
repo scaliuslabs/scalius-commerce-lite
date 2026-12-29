@@ -74,6 +74,8 @@ export type CartValidationIssue = {
     | "properties_invalid"
     /** A choice that needs the buyer's agreement was not agreed to at the words shown now: agree again. */
     | "confirmation_required"
+    /** A chosen date can't be had now: too soon by now, a closed weekday, a time not offered. */
+    | "date_unavailable"
     /** An app input needs a decision on the line before the order (placing only). */
     | "decision_required"
     | "fulfilment_unavailable"

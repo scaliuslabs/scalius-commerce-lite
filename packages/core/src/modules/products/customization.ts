@@ -14,6 +14,7 @@ import {
     type CustomizationField,
     type CustomizationSchema,
 } from "@scalius/shared/line-properties";
+import type { DateInputRules } from "@scalius/shared/line-date-input";
 import { fromMinor } from "@scalius/shared/money";
 import { ValidationError } from "@scalius/core/errors";
 import { leftOutLimit, leftOutLimitMessage, type LeftOutLimit } from "../../utils/list-limits";
@@ -43,6 +44,7 @@ export function toStoredCustomizationSchema(
             help: field.help ?? null,
             ...(field.maxLength !== undefined ? { maxLength: field.maxLength } : {}),
             ...(field.digits ? { digits: true } : {}),
+            ...(field.date ? { date: field.date } : {}),
             ...(field.type === "select"
                 ? {
                     options: (field.options ?? []).map((option) => ({
@@ -72,7 +74,7 @@ export function assertBuyerInputLimitsNamed(stored: string | null, sent: Customi
     if (!before.ok || !before.schema) return;
     const fields = before.schema.fields.map((field) => ({ ...field, price: "priceMinor" in field && field.priceMinor > 0 ? field.priceMinor : null }));
     const name = (entry: Readonly<Record<string, unknown>>) => `${String(entry.type)}:${String(entry.key)}`;
-    refuse(leftOutLimit(fields, sent.fields.map((field) => ({ ...field })), name, () => ["price", "required", "digits"]), ["fields"]);
+    refuse(leftOutLimit(fields, sent.fields.map((field) => ({ ...field })), name, () => ["price", "required", "digits", "date"]), ["fields"]);
     sent.fields.forEach((field, index) => {
         const held = before.schema?.fields.find((candidate) => candidate.key === field.key);
         if (held?.type !== "select" || field.type !== "select") return;
@@ -109,7 +111,9 @@ export interface CustomizationFieldView {
     maxLength: number | null;
     /** text only: numbers and nothing else; absent otherwise. */
     digits?: true;
-    /** text/textarea/checkbox surcharge; 0 for selects (their options carry prices). */
+    /** date only: which days and times can be chosen. */
+    date?: DateInputRules;
+    /** The surcharge; 0 for selects (their options carry prices). */
     price: number;
     priceMinor: number;
     /** select choices; empty for other types. */
@@ -132,6 +136,7 @@ function presentField(field: MerchantCustomizationField, decimalPlaces: number):
         help: field.help,
         maxLength: field.type === "text" || field.type === "textarea" ? field.maxLength : null,
         ...(field.type === "text" && field.digits ? { digits: true as const } : {}),
+        ...(field.type === "date" ? { date: field.date } : {}),
         price: fromMinor(priceMinor, decimalPlaces),
         priceMinor,
         options: field.type === "select"

@@ -11747,6 +11747,10 @@ export interface StorefrontProductPage {
             options: string[];
             price: StorefrontMoney;
             compareAt: StorefrontMoney | null;
+            quantityPrices?: Array<{
+                minQuantity: number;
+                price: StorefrontMoney;
+            }>;
             available: boolean;
             image: StorefrontImage | null;
             warrantyId?: string | null;
@@ -11754,12 +11758,23 @@ export interface StorefrontProductPage {
             kit?: StorefrontKit | null;
         }>;
         placedOffers?: StorefrontPlacedOffer[];
+        delivery?: StorefrontDeliveryOption[];
         fields: StorefrontFieldValues;
         warranties?: StorefrontWarranty[];
         breadcrumbs: StorefrontLink[];
         buyerInputs?: StorefrontBuyerInput[];
         specifications?: StorefrontSpecification[];
     };
+}
+export interface StorefrontDeliveryOption {
+    id: string;
+    name: string;
+    price: string | null;
+    arrives: {
+        from: string;
+        by: string;
+        text: string;
+    } | null;
 }
 export interface StorefrontSpecification {
     key?: string;
@@ -11771,7 +11786,7 @@ export interface StorefrontSpecification {
 }
 export interface StorefrontBuyerInput {
     key: string;
-    type: "text" | "textarea" | "select" | "checkbox" | "file";
+    type: "text" | "textarea" | "select" | "checkbox" | "date" | "file";
     label: string;
     required: boolean;
     maxLength: number | null;

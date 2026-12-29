@@ -206,6 +206,7 @@ async function priceManualOrder(
         apps: options.apps,
         appProviders: options.appProviders,
         ...(options.calculatedRates ? { calculatedRates: options.calculatedRates } : {}),
+        ...("placedAt" in data && data.placedAt ? { placedAt: new Date(data.placedAt) } : {}),
         // Apps see who places it and the channel it sells from, as the order records them.
         channel: data.channel ?? "admin",
         salesChannelId,
