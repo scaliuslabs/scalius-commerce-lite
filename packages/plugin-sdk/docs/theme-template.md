@@ -73,7 +73,7 @@ Categories, collections, brands and search. With a listing skin only the keys ma
 
 | Key | Values | Default theme | What it changes | With your skin |
 | --- | --- | --- | --- | --- |
-| `listing.layout.variant` | `auto`, `pictures`, `rows`, `overview` | `auto` | Pictures, rows with facts, or a row per sub-category; `auto` takes rows where the goods have facts | no |
+| `listing.layout.variant` | `auto`, `pictures`, `rows`, `overview`, `one-page` | `auto` | Pictures, rows with facts, a row per sub-category, or a small shop on one page; `auto` takes rows where the goods have facts | no |
 | `listing.filters` | `left`, `above` | `left` | The filters in a column at the left of a computer, or as buttons above the goods | counts |
 
 ### Product page
