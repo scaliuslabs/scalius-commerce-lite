@@ -8,13 +8,30 @@
 // nothing else in the file leaves with it, and a file that is no whole
 // picture, whatever it starts with, is refused.
 import { findAppFile, openAppFile } from "@scalius/core/modules/app-files";
-import { NotFoundError, ValidationError } from "@scalius/core/errors";
+import { AppError, NotFoundError, ValidationError } from "@scalius/core/errors";
 import type { Database } from "@scalius/database/client";
+import { appResourceOwners, media } from "@scalius/database/schema";
+import { storeLimits } from "@scalius/shared/capacity";
 import { getMediaPolicy, normalizeMediaMimeType, validateMediaFileMetadata } from "@scalius/shared/media-policy";
 import { cleanChannelPhoto } from "@scalius/shared/still-photo";
+import { and, eq, sum } from "drizzle-orm";
 import { storeMediaBody } from "./media-body";
 
 const NO_PHOTO = "This file is no whole JPEG, PNG or WebP photo the store can show.";
+
+/**
+ * What the app's photos take of the store's files, those in the trash too: a
+ * file sent to an app is its sender's choice, so without an end to it a few
+ * people could fill the storage through any app that shows their photos.
+ */
+async function requireRoom(db: Database, appId: string, sizeBytes: number): Promise<void> {
+    const most = storeLimits().uploads.photoBytesPerApp;
+    const taken = await db.select({ bytes: sum(media.size) }).from(appResourceOwners)
+        .innerJoin(media, eq(media.id, appResourceOwners.resourceId))
+        .where(and(eq(appResourceOwners.pluginId, appId), eq(appResourceOwners.resourceType, "media"))).get();
+    if (Number(taken?.bytes ?? 0) + sizeBytes <= most) return;
+    throw new AppError(507, "quota_storage", `This app's photos take the ${most / 1024 ** 2} MiB they may have in the store. Delete those it no longer shows (media.trash, then app_content.delete), or ask the owner for more (uploads.photoBytesPerApp).`);
+}
 
 export async function importMediaFromAppFile(input: {
     db: Database;
@@ -35,6 +52,7 @@ export async function importMediaFromAppFile(input: {
     if (!stream) throw new NotFoundError("The file was not found: it was deleted, it ended, or it is not this app's.");
     const photo = cleanChannelPhoto(new Uint8Array(await new Response(stream).arrayBuffer()));
     if (!photo) throw new ValidationError(NO_PHOTO);
+    await requireRoom(input.db, input.appId, photo.bytes.byteLength);
     const { preferredExtension } = getMediaPolicy(photo.mediaType);
     const checked = validateMediaFileMetadata({
         filename: `${(input.filename?.trim() || file.name).replace(/\.[A-Za-z0-9]{1,5}$/, "") || "photo"}.${preferredExtension}`,

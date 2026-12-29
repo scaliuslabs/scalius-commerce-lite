@@ -629,6 +629,12 @@ export const LIMITS = /* @__PURE__ */ (() => ({
       from: "The same everywhere: under half of the 10 GB a free account keeps",
       floor: 4_096 * MIB, ceiling: 4_096 * MIB, ceilingWhy: "the storage is the store's own photos first",
     }),
+    photoBytesPerApp: limit({
+      means: "Photos one app may have made of its own files (`media.import_file`), as long as the store keeps them, together.",
+      costs: {},
+      from: "The same everywhere: about 1,300 of a phone's photos, and under half of the 10 GB a free account keeps",
+      floor: 4_096 * MIB, ceiling: 4_096 * MIB, ceilingWhy: "whoever sends an app photos must not fill the store; a marketplace may raise it",
+    }),
     sweepPerRun: limit({
       means: "Unused files one run removes.",
       costs: { dbCallsPerRun: [30, 2] },

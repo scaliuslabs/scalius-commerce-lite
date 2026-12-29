@@ -8,9 +8,10 @@
 // - `photo` declares `files`: the store checks and keeps the photo, private, before the handler runs. A refusal
 //   (status 400 or more) deletes it again, so somebody who is no seller leaves nothing behind.
 // - `media.import_file` makes that file a photo of the store: only then can anybody else see it. `products.update` puts it
-//   on the product under the revision that was read.
+//   on the product under the revision that was read before; when that fails the photo goes to the trash. A product shows
+//   eight at most, so no seller fills the store.
 
-import { definePlugin, PLUGIN_API_VERSION, ui, type PluginContext, type PluginManifestInput, type PluginRouteRequest } from "@scalius/plugin-sdk";
+import { definePlugin, PLUGIN_API_VERSION, ui, type PluginManifestInput, type PluginRouteRequest } from "@scalius/plugin-sdk";
 
 export const manifest = {
   id: "acme.sellers",
@@ -55,14 +56,8 @@ const PORTAL = `/apps/${manifest.id}/portal`;
 const sellerOf = (request: PluginRouteRequest): string | null =>
   request.customer?.roles.some(({ role }) => role === "seller") ? request.customer.id : null;
 
-/** Puts one more photo in front of the product's gallery, on the product as it stands. */
-async function showOnProduct(ctx: PluginContext, productId: string, mediaId: string): Promise<boolean> {
-  const read = await ctx.api.call("products.get", { path: { id: productId } });
-  if (!read.ok || !read.data) return false;
-  const { revision, media } = read.data.product;
-  const mediaIds = [mediaId, ...media.map((entry) => entry.mediaId).filter((id) => id !== mediaId)];
-  return (await ctx.api.call("products.update", { path: { id: productId }, body: { expectedRevision: revision, mediaIds } })).ok;
-}
+/** What one product shows: without an end to it, whoever sends photos fills the store. */
+const PHOTOS_PER_PRODUCT = 8;
 
 export default definePlugin({
   manifest,
@@ -95,7 +90,9 @@ export default definePlugin({
                 seller: seller !== null,
                 sales: (sales?.records ?? []).map(({ id, data }) => ({ id, order: data.order_number, items: data.items })),
                 products: (listings?.records ?? []).map(({ id, data }) => ({ id, title: data.title })),
-                sent: request.query.sent === "1",
+                // The address keeps an earlier answer beside the last: a problem is always the last.
+                sent: request.query.sent === "1" && !request.query.file_problem && !request.query.full,
+                full: request.query.full === "1",
                 problem: request.query.file_problem ?? null,
               },
             },
@@ -110,10 +107,21 @@ export default definePlugin({
         // No seller, or another seller's product: one answer for both, and the photo is deleted.
         if (!seller || typeof productId !== "string" || listing?.seller_id !== seller) return { status: 404, body: { redirect: PORTAL } };
         if (!photo) return { status: 422, body: { redirect: PORTAL } };
+        // The product first: a photo nothing can show is not made.
+        const read = await ctx.api.call("products.get", { path: { id: productId } });
+        if (!read.ok || !read.data) return { status: 503, body: { redirect: PORTAL } };
+        const { revision, media } = read.data.product;
+        if (media.length >= PHOTOS_PER_PRODUCT) return { status: 409, body: { redirect: `${PORTAL}?full=1` } };
         const made = await ctx.api.call("media.import_file", { body: { fileId: photo.id }, idempotencyKey: `photo-${photo.id}` });
-        // The bytes started like a photo and are none.
-        if (!made.ok || !made.data) return { status: made.status, body: { redirect: `${PORTAL}?file_problem=upload_type_not_accepted` } };
-        if (!(await showOnProduct(ctx, productId, made.data.file.id))) return { status: 503, body: { redirect: PORTAL } };
+        // Its bytes started like a photo's and are none, or the store has no room for more.
+        if (!made.ok || !made.data) return { status: made.status, body: { redirect: `${PORTAL}?file_problem=${made.error?.code === "quota_storage" ? "uploads_full" : "upload_type_not_accepted"}` } };
+        const { file } = made.data;
+        const saved = await ctx.api.call("products.update", { path: { id: productId }, body: { expectedRevision: revision, mediaIds: [file.id, ...media.map(({ mediaId }) => mediaId)] } });
+        if (!saved.ok) {
+          // Somebody saved the product meanwhile: the photo goes to the trash, and the seller sends it again.
+          await ctx.api.call("media.trash", { path: { id: file.id }, body: { expectedRevision: file.revision } });
+          return { status: 503, body: { redirect: PORTAL } };
+        }
         await ctx.files.delete(photo.id);
         return { body: { redirect: `${PORTAL}?sent=1` } };
       },

@@ -4504,7 +4504,7 @@ export const postApiV1AdminMediaUploadsImportUrl = <ThrowOnError extends boolean
 /**
  * Make one of the app's own files a photo of the store
  *
- * Apps only. Puts a photo from the calling app's own files (`ctx.files`: one a person gave its page, or one it made or fetched) into the store's Files, where products and pages can show it. JPEG, PNG or WebP by its bytes, up to 20 MiB. The photo is stored without what a phone writes into it (the place, the time, the device), and must be whole. The app's file stays as it was: delete it with ctx.files.delete when it is no longer needed. Another app's file, a deleted or an ended one is not found.
+ * Apps only. Puts a photo from the calling app's own files (`ctx.files`: one a person gave its page, or one it made or fetched) into the store's Files, where products and pages can show it. JPEG, PNG or WebP by its bytes, up to 20 MiB. The photo is stored without what a phone writes into it (the place, the time, the device), and must be whole. The app's file stays as it was: delete it with ctx.files.delete when it is no longer needed. Another app's file, a deleted or an ended one is not found. What one app's photos take of the store has an end (`quota_storage`): delete those it no longer shows.
  */
 export const postApiV1AdminMediaUploadsImportFile = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminMediaUploadsImportFileData, ThrowOnError>): RequestResult<PostApiV1AdminMediaUploadsImportFileResponses, PostApiV1AdminMediaUploadsImportFileErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminMediaUploadsImportFileResponses, PostApiV1AdminMediaUploadsImportFileErrors, ThrowOnError>({
     url: '/api/v1/admin/media/uploads/import-file',

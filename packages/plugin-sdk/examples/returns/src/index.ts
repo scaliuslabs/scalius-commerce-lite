@@ -136,7 +136,8 @@ export default definePlugin({
               props: {
                 action: here,
                 requests: requests.map(({ id, title, photos }) => ({ id, title, photos: photos.length })),
-                sent: request.query.sent === "1",
+                // The address keeps an earlier answer beside the last: a problem is always the last.
+                sent: request.query.sent === "1" && request.query.missing !== "1" && !request.query.file_problem,
                 missing: request.query.missing === "1",
                 // Why the store could not keep what the buyer sent, when it leads them back here.
                 problem: request.query.file_problem ?? null,
