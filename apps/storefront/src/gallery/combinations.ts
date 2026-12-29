@@ -399,7 +399,7 @@ function rowTheme(row: CombinationRow, index: number): StorefrontThemeDocument {
   // Dropdown filters are never open by themselves: the one pair the schema refuses keeps the filters' style.
   if (!schemaOf("listing").safeParse(theme.blocks.listing).success) theme.blocks.listing = settingWith(theme.blocks.listing, "filters.openByDefault", false);
   const colors = colours(row.colours!, theme);
-  // The customiser's one choice of the header's colour (theme-settings.ts `setHeaderTone`), unless the row names the header's own.
+  // The customiser's one choice of the header's colour (theme-color-edits.ts `setHeaderTone`), unless the row names the header's own.
   if (row["token.headerTone"] && !row.header) theme.blocks.header = settingWith(theme.blocks.header, "settings.rowTone", row["token.headerTone"] === "light" ? "page" : "header");
   theme.tokens = { ...theme.tokens, colors, darkColors: storefrontDarkPalette(colors), colorScheme: row.scheme as "light" | "dark" };
   if (row["navigation.source"]) theme.blocks.navigation = { ...theme.blocks.navigation, source: row["navigation.source"] as typeof theme.blocks.navigation.source };

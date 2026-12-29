@@ -39,7 +39,8 @@ import { MediaField, type MediaPreviews, type SectionMediaPreview } from "../sch
 import { BlockSettingsFields, ColorFields, FitNote, useFitReason, variantRenders, type SetTheme, type Theme } from "../theme-fields";
 import { CardStyleSketch, FooterSketch, HeaderSketch, MobileNavigationSketch, NavigationSketch, VisualChoice } from "../ThemeChoices";
 import { SwitchField } from "./ListingPanels";
-import { blockFallback, darkLogoHelp, darkLogoMissing, darkLogoOffered, headerTone, lightLogoOffered, setBlockVariant, setHeaderTone, THEME_FIELD_IDS, type ThemeBlockSlot } from "../theme-settings";
+import { blockFallback, darkLogoHelp, darkLogoMissing, darkLogoOffered, lightLogoOffered, setBlockVariant, THEME_FIELD_IDS, type ThemeBlockSlot } from "../theme-settings";
+import { headerTone, setHeaderTone } from "../theme-color-edits";
 import { TypographyCard } from "../TypographyCard";
 import { ShowPreviewDeviceContext, ThemeRevealContext, useThemeReveal, type ThemeRevealRequest, type ThemeSettingsGroup } from "../theme-reveal";
 import { Field } from "~/components/ui/field";

@@ -47,19 +47,21 @@ import {
   themeColorSetProblem,
   setColorScheme,
   setColorSchemeToggle,
-  setThemeBrandColor,
-  themeHasBrandColor,
-  setThemeColor,
-  setThemePalette,
-  themeColorFix,
   themeColorProblem,
-  themePalette,
   themeColorSets,
   themeContrastProblems,
   type ColorRole,
   type ContrastProblem,
   type ThemeBlockSlot,
 } from "./theme-settings";
+import {
+  setThemeBrandColor,
+  themeHasBrandColor,
+  setThemeColor,
+  setThemePalette,
+  themeColorFix,
+  themePalette,
+} from "./theme-color-edits";
 import { PreviewColorSetContext, useThemeReveal } from "./theme-reveal";
 import { ChoiceField, Field } from "~/components/ui/field";
 import { Button } from "~/components/ui/button";
