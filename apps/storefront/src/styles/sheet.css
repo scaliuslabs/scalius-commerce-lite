@@ -15,11 +15,11 @@
   overscroll-behavior: contain;
 }
 
-.sheet:not([open]) {
+.sheet:not([open], :popover-open) {
   display: none;
 }
 
-.sheet[open] {
+.sheet:is([open], :popover-open) {
   display: flex;
   flex-direction: column;
   animation: sheet-in var(--theme-duration-slow) var(--theme-ease);
@@ -100,7 +100,8 @@
   background: var(--background);
 }
 
-html:has(.sheet[open]:not([data-leaving])) {
+/* The page behind stands still; under the search panel of a computer it may move, so nothing beside it does. */
+html:has(.sheet[open]:not([data-leaving], .srch)) {
   overflow: hidden;
   scrollbar-gutter: stable;
 }

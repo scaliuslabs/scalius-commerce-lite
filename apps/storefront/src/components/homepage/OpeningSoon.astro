@@ -1,0 +1,55 @@
+---
+// A shop that has nothing to sell yet: whose it is, that it opens soon, and
+// how to reach it, so that nobody thinks the page is broken.
+import Container from "@/components/ui/Container.astro";
+import type { StorefrontBusinessInfo } from "@/lib/commerce-structured-data";
+import { storeContactLinks } from "@/lib/store-contact";
+import { currentRequestTheme } from "@/lib/storefront-theme-context";
+import { storefrontCopy } from "@/lib/storefront-copy";
+
+interface Props {
+  name: string | null;
+  /** There are goods, but the home page shows none of them. */
+  browse: boolean;
+  business: StorefrontBusinessInfo | null | undefined;
+}
+
+const { name, browse, business } = Astro.props;
+const { language } = await currentRequestTheme(Astro.locals);
+const { home, chrome } = storefrontCopy(language);
+const links = browse ? [] : storeContactLinks(business);
+---
+
+<Container class="opening" data-home-empty={browse ? "browse" : "no-products"}>
+  {name && <p class="type-page">{name}</p>}
+  {browse ? <a href="/search" class="button-main">{home.shopAll}</a> : <p>{links.length > 0 ? home.shop.soonAsk : home.shop.soon}</p>}
+  {links.length > 0 && (
+    <div>
+      {links.map((link) => <a href={link.href} class="button-line" {...(link.kind === "whatsapp" ? { target: "_blank", rel: "noopener noreferrer" } : {})}>{link.kind === "phone" ? chrome.header.call(link.label) : link.label}</a>)}
+    </div>
+  )}
+</Container>
+
+<style>
+  :global(.opening) {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: var(--theme-space-field);
+    min-block-size: 52svh;
+    padding-block: 3rem;
+    text-align: center;
+  }
+
+  :global(.opening) > p {
+    margin: 0;
+  }
+
+  :global(.opening) > div {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--theme-space-pair);
+    margin-block-start: var(--theme-space-pair);
+  }
+</style>

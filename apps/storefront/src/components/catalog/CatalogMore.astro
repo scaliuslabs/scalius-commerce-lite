@@ -1,0 +1,37 @@
+---
+// The end of a page of goods: how far one is, and "Show 24 more", a real link
+// to the next page that adds its goods below (lib/catalog-paging.ts). On a
+// computer the first page's next 24 come by themselves. Never endless: what
+// stands under the goods stays within reach.
+import { catalogCopy } from "@/lib/catalog-copy";
+import { currentRequestTheme } from "@/lib/storefront-theme-context";
+import { catalogCountText } from "@/lib/catalog-paging";
+import { formatCount } from "@/lib/store-time-zone";
+
+interface Props {
+  page: number;
+  totalPages: number;
+  total: number;
+  /** `total` is a lower bound ("1,000+"). */
+  totalIsCapped?: boolean;
+  /** Goods up to the end of this page. */
+  shown: number;
+  limit: number;
+  getPageUrl: (page: number) => string;
+}
+
+const { page, totalPages, total, totalIsCapped = false, shown, limit, getPageUrl } = Astro.props;
+const copy = catalogCopy((await currentRequestTheme(Astro.locals)).language).paging;
+const left = totalIsCapped ? limit : Math.min(limit, total - shown);
+---
+
+{totalPages > 1 && (
+  <div class="lst-more" data-catalog-more>
+    <p data-catalog-progress data-words={copy.progress("{shown}", "{total}")} data-total={total} data-total-text={catalogCountText(total, totalIsCapped)} aria-live="polite">{copy.progress(formatCount(shown), catalogCountText(total, totalIsCapped))}</p>
+    <span class="lst-bar" aria-hidden="true"><span style={`inline-size:${Math.round((shown / Math.max(1, total)) * 100)}%`}></span></span>
+    {page < totalPages && (
+      <a href={getPageUrl(page + 1)} class="button-line" data-catalog-load-more data-words={copy.more("{count}")} data-failed={copy.failed} data-limit={limit}>{copy.more(formatCount(left))}</a>
+    )}
+    <p data-catalog-failed role="status"></p>
+  </div>
+)}

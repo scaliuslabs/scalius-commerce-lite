@@ -23,9 +23,16 @@ export function navigationPathname(href: string | undefined, page: URL): string 
   return url.pathname.length > 1 ? trimTrailingCharacter(url.pathname, "/") : url.pathname;
 }
 
+/** A link with a query of its own ("Offers": what is on sale) is the page only while the address carries it. */
+function hasQueryOf(href: string | undefined, page: URL): boolean {
+  const own = new URLSearchParams(href?.split("#")[0]!.split("?")[1] ?? "");
+  const there = new Map([...page.searchParams].map(([key, value]) => [key.toLowerCase(), value]));
+  return [...own].every(([key, value]) => there.get(key.toLowerCase()) === value);
+}
+
 export function navigationCurrent(item: NavigationItem, page: URL): NavigationCurrent {
   const here = page.pathname.length > 1 ? trimTrailingCharacter(page.pathname, "/") : page.pathname;
-  if (navigationPathname(item.href, page) === here) return "page";
+  if (navigationPathname(item.href, page) === here && hasQueryOf(item.href, page)) return "page";
   return item.subMenu?.some((child) => navigationCurrent(child, page) !== null) ? "section" : null;
 }
 

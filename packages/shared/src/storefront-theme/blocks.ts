@@ -14,9 +14,6 @@ import { z } from "zod";
 import type { StorefrontThemeContrastPair } from "./contrast";
 import {
   STOREFRONT_NAVIGATION_SOURCES,
-  anyOf,
-  atLeast,
-  between,
   has,
   type FitCondition,
 } from "./fit";
@@ -67,37 +64,25 @@ function variant<Shape extends z.ZodRawShape = Record<never, never>, const Rende
   };
 }
 
-const cartTotal = { cartTotal: z.boolean() };
-
-// Existing renderers (the v3 components) the variants map to for now.
+// What a chosen variant draws, for the pages that ask before the header or footer does.
 export const STOREFRONT_HEADER_RENDERERS = ["classic", "centered", "marketplace"] as const;
-/**
- * Where the desktop menu lives: a row of dropdowns or fly-outs (menu), full
- * panels (mega), a flat bar of top links (pills), a column beside the page
- * (sidebar) or a drawer opened from one button (drawer). The storefront
- * renders each variant with its own component; Layout reads this for the
- * sidebar column.
- */
-export const STOREFRONT_NAVIGATION_RENDERERS = ["menu", "mega", "pills", "sidebar", "drawer"] as const;
 export const STOREFRONT_MOBILE_NAVIGATION_RENDERERS = ["drawer", "tabs"] as const;
-export const STOREFRONT_FOOTER_RENDERERS = ["columns", "compact", "contact"] as const;
 export type StorefrontHeaderRenderer = (typeof STOREFRONT_HEADER_RENDERERS)[number];
-export type StorefrontNavigationRenderer = (typeof STOREFRONT_NAVIGATION_RENDERERS)[number];
 export type StorefrontMobileNavigationRenderer = (typeof STOREFRONT_MOBILE_NAVIGATION_RENDERERS)[number];
-export type StorefrontFooterRenderer = (typeof STOREFRONT_FOOTER_RENDERERS)[number];
 /**
- * The facts a product card shows under its title (each renders only when the
- * product has the data: no zero states): none, up to three key specs, the
- * colour swatches, or the delivery line.
+ * The one line under a card's name (left out where the product does not have
+ * it: no zero states): up to three key facts, the same three in the same
+ * order on every card of a list; the pack or measure; the brand or author;
+ * the colours; the first words of its description.
  */
-export const STOREFRONT_CARD_FACTS = ["none", "key-specs", "swatches", "delivery"] as const;
-export type StorefrontCardFacts = (typeof STOREFRONT_CARD_FACTS)[number];
+export const STOREFRONT_CARD_LINES = ["none", "facts", "pack", "brand", "colours", "words"] as const;
+export type StorefrontCardLine = (typeof STOREFRONT_CARD_LINES)[number];
 /**
- * The card's buy action: none (the card is one link), quick-add (a round add
- * button on the photo for products without options) or full (a button at
- * the bottom of every card: Add to cart, Choose options or View product).
+ * The round button on a card's photo: none (the card is one link), or `add`:
+ * a press puts one into the cart and the button then holds the number that
+ * lies there; pressed again it opens in its place into - 1 +.
  */
-export const STOREFRONT_CARD_ACTIONS = ["none", "quick-add", "full"] as const;
+export const STOREFRONT_CARD_ACTIONS = ["none", "add"] as const;
 export type StorefrontCardAction = (typeof STOREFRONT_CARD_ACTIONS)[number];
 
 /** A buy-box type size in CSS px at 1440 wide (desktop) and 390 wide (phone). */
@@ -107,16 +92,10 @@ export interface StorefrontCardTypeSize {
 }
 export type StorefrontCardWeight = 400 | 500 | 600 | 700;
 
-/**
- * The one product card (ProductCard.astro). Its photo ratio and fit, radius
- * and surface are the theme's tokens; its type is the system's (title 14/500
- * in two lines, price 16/600). These three settings are all it varies by.
- */
+/** The one product card (ProductCard.astro): everything else about it is the theme's grid (tokens.ts) and the one scale of type. */
 export interface StorefrontCardRenderer {
-  facts: StorefrontCardFacts;
+  line: StorefrontCardLine;
   action: StorefrontCardAction;
-  /** The second photo fades in on hover (pointer devices only). */
-  hoverImage: boolean;
 }
 
 // ─── Registries ───────────────────────────────────────────────────────────
@@ -125,101 +104,37 @@ export interface StorefrontCardRenderer {
 export const STOREFRONT_ANNOUNCEMENT_MAX_LENGTH = 160;
 
 /**
- * The announcement every bar but `none` carries: its words and an optional
- * link (a navigation-safe href). Empty words show no announcement; the
- * utility bar still shows its call, track order and account links.
- */
-const announcement = {
-  text: z.string().trim().max(STOREFRONT_ANNOUNCEMENT_MAX_LENGTH),
-  link: storefrontLinkSchema.nullable(),
-};
-const NO_ANNOUNCEMENT = { text: "", link: null };
-
-/**
- * Above the header (36-50px). `none` is the off switch: there is no other.
- * `renders` says whether a bar can show at all.
+ * The line above the header: an offer or a warning for everybody, its words
+ * and an optional link (a navigation-safe href). Without words there is none.
  */
 export const STOREFRONT_TOP_BAR_VARIANTS = {
-  none: variant({ renders: false }),
-  // Dawn, Fabrilife: one centred line.
-  announcement: variant({ settings: announcement, defaults: NO_ANNOUNCEMENT, renders: true }),
-  // Game Ghor, Target: the announcement at the start; call, track order and
-  // account at the end. Computers only (phones reach them in the menu).
-  utility: variant({ settings: announcement, defaults: NO_ANNOUNCEMENT, renders: true }),
+  announcement: variant({
+    settings: { text: z.string().trim().max(STOREFRONT_ANNOUNCEMENT_MAX_LENGTH), link: storefrontLinkSchema.nullable() },
+    defaults: { text: "", link: null },
+    renders: true,
+  }),
 };
 
 /**
- * What a header row wears: the page colours, or the header colours (Colours,
- * Header: light, dark or the brand colour, an AA pair either way).
+ * How a buyer talks to the shop from its header, where a sale is made by
+ * talk: `ask`, one button (WhatsApp, else a call); `call`, the number.
  */
-export const STOREFRONT_HEADER_ROW_TONES = ["page", "header"] as const;
-export type StorefrontHeaderRowTone = (typeof STOREFRONT_HEADER_ROW_TONES)[number];
-
-const headerSettings = <const Search extends readonly [string, ...string[]]>(searches: Search) => ({
-  search: z.enum(searches),
-  rowTone: z.enum(STOREFRONT_HEADER_ROW_TONES),
-  ...cartTotal,
-});
+export const STOREFRONT_HEADER_TALKS = ["none", "ask", "call"] as const;
+export type StorefrontHeaderTalk = (typeof STOREFRONT_HEADER_TALKS)[number];
+const talk = { settings: { talk: z.enum(STOREFRONT_HEADER_TALKS) }, defaults: { talk: "none" as const } };
 
 /**
- * Three header layouts; everything else a header can look like is a setting.
- * Phones share one bar in all three (menu, logo, account, cart; the search
- * is an icon, or a row under the bar for `search-first`).
+ * Three headers. How the categories are browsed is no choice: it follows
+ * their number and depth (components/header/header-model.ts). The colours are
+ * the theme's one header tone.
  */
 export const STOREFRONT_HEADER_VARIANTS = {
-  // The logo, the menu inline, then search and account and cart.
-  "inline-nav": variant({
-    settings: headerSettings(["icon", "field"]),
-    defaults: { search: "icon", rowTone: "page", cartTotal: false },
-    renders: "classic",
-  }),
-  // The logo, a wide search and account and cart over a row for the menu.
-  "search-first": variant({
-    settings: headerSettings(["field", "scoped"]),
-    defaults: { search: "field", rowTone: "page", cartTotal: false },
-    renders: "marketplace",
-  }),
-  // The logo in the middle, search and cart at the sides, the menu centred under it.
-  "centered-logo": variant({
-    settings: headerSettings(["icon", "field"]),
-    defaults: { search: "icon", rowTone: "page", cartTotal: false },
-    renders: "centered",
-  }),
-};
-
-/** How the header menu is browsed on computers (mix rule 4: the pattern must fit the tree). */
-export const STOREFRONT_DESKTOP_NAV_VARIANTS = {
-  dropdown: variant({ renders: "menu" }),
-  cascading: variant({ requires: [atLeast("navDepth", 2)], fallback: "dropdown", renders: "menu" }),
-  "mega-panel": variant({
-    settings: { promoImages: z.boolean() },
-    defaults: { promoImages: false },
-    requires: [atLeast("navGroups", 2)],
-    fallback: "dropdown",
-    renders: "mega",
-  }),
-  // Amazon, Target: one button opens a drawer that drills in a level at a
-  // time. Scales to any depth: always valid.
-  "drill-in-drawer": variant({ renders: "drawer" }),
-  // `demand`: an "All departments" button whose list opens on a press, over
-  // the page, and closes on Escape or a press outside; never open by itself,
-  // so it never covers the hero. `always`: a column beside every page.
-  "departments-rail": variant({
-    settings: { open: z.enum(["demand", "always"]) },
-    defaults: { open: "demand" },
-    requires: [atLeast("navTopItems", 4)],
-    fallback: "dropdown",
-    renders: (settings) => (settings.open === "always" ? "sidebar" : "menu"),
-  }),
-  // Star Tech: a flat bar of top categories that stays when the header
-  // scrolls away; each opens a dropdown or cascading fly-outs.
-  "sticky-category-bar": variant({
-    settings: { flyouts: z.enum(["dropdown", "cascading"]) },
-    defaults: { flyouts: "dropdown" },
-    requires: [between("navTopItems", 1, 18)],
-    fallback: "dropdown",
-    renders: "pills",
-  }),
+  // The logo first, the names beside it, then what one does.
+  "inline-nav": variant({ ...talk, renders: "classic" }),
+  // A search field always open, on a phone in a row of its own that stays; the names in a row below.
+  "search-first": variant({ ...talk, renders: "marketplace" }),
+  // The logo in the middle, the names to its left.
+  "centered-logo": variant({ ...talk, renders: "centered" }),
 };
 
 /**
@@ -317,191 +232,69 @@ const mobileTabsSchema = z.array(storefrontMobileTabSchema).min(STOREFRONT_MOBIL
     });
   });
 
-/** Today's bar: Home, Categories, Offers and Account. */
-export const STOREFRONT_MOBILE_DEFAULT_TABS: readonly StorefrontMobileTabValue[] = [{ kind: "home" }, { kind: "categories" }, { kind: "offers" }, { kind: "account" }];
+/** The bar as it starts: what a buyer who comes every week goes back to. */
+export const STOREFRONT_MOBILE_DEFAULT_TABS: readonly StorefrontMobileTabValue[] = [{ kind: "home" }, { kind: "categories" }, { kind: "offers" }, { kind: "cart" }];
 
 export const STOREFRONT_MOBILE_NAV_VARIANTS = {
-  "accordion-drawer": variant({ renders: "drawer" }),
-  // One level at a time.
-  "drill-in-drawer": variant({ renders: "drawer" }),
-  // 56-61px, 3-5 items; the account moves from the header to the tabs. The header keeps its cart and search.
+  // The menu sheet alone.
+  menu: variant({ renders: "drawer" }),
+  // The sheet, and a bar of three to five tabs under the thumb; what a tab leads to leaves the header.
   "bottom-tabs": variant({
-    settings: {
-      tabs: mobileTabsSchema,
-      drawer: z.enum(["accordion", "drill-in"]),
-    },
-    defaults: { tabs: STOREFRONT_MOBILE_DEFAULT_TABS.map((tab) => ({ ...tab })), drawer: "accordion" },
+    settings: { tabs: mobileTabsSchema },
+    defaults: { tabs: STOREFRONT_MOBILE_DEFAULT_TABS.map((tab) => ({ ...tab })) },
     renders: "tabs",
   }),
 };
 
-/** One card per store: listing, rails, related and search share it (mix rule 2). */
+/** One card per store: listing, rows of goods, related and search share it (mix rule 2). */
 export const STOREFRONT_CARD_VARIANTS = {
   standard: variant({
-    settings: {
-      facts: z.enum(STOREFRONT_CARD_FACTS),
-      action: z.enum(STOREFRONT_CARD_ACTIONS),
-      hoverImage: z.boolean(),
-    },
-    defaults: { facts: "none", action: "none", hoverImage: false },
-    renders: (settings): StorefrontCardRenderer => ({ facts: settings.facts, action: settings.action, hoverImage: settings.hoverImage }),
+    settings: { line: z.enum(STOREFRONT_CARD_LINES), action: z.enum(STOREFRONT_CARD_ACTIONS) },
+    defaults: { line: "none", action: "none" },
+    renders: (settings): StorefrontCardRenderer => ({ line: settings.line, action: settings.action }),
   }),
 };
 
 /**
- * How a listing lays out its results (category, search, collection and
- * brand listings share it; mix rule 7). Where the facets live is the
- * listing's `filters` setting, not the layout.
+ * How a listing shows its goods (category, search, collection and brand
+ * share it; mix rule 7).
  */
 export const STOREFRONT_LISTING_VARIANTS = {
-  // Cards in a fluid grid (Star Tech, Daraz, Dawn, Target, Fabrilife).
-  grid: variant({ renders: "classic" }),
-  // One result per row with its facts (Amazon search, Target and eBay phones).
-  list: variant({ renders: "classic" }),
-  // Aarong: one shelf per sub-category (or collection), capped at 8 x 10 items.
-  // `spacing: airy` is Aarong's own track: two items across on phones and a
-  // 40px gap from 640px; `standard` follows the density's gap.
-  shelves: variant({
-    settings: { maxShelves: z.number().int().min(1).max(8), spacing: z.enum(["standard", "airy"]) },
-    defaults: { maxShelves: 8, spacing: "standard" },
-    requires: [anyOf(atLeast("categoryDepth", 2), has("hasCollections"))],
-    fallback: "grid",
-    renders: "classic",
-  }),
-  // A denser grid: smaller cards, more columns.
-  "quick-grid": variant({ renders: "classic" }),
+  // Rows where most of the goods here have three key facts, else pictures; the buyer may switch.
+  auto: variant({ renders: "auto" }),
+  // Goods told apart by sight: the theme's grid.
+  pictures: variant({ renders: "pictures" }),
+  // Goods told apart by facts: the photo beside the words, one a row.
+  rows: variant({ renders: "rows" }),
+  // A category of categories: its children as pictures, then a row of goods of each.
+  overview: variant({ renders: "overview" }),
+  // The whole shop on one page, in its groups.
+  "one-page": variant({ renders: "one-page" }),
 };
 
 // ─── Listing filters ──────────────────────────────────────────────────────
 
 /**
- * Where a listing's facets live on computers. On phones every style opens
- * the facets from a Filter button in a sheet (every reference does).
- * - `sidebar-dense`: Amazon, Daraz, Star Tech; an open column of tight rows.
- * - `sidebar-comfortable`: Apple Gadgets, Fabrilife, Game Ghor; a roomier column.
- * - `bar-dropdowns`: Dawn, Aarong; a one-line bar of facet dropdowns over a full-width grid.
- * - `drawer`: Target, Chaldal; a Filter button (and quick chips) opening a drawer.
+ * Where the filters stand on a computer: a column at the left of the goods, or
+ * one row of buttons above them. A phone has the same sheet either way. Which
+ * filters show, and in which order, follows the goods (lib/catalog-filters.ts).
  */
-export const STOREFRONT_LISTING_FILTER_STYLES = ["sidebar-dense", "sidebar-comfortable", "bar-dropdowns", "drawer"] as const;
-export type StorefrontListingFilterStyle = (typeof STOREFRONT_LISTING_FILTER_STYLES)[number];
-export const STOREFRONT_LISTING_FILTER_GROUPS = ["category", "availability", "price", "rating", "brand", "other"] as const;
-export type StorefrontListingFilterGroup = (typeof STOREFRONT_LISTING_FILTER_GROUPS)[number];
-
-/**
- * A filter style's own arrangement, as the editor's starting order. An unset
- * `order` renders the style's reference arrangement exactly (the dense
- * column puts price after the first two specs, Amazon's interleave, which an
- * order of whole groups cannot say); a template that starts elsewhere sets
- * its `order` (Star Tech and Apple Gadgets put price first).
- */
-export function storefrontListingFilterDefaultOrder(style: StorefrontListingFilterStyle): StorefrontListingFilterGroup[] {
-  if (style === "sidebar-dense") return ["availability", "rating", "brand", "other", "price", "category"];
-  if (style === "bar-dropdowns") return ["availability", "price", "rating", "brand", "other", "category"];
-  return ["category", "price", "availability", "rating", "brand", "other"];
-}
-
-export interface StorefrontListingFilterSpec {
-  placement: "sidebar" | "bar" | "drawer";
-  /** Desktop column width in px (sidebars only). */
-  column: number | null;
-  /** Distance between two facet value rows in px (null: the density's control height). */
-  rowPitch: number | null;
-  /** Facet value label size in px (null: the density's body text). */
-  label: number | null;
-  /** Facet dropdowns in the bar before "More filters" opens the drawer (bar only). */
-  barFacets: number | null;
-}
-
-/**
- * Facet UI per style, measured on the reference stores in September 2026.
- * A null is a value no
- * reference measured: the renderer uses the density token for it.
- */
-export const STOREFRONT_LISTING_FILTER_SPECS = {
-  // Amazon 262px / 22px pitch / 14px, Star Tech 225-265 / 32 / 14, Daraz
-  // 190 / 18 / 13: 240 sits within 10% of Amazon and Star Tech; 22 is Amazon's pitch.
-  "sidebar-dense": { placement: "sidebar", column: 240, rowPitch: 24, label: 14, barFacets: null },
-  // Fabrilife 270px, Game Ghor 270px, Apple Gadgets 250px with 28px rows and 16px labels.
-  "sidebar-comfortable": { placement: "sidebar", column: 270, rowPitch: 28, label: 16, barFacets: null },
-  // Dawn: "Filter: Availability, Price, Color" (3); Aarong: Categories, Colour, Fabric, Price (4).
-  "bar-dropdowns": { placement: "bar", column: null, rowPitch: null, label: null, barFacets: 4 },
-  // Target: Filter (93×44), Sort and fulfilment chips; every facet in the drawer.
-  drawer: { placement: "drawer", column: null, rowPitch: null, label: null, barFacets: null },
-} as const satisfies Record<StorefrontListingFilterStyle, StorefrontListingFilterSpec>;
+export const STOREFRONT_LISTING_FILTERS = ["left", "above"] as const;
+export type StorefrontListingFilters = (typeof STOREFRONT_LISTING_FILTERS)[number];
+/** The filter groups a buyer finds first, wherever the goods have them; the rest follow by how many goods they tell apart. */
+export const STOREFRONT_FILTERS_FIRST = ["price", "size", "colour", "brand", "rating"] as const;
 
 /** Facet values sent in the HTML per facet; "See more" fetches the rest. */
 export const STOREFRONT_FILTER_VALUES_IN_HTML = 10;
-/** The small-catalogue rule: a store with fewer products than this shows no filters. */
-export const STOREFRONT_FILTER_MIN_RESULTS = 8;
-/**
- * A listing's own floor: once the store is past the small-catalogue rule, a
- * listing of four or more that a filter can narrow shows them (Dawn shows
- * availability and price on a five-product collection); two or three
- * products are read at a glance.
- */
-export const STOREFRONT_FILTER_MIN_LISTING_RESULTS = 4;
+/** A shop, or a listing, with fewer goods than this shows no filters and no order to choose: they are read at a glance. */
+export const STOREFRONT_FILTER_MIN_RESULTS = 12;
 
 /**
- * A template's own facet numbers over its style's (optional): each
- * reference is its own spec (Daraz's column is 190px with 18px rows, Star
- * Tech's 225px with 32px rows, Apple Gadgets' 316px). Bounds keep a column
- * readable and every row a 24px target (WCAG 2.5.8: the check box is 14px, so
- * the row pitch is its clear space).
- */
-export const STOREFRONT_LISTING_FILTER_BOUNDS = {
-  column: { min: 180, max: 340 },
-  rowPitch: { min: 24, max: 36 },
-  label: { min: 12, max: 18 },
-} as const;
-
-const filterNumber = (bounds: { min: number; max: number }) => z.number().int().min(bounds.min).max(bounds.max).optional();
-
-export const storefrontListingFiltersSchema = z.object({
-  style: z.enum(STOREFRONT_LISTING_FILTER_STYLES),
-  /** Facet groups start open (sidebars and the drawer); bar dropdowns always open on demand. */
-  openByDefault: z.boolean(),
-  /** Optional merchant order. Unset preserves the reference template, including interleaved facets. */
-  order: z.array(z.enum(STOREFRONT_LISTING_FILTER_GROUPS)).length(STOREFRONT_LISTING_FILTER_GROUPS.length)
-    .refine((order) => new Set(order).size === STOREFRONT_LISTING_FILTER_GROUPS.length, "Each filter group appears once.").optional(),
-  /** Desktop column width in px (sidebars), over the style's. */
-  column: filterNumber(STOREFRONT_LISTING_FILTER_BOUNDS.column),
-  /** Facet value row pitch in px, over the style's. */
-  rowPitch: filterNumber(STOREFRONT_LISTING_FILTER_BOUNDS.rowPitch),
-  /** Facet value label size in px, over the style's. */
-  label: filterNumber(STOREFRONT_LISTING_FILTER_BOUNDS.label),
-  /**
-   * Where a search's facets live when the style is a sidebar: `same` keeps
-   * the column; `drawer` (Star Tech) gives the results the full width (up to
-   * five columns) and opens the facets from a Filters button.
-   */
-  searchPlacement: z.enum(["same", "drawer"]),
-  /**
-   * A sidebar's facet groups as one flat list ruled by hairlines that
-   * scrolls on its own (Fabrilife), instead of the style's own groups.
-   */
-  ruled: z.boolean(),
-}).strict().refine(
-  (filters) => !(filters.style === "bar-dropdowns" && filters.openByDefault),
-  { message: "Filter dropdowns open on demand.", path: ["openByDefault"] },
-);
-export type StorefrontListingFilters = z.infer<typeof storefrontListingFiltersSchema>;
-
-/** A listing's facet numbers: its style's measured spec with the template's own overrides. */
-export function storefrontListingFilterSpec(filters: StorefrontListingFilters): StorefrontListingFilterSpec {
-  const spec: StorefrontListingFilterSpec = { ...STOREFRONT_LISTING_FILTER_SPECS[filters.style] };
-  if (filters.column !== undefined) spec.column = filters.column;
-  if (filters.rowPitch !== undefined) spec.rowPitch = filters.rowPitch;
-  if (filters.label !== undefined) spec.label = filters.label;
-  return spec;
-}
-
-/**
- * One listing's filters: they show with at least
- * STOREFRONT_FILTER_MIN_LISTING_RESULTS results and a facet (or the price
- * range) with two or more values, so a filter always narrows; a buyer who
- * already refined keeps them to undo it. The store-wide small-catalogue rule
- * (STOREFRONT_FILTER_MIN_RESULTS) is the resolved listing's `filters.shown`. `facetValueCounts` has one entry per facet, the price range
- * counting 2 when its low and high differ.
+ * One listing's filters: from STOREFRONT_FILTER_MIN_RESULTS goods on, with a
+ * facet (or the price range) of two or more values, so a filter always
+ * narrows; a buyer who already refined keeps them to undo it. The shop-wide
+ * rule is the resolved listing's `filters.shown`. `facetValueCounts` has one
+ * entry per facet, the price range counting 2 when its low and high differ.
  */
 export function storefrontListingFiltersShown(listing: {
   total: number;
@@ -509,77 +302,19 @@ export function storefrontListingFiltersShown(listing: {
   facetValueCounts: readonly number[];
 }): boolean {
   if (listing.refinementCount > 0) return true;
-  return listing.total >= STOREFRONT_FILTER_MIN_LISTING_RESULTS && listing.facetValueCounts.some((count) => count >= 2);
+  return listing.total >= STOREFRONT_FILTER_MIN_RESULTS && listing.facetValueCounts.some((count) => count >= 2);
 }
 
 // ─── Navigation ───────────────────────────────────────────────────────────
 
-/** Links every header surface together may carry (row, dropdowns, clones, drawer): the navigation cap. */
-export const STOREFRONT_NAVIGATION_LINK_BUDGET = 150;
-/** The most top entries a row can hold (Star Tech's category bar: 18). */
-export const STOREFRONT_NAVIGATION_MAX_TOP_ITEMS = 18;
-
 /**
- * Where every header surface (desktop row, mega panel, rail, drawer) takes
- * its links from, shared so the surfaces agree:
- * - `source`: `menu` (the merchant's header menu), `category-tree` (published
- *   roots with public products and their published descendants, at most 4
- *   levels), `menu+tree` (the menu's top items, then the tree's other roots:
- *   the merchant's menu is the header) or `tree+menu` (the roots first). An
- *   item whose target is already present is merged into it, keeping the
- *   first position and the menu's label.
- * - `maxTopItems`: top entries a surface root shows; the rest go behind
- *   "More" (rows) or "All categories" (drawers and rails, linking /categories).
- * - `linkBudget`: anchors all header surfaces may render together.
+ * What the header's menus list: `auto`, the merchant's own links and then the
+ * categories that hold goods, each once; `menu`, the merchant's header menu
+ * alone; `none`, nothing (the whole shop is one page).
  */
-export const storefrontNavigationSchema = z.object({
-  source: z.enum(STOREFRONT_NAVIGATION_SOURCES),
-  maxTopItems: z.number().int().min(1).max(STOREFRONT_NAVIGATION_MAX_TOP_ITEMS),
-  linkBudget: z.number().int().min(20).max(STOREFRONT_NAVIGATION_LINK_BUDGET),
-}).strict();
+export const storefrontNavigationSchema = z.object({ source: z.enum(STOREFRONT_NAVIGATION_SOURCES) }).strict();
 export type StorefrontNavigation = z.infer<typeof storefrontNavigationSchema>;
 
-/** Toolbar pieces above a listing; a piece whose data is missing is left out. */
-export const STOREFRONT_LISTING_TOOLBAR = {
-  breadcrumb: { requires: [] },
-  "category-banner": { requires: [] },
-  "subcategory-pills": { requires: [atLeast("categoryDepth", 2)] },
-  "facet-value-chips": { requires: [] },
-  "popular-filter-chips": { requires: [has("hasKeySpecs")] },
-  // eBay's phone chips, one per filterable facet (today's attributes and
-  // option axes); the storefront leaves them out without a multi-value facet.
-  "aspect-chips": { requires: [] },
-  "result-count": { requires: [] },
-  sort: { requires: [] },
-  "per-page": { requires: [] },
-  // The buyer's refinements as removable chips over the results (each also
-  // undoes from the filter form, so a listing without them stays usable).
-  "applied-chips": { requires: [] },
-  "grid-list-toggle": { requires: [] },
-} as const satisfies Record<string, { requires: readonly FitCondition[] }>;
-
-export const STOREFRONT_LISTING_PHONE_LAYOUTS = ["grid", "list-row"] as const;
-/** Load more and infinite paging keep crawlable `?page=n` URLs. */
-export const STOREFRONT_LISTING_PAGING = ["numbered", "load-more", "infinite"] as const;
-/** What search results start as: the category layout, or their own cards or rows (Amazon's rows). */
-export const STOREFRONT_LISTING_SEARCH_LAYOUTS = ["same", "grid", "list"] as const;
-/** Where a listing's short description sits: above the results, or with the guide below them. */
-export const STOREFRONT_LISTING_DESCRIPTION_PLACEMENTS = ["above", "below"] as const;
-/** The listing page's background: the page colour (Dawn) or a muted wash behind the cards. */
-export const STOREFRONT_LISTING_SURFACES = ["page", "muted"] as const;
-/**
- * The title band (breadcrumb, h1, count, sort and view): `standard` above
- * the facets and results; `inline` (Dawn) the title alone, then the count
- * and controls on one line over a facet bar; `beside-filters` (Star Tech)
- * the breadcrumb above and the band in the results column beside a filter
- * column. `inline` needs the bar placement and `beside-filters` a sidebar
- * (or a search whose facets moved to the drawer); otherwise `standard`.
- */
-export const STOREFRONT_LISTING_BANDS = ["standard", "inline", "beside-filters"] as const;
-/** Sub-listing links over the results: chips, or one tab strip that starts with "All" (outside search). */
-export const STOREFRONT_LISTING_LINK_STYLES = ["chips", "tabs"] as const;
-/** Most result columns on computers; null keeps the density's (the card may cap it too). */
-export const STOREFRONT_LISTING_MAX_COLUMNS = { min: 3, max: 6 } as const;
 
 /**
  * What stands below the buying part of the product page, in the merchant's
@@ -622,53 +357,29 @@ export const STOREFRONT_PRODUCT_MODULES = {
  */
 export const STOREFRONT_RENDERED_CONTENT_BLOCK_TYPES = ["rich-text", "feature-list", "faq", "video", "statement"] as const;
 
-/** Footer words: limits of the tagline, the about text and the name after ©. */
-export const STOREFRONT_FOOTER_TEXT_LIMITS = { tagline: 160, about: 1_000, copyright: 120 } as const;
+/** The longest line about the shop in its footer. */
+export const STOREFRONT_FOOTER_ABOUT_MAX_LENGTH = 1_000;
+
+/** What the footer lies on: the panel, or the page's ink with light words. Each is an AA pair. */
+export const STOREFRONT_FOOTER_TONES = ["light", "dark"] as const;
+export type StorefrontFooterTone = (typeof STOREFRONT_FOOTER_TONES)[number];
 
 /**
- * The words every footer carries, whichever variant draws them: a tagline
- * under the logo, a plain-text about paragraph (blank lines separate
- * paragraphs) and the name after "©" (empty: the store name). Store
- * identity (name, phone, email, address, social profiles) is Settings ->
- * Store, never here.
+ * How to reach the shop, its links, the ways to pay, the law. Who the shop is
+ * (name, phone, e-mail, address, profiles) is Settings -> Store, never here;
+ * `about` is a plain line or two of its own.
  */
-const footerContent = {
-  tagline: z.string().trim().max(STOREFRONT_FOOTER_TEXT_LIMITS.tagline),
-  about: z.string().trim().max(STOREFRONT_FOOTER_TEXT_LIMITS.about),
-  copyright: z.string().trim().max(STOREFRONT_FOOTER_TEXT_LIMITS.copyright),
-};
-const NO_FOOTER_CONTENT = { tagline: "", about: "", copyright: "" };
-
-/** The surface a footer sits on: the page, the muted surface, the header colours or the page's ink. Each is an AA pair. */
-export const STOREFRONT_FOOTER_TONES = ["page", "muted", "header", "ink"] as const;
-export type StorefrontFooterTone = (typeof STOREFRONT_FOOTER_TONES)[number];
-const footerTone = { tone: z.enum(STOREFRONT_FOOTER_TONES) };
-
 export const STOREFRONT_FOOTER_VARIANTS = {
-  // The logo, words and contact details, then one group of links per menu
-  // (columns on computers, accordions on phones).
   columns: variant({
-    settings: { ...footerTone, ...footerContent },
-    defaults: { tone: "page", ...NO_FOOTER_CONTENT },
+    settings: { tone: z.enum(STOREFRONT_FOOTER_TONES), about: z.string().trim().max(STOREFRONT_FOOTER_ABOUT_MAX_LENGTH) },
+    defaults: { tone: "light", about: "" },
     renders: "columns",
   }),
-  // One centred stack: the logo, the newsletter signup, grouped links, the hotline.
-  "centered-compact": variant({
-    settings: { ...footerTone, ...footerContent },
-    defaults: { tone: "muted", ...NO_FOOTER_CONTENT },
+  // One block: how to reach the shop and the law, for a shop of a few pages.
+  compact: variant({
+    settings: { tone: z.enum(STOREFRONT_FOOTER_TONES), about: z.string().trim().max(STOREFRONT_FOOTER_ABOUT_MAX_LENGTH) },
+    defaults: { tone: "light", about: "" },
     renders: "compact",
-  }),
-  // A curated directory of categories (about 60 links). `style: bands` is a
-  // "Back to top" band, a narrow centred directory with the store's identity
-  // and a deeper band for the bottom row, all in the header's tone (its AA
-  // pair is in the base set; the deeper and raised bands are derived from it
-  // with the same or better contrast, tokens.ts).
-  directory: variant({
-    settings: { style: z.enum(["columns", "bands"]), ...footerContent },
-    defaults: { style: "columns", ...NO_FOOTER_CONTENT },
-    requires: [atLeast("topCategoryCount", 8)],
-    fallback: "columns",
-    renders: "columns",
   }),
 };
 
@@ -679,7 +390,6 @@ export const STOREFRONT_FOOTER_VARIANTS = {
 export const STOREFRONT_BLOCK_REGISTRY = {
   topBar: STOREFRONT_TOP_BAR_VARIANTS,
   header: STOREFRONT_HEADER_VARIANTS,
-  desktopNav: STOREFRONT_DESKTOP_NAV_VARIANTS,
   mobileNav: STOREFRONT_MOBILE_NAV_VARIANTS,
   card: STOREFRONT_CARD_VARIANTS,
   listing: STOREFRONT_LISTING_VARIANTS,
@@ -720,10 +430,8 @@ function blockSchema<Variants extends Record<string, { settings: z.ZodType }>, E
 const uniqueList = <Item extends string>(values: readonly [Item, ...Item[]], max: number, what: string) =>
   z.array(z.enum(values)).max(max).refine((items) => new Set(items).size === items.length, `Each ${what} appears once.`);
 
-const toolbarIds = Object.keys(STOREFRONT_LISTING_TOOLBAR) as [keyof typeof STOREFRONT_LISTING_TOOLBAR, ...(keyof typeof STOREFRONT_LISTING_TOOLBAR)[]];
 const moduleIds = Object.keys(STOREFRONT_PRODUCT_MODULES) as [keyof typeof STOREFRONT_PRODUCT_MODULES, ...(keyof typeof STOREFRONT_PRODUCT_MODULES)[]];
 
-export type StorefrontListingToolbarPiece = keyof typeof STOREFRONT_LISTING_TOOLBAR;
 export type StorefrontProductModule = keyof typeof STOREFRONT_PRODUCT_MODULES;
 
 /** The API supplies the named bindings and app value schemas so every block refers to one component of each. */
@@ -733,9 +441,7 @@ export const storefrontThemeBlocksSchemaOf = (
 ) => z.object({
   topBar: blockSchema(STOREFRONT_TOP_BAR_VARIANTS, bindings),
   header: blockSchema(STOREFRONT_HEADER_VARIANTS, bindings),
-  /** The links every header surface shows (source, top entries, link budget). */
   navigation: storefrontNavigationSchema,
-  desktopNav: blockSchema(STOREFRONT_DESKTOP_NAV_VARIANTS, bindings),
   mobileNav: blockSchema(STOREFRONT_MOBILE_NAV_VARIANTS, bindings),
   card: blockSchema(STOREFRONT_CARD_VARIANTS, bindings, {
     fields: z.array(z.string().refine((value) => {
@@ -745,22 +451,7 @@ export const storefrontThemeBlocksSchemaOf = (
   }),
   listing: z.object({
     layout: blockSchema(STOREFRONT_LISTING_VARIANTS, bindings),
-    /** Search can follow the category layout or start in its own card/list view. */
-    searchLayout: z.enum(STOREFRONT_LISTING_SEARCH_LAYOUTS),
-    /** Place the short category, collection or brand description around the product results. */
-    descriptionPlacement: z.enum(STOREFRONT_LISTING_DESCRIPTION_PLACEMENTS),
-    /** Where the facets live and whether their groups start open. */
-    filters: storefrontListingFiltersSchema,
-    toolbar: uniqueList(toolbarIds, toolbarIds.length, "toolbar piece"),
-    /** `list-row` on phones is a listing choice, never a card choice (mix rule 2). */
-    phoneLayout: z.enum(STOREFRONT_LISTING_PHONE_LAYOUTS),
-    paging: z.enum(STOREFRONT_LISTING_PAGING),
-    surface: z.enum(STOREFRONT_LISTING_SURFACES),
-    band: z.enum(STOREFRONT_LISTING_BANDS),
-    links: z.enum(STOREFRONT_LISTING_LINK_STYLES),
-    /** The `category-banner` piece on phones too (Apple Gadgets shows it on computers only). */
-    phoneBanner: z.boolean(),
-    maxColumns: z.number().int().min(STOREFRONT_LISTING_MAX_COLUMNS.min).max(STOREFRONT_LISTING_MAX_COLUMNS.max).nullable(),
+    filters: z.enum(STOREFRONT_LISTING_FILTERS),
   }).strict(),
   product: z.object({
     /** How the page stands: product-layouts.ts says in one table what each layout fixes. */

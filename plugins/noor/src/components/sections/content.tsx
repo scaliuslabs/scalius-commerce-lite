@@ -1,7 +1,6 @@
-// Noor's telling sections: a line of words, benefits, a story with numbers,
-// text, reviews (what buyers said, or photos of it), questions (with FAQPage
-// structured data), a video, a wall of photos and the newsletter. Each draws
-// nothing while the merchant has given it nothing.
+// The app's telling parts: a line of words, a story with numbers, text,
+// reviews (what buyers said, or photos of it), a video and a wall of photos.
+// Each draws nothing while the merchant has given it nothing.
 
 import {
   Image,
@@ -66,29 +65,7 @@ export function Marquee({ settings, context }: SectionProps<MarqueeSettings>) {
   );
 }
 
-// ── Benefits ─────────────────────────────────────────────────────────────
-
-export interface PromisesSettings extends Omit<Words, "label" | "link"> {
-  items: Array<{ title: string | null; text: string | null }>;
-  tone: string;
-  spacing: string;
-}
-
-/** Up to four short lines, each under a rule of its own: no icon says what a word says. */
-export function Promises({ settings, context }: SectionProps<PromisesSettings>) {
-  const items = settings.items.filter((item) => text(item.title));
-  if (items.length === 0) return null;
-  return (
-    <Section name="promises" tone={settings.tone} space={settings.spacing} label={text(settings.heading) ? null : t(context, { en: "Good to know", bn: "জেনে রাখুন" })}>
-      <SectionHead eyebrow={text(settings.eyebrow)} heading={text(settings.heading)} body={text(settings.text)} context={context} />
-      <ul class={cx("noor-promises", `count-${Math.min(items.length, 4)}`)}>
-        {items.map((item) => <li><strong>{item.title}</strong>{text(item.text) ? <span>{item.text}</span> : null}</li>)}
-      </ul>
-    </Section>
-  );
-}
-
-// ── Story ────────────────────────────────────────────────────────────────
+// ── The story ────────────────────────────────────────────────────────────
 
 export interface StorySettings extends Words {
   image: StorefrontImage | null;
@@ -198,53 +175,6 @@ export function Testimonials({ settings, context }: SectionProps<TestimonialsSet
   );
 }
 
-// ── Questions ────────────────────────────────────────────────────────────
-
-export interface FaqSettings extends Words {
-  questions: Array<{ question: string | null; answer: string | null }>;
-  structured_data: boolean;
-  tone: string;
-  spacing: string;
-}
-
-/** JSON for a `<script type="application/ld+json">`: nothing in it can close the element. */
-function jsonLd(value: unknown) {
-  return raw(JSON.stringify(value).replace(/</g, "\\u003c").replace(/>/g, "\\u003e").replace(/&/g, "\\u0026"));
-}
-
-export function Faq({ settings, context }: SectionProps<FaqSettings>) {
-  const questions = settings.questions.filter((entry) => text(entry.question) && text(entry.answer));
-  if (questions.length === 0) return null;
-  const words = text(settings.eyebrow) || text(settings.heading) || text(settings.text) || (text(settings.label) && text(settings.link));
-  return (
-    <Section name="faq" tone={settings.tone} space={settings.spacing}>
-      <div class={cx("noor-faq", !words && "is-bare")}>
-        {words ? (
-          <div class="noor-faq-head">
-            <SectionHead eyebrow={text(settings.eyebrow)} heading={text(settings.heading)} body={text(settings.text)} context={context} />
-            <Onward words={settings} />
-          </div>
-        ) : null}
-        <div class="noor-faq-list">
-          {questions.map((entry) => (
-            <details class="noor-faq-item">
-              <summary><span>{entry.question}</span><Icon name="plus" size={20} /></summary>
-              <div class="noor-faq-answer">{paragraphs(entry.answer).map((paragraph) => <p>{paragraph}</p>)}</div>
-            </details>
-          ))}
-        </div>
-      </div>
-      {settings.structured_data ? (
-        <script type="application/ld+json">{jsonLd({
-          "@context": "https://schema.org",
-          "@type": "FAQPage",
-          mainEntity: questions.map((entry) => ({ "@type": "Question", name: entry.question, acceptedAnswer: { "@type": "Answer", text: entry.answer } })),
-        })}</script>
-      ) : null}
-    </Section>
-  );
-}
-
 // ── Video ────────────────────────────────────────────────────────────────
 
 export interface VideoSettings {
@@ -329,38 +259,6 @@ export function Gallery({ settings, context }: SectionProps<GallerySettings>) {
           );
         })}
       </ul>
-    </Section>
-  );
-}
-
-// ── Newsletter ───────────────────────────────────────────────────────────
-
-export interface SignupSettings {
-  image: StorefrontImage | null;
-  eyebrow: string | null;
-  heading: string | null;
-  text: string | null;
-  button: string | null;
-  tone: string;
-  spacing: string;
-}
-
-/** One line and one button; the store's sign-up page asks for the number and the consent. */
-export function SignupCall({ settings, context }: SectionProps<SignupSettings>) {
-  const heading = text(settings.heading) ?? t(context, { en: "Hear from us first", bn: "আগে খবর পান" });
-  return (
-    <Section name="signup" tone={settings.tone} space={settings.spacing}>
-      <div class={cx("noor-letter", settings.image && "noor-split")}>
-        {settings.image ? <div class="noor-split-media"><Image image={settings.image} alt="" class="noor-cover" sizes="(min-width: 48rem) 50vw, 100vw" /></div> : null}
-        <div class="noor-letter-copy">
-          <div>
-            {text(settings.eyebrow) ? <p class="noor-eyebrow">{settings.eyebrow}</p> : null}
-            <h2 class={cx("noor-h2", hand(heading))}>{heading}</h2>
-            {text(settings.text) ? <p class="noor-lede">{settings.text}</p> : null}
-          </div>
-          <Button href="/newsletter">{text(settings.button) ?? t(context, { en: "Sign up", bn: "সাইন আপ করুন" })}</Button>
-        </div>
-      </div>
     </Section>
   );
 }

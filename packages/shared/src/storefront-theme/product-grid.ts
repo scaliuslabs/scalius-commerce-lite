@@ -32,7 +32,8 @@ export function productGridAcross(layout: ProductGridLayout, width: number, coun
 export function productGridCss(layout: ProductGridLayout): string {
   const steps = storefrontGridAcross(layout.grid, layout.cardSize);
   const rem = (px: number) => `${px / 16}rem`;
-  const css: string[] = [];
+  // A list drawn otherwise than the theme's grid (a buyer's switch, a category of facts) says so on itself.
+  const css: string[] = ['.product-grid[data-grid="rows"]{--across:1;gap:0}'];
   const few = new Set<number>();
   steps.forEach(([from, across], at) => {
     const rules = [`.product-grid{--across:${across}}`];

@@ -6,7 +6,7 @@
 // `count` is how many goods the list holds, where it may be short: fewer than
 // fit across stand that many across, one or two at a readable width. `wholeRows`
 // leaves out a last row that would stay unfilled.
-import { FEW_PRODUCTS_MAX, type StorefrontGridId } from "@scalius/shared/storefront-theme";
+import { FEW_PRODUCTS_MAX, STOREFRONT_GRIDS, type StorefrontGridId } from "@scalius/shared/storefront-theme";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 
 interface Props {
@@ -23,7 +23,7 @@ const drawn = grid ?? (await currentRequestTheme(Astro.locals)).layout.grid;
 const few = count !== undefined && count < FEW_PRODUCTS_MAX ? String(count) : undefined;
 ---
 
-<div class:list={["product-grid-frame", className]} data-few={few} data-whole-rows={wholeRows ? "" : undefined} {...frame}>
+<div class:list={["product-grid-frame", STOREFRONT_GRIDS[drawn].bleed && "bleed", className]} data-few={few} data-whole-rows={wholeRows ? "" : undefined} {...frame}>
   <div class="product-grid" data-grid={drawn}>
     <slot />
   </div>

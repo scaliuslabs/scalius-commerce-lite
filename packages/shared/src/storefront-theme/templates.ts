@@ -3,11 +3,9 @@
 // you sell?") adds only what its goods need. Choosing one copies it into the
 // document, whose `template` and `start` then only say what it came from.
 import {
-  STOREFRONT_NAVIGATION_LINK_BUDGET,
   storefrontBlockDefault,
   type StorefrontBlockSlot,
   type StorefrontListingFilters,
-  type StorefrontListingToolbarPiece,
   type StorefrontNavigation,
   type StorefrontProductModule,
   type StorefrontThemeBlocks,
@@ -56,22 +54,6 @@ function home(type: StorefrontSectionType, id: string, settings: Record<string, 
   return { id, type, version: 1, settings: whole ? settings : { ...structuredClone(defaults), ...settings } } as StorefrontSection;
 }
 
-type Listing = StorefrontThemeBlocks["listing"];
-
-/** What the looks' listings share; each states only where it departs. */
-const LISTING_DEFAULTS = {
-  searchLayout: "same",
-  descriptionPlacement: "above",
-  phoneLayout: "grid",
-  paging: "numbered",
-  surface: "page",
-  band: "standard",
-  links: "chips",
-  phoneBanner: true,
-  maxColumns: null,
-} as const satisfies Partial<Listing>;
-const FILTER_DEFAULTS = { searchPlacement: "same", ruled: false } as const satisfies Partial<StorefrontListingFilters>;
-
 /**
  * The rows under the buying part, then the shelves. "Recently viewed" is this
  * browser's own list: hidden until the buyer has seen another product.
@@ -79,16 +61,11 @@ const FILTER_DEFAULTS = { searchPlacement: "same", ruled: false } as const satis
 const PRODUCT_ROWS: StorefrontProductModule[] = ["description", "spec_table", "content_blocks", "policies", "reviews", "related", "recently_viewed"];
 
 interface BlocksSpec {
-  topBar: string;
   header: [string, Record<string, unknown>?];
-  navigation: Omit<StorefrontNavigation, "linkBudget"> & { linkBudget?: number };
-  desktopNav: [string, Record<string, unknown>?];
-  mobileNav: [string, Record<string, unknown>?];
+  navigation?: StorefrontNavigation;
+  mobileNav?: [string, Record<string, unknown>?];
   card: Record<string, unknown>;
-  listing: Partial<Omit<Listing, "layout" | "filters" | "toolbar">> & {
-    filters: Omit<StorefrontListingFilters, keyof typeof FILTER_DEFAULTS> & Partial<Pick<StorefrontListingFilters, keyof typeof FILTER_DEFAULTS>>;
-    toolbar: StorefrontListingToolbarPiece[];
-  };
+  listing: { layout?: string; filters: StorefrontListingFilters };
   product: Partial<Omit<StorefrontThemeBlocks["product"], "layout">> & { layout: StorefrontProductLayoutId };
   footer: [string, Record<string, unknown>?];
 }
@@ -98,18 +75,12 @@ const stated = <Value extends object>(value: Value): Value => Object.fromEntries
 
 function blocks(spec: BlocksSpec): StorefrontThemeBlocks {
   return {
-    topBar: pick("topBar", spec.topBar),
+    topBar: pick("topBar", "announcement"),
     header: pick("header", ...spec.header),
-    navigation: { linkBudget: STOREFRONT_NAVIGATION_LINK_BUDGET, ...spec.navigation },
-    desktopNav: pick("desktopNav", ...spec.desktopNav),
-    mobileNav: pick("mobileNav", ...spec.mobileNav),
+    navigation: spec.navigation ?? { source: "auto" },
+    mobileNav: pick("mobileNav", ...(spec.mobileNav ?? ["menu"] as [string])),
     card: pick("card", "standard", spec.card),
-    listing: {
-      ...LISTING_DEFAULTS,
-      ...spec.listing,
-      layout: pick("listing", "grid"),
-      filters: { ...FILTER_DEFAULTS, ...spec.listing.filters },
-    },
+    listing: { layout: pick("listing", spec.listing.layout ?? "pictures"), filters: spec.listing.filters },
     product: stated({ ...storefrontProductLayoutStart(spec.product.layout), below: PRODUCT_ROWS, ...spec.product }),
     footer: pick("footer", ...spec.footer),
     page: { ...STOREFRONT_PAGE_BLOCK_DEFAULT },
@@ -136,10 +107,6 @@ interface Look {
 /** What a start changes in its theme: a token, whole blocks, or the homepage. */
 interface StartChange { tokens?: Partial<LookTokens>; blocks?: Partial<BlocksSpec>; home?: StorefrontSection[] }
 
-const LOAD_MORE = { paging: "load-more" } as const;
-/** A listing's own controls: the path, how many, the order, and what the buyer chose. */
-const TOOLBAR: StorefrontListingToolbarPiece[] = ["breadcrumb", "result-count", "sort", "applied-chips"];
-
 /**
  * Market: many kinds of goods, a hundred to a hundred thousand. The buyer
  * searches, filters and compares: a search field always open, the filters in
@@ -148,19 +115,15 @@ const TOOLBAR: StorefrontListingToolbarPiece[] = ["breadcrumb", "result-count", 
 const MARKET: Look = {
   tokens: { typography: "plain", radius: "soft", grid: "shelf", cardSize: "normal", imageRatio: "auto", headerTone: "light" },
   blocks: {
-    topBar: "announcement",
-    header: ["search-first", { search: "scoped", cartTotal: true }],
-    navigation: { source: "menu+tree", maxTopItems: 8 },
-    desktopNav: ["departments-rail"],
-    mobileNav: ["drill-in-drawer"],
-    card: { facts: "key-specs", action: "quick-add", hoverImage: true },
-    listing: { ...LOAD_MORE, filters: { style: "sidebar-dense", openByDefault: true, column: 256 }, toolbar: TOOLBAR },
+    header: ["search-first"],
+    card: { line: "facts", action: "add" },
+    listing: { layout: "auto", filters: "left" },
     product: { layout: "facts", emi: false, below: ["description", "spec_table", "content_blocks", "policies", "reviews", "compare_similar", "related", "recently_viewed"] },
-    footer: ["directory"],
+    footer: ["columns"],
   },
   home: [
-    home("category_tiles", "categories", { style: "round-row" }),
-    home("hero", "hero", { layout: "contained-banners" }),
+    home("category_tiles", "categories", { style: "round" }),
+    home("hero", "hero", { layout: "strip" }),
     home("product_rail", "offers", { source: { kind: "on-sale" } }),
     home("product_grid", "newest", { source: { kind: "newest" }, columns: 5, rows: 2 }),
     home("collections", "collections", { carousel: "compact" }),
@@ -178,22 +141,19 @@ const MARKET: Look = {
 const DAILY: Look = {
   tokens: { typography: "plain", radius: "round", grid: "basket", cardSize: "normal", imageRatio: "landscape", headerTone: "brand" },
   blocks: {
-    topBar: "announcement",
-    header: ["search-first", { search: "field", rowTone: "header", cartTotal: true }],
-    navigation: { source: "category-tree", maxTopItems: 8 },
-    desktopNav: ["departments-rail"],
-    mobileNav: ["bottom-tabs", { tabs: [{ kind: "home" }, { kind: "categories" }, { kind: "offers" }, { kind: "cart" }], drawer: "drill-in" }],
-    card: { facts: "none", action: "quick-add", hoverImage: true },
-    listing: { ...LOAD_MORE, filters: { style: "bar-dropdowns", openByDefault: false }, toolbar: TOOLBAR },
+    header: ["search-first"],
+    mobileNav: ["bottom-tabs"],
+    card: { line: "pack", action: "add" },
+    listing: { filters: "above" },
     product: { layout: "quick" },
     footer: ["columns"],
   },
   home: [
-    home("usp_strip", "delivery"),
-    home("category_tiles", "categories", { style: "square" }),
+    home("usp_strip", "delivery", { style: "line" }),
+    home("category_tiles", "categories", { style: "tiles" }),
     home("recently_viewed", "recent"),
     home("product_grid", "offers", { source: { kind: "on-sale" }, columns: 6, rows: 1 }),
-    home("hero", "hero", { layout: "contained-banners" }),
+    home("hero", "hero", { layout: "strip" }),
     home("product_grid", "popular", { source: { kind: "popular" }, columns: 6, rows: 2 }),
     home("collections", "collections", { carousel: "compact" }),
   ],
@@ -206,18 +166,15 @@ const DAILY: Look = {
 const SIMPLE: Look = {
   tokens: { typography: "plain", radius: "soft", grid: "menu", cardSize: "normal", imageRatio: "square", headerTone: "light" },
   blocks: {
-    topBar: "announcement",
-    header: ["inline-nav"],
-    navigation: { source: "menu", maxTopItems: 6 },
-    desktopNav: ["dropdown"],
-    mobileNav: ["accordion-drawer"],
-    card: { facts: "none", action: "quick-add", hoverImage: false },
-    listing: { ...LOAD_MORE, filters: { style: "drawer", openByDefault: false }, toolbar: ["result-count", "sort", "applied-chips"] },
+    header: ["inline-nav", { talk: "ask" }],
+    navigation: { source: "none" },
+    card: { line: "words", action: "add" },
+    listing: { layout: "one-page", filters: "above" },
     product: { layout: "quick", whatsapp: true },
-    footer: ["centered-compact", { tone: "page" }],
+    footer: ["compact"],
   },
   home: [
-    home("endless_grid", "shop"),
+    home("endless_grid", "shop", { pageSize: 60 }),
     home("usp_strip", "delivery"),
     home("editorial", "about", { layout: "image-with-text", heading: "", body: "", mediaId: null, imageSide: "end" }),
     home("faq", "faq"),
@@ -231,20 +188,16 @@ const SIMPLE: Look = {
 const BOUTIQUE: Look = {
   tokens: { typography: "modern", radius: "sharp", grid: "wall", cardSize: "normal", imageRatio: "auto", headerTone: "light" },
   blocks: {
-    topBar: "announcement",
     header: ["centered-logo"],
-    navigation: { source: "menu", maxTopItems: 7 },
-    desktopNav: ["mega-panel"],
-    mobileNav: ["accordion-drawer"],
-    card: { facts: "swatches", action: "none", hoverImage: true },
-    listing: { ...LOAD_MORE, filters: { style: "bar-dropdowns", openByDefault: false }, toolbar: TOOLBAR, band: "inline" },
+    card: { line: "colours", action: "none" },
+    listing: { filters: "above" },
     product: { layout: "looks" },
     footer: ["columns"],
   },
   home: [
-    home("hero", "hero", { layout: "full-bleed" }),
+    home("hero", "hero", { layout: "cover" }),
     home("product_grid", "newest", { source: { kind: "newest" }, columns: 4, rows: 2 }),
-    home("category_tiles", "categories", { style: "photo-grid" }),
+    home("category_tiles", "categories", { style: "tall" }),
     home("editorial", "house", { layout: "image-with-text", heading: "", body: "", mediaId: null, imageSide: "end" }),
     home("product_grid", "loved", { source: { kind: "popular" }, columns: 4, rows: 1 }),
     home("usp_strip", "delivery"),
@@ -260,20 +213,17 @@ const BOUTIQUE: Look = {
 const ONE_PRODUCT: Look = {
   tokens: { typography: "poster", radius: "soft", grid: "shelf", cardSize: "normal", imageRatio: "auto", headerTone: "light" },
   blocks: {
-    topBar: "announcement",
-    header: ["inline-nav"],
-    navigation: { source: "menu", maxTopItems: 4 },
-    desktopNav: ["dropdown"],
-    mobileNav: ["accordion-drawer"],
-    card: { facts: "none", action: "none", hoverImage: true },
-    listing: { ...LOAD_MORE, filters: { style: "drawer", openByDefault: false }, toolbar: ["result-count", "sort", "applied-chips"] },
+    header: ["inline-nav", { talk: "call" }],
+    navigation: { source: "menu" },
+    card: { line: "pack", action: "none" },
+    listing: { filters: "above" },
     product: { layout: "order", below: ["content_blocks", "description", "spec_table", "policies", "reviews", "related"] },
-    footer: ["centered-compact", { tone: "page" }],
+    footer: ["compact"],
   },
   homeMode: { kind: "product", productId: null },
   // Shown when the merchant chooses sections, and while no product is public.
   home: [
-    home("hero", "hero", { layout: "wide-editorial" }),
+    home("hero", "hero", { layout: "beside" }),
     home("usp_strip", "promise"),
     home("product_grid", "featured", { columns: 3, rows: 2 }),
     home("editorial", "feature", { layout: "image-with-text", heading: "", body: "", mediaId: null, imageSide: "end" }),
@@ -285,18 +235,18 @@ const ONE_PRODUCT: Look = {
 const LOOKS: Readonly<Record<StorefrontTemplateId, Look>> = { market: MARKET, daily: DAILY, simple: SIMPLE, boutique: BOUTIQUE, "one-product": ONE_PRODUCT };
 
 /** Goods told apart by facts stand in rows. */
-const IN_ROWS = { tokens: { grid: "rows" } } as const satisfies StartChange;
+const IN_ROWS = { listing: { layout: "rows", filters: "left" } } as const satisfies Partial<BlocksSpec>;
 const STARTS: Readonly<Record<StorefrontStartId, StartChange>> = {
   general: {},
   electronics: {
-    tokens: { ...IN_ROWS.tokens, headerTone: "dark" },
+    tokens: { headerTone: "dark" },
     blocks: {
-      header: ["search-first", { search: "scoped", rowTone: "header", cartTotal: true }],
+      ...IN_ROWS,
       product: { ...MARKET.blocks.product, emi: true },
     },
     home: [
-      home("category_tiles", "categories", { style: "round-row" }),
-      home("hero", "hero", { layout: "contained-banners" }),
+      home("category_tiles", "categories", { style: "round" }),
+      home("hero", "hero", { layout: "strip" }),
       home("brand_wall", "brands", { style: "rail" }),
       home("product_rail", "offers", { source: { kind: "on-sale" } }),
       home("product_grid", "newest", { source: { kind: "newest" }, columns: 5, rows: 2 }),
@@ -305,20 +255,20 @@ const STARTS: Readonly<Record<StorefrontStartId, StartChange>> = {
       home("recently_viewed", "recent"),
     ],
   },
-  parts: { ...IN_ROWS },
-  books: { tokens: { imageRatio: "phone" }, blocks: { card: { facts: "none", action: "quick-add", hoverImage: false } } },
-  wholesale: { ...IN_ROWS, blocks: { product: { ...MARKET.blocks.product, whatsapp: true } } },
+  parts: { blocks: IN_ROWS },
+  books: { tokens: { imageRatio: "phone" }, blocks: { card: { line: "brand", action: "add" } } },
+  wholesale: { blocks: { ...IN_ROWS, product: { ...MARKET.blocks.product, whatsapp: true } } },
   grocery: {},
   pharmacy: { blocks: { product: { ...DAILY.blocks.product, whatsapp: true } } },
   household: { tokens: { imageRatio: "square" } },
   small: {},
   food: { blocks: { product: { ...SIMPLE.blocks.product, below: ["description", "reviews", "related"] } } },
-  services: { blocks: { card: { facts: "none", action: "none", hoverImage: false } } },
-  codes: { tokens: { grid: "basket" }, blocks: { card: { facts: "none", action: "none", hoverImage: false } } },
-  tickets: { blocks: { card: { facts: "key-specs", action: "none", hoverImage: false } } },
+  services: { blocks: { card: { line: "words", action: "none" } } },
+  codes: { tokens: { grid: "basket" }, blocks: { card: { line: "words", action: "none" } } },
+  tickets: { blocks: { card: { line: "facts", action: "none" } } },
   clothes: { tokens: { imageRatio: "phone" } },
   shoes: { tokens: { imageRatio: "square" } },
-  beauty: { tokens: { imageRatio: "portrait" }, blocks: { card: { facts: "swatches", action: "quick-add", hoverImage: true } } },
+  beauty: { tokens: { imageRatio: "portrait" }, blocks: { card: { line: "colours", action: "add" } } },
   baby: { tokens: { imageRatio: "square", radius: "round" } },
   single: {},
 };

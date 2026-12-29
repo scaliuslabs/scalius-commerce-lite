@@ -45,6 +45,24 @@ export interface CatalogCopy {
     browseAll: string;
     chip: (query: string) => string;
   };
+  /** Where a page has nothing to show (components/catalog/NothingHere.astro). */
+  nothing: {
+    search: (query: string) => string;
+    searchText: string;
+    filters: string;
+    filtersText: string;
+    clear: string;
+    listing: string;
+    listingText: string;
+    /** The shop is asked for what it does not show, and in which words. */
+    ask: string;
+    wanted: (query: string) => string;
+    /** A word the shop corrected: what was typed, what is shown. */
+    corrected: (query: string, shown: string) => string;
+    categories: string;
+    find: string;
+    go: string;
+  };
   listing: {
     /** "12 products". */
     products: (count: string, one: boolean) => string;
@@ -96,17 +114,20 @@ export interface CatalogCopy {
     topRated: string;
     bestSelling: string;
   };
-  view: { showAs: string; grid: string; list: string };
+  view: { showAs: string; pictures: string; rows: string };
   paging: {
     label: string;
     previous: string;
     next: string;
     page: (page: Count) => string;
     of: (total: Count) => string;
-    loadMore: string;
+    /** "Show 24 more". */
+    more: (count: string) => string;
     loading: string;
-    /** "Showing 21–40 of 484 products". */
-    progress: (from: string, to: string, total: string, one: boolean) => string;
+    /** "24 of 58". */
+    progress: (shown: string, total: string) => string;
+    /** The line is gone: under the button, which stays. */
+    failed: string;
   };
   filters: {
     /** The store's own facets, which the API names in English; every other facet is the merchant's words. */
@@ -131,12 +152,15 @@ export interface CatalogCopy {
     go: string;
     apply: (name: string) => string;
     applyPrice: string;
+    under: (amount: string) => string;
+    over: (amount: string) => string;
     upTo: (amount: string) => string;
     fromAmount: (amount: string) => string;
     seeMore: (count: Count) => string;
     seeLess: string;
     searchIn: (name: string) => string;
     noMatches: string;
+    allFilters: string;
     moreFilters: string;
     clearAll: string;
     applyFilters: string;
@@ -301,6 +325,21 @@ const EN: CatalogCopy = {
     browseAll: "Browse all products",
     chip: (query) => `Search: “${query}”`,
   },
+  nothing: {
+    search: (query) => `Nothing found for “${query}”`,
+    searchText: "Try another word, or look here.",
+    filters: "Nothing fits all of these at once",
+    filtersText: "Take one of them off, or all.",
+    clear: "Clear all",
+    listing: "Nothing here right now",
+    listingText: "Look here instead.",
+    ask: "Ask us for it",
+    wanted: (query) => `Do you have “${query}”?`,
+    corrected: (query, shown) => `Nothing for “${query}”, so this is “${shown}”.`,
+    categories: "Categories",
+    find: "Search products",
+    go: "Search",
+  },
   listing: {
     products: (count, one) => `${count} ${one ? "product" : "products"}`,
     searchCategory: "Search this category",
@@ -337,26 +376,27 @@ const EN: CatalogCopy = {
     sortBy: "Sort by:",
     show: "Show:",
     bestMatch: "Best match",
-    latest: "Latest",
+    latest: "Newest",
     featured: "Featured",
-    priceLowHigh: "Price: Low to High",
-    priceHighLow: "Price: High to Low",
+    priceLowHigh: "Price, low to high",
+    priceHighLow: "Price, high to low",
     nameAZ: "Name: A to Z",
     nameZA: "Name: Z to A",
     biggestDiscount: "Biggest discount",
     topRated: "Top rated",
     bestSelling: "Best selling",
   },
-  view: { showAs: "Show products as", grid: "Grid", list: "List" },
+  view: { showAs: "Show products as", pictures: "Pictures", rows: "Rows" },
   paging: {
     label: "Pagination",
     previous: "Previous page",
     next: "Next page",
     page: (page) => `Page ${page}`,
     of: (total) => `of ${total}`,
-    loadMore: "Load more",
+    more: (count) => `Show ${count} more`,
     loading: "Loading…",
-    progress: (from, to, total, one) => `Showing ${from}–${to} of ${total} ${one ? "product" : "products"}`,
+    progress: (shown, total) => `${shown} of ${total}`,
+    failed: "No connection. Try again.",
   },
   filters: {
     brand: "Brand",
@@ -380,12 +420,15 @@ const EN: CatalogCopy = {
     go: "Go",
     apply: (name) => `(apply ${name})`,
     applyPrice: "(apply price)",
+    under: (amount) => `Under ${amount}`,
+    over: (amount) => `Over ${amount}`,
     upTo: (amount) => `Up to ${amount}`,
     fromAmount: (amount) => `From ${amount}`,
     seeMore: (count) => `See more (${count})`,
     seeLess: "See less",
     searchIn: (name) => `Search ${name}`,
     noMatches: "No matches",
+    allFilters: "All filters",
     moreFilters: "More filters",
     clearAll: "Clear all",
     applyFilters: "Apply filters",
@@ -523,6 +566,21 @@ const BN: CatalogCopy = {
     browseAll: "সব পণ্য দেখুন",
     chip: (query) => `খোঁজ: “${query}”`,
   },
+  nothing: {
+    search: (query) => `“${query}”-এর কিছু পাওয়া যায়নি`,
+    searchText: "অন্য শব্দে খুঁজুন, বা এখানে দেখুন।",
+    filters: "সবগুলো একসাথে মেলে এমন কিছু নেই",
+    filtersText: "একটি সরান, বা সবগুলো।",
+    clear: "সব মুছুন",
+    listing: "এখানে এখন কিছু নেই",
+    listingText: "এর বদলে এখানে দেখুন।",
+    ask: "আমাদের জিজ্ঞেস করুন",
+    wanted: (query) => `আপনাদের কাছে “${query}” আছে?`,
+    corrected: (query, shown) => `“${query}”-এর কিছু নেই, তাই “${shown}” দেখানো হচ্ছে।`,
+    categories: "ক্যাটাগরি",
+    find: "পণ্য খুঁজুন",
+    go: "খুঁজুন",
+  },
   listing: {
     products: (count) => `${count}টি পণ্য`,
     searchCategory: "এই ক্যাটাগরিতে খুঁজুন",
@@ -569,16 +627,17 @@ const BN: CatalogCopy = {
     topRated: "সেরা রেটিং",
     bestSelling: "সবচেয়ে বেশি বিক্রি",
   },
-  view: { showAs: "পণ্য যেভাবে দেখাবে", grid: "গ্রিড", list: "তালিকা" },
+  view: { showAs: "পণ্য যেভাবে দেখাবে", pictures: "ছবি", rows: "সারি" },
   paging: {
     label: "পেজ",
     previous: "আগের পেজ",
     next: "পরের পেজ",
     page: (page) => `পেজ ${page}`,
     of: (total) => `মোট ${total}`,
-    loadMore: "আরও দেখুন",
+    more: (count) => `আরও ${count}টি দেখুন`,
     loading: "লোড হচ্ছে…",
-    progress: (from, to, total) => `${total}টির মধ্যে ${from}–${to} দেখানো হচ্ছে`,
+    progress: (shown, total) => `${total}টির মধ্যে ${shown}টি`,
+    failed: "সংযোগ নেই। আবার চেষ্টা করুন।",
   },
   filters: {
     brand: "ব্র্যান্ড",
@@ -602,12 +661,15 @@ const BN: CatalogCopy = {
     go: "যান",
     apply: (name) => `(${name} প্রয়োগ করুন)`,
     applyPrice: "(দাম প্রয়োগ করুন)",
+    under: (amount) => `${amount} এর নিচে`,
+    over: (amount) => `${amount} এর বেশি`,
     upTo: (amount) => `${amount} পর্যন্ত`,
     fromAmount: (amount) => `${amount} থেকে`,
     seeMore: (count) => `আরও দেখুন (${count})`,
     seeLess: "কম দেখুন",
     searchIn: (name) => `${name} খুঁজুন`,
     noMatches: "কিছু মেলেনি",
+    allFilters: "সব ফিল্টার",
     moreFilters: "আরও ফিল্টার",
     clearAll: "সব মুছুন",
     applyFilters: "ফিল্টার প্রয়োগ করুন",

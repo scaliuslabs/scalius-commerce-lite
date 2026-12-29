@@ -28,9 +28,9 @@ export const PRODUCT_LIST_SHOW_ALL_PARAM = "showAll";
  * view of the same listing (like a sort), so it is `noindex,follow` and the
  * canonical keeps pointing at the default-size page.
  */
-export const PRODUCT_LIST_PAGE_SIZES = [20, 40, 60] as const;
+export const PRODUCT_LIST_PAGE_SIZES = [24, 48, 60] as const;
 export type ProductListPageSize = (typeof PRODUCT_LIST_PAGE_SIZES)[number];
-export const DEFAULT_PRODUCT_LIST_PAGE_SIZE: ProductListPageSize = 20;
+export const DEFAULT_PRODUCT_LIST_PAGE_SIZE: ProductListPageSize = 24;
 /** Keys of the listing URL that choose a view (page, sort, page size), not a filter. */
 const PRODUCT_LIST_VIEW_KEYS = new Set(["page", "sortBy", "limit", PRODUCT_LIST_SHOW_ALL_PARAM]);
 
@@ -227,7 +227,7 @@ function normalizePage(value: string | null): {
 function normalizePageSize(value: string | null): { limit: ProductListPageSize; changed: boolean } {
   if (!value) return { limit: DEFAULT_PRODUCT_LIST_PAGE_SIZE, changed: false };
   const limit = PRODUCT_LIST_PAGE_SIZES.find((size) => String(size) === value);
-  // The default size is never written, so `?limit=20` redirects to the clean URL.
+  // The default size is never written, so `?limit=24` redirects to the clean URL.
   if (!limit || limit === DEFAULT_PRODUCT_LIST_PAGE_SIZE) {
     return { limit: DEFAULT_PRODUCT_LIST_PAGE_SIZE, changed: true };
   }

@@ -317,6 +317,56 @@ function elevenColorNames(value: unknown): unknown {
   return typeof value === "string" ? V17_COLORS[value] ?? value : value;
 }
 
+/** The header, menus, card, listing and footer of version 17 in the choices that stay: the rest follows from the shop's goods and categories. */
+function fewerBlockChoices(blocks: Json): Json {
+  const { desktopNav: _menus, ...next } = blocks;
+  const settingsOf = (value: unknown): Json => isRecord(value) && isRecord(value.settings) ? value.settings : {};
+  const variantOf = (value: unknown): unknown => isRecord(value) ? value.variant : undefined;
+  const { topBar, header, navigation, mobileNav, card, listing, footer } = next;
+  if (isRecord(topBar)) {
+    const { text = "", link = null } = variantOf(topBar) === "none" ? {} : settingsOf(topBar);
+    next.topBar = { ...topBar, variant: "announcement", settings: { text, link } };
+  }
+  if (isRecord(header)) next.header = { ...header, settings: { talk: "none" } };
+  if (isRecord(navigation)) next.navigation = { source: navigation.source === "menu" ? "menu" : "auto" };
+  if (isRecord(mobileNav)) {
+    next.mobileNav = variantOf(mobileNav) === "bottom-tabs"
+      ? { ...mobileNav, settings: { tabs: settingsOf(mobileNav).tabs } }
+      : { ...mobileNav, variant: "menu", settings: {} };
+  }
+  if (isRecord(card)) {
+    const { facts, action } = settingsOf(card);
+    next.card = { ...card, settings: { line: facts === "key-specs" ? "facts" : facts === "swatches" ? "colours" : "none", action: action === "none" ? "none" : "add" } };
+  }
+  if (isRecord(listing)) {
+    const style = isRecord(listing.filters) ? listing.filters.style : null;
+    const layouts: Readonly<Record<string, string>> = { list: "rows", shelves: "overview" };
+    next.listing = {
+      layout: { ...(isRecord(listing.layout) ? listing.layout : {}), variant: layouts[String(variantOf(listing.layout))] ?? "pictures", settings: {} },
+      filters: typeof style === "string" && style.startsWith("sidebar") ? "left" : "above",
+    };
+  }
+  if (isRecord(footer)) {
+    const { tone, about = "" } = settingsOf(footer);
+    next.footer = { ...footer, variant: variantOf(footer) === "centered-compact" ? "compact" : "columns", settings: { tone: tone === "ink" ? "dark" : "light", about } };
+  }
+  return next;
+}
+
+const V17_HERO: Readonly<Record<string, string>> = { "contained-banners": "strip", "wide-editorial": "beside", split: "beside", "full-bleed": "cover", "full-screen": "cover" };
+const V17_TILES: Readonly<Record<string, string>> = { photo: "tall", "photo-grid": "tall", round: "round", "round-small": "round", "round-row": "round", icons: "tiles", square: "tiles" };
+
+/** The banner, the category pictures and the delivery facts of version 17 in the looks that stay. */
+function fewerSectionChoices(type: unknown, settings: Json): Json {
+  if (type === "hero") return { layout: V17_HERO[String(settings.layout)] ?? "strip", slides: settings.slides ?? [] };
+  if (type === "category_tiles") return { ...settings, style: V17_TILES[String(settings.style)] ?? "round" };
+  if (type === "usp_strip") return { ...settings, style: settings.style === "ticker" ? "line" : settings.style };
+  if (type === "deal_block") return Object.fromEntries(Object.entries(settings).filter(([key]) => key !== "mediaId"));
+  if (type !== "banner") return settings;
+  const { look: _look, ...banner } = settings;
+  return banner;
+}
+
 /** The photo arrangements version 17 named, each as the product layout nearest to it. */
 const V17_GALLERIES: Readonly<Record<string, string>> = {
   classic: "facts", "thumbs-left": "facts", "thumbs-below": "quick", portrait: "looks", "image-grid": "looks", stacked: "stage",
@@ -361,12 +411,13 @@ function oneFoundation(document: Json): Json {
       cardSize: tokens.cardSize ?? "normal",
     };
   }
+  if (isRecord(next.blocks)) next.blocks = fewerBlockChoices(next.blocks);
   const { privatePages, blocks, layouts } = next;
   if (isRecord(privatePages) && "tokens" in privatePages) next.privatePages = { ...privatePages, tokens: elevenColorNames(privatePages.tokens) };
   if (isRecord(blocks) && "product" in blocks) next.blocks = { ...blocks, product: oneProductLayout(blocks.product) };
   if (isRecord(layouts)) next.layouts = Object.fromEntries(Object.entries(layouts).map(([id, layout]) => [id, isRecord(layout) && "product" in layout ? { ...layout, product: oneProductLayout(layout.product) } : layout]));
   return mapSectionLists(next, (list) => Array.isArray(list)
-    ? list.map((section) => isRecord(section) && typeof section.keptFrom === "string" ? { ...section, keptFrom: V17_TEMPLATES[section.keptFrom] ?? section.keptFrom } : section)
+    ? list.map((section) => isRecord(section) ? { ...section, ...(isRecord(section.settings) ? { settings: fewerSectionChoices(section.type, section.settings) } : {}), ...(typeof section.keptFrom === "string" ? { keptFrom: V17_TEMPLATES[section.keptFrom] ?? section.keptFrom } : {}) } : section)
     : list);
 }
 
@@ -410,9 +461,10 @@ function oneFoundation(document: Json): Json {
  * - 17 → 18: one foundation (`oneFoundation`): `template` and `start` name the
  *   theme and the goods the look stood for; four pairs of lettering, three
  *   corners, eleven colours, and `grid` in place of density, surface, photo
- *   fit, title size, capitals, button shape and page paint; and one layout of
- *   five (`oneProductLayout`) in place of the product page's gallery, buy box
- *   and sticky bars.
+ *   fit, title size, capitals, button shape and page paint; the header,
+ *   menus, card, listing and footer in their few choices (`fewerBlockChoices`);
+ *   and one layout of five (`oneProductLayout`) in place of the product page's
+ *   gallery, buy box and sticky bars.
  */
 export const STOREFRONT_THEME_DOCUMENT_UPGRADES: Readonly<Record<number, StorefrontThemeDocumentUpgrade>> = {
   10: (document) => snakeAppKeys(document) as Json,

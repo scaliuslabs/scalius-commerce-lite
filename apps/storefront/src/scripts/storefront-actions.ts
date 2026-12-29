@@ -1,6 +1,7 @@
 // Shared, opt-in actions for core and app markup. Themes can keep custom
 // popovers: only these attributes participate, and prevented events stay theirs.
 import { pagePath } from "@/lib/presence-url";
+import { openSearch } from "@/lib/search-open";
 import { onTextEdit } from "@/lib/text-edits";
 import { STOREFRONT_SEARCH_SCOPE_PARAM } from "@scalius/shared/storefront-routes";
 
@@ -34,7 +35,7 @@ export function installStorefrontActions(): () => void {
   // The press's own element, inside a buyer page chrome's open shadow root too (components/private/PrivateChrome.astro):
   // a document listener otherwise sees only the shadow host. There a theme's markup reaches a store behaviour only
   // through the rebuild's closed list (`INERT_BEHAVIOURS`: `data-search-open`, `data-account-link`), never through
-  // the ids and attributes the store's own markup carries (`#account-link`, `#mobile-search-toggle`, `data-open-auth`).
+  // the ids and attributes the store's own markup carries (`#account-link`, `data-open-auth`).
   const targetOf = (event: Event) => {
     const first = event.composedPath()[0];
     return first instanceof Element ? first : event.target instanceof Element ? event.target : null;
@@ -43,21 +44,23 @@ export function installStorefrontActions(): () => void {
     const root = element.getRootNode();
     return root instanceof ShadowRoot && root.host.localName === "scalius-chrome";
   };
-  const SEARCH = "#mobile-search-toggle, #scrolled-search-trigger, [data-search-open]";
+  const SEARCH = "[data-search-open]";
   const ACCOUNT = "#account-link, [data-account-link]";
   const matching = (target: Element | null, page: string, chrome: string | null) =>
     target ? (inChrome(target) ? (chrome === null ? null : target.closest(chrome)) : target.closest(page)) : null;
   const modified = (event: MouseEvent) => event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
-  const openSearch = (event: Event) => {
+  const searchPressed = (event: Event) => {
     event.preventDefault();
-    handOffPopover(targetOf(event));
-    document.dispatchEvent(new CustomEvent("open-search-palette"));
+    const target = targetOf(event);
+    handOffPopover(target);
+    const field = target?.closest<HTMLFormElement>("[data-header-search]") ?? null;
+    openSearch(field?.querySelector<HTMLInputElement>("input[name='q']")?.value, field);
   };
   const click = (event: MouseEvent) => {
     if (event.defaultPrevented || event.button !== 0 || modified(event)) return;
     const target = targetOf(event);
-    if (matching(target, SEARCH, "[data-search-open]")) {
-      openSearch(event);
+    if (matching(target, SEARCH, "[data-search-open]") || (event.detail > 0 && target?.matches("[data-search-inline]"))) {
+      searchPressed(event);
     } else if (target && matching(target, "[data-open-auth]", null)) {
       // A sign-in button: opens the dialog whatever the sign-in hint says
       // (`data-open-auth="sign_in"` names the intent).
@@ -74,38 +77,22 @@ export function installStorefrontActions(): () => void {
       window.dispatchEvent(new CustomEvent("open-auth-modal"));
     }
   };
-  const pointerdown = (event: PointerEvent) => {
-    if (event.defaultPrevented || event.pointerType === "" || event.button !== 0 || modified(event)) return;
-    // Pointer users open the palette; keyboard users can type and submit the
-    // ordinary GET search form without JavaScript taking their field away.
-    if (matching(targetOf(event), "[data-search-inline]", null)) openSearch(event);
-  };
-  // Predictive search (Dawn's): the first letters typed in a header's search
-  // field (the store's, or a theme's `searchForm()`) open the typeahead
-  // palette with them, for keyboard users too. A search scoped to a
-  // department (the store's `[data-search-scope]`, a theme's `category`
-  // select) stays a plain form (the palette searches the whole store).
+  // The first letters typed in a header's search field (the store's, or a theme's `searchForm()`) move with the
+  // buyer into the sheet, which is in the page already: it opens in the same step, so the next letter lands in its
+  // field. A search scoped to a department (a theme's `category` select) stays a plain form.
   const input = (event: Event) => {
     const field = event.target;
     if (!(field instanceof HTMLInputElement) || field.name !== "q") return;
     const form = field.closest<HTMLFormElement>("[data-header-search]");
     if (!form || (form.querySelector<HTMLSelectElement>(`[data-search-scope], select[name="${STOREFRONT_SEARCH_SCOPE_PARAM}"]`)?.value ?? "") !== "") return;
-    // The field keeps everything typed until the palette takes it
-    // ("search-palette-took-query"): letters typed while the palette's code
-    // loads land here, and each keystroke hands over the whole text, so none
-    // is lost and Enter before the palette opens submits all of it.
-    const query = field.value;
-    if (!query.trim()) return;
-    handedOver.add(field);
+    if (!field.value.trim()) return;
     handOffPopover(field);
-    // Kept for a palette still loading (lazy-global-ui.ts mounts it on this event).
-    window.__scaliusSearchPaletteQuery = query;
-    document.dispatchEvent(new CustomEvent("open-search-palette", { detail: { query } }));
+    openSearch(field.value, form);
   };
-  const handedOver = new Set<HTMLInputElement>();
-  const tookQuery = () => {
-    for (const field of handedOver) field.value = "";
-    handedOver.clear();
+  const shortcut = (event: KeyboardEvent) => {
+    if (!(event.metaKey || event.ctrlKey) || event.key !== "k" || event.defaultPrevented) return;
+    event.preventDefault();
+    openSearch();
   };
   const submit = (event: SubmitEvent) => {
     if (event.defaultPrevented) return;
@@ -120,19 +107,17 @@ export function installStorefrontActions(): () => void {
     window.location.assign(pagePath(target.pathname + target.search));
   };
   document.addEventListener("click", click);
-  document.addEventListener("pointerdown", pointerdown);
+  document.addEventListener("keydown", shortcut);
   document.addEventListener("submit", submit);
   // Mid-composition (an input method's "ল" before "লাল") nothing is handed
-  // over: the palette would take the first step and the composed word after it.
+  // over: the sheet would take the first step and the composed word after it.
   const removeTextEdit = onTextEdit(document, input);
-  document.addEventListener("search-palette-took-query", tookQuery);
   const remove = () => {
     if (uninstall !== remove) return;
     document.removeEventListener("click", click);
-    document.removeEventListener("pointerdown", pointerdown);
+    document.removeEventListener("keydown", shortcut);
     document.removeEventListener("submit", submit);
     removeTextEdit();
-    document.removeEventListener("search-palette-took-query", tookQuery);
     uninstall = undefined;
   };
   uninstall = remove;

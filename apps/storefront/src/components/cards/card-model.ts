@@ -9,10 +9,10 @@ import type { Product } from "@/lib/api";
 import { formatMoney } from "@/lib/currency";
 import { formatDiscountBadge } from "@/components/product/lib/pricing-engine";
 import { getProductImageSrcSet, getProductImageUrl, hasProductImage, resolveProductImageUrl } from "@/lib/product-media";
+import { htmlToPlainText } from "@scalius/shared/html-sanitize";
 import { isUnrenderedMediaOriginal } from "@scalius/shared/media-variants";
 import { CARD_KEY_SPECS_MAX } from "@scalius/shared/card-facts";
 import { priceLineClaim } from "@scalius/shared/money";
-import { specificationText } from "@/lib/specification-text";
 import { capImageSrcSet } from "@/lib/responsive-image";
 import type { ProductCondition } from "@scalius/shared/product-condition";
 import { storefrontCopy, storefrontLanguage } from "@/lib/storefront-copy";
@@ -22,7 +22,7 @@ import type { StorefrontPhotoFrame } from "@scalius/shared/storefront-theme";
 export type ProductCardProduct = Product & { secondaryImageUrl?: string | null; imageAspect?: number | null; chosenVariantId?: string };
 
 /** Colour swatches a card draws before "+N". */
-const SWATCHES_MAX = 5;
+const SWATCHES_MAX = 4;
 
 /** Intrinsic `width`/`height` per photo frame (the box's CSS ratio). */
 export const CARD_IMAGE_DIMENSIONS = {
@@ -33,8 +33,6 @@ export const CARD_IMAGE_DIMENSIONS = {
 } as const satisfies Record<StorefrontPhotoFrame, { width: number; height: number }>;
 
 interface ProductCardFactValues {
-  /** The card's lines, "label: value", written from `keySpecRows`. */
-  keySpecs: string[];
   /** At most CARD_KEY_SPECS_MAX key specs: the attribute's handle and name, display value and unit. */
   keySpecRows: Array<{ key: string; label: string; value: string; unit: string | null; number: number | null }>;
   /** The average (0-5) and the count of published reviews. */
@@ -48,6 +46,8 @@ interface ProductCardFactValues {
 
 export interface ProductCardModel {
   name: string;
+  /** The first words of its description, as plain text. */
+  words: string | null;
   condition: string | null;
   href: string;
   soldOut: boolean;
@@ -73,6 +73,43 @@ export interface ProductCardModel {
   /** The product has options, so the card's action is "Choose options" on the product page. */
   needsOptions: boolean;
   facts: ProductCardFactValues;
+}
+
+/** A fact stands on the cards of a list once this many of its goods have it. */
+const FACT_SHARE = 0.6;
+
+/** A fact as a list names it. */
+export interface CardFactName {
+  key: string;
+  label: string;
+}
+
+/**
+ * The facts every card of a list shows: the same ones in the same order on
+ * each, so the eye runs down a column. A product without one says so ("RAM –")
+ * and its other facts do not move into the place.
+ */
+export function cardFactNames(products: readonly Pick<ProductCardProduct, "cardFacts">[]): CardFactName[] {
+  const seen = new Map<string, { label: string; count: number; rank: number }>();
+  for (const { cardFacts } of products) {
+    (cardFacts?.keySpecRows ?? []).forEach(({ key, label }, rank) => {
+      const entry = seen.get(key);
+      seen.set(key, { label: entry?.label ?? label, count: (entry?.count ?? 0) + 1, rank: (entry?.rank ?? 0) + rank });
+    });
+  }
+  return [...seen]
+    .filter(([, { count }]) => count >= products.length * FACT_SHARE)
+    .sort(([, left], [, right]) => left.rank / left.count - right.rank / right.count)
+    .slice(0, CARD_KEY_SPECS_MAX)
+    .map(([key, { label }]) => ({ key, label }));
+}
+
+/** What the add button says is written once a page, beside the first card that has one. */
+export function cardWordsOnce(locals: object): boolean {
+  const store = locals as { cardWords?: true };
+  if (store.cardWords) return false;
+  store.cardWords = true;
+  return true;
 }
 
 function nonEmpty(value: string | null | undefined): string | null {
@@ -107,8 +144,6 @@ function cardFactValues(product: ProductCardProduct, money: (amount: number) => 
     return label && value ? [{ key: spec.key, label, value, unit: nonEmpty(spec.unit), number: typeof spec.number === "number" ? spec.number : null }] : [];
   }).slice(0, CARD_KEY_SPECS_MAX);
   return {
-    // One list: the lines are written from the rows, so they never disagree; a number in the page's digits.
-    keySpecs: keySpecRows.map((spec) => `${spec.label}: ${specificationText(spec)}`),
     keySpecRows,
     rating: rating && rating.count > 0 && rating.average > 0 ? { average: rating.average, count: rating.count } : null,
     packSize: nonEmpty(facts?.packSize),
@@ -132,7 +167,6 @@ export function productCardModel(
   options: {
     currencySymbol: string;
     currencyCode: string;
-    hoverImage: boolean;
     /** Largest rendered image width at the supported screen densities. */
     imageMaxWidth?: number;
     /** False while the store has no published review or reviews are off (`hasReviews`): no card shows a rating. */
@@ -154,6 +188,7 @@ export function productCardModel(
     (product.customization?.fields.length ?? 0) === 0;
   return {
     name: product.name,
+    words: nonEmpty(htmlToPlainText(product.description ?? ""))?.slice(0, 160) ?? null,
     condition: cardCondition(product.productCondition) ? storefrontCopy(storefrontLanguage(pageLanguage())).card.condition[product.productCondition!] : null,
     // A listing filtered by a colour opens the product in that colour.
     href: `/products/${product.slug}${product.chosenVariantId ? `?variant=${encodeURIComponent(product.chosenVariantId)}` : ""}`,
@@ -167,7 +202,7 @@ export function productCardModel(
           alt: product.imageAlt || product.name,
         }
       : null,
-    hoverImage: options.hoverImage && hoverPhoto
+    hoverImage: hoverPhoto
       ? { url: resolveProductImageUrl(hoverPhoto), maxWidth: options.imageMaxWidth }
       : null,
     price: {

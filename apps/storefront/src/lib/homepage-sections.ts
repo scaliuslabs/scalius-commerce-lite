@@ -8,7 +8,7 @@
  * read, and nothing when the app drew nothing.
  */
 import { productCardModel, type ProductCardProduct } from "@/components/cards/card-model";
-import { STOREFRONT_CATEGORY_TILES_LIMIT, HOME_COLLECTIONS_FALLBACK_LIMIT, HOME_NOTHING_SOLD_KEY, HOME_PICKED_PRODUCTS_KEY, homeSectionProductLists, storefrontCategoryTilesMinimum, storefrontProductSourceKey, storefrontSectionHeaded, storefrontSectionNeedsContent, storefrontSectionRenderer, type StorefrontProductSource, type StorefrontSection, type StorefrontSectionOf } from "@scalius/shared/storefront-theme";
+import { STOREFRONT_CATEGORY_TILES_LIMIT, HOME_COLLECTIONS_FALLBACK_LIMIT, HOME_NOTHING_SOLD_KEY, HOME_PICKED_PRODUCTS_KEY, homeSectionProductLists, STOREFRONT_CATEGORY_TILES_MINIMUM, storefrontProductSourceKey, storefrontSectionHeaded, storefrontSectionNeedsContent, storefrontSectionRenderer, type StorefrontProductSource, type StorefrontSection, type StorefrontSectionOf } from "@scalius/shared/storefront-theme";
 import { storefrontCanonicalJson } from "@scalius/shared/storefront-theme/fingerprint";
 import type { CollectionWithProducts, Product } from "@/lib/api";
 import type {
@@ -132,37 +132,13 @@ export function homepageHero(
   return resolveHomepageHero(section.settings.slides, (id) => homepageMedia(content, id), (id) => {
     const product = money ? homepagePickedProduct(content, id) : null;
     if (!product || !money) return null;
-    const card = productCardModel(product as ProductCardProduct, { ...money, hoverImage: false, ratings: false, language });
+    const card = productCardModel(product as ProductCardProduct, { ...money, ratings: false, language });
     return {
       name: card.name,
       href: card.href,
       price: { current: card.price.current, regular: card.price.regular, soldOut: card.soldOut ? storefrontCopy(language).badge.soldOut : null },
     };
   });
-}
-
-/** A hero without a slide to show: the store's name and one way in, beside its newest product with a photo. */
-export interface AutomaticHero {
-  heading: string;
-  buttonLabel: string;
-  link: string;
-  imageUrl: string;
-  product: { name: string; href: string };
-}
-
-/** What an empty hero shows (null: it has slides, or the store has no product with a photo yet). */
-export function homepageAutomaticHero(section: StorefrontSectionOf<"hero">, content: HomepageContent): AutomaticHero | null {
-  if (section.skin || section.settings.slides.some((slide) => !slide.hidden)) return null;
-  const product = (content.lists.get("newest")?.products ?? []).find((each) => each.imageUrl) as Product | undefined;
-  if (!product?.imageUrl) return null;
-  const copy = storefrontCopy(content.language ?? "en").home;
-  return {
-    heading: content.automatic?.storeName || product.name,
-    buttonLabel: copy.shopAll,
-    link: "/search",
-    imageUrl: product.imageUrl,
-    product: { name: product.name, href: `/products/${encodeURIComponent(product.slug)}` },
-  };
 }
 
 /** The title category tiles show: the section's own, else "Shop by category". */
@@ -425,15 +401,13 @@ export function homepageSectionRenders(saved: StorefrontSection, content: Homepa
       return true;
     // An app's design may open the page without a photo; the store's own hero is its photos.
     case "hero":
-      return Boolean(section.skin) || homepageHero(section, content).desktop.length > 0 || homepageAutomaticHero(section, content) !== null;
+      return Boolean(section.skin) || homepageHero(section, content).desktop.length > 0;
     case "usp_strip":
       return section.settings.source.kind === "delivery-facts"
         ? content.deliveryFacts.length >= HOME_USP_MIN_FACTS
         : section.settings.source.items.length > 0;
     case "category_tiles":
-      // Photo tiles are a rail (one category is enough there); the denser
-      // styles need two to be a choice at all.
-      return homepageCategoryTiles(section.settings.categoryIds, content).length >= storefrontCategoryTilesMinimum(section.settings.style);
+      return homepageCategoryTiles(section.settings.categoryIds, content).length >= STOREFRONT_CATEGORY_TILES_MINIMUM;
     case "collections":
       return homepageCollections(section, content).length > 0 || homepageCollectionsFallback(section, content).length > 0;
     case "product_rail":
@@ -605,26 +579,11 @@ function leadsWithPhoto(section: StorefrontSection, content: HomepageContent): b
 export function homepageLeadSection(
   sections: readonly StorefrontSection[],
   content: HomepageContent,
-  categoryTilesLead = false,
 ): StorefrontSection | null {
   return sections.find((section) =>
     !section.style?.hideOn && homepageSectionRenders(section, content) &&
-    (leadsWithPhoto(section, content) || (categoryTilesLead && section.type === "category_tiles" && homepageCategoryTiles(section.settings.categoryIds, content).some((category) => Boolean(category.imageUrl))))
+    leadsWithPhoto(section, content)
   ) ?? null;
-}
-
-/** Move a saved hero after the first visible category tiles on phones, if requested. */
-export function homepagePhoneSections(
-  sections: readonly StorefrontSection[],
-  content: HomepageContent,
-): readonly StorefrontSection[] {
-  const heroIndex = sections.findIndex((section) => section.type === "hero" && section.settings.phonePlacement === "after-categories" && homepageSectionRenders(section, content));
-  const categoryIndex = sections.findIndex((section) => section.type === "category_tiles" && homepageSectionRenders(section, content));
-  if (heroIndex < 0 || categoryIndex <= heroIndex) return sections;
-  const ordered = [...sections];
-  const [hero] = ordered.splice(heroIndex, 1);
-  ordered.splice(categoryIndex, 0, hero!);
-  return ordered;
 }
 
 /**
@@ -658,15 +617,10 @@ export type HomepageHeaderLead =
 /** The actual first unit, including text. A viewport-dependent order has no shared lead. */
 export function homepageLead(
   sections: readonly StorefrontSection[],
-  phoneSections: readonly StorefrontSection[],
   content: HomepageContent,
 ): HomepageHeaderLead {
   const desktop = homepageRenderUnits(sections, content)[0];
-  const phone = homepageRenderUnits(phoneSections, content)[0];
-  const ids = (unit: HomepageRenderUnit) => unit.kind === "banners"
-    ? unit.sections.map((section) => section.id).join("\0")
-    : unit.section.id;
-  if (!desktop || !phone || desktop.kind !== phone.kind || ids(desktop) !== ids(phone)) return null;
+  if (!desktop) return null;
   // Another section leads on the screens this one leaves out.
   if ((desktop.kind === "banners" ? desktop.sections[0]! : desktop.section).style?.hideOn) return null;
   if (desktop.kind === "banners") return { kind: "core", type: "banner" };
@@ -677,6 +631,43 @@ export function homepageLead(
     // A hero without a slide is no photo a header could lie on.
     : section.type === "hero" && section.settings.slides.length === 0 ? null
     : { kind: "core", type: section.type, ...("skin" in section && section.skin ? { skin: { app: section.skin.app, values: section.skin.values } } : {}) };
+}
+
+/** The goods a section of products shows, by id; null for any other section. */
+export function homepageSectionGoods(section: StorefrontSection, content: HomepageContent): string[] | null {
+  switch (section.type) {
+    case "product_rail":
+    case "product_grid":
+    case "deal_block":
+    case "endless_grid":
+      return (homepageSectionProducts(section, content)?.products ?? []).map((product) => product.id);
+    case "product_tabs":
+      return homepageSectionTabs(section, content).flatMap((tab) => tab.products.map((product) => product.id));
+    case "collections": {
+      const collections = homepageCollections(section, content);
+      const products = collections.length > 0 ? collections.flatMap((collection) => collection.products ?? []) : homepageCollectionsFallback(section, content);
+      return products.map((product) => product.id);
+    }
+    default:
+      return null;
+  }
+}
+
+/**
+ * The page's sections without the rows whose goods all stand above them
+ * already: a shop with three things shows them once, not as new, on offer and
+ * loved. A row the merchant fills by hand or an app draws stays as it is.
+ */
+export function homepageWithoutRepeats<T extends StorefrontSection>(sections: readonly T[], content: HomepageContent): T[] {
+  const seen = new Set<string>();
+  return sections.filter((section) => {
+    if (!homepageSectionRenders(section, content)) return true;
+    const goods = homepageSectionGoods(section, content);
+    if (!goods) return true;
+    const fresh = goods.some((id) => !seen.has(id));
+    goods.forEach((id) => seen.add(id));
+    return fresh || ("source" in section.settings && section.settings.source.kind === "products");
+  });
 }
 
 export function homepageRenderUnits(

@@ -39,15 +39,11 @@ const sourceAlternatives = Object.fromEntries(Object.entries(SOURCES).map(([name
 export const SECTION_CONTENT: Record<StorefrontSectionType, SectionContent> = {
   hero: {
     settings: {
-      layout: "full-bleed",
+      layout: "strip",
       slides: [
         slide("eid", { heading: "Eid collection 2026", text: "Handwoven jamdani, delivered in 2 days across Dhaka", button: "Shop the edit", phone: true }),
         slide("tech", { heading: "Galaxy A56 5G", text: "From ৳48,999 or ৳4,083/month EMI", button: "Buy now", link: "/products/galaxy-a56" }),
         slide("boishakh", { heading: BANGLA_LONG, button: "কিনুন" }),
-      ],
-      sideBanners: [
-        { mediaId: "banner-side-1", alt: "Free delivery over ৳3,000", href: "/pages/delivery" },
-        { mediaId: "banner-side-2", alt: "Laptops for students", href: "/categories/laptops" },
       ],
     },
     alternatives: {
@@ -67,7 +63,7 @@ export const SECTION_CONTENT: Record<StorefrontSectionType, SectionContent> = {
     },
     alternatives: { "source=delivery-facts": { source: { kind: "delivery-facts" } } },
   },
-  "category_tiles": { settings: { style: "photo", title: "Shop by category", categoryIds: FIXTURE_CATEGORY_IDS } },
+  "category_tiles": { settings: { style: "round", title: "Shop by category", categoryIds: FIXTURE_CATEGORY_IDS } },
   collections: { settings: { carousel: "large", collectionIds: FIXTURE_COLLECTION_IDS } },
   "product_rail": {
     settings: { title: "New arrivals", source: SOURCES.newest, limit: 12 },
@@ -80,7 +76,7 @@ export const SECTION_CONTENT: Record<StorefrontSectionType, SectionContent> = {
     alternatives: { ...sourceAlternatives, "two-products": { columns: 2, rows: 1 } },
   },
   "deal_block": {
-    settings: { title: "Flash sale", source: SOURCES["on-sale"], promotionId: "promo-flash", mediaId: "banner-eid" },
+    settings: { title: "Flash sale", source: SOURCES["on-sale"], promotionId: "promo-flash" },
     alternatives: { "no-countdown": { promotionId: null } },
   },
   "product_tabs": {

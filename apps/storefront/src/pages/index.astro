@@ -4,6 +4,9 @@ import { presenceMarketCountries } from "@/lib/checkout/shipping-country";
 import { getRuntimePresence } from "@/lib/api/runtime";
 import Layout from "../layouts/Layout.astro";
 import "../styles/global.css";
+import Container from "@/components/ui/Container.astro";
+import HomeCategories from "@/components/homepage/HomeCategories.astro";
+import OpeningSoon from "@/components/homepage/OpeningSoon.astro";
 import HomepageSections from "@/components/homepage/HomepageSections.astro";
 import {
   getCheckoutConfig, isCheckoutConfigReadFailure,
@@ -25,8 +28,8 @@ import {
   homepageSectionsBesideEmptyState,
   homepageHero,
   homepageLeadSection,
+  homepageWithoutRepeats,
   homepageLead,
-  homepagePhoneSections,
   homepageSectionRenders,
 } from "@/lib/homepage-sections";
 import {
@@ -74,7 +77,7 @@ if (requestTheme.preview) {
 
 if (sectionData.bindingObjects) applyRequestThemeBindings(requestTheme, { objects: sectionData.bindingObjects, mediaIds: new Set(sectionData.media.map((asset) => asset.id)) });
 settlePhotoFrame(requestTheme, sectionData);
-const homeSections = requestTheme.resolved.pages.home;
+const chosenSections = requestTheme.resolved.pages.home;
 
 // A product homepage answers `/` with its product's own page while that
 // product is public; otherwise `/` renders the sections.
@@ -102,7 +105,7 @@ const { symbol: currencySymbol, code: currencyCode } = layoutCurrency(layoutData
 
 // Delivery facts come from the same live data product pages use, read only
 // when a section shows them.
-const showsDeliveryFacts = homeSectionsShowDeliveryFacts(homeSections);
+const showsDeliveryFacts = homeSectionsShowDeliveryFacts(chosenSections);
 const [shippingMethods, checkoutConfig] = await Promise.all([
   showsDeliveryFacts ? shippingMethodsPromise : Promise.resolve(null),
   showsDeliveryFacts ? checkoutConfigPromise : Promise.resolve(null),
@@ -122,48 +125,37 @@ const deliveryFacts = showsDeliveryFacts
     })
   : [];
 
-const content = homepageContent(sectionData, deliveryFacts, requestTheme.automatic, homeSections);
+const content = homepageContent(sectionData, deliveryFacts, requestTheme.automatic, chosenSections);
+// The merchant sees every section he chose; a buyer no row of goods that stand above it already.
+const homeSections = requestTheme.preview ? chosenSections : homepageWithoutRepeats(chosenSections, content);
 const leadSection = homepageLeadSection(homeSections, content);
-const phoneSections = homepagePhoneSections(homeSections, content);
-const headerLead = homepageLead(homeSections, phoneSections, content);
-const phoneHeroMoved = phoneSections !== homeSections;
-const phoneLeadSection = phoneHeroMoved ? homepageLeadSection(phoneSections, content, true) : leadSection;
+const headerLead = homepageLead(homeSections, content);
 // Preload the banner only when it is the first thing buyers see: the same
-// candidates the hero's first slide offers, so the preload is the file the
+// candidates the banner's first slide offers, so the preload is the file the
 // banner paints (a phone-sized rendition on phones). A skin draws its own
 // picture by its own sizes: a preload by ours would fetch a second file.
 const heroPreloads = leadSection?.type === "hero" && !leadSection.skin && homepageSectionRenders(leadSection, content)
-  ? heroLeadCandidates(homepageHero(leadSection, content), leadSection.settings.layout, leadSection.settings.look)
-    .filter((candidate) => !phoneHeroMoved || candidate.media !== "(max-width: 767px)")
-    .map((candidate) => phoneHeroMoved && candidate.media === "all" ? { ...candidate, media: "(min-width: 768px)" } : candidate)
+  ? heroLeadCandidates(homepageHero(leadSection, content), leadSection.settings.layout)
   : [];
 // The page's share image when the store sets none: the first shown hero's first slide.
 const firstHero = homeSections.find((section) => section.type === "hero" && homepageSectionRenders(section, content));
 const firstHeroSlide = firstHero?.type === "hero" ? homepageHero(firstHero, content).desktop[0] ?? null : null;
-const phoneCategory = phoneLeadSection?.type === "category_tiles"
-  ? homepageCategoryTiles(phoneLeadSection.settings.categoryIds, content).find((category) => category.imageUrl)
-  : null;
-const phoneCategoryImage = phoneCategory?.imageUrl ?? null;
-// The leading tiles' phone photo, at the width and sizes CategoryTiles draws
-// it with (the preload must name that file).
-const phoneCategoryStyle = phoneLeadSection?.type === "category_tiles" ? phoneLeadSection.settings.style : null;
-const phoneCategoryWidth = phoneCategoryStyle === "photo" || phoneCategoryStyle === "photo-grid" ? 480 : phoneCategoryStyle === "round-small" ? 160 : 320;
-const phoneCategorySizes = phoneCategoryStyle ? {
-  photo: "min(42vw, 176px)",
-  "photo-grid": "min(42vw, 176px)",
-  icons: "56px",
-  round: "30vw",
-  "round-small": "56px",
-  "round-row": "30vw",
-  square: "30vw",
-}[phoneCategoryStyle] : "";
-
 // A homepage on which no section shows anything (a new store) says so, never
 // a blank band; the theme editor's preview keeps the empty regions it edits.
 const emptyState = requestTheme.preview ? null : homepageEmptyState(homeSections, content);
 // The empty state wins over the recently-viewed island: never both.
 const drawnSections = homepageSectionsBesideEmptyState(homeSections, emptyState);
 const copy = catalogCopy(pageLanguage());
+
+// A shop that opens with no photo opens with its line, under the name in the header: that is who one buys from. Small
+// pictures of its categories, or an app's opening, say it well enough.
+const first = drawnSections.find((section) => homepageSectionRenders(section, content));
+const plainOpening = !emptyState && first !== undefined && first.type !== "hero" && first.type !== "category_tiles" && first.type !== "usp_strip" && first.type !== "app" && !("skin" in first && first.skin);
+const { about: aboutLine } = requestTheme.resolved.blocks.footer.settings;
+const about = typeof aboutLine === "string" ? aboutLine.split(/\n\s*\n/)[0]!.trim() : "";
+const aboutFirst = plainOpening && about.length > 0 && about.length <= 160;
+// The categories stand on the first screen of a phone: as this theme's own small pictures, or as a row of words.
+const categoriesShown = first?.type === "category_tiles" || drawnSections.slice(0, 2).some((section) => section.type === "category_tiles" && (section.settings.style === "round" || section.settings.style === "tiles"));
 
 // --- SEO: canonical URL for homepage ---
 const canonicalUrl = buildAbsoluteStorefrontSeoUrl("/");
@@ -183,17 +175,6 @@ const canonicalUrl = buildAbsoluteStorefrontSeoUrl("/");
   }
 >
   <Fragment slot="preload">
-    {phoneCategoryImage && (
-      <link
-        rel="preload"
-        as="image"
-        href={mediaImageSrcSet(phoneCategoryImage) ? undefined : mediaImageUrl(phoneCategoryImage, phoneCategoryWidth)}
-        imagesrcset={mediaImageSrcSet(phoneCategoryImage)}
-        imagesizes={phoneCategorySizes}
-        media="(max-width: 767px)"
-        fetchpriority="high"
-      />
-    )}
     {
       heroPreloads.map((candidate) => (
         // With renditions, href is left out so a browser without
@@ -212,6 +193,8 @@ const canonicalUrl = buildAbsoluteStorefrontSeoUrl("/");
   </Fragment>
 
   <h1 class="sr-only">{homepageHeading}</h1>
+  {aboutFirst && <Container class="home-line"><p>{about}</p></Container>}
+  {!emptyState && <HomeCategories shown={categoriesShown} />}
 
   <HomepageSections
     sections={drawnSections}
@@ -223,11 +206,19 @@ const canonicalUrl = buildAbsoluteStorefrontSeoUrl("/");
     previewMarks={requestTheme.preview !== null}
     languageCode={layoutData.storefrontCopy?.languageCode}
   />
-  {emptyState && (
-    <section class="mx-auto max-w-xl px-4 py-16 text-center" data-home-empty={emptyState}>
-      {emptyState === "no-products"
-        ? <p class="text-base text-muted-foreground">{copy.search.emptyStore}</p>
-        : <a href="/search" class="sf-section-link">{copy.search.browseAll}</a>}
-    </section>
-  )}
+  {emptyState && <OpeningSoon name={storeName} browse={emptyState === "browse"} business={layoutData.business} />}
 </Layout>
+
+<style>
+  :global(.home-line) {
+    padding-block: 0.75rem 0.25rem;
+  }
+
+  :global(.home-line) > p {
+    max-inline-size: 35rem;
+    margin: 0;
+    font-size: var(--theme-text-body);
+    line-height: var(--theme-line-body);
+    text-wrap: pretty;
+  }
+</style>

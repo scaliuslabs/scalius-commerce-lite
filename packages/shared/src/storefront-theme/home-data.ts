@@ -15,7 +15,7 @@ import { storefrontSectionMedia } from "./section-media";
 import { STOREFRONT_PAGE_SLIDE_PRODUCTS_LIMIT, storefrontVisibleSection, type StorefrontProductSource, type StorefrontSection } from "./sections";
 
 /** Most products one source feeds (a 6x6 grid). */
-export const HOME_PRODUCT_LIST_LIMIT = 36;
+export const HOME_PRODUCT_LIST_LIMIT = 60;
 /** Distinct product sources one homepage reads; later sources render nothing. */
 export const HOME_MAX_PRODUCT_LISTS = 8;
 /** Images (hero slides, banners, lookbook and editorial photos, side banners, cards, mosaic tiles) one homepage reads. */
@@ -159,10 +159,9 @@ export function homeSectionProductIds(section: StorefrontSection): string[] {
   return section.type === "hero" ? section.settings.slides.flatMap((slide) => slide.product ? [slide.product] : []) : [];
 }
 
-/** The files a section shows, by media id (side banners only beside the hero that draws them). */
+/** The files a section shows, by media id. */
 export function homeSectionMediaIds(section: StorefrontSection): string[] {
-  const unseen = section.type === "hero" && section.settings.layout !== "contained-banners" ? "settings.sideBanners." : null;
-  return storefrontSectionMedia(section).flatMap(({ path, mediaId }) => unseen && path.startsWith(unseen) ? [] : [mediaId]);
+  return storefrontSectionMedia(section).map(({ mediaId }) => mediaId);
 }
 
 /**

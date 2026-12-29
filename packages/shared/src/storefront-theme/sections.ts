@@ -5,7 +5,6 @@
 import { z } from "zod";
 import { storefrontAppKeySchema, storefrontAppValuesSchema, storefrontSkinRefSchema } from "./apps";
 import { atLeast, type FitCondition } from "./fit";
-import { storefrontBannerLookSchema } from "./banner-look";
 import { storefrontSectionStyleSchema } from "./section-style";
 import { STOREFRONT_INVALID_LINK, isStorefrontThemeLinkPath, storefrontLinkSchema } from "./links";
 import { storefrontSettingBindingsSchema } from "./bindings";
@@ -35,13 +34,10 @@ const aiDraft = z.literal(true).optional();
 export const storefrontSectionKeptFromSchema = z.union([z.string().regex(/^[a-z][a-z0-9-]{0,39}$/), storefrontAppKeySchema]);
 
 /** How `category_tiles` draws the categories (see the section's comment). */
-export const STOREFRONT_CATEGORY_TILE_STYLES = ["photo", "photo-grid", "round", "round-small", "round-row", "icons", "square"] as const;
+export const STOREFRONT_CATEGORY_TILE_STYLES = ["round", "tiles", "tall", "wide"] as const;
 export type StorefrontCategoryTileStyle = (typeof STOREFRONT_CATEGORY_TILE_STYLES)[number];
-
-/** Categories a tile style needs to render: one for the photo styles (today's rail), two for the denser ones. */
-export function storefrontCategoryTilesMinimum(style: StorefrontCategoryTileStyle): 1 | 2 {
-  return style === "photo" || style === "photo-grid" ? 1 : 2;
-}
+/** Fewer categories than this are no choice. */
+export const STOREFRONT_CATEGORY_TILES_MINIMUM = 2;
 const title = z.string().trim().max(80);
 const heading = z.string().trim().max(120);
 /** The words around a section's heading (`words`, below), on every type that has them. */
@@ -231,45 +227,22 @@ function storefrontSectionRegistryOf({ skin, bindings, productSource, style, ...
     hero: section({
       type: "hero",
       settings: z.object({
-        // Full-bleed 2.6:1; contained (+ 2 side banners); split halves; a
-        // full-screen phone frame; wide editorial (copy beside the image).
-        layout: z.enum(["full-bleed", "contained-banners", "split", "full-screen", "wide-editorial"]),
-        /** The slides, in order. Empty is automatic: one banner from the store's newest product with a photo, under the store's name. */
+        // How the photo lies: a low strip inside the page's margins, the whole of it a link; from edge to edge, its
+        // words at its foot; or beside its words (on a phone above them).
+        layout: z.enum(["strip", "cover", "beside"]),
+        /** The slides, in order; without a photo there is no banner. One is best: the others are moved by a finger or an arrow, never by themselves. */
         slides: z.array(storefrontHeroSlideSchema).max(STOREFRONT_HERO_SLIDE_LIMIT),
-        /** Keep the desktop order, but let category tiles lead on phones. */
-        phonePlacement: z.enum(["after-categories"]).optional(),
-        /**
-         * Star Tech's two stacked promos beside a contained hero (300x240 at
-         * 1440px, two across under it on phones). Only `contained-banners`
-         * shows them; without them it is the contained banner alone. Optional,
-         * so stored version 1 heroes stay valid.
-         */
-        sideBanners: z.array(z.object({
-          mediaId: recordId,
-          /** What the image shows (its alt text). */
-          alt: z.string().trim().max(160),
-          href: href.nullable(),
-          ...blockHidden,
-        }).strict()).max(2).optional(),
-        /**
-         * `full-screen` on phones: the first screen (`screen`, the default), or
-         * Aarong's `compact` 65svh frame (23-35rem) when the phone banners carry
-         * no words, so a photo-only banner does not take the whole screen.
-         */
-        phoneHeight: z.enum(["screen", "compact"]).optional(),
-        /** Where every slide's words stand, their colours and the banner's height. */
-        look: storefrontBannerLookSchema.optional(),
       }).strict(),
-      defaults: { layout: "full-bleed", slides: [] },
+      defaults: { layout: "strip", slides: [] },
     }),
     /** Delivery facts or the merchant's points. The section's presence is its switch. */
     "usp_strip": section({
       type: "usp_strip",
       settings: z.object({
-        /** Over the icons; a ticker is one running line and draws none of the three. */
         heading: heading.optional(),
         ...wordsWithoutCta,
-        style: z.enum(["icons", "ticker"]),
+        /** Three lines with their signs, or all of it in one line. */
+        style: z.enum(["icons", "line"]),
         source: z.discriminatedUnion("kind", [
           // Delivery, cash on delivery and returns from the live store settings.
           z.object({ kind: z.literal("delivery-facts") }).strict(),
@@ -284,13 +257,11 @@ function storefrontSectionRegistryOf({ skin, bindings, productSource, style, ...
     /**
      * The categories the merchant picks (`categoryIds`, in order; published
      * ones show; none picked: the store's first top categories with products,
-     * `HOME_TOP_CATEGORIES`), one without a photo with a product's, under its title (empty: "Shop by category"). `photo` is a
-     * scrolling rail of portrait photos (a grid from 640px); `photo-grid`
-     * Aarong's department grid (two to four across); `round` a grid of round
-     * photos (3 to 8 across); `round-small` Apple Gadgets' 56px circles;
-     * `round-row` Target's round photos in one scrolling row on phones;
-     * `icons` Star Tech's icon grid; `square` eBay's gallery. An empty
-     * `categoryIds` is automatic: the store's main categories, in its order.
+     * `HOME_TOP_CATEGORIES`), one without a photo with a product's, the name
+     * under it, under its title (empty: "Shop by category"). `round`: round
+     * photos in one row that slides; `tiles`: small squares, four across and
+     * two high on a phone; `tall`: 3:4 photos, two across; `wide`: 4:3 photos
+     * of rooms. Without any photo they stand as words.
      */
     "category_tiles": section({
       type: "category_tiles",
@@ -300,7 +271,7 @@ function storefrontSectionRegistryOf({ skin, bindings, productSource, style, ...
         ...words,
         categoryIds: idList(STOREFRONT_CATEGORY_TILES_LIMIT, "category"),
       }).strict(),
-      defaults: { style: "photo", title: "", categoryIds: [] },
+      defaults: { style: "round", title: "", categoryIds: [] },
       requires: [atLeast("topCategoryCount", 2)],
     }),
     /**
@@ -349,7 +320,6 @@ function storefrontSectionRegistryOf({ skin, bindings, productSource, style, ...
         ...words,
         source: productSource,
         promotionId: recordId.nullable().optional(),
-        mediaId: mediaId.optional(),
       }).strict(),
       defaults: { title: "", source: { kind: "on-sale" }, promotionId: null },
     }),
@@ -432,7 +402,6 @@ function storefrontSectionRegistryOf({ skin, bindings, productSource, style, ...
         text: parts.text,
         mediaId,
         cta: parts.cta,
-        look: storefrontBannerLookSchema.optional(),
       }).strict(),
       defaults: { layout: "full", heading: "", text: "", mediaId: null, cta: null },
     }),
@@ -506,7 +475,7 @@ function storefrontSectionRegistryOf({ skin, bindings, productSource, style, ...
     // Daraz "Just For You": off below 40 products.
     "endless_grid": section({
       type: "endless_grid",
-      settings: z.object({ title, pageSize: z.union([z.literal(12), z.literal(24), z.literal(36)]) }).strict(),
+      settings: z.object({ title, pageSize: z.union([z.literal(12), z.literal(24), z.literal(36), z.literal(60)]) }).strict(),
       defaults: { title: "", pageSize: 24 },
     }),
     /**
@@ -734,12 +703,14 @@ function filled(...values: Array<string | null | undefined>): boolean {
  */
 export function storefrontSectionNeedsContent(saved: StorefrontSection): boolean {
   const section = storefrontSectionHeaded(saved);
-  // Hidden blocks show nothing. An empty hero and empty category tiles are automatic: the store fills them.
+  // Hidden blocks show nothing. Empty category tiles are automatic: the store fills them.
   const each = storefrontVisibleSection(section);
   switch (each.type) {
     // None picked: the store's own top categories.
     case "category_tiles":
-      return each.settings.categoryIds.length > 0 && each.settings.categoryIds.length < storefrontCategoryTilesMinimum(each.settings.style);
+      return each.settings.categoryIds.length > 0 && each.settings.categoryIds.length < STOREFRONT_CATEGORY_TILES_MINIMUM;
+    case "hero":
+      return each.settings.slides.length === 0;
     case "usp_strip":
       return each.settings.source.kind === "custom" && each.settings.source.items.length === 0;
     // Hand-picked products, with none picked yet.
@@ -795,7 +766,7 @@ export function storefrontSectionNeedsContent(saved: StorefrontSection): boolean
  * strip); a list another layout does not have is simply absent.
  */
 export const STOREFRONT_SECTION_BLOCKS = {
-  hero: [{ path: "slides", kind: "slide" }, { path: "sideBanners", kind: "side-banner" }],
+  hero: [{ path: "slides", kind: "slide" }],
   "usp_strip": [{ path: "source.items", kind: "point" }],
   "product_tabs": [{ path: "tabs", kind: "tab" }],
   "shop_by": [{ path: "cards", kind: "card" }],

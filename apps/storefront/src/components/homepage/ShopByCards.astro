@@ -31,10 +31,10 @@ const heading = title.trim();
 const columns = cards.length >= 4 ? "lg:grid-cols-4" : cards.length === 3 ? "lg:grid-cols-3" : "lg:grid-cols-2";
 ---
 
-<section class="home-section w-full" aria-labelledby={heading ? headingId : undefined} aria-label={heading ? undefined : copy.shopBy}>
+<section class="home-section" aria-labelledby={heading ? headingId : undefined} aria-label={heading ? undefined : copy.shopBy}>
   <Container>
     {heading ? <SectionHeader id={headingId} title={heading} words={words} /> : <SectionWords settings={words} />}
-    <ul class:list={["grid grid-cols-2 gap-3 sm:grid-cols-3 md:gap-4", columns]}>
+    <ul class:list={["grid grid-cols-2 gap-pair sm:grid-cols-3", columns]}>
       {cards.map((card) => {
         const external = card.href.startsWith("https://");
         return (
@@ -55,13 +55,13 @@ const columns = cards.length >= 4 ? "lg:grid-cols-4" : cards.length === 3 ? "lg:
                   height={card.photo.height ?? 600}
                   loading={aboveFold ? "eager" : "lazy"}
                   decoding="async"
-                  class="h-full w-full object-cover transition-transform group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+                  class="h-full w-full object-cover"
                 />
               </span>
-              <span class="mt-2 block text-center text-sm font-semibold text-foreground [overflow-wrap:anywhere] group-hover:underline md:text-base">
+              <span class="mt-pair block text-sm text-foreground [overflow-wrap:anywhere] group-hover:underline">
                 {card.title}
               </span>
-              {card.subtitle?.trim() && <span class="mt-1 block text-center text-sm text-muted-foreground [overflow-wrap:anywhere]">{card.subtitle}</span>}
+              {card.subtitle?.trim() && <span class="mt-tie block text-sm text-muted-foreground [overflow-wrap:anywhere]">{card.subtitle}</span>}
             </a>
           </li>
         );

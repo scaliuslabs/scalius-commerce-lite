@@ -23,7 +23,6 @@ export * from "./storefront-theme/private-tokens";
 export * from "./storefront-theme/private-tab-bar";
 export * from "./storefront-theme/sections";
 export * from "./storefront-theme/section-style";
-export * from "./storefront-theme/banner-look";
 export * from "./storefront-theme/section-media";
 export * from "./storefront-theme/section-samples";
 export * from "./storefront-theme/skins";
