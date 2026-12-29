@@ -48,6 +48,7 @@ import { ARABIC_TEXT, BANGLA_LONG, cardProduct, type ProductScenario } from "./f
 import { fixtureProductSoldOut, GALLERY_KIT, galleryCartSeed, galleryCustomerCart, type GalleryCartSeed } from "./cart-seed";
 import { SECTION_CONTENT } from "./section-content";
 import type { GalleryPaying, GalleryPayingPage } from "./paying";
+import type { COMPARED, GIFT_CARDS, JOURNALS, OFFERS, PAYMENTS } from "./pages";
 import { settingVariants, settingChoices, settingWith, type SettingsSchema } from "./variants";
 import { NOOR_ID, noorLandingSections, noorTheme } from "./noor";
 import { combinationEntry } from "./combinations";
@@ -55,6 +56,8 @@ import { NOOR_SECTION_FIXTURES, NOOR_REPEATED_FIXTURES, repeatedNoorValues } fro
 
 export type GalleryPage =
   | "home" | "landing" | "product" | "category" | "collection" | "brand" | "search" | "cart" | "page"
+  /** Beside the shelves (gallery/pages.ts): the comparison, the journal, a gift card's balance, the page an order is paid on. */
+  | "compare" | "journal" | "article" | "gift-card" | "pay"
   /** The theme editor's sample pages (the entry's theme as a live preview's draft). */
   | "sample-checkout" | "sample-receipt" | "sample-account"
   /** The buyer's own account page (signed out: its sign-in view), where a theme's chrome may draw. */
@@ -85,6 +88,13 @@ export interface GalleryScenario {
   product?: ProductScenario;
   /** Merchant-authored product detail panels alongside the description. */
   productInfo?: "tabs" | "dense-tabs";
+  /** What these pages hold (gallery/pages.ts). */
+  compared?: (typeof COMPARED)[number];
+  journal?: (typeof JOURNALS)[number];
+  giftCard?: (typeof GIFT_CARDS)[number];
+  payment?: (typeof PAYMENTS)[number];
+  /** Sets and other products' offers under the product's own. */
+  offers?: (typeof OFFERS)[number];
   /** Real authored body blocks, with their module enabled. */
   productContent?: boolean;
   /** Checkout readiness refuses the inline COD form. */
@@ -902,23 +912,14 @@ function noorEntries(): GalleryEntry[] {
   for (const locale of [null, "ar"] as const) {
     entries.push({ id: locale ? "noor-look-edges-rtl" : "noor-look-edges", family: "integration:noor", title: `Noor lookbook points at the photo's edges, ${locale ? "RTL" : "LTR"}`, page: "home", theme: edges, focus: { include: [".noor-look-media"] }, scenario: { noor: "active", menu: "compact", ...(locale ? { locale } : {}) } });
   }
-  const slideshow = { ...homeEntry, id: "noor-home-slideshow", title: "Noor transparent header over the first slideshow", theme: clone(home) };
-  slideshow.theme.pages.home[0] = { id: "noor-slideshow", type: "hero", version: 1, skin: { app: `${NOOR_ID}/noor_hero`, values: { autoplay: false } }, settings: {
+  const slideshow = { ...homeEntry, id: "noor-home-slideshow", title: "Noor transparent header over the hero's slides", theme: clone(home) };
+  slideshow.theme.pages.home[0] = { id: "noor-slideshow", type: "hero", version: 1, skin: { app: `${NOOR_ID}/noor_hero`, values: { autoplay: false, layout: "overlay" } }, settings: {
     layout: "full-bleed",
     slides: [
       { image: "banner-eid", focalPoint: { x: 50, y: 50 }, alt: "The Eid edit", heading: "The Eid edit", text: "Handwoven colour for the celebrations ahead.", buttonLabel: "Shop the collection", link: "/collections/col-eid" },
       { image: "banner-boishakh", focalPoint: { x: 50, y: 50 }, alt: "Handwoven sarees", heading: "Made by hand", text: "Meet the weavers behind every piece.", buttonLabel: "Explore sarees", link: "/categories/women" },
     ],
   } };
-  entries.push({ ...slideshow, id: "noor-home-skin-slideshow", title: "Noor hero skin with multiple slides" });
-  slideshow.theme = clone(home);
-  slideshow.theme.pages.home[0] = { id: "noor-slideshow", type: "app", version: 1, settings: { app: `${NOOR_ID}/slideshow`, values: {
-    autoplay: false,
-    slides: [
-      { image: "banner-eid", heading: "The Eid edit", text: "Handwoven colour for the celebrations ahead.", label: "Shop the collection", link: "/collections/col-eid" },
-      { image: "banner-boishakh", heading: "Made by hand", text: "Meet the weavers behind every piece.", label: "Explore sarees", link: "/categories/women" },
-    ],
-  } } };
   entries.push(slideshow);
   entries.push({ id: "noor-listing", family: "integration:noor", title: "Noor product cards + core listing filters", page: "category", theme: clone(base), focus: WHOLE_PAGE, scenario: { noor: "active", menu: "compact" } });
   entries.push({ id: "noor-cart", family: "integration:noor", title: "Noor chrome + populated core cart and checkout", page: "cart", theme: clone(base), focus: WHOLE_PAGE, scenario: { noor: "active", menu: "compact", cart: "three" } });

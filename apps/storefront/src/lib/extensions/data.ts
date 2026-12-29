@@ -384,9 +384,10 @@ function storefrontKitOf(kit: ProductKit, page: StorefrontPageMoney): Storefront
  * A placed offer as a theme gets it. `available` judges its buy action as its
  * own page does: in stock, and payable here: one cash can't pay for is off on
  * a store that lists no way to pay but cash and holds no live gift card
- * (`cashUnpayableHere` "stopped", `cashUnpayableOff`).
+ * (`cashUnpayableHere` "stopped", `cashUnpayableOff`); and one that must be
+ * brought to the buyer where the store delivers nothing (`noDelivery`).
  */
-function storefrontPlacedOfferOf(offer: ProductPlacedOffer, page: StorefrontPageMoney, cashUnpayableOff = false): StorefrontPlacedOffer {
+function storefrontPlacedOfferOf(offer: ProductPlacedOffer, page: StorefrontPageMoney, { cashUnpayableOff = false, noDelivery = false }: { cashUnpayableOff?: boolean; noDelivery?: boolean }): StorefrontPlacedOffer {
   // A host page's offer is a summary: its kit's first items (its own page lists them all).
   const kit = offer.kit ? storefrontKitOf({ ...offer.kit, components: offer.kit.components.slice(0, STOREFRONT_PLACED_KIT_ITEMS_MAX) }, page) : null;
   return {
@@ -399,7 +400,7 @@ function storefrontPlacedOfferOf(offer: ProductPlacedOffer, page: StorefrontPage
     image: offer.imageUrl ? storefrontImageOf({ url: offer.imageUrl, alt: offer.imageAlt || offer.productName }) : null,
     price: pageAmount(offer.price, page),
     compareAt: offer.compareAtPrice !== null && offer.compareAtPrice > offer.price ? pageAmount(offer.compareAtPrice, page) : null,
-    available: offer.availabilityBand !== "out_of_stock" && !(cashUnpayableOff && offer.cashPayable === false),
+    available: offer.availabilityBand !== "out_of_stock" && !(cashUnpayableOff && offer.cashPayable === false) && !(noDelivery && offer.fulfillmentKind === "physical"),
     needsChoices: offer.requiresCustomization,
     availability: offer.availabilityBand,
     kit,
@@ -530,6 +531,8 @@ export function productPageData(input: {
   page: StorefrontPageMoney;
   /** No way to pay for an offer cash can't pay for here (`cashUnpayableHere` "stopped"): such an offer is off. Default false. */
   cashUnpayableOff?: boolean;
+  /** The store brings nothing to this page's buyers: a physical offer is off. Default false. */
+  noDelivery?: boolean;
   /** The page's checkout-language copy: the warranty row's words (English without it). */
   warrantyCopy?: Partial<CheckoutLanguageData>;
   /** The buy form's buyer inputs (`productBuyerInputFields`: the product's, then the apps' line inputs); the product's own without it. */
@@ -614,7 +617,7 @@ export function productPageData(input: {
           kit: variant.kit ? storefrontKitOf(variant.kit, page) : null,
         };
       }),
-      placedOffers: (product.placedOffers ?? []).map((offer) => storefrontPlacedOfferOf(offer, page, input.cashUnpayableOff === true)),
+      placedOffers: (product.placedOffers ?? []).map((offer) => storefrontPlacedOfferOf(offer, page, input)),
       warranties,
       fields: storefrontFieldValues(product.customFields, page),
       breadcrumbs: input.breadcrumbs,

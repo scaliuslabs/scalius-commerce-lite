@@ -860,8 +860,8 @@ export interface StorefrontPlacedOffer {
   /** Its regular price while it is on sale, else a kit's items at their current prices; null otherwise. */
   compareAt: StorefrontMoney | null;
   /**
-   * Its buy action works here, judged as on its own page: in stock, and
-   * payable. One cash can't pay for (a key, a download, a gift card, or a
+   * Its buy action works here, judged as on its own page: in stock, payable,
+   * and brought to this page's buyers when it is a physical one. One cash can't pay for (a key, a download, a gift card, or a
    * kit holding one) is off only where nothing else can pay: the store lists
    * no way to pay but cash and holds no live gift card. Any other method, or
    * a live gift card, keeps it on, and checkout says what pays.

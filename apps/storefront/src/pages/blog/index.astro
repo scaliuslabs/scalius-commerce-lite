@@ -139,13 +139,13 @@ function pageHref(nextPage: number): string {
     {
       tags.length > 0 && (
         <nav
-          class="mt-6 flex gap-2 overflow-x-auto pb-2"
+          class="-mx-4 mt-4 flex gap-2 overflow-x-auto scroll-px-4 px-4 py-1 sm:-mx-1 sm:scroll-px-1 sm:px-1"
           aria-label={copy.tags}
         >
           <a
             href="/blog"
             class:list={[
-              "shrink-0 rounded-full border px-3 py-1.5 text-sm",
+              "inline-flex min-h-11 shrink-0 items-center rounded-full border px-4 text-sm md:min-h-9",
               !tag
                 ? "border-foreground bg-foreground text-background"
                 : "border-border hover:border-foreground/40",
@@ -157,7 +157,7 @@ function pageHref(nextPage: number): string {
             <a
               href={`/blog?tag=${encodeURIComponent(item)}`}
               class:list={[
-                "shrink-0 rounded-full border px-3 py-1.5 text-sm",
+                "inline-flex min-h-11 shrink-0 items-center rounded-full border px-4 text-sm md:min-h-9",
                 tag?.toLowerCase() === item.toLowerCase()
                   ? "border-foreground bg-foreground text-background"
                   : "border-border hover:border-foreground/40",
@@ -251,7 +251,7 @@ function pageHref(nextPage: number): string {
           {page > 1 ? (
             <a
               href={pageHref(page - 1)}
-              class="rounded-button border border-border px-4 py-2 text-sm font-medium hover:bg-muted"
+              class="inline-flex min-h-11 items-center rounded-button border border-border px-4 text-sm font-medium hover:bg-muted"
             >
               {copy.previous}
             </a>
@@ -264,7 +264,7 @@ function pageHref(nextPage: number): string {
           {page < pagination.totalPages ? (
             <a
               href={pageHref(page + 1)}
-              class="rounded-button border border-border px-4 py-2 text-sm font-medium hover:bg-muted"
+              class="inline-flex min-h-11 items-center rounded-button border border-border px-4 text-sm font-medium hover:bg-muted"
             >
               {copy.next}
             </a>

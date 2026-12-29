@@ -46,7 +46,7 @@ export function fixtureOrigin(): string {
 }
 
 /** The URL of a fixture image's largest rendition (the API publishes that one). */
-function imageUrl(id: string): string {
+export function imageUrl(id: string): string {
   const { width } = mediaShape(id);
   return `${mediaOrigin}/__gallery/media/${id}.jpg/${Math.min(width, 1600)}.webp`;
 }

@@ -15,7 +15,7 @@ export const manifest = defineManifest({
   version: "2.1.0",
   apiVersion: PLUGIN_API_VERSION,
   tagline: "An editorial theme with campaign landing pages",
-  description: "A calm, editorial look for the whole storefront: header, footer, product card, product page and every homepage section, in English and Bangla. Adds a slideshow, reviews, a video, a photo wall and a one-product campaign page with the store's own order form.",
+  description: "A calm, editorial look for the whole storefront: header, footer, product card, product page and every homepage section, in English and Bangla. Adds reviews, a video, a photo wall and a one-product campaign page with the store's own order form.",
   author: { name: "Scalius" },
   icon: "assets/icon.svg",
   categories: ["store-design"],
@@ -25,7 +25,7 @@ export const manifest = defineManifest({
     bn: {
       name: "নূর থিম",
       tagline: "ক্যাম্পেইন ল্যান্ডিং পেজসহ একটি সম্পাদকীয় থিম",
-      description: "পুরো স্টোরফ্রন্টের জন্য শান্ত, সম্পাদকীয় সাজ: হেডার, ফুটার, পণ্য কার্ড, পণ্যের পেজ আর হোমপেজের প্রতিটি সেকশন, বাংলা ও ইংরেজিতে। সঙ্গে স্লাইডশো, রিভিউ, ভিডিও, ছবির দেয়াল আর স্টোরের নিজের অর্ডার ফর্মসহ এক পণ্যের ক্যাম্পেইন পেজ।",
+      description: "পুরো স্টোরফ্রন্টের জন্য শান্ত, সম্পাদকীয় সাজ: হেডার, ফুটার, পণ্য কার্ড, পণ্যের পেজ আর হোমপেজের প্রতিটি সেকশন, বাংলা ও ইংরেজিতে। সঙ্গে রিভিউ, ভিডিও, ছবির দেয়াল আর স্টোরের নিজের অর্ডার ফর্মসহ এক পণ্যের ক্যাম্পেইন পেজ।",
     },
   },
   storefront: {

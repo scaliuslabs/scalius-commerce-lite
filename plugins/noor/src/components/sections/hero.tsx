@@ -179,14 +179,3 @@ export function NamedOpening({ settings, context, eager = true }: { settings: Na
     </Section>
   );
 }
-
-export interface SlideshowSettings {
-  slides: Opening[];
-  autoplay: boolean;
-  height: string;
-}
-
-/** The section a merchant adds anywhere on a page: slides with their words over the photo. */
-export function Slideshow({ settings, context, instanceId }: SectionProps<SlideshowSettings>) {
-  return <Openings settings={{ ...settings, layout: "overlay" }} context={context} instanceId={instanceId} />;
-}

@@ -32,6 +32,7 @@ export const DESIGN_RULES = {
   "hole": { fails: true, says: "A large empty hole stands in the page." },
   "cut-photo": { fails: true, says: "A product's own photo is cut although the theme shows photos whole." },
   "stretched-photo": { fails: true, says: "A photo is stretched out of its shape." },
+  "paper": { fails: true, says: "A printed page shows a control nobody can press, or has lost its heading." },
   "silent-setting": { fails: true, says: "A choice in the theme settings changes nothing on any page a buyer sees." },
 };
 
@@ -363,7 +364,9 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
     const box = visiblePart(boxOf(block), block);
     const tokens = text.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word));
     const inline = own.every((each) => blockOf(each.el) === block);
-    if (tops.length >= 3 && tokens.length >= 3 && inline && tokens.length / tops.length < 1.4 && text.length / tokens.length < 14 && !own.some((each) => each.el.matches("br") || each.style.whiteSpace.startsWith("pre")) && !block.querySelector("br,li,p,div")) {
+    // (Four large words of a headline stand well one under the other.)
+    const headline = tokens.length <= 4 && main.size >= 24;
+    if (tops.length >= 3 && tokens.length >= 3 && !headline && inline && tokens.length / tops.length < 1.4 && text.length / tokens.length < 14 && !own.some((each) => each.el.matches("br") || each.style.whiteSpace.startsWith("pre")) && !block.querySelector("br,li,p,div")) {
       add("squeezed-text", block, `${tokens.length} words on ${tops.length} lines in ${Math.round(box.w)} px: "${text.slice(0, 60)}".`, box);
     }
     if (main.lines.length >= 2) {
@@ -716,10 +719,19 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
     if (box.w > 24 && (off > 1.03 || off < 0.97)) add("stretched-photo", image, `Drawn ${Math.round(box.w)} x ${Math.round(box.h)}, made ${image.naturalWidth} x ${image.naturalHeight}.`);
   }
 
+  // ── paper: what is printed is read, never pressed, and says what it is ──
+  if (state === "print") {
+    for (const el of controls) if (el.matches("button,input,select,textarea,[role=button]") || paints(el)) add("paper", el, `"${words(el)}" is printed: nobody can press it on paper.`);
+    if (![...document.querySelectorAll("h1")].some(seen)) add("paper", document.querySelector("main") ?? document.body, "Nothing on the paper says what it is: the page's heading is not printed.", { l: 0, t: 0, r: W, b: Math.min(H, 240) });
+  }
+
   // ── For the pixels: what is on this screen ──
-  const onScreen = (box) => box.t >= scrollY && box.b <= scrollY + H && box.l >= 0 && box.r <= W;
+  // (Not half under a bar, or in its shadow: the scroll brings those words whole.)
+  const bars = scrollY > 0 ? [...document.querySelectorAll("body *")].filter((el) => /sticky|fixed/.test(styleOf(el).position) && seen(el) && boxOf(el).w > W * 0.5 && boxOf(el).h < H * 0.5).map(boxOf) : [];
+  const underBar = (box) => bars.some((bar) => box.t < bar.b + 8 && box.b > bar.t - 8 && !(box.t >= bar.t && box.b <= bar.b) && box.l < bar.r && box.r > bar.l);
+  const onScreen = (box) => box.t >= scrollY && box.b <= scrollY + H && box.l >= 0 && box.r <= W && !underBar(box);
   const toView = (box) => ({ x: box.l - scrollX, y: box.t - scrollY, w: box.r - box.l, h: box.b - box.t });
-  const disabled = (el) => Boolean(el.closest(":disabled,[aria-disabled=true],[data-disabled]"));
+  const disabled = (el) => Boolean(el.closest(":disabled,[aria-disabled=true],[data-disabled],[data-words-bare]"));
   const opacityOf = (el) => { let value = 1; for (let node = el; node; node = node.parentElement) value *= Number(styleOf(node).opacity); return value; };
   const report = (el) => ({ at: origin(el), what: words(el) });
   // What scrolls fades out at a bar's edge or its own box's: words there are on their way, and the scroll brings them whole.

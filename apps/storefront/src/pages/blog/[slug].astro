@@ -196,41 +196,45 @@ const breadcrumbJsonLd =
   </Fragment>
 
   <div class="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
-    <nav aria-label={home.label} class="text-sm text-muted-foreground">
-      <a href="/blog" class="hover:text-foreground">{blogName}</a>
-      <span class="mx-2" aria-hidden="true">/</span>
-      <span aria-current="page" class="text-foreground">{article.title}</span>
-    </nav>
+    {/* The title, the words and the tags keep one edge and one measure; only the photo is wider. */}
+    <div class="mx-auto max-w-[42.5rem]">
+      <nav aria-label={home.label}>
+        <a href="/blog" class="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground">
+          <svg aria-hidden="true" class="h-4 w-[9px] rtl:rotate-180" fill="none" stroke="currentColor" viewBox="7 4 9 16"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
+          {blogName}
+        </a>
+      </nav>
 
-    <header class="mx-auto mt-8 max-w-3xl text-center">
-      <h1 class="type-page text-foreground">
-        {article.title}
-      </h1>
-      {
-        (displayDate || article.author) && (
-          <div class="mt-5 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-            {article.author && <span>{article.author}</span>}
-            {article.author && displayDate && <span aria-hidden="true">·</span>}
-            {displayDate && (
-              <time datetime={publishedDate?.toISOString()}>{displayDate}</time>
-            )}
-            <span aria-hidden="true">·</span>
-            <span>{copy.minRead(formatCount(readingMinutes))}</span>
-          </div>
-        )
-      }
-      {
-        article.excerpt && (
-          <p class="mx-auto mt-5 max-w-2xl text-base text-muted-foreground">
-            {article.excerpt}
-          </p>
-        )
-      }
-    </header>
+      <header class="mt-2">
+        <h1 class="type-page text-balance text-foreground">
+          {article.title}
+        </h1>
+        {
+          article.excerpt && (
+            <p class="mt-4 text-base text-muted-foreground">
+              {article.excerpt}
+            </p>
+          )
+        }
+        {
+          (displayDate || article.author) && (
+            <div class="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+              {article.author && <span>{article.author}</span>}
+              {article.author && displayDate && <span aria-hidden="true">·</span>}
+              {displayDate && (
+                <time datetime={publishedDate?.toISOString()}>{displayDate}</time>
+              )}
+              <span aria-hidden="true">·</span>
+              <span>{copy.minRead(formatCount(readingMinutes))}</span>
+            </div>
+          )
+        }
+      </header>
+    </div>
 
     {
       featuredImageUrl && (
-        <figure class="mt-10 overflow-hidden rounded-card bg-muted">
+        <figure class="mt-8 overflow-hidden rounded-card bg-muted">
           <img
             src={featuredImageUrl}
             srcset={mediaImageSrcSet(article.featuredImage?.url)}
@@ -246,15 +250,15 @@ const breadcrumbJsonLd =
       )
     }
 
-    <article data-article class="prose mx-auto mt-10"><RichContentPieces pieces={pieces} /></article>
+    <article data-article class="prose mx-auto mt-8"><RichContentPieces pieces={pieces} /></article>
 
     {
       article.tags.length > 0 && (
-        <footer class="mx-auto mt-10 flex max-w-3xl flex-wrap gap-2 border-t border-border pt-6">
+        <footer class="mx-auto mt-10 flex max-w-[42.5rem] flex-wrap gap-2 border-t border-border pt-6">
           {article.tags.map((tag) => (
             <a
               href={`/blog?tag=${encodeURIComponent(tag)}`}
-              class="rounded-full border border-border px-3 py-1.5 text-sm text-muted-foreground hover:border-foreground/40 hover:text-foreground"
+              class="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-sm text-muted-foreground hover:border-foreground/40 hover:text-foreground md:min-h-9"
             >
               {tag}
             </a>

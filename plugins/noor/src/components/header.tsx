@@ -33,10 +33,7 @@ type Data = HeaderProps["data"];
 /** Whether the homepage starts with a photo Noor draws, which white words can sit on. */
 function startsWithPhoto(lead: NonNullable<Data["page"]>["lead"] | undefined): boolean {
   // The store's hero in Noor's skin draws only with a photo, and over it unless its words stand beside.
-  if (lead?.kind === "core") return lead.type === "hero" && lead.skin?.id === "noor_hero" && lead.skin.settings.layout !== "split";
-  if (lead?.kind !== "app" || lead.pluginId !== "scalius.noor" || lead.type !== "slideshow") return false;
-  const slides = lead.settings?.slides;
-  return Array.isArray(slides) && slides.some((slide) => typeof slide === "object" && Boolean(("image" in slide && slide.image) || ("phone_image" in slide && slide.phone_image)));
+  return lead?.kind === "core" && lead.type === "hero" && lead.skin?.id === "noor_hero" && lead.skin.settings.layout !== "split";
 }
 
 /** The announcements, one at a time: the island turns them, and each takes the room of the longest. */

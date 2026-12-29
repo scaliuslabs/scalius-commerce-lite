@@ -103,12 +103,6 @@ export const DEFAULTS = {
 
 /** One entry per part: its name, its description, and the labels only it has. */
 export const PARTS = {
-  slideshow: {
-    name: say("Slideshow", "স্লাইডশো"),
-    description: say("Full-width slides with words and a button.", "পুরো চওড়া স্লাইড, সঙ্গে লেখা আর বাটন।"),
-    slides: say("Slides", "স্লাইডগুলো"), slide: say("Slide", "স্লাইড"),
-    phoneImage: say("Image on phones", "ফোনের ছবি"), autoplay: say("Play automatically", "নিজে থেকে চলবে"),
-  },
   marquee: {
     name: say("Line of words", "এক লাইন লেখা"),
     description: say("A slim line of short messages; one longer than the screen moves under a finger.", "ছোট ছোট কথার এক সরু লাইন; স্ক্রিনের চেয়ে লম্বা হলে আঙুলে সরে।"),

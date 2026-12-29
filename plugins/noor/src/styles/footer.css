@@ -3,6 +3,8 @@
 .noor-footer { color: var(--n-ink); background: var(--n-soft); font-size: var(--n-16); line-height: 1.6; }
 /* The dark ground is the store's ink (the darker of page and text), so it stays dark when dark colours show. */
 .noor-footer.tone-ink { background: var(--n-bg); }
+/* The store's country and language fields stand on this ground, not on the store's own footer: their rings are in its ink. */
+.noor-footer :is(form, .footer-locale-row) { --focus-ring-color: var(--n-focus); }
 .noor-footer.tone-plain { background: var(--n-bg); border-block-start: 1px solid var(--n-line); }
 /* Phones: one column, menus two abreast. */
 .noor-footer-main { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2rem 1.5rem; padding-block: 3rem 2rem; }

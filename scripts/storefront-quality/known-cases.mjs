@@ -49,7 +49,7 @@ export const KNOWN_CASES = {
   },
   "squeezed-text": {
     bad: [page(`<div class="row" style="width:300px"><p style="width:76px;flex:none">Nakshi Kantha Cushion Cover set</p><button class="btn">Add</button></div>`), page(`<p style="width:90px;overflow-wrap:anywhere">Unstitchedembroidery</p>`)],
-    good: [page(`<p style="width:150px">Nakshi Kantha Cushion Cover set of two</p>`), page(`<p style="width:90px">Size<br>Colour<br>Fabric</p>`)],
+    good: [page(`<p style="width:150px">Nakshi Kantha Cushion Cover set of two</p>`), page(`<p style="width:90px">Size<br>Colour<br>Fabric</p>`), page(`<h2 style="width:250px;font-size:48px;line-height:1.1">Winter shawls are here</h2>`)],
   },
   "lines-touch": {
     bad: [page(`<h2 lang="bn" style="width:260px;font-size:28px;line-height:.92;font-family:'Noto Sans Bengali','Hind Siliguri','Lohit Bengali',sans-serif">হাতে বোনা ঢাকাই জামদানি শাড়ি, সুতি ও রেশমের কুঁড়ি</h2>`)],
@@ -95,7 +95,11 @@ export const KNOWN_CASES = {
       // What scrolls fades out: over a bar that stays, and at the foot of a box that scrolls.
       page(`<style>.bar{position:sticky;bottom:0;background:#fff}.bar::before{content:"";position:absolute;inset-inline:0;bottom:100%;height:24px;background:linear-gradient(to bottom,transparent,#fff);pointer-events:none}</style><div style="height:558px"></div><p style="background:#111;color:#fff;margin:0">Free size with blouse piece</p><div class="bar"><button class="btn">Add to cart</button></div><div style="height:120px"></div>`),
       page(`<div style="position:relative;height:120px"><div style="height:120px;overflow-y:auto"><div style="height:98px"></div><p style="background:#111;color:#fff">Size: M</p><div style="height:120px"></div></div><div style="position:absolute;inset:auto 0 0;height:24px;background:linear-gradient(to top,#fff,transparent);pointer-events:none"></div></div>`),
-      page(`<p style="color:#59635d">Delivery in two days</p>`), page(`<div style="width:300px;height:160px;padding:24px;color:#fff;background:linear-gradient(#333,#111)"><h2>Eid edit</h2></div>`), page(`<label>Phone<br><input type="text"></label>`)],
+      page(`<p style="color:#59635d">Delivery in two days</p>`), page(`<div style="width:300px;height:160px;padding:24px;color:#fff;background:linear-gradient(#333,#111)"><h2>Eid edit</h2></div>`), page(`<label>Phone<br><input type="text"></label>`),
+      // No shade under the words is the merchant's own choice, and the theme editor tells him how they read.
+      page(`<div data-words-bare style="width:300px;height:160px;padding:24px;color:#fff;background:linear-gradient(#eee,#ccc)"><h2>Eid edit</h2></div>`),
+      // Words on their way under a bar, as the buyer scrolls.
+      page(`<header style="position:sticky;top:0;height:60px;margin:0 -16px;background:#18201c"></header>${`<p>${words}</p>`.repeat(12)}<script>addEventListener("load",()=>scrollTo(0,107))</script>`)],
   },
   "focus-ring": {
     focus: true,
@@ -137,6 +141,10 @@ export const KNOWN_CASES = {
     // A photo's name says what it is: the gallery's product photos are `product-<n>`.
     bad: [page(`<style>:root{--theme-image-fit:contain}</style><img alt="" src="/media/product-1.svg" style="width:300px;height:300px;object-fit:cover">`)],
     good: [page(`<style>:root{--theme-image-fit:contain}</style><img alt="" src="/media/product-1.svg" style="width:300px;height:300px;object-fit:contain">`), page(`<style>:root{--theme-image-fit:cover}</style><img alt="" src="/media/product-1.svg" style="width:300px;height:300px;object-fit:cover">`)],
+  },
+  "paper": {
+    bad: [{ state: "print", html: page(`<h1>Order 1042</h1><p>৳2,560 to pay</p><a href="#" class="btn main">Pay now</a>`) }, { state: "print", html: page(`<p>৳2,560 to pay</p>`) }],
+    good: [{ state: "print", html: page(`<h1 style="font-size:28px">Order 1042</h1><p>৳2,560 to pay, <a href="#">at the shop</a></p>`) }],
   },
   "stretched-photo": {
     bad: [page(`<img alt="" width="200" height="100" style="width:200px;height:200px" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='100'%3E%3Crect width='200' height='100'/%3E%3C/svg%3E">`)],

@@ -229,6 +229,11 @@
   white-space: nowrap;
 }
 
+/* What delivery costs is never cut: a narrow card gives it a second line. */
+.site-root .product-card-meta[data-card-fact="delivery"] {
+  white-space: normal;
+}
+
 .site-root .product-card-rating {
   flex-wrap: wrap;
   max-inline-size: 100%;

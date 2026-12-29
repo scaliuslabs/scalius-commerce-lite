@@ -22,8 +22,8 @@ pnpm quality:storefront --base-url http://localhost:4322 --paths /,/cart    # au
 ```
 
 ```sh
-pnpm quality:storefront --pairs quick                     # 260 pages, 94% of all pairs
-pnpm quality:storefront --pairs deep                      # every pair (about 700 pages), then every setting alone
+pnpm quality:storefront --pairs quick                     # 260 pages, 90% of all pairs
+pnpm quality:storefront --pairs deep                      # every pair (about 1,000 pages), then every setting alone
 pnpm quality:storefront --pairs quick --only singles      # only the last: which settings say nothing
 pnpm quality:storefront --pairs quick --only look=noor,page=product   # pages with these settings; or numbers: --only 12,40
 pnpm quality:storefront --known-cases                     # the design rules on pages they must and must not report
@@ -60,7 +60,7 @@ A required interaction is recorded as `passed`, `failed`, `not-run` or `not-appl
 
 `apps/storefront/src/gallery/combinations.ts` holds the factors: the page, the theme (the store's own or Noor), every closed token and block setting (read from their schemas, so a new option joins by itself), the merchant's colours (every palette, and eight brand colours from neon to pale through `storefrontBrandPalette`), light and dark, English, Bangla and Arabic, seven widths from 320 to 1440, content at its worst (one, none, a very long name, eight-figure prices, photos of odd shapes, sold out) and the page's state. A factor counts only where it is on screen. The rows are a covering array: every pair of values that can share a screen is on one page. The risky triples of [UI verification](UI-VERIFICATION.md) and every kind of page come first; the same seed gives the same rows.
 
-A state is reached as a buyer reaches it (`states.mjs`): scrolled past the first screen, at the end, the menu, search, cart drawer or filters open, options chosen, added to the cart, the form sent empty, prices still loading, back from another page, and the keyboard's way through every control. Phones are opened as touch devices.
+A state is reached as a buyer reaches it (`states.mjs`): scrolled past the first screen, at the end, the menu, search, cart drawer or filters open, options chosen, added to the cart, the form sent empty, prices still loading, back from another page, on paper, in a browser that runs no script, and the keyboard's way through every control. Phones are opened as touch devices.
 
 `design-rules.mjs` measures the page, `pixel-rules.mjs` compares words and icons with the pixels really behind them:
 
@@ -75,6 +75,7 @@ A state is reached as a buyer reaches it (`states.mjs`): scrolled past the first
 | `two-next-steps`, `next-step-hidden` | Two filled main buttons on one screen; a product's price and buy button, or the button of a page's opening, not on the first phone screen |
 | `layout-shift`, `covered` | The page moves by more than 0.05 while it loads, or by over 1 px in itself while the buyer scrolls; a bar covers what has the focus or what a link on the page leads to |
 | `corners`, `hole`, `cut-photo`, `stretched-photo` | A corner that does not fit the one around it; 140 px (a computer: 200) of nothing; a product's own photo cut or stretched |
+| `paper` | A printed page shows a control, or lacks its heading (what a screen needs is not asked of paper) |
 | `silent-setting` | A choice in the settings leaves every page as it was, at 360 and 1280 px. `SEEN_IN_TIME` in `pairs.mjs` names what a still page cannot show |
 
 The report (`pairs.html`, `findings.txt`, `pairs.json`) groups findings by rule and by the line of code they come from, names the settings every failing page shares, and outlines each cause. `sheets/causes-*.jpg` and `sheets/<page>-<theme>-*.jpg` are contact sheets: look at them too, since a page may pass every rule and still be dull.
