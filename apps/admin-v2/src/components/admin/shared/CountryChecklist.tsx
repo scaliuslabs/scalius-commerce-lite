@@ -11,6 +11,9 @@ import { TagList } from "~/components/ui/tag-list";
 import { countryName } from "~/lib/country-name";
 import { getStoreRegion } from "~/lib/store-time-zone";
 
+/** A row to tick in a long list: 32px with a mouse, so more of it shows, 44px by touch (C6). */
+export const CHECK_ROW = "flex min-h-11 items-center gap-3 px-3 text-body hover:bg-muted/50 sm:pointer-fine:min-h-8";
+
 export interface CountryChecklistCopy {
   search: string;
   none: string;
@@ -87,7 +90,7 @@ export function CountryChecklist({
           matches.map((country) => {
             const note = notes?.get(country.code);
             return (
-              <label key={country.code} className="flex min-h-11 items-center gap-3 px-3 text-body hover:bg-muted/50">
+              <label key={country.code} className={CHECK_ROW}>
                 <input
                   type="checkbox"
                   className="size-4 accent-primary"

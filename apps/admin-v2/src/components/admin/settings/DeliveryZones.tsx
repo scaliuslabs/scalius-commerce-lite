@@ -46,7 +46,7 @@ import { deliveryZonesQuery, type ShippingRate as Rate, type ShippingZone as Zon
 import { queryKeys } from "~/lib/query-keys";
 import { addressCountriesQueryOptions, addressRulesQueryOptions } from "~/lib/api-query-options/address-rules";
 import { countryName } from "~/lib/country-name";
-import { CountryChecklist } from "~/components/admin/shared/CountryChecklist";
+import { CHECK_ROW, CountryChecklist } from "~/components/admin/shared/CountryChecklist";
 import { formatNumber, useMessages } from "~/i18n";
 import { getStoreRegion, useStoreDefaultsVersion } from "~/lib/store-time-zone";
 import { locationMessages } from "~/i18n/location";
@@ -664,7 +664,7 @@ function RegionChecklist({
         {areas.map((area) => {
           const zone = taken.get(`${country}|${area.code}`);
           return (
-            <label key={area.code} className="flex min-h-11 items-center gap-3 px-3 text-body hover:bg-muted/50">
+            <label key={area.code} className={CHECK_ROW}>
               <Checkbox
                 checked={selected.includes(area.code)}
                 disabled={Boolean(zone)}
