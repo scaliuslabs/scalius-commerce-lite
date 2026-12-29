@@ -30,13 +30,11 @@ function described(id: string, schema: unknown): SettingSpec {
   return spec;
 }
 
-/** Settings that say how a section is laid out, though they hold more than one choice. */
-const LAYOUT_GROUPS: ReadonlySet<string> = new Set(["look"]);
 /** What a section holds (its words, pictures, products, links) before how it is laid out (choices, numbers, switches). */
 function contentFirst(spec: SettingSpec): SettingSpec {
   if (spec.kind === "variants") return { ...spec, options: spec.options.map((option) => ({ ...option, spec: contentFirst(option.spec) as ObjectSpec })) };
   if (spec.kind !== "object") return spec;
-  const layout = (field: ObjectSpec["fields"][number]) => ["choice", "number", "boolean"].includes(field.spec.kind) || LAYOUT_GROUPS.has(field.key);
+  const layout = (field: ObjectSpec["fields"][number]) => ["choice", "number", "boolean"].includes(field.spec.kind);
   return { ...spec, fields: [...spec.fields.filter((field) => !layout(field)), ...spec.fields.filter(layout)] };
 }
 
@@ -49,9 +47,7 @@ export function sectionSettingSpec(type: StorefrontSectionType): SettingSpec {
 
 /** A block variant's settings spec (always an object; empty when the variant has none). */
 export function blockSettingSpec(slot: StorefrontBlockSlot, variant: string): ObjectSpec {
-  const settings = storefrontVariantSpec(slot, variant).settings;
-  // Whether the header wears its colour is one choice with the colour itself (theme-color-edits.ts `setHeaderTone`).
-  return described(`block:${slot}:${variant}`, slot === "header" ? (settings as unknown as { omit(keys: object): unknown }).omit({ rowTone: true }) : settings) as ObjectSpec;
+  return described(`block:${slot}:${variant}`, storefrontVariantSpec(slot, variant).settings) as ObjectSpec;
 }
 
 /** The store-wide look beyond colours and type: every token here gets its control in Theme settings, Style (the header's colour stands with the header). */

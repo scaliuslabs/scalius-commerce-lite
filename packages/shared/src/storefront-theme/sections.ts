@@ -709,8 +709,9 @@ export function storefrontSectionNeedsContent(saved: StorefrontSection): boolean
     // None picked: the store's own top categories.
     case "category_tiles":
       return each.settings.categoryIds.length > 0 && each.settings.categoryIds.length < STOREFRONT_CATEGORY_TILES_MINIMUM;
+    // An app's design of one may open the page with the newest goods instead.
     case "hero":
-      return each.settings.slides.length === 0;
+      return !each.skin && each.settings.slides.length === 0;
     case "usp_strip":
       return each.settings.source.kind === "custom" && each.settings.source.items.length === 0;
     // Hand-picked products, with none picked yet.

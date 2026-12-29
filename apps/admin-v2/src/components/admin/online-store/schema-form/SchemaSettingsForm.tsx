@@ -110,8 +110,7 @@ function useLabels() {
     },
     /** The help under a setting: its chosen value's own (`<value key>.help`), else the setting's. */
     help: (path: string, value?: unknown) => {
-      const chosen = typeof value === "string" ? settingHelpKey(settingLabelKey(scope, path, value)) : null;
-      const key = chosen ?? settingHelpKey(settingLabelKey(scope, path));
+      const key = (typeof value === "string" ? settingHelpKey(scope, path, value) : null) ?? settingHelpKey(scope, path);
       return key ? t(key) : undefined;
     },
     value: (path: string, value: string | number) => {

@@ -5,6 +5,7 @@
  * else about a list follows from its goods.
  */
 import {
+  STOREFRONT_FILTER_MIN_RESULTS,
   STOREFRONT_LISTING_FILTERS,
   STOREFRONT_LISTING_VARIANTS,
   storefrontBlockSwitch,
@@ -108,7 +109,7 @@ export function ListingFilterSettings({ theme, setDraft }: { theme: Theme; setDr
         }))}
         onChange={(filters) => setListing(setDraft, (current) => ({ ...current, filters }))}
       />
-      <p className="text-body text-muted-foreground">{t("listingFiltersHelp")}</p>
+      <p className="text-body text-muted-foreground">{t("listingFiltersHelp", { count: STOREFRONT_FILTER_MIN_RESULTS })}</p>
     </div>
   );
 }
