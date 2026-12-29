@@ -843,6 +843,7 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
                 <p class="text-muted-foreground">{mode === "none" ? copy.calculatingText : copy.chooseAddressForDeliveryText}</p>
               </>
             )}
+            {(checkoutConfig.discountCodesLive === true || form.discountCode) && (
             <div class="pt-pair">
               <label for="discountCode" class="sr-only">{copy.discountCodePlaceholder}</label>
               <div class="flex gap-pair">
@@ -851,6 +852,7 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
               </div>
               {codeMessage && <p class="mt-tie text-sm text-muted-foreground" role="status">{codeMessage}</p>}
             </div>
+            )}
           </div>
         </div>
       </aside>

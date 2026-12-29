@@ -23,12 +23,12 @@ import { type CheckoutReadinessOptions, getCustomerSignInReadiness } from "../cu
 export async function getCheckoutDeliveryReadiness(
     db: Database,
     /**
-     * One more scalar a caller reads in the shipping statement, which always
-     * answers one row (checkout configuration's live gift cards, on a store
-     * that takes only cash): no D1 call of its own.
+     * More scalars a caller reads in the shipping statement, which always
+     * answers one row (checkout configuration's live discount codes and gift
+     * cards): no D1 call of their own.
      */
-    alongside?: SQL<unknown>,
-): Promise<CheckoutDeliveryReadiness & { alongside?: unknown }> {
+    alongside: Record<string, SQL<unknown>> = {},
+): Promise<CheckoutDeliveryReadiness & { alongside: Record<string, unknown> }> {
     deps.shipping();
     deps.locations();
 
@@ -58,7 +58,7 @@ export async function getCheckoutDeliveryReadiness(
     const [activeShippingMethodRows, activeHierarchyRows] = await Promise.all([
         // A one-row source joined with the first active method: one row whether a method exists or not.
         db
-            .select({ id: shippingMethods.id, alongside: alongside ?? sql`NULL` })
+            .select({ id: shippingMethods.id, alongside })
             .from(sql`(SELECT 1 AS one) AS readiness_row`)
             .leftJoin(shippingMethods, and(...shippingConditions))
             .limit(1),
@@ -96,7 +96,7 @@ export async function getCheckoutDeliveryReadiness(
         ...value,
         hasActiveShippingMethod,
         hasActiveDeliveryHierarchy,
-        ...(alongside ? { alongside: activeShippingMethodRows[0]?.alongside } : {}),
+        alongside: activeShippingMethodRows[0]?.alongside ?? {},
     };
 }
 
@@ -135,12 +135,12 @@ export async function listUndeliveredCountries(db: Database): Promise<Undelivere
     return rows.map(({ status, ...row }) => ({ ...row, live: status === "active" }));
 }
 
-/** `getCheckoutReadiness` with one more scalar read in its shipping statement (`alongside`). */
+/** `getCheckoutReadiness` with more scalars read in its shipping statement (`alongside`). */
 export async function getCheckoutReadinessAlongside(
     db: Database,
     options: CheckoutReadinessOptions & { requireDeliverySetup?: boolean } = {},
-    alongside?: SQL<unknown>,
-): Promise<{ readiness: CheckoutReadiness; alongside?: unknown }> {
+    alongside?: Record<string, SQL<unknown>>,
+): Promise<{ readiness: CheckoutReadiness; alongside: Record<string, unknown> }> {
     const [{ alongside: read, ...delivery }, signIn] = await Promise.all([
         getCheckoutDeliveryReadiness(db, alongside),
         getCustomerSignInReadiness(db, options),

@@ -36,6 +36,7 @@ export function payingCheckoutConfig(entry: PayingEntry) {
       ...(cashFirst ? [] : [cash]),
     ],
     partialPaymentEnabled: advance,
+    discountCodesLive: !cashFirst,
     partialPaymentAmount: advance ? DEPOSIT_MINOR / 100 : 0,
   };
 }

@@ -613,9 +613,9 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
     async run(ctx) {
       await ctx.agent.search(this.prompt(ctx.fx), this.ops);
       await ctx.agent.describe(this.ops);
-      const methods = await ctx.agent.read("dashboard.payments.methods_get", {}, { select: ["/enabledMethods", "/defaultMethod", "/revision", "/gateways/*/id", "/gateways/*/countries"] });
+      const methods = await ctx.agent.read("dashboard.payments.methods_get", {}, { select: ["/enabledMethods", "/revision", "/gateways/*/id", "/gateways/*/countries"] });
       const enabled = new Set([...(methods.enabledMethods as string[] | undefined ?? []), "cod"]);
-      await ctx.agent.change("dashboard.payments.methods_update", { body: { enabledMethods: [...enabled], defaultMethod: "cod", expectedRevision: Number(methods.revision) } });
+      await ctx.agent.change("dashboard.payments.methods_update", { body: { enabledMethods: [...enabled], expectedRevision: Number(methods.revision) } });
       const after = await ctx.agent.read("dashboard.payments.methods_get", {}, { select: ["/activeMethods", "/gateways/*/id", "/gateways/*/countries"] });
       ctx.facts.after = after;
     },

@@ -57,7 +57,7 @@ export async function createPayStore(db: Database, env: Env, ctx: ExecutionConte
   }
   const providers: PaymentProviders = createPaymentProviders(Object.values(gateways).map(({ gateway }) => gateway));
   await checkoutDocument.write(db, { checkoutMode: "all", partialPaymentEnabled: false, partialPaymentAmount: 0 });
-  await paymentMethodsDocument.write(db, { enabledMethods: ["cod", METHOD_A, METHOD_B], defaultMethod: "cod" });
+  await paymentMethodsDocument.write(db, { enabledMethods: ["cod", METHOD_A, METHOD_B] });
   await currencyDocument.write(db, { currencyCode: "BDT" });
 
   const app = new OpenAPIHono<{ Bindings: Env }>().basePath("/api/v1");

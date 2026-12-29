@@ -527,7 +527,7 @@ function answer(entry: GalleryEntry, path: string, search: URLSearchParams): unk
     // A store that delivers: a Bangladesh zone serves every address and a city has its thanas, so Place order is on.
     // A store that asks for its terms to be accepted (`requireTerms`): the required box, not the sentence.
     const terms = entry.scenario.requireTerms ? { requireTermsAcceptance: true } : {};
-    return entry.scenario.delivering ? { gateways, ...terms, checkoutReadiness: { status: "ready", issues: [], hasActiveShippingMethod: true, hasActiveDeliveryHierarchy: true } } : { gateways, ...terms };
+    return entry.scenario.delivering ? { gateways, discountCodesLive: true, ...terms, checkoutReadiness: { status: "ready", issues: [], hasActiveShippingMethod: true, hasActiveDeliveryHierarchy: true } } : { gateways, discountCodesLive: true, ...terms };
   }
   if (path === "/api/v1/products/compare") return galleryComparison((search.get("ids") ?? "").split(",").filter(Boolean), entry.scenario.locale === "bn");
   if (path === "/api/v1/articles") return galleryArticles(entry.scenario, positiveInteger(search.get("page"), 1), positiveInteger(search.get("limit"), 12));

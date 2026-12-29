@@ -838,8 +838,6 @@ export const DAILY_OPERATING_SNAPSHOT_WORKFLOW: AgentWorkflowCard = {
                 alias: "activeMethods",
                 maxItems: 4,
               },
-              { pointer: "/data/defaultMethod", alias: "defaultMethod" },
-              { pointer: "/data/activeDefaultMethod", alias: "activeDefaultMethod" },
               {
                 pointer: "/data/gatewayStatus",
                 alias: "gatewayStatus",

@@ -705,9 +705,9 @@ export const DASHBOARD_AGENT_WORKFLOW_ROUTES = [
     surface: "dashboard",
     kind: "write",
     title: "Configure payment methods",
-    summary: "Read payment configuration, update enabled and default methods, and verify checkout.",
+    summary: "Read payment configuration, change which methods are on and their order, and verify checkout.",
     examples: [
-      "Make COD active and default only if it is actually configured, then verify the buyer sees it.",
+      "Make COD active and the first choice only if it is actually configured, then verify the buyer sees it.",
     ],
     tags: ["payments", "checkout", "configuration"],
     operationIds: [
@@ -720,7 +720,7 @@ export const DASHBOARD_AGENT_WORKFLOW_ROUTES = [
     requiresVerification: true,
     rules: [
       "Read the complete payment-method configuration first.",
-      "Activate or default only a method that is truthfully configured.",
+      "Activate only a method that is truthfully configured. Checkout chooses the first of enabledMethods beforehand.",
       "Confirm the write, fail closed on missing settings, and verify checkout.",
     ],
   },
