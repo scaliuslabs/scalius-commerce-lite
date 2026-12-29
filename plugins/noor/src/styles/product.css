@@ -29,7 +29,7 @@
 .noor-photos > li:only-child { aspect-ratio: var(--shape, var(--theme-image-ratio, 4 / 5)); }
 .noor-photos a { position: absolute; inset: 0; cursor: zoom-in; -webkit-tap-highlight-color: transparent; }
 /* A photo fills its frame to the edge, so its ring is drawn inside. */
-.noor-photos a:focus-visible { outline-offset: -4px; }
+.noor-photos a:focus-visible { outline-offset: -4px; outline-color: var(--n-table-ink); }
 .noor-photos video { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: contain; background: var(--n-table); }
 .noor-photos-play { position: absolute; inset-inline-start: 0.75rem; inset-block-end: 0.75rem; display: inline-flex; align-items: center; gap: 0.5rem; min-block-size: 2.75rem; padding-inline: 0.875rem 1rem; border-radius: 999px; background: var(--n-bg); color: var(--n-ink); font-size: var(--n-14); font-weight: 600; font-variant-numeric: tabular-nums; }
 .noor-photos-play:has(> :only-child) { padding-inline: 0.75rem; }
@@ -49,7 +49,7 @@
   .noor-pdp-media:has(> .noor-photos-none) { display: block; }
   .noor-pdp-media:has(> .noor-photos-none) + .noor-pdp-buy { padding-block-start: 0; }
   .noor-photos-none { aspect-ratio: 4 / 3; }
-  .noor-photos-none .noor-plate { padding: 1.5rem; font-size: var(--n-40-64); }
+  .noor-photos-none .noor-plate { padding: 1.5rem; font-size: var(--n-banner); }
   /* The shorter of the two waits beside the longer. */
   :is(.noor-pdp-media, .noor-pdp-buy) { position: sticky; inset-block-start: calc(var(--noor-sticky) + var(--sticky-column-shift, 0px)); }
 }
@@ -183,10 +183,10 @@
 /* One amber for every star on the page, the store's and Noor's. */
 .noor-pdp-buy, .noor-pdp-more { --theme-rating: var(--noor-star); }
 
-.noor-pdp-more { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--n-section); padding-block: var(--n-section); }
-.noor-pdp-more > *:empty { display: none; }
-.noor-pdp-more [data-product-module] { margin: 0; padding: 0; border: 0; background: none; }
-.noor-pdp-more [data-product-module] h2 { margin-block-end: var(--n-head); font-size: var(--n-28-40); }
+/* Each part brings the space under it, so one the store had nothing for leaves none. */
+.noor-pdp-more { padding-block-start: var(--n-section); }
+.noor-pdp-more [data-product-module] { margin: 0 0 var(--n-section); padding: 0; border: 0; background: none; }
+.noor-pdp-more [data-product-module] h2 { margin-block-end: var(--n-head); font-size: var(--n-title); }
 .noor-pdp-more [data-product-module="reviews"] h2 { margin: 0; }
 /* Three across, the eight the store sends would leave a hole. */
 @media (min-width: 48rem) and (max-width: 63.99rem) { .noor-pdp-more [data-recs-part="list"] > * > :nth-child(n + 7) { display: none; } }

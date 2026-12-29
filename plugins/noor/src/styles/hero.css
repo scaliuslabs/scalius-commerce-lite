@@ -9,6 +9,7 @@
 /* On phones the photo leaves room for the words and the button: one screen says what it is and what to press. */
 .noor-open-media { position: relative; display: block; overflow: hidden; aspect-ratio: 1; max-block-size: 48svh; inline-size: 100%; background: var(--n-table); }
 .is-photo > .noor-open-media { aspect-ratio: 4 / 5; max-block-size: 68svh; }
+.is-low > .noor-open-media { max-block-size: 36svh; }
 /* Cropped around the point the merchant marked on the photo. */
 .noor-open-img { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; object-position: var(--noor-focus, 50% 50%); }
 @media (max-width: 47.99rem) { .noor-open-img { object-position: var(--noor-focus-phone, var(--noor-focus, 50% 50%)); } }
@@ -20,7 +21,7 @@
 .noor-open .noor-actions-row { margin-block-start: 0.5rem; }
 
 @media (min-width: 48rem) {
-  .noor-open-media { aspect-ratio: auto; max-block-size: none; block-size: var(--h); }
+  .noor-open > .noor-open-media { aspect-ratio: auto; max-block-size: none; block-size: var(--h); }
   /* Beside the photo: the words keep the page's left edge, the photo runs to the screen's, and stops at the page's right edge where the screen is wider than the page. */
   .noor-open:is(.is-split, .is-named) { --edge: max(var(--n-gutter), calc((100% - var(--n-max)) / 2 + var(--n-gutter))); --run: max(0px, min(100% - var(--n-max), (100% - var(--n-max)) / 2 + var(--n-gutter))); grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding-inline: var(--edge) var(--run); }
   .noor-open:is(.is-split, .is-named) .noor-open-copy { gap: 1.25rem; padding-block: 3rem; padding-inline: 0 clamp(2rem, 5vw, 5rem); }
@@ -53,7 +54,8 @@
 .count-3 > .noor-open-products { grid-template-columns: minmax(0, 1fr) calc((100% - 0.5rem) / 3); }
 .count-3 > .noor-open-products li:first-child { grid-area: span 2 / auto; }
 .count-3 > .noor-open-products li:first-child a { aspect-ratio: auto; block-size: 100%; }
-.noor-open-products a:focus-visible { outline-offset: -4px; }
+/* On the light table the ring is the table's ink, in dark colours too. */
+.noor-open-products a:focus-visible { outline-offset: -4px; outline-color: var(--n-table-ink); }
 @media (min-width: 48rem) {
   .noor-open.is-named.count-0 { min-block-size: min(var(--h), 30rem); grid-template-columns: minmax(0, 1fr); padding-inline-end: var(--n-gutter); }
   .count-1 > .noor-open-products a { max-block-size: var(--h); }
@@ -67,8 +69,10 @@
 .noor-slides-nav { display: flex; align-items: center; gap: 0.5rem; padding-block: 0.75rem; }
 .noor-slides-nav[hidden] { visibility: hidden; }
 .noor-dots { display: flex; margin-inline: -0.125rem auto; }
-.noor-dots button { display: grid; place-items: center; inline-size: 2.25rem; block-size: 2.75rem; cursor: pointer; }
-.noor-dots button::before { content: ""; inline-size: 2rem; block-size: 2px; background: var(--n-line); transition: background-color var(--n-change); }
+.noor-dots { min-inline-size: 0; }
+.noor-dots li { flex: 0 1 auto; inline-size: 2.75rem; min-inline-size: 1.5rem; }
+.noor-dots button { display: grid; place-items: center; inline-size: 100%; block-size: 2.75rem; cursor: pointer; }
+.noor-dots button::before { content: ""; inline-size: calc(100% - 0.25rem); block-size: 2px; background: var(--n-line); transition: background-color var(--n-change); }
 .noor-dots button:hover::before { background: var(--n-field); }
 .noor-dots button[aria-current="true"]::before { background: var(--n-ink); }
 

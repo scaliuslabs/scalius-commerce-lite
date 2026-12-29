@@ -69,15 +69,18 @@ function Copy({ slide, context }: { slide: Opening; context: Context }) {
 /** A headline shouts in a few words; a sentence is set a size down. */
 const headline = (words: string) => cx([...words].length > 44 ? "noor-h1" : "noor-display", hand(words));
 
+/** So many words that a phone's first screen holds them and the button only under a lower photo. */
+const wordy = (slide: Opening) => [...(text(slide.heading) ?? "")].length + [...(text(slide.text) ?? "")].length / 2 > 45;
+
 /** Words the slide carries; without any the photo stands alone, and is itself the link. */
 const speaks = (slide: Opening) => Boolean(text(slide.eyebrow) || text(slide.heading) || text(slide.text) || text(slide.label) || text(slide.second_label) || slide.product);
 
-function Slide({ slide, context, layout, eager }: { slide: Opening; context: Context; layout: string; eager: boolean }) {
+function Slide({ slide, context, layout, eager, low }: { slide: Opening; context: Context; layout: string; eager: boolean; low: boolean }) {
   const words = speaks(slide);
   const place = choice(slide.position, PLACES, "start");
   const photo = <Photo slide={slide} eager={eager} sizes={words && layout === "split" ? "(min-width: 64rem) 58vw, (min-width: 48rem) 50vw, 100vw" : "100vw"} />;
   return (
-    <div class={cx("noor-open", words ? `is-${layout}` : "is-photo", `at-${place}`)}>
+    <div class={cx("noor-open", words ? `is-${layout}` : "is-photo", `at-${place}`, words && low && "is-low")}>
       {!words && text(slide.link) ? <a class="noor-open-media" href={slide.link!}>{photo}</a> : <div class="noor-open-media">{photo}</div>}
       {words ? <Copy slide={slide} context={context} /> : null}
     </div>
@@ -98,7 +101,9 @@ export function Openings({ settings, context, instanceId, eager = true }: Pick<S
   if (slides.length === 0) return null;
   const layout = choice(settings.layout, LAYOUTS, "split");
   const height = `h-${choice(settings.height, HEIGHTS, "l")}`;
-  const draw = (slide: Opening, index: number) => <Slide slide={slide} context={context} layout={layout} eager={eager && index === 0} />;
+  // Slides share one photo height, so nothing under them moves.
+  const low = slides.some(wordy);
+  const draw = (slide: Opening, index: number) => <Slide slide={slide} context={context} layout={layout} eager={eager && index === 0} low={low} />;
   if (slides.length === 1) return <Section name="hero" tone={settings.tone} space="none" bleed><div class={height}>{draw(slides[0]!, 0)}</div></Section>;
   return (
     <Section name="hero" tone={settings.tone} space="none" bleed label={t(context, { en: "Featured", bn: "বিশেষ" })}>

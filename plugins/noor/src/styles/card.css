@@ -30,10 +30,13 @@
 }
 
 /* No photo: the product's name, set like the cover of a book, a shade off the ground it lies on: only a photo needs the light table. */
-.noor-plate { position: absolute; inset: 0; background: color-mix(in oklab, var(--n-ink) 6%, var(--n-ground, var(--n-bg))); color: var(--n-ink); display: flex; align-items: flex-end; padding: 8%; font-family: var(--n-display); font-size: var(--n-20); line-height: 1.2; overflow-wrap: anywhere; }
+.noor-plate { position: absolute; inset: 0; background: color-mix(in oklab, var(--n-ink) 6%, var(--n-ground, var(--n-bg))); color: var(--n-ink); display: flex; align-items: flex-end; padding: 8%; font-family: var(--n-display); font-size: var(--n-16); line-height: 1.2; overflow-wrap: anywhere; }
 .noor-plate > span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4; text-wrap: balance; }
 .noor-plate.is-bangla { line-height: 1.4; }
-@container (min-width: 14rem) { .noor-plate { font-size: var(--n-28); } }
+.noor-table:has(+ .noor-card-add, ~ .noor-card-add) .noor-plate { padding-inline-end: 3rem; }
+/* As large as the frame lets two words stand on a line. */
+@container (min-width: 10rem) { .noor-plate { font-size: var(--n-20); } }
+@container (min-width: 16rem) { .noor-plate { font-size: var(--n-28); } }
 
 /* ── Product card ───────────────────────────────────────────────────────── */
 
@@ -41,7 +44,7 @@
 /* Above the title's whole-card link, so the photo's own link and add to cart take their clicks. */
 .noor-card-media { position: relative; z-index: 2; }
 
-.noor-card-body { display: grid; gap: 0.25rem; }
+.noor-card-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.25rem; }
 /* In the store's own grids, whose rows stand as close as their columns, a card keeps its words clear of the photo below. */
 .noor-card:not(.noor-s *) { padding-block-end: 1.25rem; }
 @media (min-width: 64rem) { .noor-card:not(.noor-s *) { padding-block-end: 1.5rem; } }
@@ -103,6 +106,8 @@
 }
 .noor-rail [data-track]::-webkit-scrollbar { display: none; }
 .noor-rail [data-track] > * { scroll-snap-align: start; min-inline-size: 0; }
+/* The row cuts what leaves it, so a ring in it is drawn inside. */
+.noor-rail [data-track] :is(a, button):focus-visible { outline-offset: -2px; }
 @media (min-width: 40rem) { .noor-rail [data-track] { --r-cols: 3.2; } }
 @media (min-width: 64rem) {
   .noor-rail [data-track] { --r-cols: var(--noor-cols, 4); margin-inline: 0; padding-inline: 0; scroll-padding-inline: 0; }

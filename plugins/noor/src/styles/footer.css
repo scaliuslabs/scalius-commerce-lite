@@ -16,7 +16,7 @@
   .has-menu-row > .noor-footer-brand { grid-column: span var(--lead); }
 }
 .noor-footer-brand { display: grid; gap: 1rem; align-content: start; justify-items: start; }
-.noor-footer-logo { color: inherit; text-decoration: none; }
+.noor-footer-logo { display: inline-grid; align-items: center; min-block-size: 2.75rem; color: inherit; text-decoration: none; }
 .noor-footer h2 { margin-block-end: 0.5rem; font-family: var(--n-text); font-size: var(--n-16); font-weight: 600; letter-spacing: 0; line-height: 1.6; }
 .noor-footer-tagline { max-inline-size: 24rem; }
 /* The merchant's text about the store keeps its line breaks. */
@@ -27,7 +27,7 @@
 .noor-footer-contact li > span { display: block; max-inline-size: 20rem; padding-block: 0.5rem; }
 .noor-footer-menu .noor-menu-heading { display: block; padding-block: 0.5rem; color: var(--n-ink); font-weight: 600; }
 .noor-footer-menu ul ul { padding-inline-start: 0.75rem; border-inline-start: 1px solid var(--n-line); }
-@media (hover: hover) and (pointer: fine) { .noor-footer :is(.noor-footer-contact, .noor-footer-menu) a { min-block-size: 2rem; } .noor-footer-contact li > span { padding-block: 0.25rem; } }
+@media (min-width: 64rem) and (hover: hover) and (pointer: fine) { .noor-footer :is(.noor-footer-contact, .noor-footer-menu) a { min-block-size: 2rem; } .noor-footer-contact li > span { padding-block: 0.25rem; } }
 .noor-footer-letter { display: grid; gap: 0.5rem; align-content: start; justify-items: start; }
 .noor-footer-letter h2 { margin: 0; }
 .noor-footer-letter .noor-btn { margin-block-start: 0.25rem; }

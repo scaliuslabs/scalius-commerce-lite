@@ -45,14 +45,14 @@
   --n-photo-ink: #fff;
   --n-photo-veil: 24 32 28;
 
-  /* Seven sizes. The two pairs run between their ends. */
+  /* Five sizes of its own, and the two of the merchant's type scale: the opening's line and every other heading. */
   --n-12: 0.75rem;
   --n-14: 0.875rem;
   --n-16: 1rem;
   --n-20: 1.25rem;
   --n-28: 1.75rem;
-  --n-28-40: clamp(1.75rem, 1.456rem + 1.304vw, 2.5rem);
-  --n-40-64: clamp(2.5rem, 1.913rem + 2.609vw, 4rem);
+  --n-title: var(--theme-text-page, 2.5rem);
+  --n-banner: var(--theme-text-banner, 3.75rem);
   --n-display: var(--theme-font-heading, Georgia, serif);
   --n-text: var(--theme-font-body, system-ui, sans-serif);
 
@@ -90,11 +90,18 @@
   }
 }
 
+/* Capitals stand wider than letters: a headline in them is set smaller, so two words keep a line on phones. */
+[data-theme-heading-case="uppercase"] :is(.noor-s, .noor-marquee) { --n-banner: var(--theme-text-page, 2.5rem); }
+
 [data-theme-radius="rounded"] :is(.noor-s, .noor-header-shell, .noor-card:not(.noor-s *)), [data-theme-radius="rounded"] [data-private="cart-drawer"] { --n-corner: var(--theme-card-radius, 0.75rem); }
 :is(.noor-table, .noor-split-media, .noor-tile-photo, .noor-promo > *, .noor-wall li, .noor-video-frame, .noor-feature-photo, .noor-thumbs button, .noor-review-photo, .noor-panel-photo, .noor-spot-card, .noor-panel:not(.is-wide), .noor-order-form) { border-radius: var(--n-corner); }
+.noor-look-media .noor-cover { border-radius: inherit; }
 /* A photo that runs to the screen's edges, or joins another, keeps its own. */
-:is(.noor-open-media, .noor-open-products .noor-table, .noor-look-media .noor-cover), .noor-lhero-photos .noor-table, .noor-photos .noor-table { border-radius: 0; }
+:is(.noor-open-media, .noor-open-products .noor-table), .noor-lhero-photos .noor-table, .noor-photos .noor-table { border-radius: 0; }
 @media (min-width: 48rem) { :is(.noor-lhero-photos, .noor-photos) .noor-table { border-radius: var(--n-corner); } }
+
+/* The bar has the theme's header colours: its rings are in the bar's own ink. */
+.noor-header { --n-focus: var(--theme-header-foreground, var(--n-ink)); }
 
 /* A dark ground and the brand's ground give the same roles other colours, so nothing on them needs a rule of its own. */
 .noor-s[data-tone="ink"], .noor-footer.tone-ink, .noor-marquee.style-solid, .noor-sale.is-ink, .noor-callout.is-ink {
@@ -162,8 +169,8 @@
   text-wrap: balance;
   overflow-wrap: break-word;
 }
-.noor-display { font-size: var(--n-40-64); }
-.noor-h1, .noor-h2 { font-size: var(--n-28-40); }
+.noor-display { font-size: var(--n-banner); }
+.noor-h1, .noor-h2 { font-size: var(--n-title); }
 .noor-h3 { font-size: var(--n-28); }
 /* Bangla hangs marks above and below its line, whatever the page's language: the words choose their leading. */
 :is(.noor-display, .noor-h1, .noor-h2, .noor-h3, .noor-tile-title, .noor-promo-title).is-bangla { line-height: 1.35; letter-spacing: 0; }
