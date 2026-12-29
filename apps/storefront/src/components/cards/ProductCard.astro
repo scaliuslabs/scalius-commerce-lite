@@ -26,8 +26,6 @@ const data = () => projection ??= (async () => {
   const page = { currencySymbol: props.currencySymbol, currencyCode: props.currencyCode };
   const model = productCardModel(props.product, {
     ...page,
-    // The skin decides whether to show the second photo (its own card settings).
-    hoverImage: true,
     ratings: resolved.facts.hasReviews,
     language,
   });
