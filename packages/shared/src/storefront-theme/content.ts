@@ -21,7 +21,7 @@ import { storefrontTemplateTheme } from "./templates";
 /** Block settings that are the merchant's words, by slot. */
 export const STOREFRONT_BLOCK_CONTENT_KEYS = {
   topBar: ["text", "link"],
-  footer: ["tagline", "about", "copyright"],
+  footer: ["about"],
 } as const;
 
 /**

@@ -2,7 +2,7 @@
 // sections around the product, listing, cart and CMS pages' fixed parts),
 // composed from the same section registry, draft, preview and publish as
 // the homepage. A fixed part's own structure is the document's
-// `blocks.product` and `blocks.listing` (modules, toolbar pieces, filters).
+// `blocks.product` and `blocks.listing` (modules, filters).
 import { z } from "zod";
 import { MARKET_SUBFOLDER_PATTERN } from "../markets";
 import { STOREFRONT_MAX_SECTIONS, storefrontSectionListSchema } from "./sections";

@@ -38,7 +38,7 @@ const TOKEN_AREA: Record<string, ThemeChangeArea> = {
   typography: "typography",
 };
 const BLOCK_AREA: Record<string, ThemeChangeArea> = {
-  topBar: "announcement", header: "header", navigation: "navigation", desktopNav: "navigation", mobileNav: "navigation",
+  topBar: "announcement", header: "header", navigation: "navigation", mobileNav: "navigation",
   card: "productCard", listing: "listing", product: "productPage", footer: "footer",
   page: "contentPage", post: "blogPost",
   checkout: "buyerPages", receipt: "buyerPages", account: "buyerPages",
