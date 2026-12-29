@@ -121,7 +121,7 @@ function ReturnPolicyCard({ canEdit }: { canEdit: boolean }) {
       ) : null}
       {accepts ? (
         <FieldRow>
-          <SettingsField id="return-fees" label={t("fees")}>
+          <SettingsField short id="return-fees" label={t("fees")}>
             <SearchableSelect
               id="return-fees"
               value={values.returnFees}
@@ -131,7 +131,7 @@ function ReturnPolicyCard({ canEdit }: { canEdit: boolean }) {
               options={[{ value: "free", label: t("free") }, { value: "customer_responsibility", label: t("customerPays") }]}
             />
           </SettingsField>
-          <SettingsField id="return-method" label={t("method")}>
+          <SettingsField short id="return-method" label={t("method")}>
             <SearchableSelect
               id="return-method"
               value={values.returnMethod}

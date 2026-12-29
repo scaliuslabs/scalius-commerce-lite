@@ -31,6 +31,11 @@ type FieldProps = Omit<React.HTMLAttributes<HTMLDivElement>, "children"> & {
   announceError?: boolean;
   /** A link at the end of the label line ("Manage policies"). Text size, never a button. */
   labelAction?: React.ReactNode;
+  /**
+   * The value is short by nature (a code, one of a few choices, a scan): the
+   * control and its label line are 288px from 640px instead of the column.
+   */
+  short?: boolean;
   children: React.ReactNode;
 };
 
@@ -39,7 +44,7 @@ type FieldProps = Omit<React.HTMLAttributes<HTMLDivElement>, "children"> & {
  * under it, 4px apart (S2, S3). The control gets the field's id, its help or
  * error as `aria-describedby`, and `aria-invalid` while there is an error.
  */
-export function Field({ label, id, help, error, optional, hideLabel, labelAction, noteId: fixedNoteId, announceError = false, className, children, ...props }: FieldProps) {
+export function Field({ label, id, help, error, optional, hideLabel, labelAction, short = false, noteId: fixedNoteId, announceError = false, className, children, ...props }: FieldProps) {
   const t = useMessages(fieldMessages);
   const ownId = React.useId();
   const controlId = id ?? ownId;
@@ -62,13 +67,13 @@ export function Field({ label, id, help, error, optional, hideLabel, labelAction
   return (
     <div data-slot="field" className={cn("flex min-w-0 flex-col gap-1", className)} {...props}>
       {labelAction && labelNode && !hideLabel ? (
-        <div className="flex items-baseline justify-between gap-2">
+        <div className={cn("flex items-baseline justify-between gap-2", short && "sm:max-w-72")}>
           {labelNode}
           {labelAction}
         </div>
       ) : labelNode}
       <FieldContext.Provider value={state}>
-        <div data-slot="field-control">{children}</div>
+        <div data-slot="field-control" className={short ? "sm:max-w-72" : undefined}>{children}</div>
       </FieldContext.Provider>
       {hasError ? (
         <p data-slot="field-error" id={noteId} role={announceError || reported ? "alert" : undefined} className="text-body text-destructive">{shownError}</p>

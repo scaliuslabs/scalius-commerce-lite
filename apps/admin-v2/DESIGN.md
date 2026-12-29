@@ -221,7 +221,7 @@ The harness selects by the `data-slot` names the shared components carry (`page-
 | F1 | One `Field` primitive. Never a local `Field`, a label stack with `space-y-*`, or a bare `<Label>` beside a control. | lint |
 | F2 | The label is above the control, sentence case, 1–3 words, `text-body font-medium`. A single checkbox or switch puts its label after the control on the same line. | review |
 | F3 | Units and currency are a prefix or suffix inside the control (`৳`, `g`, `%`), never in the label. | harness |
-| F4 | A typed number has one reader, which knows the store's decimal mark: `MoneyInput`, `NumberInput`, `PercentInput` (`NumberTextInput` when the form keeps text). Fixed width (`w-40`, `w-32` for quantities) in dense rows, full column width in forms. No `type="number"`, no removing of commas. | lint |
+| F4 | A typed number has one reader, which knows the store's decimal mark: `MoneyInput`, `NumberInput`, `PercentInput` (`NumberTextInput` when the form keeps text). Fixed width (`w-40`, `w-32` for quantities) in dense rows, full column width in forms, except a value short by nature (a code, one of a few choices, a scan), whose field is `short` (288px). No `type="number"`, no removing of commas. | lint |
 | F5 | Codes (SKU, barcode, order number, tracking) are `font-mono` in fields and subtitles, never bold. | review |
 | F6 | Placeholder shows an example, never the label or an instruction. | review |
 | F7 | Optional fields say "(optional)" in the label; required fields have no star. | review |

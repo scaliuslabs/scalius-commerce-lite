@@ -404,6 +404,7 @@ function EditorPage({ type, discount }: { type: DiscountType; discount?: Discoun
                 </div>
                 {draft.method === "code" ? (
                   <Field
+                    short
                     id="discount-code"
                     label={t("codeLabel")}
                     help={t("codeHelp")}

@@ -255,7 +255,7 @@ export function ReceiveLines({
         </div>
       </CardHeader>
       <CardContent className="space-y-1">
-        <Field id="receive-scan" label={t("scanLabel")} help={t("scanHelp")}>
+        <Field short id="receive-scan" label={t("scanLabel")} help={t("scanHelp")}>
           <Input
             ref={scanRef}
             // A scanner types as soon as the page is open; elsewhere its letters would be shortcuts.

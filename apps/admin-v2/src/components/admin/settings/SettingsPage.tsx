@@ -176,6 +176,7 @@ export function SettingsField({
   help,
   error,
   optional,
+  short,
   showNow,
   children,
 }: {
@@ -185,6 +186,8 @@ export function SettingsField({
   error?: ReactNode;
   /** Adds "(optional)" after the label. */
   optional?: boolean;
+  /** A short value's width (`Field`'s `short`). */
+  short?: boolean;
   /** Shows `error` at once, before the merchant touches the field (a value already saved that is no longer accepted). */
   showNow?: boolean;
   children: ReactNode;
@@ -218,6 +221,7 @@ export function SettingsField({
       label={label}
       help={help}
       optional={optional}
+      short={short}
       error={shown}
       noteId={`${id}-note`}
       announceError
