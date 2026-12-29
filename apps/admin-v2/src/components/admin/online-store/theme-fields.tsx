@@ -20,7 +20,6 @@ import {
   type StorefrontColorScheme,
   type StorefrontThemeColorSet,
   type StorefrontThemeDocument,
-  type StorefrontThemeFallback,
   type StorefrontThemePaletteKey,
 } from "@scalius/shared/storefront-theme";
 import { cn } from "@scalius/shared/utils";
@@ -67,8 +66,6 @@ import { PreviewColorSetContext, useThemeReveal } from "./theme-reveal";
 import { ChoiceField, Field } from "~/components/ui/field";
 import { Button } from "~/components/ui/button";
 import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
-
-export { useFitReason } from "./use-fit-reason";
 
 export type Theme = StorefrontThemeDocument;
 export type SetTheme = (next: Theme | ((theme: Theme) => Theme)) => void;
@@ -433,21 +430,6 @@ export function ColorFields({ theme, setDraft, logoUrl }: { theme: Theme; setDra
       )}
       </div>
     </div>
-  );
-}
-
-/** Under a picker: the choice does not fit this store, what shows instead and why. */
-export function FitNote({ fallback, name, reason }: {
-  fallback: StorefrontThemeFallback | null;
-  name: (variant: string) => string;
-  reason: (fallback: StorefrontThemeFallback) => string;
-}) {
-  const t = useMessages(onlineStoreMessages);
-  if (!fallback?.resolved) return null;
-  return (
-    <p role="status" className="text-body text-muted-foreground">
-      {t("fitShowsInstead", { name: name(fallback.resolved), reason: reason(fallback) })}
-    </p>
   );
 }
 

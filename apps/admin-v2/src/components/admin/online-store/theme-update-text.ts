@@ -36,7 +36,7 @@ type EditorKey = keyof (typeof themeEditorMessages)["en"];
 type StoreKey = keyof (typeof onlineStoreMessages)["en"];
 
 const BLOCK_AREAS: Record<string, EditorKey> = {
-  topBar: "area_announcement", header: "area_header", navigation: "area_navigation", desktopNav: "area_navigation", mobileNav: "area_navigation",
+  topBar: "area_announcement", header: "area_header", navigation: "area_navigation", mobileNav: "area_navigation",
   footer: "area_footer", card: "area_productCard", listing: "area_listing", product: "area_productPage",
   checkout: "area_buyerPages", receipt: "area_buyerPages", account: "area_buyerPages",
 };

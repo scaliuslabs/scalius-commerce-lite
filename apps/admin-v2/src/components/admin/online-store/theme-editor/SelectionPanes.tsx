@@ -19,7 +19,7 @@ import { Button } from "~/components/ui/button";
 import { translate, useMessages } from "~/i18n";
 import { themeSettingMessages } from "~/i18n/theme-settings";
 import { sectionLabelScope } from "../schema-form/label-keys";
-import { settingLabelKey } from "../schema-form/labels";
+import { settingHelpKey, settingLabelKey } from "../schema-form/labels";
 import { settingFieldId } from "../schema-form/SchemaSettingsForm";
 import { appSkinsByKey } from "../theme-settings";
 import type { ThemeApp } from "~/lib/api-query-options/online-store";
@@ -132,10 +132,12 @@ function BlockLinks({ section, onSelectBlock, onAddBlock, addSlides }: { section
   return (
     <>
       {lists.map((list) => {
-        const key = settingLabelKey(sectionLabelScope(section.type), list.path);
+        const scope = sectionLabelScope(section.type);
+        const [key, help] = [settingLabelKey(scope, list.path), settingHelpKey(scope, list.path)];
         return (
           <section key={list.path} className="relative space-y-1.5" data-block-links={list.path}>
             <h3 className="text-body font-medium">{key ? labels(key) : list.path}</h3>
+            {help ? <p className="text-body text-muted-foreground">{labels(help)}</p> : null}
             <DynamicSourcePicker id={`${sectionFieldPrefix(section.id)}-${list.path}`} path={list.path} type="list" label={key ? labels(key) : list.path} />
             {list.items.length > 0 ? <ul className="divide-y divide-border rounded-lg border border-border">
               {list.items.map((item, index) => (
@@ -155,7 +157,7 @@ function BlockLinks({ section, onSelectBlock, onAddBlock, addSlides }: { section
             {onAddBlock && list.path !== "slides" && (list.max === null || list.items.length < list.max) ? (
               <Button type="button" variant="outline" size="sm" onClick={() => onAddBlock(list.path)}>
                 <Plus aria-hidden="true" />
-                {labels(settingLabelKey(sectionLabelScope(section.type), list.path, "add") ?? "f.add")}
+                {labels(settingLabelKey(scope, list.path, "add") ?? "f.add")}
               </Button>
             ) : null}
           </section>
@@ -200,7 +202,7 @@ export function PartSettings({ selected, page, theme, resolved, media, apps, cms
   const module = selectedModule(selected);
   if (module) return <ProductModuleSettings theme={theme} module={module} setDraft={setDraft} />;
   switch (selected) {
-    case EDITOR_PARTS.announcement: return <AnnouncementSettings theme={theme} resolved={resolved} media={media} setDraft={setDraft} />;
+    case EDITOR_PARTS.announcement: return <AnnouncementSettings theme={theme} media={media} setDraft={setDraft} />;
     case EDITOR_PARTS.header: return <HeaderSettings {...shared} />;
     case EDITOR_PARTS.footer: return <FooterSettings {...shared} />;
     case EDITOR_PARTS.page:
