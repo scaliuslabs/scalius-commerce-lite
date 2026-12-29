@@ -30405,8 +30405,6 @@
   "STOREFRONT_PRODUCT_MODULE_EMBEDS": [
    "description",
    "spec_table",
-   "key_attributes",
-   "about_bullets",
    "content_blocks",
    "compare_similar",
    "policies",
