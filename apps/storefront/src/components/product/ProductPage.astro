@@ -93,9 +93,14 @@ const { layout, path, pathLabel, mark, photos } = Astro.props;
     border-block-start: 1px solid var(--border);
   }
 
-  /* On a phone the rows below go on where those of the buying part end. */
+  /* On a phone the rows below go on where those of the buying part end, else a group under it. */
   @container product (max-width: 46.99rem) {
+    :not(.buy) > .product-rows {
+      margin-block-start: var(--theme-space-group);
+    }
+
     .product-page:has(.buy > .product-rows) + * > .product-rows {
+      margin: 0;
       border-block-start: 0;
     }
   }

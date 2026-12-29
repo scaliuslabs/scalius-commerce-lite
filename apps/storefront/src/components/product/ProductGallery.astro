@@ -306,6 +306,12 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
       border-radius: var(--theme-card-radius);
     }
 
+    /* Where the screen's height ends the photo, it stands whole on its ground, never cut. */
+    .gallery-open {
+      inline-size: min(100%, calc(var(--photo-room) * var(--shape)));
+      margin-inline: auto;
+    }
+
     .gallery:not([data-total="1"]) .gallery-photo::after {
       content: none;
     }

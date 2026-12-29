@@ -281,9 +281,12 @@ export function installPress(limits) {
       for (const group of visible('[data-sx-buy="option-group"][data-option-definition-id="color"]')) {
         const all = [...group.querySelectorAll('[data-sx-buy="option"]')];
         if (all.length < 2) continue;
-        // Colours that are only words: a row that slides and says how many reads better than six rows of buttons.
+        // Colours that are only words: up to three rows of them, or one that slides and says how many.
         const told = clean(group.querySelector("legend,label")?.textContent ?? "").replace(/[০-৯٠-٩]/g, (digit) => DIGITS[digit]).includes(String(all.length));
-        if (told && !group.querySelector("[data-option-swatch]") && new Set(all.filter(shown).map((each) => Math.round(boxOf(each).y))).size === 1) continue;
+        if (!group.querySelector("[data-option-swatch]")) {
+          const lines = new Set(all.filter(shown).map((each) => Math.round(boxOf(each).y))).size;
+          if (all.every(shown) && (lines === 1 ? told || all.every((each) => boxOf(each).x >= -1 && boxOf(each).x + boxOf(each).w <= W() + 1) : lines <= 3)) continue;
+        }
         const area = boxOf(group), rows_ = new Set(all.filter(shown).map((each) => Math.round(boxOf(each).y))).size;
         const inside = all.filter((each) => { const box = boxOf(each); return shown(each) && box.x >= -1 && box.x + box.w <= W() + 1; });
         if (all.length <= 12 && (inside.length < all.length || rows_ > 2)) say("colours-hidden", group, `${inside.length} of ${all.length} colours show, in ${rows_} rows (all, in at most two).`);

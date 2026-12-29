@@ -46,6 +46,9 @@ const ROWS = 4;
 /** Letters of the longest value → its least width, and how many stand in a row of a phone. */
 const COLUMNS: ReadonlyArray<readonly [letters: number, least: number, inRow: number]> = [[3, 46, 6], [6, 74, 4], [10, 100, 3], [17, 150, 2], [Infinity, 240, 1]];
 
+/** A letter's width, what a button has around its word, and a phone's row (px): enough to say how many rows of words there will be. */
+const [LETTER, AROUND, PHONE_ROW] = [7.5, 34, 328];
+
 const segmenter = new Intl.Segmenter();
 /** Letters as they are drawn: "ড়া" is one. */
 const letters = (text: string) => [...segmenter.segment(text)].length;
@@ -70,15 +73,16 @@ export function optionGroups({ options, variants, selection, layout, price, labe
     });
     const longest = Math.max(0, ...option.values.map(({ value }) => letters(value)));
     // One value the merchant gave no swatch keeps its word among the others' colours.
-    // Colours are looked through, not looked up: all in sight, never folded.
+    // Colours are looked through, not looked up: never folded nor in a list. As words they stand in up to three rows, more slide.
     const manyColours = option.standardMapping === "color" && option.values.length >= GRID_FROM;
+    const rows = option.values.reduce((width, { value }) => width + letters(value) * LETTER + AROUND, 0) / PHONE_ROW;
     const looks = drawn.length > 1 && drawn.filter(({ swatch }) => swatch).length * 2 >= drawn.length;
     const isSize = option.standardMapping === "size";
     const kind: BuyFormOptionGroup["kind"] = option.values.length === 1 ? "one"
       : layout === "select" || (!looks && !isSize && !manyColours && option.values.length > (longest > 17 ? 12 : 24)) ? "list"
-        : looks ? "looks" : option.values.length < GRID_FROM ? "words" : "grid";
+        : looks ? "looks" : option.values.length < GRID_FROM || (manyColours && rows <= 2.7) ? "words" : "grid";
     const [, least, inRow] = COLUMNS.find(([most]) => longest <= most)!;
-    const slides = kind === "looks" ? option.values.length > TWO_ROWS : kind === "grid" && manyColours && option.values.length > 2 * inRow;
+    const slides = kind === "looks" ? option.values.length > TWO_ROWS : kind === "grid" && manyColours;
     const fold = kind === "grid" && !slides && option.values.length > ROWS * inRow;
     return {
       id: option.id,

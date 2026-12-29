@@ -25,21 +25,6 @@
   background-color: var(--background);
 }
 
-.product-sheet-close::before,
-.product-sheet-close::after {
-  position: absolute;
-  inset: calc(50% - 1px) auto auto calc(50% - 0.625rem);
-  inline-size: 1.25rem;
-  block-size: 2px;
-  background: currentColor;
-  content: "";
-  rotate: 45deg;
-}
-
-.product-sheet-close::after {
-  rotate: -45deg;
-}
-
 /* The way up stays on the page, and with it the room over the name. */
 .product-sheet .product-page > .buy {
   padding-block-start: var(--theme-space-title);
