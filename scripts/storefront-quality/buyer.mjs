@@ -56,7 +56,7 @@ function usesOf(rows, { deep }) {
  */
 export async function buyer(page, { touch, row = {}, deep = false, take = () => true, until = Date.now() + 60_000 }) {
   const found = [];
-  const done = { uses: 0, left: 0, spent: {} };
+  const done = { uses: 0, left: [], spent: {} };
   const spend = async (name, work) => { const at = Date.now(); try { return await work(); } finally { done.spent[name] = (done.spent[name] ?? 0) + Date.now() - at; } };
   const home = page.url();
   const session = touch ? await page.context().newCDPSession(page) : null;
@@ -279,12 +279,12 @@ export async function buyer(page, { touch, row = {}, deep = false, take = () => 
     if (!touch) await spend("rest", async () => { await followPointer(); await letRest(); });
     for (const group of groups) {
       const [{ core, group: name, kind }] = group;
-      if (Date.now() > until) { done.left += 1; continue; }
+      if (Date.now() > until) { done.left.push([name, core]); continue; }
       // Before the product's own form is sent the buyer walks away and comes back: is it all still there?
       if (journey && (kind === "submit" || !core)) { journey = false; await spend("journey", checkJourney); }
       if (!take(name, core)) continue;
       for (const use of usesOf(group, { deep })) {
-        if (Date.now() > until) { done.left += 1; break; }
+        if (Date.now() > until) break;
         const step = stepOf(use, SHARES[turn++ % SHARES.length]);
         if (use.how === "again") {
           // What a press opened in the page is closed by the next one; what stands in front was closed above.
