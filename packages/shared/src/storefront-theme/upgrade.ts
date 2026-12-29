@@ -296,6 +296,14 @@ const V17_TYPOGRAPHY: Readonly<Record<string, string>> = {
   retail: "plain", market: "plain", fresh: "plain", tech: "plain", editorial: "modern", beauty: "modern", heritage: "modern", bilingual: "book",
 };
 const V17_RADIUS: Readonly<Record<string, string>> = { square: "sharp", subtle: "soft", rounded: "round" };
+/** The styles version 17 named, each as the theme and the start for the same goods. */
+const V17_STARTS: Readonly<Record<string, readonly [template: string, start: string]>> = {
+  ink: ["market", "general"], signal: ["market", "electronics"], grocer: ["daily", "grocery"],
+  linen: ["boutique", "clothes"], blush: ["boutique", "beauty"], loom: ["boutique", "clothes"], midnight: ["boutique", "clothes"],
+  paper: ["one-product", "single"], bold: ["one-product", "single"],
+};
+/** A theme named without its style (a section a switch kept from another theme). */
+const V17_TEMPLATES: Readonly<Record<string, string>> = { department: "market" };
 /** The colours version 17 stored beside the eleven, each as the one it repeated. */
 const V17_COLORS: Readonly<Record<string, string>> = {
   card: "background", popover: "background", secondary: "muted", "destructive-foreground": "background",
@@ -312,6 +320,11 @@ function elevenColorNames(value: unknown): unknown {
 /** Version 17 → 18: one foundation for every theme. The tokens that said how large, how dense and how framed become `grid`. */
 function oneFoundation(document: Json): Json {
   const next: Json = { ...document };
+  if (typeof next.template === "string") {
+    const [template, start] = V17_STARTS[String(next.style)] ?? ["market", "general"];
+    delete next.style;
+    Object.assign(next, { template, start });
+  }
   if (isRecord(next.tokens)) {
     const { typeScale: _scale, headingCase: _case, pagePaint: _paint, density, surface, imageFit: _fit, buttonShape, ...tokens } = next.tokens;
     const eleven = (colors: unknown) => isRecord(colors) ? Object.fromEntries(Object.entries(colors).filter(([key]) => !Object.hasOwn(V17_COLORS, key))) : colors;
@@ -328,7 +341,9 @@ function oneFoundation(document: Json): Json {
   }
   const { privatePages } = next;
   if (isRecord(privatePages) && "tokens" in privatePages) next.privatePages = { ...privatePages, tokens: elevenColorNames(privatePages.tokens) };
-  return next;
+  return mapSectionLists(next, (list) => Array.isArray(list)
+    ? list.map((section) => isRecord(section) && typeof section.keptFrom === "string" ? { ...section, keptFrom: V17_TEMPLATES[section.keptFrom] ?? section.keptFrom } : section)
+    : list);
 }
 
 /**
@@ -368,7 +383,8 @@ function oneFoundation(document: Json): Json {
  *   phones and one for computers (the section links are gone); the listing's
  *   one phone bar needs no name; the facts column reads as the one buy box,
  *   the four-in-one tiles as square ones.
- * - 17 → 18: one foundation (`oneFoundation`): four pairs of lettering, three
+ * - 17 → 18: one foundation (`oneFoundation`): `template` and `start` name the
+ *   theme and the goods the look stood for; four pairs of lettering, three
  *   corners, eleven colours, and `grid` in place of density, surface, photo
  *   fit, title size, capitals, button shape and page paint.
  */

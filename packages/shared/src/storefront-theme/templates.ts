@@ -1,8 +1,7 @@
-// The looks and their styles: frozen data, one variant per block plus token
-// values and a default homepage, all on one design system. A look states what
-// its styles share; a style adds its colours and what it changes. Choosing one
-// copies it into the document, whose `template` and `style` then only say what
-// it started from.
+// The built-in themes as data, frozen: token values, one variant per block and
+// a homepage, all on one foundation (tokens.ts). A start (starts.ts, "What do
+// you sell?") adds only what its goods need. Choosing one copies it into the
+// document, whose `template` and `start` then only say what it came from.
 import {
   STOREFRONT_NAVIGATION_LINK_BUDGET,
   storefrontBlockDefault,
@@ -18,16 +17,8 @@ import { DEFAULT_STOREFRONT_THEME_BRAND } from "./brand";
 import { storefrontPrivatePageDefaults } from "./private-pages";
 import { storefrontPrivatePagesDefault } from "./private-schema";
 import { emptyStorefrontPageTemplates } from "./pages";
-import {
-  STOREFRONT_TEMPLATE_IDS,
-  STOREFRONT_TEMPLATE_STYLES,
-  STOREFRONT_THEME_DOCUMENT_VERSION,
-  storefrontStyleTemplate,
-  type StorefrontStyleId,
-  type StorefrontTemplateId,
-  type StorefrontHomeMode,
-  type StorefrontThemeDocument,
-} from "./document";
+import { STOREFRONT_THEME_DOCUMENT_VERSION, type StorefrontHomeMode, type StorefrontThemeDocument } from "./document";
+import { STOREFRONT_START_IDS, storefrontStartTemplate, storefrontTemplateStarts, type StorefrontStartId, type StorefrontTemplateId } from "./starts";
 import {
   STOREFRONT_SECTION_REGISTRY,
   type StorefrontSection,
@@ -39,12 +30,12 @@ import {
   type StorefrontThemeTokens,
 } from "./tokens";
 
-type StyleTokens = Readonly<Omit<StorefrontThemeTokens, "colors" | "colorScheme" | "darkColors" | "colorSchemeToggle">>;
+type LookTokens = Readonly<Omit<StorefrontThemeTokens, "colors" | "colorScheme" | "darkColors" | "colorSchemeToggle">>;
 
 export interface StorefrontTemplate {
   readonly id: StorefrontTemplateId;
-  readonly style: StorefrontStyleId;
-  readonly tokens: StyleTokens;
+  readonly start: StorefrontStartId;
+  readonly tokens: LookTokens;
   readonly blocks: StorefrontThemeBlocks;
   readonly home: readonly StorefrontSection[];
   readonly homeMode: StorefrontHomeMode;
@@ -137,106 +128,151 @@ function deepFreeze<Value>(value: Value): Value {
 }
 
 interface Look {
-  tokens: StyleTokens;
+  tokens: LookTokens;
   blocks: BlocksSpec;
   home: StorefrontSection[];
   homeMode?: StorefrontHomeMode;
 }
-/** What a style changes in its look: any token, whole blocks, or the homepage. */
-type StyleChange = { tokens?: Partial<StyleTokens>; blocks?: Partial<BlocksSpec>; home?: StorefrontSection[] };
+/** What a start changes in its theme: a token, whole blocks, or the homepage. */
+interface StartChange { tokens?: Partial<LookTokens>; blocks?: Partial<BlocksSpec>; home?: StorefrontSection[] }
+
+const LOAD_MORE = { paging: "load-more" } as const;
+/** A listing's own controls: the path, how many, the order, and what the buyer chose. */
+const TOOLBAR: StorefrontListingToolbarPiece[] = ["breadcrumb", "result-count", "sort", "applied-chips"];
 
 /**
- * Department: many kinds of goods. Search first, the facts on the card, the
- * filters always there, the calm order of a good shelf.
+ * Market: many kinds of goods, a hundred to a hundred thousand. The buyer
+ * searches, filters and compares: a search field always open, the filters in
+ * a column, facts and price on a card with a thin line round it.
  */
-const DEPARTMENT: Look = {
-  tokens: {
-    typography: "plain", radius: "soft", grid: "shelf", cardSize: "normal", imageRatio: "auto", headerTone: "light",
-  },
+const MARKET: Look = {
+  tokens: { typography: "plain", radius: "soft", grid: "shelf", cardSize: "normal", imageRatio: "auto", headerTone: "light" },
   blocks: {
-    topBar: "utility",
+    topBar: "announcement",
     header: ["search-first", { search: "scoped", cartTotal: true }],
     navigation: { source: "menu+tree", maxTopItems: 8 },
-    desktopNav: ["mega-panel"],
-    mobileNav: ["accordion-drawer"],
-    card: { facts: "none", action: "full" },
-    listing: {
-      filters: { style: "sidebar-dense", openByDefault: true, column: 262, rowPitch: 24, label: 14 },
-      toolbar: ["breadcrumb", "result-count", "sort", "applied-chips"],
+    desktopNav: ["departments-rail"],
+    mobileNav: ["drill-in-drawer"],
+    card: { facts: "key-specs", action: "quick-add", hoverImage: true },
+    listing: { ...LOAD_MORE, filters: { style: "sidebar-dense", openByDefault: true, column: 256 }, toolbar: TOOLBAR },
+    product: {
+      gallery: ["thumbs-left"],
+      buyBox: { cta: "row", features: true },
+      below: ["key_attributes", "spec_table", "description", "content_blocks", "reviews", "compare_similar", "related", "recently_viewed"],
     },
-    // "Recently viewed" is this browser's own list: hidden until the buyer has seen another product.
-    product: { gallery: ["classic"], buyBox: { cta: "row", features: true }, below: ["description", "spec_table", "content_blocks", "reviews", "related", "recently_viewed"] },
-    footer: ["columns"],
+    footer: ["directory"],
   },
   home: [
+    home("category_tiles", "categories", { style: "round-row" }),
     home("hero", "hero", { layout: "contained-banners" }),
-    home("category_tiles", "categories", { style: "photo" }),
-    home("collections", "collections"),
-    home("product_grid", "offers", { source: { kind: "on-sale" }, columns: 5, rows: 1 }),
-    home("recently_viewed", "recent"),
+    home("product_rail", "offers", { source: { kind: "on-sale" } }),
+    home("product_grid", "newest", { source: { kind: "newest" }, columns: 5, rows: 2 }),
+    home("collections", "collections", { carousel: "compact" }),
+    home("brand_wall", "brands", { style: "rail" }),
     home("usp_strip", "delivery"),
+    home("recently_viewed", "recent"),
   ],
 };
 
 /**
- * Boutique: one brand (clothes, sarees, jewellery, beauty). Large photos edge
- * to edge, one large face used only large, colour dots, white space, no
- * button on a card.
+ * Daily: the same things every week. The buyer adds, adds, adds and pays:
+ * the most goods on a screen, a press adds without leaving the list, and the
+ * cart under the thumb.
  */
-const BOUTIQUE: Look = {
-  tokens: {
-    typography: "modern", radius: "sharp", grid: "wall", cardSize: "normal", imageRatio: "auto", headerTone: "light",
+const DAILY: Look = {
+  tokens: { typography: "plain", radius: "round", grid: "basket", cardSize: "normal", imageRatio: "landscape", headerTone: "brand" },
+  blocks: {
+    topBar: "announcement",
+    header: ["search-first", { search: "field", rowTone: "header", cartTotal: true }],
+    navigation: { source: "category-tree", maxTopItems: 8 },
+    desktopNav: ["departments-rail"],
+    mobileNav: ["bottom-tabs", { tabs: [{ kind: "home" }, { kind: "categories" }, { kind: "offers" }, { kind: "cart" }], drawer: "drill-in" }],
+    card: { facts: "none", action: "quick-add", hoverImage: true },
+    listing: { ...LOAD_MORE, filters: { style: "bar-dropdowns", openByDefault: false }, toolbar: TOOLBAR },
+    product: { gallery: ["thumbs-below"], buyBox: { cta: "row" }, below: ["description", "spec_table", "reviews", "related", "recently_viewed"] },
+    footer: ["columns"],
   },
+  home: [
+    home("usp_strip", "delivery"),
+    home("category_tiles", "categories", { style: "square" }),
+    home("recently_viewed", "recent"),
+    home("product_grid", "offers", { source: { kind: "on-sale" }, columns: 6, rows: 1 }),
+    home("hero", "hero", { layout: "contained-banners" }),
+    home("product_grid", "popular", { source: { kind: "popular" }, columns: 6, rows: 2 }),
+    home("collections", "collections", { carousel: "compact" }),
+  ],
+};
+
+/**
+ * Simple: up to about sixty things, a first shop. The whole shop is one page
+ * read like a menu, words first; no categories, no filters.
+ */
+const SIMPLE: Look = {
+  tokens: { typography: "plain", radius: "soft", grid: "menu", cardSize: "normal", imageRatio: "square", headerTone: "light" },
   blocks: {
     topBar: "announcement",
     header: ["inline-nav"],
     navigation: { source: "menu", maxTopItems: 6 },
     desktopNav: ["dropdown"],
     mobileNav: ["accordion-drawer"],
+    card: { facts: "none", action: "quick-add", hoverImage: false },
+    listing: { ...LOAD_MORE, filters: { style: "drawer", openByDefault: false }, toolbar: ["result-count", "sort", "applied-chips"] },
+    product: { gallery: ["thumbs-below"], buyBox: { cta: "stack", details: "buy-box", whatsapp: true }, below: ["content_blocks", "reviews", "related"] },
+    footer: ["centered-compact", { tone: "page" }],
+  },
+  home: [
+    home("endless_grid", "shop"),
+    home("usp_strip", "delivery"),
+    home("editorial", "about", { layout: "image-with-text", heading: "", body: "", mediaId: null, imageSide: "end" }),
+    home("faq", "faq"),
+  ],
+};
+
+/**
+ * Boutique: things chosen by looks. The buyer looks, takes a size and pays:
+ * photo to photo, edge to edge, colours on the card and no button there.
+ */
+const BOUTIQUE: Look = {
+  tokens: { typography: "modern", radius: "sharp", grid: "wall", cardSize: "normal", imageRatio: "auto", headerTone: "light" },
+  blocks: {
+    topBar: "announcement",
+    header: ["centered-logo"],
+    navigation: { source: "menu", maxTopItems: 7 },
+    desktopNav: ["mega-panel"],
+    mobileNav: ["accordion-drawer"],
     card: { facts: "swatches", action: "none", hoverImage: true },
-    // The page colour behind the grid, the title alone, then the count and sort on one line over the filters.
-    listing: {
-      filters: { style: "bar-dropdowns", openByDefault: false },
-      toolbar: ["breadcrumb", "result-count", "sort", "applied-chips"],
-      surface: "page", band: "inline",
-    },
-    product: { gallery: ["portrait"], buyBox: { cta: "stack", details: "buy-box" }, below: ["spec_table", "content_blocks", "policies", "reviews", "related"] },
+    listing: { ...LOAD_MORE, filters: { style: "bar-dropdowns", openByDefault: false }, toolbar: TOOLBAR, band: "inline" },
+    product: { gallery: ["image-grid"], buyBox: { cta: "stack", details: "buy-box" }, below: ["spec_table", "content_blocks", "policies", "reviews", "related"] },
     footer: ["columns"],
   },
   home: [
     home("hero", "hero", { layout: "full-bleed" }),
-    home("editorial", "intro"),
-    home("product_grid", "featured", { columns: 4, rows: 2 }),
+    home("product_grid", "newest", { source: { kind: "newest" }, columns: 4, rows: 2 }),
     home("category_tiles", "categories", { style: "photo-grid" }),
-    home("editorial", "values", { layout: "multicolumn", heading: "", columns: [] }),
-    home("editorial", "testimonials", { layout: "testimonial", quotes: [] }),
+    home("editorial", "house", { layout: "image-with-text", heading: "", body: "", mediaId: null, imageSide: "end" }),
+    home("product_grid", "loved", { source: { kind: "popular" }, columns: 4, rows: 1 }),
+    home("usp_strip", "delivery"),
     home("newsletter", "newsletter"),
   ],
 };
 
 /**
- * One product: a seller with one to ten. The product is the home page (the
- * newest, until the merchant names one), then proof, use and questions, with
- * the order button in reach all the way down.
+ * One product: one thing and an advertisement. The product is the home page
+ * (the newest, until the merchant names one), and the order button stays in
+ * reach all the way down.
  */
 const ONE_PRODUCT: Look = {
-  tokens: {
-    typography: "poster", radius: "soft", grid: "shelf", cardSize: "normal", imageRatio: "auto", headerTone: "light",
-  },
+  tokens: { typography: "poster", radius: "soft", grid: "shelf", cardSize: "normal", imageRatio: "auto", headerTone: "light" },
   blocks: {
     topBar: "announcement",
     header: ["inline-nav"],
-    navigation: { source: "menu", maxTopItems: 6 },
+    navigation: { source: "menu", maxTopItems: 4 },
     desktopNav: ["dropdown"],
     mobileNav: ["accordion-drawer"],
-    card: { facts: "none", action: "full" },
-    listing: {
-      filters: { style: "drawer", openByDefault: false },
-      toolbar: ["result-count", "sort", "applied-chips"],
-      surface: "page",
-    },
-    product: { gallery: ["thumbs-below"], buyBox: { cta: "stack", features: true, whatsapp: true }, below: ["content_blocks", "description", "spec_table", "reviews", "policies", "related"] },
-    footer: ["columns"],
+    card: { facts: "none", action: "none", hoverImage: true },
+    listing: { ...LOAD_MORE, filters: { style: "drawer", openByDefault: false }, toolbar: ["result-count", "sort", "applied-chips"] },
+    product: { gallery: ["thumbs-below"], buyBox: { cta: "stack", features: true, whatsapp: true }, below: ["content_blocks", "reviews", "description", "spec_table", "policies", "related"] },
+    footer: ["centered-compact", { tone: "page" }],
   },
   homeMode: { kind: "product", productId: null },
   // Shown when the merchant chooses sections, and while no product is public.
@@ -250,65 +286,53 @@ const ONE_PRODUCT: Look = {
   ],
 };
 
-const LOOKS: Readonly<Record<StorefrontTemplateId, Look>> = { department: DEPARTMENT, boutique: BOUTIQUE, "one-product": ONE_PRODUCT };
+const LOOKS: Readonly<Record<StorefrontTemplateId, Look>> = { market: MARKET, daily: DAILY, simple: SIMPLE, boutique: BOUTIQUE, "one-product": ONE_PRODUCT };
 
-const STYLES: Readonly<Record<StorefrontStyleId, StyleChange>> = {
-  // A general store.
-  ink: {},
-  // Groceries: photos shown whole, one tap adds, and a bar under the thumb with the cart in it.
-  grocer: {
-    tokens: { radius: "round", grid: "basket" },
+/** Goods told apart by facts stand in rows. */
+const IN_ROWS = { tokens: { grid: "rows" } } as const satisfies StartChange;
+const STARTS: Readonly<Record<StorefrontStartId, StartChange>> = {
+  general: {},
+  electronics: {
+    tokens: { ...IN_ROWS.tokens, headerTone: "dark" },
     blocks: {
-      navigation: { source: "menu+tree", maxTopItems: 12 },
-      desktopNav: ["sticky-category-bar", { flyouts: "cascading" }],
-      mobileNav: ["bottom-tabs", { tabs: [{ kind: "home" }, { kind: "categories" }, { kind: "offers" }, { kind: "cart" }, { kind: "account" }], drawer: "drill-in" }],
-      card: { facts: "none", action: "quick-add" },
+      header: ["search-first", { search: "scoped", rowTone: "header", cartTotal: true }],
+      product: { ...MARKET.blocks.product, buyBox: { cta: "row", features: true, emi: true } },
     },
     home: [
-      home("hero", "hero", { layout: "contained-banners" }),
       home("category_tiles", "categories", { style: "round-row" }),
-      home("product_grid", "offers", { source: { kind: "on-sale" }, columns: 5, rows: 1 }),
-      home("product_grid", "popular", { source: { kind: "popular" }, columns: 5, rows: 2 }),
-      home("usp_strip", "delivery"),
-    ],
-  },
-  // Electronics: a dark header, the key facts on the card and in a table, instalments and models side by side.
-  signal: {
-    tokens: { headerTone: "dark" },
-    blocks: {
-      header: ["search-first", { search: "scoped", rowTone: "header", cartTotal: false }],
-      card: { facts: "key-specs", action: "full" },
-      product: { gallery: ["thumbs-below"], buyBox: { cta: "row", features: true, emi: true }, below: ["key_attributes", "spec_table", "description", "content_blocks", "reviews", "compare_similar", "related"] },
-    },
-    home: [
       home("hero", "hero", { layout: "contained-banners" }),
-      home("category_tiles", "categories", { style: "icons" }),
-      home("product_grid", "newest", { source: { kind: "newest" }, columns: 5, rows: 1 }),
-      home("deal_block", "deals"),
       home("brand_wall", "brands", { style: "rail" }),
+      home("product_rail", "offers", { source: { kind: "on-sale" } }),
+      home("product_grid", "newest", { source: { kind: "newest" }, columns: 5, rows: 2 }),
+      home("collections", "collections", { carousel: "compact" }),
       home("usp_strip", "delivery"),
+      home("recently_viewed", "recent"),
     ],
   },
-  // A quiet brand: a thin serif over linen.
-  linen: {},
-  // Beauty: a soft display serif, round buttons.
-  blush: { tokens: { radius: "round" } },
-  // Craft: a Garamond over hand-made paper.
-  loom: { tokens: { radius: "soft" } },
-  // After dark: one precise grotesque, large.
-  midnight: {},
-  // A sheet of paper: one book face for Bangla and English.
-  paper: {},
-  // Loud and plain.
-  bold: {},
+  parts: { ...IN_ROWS },
+  books: { tokens: { imageRatio: "phone" }, blocks: { card: { facts: "none", action: "quick-add", hoverImage: false } } },
+  wholesale: { ...IN_ROWS, blocks: { product: { ...MARKET.blocks.product, buyBox: { cta: "row", features: true, whatsapp: true } } } },
+  grocery: {},
+  pharmacy: { blocks: { product: { ...DAILY.blocks.product, buyBox: { cta: "row", whatsapp: true } } } },
+  household: { tokens: { imageRatio: "square" } },
+  small: {},
+  food: { blocks: { product: { ...SIMPLE.blocks.product, below: ["reviews", "related"] } } },
+  services: { blocks: { card: { facts: "none", action: "none", hoverImage: false } } },
+  codes: { tokens: { grid: "basket" }, blocks: { card: { facts: "none", action: "none", hoverImage: false } } },
+  tickets: { blocks: { card: { facts: "key-specs", action: "none", hoverImage: false } } },
+  clothes: { tokens: { imageRatio: "phone" } },
+  shoes: { tokens: { imageRatio: "square" } },
+  beauty: { tokens: { imageRatio: "portrait" }, blocks: { card: { facts: "swatches", action: "quick-add", hoverImage: true } } },
+  baby: { tokens: { imageRatio: "square", radius: "round" } },
+  single: {},
 };
 
-function template(style: StorefrontStyleId): StorefrontTemplate {
-  const id = storefrontStyleTemplate(style);
-  const [look, change] = [LOOKS[id], STYLES[style]];
+function template(start: StorefrontStartId): StorefrontTemplate {
+  const id = storefrontStartTemplate(start);
+  const [look, change] = [LOOKS[id], STARTS[start]];
   return {
     id,
-    style,
+    start,
     tokens: { ...look.tokens, ...change.tokens },
     blocks: blocks({ ...look.blocks, ...change.blocks }),
     home: change.home ?? look.home,
@@ -316,35 +340,33 @@ function template(style: StorefrontStyleId): StorefrontTemplate {
   };
 }
 
-/** Every look in every style, frozen: a look's default style first. */
-export const STOREFRONT_TEMPLATES: readonly StorefrontTemplate[] = deepFreeze(
-  STOREFRONT_TEMPLATE_IDS.flatMap((id) => STOREFRONT_TEMPLATE_STYLES[id].map(template)),
-);
+/** Every theme in every start, frozen: a theme's own values are its first start's. */
+export const STOREFRONT_TEMPLATES: readonly StorefrontTemplate[] = deepFreeze(STOREFRONT_START_IDS.map(template));
 
-export function storefrontTemplate(id: StorefrontTemplateId, style: StorefrontStyleId = STOREFRONT_TEMPLATE_STYLES[id][0]): StorefrontTemplate {
-  return STOREFRONT_TEMPLATES.find((each) => each.id === id && each.style === style) ?? storefrontTemplate(id);
+export function storefrontTemplate(id: StorefrontTemplateId, start: StorefrontStartId = storefrontTemplateStarts(id)[0]!): StorefrontTemplate {
+  return STOREFRONT_TEMPLATES.find((each) => each.id === id && each.start === start) ?? storefrontTemplate(id);
 }
 
-/** The complete document a look stands for, in one of its styles (its first by default; a style of another look reads as that). */
-export function storefrontTemplateTheme(id: StorefrontTemplateId, style?: StorefrontStyleId): StorefrontThemeDocument {
-  const chosen = storefrontTemplate(id, style);
+/** The complete document a theme stands for, in one of its starts (its own by default; a start of another theme reads as that). */
+export function storefrontTemplateTheme(id: StorefrontTemplateId, start?: StorefrontStartId): StorefrontThemeDocument {
+  const chosen = storefrontTemplate(id, start);
   return {
     version: STOREFRONT_THEME_DOCUMENT_VERSION,
     template: id,
-    style: chosen.style,
+    start: chosen.start,
     tokens: {
       ...structuredClone(chosen.tokens),
-      colors: { ...STOREFRONT_THEME_PALETTES[chosen.style] },
+      colors: { ...STOREFRONT_THEME_PALETTES[id] },
       ...STOREFRONT_LIGHT_COLOR_SCHEME,
     } as StorefrontThemeTokens,
     brand: { ...DEFAULT_STOREFRONT_THEME_BRAND },
     blocks: structuredClone(chosen.blocks) as StorefrontThemeBlocks,
     pages: { home: structuredClone(chosen.home) as StorefrontSection[], homeMode: { ...chosen.homeMode }, landing: {}, templates: emptyStorefrontPageTemplates() },
-    // Every look draws the cart page and the drawer as the host does.
+    // Every theme draws the cart page and the drawer as the host does.
     privatePages: storefrontPrivatePagesDefault(),
   };
 }
 
-/** Every store without a saved theme renders this: Department in Ink. */
-export const DEFAULT_STOREFRONT_TEMPLATE: StorefrontTemplateId = "department";
+/** Every store without a saved theme renders this. */
+export const DEFAULT_STOREFRONT_TEMPLATE: StorefrontTemplateId = "market";
 export const DEFAULT_STOREFRONT_THEME: StorefrontThemeDocument = deepFreeze(storefrontTemplateTheme(DEFAULT_STOREFRONT_TEMPLATE));

@@ -3,7 +3,8 @@
 // member added to a closed list. Shared by the stored read's proof
 // (read-future-keys.test.ts) and the storefront's read of what the API sends
 // (apps/storefront storefront-theme-read-corpus.test.ts).
-import { STOREFRONT_TEMPLATE_IDS, storefrontThemeDocumentSchema } from "./document";
+import { storefrontThemeDocumentSchema } from "./document";
+import { STOREFRONT_TEMPLATE_IDS } from "./starts";
 import { PRIVATE_PAGES } from "./private-anatomy";
 import { PRIVATE_PAGE_KEYS } from "./private-keys";
 import { checkStorefrontThemeSave } from "./save";

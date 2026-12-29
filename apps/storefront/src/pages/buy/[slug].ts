@@ -130,7 +130,7 @@ interface QuickBuyRequest {
 async function handoffPaint(page: QuickBuyRequest["page"], layoutData: Parameters<typeof resolveRequestTheme>[1]): Promise<{ paint: ThemePaint; script: string } | null> {
   try {
     const theme = await resolveRequestTheme(page, layoutData);
-    const paint = themePaint(theme.theme, theme.resolved);
+    const paint = themePaint(theme.theme);
     return { paint, script: colorSchemeBootScript(paint.colorScheme, theme.preview === null) };
   } catch {
     return null;
