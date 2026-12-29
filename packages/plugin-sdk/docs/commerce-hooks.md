@@ -634,7 +634,10 @@ An order can be placed unpaid and paid later (net terms). It commits `pending` a
 
 ### Charging without the buyer
 
-For a renewal, or a deposit now and the rest later. Core runs no subscription logic: a renewal is your `orders.create` plus `payments.charge`. The provider needs the [`vault` or `manualCapture` capability](providers.md#saved-methods-and-authorizations).
+For a renewal, or a deposit now and the rest later. Core runs no subscription logic: a renewal is your `orders.create` plus `payments.charge`. The provider needs the [`vault` or `manualCapture` capability](providers.md#saved-methods-and-authorizations); the built-in Stripe gateway has `vault`.
+
+- **What the buyer agrees to.** Paying for a line with your purchase option keeps a signed-in buyer's method. Checkout says so beside the pay button and adds your option's `description`, and the order line keeps those words (`confirmation.text`). Law and card rules expect them to say how often you charge, how you find the amount and how to end it: "Every month, 1,200 BDT, until you cancel in your account." Charge for nothing else.
+- **A decline** is 422 `payment_declined`; `details.declineCode` says why. `authentication_required`: the bank wants the buyer, so charging again without them will not help. Send them the order's pay link: `ctx.messaging.send` with `payLink: orderId` and `{payLink}` in the words. `payment_method_removed`: the provider let the card go; ask for a new one. Any other code: try later, under a new Idempotency-Key.
 
 - `payments.charge` charges a saved method: an amount, or `"balance"` for all that is due. `capture: "manual"` only authorizes. `payments.capture` takes what the order still owes of an authorization, and releases it (`voided`) when that is nothing; `payments.void` releases it. `payment_methods.list` and `.delete` manage the methods.
 - All need the Sensitive `write_payment_methods`. They reach only the methods kept for your own purchase options, and capture or void only what your own `payments.charge` holds: any other payment is 404.

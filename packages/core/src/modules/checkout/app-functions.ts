@@ -184,6 +184,15 @@ export function checkoutPurchaseOptions(apps: Pick<CheckoutAppFunctions, "purcha
   return options;
 }
 
+/** What each option's app says of it (how often it bills, how it ends): shown before a payment method is kept for it, and frozen with it. */
+export function purchaseOptionTexts(apps: Pick<CheckoutAppFunctions, "purchaseOptions"> | undefined): ReadonlyMap<string, string> {
+  const texts = new Map<string, string>();
+  for (const app of apps?.purchaseOptions ?? []) {
+    for (const option of app.options) if (option.description) texts.set(purchaseOptionId(app.appId, option.key), option.description);
+  }
+  return texts;
+}
+
 /**
  * The line inputs a cart line may carry beside the product's own: the
  * declarations of the request's active apps (no read). Empty without apps,

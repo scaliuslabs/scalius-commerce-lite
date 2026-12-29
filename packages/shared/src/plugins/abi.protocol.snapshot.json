@@ -15754,6 +15754,10 @@
        "type": "integer",
        "minimum": 1,
        "maximum": 30000
+      },
+      "repeat": {
+       "type": "boolean",
+       "const": true
       }
      },
      "required": [
@@ -26233,7 +26237,16 @@
   },
   "payment_declined": {
    "status": 422,
-   "meaning": "The provider declined the charge; nothing was taken."
+   "meaning": "The provider declined the charge; nothing was taken.",
+   "details": {
+    "type": "object",
+    "properties": {
+     "declineCode": {
+      "type": "string"
+     }
+    },
+    "required": []
+   }
   },
   "payment_outcome_unknown": {
    "status": 503,

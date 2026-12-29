@@ -12,7 +12,6 @@ import {
   type Database,
 } from "@scalius/database/client";
 import {
-  orderItems,
   orderPayments,
   orders,
   OrderStatus,
@@ -21,7 +20,6 @@ import {
   PaymentStatus,
 } from "@scalius/database/schema";
 import { isOrderPaymentRateExpired, orderPaymentRateDeadline } from "@scalius/shared/presentment";
-import { readLinePurchaseOptions } from "@scalius/shared/line-properties";
 import {
   getUnpayableOrderReason,
   isOnlinePaymentMethod,
@@ -36,6 +34,8 @@ import {
   type PaymentSessionAttemptProcessingResult,
   buildPaymentCorrelationId,
   gatewayHasCapability,
+  readKeptMethodTerms,
+  type KeptMethodTerms,
   checkoutHoldExpiredSql,
   hasProviderProcessingSession,
   recentPaymentSessionsCondition,
@@ -160,6 +160,8 @@ export interface CustomerPaymentSessionRecovery {
   refusal: PaymentRecoveryRefusal | null;
   requiresCardForm: boolean;
   hostedRedirect: boolean;
+  /** Which of `gateways` keep the buyer's method when they pay with it, and what for; null: none. */
+  keepsPaymentMethod: { methods: string[]; options: KeptMethodTerms[] } | null;
 }
 
 /** Card flow (Stripe.js confirms in the browser). */
@@ -279,6 +281,7 @@ export type CustomerPaymentSessionRecoveryOrder = Pick<
   | "holdExpired"
   | "paymentHeld"
   | "pricedForMethod"
+  | "accountOwnerCustomerId"
 >;
 
 function createCurrentCurrencyReader(db: Database) {
@@ -518,7 +521,7 @@ async function startPaymentSession(
 
   await ensurePendingPaymentPlanForSession(db, order, policy);
   order = await applyGatewayChange(db, order, gateway.id, gateway.label, plan.change);
-  const savePaymentMethod = await savePaymentMethodRequest(db, gateway, order, input.proof);
+  const keeping = keepsMethodWith(gateway, order, input.proof) && (await readKeptMethodTerms(db, order.id)).length > 0;
   const attemptIdentity = await paymentSessionIdentity(db, order, gateway, policy, input, urls);
   // The writes may have moved the slot: the budget is checked again on the identity the claim uses.
   if (await paymentSessionsExhausted(db, order.id, attemptIdentity.attemptKey)) {
@@ -578,7 +581,7 @@ async function startPaymentSession(
         },
         urls: returnUrlsOfAttempt(urls, attemptIdentity.transactionSuffix),
         requestTimeoutMs,
-        ...(savePaymentMethod ? { savePaymentMethod } : {}),
+        ...(keeping ? { savePaymentMethod: { customerId: order.accountOwnerCustomerId!, usage: "off_session" as const } } : {}),
       }, { settings, signal })
     );
   } catch (error: unknown) {
@@ -758,7 +761,14 @@ export async function resolvePaymentSessionRecovery(
     refusal: null,
     requiresCardForm: first.gateway.flow === "card",
     hostedRedirect: first.gateway.flow === "hosted",
+    keepsPaymentMethod: await keptBy(db, order, accepted.map((entry) => entry.gateway).filter((gateway) => keepsMethodWith(gateway, order, input.proof))),
   };
+}
+
+/** What the payment would keep and for what, for the page to say before it starts. */
+async function keptBy(db: Database, order: Pick<PaymentSessionOrderRow, "id">, gateways: readonly PaymentGateway[]): Promise<CustomerPaymentSessionRecovery["keepsPaymentMethod"]> {
+  const options = gateways.length > 0 ? await readKeptMethodTerms(db, order.id) : [];
+  return options.length > 0 ? { methods: gateways.map((gateway) => gateway.id), options } : null;
 }
 
 /** Refusals about the order itself rather than one method: every method would get them. */
@@ -1050,24 +1060,17 @@ async function applyGatewayChange(
 }
 
 /**
- * Whether this session asks the provider to keep the buyer's method for
- * later off-session charges: the gateway keeps methods (`vault`), the buyer
- * is the order's account customer (a signed-in placement, or their account),
- * and a line carries an app's purchase option (`_purchase_option`: a
- * subscription). Guests, pay links and agent sessions never keep a method.
+ * Whether a session with this gateway keeps the buyer's method for later
+ * charges without them, once a line carries an app's purchase option (a
+ * subscription: `readKeptMethodTerms`): the gateway keeps methods (`vault`)
+ * and the buyer is the order's account customer (a signed-in placement, or
+ * their account). Guests, pay links and agent sessions never keep a method.
  */
-async function savePaymentMethodRequest(
-  db: Database,
-  gateway: PaymentGateway,
-  order: Pick<PaymentSessionOrderRow, "id" | "accountOwnerCustomerId">,
-  proof: PaymentSessionProof,
-): Promise<{ customerId: string; usage: "off_session" } | null> {
+function keepsMethodWith(gateway: PaymentGateway, order: Pick<PaymentSessionOrderRow, "accountOwnerCustomerId">, proof: PaymentSessionProof): boolean {
   const customerId = order.accountOwnerCustomerId;
-  if (!customerId || !gatewayHasCapability(gateway, "vault")) return null;
+  if (!customerId || !gatewayHasCapability(gateway, "vault")) return false;
   // Whoever holds a pay link may be paying for someone else.
-  if (proof.kind === "agent_context" || proof.kind === "pay_link" || (proof.kind === "customer_account" && proof.customerId !== customerId)) return null;
-  const lines = await db.select({ properties: orderItems.properties }).from(orderItems).where(eq(orderItems.orderId, order.id)).all();
-  return lines.some((line) => readLinePurchaseOptions(line.properties).length > 0) ? { customerId, usage: "off_session" } : null;
+  return proof.kind === "receipt" || (proof.kind === "customer_account" && proof.customerId === customerId);
 }
 
 /** Past checkout: the order stands whatever becomes of an online payment for it. */
@@ -1105,6 +1108,7 @@ function inactiveRecovery(refusal: PaymentRecoveryRefusal): CustomerPaymentSessi
     refusal,
     requiresCardForm: false,
     hostedRedirect: false,
+    keepsPaymentMethod: null,
   };
 }
 

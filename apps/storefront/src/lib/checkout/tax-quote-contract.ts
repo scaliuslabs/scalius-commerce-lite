@@ -6,6 +6,7 @@ import {
 } from "@scalius/shared/fulfilment";
 import { isMarketSubfolder } from "@scalius/shared/markets";
 import type { OrderDue } from "@scalius/shared/checkout-payment";
+import type { KeepsPaymentMethod } from "./keeps-method";
 import { readNoPaymentMethod, type NoMethodFacts } from "./no-payment-method";
 import { parseCheckoutAttributeValues } from "@/lib/buyer-ui/checkout-attributes";
 import { ADD_ON_ROWS_MAX, ADD_ON_TITLE_MAX, readAddOnDetails, type AddOnTotalRow, type AddOnTotals } from "@scalius/shared/add-on-totals";
@@ -214,6 +215,8 @@ export interface CheckoutTaxQuote extends CheckoutDiscountFacts, CheckoutGiftCar
   discountAmount: number;
   /** The charges store apps add (a cash fee, a gift box), each its own row, in the total; absent, none. */
   charges?: Array<{ title: string; amountMinor: number }>;
+  /** The methods this payment would keep for later charges, and what for: said beside the pay button. Absent: none. */
+  keepsPaymentMethod?: KeepsPaymentMethod;
   /** A store app prices the order by the payment method: the page asks for the quote again with each one chosen. */
   paymentMethodPrices?: true;
   taxMinor: number;
@@ -632,6 +635,7 @@ export function parseTaxQuoteEnvelope(value: unknown): CheckoutTaxQuote {
     discountAmount,
     ...(charges.length > 0 ? { charges } : {}),
     ...(data.paymentMethodPrices === true ? { paymentMethodPrices: true as const } : {}),
+    ...(data.keepsPaymentMethod ? { keepsPaymentMethod: data.keepsPaymentMethod as KeepsPaymentMethod } : {}),
     taxMinor,
     taxAmount,
     totalMinor,

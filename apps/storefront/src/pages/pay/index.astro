@@ -28,6 +28,7 @@ import { payCopy, type PayMessage } from "@/lib/pay-copy";
 import { askProvider, openPayView, PAY_ORDER_ID, payPageState, readPayReturn, readShownAmount, startHostedPayment, type PayPageState, type PayView } from "@/lib/pay-page";
 import { accountCopy } from "@/lib/account-copy";
 import { notChargedLabel } from "@/lib/placed-order-rows";
+import { keepsMethodSentences } from "@/lib/checkout/keeps-method";
 import { serverPagePath } from "@/lib/server-presence";
 import { checkoutLanguageBaseCode } from "@scalius/shared/checkout-language-format";
 import { ENGLISH_CHECKOUT_LANGUAGE_DATA } from "@scalius/shared/checkout-language";
@@ -222,6 +223,10 @@ const row = "flex justify-between gap-4";
               <p id="stripeError" class="mt-2 hidden text-sm text-destructive" aria-live="polite"></p>
             </div>
           )}
+          {/* A payment that keeps the buyer's card says so before the button. */}
+          {methods.flatMap((method) => keepsMethodSentences(payment.keepsPaymentMethod, { id: method.id, label: method.buyerLabel }, copy)).map((sentence) => (
+            <p class="mt-4 text-sm text-foreground" data-pay-keeps>{sentence}</p>
+          ))}
           <button type="submit" id="payButton" data-part="pay" class={`mt-5 ${button}`}>{words.pay(amountText)}</button>
           <p id="payMessage" class="mt-2 text-sm text-muted-foreground" aria-live="polite"></p>
         </form>

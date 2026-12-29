@@ -105,6 +105,28 @@ export interface SavedPaymentMethodOwner {
 
 const NO_OWNER: SavedPaymentMethodOwner = { ownerPluginId: null, purchaseOptionId: null, purchaseOptionTitle: null };
 
+/** What a payment keeps the buyer's method for, as the pages say it before the payment starts. */
+export interface KeptMethodTerms {
+  /** The purchase option's id (`<app id>.<key>`). */
+  id: string;
+  title: string;
+  /** The app's own words: how often it bills, how the amount is found, how to end it. */
+  description: string | null;
+}
+
+/** The purchase options an order's lines were bought with, in the words its buyer read. Empty: its payment keeps no method. */
+export async function readKeptMethodTerms(db: Database, orderId: string): Promise<KeptMethodTerms[]> {
+  const lines = await db.select({ properties: orderItems.properties }).from(orderItems).where(eq(orderItems.orderId, orderId)).all();
+  const terms = new Map<string, KeptMethodTerms>();
+  for (const line of lines) {
+    for (const entry of readOrderLineProperties(line.properties)) {
+      if (entry.key !== LINE_PURCHASE_OPTION_PROPERTY_KEY || terms.has(entry.value)) continue;
+      terms.set(entry.value, { id: entry.value, title: entry.displayValue, description: entry.confirmation?.text ?? null });
+    }
+  }
+  return [...terms.values()];
+}
+
 /** The title frozen beside one of a line's purchase options (`displayValue`), or null. */
 function purchaseOptionTitleOf(properties: string | null, option: string): string | null {
   const entry = readOrderLineProperties(properties).find((candidate) => candidate.key === LINE_PURCHASE_OPTION_PROPERTY_KEY && candidate.value === option);

@@ -489,13 +489,15 @@ export function lineAdjustmentProperty(title: string, amountMinor: number, appId
  * payment method when an order has such a line. It is not a buyer input (no
  * price, never sent back as a property); the cart sends the line's
  * `purchaseOptions`, and they are part of its identity (`lineIdentityProperties`).
+ * `agreed` is the option's description as the buyer read it: the order keeps
+ * what they agreed to when their payment method is charged again for it.
  */
 export const LINE_PURCHASE_OPTION_LABEL = LINE_ENTRY_WORDS_EN.linePurchaseOptionText;
 
-export function linePurchaseOptionProperty(id: string, title: string): ResolvedLineProperty {
+export function linePurchaseOptionProperty(id: string, title: string, agreed?: string): ResolvedLineProperty {
   const text = title.trim().slice(0, 80);
   const appId = appScopedKeyAppId(id);
-  return { key: LINE_PURCHASE_OPTION_PROPERTY_KEY, type: "text", label: LINE_PURCHASE_OPTION_LABEL, value: id, displayValue: text, priceMinor: 0, ...(appId ? { appId } : {}) };
+  return { key: LINE_PURCHASE_OPTION_PROPERTY_KEY, type: "text", label: LINE_PURCHASE_OPTION_LABEL, value: id, displayValue: text, priceMinor: 0, ...(appId ? { appId } : {}), ...(agreed ? { confirmation: { text: agreed } } : {}) };
 }
 
 function frozenEntries(properties: string | readonly unknown[] | null | undefined): unknown[] {

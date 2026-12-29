@@ -155,7 +155,8 @@ export const APP_ERROR_CODES = {
   template_unavailable: { status: 422, meaning: "The template does not fit the store's theme." },
   object_type_taken: { status: 409, meaning: "An object type with that name exists." },
   object_limit: { status: 409, meaning: "The store holds the most object types it may." },
-  payment_declined: { status: 422, meaning: "The provider declined the charge; nothing was taken." },
+  // `declineCode`: why, in the provider's short code; `authentication_required` is the bank asking for the buyer (docs/commerce-hooks.md).
+  payment_declined: { status: 422, meaning: "The provider declined the charge; nothing was taken.", details: fields({ declineCode: { type: "string" } }, ["declineCode"]) },
   payment_outcome_unknown: { status: 503, meaning: "The provider's answer is unknown; retry with the same Idempotency-Key to learn it." },
   payment_in_progress: { status: 409, meaning: "Another payment of the order is still open: a charge or a payment page being set up right now (retry shortly), or a payment page the buyer could still pay (payments.create names it in details.paymentAttemptId and records anyway with allowOpenAttempt).", details: fields({ paymentAttemptId: id, status: { type: "string" } }, ["paymentAttemptId", "status"]) },
   payment_not_possible: { status: 409, meaning: "The order or saved method cannot be charged now." },

@@ -92,6 +92,7 @@ import {
   type StoredGiftCard,
 } from "./gift-cards";
 import { logicalPathname, pagePath } from "@/lib/presence-url";
+import { keepsMethodSentences } from "./keeps-method";
 import { checkTermsAgreement, TERMS_ACCEPTED_FIELD } from "./terms-text";
 import { createSubmit, onHistoryRestore, submitBusy, withinStepLimit } from "./submit-machine";
 import { checkoutLineGroups, showsOrderLineGroupHeadings } from "../order-line-groups";
@@ -989,6 +990,14 @@ function hostedRedirectMessage(methodId: string): string | null {
     : null;
 }
 
+/** A method as this order's buyer reads it: localized, with an app's quoted name. */
+function choicePresentation(gw: CheckoutConfig["gateways"][number]): GatewayPresentation {
+  const known = getGatewayPresentation(gw.id, gw, checkoutCopy);
+  const localized = gw.flow === "deferred" ? deferredPresentation(gw, known) : localizedGatewayPresentation(gw.id, known);
+  const quotedName = quotedPaymentMethodName(gw);
+  return quotedName ? { ...localized, buyerLabel: quotedName } : localized;
+}
+
 /**
  * The methods drawn into the page, in the theme's style (payment-choices.ts):
  * each as the buyer reads it (localized, with an app's quoted name), and what
@@ -1010,12 +1019,7 @@ function drawPaymentChoices(
     if (gateway) choose(gateway);
   };
   shown.forEach((gw, index) => {
-    const known = getGatewayPresentation(gw.id, gw, checkoutCopy);
-    const localized = gw.flow === "deferred"
-      ? deferredPresentation(gw, known)
-      : localizedGatewayPresentation(gw.id, known);
-    const quotedName = quotedPaymentMethodName(gw);
-    const presentation = quotedName ? { ...localized, buyerLabel: quotedName } : localized;
+    const presentation = choicePresentation(gw);
     const parts = buildPaymentChoice({
       id: gw.id,
       presentation,
@@ -1170,6 +1174,13 @@ async function selectMethod(
   if (redirectNote) {
     redirectNote.textContent = redirectMessage ?? "";
     redirectNote.classList.toggle("hidden", !redirectMessage);
+  }
+
+  const keepsNote = document.getElementById("keepsMethodNote");
+  if (keepsNote) {
+    const sentences = keepsMethodSentences(authoritativeTaxQuote?.keepsPaymentMethod, { id: methodId, label: choicePresentation(gw).buyerLabel }, checkoutCopy);
+    keepsNote.textContent = sentences.join(" ");
+    keepsNote.classList.toggle("hidden", sentences.length === 0);
   }
 
   if (methodId === "stripe") {

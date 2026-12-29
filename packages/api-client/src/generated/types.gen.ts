@@ -2294,6 +2294,17 @@ export type StorefrontCheckoutQuote = {
         atMost: number | null;
     } | null;
     /**
+     * Paying with one of `methods` keeps it, so the store can charge it again without the buyer for each of `options` (`description`: the app's words on how often, how much and how to end it). Say so before the payment starts. Null: nothing is kept.
+     */
+    keepsPaymentMethod: {
+        methods: Array<string>;
+        options: Array<{
+            id: string;
+            title: string;
+            description: string | null;
+        }>;
+    } | null;
+    /**
      * One line per applied discount (automatic and code), with its own amount.
      */
     discounts: Array<{
@@ -3666,6 +3677,17 @@ export type BuyerPaymentRecovery = {
     refusal: 'not_payable' | 'payment_held' | 'no_online_method' | 'checkout_expired' | 'payment_attempts_exhausted' | 'payment_window_ended' | 'method_not_accepted' | 'payment_in_progress' | 'order_busy' | 'method_unavailable' | null;
     requiresCardForm: boolean;
     hostedRedirect: boolean;
+    /**
+     * Paying with one of `methods` keeps it, so the store can charge it again without the buyer for each of `options` (`description`: the app's words on how often, how much and how to end it). Say so before the payment starts. Null: nothing is kept.
+     */
+    keepsPaymentMethod: {
+        methods: Array<string>;
+        options: Array<{
+            id: string;
+            title: string;
+            description: string | null;
+        }>;
+    } | null;
 };
 
 export type BuyerOrderDetailView = BuyerOrderView & {

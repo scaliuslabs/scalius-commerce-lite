@@ -34,7 +34,7 @@ import { isPaymentTermsDays } from "@scalius/shared/payment-terms";
 import { PAYMENT_TERMS_UNAVAILABLE_MESSAGE } from "./payment-terms";
 import { BUILT_IN_PAYMENT_PROVIDERS, CASH_ON_DELIVERY_AMOUNT_REASON, gatewayAmountLimits, type PaymentProviders } from "../payments";
 import { assertDiscountCodesApplied } from "../promotions";
-import { checkoutLineInputs, checkoutPurchaseOptions, PAYMENT_METHOD_UNAVAILABLE_REASON, type CheckoutAppFunctions } from "./app-functions";
+import { checkoutLineInputs, checkoutPurchaseOptions, purchaseOptionTexts, PAYMENT_METHOD_UNAVAILABLE_REASON, type CheckoutAppFunctions } from "./app-functions";
 import { undecidedLineIssues } from "./line-decisions";
 import { createAppLinePricer } from "./app-line-prices";
 import { bundleLineProperties, createCartTransformer, orderLineBundles, presentTransformedCart, ruleErrorsOnBuyerLines } from "./cart-transform";
@@ -907,6 +907,7 @@ export async function createStorefrontOrder(
     const accountOwnerCustomer = customerIdentity ? { id: customerIdentity.customerId } : null;
 
     const validatedItemByIndex = new Map(cartValidation.items.map((item) => [item.index, item]));
+    const optionTexts = purchaseOptionTexts(appOptions.apps);
 
     // Stable allocation identities are established before either promotion or
     // tax evaluation. Commit-time re-evaluation uses these same ids.
@@ -934,7 +935,7 @@ export async function createStorefrontOrder(
                 ...(lineBundles.get(validatedItem.index)?.anchor ? validatedItem.bundle?.properties ?? [] : []),
                 ...bundleLineProperties(lineBundles.get(validatedItem.index)),
                 ...(validatedItem.adjustments ?? []),
-                ...(validatedItem.purchaseOptions ?? []).map((option) => linePurchaseOptionProperty(option.id, option.title)),
+                ...(validatedItem.purchaseOptions ?? []).map((option) => linePurchaseOptionProperty(option.id, option.title, optionTexts.get(option.id))),
             ]),
             fulfillmentType: lineTypeByIndex.get(idx)!,
             productName: validatedItem.productName,

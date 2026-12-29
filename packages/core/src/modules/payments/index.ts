@@ -126,10 +126,12 @@ export {
   detachSavedPaymentMethod,
   SavedMethodDetachError,
   listCustomerPaymentMethods,
+  readKeptMethodTerms,
   readSavedPaymentMethodOwner,
   removeCustomerPaymentMethod,
   savedMethodVisibleTo,
   type CustomerPaymentMethodView,
+  type KeptMethodTerms,
   type SavedMethodActor,
   type SavedPaymentMethodOwner,
 } from "./saved-payment-methods";

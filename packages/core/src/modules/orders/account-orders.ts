@@ -782,6 +782,7 @@ export async function getCustomerOwnedOrderForDetail(
             updatedAt: sql<number>`CAST(${orders.updatedAt} AS INTEGER)`,
             holdExpired: checkoutHoldExpiredSql(),
             paymentHeld: paymentHeldSql(orderId),
+            accountOwnerCustomerId: orders.accountOwnerCustomerId,
             pricedForMethod: pricedForMethodSql(orderId),
             // Whether the order may take a deposit plan (payment recovery), in this statement.
             lineTypes: orderLineTypesSql(),
@@ -808,7 +809,7 @@ export type CustomerOwnedOrderForDetail = Awaited<ReturnType<typeof getCustomerO
 export function getCustomerPaymentSessionOrderForDetail(order: Pick<CustomerOwnedOrderForDetail,
     | "id" | "totalAmountMinor" | "currencyCode" | "shopCurrency" | "fxLockedUntil" | "version"
     | "currencyDecimalPlaces" | "status" | "paymentStatus" | "paidAmountMinor" | "balanceDueMinor"
-    | "deletedAt" | "paymentMethod" | "shipmentClaimId" | "shipmentClaimExpiresAt" | "lineTypes" | "holdExpired" | "paymentHeld" | "pricedForMethod"
+    | "deletedAt" | "paymentMethod" | "shipmentClaimId" | "shipmentClaimExpiresAt" | "lineTypes" | "holdExpired" | "paymentHeld" | "pricedForMethod" | "accountOwnerCustomerId"
 >) {
     return {
         id: order.id,
@@ -831,6 +832,7 @@ export function getCustomerPaymentSessionOrderForDetail(order: Pick<CustomerOwne
         holdExpired: order.holdExpired,
         paymentHeld: order.paymentHeld,
         pricedForMethod: order.pricedForMethod,
+        accountOwnerCustomerId: order.accountOwnerCustomerId,
     };
 }
 

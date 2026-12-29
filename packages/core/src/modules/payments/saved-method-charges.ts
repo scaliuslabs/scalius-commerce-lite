@@ -351,10 +351,14 @@ async function finishAttempt(
   }).where(and(eq(paymentSessionAttempts.id, attempt.id), eq(paymentSessionAttempts.claimId, attempt.claimId)));
 }
 
-/** A provider failure after the claim: certain ones end the attempt, anything else leaves its outcome unknown. */
-async function providerFailure(db: Database, attempt: ClaimedAttempt, error: unknown, label: string): Promise<never> {
+/**
+ * A provider failure after the claim: certain ones end the attempt, anything
+ * else leaves its outcome unknown. `sentBefore`: an earlier call under this key
+ * may have charged, and a call that failed now says nothing about that one.
+ */
+async function providerFailure(db: Database, attempt: ClaimedAttempt, error: unknown, label: string, sentBefore = false): Promise<never> {
   const failure = providerErrorOf(error);
-  if (failure && !failure.uncertain && failure.category !== "declined") {
+  if (failure && !sentBefore && !failure.uncertain && failure.category !== "declined") {
     await finishAttempt(db, attempt, "failed", { error: failure.message });
     throw failure.category === "misconfigured"
       ? new ServiceUnavailableError(`${label} is not configured to take this payment: ${failure.message}`)
@@ -618,6 +622,7 @@ export async function chargeSavedPaymentMethod(
       methodRef: method.providerMethodRef,
       capture,
       requestTimeoutMs,
+      ...(resuming ? { repeat: true as const } : {}),
     }, { settings, signal }));
   } catch (error) {
     const failure = providerErrorOf(error);
@@ -626,7 +631,7 @@ export async function chargeSavedPaymentMethod(
       await finishAttempt(db, attempt, "created", { outcome: declined, error: failure.message });
       return { ...stripRef(declined), replayed: false };
     }
-    return providerFailure(db, attempt, error, gateway.label);
+    return providerFailure(db, attempt, error, gateway.label, resuming);
   }
 
   if (answer.status === "declined") {

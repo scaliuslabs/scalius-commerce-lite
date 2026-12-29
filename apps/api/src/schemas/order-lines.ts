@@ -88,6 +88,14 @@ export const linePurchaseOptionsInputSchema = z
   });
 
 /** The purchase options a validated line carries, with the titles the buyer sees. */
+/** Which methods a payment keeps for later charges, and what for: the page says it beside the button. */
+export const keepsPaymentMethodSchema = z.object({
+  methods: z.array(z.string()),
+  options: z.array(z.object({ id: z.string(), title: z.string(), description: z.string().nullable() })),
+}).nullable().openapi({
+  description: "Paying with one of `methods` keeps it, so the store can charge it again without the buyer for each of `options` (`description`: the app's words on how often, how much and how to end it). Say so before the payment starts. Null: nothing is kept.",
+});
+
 export const linePurchaseOptionsSchema = z.array(z.object({
   id: z.string(),
   title: z.string(),

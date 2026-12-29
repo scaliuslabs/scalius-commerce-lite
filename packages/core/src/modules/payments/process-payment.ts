@@ -30,7 +30,7 @@ import {
 } from "../inventory";
 import type { PaymentType, ProcessPaymentParams } from "./types";
 import { buildPaymentReviewHoldInsert, PAYMENT_REVIEW_METADATA_KEY } from "./payment-review";
-import { buildSettlePendingCommands, convergePaymentCommandsAfterFact } from "./command-attempts";
+import { buildSettlePendingCommands, convergePaymentCommandsAfterFact, type CommandFailure } from "./command-attempts";
 
 /** A payment row's metadata: the caller's facts, plus the provider's review when it flagged the payment. */
 function paymentMetadataJson(params: Pick<ProcessPaymentParams, "metadata" | "review">): string | null {
@@ -927,6 +927,8 @@ export interface PaymentFailureEvent {
   providerRef?: string;
   /** The merchant reference the provider authenticated (the attempt's correlation id). */
   correlationId?: string;
+  /** Why it failed, when the provider says: an off-session charge declines with it. */
+  failure?: CommandFailure | null;
 }
 
 const OPEN_UNPAID_ORDER_STATUSES = [OrderStatus.INCOMPLETE, OrderStatus.PENDING] as const;
@@ -995,6 +997,7 @@ export async function processPaymentFailed(
     providerRef: event.providerRef ?? null,
     correlationId: event.correlationId ?? null,
     failed: true,
+    failure: event.failure ?? null,
   });
   return result;
 }

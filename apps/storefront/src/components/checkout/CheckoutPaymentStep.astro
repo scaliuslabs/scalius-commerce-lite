@@ -195,6 +195,8 @@ const narrow = arranged ? arranged.frame === "narrow" : top;
 
           <div id="paymentActionHost" class="hidden space-y-3">
             <p id="hostedRedirectNote" class="hidden text-xs leading-5 text-muted-foreground"></p>
+            {/* A payment that keeps the buyer's card says so here, before the button (lib/checkout/keeps-method.ts). */}
+            <p id="keepsMethodNote" class="hidden text-sm leading-5 text-foreground"></p>
             {/* Moves with Pay under the chosen method: the terms are beside the action that places the order. */}
             <CheckoutTermsAgreement agreement={agreement} errorText={copy.termsRequiredText} id="payTermsAccepted" part="legal" />
 

@@ -428,7 +428,11 @@ export const PAYMENT_CAPABILITY_OPERATIONS = {
 const declinedOutcome = z.object({
   status: z.literal("declined"),
   reason,
-  /** A short stable code (`card_declined`, `insufficient_funds`); never a raw provider body. */
+  /**
+   * A short stable code (`card_declined`, `insufficient_funds`); never a raw
+   * provider body. `authentication_required`: the buyer's bank wants the buyer
+   * themselves, so only a payment they make can succeed.
+   */
   code: z.string().regex(/^[a-z][a-z0-9_.-]{0,63}$/).optional(),
 }).strict();
 /** The provider accepted the request; its answer arrives later as a verified webhook. */
@@ -453,6 +457,12 @@ export const paymentChargeInputSchema = z.object({
   /** `automatic` captures now (`confirmed`); `manual` only authorizes (`authorized`) for a later `capture`. */
   capture: z.enum(["automatic", "manual"]),
   requestTimeoutMs: z.number().int().min(1).max(30_000),
+  /**
+   * Present when this `attemptKey` was sent before and its outcome is not
+   * known, perhaps days ago. A provider that forgets idempotency keys (Stripe:
+   * after 24 hours) looks the first charge up before it charges.
+   */
+  repeat: z.literal(true).optional(),
 }).strict();
 export type PaymentChargeInput = z.infer<typeof paymentChargeInputSchema>;
 

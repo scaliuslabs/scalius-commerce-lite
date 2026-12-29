@@ -435,6 +435,8 @@ export const ENGLISH_CHECKOUT_LANGUAGE_DATA = {
   payAmountNowText: "Pay {amount} now",
   payAmountText: "Pay {amount}",
   providerRedirectText: "You'll be redirected to {provider} to complete your payment.",
+  // Beside the pay button when the payment keeps the buyer's method: {method} is what they pay with, {option} what it is kept for ("Subscribe and save").
+  keepsPaymentMethodText: "{method} is saved for “{option}”. The store may charge it again without asking you. Remove it in your account any time.",
   creditDebitCardText: "Credit or debit card",
   paySecurelyByCardText: "Pay securely by card",
   // The card form and the card payment, in the buyer's words (never Stripe's or a developer's).
@@ -1197,6 +1199,7 @@ export const BANGLA_CHECKOUT_LANGUAGE_DATA: CheckoutLanguageData = {
   payAmountNowText: "এখন {amount} পরিশোধ করুন",
   payAmountText: "{amount} পরিশোধ করুন",
   providerRedirectText: "পেমেন্ট সম্পন্ন করতে আপনাকে {provider}-এ নেওয়া হবে।",
+  keepsPaymentMethodText: "“{option}”-এর জন্য {method} সংরক্ষণ করা হবে। স্টোর আবার জিজ্ঞেস না করেই টাকা নিতে পারবে। অ্যাকাউন্ট থেকে সরানো যাবে।",
   creditDebitCardText: "ক্রেডিট বা ডেবিট কার্ড",
   paySecurelyByCardText: "কার্ড দিয়ে নিরাপদে পেমেন্ট করুন",
   cardFormFailedText: "কার্ডের ফর্ম লোড হয়নি। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।",
