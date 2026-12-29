@@ -65,7 +65,7 @@ const lineBlocks = new Set(((order as { buyerUi?: Array<{ target?: unknown; line
         <span class="text-muted-foreground">{copy.orderReceiptStatusText}</span>
         <span
           data-part="status-badge"
-          class={`rounded-full px-pair text-sm font-normal ${orderSuccessView.orderBadgeClass}`}
+          class={`inline-flex min-h-6 items-center rounded-full px-pair text-sm font-normal ${orderSuccessView.orderBadgeClass}`}
           >{orderSuccessView.orderStatusLabel}</span
         >
       </div>
@@ -77,7 +77,7 @@ const lineBlocks = new Set(((order as { buyerUi?: Array<{ target?: unknown; line
         <span class="text-muted-foreground">{copy.orderReceiptPaymentStatusText}</span>
         <span
           data-part="status-badge"
-          class={`rounded-full px-pair text-sm font-normal ${orderSuccessView.paymentBadgeClass}`}
+          class={`inline-flex min-h-6 items-center rounded-full px-pair text-sm font-normal ${orderSuccessView.paymentBadgeClass}`}
           >{orderSuccessView.paymentStatusLabel}</span
         >
       </div>
@@ -153,7 +153,7 @@ const lineBlocks = new Set(((order as { buyerUi?: Array<{ target?: unknown; line
         visibleBalanceDue > 0 && (
           <div class={`flex justify-between gap-field ${order.paidAmount > 0 ? "font-semibold" : "text-foreground"}`} data-summary-row="due">
             <span class={order.paidAmount > 0 ? "text-foreground" : "font-normal text-muted-foreground"}>{receiptPayment?.balanceLabel ?? copy.orderReceiptBalanceDueText}</span>
-            <span>
+            <span class="text-foreground">
               {formatReceiptAmount(visibleBalanceDue)}
             </span>
           </div>

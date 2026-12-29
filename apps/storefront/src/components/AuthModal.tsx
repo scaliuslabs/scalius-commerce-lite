@@ -480,7 +480,7 @@ export default function AuthModal() {
         >
           <div className="min-h-0 space-y-group overflow-y-auto overscroll-contain px-inside py-inside">
             {step === "signed_in" && customer && (
-              <div className="space-y-tie">
+              <div className="space-y-pair">
                 <p className="font-normal">{customer.name}</p>
                 <p className="break-words text-sm text-muted-foreground">
                   {customer.email || (customer.phone ? pagePhone(customer.phone) : "")}
@@ -517,7 +517,7 @@ export default function AuthModal() {
                     ))}
                   </div>
                 )}
-                <div className="space-y-tie">
+                <div className="space-y-pair">
                   <label htmlFor="auth-contact" className="text-sm font-semibold" data-part="field-label">{destinationLabel}</label>
                   <PhoneRow hidden={isEmail || pageCountry !== null} country={phoneCountry} disabled={loading} onCountry={(next) => { setPhoneCountry(next); clearError("contact"); }}>
                   <input
@@ -583,7 +583,7 @@ export default function AuthModal() {
                 <p className="break-words text-sm text-muted-foreground" data-part="dialog-text">
                   {copy.codeSentTo(isEmail ? sentTo : pagePhone(sentTo))}
                 </p>
-                <div className="space-y-tie">
+                <div className="space-y-pair">
                   <label htmlFor="customer-otp" className="text-sm font-semibold" data-part="field-label">{copy.code}</label>
                   <input
                     id="customer-otp"
@@ -624,7 +624,7 @@ export default function AuthModal() {
                 <p className="text-sm text-muted-foreground" data-part="dialog-text">
                   {isEmail ? copy.confirmed.email : copy.confirmed.phone}
                 </p>
-                <div className="space-y-tie">
+                <div className="space-y-pair">
                   <label htmlFor="auth-name" className="text-sm font-semibold" data-part="field-label">{copy.fullName}</label>
                   <input
                     id="auth-name"
@@ -641,7 +641,7 @@ export default function AuthModal() {
                   {errorFor("name") && <p id="auth-name-error" className="text-sm text-destructive">{errorFor("name")}</p>}
                 </div>
                 {ui.newAccount.phone !== "hidden" && (
-                  <div className="space-y-tie">
+                  <div className="space-y-pair">
                     <label htmlFor="auth-phone" className="text-sm font-semibold" data-part="field-label">
                       {ui.newAccount.phone === "optional" ? copy.optional(copy.phone) : copy.phone}
                     </label>
@@ -665,7 +665,7 @@ export default function AuthModal() {
                   </div>
                 )}
                 {ui.newAccount.email !== "hidden" && (
-                  <div className="space-y-tie">
+                  <div className="space-y-pair">
                     <label htmlFor="auth-email" className="text-sm font-semibold" data-part="field-label">
                       {ui.newAccount.email === "optional" ? copy.optional(copy.email) : copy.email}
                     </label>

@@ -136,7 +136,7 @@ export function hostLineParts(view: CartLineView, slots: CartLineHtmlSlots): Rec
   const key = escapeHtml(view.key);
   return {
     image: `<a href="${escapeHtml(view.productHref)}" tabindex="-1" aria-hidden="true" class="block size-16 max-w-full shrink-0 overflow-hidden rounded-control bg-muted" data-part="line-image"><img src="${escapeHtml(lineImageUrl(view.image))}" alt="" width="64" height="64" loading="lazy" decoding="async" class="h-full w-full object-contain object-center" /></a>`,
-    title: `<h3 class="min-w-0 text-sm font-semibold text-foreground" data-part="line-title"><a href="${escapeHtml(view.productHref)}" class="line-clamp-2 break-words" data-cart-line-name>${escapeHtml(view.name)}</a></h3>`,
+    title: `<h3 class="min-w-0 text-sm font-semibold text-foreground" data-part="line-title"><a href="${escapeHtml(view.productHref)}" class="[--clip-room:0.2em] -my-(--clip-room) line-clamp-2 break-words py-(--clip-room)" data-cart-line-name>${escapeHtml(view.name)}</a></h3>`,
     details: detailsPart(lineValues(view, slots)),
     inputs: `<div class="mt-pair grid max-w-form gap-pair" data-cart-line-inputs data-line-key="${key}" data-part="line-inputs" hidden></div>`,
     target: `<div class="mt-pair grid gap-pair" data-buyer-ui-target="cart.line.after" data-buyer-ui-line="${key}" data-buyer-ui-line-name="${escapeHtml(view.lineName)}" hidden></div>`,

@@ -225,7 +225,7 @@ export const MUTATIONS = {
   },
   "M10 a title's clamp on its heading": {
     why: "the line title's heading clips its link's focus ring",
-    rewrites: [rewrite("apps/storefront/src/lib/cart/line-html.ts", '<h3 class="min-w-0 text-sm font-semibold text-foreground" data-part="line-title"><a href="${escapeHtml(view.productHref)}" class="line-clamp-2 break-words', '<h3 class="line-clamp-2 min-w-0 text-sm font-semibold text-foreground" data-part="line-title"><a href="${escapeHtml(view.productHref)}" class="break-words')],
+    rewrites: [rewrite("apps/storefront/src/lib/cart/line-html.ts", '<h3 class="min-w-0 text-sm font-semibold text-foreground" data-part="line-title"><a href="${escapeHtml(view.productHref)}" class="[--clip-room:0.2em] -my-(--clip-room) line-clamp-2 break-words py-(--clip-room)', '<h3 class="line-clamp-2 min-w-0 text-sm font-semibold text-foreground" data-part="line-title"><a href="${escapeHtml(view.productHref)}" class="break-words')],
     cases: [B4],
     expect: /\[data-part=line-title\]>a: its focus ring reads at/,
   },

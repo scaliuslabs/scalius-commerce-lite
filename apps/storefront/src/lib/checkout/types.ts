@@ -84,7 +84,6 @@ export interface CheckoutConfig {
   gateways: CheckoutGateway[];
   /** Every method the store takes, in any currency (`storeMethods`): a quote names the ones that pay its order. */
   storeGateways?: CheckoutGateway[];
-  activeDefaultMethod?: string;
   guestCheckoutEnabled: boolean;
   /** Settings → Customer accounts; `channels` are only chosen ones that can send. */
   customerIdentity?: CustomerIdentitySettings;

@@ -189,11 +189,11 @@ export const CART_LINE_CASES: CartLineCase[] = [
   // quantity is no longer available…" with no price or quantity; sold out the
   // same. One stock model, one sentence, and the line keeps its price and quantity.
   {
-    label: "a line over the limit, its price, its quantity and what the subtotal counts",
+    label: "a line over the limit, its price and its quantity as the buyer left them",
     key: "k11",
     item: lamp,
     issues: [lampIssue({ availableQuantity: 1 })],
-    shows: lampShown({ stock: "Only 1 left. The subtotal counts 1." }),
+    shows: lampShown({ stock: "Only 1 left." }),
   },
   {
     label: "a sold-out line, its price, its quantity and that the subtotal leaves it out",

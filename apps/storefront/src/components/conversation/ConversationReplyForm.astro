@@ -114,7 +114,7 @@ const accept = "image/jpeg,image/png,image/webp";
       rows={dock ? 1 : 2}
       maxlength={CONVERSATION_LIMITS.bodyLength}
       placeholder={placeholder}
-      class:list={["resize-none rounded-control border border-input bg-background px-inside py-pair text-base text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/20 sm:text-sm", dock ? "order-2 min-h-control max-h-40 min-w-0 flex-1 [field-sizing:content]" : "min-h-20 max-h-48 w-full"]}
+      class:list={["resize-none rounded-control border border-input bg-background px-inside py-pair text-base text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/20", dock ? "order-2 min-h-control max-h-40 min-w-0 flex-1 [field-sizing:content]" : "min-h-20 max-h-48 w-full"]}
     ></textarea>
   </div>
   <div class={dock ? "contents" : undefined}>

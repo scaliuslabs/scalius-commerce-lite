@@ -1287,6 +1287,11 @@ function tracksFit(value: Tracks, gap: number, floors: readonly number[]): numbe
  * here is a theme's text.
  */
 /** Parts whose own rows keep 16px at their sides (`--part-room`: cart.astro, CheckoutPaymentStep.astro) while the theme sets no padding on them. */
+/**
+ * The parts the store draws straight on the page, with no box round them: one a theme paints or edges takes the
+ * foundation's own inside space (unless it says its own padding), so no word stands on its panel's edge.
+ */
+const OPEN_PARTS: Readonly<Partial<Record<PrivatePageKey, readonly string[]>>> = { cart: ["lines", "summary", "details-form"], receipt: ["tracking", "order", "delivery", "lines"] };
 const PARTS_WITH_ROOM: ReadonlySet<string> = /* @__PURE__ */ new Set(["lines", "summary", "gift-card"]);
 
 function shapeCss(page: PrivatePageKey, tokens: Record<string, Values>, context: PrivateTokenContext): string {
@@ -1351,6 +1356,9 @@ function shapeCss(page: PrivatePageKey, tokens: Record<string, Values>, context:
       } else {
         declare(token.wide === true, selectors, token.write!(value as never));
       }
+    }
+    if (OPEN_PARTS[page]?.includes(target) && values.padding === undefined && !unseen && (values.background !== undefined || values.gradient !== undefined || Number(values["border-width"] ?? 0) > 0)) {
+      declare(false, `${PRIVATE_TOKEN_MODE} :where(${selector})`, "padding:var(--theme-space-inside)");
     }
     // What a layout node draws at its sides comes out of its own room, never out of what it holds: its side padding gives
     // way before its parts go under their floor (`100%` is the room it sits in), and what is left of it, with its
@@ -1423,7 +1431,9 @@ const IN_SCOPE = /* @__PURE__ */ (() => `:is(${[...TOKEN_SCOPE, ...TOKEN_SCOPE.m
  */
 export const PRIVATE_TOKEN_MODE_CLASSES: Readonly<Record<string, readonly [declaration: string, state?: string]>> = /* @__PURE__ */ (() => Object.fromEntries([
   ...["bg-background", "bg-muted", "bg-muted/40", "bg-muted/50", "bg-muted/60", "bg-primary", "bg-primary/10", "bg-primary/5", "bg-destructive", "bg-destructive/10",
-    "bg-success/10", "bg-warning/10", "dark:bg-background",
+    "bg-success/10", "bg-warning/10", "dark:bg-background", "lg:bg-muted",
+    // The receipt's mark: its own row's ink on what is around it.
+    "bg-foreground",
     // The foundation's own (theme-foundation.css): a button, a field, a box. Their lines and states: FOUNDATION_CSS.
     "button-main", "button-line", "button-small", "chip", "field", "field-form", "box-fill", "lg:box-fill",
   ].map((name) => [name, ["background-color:transparent"]] as const),
@@ -1452,6 +1462,7 @@ export const PRIVATE_TOKEN_MODE_CLASSES: Readonly<Record<string, readonly [decla
   ["ring-border", ["--tw-ring-color:var(--pt-b)"]],
   ["ring-destructive", ["--tw-ring-color:var(--pt-e)"]],
   ["accent-primary", ["accent-color:var(--pt-l)"]],
+  ["accent-foreground", ["accent-color:var(--pt-t)"]],
   ["focus-visible:outline-ring", ["outline-color:var(--pt-r)", ":focus-visible"]],
   ["has-[:focus-visible]:outline-ring", ["outline-color:var(--pt-r)", ":has(:focus-visible)"]],
   ...["focus-visible:ring-ring", "focus-visible:ring-ring/30"].map((name) => [name, ["--tw-ring-color:var(--pt-r)", ":focus-visible"]] as const),

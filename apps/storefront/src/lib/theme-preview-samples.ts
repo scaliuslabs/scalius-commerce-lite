@@ -129,7 +129,6 @@ export function themePreviewSampleCheckout(
       ...config,
       gateways,
       storeGateways: gateways,
-      activeDefaultMethod: gateways[0]?.id,
       partialPaymentEnabled: false,
       partialPaymentAmount: 0,
       unavailable: false,

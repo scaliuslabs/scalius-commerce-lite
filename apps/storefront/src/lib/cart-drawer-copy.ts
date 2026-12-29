@@ -14,8 +14,10 @@ export interface CartDrawerCopy {
   describeAdded: (name: string, count?: string) => string;
   describe: string;
   added: string;
-  /** The add was capped to what is left: "Added 40 (all that's left)". */
+  /** The add was capped to what is left, by the number it put in: "Added 2 (all that's left)". */
   addedLeft: (count: string) => string;
+  /** The add put nothing in: every piece the shop has left lay in the cart already. */
+  allInCart: (count: string, one: boolean) => string;
   soldOut: string;
   announceAdded: (name: string, items: string) => string;
   /** Several lines went in at once (Buy again): how many, not just the first one's name. */
@@ -55,6 +57,7 @@ const EN: CartDrawerCopy = {
   describe: "Review cart items, change quantities, or continue to checkout.",
   added: "Added to your cart",
   addedLeft: (count) => `Added ${count} (all that's left)`,
+  allInCart: (count, one) => (one ? "The last one is already in your cart" : `All ${count} left are already in your cart`),
   soldOut: "Sold out: nothing more could be added",
   announceAdded: (name, items) => `${name} added to your cart. Cart has ${items}.`,
   announceAddedMany: (count, items) => `${count} products added to your cart. Cart has ${items}.`,
@@ -90,6 +93,7 @@ const BN: CartDrawerCopy = {
   describe: "কার্টের পণ্য দেখুন, পরিমাণ বদলান, অথবা চেকআউটে যান।",
   added: "আপনার কার্টে যোগ হয়েছে",
   addedLeft: (count) => `${count}টি যোগ হয়েছে (যা বাকি ছিল সব)`,
+  allInCart: (count, one) => (one ? "শেষ পণ্যটি আপনার কার্টেই আছে" : `বাকি ${count}টির সবই আপনার কার্টে আছে`),
   soldOut: "স্টক শেষ: আর যোগ করা গেল না",
   announceAdded: (name, items) => `${name} আপনার কার্টে যোগ হয়েছে। কার্টে আছে ${items}।`,
   announceAddedMany: (count, items) => `${count}টি পণ্য আপনার কার্টে যোগ হয়েছে। কার্টে আছে ${items}।`,

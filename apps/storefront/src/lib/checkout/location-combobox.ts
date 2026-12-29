@@ -184,7 +184,7 @@ export function enhanceLocationCombobox(
       const selected = choice.id === select.value;
       item.setAttribute("aria-selected", String(selected));
       item.dataset.value = choice.id;
-      item.className = `flex min-h-control cursor-pointer items-center justify-between gap-field px-inside text-base text-foreground sm:hover:bg-muted ${selected ? "font-semibold" : ""}`;
+      item.className = `flex min-h-control cursor-pointer items-center justify-between gap-field px-inside text-base text-foreground hover:bg-muted ${selected ? "font-semibold" : ""}`;
       item.textContent = placeDisplayName(choice.name);
       if (selected) {
         const check = doc.createElement("span");
