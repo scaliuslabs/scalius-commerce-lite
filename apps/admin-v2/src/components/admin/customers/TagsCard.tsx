@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { CUSTOMER_TAG_MAX_LENGTH, CUSTOMER_TAGS_PER_CUSTOMER_MAX, CUSTOMER_TAGS_PER_REQUEST_MAX } from "@scalius/shared/customer-marketing";
+import { CUSTOMER_TAGS_PER_CUSTOMER_MAX, CUSTOMER_TAGS_PER_REQUEST_MAX } from "@scalius/shared/customer-marketing";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { Field } from "~/components/ui/field";
 import { SaveNeedsFixes, SaveNotCompleted, useSaveBar } from "~/components/admin/shared/SaveBar";
@@ -57,7 +57,7 @@ export function TagsCard({ id, tags: loaded, canEdit, suggest, change, reread }:
         <CardTitle>{t("tags")}</CardTitle>
       </CardHeader>
       <CardContent>
-        <Field id={id} label={t(canEdit ? "addTag" : "tags")} hideLabel help={canEdit ? t("tagsHelp", { count: CUSTOMER_TAG_MAX_LENGTH }) : undefined}>
+        <Field id={id} label={t(canEdit ? "addTag" : "tags")} hideLabel help={canEdit ? t("tagsHelp") : undefined}>
           <CustomerTagField
             id={id}
             value={canEdit ? tags : loaded}

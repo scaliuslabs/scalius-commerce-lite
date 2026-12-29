@@ -78,9 +78,9 @@ export const StatusCard = memo(function StatusCard({ form, storefrontUrl, readOn
         />
 
         {storefrontUrl ? (
-          <Button variant="outline" asChild className="w-full">
+          <Button variant="outline" asChild>
             <a href={storefrontUrl} target="_blank" rel="noreferrer">
-              <ExternalLink className="me-2 h-4 w-4" />
+              <ExternalLink />
               {t("viewOnStorefront")}
             </a>
           </Button>

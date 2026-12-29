@@ -11,7 +11,6 @@ import {
 } from "@scalius/api-client/sdk";
 import { getStripeCredentialEnvironment } from "@scalius/shared/payment-gateway-environment";
 import { cn } from "@scalius/shared/utils";
-import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { standaloneLinkClassName } from "~/components/ui/link";
@@ -546,25 +545,28 @@ export function PaymentMethodsCard() {
       <li key={method} data-method={method} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
         <MethodMark row={row} wide={wideMarks} />
         <div className="min-w-0 flex-1">
-          <p className="flex flex-wrap items-center gap-2 text-body font-medium">
-            {name}
-            {/* Which currencies it charges (MARKETS-DESIGN step 6): a market in another currency doesn't offer it. */}
-            {multiCurrency ? (
-              <Badge variant="secondary" title={t("chargesCurrenciesHelp")}>
-                {method === "cod"
-                  ? t("cashCurrency")
-                  : row.chargeCurrencies === "any"
-                    ? t("chargesAny")
-                    : t("chargesCurrencies", { currencies: formatList(row.chargeCurrencies, getLocale(), "conjunction") })}
-              </Badge>
-            ) : null}
-          </p>
+          <p className="text-body font-medium">{name}</p>
           {row.kind === "app" && row.appName && row.pluginId ? (
             <ProvidedByChip pluginId={row.pluginId} appName={row.appName} />
           ) : row.kind === "app" && row.appName ? (
             <p className="text-body text-muted-foreground">{t("fromApp", { app: row.appName })}</p>
           ) : null}
-          <p className="text-body text-muted-foreground">{detail}</p>
+          <p className="text-body text-muted-foreground">
+            {detail}
+            {/* Which currencies it charges (MARKETS-DESIGN step 6): a market in another currency doesn't offer it. */}
+            {multiCurrency ? (
+              <>
+                {" · "}
+                <span title={t("chargesCurrenciesHelp")}>
+                  {method === "cod"
+                    ? t("cashCurrency")
+                    : row.chargeCurrencies === "any"
+                      ? t("chargesAny")
+                      : t("chargesCurrencies", { currencies: formatList(row.chargeCurrencies, getLocale(), "conjunction") })}
+                </span>
+              </>
+            ) : null}
+          </p>
           {keyForm !== null && canEdit && !canEditKeys ? (
             <p className="text-body text-muted-foreground">{t("keysAskOwner")}</p>
           ) : null}

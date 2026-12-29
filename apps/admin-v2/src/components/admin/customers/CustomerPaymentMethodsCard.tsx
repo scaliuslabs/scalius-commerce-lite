@@ -10,7 +10,7 @@ import { Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
+import { CardRow } from "~/components/ui/card";
 import { Skeleton } from "~/components/ui/skeleton";
 import { InlineError } from "~/components/admin/states/InlineError";
 import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
@@ -105,18 +105,13 @@ export function CustomerPaymentMethodsCard({ customerId, canEdit }: { customerId
   const list = methods.data?.paymentMethods ?? [];
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t("title")}</CardTitle>
-      </CardHeader>
-      <CardContent>
+    <>
+      <CardRow title={t("title")} note={methods.data && list.length === 0 ? t("empty") : undefined}>
         {methods.isError ? (
           <InlineError title={t("loadFailed")} error={methods.error} onRetry={() => void methods.refetch()} />
         ) : !methods.data ? (
           <Skeleton className="h-5 w-full" />
-        ) : list.length === 0 ? (
-          <p className="text-body text-muted-foreground">{t("empty")}</p>
-        ) : (
+        ) : list.length === 0 ? null : (
           <ul className="divide-y">
             {list.map((method) => (
               <PaymentMethodRow
@@ -132,7 +127,7 @@ export function CustomerPaymentMethodsCard({ customerId, canEdit }: { customerId
             ))}
           </ul>
         )}
-      </CardContent>
+      </CardRow>
       <ConfirmDialog
         open={canEdit && removing !== null}
         onOpenChange={remove.guardClose((open) => { if (!open) setRemoving(null); })}
@@ -144,6 +139,6 @@ export function CustomerPaymentMethodsCard({ customerId, canEdit }: { customerId
           if (canEdit && removing) remove.mutate(removing.id);
         }}
       />
-    </Card>
+    </>
   );
 }

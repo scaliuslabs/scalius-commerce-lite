@@ -33,7 +33,7 @@ import {
   problemsAt,
 } from "~/components/admin/shared/SaveBar";
 import { Button } from "~/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
+import { CardRow } from "~/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "~/components/ui/dialog";
 import { Field } from "~/components/ui/field";
 import { Skeleton } from "~/components/ui/skeleton";
@@ -264,24 +264,26 @@ function CustomFieldsEditor({ ownerType, ownerId, canEdit }: EditorProps) {
   );
 }
 
-/** The Custom data card for an editor's side column. */
+/** The Custom data card for an editor's side column: one row where no field is defined. */
 export function CustomFieldsCard({ ownerType, ownerId, canEdit }: EditorProps) {
   const t = useMessages(customFieldMessages);
   const canManage = usePermissions().hasPermission(PERMISSIONS.SETTINGS_GENERAL_VIEW);
+  // Until the fields are read the row stands alone: most stores have none.
+  const { data, isError, refetch } = useQuery(customFieldValuesQueryOptions(ownerType, ownerId));
   return (
-    <Card>
-      <CardHeader className="flex-row items-center justify-between gap-2">
-        <CardTitle>{t("cardTitle")}</CardTitle>
-        {canManage ? (
-          <Button asChild variant="link" size="sm">
-            <Link to="/admin/settings/custom-data">{t("manageFields")}</Link>
-          </Button>
-        ) : null}
-      </CardHeader>
-      <CardContent>
-        <CustomFieldsEditor key={ownerId} ownerType={ownerType} ownerId={ownerId} canEdit={canEdit} />
-      </CardContent>
-    </Card>
+    <CardRow
+      title={t("cardTitle")}
+      note={data && data.fields.length === 0 ? t("cardEmpty") : undefined}
+      action={canManage ? (
+        <Button asChild variant="link" size="sm">
+          <Link to="/admin/settings/custom-data">{t("manageFields")}</Link>
+        </Button>
+      ) : undefined}
+    >
+      {data?.fields.length
+        ? <CustomFieldsEditor key={ownerId} ownerType={ownerType} ownerId={ownerId} canEdit={canEdit} />
+        : isError && !data ? <InlineError title={t("loadFailed")} onRetry={() => void refetch()} /> : null}
+    </CardRow>
   );
 }
 

@@ -680,20 +680,8 @@ const VariantRow = React.memo(function VariantRow({
         onChange={(imageId) => change({ imageId: imageId ?? null })}
       />
       <div className={cn("min-w-0", depth === 1 && "ps-3")}>
-        <p title={name} className="flex h-11 max-w-full items-center sm:pointer-fine:h-9 font-medium">
-          <span className="truncate">{label}</span>
-        </p>
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2 text-body text-muted-foreground">
-          {/* A code is read whole: it wraps anywhere rather than being cut short (DESIGN F5). */}
-          <IdText value={variant.sku} copy wrap className="min-w-0" />
-          {/* The compare-at price, crossed out and compact; the full sentence is its name and tooltip. */}
-          {compareAt !== null ? (
-            <span className="inline-flex shrink-0 items-center gap-1 tabular-nums" title={t("compareAtWas", { amount: money.whole(compareAt) })}>
-              <Tag aria-hidden="true" className="size-3.5" />
-              <s aria-hidden="true">{money.whole(compareAt)}</s>
-              <span className="sr-only">{t("compareAtWas", { amount: money.whole(compareAt) })}</span>
-            </span>
-          ) : null}
+        <div className="flex h-11 items-center gap-2 sm:pointer-fine:h-9">
+          <p title={name} className="min-w-0 flex-1 truncate font-medium">{label}</p>
           {/* The row's details: advanced fields, then apps' cards for this SKU. */}
           <button
             type="button"
@@ -707,6 +695,18 @@ const VariantRow = React.memo(function VariantRow({
             <span className="sr-only"> {name}</span>
             <ChevronDown aria-hidden="true" className={cn("size-3.5 shrink-0 transition-transform", expanded && "rotate-180")} />
           </button>
+        </div>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 text-body text-muted-foreground">
+          {/* A code is read whole: it wraps anywhere rather than being cut short (DESIGN F5). */}
+          <IdText value={variant.sku} copy wrap className="min-w-0" />
+          {/* The compare-at price, crossed out and compact; the full sentence is its name and tooltip. */}
+          {compareAt !== null ? (
+            <span className="inline-flex shrink-0 items-center gap-1 tabular-nums" title={t("compareAtWas", { amount: money.whole(compareAt) })}>
+              <Tag aria-hidden="true" className="size-3.5" />
+              <s aria-hidden="true">{money.whole(compareAt)}</s>
+              <span className="sr-only">{t("compareAtWas", { amount: money.whole(compareAt) })}</span>
+            </span>
+          ) : null}
         </div>
         {photoError ? <p className="text-body text-destructive">{photoError}</p> : null}
       </div>

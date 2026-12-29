@@ -79,8 +79,10 @@ export interface ResourceLifecycle<T> {
 
 export interface ResourceListPageProps<T extends { id: string }> {
   title: string;
-  /** Header buttons; the create action goes last. */
+  /** Secondary header buttons. */
   actions?: ReactNode;
+  /** The header's one primary action: what creates a record. */
+  primaryAction?: ReactNode;
   /** The route's validated search (page, limit, sort, order, trashed…). */
   search: ListSearchParams & Record<string, unknown>;
   /**
@@ -426,10 +428,19 @@ export function ResourceListPage<T extends { id: string }>(props: ResourceListPa
 
   return (
     <div className="pb-8">
-      <PageHeader title={props.title} actions={trashed || nothingYet ? undefined : props.actions} />
+      <PageHeader
+        title={props.title}
+        actions={trashed || nothingYet ? undefined : props.actions}
+        primaryAction={trashed || nothingYet ? undefined : props.primaryAction}
+      />
       {nothingYet ? (
         <Suspense fallback={null}>
-          <EmptyState icon={Icon} title={props.empty.title} description={props.empty.description} action={props.empty.action ?? props.actions} />
+          <EmptyState
+            icon={Icon}
+            title={props.empty.title}
+            description={props.empty.description}
+            action={props.empty.action ?? (props.actions || props.primaryAction ? <>{props.actions}{props.primaryAction}</> : undefined)}
+          />
         </Suspense>
       ) : (
       <DataTable
@@ -529,7 +540,8 @@ export function useResourceMutation<V>(fn: (variables: V) => Promise<unknown>, i
 
 /**
  * Link for the primary cell of a resource row (name/title): at most two
- * lines (one above a note), with the whole name on hover where it may be cut (T7).
+ * lines, one (`lines={1}`) above a note, with the whole name on hover where it
+ * may be cut (T7).
  */
 export function ResourceRowLink({ to, lines = 2, title, children }: {
   to?: string;
@@ -538,10 +550,11 @@ export function ResourceRowLink({ to, lines = 2, title, children }: {
   title?: string;
   children: ReactNode;
 }) {
-  const clamp = lines === 1 ? "line-clamp-1" : "line-clamp-2";
+  // A phone card grows by a line for a long title: only a table row keeps to its height.
+  const clamp = lines === 1 ? "line-clamp-1 in-data-row-card:line-clamp-2" : "line-clamp-2 in-data-row-card:line-clamp-3";
   const whole = title ?? (typeof children === "string" ? children : undefined);
   return to ? (
-    <RowLink to={to} title={whole} className={cn("break-words font-medium text-foreground hover:underline", clamp)}>
+    <RowLink to={to} title={whole} overNote={lines === 1} className={cn("break-words font-medium text-foreground hover:underline", clamp)}>
       {children}
     </RowLink>
   ) : (

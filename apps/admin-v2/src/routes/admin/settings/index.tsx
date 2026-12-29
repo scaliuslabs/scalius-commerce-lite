@@ -12,7 +12,7 @@ import { pageHead } from "~/i18n/page-titles";
 // this route chunk does not pull the navigation's styles into the entry.
 export const Route = createFileRoute("/admin/settings/")({
   beforeLoad: ({ context }) => {
-    if (typeof window === "undefined" || !window.matchMedia("(min-width: 1100px)").matches) return;
+    if (typeof window === "undefined" || !window.matchMedia("(min-width: 984px)").matches) return;
     const first = SETTINGS_NAV.find((item) => canAccessAdminPath(item.to, context));
     if (first) throw redirect({ to: first.to, replace: true });
   },

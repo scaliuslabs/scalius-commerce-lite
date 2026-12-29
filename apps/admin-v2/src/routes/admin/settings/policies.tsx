@@ -8,7 +8,7 @@ import {
 } from "@scalius/shared/seo-return-policy";
 import { NumberInput } from "~/components/ui/number-input";
 import { PoliciesCard, StorePagePicker } from "~/components/admin/settings/PoliciesCard";
-import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
+import { Segmented } from "~/components/ui/segmented";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { SettingsLoadFailure } from "~/components/admin/settings/SettingsLoadFailure";
 import { WarrantyPoliciesEntry } from "~/components/admin/settings/warranty-policies/WarrantyPoliciesEntry";
@@ -88,7 +88,7 @@ function ReturnPolicyCard({ canEdit }: { canEdit: boolean }) {
   ];
   return (
     <SettingsCard id="returnPolicy" title={t("returnsTitle")} description={t("returnsDescription")}>
-      <RadioGroup
+      <Segmented
         value={choice}
         disabled={!canEdit}
         aria-label={t("returns")}
@@ -103,14 +103,8 @@ function ReturnPolicyCard({ canEdit }: { canEdit: boolean }) {
                   returnWindowDays: next === "finite" ? draft.returnWindowDays ?? 7 : null,
                 },
           )}
-      >
-        {choices.map(([value, label]) => (
-          <label key={value} className="flex min-h-11 items-start gap-3 py-3 text-body">
-            <RadioGroupItem className="mt-0.5" value={value} />
-            {t(label)}
-          </label>
-        ))}
-      </RadioGroup>
+        options={choices.map(([value, label]) => ({ value, label: t(label) }))}
+      />
       {values.enabled && values.category === "finite" ? (
         <SettingsField id="return-days" label={t("days")}>
           <NumberInput
@@ -127,7 +121,7 @@ function ReturnPolicyCard({ canEdit }: { canEdit: boolean }) {
       ) : null}
       {accepts ? (
         <FieldRow>
-          <SettingsField id="return-fees" label={t("fees")}>
+          <SettingsField short id="return-fees" label={t("fees")}>
             <SearchableSelect
               id="return-fees"
               value={values.returnFees}
@@ -137,7 +131,7 @@ function ReturnPolicyCard({ canEdit }: { canEdit: boolean }) {
               options={[{ value: "free", label: t("free") }, { value: "customer_responsibility", label: t("customerPays") }]}
             />
           </SettingsField>
-          <SettingsField id="return-method" label={t("method")}>
+          <SettingsField short id="return-method" label={t("method")}>
             <SearchableSelect
               id="return-method"
               value={values.returnMethod}

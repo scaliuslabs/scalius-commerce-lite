@@ -44,7 +44,7 @@ import { Checkbox } from "~/components/ui/checkbox";
 import { Input } from "~/components/ui/input";
 import { NumberTextInput } from "~/components/ui/number-input";
 import { ChoiceField, Field, FieldAction, FieldRow, FieldSet } from "~/components/ui/field";
-import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
+import { Segmented } from "~/components/ui/segmented";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { Tabs, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { usePermissions } from "~/contexts/PermissionContext";
@@ -101,10 +101,6 @@ function ExcludedProfilesField({ selected, onChange }: { selected: string[]; onC
       ))}
     </FieldSet>
   );
-}
-
-function RadioRow({ value, id, label }: { value: string; id: string; label: string }) {
-  return <ChoiceField id={id} label={label} control={<RadioGroupItem value={value} id={id} />} />;
 }
 
 /** The API rejected the code because another discount already uses it. */
@@ -408,6 +404,7 @@ function EditorPage({ type, discount }: { type: DiscountType; discount?: Discoun
                 </div>
                 {draft.method === "code" ? (
                   <Field
+                    short
                     id="discount-code"
                     label={t("codeLabel")}
                     help={t("codeHelp")}
@@ -516,10 +513,12 @@ function EditorPage({ type, discount }: { type: DiscountType; discount?: Discoun
                 <Card>
                   <CardHeader><CardTitle>{t("buysCard")}</CardTitle></CardHeader>
                   <CardContent className="space-y-4">
-                    <RadioGroup value={draft.buyKind} onValueChange={(buyKind) => update({ buyKind: buyKind as DiscountDraft["buyKind"], buyValue: "" })}>
-                      <RadioRow value="quantity" id="buy-quantity" label={t("buyQuantity")} />
-                      <RadioRow value="amount" id="buy-amount" label={t("buyAmount")} />
-                    </RadioGroup>
+                    <Segmented
+                      aria-label={t("buysCard")}
+                      value={draft.buyKind}
+                      onValueChange={(buyKind) => update({ buyKind, buyValue: "" })}
+                      options={[{ value: "quantity", id: "buy-quantity", label: t("buyQuantity") }, { value: "amount", id: "buy-amount", label: t("buyAmount") }]}
+                    />
                     {numberField("buy-value", "buyValue", t(draft.buyKind === "quantity" ? "quantity" : "amount"), { whole: draft.buyKind === "quantity", money: draft.buyKind === "amount" })}
                     <FieldSet label={t("anyItemsFrom")}>
                       <ScopeField scope={draft.buyScope} disabled={!canSave} error={shown("buyScope")} onChange={(buyScope) => update({ buyScope })} />
@@ -535,10 +534,12 @@ function EditorPage({ type, discount }: { type: DiscountType; discount?: Discoun
                       <ScopeField scope={draft.getScope} disabled={!canSave} error={shown("getScope")} onChange={(getScope) => update({ getScope })} />
                     </FieldSet>
                     <FieldSet label={t("discountedValue")}>
-                      <RadioGroup value={draft.getValueKind} onValueChange={(getValueKind) => update({ getValueKind: getValueKind as DiscountDraft["getValueKind"] })}>
-                        <RadioRow value="percentage" id="get-percentage" label={t("percentage")} />
-                        <RadioRow value="free" id="get-free" label={t("free")} />
-                      </RadioGroup>
+                      <Segmented
+                        aria-label={t("discountedValue")}
+                        value={draft.getValueKind}
+                        onValueChange={(getValueKind) => update({ getValueKind })}
+                        options={[{ value: "percentage", id: "get-percentage", label: t("percentage") }, { value: "free", id: "get-free", label: t("free") }]}
+                      />
                       </FieldSet>
                       {draft.getValueKind === "percentage" ? numberField("get-value", "getValue", t("valueLabel"), { percent: true }) : null}
                     <CheckRow
@@ -555,11 +556,16 @@ function EditorPage({ type, discount }: { type: DiscountType; discount?: Discoun
               <Card>
                 <CardHeader><CardTitle>{t("minimumCard")}</CardTitle></CardHeader>
                 <CardContent className="space-y-4">
-                  <RadioGroup value={draft.minimum} onValueChange={(minimum) => update({ minimum: minimum as DiscountDraft["minimum"], minimumValue: "" })}>
-                    <RadioRow value="none" id="minimum-none" label={t("noMinimum")} />
-                    <RadioRow value="amount" id="minimum-amount" label={t("minimumAmount")} />
-                    <RadioRow value="quantity" id="minimum-quantity" label={t("minimumQuantity")} />
-                  </RadioGroup>
+                  <Segmented
+                    aria-label={t("minimumCard")}
+                    value={draft.minimum}
+                    onValueChange={(minimum) => update({ minimum, minimumValue: "" })}
+                    options={[
+                      { value: "none", id: "minimum-none", label: t("noMinimum") },
+                      { value: "amount", id: "minimum-amount", label: t("minimumAmount") },
+                      { value: "quantity", id: "minimum-quantity", label: t("minimumQuantity") },
+                    ]}
+                  />
                   {draft.minimum !== "none" ? numberField("minimum-value", "minimumValue", t(draft.minimum === "amount" ? "amount" : "quantity"), {
                     whole: draft.minimum === "quantity",
                     money: draft.minimum === "amount",
@@ -572,13 +578,12 @@ function EditorPage({ type, discount }: { type: DiscountType; discount?: Discoun
             <Card>
               <CardHeader><CardTitle>{t("eligibilityCard")}</CardTitle></CardHeader>
               <CardContent className="space-y-4">
-                <RadioGroup
+                <Segmented
+                  aria-label={t("eligibilityCard")}
                   value={draft.eligibility}
-                  onValueChange={(eligibility) => update({ eligibility: eligibility as DiscountDraft["eligibility"] })}
-                >
-                  <RadioRow value="all" id="eligibility-all" label={t("eligibilityAll")} />
-                  <RadioRow value="segments" id="eligibility-segments" label={t("eligibilitySegments")} />
-                </RadioGroup>
+                  onValueChange={(eligibility) => update({ eligibility })}
+                  options={[{ value: "all", id: "eligibility-all", label: t("eligibilityAll") }, { value: "segments", id: "eligibility-segments", label: t("eligibilitySegments") }]}
+                />
                 {draft.eligibility === "segments" ? (
                   <SegmentField
                     ids={draft.customerSegmentIds}

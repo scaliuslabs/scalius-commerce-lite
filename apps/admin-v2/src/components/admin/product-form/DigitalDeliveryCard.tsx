@@ -35,7 +35,7 @@ export function DigitalDeliveryCard({ form, productId, readOnly }: {
       title={t("title")}
       description={digital ? t("description") : undefined}
       defaultOpen={digital}
-      summary={digital ? null : <p className="text-body text-muted-foreground">{t("notDigital")}</p>}
+      summary={digital ? undefined : t("notDigital")}
     >
       {!digital ? (
         <p className="text-body text-muted-foreground">{t("notDigitalHelp")}</p>

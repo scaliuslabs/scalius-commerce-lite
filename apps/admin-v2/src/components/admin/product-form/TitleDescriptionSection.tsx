@@ -32,7 +32,7 @@ export function TitleDescriptionSection({ form, readOnly }: SectionProps) {
   const t = useMessages(productMessages);
   return (
     <Card>
-      <CardContent className="space-y-4 pt-6">
+      <CardContent className="space-y-4 pt-4">
         <FormField
           control={form.control}
           name="name"
@@ -81,11 +81,7 @@ export function AdditionalSectionsCard({ form, readOnly }: SectionProps) {
     <CollapsibleCard
       title={m("content")}
       description={m("contentHelp")}
-      summary={(
-        <p className="text-body text-muted-foreground">
-          {sections.length > 0 ? m("blockCount", { count: sections.length }) : m("noBlocks")}
-        </p>
-      )}
+      summary={sections.length > 0 ? m("blockCount", { count: sections.length }) : m("noBlocks")}
       defaultOpen={readOnly || sections.length > 0}
     >
       {readOnly ? (

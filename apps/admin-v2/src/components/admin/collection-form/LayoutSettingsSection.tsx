@@ -1,4 +1,5 @@
 import React from "react";
+import { SideColumn } from "~/components/admin/resource/Page";
 import { useWatch, type UseFormReturn } from "react-hook-form";
 import { X } from "lucide-react";
 import { Button } from "~/components/ui/button";
@@ -36,7 +37,7 @@ export const LayoutSettingsSection = React.memo(function LayoutSettingsSection({
   const productName = (id: string) => knownProducts.find((product) => product.id === id)?.name ?? t("loadingName");
 
   return (
-    <div className="space-y-4">
+    <SideColumn first={
       <Card>
         <CardHeader>
           <CardTitle>{t("status")}</CardTitle>
@@ -62,7 +63,7 @@ export const LayoutSettingsSection = React.memo(function LayoutSettingsSection({
           />
         </CardContent>
       </Card>
-
+    }>
       <Card>
         <CardHeader>
           <CardTitle>{t("display")}</CardTitle>
@@ -144,6 +145,6 @@ export const LayoutSettingsSection = React.memo(function LayoutSettingsSection({
           />
         </CardContent>
       </Card>
-    </div>
+    </SideColumn>
   );
 });

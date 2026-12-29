@@ -101,7 +101,7 @@ export function TransferList({ tab, onTabChange }: { tab: TransferTab; onTabChan
   return (
     <DocumentList<TransferSummary, TransferTab>
       title={t("transfers")}
-      actions={createButton}
+      primaryAction={createButton}
       hideNoticeWhenEmpty
       notice={oneLocation ? (
         <Alert variant="info">

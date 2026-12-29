@@ -6,7 +6,7 @@ import {
 } from "@scalius/api-client/sdk";
 import { toast } from "~/lib/toast";
 import { Button } from "~/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "~/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardRow, CardTitle } from "~/components/ui/card";
 import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
 import { useMessages } from "~/i18n";
 import { orderDeliveryMessageMessages } from "~/i18n/order-delivery-message";
@@ -79,17 +79,21 @@ export function DeliveryMessagesBody({ order }: { order: Order }) {
   const editLine = lines.find((line) => line.item.id === (editing ?? lastEditing.current)?.itemId);
   const nameOf = (line: MessageLine) => line.item.productName || t("unnamedProduct");
 
+  if (!listed) {
+    return (
+      <CardRow
+        title={t("title")}
+        note={t("closedNote")}
+        action={<Button type="button" variant="outline" size="sm" onClick={() => setListed(true)}>{t("showLines")}</Button>}
+      />
+    );
+  }
   return (
     <Card data-testid="delivery-messages">
       <CardHeader>
         <CardTitle>{t("title")}</CardTitle>
-        <CardDescription>{t(listed ? "note" : "closedNote")}</CardDescription>
+        <CardDescription>{t("note")}</CardDescription>
       </CardHeader>
-      {!listed ? (
-        <CardContent>
-          <Button type="button" variant="outline" size="sm" onClick={() => setListed(true)}>{t("showLines")}</Button>
-        </CardContent>
-      ) : (
       <CardContent>
         <ul className="divide-y">
           {lines.map((line) => (
@@ -121,7 +125,6 @@ export function DeliveryMessagesBody({ order }: { order: Order }) {
           ))}
         </ul>
       </CardContent>
-      )}
       <DeliveryMessageDialog
         open={editing !== null}
         session={lastEditing.current?.session ?? 0}

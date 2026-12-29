@@ -2,7 +2,6 @@
 // list: each list with its type, market, state, SKU count and schedule. A
 // list opens on its own page; a new one starts as a draft.
 import { seededName } from "~/lib/seeded-names";
-import { RowLink } from "~/components/admin/data-table/RowLink";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Tag } from "lucide-react";
@@ -12,6 +11,7 @@ import { useStaticTable } from "~/components/admin/data-table/use-static-table";
 import type { ColumnDef } from "~/components/admin/data-table/table-config";
 import { EmptyState } from "~/components/admin/states";
 import { PageHeader } from "~/components/admin/resource/PageHeader";
+import { ResourceRowLink } from "~/components/admin/resource/ResourceListPage";
 import { StatusBadge } from "~/components/admin/resource/StatusBadge";
 import { Button } from "~/components/ui/button";
 import { usePermissions } from "~/contexts/PermissionContext";
@@ -36,13 +36,7 @@ export function PriceListsList() {
       meta: { primary: true, minWidth: 220, maxWidth: 420 },
       cell: ({ row }) => (
         <span className="block min-w-0">
-          <RowLink
-            to={`/admin/price-lists/${row.original.id}`}
-            title={row.original.name}
-            className="block truncate font-medium text-foreground hover:underline"
-          >
-            {row.original.name}
-          </RowLink>
+          <ResourceRowLink to={`/admin/price-lists/${row.original.id}`} lines={1}>{row.original.name}</ResourceRowLink>
           {row.original.description ? <span title={row.original.description} className="block truncate text-muted-foreground">{row.original.description}</span> : null}
         </span>
       ),
@@ -89,7 +83,7 @@ export function PriceListsList() {
 
   return (
     <div className="pb-8">
-      <PageHeader title={t("pageTitle")} actions={nothingYet ? null : create} />
+      <PageHeader title={t("pageTitle")} primaryAction={nothingYet ? null : create} />
       <p className="mb-4 max-w-3xl text-body text-muted-foreground">{t("pageDescription")}</p>
       {nothingYet ? (
         <EmptyState icon={Tag} title={t("emptyTitle")} description={t("emptyBody")} action={create} />

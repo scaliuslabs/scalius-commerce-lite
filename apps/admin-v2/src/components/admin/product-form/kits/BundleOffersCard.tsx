@@ -100,7 +100,7 @@ export default function BundleOffersCard({ productId, productName, skus, kitIds,
       title={t("kitsTitle")}
       description={t("kitsHelp")}
       defaultOpen={kitCount > 0}
-      summary={<p className="text-body text-muted-foreground">{t("kitsSummary", { count: kitCount })}</p>}
+      summary={t("kitsSummary", { count: kitCount })}
     >
       <BundleOffersBody productId={productId} productName={productName} skus={skus} readOnly={readOnly} pageSaving={pageSaving} revision={revision} />
     </CollapsibleCard>

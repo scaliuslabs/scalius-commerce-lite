@@ -12,7 +12,7 @@ import {
   Video,
 } from "lucide-react";
 import { toast } from "~/lib/toast";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { CardRow } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -109,15 +109,29 @@ export const ProductImagesSection = memo(function ProductImagesSection({
   }, []);
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t("media")}</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <FormField
-          control={form.control}
-          name="media"
-          render={({ field, fieldState }) => (
+    <FormField
+      control={form.control}
+      name="media"
+      render={({ field, fieldState }) => (
+        <CardRow
+          title={t("media")}
+          note={readOnly && field.value.length === 0 ? t("noMedia") : undefined}
+          action={readOnly ? undefined : (
+            <MediaManager
+              capability="both"
+              unavailableFileIds={attachedMediaIds}
+              trigger={(
+                <Button type="button" variant="outline" size="sm">
+                  <ImagePlus className="me-2 h-4 w-4" />
+                  {t("addMedia")}
+                </Button>
+              )}
+              onSelect={(file) => field.onChange(addMedia(field.value, [file]))}
+              onSelectMultiple={(files) => field.onChange(addMedia(field.value, files))}
+            />
+          )}
+        >
+          {field.value.length === 0 && !fieldState.error ? null : (
             <Field error={fieldState.error?.message}>
               <div className="space-y-3">
                 {field.value.length > 0 ? (
@@ -150,8 +164,6 @@ export const ProductImagesSection = memo(function ProductImagesSection({
                       />
                     ))}
                   </div>
-                ) : readOnly ? (
-                  <p className="text-body text-muted-foreground">{t("noMedia")}</p>
                 ) : null}
                 {field.value.length > 12 ? (
                   <Button type="button" variant="ghost" size="sm" onClick={() => setShowAll((current) => !current)}>
@@ -170,24 +182,12 @@ export const ProductImagesSection = memo(function ProductImagesSection({
                     ))}
                   />
                 ) : null}
-                {readOnly ? null : <MediaManager
-                  capability="both"
-                  unavailableFileIds={attachedMediaIds}
-                  trigger={(
-                    <Button type="button" variant="outline" size="sm">
-                      <ImagePlus className="me-2 h-4 w-4" />
-                      {t("addMedia")}
-                    </Button>
-                  )}
-                  onSelect={(file) => field.onChange(addMedia(field.value, [file]))}
-                  onSelectMultiple={(files) => field.onChange(addMedia(field.value, files))}
-                />}
               </div>
             </Field>
           )}
-        />
-      </CardContent>
-    </Card>
+        </CardRow>
+      )}
+    />
   );
 });
 

@@ -71,7 +71,7 @@ export default function PageOffersCard({ productId, count, readOnly, pageSaving,
       title={t("offersTitle")}
       description={t("offersHelp")}
       defaultOpen={count > 0}
-      summary={<p className="text-body text-muted-foreground">{t("offersSummary", { count: shownCount })}</p>}
+      summary={t("offersSummary", { count: shownCount })}
     >
       <PageOffersBody productId={productId} readOnly={readOnly} pageSaving={pageSaving} revision={revision} onCount={setLiveCount} />
     </CollapsibleCard>

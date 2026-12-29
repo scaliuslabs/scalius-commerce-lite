@@ -1,7 +1,7 @@
 import { memo, type CSSProperties, type MouseEvent } from "react";
 import { cn } from "@scalius/shared/utils";
 import { flexRender, type Cell, type Column, type TableRowData } from "./table-config";
-import { columnAttributes, pinGeometry } from "./column-attributes";
+import { columnAttributes } from "./column-attributes";
 import { layoutColumnOf } from "./column-layout";
 import { DataTableColumnHeader, sortableHeaderTitle } from "./DataTableColumnHeader";
 
@@ -101,9 +101,7 @@ export function DataTableHeadCell<TData extends TableRowData>({
   holdWidth?: boolean;
 }) {
   const { size } = column.columnDef;
-  const { style: _cap, className: _padding, ...attributes } = columnAttributes(column, hasSelect, previous);
-  const pin = pinGeometry(attributes["data-pin"], hasSelect);
-  const maxWidth = column.columnDef.meta?.maxWidth;
+  const { style, className: _padding, ...attributes } = columnAttributes(column, hasSelect, previous);
   const sortTitle = sortableHeaderTitle(column.columnDef.header);
   return (
     <TableHead
@@ -111,10 +109,11 @@ export function DataTableHeadCell<TData extends TableRowData>({
       // INDEX_CELL's padding, written out for the class checker.
       className={cn("px-1.5 first:ps-3 last:pe-3", size !== undefined && "w-(--column-width)", holdWidth && "min-w-(--column-min)")}
       style={{
-        "--pin-min": pin["--pin-min"],
-        "--pin-start": pin["--pin-start"],
+        "--pin-min": style?.["--pin-min"],
+        "--pin-start": style?.["--pin-start"],
+        "--primary-min": style?.["--primary-min"],
+        "--column-max": style?.["--column-max"],
         "--column-width": size === undefined ? undefined : `${size}px`,
-        "--column-max": maxWidth ? `${maxWidth}px` : undefined,
         "--column-min": holdWidth ? `${layoutColumnOf(column).minWidth}px` : undefined,
       } as CSSProperties}
     >

@@ -114,13 +114,11 @@ export function PurchaseOrderList({ tab, supplierId, onTabChange, onSupplierChan
     <DocumentList<PurchaseOrderSummary, PurchaseOrderTab>
       title={t("purchaseOrders")}
       actions={(
-        <>
-          <Button asChild variant="outline">
-            <Link to="/admin/inventory/suppliers">{t("suppliers")}</Link>
-          </Button>
-          {createButton}
-        </>
+        <Button asChild variant="outline">
+          <Link to="/admin/inventory/suppliers">{t("suppliers")}</Link>
+        </Button>
       )}
+      primaryAction={createButton}
       tabs={PURCHASE_ORDER_TABS.map((value) => ({ value, label: t(TAB_LABEL[value]) }))}
       tab={tab}
       onTabChange={onTabChange}

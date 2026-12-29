@@ -2,7 +2,7 @@ import { InlineError } from "~/components/admin/states/InlineError";
 import { useQuery } from "@tanstack/react-query";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
+import { CardRow } from "~/components/ui/card";
 import { useOrderActionPermissions } from "~/hooks/use-order-action-permissions";
 import { catalogLabel, hasMessage, useMessages } from "~/i18n";
 import { orderNotificationMessages } from "~/i18n/order-notifications";
@@ -119,26 +119,20 @@ export function OrderNotificationsCard({ order }: { order: Order }) {
   });
   const messages = query.data?.notifications ?? [];
 
+  // Loading and nothing sent are one row.
+  const note = query.isLoading ? r("loading") : !query.isError && messages.length === 0 ? t("messages.empty") : undefined;
+
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t("messages.title")}</CardTitle>
-      </CardHeader>
-      <CardContent>
-        {query.isLoading ? (
-          <p className="text-muted-foreground">{r("loading")}</p>
-        ) : query.isError ? (
-          <InlineError title={t("messages.loadFailed")} error={query.error} onRetry={() => void query.refetch()} />
-        ) : messages.length === 0 ? (
-          <p className="text-muted-foreground">{t("messages.empty")}</p>
-        ) : (
-          <ul className="divide-y">
-            {messages.map((message) => (
-              <MessageRow key={message.id} orderId={order.id} message={message} canRetry={canRetry} />
-            ))}
-          </ul>
-        )}
-      </CardContent>
-    </Card>
+    <CardRow title={t("messages.title")} note={note}>
+      {query.isError ? (
+        <InlineError title={t("messages.loadFailed")} error={query.error} onRetry={() => void query.refetch()} />
+      ) : note ? null : (
+        <ul className="divide-y">
+          {messages.map((message) => (
+            <MessageRow key={message.id} orderId={order.id} message={message} canRetry={canRetry} />
+          ))}
+        </ul>
+      )}
+    </CardRow>
   );
 }

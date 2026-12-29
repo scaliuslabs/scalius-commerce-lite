@@ -285,7 +285,7 @@ export default function SetupGuide({ guide, canOpen }: { guide: SetupGuideData; 
           })}
           {phone && steps.length > 1 ? (
             <li className="py-2">
-              <Button type="button" variant="ghost" size="sm" aria-expanded={!collapsed} onClick={() => setShowAll((current) => !current)}>
+              <Button type="button" variant="link" size="sm" aria-expanded={!collapsed} onClick={() => setShowAll((current) => !current)}>
                 {collapsed ? t("showAllSteps", { count: steps.length }) : t("showFewerSteps")}
               </Button>
             </li>

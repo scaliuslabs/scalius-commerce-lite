@@ -7,7 +7,7 @@ import { useDebounce } from "~/hooks/use-debounce";
 import { useMessages } from "~/i18n";
 import { comboboxMessages } from "~/i18n/combobox";
 import { useFieldControl } from "./field-context";
-import { fieldClassName, searchFieldProps } from "./input";
+import { searchFieldProps, selectTriggerClassName } from "./input";
 import { Popover, PopoverContent, PopoverTrigger } from "./popover";
 
 export interface SearchableSelectOption {
@@ -400,10 +400,7 @@ function ComboboxView({
             aria-invalid={invalid}
             aria-busy={busy || undefined}
             disabled={disabled}
-            className={cn(
-              fieldClassName,
-              "flex h-11 w-full items-center gap-2 text-start sm:pointer-fine:h-9",
-            )}
+            className={selectTriggerClassName}
           >
             <span data-placeholder={label ? undefined : ""} title={busy ? undefined : label} className="min-w-0 flex-1 truncate data-[placeholder]:text-muted-foreground">
               {busy ? t("loading") : label ?? placeholder ?? t("placeholder")}

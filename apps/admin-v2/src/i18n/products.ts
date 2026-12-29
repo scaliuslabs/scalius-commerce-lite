@@ -72,7 +72,7 @@ export const productMessages = defineMessages({
     conditionNew: "New",
     conditionRefurbished: "Refurbished",
     conditionUsed: "Used",
-    viewOnStorefront: "View in your store",
+    viewOnStorefront: "View on your store",
     organization: "Product organization",
     savedValueUnavailable: "Saved value unavailable",
     category: "Category",

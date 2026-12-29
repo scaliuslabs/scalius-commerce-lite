@@ -12,6 +12,7 @@ import {
 import { getStoreTimeZone } from "~/lib/store-time-zone";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
+import { Segmented } from "~/components/ui/segmented";
 import { Skeleton } from "~/components/ui/skeleton";
 import { useCurrency } from "~/hooks/use-currency";
 import { formatNumber, useMessages } from "~/i18n";
@@ -21,7 +22,7 @@ import { MetricTile } from "./MetricTile";
 import { SalesTrendChart } from "./SalesTrendChart";
 import { formatBucketLabel, formatPercent, formatRangeLabel } from "./analytics-format";
 
-const HOME_PRESETS: AnalyticsPreset[] = ["today", "last_7_days", "last_30_days"];
+const HOME_PRESETS = ["today", "last_7_days", "last_30_days"] as const satisfies AnalyticsPreset[];
 
 /** Home's overview read for a preset: the same numbers the Analytics page shows. */
 export function homeOverviewQuery(preset: AnalyticsPreset, today: string = analyticsToday(getStoreTimeZone())) {
@@ -42,22 +43,21 @@ export function HomeAnalytics() {
   const t = useMessages(analyticsMessages);
   const { fmt } = useCurrency();
   const today = useMemo(() => analyticsToday(getStoreTimeZone()), []);
-  const [preset, setPreset] = useState<AnalyticsPreset>("last_30_days");
+  const [preset, setPreset] = useState<(typeof HOME_PRESETS)[number]>("last_30_days");
   const overview = useQuery(homeOverviewQuery(preset, today));
   const data = overview.data;
   const compared = "previous_period" as const;
 
   return (
     <section className="space-y-3" aria-label={t("analytics")}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap gap-1" role="group" aria-label={t("dateRange")}>
-          {HOME_PRESETS.map((key) => (
-            <Button key={key} size="sm" variant={preset === key ? "secondary" : "ghost"} aria-pressed={preset === key} onClick={() => setPreset(key)}>
-              {t(`preset.${key}`)}
-            </Button>
-          ))}
-        </div>
-        <Button variant="ghost" size="sm" asChild>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <Segmented
+          aria-label={t("dateRange")}
+          value={preset}
+          onValueChange={setPreset}
+          options={HOME_PRESETS.map((value) => ({ value, label: t(`homePreset.${value}`) }))}
+        />
+        <Button variant="link" size="sm" asChild>
           <Link to="/admin/analytics">{t("viewAnalytics")}</Link>
         </Button>
       </div>

@@ -22,6 +22,7 @@ import { getLocale, useMessages } from "~/i18n";
 import { settingsMessages } from "~/i18n/settings";
 import { storeSettingsFieldMessages as storeSettingsMessages } from "~/i18n/settings-store-fields";
 import { SettingsField } from "./SettingsPage";
+import { CHECK_ROW } from "~/components/admin/shared/CountryChecklist";
 
 type Country = CountryPolicy["allowedCountries"][number];
 type CountryMode = CountryPolicy["allowedCountriesMode"];
@@ -191,7 +192,7 @@ export function CountryFields() {
           <p className="p-4 text-center text-body text-muted-foreground">{t("countryNone")}</p>
         ) : (
           matches.map((country) => (
-            <label key={country.code} className="flex min-h-11 items-center gap-3 px-3 text-body hover:bg-muted/50">
+            <label key={country.code} className={CHECK_ROW}>
               <input
                 type="checkbox"
                 className="size-4 accent-primary"

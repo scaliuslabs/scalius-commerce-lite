@@ -9,6 +9,7 @@ import type { ColumnDef, Row } from "~/components/admin/data-table/table-config"
 import { DataTable } from "~/components/admin/data-table/DataTable";
 import { DataTableRowActions } from "~/components/admin/data-table/DataTableRowActions";
 import { IdText } from "~/components/admin/data-table/cells";
+import { dataTableMessages } from "~/i18n/data-table";
 import { sortHeader } from "~/components/admin/resource/columns";
 import { DataTableToolbar, IndexBulkBar } from "~/components/admin/data-table/DataTableToolbar";
 import { useServerTable } from "~/components/admin/data-table/useServerTable";
@@ -193,7 +194,7 @@ export function VariantName({ productId, productName, optionLabel }: {
       to={`/admin/products/${productId}/edit`}
       className="group block min-w-0 py-0.5 sm:pointer-fine:py-0"
     >
-      <span title={productName ?? t("unknownProduct")} className="block h-lh truncate font-medium group-hover:underline">
+      <span title={productName ?? t("unknownProduct")} className="block font-medium break-words group-hover:underline max-sm:line-clamp-2 sm:h-lh sm:truncate">
         {productName ?? t("unknownProduct")}
       </span>
       <span title={optionLabel ?? undefined} className="block h-lh truncate text-muted-foreground">{optionLabel}</span>
@@ -212,6 +213,7 @@ interface VariantsTabProps {
 export function VariantsTab({ filters, onFiltersChange, onSelectionChange }: VariantsTabProps) {
   const t = useMessages(inventoryMessages);
   const r = useMessages(resourceMessages);
+  const tableCopy = useMessages(dataTableMessages);
   const queryClient = useQueryClient();
   const { inventory: permissions } = useCatalogActionPermissions();
   const { fmt } = useCurrency();
@@ -248,22 +250,26 @@ export function VariantsTab({ filters, onFiltersChange, onSelectionChange }: Var
 
   const canAdjustStock = permissions.canAdjustStock;
   const showCosts = permissions.canViewCosts;
-  const adjustActions = useCallback((variant: InventoryVariant) => canAdjustStock ? (
+  // On a phone card copying the SKU joins the menu (the table's cell copies on hover).
+  const rowActions = useCallback((variant: InventoryVariant, { copy = false } = {}) => canAdjustStock ? (
     <DataTableRowActions
       menuLabel={r("actionsFor", {
         name: [variant.productName ?? variant.sku, variant.optionLabel].filter(Boolean).join(" · "),
       })}
-      extraActions={[{
-        label: t("adjust"),
-        onClick: (opener) => {
-          adjustOpener.current = opener ?? null;
-          setAdjusting(variant);
-          setAdjustSession((session) => session + 1);
-          setAdjustOpen(true);
+      extraActions={[
+        {
+          label: t("adjust"),
+          onClick: (opener?: HTMLElement) => {
+            adjustOpener.current = opener ?? null;
+            setAdjusting(variant);
+            setAdjustSession((session) => session + 1);
+            setAdjustOpen(true);
+          },
         },
-      }]}
+        ...(copy ? [{ label: tableCopy("copy", { value: variant.sku }), onClick: () => void navigator.clipboard?.writeText(variant.sku) }] : []),
+      ]}
     />
-  ) : null, [canAdjustStock, r, t]);
+  ) : null, [canAdjustStock, r, t, tableCopy]);
 
   // Stable columns keep TanStack's cells, so rows re-render only when their variant changes.
   const columns = useMemo<ColumnDef<InventoryVariant, unknown>[]>(() => [
@@ -329,10 +335,10 @@ export function VariantsTab({ filters, onFiltersChange, onSelectionChange }: Var
     },
     {
       id: "actions",
-      cell: ({ row }) => adjustActions(row.original),
+      cell: ({ row }) => rowActions(row.original),
       enableSorting: false,
     },
-  ], [adjustActions, filterLocation, permissions.canSetAlertLevels, r, showCosts, storeLevel, t]);
+  ], [rowActions, filterLocation, permissions.canSetAlertLevels, r, showCosts, storeLevel, t]);
 
   const { table, pagination, isFetching, isLoading, error, refetch, selectedIds, selectedRows, clearSelection } = useServerTable<InventoryVariant>({
     columns,
@@ -380,7 +386,8 @@ export function VariantsTab({ filters, onFiltersChange, onSelectionChange }: Var
         </span>
         <div className="min-w-0 flex-1 space-y-1">
           <VariantCell variant={variant} />
-          <IdText value={variant.sku} copy className="text-muted-foreground" />
+          {/* Without a menu to hold it, the card keeps the copy button. */}
+          <IdText value={variant.sku} copy={!canAdjustStock} className="text-muted-foreground" />
           <div className="flex min-w-0 items-center gap-2">
             <StockBadge variant={variant} storeLevel={storeLevel} />
             <AvailableBreakdown variant={variant} storeLevel={storeLevel} canSetLevel={permissions.canSetAlertLevels} summary={t("availableCount", { count: variant.available })}>
@@ -399,7 +406,7 @@ export function VariantsTab({ filters, onFiltersChange, onSelectionChange }: Var
             ].filter(Boolean).join(" · ")}
           </p>
         </div>
-        <div className="self-center">{adjustActions(variant)}</div>
+        <div className="-my-1 self-start">{rowActions(variant, { copy: true })}</div>
       </div>
     );
   };

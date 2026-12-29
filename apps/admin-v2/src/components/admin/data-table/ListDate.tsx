@@ -18,7 +18,7 @@ function storeDay(date: Date, timeZone: string): { day: number; year: string } {
 /**
  * Shopify's list date, in store time: "Just now", "41 min ago", "Today at
  * 3:42 PM", "Yesterday at 3:42 PM", the weekday within the last week
- * ("Wednesday at 3:42 PM"), then "Oct 3 at 3:42 PM", and "Oct 3, 2025" for
+ * ("Wed at 3:42 PM"), then "Oct 3 at 3:42 PM", and "Oct 3, 2025" for
  * another year.
  */
 export function listDateLabel(date: Date, now: Date, t: Translate): string {
@@ -32,7 +32,7 @@ export function listDateLabel(date: Date, now: Date, t: Translate): string {
   const days = today.day - then.day;
   if (days === 0) return t("todayAt", { time });
   if (days === 1) return t("yesterdayAt", { time });
-  if (days > 1 && days < 7) return t("dateAt", { date: formatDateTime(date, { weekday: "long" }), time });
+  if (days > 1 && days < 7) return t("dateAt", { date: formatDateTime(date, { weekday: "short" }), time });
   if (then.year === today.year) return t("dateAt", { date: formatDateTime(date, { month: "short", day: "numeric" }), time });
   // An order from another year is told by its date; the time is on hover.
   return formatDateTime(date, { month: "short", day: "numeric", year: "numeric" });
@@ -57,7 +57,7 @@ function subscribe(listener: () => void): () => void {
 }
 
 /** The widest label and the cell's padding, by dashboard language (`list-layout.test.tsx`). */
-export const LIST_DATE_WIDTH = { en: 164, bn: 132 } as const;
+export const LIST_DATE_WIDTH = { en: 166, bn: 116 } as const;
 
 /** A list's created or updated date (`listDateLabel`), the full date and time on hover. */
 export function ListDate({ value, className, compact = false }: { value: Timestamp; className?: string; compact?: boolean }) {

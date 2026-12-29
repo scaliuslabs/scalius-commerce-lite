@@ -620,6 +620,7 @@ export function describeValue(draft: DiscountDraft, currencyCode: string, format
     : format.money(draft.value);
   if (draft.type === "shipping") return { key: "type_shipping" };
   if (draft.type === "order") return { key: "listValueOrder", vars: { value } };
+  if (draft.type === "products" && draft.appliesTo.ids.length === 0) return { key: "summaryOff", vars: { value } };
   if (draft.type === "products") return { key: "listValueProducts", vars: { value, scope: format.scope(draft.appliesTo) } };
   const get = format.number(draft.getQuantity);
   // A partial gift names its discount, so "Buy 1 get 1" always means free.

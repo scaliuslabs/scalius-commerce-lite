@@ -3,7 +3,7 @@
 // The editor of a draft is stock-document-editor.tsx; receiving is ReceiveDocument.tsx.
 import { useState, type ReactNode } from "react";
 import { useSuspenseQuery, type UseSuspenseQueryOptions } from "@tanstack/react-query";
-import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
+import { Card, CardContent, CardHeader, CardRow, CardTitle } from "~/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table";
 import { useIsMobile } from "~/hooks/use-mobile";
 import { useMessages } from "~/i18n";
@@ -85,13 +85,14 @@ export function DocumentColumns({ main, side }: { main: ReactNode; side: ReactNo
 
 export function NotesCard({ notes }: { notes: string | null }) {
   const t = useMessages(purchasingMessages);
+  if (!notes) return <CardRow title={t("notes")} note={t("none")} />;
   return (
     <Card>
       <CardHeader>
         <CardTitle>{t("notes")}</CardTitle>
       </CardHeader>
       <CardContent>
-        <p className={notes ? "whitespace-pre-wrap break-words text-body" : "text-body text-muted-foreground"}>{notes ?? t("none")}</p>
+        <p className="whitespace-pre-wrap break-words text-body">{notes}</p>
       </CardContent>
     </Card>
   );

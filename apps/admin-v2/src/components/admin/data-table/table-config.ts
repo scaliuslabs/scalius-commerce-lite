@@ -34,10 +34,11 @@ export interface ServerColumnMeta {
    */
   keep?: boolean;
   /**
-   * A stand-in for these columns (ids), shown in their place when the table
-   * is too narrow for them side by side but has room for this one (Shopify
-   * folds Payment and Fulfillment into one cell). It is not in the column
-   * menu: it follows the columns it stands for.
+   * A stand-in for these columns (ids): the two lines of one cell, shown in
+   * their place where that keeps a column of at least this one's `priority`
+   * that would otherwise step aside (an order's date goes under its number, so
+   * its payment stays). Stand-ins fold in the order the list gives them. It is
+   * not in the column menu: it follows the columns it stands for.
    */
   combines?: readonly string[];
   /** Narrowest width (px) the column still reads well at (default 120). */

@@ -221,7 +221,7 @@ export function TaxCollectionCard() {
       {groups.length === 0 ? (
         <StartGroup canEdit={canEdit} onCreated={(id) => setValue("defaultTaxClassId", id)} />
       ) : null}
-      <SettingsField id="tax-default-group" label={t("defaultGroup")} help={t("defaultGroupHelp")}>
+      <SettingsField short id="tax-default-group" label={t("defaultGroup")} help={t("defaultGroupHelp")}>
         <SearchableSelect
           id="tax-default-group"
           aria-describedby="tax-default-group-note"

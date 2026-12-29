@@ -6,7 +6,7 @@
 // that app's data can be deleted from the card above the list.
 import { Suspense, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, MoreHorizontal } from "lucide-react";
+import { ArrowDown, ArrowUp, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import { toast } from "~/lib/toast";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import {
@@ -86,12 +86,8 @@ export function CustomDataSettings() {
       <RemovedAppDataCard show={(group) => group.customFields > 0} />
       <SettingsCard
         id="customData"
-        header={
-          <div className="min-w-0 flex-1 space-y-1">
-            <h2 className="text-heading-sm">{t(`owner.${ownerType}` as CustomFieldMessageKey)}</h2>
-            <p className="text-body text-muted-foreground">{t("fieldCount", { count: definitions.length })}</p>
-          </div>
-        }
+        title={t(`owner.${ownerType}` as CustomFieldMessageKey)}
+        description={t("fieldCount", { count: definitions.length })}
         action={
           <>
             <SearchableSelect
@@ -116,55 +112,54 @@ export function CustomDataSettings() {
           <ul>
             {definitions.map((definition, index) => {
               const own = canWriteCustomFieldNamespace(MERCHANT_CUSTOM_FIELD_WRITER, definition.namespace);
+              // The row opens the field to edit it; reordering and deleting are in its menu.
+              const Row = canEdit && own ? "button" : "div";
               return (
-                <li key={definition.id} className="flex items-start gap-2 border-b border-border px-4 py-3 last:border-b-0">
-                  <div className="min-w-0 flex-1 space-y-0.5">
-                    <p className="flex flex-wrap items-center gap-2">
+                <li key={definition.id} className="flex items-start gap-2 border-b border-border px-4 py-2 last:border-b-0">
+                  <Row
+                    {...(Row === "button" ? { type: "button" as const, onClick: () => setEditing({ definition }) } : {})}
+                    className="min-w-0 flex-1 rounded-md py-1 text-start enabled:hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <span className="flex flex-wrap items-center gap-2">
                       <span className="break-words text-body font-medium">{definition.name}</span>
                       {definition.storefrontVisible ? <Badge variant="info">{t("storefront")}</Badge> : null}
                       {own ? null : <AppOwnerBadge namespace={definition.namespace} managedVariant="secondary" managedLabel={(name) => t("managedBy", { namespace: name })} />}
-                    </p>
-                    <p className="break-words text-body text-muted-foreground">
+                    </span>
+                    <span className="block break-words text-body text-muted-foreground">
                       <code>{definition.namespace}.{definition.key}</code> · {typeLabel(definition)} · {t("valueCount", { count: definition.valueCount })}
-                    </p>
-                    {definition.description ? <p className="break-words text-body text-muted-foreground">{definition.description}</p> : null}
-                  </div>
+                    </span>
+                    {definition.description ? <span className="block break-words text-body text-muted-foreground">{definition.description}</span> : null}
+                  </Row>
                   {canEdit ? (
-                    <div className="flex shrink-0 items-center">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={`${t("moveUp")}: ${definition.name}`}
-                        disabled={index === 0 || reorder.isPending}
-                        onClick={() => move(index, -1)}
-                      >
-                        <ArrowUp aria-hidden="true" />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={`${t("moveDown")}: ${definition.name}`}
-                        disabled={index === definitions.length - 1 || reorder.isPending}
-                        onClick={() => move(index, 1)}
-                      >
-                        <ArrowDown aria-hidden="true" />
-                      </Button>
-                      {own ? (
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button type="button" variant="ghost" size="icon-sm" aria-label={t("actionsFor", { name: definition.name })}>
-                              <MoreHorizontal aria-hidden="true" />
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            <DropdownMenuItem onSelect={() => setEditing({ definition })}>{t("edit")}</DropdownMenuItem>
-                            <DropdownMenuItem onSelect={() => setDeleting(definition)}>{t("delete")}</DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      ) : null}
-                    </div>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button type="button" variant="ghost" size="icon-sm" aria-label={t("actionsFor", { name: definition.name })}>
+                          <MoreHorizontal aria-hidden="true" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        {own ? (
+                          <DropdownMenuItem onSelect={() => setEditing({ definition })}>
+                            <Pencil aria-hidden="true" className="me-2 h-3.5 w-3.5" />
+                            {t("edit")}
+                          </DropdownMenuItem>
+                        ) : null}
+                        <DropdownMenuItem disabled={index === 0 || reorder.isPending} onSelect={() => move(index, -1)}>
+                          <ArrowUp aria-hidden="true" className="me-2 h-3.5 w-3.5" />
+                          {t("moveUp")}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem disabled={index === definitions.length - 1 || reorder.isPending} onSelect={() => move(index, 1)}>
+                          <ArrowDown aria-hidden="true" className="me-2 h-3.5 w-3.5" />
+                          {t("moveDown")}
+                        </DropdownMenuItem>
+                        {own ? (
+                          <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(definition)}>
+                            <Trash2 aria-hidden="true" className="me-2 h-3.5 w-3.5" />
+                            {t("delete")}
+                          </DropdownMenuItem>
+                        ) : null}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   ) : null}
                 </li>
               );

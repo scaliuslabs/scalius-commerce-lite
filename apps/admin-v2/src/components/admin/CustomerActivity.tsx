@@ -1,4 +1,5 @@
 import { InlineError } from "~/components/admin/states/InlineError";
+import { OrderRow } from "~/components/admin/shared/OrderRow";
 import { useActorText } from "~/components/admin/shared/ActorName";
 import { Fragment, type ReactNode } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
@@ -7,14 +8,10 @@ import { formatPhone } from "~/lib/phone-display";
 import { formatOrderNumber } from "~/lib/order-number";
 import { unixToDate } from "@scalius/shared/timestamps";
 import { Button } from "~/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
-import { Badge } from "~/components/ui/badge";
-import { statusBadgeVariant } from "~/components/admin/orderview/status-badges";
-import { orderMessages, orderStatusLabel } from "~/i18n/orders";
+import { Card, CardContent, CardHeader, CardRow, CardTitle } from "~/components/ui/card";
 import { fetchCustomerHistory } from "~/lib/api-query-options/customers";
 import { queryKeys } from "~/lib/query-keys";
 import { useCurrency } from "~/hooks/use-currency";
-import { useOrderCurrency } from "~/hooks/use-order-currency";
 import { formatDateTime, useMessages } from "~/i18n";
 import { customerPageMessages } from "~/i18n/customer-page";
 import { customerChangeAuthor, type Actor } from "~/lib/actor";
@@ -202,9 +199,7 @@ function changedFields(current: Snapshot, previous: Snapshot | undefined) {
 /** Orders and the change log for one customer (Shopify's customer timeline). */
 export function CustomerActivity({ customerId }: { customerId: string }) {
   const t = useMessages(customerPageMessages);
-  const to = useMessages(orderMessages);
   const { fmt } = useCurrency();
-  const { fmtIn } = useOrderCurrency();
   const orders = useInfiniteQuery({
     queryKey: queryKeys.customers.history(customerId, { part: "orders" }),
     queryFn: ({ pageParam }) => fetchCustomerHistory(customerId, { ordersPage: pageParam, ordersLimit: PAGE.orders, historyPage: 1, historyLimit: PAGE.history }),
@@ -255,23 +250,13 @@ export function CustomerActivity({ customerId }: { customerId: string }) {
           ) : (
             <ul className="divide-y border-t">
               {orderRows.map((order) => (
-                <li key={order.id}>
-                  <Link
-                    to="/admin/orders/$orderId"
-                    params={{ orderId: order.id }}
-                    className="flex min-h-11 items-center gap-3 px-4 py-2 text-body hover:bg-muted md:pointer-fine:min-h-10"
-                  >
-                    <span className="min-w-0 flex-1">
-                      {/* Each order keeps the name it was placed with: a guest record can hold orders from different people. */}
-                      <span title={`${formatOrderNumber(order.orderNumber, order.id)} · ${shownText(order.customerName, t("erasedCustomer"))}`} className="block truncate font-medium">
-                        {formatOrderNumber(order.orderNumber, order.id)} · {shownText(order.customerName, t("erasedCustomer"))}
-                      </span>
-                      <span className="block text-muted-foreground">{day(order.createdAt)}</span>
-                    </span>
-                    <Badge variant={statusBadgeVariant(order.status, "order")}>{orderStatusLabel(to, order.status)}</Badge>
-                    <span className="tabular-nums">{fmtIn(order.totalAmount, order.currencyCode)}</span>
-                  </Link>
-                </li>
+                <OrderRow
+                  key={order.id}
+                  order={order}
+                  // Each order keeps the name it was placed with (a guest record can hold orders from different people): said where it is not the customer's, or erased.
+                  name={shownText(order.customerName, "") === first?.customer.name ? undefined : shownText(order.customerName, t("erasedCustomer")) ?? undefined}
+                  placed={day(order.createdAt)}
+                />
               ))}
             </ul>
           )}
@@ -285,12 +270,8 @@ export function CustomerActivity({ customerId }: { customerId: string }) {
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("history")}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {first && changes.length === 0 ? <p className="text-body text-muted-foreground">{t("noHistory")}</p> : null}
+      <CardRow title={t("history")} note={first && changes.length === 0 ? t("noHistory") : undefined}>
+        {changes.length === 0 ? null : <>
           <ol className="space-y-3">
             {changes.map((change, index) => {
               if (change.changeType === "erased") return <ErasedEvent key={change.id} entry={change} />;
@@ -327,8 +308,8 @@ export function CustomerActivity({ customerId }: { customerId: string }) {
               {t("loadMore")}
             </Button>
           ) : null}
-        </CardContent>
-      </Card>
+        </>}
+      </CardRow>
     </>
   );
 }

@@ -58,7 +58,7 @@ export function SwitchedOffServiceList({ kind, services, onTurnedOn }: SwitchedO
                     {t("turnOn")}
                   </Button>
                 ) : canSeeApps && isSuperAdmin ? (
-                  <Button asChild variant="outline" size="sm"><Link to={appProviderSetupPath(service.id)}>{t("setUp", { name })}</Link></Button>
+                  <Button asChild variant="outline" size="sm"><Link to={appProviderSetupPath(service.id)} aria-label={t("setUp", { name })}>{t("setUpShort")}</Link></Button>
                 ) : (
                   <p className="text-body text-muted-foreground">{t("askOwnerToTurnOn")}</p>
                 )}

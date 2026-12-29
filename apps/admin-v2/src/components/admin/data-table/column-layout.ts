@@ -9,8 +9,8 @@ import type { Column, Table, TableRowData } from "./table-config";
  * When the table is narrower than the visible columns need, the lowest
  * priority columns step aside until it fits; the checkbox, the title column,
  * the actions column, money (`meta.money`) and `meta.keep` columns always stay. A stand-in column
- * (`meta.combines`) takes the place of the columns it combines when they no
- * longer fit side by side.
+ * (`meta.combines`) shows two columns as the two lines of one cell where that
+ * keeps a column that would otherwise step aside.
  */
 
 /** A width that differs by dashboard language (Bangla sets the type a size up). */
@@ -23,6 +23,9 @@ export const localeWidth = (width: LocaleWidth): number => (typeof width === "nu
 export const SELECT_COLUMN = "select";
 export const ACTIONS_COLUMN = "actions";
 
+/** The row menu: a 28px button with the cell's 6px and the table's 12px edge. */
+const ACTIONS_WIDTH = 46;
+
 /** A column's share of the layout, from its `meta` (see `ServerColumnMeta`). */
 export interface LayoutColumn {
   id: string;
@@ -32,11 +35,28 @@ export interface LayoutColumn {
   minWidth: number;
   /** Never hidden: the checkbox, the title column, the actions and `meta.keep`. */
   locked: boolean;
+  /** End-aligned: a start-aligned column after it stands further off (T6). */
+  numeric?: boolean;
 }
 
-/** A stand-in's layout and the ids of the columns it shows together. */
-export interface StandInColumn extends LayoutColumn {
+/** A stand-in and the ids of the columns it shows together. */
+export interface StandInColumn {
+  id: string;
+  minWidth: number;
   combines: readonly string[];
+  /** It folds its columns to keep a column of at least this priority. */
+  keeps: number;
+}
+
+/** What `ui/table.tsx` adds before a start-aligned column that follows a number (`ps-5` for the cell's 6px). */
+const AFTER_NUMERIC_PX = 14;
+
+/** The width a row of columns needs: their minimums and the room after each number. */
+export function neededWidth(columns: readonly LayoutColumn[]): number {
+  return columns.reduce((sum, column, index) => {
+    const after = columns[index - 1]?.numeric && !column.numeric && column.id !== ACTIONS_COLUMN;
+    return sum + column.minWidth + (after ? AFTER_NUMERIC_PX : 0);
+  }, 0);
 }
 
 export interface SavedLayout {
@@ -96,28 +116,39 @@ export function resolveOrder(defaults: readonly string[], saved: readonly string
 export function fitColumns(columns: readonly LayoutColumn[], width: number, extra = 0): Set<string> {
   const hidden = new Set<string>();
   if (!(width > 0)) return hidden;
-  let needed = columns.reduce((sum, column) => sum + column.minWidth, 0);
   let more = extra;
   const candidates = columns
     .map((column, index) => ({ column, index }))
     .filter(({ column }) => !column.locked)
     .sort((left, right) => left.column.priority - right.column.priority || right.index - left.index);
   for (const { column } of candidates) {
-    if (needed <= width) {
+    if (neededWidth(columns.filter(({ id }) => !hidden.has(id))) <= width) {
       if (more <= 0) break;
       more -= 1;
     }
     hidden.add(column.id);
-    needed -= column.minWidth;
   }
   return hidden;
 }
 
+/** `columns` with a stand-in in the place of the first column it shows: as lasting as the longest-lasting of them. */
+function fold(columns: readonly LayoutColumn[], { id, minWidth, combines }: StandInColumn): LayoutColumn[] {
+  const parts = columns.filter((column) => combines.includes(column.id));
+  const standIn: LayoutColumn = {
+    id,
+    minWidth,
+    priority: Math.max(...parts.map((part) => part.priority)),
+    locked: parts.some((part) => part.locked),
+    numeric: parts.some((part) => part.numeric),
+  };
+  return columns.flatMap((column) => (column === parts[0] ? [standIn] : parts.includes(column) ? [] : [column]));
+}
+
 /**
- * `fitColumns` with stand-ins: when a column a stand-in combines has to step
- * aside, the stand-in replaces all of them (at the first one's place) if that
- * keeps more of them shown. Returns the columns in their final order and the
- * ones to hide.
+ * `fitColumns` with stand-ins: they fold two columns into the two lines of one
+ * cell, in the order given, as far as each fold brings back a column that
+ * matters (`keeps`) and no further. Returns the columns in their final order
+ * and the ones to hide.
  */
 export function fitWithStandIns(
   columns: readonly LayoutColumn[],
@@ -125,22 +156,18 @@ export function fitWithStandIns(
   width: number,
   extra = 0,
 ): { columns: LayoutColumn[]; hidden: Set<string> } {
-  let current = [...columns];
-  let hidden = fitColumns(current, width, extra);
+  const lay = (placed: LayoutColumn[], shownIn: ReadonlyMap<string, string>) => ({ columns: placed, hidden: fitColumns(placed, width, extra), shownIn });
+  const missing = ({ hidden, shownIn }: ReturnType<typeof lay>, keeps: number) =>
+    columns.filter((column) => column.priority >= keeps && hidden.has(shownIn.get(column.id) ?? column.id)).length;
+  let current = lay([...columns], new Map());
+  let best = current;
   for (const standIn of standIns) {
-    const parts = standIn.combines;
-    if (!parts.every((id) => current.some((column) => column.id === id))) continue;
-    if (!parts.some((id) => hidden.has(id))) continue;
-    const at = current.findIndex((column) => parts.includes(column.id));
-    const merged = current.filter((column) => !parts.includes(column.id));
-    merged.splice(at, 0, standIn);
-    const mergedHidden = fitColumns(merged, width, extra);
-    // A stand-in that has to step aside too is worse than one part shown on its own.
-    if (mergedHidden.has(standIn.id) && parts.some((id) => !hidden.has(id))) continue;
-    current = merged;
-    hidden = mergedHidden;
+    const { id, combines, keeps } = standIn;
+    if (!combines.every((part) => current.columns.some((column) => column.id === part))) continue;
+    current = lay(fold(current.columns, standIn), new Map([...current.shownIn, ...combines.map((part) => [part, id] as const)]));
+    if (missing(current, keeps) < missing(best, keeps)) best = current;
   }
-  return { columns: current, hidden };
+  return best;
 }
 
 /** A stand-in column (`meta.combines`): never in the menu, shown only for its columns. */
@@ -161,10 +188,16 @@ export function layoutColumnOf<TData extends TableRowData>(column: Column<TData,
   return {
     id: column.id,
     priority: locked ? Number.POSITIVE_INFINITY : meta?.priority ?? 50,
-    // The row menu is a 28px button with the cell's 6px and the table's 12px edge.
-    minWidth: meta?.minWidth ?? (column.id === SELECT_COLUMN ? PINNED_SELECT_WIDTH : column.id === ACTIONS_COLUMN ? 48 : isPrimaryColumn(column) ? 200 : 120),
+    minWidth: meta?.minWidth ?? (column.id === SELECT_COLUMN ? PINNED_SELECT_WIDTH : column.id === ACTIONS_COLUMN ? ACTIONS_WIDTH : isPrimaryColumn(column) ? 200 : 120),
     locked,
+    numeric: Boolean(meta?.numeric || meta?.money),
   };
+}
+
+/** A stand-in's layout facts, from its `meta`. */
+export function standInOf<TData extends TableRowData>(column: Column<TData, unknown>): StandInColumn {
+  const meta = column.columnDef.meta;
+  return { id: column.id, minWidth: meta?.minWidth ?? 120, combines: meta?.combines ?? [], keeps: meta?.priority ?? 0 };
 }
 
 /** Whether the merchant may move or hide this column in the column menu. */
@@ -241,7 +274,7 @@ export function useColumnLayout<TData extends TableRowData>(
   const fitted = useMemo(
     () => fitWithStandIns(
       shown.map(layoutColumnOf),
-      standIns.map((column) => ({ ...layoutColumnOf(column), combines: column.columnDef.meta!.combines! })),
+      standIns.map(standInOf),
       width,
       extra,
     ),

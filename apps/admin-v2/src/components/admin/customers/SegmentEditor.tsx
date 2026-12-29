@@ -6,7 +6,7 @@ import { Plus } from "lucide-react";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import { CUSTOMER_SEGMENT_FIELDS, type CustomerSegmentField } from "@scalius/shared/customer-marketing";
 import { Button } from "~/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
+import { Card, CardContent, CardHeader, CardRow, CardTitle } from "~/components/ui/card";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -37,7 +37,7 @@ import { customerSegmentQueryOptions, type CustomerSegment } from "~/lib/api-que
 import { queryKeys } from "~/lib/query-keys";
 import { useMessages } from "~/i18n";
 import { customerSegmentMessages, type CustomerSegmentMessageKey } from "~/i18n/customer-segments";
-import { fieldErrorMessages, saveBarMessages } from "~/i18n/save-bar";
+import { fieldErrorMessages } from "~/i18n/save-bar";
 import { DeleteSegmentDialog, useSegmentExport } from "./segment-actions";
 import { SegmentConditionRow, conditionNoteId, conditionProblemText } from "./SegmentConditionRow";
 import { SegmentPreview } from "./SegmentPreview";
@@ -79,7 +79,6 @@ const segmentBody = (draft: SegmentDraft) => ({
 
 function SegmentEditorPage({ segment }: { segment: CustomerSegment | null }) {
   const t = useMessages(customerSegmentMessages);
-  const bar = useMessages(saveBarMessages);
   const fieldError = useMessages(fieldErrorMessages);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -207,9 +206,12 @@ function SegmentEditorPage({ segment }: { segment: CustomerSegment | null }) {
                 </CardContent>
               </Card>
 
-              <Card>
-                <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
-                  <CardTitle>{t("filters")}</CardTitle>
+              <CardRow
+                title={t("filters")}
+                note={draft.conditions.length === 0
+                  ? <p className={revealed ? "text-destructive" : undefined}>{revealed ? t("needFilter") : t("noFilters")}</p>
+                  : undefined}
+                action={
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button id="segment-add-filter" type="button" variant="outline" size="sm" disabled={!canEdit || full}>
@@ -225,8 +227,9 @@ function SegmentEditorPage({ segment }: { segment: CustomerSegment | null }) {
                       ))}
                     </DropdownMenuContent>
                   </DropdownMenu>
-                </CardHeader>
-                <CardContent className="space-y-4">
+                }
+              >
+                {draft.conditions.length === 0 ? null : <div className="space-y-4">
                   {draft.conditions.length > 1 ? (
                     <fieldset className="flex flex-wrap items-center gap-x-4 gap-y-2">
                       <legend className="sr-only">{t("matchLabel")}</legend>
@@ -245,50 +248,35 @@ function SegmentEditorPage({ segment }: { segment: CustomerSegment | null }) {
                       </RadioGroup>
                     </fieldset>
                   ) : null}
-                  {draft.conditions.length === 0 ? (
-                    <p className={revealed ? "text-body text-destructive" : "text-body text-muted-foreground"}>
-                      {revealed ? t("needFilter") : t("noFilters")}
-                    </p>
-                  ) : (
-                    <ul>
-                      {draft.conditions.map((condition) => (
-                        <SegmentConditionRow
-                          key={condition.key}
-                          condition={condition}
-                          problem={problems[condition.key]}
-                          showProblem={revealed}
-                          disabled={!canEdit}
-                          customerFields={customerFields}
-                          onChange={(next) => update({
-                            conditions: draft.conditions.map((row) => (row.key === next.key ? next : row)),
-                          })}
-                          onRemove={() => update({ conditions: draft.conditions.filter((row) => row.key !== condition.key) })}
-                        />
-                      ))}
-                    </ul>
-                  )}
+                  <ul>
+                    {draft.conditions.map((condition) => (
+                      <SegmentConditionRow
+                        key={condition.key}
+                        condition={condition}
+                        problem={problems[condition.key]}
+                        showProblem={revealed}
+                        disabled={!canEdit}
+                        customerFields={customerFields}
+                        onChange={(next) => update({
+                          conditions: draft.conditions.map((row) => (row.key === next.key ? next : row)),
+                        })}
+                        onRemove={() => update({ conditions: draft.conditions.filter((row) => row.key !== condition.key) })}
+                      />
+                    ))}
+                  </ul>
                   {full ? <p className="text-body text-muted-foreground">{t("filterLimit", { count: SEGMENT_CONDITIONS_MAX })}</p> : null}
-                </CardContent>
-              </Card>
+                </div>}
+              </CardRow>
             </div>
             <div className="min-w-0 space-y-4">
               <SegmentPreview definition={definition} />
             </div>
           </div>
         </fieldset>
-        {canEdit ? (
-          <div className="flex flex-wrap justify-between gap-2 border-t pt-4">
-            {segment ? (
-              <Button type="button" variant="destructive" onClick={() => setDeleting(true)}>{t("delete")}</Button>
-            ) : <span />}
-            <Button
-              type="button"
-              loading={Boolean(scope?.busy)}
-              disabled={!scope?.dirty}
-              onClick={() => void scope?.saveAll()}
-            >
-              {bar("save")}
-            </Button>
+        {/* Saving is the save bar's alone (P4); what is left here is deleting. */}
+        {canEdit && segment ? (
+          <div className="border-t pt-4">
+            <Button type="button" variant="destructive" onClick={() => setDeleting(true)}>{t("delete")}</Button>
           </div>
         ) : null}
       </div>

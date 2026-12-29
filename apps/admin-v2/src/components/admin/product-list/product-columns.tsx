@@ -79,7 +79,7 @@ function PriceText({ product, fmt }: { product: ProductListItem; fmt: (price: nu
       {range.compareAt !== null && range.from === range.to ? (
         <> <s className="text-muted-foreground">{fmt(range.compareAt)}</s></>
       ) : null}
-      {product.hasVariantDiscount ? <div className="text-muted-foreground">{t("saleOnSome")}</div> : null}
+      {product.hasVariantDiscount ? <div className="text-muted-foreground in-data-row-card:hidden">{t("saleOnSome")}</div> : null}
     </div>
   );
 }
@@ -87,16 +87,17 @@ function PriceText({ product, fmt }: { product: ProductListItem; fmt: (price: nu
 /**
  * Each column's layout: `minWidth` is the widest its content gets in the
  * dashboard's language plus the cell's 6px each side (`list-layout.test.tsx` measures
- * it); `maxWidth` caps free text, cut there with the whole value on hover.
+ * it); `maxWidth` caps free text, cut there with the whole value on hover. A
+ * phone card says the status, the stock and the price.
  */
 export const PRODUCT_COLUMN_LAYOUT = {
   name: { mobile: "primary", minWidth: 216 },
   status: { mobile: "status", priority: 90, minWidth: 72 },
   // "497 available for 20 variants" shows whole where the window has room (`list-layout.test.tsx`).
   inventory: { mobile: "secondary", priority: 70, maxWidth: 196, minWidth: 208 },
-  category: { mobile: "secondary", priority: 40, maxWidth: 140, minWidth: 152 },
-  price: { mobile: "secondary", numeric: true, priority: 80, minWidth: { en: 220, bn: 228 } },
-  channels: { mobile: "secondary", priority: 30, minWidth: { en: 92, bn: 128 } },
+  category: { priority: 40, maxWidth: 140, minWidth: 152 },
+  price: { mobile: "secondary", numeric: true, named: true, priority: 80, minWidth: { en: 220, bn: 228 } },
+  channels: { priority: 30, minWidth: { en: 92, bn: 128 } },
 } as const;
 
 /** "3 of 4" sales channels, each named on hover; "None" when the product is on none (MARKETS-DESIGN D6). */

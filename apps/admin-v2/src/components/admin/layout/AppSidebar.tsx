@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useLocation, useRouter } from "@tanstack/react-router";
-import { ChevronRight, Eye, PanelLeft, X } from "lucide-react";
+import { ChevronRight, Eye, Menu, PanelLeft, X } from "lucide-react";
 import { cn } from "@scalius/shared/utils";
 import type { UserMenuUser } from "@/components/auth/UserMenu";
 import { InboxNavBadge, useInboxUnread } from "~/components/admin/inbox/InboxNavBadge";
@@ -10,7 +10,7 @@ import { useStorefrontUrl } from "~/hooks/use-storefront-url";
 import { useMessages } from "~/i18n";
 import { shellMessages } from "~/i18n/shell";
 import { SETTINGS_ITEM, activeNavChild, isSectionActive, matchesPath, type VisibleNavItem } from "./AdminNav";
-import { NAV_ICON_BUTTON, NAV_ROW, NAV_PANEL_QUERY } from "./nav-button";
+import { NAV_ICON_BUTTON, NAV_ROW, NAV_PANEL_QUERY, NAV_RAIL_QUERY } from "./nav-button";
 import { ariaKeys } from "./shortcuts";
 import { Mark, Wordmark } from "./brand";
 import { ShellLink } from "./ShellLink";
@@ -37,13 +37,14 @@ function historyIndex(state: unknown): number {
 }
 
 /**
- * Shopify's navigation on the near-black frame. From 1100px: a 240px panel
+ * Shopify's navigation on the near-black frame. From 984px: a 216px panel
  * (wordmark and collapse button, the sections, Settings) or, collapsed with ⌘B,
  * a 56px icon rail with tooltips; on both, a section with sub-pages opens a
  * flyout of them (NavFlyouts.tsx);
- * Settings swaps the panel for the settings list beside the rail. Narrower
- * (phones, tablets, a 1024px laptop) the same panel is a drawer that lists every
- * section with its sub-pages open (no accordions). Between states the
+ * Settings swaps the panel for the settings list beside the rail. From 824px
+ * only the rail has room: its Menu button opens the panel as a drawer over the
+ * page. Narrower (phones, upright tablets) there is the drawer alone, which lists
+ * every section with its sub-pages open (no accordions). Between states the
  * canvas' start edge slides (`useColumnSlide`, NavFlyouts.tsx) and a new
  * panel slides in; neither moves on first paint.
  * Search, notifications and the store menu live in the canvas' top bar.
@@ -54,8 +55,9 @@ export function AppSidebar({ nav, user, showSettings }: SidebarProps) {
   const path = useLocation({ select: (location) => location.pathname });
   const { collapsed, drawerOpen, setDrawerOpen } = useShell();
   const desktop = useMediaQuery(NAV_PANEL_QUERY);
+  const railFits = useMediaQuery(NAV_RAIL_QUERY);
   const inSettings = matchesPath(path, SETTINGS_ITEM.to);
-  const panelKey = inSettings ? "settings" : collapsed ? null : "main";
+  const panelKey = !desktop ? null : inSettings ? "settings" : collapsed ? null : "main";
 
   // Panels animate in only after the first change, never on page load.
   const firstPanel = useRef(panelKey);
@@ -73,10 +75,10 @@ export function AppSidebar({ nav, user, showSettings }: SidebarProps) {
     else void router.navigate({ to: "/admin" });
   };
 
-  const navState = inSettings ? "settings" : collapsed ? "rail" : "panel";
+  const navState = panelKey === "settings" ? "settings" : panelKey ? "panel" : "rail";
   const frame = useRef<HTMLDivElement>(null);
   const closeDrawer = () => setDrawerOpen(false);
-  // The panel takes over from 1100px: the drawer closes, so narrowing again (or turning a tablet) never reopens it.
+  // The panel takes over from 984px: the drawer closes, so narrowing again (or turning a tablet) never reopens it.
   useEffect(() => {
     if (desktop) setDrawerOpen(false);
   }, [desktop, setDrawerOpen]);
@@ -89,29 +91,29 @@ export function AppSidebar({ nav, user, showSettings }: SidebarProps) {
       <MainPanel nav={nav} showSettings={showSettings} onClose={drawer ? closeDrawer : undefined} />
     );
 
-  if (!desktop) {
-    return (
-      <Suspense fallback={null}>
-        <SidebarMobileSheet open={drawerOpen} onOpenChange={setDrawerOpen} label={inSettings ? t("settings") : t("mainNavigation")}>
-          {panel(true)}
-        </SidebarMobileSheet>
-      </Suspense>
-    );
-  }
+  const drawer = desktop ? null : (
+    <Suspense fallback={null}>
+      <SidebarMobileSheet open={drawerOpen} onOpenChange={setDrawerOpen} label={inSettings ? t("settings") : t("mainNavigation")}>
+        {panel(true)}
+      </SidebarMobileSheet>
+    </Suspense>
+  );
+  if (!desktop && !railFits) return drawer;
   return (
     <>
+      {drawer}
       <div
         ref={frame}
         data-nav=""
         data-nav-state={navState}
-        className={cn("flex h-full shrink-0 overflow-clip print:hidden", inSettings ? "w-74" : collapsed ? "w-14" : "w-60")}
+        className={cn("flex h-full shrink-0 overflow-clip print:hidden", navState === "settings" ? "w-68" : navState === "rail" ? "w-14" : "w-54")}
       >
-        {inSettings || collapsed ? <Rail nav={nav} showSettings={showSettings} inSettings={inSettings} /> : null}
+        {navState === "panel" ? null : <Rail nav={nav} showSettings={showSettings} inSettings={inSettings} opensDrawer={!desktop} />}
         {panelKey ? (
           <nav
             key={panelKey}
             aria-label={inSettings ? t("settings") : t("mainNavigation")}
-            className={cn("flex h-full w-60 shrink-0 flex-col", changed && "motion-safe:animate-panel-in")}
+            className={cn("flex h-full w-54 shrink-0 flex-col", changed && "motion-safe:animate-panel-in")}
           >
             {panel(false)}
           </nav>
@@ -300,17 +302,22 @@ function InboxRailIcon(props: { item: VisibleNavItem; current: boolean }) {
 /**
  * The collapsed navigation: every section as an icon, groups set apart by a
  * rule. A section with sub-pages shows them in a flyout, the others a
- * tooltip (both NavFlyouts.tsx).
+ * tooltip (both NavFlyouts.tsx). `opensDrawer`: the window has no room for the
+ * panel, so the top button opens it over the page.
  */
-function Rail({ nav, showSettings, inSettings }: { nav: VisibleNavItem[]; showSettings: boolean; inSettings: boolean }) {
+function Rail({ nav, showSettings, inSettings, opensDrawer }: { nav: VisibleNavItem[]; showSettings: boolean; inSettings: boolean; opensDrawer: boolean }) {
   const t = useMessages(shellMessages);
   const path = useLocation({ select: (location) => location.pathname });
-  const { toggleCollapsed } = useShell();
+  const { toggleCollapsed, drawerOpen, setDrawerOpen } = useShell();
   let lastGroup: string | undefined;
   return (
     <nav aria-label={t("mainNavigation")} className="flex h-full w-14 shrink-0 flex-col items-center pb-2">
       <div className="flex h-14 shrink-0 items-center">
-        {inSettings ? (
+        {opensDrawer ? (
+          <button type="button" data-tip="" onClick={() => setDrawerOpen(true)} aria-label={t("toggleSidebar")} aria-expanded={drawerOpen} className={NAV_ICON_BUTTON}>
+            <Menu aria-hidden />
+          </button>
+        ) : inSettings ? (
           <ShellLink to="/admin" current={false} aria-label={t("home")} className={NAV_ICON_BUTTON}>
             <Mark />
           </ShellLink>

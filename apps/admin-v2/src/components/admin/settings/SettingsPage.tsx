@@ -141,12 +141,8 @@ export function SettingsCard({
         {header || title || description || action ? (
           <CardHeading
             action={action}
-            heading={header ?? (
-              <div className="space-y-1">
-                {title ? <h2 className="text-heading-sm">{title}</h2> : null}
-                {description ? <p className="text-body text-muted-foreground">{description}</p> : null}
-              </div>
-            )}
+            heading={header ?? (title ? <h2 className="text-heading-sm">{title}</h2> : null)}
+            description={header || !description ? undefined : <p>{description}</p>}
           />
         ) : null}
         {children ? <div className={cn("space-y-4 px-4 pb-4", !(header || title || description || action) && "pt-4")}>{children}</div> : null}
@@ -176,6 +172,7 @@ export function SettingsField({
   help,
   error,
   optional,
+  short,
   showNow,
   children,
 }: {
@@ -185,6 +182,8 @@ export function SettingsField({
   error?: ReactNode;
   /** Adds "(optional)" after the label. */
   optional?: boolean;
+  /** A short value's width (`Field`'s `short`). */
+  short?: boolean;
   /** Shows `error` at once, before the merchant touches the field (a value already saved that is no longer accepted). */
   showNow?: boolean;
   children: ReactNode;
@@ -218,6 +217,7 @@ export function SettingsField({
       label={label}
       help={help}
       optional={optional}
+      short={short}
       error={shown}
       noteId={`${id}-note`}
       announceError
@@ -247,7 +247,7 @@ export function SettingsRow({
     >
       <span className="min-w-0 flex-1">
         <span className="block text-body font-medium">{label}</span>
-        {value ? <span className="block truncate text-body text-muted-foreground" title={typeof value === "string" ? value : undefined}>{value}</span> : null}
+        {value ? <span className="line-clamp-2 break-words text-body text-muted-foreground" title={typeof value === "string" ? value : undefined}>{value}</span> : null}
       </span>
       <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
     </button>

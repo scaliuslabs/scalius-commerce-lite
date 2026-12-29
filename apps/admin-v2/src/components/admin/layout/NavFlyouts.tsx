@@ -86,7 +86,7 @@ function useColumnSlide(frame: RefObject<HTMLElement | null>, state: string) {
 }
 
 /**
- * The desktop navigation's overlays, for the rail and the 240px panel alike,
+ * The desktop navigation's overlays, for the rail and the panel alike,
  * loaded with the navigation: Shopify's flyouts and the tooltip.
  *
  * A section with sub-pages (`data-flyout`: every rail section that has them,

@@ -75,7 +75,7 @@ export function ContentList({ type, search }: { type: ContentType; search: Retur
       meta: { mobile: "primary", minWidth: 220 },
       cell: ({ row }) => (
         <>
-          <ResourceRowLink to={search.trashed ? undefined : editTo(row.original)}>{row.original.title}</ResourceRowLink>
+          <ResourceRowLink to={search.trashed ? undefined : editTo(row.original)} lines={isShadowed(row.original) ? 1 : 2}>{row.original.title}</ResourceRowLink>
           {/* A page saved before the store claimed its address is shadowed by the store's own page. */}
           {isShadowed(row.original) ? <p className="truncate text-body text-muted-foreground" title={t("unreachable")}>{t("unreachable")}</p> : null}
         </>
@@ -109,7 +109,7 @@ export function ContentList({ type, search }: { type: ContentType; search: Retur
   return (
     <ResourceListPage<PageListItem>
       title={isBlog ? t("blogPosts") : t("pages")}
-      actions={hasPermission(PERMISSIONS.PAGES_CREATE) ? (
+      primaryAction={hasPermission(PERMISSIONS.PAGES_CREATE) ? (
         <Button asChild>
           <Link to={isBlog ? "/admin/articles/new" : "/admin/pages/new"}>{isBlog ? t("addBlogPost") : t("addPage")}</Link>
         </Button>

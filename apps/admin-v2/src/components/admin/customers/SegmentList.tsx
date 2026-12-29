@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import { RowLink } from "~/components/admin/data-table/RowLink";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { MoreHorizontal, UsersRound } from "lucide-react";
@@ -18,6 +17,7 @@ import { localeWidth } from "~/components/admin/data-table/column-layout";
 import { useTable, type ColumnDef, type PaginationState } from "~/components/admin/data-table/table-config";
 import { EmptyState, FilteredEmptyState } from "~/components/admin/states";
 import { PageHeader } from "~/components/admin/resource/PageHeader";
+import { ResourceRowLink } from "~/components/admin/resource/ResourceListPage";
 import { usePermissions } from "~/contexts/PermissionContext";
 import { customerSegmentsQueryOptions, type CustomerSegment } from "~/lib/api-query-options/customers";
 import { useMessages } from "~/i18n";
@@ -70,13 +70,7 @@ export function SegmentList() {
           || (segment.promotionCount === 1 ? t("usedByOne") : segment.promotionCount > 1 ? t("usedBy", { count: segment.promotionCount }) : "");
         return (
           <span className="block min-w-0">
-            <RowLink
-              to={`/admin/customers/segments/${segment.id}`}
-              title={segment.name}
-              className="block truncate font-medium text-foreground hover:underline"
-            >
-              {segment.name}
-            </RowLink>
+            <ResourceRowLink to={`/admin/customers/segments/${segment.id}`} lines={1}>{segment.name}</ResourceRowLink>
             {note ? <span title={note} className="block truncate text-muted-foreground">{note}</span> : null}
           </span>
         );
@@ -136,7 +130,7 @@ export function SegmentList() {
 
   return (
     <div className="pb-8">
-      <PageHeader title={t("segments")} actions={nothingYet ? null : create} />
+      <PageHeader title={t("segments")} primaryAction={nothingYet ? null : create} />
       {nothingYet ? (
         <EmptyState icon={UsersRound} title={t("emptyTitle")} description={t("emptyBody")} action={create} />
       ) : (

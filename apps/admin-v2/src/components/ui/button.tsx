@@ -37,6 +37,8 @@ const buttonVariants = cva(
         "icon-sm": "h-11 w-11 sm:pointer-fine:h-7 sm:pointer-fine:w-7",
       },
     },
+    // A link has no edge of its own: its words line up with what is above and below it, at either side of a card.
+    compoundVariants: [{ variant: "link", class: "px-0 sm:px-0" }],
     defaultVariants: {
       variant: "default",
       size: "default",
