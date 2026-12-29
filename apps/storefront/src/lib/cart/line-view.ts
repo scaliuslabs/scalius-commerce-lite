@@ -94,8 +94,6 @@ export interface CartLineView {
    * exactly every unit the store can sell (at least one), never with a wrong N.
    */
   stock: CartLineStock | null;
-  /** The units of the line the subtotal counts (`countableUnits`): fewer than `quantity` over the limit, 0 sold out. */
-  countedQuantity: number;
   /** Its own discount pays the line in full (a free gift, the "get" item of a buy-one-get-one). */
   free: boolean;
   /** The line's amount: its price times its quantity, or zero when free. */
@@ -168,7 +166,6 @@ export function cartLineView(key: string, item: VariantCartItem, context: CartLi
     increaseTo: item.quantity + 1,
     increaseBlocked: limit === "checking" ? "checking" : typeof limit === "number" && item.quantity >= limit ? "at-limit" : null,
     stock: cartLineStock(item.quantity, context.issues ?? [], limit),
-    countedQuantity: countableUnits(item.quantity, context.issues ?? []),
     free,
     linePrice: money(free ? 0 : amount),
     compareAt: free ? money(amount) : null,
@@ -203,8 +200,7 @@ const UNBUYABLE_ISSUE_CODES = new Set<CartValidationIssue["code"]>([
 
 /**
  * The lines an estimate can count: a line the server says can't be bought
- * now (sold out, unavailable) is left out, and a line with fewer units left
- * counts only those. Its offers (a buy-one-get-one) go with it. Checkout
+ * now (sold out, unavailable) is left out. Its offers (a buy-one-get-one) go with it. Checkout
  * still takes nothing until the buyer fixes the line.
  */
 export function estimableCartLines(
@@ -214,27 +210,19 @@ export function estimableCartLines(
   const counted: Record<string, CartItem> = {};
   const leftOut: string[] = [];
   for (const [cartKey, item] of Object.entries(items)) {
-    const units = countableUnits(item.quantity, issues[cartKey] ?? []);
-    if (units === 0) {
-      leftOut.push(item.name);
-      continue;
-    }
-    counted[cartKey] = units < item.quantity ? { ...item, quantity: units } : item;
+    if (lineSells(issues[cartKey] ?? [])) counted[cartKey] = item;
+    else leftOut.push(item.name);
   }
   return { items: counted, leftOut };
 }
 
-/** The units of a line an estimate counts: none when it can't be bought now, at most what is left. */
-function countableUnits(quantity: number, issues: readonly CartValidationIssue[]): number {
-  let units = quantity;
-  for (const issue of issues) {
-    if (UNBUYABLE_ISSUE_CODES.has(issue.code)) return 0;
-    if (issue.code === "quantity_unavailable" && typeof issue.availableQuantity === "number") {
-      units = Math.min(units, Math.max(0, Math.floor(issue.availableQuantity)));
-    }
-  }
-  return units;
-}
+/**
+ * Whether an estimate counts a line: not one that can't be bought now, else as the buyer sees it. A line of 9 where 3
+ * are left reads 9, costs 9 and holds the order back until the buyer takes the 3 (one press under it): counting 3 of
+ * them in silence put a sum on the page that no line on it had.
+ */
+const lineSells = (issues: readonly CartValidationIssue[]): boolean => !issues.some((issue) => UNBUYABLE_ISSUE_CODES.has(issue.code)
+  || (issue.code === "quantity_unavailable" && typeof issue.availableQuantity === "number" && issue.availableQuantity < 1));
 
 /** The amounts under the lines, before delivery: what both cart surfaces show. */
 export interface CartEstimate {

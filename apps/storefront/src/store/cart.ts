@@ -873,6 +873,10 @@ function prepareLines(items: readonly NewCartLine[]) {
   return turn;
 }
 
+/** How many of the line lay in the cart before the last add to it: what an add put in is what the line grew by. */
+let beforeLastAdd: { key: string; quantity: number } | null = null;
+export const quantityBeforeAdd = (key: string): number => (beforeLastAdd?.key === key ? beforeLastAdd.quantity : 0);
+
 /**
  * Adds a line, or adds to the line with the same SKU and the same inputs.
  * The key uses the shared WebCrypto inputs hash, so this is async.
@@ -892,6 +896,7 @@ export async function addToCart(
   const quantity = existingItem
     ? existingItem.quantity + prepared.quantity
     : prepared.quantity;
+  beforeLastAdd = { key: prepared.key, quantity: existingItem?.quantity ?? 0 };
 
   const result = applyLocalLinePatch([
     {
