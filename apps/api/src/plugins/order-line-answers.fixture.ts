@@ -6,7 +6,7 @@ import { expect, it } from "vitest";
 import { eraseCustomer } from "@scalius/core/modules/customers";
 import { recordOrderFulfilment } from "@scalius/core/modules/fulfilment";
 import { findOrderMessageContext } from "@scalius/core/modules/notifications";
-import { issueInvoice, listOrderTimeline, updateOrderStatus } from "@scalius/core/modules/orders";
+import { changeOrderLineAnswers, issueInvoice, listOrderTimeline, updateOrderStatus } from "@scalius/core/modules/orders";
 import { processPaymentConfirmed } from "@scalius/core/modules/payments";
 import { businessDocument } from "@scalius/core/modules/settings";
 import { readOrderRepresentations } from "../events/representations";
@@ -84,9 +84,58 @@ export function orderLineAnswerTests(open: () => Promise<UnpaidCodeStore> | Unpa
     expect(await refused({ colour: "red" })).toMatchObject({ ok: false, status: 400 });
     expect(await refused({ from: day(11) }, { revision: 1 })).toMatchObject({ ok: false, status: 409, error: { code: "order_revision_conflict" } });
     expect(await change(shop, orderId, "item_of_nobody", { from: day(11) })).toMatchObject({ ok: false, status: 404 });
-    // Another app never reaches these answers.
-    expect((await refused({ from: day(11) }, { app: "acme.charges" })).ok).toBe(false);
     expect(await answers(shop, orderId)).toMatchObject({ "acme.rentals.from": day(10), "acme.rentals.to": day(13) });
+  });
+
+  it("never lets another app reach these answers, though it may edit orders as well", async () => {
+    const { shop, orderId, lineId } = await rented({ apps: { "acme.subscriptions": {} } });
+    const other = (operationId: string, input: Record<string, unknown>) => callPluginOperation({
+      pluginId: "acme.subscriptions", version: "1.0.0", operationId, db: shop.db, env: shop.env, ctx: pluginTestCtx(), input: { path: { id: orderId, lineId }, ...input },
+    });
+    const revision = async () => Number((await shop.order(orderId)).version);
+    // The same right to orders: it reads this one and tags it.
+    expect(await other("orders.set_tags", { path: { id: orderId }, body: { tags: ["club"] }, idempotencyKey: "tag-one-1" })).toMatchObject({ ok: true });
+    for (const inputs of [{ from: day(11) }, { from: null }, { "acme.rentals.from": day(11) }]) {
+      const said = await other("orders.update_line_inputs", { body: { expectedRevision: await revision(), inputs }, idempotencyKey: `other-${crypto.randomUUID()}` });
+      expect(said).toMatchObject({ ok: false, status: 400, error: { code: "validation_error", message: "This line carries no such answer of your app." } });
+    }
+    expect(await answers(shop, orderId)).toMatchObject({ "acme.rentals.from": day(10), "acme.rentals.to": day(13) });
+  });
+
+  it("clears an answer once and for all repeats, and lets it be given again", async () => {
+    const { shop, orderId, lineId } = await rented();
+    const revision = async () => Number((await shop.order(orderId)).version);
+    const say = async (answersNow: Record<string, string | null>, expectedVersion?: number) => changeOrderLineAnswers(shop.db, {
+      orderId, orderItemId: lineId, app: { appId: "acme.rentals", inputs: manifest.checkout!.lineInputs as never }, answers: answersNow,
+      expectedVersion: expectedVersion ?? await revision(), keepsPrice: async () => true,
+    });
+    const asRead = await revision();
+    expect(await say({ from: null })).toEqual({ version: asRead + 1, changed: true });
+    expect(await answers(shop, orderId)).toEqual({ "acme.rentals.to": day(13) });
+    // The answer was lost and the same request comes again, under the revision it was made with.
+    expect(await say({ from: null }, asRead)).toEqual({ version: asRead + 1, changed: false });
+    expect(await say({ from: day(11) })).toEqual({ version: asRead + 2, changed: true });
+    expect((await read(shop, orderId)).lines[0]!.properties.filter((entry) => entry.key.startsWith("acme.rentals.")).map((entry) => [entry.key, entry.label, entry.value]))
+      .toEqual([["acme.rentals.from", "From", day(11)], ["acme.rentals.to", "To", day(13)]]);
+    const history = (await listOrderTimeline(shop.db, orderId, "owner")).filter((event) => event.kind === "details_edited").map((event) => (event.data as { answers: unknown[] }).answers[0]);
+    expect(history).toHaveLength(2);
+    expect(history).toEqual(expect.arrayContaining([{ label: "From", from: day(10), to: null }, { label: "From", from: null, to: day(11) }]));
+    // An answer the line was never sold with is not one to give.
+    await expect(say({ colour: "red" })).rejects.toMatchObject({ code: "validation_error" });
+    await expect(say({ colour: null })).rejects.toMatchObject({ code: "validation_error" });
+  });
+
+  it("refuses once a part of the order was sent, and says that", async () => {
+    const shop = await shopWith({ apps: { "acme.rentals": {} } });
+    const two = rent(10, 13);
+    const { quoted, placed: { orderId } } = await buy(shop, "stripe", { items: [{ ...two.items[0]!, quantity: 2 }] });
+    await processPaymentConfirmed(shop.db, { orderId, provider: "stripe", amountMinor: quoted.due.nowMinor, currency: "BDT", providerRef: `all_${orderId}`, secondaryRef: `ch_${orderId}` });
+    await updateOrderStatus(shop.db, orderId, "confirmed");
+    const lineId = await shop.line(orderId);
+    expect(await change(shop, orderId, lineId, { from: day(20), to: day(23) })).toMatchObject({ ok: true });
+    await recordOrderFulfilment(shop.db, orderId, { kind: "ship", requestKey: "send-part-1", lines: [{ itemId: lineId, quantity: 1 }] } as never, { type: "admin", id: null });
+    expect(await change(shop, orderId, lineId, { from: day(24), to: day(27) })).toMatchObject({ status: 409, error: { code: "order_line_locked", details: { reason: "part_sent" } } });
+    expect(await answers(shop, orderId)).toMatchObject({ "acme.rentals.from": day(20) });
   });
 
   it("refuses once the invoice is issued, the goods left, or the order is closed, and says which", async () => {

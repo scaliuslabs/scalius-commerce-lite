@@ -61,9 +61,9 @@ function locked(reason: LockReason): AppError {
 }
 
 /** The entry an answer becomes: checked as checkout checks it, in the words the input has now. */
-function answered(app: AppLineInputs, key: string, value: string | null, current: ResolvedLineProperty): ResolvedLineProperty | null {
+function answered(app: AppLineInputs, key: string, value: string | null): ResolvedLineProperty | null {
     const refuse = (message: string) => new ValidationError(message, { issues: [{ path: ["inputs", key], message }] });
-    const field = withAppLineInputs(null, [app], () => true)?.fields.find((candidate) => candidate.key === current.key);
+    const field = withAppLineInputs(null, [app], () => true)?.fields.find((candidate) => candidate.key === appScopedKey(app.appId, key));
     const declared = app.inputs.find((input) => input.key === key);
     if (!field || !declared) throw refuse("Your app does not declare this input any more.");
     if (value === null || !value.trim()) {
@@ -79,9 +79,10 @@ function answered(app: AppLineInputs, key: string, value: string | null, current
 
 /**
  * Change an app's answers on one line under the order's revision. The same
- * answers again change nothing, so a repeat after a lost response is safe. An
- * answer the line does not carry is refused: a bundle's answers are on one of
- * its lines, and that line is the one to name.
+ * answers again change nothing, so a repeat after a lost response is safe,
+ * one that cleared an answer included. A key the line was never sold with is
+ * refused (one since cleared can be given again): a bundle's answers are on one
+ * of its lines, and that line is the one to name.
  */
 export async function changeOrderLineAnswers(db: Database, input: ChangeLineAnswersInput): Promise<{ version: number; changed: boolean }> {
     const { orderId, app } = input;
@@ -89,27 +90,31 @@ export async function changeOrderLineAnswers(db: Database, input: ChangeLineAnsw
         db.select({ version: orders.version }).from(orders).where(and(eq(orders.id, orderId), isNull(orders.deletedAt))).get(),
         db.select({
             id: orderItems.id, productId: orderItems.productId, variantId: orderItems.variantId, productName: orderItems.productName,
-            variantLabel: orderItems.variantLabel, quantity: orderItems.quantity, unitPriceMinor: orderItems.unitPriceMinor, properties: currentLineEntries,
+            variantLabel: orderItems.variantLabel, quantity: orderItems.quantity, unitPriceMinor: orderItems.unitPriceMinor, properties: currentLineEntries, sold: orderItems.soldProperties,
         }).from(orderItems).where(eq(orderItems.orderId, orderId)).orderBy(orderItems.id).all(),
     ]);
     const row = rows.find((candidate) => candidate.id === input.orderItemId);
     if (!order || !row) throw new NotFoundError("Order line not found");
-    const before = rows.map(({ properties, ...line }): AnsweredLine => ({ ...line, entries: readOrderLineProperties(properties) }));
+    const before = rows.map(({ properties, sold: _sold, ...line }): AnsweredLine => ({ ...line, entries: readOrderLineProperties(properties) }));
     const line = before.find((candidate) => candidate.id === row.id)!;
 
+    const sold = readOrderLineProperties(row.sold).map((entry) => entry.key);
     let entries = line.entries;
-    const changes: Array<{ label: string; from: string; to: string | null }> = [];
+    const changes: Array<{ label: string; from: string | null; to: string | null }> = [];
     for (const [key, value] of Object.entries(input.answers)) {
-        const current = line.entries.find((entry) => entry.key === appScopedKey(app.appId, key));
-        if (!current) {
+        const scoped = appScopedKey(app.appId, key);
+        const current = line.entries.find((entry) => entry.key === scoped);
+        if (!current && !sold.includes(scoped)) {
             const message = "This line carries no such answer of your app.";
             throw new ValidationError(message, { issues: [{ path: ["inputs", key], message }] });
         }
-        if (value !== null && value.trim() === current.value) continue;
-        const next = answered(app, key, value, current);
-        if (next?.value === current.value) continue;
-        entries = entries.flatMap((entry) => entry.key !== current.key ? [entry] : next ? [next] : []);
-        changes.push({ label: current.label, from: current.displayValue, to: next?.displayValue ?? null });
+        if ((value?.trim() || null) === (current?.value ?? null)) continue;
+        const next = answered(app, key, value);
+        if (next?.value === current?.value) continue;
+        // In the order the line was sold with, wherever a cleared one is given again.
+        entries = [...entries.filter((entry) => entry.key !== scoped), ...(next ? [next] : [])]
+            .sort((left, right) => sold.indexOf(left.key) - sold.indexOf(right.key));
+        changes.push({ label: (current ?? next)!.label, from: current?.displayValue ?? null, to: next?.displayValue ?? null });
     }
     if (changes.length === 0) return { version: order.version, changed: false };
     if (order.version !== input.expectedVersion) throw new OrderRevisionConflictError();

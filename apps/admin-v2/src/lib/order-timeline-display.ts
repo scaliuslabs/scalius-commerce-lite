@@ -57,7 +57,7 @@ function editDetail(data: Record<string, unknown>, t: DetailT, money: (amount: n
   // An app moved its own answer: "From: 10 Jan → 12 Jan".
   const answers = (Array.isArray(data.answers) ? data.answers : []) as Array<{ label?: unknown; from?: unknown; to?: unknown }>;
   return [
-    ...answers.map((answer) => `${text(answer.label) ?? ""}: ${text(answer.from) ?? ""} → ${text(answer.to) ?? "—"}`),
+    ...answers.map((answer) => `${text(answer.label) ?? ""}: ${text(answer.from) ?? "—"} → ${text(answer.to) ?? "—"}`),
     ...(parts.length > 0 ? [t("timeline.changed", { fields: formatList(parts, getLocale()) })] : []),
     ...(charge ? [method ? t("timeline.deliveryChargeMethod", { ...charge, method }) : t("timeline.deliveryCharge", charge)] : []),
   ].join(" · ") || null;

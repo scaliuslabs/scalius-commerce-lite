@@ -692,7 +692,7 @@ await ctx.api.call("orders.update_line_inputs", {
 });
 ```
 
-- `inputs` takes your manifest's own keys. `null` clears an optional answer; those you leave out stay. Only answers the line carries can change, never a buyer's files nor a choice the buyer must agree to.
+- `inputs` takes your manifest's own keys. `null` clears an optional answer, which you may give again later; those you leave out stay. Only answers the line was sold with can change, never a buyer's files nor a choice the buyer must agree to.
 - The answer passes the input's own checks. Your `cart.validate` does not run: check your own records first.
 - The order's history names your app with both answers, `order.updated` fires, and the receipt, the account and later messages show the new one.
 - **Your record and the order are two writes.** Hold the new thing in your record, then change the order, then let the old thing go. Stopped anywhere, both are held and running it again finishes; when the order refuses, give the new one back. [`rentals`](../examples/rentals/src/index.ts) does exactly this in a job, whose tries are the running again (`move_booking`).
