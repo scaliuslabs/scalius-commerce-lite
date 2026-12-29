@@ -282,12 +282,13 @@ export function DataTable<TData extends TableRowData>({
     </UITable>
   );
 
-  // Phones without a list-specific card: the title, then the columns flagged
-  // for the card (or the first number), with the checkbox and row menu.
+  // Phones without a list-specific card: the title with the checkbox before
+  // it and the row menu after, then one line of facts over the whole width, the
+  // status first and then the columns flagged for the card (or the first number).
   const defaultMobileCard = (row: Row<TData>) => {
     const cells = row.getAllCells();
     const render = (cell: (typeof cells)[number]) => (
-      <div key={cell.id} className="min-w-0">{flexRender(cell.column.columnDef.cell, cell.getContext())}</div>
+      <div key={cell.id} className="min-w-0 empty:hidden">{flexRender(cell.column.columnDef.cell, cell.getContext())}</div>
     );
     // A card has no headings, so a bare number brings its column's name.
     const renderFact = (cell: (typeof cells)[number]) => isNumericColumn(cell.column) && !cell.column.columnDef.meta?.named
@@ -309,26 +310,28 @@ export function DataTable<TData extends TableRowData>({
         {primary.map(render)}
       </CardRowContext.Provider>
     );
+    const status = slot("status");
     return (
-      <div data-row-card="" className="flex items-center gap-3 px-3 py-1">
-        {select ? <div className="flex shrink-0 items-center">{render(select)}</div> : null}
-        <div className="min-w-0 flex-1">
-          {href ? (
-            <Link
-              to={href}
-              className="flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-1 rounded-md py-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              {body}
-            </Link>
-          ) : (
-            <div className="flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-1 py-1.5">{body}</div>
-          )}
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body text-muted-foreground">{secondary.map(renderFact)}</div>
-        </div>
-        <div className="flex shrink-0 items-center gap-1">
-          {slot("status").map(render)}
-          {actions ? render(actions) : null}
-        </div>
+      <div data-row-card="" className={cn("grid gap-x-3 px-3 py-1", select ? "grid-cols-[auto_minmax(0,1fr)_auto]" : "grid-cols-[minmax(0,1fr)_auto]")}>
+        {select ? <div className="flex h-11 items-center">{render(select)}</div> : null}
+        {href ? (
+          <Link
+            to={href}
+            className="flex min-h-11 min-w-0 flex-col justify-center gap-1 rounded-md py-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {body}
+          </Link>
+        ) : (
+          <div className="flex min-h-11 min-w-0 flex-col justify-center gap-1 py-1.5 has-[button]:py-0">{body}</div>
+        )}
+        <div className="flex h-11 items-center">{actions ? render(actions) : null}</div>
+        {status.length + secondary.length > 0 ? (
+          // A link among the facts keeps its 44px without making its card taller than the others.
+          <div data-card-facts="" className={cn("col-end-[-1] -mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 pb-2 text-body text-muted-foreground [&_:is(a,button)]:over-note", select ? "col-start-2" : "col-start-1")}>
+            {status.map(render)}
+            {secondary.map(renderFact)}
+          </div>
+        ) : null}
       </div>
     );
   };

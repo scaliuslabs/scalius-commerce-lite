@@ -118,7 +118,7 @@ Code: `components/admin/data-table/` (the index-table kit). A list screen is `Re
 - **Phone toolbar:** search, "Filters" and sort share one row. The buttons are icons and the search placeholder is one word, its full hint staying the field's name. Cards show the same fields whatever the columns, so they offer no columns menu.
 - **Row actions:** the row (its name) is the link to the record; its other actions are in the row's menu (`DataTableRowActions`), reordering and deleting included. A control stays on the row only for what staff press all day: an order's status and courier check, a SKU's available count, the selection box.
 - **Trees** (categories, menu items, the places of a delivery zone) are drawn with the navigation's line: `treeLines` works out from the rows on show which lines pass each one, `TreeNode` draws them. Rows stay one line; a row's path is written out only where its parent is not on show, and on phone cards.
-- **Phone cards** have no headings, so a card writes the column's name before a number ("Used 3"), unless the cell names it itself (`meta.named`).
+- **Phone cards** (`DataTable`'s own; a list with its own card keeps the same order): the title with the whole width between the checkbox and the row menu, then one line of facts under it, the status first. Two facts beside the status are enough (`meta.mobile: "secondary"`): a product card says its stock and price, not its category and channels. A card has no headings, so it writes the column's name before a number ("Used 3"), unless the cell names it itself (`meta.named`).
 - **View switches:** a view whose rows mean something else (Trash, Archived) sets `useServerTable`'s `rowScope`, so it loads like a first load and no row offers the other view's actions.
 - **Bulk actions:** a list whose actions accept it (`matchingBulk`, `lifecycle.runMatching`) offers "Select all N matching" and sends the list's filter, never ids (T11). An action that takes ticked rows only stays in the menu, greyed, with one line that says so (`BulkMenuItem`).
 - **Apps' columns** are data-backed (`useAppListColumns`, at most 5, sent only when an active app has one) and have a priority below every list's working set.
@@ -269,7 +269,7 @@ The harness selects by the `data-slot` names the shared components carry (`page-
 | T11 | "Select all N" selects the whole filtered set by query: the bulk action sends the list's filter and the API walks the matches in slices of at most 90 (`lib/bulk-selection.ts`). The label reads "All 52,341 matching selected", or "All 1,000+ matching selected" past the count cap. | review |
 | T12 | Default page size 50 (20, 50, 100), kept per list. One pagination component: range label, then Previous/Next, hidden when there is one page. | harness → no `pagination` buttons when total ≤ page size |
 | T13 | Counts above 1,000 that the API caps read "1,000+". Never a client-side count of a partial page. | harness → mocked capped total: the range label ends with "+" |
-| T14 | Phones (<640px container) show cards: title, one secondary line, then status; the row menu stays. The name keeps priority over the phone number. | review |
+| T14 | Phones (<640px container) show cards: the title, then one line with the status and the facts; the row menu stays. Nothing shares the title's line but the checkbox and the menu, so names are whole. The name keeps priority over the phone number. | review |
 | T15 | Rows open by a real link (`<a href>`), so Cmd-click and middle-click open a new tab. | harness |
 
 ### Detail and form page
