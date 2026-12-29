@@ -188,7 +188,7 @@ export const offeredMethodColumns = (offered: OfferedDelivery): PlacedDeliveryMe
 });
 
 /** A discount pays for this delivery: its amount belongs to that discount's record, and the buyer was promised it. */
-export const DELIVERY_DISCOUNTED_REASON = "delivery_discounted";
+const DELIVERY_DISCOUNTED_REASON = "delivery_discounted";
 
 /** The order's delivery at another charge, taxed at the rates it was placed with. `gone`: nothing ships any more, so nothing is paid or taken off for it. */
 export function deliveryTaxAt(order: Pick<EditableOrder, "row" | "tax">, amountMinor: number, gone: boolean, mode: OrderPriceMode) {

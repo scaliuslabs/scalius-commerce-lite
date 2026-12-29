@@ -21,9 +21,9 @@ import type { EditableLine, EditableOrder, LineTaxFacts } from "./order-edit-rea
 import { deliveryTaxAt } from "./delivery-charge";
 
 /** A kit's lines can't change one item at a time: each would keep a share of a kit it no longer matches. */
-export const KIT_AMENDED_IN_PART_REASON = "kit_amended_in_part";
+const KIT_AMENDED_IN_PART_REASON = "kit_amended_in_part";
 /** A line keeps units somebody has, or that money was given back for. */
-export const LINE_UNITS_FIXED_REASON = "line_units_fixed";
+const LINE_UNITS_FIXED_REASON = "line_units_fixed";
 
 /** A line an edit adds: a new item, or more units of a kept one that can't join its line. */
 export interface AddedLine {

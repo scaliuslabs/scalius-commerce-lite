@@ -185,7 +185,7 @@ export async function appsAllowAddedUnits(order: EditableOrder, planned: Planned
         const units = (line.money?.quantity ?? 0) - (line.was?.money.quantity ?? 0);
         const { variantId, productId, productName, variantLabel, fulfillmentType } = line.was?.row ?? line.add!.row;
         if (units <= 0 || !variantId) return [];
-        return [{ index: line.add?.index ?? null, moreOf: line.was?.id ?? line.add!.moreOf, of: { productId, variantId, productName: productName ?? "", variantLabel, quantity: units, unitPriceMinor: line.money!.unitPriceMinor, isGiftCard: fulfillmentType === "gift_card", properties: line.was?.entries ?? line.add!.entries } }];
+        return [{ index: line.add?.index ?? null, moreOf: line.was?.id ?? line.add!.moreOf, of: { productId, variantId, productName: productName ?? "", variantLabel, quantity: units, unitPriceMinor: line.money!.unitPriceMinor, isGiftCard: fulfillmentType === "gift_card", properties: (line.was ?? line.add!).entries } }];
     });
     if (more.length === 0) return [];
     const { checkAdded } = services.apps;

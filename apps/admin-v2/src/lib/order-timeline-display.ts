@@ -54,9 +54,17 @@ function editDetail(data: Record<string, unknown>, t: DetailT, money: (amount: n
   const delivery = data.delivery as { from?: unknown; to?: unknown; method?: unknown } | undefined;
   const charge = delivery ? { from: money(count(delivery.from)), to: money(count(delivery.to)) } : null;
   const method = text(delivery?.method);
+  // What came, went or changed in number, by name.
+  const items = (Array.isArray(data.items) ? data.items : []) as Array<{ name?: unknown; from?: unknown; to?: unknown }>;
+  const discount = data.discount as { from?: unknown; to?: unknown } | undefined;
   // An app moved its own answer: "From: 10 Jan → 12 Jan".
   const answers = (Array.isArray(data.answers) ? data.answers : []) as Array<{ label?: unknown; from?: unknown; to?: unknown }>;
   return [
+    ...items.map((item) => {
+      const [from, to] = [count(item.from), count(item.to)];
+      return t(from === 0 ? "timeline.itemAdded" : to === 0 ? "timeline.itemRemoved" : "timeline.itemUnits", { name: text(item.name) ?? "", from, to });
+    }),
+    ...(discount ? [t("timeline.staffDiscount", { from: money(count(discount.from)), to: money(count(discount.to)) })] : []),
     ...answers.map((answer) => `${text(answer.label) ?? ""}: ${text(answer.from) ?? "—"} → ${text(answer.to) ?? "—"}`),
     ...(parts.length > 0 ? [t("timeline.changed", { fields: formatList(parts, getLocale()) })] : []),
     ...(charge ? [method ? t("timeline.deliveryChargeMethod", { ...charge, method }) : t("timeline.deliveryCharge", charge)] : []),

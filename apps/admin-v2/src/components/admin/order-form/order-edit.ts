@@ -1,6 +1,6 @@
 import { fromMinor } from "@scalius/shared/money";
 import { addressCountry } from "@scalius/shared/place-fields";
-import type { postApiV1AdminResourcesOrdersByIdEditsQuote, putApiV1AdminOrdersByIdDetails } from "@scalius/api-client/sdk";
+import type { postApiV1AdminResourcesOrdersByIdEditsQuote } from "@scalius/api-client/sdk";
 import type { ApiBody, ApiResult } from "@/lib/api";
 import type { ManualOrderQuotePayload } from "@/lib/api-query-options/orders";
 import type { DeliveryChange } from "./DeliveryChargeChoice";
@@ -9,8 +9,6 @@ import type { OrderFormValues, OrderItem } from "./types";
 type EditBody = ApiBody<typeof postApiV1AdminResourcesOrdersByIdEditsQuote>;
 /** What an edit of a placed order's items changes (`orders.update_items`), without the revision it is of. */
 export type OrderItemsChange = Omit<EditBody, "expectedRevision">;
-/** What it changes of its contact and address, which the order's details edit saves. */
-export type OrderDetailsChange = Omit<ApiBody<typeof putApiV1AdminOrdersByIdDetails>, "expectedVersion">;
 
 interface EditedSide {
   items: ReadonlyArray<Pick<OrderItem, "orderItemId" | "productId" | "variantId" | "quantity" | "properties">>;
