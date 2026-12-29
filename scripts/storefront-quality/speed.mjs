@@ -151,10 +151,12 @@ export async function runSpeed(args) {
     rmSync(scratch, { recursive: true, force: true });
   }
   results.sort((a, b) => a.theme.localeCompare(b.theme) || PAGES.indexOf(a.page) - PAGES.indexOf(b.page));
-  const low = (result) => KINDS.filter((kind) => result.scores && result.scores[kind] < LIMITS.speed[kind]);
+  const PRIVATE = ["cart", "checkout"];
+  const judged = (page, kind) => kind !== "seo" || !PRIVATE.includes(page);
+  const low = (result) => KINDS.filter((kind) => judged(result.page, kind) && result.scores && result.scores[kind] < LIMITS.speed[kind]);
   const lines = results.map((result) => (result.error ? `${result.id}: ${result.error}` : [
     `${result.theme.padEnd(12)} ${result.page.padEnd(16)} ${KINDS.map((kind) => `${kind} ${String(result.scores[kind]).padStart(3)}${low(result).includes(kind) ? "!" : " "}`).join("  ")}  ${result.bytes ? `${Math.round(result.bytes / 1024)} KB` : ""}`,
-    ...result.costs.slice(0, 6).map((cost) => `    -${cost.points} ${cost.kind}: ${cost.title}${cost.value ? ` (${cost.value})` : ""}${cost.nodes.length ? `: ${cost.nodes.join(" | ")}` : ""}`),
+    ...result.costs.filter((cost) => judged(result.page, cost.kind)).slice(0, 6).map((cost) => `    -${cost.points} ${cost.kind}: ${cost.title}${cost.value ? ` (${cost.value})` : ""}${cost.nodes.length ? `: ${cost.nodes.join(" | ")}` : ""}`),
     ...(result.helps.length ? [`    would help: ${result.helps.slice(0, 5).join("; ")}`] : []),
   ].join("\n")));
   writeFileSync(join(out, "speed.json"), `${JSON.stringify(results, null, 1)}\n`);

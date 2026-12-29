@@ -106,7 +106,7 @@ export async function runPress(args) {
         const opened = await openEntry(contexts, server, job);
         page = opened.page;
         const visitor = await buyer(page, { touch: opened.touch, row: job.row, deep: args.press === "deep", take: takeFor(job.row), until: Date.now() + run.seconds * 1000 });
-        try { await visitor.usePage(); } finally { result.findings = visitor.found; result.uses = visitor.done.uses; result.left = visitor.done.left; }
+        try { await visitor.usePage(); } finally { result.findings = visitor.found; result.uses = visitor.done.uses; result.left = visitor.done.left; result.spent = visitor.done.spent; }
       } catch (error) {
         result.error = String(error?.message ?? error).split("\n")[0].slice(0, 300);
       } finally { await page?.close().catch(() => {}); }
@@ -148,12 +148,14 @@ export async function runPress(args) {
     const report = {
       seed: args.seed, mode: args.press, pages: results.length, uses: results.reduce((sum, result) => sum + result.uses, 0), left: results.reduce((sum, result) => sum + result.left, 0),
       seconds: Math.round((Date.now() - began) / 1000), used, errors: results.filter((result) => result.error).map(({ id, error }) => ({ id, error })), dropped: causes.length - kept.length, causes: sure, once,
+      spent: Object.fromEntries(Object.entries(results.flatMap((result) => Object.entries(result.spent ?? {})).reduce((sum, [name, ms]) => ({ ...sum, [name]: (sum[name] ?? 0) + ms }), {})).toSorted((a, b) => b[1] - a[1]).map(([name, ms]) => [name, Math.round(ms / 1000)])),
       slowest: results.toSorted((a, b) => b.ms - a.ms).slice(0, 5).map(({ id, ms, uses }) => ({ id, ms, uses })),
     };
     const file = writePressReport(out, report);
     console.log(`\n${report.pages} pages, ${report.uses} uses, ${sure.length} causes (${once.length} more seen once, ${report.dropped} only while the machine was busy), ${report.errors.length} errors, ${report.left} groups left for time; used after ${used}, done after ${since()}`);
     for (const [rule, own] of Object.entries(Object.groupBy(sure, (cause) => cause.rule))) console.log(`  ${rule.padEnd(16)} ${String(own.length).padStart(4)} causes on ${new Set(own.flatMap((cause) => cause.ids)).size} pages`);
     for (const { id, error } of report.errors.slice(0, 6)) console.log(`  error ${id}: ${error}`);
+    console.log(`Seconds by what was done: ${Object.entries(report.spent).map(([name, seconds]) => `${name} ${seconds}`).join(", ")}; the slowest page ${report.slowest[0]?.id} ${Math.round((report.slowest[0]?.ms ?? 0) / 1000)}s`);
     console.log(`Report: ${file}`);
     return sure.length > 0 || report.errors.length > 0 ? 1 : 0;
   } finally {

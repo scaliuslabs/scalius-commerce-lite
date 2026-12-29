@@ -332,7 +332,13 @@ export function installPress(limits) {
   P.rest = async (ms) => {
     begin(null);
     await new Promise((done) => setTimeout(done, ms));
-    for (const { el } of rec.events) restless.add(el);
+    // What only arrives late (a photo, a list) is not restless: what still changes at the end is, and what keeps moving.
+    const moves = new Map();
+    for (const { el, kind, t } of rec.events) {
+      if (kind === "move") moves.set(el, (moves.get(el) ?? 0) + 1);
+      else if (["what", "paint"].includes(kind) && t > now() - ms * 0.6) restless.add(el);
+    }
+    for (const [el, count] of moves) if (count > 8) restless.add(el);
     cancelAnimationFrame(rec.raf);
     rec = null;
   };
@@ -348,6 +354,8 @@ export function installPress(limits) {
       if (P.leaving) { P.drop(); P.leaving = false; return { leaving: true, findings: [] }; }
       const from = rec.t0 ?? began;
       const last = rec.events.findLast((event) => !isRestless(event.el))?.t ?? 0;
+      // No answer yet: a slow one is slow, not missing.
+      if (last < from && Math.abs(scrollY - rec.y0) < 1 && asked.how === "press" && !rec.chosen && now() - from < 2200) continue;
       if (now() - from > limits.settled + 130 && now() - last > 220 || now() - from > 3000) break;
     }
     sample(now());

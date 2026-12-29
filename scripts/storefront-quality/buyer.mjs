@@ -56,7 +56,8 @@ function usesOf(rows, { deep }) {
  */
 export async function buyer(page, { touch, row = {}, deep = false, take = () => true, until = Date.now() + 60_000 }) {
   const found = [];
-  const done = { uses: 0, left: 0 };
+  const done = { uses: 0, left: 0, spent: {} };
+  const spend = async (name, work) => { const at = Date.now(); try { return await work(); } finally { done.spent[name] = (done.spent[name] ?? 0) + Date.now() - at; } };
   const home = page.url();
   const session = touch ? await page.context().newCDPSession(page) : null;
   /** Which way "onwards" is under a finger: to the left, in Arabic to the right. */
@@ -238,12 +239,12 @@ export async function buyer(page, { touch, row = {}, deep = false, take = () => 
       if (each.way === "photo" ? before.photo === after.photo : before.left === after.left) add([{ rule: "swipe-ignored", at: each.at, what: each.what, message: each.way === "photo" ? "The photo stays the same." : "The row stays where it is.", t: null, box: outcome.spot?.box }], [step], outcome);
       if (each.way === "photo") await act({ ...step, dx: -onwards });
     }
-    if (!touch) await letRest();
+    if (!touch) await spend("rest", letRest);
     for (const group of groups) {
       const [{ core, group: name, kind }] = group;
       if (Date.now() > until) { done.left += 1; continue; }
       // Before the product's own form is sent the buyer walks away and comes back: is it all still there?
-      if (journey && (kind === "submit" || !core)) { journey = false; await checkJourney(); }
+      if (journey && (kind === "submit" || !core)) { journey = false; await spend("journey", checkJourney); }
       if (!take(name, core)) continue;
       for (const use of usesOf(group, { deep })) {
         if (Date.now() > until) { done.left += 1; break; }
@@ -253,24 +254,26 @@ export async function buyer(page, { touch, row = {}, deep = false, take = () => 
           if (await page.evaluate((key) => { const el = window.__press.controls[window.__press.find(key)]; return el?.getAttribute("aria-expanded") === "true" || Boolean(el?.closest("details")?.open); }, step.key)) await act({ ...step, how: "press" }, [{ ...step, how: "press" }]);
           continue;
         }
+        // A dialog that came after its press was over is not this control's.
+        if (await page.evaluate(() => Boolean(window.__press?.dialog())).catch(() => true)) await comeHome(true);
         const before = kind === "link" || kind === "submit" ? await page.evaluate(() => window.__press.truth()).catch(() => null) : null;
-        const outcome = await act(step);
+        const outcome = await spend(use.how, () => act(step));
         if (!outcome) continue;
         if (outcome.leaving || outcome.away) {
           errors.length = 0;
           if (kind === "link" && before) await checkBack(step, outcome, before);
-          await comeHome();
+          await spend("home", comeHome);
           continue;
         }
         if (use.back) await checkUndone(step, outcome, start);
         if (outcome.chosen && kind === "choice" && row.photos === "each" && /^v\d+$/.test(use.row.value ?? "") && /color/.test(use.row.set)) await checkPhoto(step, outcome, use.row);
         if (use.row.combo) await pickFirst(step, outcome);
-        if (outcome.dialog) await checkDialog(step, outcome);
+        if (outcome.dialog) await spend("dialog", () => checkDialog(step, outcome));
         if (await page.evaluate(() => Boolean(window.__press.dialog())).catch(() => true)) await comeHome(true);
       }
     }
-    if (journey) await checkJourney();
-    if (take("keyboard", false) && Date.now() < until) await walk();
+    if (journey) await spend("journey", checkJourney);
+    if (take("keyboard", false) && Date.now() < until) await spend("walk", walk);
   }
 
   /** The pointer rests, as on the way to somewhere else: on the ends of a strip, a card, the photo, a menu's name. */

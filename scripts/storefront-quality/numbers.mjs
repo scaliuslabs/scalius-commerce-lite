@@ -38,6 +38,7 @@ export function measurePage({ rhythm }) {
   };
   const cards = new Set([...main.querySelectorAll("a[href*='/products/']")].filter((link) => shown(link) && !link.closest("[data-sx-product-summary],[data-product-gallery]")).map(cardOf).filter(Boolean));
   const whole = [...cards].filter((card) => { const box = boxOf(card); return box.b <= H * 2 && box.t >= 0 && box.r <= innerWidth + 2 && box.l >= -2; });
+  const place = find("#submitButton, [data-pay-button], [class*=pay] button:not([aria-expanded]), main form button[type=submit]:not([data-sx-buy])");
   const compact = {
     price: bottom('[data-sx-buy="price"]'),
     firstChoice: bottom('[data-sx-buy="option"], [data-sx-buy="option-select"]'),
