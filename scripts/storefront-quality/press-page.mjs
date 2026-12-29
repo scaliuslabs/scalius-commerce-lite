@@ -315,7 +315,8 @@ export function installPress(limits) {
     if (page === "cart") {
       const { keys } = P.truth(), lines_ = visible("[data-part=line-title]").length, form = visible("form [name*=ddress]")[0];
       if (keys > 0 && keys <= 3 && (lines_ < keys || !form)) say("cart-form-place", form ?? visible("[data-part=line-title]")[0] ?? document.body, lines_ < keys ? `${lines_} of ${keys} lines show.` : `The cart holds ${keys} lines, the form is on another page.`);
-      if (keys >= 4 && form) say("cart-form-place", form, `The cart holds ${keys} lines and its form on one page (from four on the cart stands alone).`);
+      // Only where the form would start below the lines: beside them (from 1024 px) nothing bought is hidden.
+      if (keys >= 4 && form && W() < 1024) say("cart-form-place", form, `The cart holds ${keys} lines and its form on one page (from four on the cart stands alone).`);
       for (const quantity of visible("[data-part=line-quantity]")) {
         const minus = quantity.querySelector("button");
         if (amount(quantity.textContent) === 1 && minus && !minus.disabled && !/remove|delete|সরান|মুছ|إزالة|حذف/i.test(nameOf(minus))) { say("dead-minus", minus, `At one the first button says "${words(minus)}".`); break; }

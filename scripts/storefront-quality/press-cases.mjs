@@ -234,7 +234,7 @@ export const PRESS_CASES = {
     good: [{ row: { page: "page" }, html: product({ below: `${ADD()}${filler(3)}`, after: `<nav style="position:fixed;inset:auto 0 0;height:48px;background:#fff"><button type="button" onclick="this.style.color=this.style.color?'':'#444'">Home</button></nav>` }) }],
   },
   "quiet-outlined": { bad: [two("background:#18201c;border:0;color:#fff").replace("background:#eee;border:0", "background:transparent")], good: [two("background:#18201c;border:0;color:#fff")] },
-  "cart-form-place": { bad: [cartPage(3, 1, true), cartPage(2, 2, false), cartPage(4, 4, true)], good: [cartPage(3, 3, true), cartPage(4, 4, false)] },
+  "cart-form-place": { bad: [cartPage(3, 1, true), cartPage(2, 2, false), cartPage(4, 4, true)], good: [cartPage(3, 3, true), cartPage(4, 4, false), { ...cartPage(4, 4, true), touch: false }] },
   "dead-minus": { bad: [cartPage(1, 1, true, "Less")], good: [cartPage(1, 1, true)] },
   "facts-differ": { bad: [list(facts(["ram", "screen"]) + facts(["ram"])), list(facts(["ram", "screen"]) + facts(["screen", "ram"]))], good: [list(facts(["ram", "screen"]) + facts(["ram", "screen"]))] },
   "chips-name-filters": { bad: [list(`<p><button type="button" data-catalog-aspect onclick="this.textContent+='.'">Brand</button></p>${filters(["Price", "Brand"])}`)], good: [list(`<p><button type="button" data-catalog-aspect onclick="this.textContent+='.'">Samsung</button></p>${filters(["Price", "Brand"])}`)] },
