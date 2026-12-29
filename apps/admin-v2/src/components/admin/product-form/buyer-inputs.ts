@@ -33,17 +33,17 @@ export interface BuyerInputDraft {
 
 /** `DateInputRules` as the editor types them: an empty number is not set yet, an empty `to` a time without an end. */
 export interface DateInputDraft {
-  noticeAmount: number | null;
+  noticeCount: number | null;
   noticeUnit: "days" | "hours";
   maxDays: number | null;
   closedWeekdays: number[];
   times: Array<{ from: string; to: string }>;
 }
 
-export const emptyDateInput = (): DateInputDraft => ({ noticeAmount: 1, noticeUnit: "days", maxDays: 60, closedWeekdays: [], times: [] });
+export const emptyDateInput = (): DateInputDraft => ({ noticeCount: 1, noticeUnit: "days", maxDays: 60, closedWeekdays: [], times: [] });
 
 const dateDraft = (rules: DateInputRules | undefined): DateInputDraft => rules ? {
-  noticeAmount: rules.notice.amount,
+  noticeCount: rules.notice.count,
   noticeUnit: rules.notice.unit,
   maxDays: rules.maxDays,
   closedWeekdays: [...rules.closedWeekdays],
@@ -51,7 +51,7 @@ const dateDraft = (rules: DateInputRules | undefined): DateInputDraft => rules ?
 } : emptyDateInput();
 
 const dateRules = (draft: DateInputDraft): DateInputRules => ({
-  notice: { amount: draft.noticeAmount ?? 0, unit: draft.noticeUnit },
+  notice: { count: draft.noticeCount ?? 0, unit: draft.noticeUnit },
   maxDays: draft.maxDays ?? DATE_INPUT_LIMITS.noticeDays,
   closedWeekdays: [...draft.closedWeekdays].sort((left, right) => left - right),
   times: draft.times.map(({ from, to }) => (to ? `${from}-${to}` : from)).sort(),
@@ -186,12 +186,12 @@ export function buyerInputIssue(draft: BuyerInputDraft): BuyerInputIssue | null 
     }
   }
   if (draft.type === "date") {
-    const { noticeAmount, noticeUnit, maxDays, closedWeekdays, times } = draft.date;
+    const { noticeCount, noticeUnit, maxDays, closedWeekdays, times } = draft.date;
     const whole = (value: number | null, max: number) => value !== null && Number.isInteger(value) && value >= 0 && value <= max;
-    if (!whole(noticeAmount, noticeUnit === "hours" ? DATE_INPUT_LIMITS.noticeHours : DATE_INPUT_LIMITS.noticeDays)) return { field: "notice", reason: "range" };
+    if (!whole(noticeCount, noticeUnit === "hours" ? DATE_INPUT_LIMITS.noticeHours : DATE_INPUT_LIMITS.noticeDays)) return { field: "notice", reason: "range" };
     if (noticeUnit === "hours" && times.length === 0) return { field: "notice", reason: "needsTimes" };
     if (!whole(maxDays, DATE_INPUT_LIMITS.maxDays)) return { field: "maxDays", reason: "range" };
-    if (maxDays! < (noticeUnit === "days" ? noticeAmount! : Math.floor(noticeAmount! / 24))) return { field: "maxDays", reason: "beforeNotice" };
+    if (maxDays! < (noticeUnit === "days" ? noticeCount! : Math.floor(noticeCount! / 24))) return { field: "maxDays", reason: "beforeNotice" };
     if (closedWeekdays.length === 7) return { field: "weekdays", reason: "allClosed" };
     const index = times.findIndex(({ from, to }) => !isDateInputTime(to ? `${from}-${to}` : from));
     if (index >= 0) return { field: "time", index, reason: "invalid" };

@@ -1878,13 +1878,7 @@ export type StorefrontCartValidation = {
              * The delivery days an order placed now is promised; the order keeps its own. Null: the method promises none.
              */
             expectedDelivery: {
-                /**
-                 * The earliest day (`YYYY-MM-DD`, the store's calendar).
-                 */
                 from: string;
-                /**
-                 * The latest day (`YYYY-MM-DD`, the store's calendar): name it with `from`, never `from` alone.
-                 */
                 by: string;
             } | null;
             baseAmountMinor: number;
@@ -2275,13 +2269,7 @@ export type StorefrontCheckoutQuote = {
          * The delivery days an order placed now is promised; the order keeps its own. Null: the method promises none.
          */
         expectedDelivery: {
-            /**
-             * The earliest day (`YYYY-MM-DD`, the store's calendar).
-             */
             from: string;
-            /**
-             * The latest day (`YYYY-MM-DD`, the store's calendar): name it with `from`, never `from` alone.
-             */
             by: string;
         } | null;
         baseAmountMinor: number;
@@ -9385,7 +9373,7 @@ export type OrderRefundAttempt = {
     refundedAt: NullableTimestamp;
     failedAt: NullableTimestamp;
     /**
-     * The provider took the refund and is completing it; only another refund or a dispute's settling waits for it.
+     * The provider is completing the refund; only another refund or a dispute's settling waits for it.
      */
     providerProcessing?: boolean;
     /**
@@ -18361,13 +18349,7 @@ export type GetApiV1CustomerAuthOrdersResponses = {
                 paymentMethod: string;
                 fulfillmentStatus: string;
                 expectedDelivery?: {
-                    /**
-                     * The earliest day (`YYYY-MM-DD`, the store's calendar).
-                     */
                     from: string;
-                    /**
-                     * The latest day (`YYYY-MM-DD`, the store's calendar): name it with `from`, never `from` alone.
-                     */
                     by: string;
                 } | null;
                 shippingAddress: string | null;
@@ -19775,13 +19757,7 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                 } | null;
                 fulfillmentStatus: string;
                 expectedDelivery: {
-                    /**
-                     * The earliest day (`YYYY-MM-DD`, the store's calendar).
-                     */
                     from: string;
-                    /**
-                     * The latest day (`YYYY-MM-DD`, the store's calendar): name it with `from`, never `from` alone.
-                     */
                     by: string;
                 } | null;
                 shippingAddress: string | null;
@@ -25183,13 +25159,7 @@ export type GetApiV1ShippingMethodsResponses = {
                  * The same as dates, for an order placed today in the store's time zone.
                  */
                 expectedDelivery: {
-                    /**
-                     * The earliest day (`YYYY-MM-DD`, the store's calendar).
-                     */
                     from: string;
-                    /**
-                     * The latest day (`YYYY-MM-DD`, the store's calendar): name it with `from`, never `from` alone.
-                     */
                     by: string;
                 } | null;
                 isActive: boolean;
@@ -26491,26 +26461,26 @@ export type GetApiV1ProductsBySlugResponses = {
                          */
                         digits?: true;
                         /**
-                         * date only: which days and times can be chosen now, on the store's clock. The answer is `2027-01-05`, or `2027-01-05T14:30` and `2027-01-05T10:00-12:00` with one of `times`.
+                         * date only: which days and times can be chosen now, on the store's clock. The answer is `YYYY-MM-DD`, or `YYYY-MM-DDT14:30` and `YYYY-MM-DDT10:00-12:00` with one of `times`.
                          */
                         date?: {
                             /**
-                             * How long before it the buyer must order: whole days (0: the same day), or hours before the chosen time (only with `times`).
+                             * Order this long before: days (0: the same day), or hours before the chosen time (needs `times`).
                              */
                             notice: {
-                                amount: number;
+                                count: number;
                                 unit: 'days' | 'hours';
                             };
                             /**
-                             * The last day that can be chosen, in days after today.
+                             * Last day, in days after today.
                              */
                             maxDays: number;
                             /**
-                             * Weekdays never offered: 0 is Sunday, 6 Saturday.
+                             * 0 is Sunday.
                              */
                             closedWeekdays: Array<number>;
                             /**
-                             * The times offered on every day, each `14:30` or a slot `10:00-12:00`; empty: a day alone.
+                             * `14:30` or a slot `10:00-12:00`; empty: a day alone.
                              */
                             times: Array<string>;
                         };
@@ -27990,13 +27960,7 @@ export type PostApiV1OrdersLookupStatusResponses = {
                 shippingMethodKind: string | null;
                 shippingMethodName: string | null;
                 expectedDelivery: {
-                    /**
-                     * The earliest day (`YYYY-MM-DD`, the store's calendar).
-                     */
                     from: string;
-                    /**
-                     * The latest day (`YYYY-MM-DD`, the store's calendar): name it with `from`, never `from` alone.
-                     */
                     by: string;
                 } | null;
                 currencyCode: string | null;
@@ -29321,13 +29285,7 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                 shippingMethodName: string | null;
                 shippingMethodDescription: string | null;
                 expectedDelivery: {
-                    /**
-                     * The earliest day (`YYYY-MM-DD`, the store's calendar).
-                     */
                     from: string;
-                    /**
-                     * The latest day (`YYYY-MM-DD`, the store's calendar): name it with `from`, never `from` alone.
-                     */
                     by: string;
                 } | null;
                 shippingMethodBaseAmountMinor: number | null;
@@ -80011,26 +79969,26 @@ export type GetApiV1AdminOrdersCatalogProductsResponses = {
                          */
                         digits?: true;
                         /**
-                         * date only: which days and times can be chosen now, on the store's clock. The answer is `2027-01-05`, or `2027-01-05T14:30` and `2027-01-05T10:00-12:00` with one of `times`.
+                         * date only: which days and times can be chosen now, on the store's clock. The answer is `YYYY-MM-DD`, or `YYYY-MM-DDT14:30` and `YYYY-MM-DDT10:00-12:00` with one of `times`.
                          */
                         date?: {
                             /**
-                             * How long before it the buyer must order: whole days (0: the same day), or hours before the chosen time (only with `times`).
+                             * Order this long before: days (0: the same day), or hours before the chosen time (needs `times`).
                              */
                             notice: {
-                                amount: number;
+                                count: number;
                                 unit: 'days' | 'hours';
                             };
                             /**
-                             * The last day that can be chosen, in days after today.
+                             * Last day, in days after today.
                              */
                             maxDays: number;
                             /**
-                             * Weekdays never offered: 0 is Sunday, 6 Saturday.
+                             * 0 is Sunday.
                              */
                             closedWeekdays: Array<number>;
                             /**
-                             * The times offered on every day, each `14:30` or a slot `10:00-12:00`; empty: a day alone.
+                             * `14:30` or a slot `10:00-12:00`; empty: a day alone.
                              */
                             times: Array<string>;
                         };
@@ -80261,7 +80219,7 @@ export type GetApiV1AdminOrdersResponses = {
                  */
                 balanceDue: number;
                 /**
-                 * How the buyer pays: `cod`, cash where the order is handed over (at the door, at pickup, on service); `net_terms`, an invoice paid later; `manual`, paid to the store; `gift_card`; `stripe`; or an app's `<plugin id>:<provider id>`.
+                 * How the buyer pays: `cod`, cash at the door, at pickup or on service; `net_terms`, an invoice paid later; `manual`, paid to the store; `gift_card`; `stripe`; or an app's `<plugin id>:<provider id>`.
                  */
                 paymentMethod: string | null;
                 fulfillmentStatus: string | null;
@@ -80343,7 +80301,7 @@ export type GetApiV1AdminOrdersResponses = {
                     lastProbeAt: NullableTimestamp;
                     providerStatus: string | null;
                     /**
-                     * The provider took the refund and is completing it; only another refund or a dispute's settling waits for it.
+                     * The provider is completing the refund; only another refund or a dispute's settling waits for it.
                      */
                     providerProcessing?: boolean;
                     /**
@@ -80387,7 +80345,7 @@ export type GetApiV1AdminOrdersResponses = {
                 moneyToReturn?: number;
                 refundedAmount: number;
                 /**
-                 * Money banks withdrew in disputes and kept: the store's loss, never a balance the buyer owes.
+                 * Money banks withdrew in disputes and kept: never a balance the buyer owes.
                  */
                 disputedAmount: number;
                 /**
@@ -80829,7 +80787,7 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                  */
                 balanceDue: number;
                 /**
-                 * How the buyer pays: `cod`, cash where the order is handed over (at the door, at pickup, on service); `net_terms`, an invoice paid later; `manual`, paid to the store; `gift_card`; `stripe`; or an app's `<plugin id>:<provider id>`.
+                 * How the buyer pays: `cod`, cash at the door, at pickup or on service; `net_terms`, an invoice paid later; `manual`, paid to the store; `gift_card`; `stripe`; or an app's `<plugin id>:<provider id>`.
                  */
                 paymentMethod: string | null;
                 fulfillmentStatus: string | null;
@@ -80911,7 +80869,7 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                     lastProbeAt: NullableTimestamp;
                     providerStatus: string | null;
                     /**
-                     * The provider took the refund and is completing it; only another refund or a dispute's settling waits for it.
+                     * The provider is completing the refund; only another refund or a dispute's settling waits for it.
                      */
                     providerProcessing?: boolean;
                     /**
@@ -80955,7 +80913,7 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                 moneyToReturn?: number;
                 refundedAmount: number;
                 /**
-                 * Money banks withdrew in disputes and kept: the store's loss, never a balance the buyer owes.
+                 * Money banks withdrew in disputes and kept: never a balance the buyer owes.
                  */
                 disputedAmount: number;
                 /**
@@ -82702,13 +82660,7 @@ export type GetApiV1AdminOrdersByIdResponses = {
             shippingMethodName: string | null;
             shippingMethodDescription: string | null;
             expectedDelivery: {
-                /**
-                 * The earliest day (`YYYY-MM-DD`, the store's calendar).
-                 */
                 from: string;
-                /**
-                 * The latest day (`YYYY-MM-DD`, the store's calendar): name it with `from`, never `from` alone.
-                 */
                 by: string;
             } | null;
             shippingMethodBaseAmountMinor: number | null;
@@ -82749,7 +82701,7 @@ export type GetApiV1AdminOrdersByIdResponses = {
             status: string;
             paymentStatus: string | null;
             /**
-             * How the buyer pays: `cod`, cash where the order is handed over (at the door, at pickup, on service); `net_terms`, an invoice paid later; `manual`, paid to the store; `gift_card`; `stripe`; or an app's `<plugin id>:<provider id>`.
+             * How the buyer pays: `cod`, cash at the door, at pickup or on service; `net_terms`, an invoice paid later; `manual`, paid to the store; `gift_card`; `stripe`; or an app's `<plugin id>:<provider id>`.
              */
             paymentMethod: string | null;
             fulfillmentStatus: string | null;
@@ -82867,7 +82819,7 @@ export type GetApiV1AdminOrdersByIdResponses = {
                 lastProbeAt: NullableTimestamp;
                 providerStatus: string | null;
                 /**
-                 * The provider took the refund and is completing it; only another refund or a dispute's settling waits for it.
+                 * The provider is completing the refund; only another refund or a dispute's settling waits for it.
                  */
                 providerProcessing?: boolean;
                 /**
@@ -82917,7 +82869,7 @@ export type GetApiV1AdminOrdersByIdResponses = {
             moneyToReturn?: number;
             refundedAmount: number;
             /**
-             * Money banks withdrew in disputes and kept: the store's loss, never a balance the buyer owes.
+             * Money banks withdrew in disputes and kept: never a balance the buyer owes.
              */
             disputedAmount: number;
             /**
@@ -83511,7 +83463,7 @@ export type GetApiV1AdminOrdersByIdPaymentsResponses = {
                 lastProbeAt: NullableTimestamp;
                 providerStatus: string | null;
                 /**
-                 * The provider took the refund and is completing it; only another refund or a dispute's settling waits for it.
+                 * The provider is completing the refund; only another refund or a dispute's settling waits for it.
                  */
                 providerProcessing?: boolean;
                 /**
@@ -83843,26 +83795,26 @@ export type GetApiV1AdminOrdersByIdFormDataResponses = {
                          */
                         digits?: true;
                         /**
-                         * date only: which days and times can be chosen now, on the store's clock. The answer is `2027-01-05`, or `2027-01-05T14:30` and `2027-01-05T10:00-12:00` with one of `times`.
+                         * date only: which days and times can be chosen now, on the store's clock. The answer is `YYYY-MM-DD`, or `YYYY-MM-DDT14:30` and `YYYY-MM-DDT10:00-12:00` with one of `times`.
                          */
                         date?: {
                             /**
-                             * How long before it the buyer must order: whole days (0: the same day), or hours before the chosen time (only with `times`).
+                             * Order this long before: days (0: the same day), or hours before the chosen time (needs `times`).
                              */
                             notice: {
-                                amount: number;
+                                count: number;
                                 unit: 'days' | 'hours';
                             };
                             /**
-                             * The last day that can be chosen, in days after today.
+                             * Last day, in days after today.
                              */
                             maxDays: number;
                             /**
-                             * Weekdays never offered: 0 is Sunday, 6 Saturday.
+                             * 0 is Sunday.
                              */
                             closedWeekdays: Array<number>;
                             /**
-                             * The times offered on every day, each `14:30` or a slot `10:00-12:00`; empty: a day alone.
+                             * `14:30` or a slot `10:00-12:00`; empty: a day alone.
                              */
                             times: Array<string>;
                         };
@@ -87530,26 +87482,26 @@ export type PostApiV1AdminProductsData = {
                  */
                 digits?: boolean;
                 /**
-                 * date only: which days and times a buyer may choose, on the store's clock. Left out: any day from today, a year ahead.
+                 * Required for a date, else refused: the days and times offered, on the store's clock.
                  */
                 date?: {
                     /**
-                     * How long before it the buyer must order: whole days (0: the same day), or hours before the chosen time (only with `times`).
+                     * Order this long before: days (0: the same day), or hours before the chosen time (needs `times`).
                      */
                     notice: {
-                        amount: number;
+                        count: number;
                         unit: 'days' | 'hours';
                     };
                     /**
-                     * The last day that can be chosen, in days after today.
+                     * Last day, in days after today.
                      */
                     maxDays: number;
                     /**
-                     * Weekdays never offered: 0 is Sunday, 6 Saturday.
+                     * 0 is Sunday.
                      */
                     closedWeekdays: Array<number>;
                     /**
-                     * The times offered on every day, each `14:30` or a slot `10:00-12:00`; empty: a day alone.
+                     * `14:30` or a slot `10:00-12:00`; empty: a day alone.
                      */
                     times: Array<string>;
                 };
@@ -89474,26 +89426,26 @@ export type GetApiV1AdminProductsByIdResponses = {
                      */
                     digits?: true;
                     /**
-                     * date only: which days and times can be chosen now, on the store's clock. The answer is `2027-01-05`, or `2027-01-05T14:30` and `2027-01-05T10:00-12:00` with one of `times`.
+                     * date only: which days and times can be chosen now, on the store's clock. The answer is `YYYY-MM-DD`, or `YYYY-MM-DDT14:30` and `YYYY-MM-DDT10:00-12:00` with one of `times`.
                      */
                     date?: {
                         /**
-                         * How long before it the buyer must order: whole days (0: the same day), or hours before the chosen time (only with `times`).
+                         * Order this long before: days (0: the same day), or hours before the chosen time (needs `times`).
                          */
                         notice: {
-                            amount: number;
+                            count: number;
                             unit: 'days' | 'hours';
                         };
                         /**
-                         * The last day that can be chosen, in days after today.
+                         * Last day, in days after today.
                          */
                         maxDays: number;
                         /**
-                         * Weekdays never offered: 0 is Sunday, 6 Saturday.
+                         * 0 is Sunday.
                          */
                         closedWeekdays: Array<number>;
                         /**
-                         * The times offered on every day, each `14:30` or a slot `10:00-12:00`; empty: a day alone.
+                         * `14:30` or a slot `10:00-12:00`; empty: a day alone.
                          */
                         times: Array<string>;
                     };
@@ -89699,26 +89651,26 @@ export type PutApiV1AdminProductsByIdData = {
                  */
                 digits?: boolean;
                 /**
-                 * date only: which days and times a buyer may choose, on the store's clock. Left out: any day from today, a year ahead.
+                 * Required for a date, else refused: the days and times offered, on the store's clock.
                  */
                 date?: {
                     /**
-                     * How long before it the buyer must order: whole days (0: the same day), or hours before the chosen time (only with `times`).
+                     * Order this long before: days (0: the same day), or hours before the chosen time (needs `times`).
                      */
                     notice: {
-                        amount: number;
+                        count: number;
                         unit: 'days' | 'hours';
                     };
                     /**
-                     * The last day that can be chosen, in days after today.
+                     * Last day, in days after today.
                      */
                     maxDays: number;
                     /**
-                     * Weekdays never offered: 0 is Sunday, 6 Saturday.
+                     * 0 is Sunday.
                      */
                     closedWeekdays: Array<number>;
                     /**
-                     * The times offered on every day, each `14:30` or a slot `10:00-12:00`; empty: a day alone.
+                     * `14:30` or a slot `10:00-12:00`; empty: a day alone.
                      */
                     times: Array<string>;
                 };

@@ -33,13 +33,13 @@ export const customizationOptionInputSchema = z.object({
 /** A date input's rules (`DateInputRules`), as the editor sends and reads them. */
 export const dateInputSchema = z.object({
     notice: z.object({
-        amount: z.number().int().min(0).max(DATE_INPUT_LIMITS.noticeHours),
+        count: z.number().int().min(0).max(DATE_INPUT_LIMITS.noticeHours),
         unit: z.enum(["days", "hours"]),
-    }).describe("How long before it the buyer must order: whole days (0: the same day), or hours before the chosen time (only with `times`)."),
-    maxDays: z.number().int().min(0).max(DATE_INPUT_LIMITS.maxDays).describe("The last day that can be chosen, in days after today."),
-    closedWeekdays: z.array(z.number().int().min(0).max(6)).max(6).describe("Weekdays never offered: 0 is Sunday, 6 Saturday."),
+    }).describe("Order this long before: days (0: the same day), or hours before the chosen time (needs `times`)."),
+    maxDays: z.number().int().min(0).max(DATE_INPUT_LIMITS.maxDays).describe("Last day, in days after today."),
+    closedWeekdays: z.array(z.number().int().min(0).max(6)).max(6).describe("0 is Sunday."),
     times: z.array(z.string().max(11).refine(isDateInputTime, "Use a time like 14:30 or a slot like 10:00-12:00.")).max(DATE_INPUT_LIMITS.times)
-        .describe("The times offered on every day, each `14:30` or a slot `10:00-12:00`; empty: a day alone."),
+        .describe("`14:30` or a slot `10:00-12:00`; empty: a day alone."),
 });
 
 export const customizationFieldInputSchema = z.object({
@@ -53,7 +53,7 @@ export const customizationFieldInputSchema = z.object({
     digits: z.boolean().optional()
         .describe("text only: numbers and nothing else (a player ID). Bangla digits the buyer types are saved as 0-9."),
     date: dateInputSchema.optional()
-        .describe("date only: which days and times a buyer may choose, on the store's clock. Left out: any day from today, a year ahead."),
+        .describe("Required for a date, else refused: the days and times offered, on the store's clock."),
     /** Every type but select, whose choices carry their own. */
     price: surchargeSchema.optional(),
     /** select only: 1-20 choices. */

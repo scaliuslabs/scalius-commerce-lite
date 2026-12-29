@@ -326,7 +326,7 @@ export const customizationViewSchema = z.object({
     /** text/textarea only; null otherwise. */
     maxLength: z.number().int().nullable(),
     digits: z.literal(true).optional().openapi({ description: "text only: numbers and nothing else; Bangla digits are saved as 0-9." }),
-    date: dateInputSchema.optional().openapi({ description: "date only: which days and times can be chosen now, on the store's clock. The answer is `2027-01-05`, or `2027-01-05T14:30` and `2027-01-05T10:00-12:00` with one of `times`." }),
+    date: dateInputSchema.optional().openapi({ description: "date only: which days and times can be chosen now, on the store's clock. The answer is `YYYY-MM-DD`, or `YYYY-MM-DDT14:30` and `YYYY-MM-DDT10:00-12:00` with one of `times`." }),
     /** The surcharge per unit, in major units; 0 for selects. */
     price: z.number(),
     priceMinor: z.number().int(),
