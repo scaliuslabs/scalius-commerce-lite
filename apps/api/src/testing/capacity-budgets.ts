@@ -6,6 +6,9 @@
  * the test before it reaches production. Raising one is a decision: say why
  * in the commit message.
  *
+ * The default theme is Market (Dec 30, 2026): its homepage has a row of brands (31 -> 32 statements) and its product
+ * page the comparison and the key facts (36 -> 38), each in the batch the page reads anyway, so no round trip more.
+ *
  * Regenerate after a deliberate change with `pnpm capacity:budget --record`,
  * which prints this file's `BUDGETS` source.
  *
@@ -564,7 +567,7 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     // statement its subqueries took the homepage's over the CTE-expansion bound.
     // One more statement of the home batch reads the top categories, only for category tiles whose merchant picked none (here one row).
     // The default home lists what is on sale besides the newest (Dec 26, 2026): 4 statements in the same batch, no round trip; 6 rows more, each scan of a one-row or empty table.
-    "page-home-miss": { d1Calls: 11, d1Statements: 31, externalFetches: 0, rowsWritten: 0, rowsRead: 52, fullScans: 17 },
+    "page-home-miss": { d1Calls: 11, d1Statements: 32, externalFetches: 0, rowsWritten: 0, rowsRead: 52, fullScans: 17 },
     "page-home-hit": { d1Calls: 1, d1Statements: 1, externalFetches: 0, rowsWritten: 0, rowsRead: 1, fullScans: 0 },
     // The same homepage, its hero naming two products and one that does not exist: the hero's image
     // and the named products' cards, photos and facts (4 statements, no round trip). The ids are a
@@ -572,8 +575,8 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     // scans come from the card projection every list runs (EXPLAIN: store_currency, one row, and
     // inventory_locations, the channel gap by covering index, in the cards statement; attribute_values,
     // the swatches, in the facts statement).
-    "page-home-miss-hero-products": { d1Calls: 11, d1Statements: 35, externalFetches: 0, rowsWritten: 0, rowsRead: 60, fullScans: 19 },
-    "page-product-miss": { d1Calls: 19, d1Statements: 36, externalFetches: 0, rowsWritten: 0, rowsRead: 51, fullScans: 10 },
+    "page-home-miss-hero-products": { d1Calls: 11, d1Statements: 36, externalFetches: 0, rowsWritten: 0, rowsRead: 60, fullScans: 19 },
+    "page-product-miss": { d1Calls: 19, d1Statements: 38, externalFetches: 0, rowsWritten: 0, rowsRead: 51, fullScans: 10 },
     "page-product-hit": { d1Calls: 1, d1Statements: 1, externalFetches: 0, rowsWritten: 0, rowsRead: 1, fullScans: 0 },
     "page-category-miss": { d1Calls: 6, d1Statements: 20, externalFetches: 0, rowsWritten: 0, rowsRead: 54, fullScans: 5 },
     "page-category-hit": { d1Calls: 1, d1Statements: 1, externalFetches: 0, rowsWritten: 0, rowsRead: 1, fullScans: 0 },
@@ -706,7 +709,7 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     // layout and the homepage, rowsRead 41 -> 43 here and 1 more on the product, category and search pages.
     // One more statement of the home batch reads the top categories, only for category tiles whose merchant picked none (here one row).
     // The default home lists what is on sale besides the newest (Dec 26, 2026): 4 statements in the same batch, no round trip; 6 rows more, each scan of a one-row or empty table.
-    "page-home-miss": { d1Calls: 11, d1Statements: 31, externalFetches: 0, rowsWritten: 0, rowsRead: 52, fullScans: 17 },
+    "page-home-miss": { d1Calls: 11, d1Statements: 32, externalFetches: 0, rowsWritten: 0, rowsRead: 52, fullScans: 17 },
     "page-home-hit": { d1Calls: 1, d1Statements: 1, externalFetches: 0, rowsWritten: 0, rowsRead: 1, fullScans: 0 },
     // The same homepage, its hero naming two products and one that does not exist: the hero's image
     // and the named products' cards, photos and facts (4 statements, no round trip). The ids are a
@@ -714,8 +717,8 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     // scans come from the card projection every list runs (EXPLAIN: store_currency, one row, and
     // inventory_locations, the channel gap by covering index, in the cards statement; attribute_values,
     // the swatches, in the facts statement).
-    "page-home-miss-hero-products": { d1Calls: 11, d1Statements: 35, externalFetches: 0, rowsWritten: 0, rowsRead: 60, fullScans: 19 },
-    "page-product-miss": { d1Calls: 19, d1Statements: 36, externalFetches: 0, rowsWritten: 0, rowsRead: 51, fullScans: 10 },
+    "page-home-miss-hero-products": { d1Calls: 11, d1Statements: 36, externalFetches: 0, rowsWritten: 0, rowsRead: 60, fullScans: 19 },
+    "page-product-miss": { d1Calls: 19, d1Statements: 38, externalFetches: 0, rowsWritten: 0, rowsRead: 51, fullScans: 10 },
     "page-product-hit": { d1Calls: 1, d1Statements: 1, externalFetches: 0, rowsWritten: 0, rowsRead: 1, fullScans: 0 },
     "page-category-miss": { d1Calls: 6, d1Statements: 20, externalFetches: 0, rowsWritten: 0, rowsRead: 54, fullScans: 5 },
     "page-category-hit": { d1Calls: 1, d1Statements: 1, externalFetches: 0, rowsWritten: 0, rowsRead: 1, fullScans: 0 },
