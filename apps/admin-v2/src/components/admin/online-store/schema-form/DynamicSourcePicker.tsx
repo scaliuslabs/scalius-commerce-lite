@@ -3,33 +3,56 @@ import { useContext, useState } from "react";
 import { Database } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import type { BindingSettingType } from "@scalius/shared/storefront-theme/bindings";
+import { cn } from "@scalius/shared/utils";
 import { Button } from "~/components/ui/button";
 import { Field } from "~/components/ui/field";
 import { SearchableSelect } from "~/components/ui/searchable-select";
+import { useHasPermission } from "~/contexts/PermissionContext";
 import { useMessages } from "~/i18n";
+import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { dynamicSourceMessages } from "~/i18n/dynamic-sources";
 import { apiClient, apiData } from "~/lib/api";
 import { customFieldDefinitionsQueryOptions } from "~/lib/api-query-options/custom-fields";
 import { objectTypesQueryOptions, type ObjectRecord } from "~/lib/api-query-options/objects";
-import { dynamicSourceOptions, withSettingBinding, type DynamicSourceOption } from "./dynamic-sources";
+import { dynamicSourceOptions, withSettingBinding, type DynamicSourceOption, type SourceResource } from "./dynamic-sources";
 
+/**
+ * A setting filled from the store's data instead of typed: a small button in
+ * the setting's label row (its parent is `relative`), there only while the
+ * store has something this setting could take, so the many settings nobody
+ * connects cost no line of the panel.
+ */
 export function DynamicSourcePicker({ id, path, type, label }: { id: string; path: string; type: BindingSettingType | null; label: string }) {
   const scope = useContext(BindingContext);
+  const resource = useContext(DynamicSourceResource);
   const t = useMessages(dynamicSourceMessages);
   const [open, setOpen] = useState(false);
+  const sources = useSources(scope !== null && type !== null ? resource : undefined);
   if (!scope || !type) return null;
   path = scope.pathPrefix && path.startsWith(scope.pathPrefix) ? path.slice(scope.pathPrefix.length) : path;
   const source = scope.bindings?.[path]?.source;
   const full = !source && Object.keys(scope.bindings ?? {}).length >= 20;
+  if (!source && !open && sources.options(type).length === 0) return null;
   return (
     <div className="space-y-2" data-setting-source={path}>
-      <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className="inline-flex min-h-11 items-center gap-1.5 text-body text-muted-foreground underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 sm:pointer-fine:min-h-6" aria-label={t("connectSetting", { name: label })} aria-expanded={open} aria-controls={`${id}-sources`} disabled={full} onClick={() => setOpen((value) => !value)}>
-          <Database className="size-3.5 shrink-0" aria-hidden="true" />
-          {t(open ? "close" : source ? "connected" : "connect")}
-        </button>
-        {source ? <Button type="button" variant="ghost" size="sm" onClick={() => scope.onChange(withSettingBinding(scope.bindings, path, null))}>{t("disconnect")}</Button> : null}
-      </div>
+      <button
+        type="button"
+        className="absolute end-0 top-0 grid size-5 place-items-center rounded-md text-muted-foreground after:absolute after:-inset-3 after:content-[''] hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 aria-expanded:bg-accent sm:pointer-fine:after:-inset-0.5"
+        aria-label={t("connectSetting", { name: label })}
+        title={t(open ? "close" : source ? "connected" : "connect")}
+        aria-expanded={open}
+        aria-controls={`${id}-sources`}
+        disabled={full}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <Database className={cn("size-3.5", source && "text-link")} aria-hidden="true" />
+      </button>
+      {source ? (
+        <p className="flex flex-wrap items-center gap-2 text-body">
+          {t("connected")}
+          <Button type="button" variant="ghost" size="sm" onClick={() => scope.onChange(withSettingBinding(scope.bindings, path, null))}>{t("disconnect")}</Button>
+        </p>
+      ) : null}
       {source ? <p className="break-words text-body text-muted-foreground"><code>{source}</code></p> : null}
       {source || open ? <p className="text-body text-muted-foreground">{t("fallback")}</p> : null}
       {full ? <p className="text-body text-muted-foreground">{t("limit")}</p> : null}
@@ -41,14 +64,27 @@ export function DynamicSourcePicker({ id, path, type, label }: { id: string; pat
   );
 }
 
+/** What the store offers a setting: read once for every setting of a panel. `undefined`: nothing is asked for. */
+function useSources(resource: SourceResource | null | undefined) {
+  const fields = useQuery({ ...customFieldDefinitionsQueryOptions(), enabled: Boolean(resource) });
+  const mayReadObjects = useHasPermission(ADMIN_PERMISSIONS.OBJECTS_VIEW);
+  const objects = useQuery({ ...objectTypesQueryOptions(), enabled: resource !== undefined && mayReadObjects });
+  return {
+    options: (type: BindingSettingType) => dynamicSourceOptions(type, resource ?? null, fields.data?.definitions ?? [], objects.data ?? []),
+    busy: (mayReadObjects && objects.isPending) || (Boolean(resource) && fields.isPending),
+    failed: objects.isError || (Boolean(resource) && fields.isError),
+    retry: () => {
+      if (mayReadObjects) void objects.refetch();
+      if (resource) void fields.refetch();
+    },
+  };
+}
+
 function SourceChoices({ id, type, source, onChange }: { id: string; type: BindingSettingType; source?: string; onChange: (source: string) => void }) {
   const t = useMessages(dynamicSourceMessages);
-  const resource = useContext(DynamicSourceResource);
-  const fields = useQuery({ ...customFieldDefinitionsQueryOptions(), enabled: resource !== null });
-  const objects = useQuery(objectTypesQueryOptions());
+  const { options: optionsFor, busy, failed, retry } = useSources(useContext(DynamicSourceResource));
   const [pending, setPending] = useState<DynamicSourceOption | null>(null);
-  const options = dynamicSourceOptions(type, resource, fields.data?.definitions ?? [], objects.data ?? []);
-  const failed = (resource && fields.isError) || objects.isError;
+  const options = optionsFor(type);
   return (
     <div id={id} className="space-y-3">
       <Field id={`${id}-choice`} label={t("source")}>
@@ -58,7 +94,7 @@ function SourceChoices({ id, type, source, onChange }: { id: string; type: Bindi
           options={options.map((option) => ({ ...option, label: option.group === "resource" ? t(option.label as "title" | "description" | "image" | "url") : option.label, group: t(option.group) }))}
           placeholder={t("choose")}
           emptyMessage={t("empty")}
-          busy={objects.isPending || (resource !== null && fields.isPending)}
+          busy={busy}
           maxVisibleOptions={100}
           triggerClassName="w-full"
           onValueChange={(value) => {
@@ -68,7 +104,7 @@ function SourceChoices({ id, type, source, onChange }: { id: string; type: Bindi
           }}
         />
       </Field>
-      {failed ? <div role="alert" className="space-y-1"><p className="text-body text-destructive">{t("failed")}</p><Button type="button" variant="outline" size="sm" onClick={() => { void objects.refetch(); if (resource) void fields.refetch(); }}>{t("retry")}</Button></div> : null}
+      {failed ? <div role="alert" className="space-y-1"><p className="text-body text-destructive">{t("failed")}</p><Button type="button" variant="outline" size="sm" onClick={retry}>{t("retry")}</Button></div> : null}
       {pending?.object ? <ObjectRecordChoice key={pending.value} id={`${id}-record`} target={pending.object} onChange={onChange} /> : null}
     </div>
   );

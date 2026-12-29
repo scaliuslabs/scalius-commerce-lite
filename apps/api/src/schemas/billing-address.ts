@@ -37,7 +37,7 @@ export const orderBillingAddressShape = {
   billingCompany: pii("address", z.string().nullable()),
   billingAddress: pii("address", z.string().nullable()),
   billingAddressLine2: pii("address", z.string().nullable()),
-  billingCountryCode: z.string().nullable().openapi({ description: "Null with `billingSameAsShipping` false: no billing address (orders placed before billing addresses, pickup orders not asked for one)." }),
+  billingCountryCode: z.string().nullable().openapi({ description: "Null with `billingSameAsShipping` false: no billing address was asked for." }),
   billingDependentLocality: pii("address", z.string().nullable()),
   billingLocality: buyerText(z.string().nullable()),
   billingAdminArea: buyerText(z.string().nullable()),

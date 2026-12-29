@@ -85,7 +85,7 @@ const featuredImageAlt =
   article.title;
 // How the post's layout sets its words and photo, and its sections around them.
 const look = requestTheme.resolved.blocks.post;
-const templateData = await templateSectionData("post", requestTheme);
+const templateData = await templateSectionData(Astro, "post", requestTheme);
 const templateProps = {
   template: requestTheme.resolved.pages.templates.post,
   data: templateData,

@@ -25,7 +25,7 @@ export function PlacementField({ id, label, help, value, onChange }: SettingWidg
             key={place}
             value={place}
             aria-label={t(`f.look.placement.${place}`)}
-            className="group flex h-11 items-center justify-center rounded-md outline-none hover:bg-card focus-visible:ring-2 focus-visible:ring-ring data-[state=checked]:bg-card"
+            className="group flex h-11 items-center justify-center rounded-md sm:pointer-fine:h-7 outline-none hover:bg-card focus-visible:ring-2 focus-visible:ring-ring data-[state=checked]:bg-card"
           >
             <span aria-hidden="true" className="size-2 rounded-full bg-muted-foreground group-data-[state=checked]:h-2.5 group-data-[state=checked]:w-6 group-data-[state=checked]:bg-primary" />
           </RadioGroupPrimitive.Item>

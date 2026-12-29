@@ -162,8 +162,8 @@ const EN: StorefrontCopy = {
       text: "Without slides it shows your newest product with a photo. Add a photo to a product, or a slide in this section's settings.",
     },
     emptySection: {
-      title: "This section has nothing to show yet",
-      text: "Buyers don't see it until you add its content in this section's settings.",
+      title: "This section is empty",
+      text: "Buyers see it once you add its content.",
     },
     emptyData: {
       title: "Nothing from your store to show here yet",
@@ -263,8 +263,8 @@ const BN: StorefrontCopy = {
       text: "স্লাইড না থাকলে এখানে ছবিসহ আপনার নতুন পণ্যটি দেখায়। পণ্যে ছবি দিন, অথবা এই সেকশনের সেটিংসে একটি স্লাইড যোগ করুন।",
     },
     emptySection: {
-      title: "এই সেকশনে এখনো দেখানোর কিছু নেই",
-      text: "এই সেকশনের সেটিংসে কনটেন্ট যোগ না করা পর্যন্ত কাস্টমাররা এটি দেখবেন না।",
+      title: "এই সেকশনটি খালি",
+      text: "কনটেন্ট যোগ করলে কাস্টমাররা এটি দেখবেন।",
     },
     emptyData: {
       title: "আপনার স্টোর থেকে এখানে দেখানোর মতো এখনো কিছু নেই",

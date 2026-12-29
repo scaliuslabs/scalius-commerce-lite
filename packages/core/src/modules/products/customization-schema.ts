@@ -6,6 +6,7 @@ import {
     CUSTOMIZATION_FIELD_TYPES,
     CUSTOMIZATION_LIMITS,
 } from "@scalius/shared/line-properties";
+import { DATE_INPUT_LIMITS, isDateInputTime } from "@scalius/shared/line-date-input";
 import { FULFILLMENT_KINDS } from "@scalius/shared/fulfilment";
 import { MAX_MAJOR_AMOUNT } from "@scalius/shared/money";
 import { majorMoney } from "@scalius/shared/money-field";
@@ -29,6 +30,18 @@ export const customizationOptionInputSchema = z.object({
     price: surchargeSchema.optional(),
 });
 
+/** A date input's rules (`DateInputRules`), as the editor sends and reads them. */
+export const dateInputSchema = z.object({
+    notice: z.object({
+        count: z.number().int().min(0).max(DATE_INPUT_LIMITS.noticeHours),
+        unit: z.enum(["days", "hours"]),
+    }).describe("Order this long before: days (0: the same day), or hours before the chosen time (needs `times`)."),
+    maxDays: z.number().int().min(0).max(DATE_INPUT_LIMITS.maxDays).describe("Last day, in days after today."),
+    closedWeekdays: z.array(z.number().int().min(0).max(6)).max(6).describe("0 is Sunday."),
+    times: z.array(z.string().max(11).refine(isDateInputTime, "Use a time like 14:30 or a slot like 10:00-12:00.")).max(DATE_INPUT_LIMITS.times)
+        .describe("`14:30` or a slot `10:00-12:00`; empty: a day alone."),
+});
+
 export const customizationFieldInputSchema = z.object({
     key: z.string().regex(CUSTOMIZATION_LIMITS.keyPattern, "Use 1-40 lowercase letters, digits or underscores."),
     label: z.string().trim().min(1).max(CUSTOMIZATION_LIMITS.labelLength),
@@ -39,7 +52,9 @@ export const customizationFieldInputSchema = z.object({
     maxLength: z.number().int().min(1).max(CUSTOMIZATION_LIMITS.textareaMaxLength).optional(),
     digits: z.boolean().optional()
         .describe("text only: numbers and nothing else (a player ID). Bangla digits the buyer types are saved as 0-9."),
-    /** text, textarea and checkbox only. */
+    date: dateInputSchema.optional()
+        .describe("Required for a date, else refused: the days and times offered, on the store's clock."),
+    /** Every type but select, whose choices carry their own. */
     price: surchargeSchema.optional(),
     /** select only: 1-20 choices. */
     options: z.array(customizationOptionInputSchema).max(CUSTOMIZATION_LIMITS.selectOptions).optional(),

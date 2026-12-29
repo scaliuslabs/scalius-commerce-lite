@@ -1047,10 +1047,12 @@ export interface StorefrontBuyerInput {
   key: string;
   /**
    * `file`: an app's upload input (its answer is upload ids the buy form's
-   * own control makes). The list may grow: leave an input of a type you do
+   * own control makes). `date`: a day (`2027-01-05`), with one of the store's
+   * times where it offers any (`2027-01-05T14:30`, `2027-01-05T10:00-12:00`).
+   * The list may grow: leave an input of a type you do
    * not know to the buy form's `inputs` part.
    */
-  type: "text" | "textarea" | "select" | "checkbox" | "file";
+  type: "text" | "textarea" | "select" | "checkbox" | "date" | "file";
   label: string;
   required: boolean;
   /** text and textarea; null without a limit. */

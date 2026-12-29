@@ -541,7 +541,7 @@ const AppBindingPath = createContext("");
 function AppSettingControl(props: Parameters<typeof AppSettingInput>[0]) {
   const prefix = useContext(AppBindingPath);
   const path = prefix ? `${prefix}.${props.field.key}` : props.field.key;
-  return <div className="space-y-1">
+  return <div className="relative space-y-1">
     <AppSettingInput {...props} />
     <DynamicSourcePicker id={props.id} path={path} type={bindingSettingType(props.field.type, props.field.key)} label={props.field.label} />
   </div>;

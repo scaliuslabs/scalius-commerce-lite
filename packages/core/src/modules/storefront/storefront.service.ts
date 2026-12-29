@@ -236,6 +236,8 @@ function lentPhoto(stored: string | null): string | null {
   const candidates = stored ? JSON.parse(stored) as Array<{ productId: string; mediaId: string | null; objectKey: string | null; variantWidth: number | null }> : null;
   if (!candidates) return null;
   deps.listMembership("all");
+  // A category below it published, hidden, trashed or moved lends other products, whichever it is.
+  deps.anyCategory();
   deps.products(candidates.map((candidate) => candidate.productId));
   const photo = candidates.find((candidate) => candidate.mediaId !== null);
   if (!photo?.mediaId) return null;

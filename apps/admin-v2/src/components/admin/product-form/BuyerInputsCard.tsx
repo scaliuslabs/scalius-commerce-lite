@@ -30,6 +30,7 @@ const TYPE_LABELS = {
   textarea: "inputType.textarea",
   select: "inputType.select",
   checkbox: "inputType.checkbox",
+  date: "inputType.date",
 } as const;
 
 /**

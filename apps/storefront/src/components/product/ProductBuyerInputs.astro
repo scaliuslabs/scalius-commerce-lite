@@ -6,7 +6,10 @@
 import type { ProductCustomizationField } from "@/lib/api";
 import { serializeJsonForInlineScript } from "@/lib/safe-json";
 import { counterText, DIGITS_PATTERN, surchargeText, type BuyerInputCopy } from "./lib/buyer-inputs";
-import { BUYER_INPUT_FIELD_PREFIX } from "./lib/buy-form";
+import { dateInputBounds, dateInputTimeText, readDateInputRules } from "@scalius/shared/line-date-input";
+import { dateInputWords } from "@/lib/date-input-copy";
+import { pageLanguage, storeClock, storeRegion } from "@/lib/store-time-zone";
+import { BUYER_INPUT_FIELD_PREFIX, BUYER_INPUT_TIME_SUFFIX } from "./lib/buy-form";
 import BuyerUploadField from "../apps/BuyerUploadField.astro";
 import { buyerUploadField } from "@/lib/buyer-uploads/model";
 import { isGiftCardRecipientPhone } from "@scalius/shared/gift-card-recipient";
@@ -29,6 +32,8 @@ const { formId, productId, slug, fields, copy, variantId, currencyPlaces, format
 const schemaJson = serializeJsonForInlineScript(fields);
 const copyJson = serializeJsonForInlineScript(copy);
 const id = (key: string, part: string) => `product-input-${key}${part ? `-${part}` : ""}`;
+// As of now; the script sets them again in a page drawn earlier, and the server judges the answer.
+const dateBounds = (field: ProductCustomizationField) => dateInputBounds(field.date ?? readDateInputRules(null, "date", []), storeClock());
 const describedBy = (field: ProductCustomizationField) =>
   [
     field.help ? id(field.key, "help") : null,
@@ -77,7 +82,7 @@ const describedBy = (field: ProductCustomizationField) =>
               <span>{field.label}</span>
               {surcharge && <span class="buyer-input-price" data-buy-field-part="surcharge">{surcharge}</span>}
             </label>
-            {help}{error}
+            <div class="buyer-notes">{help}{error}</div>
           </div>
         </fieldset>
       );
@@ -106,6 +111,24 @@ const describedBy = (field: ProductCustomizationField) =>
                 return <option value={option.value}>{optionSurcharge ? `${option.label} ${optionSurcharge}` : option.label}</option>;
               })}
             </select>
+          ) : field.type === "date" ? (
+            <div class="flex gap-pair">
+              <input {...control} type="date" min={dateBounds(field).min} max={dateBounds(field).max} class="field min-h-control-main min-w-0 flex-1" />
+              {(field.date?.times.length ?? 0) > 0 && (
+                <select
+                  id={id(field.key, "time")}
+                  name={`${name}${BUYER_INPUT_TIME_SUFFIX}`}
+                  required={field.required}
+                  aria-label={`${field.label}: ${dateInputWords().time}`}
+                  aria-describedby={id(field.key, "error")}
+                  data-buy-field-part="control"
+                  class="field min-h-control-main min-w-0 flex-1"
+                >
+                  <option value="">{dateInputWords().time}</option>
+                  {field.date!.times.map((time) => <option value={time}>{dateInputTimeText(time, { language: pageLanguage(), region: storeRegion() })}</option>)}
+                </select>
+              )}
+            </div>
           ) : field.type === "textarea" ? (
             <textarea {...control} rows="3" class="field"></textarea>
           ) : (
@@ -119,7 +142,7 @@ const describedBy = (field: ProductCustomizationField) =>
               class="field min-h-control-main"
             />
           )}
-          {help}{error}
+          <div class="buyer-notes">{help}{error}</div>
           {(field.type === "text" || field.type === "textarea") && field.maxLength && (
             <p id={id(field.key, "counter")} class="text-end text-sm tabular-nums text-muted-foreground" data-buyer-input-counter data-buy-field-part="counter" hidden>{counterText(copy, "", field.maxLength)}</p>
           )}
@@ -138,6 +161,19 @@ const describedBy = (field: ProductCustomizationField) =>
 
   .buyer-inputs > fieldset {
     min-inline-size: 0;
+  }
+
+  /* What is wrong stands where the help stood: a refused press moves nothing. */
+  .buyer-notes {
+    display: grid;
+  }
+
+  .buyer-notes > * {
+    grid-area: 1 / 1;
+  }
+
+  .buyer-notes:has([data-buy-field-part="error"]:not([hidden])) > [data-buy-field-part="help"] {
+    visibility: hidden;
   }
 
   /* The label 8 over its field, the help and what is wrong 4 under it. */

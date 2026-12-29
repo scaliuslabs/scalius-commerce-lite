@@ -83,7 +83,7 @@ const data = {
     products: listing.products.slice(0, 50).map((product) => ({ productId: product.id, title: product.name, price: product.discountedPrice ?? null })),
   }),
 };
-const templateData = template ? await templateSectionData("collection", requestTheme) : null;
+const templateData = template ? await templateSectionData(Astro, "collection", requestTheme) : null;
 const { resolved, preview } = requestTheme;
 const collectionTemplate = template ? resolved.pages.templates.collection : null;
 const currency = layoutCurrency(template ? await getLayoutData() : null);

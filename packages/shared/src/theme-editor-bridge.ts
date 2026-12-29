@@ -17,6 +17,12 @@
  * once it applied it (a render or paint: once it landed or failed). The
  * editor sends a command again until its ack arrives, so an edit sent while
  * the frame navigates or reloads is never lost.
+ *
+ * Before any page, the embed page (`/theme-preview/embed`) speaks: it says
+ * `embed`, takes the one-time code of a preview session, answers `session`
+ * once the frame's cookie is set, and `picture` when it shows the last
+ * picture of the page its address names (`#/path`). Asked with `look`, it
+ * shows the store's home page as an unsaved theme draws it, a picture too.
  */
 
 export const THEME_EDITOR_SOURCE = "scalius-theme-editor";
@@ -31,6 +37,16 @@ export const THEME_PREVIEW_BODY_MAX = 600_000;
 /** The preview-only routes the bridge posts unsaved state to (same origin as the page). */
 export const THEME_PREVIEW_RENDER_PATH = "/theme-preview/render";
 export const THEME_PREVIEW_PAINT_PATH = "/theme-preview/paint";
+/** The page that takes a session's code and shows a page's last picture. */
+export const THEME_PREVIEW_EMBED_PATH = "/theme-preview/embed";
+/** Draws the store's home page with a theme nobody saved (the embed page's `look`). */
+export const THEME_PREVIEW_LOOK_PATH = "/theme-preview/look";
+/** Where the storefront keeps those pictures: this Cache Storage, in the dashboard's partition of its origin. */
+export const THEME_PREVIEW_PICTURES = "scalius-theme-pictures";
+/** The key a page's picture is kept under, before its encoded path (no request ever asks for it). */
+export const THEME_PREVIEW_PICTURE_KEY = "/theme-preview/picture?of=";
+/** A preview session's one-time code. */
+export const THEME_PREVIEW_CODE = /^tpc_[A-Za-z0-9_-]{48}$/;
 /** Scalar merchant copy only; filtered/repeated items require stable item identity. */
 export const THEME_TEXT_FIELDS = ["heading", "text", "cta.label", "body"] as const;
 /**
@@ -52,10 +68,21 @@ export type ThemePreviewRect = readonly [number, number, number, number];
 /** Keys the preview forwards to the editor while the frame has focus (its shortcuts). */
 export const THEME_PREVIEW_FORWARDED_KEYS = ["z", "y", "s", "d", "h", "/", "\\", "Escape", "Enter", "Delete", "Backspace"] as const;
 
+/** The document a page is drawn from. */
+export interface ThemePreviewShows { kind: "draft" | "version"; revision: number }
+
 /** Preview → dashboard. */
 export type ThemePreviewMessage =
-  /** The bridge loaded and waits for `connect`. */
-  | { source: typeof THEME_PREVIEW_SOURCE; type: "hello"; path: string }
+  /** The embed page waits for a session's code. */
+  | { source: typeof THEME_PREVIEW_SOURCE; type: "embed" }
+  /** The code became the frame's cookie, which ends then (ms); null: it was refused. */
+  | { source: typeof THEME_PREVIEW_SOURCE; type: "session"; expiresAt: number | null }
+  /** The embed page shows the last picture of the page. */
+  | { source: typeof THEME_PREVIEW_SOURCE; type: "picture" }
+  /** The bridge loaded and waits for `connect`; `shows`: the draft (or published version) the page is drawn from. */
+  | { source: typeof THEME_PREVIEW_SOURCE; type: "hello"; path: string; shows: ThemePreviewShows }
+  /** The page's first screen is complete: its fonts and photos are there. */
+  | { source: typeof THEME_PREVIEW_SOURCE; type: "drawn" }
   /** After `connect` (and after a swap): the page's marks, in page order. */
   | { source: typeof THEME_PREVIEW_SOURCE; type: "ready"; path: string; marks: string[]; fields?: 1 }
   /** Where each shown mark is, the scroll position and the page height. */
@@ -68,7 +95,7 @@ export type ThemePreviewMessage =
   | { source: typeof THEME_PREVIEW_SOURCE; type: "edit-text"; id: string; field: ThemeTextField; rect?: ThemePreviewRect }
   /** A shortcut pressed while the frame had focus. */
   | { source: typeof THEME_PREVIEW_SOURCE; type: "key"; key: string; mod: boolean; shift: boolean; alt: boolean }
-  /** A preview-only render failed: the editor shows the saved page instead. */
+  /** A preview-only render failed: the last canvas stays and the merchant can try again. */
   | { source: typeof THEME_PREVIEW_SOURCE; type: "render-failed" }
   /** The preview session ended (expired or revoked): the dashboard opens a new one. */
   | { source: typeof THEME_PREVIEW_SOURCE; type: "expired" }
@@ -77,14 +104,20 @@ export type ThemePreviewMessage =
 
 /** Dashboard → preview. Every command but `connect` carries `seq` (see `ack`). */
 export type ThemeEditorCommand =
+  /** A preview session's one-time code, to the embed page. */
+  | { source: typeof THEME_EDITOR_SOURCE; type: "code"; code: string }
+  /** The home page as this theme draws it, to the embed page: a picture, not a page to edit. */
+  | { source: typeof THEME_EDITOR_SOURCE; type: "look"; theme: unknown }
   /** Start editing; `scrollY` restores the place a replaced frame showed. */
   | { source: typeof THEME_EDITOR_SOURCE; type: "connect"; inspector: boolean; scrollY: number | null }
   /** Inspector on: a click selects. Off: the page behaves as buyers see it. */
   | { source: typeof THEME_EDITOR_SOURCE; type: "inspector"; on: boolean }
   /** Bring a mark into view only when it is outside the view, to the nearest edge; `slide`: its carousel shows that slide while the part is edited. */
   | { source: typeof THEME_EDITOR_SOURCE; type: "reveal"; id: string; slide?: number }
-  /** Theme tokens as custom properties (`--name: value`), applied at once. */
-  | { source: typeof THEME_EDITOR_SOURCE; type: "tokens"; vars: Record<string, string> }
+  /** Theme tokens as custom properties (`--name: value`), the body's theme attributes and the product grid's rules, applied at once. */
+  | { source: typeof THEME_EDITOR_SOURCE; type: "tokens"; vars: Record<string, string>; attributes: Record<string, string>; grid: string }
+  /** A section's own style on the frame around it, applied at once (its picture comes with the render that follows). */
+  | { source: typeof THEME_EDITOR_SOURCE; type: "frame"; id: string; scheme: string | null; hideOn: string | null; css: string }
   /** The whole unsaved document: the storefront paints tokens, fonts and card attributes from it. */
   | { source: typeof THEME_EDITOR_SOURCE; type: "paint"; theme: unknown }
   /** Track one explicitly addressed field's viewport rect. Null clears it. */
@@ -97,8 +130,8 @@ export type ThemeEditorCommand =
   | { source: typeof THEME_EDITOR_SOURCE; type: "render"; body: unknown; after: string | null };
 
 export type ThemeEditorMessage =
-  | Extract<ThemeEditorCommand, { type: "connect" }>
-  | (Exclude<ThemeEditorCommand, { type: "connect" }> & { seq?: number; revision?: number });
+  | Extract<ThemeEditorCommand, { type: "connect" | "code" | "look" }>
+  | (Exclude<ThemeEditorCommand, { type: "connect" | "code" | "look" }> & { seq?: number; revision?: number });
 
 function record(value: unknown): Record<string, unknown> | null {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : null;
@@ -118,8 +151,17 @@ export function readThemePreviewMessage(data: unknown): ThemePreviewMessage | nu
   if (!message || message.source !== THEME_PREVIEW_SOURCE) return null;
   const source = THEME_PREVIEW_SOURCE;
   switch (message.type) {
-    case "hello":
-      return path(message.path) ? { source, type: "hello", path: message.path } : null;
+    case "embed":
+    case "picture":
+    case "drawn":
+      return { source, type: message.type };
+    case "session":
+      return message.expiresAt === null || seqOf(message.expiresAt) ? { source, type: "session", expiresAt: message.expiresAt } : null;
+    case "hello": {
+      const shows = record(message.shows);
+      return path(message.path) && shows && (shows.kind === "draft" || shows.kind === "version") && seqOf(shows.revision)
+        ? { source, type: "hello", path: message.path, shows: { kind: shows.kind, revision: shows.revision } } : null;
+    }
     case "ready":
       return path(message.path) && Array.isArray(message.marks) && message.marks.length <= THEME_PREVIEW_MARKS_MAX && message.marks.every(markId)
         ? { source, type: "ready", path: message.path, marks: [...message.marks], ...(message.fields === 1 ? { fields: 1 as const } : {}) }

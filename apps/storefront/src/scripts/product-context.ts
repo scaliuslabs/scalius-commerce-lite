@@ -10,7 +10,7 @@
 // Only pages with app islands load this.
 import { toLatinDigits } from "@scalius/shared/phone-input";
 import type { StorefrontIslandContext, StorefrontProductState } from "@scalius/shared/plugins/storefront-protocol";
-import { BUYER_INPUT_FIELD_PREFIX } from "@/components/product/lib/buy-form";
+import { BUYER_INPUT_FIELD_PREFIX, BUYER_INPUT_TIME_SUFFIX } from "@/components/product/lib/buy-form";
 import { buyFormPart, buyFormQuery, buyFormQueryAll, buyFormScopes } from "@/components/product/lib/buy-scope";
 import { PRODUCT_STATE_EVENT, PRODUCT_STATE_KEY, type ProductStateHolder } from "@/components/product/scripts/island-state";
 
@@ -34,6 +34,12 @@ function drawnState(summary: Element, form: HTMLFormElement): StorefrontProductS
     if (!(element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement)) continue;
     if (!element.name.startsWith(BUYER_INPUT_FIELD_PREFIX)) continue;
     const key = element.name.slice(BUYER_INPUT_FIELD_PREFIX.length);
+    if (key.endsWith(BUYER_INPUT_TIME_SUFFIX)) {
+      // A date's time joins its day, drawn before it.
+      const date = key.slice(0, -BUYER_INPUT_TIME_SUFFIX.length);
+      if (inputs[date] && element.value) inputs[date] += `T${element.value}`;
+      continue;
+    }
     inputs[key] = element instanceof HTMLInputElement && element.type === "checkbox" ? (element.checked ? "true" : "") : element.value;
   }
   // One checked radio per app's group (or the one group); "none" has no value.

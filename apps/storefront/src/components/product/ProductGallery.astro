@@ -276,6 +276,11 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
   }
 
   @container product (max-width: 62.99rem) {
+    /* More than one: never so narrow that two fill the screen and the third is out of sight. */
+    .gallery:not([data-total="1"]) .gallery-photo {
+      min-inline-size: 62cqi;
+    }
+
     .gallery-strip-box[data-phone] {
       display: block;
       margin-block-start: var(--theme-space-pair);

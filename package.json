@@ -55,6 +55,7 @@
     "quality:storefront": "node scripts/storefront-quality.mjs",
     "quality:admin": "node scripts/admin-quality.mjs",
     "test:first-press": "node apps/storefront/test-support/first-press.browser.mjs",
+    "test:editor": "node apps/admin-v2/test-support/theme-editor.browser.mjs",
     "test:floats": "node apps/storefront/test-support/float-slots.browser.mjs",
     "test:private-pages": "node apps/storefront/test-support/private-pages.properties.browser.mjs",
     "check:dist-secrets": "node scripts/check-dist-secrets.mjs",

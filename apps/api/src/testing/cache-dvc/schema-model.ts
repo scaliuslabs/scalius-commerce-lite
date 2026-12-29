@@ -32,6 +32,8 @@ export interface ColumnModel {
   readonly noise: boolean;
   /** Its CHECK holds it to a lowercase `#rrggbb` colour (`col GLOB '#[0-9a-f]…'`): values are generated as one. */
   readonly hexColour: boolean;
+  /** It names a theme layout (`layoutIdCheck`): values are generated as the id of one. */
+  readonly layoutId: boolean;
 }
 
 export interface TableModel {
@@ -96,6 +98,12 @@ function checkHexColourColumns(createSql: string): Set<string> {
   return columns;
 }
 
+/** Columns whose CHECK is a layout id's (`layoutIdCheck` in packages/database/src/schema/shared.ts). */
+function checkLayoutIdColumns(createSql: string): Set<string> {
+  // Written with or without its table's name (`"brands"."listing_template"`).
+  return new Set([...createSql.matchAll(/[`"](\w+)[`"]\s+IS\s+NULL\s+OR\s+\(length\([^()]*[`"]\1[`"]\)\s+BETWEEN\s+1\s+AND\s+40\s+AND\s/gi)].map((match) => match[1]!));
+}
+
 /** Text columns a table's CHECK constraints require to hold JSON (`json_valid(col)`). */
 function checkJsonColumns(createSql: string): Set<string> {
   const columns = new Set<string>();
@@ -130,6 +138,7 @@ export function loadSchemaModel(sqlite: DatabaseSync): SchemaModel {
     const checkLists = checkInLists(row.sql ?? "");
     const jsonChecked = checkJsonColumns(row.sql ?? "");
     const hexChecked = checkHexColourColumns(row.sql ?? "");
+    const layoutChecked = checkLayoutIdColumns(row.sql ?? "");
     const spec = isCacheDepTable(row.name) ? CACHE_DEP_TABLES[row.name] : null;
     const noise = new Set<string>(spec ? spec.noise : []);
     const columns: ColumnModel[] = info.map((column) => {
@@ -154,6 +163,7 @@ export function loadSchemaModel(sqlite: DatabaseSync): SchemaModel {
         references: reference ? { table: reference.table, column: reference.to ?? "id" } : null,
         noise: noise.has(column.name),
         hexColour: hexChecked.has(column.name),
+        layoutId: layoutChecked.has(column.name),
       };
     });
     model.set(row.name, {

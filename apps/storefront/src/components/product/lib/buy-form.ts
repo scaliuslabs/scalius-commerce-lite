@@ -21,6 +21,8 @@ export const SKIN_BUY_CONTROL = "[data-sx-bound][data-buy-variant]";
 
 /** Form field names of the buyer inputs (ProductBuyerInputs.astro): `property.<key>`. */
 export const BUYER_INPUT_FIELD_PREFIX = "property.";
+/** A date input's time control posts beside its day: `property.<key>@time` (no input's key holds an `@`). */
+export const BUYER_INPUT_TIME_SUFFIX = "@time";
 
 /**
  * The SKU fields a buy form post can carry. The POST handler reads them by

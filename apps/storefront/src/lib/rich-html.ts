@@ -25,7 +25,7 @@ export interface RichHtmlOptions {
 }
 
 /** A heading of a text, for its list of contents. */
-export interface RichHeading {
+interface RichHeading {
   id: string;
   level: 2 | 3;
   text: string;

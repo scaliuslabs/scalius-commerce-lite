@@ -138,6 +138,11 @@ function otherParts(): string[] {
     // The product template's part: the app component's questions of the product shown.
     "/api/v1/storefront/template/product?resource=product:p_linen",
     "/api/v1/storefront/template/product?resource=product:p_cotton",
+    // Named layouts with sections of their own, one that is ready-made, and one the theme never had.
+    "/api/v1/storefront/template/product?resource=product:p_linen&layout=wide",
+    "/api/v1/storefront/template/product?resource=product:p_linen&layout=quick",
+    "/api/v1/storefront/template/collection?layout=shelf",
+    "/api/v1/storefront/template/collection?layout=gone",
     ...DVC_IDS.landingSlugs.map((slug) => `/api/v1/storefront/landing/${slug}`),
     "/api/v1/storefront/pages/slug/about",
     "/api/v1/checkout/config",

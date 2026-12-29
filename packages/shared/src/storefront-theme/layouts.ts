@@ -165,14 +165,29 @@ export function completeStorefrontLayout(theme: Theme, declared: StorefrontLayou
   } as unknown as StorefrontLayout;
 }
 
+/** An app draws the fixed part: the layout's own design, or the theme's where the layout names none. */
+function drawnByApp(theme: Theme, kind: StorefrontLayoutKind, layout?: StorefrontLayout): boolean {
+  const unit = STOREFRONT_LAYOUT_SKIN_UNIT[kind];
+  const skin = layout ? skinOf(layout) : undefined;
+  return Boolean(unit && (skin === undefined ? theme.apps?.skins?.[unit] : skin));
+}
+
 /**
- * A ready-made layout in this theme: with the merchant's own sections around
- * the fixed part, as his default page has them, unless it states others. It may
- * draw a thing by itself (`suits`, `fewFacts`), and what he placed on every
- * product page must not be missing from just those.
+ * A ready-made layout in this theme. It keeps the merchant's own sections
+ * around the fixed part, as his default page has them, unless it states others:
+ * it may draw a thing by itself (`suits`, `fewFacts`), and what he placed on
+ * every product page must not be missing from just those. The store draws it,
+ * in the theme's colours, also where an app draws the theme's own page: an
+ * app's design has one arrangement, and the merchant chose this one.
  */
 function readyLayoutIn(theme: Theme, made: StorefrontReadyLayout): StorefrontLayout {
-  return completeStorefrontLayout(theme, made.sections ? made : { ...made, ...theme.pages.templates[made.kind] });
+  const whole = completeStorefrontLayout(theme, made.sections ? made : { ...made, ...theme.pages.templates[made.kind] });
+  return drawnByApp(theme, made.kind, whole) ? { ...whole, skin: null } as StorefrontLayout : whole;
+}
+
+/** The kinds of thing a ready-made layout draws by itself in this theme: none where an app draws the page, whose design is for every thing. */
+export function storefrontLayoutSuits(theme: Theme, kind: StorefrontLayoutKind, id: string): readonly StorefrontLayoutSuit[] {
+  return drawnByApp(theme, kind) ? [] : ready(kind, id)?.suits ?? [];
 }
 
 /**
@@ -219,17 +234,17 @@ export interface ResolvedStorefrontLayout extends Pick<StorefrontLayoutDecision,
 
 /**
  * Which layout a thing uses (`chooseStorefrontLayout`), whole. A product
- * layout may name another for a product with few facts to show.
+ * layout the store draws may name another for a product with few facts to show.
  */
 export function resolveStorefrontLayout(
   theme: Theme,
   kind: StorefrontLayoutKind,
   { named, facts = {} }: { named: ReadonlyArray<string | null | undefined>; facts?: StorefrontLayoutFacts },
 ): ResolvedStorefrontLayout {
-  const suited = STOREFRONT_READY_LAYOUTS.find((each) => each.kind === kind && each.suits?.some((suit) => facts.suits?.includes(suit)))?.id ?? null;
+  const suited = STOREFRONT_READY_LAYOUTS.find((each) => each.kind === kind && storefrontLayoutSuits(theme, kind, each.id).some((suit) => facts.suits?.includes(suit)))?.id ?? null;
   const { id, from, unknown } = chooseStorefrontLayout({ named, means: (named) => lookUp(theme, kind, named), suited });
   const layout = id === null ? storefrontDefaultLayout(theme, kind) : storefrontLayoutOf(theme, kind, id)!;
-  const few = layout.kind === "product" ? layout.product.fewFacts : undefined;
+  const few = layout.kind === "product" && !drawnByApp(theme, kind, layout) ? layout.product.fewFacts : undefined;
   if (few && facts.count !== undefined && facts.count < few.below) {
     const other = lookUp(theme, kind, few.use);
     if (other === "default") return { id: null, layout: storefrontDefaultLayout(theme, kind), from, unknown };

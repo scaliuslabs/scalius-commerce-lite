@@ -15,6 +15,8 @@ import {
 } from "@scalius/api-client/sdk";
 import {
   compareThemeDocuments,
+  storefrontLayoutName,
+  storefrontThemeSectionLists,
   type StorefrontPageTemplate,
   type StorefrontSection,
   type StorefrontThemeDocument,
@@ -25,7 +27,7 @@ import { useActorText } from "~/components/admin/shared/ActorName";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "~/components/ui/sheet";
-import { formatDateTime, useMessages } from "~/i18n";
+import { formatDateTime, getLocale, useMessages } from "~/i18n";
 import { onlineStoreMessages } from "~/i18n/online-store";
 import { themeEditorFull } from "~/i18n/theme-editor-panes";
 import { restorePointAuthor, themePublisher } from "~/lib/actor";
@@ -58,13 +60,15 @@ export function changeText(
   const pageName = (page: string) => {
     if (page === "home") return t("page_home");
     if (page.startsWith("template/")) return t(`templateName_${page.slice("template/".length) as StorefrontPageTemplate}`);
+    if (page.startsWith("layout/")) {
+      const layout = documents.map((document) => document.layouts?.[page.slice("layout/".length)]).find(Boolean);
+      return t("layoutNamed", { name: layout ? storefrontLayoutName(layout, getLocale()) : page.slice("layout/".length) });
+    }
     const slug = page.startsWith("landing/") ? page.slice("landing/".length) : page;
     return documents.map((document) => document.pages.landing[slug]?.title).find(Boolean) ?? `/pages/${slug}`;
   };
   const sections = (document: StorefrontThemeDocument, page: string) => {
-    if (page === "home") return document.pages.home;
-    if (page.startsWith("template/")) return document.pages.templates[page.slice("template/".length) as keyof StorefrontThemeDocument["pages"]["templates"]]?.sections ?? [];
-    return document.pages.landing[page.slice("landing/".length)]?.sections ?? [];
+    return storefrontThemeSectionLists(document).find((list) => list.key === page)?.sections ?? [];
   };
   const sectionLabel = (change: Extract<ThemeDocumentChange, { sectionId: string }>) => {
     const section = documents.flatMap((document) => sections(document, change.page)).find((each) => each.id === change.sectionId);
@@ -80,7 +84,7 @@ export function changeText(
       case "page-added":
       case "page-removed":
       case "page-changed":
-        return t(`change_${change.kind}`, { page: pageName(change.page) });
+        return t(change.page.startsWith("layout/") && change.kind !== "sections-reordered" ? `change_layout-${change.kind.slice("page-".length) as "added" | "removed" | "changed"}` : `change_${change.kind}`, { page: pageName(change.page) });
       case "settings-changed":
         return t("change_settings-changed", { area: t(`area_${change.area}`) });
     }

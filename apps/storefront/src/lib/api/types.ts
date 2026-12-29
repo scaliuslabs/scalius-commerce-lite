@@ -20,7 +20,7 @@ import type {
   FulfillmentKind,
   FulfillmentType,
 } from "@scalius/shared/fulfilment";
-import type { LineInputFieldType } from "@scalius/shared/line-properties";
+import type { LineAnswerType } from "@scalius/shared/line-properties";
 import type { BuyerUploadType } from "@scalius/shared/buyer-upload-value";
 import type { CustomerOrderProgress, CustomerOrderTimelineEvent } from "./customer-auth";
 import type { OrderLineExtras } from "../order-line-extras";
@@ -351,13 +351,15 @@ export interface ProductCustomizationField {
   key: string;
   label: string;
   /** `file` only for an app's line input (buyer uploads). */
-  type: LineInputFieldType;
+  type: LineAnswerType;
   required: boolean;
   help: string | null;
   /** text/textarea only. */
   maxLength: number | null;
   /** text only: numbers and nothing else. */
   digits?: true;
+  /** date only: which days and times can be chosen, on the store's clock. */
+  date?: import("@scalius/shared/line-date-input").DateInputRules;
   /** `file` only: the types, largest file and most files it takes (bounded by the store). */
   accept?: BuyerUploadType[];
   maxBytes?: number;
@@ -705,7 +707,7 @@ export interface SeoSettings {
 /** A buyer input frozen on an order line ("Engraving: Anika (+৳200)"). */
 export interface OrderLineProperty {
   key: string;
-  type: LineInputFieldType;
+  type: LineAnswerType;
   label: string;
   value: string;
   /** The choice label for selects, "Yes" for ticked boxes, the text otherwise. */

@@ -26,6 +26,8 @@ import {
   type BuyerInputDraft,
   type BuyerInputIssue,
 } from "./buyer-inputs";
+import { DATE_INPUT_LIMITS } from "@scalius/shared/line-date-input";
+import { DateInputFields } from "./DateInputFields";
 import { withKeys } from "./buyer-input-keys";
 import { Field, FieldRow } from "~/components/ui/field";
 
@@ -34,6 +36,7 @@ const TYPE_LABELS = {
   textarea: "inputType.textarea",
   select: "inputType.select",
   checkbox: "inputType.checkbox",
+  date: "inputType.date",
 } as const;
 
 function issueText(issue: BuyerInputIssue, t: (key: ProductLaterMessageKey, vars?: Record<string, string | number>) => string): string {
@@ -46,6 +49,14 @@ function issueText(issue: BuyerInputIssue, t: (key: ProductLaterMessageKey, vars
       return t("inputLimitRange");
     case "price":
       return t("inputPriceNegative");
+    case "notice":
+      return issue.reason === "needsTimes" ? t("dateNoticeNeedsTimes") : t("dateNoticeRange");
+    case "maxDays":
+      return issue.reason === "beforeNotice" ? t("dateLatestBeforeNotice") : t("dateLatestRange", { max: DATE_INPUT_LIMITS.maxDays });
+    case "weekdays":
+      return t("dateAllClosed");
+    case "time":
+      return t("dateTimeInvalid");
     case "options":
       return issue.reason === "required" ? t("inputChoicesRequired") : t("inputChoicesTooMany", { max: CUSTOMIZATION_LIMITS.selectOptions });
     case "option":
@@ -95,7 +106,7 @@ export function BuyerInputDialog({ open, onOpenChange, initial, others, currency
     const problem = buyerInputIssue(draft);
     if (problem) {
       setIssue(problem);
-      const id = problem.field === "option" ? `buyer-input-option-${problem.index}` : `buyer-input-${problem.field}`;
+      const id = problem.field === "option" || problem.field === "time" ? `buyer-input-${problem.field}-${problem.index}` : `buyer-input-${problem.field}`;
       document.getElementById(id)?.focus();
       return;
     }
@@ -103,7 +114,7 @@ export function BuyerInputDialog({ open, onOpenChange, initial, others, currency
   };
 
   const errorFor = (field: BuyerInputIssue["field"], index?: number) =>
-    issue && issue.field === field && (index === undefined || (issue.field === "option" && issue.index === index))
+    issue && issue.field === field && (index === undefined || ((issue.field === "option" || issue.field === "time") && issue.index === index))
       ? issueText(issue, t)
       : null;
   const labelError = errorFor("label");
@@ -173,7 +184,10 @@ export function BuyerInputDialog({ open, onOpenChange, initial, others, currency
                 <Label htmlFor="buyer-input-digits">{t("inputDigits")}</Label>
               </div>
             ) : null}
-            {text || draft.type === "checkbox" ? (
+            {draft.type === "date" ? (
+              <DateInputFields value={draft.date} onChange={(patch) => update({ date: { ...draft.date, ...patch } })} errorFor={errorFor} />
+            ) : null}
+            {text || draft.type === "checkbox" || draft.type === "date" ? (
               <FieldRow>
                 {text ? (
                   <Field id="buyer-input-maxLength" label={t("inputLimit")}>

@@ -56,12 +56,12 @@ function printedPropertyValue(value: string): string {
 function itemProperties(
   item: InvoiceOrderItemSnapshot,
   money: (minor: number) => string,
-  count: (value: number) => string,
+  reader: ReaderLocale,
   language: InvoiceLanguage,
 ): string {
   const words = lineEntryWords(language);
   return (item.properties ?? []).map((frozen) => {
-    const property = presentLineEntry({ ...frozen, key: frozen.key ?? "" }, words, count);
+    const property = presentLineEntry({ ...frozen, key: frozen.key ?? "" }, words, reader);
     const surcharge = property.priceMinor > 0
       ? ` (+${money(property.priceMinor)})`
       : "";
@@ -161,7 +161,7 @@ export function renderPrintableInvoice(
     const unit = own.unitPriceMinor === null ? null : money(own.unitPriceMinor);
     const total = money(own.grossSubtotalMinor);
     return `
-    <tr><td>${html(item.productName || item.productId)}${item.variantLabel ? `<small>${html(item.variantLabel)}</small>` : ""}${itemProperties(item, money, number, language)}</td>
+    <tr><td>${html(item.productName || item.productId)}${item.variantLabel ? `<small>${html(item.variantLabel)}</small>` : ""}${itemProperties(item, money, reader, language)}</td>
     <td>${number(item.quantity)}${item.returnedQuantity ? `<small>${copy.returned(number(item.returnedQuantity))}</small>` : ""}</td><td>${unit === null ? "—" : isFreeLine(item) ? free(unit) : unit}</td>
     <td>${isFreeLine(item) ? free(total) : total}</td></tr>`;
   }).join("");
