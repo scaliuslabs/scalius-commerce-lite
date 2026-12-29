@@ -31987,6 +31987,10 @@ export type PostApiV1AdminResourcesOrdersData = {
             }>;
         };
         /**
+         * A past order, from another shop: when it was placed, at most ten years ago. It counts on that day, takes no stock and its buyer is not written to. No downloads, gift cards or in-person sale.
+         */
+        placedAt?: string;
+        /**
          * The total a quote (orders.quote) showed, in minor units: an order that would total anything else now (a price, a discount or tax changed since) is refused with 409 `manual_order_total_changed` and nothing is written.
          */
         expectedTotalMinor?: number;
@@ -80148,6 +80152,10 @@ export type PostApiV1AdminOrdersData = {
          */
         expectedTotalMinor?: number;
         abandonedCheckoutId?: string | null;
+        /**
+         * A past order, from another shop: when it was placed, at most ten years ago. It counts on that day, takes no stock and its buyer is not written to. No downloads, gift cards or in-person sale.
+         */
+        placedAt?: string;
         /**
          * Send the customer the confirmed order (order_confirmed): what they bought, what is paid and what is due. Default false.
          */
