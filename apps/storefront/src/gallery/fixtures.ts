@@ -25,6 +25,10 @@ const MEDIA_SHAPES: Record<string, GalleryMediaShape> = {
   phone: { width: 1080, height: 1440 },
   wide: { width: 2400, height: 1350 },
   logo: { width: 480, height: 160 },
+  // Photos no theme asked for: a full-length phone shot, a panorama, a stamp.
+  tall: { width: 700, height: 2100 },
+  flat: { width: 2400, height: 700 },
+  tiny: { width: 240, height: 240 },
 };
 
 /** The media kind is the id's prefix (`product-12`, `banner-eid`). */
@@ -69,6 +73,8 @@ interface ProductSeed {
   soldOut?: boolean;
   noImage?: boolean;
   images?: 1;
+  /** The product's own photos by media id, instead of the shared ones. */
+  photos?: string[];
   colors?: Array<[string, string]>;
   sizes?: string[];
   specs?: string[];
@@ -132,14 +138,39 @@ const GALLERY_WARRANTY = {
   terms: "Covers manufacturing defects. Physical and liquid damage are not covered.",
 };
 
+/**
+ * What a shop really holds at its worst, at indexes no page of the ordinary
+ * catalogue reaches: a very long name with long option words and many of
+ * them, a price of eight figures on sale, and photos of odd shapes.
+ */
+const EXTREME_SEEDS: Record<number, ProductSeed> = {
+  1200: {
+    name: "Handwoven Dhakai Jamdani Saree in Cotton-Silk Blend with Nakshi Kantha Border, Zari Work Pallu and Matching Unstitched Blouse Piece, Festive Limited Edition for Eid and Boishakh (Bottle Green and Antique Gold)",
+    bangla: `${BANGLA_LONG}, আনস্টিচড ব্লাউজ পিসসহ ঈদ ও বৈশাখের সীমিত সংস্করণ (বোতল সবুজ ও অ্যান্টিক সোনালি)`,
+    category: "sarees", brand: "aarong-weave", price: 18500, sale: 15725, rating: [4.8, 12640], sold: 6400,
+    colors: [["Bottle green with antique gold", "#1f5f4a"], ["Deep maroon", "#7a1f2b"], ["Mustard and turmeric", "#c9971c"], ["Indigo", "#2e3a87"], ["Off white", "#f2ede1"], ["Rose", "#d98a9a"], ["Midnight black", "#15151a"], ["Sky", "#9cc7e6"], ["Terracotta", "#b7573a"]],
+    sizes: ["Free size with blouse piece", "Free size without blouse piece", "Custom"],
+  },
+  1201: {
+    name: "Diamond Bridal Set (18K)", bangla: "হীরার ব্রাইডাল সেট (১৮ ক্যারেট)", category: "jewellery", brand: "aarong-weave", price: 12345678, sale: 11111110, rating: [5, 1],
+    colors: [["White gold", "#e4e4e2"], ["Rose gold", "#d9a58c"]], sizes: ["12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "24"],
+  },
+  1202: {
+    name: "Floor Lamp", bangla: "ফ্লোর ল্যাম্প", category: "home-decor", brand: "fabric-lab", price: 7900, photos: ["tall-lamp", "flat-lamp", "tiny-lamp", "square-lamp"],
+  },
+  1203: { name: "Runner Rug", bangla: "রানার রাগ", category: "home-decor", brand: "fabric-lab", price: 2990, sale: 990, photos: ["flat-rug", "tall-rug"], sizes: ["2 x 6 ft", "2 x 8 ft"] },
+};
+export const EXTREME_PRODUCT_INDEXES = Object.keys(EXTREME_SEEDS).map(Number);
+
 function seedFor(index: number): ProductSeed {
-  return SEEDS[index % SEEDS.length]!;
+  return EXTREME_SEEDS[index] ?? SEEDS[index % SEEDS.length]!;
 }
 
 /** A card product (the listing and homepage card projection). */
 export function cardProduct(index: number, options: { bangla?: boolean } = {}) {
   const seed = seedFor(index);
-  const round = Math.floor(index / SEEDS.length);
+  const round = EXTREME_SEEDS[index] ? 0 : Math.floor(index / SEEDS.length);
+  const photo = seed.photos?.[0] ?? `product-${index % 24}`;
   const name = options.bangla && seed.bangla ? seed.bangla : round === 0 ? seed.name : `${seed.name} ${round + 1}`;
   const onSale = seed.sale !== undefined;
   const brand = BRANDS.find(([slug]) => slug === seed.brand);
@@ -166,10 +197,10 @@ export function cardProduct(index: number, options: { bangla?: boolean } = {}) {
     updatedAt: "2026-09-20T00:00:00.000Z",
     deletedAt: null,
     hasVariants: Boolean(seed.colors || seed.sizes),
-    imageUrl: seed.noImage ? null : imageUrl(`product-${index % 24}`),
-    imageMediaId: seed.noImage ? null : `product-${index % 24}`,
+    imageUrl: seed.noImage ? null : imageUrl(photo),
+    imageMediaId: seed.noImage ? null : photo,
     imageAlt: seed.noImage ? null : name,
-    secondaryImageUrl: seed.noImage || seed.images === 1 ? null : imageUrl(`product-${(index + 7) % 24}`),
+    secondaryImageUrl: seed.noImage || seed.images === 1 ? null : imageUrl(seed.photos?.[1] ?? `product-${(index + 7) % 24}`),
     rating: seed.rating ? { average: seed.rating[0], count: seed.rating[1] } : null,
     cardFacts: {
       brand: brand ? { name: brand[1], slug: brand[0] } : null,
@@ -335,7 +366,7 @@ export function fixtureFacets() {
 
 // ─── Product page ─────────────────────────────────────────────────────────
 
-export type ProductScenario = "fashion" | "electronics" | "sold-out" | "no-image" | "bangla" | "simple" | "one-image";
+export type ProductScenario = "fashion" | "electronics" | "sold-out" | "no-image" | "bangla" | "simple" | "one-image" | "long-words" | "huge-price" | "odd-photos";
 
 export const PRODUCT_SCENARIO_SLUGS: Record<ProductScenario, string> = {
   fashion: "jamdani-saree",
@@ -345,10 +376,13 @@ export const PRODUCT_SCENARIO_SLUGS: Record<ProductScenario, string> = {
   bangla: "bangla-three-piece",
   simple: "power-bank",
   "one-image": "mi-tv-box",
+  "long-words": "jamdani-with-a-very-long-name",
+  "huge-price": "bridal-set",
+  "odd-photos": "floor-lamp",
 };
 
 const SCENARIO_SEED: Record<ProductScenario, number> = {
-  fashion: 0, electronics: 3, "sold-out": 4, "no-image": 6, bangla: 9, simple: 14, "one-image": 12,
+  fashion: 0, electronics: 3, "sold-out": 4, "no-image": 6, bangla: 9, simple: 14, "one-image": 12, "long-words": 1200, "huge-price": 1201, "odd-photos": 1202,
 };
 
 function fixtureSlug(index: number): string {
@@ -388,7 +422,7 @@ export function productDetail(scenario: ProductScenario | number, flags: { bangl
     (rows, axis) => rows.flatMap((row) => axis.values.map((value) => [...row, { axis, value }])),
     [[]],
   );
-  const imageIds = seed.noImage ? [] : [0, 1, 2, 3, 4].slice(0, seed.images ?? 5).map((offset) => `product-${(index + offset * 5) % 24}`);
+  const imageIds = seed.photos ?? (seed.noImage ? [] : [0, 1, 2, 3, 4].slice(0, seed.images ?? 5).map((offset) => `product-${(index + offset * 5) % 24}`));
   const variants = combos.map((combo, position) => ({
     id: combo.length ? `sku_${index}_${combo.map((part) => part.value.id).join("_")}` : `sku_${index}`,
     productId: card.id,

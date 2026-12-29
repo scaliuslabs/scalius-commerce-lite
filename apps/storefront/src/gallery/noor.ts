@@ -25,7 +25,7 @@ export const NOOR_EXTENSION: StorefrontExtension = {
   release: bundled.release,
   sections: storefront.sections.map((section) => section.type),
   sectionSettings: Object.fromEntries(storefront.sections.map((section) => [section.type, storefrontSettingsIn(section.settings, [])])),
-  skins: storefront.skins.map(({ id, target, settings }) => ({ id, target: target as StorefrontSkinTarget, settings: storefrontSettingsIn(settings, []) })),
+  skins: storefront.skins.map(({ id, target, settings, buyerPages }) => ({ id, target: target as StorefrontSkinTarget, settings: storefrontSettingsIn(settings, []), ...(buyerPages ? { buyerPages } : {}) })),
   components: storefront.components.map(({ type, targets, settings }) => ({ type, targets: [...targets], settings: storefrontSettingsIn(settings, []) })),
   islands: storefront.islands.map((island) => island.name),
   stylesheet: storefront.stylesheet,

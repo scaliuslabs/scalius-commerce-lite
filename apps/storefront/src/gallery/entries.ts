@@ -49,6 +49,7 @@ import { fixtureProductSoldOut, GALLERY_KIT, galleryCartSeed, galleryCustomerCar
 import { SECTION_CONTENT } from "./section-content";
 import { settingVariants, settingChoices, settingWith, type SettingsSchema } from "./variants";
 import { NOOR_ID, noorLandingSections, noorTheme } from "./noor";
+import { combinationEntry } from "./combinations";
 import { NOOR_SECTION_FIXTURES, NOOR_REPEATED_FIXTURES, repeatedNoorValues } from "./noor-content";
 
 export type GalleryPage =
@@ -89,6 +90,8 @@ export interface GalleryScenario {
   locale?: "bn" | "ar";
   /** The listing's results: a large catalogue (default), none, or a few. */
   listing?: "large" | "empty" | "small";
+  /** Every list leads with the catalogue's worst: the longest name, the highest price, photos of odd shapes. */
+  extremes?: boolean;
   /** A finite product universe shared by section, listing and browser continuation reads. */
   catalogSize?: 0 | 1 | 200;
   /** Configured section media IDs do not resolve (for example, deleted uploads). */
@@ -173,7 +176,7 @@ export interface GalleryEntry {
   widths?: number[];
 }
 
-const WHOLE_PAGE: GalleryFocus = { include: ["body"] };
+export const WHOLE_PAGE: GalleryFocus = { include: ["body"] };
 const MAIN: GalleryFocus = { include: ["#main-content"] };
 const CHROME: GalleryFocus = { include: ["body"], exclude: ["#main-content", "footer"] };
 const FOOTER: GalleryFocus = { include: ["footer"] };
@@ -206,7 +209,7 @@ export function contentSection(type: StorefrontSectionType, id: string, settings
 }
 
 /** The sections a block entry shows on the home page under the header. */
-const HOME_SHOWCASE = (): StorefrontSection[] => [
+export const HOME_SHOWCASE = (): StorefrontSection[] => [
   contentSection("hero", "hero"),
   contentSection("category_tiles", "tiles"),
   contentSection("product_rail", "rail"),
@@ -279,21 +282,27 @@ function templateEntries(): GalleryEntry[] {
 }
 
 /** Public product identities and same-origin images survive the post-paint availability check. */
-const recentStorage = () => ({ "scalius:recently-viewed:v2": JSON.stringify([1, 3, 14].map((index) => {
+export const recentStorage = () => ({ "scalius:recently-viewed:v2": JSON.stringify([1, 3, 14].map((index) => {
   const product = cardProduct(index);
   return { id: product.id, slug: product.slug, name: product.name, image: product.imageUrl ? new URL(product.imageUrl).pathname : null };
 })) });
 
+/** Every closed choice and content alternative of a section type, over its fixture content. */
+export function sectionVariants(type: StorefrontSectionType): Array<{ label: string; settings: Record<string, unknown> }> {
+  const spec = STOREFRONT_SECTION_REGISTRY[type];
+  const base = contentSection(type, "gallery").settings as Record<string, unknown>;
+  const variants = settingVariants(spec.settings as SettingsSchema, base);
+  for (const [name, alternative] of Object.entries(SECTION_CONTENT[type].alternatives ?? {})) {
+    const settings = { ...base, ...alternative };
+    if (spec.settings.safeParse(settings).success) variants.push({ label: name, settings });
+  }
+  return variants;
+}
+
 function sectionEntries(): GalleryEntry[] {
   const entries: GalleryEntry[] = [];
   for (const type of STOREFRONT_SECTION_TYPES) {
-    const spec = STOREFRONT_SECTION_REGISTRY[type];
-    const base = contentSection(type, "gallery").settings;
-    const variants = settingVariants(spec.settings as SettingsSchema, base);
-    for (const [name, alternative] of Object.entries(SECTION_CONTENT[type].alternatives ?? {})) {
-      const settings = { ...base, ...alternative };
-      if (spec.settings.safeParse(settings).success) variants.push({ label: name, settings });
-    }
+    const variants = sectionVariants(type);
     for (const variant of variants) {
       const section = { ...storefrontSectionDefault(type, "gallery"), settings: variant.settings } as StorefrontSection;
       // Banners in a row need a neighbour with the same layout to share it.
@@ -333,7 +342,7 @@ const SLOT_PAGE: Record<StorefrontBlockSlot, { page: GalleryPage; focus: Gallery
   footer: { page: "home", focus: FOOTER },
 };
 
-function withBlock(theme: StorefrontThemeDocument, slot: StorefrontBlockSlot, value: { variant: string; settings: Record<string, unknown> }): StorefrontThemeDocument {
+export function withBlock(theme: StorefrontThemeDocument, slot: StorefrontBlockSlot, value: { variant: string; settings: Record<string, unknown> }): StorefrontThemeDocument {
   const next = clone(theme);
   const blocks = next.blocks as unknown as Record<string, unknown> & { listing: { layout: unknown }; product: { gallery: unknown; buyBox: unknown } };
   if (slot === "listing") blocks.listing.layout = value;
@@ -813,7 +822,7 @@ function noorEntries(): GalleryEntry[] {
     { ...product("noor-product", "Noor centered sticky header + core product tabs and section navigation"), widths: [320] },
     product("noor-product-static", "Noor non-sticky header + core product navigation", { sticky: false }),
     quiet,
-    product("noor-product-start", "Noor start-aligned header and simple menus", { layout: "start", menu_style: "simple" }),
+    product("noor-product-start", "Noor start-aligned header", { layout: "start" }),
     product("noor-product-dense", "Noor with the full 1,000+ link menu and many detail tabs", {}, { menu: undefined, productInfo: "dense-tabs" }),
     product("noor-product-missing", "Inactive Noor slots fall back to the core theme", {}, { noor: "missing" }),
     product("noor-product-bn", "Noor + dense Bangla product and core navigation", {}, { locale: "bn", product: "bangla" }),
@@ -959,7 +968,7 @@ export function galleryEntries(): GalleryEntry[] {
 const registered = new Map<string, GalleryEntry>();
 
 export function galleryEntry(id: string): GalleryEntry | null {
-  return registered.get(id) ?? galleryEntries().find((entry) => entry.id === id) ?? null;
+  return registered.get(id) ?? combinationEntry(id) ?? galleryEntries().find((entry) => entry.id === id) ?? null;
 }
 
 /** The states the private pages' rendered tests draw a theme in (each a cart the buyer can hold). */
