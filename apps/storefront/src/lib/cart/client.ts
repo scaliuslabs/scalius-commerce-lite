@@ -1685,9 +1685,11 @@ async function quoteCartForOrder(): Promise<boolean> {
 async function takeMovedPrices(): Promise<string | null> {
   if (hasCartRuleErrors() || paymentRefusedForCart()) return null;
   await loadRefusalWords();
-  const said = refusalWords?.takeMovedPrices(cartValidationIssues);
-  if (said) await validateCartSnapshot().then(cartTotalsSettled);
-  return said || null;
+  return (await refusalWords?.takeMovedPrices(cartValidationIssues, async () => {
+    await validateCartSnapshot();
+    await cartTotalsSettled();
+    return !hasBlockingCartIssues();
+  })) ?? null;
 }
 
 /** The last quote prices a line otherwise than the cart does: only the cart check can name it. */

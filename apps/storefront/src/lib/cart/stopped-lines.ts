@@ -20,8 +20,8 @@ export function stoppedLineText(name: string, words: string, generic: string): s
   return `${letters.length > NAME_LETTERS ? `${letters.slice(0, NAME_LETTERS).join("").trimEnd()}…` : name}: ${words}`;
 }
 
-/** The lines whose moved price is all that is wrong with the cart, and what to say of them; null when something else is. */
-export function movedPrices(issues: Readonly<Record<string, readonly CartValidationIssue[]>>, items: Readonly<Record<string, CartItem>>): { keys: string[]; said: string } | null {
+/** The lines whose moved price is all that is wrong with the cart, what to say of them and what to do then; null when something else is. */
+export function movedPrices(issues: Readonly<Record<string, readonly CartValidationIssue[]>>, items: Readonly<Record<string, CartItem>>): { keys: string[]; said: string; next: string } | null {
   const lines = Object.entries(issues).filter(([, own]) => own.length > 0);
   const words = WORDS[storefrontLanguage(pageLanguage())];
   const money = (amount: number) => formatMoney(amount, { code: cartCurrencyCode() });
@@ -31,12 +31,21 @@ export function movedPrices(issues: Readonly<Record<string, readonly CartValidat
     return item && own.length === 1 && issue!.action === "refresh_item" && typeof issue!.currentPrice === "number"
       ? [words.moved(item.name, money(item.price), money(issue!.currentPrice))] : [];
   });
-  return said.length > 0 && said.length === lines.length ? { keys: lines.map(([key]) => key), said: [...said, words.next].join(" ") } : null;
+  return said.length > 0 && said.length === lines.length ? { keys: lines.map(([key]) => key), said: said.join(" "), next: words.next } : null;
 }
 
-/** Those lines take the store's price now, as each one's own "Update price" would; what to say of them, or null. */
-export function takeMovedPrices(issues: Readonly<Record<string, readonly CartValidationIssue[]>>): string | null {
+/**
+ * Those lines take the store's price now, as each one's own "Update price" would, and the cart is checked again; what
+ * to say of them, or null. Only a cart that check lets through is told to press again: anything else it found is said
+ * under the button, which is off.
+ */
+export async function takeMovedPrices(
+  issues: Readonly<Record<string, readonly CartValidationIssue[]>>,
+  /** Checks the cart again; whether it may be ordered now. */
+  check: () => Promise<boolean>,
+): Promise<string | null> {
   const moved = movedPrices(issues, cartStore.get().items);
-  for (const key of moved?.keys ?? []) window.refreshCartIssueItem?.(key);
-  return moved?.said ?? null;
+  if (!moved) return null;
+  for (const key of moved.keys) window.refreshCartIssueItem?.(key);
+  return await check() ? `${moved.said} ${moved.next}` : moved.said;
 }
