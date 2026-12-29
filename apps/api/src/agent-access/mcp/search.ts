@@ -60,7 +60,7 @@ const SAID_AS: Readonly<Record<string, readonly string[]>> = {
   buy: ["cart", "checkout"], buyer: ["customer"], cash: ["cod"], client: ["customer"], cod: ["payment", "cash"],
   code: ["discount"], colour: ["option", "color"], connect: ["create"], coupon: ["discount"], courier: ["shipment", "delivery"],
   csv: ["export"], del: ["delete", "trash"], delete: ["remove", "trash"], deleted: ["trash"], deliver: ["delivery", "fulfillment", "shipping"], delivery: ["shipping"],
-  dlt: ["delete", "trash"], earn: ["report"], empty: ["clear"], excel: ["export"], exchange: ["amendment", "return"],
+  dlt: ["delete", "trash"], earn: ["report"], empty: ["clear"], excel: ["export"], exchange: ["items", "return"],
   fake: ["fraud"], file: ["export"], find: ["list"], goods: ["purchase", "product"], header: ["placement"], headline: ["hero"],
   hide: ["status", "unpublish", "deactivate"], home: ["homepage"], image: ["media"], inventory: ["stock"], invite: ["invitation", "team"],
   limit: ["quantity"], live: ["publish", "status"], login: ["user", "session", "team"], logo: ["theme", "brand"], member: ["staff"],
@@ -68,7 +68,7 @@ const SAID_AS: Readonly<Record<string, readonly string[]>> = {
   parcel: ["shipment"], pay: ["payment"], phone: ["customer"], photo: ["media", "image"], price: ["pricing"], profit: ["report"],
   refund: ["support"], remove: ["delete", "trash"], rider: ["cod", "delivery"], sale: ["discount", "promotion"], save: ["connect", "update"], sell: ["sales"],
   send: ["fulfillment", "shipment"], ship: ["fulfillment", "shipment"], shipping: ["delivery"], shop: ["location", "store"],
-  size: ["option"], sold: ["report", "sales"], staff: ["team"], stock: ["inventory"], supplier: ["purchase"], swap: ["amendment"],
+  size: ["option"], sold: ["report", "sales"], staff: ["team"], stock: ["inventory"], supplier: ["purchase"], swap: ["items"],
   tax: ["vat"], top: ["report", "sales"], track: ["order", "receipt", "shipment"], undo: ["restore", "discard"], unpaid: ["payment"],
   vat: ["tax"], warehouse: ["location"], website: ["theme", "storefront"],
 };

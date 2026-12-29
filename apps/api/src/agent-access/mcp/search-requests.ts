@@ -13,7 +13,7 @@ export type AskedRequest = readonly [surface: AgentResource, request: string, ..
 export const SPOKEN: readonly AskedRequest[] = [
   ["dashboard", "make a copy of the blue kurta so I can change the colour", "dashboard.products.duplicate"],
   ["dashboard", "which things are about to run out", "dashboard.inventory_alerts.list", "dashboard.inventory.list"],
-  ["dashboard", "a customer wants to swap his order from size M to L", "dashboard.orders.amendment_preview", "dashboard.orders.amendment_confirm"],
+  ["dashboard", "a customer wants to swap his order from size M to L", "dashboard.resources.orders.quote_items", "dashboard.resources.orders.update_items"],
   ["dashboard", "the parcel came back, put the shirt on the shelf again", "dashboard.orders.return_receive", "dashboard.orders.return_create", "dashboard.orders.cod_update"],
   ["dashboard", "who are my best customers this year", "dashboard.customers.list", "dashboard.reports.get", "dashboard.customers.segments_create"],
   ["dashboard", "Give Rahima a 500 taka gift card", "dashboard.gift_cards.create"],

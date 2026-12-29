@@ -8,8 +8,8 @@ interface EditState {
 }
 
 /**
- * Edit order has one mode: change the items before shipment (the server's
- * amendment quote). Otherwise the page explains why, and whether the customer
+ * Edit order has one mode: change the items (the server's quote of the
+ * edit). Otherwise the page explains why, and whether the customer
  * and address can still be edited from the order page.
  */
 export function orderEditState(readiness: { items: EditState; details: EditState }):

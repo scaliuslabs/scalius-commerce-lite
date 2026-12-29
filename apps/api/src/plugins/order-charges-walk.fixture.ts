@@ -7,7 +7,8 @@ import { expect, it } from "vitest";
 import { eq, sql } from "drizzle-orm";
 import { readOrderMargins } from "@scalius/core/modules/analytics";
 import { markOrderDelivered, processCodAction, recordOrderFulfilment } from "@scalius/core/modules/fulfilment";
-import { approveOrderReturn, confirmManualOrderAmendment, createOrderReturn, getInvoiceDocument, getOrderDetails, getOrderReturn, previewManualOrderAmendment, receiveOrderReturn, updateOrderStatus } from "@scalius/core/modules/orders";
+import { editOrderItems } from "@scalius/core/testing";
+import { approveOrderReturn, createOrderReturn, getInvoiceDocument, getOrderDetails, getOrderReturn, receiveOrderReturn, updateOrderStatus } from "@scalius/core/modules/orders";
 import { processPaymentConfirmed } from "@scalius/core/modules/payments";
 import { checkoutDocument } from "@scalius/core/modules/settings";
 import { processTaxDocumentCommandsForOrder } from "@scalius/core/modules/tax";
@@ -164,15 +165,9 @@ export function orderChargeWalks(open: () => Promise<UnpaidCodeStore> | UnpaidCo
     if (method === "cod" && chance(0.3)) {
       const units = new Map([["v_tea", int(1, 4)], ["v_cup", int(1, 4)]]);
       await both("change the items", async (own) => {
-        const draft = {
-          expectedVersion: Number((await shop.order(own.id)).version), customerName: "Buyer", customerPhone: "+8801711000001", customerEmail: null, notes: null, discountMinor: null,
-          shippingAddress: "House 1, Road 2, Gulshan", city: "city_1", zone: "zone_1", area: null, shippingMinor: 6_000,
-          items: (await items(own)).map((item) => ({ orderItemId: item.id, productId: item.product_id, variantId: item.variant_id, quantity: units.get(item.variant_id)! })),
-        };
-        const preview = await previewManualOrderAmendment(db, own.id, draft as never);
-        await confirmManualOrderAmendment(db, own.id, { ...draft, requestKey: crypto.randomUUID(), quoteFingerprint: preview.quoteFingerprint } as never, "owner");
+        const { preview } = await editOrderItems(db, own.id, { lines: (await items(own)).map((item) => ({ orderItemId: item.id, quantity: units.get(item.variant_id)! })) });
         await applyLevy(own.id);
-        if (Number((await shop.order(own.id)).total_amount_minor) !== preview.totalMinor) say("an amendment at another total than its preview");
+        if (Number((await shop.order(own.id)).total_amount_minor) !== preview.money.total.afterMinor) say("an edit at another total than its preview");
       });
       now = await compare("changed");
     }

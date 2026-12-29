@@ -419,7 +419,7 @@ export const adminOrderCreateAttempts = sqliteTable("admin_order_create_attempts
     index("admin_order_create_attempts_actor_created_idx").on(table.actorId, table.createdAt),
 ]);
 
-/** Immutable evidence and replay authority for a confirmed manual-order amendment. */
+/** Immutable evidence and replay authority for a confirmed edit of an order's items. */
 export const orderAmendments = sqliteTable("order_amendments", {
     id: text("id").primaryKey(),
     orderId: text("order_id")

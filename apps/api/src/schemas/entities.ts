@@ -14,7 +14,7 @@ import { PRODUCT_CONDITION_VALUES } from "@scalius/shared/product-condition";
 import { categoryStatusSchema } from "@scalius/shared/category-publication";
 import { SHIPMENT_DOCUMENT_FAULTS, SHIPMENT_DOCUMENT_KINDS } from "@scalius/shared/shipment-documents";
 import { SKU_WARRANTY_MODES } from "@scalius/core/modules/products";
-import { ORDER_SHIPMENT_RECOVERY_REASONS } from "@scalius/core/modules/orders/browser";
+import { ORDER_DETAILS_LOCKS, ORDER_ITEMS_LOCKS, ORDER_SHIPMENT_RECOVERY_REASONS } from "@scalius/core/modules/orders/browser";
 import { ORDER_CHANNELS, ORDER_CHANNEL_SOURCE_MAX_LENGTH } from "@scalius/shared/order-channel";
 import { GENERIC_ADMIN_ORDER_STATUS_TARGETS, ORDER_ACTION_BLOCKS, ORDER_NEXT_STEPS } from "@scalius/shared/order-admin-actions";
 import {
@@ -314,30 +314,12 @@ const orderListActiveRefundOperationSchema = z.object({
   }),
 });
 
-const orderEditLockReasonSchema = z.enum([
-  "shipped",
-  "part_sent",
-  "closed",
-  "paid",
-  "online_payment",
-  "paying",
-  "discount",
-  "history",
-  "inventory",
-  "archived",
-  "busy",
-  "unavailable",
-]);
+const editState = <const Reasons extends readonly [string, ...string[]]>(reasons: Reasons) => z.object({ allowed: z.boolean(), reason: z.enum(reasons).nullable() });
 
-const orderEditStateSchema = z.object({
-  allowed: z.boolean(),
-  reason: orderEditLockReasonSchema.nullable(),
-});
-
-/** What can still change: items via the amendment quote, details until the order ships. */
+/** What can still change: items until nothing is left to send, contact and address until anything is sent. */
 export const orderEditReadinessSchema = z.object({
-  items: orderEditStateSchema,
-  details: orderEditStateSchema,
+  items: editState(ORDER_ITEMS_LOCKS),
+  details: editState(ORDER_DETAILS_LOCKS),
 });
 
 const orderActionStateSchema = z.object({

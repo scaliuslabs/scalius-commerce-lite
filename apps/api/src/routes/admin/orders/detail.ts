@@ -1,7 +1,7 @@
 // One order: detail, items, payments, timeline and comments, notifications, edits, restore, recovery links and form data.
 import { readOrderLineBundle } from "@scalius/shared/line-properties";
 import { checkoutAttributeAppsSchema } from "../../../schemas/checkout-attribute-apps";
-import { orderLineBuyerName, orderSplitPlan, readCheckoutAttributeApps, unitsLeftSql } from "@scalius/core/modules/order-kernel";
+import { discountPartsOf, discountPartStatements, orderLineBuyerName, orderSplitPlan, readCheckoutAttributeApps, unitsLeftSql } from "@scalius/core/modules/order-kernel";
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
@@ -200,9 +200,9 @@ const orderFormDataSchema = z.object({
      * pickers before they load.
      */
     ...orderShippingAddressShape,
-    /** The billing snapshot: an amendment or edit that sends none keeps it. */
+    /** The billing snapshot: an edit that sends none keeps it. */
     ...orderBillingAddressShape,
-    /** An amendment keeps the order's delivery method; new physical lines take its kind. */
+    /** An edit keeps the order's delivery method; new physical lines take its kind. */
     requiresShipping: z.boolean(),
     shippingMethodId: z.string().nullable(),
     shippingMethodKind: deliveryMethodKindSchema.nullable(),
@@ -222,9 +222,8 @@ const formDataItemSchema = z.object({
     price: z.number(),
     fulfillmentType: fulfillmentTypeSchema,
     /**
-     * The line's frozen buyer inputs. An amendment line sent with its
-     * `orderItemId` keeps them (and its agreed price) whatever it sends;
-     * only new lines resolve `properties` against today's schema.
+     * The line's frozen buyer inputs: an edit keeps them, and the line's
+     * agreed price; only new lines resolve `properties` against today's schema.
      */
     properties: appOwnedField("items", z.array(orderLinePropertySchema)),
     bundle: z.object({
@@ -957,7 +956,7 @@ const getFormDataRoute = createRoute({
             editReadiness: orderEditReadinessSchema,
             productsWithVariants: z.array(formDataProductSchema),
             defaultValues: orderFormDataSchema.extend({
-                discountAmount: z.number().nullable(),
+                discountAmount: z.number().nullable().openapi({ description: "The store's own discount on the items (`staffDiscountMinor` of orders.update_items); the order's whole one, codes and apps' included, is `order.discountAmount`." }),
                 items: z.array(formDataItemSchema),
             }),
         }))),
@@ -1002,7 +1001,9 @@ app.openapi(getFormDataRoute, (async (c: AdminRouteContext<typeof getFormDataRou
         shippingCharge: orderAmount(shippingAmountMinor),
     };
 
-    const editReadiness = await getOrderEditReadiness(db, orderId);
+    const [editReadiness, discounts] = await Promise.all([getOrderEditReadiness(db, orderId), db.batch(discountPartStatements(db, orderId))]);
+    // The store's own discount, which an edit may change: codes' and apps' apart.
+    const staffDiscountMinor = discountAmountMinor - discountPartsOf(discounts).reduce((sum, part) => sum + part.amountMinor, 0);
     if (!editReadiness) throw new NotFoundError("Order not found");
 
     const items = await db
@@ -1075,24 +1076,6 @@ app.openapi(getFormDataRoute, (async (c: AdminRouteContext<typeof getFormDataRou
         variantsByProductId.set(variant.productId, existing);
     }
 
-    if (editReadiness.items.allowed) {
-        const productById = new Map(allProducts.map((product) => [product.id, product]));
-        const variantById = new Map(allVariants.map((variant) => [variant.id, variant]));
-        const hasUnavailableOriginalLine = items.some((item) => {
-            const product = productById.get(item.productId);
-            const variant = item.variantId ? variantById.get(item.variantId) : null;
-            return !product
-                || !product.isActive
-                || Boolean(product.deletedAt)
-                || !variant
-                || variant.productId !== item.productId
-                || Boolean(variant.deletedAt);
-        });
-        if (hasUnavailableOriginalLine) {
-            editReadiness.items = { allowed: false, reason: "unavailable" };
-        }
-    }
-
     const productsWithVariants = allProducts.map(({ customizationSchema, ...product }) => {
         const customization = readStoredCustomization(customizationSchema, storeDecimalPlaces);
         return {
@@ -1109,7 +1092,7 @@ app.openapi(getFormDataRoute, (async (c: AdminRouteContext<typeof getFormDataRou
         productsWithVariants,
         defaultValues: {
             ...order,
-            discountAmount: order.discountAmount || null,
+            discountAmount: orderAmount(staffDiscountMinor) || null,
             items: items.map((item) => {
                 const line = presentOrderLineFulfilment(item, currencyDecimalPlaces);
                 return {

@@ -50,9 +50,9 @@ export interface BeforeAfter { beforeMinor: number; afterMinor: number }
 
 export interface OrderEditLine {
     /** Null for a line the edit adds. */
-    lineId: string | null;
+    orderItemId: string | null;
     /** The kept line it is more of, on a line of its own: its price is the same, and no old discount is on it. */
-    moreOfLineId: string | null;
+    moreOfOrderItemId: string | null;
     /** Its place in `add`; null for a line of the order. */
     addIndex: number | null;
     change: "kept" | "changed" | "removed" | "added";
@@ -66,8 +66,8 @@ export interface OrderEditLine {
     minQuantity: number;
     minQuantityReason: LineFloorReason | null;
     /** Units in a parcel or with the customer, and units a refund took off the order. */
-    handedOver: number;
-    refunded: number;
+    unitsHandedOver: number;
+    unitsRefunded: number;
     /** Lines of one kit change together, in whole kits of `perUnit` each. */
     kit: { id: string; title: string; perUnit: number } | null;
     discount: BeforeAfter;
@@ -90,17 +90,17 @@ export const ORDER_EDIT_WARNINGS = [
     "courier_told",
     /** A deposit was asked for or paid on the old total. `depositMinor`, `paid`. */
     "deposit",
-    /** A discount stays as agreed, though the order it was given for changed. `title`, `code`, `lineIds`. */
+    /** A discount stays as agreed, though the order it was given for changed. `title`, `code`, `orderItemIds`. */
     "discount_kept",
-    /** A gift, or an item cheaper for buying another, stays so though what earned it changed. `title`, `code`, `lineIds`. */
+    /** A gift, or an item cheaper for buying another, stays so though what earned it changed. `title`, `code`, `orderItemIds`. */
     "gift_kept",
-    /** An app sold these items as a set, and only part of it changes. `title`, `lineIds`. */
+    /** An app sold these items as a set, and only part of it changes. `title`, `orderItemIds`. */
     "bundle_changed",
     /** Apps' charges keep their amounts. `title`, `amountMinor`. */
     "charge_kept",
-    /** Units of an item that carries an app's answers (a booking, an engraving) change: the app hears of it, and its answers stay. `lineIds`, `appIds`. */
+    /** Units of an item that carries an app's answers (a booking, an engraving) change: the app hears of it, and its answers stay. `orderItemIds`, `appIds`. */
     "app_answers_kept",
-    /** A removed line's delivery message goes with it. `lineIds`. */
+    /** A removed line's delivery message goes with it. `orderItemIds`. */
     "message_lost",
     /** The customer has a payment page open for the old amount: it closes. */
     "payment_page_closes",
@@ -112,7 +112,7 @@ export const ORDER_EDIT_WARNINGS = [
 export type OrderEditWarningCode = (typeof ORDER_EDIT_WARNINGS)[number];
 export interface OrderEditWarning {
     code: OrderEditWarningCode;
-    lineIds?: string[];
+    orderItemIds?: string[];
     appIds?: string[];
     title?: string | null;
     courierName?: string | null;
@@ -198,7 +198,7 @@ async function workOutEdit(db: Database, orderId: string, input: OrderEditInput,
         throw new ValidationError("This order ships nothing, so it takes no delivery charge.", { reason: "nothing_ships" });
     }
     let planned = planOrderEdit(order, {
-        lines: new Map((input.lines ?? []).map((line) => [line.lineId, line.quantity])), added,
+        lines: new Map((input.lines ?? []).map((line) => [line.orderItemId, line.quantity])), added,
         ...(input.staffDiscountMinor === undefined ? {} : { staffDiscountMinor: input.staffDiscountMinor }),
         ...(input.delivery ? { deliveryMinor: input.delivery.amountMinor } : {}),
     }, mode);
@@ -261,12 +261,12 @@ function presentedLines({ order, mode, lines }: WorkedEdit): OrderEditLine[] {
         const { was, add, money } = line;
         const row = was?.row ?? add!.row;
         return {
-            lineId: was?.id ?? null, moreOfLineId: add?.moreOf ?? null, addIndex: add?.index ?? null,
+            orderItemId: was?.id ?? null, moreOfOrderItemId: add?.moreOf ?? null, addIndex: add?.index ?? null,
             change: !was ? "added" : !money ? "removed" : money === was.money ? "kept" : "changed",
             productId: row.productId, variantId: row.variantId, title: row.productName ?? "", variantLabel: row.variantLabel,
             unitPriceMinor: (money ?? was!.money).unitPriceMinor,
             quantity: { before: was?.money.quantity ?? 0, after: money?.quantity ?? 0 },
-            minQuantity: was?.floor ?? 0, minQuantityReason: was?.floorReason ?? null, handedOver: was?.handedOver ?? 0, refunded: was?.refunded ?? 0, kit: was?.kit ?? null,
+            minQuantity: was?.floor ?? 0, minQuantityReason: was?.floorReason ?? null, unitsHandedOver: was?.handedOver ?? 0, unitsRefunded: was?.refunded ?? 0, kit: was?.kit ?? null,
             discount: pair(was?.money.discountMinor ?? 0, money?.discountMinor ?? 0),
             tax: pair(was?.money.taxMinor ?? 0, money?.taxMinor ?? 0),
             total: pair(was ? lineCostMinor(was.money, own) : 0, money ? lineCostMinor(money, mode) : 0),
@@ -312,8 +312,8 @@ function presentedWarnings(edit: WorkedEdit): OrderEditWarning[] {
             if (line.partsMinor[index]! <= 0) return;
             const code = part.gift ? "gift_kept" as const : "discount_kept" as const;
             const key = `${code}\0${part.title}\0${part.code ?? ""}`;
-            const warning = kept.get(key) ?? { code, title: part.title, lineIds: [] };
-            warning.lineIds!.push(line.id);
+            const warning = kept.get(key) ?? { code, title: part.title, orderItemIds: [] };
+            warning.orderItemIds!.push(line.id);
             kept.set(key, warning);
         });
     }
@@ -327,9 +327,9 @@ function presentedWarnings(edit: WorkedEdit): OrderEditWarning[] {
         ...(dueMinor === order.row.balanceDueMinor ? [] : order.parcelsToCollect.map((parcel): OrderEditWarning => ({ code: "courier_told", shipmentId: parcel.shipmentId, courierName: parcel.courierName, amountMinor: parcel.amountMinor, dueMinor }))),
         ...(order.plan && order.plan.status !== PaymentPlanStatus.CANCELLED ? [{ code: "deposit" as const, amountMinor: order.plan.depositAmountMinor, paid: order.plan.status !== PaymentPlanStatus.PENDING }] : []),
         ...kept.values(),
-        ...[...bundles.values()].filter((members) => members.some((line) => moved.includes(line))).map((members): OrderEditWarning => ({ code: "bundle_changed", title: members[0]!.was!.bundle!.title, lineIds: members.map((line) => line.id) })),
+        ...[...bundles.values()].filter((members) => members.some((line) => moved.includes(line))).map((members): OrderEditWarning => ({ code: "bundle_changed", title: members[0]!.was!.bundle!.title, orderItemIds: members.map((line) => line.id) })),
         ...(moved.length > 0 || lines.some((line) => line.add) ? order.charges.map((charge): OrderEditWarning => ({ code: "charge_kept", title: charge.title, amountMinor: charge.amountMinor, appIds: [charge.appId] })) : []),
-        ...(answered.length > 0 ? [{ code: "app_answers_kept" as const, lineIds: answered.map((line) => line.id), appIds: [...new Set(answered.flatMap((line) => line.apps))] }] : []),
+        ...(answered.length > 0 ? [{ code: "app_answers_kept" as const, orderItemIds: answered.map((line) => line.id), appIds: [...new Set(answered.flatMap((line) => line.apps))] }] : []),
         ...(order.openPaymentPage ? [{ code: "payment_page_closes" as const }] : []),
         ...(delivery?.requiresShipping === false ? [{ code: "nothing_ships" as const }] : []),
         ...(becomes ? [{ code: "nothing_left_to_send" as const, status: becomes }] : []),
@@ -337,9 +337,9 @@ function presentedWarnings(edit: WorkedEdit): OrderEditWarning[] {
 }
 
 /** Lines whose delivery message goes with them. */
-const lostMessages = (db: Database, orderId: string, lineIds: readonly string[]) => lineIds.length === 0 ? Promise.resolve([])
+const lostMessages = (db: Database, orderId: string, orderItemIds: readonly string[]) => orderItemIds.length === 0 ? Promise.resolve([])
     : db.select({ orderItemId: orderLineMessages.orderItemId }).from(orderLineMessages)
-        .where(and(eq(orderLineMessages.orderId, orderId), inJsonArray(orderLineMessages.orderItemId, lineIds), isNull(orderLineMessages.removedAt))).all();
+        .where(and(eq(orderLineMessages.orderId, orderId), inJsonArray(orderLineMessages.orderItemId, orderItemIds), isNull(orderLineMessages.removedAt))).all();
 
 const removedIds = (lines: readonly NamedLine[]) => lines.flatMap((line) => line.money ? [] : [line.id]);
 
@@ -382,7 +382,7 @@ export async function previewOrderEdit(db: Database, orderId: string, input: Ord
         },
         dueBy: columns.balanceDueMinor === 0 ? null : row.paymentTermsDays !== null ? "invoice" : takesCashAtDoor({ paymentMethod: row.paymentMethod, paymentPlanStatus: planStatus }) ? "cash_on_delivery" : "payment_link",
         paymentStatus: { before: row.paymentStatus, after: columns.paymentStatus },
-        warnings: [...presentedWarnings(edit), ...(lost.length > 0 ? [{ code: "message_lost" as const, lineIds: lost.map((message) => message.orderItemId) }] : [])],
+        warnings: [...presentedWarnings(edit), ...(lost.length > 0 ? [{ code: "message_lost" as const, orderItemIds: lost.map((message) => message.orderItemId) }] : [])],
         quoteFingerprint: edit.fingerprint,
     };
 }
@@ -457,7 +457,10 @@ function recordOf(order: Record<string, unknown>, lines: readonly NamedLine[], p
         items: lines.flatMap((line) => {
             const money = pick(line);
             const { row, entries } = line.was ?? line.add!;
-            return money ? [{ id: line.id, productId: row.productId, variantId: row.variantId, productName: row.productName, variantLabel: row.variantLabel, fulfillmentType: row.fulfillmentType, ...money, ...(answers ? { properties: entries } : {}) }] : [];
+            return money ? [{
+                id: line.id, productId: row.productId, variantId: row.variantId, productName: row.productName, variantLabel: row.variantLabel, fulfillmentType: row.fulfillmentType,
+                quantity: money.quantity, unitPriceMinor: money.unitPriceMinor, discountMinor: money.discountMinor, taxMinor: money.taxMinor, ...(answers ? { properties: entries } : {}),
+            }] : [];
         }),
     });
     const whole = write(true);
@@ -492,14 +495,14 @@ function timelineData({ order: { row }, planned, lines, money, delivery }: Worke
  */
 export async function confirmOrderEdit(db: Database, orderId: string, input: OrderEditConfirmation, actor: string, services: OrderEditServices = {}): Promise<OrderEditResult> {
     const actorId = requireAttemptPrincipal(actor);
-    const { requestKey, quoteFingerprint, ...change } = input;
+    const { requestKey, quoteFingerprint, expectedTotalMinor, ...change } = input;
     const keyHash = await sha256Hex(`${actorId}:${requestKey.trim()}`);
-    const requestHash = await sha256Hex(stableStringify({ orderId, quoteFingerprint, ...change }));
+    const requestHash = await sha256Hex(stableStringify({ orderId, quoteFingerprint, expectedTotalMinor, ...change }));
     const replay = await replayOf(db, keyHash, requestHash);
     if (replay) return replay;
 
     const edit = await workOutEdit(db, orderId, change, `order-edit:v1:${keyHash}`, services);
-    if (edit.fingerprint !== quoteFingerprint) {
+    if (edit.fingerprint !== quoteFingerprint || edit.money.columns.totalAmountMinor !== expectedTotalMinor) {
         throw new ConflictError("This order's prices or taxes changed since you reviewed the edit. Review it again.", undefined, "order_edit_changed");
     }
     const { order, order: { row }, money: { columns }, planned, lines, becomes, delivery, asIf, stock, commits } = edit;
@@ -512,11 +515,12 @@ export async function confirmOrderEdit(db: Database, orderId: string, input: Ord
     const { version } = result;
     const amendmentId = `oamd_${crypto.randomUUID()}`;
     const landed = sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${orders.id} = ${orderId} AND ${orders.version} = ${version})`;
-    const event = (kind: "items_edited" | "status_changed" | "delivery_message", data: Record<string, unknown>) =>
+    const event = (kind: "items_edited" | "status_changed" | "delivery_message" | "prices_set", data: Record<string, unknown>) =>
         buildOrderEventInsert(db, { id: newOrderEventId(), orderId, kind, actorId, data }, landed) as unknown as SQLiteBatchItem;
     // A removed line takes its delivery message with it (sealed to that line, it cannot move): the
     // timeline says so, so staff can write it again on another line.
     const lost = await lostMessages(db, orderId, removedIds(lines));
+    const pricedByHand = (change.add ?? []).filter((item) => item.unitPriceMinor !== undefined).length;
     const statements: SQLiteBatchItem[] = [
         buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${orders.id} = ${orderId} AND ${orders.version} = ${row.version}
             AND ${orders.deletedAt} IS NULL AND ${orderItemsLockSql(sql`${orderId}`)} IS NULL)`, ORDER_EDIT_GUARD),
@@ -551,6 +555,7 @@ export async function confirmOrderEdit(db: Database, orderId: string, input: Ord
         ...whatAsksStatements(db, edit),
         ...(commits.length > 0 && services.apps?.commitStatements ? services.apps.commitStatements(commits, orderId) as SQLiteBatchItem[] : []),
         event("items_edited", timelineData(edit)),
+        ...(pricedByHand > 0 ? [event("prices_set", { lines: pricedByHand })] : []),
         ...lost.map((message) => event("delivery_message", { orderItemId: message.orderItemId, change: "removed", hasLink: false, reason: "line_removed" })),
         ...(becomes ? [event("status_changed", { from: row.status, to: becomes })] : []),
         // Where a refund or a return stands on the new total.

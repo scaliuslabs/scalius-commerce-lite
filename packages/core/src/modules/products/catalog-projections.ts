@@ -450,7 +450,7 @@ function soldProductsSource(taken: readonly TakenUnits[]): { from: SQL; where: S
     };
 }
 
-/** Buyer-state refresh in the batch of a reservation staff made (an amendment, an order brought back). */
+/** Buyer-state refresh in the batch of a reservation staff made (an order edit, an order brought back). */
 export function catalogBuyerStateRefreshStatementsAfterReservation(
     db: Database,
     taken: readonly TakenUnits[],

@@ -5,7 +5,7 @@
 // address rules, the same states that allow it (until anything is sent), the
 // same customer re-filing on a new phone, one `details_edited` timeline line
 // and the `order.updated` webhook. Items and their tax stay as placed (they
-// change through the dashboard's quote-backed amendment); so does the delivery
+// change through `orders.update_items`); so does the delivery
 // charge unless `deliveryCharge: "update"` takes the new address's. An
 // app sets a contact field only with the read_customer_* scope that reads it.
 import { z } from "@hono/zod-openapi";
@@ -148,7 +148,7 @@ app.openapi(createRoute({
   path: "/orders/{id}",
   tags: ["App API - Orders"],
   summary: "Correct an order's contact and addresses",
-  description: "Changes the buyer's contact and the order's shipping and billing addresses under the order's revision, as staff do on the order page: only the fields sent change, and a request that changes nothing answers the order as it is. Allowed until anything is sent (no shipment, hand-over or courier booking; not archived, cancelled or completed); otherwise 409 `conflict` naming why. Lines, their tax and the market stay as placed (they change through the order page's amendment). So does the delivery charge, unless the new shipping address belongs to another delivery method and `deliveryCharge` is `update`; `deliveryChange` answers what the address costs, and 409 `conflict` with a `delivery_charge_*` `reason` says why the total can't change. A refused address answers 400 `validation_error` with `reason` `address_invalid` (shipping) or `billing_address_invalid`, each issue naming the field within that address. Each contact field needs the read_customer_* scope that reads it, refused before the order is read with 403 `contact_scope_required` naming every field and scope missing. A new phone files a guest order under that phone's customer. The order's timeline records the edit (by the app) and `order.updated` follows. Answers the order.",
+  description: "Changes the buyer's contact and the order's shipping and billing addresses under the order's revision, as staff do on the order page: only the fields sent change, and a request that changes nothing answers the order as it is. Allowed until anything is sent (no shipment, hand-over or courier booking; not archived, cancelled or completed); otherwise 409 `conflict` naming why. Lines, their tax and the market stay as placed (they change through `orders.update_items`). So does the delivery charge, unless the new shipping address belongs to another delivery method and `deliveryCharge` is `update`; `deliveryChange` answers what the address costs, and 409 `conflict` with a `delivery_charge_*` `reason` says why the total can't change. A refused address answers 400 `validation_error` with `reason` `address_invalid` (shipping) or `billing_address_invalid`, each issue naming the field within that address. Each contact field needs the read_customer_* scope that reads it, refused before the order is read with 403 `contact_scope_required` naming every field and scope missing. A new phone files a guest order under that phone's customer. The order's timeline records the edit (by the app) and `order.updated` follows. Answers the order.",
   request: { params: z.object({ id: z.string().min(1).max(128) }), headers: idempotencyKeyHeaderSchema, body: jsonBody(orderUpdateBody) },
   responses: { 200: jsonResponse("The order", successEnvelope(z.object({ order: OrderResource, deliveryChange: orderDeliveryChangeSchema.nullable() }))) },
   errors: [409],

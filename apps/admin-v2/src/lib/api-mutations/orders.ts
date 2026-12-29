@@ -5,7 +5,6 @@ import { toast } from "~/lib/toast";
 import {
   deleteApiV1AdminOrdersByIdTimelineByEventId,
   postApiV1AdminOrders,
-  postApiV1AdminOrdersByIdAmendments,
   postApiV1AdminOrdersByIdCod,
   postApiV1AdminOrdersByIdFulfillments,
   postApiV1AdminOrdersByIdFulfillmentsByFulfillmentIdVoid,
@@ -30,6 +29,8 @@ import {
   postApiV1AdminOrdersByIdShipmentsByShipmentIdReconcile,
   postApiV1AdminOrdersByIdShipmentsByShipmentIdResolveUnknown,
   postApiV1AdminOrdersByIdShipmentsByShipmentIdResolveUnknownLookup,
+  postApiV1AdminResourcesOrdersByIdEdits,
+  postApiV1AdminResourcesOrdersByIdEditsQuote,
   postApiV1AdminResourcesOrdersByIdPayments,
   postApiV1AdminOrdersByIdPaymentsByPaymentIdDisputes,
   postApiV1AdminOrdersByIdDisputesByDisputeIdOutcome,
@@ -64,8 +65,17 @@ export type UpdateOrderStatusInput = OrderRef &
   ApiBody<typeof putApiV1AdminOrdersByIdStatus>;
 export type UpdateOrderDetailsInput = OrderRef &
   ApiBody<typeof putApiV1AdminOrdersByIdDetails>;
-export type ConfirmManualOrderAmendmentInput = { id: string } &
-  ApiBody<typeof postApiV1AdminOrdersByIdAmendments>;
+/** An edited order as the edit page saves it: its contact and address, its items, or both. */
+export interface SaveOrderEditInput {
+  id: string;
+  expectedVersion: number;
+  details: Omit<ApiBody<typeof putApiV1AdminOrdersByIdDetails>, "expectedVersion"> | null;
+  items: Omit<ApiBody<typeof postApiV1AdminResourcesOrdersByIdEditsQuote>, "expectedRevision"> | null;
+  /** The total staff reviewed: an edit that comes to another is refused. */
+  expectedTotalMinor: number;
+  requestKey: string;
+  notifyCustomer?: boolean;
+}
 type ResolveUnknownShipmentBody =
   ApiBody<typeof postApiV1AdminOrdersByIdShipmentsByShipmentIdResolveUnknown>;
 /** Flat dialog command; the outcome decides which contract branch it satisfies. */
@@ -257,10 +267,19 @@ export function useCreateOrder() {
  * The edit page shows a failure inside its review dialog (`mutation.error`).
  * Success is announced by the order editor's save bar, like `useCreateOrder`.
  */
-export const useConfirmManualOrderAmendment = () => useOrderCommand({
+export const useSaveOrderEdit = () => useOrderCommand({
   stock: true,
-  mutationFn: ({ id, ...body }: ConfirmManualOrderAmendmentInput) =>
-    apiData(postApiV1AdminOrdersByIdAmendments({ path: { id }, body })),
+  mutationFn: async ({ id, expectedVersion, details, items, expectedTotalMinor, requestKey, notifyCustomer }: SaveOrderEditInput) => {
+    const path = { id };
+    // The address first: a delivery method of the edit is one the order's address gets.
+    const revision = details ? (await apiData(putApiV1AdminOrdersByIdDetails({ path, body: { ...details, expectedVersion } }))).version : expectedVersion;
+    if (!items) return;
+    const { quoteFingerprint } = await apiData(postApiV1AdminResourcesOrdersByIdEditsQuote({ path, body: { ...items, expectedRevision: revision } }));
+    await apiData(postApiV1AdminResourcesOrdersByIdEdits({
+      path, headers: { "idempotency-key": requestKey },
+      body: { ...items, expectedRevision: revision, quoteFingerprint, expectedTotalMinor, ...(notifyCustomer ? { notifyCustomer } : {}) },
+    }));
+  },
 });
 
 /** Customer and delivery details of an order that hasn't shipped. */

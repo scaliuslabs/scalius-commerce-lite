@@ -181,22 +181,29 @@ export async function taxedByItsApp(db: Database, order: EditableOrder, planned:
 export async function appsAllowAddedUnits(order: EditableOrder, planned: PlannedOrder, mode: OrderPriceMode, services: OrderEditServices): Promise<readonly AppObjectCommit[]> {
     if (!services.apps?.checkAdded) return [];
     const { row } = order;
-    const more = planned.lines.flatMap((line): Omit<ManualOrderAppLine, "lineId">[] => {
+    const more = planned.lines.flatMap((line): Array<{ of: Omit<ManualOrderAppLine, "lineId">; index: number | null; moreOf: string | null }> => {
         const units = (line.money?.quantity ?? 0) - (line.was?.money.quantity ?? 0);
         const { variantId, productId, productName, variantLabel, fulfillmentType } = line.was?.row ?? line.add!.row;
         if (units <= 0 || !variantId) return [];
-        return [{ productId, variantId, productName: productName ?? "", variantLabel, quantity: units, unitPriceMinor: line.money!.unitPriceMinor, isGiftCard: fulfillmentType === "gift_card", properties: line.was?.entries ?? line.add!.entries }];
+        return [{ index: line.add?.index ?? null, moreOf: line.was?.id ?? line.add!.moreOf, of: { productId, variantId, productName: productName ?? "", variantLabel, quantity: units, unitPriceMinor: line.money!.unitPriceMinor, isGiftCard: fulfillmentType === "gift_card", properties: line.was?.entries ?? line.add!.entries } }];
     });
     if (more.length === 0) return [];
-    return services.apps.checkAdded({
+    const { checkAdded } = services.apps;
+    return checkAdded({
         ...(row.channel === "app" || row.channel === "pos" ? { channel: row.channel } : {}),
         salesChannelId: row.salesChannelId,
         currency: { code: row.currencyCode, decimalPlaces: row.currencyDecimalPlaces, priceIncrementMinor: mode.priceIncrementMinor },
-        lines: more.map((line, index) => ({ ...line, lineId: buildStorefrontTaxAllocationLineId(index, line.variantId) })),
+        lines: more.map(({ of }, index) => ({ ...of, lineId: buildStorefrontTaxAllocationLineId(index, of.variantId) })),
         requiresShipping: planned.requiresShipping,
         shippingCountryCode: row.shippingCountryCode,
         marketCountry: row.shippingMethodKind === "pickup" ? null : row.shippingCountryCode ?? row.billingCountryCode,
         locationNames: { cityName: row.cityName, zoneName: row.zoneName },
         attributes: readCheckoutAttributes(row.attributes),
-    }, { orderId: row.id, itemsMinor: order.lines.reduce((sum, line) => sum + lineGrossMinor(line.money), 0) });
+    }, { orderId: row.id, itemsMinor: order.lines.reduce((sum, line) => sum + lineGrossMinor(line.money), 0) }).catch((error: unknown) => {
+        const details = error instanceof ValidationError ? error.details as { ruleErrors?: ReadonlyArray<{ index: number | null }> } | undefined : undefined;
+        if (!details?.ruleErrors) throw error;
+        // Each error by the place its line has in what was asked: `index` in `add`, or the line there is more of.
+        const ruleErrors = details.ruleErrors.map((one) => ({ ...one, index: one.index === null ? null : more[one.index]!.index, orderItemId: one.index === null ? null : more[one.index]!.moreOf }));
+        throw new ValidationError((error as ValidationError).message, { ...details, ruleErrors });
+    });
 }

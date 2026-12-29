@@ -21,7 +21,7 @@ const QUERIES: Record<keyof SourceRows, string> = {
   orders: "SELECT * FROM orders", items: "SELECT * FROM order_items", payments: "SELECT * FROM order_payments", refunds: "SELECT * FROM order_refunds", refundLines: "SELECT * FROM order_refund_lines", disputes: "SELECT * FROM payment_disputes",
   returnLines: "SELECT l.order_id, l.order_item_id, l.approved_quantity, l.received_quantity, l.damaged_quantity, r.status FROM order_return_lines l JOIN order_returns r ON r.id = l.return_id",
   withheld: "SELECT * FROM order_withheld_units",
-  allocations: "SELECT * FROM order_discount_allocations", cod: "SELECT * FROM cod_tracking", shipments: "SELECT * FROM delivery_shipments",
+  allocations: "SELECT a.order_id, a.promotion_id, a.promotion_code, a.method, a.discount_amount_minor - COALESCE((SELECT SUM(r.amount_minor) FROM order_discount_reductions r WHERE r.source_id = a.id), 0) AS discount_amount_minor FROM order_discount_allocations a", cod: "SELECT * FROM cod_tracking", shipments: "SELECT * FROM delivery_shipments",
   products: "SELECT * FROM products", variants: "SELECT * FROM product_variants", categories: "SELECT * FROM categories", collections: "SELECT id, config FROM collections",
   methods: "SELECT id, zone_id FROM shipping_methods", zoneLocations: "SELECT * FROM delivery_zone_locations", zoneRegions: "SELECT * FROM delivery_zone_regions", zones: "SELECT id, name FROM delivery_zones",
   locations: "SELECT id, name, is_default FROM inventory_locations", levels: "SELECT * FROM inventory_levels",

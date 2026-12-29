@@ -7,8 +7,8 @@ import { scopedRequestKey } from "./idempotency";
 // agent grant or the staff member) and the operation (`scopedRequestKey`)
 // before any store sees it. Two callers sending one key, even on one order or
 // document, never share an attempt; one caller's repeat maps to the same key
-// and replays. Only the manual-order create and amendment take the key as
-// sent, because their core attempt is scoped by the principal itself
+// and replays. Only the manual-order create takes the key as
+// sent, because its core attempt is scoped by the principal itself
 // (`buildAdminOrderCreateAttemptIdentity`).
 
 /**
@@ -53,7 +53,7 @@ export function principalBodyKey(c: Context, operationId: string, bodyKey: strin
 
 /**
  * The header or body key as sent, for a store that scopes it by the principal
- * itself (the manual-order create and amendment); every other store takes
+ * itself (the manual-order create); every other store takes
  * `principalIdempotencyKey`.
  */
 export function resolveCanonicalIdempotencyKey(

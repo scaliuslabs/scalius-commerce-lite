@@ -335,10 +335,10 @@ export type ManualOrderPricingInput = Omit<QuoteManualOrderInput, "shippingMinor
 export const addedOrderItemSchema = sellableOrderItemSchema.extend({ variantId: z.string().min(1, "Select a product SKU") }).strict();
 
 /** What an edit of a placed order changes; whatever is left out stays. */
-export const orderEditSchema = z.object({
+export const orderEditFields = z.object({
     expectedVersion: z.number().int().min(1),
     /** Lines of the order whose units change: 0 takes the line off. */
-    lines: z.array(z.object({ lineId: z.string().min(1).max(128), quantity: z.number().int().min(0).max(MAX_LINE_QUANTITY) }).strict()).max(MAX_ORDER_LINE_ITEMS).optional(),
+    lines: z.array(z.object({ orderItemId: z.string().min(1).max(128), quantity: z.number().int().min(0).max(MAX_LINE_QUANTITY) }).strict()).max(MAX_ORDER_LINE_ITEMS).optional(),
     add: z.array(addedOrderItemSchema).max(MAX_ORDER_LINE_ITEMS).optional(),
     /** The staff's whole discount on the items, codes and apps' discounts apart. */
     staffDiscountMinor: minorMoney(z.number().int().min(0).max(MAX_MINOR_AMOUNT), "order").optional(),
@@ -348,19 +348,23 @@ export const orderEditSchema = z.object({
         shippingMethodId: z.string().trim().min(1).max(180).nullable().optional(),
     }).strict().optional(),
     note: z.string().max(500, "Notes must be less than 500 characters").nullable().optional(),
-}).strict().superRefine((edit, ctx) => {
+}).strict();
+/** Each line of the order is named once. */
+export function refineOrderEdit(edit: { lines?: ReadonlyArray<{ orderItemId: string }> | undefined }, ctx: z.RefinementCtx): void {
     const seen = new Set<string>();
     edit.lines?.forEach((line, index) => {
-        if (seen.has(line.lineId)) ctx.addIssue({ code: "custom", path: ["lines", index, "lineId"], message: "Name each line once." });
-        seen.add(line.lineId);
+        if (seen.has(line.orderItemId)) ctx.addIssue({ code: "custom", path: ["lines", index, "orderItemId"], message: "Name each line once." });
+        seen.add(line.orderItemId);
     });
-});
+}
+export const orderEditSchema = orderEditFields.superRefine(refineOrderEdit);
 export type OrderEditInput = z.infer<typeof orderEditSchema>;
 export type OrderEditConfirmation = OrderEditInput & {
     /** One key per edit staff mean to make. */
     requestKey: string;
-    /** The preview they confirmed. */
+    /** The preview they confirmed, and the total it showed: what an owner who approves an assistant's edit reads. */
     quoteFingerprint: string;
+    expectedTotalMinor: number;
 };
 
 /** Customer and delivery details of an order that has not shipped yet, without the Bangladesh line rule. */

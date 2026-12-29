@@ -130,7 +130,7 @@ export function createPaymentWalk(input: { store: Awaited<ReturnType<typeof crea
     async edit(order) {
       const now = await read(order.id);
       const units = now.units === 3 ? 1 : now.units + 1;
-      return `to ${units}: ${await changed(order.id, await refusable(() => store.edit(order.id, now.version, now.item, units)))}`;
+      return `to ${units}: ${await changed(order.id, await refusable(() => store.edit(order.id, now.item, units)))}`;
     },
     cancel: async (order) => changed(order.id, await refusable(() => store.cancel(order.id))),
     send: (order) => refusable(() => store.send(order.id)),

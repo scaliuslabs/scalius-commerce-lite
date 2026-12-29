@@ -46,11 +46,11 @@ export async function readOrderAsIf(
     const integer = (key: string) => sql.raw(`CAST(json_extract(as_if.value, '$.${key}') AS BIGINT)`);
     const text = (key: string) => sql.raw(`CAST(json_extract(as_if.value, '$.${key}') AS TEXT)`);
     // One statement per expression that counts the lines: D1 bounds the tables one with a common table may name.
-    const answer = <Name extends string>(...columns: ReadonlyArray<readonly [Name, SQL]>) => db.select(Object.fromEntries(columns.map(([name]) => [name, sql.raw(`answer.${name}`)])) as Record<Name, SQL<number | string | null>>).from(sql`(WITH "order_items" AS (
+    const answer = <Name extends string>(...columns: ReadonlyArray<readonly [Name, SQL]>) => db.select(Object.fromEntries(columns.map(([name]) => [name, sql.raw(`answer."${name}"`)])) as Record<Name, SQL<number | string | null>>).from(sql`(WITH "order_items" AS (
         SELECT ${text("i")} AS "id", CAST(${order.id} AS TEXT) AS "order_id", ${text("v")} AS "variant_id", ${integer("q")} AS "quantity", ${integer("f")} AS "fulfilled_quantity",
           ${text("k")} AS "fulfillment_type", ${integer("s")} AS "line_subtotal_minor", ${integer("d")} AS "discount_amount_minor", ${integer("t")} AS "tax_amount_minor"
         FROM json_each(${rows}) AS as_if)
-      SELECT ${sql.join(columns.map(([name, value]) => sql`${value} AS ${sql.raw(name)}`), sql`, `)}
+      SELECT ${sql.join(columns.map(([name, value]) => sql`${value} AS ${sql.raw(`"${name}"`)}`), sql`, `)}
       FROM (SELECT own.id AS "id", own.status AS "status", own.currency_code AS "currency_code", own.payment_status AS "payment_status", own.payment_method AS "payment_method",
           own.paid_amount_minor AS "paid_amount_minor", own.disputed_minor AS "disputed_minor", own.balance_due_minor AS "balance_due_minor",
           CAST(${amounts.totalAmountMinor} AS BIGINT) AS "total_amount_minor", CAST(${amounts.shippingAmountMinor} AS BIGINT) AS "shipping_amount_minor",

@@ -35,11 +35,13 @@ import {
 } from "./shared/SaveBar";
 import {
   orderErrorMessage,
-  useConfirmManualOrderAmendment,
   useCreateOrder,
+  useSaveOrderEdit,
+  type SaveOrderEditInput,
 } from "@/lib/api-mutations/orders";
 import {
-  postApiV1AdminOrdersByIdAmendmentsPreview,
+  postApiV1AdminResourcesOrdersByIdEditsQuote,
+  putApiV1AdminOrdersByIdDetails,
   postApiV1AdminOrdersQuote,
   type postApiV1AdminOrders,
 } from "@scalius/api-client/sdk";
@@ -71,6 +73,7 @@ import { takeOrderPrefill } from "./order-form/order-prefill";
 import { restoreOrderLines } from "./order-form/order-line";
 import { normalizeAdminPhone } from "./shared/AdminPhoneInput";
 import { describeAmendment } from "./order-form/amendment-summary";
+import { addressMoved, detailsMoved, dueAfter, inFormRows, orderItemsChange, quoteOfEdit, type OrderEditQuote } from "./order-form/order-edit";
 import { orderItemVariantLabel } from "./order-form/order-item-presentation";
 import { orderNeedsAddress } from "./order-form/order-line-properties";
 import { useDebounce } from "@/hooks/use-debounce";
@@ -114,8 +117,6 @@ import { Page } from "~/components/admin/resource/Page";
 import { sameFormValue } from "~/lib/form-values";
 
 type CreateOrderInput = ApiBody<typeof postApiV1AdminOrders>;
-type ManualOrderAmendmentInput = { id: string } &
-  ApiBody<typeof postApiV1AdminOrdersByIdAmendmentsPreview>;
 
 /** Fields in page order (products, payment, then the side column) for focusing the first error. */
 const FIELD_ORDER = [
@@ -260,21 +261,11 @@ function answeredAttributes(attributes: Record<string, string> | undefined): { a
   return Object.keys(answered).length > 0 ? { attributes: answered } : {};
 }
 
-function toManualOrderAmendmentInput(values: OrderFormValues, id: string, currencyCode: string, savedMethodId: string | null): ManualOrderAmendmentInput {
-  if (!values.version) throw new MerchantError(translate(orderFormMessages, "reloadToSave"));
+/** The saved order's amounts and lines, to say what an edit changes of them. */
+function savedSide(saved: OrderFormProps["defaultValues"], currencyCode: string) {
   return {
-    id,
-    expectedVersion: values.version,
-    ...toOrderBaseContentInput(values, currencyCode),
-    // The method the charge is now of; a charge set by hand names none.
-    ...((values.shippingMethodId ?? null) !== savedMethodId ? { shippingMethodId: values.shippingMethodId ?? null } : {}),
-    items: values.items.map((item) => ({
-      orderItemId: item.orderItemId,
-      productId: item.productId,
-      variantId: item.variantId,
-      quantity: item.quantity,
-      ...lineProperties(item),
-    })),
+    items: saved?.items ?? [], shippingMethodId: saved?.shippingMethodId ?? null, notes: saved?.notes ?? null,
+    ...orderMoneyInput({ shippingCharge: saved?.shippingCharge ?? 0, discountAmount: saved?.discountAmount ?? null }, currencyCode),
   };
 }
 
@@ -319,7 +310,7 @@ function OrderEditor({
   const orderActions = useOrderActionPermissions();
   const canSave = isEdit ? orderActions.canEditOrders : orderActions.canCreateOrders;
   const createMutation = useCreateOrder();
-  const amendMutation = useConfirmManualOrderAmendment();
+  const amendMutation = useSaveOrderEdit();
   const amendKitReason = amendMutation.error ? kitLineRefusalOf(amendMutation.error)?.reason ?? null : null;
   const amendKitSentence = useKitLineSentence(amendKitReason);
   const amendmentRequest = React.useRef<{ key: string; payload: string } | null>(null);
@@ -342,9 +333,7 @@ function OrderEditor({
   // On for a new and an edited order: a customer who gave an email expects to hear what they owe.
   const [notifyCustomer, setNotifyCustomer] = React.useState(true);
   const [pendingAmendment, setPendingAmendment] = React.useState<{
-    input: ManualOrderAmendmentInput;
-    quoteFingerprint: string;
-    requestKey: string;
+    input: SaveOrderEditInput;
     cashAfter: number;
     changes: string[];
   } | null>(null);
@@ -439,7 +428,7 @@ function OrderEditor({
       zone: needsAddress && !abroad ? quoteZone : null,
       area: needsAddress && !abroad ? quoteArea : null,
       // Kept lines carry their order line id so they keep their original price
-      // (an amendment's only: a new order's quote takes none).
+      // (an edit's only: a new order's quote takes none).
       items: quoteItems.map((item) => ({
         ...(isEdit && item.orderItemId ? { orderItemId: item.orderItemId } : {}),
         productId: item.productId,
@@ -486,28 +475,29 @@ function OrderEditor({
       ...queryKeys.orders.manualQuote(debouncedQuoteInput),
       isEdit ? `amend:${String(orderId)}:${String(defaultValues?.version)}` : "create",
     ],
-    queryFn: (): Promise<
-      | ApiResult<typeof postApiV1AdminOrdersQuote>
-      | ApiResult<typeof postApiV1AdminOrdersByIdAmendmentsPreview>
-    > => {
+    queryFn: async (): Promise<ApiResult<typeof postApiV1AdminOrdersQuote> | OrderEditQuote> => {
       if (!isEdit) return apiData(postApiV1AdminOrdersQuote({ body: debouncedQuoteInput }));
-      // The total depends only on lines, destination, delivery and discount; the
-      // saved contact details keep the preview valid while the merchant types.
       const saved = defaultValues ?? {};
-      // An amendment keeps the order's delivery method and payment; only the charge is edited.
-      const { shippingMethodId: _method, paymentMethod: _payment, ...previewInput } = debouncedQuoteInput as typeof debouncedQuoteInput & { shippingMethodId?: string; paymentMethod?: string };
-      return apiData(postApiV1AdminOrdersByIdAmendmentsPreview({
-        path: { id: String(orderId ?? "") },
-        body: {
-          expectedVersion: saved.version ?? 0,
-          customerName: saved.customerName ?? "",
-          customerPhone: saved.customerPhone ?? "",
-          customerEmail: saved.customerEmail ?? null,
-          shippingAddress: needsAddress ? saved.shippingAddress ?? "" : null,
-          notes: saved.notes ?? null,
-          ...previewInput,
-        },
-      }));
+      const path = { id: String(orderId ?? "") };
+      const { items, shippingMinor, discountMinor, shippingMethodId, city, zone, area, shippingCountryCode } = debouncedQuoteInput;
+      const moved = needsAddress && addressMoved({ ...saved, shippingAddress: "" }, { ...saved, shippingAddress: "", city: city ?? "", zone: zone ?? "", area: area ?? null, shippingCountryCode: shippingCountryCode ?? saved.shippingCountryCode });
+      const { delivery, ...change } = orderItemsChange(savedSide(saved, currencyCode), { items, shippingMinor, discountMinor, shippingMethodId, notes: saved.notes }) ?? {};
+      const [preview, deliveryChange] = await Promise.all([
+        apiData(postApiV1AdminResourcesOrdersByIdEditsQuote({
+          path,
+          // A method of the address still to be saved is checked once it is.
+          body: { expectedRevision: saved.version ?? 0, ...change, ...(delivery ? { delivery: moved && delivery.shippingMethodId ? { amountMinor: delivery.amountMinor } : delivery } : {}) },
+        })),
+        // What delivery to the new address costs; the saved contact keeps the check valid while the merchant types.
+        moved ? apiData(putApiV1AdminOrdersByIdDetails({
+          path,
+          body: {
+            expectedVersion: saved.version ?? 0, dryRun: true, customerName: saved.customerName ?? "", customerPhone: saved.customerPhone ?? "", customerEmail: saved.customerEmail ?? null,
+            shippingAddress: saved.shippingAddress ?? "", ...(shippingCountryCode ? { shippingCountryCode } : {}), city, zone, area,
+          },
+        })).then((answer) => answer.deliveryChange) : null,
+      ]);
+      return quoteOfEdit(preview, items, deliveryChange);
     },
     // Never re-previewed while the review dialog is open or after the save.
     enabled: canRequestQuote && !confirmOpen && !completed,
@@ -519,7 +509,8 @@ function OrderEditor({
     ? readManualOrderDiscountLimitError(currentQuoteError)
     : null;
   // An installed app's rule refused the quote: the summary lists the app's messages.
-  const ruleErrors = currentQuoteError ? readCheckoutRuleErrors(currentQuoteError) : null;
+  const rows = <Issue extends { index: number | null }>(issues: Issue[] | null) => isEdit ? inFormRows(issues, quoteItems) : issues;
+  const ruleErrors = currentQuoteError ? rows(readCheckoutRuleErrors(currentQuoteError)) : null;
   // Lines the API refused (a download on a cash on delivery order, a SKU out of stock, a bundle's items
   // changed in part): said on each line.
   // A bundle's refusal is worded by words loaded when it arrives; until then nothing reads the server's text.
@@ -527,7 +518,7 @@ function OrderEditor({
   const quoteKitSentence = useKitLineSentence(quoteKitReason);
   const kitWordsLoading = quoteKitReason !== null && quoteKitSentence === null;
   const itemIssues = currentQuoteError
-    ? readManualOrderItemIssues(currentQuoteError)
+    ? rows(readManualOrderItemIssues(currentQuoteError))
       ?? (quoteKitSentence ? readKitAmendedInPartIssues(currentQuoteError, quoteItems, quoteKitSentence) : null)
     : null;
   const strayIssues = itemIssues?.filter((issue) => issue.index >= quoteItems.length) ?? [];
@@ -659,23 +650,27 @@ function OrderEditor({
 
     if (isEdit) {
       const id = enrichedValues.id || orderId;
-      // An edit's query previews the amendment (see quoteQuery above).
-      const quote = manualQuote.data as ApiResult<typeof postApiV1AdminOrdersByIdAmendmentsPreview> | null;
-      if (!id || !values.version || !quote || !("quoteFingerprint" in quote) || !quote.quoteFingerprint) {
-        throw new SaveNotCompleted(t("reloadToSave")).as("refused");
-      }
-      const input = toManualOrderAmendmentInput(enrichedValues, id, currencyCode, defaultValues?.shippingMethodId ?? null);
-      const payload = JSON.stringify({ ...input, quoteFingerprint: quote.quoteFingerprint });
+      // An edit's query previews it (see quoteQuery above).
+      const quote = manualQuote.data as OrderEditQuote | null;
+      if (!id || !values.version || !quote) throw new SaveNotCompleted(t("reloadToSave")).as("refused");
+      const saved = defaultValues ?? {};
+      const change = {
+        id, expectedVersion: values.version, expectedTotalMinor: quote.totalMinor,
+        details: detailsMoved(saved, enrichedValues) ? {
+          customerName: enrichedValues.customerName, customerPhone: enrichedValues.customerPhone, customerEmail: enrichedValues.customerEmail,
+          ...(addressMoved(saved, enrichedValues) || enrichedValues.skipAddressValidation ? toOrderAddressInput(enrichedValues) : {}),
+        } : null,
+        items: orderItemsChange(savedSide(saved, currencyCode), { ...enrichedValues, ...orderMoneyInput(enrichedValues, currencyCode) }),
+      };
+      const payload = JSON.stringify(change);
       if (amendmentRequest.current?.payload !== payload) {
         amendmentRequest.current = { key: crypto.randomUUID(), payload };
       }
       amendMutation.reset();
       setPendingAmendment({
-        input,
-        quoteFingerprint: quote.quoteFingerprint,
-        requestKey: amendmentRequest.current.key,
-        cashAfter: fromMinor(quote.balanceDueMinor, quote.decimalPlaces),
-        changes: describeAmendment(defaultValues ?? {}, enrichedValues, lineName, fmt,
+        input: { ...change, requestKey: amendmentRequest.current.key },
+        cashAfter: dueAfter(quote),
+        changes: describeAmendment(saved, enrichedValues, lineName, fmt,
           quote.deliveryChange?.offered ? fromMinor(quote.deliveryChange.offered.amountMinor, quote.decimalPlaces) : null),
       });
       setConfirmOpen(true);
@@ -786,8 +781,6 @@ function OrderEditor({
     try {
       await amendMutation.mutateAsync({
         ...pending.input,
-        requestKey: pending.requestKey,
-        quoteFingerprint: pending.quoteFingerprint,
         ...(notifyCustomer && (defaultValues?.customerEmail || defaultValues?.customerPhone) ? { notifyCustomer: true } : {}),
       });
       setCompleted(true);

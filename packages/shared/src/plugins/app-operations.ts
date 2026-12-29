@@ -89,6 +89,8 @@ export const STABLE_APP_OPERATIONS = {
   "orders.update": "dashboard.resources.orders.update",
   "orders.set_tags": "dashboard.resources.orders.set_tags",
   "orders.update_line_inputs": "dashboard.resources.orders.update_line_inputs",
+  "orders.quote_items": "dashboard.resources.orders.quote_items",
+  "orders.update_items": "dashboard.resources.orders.update_items",
   "orders.bulk_tag": "dashboard.resources.orders.bulk_tag",
   "order_margins.list": "dashboard.resources.order_margins.list",
   "order_timeline.list": "dashboard.orders.timeline",

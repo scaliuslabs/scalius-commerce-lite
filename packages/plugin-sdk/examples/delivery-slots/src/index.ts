@@ -131,7 +131,8 @@ export default definePlugin({
 
   functions: {
     "cart.validate": ({ cart, reads, now }) => {
-      if (cart.lines.length === 0) return { errors: [] };
+      // Items added to a placed order go with it: its place is held already.
+      if (cart.lines.length === 0 || cart.addedTo) return { errors: [] };
       if (!cart.attributes["acme.delivery-slots.day"] || !cart.attributes["acme.delivery-slots.window"]) {
         return { errors: [{ code: "slot_required", message: "Choose a delivery day and window." }] };
       }

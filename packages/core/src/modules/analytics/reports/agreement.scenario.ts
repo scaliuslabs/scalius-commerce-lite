@@ -110,7 +110,7 @@ function expectedReport(recount: Recount, ctx: AnalyticsContext, id: AnalyticsRe
     case "sales_by_discount": {
       const used: Array<{ key: string; order: Counted; amount: number; method: string }> = [];
       for (const order of sales) {
-        const own = rows.allocations.filter((entry) => entry.order_id === order.id);
+        const own = rows.allocations.filter((entry) => entry.order_id === order.id && num(entry.discount_amount_minor) > 0);
         const sum = (list: typeof own) => recount.toShop(order.row, total(list, (entry) => num(entry.discount_amount_minor)));
         for (const [key, list] of groups(own, (entry) => `${entry.promotion_id}|${str(entry.promotion_code)}`)) used.push({ key, order, amount: sum(list), method: str(list[0]!.method) });
         const manual = recount.toShop(order.row, num(order.row.discount_amount_minor)) - sum(own);

@@ -162,7 +162,6 @@ export interface OrderPaymentRecoverySummary {
     updatedAt: Date | null;
 }
 
-/** Why part of an order can no longer be edited; the dashboard words each one. */
 /** Why an order's items can't change (`orderItemsLockSql`, in this order). */
 export const ORDER_ITEMS_LOCKS = [
     "archived",
@@ -188,7 +187,8 @@ export const ORDER_ITEMS_LOCKS = [
 ] as const;
 export type OrderItemsLockReason = (typeof ORDER_ITEMS_LOCKS)[number];
 /** Its contact and address: a part of it sent locks them, for a parcel carries that address. */
-export type OrderDetailsLockReason = "archived" | "unfinished" | "shipped" | "closed" | "part_sent" | "busy";
+export const ORDER_DETAILS_LOCKS = ["archived", "unfinished", "shipped", "closed", "part_sent", "busy"] as const;
+export type OrderDetailsLockReason = (typeof ORDER_DETAILS_LOCKS)[number];
 export type OrderEditLockReason = OrderItemsLockReason | OrderDetailsLockReason;
 
 export interface OrderEditReadiness {

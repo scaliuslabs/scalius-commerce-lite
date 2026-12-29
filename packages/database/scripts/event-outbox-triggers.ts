@@ -835,7 +835,7 @@ const WARRANTY_EVENT_TRIGGER_SPECS: EventTriggerSpec[] = [
   },
 ];
 
-/** The order an amendment changed, as it stands (its status does not move with the lines). */
+/** The order an edit of its lines changed, as it stands (its status does not move with the lines). */
 const AMENDED_ORDER = (column: string) => lookup("orders", column, "id", NEW("order_id"));
 /**
  * Staff changed an order's lines and its total stayed the same (another size

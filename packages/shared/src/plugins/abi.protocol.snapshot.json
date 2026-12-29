@@ -627,6 +627,26 @@
           "type": "null"
          }
         ]
+       },
+       "addedTo": {
+        "type": "object",
+        "properties": {
+         "orderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+         },
+         "itemsMinor": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+         }
+        },
+        "required": [
+         "orderId",
+         "itemsMinor"
+        ],
+        "additionalProperties": false
        }
       },
       "required": [
@@ -1489,6 +1509,26 @@
           "type": "null"
          }
         ]
+       },
+       "addedTo": {
+        "type": "object",
+        "properties": {
+         "orderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+         },
+         "itemsMinor": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+         }
+        },
+        "required": [
+         "orderId",
+         "itemsMinor"
+        ],
+        "additionalProperties": false
        }
       },
       "required": [
@@ -2567,6 +2607,26 @@
           "type": "null"
          }
         ]
+       },
+       "addedTo": {
+        "type": "object",
+        "properties": {
+         "orderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+         },
+         "itemsMinor": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+         }
+        },
+        "required": [
+         "orderId",
+         "itemsMinor"
+        ],
+        "additionalProperties": false
        }
       },
       "required": [
@@ -3507,6 +3567,26 @@
           "type": "null"
          }
         ]
+       },
+       "addedTo": {
+        "type": "object",
+        "properties": {
+         "orderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+         },
+         "itemsMinor": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+         }
+        },
+        "required": [
+         "orderId",
+         "itemsMinor"
+        ],
+        "additionalProperties": false
        }
       },
       "required": [
@@ -4481,6 +4561,26 @@
           "type": "null"
          }
         ]
+       },
+       "addedTo": {
+        "type": "object",
+        "properties": {
+         "orderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+         },
+         "itemsMinor": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+         }
+        },
+        "required": [
+         "orderId",
+         "itemsMinor"
+        ],
+        "additionalProperties": false
        }
       },
       "required": [
@@ -5400,6 +5500,26 @@
           "type": "null"
          }
         ]
+       },
+       "addedTo": {
+        "type": "object",
+        "properties": {
+         "orderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+         },
+         "itemsMinor": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+         }
+        },
+        "required": [
+         "orderId",
+         "itemsMinor"
+        ],
+        "additionalProperties": false
        }
       },
       "required": [
@@ -6298,6 +6418,26 @@
           "type": "null"
          }
         ]
+       },
+       "addedTo": {
+        "type": "object",
+        "properties": {
+         "orderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+         },
+         "itemsMinor": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+         }
+        },
+        "required": [
+         "orderId",
+         "itemsMinor"
+        ],
+        "additionalProperties": false
        }
       },
       "required": [
@@ -7130,6 +7270,26 @@
           "type": "null"
          }
         ]
+       },
+       "addedTo": {
+        "type": "object",
+        "properties": {
+         "orderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+         },
+         "itemsMinor": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+         }
+        },
+        "required": [
+         "orderId",
+         "itemsMinor"
+        ],
+        "additionalProperties": false
        }
       },
       "required": [
@@ -7993,6 +8153,26 @@
            "type": "null"
           }
          ]
+        },
+        "addedTo": {
+         "type": "object",
+         "properties": {
+          "orderId": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 128
+          },
+          "itemsMinor": {
+           "type": "integer",
+           "minimum": 0,
+           "maximum": 9007199254740991
+          }
+         },
+         "required": [
+          "orderId",
+          "itemsMinor"
+         ],
+         "additionalProperties": false
         }
        },
        "required": [
@@ -27252,6 +27432,38 @@
   "line_input_changes_price": {
    "status": 409,
    "meaning": "The new answer would change what the apps charge for the order, so nothing changed."
+  },
+  "order_items_locked": {
+   "status": 409,
+   "meaning": "The order's items can't change now: details.reason says why (`busy`, `paying` and `refunding` pass; `held`: a card is held for the old total; `unfinished`: an online checkout nobody paid).",
+   "details": {
+    "type": "object",
+    "properties": {
+     "reason": {
+      "type": "string",
+      "enum": [
+       "archived",
+       "unfinished",
+       "shipped",
+       "closed",
+       "busy",
+       "invoice",
+       "held",
+       "paying",
+       "refunding",
+       "tax",
+       "inventory"
+      ]
+     }
+    },
+    "required": [
+     "reason"
+    ]
+   }
+  },
+  "order_edit_changed": {
+   "status": 409,
+   "meaning": "The edit comes to something else than its quote (a price, a tax rate). Quote it again."
   },
   "order_revision_conflict": {
    "status": 409,

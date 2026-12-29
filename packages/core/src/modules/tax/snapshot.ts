@@ -1,5 +1,5 @@
 // The order's tax snapshot rows (MARKETS-DESIGN D8): what every order writer
-// (checkout, staff orders, amendments) stores from a quote. The rate
+// (checkout, staff orders) stores from a quote. The rate
 // snapshots keep the shape they had before regions; the jurisdiction (the
 // country and the region that applied) and the provider ride beside them.
 import { sql, type SQL } from "drizzle-orm";

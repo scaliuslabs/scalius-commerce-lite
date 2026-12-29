@@ -9,7 +9,8 @@ import { eq, sql } from "drizzle-orm";
 import { activatePlugin, installPlugin, listActiveCheckoutRegistrations, listPluginLogs, writePluginSettings } from "@scalius/core/modules/plugins";
 import { createCheckoutAppFunctions } from "./checkout-functions";
 import { createManualOrderAppFunctions } from "@scalius/core/modules/checkout";
-import { confirmManualOrderAmendment, createManualOrder, getOrderDetails, getInvoiceDocument, loadOrderExportDetails, renderPrintableInvoice, updateOrderStatus, previewManualOrderAmendment, quoteManualOrderPlacement } from "@scalius/core/modules/orders";
+import { editOrderItems } from "@scalius/core/testing";
+import { createManualOrder, getOrderDetails, getInvoiceDocument, loadOrderExportDetails, renderPrintableInvoice, updateOrderStatus, quoteManualOrderPlacement } from "@scalius/core/modules/orders";
 import { buildGiftCardIssueStatements, deriveGiftCardKeys, sealGiftCardApplyHandle } from "@scalius/core/modules/gift-cards";
 import { deriveOrderPaymentState, paymentLedgerTotalsSql, processPaymentConfirmed, processRefund, recordOrderPayment } from "@scalius/core/modules/payments";
 import { giveOrderItsLifeBack, processCodAction, recordOrderFulfilment } from "@scalius/core/modules/fulfilment";
@@ -537,16 +538,11 @@ export function orderChargeTests(open: () => Promise<UnpaidCodeStore> | UnpaidCo
 
   it("keeps the order's charges, at their amounts, when staff change its items", async () => {
     const shop = await shopWith({ rows: [FEE], tax: { bps: 1_500 } });
-    const { placed, row } = await buy(shop, "cod");
+    const { placed } = await buy(shop, "cod");
     await shop.settings([{ ...FEE, amountMinor: 9_000 }]);
-    const draft = {
-      expectedVersion: Number(row.version), customerName: "Buyer", customerPhone: PHONE, customerEmail: null, notes: null, discountMinor: null, ...SENT, area: null, shippingMethodId: undefined,
-      items: [{ orderItemId: await shop.line(placed.orderId), productId: "p_tea", variantId: "v_tea", quantity: 2 }],
-    };
     // 1,000 + 60 + 20 and 15% of each: 162.
-    const preview = await previewManualOrderAmendment(shop.db, placed.orderId, draft as never);
-    expect([preview.totalMinor, preview.charges]).toMatchObject([124_200, [{ key: "cash_fee", amountMinor: 2_000, taxMinor: 300 }]]);
-    await confirmManualOrderAmendment(shop.db, placed.orderId, { ...draft, requestKey: crypto.randomUUID(), quoteFingerprint: preview.quoteFingerprint } as never, "owner");
+    const { preview } = await editOrderItems(shop.db, placed.orderId, { lines: [{ orderItemId: await shop.line(placed.orderId), quantity: 2 }] });
+    expect(preview).toMatchObject({ money: { total: { afterMinor: 124_200 }, charges: { beforeMinor: 2_000, afterMinor: 2_000 } }, charges: [{ key: "cash_fee", amountMinor: 2_000 }], warnings: [{ code: "charge_kept", amountMinor: 2_000 }] });
     expect(await shop.order(placed.orderId)).toMatchObject({ total_amount_minor: 124_200, balance_due_minor: 124_200 });
     expect(await shop.sales()).toBe(124_200);
   });

@@ -82,7 +82,7 @@ export type OrderFormProps = OrderFormCommonProps & (
       /**
        * The parts only a new order asks for (app questions, payment, sales
        * channel: `OrderCreateSections`), handed in by the create route so an
-       * amendment never downloads them.
+       * edit never downloads them.
        */
       createSections: ReactNode;
     }

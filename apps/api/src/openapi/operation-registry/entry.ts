@@ -84,7 +84,7 @@ export type OperationRegistryEntry = {
    * Default `"none"`. `"native"`: the route takes `dryRun: true` (JSON body,
    * or query for a body-less method), checks everything and writes nothing.
    * `"preview:<operationId>"`: a reviewed read on the same surface previews
-   * this write (discounts, taxes, order amendments).
+   * this write (discounts, taxes, order edits).
    */
   dryRun?: AgentOperationDryRun;
   /**

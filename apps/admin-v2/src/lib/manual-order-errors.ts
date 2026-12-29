@@ -142,7 +142,7 @@ export function readManualOrderItemIssues(error: unknown): ManualOrderItemIssue[
 }
 
 /**
- * An amendment that changed a bundle's lines in part (`kit_amended_in_part`) as
+ * An edit that changed a bundle's lines in part (`kit_amended_in_part`) as
  * one reason on each of the bundle's lines in the form (`details.orderItemIds`
  * are the saved lines; the form's lines carry them), worded `message` (the
  * dashboard's sentence, loaded when the refusal arrives).

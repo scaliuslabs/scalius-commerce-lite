@@ -102,7 +102,7 @@ function moreOf(line: EditableLine, units: number, mode: OrderPriceMode, bundleI
 function plannedLines(order: EditableOrder, change: OrderChange, mode: OrderPriceMode): PlannedLine[] {
     const known = new Set(order.lines.map((line) => line.id));
     const stranger = [...change.lines.keys()].findIndex((id) => !known.has(id));
-    if (stranger >= 0) throw new ValidationError("That line is not on this order any more. Reload the order and review it.", { reason: "line_not_found", issues: [{ path: ["lines", stranger, "lineId"], message: "This line is not on the order." }] });
+    if (stranger >= 0) throw new ValidationError("That line is not on this order any more. Reload the order and review it.", { reason: "line_not_found", issues: [{ path: ["lines", stranger, "orderItemId"], message: "This line is not on the order." }] });
     const unitsOf = (line: EditableLine) => change.lines.get(line.id) ?? line.money.quantity;
     const kits = assertKitsWhole(order.lines, unitsOf);
     const taken = new Set([...kits.keys(), ...change.added.flatMap((line) => readOrderLineBundle(line.entries, line.money.quantity)?.id ?? [])]);
@@ -121,7 +121,7 @@ function plannedLines(order: EditableOrder, change: OrderChange, mode: OrderPric
         if (units < line.floor) {
             const message = `${line.row.productName ?? "This item"} keeps at least ${line.floor}: ${FLOOR_WORDS[line.floorReason!]}`;
             throw new ValidationError(message, {
-                reason: LINE_UNITS_FIXED_REASON, lineId: line.id, minQuantity: line.floor, heldBy: line.floorReason,
+                reason: LINE_UNITS_FIXED_REASON, orderItemId: line.id, minQuantity: line.floor, heldBy: line.floorReason,
                 issues: [{ path: ["lines", [...change.lines.keys()].indexOf(line.id), "quantity"], message }],
             });
         }

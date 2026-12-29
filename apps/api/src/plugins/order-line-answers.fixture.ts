@@ -8,6 +8,7 @@ import { recordOrderFulfilment } from "@scalius/core/modules/fulfilment";
 import { findOrderMessageContext } from "@scalius/core/modules/notifications";
 import { changeOrderLineAnswers, issueInvoice, listOrderTimeline, updateOrderStatus } from "@scalius/core/modules/orders";
 import { processPaymentConfirmed } from "@scalius/core/modules/payments";
+import { editOrderItems } from "@scalius/core/testing";
 import { businessDocument } from "@scalius/core/modules/settings";
 import { readOrderRepresentations } from "../events/representations";
 import { UNPAID_CODE_ENV, type UnpaidCodeStore } from "../routes/storefront-orders/unpaid-code.scenario";
@@ -100,6 +101,22 @@ export function orderLineAnswerTests(open: () => Promise<UnpaidCodeStore> | Unpa
       expect(said).toMatchObject({ ok: false, status: 400, error: { code: "validation_error", message: "This line carries no such answer of your app." } });
     }
     expect(await answers(shop, orderId)).toMatchObject({ "acme.rentals.from": day(10), "acme.rentals.to": day(13) });
+  });
+
+  it("books the days of a rental added to a placed order, and refuses days that are taken", async () => {
+    const { shop, orderId } = await rented();
+    const services = { apps: await shop.staffApps() };
+    const add = (from: number, to: number) => editOrderItems(shop.db, orderId, {
+      add: [{ productId: "p_tea", variantId: "v_tea", quantity: 1, properties: [{ key: "acme.rentals.from", value: day(from) }, { key: "acme.rentals.to", value: day(to) }] }],
+    }, { services });
+    const booked = async () => (await shop.db.all<{ data: string }>(sql`SELECT data_json AS data FROM object_records WHERE id = 'v_tea'`)).map((row) => (JSON.parse(row.data) as { booked: string[][] }).booked);
+    const before = await shop.order(orderId);
+    await expect(add(11, 12)).rejects.toMatchObject({ details: { reason: "cart_rules", ruleErrors: [{ code: "dates_taken", index: 0, orderItemId: null }] } });
+    expect(await shop.order(orderId)).toEqual(before);
+    await add(20, 22);
+    expect(await booked()).toEqual([[[day(10), day(13)], [day(20), day(22)]]]);
+    // The deposit stays as agreed; the rest grew.
+    expect(Number((await shop.order(orderId)).paid_amount_minor)).toBe(39_000);
   });
 
   it("clears an answer once and for all repeats, and lets it be given again", async () => {

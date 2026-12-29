@@ -112,7 +112,8 @@ export const SDK_SIZE_BUDGETS_KIB = {
     // The codes, scopes and words of rights, totals, ranges, files, floats and order margins (+1.4): an app bundles none it does not name.
     // The words of a chat's photos and of a changed conversation (+0.4).
     // A deposit and an app's changed answer: their point, operation and codes (+0.9).
-    ".": 100, // 99.3; 98.4; 97.3 with the part of the day Bangla times say; 95.6 (94.9)
+    // Why an order's items can't change, and an edit that comes to more than its quote (+0.6).
+    ".": 101, // 99.9; 99.3; 98.4; 97.3 with the part of the day Bangla times say; 95.6 (94.9)
     // Nobody loads this entry by itself: its size is the generated wrapper's, minified, which every sandbox loads.
     "./runtime": 22, // 21.1
     // Image's phone density cap (@scalius/shared/responsive-sizes, +3.1 unminified, about 1 minified in a theme)
@@ -137,7 +138,8 @@ export const SDK_SIZE_BUDGETS_KIB = {
     // It reads another app's records and sends to an address the merchant types as the store does, and knows two more theme operations (+17).
     // Conversations an app assigns, and photos in a chat (+8); a past order's day (+0.4).
     // Deposits, kept cards and changed answers in the sealed contract (+4.3).
-    "./testing": 2456, // 2452.2; 2447.9; 2439.9 (2352.9), a developer's own tests: the sealed contract is most of it
+    // An order's items edited: its quote and its write in the sealed contract (+18).
+    "./testing": 2474, // 2470.3; 2452.2; 2447.9; 2439.9 (2352.9), a developer's own tests: the sealed contract is most of it
     "./storefront/testing": 1030, // 981.8 (980.8)
   },
   // Apps bundled against the packed SDK: `plugin.js` (unminified) and `storefront.js` (minified).

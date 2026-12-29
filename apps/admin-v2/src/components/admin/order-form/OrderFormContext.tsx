@@ -12,7 +12,7 @@ import type { CheckoutRuleError, ManualOrderItemIssue } from "@/lib/manual-order
 interface OrderFormState {
   form: UseFormReturn<OrderFormInput, unknown, OrderFormValues>;
   products: Product[];
-  /** Changing a saved order (amendment) rather than creating one. */
+  /** Changing a saved order rather than creating one. */
   isEdit: boolean;
   /** The currency the order's amounts are typed, shown and sent in: the store's for a new order, an amended order's own. */
   currencyCode: string;

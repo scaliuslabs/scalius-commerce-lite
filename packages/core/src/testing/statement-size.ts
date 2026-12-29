@@ -170,7 +170,7 @@ function statementLabel(query: string): string {
   if (cte) return `with ${cte}`;
   const table = /^\s*select\s+"(\w+)"\."/i.exec(query)?.[1];
   if (table) return `select ${table}`;
-  const wrapped = /^\s*select\s+\w+\.\w+[\s\S]*?\bfrom\s*\(\s*with\s+"?(\w+)"?/i.exec(query)?.[1];
+  const wrapped = /^\s*select\s+\w+\."?\w+"?[\s\S]*?\bfrom\s*\(\s*with\s+"?(\w+)"?/i.exec(query)?.[1];
   if (wrapped) return `select (with ${wrapped})`;
   const target = /\b(?:insert\s+(?:or\s+\w+\s+)?into|update|delete\s+from|from)\s+"?(\w+)"?/i.exec(query)?.[1];
   return `${/^\s*(\w+)/.exec(query)?.[1]?.toLowerCase() ?? "?"} ${target ?? "?"}`;
