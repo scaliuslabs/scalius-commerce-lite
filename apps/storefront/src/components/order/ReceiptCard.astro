@@ -155,7 +155,7 @@ const lineBlocks = new Set(((order as { buyerUi?: Array<{ target?: unknown; line
       ))}
       {
         order.paidAmount > 0 && visibleBalanceDue > 0 && receiptRows.giftCards.length === 0 && (
-          <div class="flex justify-between">
+          <div class="flex justify-between gap-4" data-summary-row="paid">
             <span class="text-muted-foreground">{copy.orderReceiptPaidText}</span>
             <span class="font-medium text-foreground">
               {formatReceiptAmount(order.paidAmount)}
@@ -165,9 +165,9 @@ const lineBlocks = new Set(((order as { buyerUi?: Array<{ target?: unknown; line
       }
       {
         visibleBalanceDue > 0 && (
-          <div class="flex justify-between">
-            <span class="text-muted-foreground">{receiptPayment?.balanceLabel ?? copy.orderReceiptBalanceDueText}</span>
-            <span class="font-medium">
+          <div class={`flex justify-between gap-4 ${order.paidAmount > 0 ? "font-semibold" : "font-medium"}`} data-summary-row="due">
+            <span class={order.paidAmount > 0 ? "text-foreground" : "font-normal text-muted-foreground"}>{receiptPayment?.balanceLabel ?? copy.orderReceiptBalanceDueText}</span>
+            <span>
               {formatReceiptAmount(visibleBalanceDue)}
             </span>
           </div>

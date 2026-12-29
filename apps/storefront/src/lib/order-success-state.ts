@@ -337,11 +337,16 @@ export function getOrderSuccessNextSteps(
   },
   kind: OrderSuccessStateKind,
   copy: CheckoutLanguageData,
+  /** The order is paid in part: what came and what is left, in place of "your payment is confirmed". */
+  partReceived: string | null = null,
 ): string[] {
   if (kind !== "order_placed") return [];
   const paid = isPrepaidPaymentMethod(order.paymentMethod);
-  // Nothing goes to a courier for a pickup or a service.
   const mode = orderDeliveryMode(order);
+  const estimate = mode === "ship" ? localizedDeliveryEstimate(order.shippingMethodDescription ?? "", storefrontLanguage(pageLanguage()), storeRegion()) : null;
+  const estimated = estimate ? [checkoutText(copy.orderReceiptDeliveryEstimateText, { estimate })] : [];
+  if (paid && partReceived) return [partReceived, ...estimated];
+  // Nothing goes to a courier for a pickup or a service.
   if (mode === "pickup") {
     return [paid ? copy.orderReceiptNextStepsPickupPaidText : copy.orderReceiptNextStepsPickupCodText];
   }
@@ -352,11 +357,7 @@ export function getOrderSuccessNextSteps(
   if (mode === "none") {
     return [paid ? copy.orderReceiptNextStepsServicePaidText : copy.orderReceiptNextStepsServiceCodText];
   }
-  const estimate = localizedDeliveryEstimate(order.shippingMethodDescription ?? "", storefrontLanguage(pageLanguage()), storeRegion());
-  return [
-    paid ? copy.orderReceiptNextStepsPaidText : copy.orderReceiptNextStepsCodText,
-    ...(estimate ? [checkoutText(copy.orderReceiptDeliveryEstimateText, { estimate })] : []),
-  ];
+  return [paid ? copy.orderReceiptNextStepsPaidText : copy.orderReceiptNextStepsCodText, ...estimated];
 }
 
 /** The checkout's cart is done with once the order is placed or moved on, and not closed. */

@@ -1,0 +1,19 @@
+---
+// What a payment that keeps the buyer's method says before the button
+// (lib/checkout/keeps-method.ts), on the payment page; the payment step's
+// script draws the same three lines into its own box.
+import type { KeepsMethodNote } from "@/lib/checkout/keeps-method";
+
+interface Props {
+  note: KeepsMethodNote;
+  class?: string;
+}
+
+const { note, class: className } = Astro.props;
+---
+
+<div class:list={["space-y-1 rounded-card border border-border bg-muted/40 p-3 text-sm text-foreground", className]} data-pay-keeps>
+  <p class="font-semibold">{note.title}</p>
+  {note.terms.map((terms) => <p>{terms}</p>)}
+  <p class="text-muted-foreground">{note.help}</p>
+</div>

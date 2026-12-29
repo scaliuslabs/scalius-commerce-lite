@@ -39,7 +39,6 @@ import { ENGLISH_CHECKOUT_LANGUAGE_DATA, type CheckoutLanguageData } from "@scal
 import { placedOrderRows } from "@/lib/placed-order-rows";
 import { isFreeOrderLine } from "@scalius/shared/order-money-presentation";
 import { orderShowsLineDiscounts, presentedLineTotalMinor } from "@/lib/order-line-discounts";
-import { readReceiptGiftCardTenders } from "@/lib/order-success-state";
 import { lineExtrasMarkup } from "@/lib/order-line-extras";
 import {
   orderProgressMarkup,
@@ -472,10 +471,11 @@ function renderItemsAndSummary(detail: AccountOrderDetail): void {
     // Rows of label and amount, as on every money summary (an add-on row may open to its app's lines, a
     // <details>: so the summary is plain rows, never a <dl>, which holds only its terms and descriptions).
     const row = (label: string, valueHtml: string, kind: MoneySummaryRow) =>
-      `<div class="flex justify-between gap-4 ${kind === "total" ? "border-t border-border pt-2 font-semibold text-foreground" : "text-muted-foreground"}" data-summary-row="${kind}"><span${kind === "total" ? ' data-part="summary-total-label"' : ""}>${escapeHtml(label)}</span><span class="text-end tabular-nums">${valueHtml}</span></div>`;
+      `<div class="flex justify-between gap-4 ${kind === "total" ? "border-t border-border pt-2 font-semibold text-foreground" : kind === "due" ? "font-semibold text-foreground" : "text-muted-foreground"}" data-summary-row="${kind}"><span${kind === "total" ? ' data-part="summary-total-label"' : ""}>${escapeHtml(label)}</span><span class="text-end tabular-nums">${valueHtml}</span></div>`;
     const money = (value: number) => accountMoney(value, order.currencyCode);
     const tax = order.taxAmountMinor ?? 0;
     const paymentLine = orderPaymentLine(paymentFacts(detail), copy);
+    const paidInPart = paymentLine.balanceDue > 0 && order.paidAmount > 0;
     const { delivery, discounts, charges, giftCards, returned, refunded } = placedOrderRows(paymentFacts(detail), {
       shippingMinor: order.shippingAmountMinor ?? 0,
       discountMinor: order.discountAmountMinor ?? 0,
@@ -500,10 +500,11 @@ function renderItemsAndSummary(detail: AccountOrderDetail): void {
       row(words.total, cell(minor(order.totalAmountMinor ?? 0)), "total"),
       returned ? row(returned.label, cell(returned.value, "text-foreground"), "returned") : "",
       refunded ? row(refunded.label, cell(refunded.value, "text-foreground"), "refunded") : "",
-      // Gift cards are payment: one row per card after the total, then what is left.
+      // What was paid follows the total (gift cards are payment: one row a card), then what is left.
       ...giftCards.map((card) => row(card.label, cell(card.value, "text-foreground"), "paid")),
-      giftCards.length > 0 && paymentLine.balanceDue > 0
-        ? row(paymentLine.balanceLabel, cell(money(paymentLine.balanceDue), "font-medium text-foreground"), "due")
+      paidInPart && giftCards.length === 0 ? row(copy.orderReceiptPaidText, cell(money(order.paidAmount), "text-foreground"), "paid") : "",
+      paidInPart
+        ? row(paymentLine.balanceLabel, cell(money(paymentLine.balanceDue)), "due")
         : "",
     ].join("");
   }
@@ -577,7 +578,6 @@ function renderPayment(detail: AccountOrderDetail): void {
   // "Gift card + Cash on delivery" and "৳800 due on delivery" when cards paid part.
   const line = orderPaymentLine(paymentFacts(detail), copy);
   const words = accountCopy().order;
-  const paidByGiftCards = readReceiptGiftCardTenders(paymentFacts(detail)).length > 0;
   const money = (value: number) => accountMoney(value, order.currencyCode);
   const payment = byId("orderPayment");
   if (payment) {
@@ -591,17 +591,16 @@ function renderPayment(detail: AccountOrderDetail): void {
           days: formatCount(order.paymentTerms.days),
         }))}</p>`
         : "",
-      // The card rows in the summary already say what the gift cards paid.
-      line.balanceDue > 0 && order.paidAmount > 0 && !paidByGiftCards ? `<p class="text-muted-foreground">${escapeHtml(words.paid(money(order.paidAmount)))}</p>` : "",
       detail.cod?.collectedAmount ? `<p class="text-muted-foreground">${escapeHtml(words.collected(money(detail.cod.collectedAmount)))}</p>` : "",
-      detail.paymentPlan ? `<p class="text-muted-foreground">${escapeHtml(words.advance(money(detail.paymentPlan.depositAmount)))}</p>` : "",
+      // The advance still to come; once it is here the summary says it as paid.
+      detail.paymentPlan && order.paidAmount === 0 ? `<p class="text-muted-foreground">${escapeHtml(words.advance(money(detail.paymentPlan.depositAmount)))}</p>` : "",
     ].join("");
   }
   // Paid on its own page (/pay): the link shows when the store would take a payment now.
   const pay = byId("orderPay");
   if (pay) {
     pay.hidden = !detail.buyerView.paymentAction;
-    pay.textContent = payCopy(pageLanguage()).pay(money(detail.paymentRecovery.amountDue));
+    pay.textContent = payCopy(pageLanguage())[detail.buyerView.paymentAction === "pay_balance" && order.paidAmount > 0 ? "payRest" : "pay"](money(detail.paymentRecovery.amountDue));
   }
   const refundNotice = byId("orderRefundNotice");
   if (refundNotice) {

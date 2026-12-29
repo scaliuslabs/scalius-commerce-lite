@@ -4,14 +4,15 @@
 // a dead end (no code channel, a declined request) show it.
 import type { LayoutData } from "@/lib/api";
 import { storeContactLinks } from "@/lib/store-contact";
-import { ENGLISH_CHECKOUT_LANGUAGE_DATA } from "@scalius/shared/checkout-language";
+import { pageLanguage } from "@/lib/store-time-zone";
+import { getCheckoutLanguagePreset } from "@scalius/shared/checkout-language";
 
 interface Props {
   layoutData: LayoutData | null;
   hidden?: boolean;
   class?: string;
   id?: string;
-  /** "Contact the store:" in the page's checkout language. */
+  /** "Contact the store:" in the store's own checkout words; absent, in the page's language. */
   label?: string;
 }
 
@@ -20,7 +21,7 @@ const {
   hidden = false,
   class: className = "text-sm text-muted-foreground",
   id,
-  label = ENGLISH_CHECKOUT_LANGUAGE_DATA.storeContactLabelText,
+  label = getCheckoutLanguagePreset(pageLanguage()).storeContactLabelText,
 } = Astro.props;
 const links = storeContactLinks(layoutData?.business);
 ---

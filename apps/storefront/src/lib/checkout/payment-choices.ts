@@ -88,7 +88,7 @@ function appendPaymentChoiceContent(
   copy.className = "min-w-0 flex-1";
   appendTextElement(copy, "p", "text-sm font-semibold text-foreground", label);
   if (presentation.description) {
-    appendTextElement(copy, "p", "mt-0.5 text-xs leading-4 text-muted-foreground", presentation.description);
+    appendTextElement(copy, "p", "mt-0.5 text-xs leading-snug text-muted-foreground", presentation.description);
   }
   if (style === "tiles") {
     // A tile: the mark on top, the words under it, the radio at the top corner; on a phone, one tile wide, a row.

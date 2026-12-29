@@ -9,7 +9,13 @@ export interface PayCopy {
   dueNow: string;
   dueDeposit: string;
   dueRest: string;
+  /** Under a deposit's amount: what is left once it is paid. */
+  restLater: (amount: string) => string;
   pay: (amount: string) => string;
+  /** The rest of an order paid in part: on its receipt and its account page. */
+  payRest: (amount: string) => string;
+  /** On the receipt of an order paid in part, in place of "your payment is confirmed". */
+  partReceived: (paid: string, rest: string) => string;
   /** On a cash order's own page: paying now is a choice. */
   payInstead: (amount: string) => string;
   payInsteadNote: string;
@@ -50,7 +56,10 @@ const COPY: Record<StorefrontLanguage, PayCopy> = {
     dueNow: "Amount to pay",
     dueDeposit: "Deposit to pay now",
     dueRest: "Left to pay",
+    restLater: (amount) => `The remaining ${amount} is paid later.`,
     pay: (amount) => `Pay ${amount}`,
+    payRest: (amount) => `Pay the remaining ${amount}`,
+    partReceived: (paid, rest) => `We received ${paid}. ${rest} is left to pay.`,
     payInstead: (amount) => `Pay ${amount} online instead`,
     payInsteadNote: "You're paying in cash. Paying online now is optional.",
     methods: "Pay with",
@@ -106,7 +115,10 @@ const COPY: Record<StorefrontLanguage, PayCopy> = {
     dueNow: "যত টাকা দিতে হবে",
     dueDeposit: "এখন অগ্রিম দিতে হবে",
     dueRest: "বাকি আছে",
+    restLater: (amount) => `বাকি ${amount} পরে দিতে হবে।`,
     pay: (amount) => `${amount} পরিশোধ করুন`,
+    payRest: (amount) => `বাকি ${amount} পরিশোধ করুন`,
+    partReceived: (paid, rest) => `আমরা ${paid} পেয়েছি। ${rest} বাকি আছে।`,
     payInstead: (amount) => `নগদের বদলে অনলাইনে ${amount} দিন`,
     payInsteadNote: "আপনি নগদে টাকা দেবেন। এখন অনলাইনে দেওয়া আপনার ইচ্ছা।",
     methods: "যেভাবে টাকা দেবেন",

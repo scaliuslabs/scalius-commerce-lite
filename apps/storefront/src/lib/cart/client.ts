@@ -856,6 +856,22 @@ function renderAddOnRows(subtotal: HTMLElement, addOns: AddOnTotals, currency: s
   else void import("@/lib/add-on-row").then((rows) => show(addOnRowsModule = rows));
 }
 
+/** What the next step asks now and what comes after it, on the checkout button in place of the total; null: all of it, or no quote yet. */
+function renderButtonDue(due: CheckoutTaxQuote["due"] | null, currency: string): void {
+  const slot = document.getElementById("submitButtonDue");
+  if (!slot) return;
+  const copy = activeCheckoutCopy();
+  const parts: Array<[string, number]> = due?.type !== "deposit" ? []
+    : [[copy.dueNowText, due.now], due.laterMinor > 0 ? [copy.dueLaterText, due.later] : [copy.dueOnDeliveryText, due.onDelivery]];
+  document.getElementById("cartPageRoot")?.toggleAttribute("data-deposit", parts.length > 0);
+  redraw(slot, parts.map(([label, amount], index) => {
+    const part = document.createElement("span");
+    if (index === 0) part.className = "font-semibold";
+    part.textContent = `${label} ${formatMoney(amount, { code: currency })}`;
+    return part;
+  }));
+}
+
 /** The store apps' charges on the quoted total, each its own row; none hides them. */
 function renderChargeRows(charges: NonNullable<CheckoutTaxQuote["charges"]>, currency: string): void {
   const container = document.getElementById("chargeRows");
@@ -880,6 +896,7 @@ function renderAuthoritativeCartQuote(
 ): void {
   elements.taxRow?.classList.toggle("hidden", quote.taxMinor === 0);
   renderChargeRows(quote.charges ?? [], quote.currencyCode);
+  renderButtonDue(quote.due, quote.currencyCode);
   renderAddOnRows(elements.subtotal, addOnRowsOver(quote.subtotalMinor, quote.addOns), quote.currencyCode, true);
   latestAllowedPaymentMethods = quote.allowedPaymentMethods;
   latestNoPaymentMethod = quote.noPaymentMethod && { ...quote.noPaymentMethod, currency: quote.currencyCode, amount: quote.due.now };
@@ -1780,6 +1797,7 @@ async function refreshTotals() {
     }
     elements.taxRow?.classList.add("hidden");
     renderChargeRows([], currency);
+    renderButtonDue(null, currency);
     showTotal(elements, Math.max(0, totalAmount + shippingFee - discount));
     changesSinceTotal = 0;
     // No quote, so no buyer's methods: the cart page keeps its payment step.

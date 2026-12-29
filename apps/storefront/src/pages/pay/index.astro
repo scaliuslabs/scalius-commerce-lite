@@ -10,6 +10,7 @@
 // script (lib/pay-card.ts). What the page says is decided in lib/pay-page.ts.
 import Layout from "@/layouts/Layout.astro";
 import StartCheckoutOver from "@/components/StartCheckoutOver.astro";
+import KeepsMethodNote from "@/components/checkout/KeepsMethodNote.astro";
 import StoreContact from "@/components/StoreContact.astro";
 import WindowGlobals from "@/components/WindowGlobals.astro";
 import { getAccountOwnerReceiptProof, getActiveCheckoutLanguage, getLayoutData } from "@/lib/api";
@@ -28,7 +29,7 @@ import { payCopy, type PayMessage } from "@/lib/pay-copy";
 import { askProvider, openPayView, PAY_ORDER_ID, payPageState, readPayReturn, readShownAmount, startHostedPayment, type PayPageState, type PayView } from "@/lib/pay-page";
 import { accountCopy } from "@/lib/account-copy";
 import { notChargedLabel } from "@/lib/placed-order-rows";
-import { keepsMethodSentences } from "@/lib/checkout/keeps-method";
+import { keepsMethodNote } from "@/lib/checkout/keeps-method";
 import { serverPagePath } from "@/lib/server-presence";
 import { checkoutLanguageBaseCode } from "@scalius/shared/checkout-language-format";
 import { ENGLISH_CHECKOUT_LANGUAGE_DATA } from "@scalius/shared/checkout-language";
@@ -88,7 +89,9 @@ if (!orderId && (deadLink === "expired" || deadLink === "off" || deadLink === "u
 const methods = view.link !== "active" || state.kind !== "form" ? [] : view.payment.gateways.map((id) => {
   // The order may be in another currency than this page.
   const configured = storeMethods(checkoutConfig).find((gateway) => gateway.id === id);
-  return { id, configured, ...getGatewayPresentation(id, configured && gatewayInPageLanguage(configured), copy) };
+  const presentation = getGatewayPresentation(id, configured && gatewayInPageLanguage(configured), copy);
+  // A payment that keeps the buyer's card says so with that method, before the button.
+  return { id, configured, ...presentation, keeps: keepsMethodNote(view.link === "active" ? view.payment.keepsPaymentMethod : null, { id, label: presentation.buyerLabel }, copy) };
 });
 const card = methods.find((method) => method.id === "stripe");
 const publishableKey = typeof card?.configured?.publishableKey === "string" ? card.configured.publishableKey : "";
@@ -122,6 +125,8 @@ const payment = view.link === "active" ? view.payment : null;
 const money = (amount: number) => formatMoney(amount, { code: order?.currencyCode ?? layoutCurrency(layoutData).code });
 const message: PayMessage | null = state.kind === "message" ? state.message : null;
 const amountText = payment ? money(payment.amountDue) : "";
+/** What a deposit leaves to pay later. */
+const restLater = order && payment?.paymentType === "deposit" ? order.balanceDue - payment.amountDue : 0;
 const checkUrl = () => {
   const url = new URL(Astro.url);
   url.searchParams.set("check", String(back.check + 1));
@@ -138,6 +143,8 @@ const done = serverPagePath(`/pay?${new URLSearchParams({ orderId, payment: "str
 const button = "inline-flex min-h-12 w-full items-center justify-center rounded-card bg-primary px-5 text-base font-semibold text-primary-foreground transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60";
 const quietButton = "inline-flex min-h-11 items-center justify-center rounded-card border border-border bg-background px-5 text-sm font-medium text-foreground hover:bg-muted";
 const row = "flex justify-between gap-4";
+/** A method's mark as the payment step draws it (lib/checkout/payment-choices.ts): marks are drawn for white, in the dark colours too. */
+const markBadge = "flex h-8 w-12 shrink-0 items-center justify-center rounded-control border border-border bg-white px-1";
 ---
 
 {/* Paying has one header everywhere: the checkout's. */}
@@ -188,6 +195,7 @@ const row = "flex justify-between gap-4";
           {order.firstName && <p class="text-sm text-muted-foreground">{words.greeting(order.firstName)}</p>}
           <p class="mt-1 text-sm text-muted-foreground">{payment.paymentType === "deposit" ? words.dueDeposit : payment.paymentType === "balance" ? words.dueRest : words.dueNow}</p>
           <p class="type-price text-foreground" data-pay-amount>{amountText}</p>
+          {restLater > 0 && <p class="mt-1 text-sm text-foreground" data-pay-rest>{words.restLater(money(restLater))}</p>}
           {order.paymentMethod === "cod" && <p class="mt-2 text-sm text-muted-foreground">{words.cashNote}</p>}
 
           {methods.length > 1 ? (
@@ -195,11 +203,14 @@ const row = "flex justify-between gap-4";
               <legend class="text-sm font-medium text-foreground">{words.methods}</legend>
               <div class="mt-2 grid gap-2">
                 {methods.map((method) => (
-                  <label class="flex min-h-14 cursor-pointer items-center gap-3 rounded-card border border-border bg-background px-3 text-sm text-foreground has-checked:border-primary has-checked:ring-1 has-checked:ring-primary">
-                    <input type="radio" name="gateway" value={method.id} checked={method.id === chosen} class="h-4 w-4 accent-primary" />
-                    <span class="min-w-0 flex-1 font-medium">{method.buyerLabel}</span>
-                    {method.markSrc && <img src={method.markSrc} alt="" width={method.markKind === "wordmark" ? 52 : 20} height="20" class="h-5 w-auto max-w-16 object-contain" />}
-                  </label>
+                  <div class="group/method">
+                    <label class="flex min-h-14 cursor-pointer items-center gap-3 rounded-card border border-border bg-background px-3 text-sm text-foreground has-checked:border-primary has-checked:ring-1 has-checked:ring-primary">
+                      <input type="radio" name="gateway" value={method.id} checked={method.id === chosen} class="h-4 w-4 accent-primary" />
+                      <span class="min-w-0 flex-1 font-medium">{method.buyerLabel}</span>
+                      {method.markSrc && <span class={markBadge}><img src={method.markSrc} alt="" width={method.markKind === "wordmark" ? 52 : 20} height="20" class="h-5 w-auto max-w-full object-contain" /></span>}
+                    </label>
+                    {method.keeps && <KeepsMethodNote note={method.keeps} class="mt-2 hidden group-has-checked/method:block" />}
+                  </div>
                 ))}
               </div>
             </fieldset>
@@ -210,10 +221,11 @@ const row = "flex justify-between gap-4";
               {methods[0] && (
                 <p class="mt-5 flex items-center gap-2 text-sm text-muted-foreground" data-pay-method>
                   <span>{words.methods}</span>
-                  {methods[0].markSrc && <img src={methods[0].markSrc} alt="" width={methods[0].markKind === "wordmark" ? 52 : 20} height="20" class="h-5 w-auto max-w-16 object-contain" />}
+                  {methods[0].markSrc && <span class={markBadge}><img src={methods[0].markSrc} alt="" width={methods[0].markKind === "wordmark" ? 52 : 20} height="20" class="h-5 w-auto max-w-full object-contain" /></span>}
                   <span class="font-medium text-foreground">{methods[0].buyerLabel}</span>
                 </p>
               )}
+              {methods[0]?.keeps && <KeepsMethodNote note={methods[0].keeps} class="mt-3" />}
             </>
           )}
           {publishableKey && (
@@ -223,10 +235,6 @@ const row = "flex justify-between gap-4";
               <p id="stripeError" class="mt-2 hidden text-sm text-destructive" aria-live="polite"></p>
             </div>
           )}
-          {/* A payment that keeps the buyer's card says so before the button. */}
-          {methods.flatMap((method) => keepsMethodSentences(payment.keepsPaymentMethod, { id: method.id, label: method.buyerLabel }, copy)).map((sentence) => (
-            <p class="mt-4 text-sm text-foreground" data-pay-keeps>{sentence}</p>
-          ))}
           <button type="submit" id="payButton" data-part="pay" class={`mt-5 ${button}`}>{words.pay(amountText)}</button>
           <p id="payMessage" class="mt-2 text-sm text-muted-foreground" aria-live="polite"></p>
         </form>

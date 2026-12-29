@@ -92,7 +92,7 @@ import {
   type StoredGiftCard,
 } from "./gift-cards";
 import { logicalPathname, pagePath } from "@/lib/presence-url";
-import { keepsMethodSentences } from "./keeps-method";
+import { keepsMethodNote } from "./keeps-method";
 import { checkTermsAgreement, TERMS_ACCEPTED_FIELD } from "./terms-text";
 import { createSubmit, onHistoryRestore, submitBusy, withinStepLimit } from "./submit-machine";
 import { checkoutLineGroups, showsOrderLineGroupHeadings } from "../order-line-groups";
@@ -773,6 +773,16 @@ function loadCheckoutData(): boolean {
 
 // ── Render order summary ──────────────────────────────────────────────────────
 
+/** A total paid in parts: what is due now, then what is due after it, each with its amount; none when all of it is due now. */
+function dueParts(quote: CheckoutTaxQuote): Array<[label: string, amount: string]> {
+  const { due } = quote;
+  if (due.type !== "deposit") return [];
+  return [
+    [checkoutCopy.dueNowText, currencyFmt(due.now, quote)],
+    due.laterMinor > 0 ? [checkoutCopy.dueLaterText, currencyFmt(due.later, quote)] : [checkoutCopy.dueOnDeliveryText, currencyFmt(due.onDelivery, quote)],
+  ];
+}
+
 export function renderOrderSummaryDetails(
   shown: HTMLElement,
   data: Record<string, unknown>,
@@ -863,19 +873,12 @@ export function renderOrderSummaryDetails(
       currencyFmt(quoteAmountDue(quote).amountDue, quote),
       "flex justify-between rounded-card border border-primary/20 bg-primary/10 p-2 font-semibold text-primary-ink",
     ).dataset.summaryRow = "due";
-  } else if (quote.due.type === "deposit") {
-    appendSummaryRow(
-      details,
-      checkoutCopy.dueNowText,
-      currencyFmt(quote.due.now, quote),
-      "flex justify-between rounded-card border border-primary/20 bg-primary/10 p-2 font-semibold text-primary-ink",
-    ).dataset.summaryRow = "due";
-    appendSummaryRow(
-      details,
-      quote.due.laterMinor > 0 ? checkoutCopy.dueLaterText : checkoutCopy.dueOnDeliveryText,
-      currencyFmt(quote.due.laterMinor > 0 ? quote.due.later : quote.due.onDelivery, quote),
-      "flex justify-between px-2 text-xs text-muted-foreground",
-    ).dataset.summaryRow = "due";
+  } else {
+    dueParts(quote).forEach(([label, amount], index) => {
+      appendSummaryRow(details, label, amount, index === 0
+        ? "flex justify-between gap-3 rounded-card border border-primary/20 bg-primary/10 p-2 font-semibold text-primary-ink"
+        : "flex justify-between gap-3 border-x border-transparent px-2 text-foreground").dataset.summaryRow = "due";
+    });
   }
 
   appendCheckoutReview(details, data, quote);
@@ -899,6 +902,18 @@ function renderSummary(quote: CheckoutTaxQuote | null = authoritativeTaxQuote, p
   if (mobileTotal) {
     // With gift cards the collapsed summary shows what is left to pay.
     mobileTotal.textContent = currencyFmt(quoteAmountDue(quote).amountDue, quote);
+  }
+  const mobileDue = document.getElementById("orderSummaryToggleDue");
+  if (mobileDue) {
+    const parts = dueParts(quote);
+    document.getElementById("checkoutPageRoot")?.toggleAttribute("data-deposit", parts.length > 0);
+    redraw(mobileDue, parts.map(([label, amount], index) => {
+      const row = document.createElement("span");
+      row.className = index === 0 ? "flex justify-between gap-3 font-semibold" : "flex justify-between gap-3";
+      appendTextElement(row, "span", "", label);
+      appendTextElement(row, "span", "", amount);
+      return row;
+    }));
   }
 
   section.setAttribute("aria-busy", String(provisional));
@@ -955,8 +970,7 @@ function quotedPaymentMethodName(gateway: CheckoutConfig["gateways"][number]): s
 function paymentActionLabel(methodId: string): string {
   if (!checkoutConfig || !authoritativeTaxQuote) return checkoutCopy.continueText;
   if (methodId === "cod" || isSettledAtCheckout(methodId) || isDeferredMethod(methodId)) return checkoutCopy.placeOrderText;
-  // What is charged is the amount due (after gift cards), never the full total. A deposit's button says it for
-  // every way of paying: on a phone the summary that splits the total is folded, and shows the total alone.
+  // What is charged is the amount due (after gift cards), never the full total; a deposit's button says so for every way of paying.
   const { due } = authoritativeTaxQuote;
   const amount = currencyFmt(due.now, authoritativeTaxQuote);
   if (due.type === "deposit") return checkoutText(checkoutCopy.payAmountNowText, { amount });
@@ -1174,9 +1188,14 @@ async function selectMethod(
 
   const keepsNote = document.getElementById("keepsMethodNote");
   if (keepsNote) {
-    const sentences = keepsMethodSentences(authoritativeTaxQuote?.keepsPaymentMethod, { id: methodId, label: choicePresentation(gw).buyerLabel }, checkoutCopy);
-    keepsNote.textContent = sentences.join(" ");
-    keepsNote.classList.toggle("hidden", sentences.length === 0);
+    const note = keepsMethodNote(authoritativeTaxQuote?.keepsPaymentMethod, { id: methodId, label: choicePresentation(gw).buyerLabel }, checkoutCopy);
+    keepsNote.replaceChildren();
+    if (note) {
+      appendTextElement(keepsNote, "p", "font-semibold", note.title);
+      for (const terms of note.terms) appendTextElement(keepsNote, "p", "", terms);
+      appendTextElement(keepsNote, "p", "text-muted-foreground", note.help);
+    }
+    keepsNote.classList.toggle("hidden", !note);
   }
 
   if (methodId === "stripe") {

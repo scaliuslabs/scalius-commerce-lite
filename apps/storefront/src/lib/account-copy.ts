@@ -147,7 +147,6 @@ export interface AccountCopy {
     refunded: string;
     deliveryMethod: (name: string) => string;
     updated: (date: string) => string;
-    paid: (amount: string) => string;
     collected: (amount: string) => string;
     advance: (amount: string) => string;
   };
@@ -375,7 +374,6 @@ const EN: AccountCopy = {
     refunded: REFUNDED_TEXT.en,
     deliveryMethod: (name) => `Delivery method: ${name}`,
     updated: (date) => `Updated ${date}`,
-    paid: (amount) => `${amount} paid`,
     collected: (amount) => `${amount} collected`,
     advance: (amount) => `Advance ${amount}`,
   },
@@ -609,7 +607,6 @@ const BN: AccountCopy = {
     refunded: REFUNDED_TEXT.bn,
     deliveryMethod: (name) => `ডেলিভারির ধরন: ${name}`,
     updated: (date) => `আপডেট ${date}`,
-    paid: (amount) => `${amount} পরিশোধিত`,
     collected: (amount) => `${amount} সংগ্রহ করা হয়েছে`,
     advance: (amount) => `অগ্রিম ${amount}`,
   },

@@ -76,7 +76,7 @@ const narrow = arranged ? arranged.frame === "narrow" : top;
         <button
           id="orderSummaryToggle"
           type="button"
-          class={top ? "flex min-h-12 w-full items-center justify-between gap-3 rounded-card px-(--part-room,1rem) py-3 text-start focus-visible:-outline-offset-2" : "flex min-h-12 w-full items-center justify-between gap-3 rounded-card px-(--part-room,1rem) py-3 text-start focus-visible:-outline-offset-2 lg:hidden"}
+          class={top ? "group/bar flex min-h-12 w-full flex-wrap items-center justify-between gap-3 rounded-card px-(--part-room,1rem) py-3 text-start focus-visible:-outline-offset-2" : "group/bar flex min-h-12 w-full flex-wrap items-center justify-between gap-3 rounded-card px-(--part-room,1rem) py-3 text-start focus-visible:-outline-offset-2 lg:hidden"}
           aria-expanded="false"
           aria-controls="summaryPanel"
           data-part="fold-toggle"
@@ -88,6 +88,8 @@ const narrow = arranged ? arranged.frame === "narrow" : top;
             </svg>
           </span>
           <span id="orderSummaryToggleTotal" class="text-sm font-semibold tabular-nums text-foreground"></span>
+          {/* A part is due now: what is paid now and what after it, read without opening the summary (open, it says so itself). */}
+          <span id="orderSummaryToggleDue" class="block min-h-[calc(3.625rem+1px)] basis-full border-t border-border pt-2.5 text-sm/6 tabular-nums text-foreground empty:hidden group-data-deposit:empty:block group-aria-expanded/bar:hidden"></span>
         </button>
         <div id="summaryPanel" class={top ? "hidden border-t border-border p-(--part-room,1rem)" : "hidden border-t border-border p-(--part-room,1rem) lg:block lg:border-t-0"} data-part="summary-panel">
           <h2 class={top ? "sr-only" : "mb-3 hidden text-sm font-semibold text-foreground lg:block"} data-part="summary-heading">{copy.orderSummaryText}</h2>
@@ -205,7 +207,7 @@ const narrow = arranged ? arranged.frame === "narrow" : top;
           <div id="paymentActionHost" class="hidden space-y-3">
             <p id="hostedRedirectNote" class="hidden text-xs leading-5 text-muted-foreground"></p>
             {/* A payment that keeps the buyer's card says so here, before the button (lib/checkout/keeps-method.ts). */}
-            <p id="keepsMethodNote" class="hidden text-sm leading-5 text-foreground"></p>
+            <div id="keepsMethodNote" class="hidden space-y-1 rounded-card border border-border bg-muted/40 p-3 text-sm text-foreground"></div>
             {/* Moves with Pay under the chosen method: the terms are beside the action that places the order. */}
             <CheckoutTermsAgreement agreement={agreement} errorText={copy.termsRequiredText} id="payTermsAccepted" part="legal" />
 
@@ -213,6 +215,7 @@ const narrow = arranged ? arranged.frame === "narrow" : top;
               id="payButton"
               class="min-h-12 w-full rounded-button bg-primary px-4 py-3 text-base font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
               disabled
+              aria-describedby="keepsMethodNote"
               data-part="pay"
             >
               <span id="payButtonText">{copy.selectPaymentMethodText}</span>

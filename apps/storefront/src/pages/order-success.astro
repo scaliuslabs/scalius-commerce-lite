@@ -232,10 +232,12 @@ const recovery = order?.paymentRecovery ?? null;
 const paymentAwaited = paymentNeedsBuyerFor(orderSuccessView?.kind);
 // A cash order that is placed owes nothing now: its button says that paying online is a choice.
 const cashInHand = order?.paymentMethod === "cod" && !paymentAwaited;
+// A deposit came and the rest is still owed.
+const paidInPart = Boolean(order && order.paidAmount > 0 && visibleBalanceDue > 0 && !paymentAwaited);
 const payLink = order && (order.buyerView.paymentAction || (paymentAwaited && isPassingPaymentRefusal(recovery?.refusal)))
   ? {
       href: serverPagePath(`/pay?orderId=${encodeURIComponent(order.id)}`),
-      text: payCopy(checkoutLanguage.code)[cashInHand ? "payInstead" : "pay"](formatMoney(recovery?.amountDue || visibleBalanceDue, { code: receiptCurrencyCode })),
+      text: payCopy(checkoutLanguage.code)[cashInHand ? "payInstead" : paidInPart ? "payRest" : "pay"](formatMoney(recovery?.amountDue || visibleBalanceDue, { code: receiptCurrencyCode })),
     }
   : null;
 // Waiting on a payment the store will never take (no method, no attempts left): say why, and how to reach the store.
@@ -252,7 +254,9 @@ const merchantReceiptName = layoutData?.business?.companyName?.trim()
   || layoutData?.business?.legalName?.trim()
   || null;
 const orderNumber = receiptView?.orderNumber ?? "";
-const nextSteps = order && orderSuccessView ? getOrderSuccessNextSteps(order, orderSuccessView.kind, copy) : [];
+const nextSteps = order && orderSuccessView ? getOrderSuccessNextSteps(order, orderSuccessView.kind, copy, paidInPart && receiptView
+  ? payCopy(checkoutLanguage.code).partReceived(receiptView.formatReceiptAmount(order.paidAmount), receiptView.formatReceiptAmount(visibleBalanceDue))
+  : null) : [];
 // Opened by tracking or later: a status page ("Order #1057", where it is) instead of the checkout confirmation.
 const statusView = orderSuccessView
   ? isOrderStatusView(orderSuccessView.kind, {

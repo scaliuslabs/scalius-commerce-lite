@@ -146,6 +146,8 @@ export const CHECKOUT_FIRST_PAINT_SCRIPT = `(function () {
     try { lines = Object.keys((JSON.parse(localStorage.getItem("cart:v3") || "null") || {}).items || {}).length; } catch (error) {}
     if (sessionStorage.getItem("scalius_checkout_data") || (sessionStorage.getItem("scalius_last_order") && lines === 0)) {
       root.dataset.checkoutState = "loading";
+      // Paid in parts: the folded summary keeps the room of its two rows from the first paint.
+      try { root.toggleAttribute("data-deposit", JSON.parse(sessionStorage.getItem("scalius_checkout_quote")).due.type === "deposit"); } catch (error) {}
       return;
     }
   } catch (error) {
