@@ -4,6 +4,7 @@
 // to several countries shows a country field; the chosen country's block
 // shows with CSS alone (Bangladesh: City → Thana → Area; elsewhere the
 // generic fields its rules choose from).
+import FormField from "@/components/checkout/FormField.astro";
 import { builtInWords } from "@/lib/country-name";
 import AccountDialog from "@/components/account/AccountDialog.astro";
 import LocationFields from "@/components/checkout/LocationFields.astro";
@@ -40,7 +41,6 @@ const prefix = dialogId;
 const firstError = (["address", "city", "zone", "area", "shippingAddressLine2", "shippingDependentLocality", "shippingLocality", "shippingAdminArea", "shippingPostalCode"] as const)
   .find((key) => errors[key]) ?? null;
 const locationError = errors.city ?? errors.zone ?? errors.area ?? null;
-const fieldClass = ui.field;
 // The store's language: the checkout's field words and the account's own.
 const language = builtInWords();
 const copy = getCheckoutLanguagePreset(language);
@@ -48,7 +48,7 @@ const words = accountCopy(language).profile;
 ---
 
 <AccountDialog id={dialogId} title={title} inline={failed}>
-  <form method="post" action="/account/profile" class="space-y-4" novalidate
+  <form method="post" action="/account/profile" class="space-y-field" novalidate
     data-address-form
     data-address-min={MIN_SHIPPING_ADDRESS_LENGTH}
     data-address-text={words.enterDeliveryAddress}
@@ -65,11 +65,8 @@ const words = accountCopy(language).profile;
       selected={draft.countryCode}
       label={copy.shippingCountryLabel}
       language={language}
-      labelClass={ui.label}
-      fieldClass={fieldClass}
     />
-    <div>
-      <label for={`${prefix}-address`} class={ui.label}>{words.addressLabel}</label>
+    <FormField for={`${prefix}-address`} label={words.addressLabel} required>
       <input
         id={`${prefix}-address`}
         name="address"
@@ -81,11 +78,10 @@ const words = accountCopy(language).profile;
         value={draft.address}
         aria-invalid={errors.address ? "true" : undefined}
         aria-describedby={errors.address ? `${prefix}-address-error` : undefined}
-        class={fieldClass}
         autofocus={firstError === "address"}
       />
-      {errors.address && <p data-server-error id={`${prefix}-address-error`} class={ui.fieldError}>{errors.address}</p>}
-    </div>
+      {errors.address && <p slot="below" data-server-error id={`${prefix}-address-error`} class={ui.fieldError}>{errors.address}</p>}
+    </FormField>
     {shipsToBangladesh && (
       <div data-country-block={shipsAbroad ? "BD" : undefined}>
         <LocationFields
@@ -118,20 +114,17 @@ const words = accountCopy(language).profile;
         }}
         values={draft}
         errors={errors}
-        labelClass={ui.label}
-        fieldClass={fieldClass}
-        errorClass={`hidden ${ui.fieldError}`}
         autofocus={firstError && firstError.startsWith("shipping") ? firstError as never : null}
       />
     )}
     {offerDefault && (
-      <label class="flex min-h-11 cursor-pointer items-center gap-3">
-        <input type="checkbox" name="makeDefault" checked={draft.isDefault} class="size-5 shrink-0 accent-primary" />
+      <label class="flex min-h-control cursor-pointer items-center gap-field">
+        <input type="checkbox" name="makeDefault" checked={draft.isDefault} class="size-5 shrink-0 accent-foreground" />
         <span class="text-sm text-foreground">{words.makeDefaultAddress}</span>
       </label>
     )}
     {failed && message && <p data-server-error role="alert" class="text-sm text-destructive">{message}</p>}
-    <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+    <div class="flex flex-col-reverse gap-pair sm:flex-row sm:justify-end">
       {failed
         ? <a href="/account/profile" class={ui.secondaryButton}>{words.cancel}</a>
         : <button type="button" popovertarget={dialogId} popovertargetaction="hide" class={ui.secondaryButton}>{words.cancel}</button>}

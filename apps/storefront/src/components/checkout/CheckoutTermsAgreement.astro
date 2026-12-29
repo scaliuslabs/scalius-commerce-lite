@@ -20,20 +20,20 @@ interface Props {
   inactive?: boolean;
   /** The element id the page script shows and hides with the way of paying. */
   wrapperId?: string;
-  /** The form the box posts with when it sits outside it (the cart page's docked Place order). */
+  /** The form the box posts with when it sits outside it (the cart page). */
   form?: string;
   /** The private page part it is (`legal` on the cart page). */
   part?: string;
-  /** The sentence in the smallest size, spaced by what holds it (the cart page's docked Place order). */
+  /** Spaced by what holds it (the cart page, over Place order). */
   note?: boolean;
 }
 
 const { agreement, errorText, id = "termsAccepted", error = false, focus = error, checked = false, inactive = false, wrapperId, form, part, note = false } = Astro.props;
-const linkClass = "underline underline-offset-2 hover:text-foreground";
+const linkClass = "link";
 ---
 {agreement && (agreement.required ? (
-  <div id={wrapperId} class={note ? undefined : "mt-3"} hidden={inactive} data-part={part}>
-    <label for={id} class="flex min-h-11 cursor-pointer items-start gap-3 py-1 text-sm text-foreground">
+  <div id={wrapperId} class={note ? undefined : "mt-field"} hidden={inactive} data-part={part}>
+    <label for={id} class="flex min-h-control cursor-pointer items-center gap-field text-sm text-foreground">
       <input
         id={id}
         form={form}
@@ -46,7 +46,7 @@ const linkClass = "underline underline-offset-2 hover:text-foreground";
         autofocus={focus}
         aria-invalid={error ? "true" : undefined}
         aria-describedby={`${id}-error`}
-        class="mt-0.5 size-5 shrink-0 accent-primary"
+        class="size-5 shrink-0 accent-foreground"
       />
       <span>
         {agreement.segments.map((segment) =>
@@ -54,10 +54,10 @@ const linkClass = "underline underline-offset-2 hover:text-foreground";
         )}
       </span>
     </label>
-    <p id={`${id}-error`} data-text={errorText} class="text-sm font-normal text-destructive empty:hidden" role="alert">{error ? errorText : ""}</p>
+    <p id={`${id}-error`} data-text={errorText} class="text-sm text-destructive empty:hidden" role="alert">{error ? errorText : ""}</p>
   </div>
 ) : (
-  <p id={wrapperId} class={note ? "text-center text-sm text-muted-foreground" : "mt-3 text-center text-sm text-muted-foreground"} hidden={inactive} data-part={part}>
+  <p id={wrapperId} class={note ? "text-center text-sm text-muted-foreground" : "mt-field text-center text-sm text-muted-foreground"} hidden={inactive} data-part={part}>
     {agreement.segments.map((segment) =>
       segment.href ? <a href={segment.href} target="_blank" rel="noopener" class={linkClass}>{segment.text}</a> : segment.text,
     )}

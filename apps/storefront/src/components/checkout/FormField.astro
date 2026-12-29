@@ -1,0 +1,24 @@
+---
+// The one field of every form that takes an order: a box of one height with
+// its label on top inside it, from the start and for good, so it still says
+// what was asked once it is filled. What is wrong stands under it.
+interface Props {
+  for: string;
+  label: string;
+  required?: boolean;
+  /** The message under the field and its element's id; the element is there for a script when only the id is given. */
+  error?: string | null;
+  errorId?: string;
+  class?: string;
+  boxClass?: string;
+}
+const { for: control, label, required = false, error, errorId, class: className, boxClass } = Astro.props;
+---
+<div class={className}>
+  <div class:list={["field-form", boxClass]} data-field>
+    <label for={control} data-part="field-label">{label}{required && <span aria-hidden="true" class="ms-0.5 text-destructive">*</span>}</label>
+    <slot />
+  </div>
+  <slot name="below" />
+  {(error || errorId) && <p id={errorId} class:list={["mt-tie text-sm text-destructive", !error && "hidden"]} role="alert">{error ?? ""}</p>}
+</div>

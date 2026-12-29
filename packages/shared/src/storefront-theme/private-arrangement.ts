@@ -286,7 +286,7 @@ function inReadingOrder(nodes: PrivateNode[], before: string, after: string, hol
 
 /**
  * What may come before a unit's first lead part (`lead`): what its default
- * layout puts there (the cart's progress and notices). Anything else a buyer
+ * layout puts there (the cart's notices). Anything else a buyer
  * would scroll past before the cart, the summary or the form.
  */
 function beforeLead(spec: PrivateUnitSpec): Set<string> {
@@ -420,15 +420,14 @@ export function privateLayoutHas(nodes: readonly PrivateNode[], part: string): b
 
 // ─── The dashboard's presets ──────────────────────────────────────────────
 
-/** The cart page's two ready-made arrangements: the cart beside the form on wide screens, or above it in one column. */
+/** The cart page's two ready-made arrangements: the lines and sums beside the form on wide screens, or all of it in one column. */
 export const PRIVATE_CART_PRESETS = ["side", "top"] as const;
 export type PrivateCartPreset = (typeof PRIVATE_CART_PRESETS)[number];
 
-/** The cart above the details form in one narrow column (the old `summary: top`). */
+/** What is bought, the form and the sums under one another in one narrow column at every width (the old `summary: top`). */
 export function privateCartTopArrangement(): PrivatePageArrangement {
-  const [progress, notices, columns] = PRIVATE_PAGES.cart.layout;
-  const children = (columns as Extract<PrivateNode, { type: "layout" }>).children;
-  return { frame: "narrow", layout: structuredClone([progress!, notices!, { type: "layout", layout: "stack", children: [...children] }]) as PrivateNode[] };
+  const [notices, ...rest] = PRIVATE_PAGES.cart.layout;
+  return { frame: "narrow", layout: structuredClone([notices!, { type: "layout", layout: "stack", children: rest }]) as PrivateNode[] };
 }
 
 /** The cart page's preset an arrangement is, or `custom`. */

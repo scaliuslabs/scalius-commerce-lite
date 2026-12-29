@@ -28,43 +28,17 @@ const [first, ...rest] = block.sections;
 ---
 
 {split ? (
-  <div class="order-success-print-grid grid gap-6 animate-slide-up lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start" data-receipt-layout="split">
+  <div class="order-success-print-grid grid gap-section lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start" data-receipt-layout="split">
     {/* Printed, the columns step aside (`display: contents`): the cards fill the receipt's print grid as in one column. */}
     <div class="order-success-print-column min-w-0">
       {first && <ReceiptCard section={first} {...card} />}
     </div>
-    <div class="order-success-print-column min-w-0 space-y-6">
+    <div class="order-success-print-column min-w-0 space-y-group">
       {rest.map((section) => <ReceiptCard section={section} {...card} />)}
     </div>
   </div>
 ) : (
-  <div class="order-success-print-grid space-y-6 animate-slide-up">
+  <div class="order-success-print-grid space-y-group">
     {block.sections.map((section) => <ReceiptCard section={section} {...card} />)}
   </div>
 )}
-
-<style>
-  /* Slide up animation */
-  .animate-slide-up {
-    animation: slideUp 0.8s ease-out forwards;
-  }
-
-  @keyframes slideUp {
-    from {
-      opacity: 0;
-      transform: translateY(20px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .animate-slide-up {
-      animation: none;
-      opacity: 1;
-      transform: none;
-    }
-  }
-</style>

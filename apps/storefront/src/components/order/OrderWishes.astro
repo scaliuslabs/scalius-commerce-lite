@@ -1,0 +1,46 @@
+---
+// Most parcels that come back find a buyer who is away or undecided, so an
+// order still on its way says its day and its sum, and here gives one press
+// for "another day" and "call me". Each is the buyer's own message in the
+// order's conversation with the shop (the same post the message form makes,
+// with or without a script), and WhatsApp opens with the order named.
+import { currentReturnPath, newClientMessageKey, type ConversationAccess } from "@/lib/account-inbox";
+import { shopCopy } from "@/lib/storefront-shop-copy";
+import { pageLanguage } from "@/lib/store-time-zone";
+import type { StoreContactLink } from "@/lib/store-contact";
+
+interface Props {
+  orderId: string;
+  /** As the buyer reads it ("#1024"). */
+  orderNumber: string;
+  access: ConversationAccess;
+  /** The shop's own contacts (Business settings): its WhatsApp, where it has one. */
+  contact: readonly StoreContactLink[];
+  /** Something is brought to the buyer and has not arrived: only then is there a day to change. */
+  onItsWay: boolean;
+  class?: string;
+}
+const { orderId, orderNumber, access, contact, onItsWay, class: className } = Astro.props;
+const words = shopCopy(pageLanguage()).receipt;
+const action = `/api/conversations/orders/${encodeURIComponent(orderId)}/messages${access === "account" ? "?access=account" : ""}`;
+const wishes = onItsWay ? [{ label: words.anotherDay, body: words.anotherDayMessage }, { label: words.callMe, body: words.callMeMessage }] : [];
+const whatsapp = contact.find((link) => link.kind === "whatsapp");
+const returnTo = currentReturnPath(Astro.url);
+---
+
+{(wishes.length > 0 || whatsapp) && (
+  <div class:list={["no-print flex flex-wrap gap-pair", className]} data-order-wishes>
+    {wishes.map(({ label, body }) => (
+      <form method="post" action={action} enctype="multipart/form-data" class="flex-1">
+        <input type="hidden" name="clientMessageKey" value={newClientMessageKey()} />
+        <input type="hidden" name="returnTo" value={returnTo} />
+        <input type="hidden" name="language" value={pageLanguage()} />
+        <input type="hidden" name="body" value={body} />
+        <button type="submit" class="button-line w-full whitespace-nowrap">{label}</button>
+      </form>
+    ))}
+    {whatsapp && (
+      <a href={`${whatsapp.href}?text=${encodeURIComponent(words.whatsappMessage(orderNumber))}`} target="_blank" rel="noopener noreferrer" class="button-line flex-1 whitespace-nowrap">{words.whatsapp}</a>
+    )}
+  </div>
+)}

@@ -24,7 +24,7 @@ function readDeliveryMessage(value: unknown): DeliveryMessageExtra | null {
   return { messageId, hasLink: hasLink === true, ...(typeof updatedAt === "string" ? { updatedAt } : {}) };
 }
 
-const BUTTON = "inline-flex min-h-11 shrink-0 items-center justify-center rounded-card border border-border bg-background px-4 text-sm font-normal text-foreground transition-colors hover:bg-muted";
+const BUTTON = "shrink-0 button-line";
 
 export function deliveryMessageLineMarkup(line: OrderLine, context: LineExtrasContext): string {
   if (context.access !== "account") return "";
@@ -37,7 +37,7 @@ export function deliveryMessageLineMarkup(line: OrderLine, context: LineExtrasCo
     .map(([name, value]) => `<input type="hidden" name="${escapeHtml(name)}" value="${escapeHtml(value)}" />`)
     .join("");
   const facts = [copy.messageHint, message.hasLink ? copy.messageHasLink : ""].filter(Boolean).join(" · ");
-  return `<div class="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-control border border-border bg-background p-3" role="group" aria-label="${escapeHtml(copy.messageHeading)}" data-delivery-message data-part="delivery-message">
+  return `<div class="mt-field flex flex-wrap items-center justify-between gap-field rounded-control border border-border bg-background p-inside" role="group" aria-label="${escapeHtml(copy.messageHeading)}" data-delivery-message data-part="delivery-message">
     <div class="min-w-0 flex-1">
       <p class="text-sm font-normal text-foreground">${escapeHtml(copy.messageHeading)}</p>
       <p class="text-sm text-muted-foreground">${escapeHtml(facts)}</p>

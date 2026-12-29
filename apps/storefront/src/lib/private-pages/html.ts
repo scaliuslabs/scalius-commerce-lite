@@ -34,7 +34,7 @@ export interface PrivateNodeRenderers {
  * A theme shapes `grid` (and overrides the rest) through its hook's tokens.
  */
 const PRIVATE_LAYOUT_CLASSES: Record<PrivateLayoutKind, string> = {
-  stack: "@container flex min-w-0 flex-col gap-4",
+  stack: "@container flex min-w-0 flex-col gap-group",
   columns: "@container min-w-0",
   grid: "@container min-w-0",
   group: "@container min-w-0",
@@ -44,8 +44,8 @@ const PRIVATE_LAYOUT_CLASSES: Record<PrivateLayoutKind, string> = {
 
 const PRIVATE_TRACK_CLASSES: Partial<Record<PrivateLayoutKind, string>> = {
   // Side by side from 48rem, and only as many as keep each child at least 20rem: never a part squeezed to nothing.
-  columns: "grid min-w-0 grid-cols-1 gap-4 @3xl:grid-cols-[repeat(auto-fit,minmax(min(20rem,100%),1fr))] @3xl:gap-8",
-  grid: "grid min-w-0 grid-cols-1 gap-4",
+  columns: "grid min-w-0 grid-cols-1 gap-group @3xl:grid-cols-[repeat(auto-fit,minmax(min(20rem,100%),1fr))] @3xl:gap-section",
+  grid: "grid min-w-0 grid-cols-1 gap-group",
 };
 
 function hookAttribute(hook: string | undefined): string {

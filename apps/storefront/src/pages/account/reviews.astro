@@ -70,30 +70,30 @@ const shellState = reviews.ok ? "ok" : reviews.reason === "signed_out" ? "signed
     unavailable={{ text: copy.reviewsUnavailableText, retryHref: "/account/reviews", retryText: copy.reviewsRetryText }}
   >
     {reviews.ok && (
-      <div class="space-y-8">
+      <div class="space-y-section">
         {topNotice && <Fragment set:html={topNotice} />}
 
         <section aria-labelledby="to-review-heading" id="to-review">
-          <h2 id="to-review-heading" class="mb-3 type-section text-foreground">
+          <h2 id="to-review-heading" class="mb-field type-section text-foreground">
             {copy.reviewsToReviewTitleText}
-            {data.toReview.length > 0 && <span class="ms-1 text-muted-foreground">({formatCount(data.toReview.length)})</span>}
+            {data.toReview.length > 0 && <span class="ms-tie text-muted-foreground">({formatCount(data.toReview.length)})</span>}
           </h2>
           {data.toReview.length > 0 ? (
-            <ul class="space-y-4" set:html={toReviewMarkup} />
+            <ul class="space-y-group" set:html={toReviewMarkup} />
           ) : (
-            <div class={`${ui.empty} py-8`}>
+            <div class={`${ui.empty} py-section`}>
               <p class={ui.emptyBody}>{copy.reviewsNothingToReviewText}</p>
-              <a href="/account" class={`${ui.secondaryButton} mt-4`}>{accountCopy().shell.goToOrders}</a>
+              <a href="/account" class={`${ui.secondaryButton} mt-title`}>{accountCopy().shell.goToOrders}</a>
             </div>
           )}
         </section>
 
         <section aria-labelledby="written-heading" id="written">
-          <h2 id="written-heading" class="mb-3 type-section text-foreground">{copy.reviewsWrittenTitleText}</h2>
+          <h2 id="written-heading" class="mb-field type-section text-foreground">{copy.reviewsWrittenTitleText}</h2>
           {data.reviews.length > 0 ? (
-            <ul class="space-y-4" set:html={writtenMarkup} />
+            <ul class="space-y-group" set:html={writtenMarkup} />
           ) : (
-            <p class={`${ui.empty} py-8 text-sm text-muted-foreground`}>{copy.reviewsNoneWrittenText}</p>
+            <p class={`${ui.empty} py-section text-sm text-muted-foreground`}>{copy.reviewsNoneWrittenText}</p>
           )}
         </section>
       </div>

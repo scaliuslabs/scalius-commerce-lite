@@ -1,0 +1,11 @@
+---
+// A field few buyers need, behind the words that ask for it: the link opens it
+// in place (`<details>`, no script). A saved or refused answer opens it by
+// itself (`openFoldOf`, lib/checkout/fold-field.ts).
+interface Props { label: string; id?: string; open?: boolean; class?: string }
+const { label, id, open = false, class: className } = Astro.props;
+---
+<details id={id} open={open} class:list={["group/fold-field min-w-0", className]} data-fold-field>
+  <summary class="link press-area inline-flex min-h-control-small cursor-pointer list-none items-center text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring group-open/fold-field:no-underline [&::-webkit-details-marker]:hidden">{label}</summary>
+  <slot />
+</details>

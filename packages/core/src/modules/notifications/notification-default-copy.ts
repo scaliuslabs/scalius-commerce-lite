@@ -32,8 +32,8 @@ export const NOTIFICATION_DEFAULT_COPY: Record<MessageLanguage, { greeting: stri
       },
       order_shipped: {
         subject: "Order {{order_number}} is on its way",
-        message: "Your order is on its way.\nIn this parcel: {{items}}\nCourier: {{courier_name}}\nTracking ID: {{tracking_id}}\nTrack your parcel: {{tracking_url}}",
-        sms: "your order {{order_number}} is on its way!\nIn this parcel: {{items}}\nTracking: {{tracking_id}} ({{courier_name}})",
+        message: "Your order is on its way.\nExpected: {{expected_delivery}}\nCash to have ready for this order: {{cod_amount}}\nIn this parcel: {{items}}\nCourier: {{courier_name}}\nTracking ID: {{tracking_id}}\nTrack your parcel: {{tracking_url}}",
+        sms: "your order {{order_number}} is on its way!\nExpected: {{expected_delivery}}\nCash to have ready for this order: {{cod_amount}}\nIn this parcel: {{items}}\nTracking: {{tracking_id}} ({{courier_name}})",
       },
       order_ready_for_pickup: {
         subject: "Order {{order_number}} is ready for pickup",
@@ -162,8 +162,8 @@ export const NOTIFICATION_DEFAULT_COPY: Record<MessageLanguage, { greeting: stri
       },
       order_shipped: {
         subject: "অর্ডার {{order_number}} পাঠানো হয়েছে",
-        message: "আপনার অর্ডার পাঠানো হয়েছে।\nএই পার্সেলে আছে: {{items}}\nকুরিয়ার: {{courier_name}}\nট্র্যাকিং আইডি: {{tracking_id}}\nপার্সেল ট্র্যাক করুন: {{tracking_url}}",
-        sms: "আপনার অর্ডার {{order_number}} পাঠানো হয়েছে!\nএই পার্সেলে আছে: {{items}}\nট্র্যাকিং: {{tracking_id}} ({{courier_name}})",
+        message: "আপনার অর্ডার পাঠানো হয়েছে।\nপৌঁছানোর কথা: {{expected_delivery}}\nএই অর্ডারের জন্য নগদ প্রস্তুত রাখুন: {{cod_amount}}\nএই পার্সেলে আছে: {{items}}\nকুরিয়ার: {{courier_name}}\nট্র্যাকিং আইডি: {{tracking_id}}\nপার্সেল ট্র্যাক করুন: {{tracking_url}}",
+        sms: "আপনার অর্ডার {{order_number}} পাঠানো হয়েছে!\nপৌঁছানোর কথা: {{expected_delivery}}\nএই অর্ডারের জন্য নগদ প্রস্তুত রাখুন: {{cod_amount}}\nএই পার্সেলে আছে: {{items}}\nট্র্যাকিং: {{tracking_id}} ({{courier_name}})",
       },
       order_ready_for_pickup: {
         subject: "অর্ডার {{order_number}} পিকআপের জন্য প্রস্তুত",

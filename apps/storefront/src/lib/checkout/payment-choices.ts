@@ -1,16 +1,16 @@
 // The checkout's payment methods as the buyer chooses between them: one card
-// per method (a radio in a radiogroup) and the chosen method's details (its
-// test-mode notice, card form and the Pay button the page moves there). The
-// theme's `checkout.paymentChoices` says how they look: `list`, one row per
-// method with its details opening under it, or `tiles`, a grid of tiles with
-// the chosen method's details under the grid. The page states the style on
-// its container (`data-payment-choices`); which methods show, their order and
-// every action stay the checkout's own (lib/checkout/index.ts). The theme
-// editor's sample checkout draws its sample methods with the same parts.
-import type { StorefrontPaymentChoiceStyle } from "@scalius/shared/storefront-theme";
+// per method (a radio in a radiogroup), and under all of them the one place
+// for what the chosen one asks (its test-mode notice, card form and the Pay
+// button the page moves there). Nothing opens or folds between the methods, so
+// a press never moves a row, and Pay never comes under the finger that chose.
+// The theme's `checkout.paymentChoices` says how the methods look: `list`, one
+// row each, or `tiles`, a grid. The page states the style on its container
+// (`data-payment-choices`); which methods show, their order and every action
+// stay the checkout's own (lib/checkout/index.ts). The theme editor's sample
+// checkout draws its sample methods with the same parts.
 import type { GatewayPresentation } from "./gateway-presentation";
 
-/** Where the tiles style puts the chosen method's details: right under the grid. */
+/** The one place of the chosen method's details, in either style: under all the methods. */
 export const PAYMENT_CHOICE_DETAILS_ID = "paymentChoiceDetails";
 
 export interface PaymentChoiceParts {
@@ -18,14 +18,6 @@ export interface PaymentChoiceParts {
   /** The radio (a button), or the one method's row when it is the only one. */
   control: HTMLElement;
   details: HTMLElement;
-}
-
-/**
- * The style the page asks for. Tiles need two methods or more: a single
- * method is a row (it has nothing to choose between).
- */
-export function paymentChoiceStyle(container: HTMLElement, count: number): StorefrontPaymentChoiceStyle {
-  return container.dataset.paymentChoices === "tiles" && count > 1 ? "tiles" : "list";
 }
 
 function appendTextElement(parent: HTMLElement, tagName: keyof HTMLElementTagNameMap, className: string, text: string): HTMLElement {
@@ -44,7 +36,7 @@ function appendProviderIdentity(parent: HTMLElement, presentation: GatewayPresen
   if (!presentation.markSrc) return;
   const identity = document.createElement("span");
   identity.className =
-    `flex h-8 w-12 shrink-0 items-center justify-center rounded-control border border-border bg-white px-1 sm:w-16 sm:px-1.5${presentation.darkMarkSrc ? " dark:bg-background" : ""}`;
+    `flex h-8 w-12 shrink-0 items-center justify-center rounded-control border border-border bg-white px-tie${presentation.darkMarkSrc ? " dark:bg-background" : ""}`;
   identity.setAttribute("aria-hidden", "true");
   const wordmark = presentation.markKind === "wordmark";
   const light = document.createElement("img");
@@ -67,12 +59,13 @@ function appendProviderIdentity(parent: HTMLElement, presentation: GatewayPresen
   parent.appendChild(identity);
 }
 
-function appendRadioMark(control: HTMLElement, className: string): void {
+/** The radio's circle, before the words: the eye finds what is chosen down one line. */
+function appendRadioMark(control: HTMLElement): void {
   const check = document.createElement("span");
-  check.className = className;
+  check.className = "method-check flex size-5 shrink-0 items-center justify-center rounded-full border-2 border-input";
   check.setAttribute("aria-hidden", "true");
   const dot = document.createElement("span");
-  dot.className = "check-dot hidden h-2.5 w-2.5 rounded-full bg-current text-primary";
+  dot.className = "check-dot hidden size-2.5 rounded-full bg-foreground";
   check.appendChild(dot);
   control.appendChild(check);
 }
@@ -82,28 +75,14 @@ function appendPaymentChoiceContent(
   presentation: GatewayPresentation,
   label: string,
   showRadio: boolean,
-  style: StorefrontPaymentChoiceStyle,
 ): void {
+  if (showRadio) appendRadioMark(control);
   const copy = document.createElement("div");
   copy.className = "min-w-0 flex-1";
-  appendTextElement(copy, "p", "text-sm font-semibold text-foreground", label);
-  if (presentation.description) {
-    appendTextElement(copy, "p", "mt-0.5 text-sm text-muted-foreground", presentation.description);
-  }
-  if (style === "tiles") {
-    // A tile: the mark on top, the words under it, the radio at the top corner; on a phone, one tile wide, a row.
-    appendProviderIdentity(control, presentation);
-    control.appendChild(copy);
-    if (showRadio) {
-      appendRadioMark(control, "method-check absolute end-4 top-1/2 flex h-5 w-5 -translate-y-1/2 sm:end-3 sm:top-3 sm:translate-y-0 items-center justify-center rounded-full border-2 border-input");
-    }
-  } else {
-    control.appendChild(copy);
-    appendProviderIdentity(control, presentation);
-    if (showRadio) {
-      appendRadioMark(control, "method-check flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 border-input");
-    }
-  }
+  appendTextElement(copy, "p", "type-group text-foreground", label);
+  if (presentation.description) appendTextElement(copy, "p", "text-sm text-muted-foreground", presentation.description);
+  control.appendChild(copy);
+  appendProviderIdentity(control, presentation);
   control.setAttribute(
     "aria-label",
     [label, presentation.description, presentation.providerLabel].filter(Boolean).join(". "),
@@ -119,23 +98,16 @@ export function buildPaymentChoice(input: {
   single: boolean;
   /** The first method takes the radiogroup's tab stop. */
   first: boolean;
-  style: StorefrontPaymentChoiceStyle;
 }): PaymentChoiceParts {
-  const { id, presentation, label, single, first, style } = input;
-  const tiles = style === "tiles";
+  const { id, presentation, label, single, first } = input;
   const card = document.createElement("div");
-  card.className = tiles
-    ? "payment-method-card relative overflow-hidden rounded-card border border-border bg-background transition-colors"
-    : "payment-method-card overflow-hidden rounded-card border border-border bg-background transition-colors";
+  card.className = "payment-method-card rounded-card border border-input bg-background";
   card.dataset.method = id;
   card.dataset.part = "payment-method";
 
   const control = single ? document.createElement("div") : document.createElement("button");
-  control.className = single
-    ? "flex min-h-16 w-full items-center gap-3 px-4 py-3 text-start"
-    : tiles
-      ? "payment-method-control flex h-full min-h-16 w-full appearance-none items-center gap-3 px-4 py-3 pe-12 text-start sm:min-h-24 sm:flex-col sm:items-start sm:gap-2 sm:pe-10 transition-colors hover:bg-muted/40 focus-visible:-outline-offset-2 disabled:cursor-wait"
-      : "payment-method-control flex min-h-16 w-full appearance-none items-center gap-3 px-4 py-3 text-start transition-colors hover:bg-muted/40 focus-visible:-outline-offset-2 disabled:cursor-wait";
+  const row = "flex h-full min-h-control-form w-full items-center gap-field rounded-inside px-inside py-pair text-start";
+  control.className = single ? row : `payment-method-control press appearance-none ${row} focus-visible:-outline-offset-2 disabled:cursor-wait`;
   if (control instanceof HTMLButtonElement) {
     control.type = "button";
     control.id = `payment-method-${id}`;
@@ -145,27 +117,21 @@ export function buildPaymentChoice(input: {
     control.setAttribute("aria-controls", `payment-details-${id}`);
     control.tabIndex = first ? 0 : -1;
   }
-  appendPaymentChoiceContent(control, presentation, label, !single, style);
+  appendPaymentChoiceContent(control, presentation, label, !single);
   card.appendChild(control);
 
   const details = document.createElement("div");
   details.id = `payment-details-${id}`;
   details.dataset.part = "payment-details";
-  details.className = tiles
-    ? "payment-method-details hidden space-y-3 rounded-card border border-border bg-background px-4 py-4"
-    : "payment-method-details hidden space-y-3 border-t border-border px-4 py-4";
+  details.className = "payment-method-details hidden space-y-field";
   if (!single) details.setAttribute("aria-labelledby", `payment-method-${id}`);
   return { card, control, details };
 }
 
-/** A method's parts into the page: its details in its card (list), or under the tiles. */
-export function placePaymentChoice(container: HTMLElement, parts: PaymentChoiceParts, _style: StorefrontPaymentChoiceStyle): void {
-  // Under the grid whenever the page asks for tiles, one method's too: the theme's colour table stands the
-  // details there (private-anatomy.ts `payment-details`, outside its card under `tiles`).
-  const host = container.dataset.paymentChoices === "tiles" ? document.getElementById(PAYMENT_CHOICE_DETAILS_ID) : null;
-  if (host) host.appendChild(parts.details);
-  else parts.card.appendChild(parts.details);
+/** A method's parts into the page: its card among the others, its details in the one place under them. */
+export function placePaymentChoice(container: HTMLElement, parts: PaymentChoiceParts): void {
   container.appendChild(parts.card);
+  document.getElementById(PAYMENT_CHOICE_DETAILS_ID)?.appendChild(parts.details);
 }
 
 /** Every method and its details out of the page. */
@@ -174,12 +140,12 @@ export function clearPaymentChoices(container: HTMLElement | null): void {
   document.getElementById(PAYMENT_CHOICE_DETAILS_ID)?.replaceChildren();
 }
 
-/** The details of one method, wherever the style put them. */
+/** The details of one method. */
 export function paymentChoiceDetails(methodId: string): HTMLElement | null {
   return document.getElementById(`payment-details-${methodId}`);
 }
 
-/** The chosen method marked (its radio, border and details), every other one not. */
+/** The chosen method marked (its radio, frame and details), every other one not. */
 export function applySelectedPaymentChoice(methodId: string | null): void {
   document.querySelectorAll(".payment-method-card").forEach((card) => {
     const el = card as HTMLElement;
@@ -189,9 +155,8 @@ export function applySelectedPaymentChoice(methodId: string | null): void {
     if (control) {
       control.setAttribute("aria-checked", String(isSelected));
       if (methodId !== null) control.tabIndex = isSelected ? 0 : -1;
+      el.classList.toggle("chosen", isSelected);
     }
-    el.classList.toggle("border-primary", isSelected);
-    el.classList.toggle("border-border", !isSelected);
     // The chosen method's own look on a private page (`payment-chosen`).
     el.toggleAttribute("data-chosen", isSelected);
     el.querySelector(".check-dot")?.classList.toggle("hidden", !isSelected);

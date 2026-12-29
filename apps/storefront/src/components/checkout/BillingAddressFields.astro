@@ -22,8 +22,6 @@ interface Props {
   requireFull: boolean;
   labels: Record<BillingAddressField | "heading" | "sameAsShipping" | "help" | "country", string>;
   language: string;
-  labelClass: string;
-  fieldClass: string;
   /** A page that knows its path renders it as is (the cart page follows its root's data attributes). */
   path?: "delivery" | "pickup" | "none";
   /** What the buyer posted (a page rendered again after a post). */
@@ -38,7 +36,7 @@ interface Props {
 }
 
 const {
-  countries, selected, requireFull, labels, language, labelClass, fieldClass, path, values = {}, sameAsShipping = true,
+  countries, selected, requireFull, labels, language, path, values = {}, sameAsShipping = true,
   requiredFields = [], errors = {}, focusFirstError = false,
 } = Astro.props;
 // With a known path, the section shows only when checkout asks for a billing address.
@@ -63,29 +61,29 @@ const AUTOCOMPLETE: Record<BillingAddressField, string> = {
 <section
   aria-labelledby="billingHeading"
   class:list={[
-    "space-y-3",
+    "space-y-field",
     need || requireFull ? "" : "hidden group-data-[delivery-need=none]:block",
   ]}
   data-billing-section
   data-billing-full={requireFull ? "true" : "false"}
   data-billing-path={path}
 >
-  <h2 id="billingHeading" class="text-base font-semibold text-foreground">{labels.heading}</h2>
+  <h2 id="billingHeading" class="type-group text-foreground">{labels.heading}</h2>
   {(!path || path === "none") && <p class="text-sm text-muted-foreground" data-billing-help>{labels.help}</p>}
   {
     requireFull && (!path || path === "delivery") && (
-      <label class="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold text-foreground" data-billing-same-row>
-        <input type="checkbox" name="billingSameAsShipping" value="1" checked={sameAsShipping} class="h-4 w-4 shrink-0 accent-primary" data-billing-same />
+      <label class="flex min-h-control cursor-pointer items-center gap-field text-sm text-foreground" data-billing-same-row>
+        <input type="checkbox" name="billingSameAsShipping" value="1" checked={sameAsShipping} class="size-5 shrink-0 accent-foreground" data-billing-same />
         <span>{labels.sameAsShipping}</span>
       </label>
     )
   }
-  <div class="grid gap-3 sm:grid-cols-2" data-billing-fields>
+  <div class="grid gap-field sm:grid-cols-2" data-billing-fields>
     {
       countries.length > 1 ? (
-        <div class="sm:col-span-2">
-          <label for="billing-country" class={labelClass} data-part="field-label">{labels.country}</label>
-          <select id="billing-country" name="billingCountryCode" autocomplete="billing country" class={fieldClass} data-billing-country>
+        <div class="field-form sm:col-span-2" data-field>
+          <label for="billing-country" data-part="field-label">{labels.country}</label>
+          <select id="billing-country" name="billingCountryCode" autocomplete="billing country" data-billing-country>
             {options.map((option) => <option value={option.code} selected={option.code === selected}>{option.name}</option>)}
           </select>
         </div>
@@ -102,7 +100,8 @@ const AUTOCOMPLETE: Record<BillingAddressField, string> = {
         const error = errors[field];
         return (
           <div class={wide ? "sm:col-span-2" : undefined} data-address-rule={BILLING_FIELD_RULE[field]}>
-            <label for={id} class={labelClass} data-part="field-label">
+            <div class="field-form" data-field>
+            <label for={id} data-part="field-label">
               {labels[field]}<span aria-hidden="true" class:list={["ms-0.5 text-destructive", !required && "hidden"]} data-required-mark>*</span>
             </label>
             <input
@@ -113,15 +112,15 @@ const AUTOCOMPLETE: Record<BillingAddressField, string> = {
               autocomplete={AUTOCOMPLETE[field]}
               list={field === "billingAdminArea" ? `${id}-options` : undefined}
               value={values[field] ?? ""}
-              class={fieldClass}
               aria-describedby={errorId}
               aria-required={required ? "true" : undefined}
               aria-invalid={error ? "true" : undefined}
               data-billing-field={field}
               autofocus={field === firstError}
             />
+            </div>
             {field === "billingAdminArea" && <datalist id={`${id}-options`} />}
-            <p id={errorId} class:list={["mt-1 text-sm font-normal text-destructive", !error && "hidden"]} role="alert">{error ?? ""}</p>
+            <p id={errorId} class:list={["mt-tie text-sm text-destructive", !error && "hidden"]} role="alert">{error ?? ""}</p>
           </div>
         );
       })

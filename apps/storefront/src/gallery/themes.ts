@@ -27,7 +27,7 @@ const PAGES: Record<string, { page: GalleryPage; scenario?: GalleryEntry["scenar
 
 /** Every look the store offers, read from its own list, and the built-in theme that is an app. `theme`: whose limits it is judged by. */
 const LOOKS = [
-  ...STOREFRONT_TEMPLATES.map(({ id }) => ({ look: id as string, theme: id as string, make: () => templateWithContent(id) })),
+  ...STOREFRONT_TEMPLATES.map(({ id, start }) => ({ look: STOREFRONT_TEMPLATES.filter((other) => other.id === id).length > 1 ? `${id}-${start}` : id, theme: id as string, make: () => templateWithContent(id, start) })),
   { look: "noor", theme: "noor", make: () => noorTheme(baseTheme()) },
 ];
 /** `theme-<look>-<page>` for each. */
@@ -35,8 +35,8 @@ export const THEME_ENTRIES = LOOKS.flatMap(({ look, theme }) => Object.keys(PAGE
 
 /** Each look as a shop has it the moment it is chosen, with none of the gallery's content, and what its home asks the store for. */
 export const lookDocuments = () => LOOKS.map(({ look, theme }) => {
-  const own = STOREFRONT_TEMPLATES.find(({ id }) => id === theme);
-  const document = own ? storefrontTemplateTheme(own.id) : noorTheme(storefrontTemplateTheme(STOREFRONT_TEMPLATES[0]!.id));
+  const own = STOREFRONT_TEMPLATES.find(({ id, start }) => id === theme && look.endsWith(start)) ?? STOREFRONT_TEMPLATES.find(({ id }) => id === theme);
+  const document = own ? storefrontTemplateTheme(own.id, own.start) : noorTheme(storefrontTemplateTheme(STOREFRONT_TEMPLATES[0]!.id));
   return { look, theme, document, requests: homeSectionRequests(document.pages.home) };
 });
 

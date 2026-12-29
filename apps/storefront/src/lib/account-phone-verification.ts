@@ -29,8 +29,8 @@ import { buyerApiErrorCopy } from "@/lib/buyer-api-error-copy";
 
 import { accountCopy } from "@/lib/account-copy";
 
-const field = "w-full rounded-control border border-input bg-background px-3 py-2.5 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/20 aria-[invalid=true]:border-destructive disabled:opacity-50";
-const linkButton = "inline-flex min-h-11 items-center text-sm font-normal text-primary hover:underline disabled:cursor-not-allowed disabled:text-muted-foreground disabled:no-underline";
+const field = "w-full rounded-control border border-input bg-background px-inside py-pair text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/20 aria-[invalid=true]:border-destructive disabled:opacity-50";
+const linkButton = "inline-flex min-h-control items-center text-sm link text-foreground disabled:cursor-not-allowed disabled:text-muted-foreground disabled:no-underline";
 /** "Verify your phone number 01712-345678 to add orders you placed with it." (the phone keeps its Latin digits). */
 export function phoneVerificationNotice(phone: string): string {
   return accountCopy().phone.notice(pagePhone(phone));
@@ -186,7 +186,7 @@ export interface PhoneVerificationOptions {
 }
 
 function codeField(id: string, name: string, statusId: string): { wrap: HTMLDivElement; label: HTMLLabelElement; input: HTMLInputElement } {
-  const label = element("label", "mb-1.5 block text-sm font-normal text-foreground");
+  const label = element("label", "mb-tie block text-sm font-normal text-foreground");
   label.htmlFor = id;
   const input = element("input", `${field} max-w-48`);
   input.id = id;
@@ -212,7 +212,7 @@ export interface PhoneChange {
   confirmWith: PhoneCodeConfirmWith;
 }
 
-const primaryButton = "inline-flex min-h-11 items-center rounded-card bg-primary px-5 text-sm font-normal text-primary-foreground transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50";
+const primaryButton = "disabled:cursor-not-allowed disabled:opacity-50 button-main";
 
 function renderNotice(prompt: PhoneVerificationPrompt, options: PhoneVerificationOptions, change: PhoneChange | null = null): HTMLElement {
   const words = accountCopy().phone;
@@ -220,7 +220,7 @@ function renderNotice(prompt: PhoneVerificationPrompt, options: PhoneVerificatio
   const VERIFY_LABEL = change ? words.sendCodes : words.verify;
   const RESEND_LABEL = words.resend;
   const SUBMIT_LABEL = words.submit;
-  const notice = element("section", change ? "" : "rounded-card border border-border bg-background p-4");
+  const notice = element("section", change ? "" : "rounded-card border border-border bg-background p-inside");
   notice.dataset.phoneVerification = change ? "change" : "";
   notice.append(element("p", change ? "text-sm text-muted-foreground" : "text-sm text-foreground", change ? words.changeIntro : phoneVerificationNotice(prompt.phone)));
 
@@ -234,7 +234,7 @@ function renderNotice(prompt: PhoneVerificationPrompt, options: PhoneVerificatio
     number.input.autocomplete = "tel";
     number.input.maxLength = 32;
     number.input.classList.remove("max-w-48");
-    number.wrap.className = "mt-3";
+    number.wrap.className = "mt-field";
     notice.append(number.wrap);
     // The page's country, or the choice of one, for a number typed without its code.
     if (phoneCountryChoices().length > 0) {
@@ -245,10 +245,10 @@ function renderNotice(prompt: PhoneVerificationPrompt, options: PhoneVerificatio
   const otherNumber = element("button", linkButton, words.otherNumber);
   otherNumber.type = "button";
   otherNumber.hidden = true;
-  const verify = element("button", change ? `${primaryButton} mt-3` : `${linkButton} mt-1`, VERIFY_LABEL);
+  const verify = element("button", change ? `${primaryButton} mt-field` : `${linkButton} mt-tie`, VERIFY_LABEL);
   verify.type = "button";
 
-  const form = element("form", "mt-3 hidden space-y-3");
+  const form = element("form", "mt-field hidden space-y-field");
   form.method = "post";
   form.noValidate = true;
   // The code to how the account signs in now, then the one texted to the phone (the order the sent message names them).
@@ -258,7 +258,7 @@ function renderNotice(prompt: PhoneVerificationPrompt, options: PhoneVerificatio
   let target = prompt.phone;
   const phoneTarget = () => codeWords.targets.number(pagePhone(target));
   proof.label.textContent = codeWords.codeSentTo(phoneTarget());
-  const actions = element("div", "flex flex-wrap items-center gap-x-4 gap-y-1");
+  const actions = element("div", "flex flex-wrap items-center gap-x-group gap-y-tie");
   const submit = element("button", primaryButton, SUBMIT_LABEL);
   submit.type = "submit";
   const resend = element("button", linkButton, RESEND_LABEL);
@@ -266,7 +266,7 @@ function renderNotice(prompt: PhoneVerificationPrompt, options: PhoneVerificatio
   actions.append(submit, resend, otherNumber);
   form.append(current.wrap, proof.wrap, actions);
 
-  const status = element("p", "mt-2 text-sm text-muted-foreground empty:hidden");
+  const status = element("p", "mt-pair text-sm text-muted-foreground empty:hidden");
   status.id = statusId;
   status.setAttribute("role", "status");
   status.setAttribute("aria-live", "polite");
@@ -276,7 +276,7 @@ function renderNotice(prompt: PhoneVerificationPrompt, options: PhoneVerificatio
   if (contact) {
     contact.removeAttribute("id");
     contact.hidden = true;
-    contact.classList.add("mt-1");
+    contact.classList.add("mt-tie");
     notice.append(contact);
   }
 
@@ -287,7 +287,7 @@ function renderNotice(prompt: PhoneVerificationPrompt, options: PhoneVerificatio
 
   const say = (message: string, tone: "info" | "error" = "info") => {
     status.textContent = message;
-    status.className = `mt-2 text-sm empty:hidden ${tone === "error" ? "text-destructive" : "text-muted-foreground"}`;
+    status.className = `mt-pair text-sm empty:hidden ${tone === "error" ? "text-destructive" : "text-muted-foreground"}`;
     if (contact) contact.hidden = true;
   };
   /** Stops a running "Try again in" wait. */

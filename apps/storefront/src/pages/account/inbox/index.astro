@@ -57,20 +57,20 @@ const shellState = inbox.ok ? "ok" : inbox.reason === "signed_out" ? "signed_out
     unavailable={{ text: copy.unavailable, retryHref: "/account/inbox", retryText: copy.retry }}
   >
     {inbox.ok && (
-      <div class="space-y-6">
+      <div class="space-y-group">
 
         {status && (
           <p role="status" class:list={["text-sm", status.tone === "error" ? "text-destructive" : "text-primary"]}>{status.text}</p>
         )}
 
         <details data-part="card" class={`group ${ui.card}`} open={startFailed || (items.length === 0 && !cursor && inbox.data.canStartStoreConversation)}>
-          <summary class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-5 py-3 text-base font-semibold text-foreground">
+          <summary class="flex min-h-control cursor-pointer list-none items-center justify-between gap-field px-inside py-inside type-group text-foreground">
             {copy.startTitle}
             <svg aria-hidden="true" class="h-4 w-4 transition-transform group-open:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
           </summary>
-          <div class="border-t border-border px-5 pb-5 pt-4">
+          <div class="border-t border-border px-inside pb-inside pt-inside">
             {inbox.data.canStartStoreConversation ? (
-              <form method="post" action="/api/conversations/store" class="space-y-4">
+              <form method="post" action="/api/conversations/store" class="space-y-group">
                 <p class="text-sm text-muted-foreground">{copy.startIntro}</p>
                 <input type="hidden" name="clientMessageKey" value={clientMessageKey} />
                 {inbox.data.topics.length > 0 && (
@@ -91,26 +91,26 @@ const shellState = inbox.ok ? "ok" : inbox.reason === "signed_out" ? "signed_out
                   <textarea id="storeThreadBody" name="body" required data-invalid-text={copy.messageRequired} rows="4" maxlength={CONVERSATION_LIMITS.bodyLength} class={`${ui.field} min-h-28`}></textarea>
                 </div>
                 <div class="flex justify-end">
-                  <button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-button bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover">{copy.startSubmit}</button>
+                  <button type="submit" class="button-main">{copy.startSubmit}</button>
                 </div>
               </form>
             ) : (
               <p class="text-sm text-muted-foreground">
                 {copy.startNeedsVerification}{" "}
-                <a href="/account" class="font-normal text-primary hover:underline">{copy.startNeedsVerificationLink}</a>
+                <a href="/account" class="link text-foreground">{copy.startNeedsVerificationLink}</a>
               </p>
             )}
           </div>
         </details>
 
-          <ul data-buyer-inbox-live={!cursor ? true : undefined} hidden={items.length === 0} class="space-y-3" aria-label={copy.conversationsLabel} set:html={renderInboxItems(items)} />
+          <ul data-buyer-inbox-live={!cursor ? true : undefined} hidden={items.length === 0} class="space-y-field" aria-label={copy.conversationsLabel} set:html={renderInboxItems(items)} />
           <div hidden={items.length > 0} data-buyer-inbox-empty class={ui.empty}>
             <h2 class={ui.emptyTitle}>{copy.noMessages}</h2>
             <p class={ui.emptyBody}>{copy.inboxEmpty}</p>
-            <a href="/account" class={`${ui.secondaryButton} mt-6`}>{accountCopy().shell.goToOrders}</a>
+            <a href="/account" class={`${ui.secondaryButton} mt-group`}>{accountCopy().shell.goToOrders}</a>
           </div>
           <div class="text-center">
-            <a hidden={!olderHref} data-buyer-inbox-older href={olderHref ?? "/account/inbox"} class="inline-flex min-h-11 items-center rounded-button border border-border px-6 text-sm font-semibold text-foreground hover:bg-muted">{copy.olderConversations}</a>
+            <a hidden={!olderHref} data-buyer-inbox-older href={olderHref ?? "/account/inbox"} class="button-line">{copy.olderConversations}</a>
           </div>
       </div>
     )}

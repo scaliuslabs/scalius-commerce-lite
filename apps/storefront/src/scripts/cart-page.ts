@@ -14,6 +14,7 @@ import {
   holdCheckoutButtonWhile,
   refreshCartBlockingState,
   resumeCartPageFromHistory,
+  setCartPaymentMethod,
   updateCheckoutButtonState,
   updateTotals,
 } from "@/lib/cart/client";
@@ -28,7 +29,6 @@ import {
 import { enhanceShippingMethods, fetchDeliveryRates } from "@/lib/checkout/shipping-methods";
 import {
   applyCheckoutDeliveryMode,
-  cashOnDeliveryDescription,
   checkoutTransferPath,
   readCheckoutDeliveryMode,
 } from "@/lib/checkout/delivery-mode";
@@ -59,6 +59,7 @@ import {
   readCheckoutFormDraft,
   readHostedPaymentRecoverySession,
   syncCheckoutTransferSession,
+  writeCheckoutPaymentSelection,
   writeCheckoutFormDraft,
   writeCheckoutTransferSession,
 } from "@/lib/checkout/session-state";
@@ -66,6 +67,9 @@ import { keepPress, pressEnded } from "@/lib/press-end";
 import { rememberSubmittedCart } from "@/lib/checkout/submitted-cart";
 import { readStoredGiftCards } from "@/lib/checkout/gift-card-storage";
 import { codPaymentStep } from "@/lib/checkout/payment-step";
+import { cartPaymentChoice } from "@/lib/cart/payment-choice";
+import { openFoldOf } from "@/lib/checkout/fold-field";
+import { checkoutText } from "@/lib/checkout-text";
 import { findNamedCheckoutControl } from "@/lib/checkout/form-controls";
 
 import { ADDRESS_FIELDS, checkoutAddressForm } from "@/lib/checkout/address-form";
@@ -356,6 +360,20 @@ export function startCartPage(abroad: Abroad | null = null): void {
   const setFieldValue = (name: string, value: string | null | undefined, overwrite: boolean) => {
     const el = document.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[name="${name}"]`);
     if (el && (overwrite || (!el.value && value))) el.value = value ?? "";
+    // An answer behind a link is shown once there is one.
+    if (el?.value) openFoldOf(el);
+  };
+
+  /** The signed-in account whose billing place this browser may keep and take (last-billing.ts). */
+  let billedAccount: string | null = null;
+  let lastBilling: typeof import("@/lib/checkout/last-billing") | null = null;
+  const takeBilling = async (saved: CustomerAutofillProfile["defaultAddress"]): Promise<void> => {
+    const form = document.querySelector<HTMLFormElement>("#checkoutForm");
+    if (!form || !billedAccount || requireFullBillingAddress || readCheckoutDeliveryMode() !== "none") return;
+    const owner = billedAccount;
+    lastBilling ??= await loadLazyScript(() => import("@/lib/checkout/last-billing"), { needed: false }).catch(() => null);
+    if (cartPageSignal.aborted || owner !== billedAccount) return;
+    if (lastBilling?.takeLastBilling(form, owner, saved ?? null, checkoutCopy)) void updateTotals();
   };
 
   /** Empty fields take the account's saved details; the buyer's own edits win. */
@@ -374,6 +392,9 @@ export function startCartPage(abroad: Abroad | null = null): void {
         () => undefined,
       );
     }
+    // Nothing ships and the tax needs a place: the last one, as one line.
+    billedAccount = ownerOf(customer);
+    void takeBilling(saved);
     const phone = pick("customerPhone", customer.phone);
     if (phone && !buyerEditedFields.has("customerPhone")) {
       // The field validates the profile phone against the store's policy.
@@ -625,6 +646,8 @@ export function startCartPage(abroad: Abroad | null = null): void {
       clearCheckoutFormDraft();
       discardCheckoutFormDraftOfOtherOwner("guest");
       clearCustomerFields();
+      billedAccount = null;
+      void loadLazyScript(() => import("@/lib/checkout/last-billing"), { needed: false }).then(({ forgetBilling }) => forgetBilling(), () => undefined);
     },
     { signal: cartPageSignal },
   );
@@ -658,6 +681,7 @@ export function startCartPage(abroad: Abroad | null = null): void {
     const totalNode = document.getElementById("total");
     const submitTotal = document.getElementById("submitButtonTotal");
     const summaryBarTotal = document.getElementById("orderSummaryToggleTotal");
+    const cartStepTotal = document.querySelector<HTMLElement>("[data-cart-step-total]");
     let submitShowsLabel = true;
     // The total as the buyer last saw it beside Place order (an amount, never "Calculating…").
     let lastShownTotal = "";
@@ -665,7 +689,7 @@ export function startCartPage(abroad: Abroad | null = null): void {
       const text = totalNode?.textContent?.trim() ?? "";
       const amount = /\p{Nd}/u.test(text) ? text : "";
       if (amount) lastShownTotal = amount;
-      if (summaryBarTotal && summaryBarTotal.textContent !== amount) summaryBarTotal.textContent = amount;
+      for (const slot of [summaryBarTotal, cartStepTotal]) if (slot && slot.textContent !== amount) slot.textContent = amount;
       const amountSlot = submitTotal?.querySelector("[data-amount]");
       if (amountSlot && amountSlot.textContent !== amount) amountSlot.textContent = amount;
       if (submitTotal) submitTotal.hidden = !amount || !submitShowsLabel || checkoutUnavailable;
@@ -702,14 +726,11 @@ export function startCartPage(abroad: Abroad | null = null): void {
     });
     holdCheckoutButtonWhile(() => submitBusy(submit.state.status));
 
-    // Gift cards are applied on the payment step: a COD-only store sends a
-    // buyer who has one (or already applied one) there instead of placing
-    // the order from this page.
-    // A store that takes cash among other methods places it here too when this
-    // buyer's quote leaves cash alone (a guest is never offered the invoice):
-    // no payment step that offers one choice.
+    // How it is paid is chosen on this page: cash on delivery is placed here,
+    // any other way goes on to its own page with the choice made. Gift cards
+    // are applied there too: a buyer who has one (or already applied one) is
+    // sent there instead of placing cash.
     const giftCardStep = document.getElementById("giftCardCheckoutStep") as HTMLButtonElement | null;
-    const cashNote = document.getElementById("cashPaymentNote");
     const paymentStepInput = form.querySelector<HTMLInputElement>('input[name="paymentStep"]');
     const nothingToPayInput = form.querySelector<HTMLInputElement>('input[name="nothingToPay"]');
     const quoteFingerprint = document.getElementById("expectedQuoteFingerprint") as HTMLInputElement | null;
@@ -717,17 +738,18 @@ export function startCartPage(abroad: Abroad | null = null): void {
     let giftCardChosen = readStoredGiftCards().length > 0;
     let quotedPaymentMethods: readonly string[] | null = null;
     let shownPaymentStep = "";
+    const payment = cartPaymentChoice(document, (method) => {
+      setCartPaymentMethod(method);
+      refreshPaymentStep();
+    }, cartPageSignal);
+    setCartPaymentMethod(payment.chosen());
     const refreshPaymentStep = () => {
       const quotedMethods = /^taxq_/.test(quoteFingerprint?.value ?? "") ? quotedPaymentMethods : null;
-      const placesCash = codPlaceable && codPaymentStep({ storeCodOnly, codPlaceable, giftCardChosen, quotedMethods });
+      const placesCash = codPlaceable && codPaymentStep({ storeCodOnly, codPlaceable, giftCardChosen, chosen: payment.chosen(), quotedMethods });
       const nothingToPay = quotedMethods?.[0] === "none";
       if (nothingToPayInput) nothingToPayInput.value = nothingToPay ? "1" : "";
-      if (cashNote) {
-        const mode = readCheckoutDeliveryMode();
-        cashNote.hidden = !placesCash;
-        cashNote.textContent = nothingToPay ? checkoutCopy.nothingToPayText : mode === "delivery" ? checkoutCopy.cashOnDeliveryText : cashOnDeliveryDescription(mode, checkoutCopy);
-      }
-      const step = `${placesCash} ${giftCardChosen}`;
+      const goesTo = giftCardChosen ? null : payment.goesTo();
+      const step = `${placesCash} ${giftCardChosen} ${goesTo}`;
       if (step === shownPaymentStep) return;
       shownPaymentStep = step;
       codOnly = placesCash;
@@ -739,9 +761,12 @@ export function startCartPage(abroad: Abroad | null = null): void {
       const cashAgreement = document.getElementById("cashAgreement");
       cashAgreement?.toggleAttribute("hidden", !placesCash);
       cashAgreement?.querySelector("input")?.toggleAttribute("disabled", !placesCash);
-      document.querySelectorAll<HTMLElement>("[data-checkout-payment-step]").forEach((step) => step.toggleAttribute("hidden", placesCash));
       refreshCartBlockingState();
-      if (codPlaceable) submitLabel = placesCash ? checkoutCopy.placeOrderText : checkoutCopy.continueToPaymentText;
+      if (!checkoutUnavailable) {
+        submitLabel = placesCash
+          ? checkoutCopy.placeOrderText
+          : goesTo ? checkoutText(checkoutCopy.continueToProviderText, { provider: goesTo }) : checkoutCopy.continueToPaymentText;
+      }
       submit.render();
     };
     giftCardStep?.addEventListener("click", () => {
@@ -749,15 +774,20 @@ export function startCartPage(abroad: Abroad | null = null): void {
       giftCardChosen = true;
       refreshPaymentStep();
     }, { signal: cartPageSignal });
+    let checkedPaymentMethods: readonly string[] | null = null;
+    const offerPaymentMethods = () => {
+      // One it can't be paid with gives way to the first that can: the total is asked for that one.
+      if (payment.offer(quotedPaymentMethods ?? checkedPaymentMethods)) setCartPaymentMethod(payment.chosen());
+      refreshPaymentStep();
+    };
+    window.addEventListener("cart-check-payment-methods", (event) => {
+      checkedPaymentMethods = (event as CustomEvent<readonly string[]>).detail;
+      offerPaymentMethods();
+    }, { signal: cartPageSignal });
     window.addEventListener("cart-quote-payment-methods", (event) => {
       // A quote's methods, or null: the totals settled on an estimate (no address yet).
       quotedPaymentMethods = (event as CustomEvent<readonly string[] | null>).detail;
-      refreshPaymentStep();
-      // Decided: the progress row shows, its space kept until now, so nothing shifts.
-      document.querySelectorAll<HTMLElement>("[data-checkout-progress-pending]").forEach((row) => {
-        row.classList.remove("invisible");
-        row.removeAttribute("data-checkout-progress-pending");
-      });
+      offerPaymentMethods();
     }, { signal: cartPageSignal });
     refreshPaymentStep();
 
@@ -857,12 +887,12 @@ export function startCartPage(abroad: Abroad | null = null): void {
 
     /**
      * What a press confirmed: the total beside the button and what the button
-     * meant (cash placed here, or the payment step). A different total is shown
+     * meant (cash placed here, or on to another way to pay). A different total is shown
      * and confirmed again, never placed (shipping-profiles QA D5); a quote that
      * changes how this buyer pays stops the press, and the buyer presses again
      * on the screen that shows it.
      */
-    type Press = { total: string; country: string; placesCash: boolean; accountChecked: boolean; cartChecked: boolean; choiceGone?: boolean; patience?: Promise<unknown> };
+    type Press = { total: string; country: string; placesCash: boolean; method: string | null; accountChecked: boolean; cartChecked: boolean; choiceGone?: boolean; patience?: Promise<unknown> };
 
     // The press whose checks may still act: a later press, or Back/Forward, ends an earlier one.
     let currentPress: Press | null = null;
@@ -888,7 +918,7 @@ export function startCartPage(abroad: Abroad | null = null): void {
       return false;
     };
     const paymentChanged = (press: Press) => {
-      if (codOnly === press.placesCash) return false;
+      if (codOnly === press.placesCash && payment.chosen() === press.method) return false;
       fail("payment_changed");
       submitButton.focus({ preventScroll: true });
       return true;
@@ -1131,6 +1161,10 @@ export function startCartPage(abroad: Abroad | null = null): void {
           return false;
         }
         emitCheckoutFormSubmitted(checkoutData);
+        keepBilling();
+        // The next page opens on what was chosen here.
+        const method = payment.chosen();
+        if (method) writeCheckoutPaymentSelection(method);
         submit.move("redirect", {
           overlay: { title: checkoutCopy.openingPaymentOptionsTitle, message: checkoutCopy.openingPaymentOptionsMessage },
         });
@@ -1146,12 +1180,19 @@ export function startCartPage(abroad: Abroad | null = null): void {
         if (typeof value === "string") postedFields[key] = value;
       });
       emitCheckoutFormSubmitted({ ...postedFields, customerPhone: phoneValidation.value });
+      keepBilling();
       rememberSubmittedCart(submittedCart);
       submit.move("place", {
         overlay: { title: checkoutCopy.processingOrderTitle, message: checkoutCopy.processingOrderMessage },
       });
       form.requestSubmit();
       return false;
+    };
+
+    /** A service's billing place, for this account's next order; an order that ships has none of its own. */
+    const keepBilling = (): void => {
+      // At once, or not at all: nothing may wait between the press's last check and the order.
+      if (readCheckoutDeliveryMode() === "none") lastBilling?.rememberBilling(form, billedAccount);
     };
 
     // An answer that moved the button or switched it off under the finger loses no press.
@@ -1163,7 +1204,7 @@ export function startCartPage(abroad: Abroad | null = null): void {
         if (submit.state.status === "placing") return;
         e.preventDefault();
         syncOrderTotal();
-        const press: Press = { total: lastShownTotal, country: addressForm.country(), placesCash: codOnly, accountChecked: false, cartChecked: false };
+        const press: Press = { total: lastShownTotal, country: addressForm.country(), placesCash: codOnly, method: payment.chosen(), accountChecked: false, cartChecked: false };
         if (!submit.move("press", { step: "start" })) return;
         currentPress = press;
         void (async () => {

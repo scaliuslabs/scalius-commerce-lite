@@ -137,64 +137,52 @@ const singleCountry = policy.mode === "include" && policy.countries.length === 1
   data-country-label={countrySelectLabel}
   data-language={languageCode}
 >
-  <label
-    for="customerPhone-input"
-    data-part="field-label"
-    class="mb-1 block text-sm font-semibold text-foreground"
-  >
-    {
-      optional ? (
-        <>
-          <span class="group-data-[phone-need=optional]:hidden">{label}<span aria-hidden="true" class="ms-0.5 text-destructive">*</span></span>
-          <span class="hidden group-data-[phone-need=optional]:inline">{optional.label}</span>
-        </>
-      ) : (
-        <>
-          {label}
-          <span aria-hidden="true" class="ms-0.5 text-destructive">*</span>
-        </>
-      )
-    }
-  </label>
   <input type="hidden" name="customerPhone" value="" data-e164-value="" />
-  <div
-    data-phone-box
-    data-field
-    class="flex h-11 w-full items-center overflow-hidden rounded-control border border-input bg-background text-base text-foreground focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30"
-  >
-    <span class="relative flex h-full shrink-0 items-center border-e border-input">
+  <div class="field-form" data-phone-box data-field>
+    <label for="customerPhone-input" data-part="field-label">
       {
-        singleCountry ? (
-          <bdi dir="ltr" class="px-3 text-sm font-normal text-muted-foreground">{callingCode}</bdi>
+        optional ? (
+          <>
+            <span class="group-data-[phone-need=optional]:hidden">{label}<span aria-hidden="true" class="ms-0.5 text-destructive">*</span></span>
+            <span class="hidden group-data-[phone-need=optional]:inline">{optional.label}</span>
+          </>
         ) : (
-          <button
-            type="button"
-            data-phone-country
-            class="flex h-full items-center gap-1 px-3 text-sm font-normal text-foreground focus-visible:-outline-offset-2"
-          >
-            {/* A calling code reads left to right on every page ("+971", never "971+"); the script changes only its text. */}
-            <bdi dir="ltr" data-phone-code>{callingCode}</bdi>
-            {/* The visible code is part of the name (WCAG 2.5.3): "+880, Phone number country". */}
-            <span class="sr-only">{countrySelectLabel}</span>
-            <svg aria-hidden="true" class="h-3 w-3 opacity-60" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m3 4.5 3 3 3-3" /></svg>
-          </button>
+          <>{label}<span aria-hidden="true" class="ms-0.5 text-destructive">*</span></>
         )
       }
-    </span>
-    <input
-      id="customerPhone-input"
-      type="tel"
-      inputmode="tel"
-      autocomplete="tel"
-      aria-required="true"
-      aria-describedby={shownHelp ? "customerPhone-help customerPhone-error" : "customerPhone-error"}
-      placeholder={shownPlaceholder || label}
-      class="h-full w-0 min-w-0 flex-1 border-none bg-transparent px-3 text-base text-foreground outline-none"
-    />
+    </label>
+    {/* The number's country before it, as text: pressed, it is chosen from a list (a store with one country has nothing to choose). */}
+    <div class="flex items-stretch">
+      <span class="relative flex shrink-0 items-end [--foot-room:7px] pb-(--foot-room) ps-field text-base text-muted-foreground">
+        {
+          singleCountry ? (
+            <bdi dir="ltr">{callingCode}</bdi>
+          ) : (
+            <button type="button" data-phone-country class="press-area flex min-h-0 items-center gap-tie rounded-control text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+              {/* A calling code reads left to right on every page ("+971", never "971+"); the script changes only its text. */}
+              <bdi dir="ltr" data-phone-code>{callingCode}</bdi>
+              {/* The visible code is part of the name (WCAG 2.5.3): "+880, Phone number country". */}
+              <span class="sr-only">{countrySelectLabel}</span>
+              <svg aria-hidden="true" class="size-3" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m3 4.5 3 3 3-3" /></svg>
+            </button>
+          )
+        }
+      </span>
+      <input
+        id="customerPhone-input"
+        type="tel"
+        inputmode="tel"
+        autocomplete="tel"
+        aria-required="true"
+        aria-describedby={shownHelp ? "customerPhone-help customerPhone-error" : "customerPhone-error"}
+        placeholder={shownPlaceholder || label}
+        class="w-0 min-w-0 flex-1 ps-pair"
+      />
+    </div>
   </div>
   {
     shownHelp && (
-      <p id="customerPhone-help" class={optional ? "mt-1 text-sm text-muted-foreground group-data-[phone-need=optional]:hidden" : "mt-1 text-sm text-muted-foreground"}>
+      <p id="customerPhone-help" class={optional ? "mt-tie text-sm text-muted-foreground group-data-[phone-need=optional]:hidden" : "mt-tie text-sm text-muted-foreground"}>
         {shownPickupHelp || shownServiceHelp ? (
           <>
             {/* The page root's delivery need and mode pick the sentence that is true. */}
@@ -210,7 +198,7 @@ const singleCountry = policy.mode === "include" && policy.countries.length === 1
   }
   {
     optional && (
-      <p id="customerPhone-optional-help" class="mt-1 hidden text-sm text-muted-foreground group-data-[phone-need=optional]:block">
+      <p id="customerPhone-optional-help" class="mt-tie hidden text-sm text-muted-foreground group-data-[phone-need=optional]:block">
         {optional.help}
       </p>
     )
@@ -218,7 +206,7 @@ const singleCountry = policy.mode === "include" && policy.countries.length === 1
   <p
     id="customerPhone-error"
     role="alert"
-    class="mt-1 hidden text-sm font-normal text-destructive"
+    class="mt-tie hidden text-sm text-destructive"
   >
   </p>
 </div>

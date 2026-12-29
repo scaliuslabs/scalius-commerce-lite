@@ -3,7 +3,18 @@
 // (lib/inline-script-policy.ts); what they read comes from the DOM and this
 // browser's storage.
 
-/** Before first paint: with nothing saved the empty state shows at once (PERF-01); a cart with nothing physical hides the delivery section, and a buyer who chose pickup sees no address fields. */
+import { CART_FORM_HASH } from "./form-address";
+
+/**
+ * From this many lines on, a phone shows the cart on a page of its own and the form after it, with the lines folded to
+ * one row. Up to there cart and form are one page and every line is open.
+ */
+const MANY_LINES = 4;
+
+/**
+ * Before first paint: with nothing saved the empty state shows at once (PERF-01); a cart with nothing physical hides the
+ * delivery section, a buyer who chose pickup sees no address fields, and a long cart stands before its form.
+ */
 export const CART_FIRST_PAINT_SCRIPT = `(function () {
   try {
     var root = document.getElementById("cartPageRoot");
@@ -19,6 +30,13 @@ export const CART_FIRST_PAINT_SCRIPT = `(function () {
     // names paint below (the script after the skeleton), long before
     // the cart script has loaded and checked them.
     if (items.length > 0) root.dataset.cartPrepaint = "items";
+    // How many stays as the page began: the form never comes or goes under a buyer who takes a line out.
+    if (items.length >= ${MANY_LINES}) {
+      root.dataset.lines = "many";
+      var step = function () { root.dataset.step = location.hash === "${CART_FORM_HASH}" ? "details" : "cart"; };
+      step();
+      window.addEventListener("hashchange", function () { step(); window.scrollTo(0, 0); });
+    }
     var physical = items.length === 0 || !!sessionStorage.getItem("quickBuyData") || items.some(function (key) {
       var kind = lines[key] && lines[key].fulfillmentKind;
       return !kind || kind === "physical";
@@ -56,7 +74,7 @@ export const CART_LOADING_LINES_SCRIPT = `(function () {
       var name = row.querySelector("[data-cart-loading-name]");
       var text = lines[key] && typeof lines[key].name === "string" ? lines[key].name.slice(0, 200) : "";
       if (name && text) {
-        name.className = "line-clamp-2 text-sm font-normal text-foreground sm:text-base";
+        name.className = "line-clamp-2 text-sm font-semibold text-foreground";
         name.textContent = text;
       }
       if (index > 0) box.appendChild(row);
@@ -71,41 +89,43 @@ export const CART_PICKUP_CHOICE_SCRIPT = `(function () {
   if (root && pickup && root.dataset.deliveryMode === "pickup") pickup.checked = true;
 })();`;
 
-/** Places the cart column where it shows (after the form on wide screens) and folds the phone summary. */
-export const CART_COLUMN_PLACE_SCRIPT = `(function () {
+/**
+ * Stands the lines and Place order where they show, before first paint: on a phone the lines before the form and the
+ * button at the page's foot; on a wide screen both in the column beside the form, with the sums. So reading and
+ * keyboard order follow what is on screen at every width (WCAG 1.3.2, 2.4.3).
+ */
+export const CART_PLACE_SCRIPT = `(function () {
   var root = document.getElementById("cartPageRoot");
   var grid = root && root.querySelector("[data-cart-grid]");
-  var cart = document.getElementById("cartColumn");
+  var lines = document.getElementById("cartLines");
   var form = document.getElementById("checkoutPanel");
-  if (!grid || !cart || !form) return;
+  var aside = document.getElementById("cartAside");
+  var dock = root && root.querySelector('[data-part="dock"]');
+  var terms = root && root.querySelector("[data-cart-terms]");
+  if (!grid || !lines || !form || !aside || !dock) return;
   var wide = window.matchMedia("(min-width: 64rem)");
   var place = function () {
-    var after = cart.previousElementSibling === form;
-    if (wide.matches === after) return;
+    if ((lines.parentNode === aside) === wide.matches) return;
     var focused = document.activeElement;
-    if (wide.matches) grid.appendChild(cart);
-    else grid.insertBefore(cart, form);
-    if (focused && focused !== document.activeElement && cart.contains(focused)) focused.focus({ preventScroll: true });
+    if (wide.matches) {
+      aside.insertBefore(lines, aside.firstChild);
+      // What must be agreed to comes before the button it holds back.
+      if (terms) aside.appendChild(terms);
+      aside.appendChild(dock);
+    } else {
+      grid.insertBefore(lines, form);
+      if (terms) root.appendChild(terms);
+      root.appendChild(dock);
+    }
+    if (focused && focused !== document.activeElement && root.contains(focused)) focused.focus({ preventScroll: true });
   };
   place();
   if (wide.addEventListener) wide.addEventListener("change", place);
-  root.dataset.summary = "closed";
-  var toggle = document.getElementById("orderSummaryToggle");
-  if (toggle) toggle.setAttribute("aria-expanded", "false");
-})();`;
-
-/** Folds the phone summary when the cart sits on top. */
-export const CART_SUMMARY_FOLD_SCRIPT = `(function () {
-  var root = document.getElementById("cartPageRoot");
-  if (!root) return;
-  root.dataset.summary = "closed";
-  var toggle = document.getElementById("orderSummaryToggle");
-  if (toggle) toggle.setAttribute("aria-expanded", "false");
 })();`;
 
 /**
- * The controls that work before the page scripts load: the phone summary's
- * "Show order summary" bar and the delivery or pickup choice. One delegated
+ * The controls that work before the page scripts load: the bar that opens the
+ * folded lines and the delivery or pickup choice. One delegated
  * listener each, installed as the page root opens.
  */
 export const CART_EARLY_CONTROLS_SCRIPT = `(function () {
