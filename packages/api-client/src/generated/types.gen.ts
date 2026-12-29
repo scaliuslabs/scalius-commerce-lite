@@ -59379,6 +59379,10 @@ export type GetApiV1AdminNavigationResourcesData = {
     path?: never;
     query: {
         type: 'page' | 'category' | 'collection' | 'product';
+        /**
+         * Of pages, only blog posts (article) or only the rest (page).
+         */
+        contentType?: 'page' | 'article';
         q?: string;
         cursor?: string;
         limit?: number;

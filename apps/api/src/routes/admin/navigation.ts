@@ -154,6 +154,7 @@ const listResourcesRoute = createRoute({
     request: {
         query: z.object({
             type: navigationResourceTypeSchema,
+            contentType: z.enum(["page", "article"]).optional().openapi({ description: "Of pages, only blog posts (article) or only the rest (page)." }),
             q: z.string().trim().max(100).optional().default(""),
             cursor: z.string().optional(),
             limit: z.coerce.number().int().min(1).max(100).optional().default(20),
@@ -177,6 +178,7 @@ app.openapi(listResourcesRoute, async (c) => {
         : undefined;
     const result = await listNavigationResources(db, {
         type: query.type,
+        contentType: query.contentType,
         query: query.q,
         cursor: decodedCursor,
         limit: query.limit,

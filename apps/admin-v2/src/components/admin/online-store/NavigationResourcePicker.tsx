@@ -5,6 +5,7 @@ import { cn } from "@scalius/shared/utils";
 import { useDebounce } from "~/hooks/use-debounce";
 import { navigationResourcesQueryOptions } from "~/lib/api-query-options/navigation";
 import type {
+  NavigationContentType,
   NavigationResourceOption,
   NavigationResourceType,
 } from "~/lib/api-query-options/navigation";
@@ -37,6 +38,8 @@ export const LandingPageLinks = createContext<ReadonlyArray<{ slug: string; titl
 interface NavigationResourcePickerProps {
   id: string;
   type: NavigationResourceType;
+  /** Of pages, only blog posts or only the rest. */
+  contentType?: NavigationContentType;
   /** Let the merchant switch between these kinds inside the picker. */
   types?: NavigationResourceType[];
   value: string;
@@ -59,6 +62,7 @@ function uniqueOptions(pages: Array<{ items: NavigationResourceOption[] }>): Nav
 export function NavigationResourcePicker({
   id,
   type: initialType,
+  contentType,
   types,
   value,
   fallbackLabel,
@@ -74,6 +78,7 @@ export function NavigationResourcePicker({
   const resourceQuery = useInfiniteQuery({
     ...navigationResourcesQueryOptions({
       type,
+      contentType,
       query: debouncedSearch,
       limit: RESOURCE_PAGE_SIZE,
       selectedId: value || undefined,
@@ -83,7 +88,7 @@ export function NavigationResourcePicker({
   const landingPages = useContext(LandingPageLinks);
   const options = useMemo(() => {
     const words = debouncedSearch.toLowerCase();
-    const landing = type === "page" ? landingPages.filter((page) => page.title.toLowerCase().includes(words) || page.slug.includes(words)) : [];
+    const landing = type === "page" && !contentType ? landingPages.filter((page) => page.title.toLowerCase().includes(words) || page.slug.includes(words)) : [];
     return [
       ...landing.map((page): NavigationResourceOption => ({ id: `${LANDING_PAGE_OPTION}${page.slug}`, name: page.title, type: "page", url: `/pages/${page.slug}`, available: true })),
       ...uniqueOptions(resourceQuery.data?.pages ?? []),

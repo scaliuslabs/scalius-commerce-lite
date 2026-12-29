@@ -35,6 +35,8 @@ export interface NavigationResourcePage {
 
 export interface ListNavigationResourcesInput {
   type: NavigationResourceType;
+  /** Of pages, only the blog's posts ("article") or only the rest ("page"). */
+  contentType?: "page" | "article";
   query?: string;
   cursor?: NavigationResourceCursor;
   limit?: number;
@@ -131,6 +133,7 @@ async function listReadyResources(
       .where(and(
         isNull(pages.deletedAt),
         eq(pages.isPublished, true),
+        input.contentType ? eq(pages.contentType, input.contentType) : undefined,
         afterResourceCursor(pages.title, pages.id, input.cursor),
         query ? searchMatch(db, "pages", query) : undefined,
       ))

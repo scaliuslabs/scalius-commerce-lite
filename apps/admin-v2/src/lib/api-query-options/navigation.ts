@@ -36,22 +36,25 @@ export interface NavigationPlacementSetting {
 export type NavigationResourceOption =
   ApiResult<typeof getApiV1AdminNavigationResources>["items"][number];
 export type NavigationResourceType = NavigationResourceOption["type"];
+/** Of pages, only the blog's posts or only the rest. */
+export type NavigationContentType = NonNullable<NonNullable<Parameters<typeof getApiV1AdminNavigationResources>[0]>["query"]>["contentType"];
 export type NavigationItemDraft = Omit<
   ApiBody<typeof postApiV1AdminNavigationMenusByMenuIdItems>,
   "expectedRevision" | "parentId"
 >;
 
 /** The store's first one of a kind (a product, a collection) that shoppers can open; null when it has none. */
-export const firstNavigationResourceQueryOptions = (type: NavigationResourceType) => queryOptions({
-  queryKey: [...queryKeys.navigation.resources({ type, query: "", limit: 1, selectedId: undefined }), "first"] as const,
+export const firstNavigationResourceQueryOptions = ({ type, contentType }: { type: NavigationResourceType; contentType?: NavigationContentType }) => queryOptions({
+  queryKey: [...queryKeys.navigation.resources({ type, contentType, query: "", limit: 1, selectedId: undefined }), "first"] as const,
   queryFn: async () => {
-    const { items } = await apiData(getApiV1AdminNavigationResources({ query: { type, q: "", limit: 1 } }));
+    const { items } = await apiData(getApiV1AdminNavigationResources({ query: { type, contentType, q: "", limit: 1 } }));
     return items.find((item) => item.available) ?? null;
   },
 });
 
 export const navigationResourcesQueryOptions = (input: {
   type: NavigationResourceType;
+  contentType?: NavigationContentType;
   query?: string;
   limit?: number;
   selectedId?: string;
@@ -63,6 +66,7 @@ export const navigationResourcesQueryOptions = (input: {
   return infiniteQueryOptions({
     queryKey: queryKeys.navigation.resources({
       type: input.type,
+      contentType: input.contentType,
       query,
       limit,
       selectedId,
@@ -70,6 +74,7 @@ export const navigationResourcesQueryOptions = (input: {
     queryFn: ({ pageParam }) => apiData(getApiV1AdminNavigationResources({
       query: {
         type: input.type,
+        contentType: input.contentType,
         q: query,
         limit,
         ...(pageParam ? { cursor: pageParam } : { selectedId }),
