@@ -12,7 +12,7 @@ import { formatCount } from "@/lib/store-time-zone";
 import { stopVideoFacade } from "./video-facade";
 
 /** The photos of the SKUs a choice still allows, "" for one without a photo of its own. */
-export type ProductPhotosEvent = CustomEvent<{ allowed: readonly string[] }>;
+type ProductPhotosEvent = CustomEvent<{ allowed: readonly string[] }>;
 export const PRODUCT_PHOTOS_EVENT = "product-photos";
 
 /** The longest a change waits for the next photo; until then the last one stays. */
