@@ -173,8 +173,9 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
     if (layerCache.has(el)) return layerCache.get(el);
     const style = styleOf(el);
     const box = boxOf(el);
+    // (An open panel of a bar, a filter's or a menu's, is one when it paints its own ground: without one its words lie on others.)
     const floats = style.position === "fixed" || style.position === "sticky" || el.matches("dialog,[popover],[role=dialog],[role=menu],[role=listbox]")
-      || (style.position === "absolute" && paints(el) && box.w * box.h > W * H * 0.2);
+      || (style.position === "absolute" && paints(el) && (box.w * box.h > W * H * 0.2 || (Number(style.zIndex) > 0 && el.parentElement?.matches("details[open]"))));
     const value = floats ? el : el.parentElement ? layerOf(el.parentElement) : null;
     layerCache.set(el, value);
     return value;
@@ -629,10 +630,10 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
   }
 
   if ((page === "home" || page === "landing") && touch && state === "top" && scrollY < 2) {
-    // An opening with a photo and a button: the button is why it is there.
+    // An opening with a photo and a button: the button is why it is there. A product card's button is the card's, not the opening's.
     const opening = [...document.querySelectorAll("main section, main [data-section-id]")].find((el) => seen(el) && boxOf(el).h > 80);
     const photo = opening && [...opening.querySelectorAll("img,video")].some((el) => seen(el) && boxOf(el).w > W * 0.7 && boxOf(el).h > 150);
-    const button = photo && controls.find((el) => opening.contains(el) && el.matches("a,button") && paints(el) && boxOf(el).h >= 36 && boxOf(el).h < 80 && /\p{L}/u.test(el.textContent ?? ""));
+    const button = photo && controls.find((el) => opening.contains(el) && !el.closest(".product-card,.noor-card") && el.matches("a,button") && paints(el) && boxOf(el).h >= 36 && boxOf(el).h < 80 && /\p{L}/u.test(el.textContent ?? ""));
     if (button && !bar && boxOf(button).b > H + 1) add("next-step-hidden", button, `The opening's button "${words(button)}" ends ${Math.round(boxOf(button).b - H)} px below the first ${W} x ${H} px screen.`);
   }
 
@@ -673,9 +674,11 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
   // ── hole: a tall empty band between two parts of the page ──
   if (state !== "loading") {
     const main = document.querySelector("main") ?? document.body;
+    // A bar at the screen's edge is not a part of the page's own order.
+    const docked = (el) => { for (let node = el; node && node !== main; node = node.parentElement) if (styleOf(node).position === "fixed") return true; return false; };
     const spans = [
-      ...texts.filter((text) => main.contains(text.el) && !clipsOf(text.el).length).flatMap((text) => text.visible.map(({ part }) => [part.t, part.b])),
-      ...[...main.querySelectorAll("*")].filter((el) => seen(el) && (paints(el) || el.matches("img,video,svg,iframe,input")) && boxOf(el).w > 8 && boxOf(el).h > 1 && boxOf(el).h < (el.matches("img,video,iframe") ? Infinity : 480)).map((el) => { const part = visiblePart(boxOf(el), el); return [part.t, part.b]; }),
+      ...texts.filter((text) => main.contains(text.el) && !docked(text.el)).flatMap((text) => text.visible.map(({ part }) => [part.t, part.b])),
+      ...[...main.querySelectorAll("*")].filter((el) => seen(el) && !docked(el) && (paints(el) || el.matches("img,video,svg,iframe,input")) && boxOf(el).w > 8 && boxOf(el).h > 1 && boxOf(el).h < (el.matches("img,video,iframe") ? Infinity : 480)).map((el) => { const part = visiblePart(boxOf(el), el); return [part.t, part.b]; }),
     ].filter(([t, b]) => b > t).sort((a, b) => a[0] - b[0]);
     let end = spans[0]?.[1] ?? 0;
     const limit = W < 768 ? 140 : 200;
@@ -687,7 +690,9 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
       return style.overflowX !== "visible" && el.scrollWidth > el.clientWidth + 20 && el.childElementCount > 1 || el.matches("[aria-roledescription=carousel],[data-carousel-type]") ? [boxOf(el)] : [];
     });
     for (const [t, b] of spans) {
-      if (t - end > limit && !filled.some((box) => box.t <= end + 4 && box.b >= t - 4)) add("hole", main, `${Math.round(t - end)} px of nothing.`, { l: 0, t: end, r: W, b: t });
+      // Only what no such room covers is empty.
+      const from = Math.max(end, ...filled.filter((box) => box.t <= end + 4).map((box) => Math.min(box.b, t)));
+      if (t - from > limit) add("hole", main, `${Math.round(t - from)} px of nothing.`, { l: 0, t: from, r: W, b: t });
       end = Math.max(end, b);
     }
   }
@@ -732,7 +737,7 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
   });
   const fading = (part) => fades.some((fade) => part.l < fade.r && part.r > fade.l && part.t < fade.b && part.b > fade.t);
   const sampleTexts = texts.filter((text) => !disabled(text.el) && text.visible.length > 0).flatMap((text) => {
-    const part = text.visible.find((line) => onScreen(line.part) && !fading(line.part) && onTop(text.el, (line.part.l + line.part.r) / 2, (line.part.t + line.part.b) / 2) === true)?.part;
+    const part = text.visible.find((line) => onScreen(line.part) && !fading(line.part) && [line.part.l + 1, (line.part.l + line.part.r) / 2, line.part.r - 1].every((x) => onTop(text.el, x, (line.part.t + line.part.b) / 2) === true))?.part;
     if (!part) return [];
     const color = rgba(text.style.color);
     return [{ ...report(text.el), what: text.text.slice(0, 48), rect: toView(part), color: [...color.slice(0, 3), color[3] * opacityOf(text.el)], need: text.size >= 24 || (text.size >= 18.6 && text.weight >= 700) || !/[\p{L}\p{N}]/u.test(text.text) ? 3 : 4.5 }];
