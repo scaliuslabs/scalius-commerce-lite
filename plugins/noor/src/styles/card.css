@@ -38,6 +38,7 @@
 /* Its words end above the round button. */
 .noor-table:has(~ .noor-card-add) .noor-plate { padding-block-end: 3.25rem; }
 /* As large as the frame lets two words stand on a line. */
+@container (max-width: 9rem) { .noor-plate { font-size: var(--n-14); } }
 @container (min-width: 11rem) { .noor-plate { font-size: var(--n-20); } }
 @container (min-width: 16rem) { .noor-plate { font-size: var(--n-28); } }
 
@@ -81,6 +82,17 @@
 /* Other apps' badges (the product_card.badges slot): the photo's top end corner. */
 .noor-card-apps { position: absolute; inset-block-start: 0.75rem; inset-inline-end: 0.75rem; z-index: 2; display: flex; flex-direction: column; align-items: flex-end; gap: 0.25rem; pointer-events: none; }
 
+/* The store's list of results, and its rows on phones: the photo beside its words, as wide as the store's own card draws it. */
+.product-grid-frame[data-catalog-results="list"] .noor-card { flex-direction: row; gap: 1rem; padding-block-end: 0; }
+.product-grid-frame[data-catalog-results="list"] .noor-card > .noor-card-media { flex: none; align-self: flex-start; inline-size: var(--listing-row-media, 40%); }
+.product-grid-frame[data-catalog-results="list"] .noor-card > .noor-card-body { flex: 1; min-inline-size: 0; align-content: start; }
+.product-grid-frame[data-catalog-results="list"] .noor-card-button { justify-self: start; inline-size: auto; }
+@container product-grid (width < 36rem) {
+  .product-grid[data-phone-layout="list-row"] .noor-card { flex-direction: row; gap: 1rem; padding-block-end: 0; }
+  .product-grid[data-phone-layout="list-row"] .noor-card > .noor-card-media { flex: none; align-self: flex-start; inline-size: var(--card-row-media, 7.5rem); }
+  .product-grid[data-phone-layout="list-row"] .noor-card > .noor-card-body { flex: 1; min-inline-size: 0; align-content: start; }
+}
+
 /* Grids and rows of cards */
 .noor-products.is-grid {
   display: grid;
@@ -105,7 +117,7 @@
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scroll-snap-type: x mandatory;
- 
+
 }
 .noor-rail [data-track] > * { scroll-snap-align: start; min-inline-size: 0; }
 /* The row cuts what leaves it, so a ring in it is drawn inside. */
