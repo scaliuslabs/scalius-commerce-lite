@@ -1874,6 +1874,19 @@ export type StorefrontCartValidation = {
             id: string;
             name: string;
             description: string | null;
+            /**
+             * The delivery days an order placed now is promised; the order keeps its own. Null: the method promises none.
+             */
+            expectedDelivery: {
+                /**
+                 * The earliest day (`YYYY-MM-DD`, the store's calendar).
+                 */
+                from: string;
+                /**
+                 * The latest day (`YYYY-MM-DD`, the store's calendar): name it with `from`, never `from` alone.
+                 */
+                by: string;
+            } | null;
             baseAmountMinor: number;
             feeWaived: boolean;
         };
@@ -2258,6 +2271,19 @@ export type StorefrontCheckoutQuote = {
         id: string;
         name: string;
         description: string | null;
+        /**
+         * The delivery days an order placed now is promised; the order keeps its own. Null: the method promises none.
+         */
+        expectedDelivery: {
+            /**
+             * The earliest day (`YYYY-MM-DD`, the store's calendar).
+             */
+            from: string;
+            /**
+             * The latest day (`YYYY-MM-DD`, the store's calendar): name it with `from`, never `from` alone.
+             */
+            by: string;
+        } | null;
         baseAmountMinor: number;
         feeWaived: boolean;
     } | null;
@@ -6736,6 +6762,19 @@ export type ShippingRate = {
      */
     pickupAddress: string | null;
     pickupHours: string | null;
+    /**
+     * How many days the delivery takes; buyers read the dates it makes. Null: nothing is promised.
+     */
+    deliveryDays: {
+        /**
+         * Calendar days after the day of the order it arrives at the earliest.
+         */
+        from: number;
+        /**
+         * Calendar days after the day of the order it arrives at the latest (0 is the same day).
+         */
+        to: number;
+    } | null;
     /**
      * Only an active rate is offered at checkout.
      */
@@ -18321,7 +18360,16 @@ export type GetApiV1CustomerAuthOrdersResponses = {
                 paymentStatus: string;
                 paymentMethod: string;
                 fulfillmentStatus: string;
-                expectedDelivery?: string | null;
+                expectedDelivery?: {
+                    /**
+                     * The earliest day (`YYYY-MM-DD`, the store's calendar).
+                     */
+                    from: string;
+                    /**
+                     * The latest day (`YYYY-MM-DD`, the store's calendar): name it with `from`, never `from` alone.
+                     */
+                    by: string;
+                } | null;
                 shippingAddress: string | null;
                 shippingAddressLine2: string | null;
                 shippingCountryCode: string | null;
@@ -19726,7 +19774,16 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                     overdue: boolean;
                 } | null;
                 fulfillmentStatus: string;
-                expectedDelivery: string | null;
+                expectedDelivery: {
+                    /**
+                     * The earliest day (`YYYY-MM-DD`, the store's calendar).
+                     */
+                    from: string;
+                    /**
+                     * The latest day (`YYYY-MM-DD`, the store's calendar): name it with `from`, never `from` alone.
+                     */
+                    by: string;
+                } | null;
                 shippingAddress: string | null;
                 shippingAddressLine2: string | null;
                 shippingCountryCode: string | null;
@@ -23949,6 +24006,72 @@ export type DeleteApiV1CustomerAuthPaymentMethodsByMethodIdResponses = {
 
 export type DeleteApiV1CustomerAuthPaymentMethodsByMethodIdResponse = DeleteApiV1CustomerAuthPaymentMethodsByMethodIdResponses[keyof DeleteApiV1CustomerAuthPaymentMethodsByMethodIdResponses];
 
+export type GetApiV1CustomerAuthQuantityPricesData = {
+    body?: never;
+    path?: never;
+    query: {
+        productId: string;
+        /**
+         * The page's presence (`en-in`); left out at the store's root.
+         */
+        presence?: string;
+    };
+    url: '/api/v1/customer-auth/quantity-prices';
+};
+
+export type GetApiV1CustomerAuthQuantityPricesErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1CustomerAuthQuantityPricesError = GetApiV1CustomerAuthQuantityPricesErrors[keyof GetApiV1CustomerAuthQuantityPricesErrors];
+
+export type GetApiV1CustomerAuthQuantityPricesResponses = {
+    /**
+     * The buyer's own prices
+     */
+    200: {
+        success: true;
+        data: {
+            currencyCode: string;
+            variants: Array<{
+                variantId: string;
+                quantityPrices: Array<{
+                    minQuantity: number;
+                    /**
+                     * One unit, in major units of the page's currency.
+                     */
+                    price: number;
+                }>;
+            }>;
+        };
+    };
+};
+
+export type GetApiV1CustomerAuthQuantityPricesResponse = GetApiV1CustomerAuthQuantityPricesResponses[keyof GetApiV1CustomerAuthQuantityPricesResponses];
+
 export type GetApiV1CheckoutLanguagesActiveData = {
     body?: never;
     path?: never;
@@ -25043,6 +25166,32 @@ export type GetApiV1ShippingMethodsResponses = {
                 pickupAddress: string | null;
                 pickupHours: string | null;
                 description: string | null;
+                /**
+                 * How many days the delivery takes; null: nothing is promised (always for pickup).
+                 */
+                deliveryDays: {
+                    /**
+                     * Calendar days after the day of the order it arrives at the earliest.
+                     */
+                    from: number;
+                    /**
+                     * Calendar days after the day of the order it arrives at the latest (0 is the same day).
+                     */
+                    to: number;
+                } | null;
+                /**
+                 * The same as dates, for an order placed today in the store's time zone.
+                 */
+                expectedDelivery: {
+                    /**
+                     * The earliest day (`YYYY-MM-DD`, the store's calendar).
+                     */
+                    from: string;
+                    /**
+                     * The latest day (`YYYY-MM-DD`, the store's calendar): name it with `from`, never `from` alone.
+                     */
+                    by: string;
+                } | null;
                 isActive: boolean;
                 sortOrder: number;
                 createdAt: string | null;
@@ -26152,6 +26301,16 @@ export type GetApiV1ProductsBySlugSectionsBySectionResponses = {
                 discountPercentage: number | null;
                 discountAmount: number | null;
                 /**
+                 * What one unit costs from more units of this SKU on, as the cart charges it in the page's market: each quantity where the price changes, fewest first (a price list's quantity breaks). Below the first, `price` with its discount holds. Empty when the quantity changes nothing, and for a kit. A signed-in buyer's own prices: `GET /customer-auth/quantity-prices`.
+                 */
+                quantityPrices: Array<{
+                    minQuantity: number;
+                    /**
+                     * One unit, in major units of the page's currency.
+                     */
+                    price: number;
+                }>;
+                /**
                  * What the SKU is: `physical` (shipped or picked up), `digital`, or `service` (performed, nothing delivered).
                  */
                 fulfillmentKind: 'physical' | 'digital' | 'service';
@@ -26525,6 +26684,16 @@ export type GetApiV1ProductsBySlugResponses = {
                 discountType: string | null;
                 discountPercentage: number | null;
                 discountAmount: number | null;
+                /**
+                 * What one unit costs from more units of this SKU on, as the cart charges it in the page's market: each quantity where the price changes, fewest first (a price list's quantity breaks). Below the first, `price` with its discount holds. Empty when the quantity changes nothing, and for a kit. A signed-in buyer's own prices: `GET /customer-auth/quantity-prices`.
+                 */
+                quantityPrices: Array<{
+                    minQuantity: number;
+                    /**
+                     * One unit, in major units of the page's currency.
+                     */
+                    price: number;
+                }>;
                 /**
                  * What the SKU is: `physical` (shipped or picked up), `digital`, or `service` (performed, nothing delivered).
                  */
@@ -27796,6 +27965,16 @@ export type PostApiV1OrdersLookupStatusResponses = {
                 requiresShipping: boolean;
                 shippingMethodKind: string | null;
                 shippingMethodName: string | null;
+                expectedDelivery: {
+                    /**
+                     * The earliest day (`YYYY-MM-DD`, the store's calendar).
+                     */
+                    from: string;
+                    /**
+                     * The latest day (`YYYY-MM-DD`, the store's calendar): name it with `from`, never `from` alone.
+                     */
+                    by: string;
+                } | null;
                 currencyCode: string | null;
                 currencyDecimalPlaces: number;
                 subtotal: number;
@@ -29117,6 +29296,16 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                 shippingMethodId: string | null;
                 shippingMethodName: string | null;
                 shippingMethodDescription: string | null;
+                expectedDelivery: {
+                    /**
+                     * The earliest day (`YYYY-MM-DD`, the store's calendar).
+                     */
+                    from: string;
+                    /**
+                     * The latest day (`YYYY-MM-DD`, the store's calendar): name it with `from`, never `from` alone.
+                     */
+                    by: string;
+                } | null;
                 shippingMethodBaseAmountMinor: number | null;
                 shippingFeeWaived: boolean | null;
                 discountAmountMinor: number | null;
@@ -32313,6 +32502,16 @@ export type PatchApiV1AdminResourcesOrdersByIdResponses = {
                     methodId: string;
                     methodName: string;
                     methodDescription: string | null;
+                    deliveryDays: {
+                        /**
+                         * Calendar days after the day of the order it arrives at the earliest.
+                         */
+                        from: number;
+                        /**
+                         * Calendar days after the day of the order it arrives at the latest (0 is the same day).
+                         */
+                        to: number;
+                    } | null;
                     /**
                      * The fee before its free-delivery amount. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
                      */
@@ -39836,7 +40035,7 @@ export type PostApiV1AdminResourcesShippingZonesData = {
              */
             fallbackFeeMinor?: number | null;
             /**
-             * A line under the name, such as the delivery promise.
+             * A line under the name. For how long it takes use `deliveryDays`: buyers then read dates.
              */
             description?: string | null;
             /**
@@ -39847,6 +40046,19 @@ export type PostApiV1AdminResourcesShippingZonesData = {
              * Local pickup only (zone `pickup`): when buyers can collect.
              */
             pickupHours?: string | null;
+            /**
+             * Deliveries only: calendar days after the day of the order in the store's time zone, packing, weekends and holidays counted in (0 is the same day). Buyers read dates ("2 to 4 January") on the product page, at checkout and in their messages, and the order keeps them. Null: nothing is promised.
+             */
+            deliveryDays?: {
+                /**
+                 * The earliest day it arrives; the same number as `to` names one day.
+                 */
+                from: number;
+                /**
+                 * The latest day it arrives.
+                 */
+                to: number;
+            } | null;
             /**
              * Offered at checkout; a new rate is active unless false.
              */
@@ -40107,7 +40319,7 @@ export type PatchApiV1AdminResourcesShippingZonesByIdData = {
              */
             fallbackFeeMinor?: number | null;
             /**
-             * A line under the name, such as the delivery promise.
+             * A line under the name. For how long it takes use `deliveryDays`: buyers then read dates.
              */
             description?: string | null;
             /**
@@ -40118,6 +40330,19 @@ export type PatchApiV1AdminResourcesShippingZonesByIdData = {
              * Local pickup only (zone `pickup`): when buyers can collect.
              */
             pickupHours?: string | null;
+            /**
+             * Deliveries only: calendar days after the day of the order in the store's time zone, packing, weekends and holidays counted in (0 is the same day). Buyers read dates ("2 to 4 January") on the product page, at checkout and in their messages, and the order keeps them. Null: nothing is promised.
+             */
+            deliveryDays?: {
+                /**
+                 * The earliest day it arrives; the same number as `to` names one day.
+                 */
+                from: number;
+                /**
+                 * The latest day it arrives.
+                 */
+                to: number;
+            } | null;
             /**
              * Offered at checkout; a new rate is active unless false.
              */
@@ -81315,6 +81540,16 @@ export type PostApiV1AdminOrdersByIdAmendmentsPreviewResponses = {
                     methodId: string;
                     methodName: string;
                     methodDescription: string | null;
+                    deliveryDays: {
+                        /**
+                         * Calendar days after the day of the order it arrives at the earliest.
+                         */
+                        from: number;
+                        /**
+                         * Calendar days after the day of the order it arrives at the latest (0 is the same day).
+                         */
+                        to: number;
+                    } | null;
                     /**
                      * The fee before its free-delivery amount. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
                      */
@@ -82418,6 +82653,16 @@ export type GetApiV1AdminOrdersByIdResponses = {
             shippingMethodId: string | null;
             shippingMethodName: string | null;
             shippingMethodDescription: string | null;
+            expectedDelivery: {
+                /**
+                 * The earliest day (`YYYY-MM-DD`, the store's calendar).
+                 */
+                from: string;
+                /**
+                 * The latest day (`YYYY-MM-DD`, the store's calendar): name it with `from`, never `from` alone.
+                 */
+                by: string;
+            } | null;
             shippingMethodBaseAmountMinor: number | null;
             shippingFeeWaived: boolean | null;
             discountAmountMinor: number | null;
@@ -82867,6 +83112,16 @@ export type PutApiV1AdminOrdersByIdDetailsResponses = {
                     methodId: string;
                     methodName: string;
                     methodDescription: string | null;
+                    deliveryDays: {
+                        /**
+                         * Calendar days after the day of the order it arrives at the earliest.
+                         */
+                        from: number;
+                        /**
+                         * Calendar days after the day of the order it arrives at the latest (0 is the same day).
+                         */
+                        to: number;
+                    } | null;
                     /**
                      * The fee before its free-delivery amount. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
                      */

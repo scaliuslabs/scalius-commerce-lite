@@ -151,6 +151,11 @@ export interface CatalogCopy {
     remove: (label: string) => string;
   };
   product: {
+    /** One line of the unit prices by quantity: "From 10: ৳380 each". */
+    quantityPrice: (quantity: string, price: string) => string;
+    /** A signed-in buyer's own price for one unit, where it is not the page's. */
+    yourPrice: (price: string) => string;
+    quantityPrices: string;
     increaseQuantity: string;
     decreaseQuantity: string;
     /** The legend of an app's ways to buy (a subscription) beside a one-time purchase. */
@@ -405,6 +410,9 @@ const EN: CatalogCopy = {
     remove: (label) => `Remove ${label} filter`,
   },
   product: {
+    quantityPrice: (quantity, price) => `From ${quantity}: ${price} each`,
+    yourPrice: (price) => `Your price: ${price}`,
+    quantityPrices: "Price by quantity",
     increaseQuantity: "Increase quantity",
     decreaseQuantity: "Decrease quantity",
     purchaseOptions: "How to buy",
@@ -637,6 +645,9 @@ const BN: CatalogCopy = {
     remove: (label) => `${label} ফিল্টার সরান`,
   },
   product: {
+    quantityPrice: (quantity, price) => `${quantity}টি থেকে: প্রতিটি ${price}`,
+    yourPrice: (price) => `আপনার দাম: ${price}`,
+    quantityPrices: "পরিমাণ অনুযায়ী দাম",
     increaseQuantity: "পরিমাণ বাড়ান",
     decreaseQuantity: "পরিমাণ কমান",
     purchaseOptions: "কীভাবে কিনবেন",
