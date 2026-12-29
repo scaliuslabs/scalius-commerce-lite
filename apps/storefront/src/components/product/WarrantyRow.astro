@@ -1,6 +1,6 @@
 ---
-// Owned by B5 (warranty): the buy box's warranty trust row, under DeliveryFacts
-// and styled like it: "1 year brand warranty · 7-day replacement". It opens the
+// The warranty's line among the lines under the buttons (ProductLines.astro):
+// "1 year brand warranty · 7-day replacement". It opens the
 // terms in place (a `details` element, so it works without JavaScript): the
 // policy's name, its terms and how a claim works. Nothing without a policy.
 //
@@ -12,9 +12,6 @@
 // another; when every SKU shares one warranty there is no map (its one row
 // stays as drawn, whatever the choice). The markers are
 // host-only (`data-sx-*`: app markup in the buy box never carries them).
-//
-// Mount (ProductBuyBox.astro, in ProductSummary's `after-actions` slot):
-//   <WarrantyRow slot="after-actions" product={product} variants={variants} initialVariantId={id} copy={copy} />
 import Icon from "@/components/icons/Icon.astro";
 import type { Product, ProductVariant } from "@/lib/api";
 import { ENGLISH_CHECKOUT_LANGUAGE_DATA, type CheckoutLanguageData } from "@scalius/shared/checkout-language";
@@ -49,24 +46,19 @@ const summaryOf = (warranty: ProductWarrantyView) => warrantySummaryText(warrant
 
 {rows.length > 0 && (
   <div data-sx-warranty-rows data-sx-warranty-by-variant={byVariant} data-buy-part="warranty">
-  {rows.map(({ id, warranty, hidden }) => (
-  <details class="group mt-3 rounded-card border border-border bg-background" data-sx-warranty-row data-sx-warranty-id={id} hidden={hidden}>
-    <summary class="flex cursor-pointer list-none items-center gap-3 rounded-card px-3 py-2.5 transition-colors hover:bg-muted/40 [&::-webkit-details-marker]:hidden">
-      <span class="grid size-9 shrink-0 place-items-center rounded-full bg-muted text-foreground">
-        <Icon name="shield-check" class="size-4" aria-hidden="true" />
-      </span>
-      <span class="min-w-0 flex-1">
-        <span class="block text-sm font-semibold text-foreground">{summaryOf(warranty)}</span>
-        <span class="block text-sm text-muted-foreground">{copy.warrantyTermsText}</span>
-      </span>
-      <Icon name="chevron-down" class="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden="true" />
-    </summary>
-    <div class="space-y-2 border-t border-border px-3 py-3 text-sm">
-      <p class="font-normal text-foreground">{warranty.name}</p>
-      {warranty.terms && <p class="whitespace-pre-line text-muted-foreground">{warranty.terms}</p>}
-      <p class="text-muted-foreground">{copy.warrantyHowToClaimText}</p>
-    </div>
-  </details>
-  ))}
+    {rows.map(({ id, warranty, hidden }) => (
+      <details class="group" data-sx-warranty-row data-sx-warranty-id={id} hidden={hidden}>
+        <summary class="buy-line">
+          <Icon name="shield-check" class="buy-line-icon" aria-hidden="true" />
+          <span>{summaryOf(warranty)}</span>
+          <Icon name="chevron-down" class="buy-line-icon ms-auto group-open:rotate-180" aria-hidden="true" />
+        </summary>
+        <div class="space-y-pair ps-group pb-pair text-sm">
+          <p class="font-semibold">{warranty.name}</p>
+          {warranty.terms && <p class="whitespace-pre-line text-muted-foreground">{warranty.terms}</p>}
+          <p class="text-muted-foreground">{copy.warrantyHowToClaimText}</p>
+        </div>
+      </details>
+    ))}
   </div>
 )}

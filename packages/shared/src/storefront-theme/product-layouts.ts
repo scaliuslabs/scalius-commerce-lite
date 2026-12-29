@@ -12,7 +12,7 @@ export interface StorefrontProductLayoutSpec {
   photos: "one" | "pairs" | "column";
   /** Columns on a wide computer: photos and buying, or the buying in a card of its own beside the facts. */
   columns: 2 | 3;
-  /** The most a photo takes of a phone's height, in percent. */
+  /** The most the photos take of a phone's height, in percent, the small ones under them included. */
   phonePhoto: number;
   /** Small photos under the large one on a phone too, from five photos on. */
   phoneStrip: boolean;
@@ -31,7 +31,7 @@ export interface StorefrontProductLayoutSpec {
 export const STOREFRONT_PRODUCT_LAYOUTS = {
   /** Goods people compare. */
   facts: {
-    photos: "one", columns: 3, phonePhoto: 50, phoneStrip: true, facts: "table", rows: "below", button: "buy", sum: false,
+    photos: "one", columns: 3, phonePhoto: 46, phoneStrip: true, facts: "table", rows: "below", button: "buy", sum: false,
     starts: { quantity: true, secondButton: true, emi: true, whatsapp: false, fewFacts: { below: 3, use: "quick" } },
   },
   /** Small things bought without reading. */
@@ -41,17 +41,17 @@ export const STOREFRONT_PRODUCT_LAYOUTS = {
   },
   /** Things chosen by eye. */
   looks: {
-    photos: "pairs", columns: 2, phonePhoto: 50, phoneStrip: false, facts: "line", rows: "beside", button: "add", sum: false,
+    photos: "pairs", columns: 2, phonePhoto: 46, phoneStrip: false, facts: "line", rows: "beside", button: "add", sum: false,
     starts: { quantity: false, secondButton: false, emi: false, whatsapp: false },
   },
   /** One dear thing with a story. */
   stage: {
-    photos: "column", columns: 2, phonePhoto: 50, phoneStrip: true, facts: "line", rows: "beside", button: "add", sum: false,
+    photos: "column", columns: 2, phonePhoto: 46, phoneStrip: true, facts: "line", rows: "beside", button: "add", sum: false,
     starts: { quantity: false, secondButton: false, emi: false, whatsapp: true },
   },
   /** One product that is advertised. */
   order: {
-    photos: "one", columns: 2, phonePhoto: 50, phoneStrip: false, facts: "line", rows: "below", button: "buy", sum: true,
+    photos: "one", columns: 2, phonePhoto: 46, phoneStrip: false, facts: "line", rows: "beside", button: "buy", sum: true,
     starts: { quantity: true, secondButton: false, emi: false, whatsapp: true },
   },
 } as const satisfies Record<string, StorefrontProductLayoutSpec>;

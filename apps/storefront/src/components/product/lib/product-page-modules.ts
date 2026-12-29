@@ -1,5 +1,5 @@
 /**
- * Which below-the-fold modules the product page renders, in the template's
+ * What stands under the buying part of a product's page, in the template's
  * order (`resolved.blocks.product.below`). The theme's fit rule already
  * dropped modules the store has no data for; this drops the ones this
  * product has no data for, so nothing renders an empty box. Every module
@@ -13,9 +13,6 @@ import {
 } from "@scalius/shared/storefront-theme";
 import type { Product, ProductPageContentBlock, ProductRecommendations } from "@/lib/api";
 import { specificationText } from "@/lib/specification-text";
-
-/** Where a layout puts the features and the description. */
-export interface StorefrontBuyBoxLook { features: "list" | "none"; details: "buy-box" | "below" }
 
 /** Every module has a renderer; the type stays as the page's switch reads it. */
 export type RenderedProductModule = StorefrontProductModule;
@@ -37,27 +34,11 @@ export function compareSimilarProducts(
     .slice(0, COMPARE_SIMILAR_MAX);
 }
 
-/**
- * The page anchor (the module's element id) of each module the anchor bar's
- * Details link can lead to, in no particular order: the one map the module
- * renderer (ProductPageModule.astro) and the page's anchor bar share.
- */
-export const PRODUCT_MODULE_DETAIL_ANCHORS = {
-  spec_table: "specifications",
-  description: "description",
-  content_blocks: "content",
-} as const satisfies Partial<Record<StorefrontProductModule, string>>;
+/** Rows a key facts table shows beside the photo; under this many the facts are one line. */
+export const KEY_FACTS = { most: 6, least: 3 } as const;
 
-/** Most key-spec rows the key-attributes table shows (Amazon's top table). */
-export const KEY_ATTRIBUTES_MAX = 8;
-
-/**
- * A buy box with `details: "buy-box"` keeps the description beside the
- * gallery; the others render it full width in the module list.
- */
-export function descriptionInInfoColumn(look: StorefrontBuyBoxLook): boolean {
-  return look.details === "buy-box";
-}
+/** The modules that are rows which open; the rest are shelves of goods or the merchant's own sections. */
+const SHELVES: ReadonlySet<StorefrontProductModule> = new Set(["compare_similar", "related", "recently_viewed"]);
 
 export function renderedContentBlocks(product: Pick<Product, "contentBlocks">): ProductPageContentBlock[] {
   return (product.contentBlocks ?? []).filter((block) => RENDERED_CONTENT_BLOCK_TYPES.has(block.type));
@@ -69,45 +50,42 @@ function hasDescription(product: Product): boolean {
     (product.additionalInfo?.length ?? 0) > 0;
 }
 
+/**
+ * The rows and the shelves this product has something for. The rows come first,
+ * in the template's order, then the shelves in theirs: nothing leads away before
+ * the last answer.
+ */
 export function productPageModules(
   below: readonly StorefrontProductModule[],
   product: Product,
   context: {
-    look: StorefrontBuyBoxLook;
     hasRelated: boolean;
     /** Same-category products to compare with (`compareSimilarProducts`). */
     similar?: number;
-    /** The store's published policy pages. */
+    /** Delivery facts and the store's published policy pages. */
     policies?: number;
   },
-): RenderedProductModule[] {
-  const attributes = publicSpecificationRows(product.attributes ?? []);
+): { rows: RenderedProductModule[]; shelves: RenderedProductModule[] } {
   const has: Record<StorefrontProductModule, boolean> = {
-    description: hasDescription(product) && !descriptionInInfoColumn(context.look),
-    spec_table: attributes.length > 0,
-    sections: true,
+    description: hasDescription(product),
+    spec_table: publicSpecificationRows(product.attributes ?? []).length > 0,
     content_blocks: renderedContentBlocks(product).length > 0,
-    compare_similar: (context.similar ?? 0) > 0,
-    reviews: Boolean(product.reviews),
     policies: (context.policies ?? 0) > 0,
+    // A product nobody has judged yet says nothing about it.
+    reviews: ((product.reviews as { summary?: { count?: number } } | null)?.summary?.count ?? 0) > 0,
+    sections: true,
+    compare_similar: (context.similar ?? 0) > 0,
     related: context.hasRelated,
     // Filled from this browser's list after parsing; hidden while empty.
     recently_viewed: true,
   };
-  return below.filter((module) => has[module]);
+  const shown = below.filter((module) => has[module]);
+  return { rows: shown.filter((module) => !SHELVES.has(module)), shelves: shown.filter((module) => SHELVES.has(module)) };
 }
 
 /** Only saved specifications buyers can read; brand comes from the published brand record. */
 export function publicSpecificationRows(rows: NonNullable<Product["attributes"]>): NonNullable<Product["attributes"]> {
   return rows.filter((row) => row.name.trim() && row.value.trim() && row.name.trim().toLowerCase() !== "brand");
-}
-
-/**
- * Where the product's key features show, once: in the buy box, as Amazon's
- * "About this item" module, or at the top of the description.
- */
-export function featuresPlacement(look: StorefrontBuyBoxLook): "buy-box" | "description" {
-  return look.features !== "none" ? "buy-box" : "description";
 }
 
 /** Specification rows grouped by attribute group, in the order they arrive. */
@@ -123,16 +101,8 @@ export function groupSpecificationRows(
   return groups;
 }
 
-/**
- * Merchant highlights win; saved key specifications fill an otherwise empty
- * buy-box list. A row's `value` is its display text: a number already carries
- * its unit (the attribute codec), so it is never appended again.
- */
-export function buyBoxFeatures(product: Pick<Product, "features" | "attributes">, savedOnly = false): string[] {
-  if (product.features?.length) return product.features;
-  if (savedOnly) return [];
-  return publicSpecificationRows(product.attributes ?? [])
-    .filter((row) => row.keySpec)
-    .slice(0, 6)
-    .map((row) => `${row.name}: ${specificationText(row)}`);
+/** The key facts as one plain line, as a row of a list writes them: "8 GB · 256 GB · 6.7 in". */
+export function keyFactsLine(rows: NonNullable<Product["attributes"]>): string {
+  return rows.slice(0, KEY_FACTS.least).map(specificationText).join(" · ");
 }
+

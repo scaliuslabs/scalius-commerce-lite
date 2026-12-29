@@ -1,0 +1,258 @@
+---
+// The product page's one skeleton. The five layouts (product-layouts.ts) are
+// the same parts in the same order; only the columns differ, and all of them
+// are in the style below. On a phone: photos, the way up, the buying part, the
+// rows. From 768 photos and buying stand side by side; on a wide computer Facts
+// takes the buttons into a card of their own.
+import type { StorefrontProductLayoutId } from "@scalius/shared/storefront-theme";
+import Container from "@/components/ui/Container.astro";
+import Icon from "@/components/icons/Icon.astro";
+
+interface Props {
+  layout: StorefrontProductLayoutId;
+  /** The way up: home, then the categories above the product. The page's own name is no step of it. */
+  path: ReadonlyArray<{ title: string; url: string }>;
+  pathLabel: string;
+  mark?: string;
+  /** False for a product without a photo or video: the buying part stands alone. */
+  photos: boolean;
+}
+
+const { layout, path, pathLabel, mark, photos } = Astro.props;
+---
+
+<Container class="product-page" data-product-page data-product-layout={layout} data-bare={photos ? undefined : ""} data-theme-section-id={mark}>
+  <slot name="photos" />
+  <nav class="product-path" aria-label={pathLabel}>
+    <ol>
+      {path.map((step, index) => (
+        <li class:list={[index === 0 && "is-home"]}><a href={step.url} class="link">{step.title}</a>{index < path.length - 1 && <Icon name="chevron-right" class="size-3" aria-hidden="true" />}</li>
+      ))}
+    </ol>
+  </nav>
+  <slot name="buy" />
+  <slot name="rows" />
+</Container>
+
+<style is:global>
+  .product-page {
+    --product-gap: 2rem;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+  }
+
+  /* On a phone the photo begins the page, edge to edge. */
+  @media (max-width: 47.99rem) {
+    .product-page > .gallery {
+      margin-inline: calc(-1 * var(--theme-gutter));
+    }
+
+    .product-page[data-bare] {
+      padding-block-start: var(--theme-space-field);
+    }
+  }
+
+  .product-path {
+    min-inline-size: 0;
+    margin-block: var(--theme-space-field) var(--theme-space-tie);
+    font-size: var(--theme-text-small);
+    line-height: var(--theme-line-small);
+  }
+
+  .product-path > ol {
+    display: flex;
+    align-items: center;
+    gap: var(--theme-space-tie);
+    overflow-x: auto;
+    scrollbar-width: none;
+    white-space: nowrap;
+  }
+
+  .product-path li {
+    display: flex;
+    align-items: center;
+    gap: var(--theme-space-tie);
+    color: var(--muted-foreground);
+  }
+
+  /* 48 to press without a pixel more between the photo and the name. */
+  .product-path a {
+    position: relative;
+  }
+
+  .product-path a::before {
+    position: absolute;
+    inset: -0.875rem 0;
+    content: "";
+  }
+
+  /* Rows: a line above the first and under each. */
+  .product-rows:has(> *) {
+    border-block-start: 1px solid var(--border);
+  }
+
+  @media (max-width: 63.99rem) {
+    .product-path .is-home {
+      display: none;
+    }
+
+    .product-path:not(:has(li:not(.is-home))) {
+      display: none;
+    }
+
+    /* What floats over the page (an app's button, the consent strip) and what the keyboard reaches stay clear of the buy row. */
+    :root:has([data-buy-row]) {
+      --page-bottom-room: calc(4rem + var(--safe-area-inset-bottom, 0px));
+      scroll-padding-block-end: calc(5rem + var(--safe-area-inset-bottom, 0px));
+    }
+  }
+
+  @media (min-width: 48rem) {
+    .product-page {
+      grid-template-areas:
+        "path path"
+        "photos buy"
+        "rows rows";
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      column-gap: var(--product-gap);
+      padding-block-start: var(--theme-space-field);
+    }
+
+    .product-path {
+      grid-area: path;
+      margin-block: 0 var(--theme-space-field);
+    }
+
+    .product-page > .gallery {
+      grid-area: photos;
+      align-self: start;
+    }
+
+    .product-page > .buy {
+      grid-area: buy;
+      align-self: start;
+    }
+
+    .product-page > .product-rows {
+      grid-area: rows;
+      margin-block-start: var(--theme-section-gap);
+    }
+
+    .product-page[data-bare] {
+      grid-template-areas: "path" "buy" "rows";
+      grid-template-columns: minmax(0, 30rem);
+      justify-content: center;
+    }
+  }
+
+  @media (min-width: 64rem) {
+    .product-page {
+      --product-gap: 3rem;
+      --product-top: calc(var(--header-height, 0px) + 1rem);
+      grid-template-columns: minmax(0, 1fr) 27.5rem;
+    }
+
+    .product-page[data-product-layout="quick"] {
+      grid-template-columns: minmax(0, 30rem) 27.5rem;
+      justify-content: center;
+    }
+
+    .product-page[data-product-layout="order"] {
+      grid-template-columns: minmax(0, 37.5rem) 30rem;
+      justify-content: center;
+    }
+
+    .product-page[data-product-layout="facts"] {
+      --product-gap: 2rem;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+
+    /* The shorter column waits for the longer one. */
+    .product-page > .gallery[data-photos="one"] {
+      position: sticky;
+      inset-block-start: var(--product-top);
+    }
+
+    .product-page > .buy {
+      position: sticky;
+      inset-block-start: calc(var(--product-top) + var(--sticky-column-shift, 0px));
+    }
+  }
+
+  @media (min-width: 80rem) {
+    /* Photo, facts and choices, and a card for what it costs, when it comes and the buttons. */
+    .product-page[data-product-layout="facts"] {
+      grid-template-areas:
+        "path path path"
+        "photos main side"
+        "photos more side"
+        "rows rows side";
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) 18rem;
+      grid-template-rows: auto auto 1fr auto;
+    }
+
+    .product-page[data-product-layout="facts"][data-bare] {
+      grid-template-areas:
+        "path path"
+        "main side"
+        "more side"
+        "rows side";
+      grid-template-columns: minmax(0, 42.5rem) 18rem;
+      justify-content: center;
+    }
+
+    .product-page[data-product-layout="facts"] > .buy {
+      display: contents;
+    }
+
+    .product-page[data-product-layout="facts"] .buy-main {
+      grid-area: main;
+    }
+
+    .product-page[data-product-layout="facts"] .buy-more {
+      grid-area: more;
+      padding-block-start: var(--theme-space-group);
+    }
+
+    .product-page[data-product-layout="facts"] .buy-side {
+      position: sticky;
+      inset-block-start: var(--product-top);
+      display: grid;
+      grid-area: side;
+      align-self: start;
+      gap: var(--theme-space-inside);
+      padding: var(--theme-space-inside);
+      border: 1px solid var(--border);
+      border-radius: var(--theme-card-radius);
+    }
+
+    .product-page[data-product-layout="facts"] .buy-row {
+      position: static;
+      margin: 0;
+      padding: 0;
+    }
+
+    .product-page[data-product-layout="facts"] .buy-row::before {
+      content: none;
+    }
+
+    /* One over the other, the filled one first. */
+    .product-page[data-product-layout="facts"] .buy-box-ctas {
+      flex-direction: column;
+    }
+
+    .product-page[data-product-layout="facts"] .buy-box-ctas > button {
+      flex: none;
+      order: 0;
+    }
+
+    .product-page[data-product-layout="facts"] .buy-box-ctas > :not(.buy-quiet) {
+      order: -1;
+    }
+
+    .product-page[data-product-layout="facts"] .buy-contact {
+      margin-block-start: calc(var(--theme-space-pair) - var(--theme-space-inside));
+    }
+  }
+</style>

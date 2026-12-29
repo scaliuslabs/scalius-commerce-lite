@@ -62,3 +62,6 @@ export function offerBuyPath(productUrl: string): string | null {
   const match = /^\/products\/([^/?#]+)$/.exec(productUrl);
   return match ? `/buy/${match[1]}` : null;
 }
+
+/** On the document, once a signed-in buyer's own prices by quantity stand in the page: the price follows them. */
+export const QUANTITY_PRICES_EVENT = "quantity-prices";

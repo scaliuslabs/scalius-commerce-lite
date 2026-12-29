@@ -23,9 +23,12 @@ export interface BuyerInputsController {
   form: HTMLFormElement;
   values(): LinePropertyInput[];
   surchargeMinor(): number;
-  /** Shows a message under every field that needs one and focuses the first. */
-  validate(): BuyerInputsValidation;
+  /** Shows a message under every field that needs one and focuses the first; `focus` false leaves the keyboard where it is. */
+  validate(focus?: boolean): BuyerInputsValidation;
 }
+
+/** The counter shows from this share of the limit on. */
+const COUNT_FROM = 0.8;
 
 type FieldControl = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
 
@@ -73,7 +76,7 @@ export function initBuyerInputs(form: HTMLFormElement, onChange: () => void): Bu
     const element = control(key);
     if (note) {
       note.textContent = message;
-      note.classList.toggle("hidden", !message);
+      note.hidden = !message;
     }
     if (message) element?.setAttribute("aria-invalid", "true");
     else element?.removeAttribute("aria-invalid");
@@ -84,8 +87,11 @@ export function initBuyerInputs(form: HTMLFormElement, onChange: () => void): Bu
     const counter = container(key)?.querySelector<HTMLElement>("[data-buyer-input-counter]");
     const max = Number(element?.dataset.buyerInputMax);
     if (!element || !counter || !(max > 0)) return;
+    const used = characterCount(element.value);
     counter.textContent = counterText(copy, element.value, max);
-    const over = characterCount(element.value) > max;
+    // A number nobody asked for, until the end is near.
+    counter.hidden = used < max * COUNT_FROM;
+    const over = used > max;
     counter.classList.toggle("text-destructive", over);
     counter.classList.toggle("text-muted-foreground", !over);
   };
@@ -113,7 +119,7 @@ export function initBuyerInputs(form: HTMLFormElement, onChange: () => void): Bu
     form,
     values,
     surchargeMinor: () => buyerInputsSurchargeMinor(current(), values()),
-    validate() {
+    validate(focus = true) {
       for (const field of schema.fields) showError(field.key, "");
       let result = validateBuyerInputs(current(), values(), copy);
       // A file still uploading: the line waits for it (the picker carries the control's words).
@@ -126,7 +132,7 @@ export function initBuyerInputs(form: HTMLFormElement, onChange: () => void): Bu
       if (!result.ok) {
         for (const error of result.errors) showError(error.key, error.message);
         const first = focusable(result.errors[0]!.key);
-        if (first) {
+        if (first && focus) {
           container(result.errors[0]!.key)?.scrollIntoView({ behavior: "smooth", block: "center" });
           first.focus({ preventScroll: true });
         }

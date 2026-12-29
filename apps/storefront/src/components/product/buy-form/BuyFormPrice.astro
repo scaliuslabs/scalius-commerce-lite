@@ -16,12 +16,8 @@ interface Props {
 const { price, regularPrice, hasDiscount, discountBadge, fromTemplate } = Astro.props;
 ---
 
-<div class="buy-box-main-price flex flex-wrap items-baseline gap-x-2 gap-y-1" data-buy-part="price">
-  <p data-sx-buy="price" data-price-current class="product-price whitespace-nowrap type-price text-foreground" aria-live="polite" data-from-template={fromTemplate}>
-    {price}
-  </p>
-  <s data-sx-buy="regular-price" data-price-regular class:list={["product-original-price whitespace-nowrap text-sm text-muted-foreground", { hidden: !hasDiscount }]}>
-    {regularPrice}
-  </s>
-  <span data-sx-buy="discount" data-price-badge class:list={["discount-badge whitespace-nowrap rounded-control bg-primary/10 px-1.5 py-0.5 text-sm font-normal text-primary-ink", { hidden: !discountBadge }]}>{discountBadge ?? ""}</span>
+<div class="buy-box-main-price flex flex-wrap items-baseline gap-x-pair" data-buy-part="price">
+  <p data-sx-buy="price" data-price-current class="product-price whitespace-nowrap type-price" aria-live="polite" data-from-template={fromTemplate}>{price}</p>
+  <s data-sx-buy="regular-price" data-price-regular class="product-original-price whitespace-nowrap text-sm text-muted-foreground" hidden={!hasDiscount}>{regularPrice}</s>
+  <span data-sx-buy="discount" data-price-badge class="discount-badge whitespace-nowrap text-sm font-semibold text-sale" dir="ltr" hidden={!discountBadge}>{discountBadge ?? ""}</span>
 </div>

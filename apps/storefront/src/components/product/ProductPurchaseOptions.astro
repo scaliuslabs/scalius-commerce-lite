@@ -23,8 +23,7 @@ interface Props {
 }
 
 const { formId, options, copy } = Astro.props;
-const choiceClass =
-  "flex min-h-11 cursor-pointer items-start gap-3 rounded-control border border-input bg-background px-3 py-2 has-[:checked]:border-primary has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring/30";
+const choiceClass = "way-to-buy press";
 // Each app's options, in the layout's order (apps by id, then manifest order).
 const groups: Array<{ appId: string; appName: string; options: Option[] }> = [];
 for (const option of options) {
@@ -48,13 +47,13 @@ const Wrapper = several ? "div" : Fragment;
 ---
 
 {fieldsets.length > 0 && (
-  <Wrapper {...(several ? { class: "space-y-4", ...partAttributes } : {})}>
+  <Wrapper {...(several ? { class: "space-y-group", ...partAttributes } : {})}>
     {fieldsets.map((group) => (
-      <fieldset class="space-y-2" {...(several ? { "data-purchase-option-app": group.appId } : partAttributes)}>
-        <legend class="mb-1 text-sm font-normal text-foreground">{group.legend}</legend>
+      <fieldset class="space-y-pair" {...(several ? { "data-purchase-option-app": group.appId } : partAttributes)}>
+        <legend class="type-group mb-pair">{group.legend}</legend>
         <label class={choiceClass}>
-          <input type="radio" name={group.name} data-sx-buy="purchase-option" value="" form={formId} checked class="mt-0.5 size-5 shrink-0 accent-primary" />
-          <span class="min-w-0 flex-1 text-sm font-normal text-foreground">{group.none}</span>
+          <input type="radio" name={group.name} data-sx-buy="purchase-option" value="" form={formId} checked />
+          <span>{group.none}</span>
         </label>
         {group.options.map((option) => (
           <label class={choiceClass}>
@@ -66,10 +65,9 @@ const Wrapper = several ? "div" : Fragment;
               form={formId}
               aria-describedby={hint(option.id)}
               data-purchase-option-title={option.title}
-              class="mt-0.5 size-5 shrink-0 accent-primary"
             />
-            <span class="min-w-0 flex-1">
-              <span class="block text-sm font-normal text-foreground">{option.title}</span>
+            <span>
+              {option.title}
               <span id={hint(option.id)} class="block text-sm text-muted-foreground">
                 {option.description ? `${option.description} ` : ""}{copy.price}
               </span>
@@ -80,3 +78,32 @@ const Wrapper = several ? "div" : Fragment;
     ))}
   </Wrapper>
 )}
+
+<style is:global>
+  .way-to-buy {
+    display: flex;
+    min-block-size: var(--theme-control-main);
+    align-items: center;
+    gap: var(--theme-space-field);
+    padding: var(--theme-space-pair) var(--theme-space-field);
+    border: 1px solid var(--input);
+    border-radius: var(--radius);
+  }
+
+  .way-to-buy > span {
+    min-inline-size: 0;
+    flex: 1;
+  }
+
+  .way-to-buy > input {
+    flex: none;
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+    accent-color: var(--foreground);
+  }
+
+  .way-to-buy:has(> :checked) {
+    border-color: var(--foreground);
+    box-shadow: inset 0 0 0 1px var(--foreground);
+  }
+</style>
