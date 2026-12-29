@@ -82738,7 +82738,7 @@ export type GetApiV1AdminOrdersByIdResponses = {
             billingAddress: string | null;
             billingAddressLine2: string | null;
             /**
-             * Null with `billingSameAsShipping` false: no billing address (orders placed before billing addresses, pickup orders not asked for one).
+             * Null with `billingSameAsShipping` false: no billing address was asked for.
              */
             billingCountryCode: string | null;
             billingDependentLocality: string | null;
@@ -83734,7 +83734,7 @@ export type GetApiV1AdminOrdersByIdFormDataResponses = {
                 billingAddress: string | null;
                 billingAddressLine2: string | null;
                 /**
-                 * Null with `billingSameAsShipping` false: no billing address (orders placed before billing addresses, pickup orders not asked for one).
+                 * Null with `billingSameAsShipping` false: no billing address was asked for.
                  */
                 billingCountryCode: string | null;
                 billingDependentLocality: string | null;
@@ -83935,7 +83935,7 @@ export type GetApiV1AdminOrdersByIdFormDataResponses = {
                 billingAddress: string | null;
                 billingAddressLine2: string | null;
                 /**
-                 * Null with `billingSameAsShipping` false: no billing address (orders placed before billing addresses, pickup orders not asked for one).
+                 * Null with `billingSameAsShipping` false: no billing address was asked for.
                  */
                 billingCountryCode: string | null;
                 billingDependentLocality: string | null;
