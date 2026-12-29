@@ -268,9 +268,8 @@ function CustomFieldsEditor({ ownerType, ownerId, canEdit }: EditorProps) {
 export function CustomFieldsCard({ ownerType, ownerId, canEdit }: EditorProps) {
   const t = useMessages(customFieldMessages);
   const canManage = usePermissions().hasPermission(PERMISSIONS.SETTINGS_GENERAL_VIEW);
-  const { data, isError } = useQuery(customFieldValuesQueryOptions(ownerType, ownerId));
   // Until the fields are read the row stands alone: most stores have none.
-  const bare = !isError && !data?.fields.length;
+  const { data, isError, refetch } = useQuery(customFieldValuesQueryOptions(ownerType, ownerId));
   return (
     <CardRow
       title={t("cardTitle")}
@@ -281,7 +280,9 @@ export function CustomFieldsCard({ ownerType, ownerId, canEdit }: EditorProps) {
         </Button>
       ) : undefined}
     >
-      {bare ? null : <CustomFieldsEditor key={ownerId} ownerType={ownerType} ownerId={ownerId} canEdit={canEdit} />}
+      {data?.fields.length
+        ? <CustomFieldsEditor key={ownerId} ownerType={ownerType} ownerId={ownerId} canEdit={canEdit} />
+        : isError && !data ? <InlineError title={t("loadFailed")} onRetry={() => void refetch()} /> : null}
     </CardRow>
   );
 }
