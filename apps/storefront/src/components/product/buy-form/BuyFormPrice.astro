@@ -23,5 +23,5 @@ const { price, regularPrice, hasDiscount, discountBadge, fromTemplate } = Astro.
   <s data-sx-buy="regular-price" data-price-regular class:list={["product-original-price whitespace-nowrap text-sm text-muted-foreground", { hidden: !hasDiscount }]}>
     {regularPrice}
   </s>
-  <span data-sx-buy="discount" data-price-badge class:list={["discount-badge whitespace-nowrap rounded-control bg-primary/10 px-1.5 py-0.5 text-sm font-medium text-primary-ink", { hidden: !discountBadge }]}>{discountBadge ?? ""}</span>
+  <span data-sx-buy="discount" data-price-badge class:list={["discount-badge whitespace-nowrap rounded-control bg-primary/10 px-1.5 py-0.5 text-sm font-normal text-primary-ink", { hidden: !discountBadge }]}>{discountBadge ?? ""}</span>
 </div>

@@ -8,9 +8,7 @@ import type {
   StorefrontHeaderRenderer,
   StorefrontMobileNavigationRenderer,
   StorefrontNavigationRenderer,
-  StorefrontHeadingCase,
   StorefrontThemeTokens,
-  StorefrontTypeScale,
 } from "@scalius/shared/storefront-theme";
 import { cn } from "@scalius/shared/utils";
 
@@ -373,9 +371,9 @@ export function FooterSketch({ kind }: { kind: StorefrontFooterRenderer }) {
 }
 
 const CORNERS: Record<StorefrontThemeTokens["radius"], string> = {
-  square: "rounded-none",
-  subtle: "rounded-xs",
-  rounded: "rounded-sm",
+  sharp: "rounded-none",
+  soft: "rounded-xs",
+  round: "rounded-sm",
 };
 
 /** What a card renders: its photo shape, badge, buy button and second photo. */
@@ -391,7 +389,7 @@ export const SKETCH_RATIOS = {
 
 export function ProductTile({
   card,
-  radius = "subtle",
+  radius = "soft",
   badge = false,
   className,
 }: {
@@ -479,34 +477,3 @@ export function ProductPageSketch({ layout }: { layout: StorefrontGalleryRendere
   );
 }
 
-/**
- * Section titles against body text: the standard size and the
- * larger display one, as a bar over two lines of text.
- */
-const TYPE_SCALE_TITLE: Record<StorefrontTypeScale, string> = {
-  standard: "h-2.5 w-12",
-  display: "h-4 w-16",
-};
-
-export function TypeScaleSketch({ scale }: { scale: StorefrontTypeScale }) {
-  return (
-    <Sketch className="justify-center gap-1.5">
-      <span className={cn("shrink-0 rounded-xs bg-(--sk-ink)", TYPE_SCALE_TITLE[scale])} />
-      <Line className="w-full" />
-      <Line className="w-2/3" />
-    </Sketch>
-  );
-}
-
-/** A section title as buyers read it: sentence case or all capitals (product names never change). */
-export function HeadingCaseSketch({ headingCase, sample }: { headingCase: StorefrontHeadingCase; sample: string }) {
-  return (
-    <Sketch className="justify-center gap-1.5">
-      <span className="truncate text-body font-medium text-(--sk-ink)">
-        {headingCase === "uppercase" ? sample.toLocaleUpperCase("en") : sample}
-      </span>
-      <Line className="w-full" />
-      <Line className="w-2/3" />
-    </Sketch>
-  );
-}

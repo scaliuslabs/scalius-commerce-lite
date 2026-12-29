@@ -474,7 +474,7 @@ export function withWarrantyClaimStatus(returnTo: string, warrantyId: string, fl
 
 const SHIELD_ICON = '<svg aria-hidden="true" class="size-4 shrink-0 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>';
 
-const LINK = "inline-flex min-h-11 items-center font-medium text-primary hover:underline";
+const LINK = "inline-flex min-h-11 items-center font-normal text-primary hover:underline";
 
 /**
  * One warranty record under an order line: what was bought, its dates, and the
@@ -498,7 +498,7 @@ export function lineWarrantyMarkup(
     ? `<p class="flex flex-wrap items-center gap-x-3">${action}${make}</p>`
     : "";
   return `<div class="mt-2 text-sm" id="warranty-${escapeHtml(record.warrantyId)}" data-line-warranty>
-      <p class="flex items-center gap-1.5 font-medium text-foreground">${SHIELD_ICON}<span>${escapeHtml(warrantyHeadline(record, copy))}</span></p>
+      <p class="flex items-center gap-1.5 font-normal text-foreground">${SHIELD_ICON}<span>${escapeHtml(warrantyHeadline(record, copy))}</span></p>
       ${record.code ? `<p class="text-muted-foreground" data-warranty-code>${escapeHtml(warrantyCodeText(record.code, copy))}</p>` : ""}
       <p class="text-muted-foreground">${escapeHtml(warrantyDatesText(record, now, copy))}</p>
       ${actions}

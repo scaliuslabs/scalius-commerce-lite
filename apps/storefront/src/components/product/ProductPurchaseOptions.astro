@@ -51,10 +51,10 @@ const Wrapper = several ? "div" : Fragment;
   <Wrapper {...(several ? { class: "space-y-4", ...partAttributes } : {})}>
     {fieldsets.map((group) => (
       <fieldset class="space-y-2" {...(several ? { "data-purchase-option-app": group.appId } : partAttributes)}>
-        <legend class="mb-1 text-sm font-medium text-foreground">{group.legend}</legend>
+        <legend class="mb-1 text-sm font-normal text-foreground">{group.legend}</legend>
         <label class={choiceClass}>
           <input type="radio" name={group.name} data-sx-buy="purchase-option" value="" form={formId} checked class="mt-0.5 size-5 shrink-0 accent-primary" />
-          <span class="min-w-0 flex-1 text-sm font-medium text-foreground">{group.none}</span>
+          <span class="min-w-0 flex-1 text-sm font-normal text-foreground">{group.none}</span>
         </label>
         {group.options.map((option) => (
           <label class={choiceClass}>
@@ -69,7 +69,7 @@ const Wrapper = several ? "div" : Fragment;
               class="mt-0.5 size-5 shrink-0 accent-primary"
             />
             <span class="min-w-0 flex-1">
-              <span class="block text-sm font-medium text-foreground">{option.title}</span>
+              <span class="block text-sm font-normal text-foreground">{option.title}</span>
               <span id={hint(option.id)} class="block text-sm text-muted-foreground">
                 {option.description ? `${option.description} ` : ""}{copy.price}
               </span>

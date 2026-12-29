@@ -53,7 +53,7 @@ const narrow = arranged ? arranged.frame === "narrow" : top;
     <CheckoutProgress slot="progress" current="payment" copy={copy} />
 
     {/* No checkout to pay for: the cart's own empty state, with the way back to the shop. */}
-    <section slot="empty" class="hidden group-data-[checkout-state=missing]:block mx-auto max-w-lg rounded-card border border-border bg-card px-4 py-10 text-center" aria-labelledby="checkoutEmptyHeading" data-part="checkout-empty">
+    <section slot="empty" class="hidden group-data-[checkout-state=missing]:block mx-auto max-w-lg rounded-card border border-border bg-background px-4 py-10 text-center" aria-labelledby="checkoutEmptyHeading" data-part="checkout-empty">
       <svg class="mx-auto h-12 w-12 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
       </svg>
@@ -68,7 +68,7 @@ const narrow = arranged ? arranged.frame === "narrow" : top;
       <aside
         slot="summary"
         id="orderSummary"
-        class={top || arranged ? "order-1 overflow-hidden rounded-card border border-border bg-card" : "order-1 overflow-hidden rounded-card border border-border bg-card lg:order-2 lg:sticky lg:top-6"}
+        class={top || arranged ? "order-1 overflow-hidden rounded-card border border-border bg-background" : "order-1 overflow-hidden rounded-card border border-border bg-background lg:order-2 lg:sticky lg:top-6"}
         aria-label={copy.orderSummaryText}
         aria-busy="true"
         data-part="summary"
@@ -111,7 +111,7 @@ const narrow = arranged ? arranged.frame === "narrow" : top;
         <Fragment slot="notices">
         <div
           id="errorMsg"
-          class="mb-4 hidden rounded-card border border-destructive bg-destructive px-4 py-3 text-sm text-destructive-foreground"
+          class="mb-4 hidden rounded-card border border-destructive bg-destructive px-4 py-3 text-sm text-background"
           role="alert"
           aria-live="assertive"
           data-part="notice"
@@ -130,7 +130,7 @@ const narrow = arranged ? arranged.frame === "narrow" : top;
 
         {/* Gift card: a POST form, so the code never enters a URL even before
             the script runs; the script applies it in place (apply handle only). */}
-        <section slot="giftCard" id="giftCardSection" class="mb-5 rounded-card border border-border bg-card px-(--part-room,1rem)" aria-labelledby="giftCardHeading" data-part="gift-card">
+        <section slot="giftCard" id="giftCardSection" class="mb-5 rounded-card border border-border bg-background px-(--part-room,1rem)" aria-labelledby="giftCardHeading" data-part="gift-card">
           {/* Few buyers have one: the field stands folded behind its name until it is pressed or a link asks for it
               (`#giftCardSection`, opened by the script below before the first paint). */}
           <details id="giftCardFold" class="group/fold">
@@ -153,7 +153,7 @@ const narrow = arranged ? arranged.frame === "narrow" : top;
                 maxlength="32"
                 placeholder="XXXX-XXXX-XXXX-XXXX"
                 aria-describedby="giftCardMessage"
-                class="block h-11 w-0 min-w-0 flex-1 rounded-control border border-input bg-background px-3 font-mono text-base uppercase tracking-wide text-foreground placeholder:normal-case placeholder:tracking-normal placeholder:text-muted-foreground focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/30 aria-[invalid=true]:border-destructive disabled:opacity-60"
+                class="block h-11 w-0 min-w-0 flex-1 rounded-control border border-input bg-background px-3 font-mono text-base text-foreground placeholder:normal-case placeholder:text-muted-foreground focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/30 aria-[invalid=true]:border-destructive disabled:opacity-60"
               />
               <button
                 id="giftCardApply"
@@ -191,7 +191,7 @@ const narrow = arranged ? arranged.frame === "narrow" : top;
         <div slot="parking" id="paymentActionParking" class="hidden">
           <div
             id="testModeNotice"
-            class="hidden rounded-card border border-border bg-muted px-3 py-2 text-xs font-medium text-foreground"
+            class="hidden rounded-card border border-border bg-muted px-3 py-2 text-sm font-normal text-foreground"
             role="status"
           >
             {copy.testModeNoticeText}
@@ -201,11 +201,11 @@ const narrow = arranged ? arranged.frame === "narrow" : top;
             <h3 class="text-sm font-semibold text-foreground">{copy.cardDetailsText}</h3>
             {/* The gateway's own surface (its card form, its frame): no theme reaches into it; the store's words around it read their row. */}
             <div id="stripeCardElement" class="min-h-12 rounded-card border border-input bg-background p-3" data-part="gateway"></div>
-            <div id="stripeError" class="hidden text-xs font-medium text-foreground" role="alert" aria-live="polite"></div>
+            <div id="stripeError" class="hidden text-sm font-normal text-foreground" role="alert" aria-live="polite"></div>
           </div>
 
           <div id="paymentActionHost" class="hidden space-y-3">
-            <p id="hostedRedirectNote" class="hidden text-xs leading-5 text-muted-foreground"></p>
+            <p id="hostedRedirectNote" class="hidden text-sm text-muted-foreground"></p>
             {/* A payment that keeps the buyer's card says so here, before the button (lib/checkout/keeps-method.ts). */}
             <div id="keepsMethodNote" class="hidden space-y-1 rounded-card border border-border bg-muted/40 p-3 text-sm text-foreground"></div>
             {/* Moves with Pay under the chosen method: the terms are beside the action that places the order. */}

@@ -93,7 +93,7 @@ function hasCustomerAuthMirrorCookie(): boolean {
 const inputClass =
   "h-11 w-full rounded-control border border-input bg-background px-3 text-base focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring disabled:opacity-60 aria-[invalid=true]:border-destructive";
 const linkButtonClass =
-  "min-h-11 text-sm font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:text-muted-foreground disabled:no-underline";
+  "min-h-11 text-sm font-normal text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:text-muted-foreground disabled:no-underline";
 
 /** A phone input with its country's code in front, where the page's market sells to several countries. */
 function PhoneRow({ hidden, country, onCountry, disabled, children }: { hidden: boolean; country: string; onCountry: (country: string) => void; disabled: boolean; children: ReactNode }) {
@@ -481,7 +481,7 @@ export default function AuthModal() {
           <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6">
             {step === "signed_in" && customer && (
               <div className="space-y-1">
-                <p className="font-medium">{customer.name}</p>
+                <p className="font-normal">{customer.name}</p>
                 <p className="break-words text-sm text-muted-foreground">
                   {customer.email || (customer.phone ? pagePhone(customer.phone) : "")}
                 </p>
@@ -508,7 +508,7 @@ export default function AuthModal() {
                           const prefill = prefillRef.current;
                           setContact(option.method === "email" ? prefill.email ?? "" : prefill.phone ? fieldPhone(prefill.phone, pagePhoneCountry()) : "");
                         }}
-                        className={`min-h-11 flex-1 rounded-button px-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${channel === option.channel ? "inline-flex items-center justify-center gap-1.5 bg-background font-semibold text-foreground " : "text-muted-foreground hover:text-foreground"}`}
+                        className={`min-h-11 flex-1 rounded-button px-2 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${channel === option.channel ? "inline-flex items-center justify-center gap-1.5 bg-background font-semibold text-foreground " : "text-muted-foreground hover:text-foreground"}`}
                       >
                         {/* The chosen channel is marked by more than colour: its weight and a tick (its focus ring stays the ring). */}
                         {channel === option.channel && <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></svg>}
@@ -518,7 +518,7 @@ export default function AuthModal() {
                   </div>
                 )}
                 <div className="space-y-1.5">
-                  <label htmlFor="auth-contact" className="text-sm font-medium" data-part="field-label">{destinationLabel}</label>
+                  <label htmlFor="auth-contact" className="text-sm font-semibold" data-part="field-label">{destinationLabel}</label>
                   <PhoneRow hidden={isEmail || pageCountry !== null} country={phoneCountry} disabled={loading} onCountry={(next) => { setPhoneCountry(next); clearError("contact"); }}>
                   <input
                     id="auth-contact"
@@ -567,7 +567,7 @@ export default function AuthModal() {
                         <a
                           href={app.href}
                           rel="nofollow"
-                          className="inline-flex min-h-11 w-full items-center justify-center rounded-button border border-border bg-background px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          className="inline-flex min-h-11 w-full items-center justify-center rounded-button border border-border bg-background px-4 text-sm font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
                           {app.label}
                         </a>
@@ -584,7 +584,7 @@ export default function AuthModal() {
                   {copy.codeSentTo(isEmail ? sentTo : pagePhone(sentTo))}
                 </p>
                 <div className="space-y-1.5">
-                  <label htmlFor="customer-otp" className="text-sm font-medium" data-part="field-label">{copy.code}</label>
+                  <label htmlFor="customer-otp" className="text-sm font-semibold" data-part="field-label">{copy.code}</label>
                   <input
                     id="customer-otp"
                     data-autofocus
@@ -599,7 +599,7 @@ export default function AuthModal() {
                     aria-invalid={Boolean(errorFor("code"))}
                     aria-describedby={errorFor("code") ? "auth-code-error" : undefined}
                     onChange={(event) => { setCode(toLatinDigits(event.target.value).replace(/\D/g, "").slice(0, 6)); clearError("code"); }}
-                    className={`${inputClass} tracking-[0.3em]`}
+                    className={`${inputClass}`}
                   />
                   {errorFor("code") && <p id="auth-code-error" className="text-sm text-destructive">{errorFor("code")}</p>}
                 </div>
@@ -625,7 +625,7 @@ export default function AuthModal() {
                   {isEmail ? copy.confirmed.email : copy.confirmed.phone}
                 </p>
                 <div className="space-y-1.5">
-                  <label htmlFor="auth-name" className="text-sm font-medium" data-part="field-label">{copy.fullName}</label>
+                  <label htmlFor="auth-name" className="text-sm font-semibold" data-part="field-label">{copy.fullName}</label>
                   <input
                     id="auth-name"
                     data-autofocus
@@ -642,7 +642,7 @@ export default function AuthModal() {
                 </div>
                 {ui.newAccount.phone !== "hidden" && (
                   <div className="space-y-1.5">
-                    <label htmlFor="auth-phone" className="text-sm font-medium" data-part="field-label">
+                    <label htmlFor="auth-phone" className="text-sm font-semibold" data-part="field-label">
                       {ui.newAccount.phone === "optional" ? copy.optional(copy.phone) : copy.phone}
                     </label>
                     <PhoneRow hidden={pageCountry !== null} country={phoneCountry} disabled={loading} onCountry={(next) => { setPhoneCountry(next); clearError("phone"); }}>
@@ -666,7 +666,7 @@ export default function AuthModal() {
                 )}
                 {ui.newAccount.email !== "hidden" && (
                   <div className="space-y-1.5">
-                    <label htmlFor="auth-email" className="text-sm font-medium" data-part="field-label">
+                    <label htmlFor="auth-email" className="text-sm font-semibold" data-part="field-label">
                       {ui.newAccount.email === "optional" ? copy.optional(copy.email) : copy.email}
                     </label>
                     <input
@@ -694,7 +694,7 @@ export default function AuthModal() {
                       className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
                     />
                     <span className="min-w-0">
-                      <span className="block font-medium">
+                      <span className="block font-normal">
                         {orderAddress.orderNumber != null
                           ? copy.saveAddressFromOrder(pageOrderNumber(orderAddress.orderNumber, ""))
                           : copy.saveAddressFromLastOrder}
@@ -708,14 +708,14 @@ export default function AuthModal() {
           </div>
 
           <div className="shrink-0 space-y-3 border-t border-border px-4 py-4 sm:px-6">
-            {alertText && <p role="alert" className="text-sm font-medium text-destructive">{alertText}</p>}
+            {alertText && <p role="alert" className="text-sm font-normal text-destructive">{alertText}</p>}
             <div className="flex gap-3">
               {step === "signed_in" ? (
                 <>
                   <a
                     href={pagePath("/account")}
                     data-part="dialog-confirm"
-                    className="flex min-h-11 flex-1 items-center justify-center rounded-button bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="flex min-h-11 flex-1 items-center justify-center rounded-button bg-primary px-3 text-sm font-semibold text-primary-foreground hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {copy.viewAccount}
                   </a>
@@ -724,7 +724,7 @@ export default function AuthModal() {
                     onClick={() => void signOut()}
                     disabled={loading}
                     data-part="dialog-back"
-                    className="min-h-11 rounded-button border border-border px-3 text-sm font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="min-h-11 rounded-button border border-border px-3 text-sm font-semibold hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {copy.signOut}
                   </button>
@@ -738,7 +738,7 @@ export default function AuthModal() {
                     || (step === "code" && (code.length !== 6 || locked))
                   }
                   data-part="dialog-confirm"
-                  className="min-h-11 flex-1 rounded-button bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                  className="min-h-11 flex-1 rounded-button bg-primary px-3 text-sm font-semibold text-primary-foreground hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
                 >
                   {loading
                     ? step === "contact" ? copy.submit.sending : step === "code" ? copy.submit.verifying : copy.submit.creating
@@ -748,7 +748,7 @@ export default function AuthModal() {
             </div>
             {step === "contact" && !fromReceipt && (
               <p className="text-center text-sm text-muted-foreground">
-                {copy.guest.question} <a href={pagePath("/track-order")} className="font-medium text-primary hover:underline">{copy.guest.trackOrder}</a>
+                {copy.guest.question} <a href={pagePath("/track-order")} className="font-normal text-primary hover:underline">{copy.guest.trackOrder}</a>
               </p>
             )}
           </div>

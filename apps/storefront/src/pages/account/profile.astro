@@ -288,7 +288,7 @@ const row = "flex items-start justify-between gap-4 py-4 first:pt-0 last:pb-0";
             <div class={row}>
               <div class="min-w-0">
                 <p class={ui.muted}>{words.name}</p>
-                <p class="mt-0.5 break-words font-medium text-foreground">{customer.name}</p>
+                <p class="mt-0.5 break-words font-normal text-foreground">{customer.name}</p>
               </div>
               {!detailsFailed && <button type="button" popovertarget="editDetails" class={ui.textButton}>{words.edit}</button>}
             </div>
@@ -364,7 +364,7 @@ const row = "flex items-start justify-between gap-4 py-4 first:pt-0 last:pb-0";
               <p class={ui.muted}>{offlineText}</p>
             ) : addresses.length === 0 && !addForm?.failed ? (
               <div class="py-4 text-center">
-                <p class="font-medium text-foreground">{words.noAddress}</p>
+                <p class="font-normal text-foreground">{words.noAddress}</p>
                 <p class="mt-1 text-sm text-muted-foreground">{words.noAddressBody}</p>
                 <button type="button" popovertarget="addAddress" class={`${ui.secondaryButton} mt-4`}>{words.addAddress}</button>
               </div>
@@ -379,7 +379,7 @@ const row = "flex items-start justify-between gap-4 py-4 first:pt-0 last:pb-0";
                       </div>
                     )}
                     <div class:list={["space-y-0.5 break-words text-sm text-foreground", (address.isDefault || address.isDefaultBilling) && "mt-3"]}>
-                      <p class="font-medium">{address.name ?? customer.name}</p>
+                      <p class="font-normal">{address.name ?? customer.name}</p>
                       {address.company && <p>{address.company}</p>}
                       {formatAddressLines(address, builtInWords()).map((line) => <p>{line}</p>)}
                       {(address.phone ?? customer.phone) && <p class="tabular-nums text-muted-foreground">{pagePhone((address.phone ?? customer.phone)!)}</p>}
@@ -387,7 +387,7 @@ const row = "flex items-start justify-between gap-4 py-4 first:pt-0 last:pb-0";
                     {failedAddressId !== address.id && (
                       <div class="mt-3 flex flex-wrap gap-x-4">
                         <button type="button" popovertarget={`editAddress-${address.id}`} class={ui.textButton}>{words.edit}</button>
-                        <button type="button" popovertarget={`removeAddress-${address.id}`} class="inline-flex min-h-11 items-center text-sm font-medium text-destructive hover:underline">{words.remove}</button>
+                        <button type="button" popovertarget={`removeAddress-${address.id}`} class="inline-flex min-h-11 items-center text-sm font-normal text-destructive hover:underline">{words.remove}</button>
                         {!address.isDefault && (
                           <form method="post" action="/account/profile">
                             <input type="hidden" name="intent" value="default-address" />
@@ -435,7 +435,7 @@ const row = "flex items-start justify-between gap-4 py-4 first:pt-0 last:pb-0";
                   <input type="hidden" name="intent" value="remove-address" />
                   <input type="hidden" name="addressId" value={address.id} />
                   <button type="button" popovertarget={`removeAddress-${address.id}`} popovertargetaction="hide" class={ui.secondaryButton}>{words.cancel}</button>
-                  <button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-button bg-destructive px-5 text-sm font-medium text-destructive-foreground hover:bg-destructive/90">{words.removeAddress}</button>
+                  <button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-button bg-destructive px-5 text-sm font-semibold text-background hover:bg-destructive/90">{words.removeAddress}</button>
                 </form>
               </AccountDialog>
             ))}
@@ -461,7 +461,7 @@ const row = "flex items-start justify-between gap-4 py-4 first:pt-0 last:pb-0";
                     return (
                       <li class="rounded-card border border-border p-4" data-payment-method>
                         <article aria-labelledby={titleId}>
-                          <p id={titleId} class="break-words font-medium text-foreground">
+                          <p id={titleId} class="break-words font-normal text-foreground">
                             {paymentMethodBrand(method)}
                             {ending && <span class="font-normal text-muted-foreground"><span aria-hidden="true"> · <span class="tabular-nums">•••• {method.last4}</span></span><span class="sr-only">, {ending}</span></span>}
                           </p>
@@ -469,7 +469,7 @@ const row = "flex items-start justify-between gap-4 py-4 first:pt-0 last:pb-0";
                             <p class:list={["mt-1 text-sm tabular-nums", expiry.expired ? "text-destructive" : "text-muted-foreground"]}>{expiry.text}</p>
                           )}
                           {savedFor && <p class="mt-1 break-words text-sm text-muted-foreground">{savedFor}</p>}
-                          <button type="button" popovertarget={`removePaymentMethod-${method.id}`} class="mt-2 inline-flex min-h-11 items-center text-sm font-medium text-destructive hover:underline">{paymentWords.remove}</button>
+                          <button type="button" popovertarget={`removePaymentMethod-${method.id}`} class="mt-2 inline-flex min-h-11 items-center text-sm font-normal text-destructive hover:underline">{paymentWords.remove}</button>
                         </article>
                       </li>
                     );
@@ -478,7 +478,7 @@ const row = "flex items-start justify-between gap-4 py-4 first:pt-0 last:pb-0";
               )}
               {paymentMethods?.map((method) => (
                 <AccountDialog id={`removePaymentMethod-${method.id}`} title={paymentWords.removeTitle}>
-                  <p class="font-medium text-foreground">
+                  <p class="font-normal text-foreground">
                     {paymentMethodBrand(method)}{paymentMethodEnding(method.last4) && <span class="tabular-nums"> •••• {method.last4}</span>}
                   </p>
                   <p class="mt-2 text-sm text-muted-foreground">{paymentWords.removeNote}</p>
@@ -486,7 +486,7 @@ const row = "flex items-start justify-between gap-4 py-4 first:pt-0 last:pb-0";
                     <input type="hidden" name="intent" value={ACCOUNT_PAYMENT_METHOD_INTENT} />
                     <input type="hidden" name="methodId" value={method.id} />
                     <button type="button" popovertarget={`removePaymentMethod-${method.id}`} popovertargetaction="hide" class={ui.secondaryButton}>{words.cancel}</button>
-                    <button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-button bg-destructive px-5 text-sm font-medium text-destructive-foreground hover:bg-destructive/90">{paymentWords.removeConfirm}</button>
+                    <button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-button bg-destructive px-5 text-sm font-semibold text-background hover:bg-destructive/90">{paymentWords.removeConfirm}</button>
                   </form>
                 </AccountDialog>
               ))}
@@ -529,7 +529,7 @@ const row = "flex items-start justify-between gap-4 py-4 first:pt-0 last:pb-0";
                             aria-describedby={hint ? hintId : undefined}
                             class="size-5 shrink-0 accent-primary"
                           />
-                          <span class="font-medium text-foreground">{marketingCopy.channelLabel[entry.channel]}</span>
+                          <span class="font-normal text-foreground">{marketingCopy.channelLabel[entry.channel]}</span>
                         </label>
                         {hint && <p id={hintId} class={`${ui.muted} ps-8`}>{hint}</p>}
                       </div>
@@ -548,7 +548,7 @@ const row = "flex items-start justify-between gap-4 py-4 first:pt-0 last:pb-0";
           <h2 id="pushHeading" data-part="card-title" class={`${ui.cardTitle} flex min-h-12 items-center border-b border-border px-4 sm:px-5`}>{pushCopy.heading}</h2>
           <div class={ui.cardBody}>
             <p class={ui.muted}>{pushCopy.text}</p>
-            <p class="mt-3 text-sm font-medium text-foreground" role="status" aria-live="polite" data-push-status></p>
+            <p class="mt-3 text-sm font-normal text-foreground" role="status" aria-live="polite" data-push-status></p>
             <p class={`${ui.muted} mt-1`} data-push-hint hidden></p>
             <button type="button" class={`${ui.secondaryButton} mt-3`} data-push-toggle></button>
           </div>

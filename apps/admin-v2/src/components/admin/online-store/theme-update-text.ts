@@ -101,7 +101,7 @@ export function useUpdatePlace(theme: StorefrontThemeDocument, apps: readonly Th
     if (area === "tokens") {
       const [, token = "", color = ""] = path;
       if (token === "colors" || token === "darkColors") return { place: editor("area_colors"), ...unnamed, setting: COLOR_LABELS[color] ? t(COLOR_LABELS[color]) : null };
-      if (token === "typography" || token === "typeScale" || token === "headingCase") {
+      if (token === "typography") {
         return { place: editor("area_typography"), setting: t(token), value: (value) => t(`${token}_${String(value)}` as StoreKey) };
       }
       return { place: editor(token.startsWith("color") ? "area_colors" : "area_style"), ...own(STYLE_LABEL_SCOPE, path.slice(1)) };

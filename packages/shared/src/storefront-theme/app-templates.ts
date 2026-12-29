@@ -408,8 +408,8 @@ function templatePath(path: string, template: StorefrontAppTemplateTheme): strin
 /**
  * The template applied to the default theme, as the template library applies
  * it, through the store's one save checker (`checkStorefrontThemeSave`):
- * palette contrast per colour set the template shows (its dark colours and
- * page paint as written, never the remade ones), the muted and error colours,
+ * palette contrast per colour set the template shows (its dark colours as
+ * written, never the remade ones), the muted and error colours,
  * translations, private pages (arrangements, tokens against the applied
  * palettes, words, icons from the template's own app) and size. So a template
  * an app ships, an install lists and `scalius-plugin validate` passes saves
@@ -436,7 +436,7 @@ const TEMPLATE_VERDICTS_MAX = 64;
 
 function uncachedTemplateSaveIssues(template: StorefrontAppTemplateTheme, key: string): StorefrontThemeSaveIssue[] {
   const applied = applyStorefrontAppTemplate(DEFAULT_STOREFRONT_THEME, key, template);
-  // Applying remakes dark colours and drops a page paint a look leaves unreadable (the merchant's own,
+  // Applying remakes dark colours a look leaves unreadable (the merchant's own,
   // kept across templates); a template's own palette is checked as it is written, every colour set it shows.
   const written = template.tokens ? { ...applied, tokens: storefrontTokensKeepingColorScheme(template.tokens, DEFAULT_STOREFRONT_THEME.tokens) } : applied;
   const checked = checkStorefrontThemeSave(written);

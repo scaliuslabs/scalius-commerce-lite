@@ -304,7 +304,7 @@ const bandTools = {
         <Icon name="sliders-horizontal" class="h-4 w-4" />
         <span>{copy.listing.filters}</span>
         {refinementCount > 0 && (
-          <span class="absolute -inset-e-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-xs text-primary-foreground">
+          <span class="absolute -inset-e-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 type-badge text-primary-foreground">
             {formatCount(refinementCount)}
           </span>
         )}
@@ -346,7 +346,7 @@ const bandTools = {
       >
         <div class:list={["flex items-center justify-between border-b border-border bg-background p-4", !drawer && "lg:hidden"]}>
           {/* A label, not a heading: on some layouts the filters come before the page title in the source. */}
-          <p id="mobile-filter-title" class="type-block">{copy.listing.filters}</p>
+          <p id="mobile-filter-title" class="type-group">{copy.listing.filters}</p>
           <button
             type="button"
             id="mobile-filter-close"
@@ -413,7 +413,7 @@ const bandTools = {
     {/* One chip row on phones: these choices are in the Filters sheet. */}
     {facetValueChips && (
       <div class="mb-4 flex items-center gap-2 overflow-x-auto pb-1 max-lg:hidden lg:flex-wrap">
-        <span class="shrink-0 text-sm font-medium text-muted-foreground">{facetValueChips.label}</span>
+        <span class="shrink-0 text-sm font-normal text-muted-foreground">{facetValueChips.label}</span>
         <CatalogChipLinks label={copy.listing.choices(facetValueChips.label)} links={facetValueChips.links} inline />
       </div>
     )}
@@ -441,10 +441,8 @@ const bandTools = {
           products={products}
           results={results}
           kind={kind === "search" ? "search" : "browse"}
-          phoneLayout={presentation.phoneLayout}
           context={catalogCardContext(presentation, showFilters)}
           filterColumnPx={presentation.filters.columnPx}
-          maxColumns={specSearch ? 5 : undefined}
           restoreView={showViewToggle}
           marked={showViewToggle || paging !== "numbered"}
           currencySymbol={currencySymbol}

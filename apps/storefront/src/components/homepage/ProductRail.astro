@@ -76,9 +76,9 @@ const itemClass = shelf
   <section class="home-section w-full" aria-labelledby={headingId}>
     <Container>
       <SectionHeader id={headingId} title={title} words={words} href={href} linkLabel={hrefLabel} />
-      <ProductGrid sparse={products.length <= 2}>
+      <ProductGrid count={products.length}>
         {products.map((product, index) => (
-          <ProductCard product={product} currencySymbol={currencySymbol} currencyCode={currencyCode} index={index} aboveFold={aboveFold} />
+          <ProductCard product={product} currencySymbol={currencySymbol} currencyCode={currencyCode} index={index} aboveFold={aboveFold} count={products.length} />
         ))}
       </ProductGrid>
     </Container>

@@ -484,10 +484,10 @@ if (posted.get("intent") === "total") {
   return new Response(JSON.stringify({ success: true, data: totals }), { headers });
 }
 
-const labelClass = "mb-1 block text-sm font-medium text-foreground";
+const labelClass = "mb-1 block text-sm font-normal text-foreground";
 const fieldClass =
   "block h-11 w-full rounded-control border border-input bg-background px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/30 aria-[invalid=true]:border-destructive";
-const errorClass = "mt-1 text-sm font-medium text-destructive";
+const errorClass = "mt-1 text-sm font-normal text-destructive";
 const secondaryButtonClass =
   "inline-flex min-h-11 items-center justify-center rounded-card border border-border bg-background px-4 text-sm font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 // A payment page: only the payment provider's scripts run here, none of the store's (lib/analytics-csp.ts).
@@ -514,10 +514,10 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
     )}
 
     {!errorMessage && totalUpdatedNotice && (
-      <p class="mb-4 rounded-card border border-border bg-muted/50 px-4 py-3 text-sm font-medium text-foreground" role="status">{totalUpdatedNotice}</p>
+      <p class="mb-4 rounded-card border border-border bg-muted/50 px-4 py-3 text-sm font-normal text-foreground" role="status">{totalUpdatedNotice}</p>
     )}
     {errorMessage && (
-      <div class="mb-4 rounded-card border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm font-medium text-destructive" role="alert">
+      <div class="mb-4 rounded-card border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm font-normal text-destructive" role="alert">
         {errorMessage}
         {ruleMessages.length > 0 && (
           <ul class="mt-1 list-disc space-y-0.5 ps-5 font-normal">
@@ -536,7 +536,7 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
       {quote && <input type="hidden" name="expectedQuoteFingerprint" value={quote.quoteFingerprint} />}
       {quote && quoteChoices && <input type="hidden" name="reviewedChoices" value={quoteChoices} />}
 
-      <div class="order-2 min-w-0 space-y-6 rounded-card border border-border bg-card p-4 sm:p-5 lg:order-1 lg:col-span-7">
+      <div class="order-2 min-w-0 space-y-6 rounded-card border border-border bg-background p-4 sm:p-5 lg:order-1 lg:col-span-7">
         <section aria-labelledby="quickContactHeading" class="space-y-3">
           <h2 id="quickContactHeading" class="text-base font-semibold text-foreground">{copy.contactHeadingText}</h2>
           <div class="grid gap-3 sm:grid-cols-2">
@@ -582,7 +582,7 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
                 <legend class="sr-only">{copy.deliveryMethodLegendText}</legend>
                 <div class="grid grid-cols-2 gap-2">
                   {([["delivery", copy.deliveryModeShipText], ["pickup", copy.deliveryModePickupText]] as const).map(([value, label]) => (
-                    <label class="flex min-h-11 cursor-pointer items-center gap-2 rounded-card border border-border bg-background px-3 py-2 text-sm font-medium text-foreground has-[:checked]:border-primary has-[:checked]:ring-1 has-[:checked]:ring-primary">
+                    <label class="flex min-h-11 cursor-pointer items-center gap-2 rounded-card border border-border bg-background px-3 py-2 text-sm font-semibold text-foreground has-[:checked]:border-primary has-[:checked]:ring-1 has-[:checked]:ring-primary">
                       <input type="radio" name="deliveryMode" value={value} checked={mode === value} class="h-4 w-4 shrink-0 accent-primary" />
                       <span>{label}</span>
                     </label>
@@ -652,11 +652,11 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
 
             {(mode === "pickup" || (mode === "delivery" && hasQuickCheckoutDestination(form))) && (
               <fieldset class="space-y-2">
-                <legend class="mb-2 block text-sm font-medium text-foreground">
+                <legend class="mb-2 block text-sm font-normal text-foreground">
                   {mode === "pickup" ? copy.pickupLocationLabel : copy.shippingMethodLabel}
                 </legend>
                 {ratesFailed ? (
-                  <p class="text-sm font-medium text-destructive" role="alert">{copy.deliveryOptionsUnavailableText}</p>
+                  <p class="text-sm font-normal text-destructive" role="alert">{copy.deliveryOptionsUnavailableText}</p>
                 ) : rates.length === 0 ? (
                   <p class="text-sm text-muted-foreground" role="status">{abroad && !offersDelivery
                     ? checkoutText(copy.deliveryCountryUnavailableText, { country: destination })
@@ -667,7 +667,7 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
                       <label class="flex cursor-pointer gap-3 rounded-card border border-border bg-background p-3 text-sm has-[:checked]:border-primary has-[:checked]:ring-1 has-[:checked]:ring-primary">
                         <input type="radio" name="shippingLocation" value={rate.id} aria-label={rate.name} checked={rate.id === rateId} class="mt-0.5 h-4 w-4 shrink-0 accent-primary" />
                         <span class="min-w-0 flex-1">
-                          <span class="flex justify-between gap-2 font-medium text-foreground">
+                          <span class="flex justify-between gap-2 font-normal text-foreground">
                             <span>{rate.name}</span>
                             <span class="shrink-0 tabular-nums">{rateLabel(rate)}</span>
                           </span>
@@ -744,35 +744,35 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
       </div>
 
       <aside class="order-1 min-w-0 lg:order-2 lg:col-span-5" aria-labelledby="quickSummaryHeading">
-        <div class="overflow-hidden rounded-card border border-border bg-card">
+        <div class="overflow-hidden rounded-card border border-border bg-background">
           <div class="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
-            <h2 id="quickSummaryHeading" class="type-block text-foreground">{copy.orderSummaryText}</h2>
-            <a href="/" class="text-sm font-medium text-foreground underline-offset-2 hover:underline">{copy.continueShoppingText}</a>
+            <h2 id="quickSummaryHeading" class="type-group text-foreground">{copy.orderSummaryText}</h2>
+            <a href="/" class="text-sm font-normal text-foreground underline-offset-2 hover:underline">{copy.continueShoppingText}</a>
           </div>
           <ul class="divide-y divide-border px-4" role="list">
             {(quote?.items ?? []).map((item) => (
               <li class="flex justify-between gap-3 py-3 text-sm">
                 <div class="min-w-0">
-                  <p class="font-medium text-foreground">{item.productName}</p>
+                  <p class="font-normal text-foreground">{item.productName}</p>
                   {item.variantLabel && <p class="text-muted-foreground">{item.variantLabel}</p>}
-                  {(item.purchaseOptions ?? []).map((option) => <p class="font-medium text-foreground">{option.title}</p>)}
+                  {(item.purchaseOptions ?? []).map((option) => <p class="font-normal text-foreground">{option.title}</p>)}
                   {[...item.properties, ...(item.adjustments ?? [])].map((property) => (
                     <p class="break-words text-muted-foreground"><LongAnswer text={cartLinePropertyText(property, copy.customizationSurchargeText, copy, quote!.currencyCode)} words={longAnswerWords(pageLanguage())}>{cartLinePropertyText(property, copy.customizationSurchargeText, copy, quote!.currencyCode)}</LongAnswer></p>
                   ))}
                   <p class="text-muted-foreground">{checkoutText(copy.quantityShortText, { quantity: item.quantity })} × {quoteMoney(item.unitPrice)}</p>
                 </div>
-                <p class="shrink-0 font-medium tabular-nums text-foreground">{quoteMoney(item.unitPrice * item.quantity)}</p>
+                <p class="shrink-0 font-normal tabular-nums text-foreground">{quoteMoney(item.unitPrice * item.quantity)}</p>
               </li>
             ))}
             {/* Before a total is quoted, the lines as the product page priced them (the quote prices the order). */}
             {!quote && lines.map((line) => (
               <li class="flex justify-between gap-3 py-3 text-sm">
                 <div class="min-w-0">
-                  <p class="font-medium text-foreground">{line.name}</p>
+                  <p class="font-normal text-foreground">{line.name}</p>
                   {line.variantLabel && <p class="text-muted-foreground">{line.variantLabel}</p>}
                   <p class="text-muted-foreground">{checkoutText(copy.quantityShortText, { quantity: line.quantity })}{line.price !== null && ` × ${quoteMoney(line.price)}`}</p>
                 </div>
-                {line.price !== null && <p class="shrink-0 font-medium tabular-nums text-foreground">{quoteMoney(line.price * line.quantity)}</p>}
+                {line.price !== null && <p class="shrink-0 font-normal tabular-nums text-foreground">{quoteMoney(line.price * line.quantity)}</p>}
               </li>
             ))}
           </ul>
@@ -787,7 +787,7 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
                       {field.view.input.type === "checkbox" ? (
                         <>
                           <input type="hidden" name={field.name} value="" />
-                          <label class="flex min-h-11 items-center gap-2 text-sm font-medium text-foreground">
+                          <label class="flex min-h-11 items-center gap-2 text-sm font-semibold text-foreground">
                             <input type="checkbox" name={field.name} value="true" checked={field.value === "true"} class="size-5 accent-primary" />
                             {field.view.input.label}
                           </label>
@@ -806,12 +806,12 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
                           <input id={field.name} name={field.name} value={field.value} maxlength={field.view.input.maxLength} inputmode={field.view.input.digits ? "numeric" : undefined} pattern={field.view.input.digits ? DIGITS_PATTERN : undefined} title={field.view.input.digits ? copy.customizationDigitsText : undefined} class={fieldClass} />
                         </>
                       )}
-                      {field.view.input.help && <p class="text-xs text-muted-foreground">{field.view.input.help}</p>}
+                      {field.view.input.help && <p class="text-sm text-muted-foreground">{field.view.input.help}</p>}
                       {field.undecided && decisionMessage && <p class={errorClass}>{lineInputWords.undecided}</p>}
                       {field.pending && (
                         <div class="space-y-2 rounded-card border border-border bg-muted/50 p-3" role="group" aria-labelledby={`${field.agreeName}-text`}>
                           <p id={`${field.agreeName}-text`} class="whitespace-pre-line text-sm text-foreground">{field.pending.text}</p>
-                          <label class="flex min-h-11 items-start gap-3 text-sm font-medium text-foreground">
+                          <label class="flex min-h-11 items-start gap-3 text-sm font-semibold text-foreground">
                             <input type="checkbox" name={field.agreeName} value="true" required aria-describedby={`${field.agreeName}-note`} class="mt-0.5 size-5 shrink-0 accent-primary" />
                             {field.pending.agree ?? lineInputWords.agree}
                           </label>
@@ -829,7 +829,7 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
                   {proceed.confirm.title && <p class="text-sm text-muted-foreground">{lineInputWords.agreeForAll}</p>}
                   <p id={`${proceed.name}-text`} class="whitespace-pre-line text-sm text-foreground">{proceed.confirm.text}</p>
                   <p class="text-sm text-muted-foreground">{lineInputWords.appliesTo} {proceed.positions.map((position) => lines[position]?.name).filter(Boolean).join(", ")}</p>
-                  <label class="flex min-h-11 items-start gap-3 text-sm font-medium text-foreground">
+                  <label class="flex min-h-11 items-start gap-3 text-sm font-semibold text-foreground">
                     <input type="checkbox" name={proceed.name} value="true" aria-describedby={`${proceed.name}-text`} class="mt-0.5 size-5 shrink-0 accent-primary" />
                     {proceed.confirm.agree ?? lineInputWords.agree}
                   </label>
@@ -852,14 +852,14 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
                 ) : (
                   <div class:list={["flex justify-between gap-3", row.kind === "discount" ? "text-primary" : "text-muted-foreground"]} data-summary-row={row.kind}>
                     <span>{row.label}</span>
-                    <span class:list={["text-end font-medium tabular-nums", row.kind !== "discount" && "text-foreground"]}>{row.value}</span>
+                    <span class:list={["text-end font-normal tabular-nums", row.kind !== "discount" && "text-foreground"]}>{row.value}</span>
                   </div>
                 ))}
               </>
             ) : (
               <>
                 {lines.every((line) => line.price !== null) && (
-                  <div class="flex justify-between text-muted-foreground"><span>{copy.subtotalText}</span><span class="font-medium tabular-nums text-foreground">{quoteMoney(lines.reduce((sum, line) => sum + line.price! * line.quantity, 0))}</span></div>
+                  <div class="flex justify-between text-muted-foreground"><span>{copy.subtotalText}</span><span class="font-normal tabular-nums text-foreground">{quoteMoney(lines.reduce((sum, line) => sum + line.price! * line.quantity, 0))}</span></div>
                 )}
                 <p class="text-muted-foreground">{mode === "none" ? copy.calculatingText : copy.chooseAddressForDeliveryText}</p>
               </>

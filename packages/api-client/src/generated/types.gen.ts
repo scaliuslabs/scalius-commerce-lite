@@ -505,7 +505,7 @@ export type MarketPresence = {
 };
 
 export type StorefrontThemeDocument = {
-    version: 17;
+    version: 18;
     template: 'department' | 'boutique' | 'one-product';
     style: 'ink' | 'grocer' | 'signal' | 'linen' | 'blush' | 'loom' | 'midnight' | 'paper' | 'bold';
     tokens: {
@@ -513,28 +513,12 @@ export type StorefrontThemeDocument = {
         colorScheme: 'light' | 'dark' | 'system';
         darkColors: StorefrontThemeColors | null;
         colorSchemeToggle: boolean;
-        typography: 'retail' | 'market' | 'editorial' | 'fresh' | 'beauty' | 'heritage' | 'tech' | 'bilingual';
-        typeScale: 'standard' | 'display';
-        headingCase: 'sentence' | 'uppercase';
-        density: 'dense' | 'compact' | 'comfortable' | 'airy';
-        radius: 'square' | 'subtle' | 'rounded';
-        buttonShape: 'radius' | 'pill';
-        surface: 'flat' | 'hairline';
+        typography: 'plain' | 'modern' | 'book' | 'poster';
+        radius: 'sharp' | 'soft' | 'round';
+        grid: 'shelf' | 'basket' | 'rows' | 'menu' | 'wall' | 'gallery';
+        cardSize: 'small' | 'normal' | 'large';
         imageRatio: 'auto' | 'square' | 'portrait' | 'phone' | 'landscape';
-        imageFit: 'contain' | 'cover';
         headerTone: 'light' | 'dark' | 'brand';
-        pagePaint?: {
-            kind: 'color';
-            color: 'background' | 'foreground' | 'card' | 'card-foreground' | 'popover' | 'popover-foreground' | 'primary' | 'primary-foreground' | 'secondary' | 'secondary-foreground' | 'muted' | 'muted-foreground' | 'accent' | 'accent-foreground' | 'destructive' | 'destructive-foreground' | 'border' | 'input';
-        } | {
-            kind: 'linear';
-            angle: number;
-            stops: Array<'background' | 'foreground' | 'card' | 'card-foreground' | 'popover' | 'popover-foreground' | 'primary' | 'primary-foreground' | 'secondary' | 'secondary-foreground' | 'muted' | 'muted-foreground' | 'accent' | 'accent-foreground' | 'destructive' | 'destructive-foreground' | 'border' | 'input'>;
-        } | {
-            kind: 'radial';
-            at: 'top' | 'center' | 'bottom';
-            stops: Array<'background' | 'foreground' | 'card' | 'card-foreground' | 'popover' | 'popover-foreground' | 'primary' | 'primary-foreground' | 'secondary' | 'secondary-foreground' | 'muted' | 'muted-foreground' | 'accent' | 'accent-foreground' | 'destructive' | 'destructive-foreground' | 'border' | 'input'>;
-        };
     };
     brand: {
         logo: string | null;
@@ -689,8 +673,115 @@ export type StorefrontThemeDocument = {
             bindings?: StorefrontSettingBindings;
             fields?: Array<string>;
         };
-        listing: StorefrontListingBlock;
-        product: StorefrontProductBlock;
+        listing: {
+            layout: {
+                variant: 'grid';
+                settings: {
+                    [key: string]: never;
+                };
+                bindings?: StorefrontSettingBindings;
+            } | {
+                variant: 'list';
+                settings: {
+                    [key: string]: never;
+                };
+                bindings?: StorefrontSettingBindings;
+            } | {
+                variant: 'shelves';
+                settings: {
+                    maxShelves: number;
+                    spacing: 'standard' | 'airy';
+                };
+                bindings?: StorefrontSettingBindings;
+            } | {
+                variant: 'quick-grid';
+                settings: {
+                    [key: string]: never;
+                };
+                bindings?: StorefrontSettingBindings;
+            };
+            searchLayout: 'same' | 'grid' | 'list';
+            descriptionPlacement: 'above' | 'below';
+            filters: {
+                style: 'sidebar-dense' | 'sidebar-comfortable' | 'bar-dropdowns' | 'drawer';
+                openByDefault: boolean;
+                order?: Array<'category' | 'availability' | 'price' | 'rating' | 'brand' | 'other'>;
+                column?: number;
+                rowPitch?: number;
+                label?: number;
+                searchPlacement: 'same' | 'drawer';
+                ruled: boolean;
+            };
+            toolbar: Array<'breadcrumb' | 'category-banner' | 'subcategory-pills' | 'facet-value-chips' | 'popular-filter-chips' | 'aspect-chips' | 'result-count' | 'sort' | 'per-page' | 'applied-chips' | 'grid-list-toggle'>;
+            phoneLayout: 'grid' | 'list-row';
+            paging: 'numbered' | 'load-more' | 'infinite';
+            surface: 'page' | 'muted';
+            band: 'standard' | 'inline' | 'beside-filters';
+            links: 'chips' | 'tabs';
+            phoneBanner: boolean;
+            maxColumns: number | null;
+        };
+        product: {
+            gallery: {
+                variant: 'classic';
+                settings: {
+                    [key: string]: never;
+                };
+                bindings?: StorefrontSettingBindings;
+            } | {
+                variant: 'thumbs-below';
+                settings: {
+                    [key: string]: never;
+                };
+                bindings?: StorefrontSettingBindings;
+            } | {
+                variant: 'thumbs-left';
+                settings: {
+                    phoneSideThumbnails?: boolean;
+                };
+                bindings?: StorefrontSettingBindings;
+            } | {
+                variant: 'stacked';
+                settings: {
+                    [key: string]: never;
+                };
+                bindings?: StorefrontSettingBindings;
+            } | {
+                variant: 'portrait';
+                settings: {
+                    [key: string]: never;
+                };
+                bindings?: StorefrontSettingBindings;
+            } | {
+                variant: 'image-grid';
+                settings: {
+                    [key: string]: never;
+                };
+                bindings?: StorefrontSettingBindings;
+            };
+            buyBox: {
+                variant: 'classic';
+                settings: {
+                    cta: 'row' | 'stack';
+                    features: boolean;
+                    details: 'buy-box' | 'below';
+                    emi: boolean;
+                    whatsapp: boolean;
+                };
+                bindings?: StorefrontSettingBindings;
+            };
+            below: Array<'key_attributes' | 'about_bullets' | 'spec_table' | 'description' | 'content_blocks' | 'compare_similar' | 'reviews' | 'policies' | 'related' | 'recently_viewed'>;
+            apps?: Array<{
+                id: string;
+                app: string;
+                values: StorefrontAppSettingValues;
+                bindings?: StorefrontSettingBindings;
+            }>;
+            sticky: {
+                phone: 'none' | 'buy-bar';
+                desktop: 'none' | 'product-bar';
+            };
+        };
         footer: {
             variant: 'columns';
             settings: {
@@ -718,19 +809,6 @@ export type StorefrontThemeDocument = {
                 copyright: string;
             };
             bindings?: StorefrontSettingBindings;
-        };
-        page?: {
-            width: 'text' | 'wide';
-            image: 'inside' | 'wide' | 'edge' | 'none';
-            headings: 'open' | 'folded';
-            contents: boolean;
-        };
-        post?: {
-            width: 'text' | 'wide';
-            image: 'inside' | 'wide' | 'edge' | 'none';
-            headings: 'open' | 'folded';
-            contents: boolean;
-            byline: boolean;
         };
         checkout: {
             summary: 'side' | 'top';
@@ -776,90 +854,6 @@ export type StorefrontThemeDocument = {
             product: StorefrontPageTemplate;
             collection: StorefrontPageTemplate;
             page: StorefrontPageTemplate;
-            post?: StorefrontPageTemplate;
-        };
-        searchLayout?: string;
-    };
-    layouts?: {
-        [key: string]: {
-            kind: 'product';
-            name: string | {
-                en: string;
-                [key: string]: string;
-            };
-            for?: string | {
-                en: string;
-                [key: string]: string;
-            };
-            from?: string;
-            sections: StorefrontSectionList;
-            main: number;
-            product: StorefrontProductBlock;
-            skin?: StorefrontSkinRef | null;
-        } | {
-            kind: 'collection';
-            name: string | {
-                en: string;
-                [key: string]: string;
-            };
-            for?: string | {
-                en: string;
-                [key: string]: string;
-            };
-            from?: string;
-            sections: StorefrontSectionList;
-            main: number;
-            listing: StorefrontListingBlock;
-            skin?: StorefrontSkinRef | null;
-        } | {
-            kind: 'page';
-            name: string | {
-                en: string;
-                [key: string]: string;
-            };
-            for?: string | {
-                en: string;
-                [key: string]: string;
-            };
-            from?: string;
-            sections: StorefrontSectionList;
-            main: number;
-            page: {
-                width: 'text' | 'wide';
-                image: 'inside' | 'wide' | 'edge' | 'none';
-                headings: 'open' | 'folded';
-                contents: boolean;
-            };
-        } | {
-            kind: 'post';
-            name: string | {
-                en: string;
-                [key: string]: string;
-            };
-            for?: string | {
-                en: string;
-                [key: string]: string;
-            };
-            from?: string;
-            sections: StorefrontSectionList;
-            main: number;
-            post: {
-                width: 'text' | 'wide';
-                image: 'inside' | 'wide' | 'edge' | 'none';
-                headings: 'open' | 'folded';
-                contents: boolean;
-                byline: boolean;
-            };
-        };
-    };
-    removedLayouts?: {
-        [key: string]: {
-            kind: 'product' | 'collection' | 'page' | 'post';
-            name: string | {
-                en: string;
-                [key: string]: string;
-            };
-            use: string | null;
         };
     };
     translations?: Array<{
@@ -875,20 +869,13 @@ export type StorefrontThemeDocument = {
 export type StorefrontThemeColors = {
     background: string;
     foreground: string;
-    card: string;
-    'card-foreground': string;
-    popover: string;
-    'popover-foreground': string;
     primary: string;
     'primary-foreground': string;
-    secondary: string;
-    'secondary-foreground': string;
     muted: string;
     'muted-foreground': string;
     accent: string;
     'accent-foreground': string;
     destructive: string;
-    'destructive-foreground': string;
     border: string;
     input: string;
 };
@@ -896,121 +883,6 @@ export type StorefrontThemeColors = {
 export type StorefrontSettingBindings = {
     [key: string]: {
         source: string;
-    };
-};
-
-export type StorefrontListingBlock = {
-    layout: {
-        variant: 'grid';
-        settings: {
-            [key: string]: never;
-        };
-        bindings?: StorefrontSettingBindings;
-    } | {
-        variant: 'list';
-        settings: {
-            [key: string]: never;
-        };
-        bindings?: StorefrontSettingBindings;
-    } | {
-        variant: 'shelves';
-        settings: {
-            maxShelves: number;
-            spacing: 'standard' | 'airy';
-        };
-        bindings?: StorefrontSettingBindings;
-    } | {
-        variant: 'quick-grid';
-        settings: {
-            [key: string]: never;
-        };
-        bindings?: StorefrontSettingBindings;
-    };
-    searchLayout: 'same' | 'grid' | 'list';
-    descriptionPlacement: 'above' | 'below';
-    filters: {
-        style: 'sidebar-dense' | 'sidebar-comfortable' | 'bar-dropdowns' | 'drawer';
-        openByDefault: boolean;
-        order?: Array<'category' | 'availability' | 'price' | 'rating' | 'brand' | 'other'>;
-        column?: number;
-        rowPitch?: number;
-        label?: number;
-        searchPlacement: 'same' | 'drawer';
-        ruled: boolean;
-    };
-    toolbar: Array<'breadcrumb' | 'category-banner' | 'subcategory-pills' | 'facet-value-chips' | 'popular-filter-chips' | 'aspect-chips' | 'result-count' | 'sort' | 'per-page' | 'applied-chips' | 'grid-list-toggle'>;
-    phoneLayout: 'grid' | 'list-row';
-    paging: 'numbered' | 'load-more' | 'infinite';
-    surface: 'page' | 'muted';
-    band: 'standard' | 'inline' | 'beside-filters';
-    links: 'chips' | 'tabs';
-    phoneBanner: boolean;
-    maxColumns: number | null;
-};
-
-export type StorefrontProductBlock = {
-    gallery: {
-        variant: 'classic';
-        settings: {
-            [key: string]: never;
-        };
-        bindings?: StorefrontSettingBindings;
-    } | {
-        variant: 'thumbs-below';
-        settings: {
-            [key: string]: never;
-        };
-        bindings?: StorefrontSettingBindings;
-    } | {
-        variant: 'thumbs-left';
-        settings: {
-            phoneSideThumbnails?: boolean;
-        };
-        bindings?: StorefrontSettingBindings;
-    } | {
-        variant: 'stacked';
-        settings: {
-            [key: string]: never;
-        };
-        bindings?: StorefrontSettingBindings;
-    } | {
-        variant: 'portrait';
-        settings: {
-            [key: string]: never;
-        };
-        bindings?: StorefrontSettingBindings;
-    } | {
-        variant: 'image-grid';
-        settings: {
-            [key: string]: never;
-        };
-        bindings?: StorefrontSettingBindings;
-    };
-    buyBox: {
-        variant: 'classic';
-        settings: {
-            cta: 'row' | 'stack';
-            features: boolean;
-            details: 'buy-box' | 'below';
-            emi: boolean;
-            whatsapp: boolean;
-        };
-        bindings?: StorefrontSettingBindings;
-    };
-    below: Array<'key_attributes' | 'about_bullets' | 'spec_table' | 'description' | 'content_blocks' | 'compare_similar' | 'reviews' | 'policies' | 'related' | 'recently_viewed'>;
-    apps?: Array<{
-        id: string;
-        app: string;
-        values: StorefrontAppSettingValues;
-        bindings?: StorefrontSettingBindings;
-    }>;
-    sticky: {
-        phone: 'none' | 'buy-bar';
-        desktop: 'none' | 'product-bar';
-    };
-    fewFacts?: {
-        below: number;
-        use: string;
     };
 };
 
@@ -9080,7 +8952,7 @@ export type ThemeVersionSummary = {
         page: string;
     } | {
         kind: 'settings-changed';
-        area: 'template' | 'colors' | 'typography' | 'style' | 'brand' | 'header' | 'announcement' | 'navigation' | 'footer' | 'productCard' | 'listing' | 'productPage' | 'homeMode' | 'translations' | 'buyerPages' | 'contentPage' | 'blogPost';
+        area: 'template' | 'colors' | 'typography' | 'style' | 'brand' | 'header' | 'announcement' | 'navigation' | 'footer' | 'productCard' | 'listing' | 'productPage' | 'homeMode' | 'translations' | 'buyerPages';
     }>;
     moreChanges: number;
     note: string | null;
@@ -9119,7 +8991,7 @@ export type ThemeTemplateUpdate = {
 export type ThemeTemplateUpdateItem = {
     id: string;
     kind: 'improvement' | 'conflict';
-    area: 'tokens' | 'blocks' | 'skins' | 'privatePages' | 'home' | 'layouts' | 'words';
+    area: 'tokens' | 'blocks' | 'skins' | 'privatePages' | 'home' | 'words';
     change: 'set' | 'add' | 'remove' | 'order';
     path: Array<string>;
     /**
@@ -10825,16 +10697,12 @@ export type ThemeAppPart = {
      */
     path: string;
     place: {
-        page: 'home' | 'landing' | 'template' | 'layout' | 'theme';
+        page: 'home' | 'landing' | 'template' | 'theme';
         /**
          * A landing page's handle.
          */
         slug?: string;
-        template?: 'product' | 'collection' | 'page' | 'post';
-        /**
-         * A named layout's id; `template` is then its kind of page.
-         */
-        layout?: string;
+        template?: 'product' | 'collection' | 'page';
         /**
          * The section's or block's position, from 0.
          */
@@ -13897,7 +13765,7 @@ export type GetApiV1StorefrontLandingBySlugResponse = GetApiV1StorefrontLandingB
 export type GetApiV1StorefrontTemplateByKindData = {
     body?: never;
     path: {
-        kind: 'product' | 'collection' | 'page' | 'post';
+        kind: 'product' | 'collection' | 'page';
     };
     query?: {
         /**
@@ -14608,7 +14476,7 @@ export type PostApiV1StorefrontThemePreviewHomepageData = {
     body: {
         token: string;
         pageSlug?: string;
-        template?: 'product' | 'collection' | 'page' | 'post';
+        template?: 'product' | 'collection' | 'page';
         sections?: StorefrontSectionList;
         presence?: string;
         resource?: string;
@@ -69473,7 +69341,7 @@ export type PostApiV1AdminSettingsThemeAiDraftData = {
     body: {
         providerId: string;
         prompt: string;
-        page: 'home' | 'landing' | 'product' | 'collection' | 'page' | 'post';
+        page: 'home' | 'landing' | 'product' | 'collection' | 'page';
         locale?: string;
         limit?: number;
     };
@@ -69604,7 +69472,7 @@ export type PostApiV1AdminSettingsThemeDraftSectionsData = {
             slug: string;
         } | {
             kind: 'template';
-            template: 'product' | 'collection' | 'page' | 'post';
+            template: 'product' | 'collection' | 'page';
             region: 'before' | 'after';
         };
         afterId?: string | null;

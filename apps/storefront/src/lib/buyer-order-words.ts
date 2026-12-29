@@ -80,7 +80,7 @@ export function buyerPaymentText(word: OrderPaymentWord | null, copy: CheckoutLa
 // Badges tint a surface with a tone and keep the words in the text colour, so
 // they read in the theme's light and dark colours alike.
 const SUCCESS = "bg-success/15 text-foreground";
-const DANGER = "bg-destructive text-destructive-foreground";
+const DANGER = "bg-destructive text-background";
 const WAITING = "bg-warning/15 text-foreground";
 const ACTIVE = "bg-primary/10 text-primary-ink";
 const QUIET = "bg-muted text-foreground";

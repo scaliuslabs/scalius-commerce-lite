@@ -13,27 +13,21 @@ import { STARTS } from "./words";
 const tokens = {
   colors: {
     background: "#ffffff", foreground: "#18201c",
-    card: "#ffffff", "card-foreground": "#18201c",
-    popover: "#ffffff", "popover-foreground": "#18201c",
     primary: "#17493a", "primary-foreground": "#ffffff",
-    secondary: "#f1f4f1", "secondary-foreground": "#18201c",
     muted: "#f1f4f1", "muted-foreground": "#59635d",
     accent: "#e3ede6", "accent-foreground": "#17493a",
-    destructive: "#b3261e", "destructive-foreground": "#ffffff",
+    destructive: "#b3261e",
     // A field's border is its only edge: it shows (3:1) on the page and on the soft ground, where a divider need not.
     border: "#dde3dd", input: "#7f8a83",
   },
   // One hand for English and Bangla: Tiro Bangla for headings, Hind Siliguri for text and prices.
-  typography: "bilingual",
-  typeScale: "display",
-  headingCase: "sentence",
-  density: "airy",
-  radius: "subtle",
-  buttonShape: "radius",
-  surface: "flat",
-  // One frame for every product photo on a page, the shape most of them have; the merchant may choose one for good. No photo is cut.
+  typography: "book",
+  radius: "sharp",
+  // Few, dear things: large photos, whole, with room around them.
+  grid: "gallery",
+  cardSize: "normal",
+  // One frame for every product photo on a page, the shape most of them have; the merchant may choose one for good.
   imageRatio: "auto",
-  imageFit: "contain",
   headerTone: "light",
   // The merchant's own dark colours and switch stay: applying a light look never takes them away.
   colorScheme: "light",
@@ -87,7 +81,7 @@ export const templates = [{
   id: "noor",
   name: STARTS.template,
   description: STARTS.templateDescription,
-  themeVersion: 17,
+  themeVersion: 18,
   theme: {
     tokens,
     blocks,

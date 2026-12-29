@@ -16,14 +16,13 @@ export const STOREFRONT_PHOTO_FRAMES = { square: 1, portrait: 4 / 5, phone: 3 / 
 /** Each frame as the `--theme-image-ratio` of the page. */
 export const STOREFRONT_PHOTO_FRAME_CSS = { square: "1 / 1", portrait: "4 / 5", phone: "3 / 4", landscape: "4 / 3" } as const satisfies Record<StorefrontPhotoFrame, string>;
 
-/** The frame a token draws; `auto` is tall until a page's photos decide. */
-export function storefrontPhotoFrame(ratio: StorefrontImageRatio): StorefrontPhotoFrame {
-  return ratio === "auto" ? "portrait" : ratio;
-}
-
-/** The frame most of these photos (width over height) are nearest to; the first in the list wins a draw, and no photo is tall. */
-export function storefrontPhotoFrameOf(aspects: Iterable<number>): StorefrontPhotoFrame {
-  const frames = Object.entries(STOREFRONT_PHOTO_FRAMES) as Array<[StorefrontPhotoFrame, number]>;
+/**
+ * The frame most of these photos (width over height) are nearest to, of the
+ * ones the theme's grid allows (tokens.ts `STOREFRONT_GRIDS`); the first
+ * allowed wins a draw and stands where there is no photo.
+ */
+export function storefrontPhotoFrameOf(aspects: Iterable<number>, allowed: readonly StorefrontPhotoFrame[]): StorefrontPhotoFrame {
+  const frames = allowed.map((frame) => [frame, STOREFRONT_PHOTO_FRAMES[frame]] as const);
   const votes = new Map<StorefrontPhotoFrame, number>();
   for (const aspect of aspects) {
     if (!(aspect > 0) || !Number.isFinite(aspect)) continue;
@@ -31,5 +30,15 @@ export function storefrontPhotoFrameOf(aspects: Iterable<number>): StorefrontPho
     const [nearest] = frames.reduce((best, frame) => (away(frame[1]) < away(best[1]) ? frame : best));
     votes.set(nearest, (votes.get(nearest) ?? 0) + 1);
   }
-  return frames.reduce<StorefrontPhotoFrame | null>((best, [frame]) => ((votes.get(frame) ?? 0) > (best ? votes.get(best)! : 0) ? frame : best), null) ?? storefrontPhotoFrame("auto");
+  return frames.reduce<StorefrontPhotoFrame | null>((best, [frame]) => ((votes.get(frame) ?? 0) > (best ? votes.get(best)! : 0) ? frame : best), null) ?? allowed[0]!;
+}
+
+/** How far a photo's shape may be from its frame and still fill it: past this the cut would take part of the product. */
+export const STOREFRONT_PHOTO_FILL_WITHIN = 0.08;
+
+/** Whether a photo (width over height) fills its frame; any other lies whole in it. A photo of unknown shape lies whole. */
+export function storefrontPhotoFills(aspect: number | null | undefined, frame: StorefrontPhotoFrame): boolean {
+  if (!aspect || !(aspect > 0) || !Number.isFinite(aspect)) return false;
+  const ratio = STOREFRONT_PHOTO_FRAMES[frame];
+  return Math.max(aspect / ratio, ratio / aspect) - 1 < STOREFRONT_PHOTO_FILL_WITHIN;
 }

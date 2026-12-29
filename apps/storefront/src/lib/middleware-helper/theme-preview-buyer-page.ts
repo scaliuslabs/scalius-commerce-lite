@@ -56,7 +56,7 @@ export async function themePreviewBuyerPageNotice(
       :root { color-scheme: light dark; --bg: #f4f4f5; --card: #fff; --fg: #18181b; --muted: #52525b; --line: #d4d4d8; --btn: #18181b; --btn-fg: #fff; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Noto Sans Bengali", sans-serif; }
       @media (prefers-color-scheme: dark) { :root { --bg: #111113; --card: #18181b; --fg: #f4f4f5; --muted: #a1a1aa; --line: #3f3f46; --btn: #f4f4f5; --btn-fg: #18181b; } }
       body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 1.25rem; box-sizing: border-box; background: var(--bg); color: var(--fg); }
-      main { width: min(100%, 32rem); border: 1px solid var(--line); border-radius: .8rem; background: var(--card); padding: 1.5rem; }
+      main { width: min(100%, 32rem); border: 1px solid var(--line); border-radius: .8rem; background: var(--background); padding: 1.5rem; }
       h1 { margin: 0; font-size: 1.2rem; line-height: 1.4; }
       p { margin: .6rem 0 1.25rem; color: var(--muted); font-size: .95rem; line-height: 1.55; }
       .actions { display: flex; flex-wrap: wrap; gap: .6rem; }

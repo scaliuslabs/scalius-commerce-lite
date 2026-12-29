@@ -7,7 +7,7 @@ import { cartCurrencyCode, formatMoney } from "./money";
 import { cartLineName } from "./item-options";
 import { escapeHtml } from "@scalius/shared/html-escape";
 
-const LINK = "inline-flex min-h-11 items-center text-xs font-semibold text-foreground underline underline-offset-2";
+const LINK = "inline-flex min-h-11 items-center text-sm font-semibold text-foreground underline underline-offset-2";
 
 /**
  * A line issue's repair: a short word on the control, and a name that holds
@@ -45,5 +45,5 @@ export function renderCartIssueAction(
   if (issue.action === "select_variant" && productSlug) {
     return `<a class="${LINK} sm:min-h-0" href="${escapeHtml(pagePath(`/products/${encodeURIComponent(productSlug)}`))}"${label(copy.chooseOptionFor(lineName))}>${escapeHtml(copy.chooseOption)}</a>`;
   }
-  return `<button type="button" class="inline-flex min-h-11 items-center text-xs font-semibold text-destructive underline underline-offset-2 sm:min-h-6"${label(copy.removeFor(lineName))} ${cartCallAttributes("removeCartIssueItem", cartKey)}>${escapeHtml(copy.remove)}</button>`;
+  return `<button type="button" class="inline-flex min-h-11 items-center text-sm font-semibold text-destructive underline underline-offset-2 sm:min-h-6"${label(copy.removeFor(lineName))} ${cartCallAttributes("removeCartIssueItem", cartKey)}>${escapeHtml(copy.remove)}</button>`;
 }

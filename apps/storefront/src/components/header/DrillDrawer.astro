@@ -136,7 +136,7 @@ const wrapperProps = depth === 0 ? { class: "drill", "data-menu-root": "", "data
   /* Departments read in the same medium weight as the accordion drawer's rows (the "All" rows and the back bar stand out). */
   .drill-list[data-depth="0"] > li > :is(.drill-link, :where(a)):not(.drill-link--all),
   .drill-list[data-depth="0"] > li > .drill-node:not([open]) > .drill-next {
-    font-weight: 500;
+    font-weight: 400;
   }
 
   .drill-link--all {
@@ -208,7 +208,7 @@ const wrapperProps = depth === 0 ? { class: "drill", "data-menu-root": "", "data
     padding: 0.625rem 1.25rem;
     font-size: var(--theme-text-body);
     font-weight: 600;
-    line-height: 1.35;
+    line-height: var(--theme-line-body);
   }
 
   .drill-node[open] > .drill-next {
@@ -219,8 +219,8 @@ const wrapperProps = depth === 0 ? { class: "drill", "data-menu-root": "", "data
     z-index: calc(var(--drill-depth) * 2 + 1);
     border-bottom: 1px solid var(--border);
     border-radius: 0;
-    background: var(--card);
-    color: var(--card-foreground);
+    background: var(--background);
+    color: var(--foreground);
     font-weight: 600;
   }
 
@@ -260,8 +260,8 @@ const wrapperProps = depth === 0 ? { class: "drill", "data-menu-root": "", "data
     z-index: calc(var(--drill-depth) * 2);
     overflow-y: auto;
     overscroll-behavior: contain;
-    background: var(--card);
-    color: var(--card-foreground);
+    background: var(--background);
+    color: var(--foreground);
     animation: drill-in var(--theme-duration-base) var(--theme-ease);
   }
 

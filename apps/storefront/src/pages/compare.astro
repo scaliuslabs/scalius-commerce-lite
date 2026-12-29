@@ -113,7 +113,7 @@ const photo = (product: CompareProduct) =>
                         <a
                           href={product.hasVariants ? `/products/${product.slug}` : `/buy/${encodeURIComponent(product.slug)}`}
                           rel={product.hasVariants ? undefined : "nofollow"}
-                          class="compare-action flex min-h-11 w-full items-center justify-center rounded-button border border-primary bg-background px-2 py-1 text-center text-sm font-medium text-primary hover:bg-primary-soft-hover"
+                          class="compare-action flex min-h-11 w-full items-center justify-center rounded-button border border-primary bg-background px-2 py-1 text-center text-sm font-semibold text-primary hover:bg-primary-soft-hover"
                           aria-label={named(product.hasVariants ? words.card.chooseOptions : words.productEmbed.buyNow)}
                         >{product.hasVariants ? words.card.chooseOptions : words.productEmbed.buyNow}</a>
                       )}
@@ -181,7 +181,7 @@ const photo = (product: CompareProduct) =>
     display: block;
     min-inline-size: calc(var(--compare-count) * 8.5rem);
     font-size: var(--theme-text-small);
-    line-height: 1.5;
+    line-height: var(--theme-line-small);
     color: var(--foreground);
   }
 
@@ -304,7 +304,7 @@ const photo = (product: CompareProduct) =>
 
   .compare-table th[scope="rowgroup"] {
     padding: 1.5rem 0 0.5rem;
-    font-size: var(--theme-text-block);
+    font-size: var(--theme-text-group);
     font-weight: 600;
   }
 

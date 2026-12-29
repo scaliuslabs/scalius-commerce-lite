@@ -46,7 +46,7 @@
   align-items: center;
   cursor: pointer;
   list-style: none;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--color-foreground);
   text-decoration: underline;
   text-underline-offset: 2px;
@@ -232,7 +232,7 @@
     max-width: none !important;
     padding: 0 !important;
     font-size: 9.5pt !important;
-    line-height: 1.25 !important;
+    line-height: var(--theme-line-small) !important;
   }
 
   [data-order-success-print="receipt"] .order-success-print-header {
@@ -244,7 +244,7 @@
     border: 0 !important;
     padding: 0 !important;
     font-size: 16pt !important;
-    line-height: 1.15 !important;
+    line-height: var(--theme-line-small) !important;
   }
 
   [data-order-success-print="receipt"] .order-success-print-header p {
@@ -293,7 +293,7 @@
     margin: 0 0 2mm !important;
     padding: 0 !important;
     font-size: 11pt !important;
-    line-height: 1.2 !important;
+    line-height: var(--theme-line-small) !important;
   }
 
   [data-order-success-print="receipt"] .order-success-print-card h2 svg {
@@ -319,7 +319,7 @@
 
   [data-order-success-print="receipt"] .order-success-print-item p {
     margin-top: 0 !important;
-    line-height: 1.25 !important;
+    line-height: var(--theme-line-small) !important;
   }
 }
 

@@ -29,7 +29,7 @@ const { merchantReceiptName, statusView, paymentNeedsBuyer, showsSuccessHero, or
       </svg>
     </div>
   ) : (
-    <div data-part="status-mark" class={`mx-auto mb-4 flex size-16 items-center justify-center rounded-full ${orderSuccessView.kind === "payment_issue" ? "bg-destructive text-destructive-foreground" : orderSuccessView.kind === "payment_pending" ? "bg-warning/15 text-foreground" : "bg-muted text-foreground"}`}>
+    <div data-part="status-mark" class={`mx-auto mb-4 flex size-16 items-center justify-center rounded-full ${orderSuccessView.kind === "payment_issue" ? "bg-destructive text-background" : orderSuccessView.kind === "payment_pending" ? "bg-warning/15 text-foreground" : "bg-muted text-foreground"}`}>
       <svg class="size-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d={orderSuccessView.kind === "payment_issue" ? "M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" : orderSuccessView.kind === "payment_pending" ? "M12 6v6l4 2m6-2a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z" : "M12 16h.01M12 8v4m9 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"}></path>
       </svg>
@@ -38,7 +38,7 @@ const { merchantReceiptName, statusView, paymentNeedsBuyer, showsSuccessHero, or
   {statusView ? (
     <>
       <h1 class="mb-1 type-page" data-part="status-title">{statusTitle}</h1>
-      <p class="mb-2 type-block text-foreground">{orderSuccessView.title}</p>
+      <p class="mb-2 type-group text-foreground">{orderSuccessView.title}</p>
     </>
   ) : (
     <h1 class="mb-2 type-page" data-part="status-title">{orderSuccessView.title}</h1>
@@ -55,7 +55,7 @@ const { merchantReceiptName, statusView, paymentNeedsBuyer, showsSuccessHero, or
       <p data-payment-status-message aria-live="polite">
         {copy.orderReceiptCheckingPaymentText}
       </p>
-      <button type="button" class="mt-2 hidden min-h-11 rounded-button border border-border px-4 py-2 font-medium text-foreground hover:bg-muted" data-control="action" data-payment-check-now>
+      <button type="button" class="mt-2 hidden min-h-11 rounded-button border border-border px-4 py-2 font-semibold text-foreground hover:bg-muted" data-control="action" data-payment-check-now>
         {copy.orderReceiptCheckPaymentText}
       </button>
     </div>

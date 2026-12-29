@@ -105,7 +105,7 @@ function SettingsGroup({ title, description, action, defaultOpen = false, name, 
   );
 }
 
-/** The store-wide look beyond colours and type: spacing, width, corners, buttons, edges and photos. */
+/** The store-wide look beyond colours and type: how products stand, the size of a card, photos and corners. */
 function StyleFields({ theme, media, setDraft, onShowCards }: { theme: Theme; media: MediaPreviews; setDraft: SetTheme; onShowCards?: () => void }) {
   return (
     <SchemaSettingsForm
@@ -122,7 +122,7 @@ function StyleFields({ theme, media, setDraft, onShowCards }: { theme: Theme; me
     />
   );
 }
-const CARD_TOKENS = ["surface", "imageRatio", "imageFit"] as const;
+const CARD_TOKENS = ["grid", "cardSize", "imageRatio"] as const;
 
 /** A block's variant picker as sketches, its fit note and its generated settings. */
 function useBlockChoice(theme: Theme, resolved: ResolvedStorefrontTheme, setDraft: SetTheme, media: MediaPreviews) {

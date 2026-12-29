@@ -163,7 +163,7 @@ export function combinationFactors(): Factor[] {
     { name: "scheme", levels: ["light", "dark"], shows: () => true },
     { name: "colours", levels: [...STOREFRONT_THEME_PALETTE_KEYS, "own", ...Object.keys(COMBINATION_BRANDS).map((name) => `brand-${name}`)], shows: () => true },
     ...settingChoices(storefrontThemeTokensSchema)
-      .filter(({ path }) => !/^(?:colors|darkColors|colorScheme$|pagePaint)/.test(path))
+      .filter(({ path }) => !/^(?:colors|darkColors|colorScheme$)/.test(path))
       .map(({ path, values }): Factor => ({
         name: `token.${path}`, levels: values.map(String),
         shows: ({ page }) => (path.startsWith("image") ? CARDS.includes(page) : path === "headerTone" || path === "colorSchemeToggle" ? PUBLIC.includes(page) : true),
@@ -228,7 +228,7 @@ const RISKY: CombinationRow[] = [
   { page: "product", look: "store", width: "1024", state: "scrolled", desktopNav: "sticky-category-bar", "sticky.desktop": "product-bar", details: "dense-tabs", product: "electronics" },
   { page: "product", look: "store", width: "320", state: "top", locale: "ar", details: "dense-tabs", product: "long-words" },
   { page: "product", look: "noor", width: "320", state: "options", locale: "ar", details: "dense-tabs", product: "huge-price" },
-  { page: "product", look: "store", width: "360", state: "top", locale: "bn", product: "huge-price", "token.typeScale": "display" },
+  { page: "product", look: "store", width: "360", state: "top", locale: "bn", product: "huge-price", "token.typography": "poster" },
   { page: "cart", look: "store", width: "360", state: "returned", locale: "bn", cart: "three" },
   { page: "cart", look: "noor", width: "360", state: "errors", locale: "bn", cart: "one" },
   { page: "category", look: "store", width: "360", state: "filters", locale: "bn", "listing.filters.style": "bar-dropdowns", results: "large" },

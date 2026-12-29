@@ -361,7 +361,7 @@ export default function CommandPalette() {
             <input
               ref={inputRef}
               type="text"
-              className="h-11 w-full border-none bg-transparent ps-8 pe-8 text-base font-medium text-foreground outline-none placeholder:text-muted-foreground"
+              className="h-11 w-full border-none bg-transparent ps-8 pe-8 text-base font-normal text-foreground outline-none placeholder:text-muted-foreground"
               placeholder={copy.placeholder}
               aria-label={copy.input}
               value={query}
@@ -399,7 +399,7 @@ export default function CommandPalette() {
           <button
             type="button"
             onClick={() => setIsOpen(false)}
-            className="min-h-11 min-w-11 shrink-0 rounded-button px-2 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted sm:text-muted-foreground"
+            className="min-h-11 min-w-11 shrink-0 rounded-button px-2 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-muted sm:text-muted-foreground"
           >
             <span className="sm:hidden">{copy.cancel}</span>
             <span className="hidden sm:inline">
@@ -424,7 +424,7 @@ export default function CommandPalette() {
               className="space-y-2 px-4 py-5 sm:px-3"
               aria-hidden="true"
             >
-              <p className="pb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              <p className="pb-1 text-sm font-semibold text-muted-foreground">
                 {copy.searching}
               </p>
               {[0, 1, 2].map((index) => (
@@ -448,7 +448,7 @@ export default function CommandPalette() {
               <div className="mb-4 rounded-full bg-muted/50 p-4">
                 <Search className="w-6 h-6 opacity-20" />
               </div>
-              <p className="text-sm font-medium text-muted-foreground">
+              <p className="text-sm font-normal text-muted-foreground">
                 {copy.start}
               </p>
             </div>
@@ -457,7 +457,7 @@ export default function CommandPalette() {
           {searchBusy && !isLoading && (
             <div className="flex h-full flex-col items-center justify-center px-6 py-24 text-center text-muted-foreground sm:py-20">
               <Loader2 className="mb-4 h-5 w-5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-              <p className="font-medium text-foreground">{copy.busy}</p>
+              <p className="font-normal text-foreground">{copy.busy}</p>
             </div>
           )}
 
@@ -466,10 +466,10 @@ export default function CommandPalette() {
               className="flex h-full flex-col items-center justify-center py-24 text-muted-foreground sm:py-20"
               role="alert"
             >
-              <p className="font-medium text-foreground">{copy.failed}</p>
+              <p className="font-normal text-foreground">{copy.failed}</p>
               <button
                 type="button"
-                className="mt-4 rounded-button border border-border bg-background px-3 py-2 text-sm font-medium text-foreground hover:bg-muted"
+                className="mt-4 rounded-button border border-border bg-background px-3 py-2 text-sm font-semibold text-foreground hover:bg-muted"
                 onClick={() => setSearchRetry((value) => value + 1)}
               >
                 {copy.retry}
@@ -482,11 +482,11 @@ export default function CommandPalette() {
               <div className="mb-4 rounded-full bg-muted/50 p-4">
                 <Search className="h-6 w-6" aria-hidden="true" />
               </div>
-              <p className="font-medium text-foreground">{copy.noResultsFor(normalizedQuery)}</p>
+              <p className="font-normal text-foreground">{copy.noResultsFor(normalizedQuery)}</p>
               <p className="mt-1 text-sm">{copy.trySpelling}</p>
               <a
                 href={pagePath("/search")}
-                className="mt-4 inline-flex min-h-11 items-center rounded-button border border-border bg-background px-4 text-sm font-medium text-foreground hover:bg-muted"
+                className="mt-4 inline-flex min-h-11 items-center rounded-button border border-border bg-background px-4 text-sm font-semibold text-foreground hover:bg-muted"
               >
                 {copy.browseAll}
               </a>
@@ -504,7 +504,7 @@ export default function CommandPalette() {
               {/* Products */}
               {results.products.length > 0 && (
                 <div>
-                  <h3 className="sticky top-0 z-10 bg-muted/50 px-4 py-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground sm:static sm:bg-transparent">
+                  <h3 className="sticky top-0 z-10 bg-muted/50 px-4 py-2 text-sm font-semibold text-muted-foreground sm:static sm:bg-transparent">
                     {copy.products}
                   </h3>
                   <div className="grid grid-cols-1 gap-0 sm:gap-1">
@@ -523,10 +523,10 @@ export default function CommandPalette() {
                         >
                           <ProductThumbnail product={p} active={activeIdx === selectedIndex} />
                           <div className="flex-1 min-w-0">
-                            <div className="truncate text-sm font-medium text-foreground">
+                            <div className="truncate text-sm font-normal text-foreground">
                               {p.name}
                             </div>
-                            <div className="text-xs font-medium text-muted-foreground">
+                            <div className="text-sm font-normal text-muted-foreground">
                               {p.discountedPrice !== undefined ? (
                                 <span className="text-primary">
                                   {p.priceVaries ? priceCopy.from(formatMoney(p.discountedPrice)) : formatMoney(p.discountedPrice)}
@@ -536,7 +536,7 @@ export default function CommandPalette() {
                               ) : null}
                             </div>
                             {p.availableForSale === false ? (
-                              <div className="mt-0.5 text-xs font-medium text-muted-foreground">
+                              <div className="mt-0.5 text-sm font-normal text-muted-foreground">
                                 {stockCopy.soldOut}
                               </div>
                             ) : null}
@@ -558,7 +558,7 @@ export default function CommandPalette() {
               {/* Categories */}
               {results.categories.length > 0 && (
                 <div>
-                  <h3 className="sticky top-0 z-10 bg-muted/50 px-4 py-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground sm:static sm:bg-transparent">
+                  <h3 className="sticky top-0 z-10 bg-muted/50 px-4 py-2 text-sm font-semibold text-muted-foreground sm:static sm:bg-transparent">
                     {copy.categories}
                   </h3>
                   <div
@@ -580,7 +580,7 @@ export default function CommandPalette() {
                           <div className="h-8 w-8 rounded-control bg-primary/10 flex items-center justify-center me-3 shrink-0 text-primary">
                             <Layers className="h-4 w-4" />
                           </div>
-                          <span className="font-medium text-foreground text-sm">
+                          <span className="font-normal text-foreground text-sm">
                             {c.name}
                           </span>
                         </ResultRow>
@@ -592,7 +592,7 @@ export default function CommandPalette() {
 
               {results.pages.length > 0 && (
                 <div>
-                  <h3 className="sticky top-0 z-10 bg-muted/50 px-4 py-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground sm:static sm:bg-transparent">
+                  <h3 className="sticky top-0 z-10 bg-muted/50 px-4 py-2 text-sm font-semibold text-muted-foreground sm:static sm:bg-transparent">
                     {copy.pages}
                   </h3>
                   <div
@@ -612,7 +612,7 @@ export default function CommandPalette() {
                           <div className="me-3 flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-muted text-muted-foreground">
                             <FileText className="h-4 w-4" />
                           </div>
-                          <span className="font-medium text-foreground text-sm truncate">
+                          <span className="font-normal text-foreground text-sm truncate">
                             {page.title}
                           </span>
                         </ResultRow>
@@ -628,7 +628,7 @@ export default function CommandPalette() {
         {normalizedQuery && (
           <a
             href={searchPageHref(normalizedQuery)}
-            className="flex min-h-14 shrink-0 items-center justify-between gap-3 border-t border-border bg-background px-4 text-sm font-medium text-foreground sm:hidden"
+            className="flex min-h-14 shrink-0 items-center justify-between gap-3 border-t border-border bg-background px-4 text-sm font-normal text-foreground sm:hidden"
           >
             <span className="truncate">{copy.viewAllFor(normalizedQuery)}</span>
             <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground rtl:-scale-x-100" aria-hidden="true" />
@@ -639,23 +639,23 @@ export default function CommandPalette() {
             there is a mouse or trackpad (a touch tablet has no Enter or Esc to
             press), so a touch tablet with no query shows no footer at all. */}
         <div
-          className={`hidden shrink-0 items-center justify-between border-t border-border bg-muted/30 px-5 py-3 text-xs text-muted-foreground ${normalizedQuery ? "sm:flex" : "sm:any-pointer-fine:flex"}`}
+          className={`hidden shrink-0 items-center justify-between border-t border-border bg-muted/30 px-5 py-3 text-sm text-muted-foreground ${normalizedQuery ? "sm:flex" : "sm:any-pointer-fine:flex"}`}
         >
           <div className="hidden items-center gap-4 any-pointer-fine:flex" aria-label={copy.keys.label} role="group">
             <span className="flex items-center gap-1.5">
-              <kbd className="flex h-5 min-w-5 items-center justify-center rounded-control border border-border bg-background px-1 font-sans text-xs">
+              <kbd className="flex h-5 min-w-5 items-center justify-center rounded-control border border-border bg-background px-1 font-sans type-badge">
                 ↵
               </kbd>
               <span>{selectedIndex >= 0 ? copy.keys.open : copy.keys.search}</span>
             </span>
             <span className="flex items-center gap-1.5">
-              <kbd className="flex h-5 min-w-5 items-center justify-center rounded-control border border-border bg-background px-1 font-sans text-xs">
+              <kbd className="flex h-5 min-w-5 items-center justify-center rounded-control border border-border bg-background px-1 font-sans type-badge">
                 ↑↓
               </kbd>
               <span>{copy.keys.navigate}</span>
             </span>
             <span className="flex items-center gap-1.5">
-              <kbd className="flex h-5 min-w-5 items-center justify-center rounded-control border border-border bg-background px-1 font-sans text-xs">
+              <kbd className="flex h-5 min-w-5 items-center justify-center rounded-control border border-border bg-background px-1 font-sans type-badge">
                 esc
               </kbd>
               <span>{copy.keys.close}</span>
@@ -665,7 +665,7 @@ export default function CommandPalette() {
           {normalizedQuery && (
             <a
               href={searchPageHref(normalizedQuery)}
-              className="flex items-center hover:text-primary transition-colors ms-auto font-medium"
+              className="flex items-center hover:text-primary transition-colors ms-auto font-normal"
             >
               {copy.viewAll} <ArrowRight className="w-3 h-3 ms-1 rtl:-scale-x-100" aria-hidden="true" />
             </a>

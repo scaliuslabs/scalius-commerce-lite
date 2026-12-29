@@ -52,7 +52,7 @@ const styles = tone === "band" ? bannerCopyStyles(look, (await currentRequestThe
 {(eyebrow || heading || text || buttonLabel || price) && (
   <div class="hero-copy" data-tone={tone} data-size={size} data-words-bare={bare ? "" : undefined} data-edge={edge} style={styles?.box}>
     <div class="hero-copy-body" style={styles?.body}>
-      {eyebrow && <p class="hero-copy-text" style="font-size:var(--theme-text-small);font-weight:600;letter-spacing:var(--theme-label-tracking,.06em);text-transform:uppercase">{eyebrow}</p>}
+      {eyebrow && <p class="hero-copy-text" style="font-size:var(--theme-text-small);font-weight:600;">{eyebrow}</p>}
       {heading && <Heading data-theme-field={previewFields ? "heading" : undefined} id={headingId} class="hero-copy-heading">{heading}</Heading>}
       {text && <p data-theme-field={previewFields ? "text" : undefined} class="hero-copy-text">{text}</p>}
       {price && (
@@ -61,7 +61,7 @@ const styles = tone === "band" ? bannerCopyStyles(look, (await currentRequestThe
         </p>
       )}
       {buttonLabel && (
-        <Button data-theme-field={previewFields ? "cta.label" : undefined} as="span" variant="primary" class="hero-copy-button">{buttonLabel}</Button>
+        <Button data-theme-field={previewFields ? "cta.label" : undefined} as="span" variant="main" class="hero-copy-button">{buttonLabel}</Button>
       )}
     </div>
   </div>
@@ -81,7 +81,7 @@ const styles = tone === "band" ? bannerCopyStyles(look, (await currentRequestThe
 
   /* A photo from edge to edge: the words keep the page's column (ui/Container.astro), at every width. */
   .site-root .hero-copy[data-edge] {
-    --copy-gutter: var(--theme-gutter-phone, 1rem);
+    --copy-gutter: var(--theme-gutter);
     --copy-outer: max(var(--copy-gutter), calc((100% * var(--copy-halves, 1) - var(--theme-container-width, 75rem)) / 2 + var(--copy-gutter)));
     --copy-start: var(--copy-outer);
     --copy-end: var(--copy-outer);
@@ -99,13 +99,13 @@ const styles = tone === "band" ? bannerCopyStyles(look, (await currentRequestThe
 
   @media (min-width: 40rem) {
     .site-root .hero-copy[data-edge] {
-      --copy-gutter: var(--theme-gutter-tablet, 1.5rem);
+      --copy-gutter: var(--theme-gutter);
     }
   }
 
   @media (min-width: 64rem) {
     .site-root .hero-copy[data-edge] {
-      --copy-gutter: var(--theme-gutter-desktop, 2rem);
+      --copy-gutter: var(--theme-gutter);
     }
   }
 
@@ -142,9 +142,8 @@ const styles = tone === "band" ? bannerCopyStyles(look, (await currentRequestThe
   .site-root .hero-copy-heading {
     margin: 0;
     max-inline-size: 36rem;
-    font: var(--theme-heading-weight) var(--theme-text-banner) / var(--theme-heading-leading) var(--theme-font-heading);
-    letter-spacing: var(--theme-heading-tracking);
-    text-transform: var(--theme-heading-transform);
+    font: var(--theme-title-weight) var(--theme-text-banner) / var(--theme-line-section) var(--theme-font-heading);
+    letter-spacing: var(--theme-title-tracking);
     text-wrap: balance;
     display: -webkit-box;
     -webkit-box-orient: vertical;
@@ -170,7 +169,7 @@ const styles = tone === "band" ? bannerCopyStyles(look, (await currentRequestThe
     margin: 0;
     max-inline-size: 34rem;
     font-size: var(--theme-text-small);
-    line-height: 1.5;
+    line-height: var(--theme-line-small);
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
@@ -206,7 +205,7 @@ const styles = tone === "band" ? bannerCopyStyles(look, (await currentRequestThe
 
   /* A colour banner without a photo: the words on the secondary colour. */
   .site-root .hero-copy[data-tone="plain"] {
-    color: var(--secondary-foreground);
+    color: var(--foreground);
   }
 
   .site-root .hero-copy[data-tone="plain"] .hero-copy-body {
@@ -251,7 +250,7 @@ const styles = tone === "band" ? bannerCopyStyles(look, (await currentRequestThe
     }
 
     /* On the panel the button takes the page colour so it stands out from the primary. */
-    .site-root .hero-copy[data-tone="editorial"] .sf-button[data-variant="primary"] {
+    .site-root .hero-copy[data-tone="editorial"] [data-theme-component="button"] {
       background: var(--background);
       color: var(--foreground);
     }

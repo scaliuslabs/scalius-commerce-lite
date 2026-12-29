@@ -537,9 +537,9 @@ function renderProducts(products: readonly ConversationProductCard[]): string {
     const image = product.imageUrl && /^https?:\/\//.test(product.imageUrl) ? product.imageUrl : null;
     const price = product.price ? formatMoney(product.price.amount, { code: product.price.currency }) : "";
     const availability = product.status === "unavailable" ? copy.noLongerAvailable : product.status === "sold_out" ? copy.soldOut : "";
-    return `<div class="mt-2 flex gap-3 rounded-card border border-border bg-card p-3 text-card-foreground">
+    return `<div class="mt-2 flex gap-3 rounded-card border border-border bg-background p-3 text-foreground">
       ${image ? `<img src="${escapeHtml(image)}" alt="" width="48" height="48" loading="lazy" class="h-12 w-12 shrink-0 rounded-control object-cover" />` : ""}
-      <div class="min-w-0 flex-1"><p class="break-words text-sm font-medium">${escapeHtml(product.title)}</p>${product.variantLabel ? `<p class="text-xs text-muted-foreground">${escapeHtml(product.variantLabel)}</p>` : ""}${price ? `<p class="mt-1 text-sm">${escapeHtml(price)}</p>` : ""}${availability ? `<p class="text-xs text-muted-foreground">${escapeHtml(availability)}</p>` : ""}${href ? `<a href="${escapeHtml(href)}" class="inline-flex min-h-11 items-center text-sm font-medium text-primary underline">${escapeHtml(copy.viewProduct)}</a>` : ""}</div>
+      <div class="min-w-0 flex-1"><p class="break-words text-sm font-normal">${escapeHtml(product.title)}</p>${product.variantLabel ? `<p class="text-sm text-muted-foreground">${escapeHtml(product.variantLabel)}</p>` : ""}${price ? `<p class="mt-1 text-sm">${escapeHtml(price)}</p>` : ""}${availability ? `<p class="text-sm text-muted-foreground">${escapeHtml(availability)}</p>` : ""}${href ? `<a href="${escapeHtml(href)}" class="inline-flex min-h-11 items-center text-sm font-normal text-primary underline">${escapeHtml(copy.viewProduct)}</a>` : ""}</div>
     </div>`;
   }).join("");
 }
@@ -558,18 +558,18 @@ export function renderConversationMessages(
     const clock = formatStoreDateTime(message.createdAt * 1000, { timeStyle: "short" });
     const day = formatStoreDateTime(message.createdAt * 1000, { dateStyle: "medium" });
     const timeTag = time ? `<time datetime="${escapeHtml(isoTime(message.createdAt))}" title="${escapeHtml(time)}">${escapeHtml(clock)}</time>` : "";
-    const dayLine = `<div data-message-day${startsDay ? "" : " hidden"} class="my-4 text-center text-xs text-muted-foreground">${escapeHtml(day)}</div>`;
+    const dayLine = `<div data-message-day${startsDay ? "" : " hidden"} class="my-4 text-center text-sm text-muted-foreground">${escapeHtml(day)}</div>`;
     const meta = `data-seq="${message.seq}" data-message-id="${escapeHtml(message.id)}" data-from="${message.from}" data-created="${message.createdAt}" data-day="${escapeHtml(day)}" data-kind="${message.kind}"`;
     const divider = !dividerShown
       && typeof options.readSeq === "number"
       && message.seq > options.readSeq
       && message.from !== "buyer"
-      ? (dividerShown = true, `<li class="flex items-center gap-3 text-xs font-medium text-primary" role="separator"><span class="h-px flex-1 bg-primary/30"></span>${escapeHtml(copy.newDivider)}<span class="h-px flex-1 bg-primary/30"></span></li>`)
+      ? (dividerShown = true, `<li class="flex items-center gap-3 text-sm font-normal text-primary" role="separator"><span class="h-px flex-1 bg-primary/30"></span>${escapeHtml(copy.newDivider)}<span class="h-px flex-1 bg-primary/30"></span></li>`)
       : "";
 
     const products = (message as BuyerConversationMessage & { products?: ConversationProductCard[] }).products ?? [];
     if ((message.kind === "event" && products.length === 0) || message.from === "system") {
-      return `${divider}<li class="px-2 text-center text-xs text-muted-foreground" ${meta}>${dayLine}<p>${escapeHtml(conversationEventLine(message))}</p>${timeTag ? `<p class="mt-0.5">${timeTag}</p>` : ""}</li>`;
+      return `${divider}<li class="px-2 text-center text-sm text-muted-foreground" ${meta}>${dayLine}<p>${escapeHtml(conversationEventLine(message))}</p>${timeTag ? `<p class="mt-0.5">${timeTag}</p>` : ""}</li>`;
     }
 
     const mine = message.from === "buyer";
@@ -577,11 +577,11 @@ export function renderConversationMessages(
     const bubble = mine
       ? "rounded-sheet rounded-ee-none bg-primary px-4 py-2.5 text-primary-foreground"
       : "rounded-sheet rounded-es-none border border-border bg-muted px-4 py-2.5 text-foreground";
-    const body = message.body ? `<p data-message-body class="whitespace-pre-line break-words [overflow-wrap:anywhere] text-base leading-relaxed sm:text-sm">${escapeHtml(message.body)}</p><button type="button" hidden data-message-expand data-show-more="${escapeHtml(copy.showMore)}" data-show-less="${escapeHtml(copy.showLess)}" class="mt-1 min-h-11 text-sm underline">${escapeHtml(copy.showMore)}</button>` : "";
+    const body = message.body ? `<p data-message-body class="whitespace-pre-line break-words [overflow-wrap:anywhere] text-base sm:text-sm">${escapeHtml(message.body)}</p><button type="button" hidden data-message-expand data-show-more="${escapeHtml(copy.showMore)}" data-show-less="${escapeHtml(copy.showLess)}" class="mt-1 min-h-11 text-sm underline">${escapeHtml(copy.showMore)}</button>` : "";
     return `${divider}<li class="${groupStart ? "mt-4" : "mt-1"} ${mine ? "justify-end" : "justify-start"}" ${meta}>
   ${dayLine}
   <div class="flex ${mine ? "justify-end" : "justify-start"}"><div class="min-w-0 max-w-[min(36rem,90%)]">
-    <p data-message-author${showAuthor ? "" : " hidden"} class="mb-1 text-xs text-muted-foreground ${mine ? "text-end" : "text-start"}">${escapeHtml(author)}${timeTag ? ` · ${timeTag}` : ""}</p>
+    <p data-message-author${showAuthor ? "" : " hidden"} class="mb-1 text-sm text-muted-foreground ${mine ? "text-end" : "text-start"}">${escapeHtml(author)}${timeTag ? ` · ${timeTag}` : ""}</p>
     <div data-part="${mine ? "message-own" : "message"}" class="${bubble}"><span class="sr-only">${escapeHtml(author)}: </span>${body}${renderAttachments(message, options, mine)}${renderProducts(products)}</div>
   </div></div>
 </li>`;
@@ -606,13 +606,13 @@ export function renderInboxItems(items: readonly BuyerConversationSummary[]): st
     const day = (value: number) => formatStoreDateTime(value, { dateStyle: "short" });
     const compactTime = item.lastMessageAt ? formatStoreDateTime(item.lastMessageAt * 1000, day(item.lastMessageAt * 1000) === day(Date.now()) ? { timeStyle: "short" } : { month: "short", day: "numeric" }) : "";
     return `<li>
-  <a href="${escapeHtml(href)}" data-part="card" class="flex items-start gap-3 rounded-card border border-border bg-card p-4 transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+  <a href="${escapeHtml(href)}" data-part="card" class="flex items-start gap-3 rounded-card border border-border bg-background p-4 transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
     <span aria-hidden="true" class="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${unread ? "bg-primary" : "bg-transparent"}"></span>
     <span class="min-w-0 flex-1">
-      <span class="block break-words text-sm ${unread ? "font-semibold" : "font-medium"} text-foreground">${escapeHtml(conversationTitle(item))}</span>
-      <span class="mt-0.5 block text-sm text-muted-foreground">${conversationTopicLabel(item) ? `<span data-conversation-topic>${escapeHtml(conversationTopicLabel(item))}</span> · ` : ""}${escapeHtml(conversationStatusLabel(item.status))}${unread ? ` · <span class="font-medium text-primary">${escapeHtml(unreadLabel(item.unread))}</span>` : ""}</span>
+      <span class="block break-words text-sm ${unread ? "font-semibold" : "font-normal"} text-foreground">${escapeHtml(conversationTitle(item))}</span>
+      <span class="mt-0.5 block text-sm text-muted-foreground">${conversationTopicLabel(item) ? `<span data-conversation-topic>${escapeHtml(conversationTopicLabel(item))}</span> · ` : ""}${escapeHtml(conversationStatusLabel(item.status))}${unread ? ` · <span class="font-normal text-primary">${escapeHtml(unreadLabel(item.unread))}</span>` : ""}</span>
     </span>
-    ${time ? `<time datetime="${escapeHtml(isoTime(item.lastMessageAt!))}" title="${escapeHtml(time)}" class="shrink-0 text-xs text-muted-foreground">${escapeHtml(compactTime)}</time>` : ""}
+    ${time ? `<time datetime="${escapeHtml(isoTime(item.lastMessageAt!))}" title="${escapeHtml(time)}" class="shrink-0 text-sm text-muted-foreground">${escapeHtml(compactTime)}</time>` : ""}
   </a>
 </li>`;
   }).join("");
