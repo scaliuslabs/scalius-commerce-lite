@@ -85,7 +85,7 @@ export type StorefrontThemeColorSet = "colors" | "darkColors";
 
 // ─── Density ──────────────────────────────────────────────────────────────
 
-/** Fluid product grid facts: see apps/storefront/src/lib/product-card-layout.ts. */
+/** Fluid product grid facts: see product-grid.ts. */
 export interface StorefrontGridSpec {
   /** Minimum card width for a grid container narrower than 36rem, 36-60rem and wider. */
   cardMin: { phone: string; tablet: string; desktop: string };

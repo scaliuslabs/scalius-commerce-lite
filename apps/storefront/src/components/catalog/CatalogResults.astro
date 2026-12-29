@@ -10,11 +10,10 @@ import ProductGrid from "@/components/cards/ProductGrid.astro";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import {
   productCardImageSizes,
-  productGridFluidCss,
-  productGridSpec,
   type ProductGridContext,
   type ProductGridPhoneLayout,
 } from "@/lib/product-card-layout";
+import { productGridFluidCss, productGridSpec } from "@scalius/shared/storefront-theme";
 import { LIST_ROW_IMAGE_SIZES, quickGridSpec } from "@/lib/catalog-listing";
 import { CATALOG_VIEW_RESTORE_SCRIPT, catalogViewStorageKey } from "@/lib/catalog-paging";
 import { storefrontCopy } from "@/lib/storefront-copy";

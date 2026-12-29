@@ -42,3 +42,5 @@ export * from "./storefront-theme/template-update";
 export * from "./storefront-theme/app-references";
 export * from "./storefront-theme/compare";
 export * from "./storefront-theme/preview";
+export * from "./storefront-theme/product-grid";
+export * from "./storefront-theme/paint";
