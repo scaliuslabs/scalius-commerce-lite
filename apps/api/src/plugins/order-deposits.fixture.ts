@@ -271,7 +271,7 @@ export function orderDepositTests(open: () => Promise<UnpaidCodeStore> | UnpaidC
     const { placed: { orderId } } = await buy(shop, "stripe");
     await Promise.all([1, 2].map(() => pays(shop, orderId, NOW, "dep")));
     expect(await money(shop, orderId)).toEqual({ status: "pending", payment: "partial", paid: NOW, due: LATER });
-    expect(await shop.count("order_payments WHERE status = 'succeeded'")).toBe(1);
+    expect(await shop.count(`order_payments WHERE order_id = '${orderId}' AND status = 'succeeded'`)).toBe(1);
   });
 
   it("gives a cancelled booking its deposit back, and no more", async () => {
@@ -281,7 +281,7 @@ export function orderDepositTests(open: () => Promise<UnpaidCodeStore> | UnpaidC
     expect([after.paid_amount_minor, after.payment_status]).toEqual([0, "refunded"]);
     // Asked again, there is nothing left to give.
     expect(await shop.refund(orderId, undefined)).toMatchObject({ amountMinor: 0 });
-    expect(await shop.count("order_payments WHERE payment_type = 'refund'")).toBe(1);
+    expect(await shop.count(`order_payments WHERE order_id = '${orderId}' AND payment_type = 'refund'`)).toBe(1);
   });
 
   it("lets an order go whose deposit never came, and gives back a deposit that comes after", async () => {
