@@ -67,6 +67,8 @@ function preview(link: HTMLAnchorElement): HTMLElement {
 
 export async function openProductSheet(link: HTMLAnchorElement): Promise<void> {
   const { href } = link;
+  // One buy form on a page: from a product's own page (its shelves) its neighbour opens as a page.
+  if (document.querySelector("[data-sx-product-container]")) return location.assign(href);
   const dialog = document.createElement("dialog");
   dialog.id = "product-sheet";
   dialog.className = "sheet product-sheet";
