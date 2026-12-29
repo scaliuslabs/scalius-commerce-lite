@@ -54,7 +54,7 @@ export const KNOWN_CASES = {
   },
   "small-target": {
     bad: [page(`<button class="btn" style="height:32px">Sort</button>`), page(`<nav style="display:grid"><a href="#1">Track your order</a><a href="#2">Returns</a><a href="#3">Delivery</a></nav>`)],
-    good: [page(`<button class="btn">Sort</button>`), page(`<nav style="display:grid"><a href="#1" style="padding:10px 0">Track your order</a><a href="#2" style="padding:10px 0">Returns</a></nav>`), page(`<p>Read our <a href="#1">return policy</a> before you order, or ask us.</p>`), page(`<button aria-label="Close" style="position:relative;width:24px;height:24px;border:0;padding:0"><style>button::after{content:"";position:absolute;inset:-10px}</style></button>`)],
+    good: [page(`<button class="btn">Sort</button>`), page(`<nav style="display:grid"><a href="#1" style="padding:10px 0">Track your order</a><a href="#2" style="padding:10px 0">Returns</a></nav>`), page(`<div style="display:flex;height:44px;width:200px;border:1px solid #7f8a83"><button aria-label="Less" style="flex:1;border:0;padding:0">-</button><button aria-label="More" style="flex:1;border:0;padding:0">+</button></div>`), page(`<p>Read our <a href="#1">return policy</a> before you order, or ask us.</p>`), page(`<button aria-label="Close" style="position:relative;width:24px;height:24px;border:0;padding:0"><style>button::after{content:"";position:absolute;inset:-10px}</style></button>`)],
   },
   "uneven-row": {
     bad: [page(`<div class="row"><input type="text" value="saree" aria-label="Search"><button class="btn" style="height:40px">Go</button></div>`)],

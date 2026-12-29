@@ -1291,27 +1291,29 @@ function cartBlockedMessage(): string {
     : checkoutText(activeCheckoutCopy().cartItemsNeedAttentionText, { count });
 }
 
-/** What the cart last needed fixed when it opened the folded summary: each new need opens it once. */
-let revealedRepairs = "";
+/** The needs left with a check in flight: the bar keeps its words this long, so a check that finds them again changes nothing. */
+const REPAIR_WORDS_REST_MS = 1_200;
+let repairWordsRest: ReturnType<typeof setTimeout> | undefined;
 
 /**
- * On phones the order summary folds the lines, their repairs and the cart's
- * message away: a cart that needs something fixed ("only 1 left", a store
- * rule, a payment it cannot take) opens it, once for each new need, so the
- * buyer sees what to fix; folding it again is theirs. A check in flight
- * clears the needs for a moment, so the same needs coming back are not new
- * (the summary once reopened on every check, or stayed folded when the first
- * answer came before the page was ready).
+ * On phones the order summary folds the lines and their repairs away: a cart
+ * that needs something fixed ("only 1 left", a store rule, a payment it cannot
+ * take) says so on the folded bar, in place of "Show order summary", and one
+ * press opens it. It never opens by itself: a page's worth of lines once
+ * pushed the form away from under a buyer already typing in it.
  */
-function revealCartRepairs(): void {
-  if (Object.keys(cartStore.get().items).length === 0 || !hasBlockingCartIssues()) return;
-  const needs = JSON.stringify([Object.keys(cartValidationIssues).sort(), cartValidationGlobalError, cartRuleErrors().length, paymentRefusedForCart()]);
+function markCartRepairs(): void {
   const root = document.getElementById("cartPageRoot");
-  if (!root || needs === revealedRepairs) return;
-  revealedRepairs = needs;
-  if (root.dataset.summary !== "closed") return;
-  root.dataset.summary = "open";
-  document.getElementById("orderSummaryToggle")?.setAttribute("aria-expanded", "true");
+  const bar = root?.querySelector<HTMLElement>("[data-fold-needs]");
+  if (!root || !bar) return;
+  clearTimeout(repairWordsRest);
+  const needs = Object.keys(cartStore.get().items).length > 0 && hasBlockingCartIssues() ? cartBlockedMessage() || activeCheckoutCopy().cartAttentionText : "";
+  const paint = () => {
+    root.toggleAttribute("data-cart-needs", needs !== "");
+    if (bar.textContent !== needs) bar.textContent = needs;
+  };
+  if (needs || !root.hasAttribute("data-cart-needs")) paint();
+  else repairWordsRest = setTimeout(paint, REPAIR_WORDS_REST_MS);
 }
 
 /**
@@ -1328,7 +1330,7 @@ function updateCartValidationMessage() {
 
 function paintCartValidationMessage() {
   const ruleBannerShown = renderCartRuleBanner();
-  revealCartRepairs();
+  markCartRepairs();
   paintGiftCardStep();
   const message = document.getElementById("cartValidationMessage");
   if (!message) return;

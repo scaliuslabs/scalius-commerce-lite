@@ -26,6 +26,8 @@ import {
   storefrontBlockSwitch,
   storefrontBlockValue,
   storefrontContrastRoleToken,
+  storefrontBrandPalette,
+  storefrontColorIsAction,
   storefrontDarkColorsAreMade,
   storefrontThemeChroma,
   storefrontThemeColorDistance,
@@ -365,11 +367,64 @@ export function themePalette(theme: StorefrontThemeDocument): StorefrontThemePal
 
 /** The theme in a named palette; its light or dark choice stays, and dark colours made from the old ones follow. */
 export function setThemePalette(theme: StorefrontThemeDocument, key: StorefrontThemePaletteKey): StorefrontThemeDocument {
+  return withPalette(theme, { ...STOREFRONT_THEME_PALETTES[key] });
+}
+
+/** The theme in the colours made from one brand colour; its light or dark choice stays. */
+export function setThemeBrandColor(theme: StorefrontThemeDocument, brand: string): StorefrontThemeDocument {
+  return withPalette(theme, storefrontBrandPalette(brand));
+}
+
+/** Whether a colour set is the one made from this brand colour. */
+export function themeHasBrandColor(colors: StorefrontThemeTokens["colors"], brand: string): boolean {
+  return sameFormValue(storefrontBrandPalette(brand), colors);
+}
+
+function withPalette(theme: StorefrontThemeDocument, colors: StorefrontThemeTokens["colors"]): StorefrontThemeDocument {
   const tokens = storefrontTokensKeepingColorScheme(
-    { ...theme.tokens, colors: { ...STOREFRONT_THEME_PALETTES[key] }, colorScheme: "light", darkColors: null, colorSchemeToggle: false },
+    { ...theme.tokens, colors, colorScheme: "light", darkColors: null, colorSchemeToggle: false },
     theme.tokens,
   );
   return { ...theme, tokens: storefrontTokensWithReadablePaint(tokens) };
+}
+
+/** The words that stand on a surface a field colours. */
+const WORDS_ON: Partial<Record<ColorRole, ColorRole>> = { background: "text", buttons: "buttonText", highlight: "highlightText" };
+
+/**
+ * The words' colour once the surface under them is another: kept while it
+ * reads, else the one the set began with, else a near black or white. A
+ * merchant who picks a dark background never has to find the light text too.
+ */
+function wordsOn(surface: string, words: string, first: string): string {
+  if (!isStorefrontThemeHexColor(surface)) return words;
+  return [words, first, "#1a1a1a", "#fafafa", "#000000"].find((each) => reads(each, surface)) ?? "#ffffff";
+}
+
+/**
+ * What one press does about a colour that cannot be read: the nearest shade
+ * of it that can; or, for buttons in a colour too pale to be one, that colour
+ * as the highlight and buttons in the text colour. Null when the field has no
+ * problem, or no shade solves it.
+ */
+export function themeColorFix(theme: StorefrontThemeDocument, role: ColorRole, set: StorefrontThemeColorSet = "colors"): { kind: "shade" | "highlight"; color: string; theme: StorefrontThemeDocument } | null {
+  const colors = theme.tokens[set];
+  const troubled = (each: StorefrontThemeDocument) => themeContrastProblems(each, set).some((problem) => problem.role === role);
+  if (!colors || !troubled(theme)) return null;
+  const color = colors[COLOR_ROLE_TOKEN[role]];
+  const light = !storefrontThemeColorsAreDark(colors);
+  if (role === "buttons" && light && !storefrontColorIsAction(color, [colors.background, colors.card], colors.foreground)) {
+    const fixed = setThemeColor(setThemeColor(theme, "highlight", color, set), "buttons", colors.foreground, set);
+    if (themeContrastProblems(fixed, set).length === 0) return { kind: "highlight", color, theme: fixed };
+  }
+  for (let step = 1; step <= 20; step += 1) {
+    for (const end of light ? ["#000000", "#ffffff"] : ["#ffffff", "#000000"]) {
+      const shade = storefrontThemeMix(color, end, step / 20);
+      const fixed = setThemeColor(theme, role, shade, set);
+      if (!troubled(fixed)) return { kind: "shade", color: shade, theme: fixed };
+    }
+  }
+  return null;
 }
 
 export function setThemeColor(theme: StorefrontThemeDocument, role: ColorRole, value: string, set: StorefrontThemeColorSet = "colors"): StorefrontThemeDocument {
@@ -378,6 +433,12 @@ export function setThemeColor(theme: StorefrontThemeDocument, role: ColorRole, v
   const origin = madeFrom.get(current) ?? current;
   const edited = { ...current };
   for (const token of COLOR_ROLES[role]) edited[token] = value;
+  const words = WORDS_ON[role];
+  if (words) {
+    const token = COLOR_ROLE_TOKEN[words];
+    const readable = wordsOn(value, current[token], origin[token]);
+    if (readable !== current[token]) for (const each of COLOR_ROLES[words]) edited[each] = readable;
+  }
   let colors = edited;
   if (allThemeColorsValid(edited) && allThemeColorsValid(origin) && allThemeColorsValid(theme.tokens.colors)) {
     // The fields as they now stand, over the origin's hidden colours.

@@ -455,6 +455,12 @@ export function measureDesign({ touch, page, state, focusOnly = false }) {
   // ── small-target ──
   const targetBox = (el) => {
     let box = boxOf(el);
+    // A field or a stepper's button fills its frame: the frame's edge is the thumb's too.
+    for (let node = el.parentElement, depth = 0; node && depth < 3; node = node.parentElement, depth += 1) {
+      const frame = boxOf(node);
+      if (frame.h > box.h + 4.5) break;
+      if (paints(node)) { box = { ...box, t: frame.t, b: frame.b, h: frame.h }; break; }
+    }
     const grow = (other) => { box = { l: Math.min(box.l, other.l), t: Math.min(box.t, other.t), r: Math.max(box.r, other.r), b: Math.max(box.b, other.b) }; box.w = box.r - box.l; box.h = box.b - box.t; };
     if (el.matches("input,select,textarea")) for (const label of el.labels ?? []) if (seen(label) && (label.contains(el) || el.matches("[type=radio],[type=checkbox]"))) grow(boxOf(label));
     for (const pseudo of ["::before", "::after"]) {

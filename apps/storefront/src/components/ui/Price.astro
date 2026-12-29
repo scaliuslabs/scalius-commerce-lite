@@ -49,7 +49,8 @@ const discounted = Boolean(compareAt);
     line-height: 1.25;
   }
 
-  .site-root .sf-price > span {
+  /* "From ৳11,11,110" breaks after its word where a card is narrower than both. */
+  .site-root .sf-price > span:not(.sf-price-current) {
     white-space: nowrap;
   }
 

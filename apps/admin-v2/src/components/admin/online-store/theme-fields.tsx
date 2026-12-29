@@ -5,7 +5,7 @@
  */
 import type { SettingBindings } from "@scalius/shared/storefront-theme/bindings";
 import { SettingBindingScope } from "./schema-form/binding-context";
-import { useContext, useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import { useContext, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import * as RadioGroupPrimitive from "@radix-ui/react-radio-group";
 import {
   STOREFRONT_COLOR_SCHEMES,
@@ -14,6 +14,7 @@ import {
   STOREFRONT_THEME_PALETTE_KEYS,
   isStorefrontThemeHexColor,
   storefrontBlockValue,
+  storefrontBrandOf,
   storefrontVariantSpec,
   type StorefrontBlockSlot,
   type StorefrontColorScheme,
@@ -22,6 +23,8 @@ import {
   type StorefrontThemeFallback,
   type StorefrontThemePaletteKey,
 } from "@scalius/shared/storefront-theme";
+import { cn } from "@scalius/shared/utils";
+import { ChevronDown } from "lucide-react";
 import { Input } from "~/components/ui/input";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { Switch } from "~/components/ui/switch";
@@ -44,8 +47,12 @@ import {
   themeColorSetProblem,
   setColorScheme,
   setColorSchemeToggle,
+  setThemeBrandColor,
+  themeHasBrandColor,
   setThemeColor,
   setThemePalette,
+  themeColorFix,
+  themeColorProblem,
   themePalette,
   themeColorSets,
   themeContrastProblems,
@@ -80,10 +87,15 @@ function ColorField({
   name,
   value,
   problems,
+  help,
+  fix,
   onChange,
 }: {
   id: string;
   label: string;
+  help?: string;
+  /** What one press does about the problem. */
+  fix?: { label: string; color: string; apply: () => void } | null;
   /** The field's name where its label is not in view (the dark colours' fields say so). */
   name: string;
   value: string;
@@ -117,7 +129,7 @@ function ColorField({
     if (isStorefrontThemeHexColor(color)) onChange(color);
   };
   return (
-    <Field id={id} label={label}>
+    <Field id={id} label={label} help={help}>
       <div className="flex items-center gap-2">
         <label
           style={{ "--swatch": value } as CSSProperties}
@@ -156,6 +168,12 @@ function ColorField({
           {errors.map((error) => <p key={error} className="text-body text-destructive">{error}</p>)}
         </div>
       ) : null}
+      {fix ? (
+        <Button type="button" variant="outline" size="sm" onClick={fix.apply} className="h-auto min-h-9 whitespace-normal text-start">
+          <span aria-hidden="true" style={{ "--swatch": fix.color } as CSSProperties} className="size-4 shrink-0 rounded-sm border bg-(--swatch)" />
+          {fix.label}
+        </Button>
+      ) : null}
       {/* Always in the page, so a screen reader hears the note when it appears; it names its field, as focus has moved on. */}
       <p id={`${id}-kept`} role="status" className={discarded ? "text-body text-muted-foreground" : "sr-only"}>
         {discarded ? t("colorKept", { name, typed: discarded, kept: value }) : null}
@@ -185,6 +203,14 @@ function ColorSetFields({ theme, set, setDraft }: { theme: Theme; set: Storefron
   const colors = theme.tokens[set];
   if (!colors) return null;
   const problems = themeContrastProblems(theme, set);
+  const fixFor = (role: ColorRole) => {
+    const fix = problems.some((problem) => problem.role === role) ? themeColorFix(theme, role, set) : null;
+    return fix && {
+      color: fix.color,
+      label: t(fix.kind === "highlight" ? "colorFixHighlight" : "colorFixShade"),
+      apply: () => setDraft((current) => themeColorFix(current, role, set)?.theme ?? current),
+    };
+  };
   return (
     <div className="grid gap-4 @lg:grid-cols-2">
       {COLOR_FIELDS.map(({ role, label }) => (
@@ -195,6 +221,7 @@ function ColorSetFields({ theme, set, setDraft }: { theme: Theme; set: Storefron
           name={set === "darkColors" ? t("darkColorName", { name: t(label) }) : t(label)}
           value={colors[COLOR_ROLE_TOKEN[role]]}
           problems={problems.filter((problem) => problem.role === role)}
+          fix={fixFor(role)}
           onChange={(value) => setDraft((current) => setThemeColor(current, role, value, set))}
         />
       ))}
@@ -238,6 +265,30 @@ function PaletteChoice({ theme, setDraft }: { theme: Theme; setDraft: SetTheme }
   );
 }
 
+/** One colour, the logo's, and the whole set is made from it: the shortest way to a store that looks like the brand. */
+function BrandColorField({ theme, setDraft }: { theme: Theme; setDraft: SetTheme }) {
+  const t = useMessages(onlineStoreMessages);
+  const { colors } = theme.tokens;
+  // What the merchant picked stays in the field while the colours are the ones made from it, even where the buttons take a deeper shade.
+  const [picked, setPicked] = useState<string | null>(null);
+  // A set the merchant edited, or a ready-made one, has no single brand colour: the field shows its action colour.
+  const brand = useMemo(() => (picked && themeHasBrandColor(colors, picked) ? picked : storefrontBrandOf(colors)), [colors, picked]);
+  return (
+    <ColorField
+      id="theme-brand-color"
+      label={t("brandColor")}
+      name={t("brandColor")}
+      help={t("brandColorHelp")}
+      value={brand ?? colors.primary}
+      problems={[]}
+      onChange={(value) => {
+        setPicked(value);
+        setDraft((current) => setThemeBrandColor(current, value));
+      }}
+    />
+  );
+}
+
 /** "Setting to fix" requests that already opened their tab. */
 const SHOWN_REVEALS = new WeakSet<object>();
 
@@ -264,6 +315,14 @@ export function ColorFields({ theme, setDraft }: { theme: Theme; setDraft: SetTh
     SHOWN_REVEALS.add(reveal);
     showRef.current(reveal.colorSet);
   }, [reveal]);
+  // One brand colour or a ready-made set is enough for most: each colour on its own waits behind a press, or a problem to fix.
+  const [opened, setSingle] = useState(false);
+  const troubled = themeColorProblem(theme) !== null;
+  const single = opened || troubled;
+  // It stays open once a problem is fixed: nothing closes under the merchant's hand.
+  useEffect(() => {
+    if (troubled || reveal?.group === "colors") setSingle(true);
+  }, [troubled, reveal]);
   const [confirmRegenerate, setConfirmRegenerate] = useState(false);
   const regenerate = () => {
     setConfirmRegenerate(false);
@@ -277,6 +336,7 @@ export function ColorFields({ theme, setDraft }: { theme: Theme; setDraft: SetTh
   };
   return (
     <div className="space-y-4">
+      <BrandColorField theme={theme} setDraft={setDraft} />
       <PaletteChoice theme={theme} setDraft={setDraft} />
       <Field id="theme-color-scheme" label={t("colorScheme")}>
         <SearchableSelect
@@ -305,7 +365,19 @@ export function ColorFields({ theme, setDraft }: { theme: Theme; setDraft: SetTh
         )}
       />
       {sameDarkPages(theme) ? <p className="text-body text-muted-foreground">{t("darkColorsSameAsColors")}</p> : null}
-      {sets.length > 1 ? (
+      <Button
+        type="button"
+        variant="ghost"
+        aria-expanded={single}
+        aria-controls="theme-single-colors"
+        onClick={() => setSingle(!single)}
+        className="-mx-2 w-[calc(100%+1rem)] justify-between px-2"
+      >
+        {t("singleColors")}
+        <ChevronDown aria-hidden="true" className={cn("size-4 text-muted-foreground", single && "rotate-180")} />
+      </Button>
+      <div id="theme-single-colors" hidden={!single}>
+      {!single ? null : sets.length > 1 ? (
         <Tabs value={shown} onValueChange={(value) => show(value as StorefrontThemeColorSet)}>
           <TabsList aria-label={t("colorSets")}>
             <TabsTrigger value="colors">{t("colorSet_colors")}</TabsTrigger>
@@ -353,6 +425,7 @@ export function ColorFields({ theme, setDraft }: { theme: Theme; setDraft: SetTh
       ) : (
         <ColorSetFields theme={theme} set="colors" setDraft={setDraft} />
       )}
+      </div>
     </div>
   );
 }
