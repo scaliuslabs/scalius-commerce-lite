@@ -27,6 +27,7 @@ export * from "./app-cart";
 export * from "./app-reads";
 export * from "./app-line-prices";
 export { appsChargeTheSame } from "./line-answer-price";
+export { checkoutKeepsMethod } from "./kept-method";
 export * from "./cart-transform";
 export * from "./manual-order-apps";
 export * from "./line-decisions";

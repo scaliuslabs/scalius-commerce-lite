@@ -21,8 +21,11 @@ export async function buildStorefrontCheckoutQuoteFingerprint(
   attributes: Record<string, string> = {},
   /** What is paid now: a deposit the buyer read is the one they are charged. */
   due: OrderDue | null = null,
+  /** What paying keeps the buyer's method for (`checkoutKeepsMethod`): signing in after the quote, or new words of the app, is something the buyer has not read. */
+  keeps: { methods: readonly string[]; options: ReadonlyArray<{ id: string; title: string; description: string | null }> } | null = null,
 ): Promise<string> {
   const identity = {
+    ...(keeps ? { keeps: [keeps.methods, keeps.options.map((option) => [option.id, option.title, option.description])] } : {}),
     ...(due?.type === "deposit" ? { due: [due.nowMinor, due.onDeliveryMinor, due.laterMinor] } : {}),
     ...(Object.keys(attributes).length ? { attributes: Object.entries(attributes).sort(([a], [b]) => a.localeCompare(b)) } : {}),
     calculationVersion: quote.calculationVersion,

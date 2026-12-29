@@ -92,6 +92,8 @@ export type {
   PaymentDeleteSavedMethod,
   PaymentDeleteSavedMethodInput,
   PaymentEvent,
+  PaymentFindCharge,
+  PaymentFindChargeInput,
   PaymentVoid,
   PaymentVoidInput,
   SavedPaymentMethod,

@@ -14856,6 +14856,13 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "saved_method_id": {
+          "name": "saved_method_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {

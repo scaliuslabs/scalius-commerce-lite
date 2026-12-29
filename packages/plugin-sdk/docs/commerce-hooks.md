@@ -662,7 +662,7 @@ For a renewal, or a deposit now and the rest later. Core runs no subscription lo
 - `payments.charge` charges a saved method: an amount, or `"balance"` for all that is due. `capture: "manual"` only authorizes. `payments.capture` takes what the order still owes of an authorization, and releases it (`voided`) when that is nothing; `payments.void` releases it. `payment_methods.list` and `.delete` manage the methods.
 - All need the Sensitive `write_payment_methods`. They reach only the methods kept for your own purchase options, and capture or void only what your own `payments.charge` holds: any other payment is 404.
 - An `authorized` payment holds money without counting as paid. A held order cannot be cancelled or switched until it is captured or voided. A hold the order cannot use (it is cancelled, paid, or holds another payment) is released at once; one that cannot be is put before staff with its amount and `heldUntil`.
-- An unanswered call stays uncertain (`payment_outcome_unknown`): a repeat under the same key asks again instead of charging twice.
+- An unanswered call stays uncertain (`payment_outcome_unknown`): a repeat under the same key asks again instead of charging twice. When nothing was taken and the order owes it no more (paid by link, cancelled, another amount), the repeat answers `declined` with `charge_not_sent`.
 
 ## 5. Line facts and refunds
 

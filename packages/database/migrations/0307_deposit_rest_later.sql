@@ -2,4 +2,7 @@
 -- courier is ever told to collect it. Null is the store's own advance, whose rest is cash at the door.
 ALTER TABLE `payment_plans` ADD `rest` text;
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (307, '0307_deposit_rest_later', 'e65e58baccd3a2115b9433df99834a2089a60bdd56db84b93316f82e7cc4115f');
+-- The saved card a charge without the buyer takes from: a charge whose answer was lost is looked up at its provider by it.
+ALTER TABLE `payment_session_attempts` ADD `saved_method_id` text;
+--> statement-breakpoint
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (307, '0307_deposit_rest_later', '61f49bd43ac24ef4618f41de8a7c19a604f96778dc18d1c512ce498424986687');

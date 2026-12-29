@@ -26,7 +26,8 @@
 //   An off-session charge, a capture and a void each take a key that is
 //   stable across retries of the same operation (pass it to the provider as
 //   its idempotency key): a retry after a lost answer asks again, and the
-//   provider answers the first outcome instead of charging twice.
+//   provider answers the first outcome instead of charging twice. A charge is
+//   looked up first where the provider can (`findCharge`).
 
 import { z } from "zod";
 import { providerWireAmountSchema } from "./amount";
@@ -457,12 +458,6 @@ export const paymentChargeInputSchema = z.object({
   /** `automatic` captures now (`confirmed`); `manual` only authorizes (`authorized`) for a later `capture`. */
   capture: z.enum(["automatic", "manual"]),
   requestTimeoutMs: z.number().int().min(1).max(30_000),
-  /**
-   * Present when this `attemptKey` was sent before and its outcome is not
-   * known, perhaps days ago. A provider that forgets idempotency keys (Stripe:
-   * after 24 hours) looks the first charge up before it charges.
-   */
-  repeat: z.literal(true).optional(),
 }).strict();
 export type PaymentChargeInput = z.infer<typeof paymentChargeInputSchema>;
 
@@ -482,6 +477,35 @@ export const paymentChargeSchema = z.discriminatedUnion("status", [
   }
 });
 export type PaymentCharge = z.infer<typeof paymentChargeSchema>;
+
+/**
+ * What became of a charge whose answer was lost, up to three days ago. A
+ * question only: it never charges. The platform asks it before it sends a
+ * charge again and before it gives one up.
+ */
+export const paymentFindChargeInputSchema = z.object({
+  /** The `attemptKey` and `correlationId` the charge was sent with. */
+  attemptKey: providerIdempotencyKeySchema,
+  correlationId: z.string().min(1).max(30),
+  orderId: providerRefSchema,
+  methodRef: providerRefSchema,
+  requestTimeoutMs: z.number().int().min(1).max(30_000),
+}).strict();
+export type PaymentFindChargeInput = z.infer<typeof paymentFindChargeInputSchema>;
+
+/**
+ * The charge's outcome as `chargeSavedMethod` would have answered it, or
+ * `not_found` only when the provider is sure it has no such charge. Not sure:
+ * a `ProviderError("retryable", …, { uncertain: true })`.
+ *
+ * A provider without this operation cannot say. The platform then sends the
+ * charge again under its first `attemptKey`, and only while the order still
+ * owes exactly that; otherwise the charge stays unknown until a webhook names
+ * it or three days pass. So such a provider must answer a repeated key with its
+ * first outcome for at least three days, or it charges twice.
+ */
+export const paymentFindChargeSchema = z.union([z.object({ status: z.literal("not_found") }).strict(), paymentChargeSchema]);
+export type PaymentFindCharge = z.infer<typeof paymentFindChargeSchema>;
 
 export const paymentCaptureInputSchema = z.object({
   /** The authorization's provider reference (its `authorized` event's `providerRef`). */
@@ -581,6 +605,7 @@ export const PAYMENT_PORT = {
   refundStatus: { input: paymentRefundProbeInputSchema, output: paymentRefundProbeSchema },
   listRefunds: { input: paymentListRefundsInputSchema, output: providerRefundsSchema },
   chargeSavedMethod: { input: paymentChargeInputSchema, output: paymentChargeSchema },
+  findCharge: { input: paymentFindChargeInputSchema, output: paymentFindChargeSchema },
   capture: { input: paymentCaptureInputSchema, output: paymentCaptureSchema },
   void: { input: paymentVoidInputSchema, output: paymentVoidSchema },
   deleteSavedMethod: { input: paymentDeleteSavedMethodInputSchema, output: paymentDeleteSavedMethodSchema },

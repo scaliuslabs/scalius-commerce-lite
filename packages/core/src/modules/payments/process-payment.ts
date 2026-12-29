@@ -344,6 +344,16 @@ const paymentPromotable = (orderId: string, paymentId: string) => sql`EXISTS (
     AND ${orderPayments.status} IN (${sql.join(PROMOTABLE_PAYMENT_STATUSES.map((status) => sql`${status}`), sql`, `)})
 )`;
 
+/** The method the provider kept with this payment, for the batch that records it: money that comes too late keeps one all the same, and only a card the store knows can be removed. */
+async function keptMethodStatements(db: Database, params: Pick<ProcessPaymentParams, "orderId" | "provider" | "savedPaymentMethod">): Promise<SQLiteBatchItem[]> {
+  return params.savedPaymentMethod ? [buildSavedPaymentMethodUpsert(db, {
+    orderId: params.orderId,
+    providerId: params.provider,
+    method: params.savedPaymentMethod,
+    owner: await readSavedPaymentMethodOwner(db, params.orderId),
+  })] : [];
+}
+
 /**
  * Money a provider took that the order cannot take: the payment row becomes
  * `succeeded` (money is a fact), marked late and to be returned, in one batch
@@ -437,6 +447,7 @@ async function landLatePayment(
           metadata: withLateMark(paymentMetadataJson(params), { reason: input.reason, ...(setAside ? { counts: "no" as const } : {}), refund: "retry", sending: true }),
         }),
         line,
+        ...await keptMethodStatements(db, params),
         // The session this payment names is paid (it holds nothing any more).
         sessionTransition(db, "provider_confirmed", sessionNamedBy({
           orderId: params.orderId, provider: params.provider, providerRef: params.providerRef, correlationId: params.correlationId,
@@ -839,14 +850,7 @@ export async function processPaymentConfirmed(
 
       // The method the provider kept with this payment, for the order's
       // account customer.
-      if (params.savedPaymentMethod) {
-        batchStatements.push(buildSavedPaymentMethodUpsert(db, {
-          orderId: params.orderId,
-          providerId: params.provider,
-          method: params.savedPaymentMethod,
-          owner: await readSavedPaymentMethodOwner(db, params.orderId),
-        }));
-      }
+      batchStatements.push(...await keptMethodStatements(db, params));
 
       // A payment the provider flagged is held for staff review.
       if (params.review) {
@@ -1261,6 +1265,7 @@ async function landLateHold(
         }),
       db.update(orders).set({ version: sql`${orders.version} + 1`, updatedAt: sql`unixepoch()` }).where(eq(orders.id, params.orderId)),
       line,
+      ...await keptMethodStatements(db, params),
       // The buyer is done on the page that took it: the hold itself is what is let go.
       sessionTransition(db, "provider_confirmed", sessionNamedBy({
         orderId: params.orderId, provider: params.provider, providerRef: params.providerRef, correlationId: params.correlationId,
@@ -1465,14 +1470,7 @@ export async function processPaymentAuthorized(
           updatedAt: sql`unixepoch()`,
         }),
     ];
-    if (params.savedPaymentMethod) {
-      statements.push(buildSavedPaymentMethodUpsert(db, {
-        orderId: params.orderId,
-        providerId: params.provider,
-        method: params.savedPaymentMethod,
-        owner: await readSavedPaymentMethodOwner(db, params.orderId),
-      }));
-    }
+    statements.push(...await keptMethodStatements(db, params));
     // A hold the provider flagged waits for staff before any capture is handed over.
     if (params.review) {
       statements.push((await buildPaymentReviewHoldInsert(db, {

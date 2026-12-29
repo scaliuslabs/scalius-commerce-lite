@@ -26,7 +26,7 @@ import {
 import { PROVIDER_TIMEOUT_MS } from "../../../integrations/provider-fetch";
 import { safeProviderText } from "../../../integrations/provider-text";
 import type { ServiceCheck } from "../../../integrations/service-check";
-import type { PaymentCharge, PaymentChargeInput, PaymentDispute, PaymentDisputeStatus, SavedPaymentMethod } from "@scalius/shared/plugins/providers";
+import type { PaymentCharge, PaymentChargeInput, PaymentDispute, PaymentFindCharge, PaymentFindChargeInput, PaymentDisputeStatus, SavedPaymentMethod } from "@scalius/shared/plugins/providers";
 
 /**
  * Stripe's wire forms where they differ from ISO 4217 (Stripe's currency
@@ -240,8 +240,12 @@ function chargeOutcome(intent: Stripe.PaymentIntent): PaymentCharge {
       return { status: "pending", providerRef: intent.id };
     case "requires_action":
       return { status: "declined", ...declineOf({ code: "authentication_required" }) };
-    default:
+    case "canceled":
       return { status: "declined", ...declineOf(intent.last_payment_error) };
+    default:
+      // A failed try leaves its error here. Without one nobody has tried it yet, so nothing is decided.
+      if (intent.last_payment_error) return { status: "declined", ...declineOf(intent.last_payment_error) };
+      throw new ProviderError("retryable", "Stripe has not tried this payment yet.", { uncertain: true, code: "stripe_undecided" });
   }
 }
 
@@ -265,31 +269,30 @@ function chargeRefusal(error: unknown): PaymentCharge {
 }
 
 /**
- * The payment an earlier request under this key made, if any. Stripe forgets
- * an idempotency key after 24 hours and repeats a fault it answered under one,
- * so a repeat asks what exists before it charges. The list is complete at
- * once, unlike Stripe's search; a card's Customer has few payments.
+ * What became of the request sent under this key, if Stripe got it. Stripe
+ * forgets an idempotency key after 24 hours and repeats a fault it answered
+ * under one, so the payments themselves are read: the list is complete at
+ * once, unlike Stripe's search, and newest first, so the 100 latest of one
+ * card's Customer hold every charge of the last days.
  */
-async function earlierCharge(stripe: Stripe, customer: string, attemptKey: string, options: Stripe.RequestOptions): Promise<Stripe.PaymentIntent | null> {
+async function findKeptCardCharge(input: PaymentFindChargeInput, settings: StripeSettings): Promise<PaymentFindCharge> {
+  const card = readCardRef(input.methodRef);
+  if (!card) return { status: "not_found" };
+  let intents: Stripe.PaymentIntent[];
   try {
-    const { data } = await stripe.paymentIntents.list({ customer, limit: 100 }, options);
-    return data.find((intent) => intent.metadata?.attemptKey === attemptKey) ?? null;
+    ({ data: intents } = await stripeClient(settings.secretKey).paymentIntents.list({ customer: card.customer, limit: 100 }, timeLeft(Date.now(), input.requestTimeoutMs)));
   } catch {
     throw new ProviderError("retryable", "Stripe did not say whether it took this payment.", { uncertain: true, code: "stripe_no_answer" });
   }
+  const earlier = intents.find((intent) => intent.metadata?.attemptKey === input.attemptKey);
+  return earlier ? chargeOutcome(earlier) : { status: "not_found" };
 }
 
 async function chargeKeptCard(input: PaymentChargeInput, settings: StripeSettings): Promise<PaymentCharge> {
   const card = readCardRef(input.methodRef);
   if (!card) return { status: "declined", code: "payment_method_removed", reason: "Stripe no longer keeps this card." };
-  const startedAt = Date.now();
-  const stripe = stripeClient(settings.secretKey);
-  const earlier = input.repeat
-    ? await earlierCharge(stripe, card.customer, input.attemptKey, timeLeft(startedAt, input.requestTimeoutMs))
-    : null;
-  if (earlier) return chargeOutcome(earlier);
   try {
-    return chargeOutcome(await stripe.paymentIntents.create({
+    return chargeOutcome(await stripeClient(settings.secretKey).paymentIntents.create({
       amount: input.wireAmount.minor,
       currency: input.currency.toLowerCase(),
       customer: card.customer,
@@ -299,7 +302,7 @@ async function chargeKeptCard(input: PaymentChargeInput, settings: StripeSetting
       confirm: true,
       off_session: true,
       metadata: { orderId: input.orderId, paymentType: input.paymentType, correlationId: input.correlationId, attemptKey: input.attemptKey },
-    }, { idempotencyKey: input.attemptKey, ...timeLeft(startedAt, input.requestTimeoutMs) }));
+    }, { idempotencyKey: input.attemptKey, ...timeLeft(Date.now(), input.requestTimeoutMs) }));
   } catch (error) {
     return chargeRefusal(error);
   }
@@ -643,6 +646,7 @@ export const stripeGateway: PaymentGateway<StripeSettings> = {
   },
 
   chargeSavedMethod: (input, { settings }) => chargeKeptCard(input, settings),
+  findCharge: (input, { settings }) => findKeptCardCharge(input, settings),
 
   async deleteSavedMethod({ ref, idempotencyKey }, { settings }) {
     const card = readCardRef(ref);

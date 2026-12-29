@@ -15,10 +15,10 @@
 // - Removing: the provider detaches it first (`deleteSavedMethod`, when the
 //   gateway has it), then the row is marked `removed`. A retry is safe: the
 //   provider answers `not_found` for a method it already let go.
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, notInArray, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
-import { customerPaymentMethods, orderItems, currentLineEntries, type CustomerPaymentMethodStatus } from "@scalius/database/schema";
+import { customerPaymentMethods, orderItems, orders, currentLineEntries, type CustomerPaymentMethodStatus } from "@scalius/database/schema";
 import { readLinePurchaseOptions, readOrderLineProperties, LINE_PURCHASE_OPTION_PROPERTY_KEY } from "@scalius/shared/line-properties";
 import { purchaseOptionAppId } from "@scalius/shared/plugins/ids";
 import type { Database } from "@scalius/database/client";
@@ -27,6 +27,7 @@ import { providerErrorOf } from "@scalius/shared/plugins/providers/kinds";
 import type { SavedPaymentMethod } from "@scalius/shared/plugins/providers/payment";
 import { paymentProvidersFor, type PaymentProvidersSource } from "./gateways/registry";
 import { canOperateExistingPayments, gatewayHasCapability } from "./gateways/port";
+import { PAYMENT_BLOCKED_ORDER_STATUSES } from "./payable-order";
 
 type SQLiteBatchItem = BatchItem<"sqlite">;
 
@@ -138,10 +139,14 @@ function purchaseOptionTitleOf(properties: string | null, option: string): strin
  * Whose purchase option the buyer kept a method for (security audit N3):
  * the one app owning every `_purchase_option` line of the order, and the
  * option itself (with its title) when there is exactly one. Options of two
- * apps (or none) own nothing: no app may charge that method, only staff.
+ * apps (or none) own nothing: no app may charge that method, only staff. Nor
+ * do those of an order closed before its payment landed: the agreement ended
+ * with it, and the buyer still sees and removes the card.
  */
 export async function readSavedPaymentMethodOwner(db: Database, orderId: string): Promise<SavedPaymentMethodOwner> {
-  const lines = await db.select({ properties: currentLineEntries }).from(orderItems).where(eq(orderItems.orderId, orderId)).all();
+  const lines = await db.select({ properties: currentLineEntries }).from(orderItems)
+    .innerJoin(orders, eq(orders.id, orderItems.orderId))
+    .where(and(eq(orderItems.orderId, orderId), isNull(orders.deletedAt), notInArray(orders.status, [...PAYMENT_BLOCKED_ORDER_STATUSES]))).all();
   const options = new Map<string, string | null>();
   for (const line of lines) {
     for (const option of readLinePurchaseOptions(line.properties)) {

@@ -472,6 +472,7 @@ export async function processOrder(
     const result = await createOrder({ ...payload, trackingSignals }, {
       customerSessionToken: options.customerSessionToken,
       cookieHeader: options.buyerHeaders?.get("cookie") ?? null,
+      buyerHeaders: options.buyerHeaders ?? null,
     });
 
     // The order's own batch deleted this checkout's abandoned snapshot.

@@ -50,6 +50,7 @@ export const POST: APIRoute = async ({ request }) => {
       {
         customerSessionToken,
         cookieHeader: request.headers.get("cookie"),
+        buyerHeaders: request.headers,
         ...(typeof expectedRevision === "number" && Number.isSafeInteger(expectedRevision) && expectedRevision >= 1
           ? { expectedRevision }
           : {}),

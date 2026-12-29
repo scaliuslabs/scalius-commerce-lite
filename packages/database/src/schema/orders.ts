@@ -1427,6 +1427,8 @@ export const paymentSessionAttempts = sqliteTable("payment_session_attempts", {
     providerStartedAt: integer("provider_started_at"),
     /** The app that charged a saved card with this attempt; only it, and staff, may capture or void what the charge holds. Null for staff and a buyer's own payment. */
     appId: text("app_id"),
+    /** The saved method a charge without the buyer takes from (`customer_payment_methods`): a charge whose answer was lost is looked up by it. */
+    savedMethodId: text("saved_method_id"),
 }, (table) => [
     uniqueIndex("payment_session_attempts_attempt_key_unique").on(table.attemptKey),
     index("payment_session_attempts_order_id_idx").on(table.orderId),

@@ -26,7 +26,7 @@ import { buildStorefrontCheckoutQuoteFingerprint } from "@scalius/core/modules/c
 import {
     assertNoCheckoutRuleErrors,
     checkoutLineInputs,
-    purchaseOptionTexts,
+    checkoutKeepsMethod,
     validateCheckoutAttributes,
     presentTransformedCartLines,
     presentedLineTypes,
@@ -58,7 +58,7 @@ import { GIFT_CARD_PAYMENT_METHOD } from "@scalius/core/modules/gift-cards";
 import { readMasterSecret } from "@scalius/shared/runtime-secrets";
 import { workerCacheHint } from "@scalius/shared/worker-cache-hint";
 import { requestCourierProviders } from "../../plugins/providers/courier";
-import { gatewayHasCapability, getCheckoutPaymentRules } from "@scalius/core/modules/payments";
+import { getCheckoutPaymentRules } from "@scalius/core/modules/payments";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";
 import {
     addOnTotalsSchema,
@@ -456,15 +456,12 @@ export async function quoteContextCheckout(
   const payment = settled
     ? { methods: [], changed: false }
     : await resolveAppPaymentMethods(apps, pricing.appCart, payable.methods, paymentProviders, deferred.gated);
-  // A signed-in browser's payment for a purchase option keeps the method (payment-session-create.ts asks the same).
-  const chosenOptions = new Map(cartValidation.items.flatMap((item) => item.purchaseOptions ?? []).map((option) => [option.id, option.title]));
-  const keepers = chosenOptions.size > 0 && sessionCustomer?.customerId && call.state.owner !== "agent"
-    ? payment.methods.map((method) => method.methodId).filter((id) => {
-      const gateway = paymentProviders.get(id);
-      return gateway !== undefined && gatewayHasCapability(gateway, "vault");
-    })
-    : [];
-  const optionTexts = purchaseOptionTexts(apps);
+  // A signed-in browser's payment for a purchase option keeps the method: the order asks the same.
+  const keeps = checkoutKeepsMethod({
+    apps, items: cartValidation.items, customerId: sessionCustomer?.customerId, channel: call.channel,
+    methods: paymentMethods.enabledMethods, providers: paymentProviders,
+  });
+  const keepers = payment.methods.map((method) => method.methodId).filter((id) => keeps?.methods.includes(id));
   const toAmount = (minor: number) => fromMinor(minor, quote.decimalPlaces);
   // Each priced line's share of the discounts, by its allocation id (what the order line keeps).
   const discountByLine = new Map(quote.lines.map((line) => [line.lineId, line.discountMinor]));
@@ -482,6 +479,7 @@ export async function quoteContextCheckout(
       linePropertiesHashes,
       attributes,
       due,
+      keeps,
     ),
     displayLabel: quote.displayLabel,
     pricesIncludeTax: quote.pricesIncludeTax,
@@ -521,9 +519,7 @@ export async function quoteContextCheckout(
     noPaymentMethod: settled || payment.methods.length > 0
       ? null
       : presentNoPaymentMethod(payable.none ?? { reason: "store", atLeastMinor: null, atMostMinor: null }, quote.decimalPlaces),
-    keepsPaymentMethod: keepers.length > 0
-      ? { methods: keepers, options: [...chosenOptions].map(([id, title]) => ({ id, title, description: optionTexts.get(id) ?? null })) }
-      : null,
+    keepsPaymentMethod: keeps && keepers.length > 0 ? { methods: keepers, options: keeps.options } : null,
     paymentMethods: payment.changed
       ? payment.methods.map((method) => ({ id: method.methodId, name: method.name }))
       : null,

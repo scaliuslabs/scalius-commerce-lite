@@ -5668,5 +5668,12 @@
     "change": "sdk.packages/plugin-sdk/src/context.d.ts#InterfaceDeclaration:PluginOrders: an existing signature changed or gained a required member.",
     "reason": "Pre-release (the buyer's own record, Dec 27, 2026): `ctx.orders.riskHistory` also answers `delivered` and `open`, and `returnedToSender` now counts only unpaid cash parcels that came back whole, not every order with the status returned (which a return after delivery also has). An app that reads the answer reads it as before; only a stand-in that writes the whole answer by hand adds the two.",
     "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "8afe889475d463aa",
+    "change": "sdk.packages/shared/src/plugins/providers/kinds.d.ts#variable:PROVIDER_OPERATIONS: an existing signature changed or gained a required member.",
+    "reason": "Pre-release (cards charged once, Dec 29, 2026): the payment port gains the optional `findCharge` operation (what became of a charge whose answer was lost); a provider without it keeps working, and is sent a charge again only while the order still owes it.",
+    "type": "break"
   }
 ]

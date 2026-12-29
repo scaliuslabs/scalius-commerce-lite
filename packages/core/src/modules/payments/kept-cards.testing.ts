@@ -8,7 +8,8 @@ import { stripeGateway } from "./gateways/stripe";
 import { BUILT_IN_PAYMENT_PROVIDERS } from "./gateways/registry";
 import type { PaymentEvent } from "./gateways/port";
 import { processPaymentConfirmed, processPaymentFailed } from "./process-payment";
-import { chargeSavedPaymentMethod, type ApplyProviderPaymentEvent } from "./saved-method-charges";
+import { chargeSavedPaymentMethod, reconcilePaymentCommand, type ApplyProviderPaymentEvent } from "./saved-method-charges";
+import { COMMAND_EXPIRY_SECONDS } from "./command-attempts";
 import { removeCustomerPaymentMethod } from "./saved-payment-methods";
 import { stripeDocument } from "../settings";
 
@@ -27,7 +28,7 @@ export function keptCardsCases(open: () => KeptCardsStore) {
   let serial = 0;
 
   /** One buyer whose first order kept a card, and an invoice for the next month. */
-  async function subscribed(last4: StripeTestCard) {
+  async function subscribed(last4: StripeTestCard, firstOrder: "open" | "cancelled" = "open") {
     const { db, exec, rows } = open();
     const stripe = createFakeStripe();
     vi.stubGlobal("fetch", stripe.fetch);
@@ -72,8 +73,11 @@ export function keptCardsCases(open: () => KeptCardsStore) {
       urls: { success: "https://shop.test/s", fail: "https://shop.test/f", cancel: "https://shop.test/c", webhook: "https://shop.test/w" },
       requestTimeoutMs: 10_000, savePaymentMethod: { customerId: "cust_1", usage: "off_session" },
     }, call);
+    await exec(`INSERT INTO payment_session_attempts (id, attempt_key, order_id, gateway, payment_type, amount_minor, currency, request_hash, status, provider_session_id)
+      VALUES ('psa_${n}', 'payment_session:stripe:${n}', '${first}', 'stripe', 'full', 2500, 'usd', 'h', 'created', '${session.providerRef}')`);
     const paid = stripe.buyerPays(session.providerRef!, last4);
-    expect(await hears("payment_intent.succeeded", paid.id)).toEqual({ success: true, paymentType: "full", notificationOutboxId: expect.any(String) });
+    if (firstOrder === "cancelled") await exec(`UPDATE orders SET status = 'cancelled' WHERE id = '${first}'`);
+    expect(await hears("payment_intent.succeeded", paid.id)).toMatchObject({ success: true });
     const [method] = await rows(`SELECT * FROM customer_payment_methods WHERE source_order_id = '${first}'`);
 
     const charge = (requestKey: string) => chargeSavedPaymentMethod(db, {
@@ -86,7 +90,15 @@ export function keptCardsCases(open: () => KeptCardsStore) {
     const money = async () => (await rows(`SELECT payment_method, payment_status, paid_amount_minor, balance_due_minor FROM orders WHERE id = '${renewal}'`))[0];
     /** Lets a repeat ask Stripe again now. */
     const later = () => exec(`UPDATE payment_session_attempts SET claim_expires_at = 1 WHERE order_id = '${renewal}'`);
-    return { stripe, first, renewal, method: method!, charge, remove, hears, taken, recorded, money, later };
+    /** The scheduled look, three days after the charge was last answered. */
+    const sweep = async (days = 3) => {
+      await exec(`UPDATE payment_session_attempts SET claim_expires_at = 1, updated_at = unixepoch() - ${Math.round(days * COMMAND_EXPIRY_SECONDS / 3) + 1} WHERE order_id = '${renewal}'`);
+      const [open] = await rows(`SELECT id FROM payment_session_attempts WHERE order_id = '${renewal}' AND status IN ('uncertain', 'pending')`);
+      return reconcilePaymentCommand(db, { ...deps, applyEvent }, String(open!.id));
+    };
+    /** The buyer pays the renewal by its link, at Stripe too, before the app repeats its charge. */
+    const paysByLink = () => processPaymentConfirmed(db, { orderId: renewal, provider: "stripe", amountMinor: 2500, currency: "USD", paymentType: "full", providerRef: `pi_link_${n}`, secondaryRef: `ch_link_${n}` });
+    return { stripe, first, renewal, method: method!, charge, remove, hears, taken, recorded, money, later, sweep, paysByLink, exec };
   }
   const PAID = { payment_method: "stripe", payment_status: "paid", paid_amount_minor: 2500, balance_due_minor: 0 };
 
@@ -161,6 +173,128 @@ export function keptCardsCases(open: () => KeptCardsStore) {
     await shop.later();
     expect(await shop.charge("renewal-unsent")).toMatchObject({ outcome: "succeeded" });
     expect(shop.taken()).toHaveLength(1);
+  });
+
+  it.each([
+    ["the buyer paid by link", async (shop: Awaited<ReturnType<typeof subscribed>>) => { await shop.paysByLink(); }],
+    ["staff cancelled the order", async (shop: Awaited<ReturnType<typeof subscribed>>) => { await shop.exec(`UPDATE orders SET status = 'cancelled' WHERE id = '${shop.renewal}'`); }],
+    ["the order owes another amount", async (shop: Awaited<ReturnType<typeof subscribed>>) => { await shop.exec(`UPDATE orders SET balance_due_minor = 1500, total_amount_minor = 1500, version = version + 1 WHERE id = '${shop.renewal}'`); }],
+  ])("sends nothing on the repeat of a charge Stripe never got when %s meanwhile, and says so", async (_name, meanwhile) => {
+    const shop = await subscribed("4242");
+    shop.stripe.failNext("lost_request");
+    await expect(shop.charge("renewal-owed-no-more")).rejects.toMatchObject({ code: "payment_outcome_unknown" });
+    await meanwhile(shop);
+    await shop.later();
+    const said = { outcome: "declined", declineCode: "charge_not_sent" };
+    expect(await shop.charge("renewal-owed-no-more")).toMatchObject(said);
+    expect(await shop.charge("renewal-owed-no-more")).toMatchObject({ ...said, replayed: true });
+    expect(shop.taken()).toEqual([]);
+  });
+
+  it("lets an earlier charge stand on the repeat, whatever the order became", async () => {
+    const shop = await subscribed("4242");
+    shop.stripe.failNext("lost_answer");
+    await expect(shop.charge("renewal-stands")).rejects.toMatchObject({ code: "payment_outcome_unknown" });
+    await shop.exec(`UPDATE orders SET status = 'cancelled' WHERE id = '${shop.renewal}'`);
+    await shop.later();
+    // The money was taken: it is recorded, and goes back as any payment of a closed order does.
+    expect(await shop.charge("renewal-stands")).toMatchObject({ outcome: "succeeded" });
+    expect(shop.taken()).toHaveLength(1);
+    expect(await shop.recorded()).toHaveLength(1);
+  });
+
+  it("sends one of two repeats at the same moment, and none beside a payment that lands then", async () => {
+    const shop = await subscribed("4242");
+    shop.stripe.failNext("lost_request");
+    await expect(shop.charge("renewal-twice")).rejects.toMatchObject({ code: "payment_outcome_unknown" });
+    await shop.later();
+    await Promise.allSettled([shop.charge("renewal-twice"), shop.charge("renewal-twice")]);
+    expect(shop.taken()).toHaveLength(1);
+
+    const rival = await subscribed("4242");
+    rival.stripe.failNext("lost_request");
+    await expect(rival.charge("renewal-rival")).rejects.toMatchObject({ code: "payment_outcome_unknown" });
+    await rival.later();
+    const [charged] = await Promise.allSettled([rival.charge("renewal-rival"), rival.paysByLink()]);
+    // Whichever came first, the order is paid once; a charge sent before the link's payment landed is given back by the kernel.
+    expect(await rival.money()).toMatchObject({ payment_status: "paid", balance_due_minor: 0 });
+    if (charged.status === "fulfilled" && charged.value.outcome === "declined") expect(rival.taken()).toEqual([]);
+  });
+
+  it("stays unknown while Stripe still runs the first request, and then takes its answer", async () => {
+    const shop = await subscribed("4242");
+    shop.stripe.failNext("still_running");
+    await expect(shop.charge("renewal-running")).rejects.toMatchObject({ code: "payment_outcome_unknown" });
+    await shop.later();
+    await expect(shop.charge("renewal-running")).rejects.toMatchObject({ code: "payment_outcome_unknown" });
+    await shop.stripe.finishRunning();
+    await shop.later();
+    expect(await shop.charge("renewal-running")).toMatchObject({ outcome: "succeeded" });
+    expect(shop.taken()).toHaveLength(1);
+    expect(await shop.recorded()).toHaveLength(1);
+  });
+
+  it("reads a key Stripe knows with other values as unknown, never as declined", async () => {
+    const shop = await subscribed("4242");
+    const call = { settings: STRIPE_TEST_SETTINGS, signal: AbortSignal.timeout(20_000) };
+    const send = (minor: number) => stripeGateway.chargeSavedMethod!({
+      attemptKey: `pcharge_other_${shop.renewal}`, correlationId: "c", orderId: shop.renewal, paymentType: "full", amountMinor: minor, currency: "USD",
+      wireAmount: { minor, decimal: String(minor / 100) }, methodRef: String(shop.method.provider_method_ref), capture: "automatic", requestTimeoutMs: 10_000,
+    }, call);
+    expect(await send(2500)).toMatchObject({ status: "event" });
+    await expect(send(2000)).rejects.toMatchObject({ uncertain: true });
+    expect(shop.taken()).toHaveLength(1);
+  });
+
+  it("waits for a payment Stripe is still processing, charges nothing else, and records it once when it clears", async () => {
+    const shop = await subscribed("6789");
+    expect(await shop.charge("renewal-debit")).toMatchObject({ outcome: "pending" });
+    await shop.later();
+    expect(await shop.charge("renewal-debit")).toMatchObject({ outcome: "pending" });
+    await expect(shop.charge("renewal-beside")).rejects.toMatchObject({ code: "payment_not_possible" });
+    shop.stripe.clears(shop.taken()[0]!.id);
+    await shop.later();
+    expect(await shop.charge("renewal-debit")).toMatchObject({ outcome: "succeeded" });
+    expect(shop.taken()).toHaveLength(1);
+    expect(await shop.money()).toEqual(PAID);
+  });
+
+  it.each(["requires_confirmation", "requires_payment_method"])("reads a payment nobody tried yet (%s) as unknown, never as declined", async (status) => {
+    const shop = await subscribed("4242");
+    shop.stripe.failNext("lost_answer");
+    await expect(shop.charge(`renewal-${status}`)).rejects.toMatchObject({ code: "payment_outcome_unknown" });
+    Object.assign(shop.taken()[0]!, { status, last_payment_error: null, amount_received: 0 });
+    await shop.later();
+    await expect(shop.charge(`renewal-${status}`)).rejects.toMatchObject({ code: "payment_outcome_unknown" });
+  });
+
+  it("asks Stripe before it gives a charge up after three days", async () => {
+    const paid = await subscribed("4242");
+    paid.stripe.failNext("lost_answer");
+    await expect(paid.charge("renewal-swept")).rejects.toMatchObject({ code: "payment_outcome_unknown" });
+    // Stripe cannot be asked: not given up yet, and the order takes no other charge.
+    paid.stripe.setDown(true);
+    expect(await paid.sweep()).toBe("open");
+    paid.stripe.setDown(false);
+    expect(await paid.sweep()).toBe("settled");
+    expect(await paid.charge("renewal-swept")).toMatchObject({ outcome: "succeeded", replayed: true });
+    expect(await paid.money()).toEqual(PAID);
+
+    const unsent = await subscribed("4242");
+    unsent.stripe.failNext("lost_request");
+    await expect(unsent.charge("renewal-gone")).rejects.toMatchObject({ code: "payment_outcome_unknown" });
+    expect(await unsent.sweep(1)).toBe("open");
+    expect(await unsent.sweep()).toBe("expired");
+    expect(await unsent.charge("renewal-gone")).toMatchObject({ outcome: "declined", declineCode: "payment_expired" });
+    expect(unsent.taken()).toEqual([]);
+  });
+
+  it("knows the card a payment kept for an order cancelled meanwhile: its buyer removes it, and no app charges it", async () => {
+    const shop = await subscribed("4242", "cancelled");
+    expect(shop.method).toMatchObject({ customer_id: "cust_1", last4: "4242", status: "active", owner_plugin_id: null });
+    await expect(shop.charge("renewal-of-nothing")).rejects.toMatchObject({ status: 404 });
+    expect(await shop.remove({ kind: "customer", customerId: "cust_1" })).toMatchObject({ status: "removed" });
+    expect([...shop.stripe.cards.values()]).toEqual([expect.objectContaining({ customer: null })]);
   });
 
   it("leaves a charge unknown, and takes no other, when a repeat cannot ask Stripe", async () => {

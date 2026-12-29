@@ -1,14 +1,20 @@
 // Stripe as the adapter meets it, in memory behind `fetch`: customers, kept
-// cards, PaymentIntents, idempotency keys that Stripe forgets after a day, an
-// answer lost on its way, and signed webhooks. No network, no account.
+// cards, PaymentIntents, an answer lost on its way, and signed webhooks. No
+// network, no account.
+//
+// Idempotency keys as docs.stripe.com/error-low-level and /api/idempotent_requests
+// say: a key answers its first result (a 500 too) and is forgotten after a day;
+// sent with other values it is an `idempotency_error`; while its first request
+// still runs it is a 409 `idempotency_key_in_use`, and that answer is not kept.
 //
 // The cards are Stripe's published test cards (docs.stripe.com/testing), named
 // by their last four digits: 4242 pays, 0341 is kept and then declined, 3184
-// asks for its owner every time.
+// asks for its owner every time. 6789 is its test bank account: a debit stays
+// `processing` for days (docs.stripe.com/payments/paymentintents/lifecycle).
 import Stripe from "stripe";
 
 export const STRIPE_TEST_SETTINGS = { secretKey: "sk_test_fake", publishableKey: "pk_test_fake", webhookSecret: "whsec_test_fake", enabled: true };
-export type StripeTestCard = "4242" | "0341" | "3184";
+export type StripeTestCard = "4242" | "0341" | "3184" | "6789";
 
 interface Intent extends Record<string, unknown> {
   id: string;
@@ -35,16 +41,22 @@ export function createFakeStripe() {
   const customers = new Map<string, { id: string; object: "customer"; metadata: Record<string, string> }>();
   const cards = new Map<string, { id: string; object: "payment_method"; type: "card"; customer: string | null; card: Record<string, unknown> }>();
   const intents = new Map<string, Intent>();
-  const keys = new Map<string, { at: number; answer: { body: string; status: number } }>();
+  /** `answer` is absent while the key's first request still runs. */
+  const keys = new Map<string, { at: number; request: string; answer?: { body: string; status: number } }>();
+  let running: (() => Promise<void>) | null = null;
   const calls: string[] = [];
   let now = Date.now();
-  let fault: "lost_answer" | "lost_request" | "server_error" | null = null;
+  let fault: "lost_answer" | "lost_request" | "server_error" | "still_running" | null = null;
   let down = false;
   const id = (prefix: string) => `${prefix}_${(serial += 1).toString().padStart(4, "0")}`;
 
   const declineBody = (intent: Intent) => json({ error: { ...intent.last_payment_error, payment_intent: intent } }, 402);
 
   function pay(intent: Intent, last4: string, present: boolean) {
+    if (last4 === "6789") {
+      intent.status = "processing";
+      return;
+    }
     if (last4 === "0341") {
       intent.last_payment_error = { type: "card_error", code: "card_declined", decline_code: "insufficient_funds", message: "Your card has insufficient funds." };
     } else if (last4 === "3184" && !present) {
@@ -88,7 +100,7 @@ export function createFakeStripe() {
       intents.set(intentId, intent);
       if (form.get("confirm") !== "true") return json(intent);
       pay(intent, String(cards.get(card!)!.card.last4), false);
-      return intent.status === "succeeded" ? json(intent) : declineBody(intent);
+      return intent.status === "requires_payment_method" ? declineBody(intent) : json(intent);
     }
     const intent = intents.get(/^\/v1\/payment_intents\/([^/]+)/.exec(path)?.[1] ?? "");
     if (path.startsWith("/v1/payment_intents/")) {
@@ -117,12 +129,27 @@ export function createFakeStripe() {
     calls.push(`${method} ${url.pathname.replace(/\/(cus|pi|pm)_\d+/, "/:id")}`);
     if (down) throw new TypeError("fetch failed");
     if (fault === "lost_request") { fault = null; throw new TypeError("fetch failed"); }
+    const body = String(init?.body ?? "");
+    const request = `${url.pathname} ${body}`;
     const known = method === "POST" && key ? keys.get(key) : undefined;
-    if (known && now - known.at < KEY_LIFETIME_MS) return new Response(known.answer.body, { status: known.answer.status, headers: { "content-type": "application/json", "idempotent-replayed": "true" } });
-    let response = run(method, url.pathname, method === "GET" ? url.searchParams : new URLSearchParams(String(init?.body ?? "")));
+    if (known && now - known.at < KEY_LIFETIME_MS) {
+      if (known.request !== request) return json({ error: { type: "idempotency_error", message: "Keys for idempotent requests can only be used with the same parameters they were first used with." } }, 400);
+      if (!known.answer) return json({ error: { type: "invalid_request_error", code: "idempotency_key_in_use", message: "There is currently another in-progress request using this Idempotent Key." } }, 409);
+      return new Response(known.answer.body, { status: known.answer.status, headers: { "content-type": "application/json", "idempotent-replayed": "true" } });
+    }
+    const runNow = () => run(method, url.pathname, method === "GET" ? url.searchParams : new URLSearchParams(body));
+    if (fault === "still_running" && key) {
+      // Our side gave up waiting; Stripe has not.
+      fault = null;
+      const entry: { at: number; request: string; answer?: { body: string; status: number } } = { at: now, request };
+      keys.set(key, entry);
+      running = async () => { const response = runNow(); entry.answer = { body: await response.text(), status: response.status }; };
+      throw new TypeError("fetch failed");
+    }
+    let response = runNow();
     if (fault === "server_error") response = json({ error: { type: "api_error", message: "Something went wrong." } }, 500);
     const answer = { body: await response.text(), status: response.status };
-    if (method === "POST" && key) keys.set(key, { at: now, answer });
+    if (method === "POST" && key) keys.set(key, { at: now, request, answer });
     const lost = fault === "lost_answer";
     fault = null;
     if (lost) throw new TypeError("fetch failed");
@@ -135,9 +162,15 @@ export function createFakeStripe() {
     customers,
     cards,
     intents,
-    /** What happens to the next request: it never arrives, it runs and its answer is lost, or Stripe answers 500 after running it. */
+    /** What happens to the next request: it never arrives, it runs and its answer is lost, Stripe answers 500 after running it, or Stripe still runs it when we stop waiting (`finishRunning`). */
     failNext(next: NonNullable<typeof fault>) { fault = next; },
     setDown(value: boolean) { down = value; },
+    async finishRunning() { await running?.(); running = null; },
+    /** A bank debit clears after days. */
+    clears(intentId: string) {
+      const intent = intents.get(intentId)!;
+      Object.assign(intent, { status: "succeeded", amount_received: intent.amount, latest_charge: id("ch") });
+    },
     /** Lets time pass at Stripe: it forgets idempotency keys after a day. */
     pass(ms: number) { now += ms; },
     /** The buyer enters a card on the store's page and confirms (3-D Secure included). */
