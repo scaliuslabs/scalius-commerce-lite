@@ -577,6 +577,15 @@ async function readCanonicalSqliteMigrations(
   }));
 }
 
+/** Where in the chain the release ledger is created: no schema from there on can match a source without it. */
+function releaseLedgerIndex(migrations: readonly CanonicalSqliteMigration[]): number {
+  const index = migrations.findIndex(
+    ({ name }) => name.replace(/\.sql$/, "") === CURRENT_DATABASE_SCHEMA_MIGRATIONS[0]?.name,
+  );
+  if (index < 0) throw new Error("Canonical migrations are missing the release-ledger boundary.");
+  return index;
+}
+
 function readReleaseLedgerMigrationCount(
   database: DatabaseSync,
   migrations: readonly CanonicalSqliteMigration[],
@@ -588,12 +597,7 @@ function readReleaseLedgerMigrationCount(
   `).get();
   if (!hasLedger) return undefined;
 
-  const firstLedgerIndex = migrations.findIndex(
-    ({ name }) => name.replace(/\.sql$/, "") === CURRENT_DATABASE_SCHEMA_MIGRATIONS[0]?.name,
-  );
-  if (firstLedgerIndex < 0 || CURRENT_DATABASE_SCHEMA_MIGRATIONS.length === 0) {
-    throw new Error("Canonical migrations are missing the release-ledger boundary.");
-  }
+  const firstLedgerIndex = releaseLedgerIndex(migrations);
   const rows = database.prepare(`
     SELECT version, name, source_sha256
     FROM scalius_schema_migrations
@@ -628,38 +632,31 @@ async function upgradeSqliteSnapshotSchema(
 ): Promise<SqliteSnapshotSchemaUpgradeReceipt> {
   const migrations = await readCanonicalSqliteMigrations(provider);
   const source = new DatabaseSync(databasePath);
-  const canonical = new DatabaseSync(":memory:");
   let transactionOpen = false;
+  let image: DatabaseSync | undefined;
   try {
     const sourceSchema = fingerprintCanonicalSnapshotSchema(source);
     const ledgerMigrationCount = readReleaseLedgerMigrationCount(source, migrations);
+    image = await createProviderSchemaDatabase(provider);
+    const targetSchema = fingerprintCanonicalSnapshotSchema(image);
+    // A release ledger names the source's boundary. Only a pre-ledger source
+    // is located by fingerprinting the schema after each migration up to the
+    // one that creates the ledger.
     const matches: number[] = [];
-    let targetSchema: SqliteSchemaFingerprint | undefined;
-    // A release ledger names the source's boundary, and the target is the
-    // cached canonical image. Only a pre-ledger source is located by
-    // fingerprinting the canonical schema after each migration (seconds: a
-    // replay plus a fingerprint per migration).
-    if (ledgerMigrationCount !== undefined) {
-      const image = await createProviderSchemaDatabase(provider);
+    if (ledgerMigrationCount === undefined) {
+      const walk = new DatabaseSync(":memory:");
       try {
-        targetSchema = fingerprintCanonicalSnapshotSchema(image);
-      } finally {
-        image.close();
-      }
-    } else {
-      for (let migrationCount = 0; migrationCount <= migrations.length; migrationCount += 1) {
-        const fingerprint = fingerprintCanonicalSnapshotSchema(canonical);
-        if (fingerprint.sha256 === sourceSchema.sha256) matches.push(migrationCount);
-        if (migrationCount === migrations.length) {
-          targetSchema = fingerprint;
-          break;
+        for (const [migrationCount, migration] of migrations.slice(0, releaseLedgerIndex(migrations) + 1).entries()) {
+          if (fingerprintCanonicalSnapshotSchema(walk).sha256 === sourceSchema.sha256) matches.push(migrationCount);
+          walk.exec(migration.compiled);
         }
-        canonical.exec(migrations[migrationCount]!.compiled);
+      } finally {
+        walk.close();
       }
     }
     if (ledgerMigrationCount === undefined && matches.length !== 1) {
       const sourceObjects = readCanonicalSnapshotSchemaObjects(source);
-      const targetObjects = readCanonicalSnapshotSchemaObjects(canonical);
+      const targetObjects = readCanonicalSnapshotSchemaObjects(image);
       const sourceByIdentity = new Map(sourceObjects.map((object) => [
         `${object.type}:${object.name}`,
         object,
@@ -675,7 +672,7 @@ async function upgradeSqliteSnapshotSchema(
         JSON.stringify(sourceByIdentity.get(identity)?.definition)
           !== JSON.stringify(targetByIdentity.get(identity)?.definition)
       ).slice(0, 12);
-      const canonicalTables = new Set(canonical.prepare(`
+      const canonicalTables = new Set(image.prepare(`
         SELECT name FROM sqlite_schema WHERE type = 'table'
       `).all().map((row) => String(row.name)));
       const unexpectedTables = source.prepare(`
@@ -720,17 +717,15 @@ async function upgradeSqliteSnapshotSchema(
       source.exec("COMMIT;");
       transactionOpen = false;
     }
-    const upgradedSchema = fingerprintCanonicalSnapshotSchema(source);
     if (ledgerMigrationCount !== undefined) {
       if (readReleaseLedgerMigrationCount(source, migrations) !== migrations.length) {
         throw new Error("SQLite snapshot release ledger did not reach the canonical target.");
       }
-    } else if (
-      !targetSchema
-      || upgradedSchema.sha256 !== targetSchema.sha256
-      || upgradedSchema.objectCount !== targetSchema.objectCount
-    ) {
-      throw new Error("SQLite snapshot schema upgrade did not reach the canonical target schema.");
+    } else {
+      const upgradedSchema = fingerprintCanonicalSnapshotSchema(source);
+      if (upgradedSchema.sha256 !== targetSchema.sha256 || upgradedSchema.objectCount !== targetSchema.objectCount) {
+        throw new Error("SQLite snapshot schema upgrade did not reach the canonical target schema.");
+      }
     }
     const integrity = String(
       source.prepare("PRAGMA integrity_check").get()?.integrity_check ?? "",
@@ -740,7 +735,6 @@ async function upgradeSqliteSnapshotSchema(
       throw new Error("SQLite snapshot schema upgrade failed integrity verification.");
     }
     source.close();
-    canonical.close();
     const upgradedDatabase = await sha256Archive(databasePath);
     return {
       version: SQLITE_SNAPSHOT_SCHEMA_UPGRADE_VERSION,
@@ -770,11 +764,7 @@ async function upgradeSqliteSnapshotSchema(
     } catch {
       // Closed before hashing a successful upgrade.
     }
-    try {
-      canonical.close();
-    } catch {
-      // Closed before hashing a successful upgrade.
-    }
+    image?.close();
   }
 }
 
