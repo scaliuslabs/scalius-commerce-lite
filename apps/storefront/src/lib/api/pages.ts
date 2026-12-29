@@ -38,16 +38,16 @@ export async function getLandingPageData(slug: string): Promise<LandingPageData 
 }
 
 /**
- * What a page template's sections show (the sections around a product,
- * listing, cart or CMS page's fixed part); null when the read failed, so
- * the page renders without them. Starts beside the layout read and joins
- * its one public batch.
+ * What the sections of a page's layout show (those around a product,
+ * listing, CMS page or post's fixed part): its kind's default one, or the
+ * named `layout`. Null when the read failed, so the page renders without them.
  */
-export async function getTemplateSectionsData(kind: StorefrontPageTemplate, resource?: string): Promise<HomepageSectionData | null> {
-  return coalesceRead<HomepageSectionData | null>(`template_${kind}_${resource ?? ""}`, async () => {
+export async function getTemplateSectionsData(kind: StorefrontPageTemplate, { resource, layout }: { resource?: string; layout?: string | null } = {}): Promise<HomepageSectionData | null> {
+  return coalesceRead<HomepageSectionData | null>(`template_${kind}_${layout ?? ""}_${resource ?? ""}`, async () => {
     try {
-      if (resource) {
-        const response = await apiFetch(`/storefront/template/${kind}?resource=${encodeURIComponent(resource)}`, {}, { auth: false });
+      if (resource || layout) {
+        const query = new URLSearchParams({ ...(resource ? { resource } : {}), ...(layout ? { layout } : {}) });
+        const response = await apiFetch(`/storefront/template/${kind}?${query}`, {}, { auth: false });
         return response.ok ? unwrapEnvelope<{ sections: HomepageSectionData }>(await response.json())?.sections ?? null : null;
       }
       const { data, response } = await getApiV1StorefrontTemplateByKind({

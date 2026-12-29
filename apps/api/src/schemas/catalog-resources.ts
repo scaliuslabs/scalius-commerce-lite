@@ -37,7 +37,7 @@ export const BrandResource = brandRowSchema.extend({
   metaTitle: z.string().nullable(),
   metaDescription: z.string().nullable(),
   canonicalPath: z.string().nullable(),
-  listingTemplate: z.string().nullable(),
+  layout: z.string().nullable(),
   logoMediaId: z.string().nullable(),
 }).openapi("BrandResource");
 

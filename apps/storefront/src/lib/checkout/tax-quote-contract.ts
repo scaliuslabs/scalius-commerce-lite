@@ -1,3 +1,4 @@
+import { readDeliveryPromise, type DeliveryPromise } from "@scalius/shared/delivery-promise";
 import {
   isDeliveryMethodKind,
   isFulfillmentType,
@@ -147,6 +148,8 @@ interface TaxQuoteShippingMethod {
   id: string;
   name: string;
   description: string | null;
+  /** The delivery days an order placed now is promised. */
+  expectedDelivery?: DeliveryPromise | null;
   baseAmountMinor: number;
   feeWaived: boolean;
 }
@@ -540,6 +543,9 @@ export function parseTaxQuoteEnvelope(value: unknown): CheckoutTaxQuote {
       description: data.shippingMethod.description === null
         ? null
         : displayLines(data.shippingMethod.description, MAX_SHIPPING_METHOD_DESCRIPTION_LENGTH),
+      ...(isRecord(data.shippingMethod.expectedDelivery) ? {
+        expectedDelivery: readDeliveryPromise([data.shippingMethod.expectedDelivery.from, data.shippingMethod.expectedDelivery.by].filter(Boolean).join("/")),
+      } : {}),
       baseAmountMinor: nonNegativeSafeInteger(
         data.shippingMethod.baseAmountMinor,
       ),

@@ -61,16 +61,6 @@ const {
       <ProductDetails product={product} features={detailsFeatures} description={description} section />
     </ProductModule>
   )}
-  {module === "about_bullets" && (
-    <ProductModule id={ANCHOR.about_bullets} title={copy.productAboutItemText}>
-      <ProductFeatureList features={product.features ?? []} variant="bullets" />
-    </ProductModule>
-  )}
-  {module === "key_attributes" && (
-    <ProductModule id={ANCHOR.key_attributes} title={copy.productHighlightsText}>
-      <div class="max-w-3xl"><ProductSpecTable rows={keySpecificationRows} /></div>
-    </ProductModule>
-  )}
   {module === "spec_table" && (
     <ProductModule id={ANCHOR.spec_table} title={copy.productSpecificationsText}>
       <div class="max-w-4xl"><ProductSpecTable rows={specificationRows} /></div>

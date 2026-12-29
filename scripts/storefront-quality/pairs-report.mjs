@@ -23,7 +23,7 @@ export function groupFindings(results) {
 }
 
 /** The settings every failing page has and most pages have not: the combination to look at. */
-function whatShows(group, results) {
+export function whatShows(group, results) {
   const ids = new Set(group.ids);
   const failing = results.filter((result) => ids.has(result.id)).map((result) => result.row);
   const all = results.map((result) => result.row);

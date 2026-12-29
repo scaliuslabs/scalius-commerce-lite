@@ -23,7 +23,7 @@ import { getLocale, useMessages } from "~/i18n";
 import { fieldErrorMessages } from "~/i18n/save-bar";
 import { themeEditorFull } from "~/i18n/theme-editor-panes";
 import type { NavigationContentType, NavigationResourceType } from "~/lib/api-query-options/navigation";
-import { LAYOUT_USERS, assignThemeLayout, layoutUseCount, themeLayoutsKey, themeLayoutsQueryOptions, type LayoutUsers } from "~/lib/api-query-options/theme-layouts";
+import { LAYOUT_USERS, assignThemeLayout, themeLayoutsQueryOptions, type LayoutUsers } from "~/lib/api-query-options/layouts";
 import { lazy } from "~/lib/lazy";
 import { toast } from "~/lib/toast";
 import { actionErrorText } from "../action-error";
@@ -43,12 +43,12 @@ const GIVEN: Record<StorefrontPageTemplate, ReadonlyArray<{ users: Exclude<Layou
 export function useLayoutUses(kind: StorefrontPageTemplate, id: string) {
   const t = useMessages(themeEditorFull);
   const query = useQuery(themeLayoutsQueryOptions());
-  const uses = query.data?.find((each) => each.kind === kind && each.id === id)?.uses;
+  const uses = query.data?.layouts.find((each) => each.kind === kind && each.id === id)?.uses;
   const parts = uses ? [
-    ...LAYOUT_USERS.filter((each) => uses[each] > 0).map((each) => t(`layoutUses_${each}`, { count: uses[each] })),
+    ...LAYOUT_USERS.flatMap((each) => (uses[each] ? [t(`layoutUses_${each}`, { count: uses[each] })] : [])),
     ...(uses.search ? [t("page_search")] : []),
   ] : [];
-  return { known: query.isSuccess, count: layoutUseCount(uses), text: parts.join(", ") };
+  return { known: query.isSuccess, count: uses ? LAYOUT_USERS.reduce((total, each) => total + (uses[each] ?? 0), Number(uses.search ?? 0)) : 0, text: parts.join(", ") };
 }
 
 export function LayoutPane({ theme, kind, id, published, onTheme, onRemove }: {
@@ -77,7 +77,7 @@ export function LayoutPane({ theme, kind, id, published, onTheme, onRemove }: {
       await assignThemeLayout({ kind, layout: id, [users]: ids });
       setGiving(null);
       toast.success(t("layoutGiven", { things: t(`layoutUses_${users}`, { count: ids.length }), name: saved }));
-      await queryClient.invalidateQueries({ queryKey: themeLayoutsKey });
+      await queryClient.invalidateQueries({ queryKey: themeLayoutsQueryOptions().queryKey });
     } catch (error) {
       toast.error(actionErrorText(error));
     }

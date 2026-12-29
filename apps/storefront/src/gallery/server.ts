@@ -24,6 +24,7 @@ installGalleryListingApp();
 installGalleryChromeApps();
 installGalleryFloatApps();
 import { PRODUCT_SCENARIO_SLUGS, mediaShape, setFixtureOrigin } from "./fixtures";
+import { TINY_VIDEO } from "./goods";
 
 if (import.meta.env.PROD) {
   throw new Error("The storefront gallery is dev and test only.");
@@ -31,6 +32,7 @@ if (import.meta.env.PROD) {
 
 export { answerFixtureApi, galleryEntry, GALLERY_API_PREFIX };
 
+const productSlug = ({ scenario }: GalleryEntry) => (scenario.good === undefined ? PRODUCT_SCENARIO_SLUGS[scenario.product ?? "fashion"] : `good-${scenario.good}`);
 const SAMPLE_PAGE = "/src/pages/theme-preview/sample/[page].astro";
 
 /** Each gallery page: its module, URL and route params, and (`form`) a form the request posts there. */
@@ -39,8 +41,8 @@ const PAGES: Record<GalleryPage, { module: string; path: (entry: GalleryEntry) =
   landing: { module: "/src/pages/pages/[slug].astro", path: () => "/pages/eid-sale", params: () => ({ slug: "eid-sale" }) },
   product: {
     module: "/src/pages/products/[slug].astro",
-    path: (entry) => `/products/${PRODUCT_SCENARIO_SLUGS[entry.scenario.product ?? "fashion"]}`,
-    params: (entry) => ({ slug: PRODUCT_SCENARIO_SLUGS[entry.scenario.product ?? "fashion"] }),
+    path: (entry) => `/products/${productSlug(entry)}`,
+    params: (entry) => ({ slug: productSlug(entry) }),
   },
   category: { module: "/src/pages/categories/[slug].astro", path: () => "/categories/women", params: () => ({ slug: "women" }) },
   collection: { module: "/src/pages/collections/[id].astro", path: () => "/collections/col-eid", params: () => ({ id: "col-eid" }) },
@@ -216,8 +218,16 @@ function hue(text: string): number {
   return hash;
 }
 
-/** A fixture image: `<id>.jpg/<w>.webp` (a rendition) or `<id>.jpg`, drawn as an SVG of the id's shape. */
-export function galleryMedia(path: string): { contentType: string; body: string } | null {
+/** Grounds a photo can hide on: a cut-out on no ground, white on white, dark on dark. */
+const GROUNDS: Record<string, (h: number) => string> = {
+  clear: (h) => `<path d="M420 260h360l120 160-110 90v430H410V510l-110-90z" fill="hsl(${h} 45% 45%)"/>`,
+  white: () => `<rect width="100%" height="100%" fill="#fff"/><path d="M560 350h480l160 210-150 120v570H550V680L400 560z" fill="#f7f7f5" stroke="#ececea" stroke-width="6"/>`,
+  dark: (h) => `<rect width="100%" height="100%" fill="#0e0e10"/><path d="M560 350h480l160 210-150 120v570H550V680L400 560z" fill="hsl(${h} 12% 14%)"/>`,
+};
+
+/** A fixture image: `<id>.jpg/<w>.webp` (a rendition) or `<id>.jpg`, drawn as an SVG of the id's shape; or the one fixture video. */
+export function galleryMedia(path: string): { contentType: string; body: string | Buffer } | null {
+  if (path.endsWith(".webm")) return { contentType: "video/webm", body: Buffer.from(TINY_VIDEO, "base64") };
   const match = /^([a-z0-9-]+)\.jpg(?:\/\d+\.webp)?$/.exec(path);
   if (!match) return null;
   const id = match[1]!;
@@ -225,7 +235,10 @@ export function galleryMedia(path: string): { contentType: string; body: string 
   const h = hue(id);
   const label = id.replace(/^[a-z]+-/, "").replace(/-/g, " ");
   const logo = id.startsWith("logo-");
-  const body = logo
+  const ground = GROUNDS[id.split("-")[0]!];
+  const body = ground
+    ? `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${ground(h)}</svg>`
+    : logo
     ? `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><rect width="100%" height="100%" fill="hsl(${h} 30% 96%)"/><text x="50%" y="56%" text-anchor="middle" font-family="Georgia,serif" font-size="${height * 0.34}" font-weight="700" fill="hsl(${h} 45% 25%)">${escapeHtml(label)}</text></svg>`
     : `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${h} 38% 78%)"/><stop offset="1" stop-color="hsl(${(h + 40) % 360} 42% 52%)"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#g)"/><circle cx="${width * 0.7}" cy="${height * 0.35}" r="${Math.min(width, height) * 0.22}" fill="hsl(${h} 50% 92% / .5)"/><rect x="${width * 0.12}" y="${height * 0.55}" width="${width * 0.5}" height="${height * 0.3}" rx="${width * 0.02}" fill="hsl(${(h + 180) % 360} 30% 30% / .25)"/><text x="${width * 0.06}" y="${height * 0.94}" font-family="system-ui,sans-serif" font-size="${Math.min(width, height) * 0.05}" fill="hsl(${h} 40% 18% / .7)">${escapeHtml(label)}</text></svg>`;
   return { contentType: "image/svg+xml", body };

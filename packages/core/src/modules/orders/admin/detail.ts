@@ -1,3 +1,4 @@
+import { readDeliveryPromise } from "@scalius/shared/delivery-promise";
 import { readCheckoutAttributes } from "@scalius/shared/plugins/buyer-ui";
 import { isAdVisit, parseStoredOrderVisit } from "@scalius/shared/order-visit";
 // The dashboard order detail read.
@@ -230,6 +231,7 @@ async function getOrderDetailsOnce(
             .select({
                 // The facts the order's actions are decided by, in this same statement.
                 ...orderActionFactsSelection(),
+                expectedDelivery: orders.expectedDelivery,
                 // The money chain (MARKETS-DESIGN D3): shown when the buyer paid in another currency.
                 shopCurrency: orders.shopCurrency,
                 fxRate: orders.fxRate,
@@ -431,6 +433,7 @@ async function getOrderDetailsOnce(
             pickupHours: order.pickupHours,
             pickupReadyAt: order.pickupReadyAt,
         }),
+        expectedDelivery: readDeliveryPromise(orderExtras.expectedDelivery),
         fulfillments,
         conversation,
         createdAt: new Date(order.createdAt * 1000),

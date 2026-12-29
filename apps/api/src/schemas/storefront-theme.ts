@@ -13,6 +13,8 @@ const themeDocumentParts = buildStorefrontThemeDocumentSchemas((name, schema) =>
 export const storefrontThemeDocumentApiSchema = namedSharedSchema(themeDocumentParts.document, "StorefrontThemeDocument");
 /** The homepage's (or a landing page's) sections. */
 export const storefrontSectionListApiSchema = themeDocumentParts.sections;
+/** The parts of a layout, each stated once in the contract. */
+export const storefrontLayoutPartsApiSchema = themeDocumentParts.layoutParts;
 /** One landing page: its title, description and sections. */
 export const storefrontLandingPageApiSchema = themeDocumentParts.landingPage;
 

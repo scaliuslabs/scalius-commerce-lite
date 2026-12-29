@@ -1,4 +1,5 @@
 // The signed-in customer's order history.
+import { deliveryPromiseSchema } from "../../schemas/delivery-promise";
 import { OpenAPIHono, z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import {
@@ -62,7 +63,7 @@ const getCustomerOrdersRoute = createRoute({
         paymentStatus: z.string(),
         paymentMethod: z.string(),
         fulfillmentStatus: z.string(),
-        expectedDelivery: z.string().nullable().optional(),
+        expectedDelivery: deliveryPromiseSchema.nullable().optional(),
         /** The shipping-address snapshot; null fields when nothing ships (pickup, service-only or digital orders). */
         ...buyerOrderShippingAddressShape,
         requiresShipping: z.boolean(),

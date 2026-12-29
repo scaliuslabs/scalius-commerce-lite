@@ -17,6 +17,8 @@ import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
 
 import { baseLanguage, numberLocale } from "@scalius/shared/locale-format";
 import { formatUnitRange } from "@scalius/shared/locale-words";
+import { expectedDeliveryLine } from "./delivery-promise";
+import { readDeliveryDuration } from "@scalius/shared/delivery-promise";
 import { storefrontLanguage } from "./storefront-language";
 import { pageLanguage, storeRegion } from "./store-time-zone";
 import { isPaymentMethodIdShape } from "./payment-method-id";
@@ -288,10 +290,6 @@ export function isOrderStatusView(
   return kind === "order_updated" && !opened.freshCheckout;
 }
 
-// "2-3 days", "24 hours", "৩-৫ কার্যদিবস": only a duration the merchant wrote.
-const DELIVERY_ESTIMATE =
-  /([0-9০-৯]+)(?:\s*[-–]\s*([0-9০-৯]+))?\s*((?:business|working)\s+)?(days?|hours?|কার্যদিবস|দিন|ঘণ্টা)/i;
-
 /**
  * The merchant's duration in the page's language: an English "1–2 days" on a
  * Bangla receipt reads "১–২ দিন" (the suggested delivery zones write English),
@@ -299,15 +297,10 @@ const DELIVERY_ESTIMATE =
  * page's words, or a business-day count (no CLDR unit), stays as written.
  */
 export function localizedDeliveryEstimate(description: string, language: string, region?: string | null): string | null {
-  const match = DELIVERY_ESTIMATE.exec(description);
-  if (!match) return null;
-  const [text, from, to, business, unitWord] = match;
-  const english = /^(?:days?|hours?)$/i.test(unitWord!);
-  if (!english || business || baseLanguage(language) === "en") return text;
-  const start = Number(from);
-  const end = to === undefined ? start : Number(to);
-  if (!Number.isFinite(start) || !Number.isFinite(end)) return text;
-  return formatUnitRange(start, end, /^day/i.test(unitWord!) ? "day" : "hour", numberLocale(language, region), { unitDisplay: "long" });
+  const said = readDeliveryDuration(description);
+  if (!said) return null;
+  if (!said.english || said.workingDays || baseLanguage(language) === "en") return said.text;
+  return formatUnitRange(said.from, said.to, said.unit, numberLocale(language, region), { unitDisplay: "long" });
 }
 
 /**
@@ -332,7 +325,7 @@ export function isDigitalLinePreparing(
 }
 
 export function getOrderSuccessNextSteps(
-  order: Pick<OrderReceipt, "paymentMethod" | "shippingMethodDescription"> & OrderDeliveryFacts & {
+  order: Pick<OrderReceipt, "paymentMethod" | "shippingMethodDescription" | "expectedDelivery"> & OrderDeliveryFacts & {
     items?: readonly ReceiptLineFacts[];
   },
   kind: OrderSuccessStateKind,
@@ -343,8 +336,10 @@ export function getOrderSuccessNextSteps(
   if (kind !== "order_placed") return [];
   const paid = isPrepaidPaymentMethod(order.paymentMethod);
   const mode = orderDeliveryMode(order);
-  const estimate = mode === "ship" ? localizedDeliveryEstimate(order.shippingMethodDescription ?? "", storefrontLanguage(pageLanguage()), storeRegion()) : null;
-  const estimated = estimate ? [checkoutText(copy.orderReceiptDeliveryEstimateText, { estimate })] : [];
+  // The day promised, else how long the merchant's own note says it takes.
+  const promised = mode === "ship" ? expectedDeliveryLine(order) : "";
+  const estimate = mode === "ship" && !promised ? localizedDeliveryEstimate(order.shippingMethodDescription ?? "", storefrontLanguage(pageLanguage()), storeRegion()) : null;
+  const estimated = promised ? [promised] : estimate ? [checkoutText(copy.orderReceiptDeliveryEstimateText, { estimate })] : [];
   if (paid && partReceived) return [partReceived, ...estimated];
   // Nothing goes to a courier for a pickup or a service.
   if (mode === "pickup") {

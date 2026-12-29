@@ -122,7 +122,7 @@ const collectionJsonLd =
         },
       })
     : null;
-settlePhotoFrame(await resolveRequestTheme(Astro, layoutData, resourceBindingContext(brand, `/brands/${brand.slug}`)), products);
+settlePhotoFrame(await resolveRequestTheme(Astro, layoutData, resourceBindingContext(brand, `/brands/${brand.slug}`), { kind: "collection", named: [brand.layout] }), products);
 
 ---
 
@@ -168,7 +168,6 @@ settlePhotoFrame(await resolveRequestTheme(Astro, layoutData, resourceBindingCon
       currencySymbol,
       currencyCode,
       listingName: brand.name,
-      listingTemplate: brand.listingTemplate,
     }}
   >
     <CatalogEmptyState

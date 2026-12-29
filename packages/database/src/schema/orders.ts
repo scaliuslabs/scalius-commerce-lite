@@ -197,6 +197,11 @@ export const orders = sqliteTable("orders", {
         .references(() => inventoryLocations.id, { onDelete: "restrict" }),
     shipmentClaimId: text("shipment_claim_id"),
     shipmentClaimExpiresAt: integer("shipment_claim_expires_at", { mode: "timestamp" }),
+    /**
+     * The delivery days promised to the buyer (`storeDeliveryPromise`: an ISO
+     * interval of two days), written only by `orderDeliveryPromise()` when the
+     * order gets its delivery method; null promises nothing.
+     */
     expectedDelivery: text("expected_delivery"),
     version: integer("version").notNull().default(1),
     customerId: text("customer_id").references(() => customers.id, { onDelete: "set null" }),

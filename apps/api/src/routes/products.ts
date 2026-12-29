@@ -1,3 +1,4 @@
+import { quantityPriceSchema } from "../schemas/quantity-prices";
 import { sitemapQuerySchema } from "../schemas/sitemap";
 // src/server/routes/products.ts
 // Storefront product routes — thin HTTP layer.
@@ -438,6 +439,9 @@ const productDetailVariantSchema = z.object({
   discountType: z.string().nullable(),
   discountPercentage: z.number().nullable(),
   discountAmount: z.number().nullable(),
+  quantityPrices: z.array(quantityPriceSchema).openapi({
+    description: "What one unit costs from more units of this SKU on, as the cart charges it in the page's market: each quantity where the price changes, fewest first (a price list's quantity breaks). Below the first, `price` with its discount holds. Empty when the quantity changes nothing, and for a kit. A signed-in buyer's own prices: `GET /customer-auth/quantity-prices`.",
+  }),
   /** physical (shipped or picked up), digital, or service (performed, no delivery); a kit's from its items. */
   fulfillmentKind: fulfillmentKindSchema,
   cashPayable: z.boolean().openapi({

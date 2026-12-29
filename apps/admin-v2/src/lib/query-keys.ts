@@ -265,6 +265,7 @@ export const queryKeys = {
         ? (["settings", "tax-classifications", params] as const)
         : (["settings", "tax-classifications"] as const),
     theme: () => ["settings", "theme"] as const,
+    themeLayouts: () => ["settings", "theme-layouts"] as const,
     media: () => ["settings", "media"] as const,
     sms: () => ["settings", "sms"] as const,
     metaConversions: () => ["settings", "meta-conversions"] as const,

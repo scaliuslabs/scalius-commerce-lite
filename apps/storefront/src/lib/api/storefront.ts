@@ -382,6 +382,8 @@ export interface ThemePreviewSectionsRead {
   pageSlug?: string;
   /** A page template's sections (the draft's), instead of the homepage's. */
   template?: string;
+  /** The named layout whose sections those are; absent or null: the kind's default. */
+  layout?: string | null;
   /** The theme editor's unsaved sections of the page (the preview-only render route). */
   sections?: unknown[];
   /** The previewed market presence (`en-in`); none: the root. */
@@ -413,6 +415,7 @@ export async function getThemePreviewHomepageSections(
           token: normalizedToken,
           ...(read.pageSlug ? { pageSlug: read.pageSlug } : {}),
           ...(read.template ? { template: read.template } : {}),
+          ...(read.layout ? { layout: read.layout } : {}),
           ...(read.sections ? { sections: read.sections } : {}),
           ...(read.presence ? { presence: read.presence } : {}),
           ...(read.resource ? { resource: read.resource } : {}),

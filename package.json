@@ -94,6 +94,7 @@
     "eslint-plugin-astro": "^3.2.1",
     "globals": "^17.13.0",
     "knip": "6.55.0",
+    "lighthouse": "13.9.1",
     "miniflare": "5.20261208.1",
     "oxlint": "1.97.0",
     "oxlint-tsgolint": "7.0.2009",

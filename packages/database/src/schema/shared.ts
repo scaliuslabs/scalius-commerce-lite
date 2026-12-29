@@ -43,3 +43,11 @@ export const contactPhone = customType<{ data: string | null; driverData: string
 export function contactPhoneSql(column: SQL | SQL.Aliased | { getSQL(): SQL }): SQL {
     return sql`NULLIF(${column}, '')`;
 }
+
+/**
+ * A layout's id (`[a-z0-9-]`, 1-40 characters) or NULL, written with the GLOB
+ * shapes the PostgreSQL DDL compiler translates.
+ */
+export function layoutIdCheck(column: string): string {
+    return `"${column}" IS NULL OR (length("${column}") BETWEEN 1 AND 40 AND "${column}" = lower("${column}") AND "${column}" NOT GLOB '*[^A-Za-z0-9_-]*' AND instr("${column}", '_') = 0)`;
+}

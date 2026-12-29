@@ -7,15 +7,13 @@
  * alone, and refuse cycles, trashed parents and a fifth level. These helpers
  * let callers explain a refusal before they send it and read the stored path.
  */
-import { z } from "zod";
+import { storefrontLayoutChoiceSchema } from "./storefront-theme/layout-ids";
 
 export * from "./category-placement";
 
 /**
- * A product page or listing configuration named in the theme document
- * (`products.page_template`, `categories/collections/brands.listing_template`).
- * NULL means the theme's default for that page type.
+ * The layout a product, listing, page or post names (storefront-theme/layouts.ts):
+ * a layout's id, `default` for the theme's own whatever a category says, or null
+ * to follow. An id the theme does not hold draws as null does.
  */
-export const TEMPLATE_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
-export const templateIdSchema = z.string().regex(TEMPLATE_ID_PATTERN, "Use lowercase letters, numbers and dashes.");
-export const templateAssignmentSchema = templateIdSchema.nullable();
+export const layoutChoiceSchema = storefrontLayoutChoiceSchema.nullable();

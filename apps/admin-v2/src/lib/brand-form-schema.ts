@@ -29,6 +29,8 @@ export const brandFormSchema = z
     canonicalPath: canonicalPathFormSchema("brand"),
     noIndex: z.boolean(),
     excludeFromSitemap: z.boolean(),
+    /** The layout of its page; null is the theme's default. */
+    layout: z.string().nullable().default(null),
   })
   .superRefine((value, context) => {
     requireSavedAddress(value, context);

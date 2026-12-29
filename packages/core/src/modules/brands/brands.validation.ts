@@ -8,7 +8,7 @@ import {
     BRAND_STATUSES,
 } from "@scalius/shared/catalog-brand";
 import { HANDLE_MAX_LENGTH, HANDLE_PATTERN } from "@scalius/shared/handle-rules";
-import { templateAssignmentSchema } from "@scalius/shared/catalog-tree";
+import { layoutChoiceSchema } from "@scalius/shared/catalog-tree";
 import {
     isValidResourceCanonicalPath,
     normalizeCanonicalPathInput,
@@ -58,8 +58,8 @@ const brandFields = z.object({
     /** An edit that omits either keeps it; a create starts with both off. */
     noIndex: z.boolean().optional(),
     excludeFromSitemap: z.boolean().optional(),
-    listingTemplate: templateAssignmentSchema.optional()
-        .describe("A listing template id from the theme, or null for the theme's default brand listing."),
+    layout: layoutChoiceSchema.optional()
+        .describe("The layout its listing uses: an id from dashboard.theme.layouts_list, or null for the theme's default."),
 });
 
 function requireCanonicalBrandHandle(

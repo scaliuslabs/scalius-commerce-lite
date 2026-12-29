@@ -31,6 +31,7 @@ export function toPageFormValues(page: PageDto): PageFormValues {
     hideHeader: page.hideHeader,
     hideFooter: page.hideFooter,
     hideTitle: page.hideTitle,
+    layout: page.layout,
     featuredImage: page.featuredImage
       ? {
           ...page.featuredImage,

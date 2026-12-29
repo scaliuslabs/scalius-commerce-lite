@@ -74,7 +74,7 @@ export function draftPartOf(theme: Theme, path: Path): DraftPart {
   if (area === "brand") return "brand";
   if (area === "apps") return second === "skins" && typeof third === "string" ? `skin:${third}` : "apps";
   if (area === "blocks") {
-    if (second === "product" && (third === "gallery" || third === "buyBox" || third === "apps")) return `block:product.${third}`;
+    if (second === "product" && third === "apps") return "block:product.apps";
     return `block:${String(second)}`;
   }
   const list = storefrontThemeSectionLists(theme).find((each) => path.join(".").startsWith(`${each.path}.`) || path.join(".") === each.path);
@@ -111,13 +111,8 @@ function withSavedPart(working: Theme, saved: Theme, part: DraftPart): Theme | n
     const apps = Object.keys(skins).length > 0 ? { ...rest, skins } : rest;
     return Object.keys(apps).length > 0 ? { ...document, apps } : document;
   }
-  if (part.startsWith("block:product.")) {
-    const key = part.slice("block:product.".length) as "gallery" | "buyBox" | "apps";
-    const product = { ...working.blocks.product } as Record<string, unknown>;
-    const before = (saved.blocks.product as Record<string, unknown>)[key];
-    if (before === undefined) delete product[key];
-    else product[key] = before;
-    return { ...working, blocks: { ...working.blocks, product: product as Theme["blocks"]["product"] } };
+  if (part === "block:product.apps") {
+    return { ...working, blocks: { ...working.blocks, product: { ...working.blocks.product, apps: saved.blocks.product.apps } } };
   }
   if (part.startsWith("block:")) {
     const slot = part.slice(6) as keyof Theme["blocks"];

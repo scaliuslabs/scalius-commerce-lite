@@ -68,6 +68,7 @@ import {
   type HomeAppSectionRequest,
   type StorefrontThemeText,
   type HomeSectionRequests,
+  storefrontThemeWithLayout,
   type StorefrontPageTemplate,
 } from "@scalius/shared/storefront-theme";
 import { getDecimalPlaces } from "@scalius/shared/currency";
@@ -310,6 +311,8 @@ export async function getHomepageData(
      * page.
      */
     template?: StorefrontPageTemplate;
+    /** A named layout of that kind (`layouts[id]`, or a ready-made one) instead of its default. */
+    layout?: string;
     /**
      * Draws the page's app sections (the API's plugin host); runs beside the
      * second batch, so a homepage with app sections adds no wave before its
@@ -393,7 +396,8 @@ export async function getHomepageData(
   const text = translation && !options.requests
     ? storefrontThemeTextOf(storedTheme, parseTranslationContext(themeRow?.textContext))
     : null;
-  const theme = translateStorefrontTheme(storedTheme, text);
+  const translated = translateStorefrontTheme(storedTheme, text);
+  const theme = options.template && options.layout ? storefrontThemeWithLayout(translated, options.template, options.layout) : translated;
   const landing = options.pageSlug ? theme.pages.landing[options.pageSlug] ?? null : null;
   const pageSections = options.template ? theme.pages.templates[options.template].sections : landing?.sections;
   const sectionRequests = options.requests ?? (options.pageSlug || options.template
@@ -604,7 +608,7 @@ export async function getLandingPageData(
 export async function getTemplateSectionsData(
   db: Database,
   template: StorefrontPageTemplate,
-  options: Pick<NonNullable<Parameters<typeof getHomepageData>[1]>, "renderApps" | "pricing" | "resource"> = {},
+  options: Pick<NonNullable<Parameters<typeof getHomepageData>[1]>, "renderApps" | "pricing" | "resource" | "layout"> = {},
 ) {
   return (await getHomepageData(db, { ...options, template })).sections;
 }

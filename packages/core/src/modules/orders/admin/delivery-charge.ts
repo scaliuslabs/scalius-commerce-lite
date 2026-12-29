@@ -20,12 +20,14 @@ import {
 } from "@scalius/database/schema";
 import { orderSplitPlan } from "../../order-kernel";
 import { getDecimalPlaces } from "@scalius/shared/currency";
+import type { DeliveryDays } from "@scalius/shared/delivery-promise";
 import { fromMinor } from "@scalius/shared/money";
 import { orderShopAmounts } from "@scalius/shared/money-chain";
 import { invertFxRate, type PresentmentMoney } from "@scalius/shared/presentment";
 import {
     deliveryRateInCurrency,
     listDeliveryRatesForDestination,
+    orderDeliveryPromise,
     priceDeliveryOption,
     shippingWeightGrams,
     type DeliveryDestination,
@@ -47,6 +49,8 @@ export interface OfferedDelivery {
     methodId: string;
     methodName: string;
     methodDescription: string | null;
+    /** How many days it takes; null promises nothing. */
+    deliveryDays: DeliveryDays | null;
     /** The fee before its free-over amount, as an order keeps it. */
     baseMinor: number;
     amountMinor: number;
@@ -176,6 +180,7 @@ export async function deliveryChargeAt(
             methodId: pick.rate.id,
             methodName: pick.rate.name,
             methodDescription: pick.rate.description,
+            deliveryDays: pick.rate.deliveryDays,
             baseMinor: pick.charge.baseMinor,
             amountMinor: pick.charge.chargeMinor,
         } : null,
@@ -187,13 +192,15 @@ export const offeredMethodColumns = (offered: OfferedDelivery) => ({
     shippingMethodId: offered.methodId,
     shippingMethodName: offered.methodName,
     shippingMethodDescription: offered.methodDescription,
+    ...orderDeliveryPromise(offered),
     shippingMethodBaseAmountMinor: offered.baseMinor,
     shippingMethodKind: "delivery" as const,
 });
 
-/** A charge set by hand: it names no method. */
+/** A charge set by hand: it names no method, and so no day. */
 export const NO_DELIVERY_METHOD = {
     shippingMethodId: null, shippingMethodName: null, shippingMethodDescription: null, shippingMethodBaseAmountMinor: null,
+    expectedDelivery: null,
 } as const;
 
 /** Why the total of `orderId` can't move, first reason first; null when it can. */

@@ -1,6 +1,6 @@
 # Storefront theme document
 
-One JSON document describes how the storefront looks: the template and style labels, tokens, brand, one variant per block with its settings, the homepage sections, up to 20 landing pages, the sections of the product, listing and CMS page templates, the private pages' design and what `/` shows. The dashboard drafts, previews, publishes and restores it, agents and apps write it through the API, and the storefront and the dashboard resolve it against the store with the same function. This file is the contract for contributors and coding agents; app and theme authors read [Build a theme](../../plugin-sdk/docs/themes.md).
+One JSON document describes how the storefront looks: the template and style labels, tokens, brand, one variant per block with its settings, the homepage sections, up to 20 landing pages, the layouts of the product, listing, content page and post, the private pages' design and what `/` shows. The dashboard drafts, previews, publishes and restores it, agents and apps write it through the API, and the storefront and the dashboard resolve it against the store with the same function. This file is the contract for contributors and coding agents; app and theme authors read [Build a theme](../../plugin-sdk/docs/themes.md).
 
 Store identity (name, phone, email, address, social profiles) is not in the theme: the business document (Settings > Store details) owns it.
 
@@ -15,6 +15,8 @@ The code is `packages/shared/src/storefront-theme/*.ts`, re-exported as `@scaliu
 | `fit.ts`, `resolve.ts` | `StoreShape` and `resolveStorefrontTheme(document, storeShape)` |
 | `templates.ts`, `template-switch.ts`, `template-update.ts` | The built-in looks, a switch, an app template's update |
 | `private-*.ts` | The buyer's private pages: parts, arrangement, tokens, the document field and its compile |
+| `layouts.ts`, `layouts-ready.ts`, `layout-choice.ts`, `layout-sketch.ts` | Layouts: the schema and every edit, the ready-made ones, the one rule of which a thing uses, a layout in a few words for its picture |
+| `section-lists.ts` | The one walk over every section list of a document |
 | `content.ts`, `home-data.ts`, `pages.ts`, `preview.ts`, `compare.ts` | What a template keeps, what a page reads, the preview bodies, the changes stored with a version |
 
 ## Rules
@@ -27,7 +29,7 @@ The code is `packages/shared/src/storefront-theme/*.ts`, re-exported as `@scaliu
 - **Saves check what the document names.** A save rejects a media id that is not a ready or trashed image in Files, and a product home mode whose product is gone or in trash, each with its document path. A link is a same-store path, a `?query`, a `#fragment` or an https URL. Files refuses to delete an image the published theme or the draft still shows.
 - **What `/` shows.** `pages.homeMode` is `sections`, or `product` with a `productId` (`null`: the store's newest product). While that product is public, `/` answers 302 to its page, which keeps its canonical URL and never redirects back. When it stops being public, `/` shows the sections.
 - **The template is a label.** Nothing reads `template` or `style` for behaviour: every behaviour is a block variant, a setting or a token, so blocks from any template mix freely. A choice with no renderer is removed.
-- **Per-resource overrides.** `products.page_template` names a preset (or `classic`): the product page uses that template's `blocks.product` and keeps the store's own header, footer, tokens and card. `categories`, `collections` and `brands` have `listing_template`, a listing layout or filter style used when the store fits it. `null`, or an id that names no preset, uses the theme.
+- **Per-resource layouts.** A product, category, collection, brand, page or post may name a layout of its own, and a category one for the products below it ([Layouts](#layouts)). The store's header, footer, tokens and card stay.
 - **Strict writes, tolerant reads.** A write accepts only the current version, known keys and valid settings. A stored read upgrades and repairs ([Compatibility](#compatibility)), and the storefront reads what the API sends the same way, so either Worker may run a release ahead. A document that cannot be read fails closed: the dashboard says so and the storefront renders the default theme.
 
 ### Tokens, cards and contrast
@@ -87,11 +89,27 @@ One listing block serves category, collection, brand and search pages.
 
 `blocks.product` is the page template for every product.
 
-- **Gallery.** `classic`, `thumbs-below`, `thumbs-left`, `stacked`, `portrait` and `image-grid`. No preset defaults to `stacked`: many photos would push the buy box down. The stage adapts to the first photo's stored size between 2:3 and 16:9; only `portrait` states its own 4:5, and a photo of unknown size takes the theme's ratio.
-- **Buy box.** One variant, `classic`, with `cta` (`row` or `stack`), `features` (key features under the title), `details` (the description tabs in the buy box, or the description module below), `emi` (only with EMI plans) and `whatsapp` (only with a number). Options draw as swatches where the merchant set a colour or an image, and as words elsewhere.
-- **Modules.** `below` lists the modules in page order (`STOREFRONT_PRODUCT_MODULE_EMBEDS`). Each renders only when this product has its data, from reads the page already makes. `key_attributes` and `compare_similar` are left out of a store without key specs. `key_attributes` shows at most 8 rows, above a spec table that lists more. `about_bullets` is left out when the buy box lists the features. `spec_table` never shows a brand as a row. `reviews` carries "Write a review" in its zero state. `recently_viewed` is this browser's own list and shows nothing without JavaScript. The warranty is the buy box's.
-- **Sticky bars.** `sticky.phone: buy-bar` and `sticky.desktop: product-bar` show the price and Add to cart once the buy buttons scroll away.
+- **Layout.** `layout` is one of five: `facts`, `quick`, `looks`, `stage`, `order`. One page draws all of them from the same parts. What a layout fixes stands in one table, `STOREFRONT_PRODUCT_LAYOUTS` (`product-layouts.ts`; [printed for app authors](../../plugin-sdk/docs/theme-template.md#product-page)), and nowhere else.
+- **Choices.** `quantity`, `secondButton`, `emi` (only with EMI plans) and `whatsapp` (only with a number). `storefrontProductLayoutStart(layout)` is how each layout starts.
+- **Modules.** `below` lists what stands under the buying part, in order (`STOREFRONT_PRODUCT_MODULES`). Each renders only when this product has its data, from reads the page already makes. All but the shelves are rows of one pattern that open and close. `sections` is the place of the merchant's sections after the product; without it they stand at the page's end. `spec_table` never shows a brand as a row. `reviews` shows nothing before the first review. `recently_viewed` is this browser's own list and shows nothing without JavaScript. The key facts and the warranty belong to the buying part.
 - **App blocks.** `blocks.product.apps` lists up to 10 blocks that installed apps draw (`{ id, app, values }`), in the buy box or after the modules, as the app declares.
+
+### Layouts
+
+A layout is what one kind of page looks like: its fixed part and the sections before and after it. The kinds are `STOREFRONT_PAGE_TEMPLATES`.
+
+| Where a layout stands | What it is |
+| --- | --- |
+| `blocks.<kind>`, `pages.templates.<kind>`, `apps.skins.<unit>` | The kind's default |
+| `layouts-ready.ts` | The ready-made ones: data, under one id in every theme, stating only what they change of the default. To add one, add an entry |
+| `layouts.<id>` | The merchant's own, whole; a ready-made one he changed, under its id; those an app's theme brought, marked `from` until he changes one |
+| `removedLayouts.<id>` | Removed while things still named it, and what those use instead. No row is rewritten, so a publish, an undo and a restored version change both together |
+
+- **Which one a thing uses** is decided by one rule (`chooseStorefrontLayout`), asked by the shop, the API and the previews with the document (`resolveStorefrontLayout`) and by the dashboard's forms with the list they read: the thing's own choice; for a product then the nearest category that names one; then a ready-made one that suits the kind of thing (`suits`); then the default. `"default"` as a choice is the theme's own, whatever a category says. An id nobody holds is passed over. A product layout may name another for a product with few facts (`fewFacts`).
+- **A page draws the document as its layout sees it** (`storefrontThemeWithLayout`: the layout in the default's place), so no renderer, skin, preview or editor panel knows of layouts. `storefrontThemeFromLayoutView` takes an edited view back.
+- **The app design** of a layout: `skin` absent is the theme's own, `null` the store's, a value that design with its own settings. A layout keeps no design of a theme the store left.
+- **Cost.** A named layout is in the theme the page already has; its sections cost one read when it has some. A product's categories are read with the product (`cl:<category id>`).
+- **Preview.** Under a live preview, `?_layout=<id>` on any page draws that layout whatever the thing uses; on a buyer's page it says nothing.
 
 ### Private pages
 
@@ -131,7 +149,7 @@ A theme designs the buyer's own pages as data: no markup, stylesheet, section or
 - **Section style.** Every section, an app's too, takes one optional `style` (`section-style.ts`: colours by role, a picture behind it, width, space, screens), drawn around it by `SectionFrame.astro`. A hero's or banner's `look` (`banner-look.ts`) places its words.
 - **Home data.** `homeSectionRequests(home, homeMode)` derives what the page reads, so callers never name reads. The limits are 8 product lists of 36, 40 images, 24 category tiles, 8 collections, 4 deal promotions and 24 app sections. A preview reads the draft's sections on a private, never-cached route.
 - **Landing pages.** At most 20, at `/pages/<slug>`. A handle is one lowercase segment that is not a reserved route and not `pages`. Each has a `title` (120), a `description` (320) and its own sections. `noIndex` keeps it public with `noindex,follow` and out of the sitemap; `excludeFromSitemap` only leaves it out of the sitemap.
-- **Page templates.** `pages.templates` gives the product, listing and CMS pages their own sections around a fixed part (`main` is its place), which can move but is never removed. A template costs a read only when it has sections, the theme connects an object source, or an app component on the product page declares object `reads`. Search has none. A private page takes no sections: a save naming `pages.templates.cart` with some is refused (`private_page_template`), and a stored one is dropped when read.
+- **Page templates.** `pages.templates` gives the product, listing, content page and post their own sections around a fixed part: with that kind's block (`blocks.product`, `.listing`, `.page`, `.post`) its default layout. The fixed part keeps (`main` is its place), which can move but is never removed. A template costs a read only when it has sections, the theme connects an object source, or an app component on the product page declares object `reads`. Search has none. A private page takes no sections: a save naming `pages.templates.cart` with some is refused (`private_page_template`), and a stored one is dropped when read.
 - **App parts.** An app adds component sections, product blocks and **skins**, its markup for a core-owned unit ([Skins](../../plugin-sdk/docs/storefront.md#skins)). `apps.skins` maps `header`, `footer`, `product_card`, `product_main` and `listing_main` to `{ app: "<plugin id>/<skin id>", values }`; a core section placement takes its own `skin`. A skin whose app is gone, inactive, not approved, failing or drawing nothing leaves the unit to core.
 - **Dynamic sources** live beside a placement's literal settings as `bindings: { "heading": { "source": "resource.cf.custom.subtitle" } }` (20 per placement). `bindings.ts` owns parsing and safe resolution; a missing source, or a value outside the setting's schema, keeps the literal. One page connects at most four object types, its `objects` sections and the global blocks' sources included; a save refuses more (`binding_object_types`). The writer checks that definitions are live and public before saving or publishing.
 - **AI drafts.** A section with `aiDraft: true` came from an AI and nobody opened it yet. It renders like any section; opening it removes the mark, and the publish summary warns about marked ones without blocking.
@@ -186,7 +204,7 @@ The routes are in `apps/api/src/routes/admin/settings/site.ts` and `theme-builde
 
 `dashboard.theme.template_switch` (and the app API's `theme.apply_template` for an app's own template) switches the shared draft (`template-switch.ts`). One guarded batch writes the draft, keeps the draft it replaces as a restore point and remembers it as the design of the template it leaves (`theme_template_designs`, the newest 16). The template a document is on is `apps.template`, else `template`.
 
-- **What stays the merchant's:** the brand, the colour scheme (scheme, dark colours, the switch; a template that shows dark colours brings its own), the home mode, landing pages, page templates, translations, the announcement and footer words where the new variants carry them, and skins the merchant chose on units the new template does not skin.
+- **What stays the merchant's:** the brand, the colour scheme (scheme, dark colours, the switch; a template that shows dark colours brings its own), the home mode, landing pages, page templates, his layouts, translations, the announcement and footer words where the new variants carry them, and skins the merchant chose on units the new template does not skin.
 - **A remembered design comes back whole** when the store left that template before (and no other `style` is named): its sections, tokens, blocks and skins, with the store's content now. Images deleted from Files since are left out.
 - **Otherwise content follows its type.** Each of the template's sections pairs with the merchant's section of the same kind (same id first, then page order) and takes the content the merchant filled in (`STOREFRONT_SECTION_CONTENT_KEYS`); what they left empty stays the template's. A section nothing pairs with stays after the template's, hidden and marked `keptFrom`. Not carried: a section of the old template the merchant never changed, one already kept from an earlier switch, and any past the 24-section limit.
 - **The same template restyles:** it applies its look again with the merchant's content and keeps their added sections as they are.

@@ -64,6 +64,7 @@ import {
 import { filterNull, inJsonArray } from "@scalius/core/utils/in-json-array";
 import { containsText } from "@scalius/core/utils/text-match";
 import { keysetCondition, keysetOrderBy, type KeysetOrder } from "@scalius/core/utils/keyset";
+import { MAX_DELIVERY_DAYS } from "@scalius/shared/delivery-promise";
 import { MAX_MINOR_AMOUNT } from "@scalius/shared/money";
 import { minorMoney } from "@scalius/shared/money-field";
 import { PLACE_MAX_LEVEL } from "@scalius/shared/places";
@@ -108,9 +109,13 @@ const ShippingRateInput = z.object({
   rateSource: z.string().max(160).optional().openapi({ description: "`flat` (the default: `feeMinor`), or a courier app's rate provider (`<app id>:<provider id>`), which quotes at checkout and falls back to `fallbackFeeMinor` (delivery zones only)." }),
   rateService: z.string().trim().max(128).nullable().optional().openapi({ description: "The courier service the provider quotes; a flat rate has none (setting `rateSource: flat` clears it)." }),
   fallbackFeeMinor: amountMinor.nullable().optional().openapi({ description: "What a provider-quoted rate charges when no quote comes; a flat rate has none (setting `rateSource: flat` clears it)." }),
-  description: z.string().trim().max(255).nullable().optional().openapi({ description: "A line under the name, such as the delivery promise." }),
+  description: z.string().trim().max(255).nullable().optional().openapi({ description: "A line under the name. For how long it takes use `deliveryDays`: buyers then read dates." }),
   pickupAddress: z.string().trim().max(500).nullable().optional().openapi({ description: "Local pickup only (zone `pickup`): where buyers collect the order. Required for a new pickup point." }),
   pickupHours: z.string().trim().max(120).nullable().optional().openapi({ description: "Local pickup only (zone `pickup`): when buyers can collect." }),
+  deliveryDays: z.object({
+    from: z.number().int().min(0).max(MAX_DELIVERY_DAYS).openapi({ description: "The earliest day it arrives; the same number as `to` names one day." }),
+    to: z.number().int().min(0).max(MAX_DELIVERY_DAYS).openapi({ description: "The latest day it arrives." }),
+  }).strict().nullable().optional().openapi({ description: "Deliveries only: calendar days after the day of the order in the store's time zone, packing, weekends and holidays counted in (0 is the same day). Buyers read dates (\"2 to 4 January\") on the product page, at checkout and in their messages, and the order keeps them. Null: nothing is promised." }),
   isActive: z.boolean().optional().openapi({ description: "Offered at checkout; a new rate is active unless false." }),
 }).strict();
 

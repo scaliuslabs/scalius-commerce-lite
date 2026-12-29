@@ -299,9 +299,11 @@ function bundle(worker, outdir, config) {
   });
 }
 
-async function check(name, worker, options, scratch) {
+/** A built Worker as Miniflare takes it, with production's flags, bindings and assets; `bundles` holds ready bundles by name. */
+export async function builtWorker(name, options, scratch) {
+  const worker = WORKERS[name];
   for (const [path, what] of worker.needs) {
-    if (!existsSync(join(root, path))) throw new Error(`${path} is missing: this gate needs ${what}.`);
+    if (!existsSync(join(root, path))) throw new Error(`${path} is missing: this needs ${what}.`);
   }
   let directory = options.bundles ? join(options.bundles, name) : null;
   if (directory && !statSync(directory, { throwIfNoEntry: false })?.isDirectory()) directory = null;
@@ -327,6 +329,11 @@ async function check(name, worker, options, scratch) {
       ? { serviceBindings: Object.fromEntries(Object.keys(configured.serviceBindings).map((binding) => [binding, () => new Response("backend stub", { status: 503 })])) }
       : {}),
   };
+  return { miniflare, workerOptions, directory };
+}
+
+async function check(name, worker, options, scratch) {
+  const { miniflare, workerOptions, directory } = await builtWorker(name, options, scratch);
   if (options.partsOnly) {
     const problems = describeBroken(await brokenModules({ workerOptions, miniflare }), directory);
     if (problems.length > 0) console.error(`✗ ${problems.join("\n✗ ")}`);

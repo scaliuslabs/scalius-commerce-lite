@@ -55,6 +55,8 @@ export const CACHE_DEP_KINDS = [
   "srch",
   /** `c:<categoryId>`, `c:*`: one category row (or any), its closure and filter set. */
   "c",
+  /** `cl:<categoryId>`: the layout one category gives the products below it (a product page depends on each category above it). */
+  "cl",
   /** `b:<brandId>`, `b:*`. */
   "b",
   /** `col:<collectionId>`, `col:*`. */
@@ -178,6 +180,7 @@ export const cacheDep = {
   listFacets: (scope: CacheDepScope) => `lf:${scope}`,
   search: () => "srch",
   category: (categoryId: string) => `c:${categoryId}`,
+  categoryLayout: (categoryId: string) => `cl:${categoryId}`,
   anyCategory: () => `c:${CACHE_DEP_ANY}`,
   brand: (brandId: string) => `b:${brandId}`,
   anyBrand: () => `b:${CACHE_DEP_ANY}`,
@@ -720,12 +723,14 @@ const CACHE_DEP_TABLE_RULES = {
 
   // --- Catalogue structure ------------------------------------------------------
   categories: {
-    kinds: ["c", "srch", "lm"],
+    kinds: ["c", "cl", "srch", "lm"],
     // `description_search_text` and its revision: the description's search text (search reads it, `srch`; buyers never see it).
     // `attribute_set_revision`: the own attribute set's revision (category_attribute_sets carries the set's buyer-visible change).
-    noise: ["revision", "updated_at", "description_search_text", "description_search_rev", "attribute_set_revision"],
+    // `product_layout`: the layout of the products below it, which only their own pages read (`cl:`).
+    noise: ["revision", "updated_at", "description_search_text", "description_search_rev", "attribute_set_revision", "product_layout"],
     rules: [
       ...everyChange(own("c")),
+      { name: "product_layout", event: "update", image: "new", changed: ["product_layout", "deleted_at"], keys: [{ prefix: "cl:", columns: ["id"] }] },
       { name: "srch", event: "update", image: "new", changed: ["name", "description", "description_search_text"], keys: [{ dep: "srch" }], table: false },
       lastmod(own("c")),
     ],

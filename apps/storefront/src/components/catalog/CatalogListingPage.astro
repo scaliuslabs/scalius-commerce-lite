@@ -125,7 +125,7 @@ const projection: StorefrontListingPage = listingPageData({
       currentFilters: listing.queryState.currentFilters, query: listing.queryState.query, total: listing.pagination.total,
       hasReviews: resolved.facts.hasReviews, storeShown: resolved.blocks.listing.filters.shown,
     }).controls.filters,
-    catalogListingPresentation(resolved, listing.listingTemplate ?? null).filters.placement,
+    catalogListingPresentation(resolved).filters.placement,
   ),
 });
 const listingSkin = await appSkin(Astro.locals, Astro.url, "listing_main");

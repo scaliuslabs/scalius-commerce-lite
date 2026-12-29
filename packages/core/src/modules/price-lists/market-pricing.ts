@@ -24,12 +24,14 @@ import {
     marketFxPolicyIssue,
     marketFxRate,
     nextPriceListBoundary,
+    quantityPrices,
     resolvePrice,
     resolvedPriceAsCatalogPrice,
     type BasePrice,
     type FxConversion,
     type MarketFxPolicy,
     type PriceListRow,
+    type QuantityPrice,
     type ResolvedPrice,
     sameCurrencyConversion,
     storeAmountMinor,
@@ -317,16 +319,10 @@ export function parseMarketListPrices(value: unknown): PriceListRow[] {
     });
 }
 
-/** A SKU's resolved price for an anonymous buyer in this market (quantity 1 unless given). */
-export function resolvePublicSkuPrice(
-    context: MarketPriceContext,
-    base: BasePrice,
-    listPrices: readonly PriceListRow[],
-    quantity = 1,
-): ResolvedPrice {
-    return resolvePrice({
+/** What prices a SKU for an anonymous buyer in this market. */
+function publicPriceInput(context: MarketPriceContext, base: BasePrice, listPrices: readonly PriceListRow[]) {
+    return {
         base,
-        quantity,
         fx: context.fx,
         incrementMinor: context.incrementMinor,
         prices: context.listed
@@ -337,7 +333,18 @@ export function resolvePublicSkuPrice(
                 segmentIds: "public",
             })
             : [],
-    });
+    };
+}
+
+/** One unit of a SKU for an anonymous buyer in this market. */
+export function resolvePublicSkuPrice(context: MarketPriceContext, base: BasePrice, listPrices: readonly PriceListRow[]): ResolvedPrice {
+    return resolvePrice(publicPriceInput(context, base, listPrices));
+}
+
+/** The quantities from which an anonymous buyer pays another unit price in this market (above one unit; usually none). */
+function publicQuantityPrices(context: MarketPriceContext, base: BasePrice, listPrices: readonly PriceListRow[]): QuantityPrice[] {
+    if (!context.listed || !listPrices.some((price) => price.minQuantity > 1)) return [];
+    return quantityPrices(publicPriceInput(context, base, listPrices)).slice(1);
 }
 
 /** The catalogue's stored price fields of a resolved price (`resolvedPriceAsCatalogPrice`). */
@@ -369,10 +376,12 @@ export function priceSkuRows<T extends CatalogDiscountColumns & { id: string }>(
     rows: readonly T[],
     effectiveMinor: (row: T) => number,
     listPrices: (row: T) => readonly PriceListRow[],
-): Array<T & { resolvedPrice: ResolvedPrice }> {
+): Array<T & { quantityPrices: QuantityPrice[] }> {
     return rows.map((row) => {
-        const resolved = resolvePublicSkuPrice(context, { priceMinor: row.priceMinor, effectiveMinor: effectiveMinor(row) }, listPrices(row));
-        return { ...row, ...resolvedPriceAsCatalogPrice(resolved), resolvedPrice: resolved };
+        const base = { priceMinor: row.priceMinor, effectiveMinor: effectiveMinor(row) };
+        const lists = listPrices(row);
+        const resolved = resolvePublicSkuPrice(context, base, lists);
+        return { ...row, ...resolvedPriceAsCatalogPrice(resolved), quantityPrices: publicQuantityPrices(context, base, lists) };
     });
 }
 
@@ -399,20 +408,23 @@ export interface MarketSkuRow extends CatalogDiscountColumns {
  * own, so readers that let a SKU without a discount fall back to its
  * product's arrive at the market price too. A
  * neutral market (and the root) returns the rows as read, the folded column
- * removed.
+ * removed. `quantityPrices` holds the SKUs whose unit price falls with the
+ * quantity, as the cart charges it (never a kit's: its items' own breaks can
+ * cap its price).
  */
 export function priceProductSkus<TSku extends MarketSkuRow>(
     context: MarketPriceContext | null | undefined,
     products: ReadonlyMap<string, CatalogDiscountColumns>,
     skus: readonly TSku[],
     incrementMinor: number,
-): { skus: Array<Omit<TSku, "listPrices">>; productPrices: Map<string, CatalogDiscountColumns> } {
+): { skus: Array<Omit<TSku, "listPrices">>; productPrices: Map<string, CatalogDiscountColumns>; quantityPrices: Map<string, QuantityPrice[]> } {
     const strip = (sku: TSku): Omit<TSku, "listPrices"> => {
         const { listPrices: _listPrices, ...rest } = sku;
         return rest;
     };
     const productPrices = new Map<string, CatalogDiscountColumns>();
-    if (!context || isNeutralMarketPricing(context)) return { skus: skus.map(strip), productPrices };
+    const breaks = new Map<string, QuantityPrice[]>();
+    if (!context || isNeutralMarketPricing(context)) return { skus: skus.map(strip), productPrices, quantityPrices: breaks };
     if (context.listed) deps.marketProductPricing(context.marketId, [...new Set(skus.map((sku) => sku.productId))]);
     const pools = new Map<string, Array<{ skuId: string; available: boolean; resolved: ResolvedPrice }>>();
     const priced = skus.map((sku) => {
@@ -421,7 +433,11 @@ export function priceProductSkus<TSku extends MarketSkuRow>(
             || (sku.discountType === "flat" && Number(sku.discountAmountMinor) > 0);
         const discount = own || !product ? sku : product;
         const effectiveMinor = discountedPriceMinor(sku.priceMinor, discount.discountType, discount.discountBps, discount.discountAmountMinor, incrementMinor);
-        const resolved = resolvePublicSkuPrice(context, { priceMinor: sku.priceMinor, effectiveMinor }, parseMarketListPrices(sku.listPrices));
+        const base = { priceMinor: sku.priceMinor, effectiveMinor };
+        const lists = parseMarketListPrices(sku.listPrices);
+        const resolved = resolvePublicSkuPrice(context, base, lists);
+        const steps = publicQuantityPrices(context, base, lists);
+        if (steps.length > 0) breaks.set(sku.id, steps);
         const pool = pools.get(sku.productId) ?? [];
         pool.push({ skuId: sku.id, available: !sku.trackInventory || sku.stock - sku.reservedStock > 0, resolved });
         pools.set(sku.productId, pool);
@@ -438,7 +454,7 @@ export function priceProductSkus<TSku extends MarketSkuRow>(
         const allReduced = all.every((sku) => sku.resolved.compareAtMinor !== null);
         productPrices.set(productId, resolvedPriceAsCatalogPrice(allReduced ? resolved : { ...resolved, compareAtMinor: null }));
     }
-    return { skus: priced, productPrices };
+    return { skus: priced, productPrices, quantityPrices: breaks };
 }
 
 /** One buyer SKU of a card's pool with its base price, availability and the market's list prices. */

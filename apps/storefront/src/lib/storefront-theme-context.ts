@@ -18,6 +18,10 @@ import {
   resolveDocumentBindings,
   hasSettingBindings,
   readSentStoreShape,
+  resolveStorefrontLayout,
+  storefrontThemeDrawing,
+  STOREFRONT_DEFAULT_LAYOUT,
+  STOREFRONT_LAYOUT_PREVIEW_QUERY,
   storefrontThemeDocumentSchema,
   storefrontThemeWithoutSamples,
   repairSentStorefrontThemeDocument,
@@ -29,6 +33,9 @@ import {
   type StorefrontThemeBrand,
   type StorefrontThemeDocument,
   type SettingBindingContext,
+  type StorefrontLayoutFacts,
+  type StorefrontLayoutKind,
+  type StorefrontPageTemplate,
 } from "@scalius/shared/storefront-theme";
 import {
   getThemePreviewHomepageSections,
@@ -82,8 +89,31 @@ export interface RequestTheme {
    * that declare reads (the product template's part answers both).
    */
   objectReaders: { sections: ReadonlySet<string>; components: ReadonlySet<string> };
+  /** The named layout the page is drawn in (layouts.ts); null: its kind's default. `theme` is already as that layout's pages see it. */
+  layoutId: string | null;
   /** The product page's app components' object records, by block id (the product template's part). */
   componentObjects?: ReadonlyMap<string, ComponentObjects>;
+}
+
+/** A page that can have a layout of its own: its kind, every choice made for it (the most specific first) and what is known of it. */
+export interface PageLayoutChoice {
+  kind: StorefrontLayoutKind;
+  named: ReadonlyArray<string | null | undefined> | ((theme: StorefrontThemeDocument) => ReadonlyArray<string | null | undefined>);
+  facts?: StorefrontLayoutFacts;
+}
+
+/**
+ * The document as this page's layout sees it, and that layout's id: the one
+ * decision of the whole platform (`resolveStorefrontLayout`). The other
+ * layouts stay behind: nothing below reads them.
+ */
+function themeOfPage(theme: StorefrontThemeDocument, page: PageLayoutChoice | undefined, asked: string | null): { theme: StorefrontThemeDocument; layoutId: string | null } {
+  const { layouts, removedLayouts, ...others } = theme;
+  const rest = layouts || removedLayouts ? others : theme;
+  if (!page) return { theme: rest, layoutId: null };
+  const named = typeof page.named === "function" ? page.named(theme) : page.named;
+  const { id, layout } = resolveStorefrontLayout(theme, page.kind, { named: asked ? [asked, ...named] : named, ...(page.facts && !asked ? { facts: page.facts } : {}) });
+  return { theme: id === null ? rest : storefrontThemeDrawing(rest, layout), layoutId: id };
 }
 
 /** The store's own name and main categories (the layout's), for a section left empty. */
@@ -130,15 +160,17 @@ interface RequestPreview {
   document?: StorefrontThemeDocument;
 }
 
-/** The sections a page's draft shows, as far as its address tells: the homepage's, a landing page's or a template's. */
-function previewSectionsAt(pathname: string): ThemePreviewSectionsRead | null {
+/** The sections a page's draft shows, as far as its address tells: the homepage's, a landing page's or a layout's (the one it names, else the default). */
+function previewSectionsAt({ pathname, searchParams }: URL): ThemePreviewSectionsRead | null {
   const [root = "", handle, ...rest] = pathname.replace(/^\/|\/$/g, "").split("/");
   if (rest.length > 0) return null;
-  if (!handle) return root === "" ? {} : root === "search" || root === "cart" || root === "compare" ? null : { template: "page" };
-  if (root === "pages") return { pageSlug: handle };
-  if (root === "products") return { template: "product" };
-  return root === "collections" || root === "categories" || root === "brands" ? { template: "collection" } : null;
+  if (!handle && root === "") return {};
+  if (handle && root === "pages") return { pageSlug: handle };
+  const template = handle ? PAGE_TEMPLATES[root] : root === "search" || root === "cart" || root === "compare" ? undefined : "page";
+  const layout = searchParams.get(STOREFRONT_LAYOUT_PREVIEW_QUERY);
+  return template ? { template, layout: layout === STOREFRONT_DEFAULT_LAYOUT ? null : layout } : null;
 }
+const PAGE_TEMPLATES: Readonly<Record<string, StorefrontPageTemplate | undefined>> = { products: "product", collections: "collection", categories: "collection", brands: "collection", blog: "post" };
 
 /**
  * The preview the request's cookie asks for, or null: its draft is read once
@@ -158,7 +190,7 @@ function requestThemePreview(astro: { request: Request; locals: object }): Reque
 /** Starts a page's preview reads (the middleware, before the page's own reads). */
 export function startThemePreview(astro: { request: Request; locals: object }): void {
   const preview = requestThemePreview(astro);
-  const read = preview && astro.request.method === "GET" ? previewSectionsAt(new URL(astro.request.url).pathname) : null;
+  const read = preview && astro.request.method === "GET" ? previewSectionsAt(new URL(astro.request.url)) : null;
   if (read) void previewSections(astro, read);
 }
 
@@ -174,10 +206,10 @@ export function previewDocument(astro: { request: Request; locals: object }, pre
 export function previewSections(astro: { request: Request; locals: object }, read: ThemePreviewSectionsRead): Promise<HomepageSectionData | null> {
   const preview = requestThemePreview(astro);
   if (!preview) return Promise.resolve(null);
-  const key = JSON.stringify([read.template, read.pageSlug, read.resource]);
+  const key = JSON.stringify([read.template, read.pageSlug, read.resource, read.layout ?? null]);
   // The API knows the saved draft's sections only: an unsaved document sends its own.
   const { document } = preview;
-  const sections = document && !read.pageSlug ? { sections: read.template ? document.pages.templates[read.template].sections : document.pages.home } : {};
+  const sections = document && !read.pageSlug ? { sections: read.template ? document.pages.templates[read.template as StorefrontPageTemplate].sections : document.pages.home } : {};
   if (preview.sections?.key !== key) preview.sections = { key, data: getThemePreviewHomepageSections(preview.token, { ...read, ...sections, presence: getRuntimePresence() }) };
   return preview.sections.data;
 }
@@ -354,10 +386,11 @@ function readSkinMedia(value: unknown, theme: StorefrontThemeDocument): Readonly
 export function requestThemeFor(
   theme: StorefrontThemeDocument,
   shape: StoreShape = EMPTY_STORE_SHAPE,
-  options: { previewToken?: string | null; preview?: ThemePreviewData | null; previewEnded?: boolean; brand?: unknown; skinMedia?: unknown; languageCode?: unknown; bindings?: SettingBindingContext; degraded?: boolean; appExtensions?: unknown; sendsSms?: boolean; automatic?: AutomaticContent } = {},
+  options: { previewToken?: string | null; preview?: ThemePreviewData | null; previewEnded?: boolean; brand?: unknown; skinMedia?: unknown; languageCode?: unknown; bindings?: SettingBindingContext; degraded?: boolean; appExtensions?: unknown; sendsSms?: boolean; automatic?: AutomaticContent; page?: PageLayoutChoice; askedLayout?: string | null } = {},
 ): RequestTheme {
   const bindingContext = { language: storefrontLanguage(options.languageCode), ...options.bindings };
-  theme = boundTheme(theme, bindingContext);
+  const page = themeOfPage(theme, options.page, options.askedLayout ?? null);
+  theme = boundTheme(page.theme, bindingContext);
   const resolved = resolveStorefrontTheme(theme, shape);
   return {
     theme,
@@ -375,6 +408,7 @@ export function requestThemeFor(
     automatic: options.automatic ?? NO_AUTOMATIC_CONTENT,
     degraded: options.degraded ?? false,
     objectReaders: objectReadersOf(options.appExtensions),
+    layoutId: page.layoutId,
   };
 }
 
@@ -382,6 +416,7 @@ export function resolveRequestTheme(
   astro: { request: Request; locals: object },
   layoutData: { theme?: unknown; storeShape?: unknown; brand?: unknown; skinMedia?: unknown; storefrontCopy?: { languageCode?: unknown } | null; appExtensions?: unknown; business?: unknown; categoryTree?: unknown; messaging?: { sms?: unknown } } | null | undefined,
   bindings?: SettingBindingContext,
+  page?: PageLayoutChoice,
 ): Promise<RequestTheme> {
   const locals = astro.locals as ThemeLocals;
   locals.storefrontTheme ??= (async () => {
@@ -408,6 +443,9 @@ export function resolveRequestTheme(
         appExtensions: layoutData?.appExtensions,
         automatic: automaticContent(layoutData),
         sendsSms: layoutData?.messaging?.sms === true,
+        ...(page ? { page } : {}),
+        // Only a preview names a layout in the address: a buyer's page is the merchant's choice.
+        askedLayout: preview ? new URL(astro.request.url).searchParams.get(STOREFRONT_LAYOUT_PREVIEW_QUERY) : null,
       },
     );
   })();

@@ -4,13 +4,21 @@ import Layout from "@/layouts/Layout.astro";
 import { getArticleBySlug } from "@/lib/api/articles";
 import { getLayoutData } from "@/lib/api";
 import { setRuntimeImageCdnPolicy } from "@/lib/api/runtime";
-import { mediaImageSrcSet, mediaImageUrl } from "@/lib/media-url";
-import { firstRichContentImageUrl, renderRichHtml } from "@/lib/rich-html";
+import { mediaImageUrl } from "@/lib/media-url";
+import { firstRichContentImageUrl, renderRichDocument } from "@/lib/rich-html";
 import RichTextStyles from "@/components/RichTextStyles.astro";
 import { resolveStoreShareImage } from "@/lib/store-identity";
 import { resolveRequestTheme } from "@/lib/storefront-theme-context";
 import { withoutShortcodes } from "@/lib/shortcodes";
-import RichContentPieces from "@/components/RichContentPieces.astro";
+import ReadingPhoto from "@/components/content/ReadingPhoto.astro";
+import ReadingWords from "@/components/content/ReadingWords.astro";
+import TemplateSections from "@/components/homepage/TemplateSections.astro";
+import ThemeEditorMark from "@/components/ThemeEditorMark.astro";
+import { THEME_EDITOR_MARKS } from "@scalius/shared/theme-editor-bridge";
+import { STOREFRONT_CONTENTS_MIN_HEADINGS } from "@scalius/shared/storefront-theme";
+import { layoutCurrency } from "@/lib/currency";
+import { resourceBindingContext } from "@/lib/setting-bindings";
+import { templateSectionData } from "@/lib/template-sections";
 import {
   buildAbsoluteStorefrontSeoUrl,
   buildResourceCanonicalSeoUrl,
@@ -60,7 +68,8 @@ const featuredImageUrl = article.featuredImage?.url
 // Posts without a featured image share their first content image, then the
 // store's share image (the social image, else the theme's logo), so
 // BlogPosting always has an image.
-const { brand } = await resolveRequestTheme(Astro, layoutData);
+const requestTheme = await resolveRequestTheme(Astro, layoutData, resourceBindingContext(article, `/blog/${article.slug}`), { kind: "post", named: [article.layout] });
+const { brand } = requestTheme;
 const shareImageUrl =
   featuredImageUrl ||
   firstRichContentImageUrl(article.content, 1200) ||
@@ -73,14 +82,28 @@ const featuredImageAlt =
   article.featuredImage?.altText ||
   article.featuredImage?.filename ||
   article.title;
+// How the post's layout sets its words and photo, and its sections around them.
+const look = requestTheme.resolved.blocks.post;
+const templateData = await templateSectionData(Astro, "post", requestTheme);
+const templateProps = {
+  template: requestTheme.resolved.pages.templates.post,
+  data: templateData,
+  currencySymbol: layoutCurrency(layoutData).symbol,
+  currencyCode: layoutCurrency(layoutData).code,
+  preview: requestTheme.preview !== null,
+  languageCode: layoutData.storefrontCopy?.languageCode,
+};
 // Each product shortcode is drawn on the server as the listing's card.
-const pieces = await renderRichHtml(article.content, { shortcodes: true });
+const words = await renderRichDocument(article.content, { fold: look.headings === "folded" });
 
 function asDate(value: number | null): Date | null {
   if (!value) return null;
   const date = new Date(value < 1_000_000_000_000 ? value * 1000 : value);
   return Number.isNaN(date.getTime()) ? null : date;
 }
+/** The reading column; a layout with its contents beside the words spreads over the page's own. */
+const contentsBeside = look.contents && words.headings.length >= STOREFRONT_CONTENTS_MIN_HEADINGS;
+const COLUMN = contentsBeside ? "w-full" : "mx-auto max-w-[42.5rem]";
 const publishedDate = asDate(article.publishedAt);
 const updatedDate = asDate(article.updatedAt ?? null);
 const language = pageLanguage();
@@ -195,9 +218,12 @@ const breadcrumbJsonLd =
     }
   </Fragment>
 
+  <TemplateSections {...templateProps} region="before" />
+  <ThemeEditorMark id={templateProps.preview ? THEME_EDITOR_MARKS.pageContent : null}>
+  {article.featuredImage?.url && look.image === "edge" && <ReadingPhoto url={article.featuredImage.url} alt={featuredImageAlt} placement="edge" />}
   <div class="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
     {/* The title, the words and the tags keep one edge and one measure; only the photo is wider. */}
-    <div class="mx-auto max-w-[42.5rem]">
+    <div class={COLUMN}>
       <nav aria-label={home.label}>
         <a href="/blog" class="inline-flex min-h-11 items-center gap-1.5 text-sm font-normal text-muted-foreground hover:text-foreground">
           <svg aria-hidden="true" class="h-4 w-[9px] rtl:rotate-180" fill="none" stroke="currentColor" viewBox="7 4 9 16"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
@@ -217,7 +243,7 @@ const breadcrumbJsonLd =
           )
         }
         {
-          (displayDate || article.author) && (
+          look.byline && (displayDate || article.author) && (
             <div class="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
               {article.author && <span>{article.author}</span>}
               {article.author && displayDate && <span aria-hidden="true">·</span>}
@@ -232,29 +258,15 @@ const breadcrumbJsonLd =
       </header>
     </div>
 
-    {
-      featuredImageUrl && (
-        <figure class="mt-8 overflow-hidden rounded-card bg-muted">
-          <img
-            src={featuredImageUrl}
-            srcset={mediaImageSrcSet(article.featuredImage?.url)}
-            sizes="(max-width: 1024px) calc(100vw - 2rem), 1024px"
-            alt={featuredImageAlt}
-            width="1440"
-            height="810"
-            loading="eager"
-            decoding="async"
-            class="aspect-video w-full object-cover"
-          />
-        </figure>
-      )
-    }
+    {article.featuredImage?.url && look.image !== "edge" && look.image !== "none" && (
+      <div class:list={["mt-8", look.image === "inside" && COLUMN]}><ReadingPhoto url={article.featuredImage.url} alt={featuredImageAlt} placement={look.image} /></div>
+    )}
 
-    <article data-article class="prose mx-auto mt-8"><RichContentPieces pieces={pieces} /></article>
+    <div class:list={["mt-8", !contentsBeside && look.width === "text" && COLUMN]}><ReadingWords words={words} look={look} /></div>
 
     {
       article.tags.length > 0 && (
-        <footer class="mx-auto mt-10 flex max-w-[42.5rem] flex-wrap gap-2 border-t border-border pt-6">
+        <footer class:list={["mt-10 flex flex-wrap gap-2 border-t border-border pt-6", COLUMN]}>
           {article.tags.map((tag) => (
             <a
               href={`/blog?tag=${encodeURIComponent(tag)}`}
@@ -267,5 +279,6 @@ const breadcrumbJsonLd =
       )
     }
   </div>
-
+  </ThemeEditorMark>
+  <TemplateSections {...templateProps} region="after" />
 </Layout>

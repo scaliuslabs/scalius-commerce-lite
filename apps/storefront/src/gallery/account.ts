@@ -40,7 +40,7 @@ const ORDER = {
   currencyCode: "BDT", currencyDecimalPlaces: 2, subtotalAmountMinor: 250_000, shippingAmountMinor: 6_000,
   discountAmountMinor: 0, taxAmountMinor: 0, totalAmountMinor: 256_000, taxLabel: "VAT", pricesIncludeTax: false,
   shippingMethodId: "ship_1", shippingMethodName: "Inside Dhaka", shippingMethodDescription: null, shippingMethodBaseAmountMinor: 6_000, shippingFeeWaived: false,
-  paymentStatus: "unpaid", paymentMethod: "sslcommerz", fulfillmentStatus: "fulfilled", expectedDelivery: "1-2 days",
+  paymentStatus: "unpaid", paymentMethod: "sslcommerz", fulfillmentStatus: "fulfilled", expectedDelivery: { from: "2027-01-01", by: "2027-01-02" },
   customerName: "Rahim Uddin", customerPhone: "+8801712345678", shippingAddress: "House 12, Road 5", city: "dhaka", zone: "mirpur", area: null,
   cityName: "Dhaka", zoneName: "Mirpur", areaName: null, notes: null, createdAt: "2026-09-12T08:00:00.000Z", updatedAt: null,
 };

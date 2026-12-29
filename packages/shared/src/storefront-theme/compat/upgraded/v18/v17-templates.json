@@ -105,20 +105,11 @@
     "maxColumns": null
    },
    "product": {
-    "gallery": {
-     "variant": "classic",
-     "settings": {}
-    },
-    "buyBox": {
-     "variant": "classic",
-     "settings": {
-      "cta": "row",
-      "features": true,
-      "details": "below",
-      "emi": false,
-      "whatsapp": false
-     }
-    },
+    "layout": "facts",
+    "quantity": true,
+    "secondButton": true,
+    "emi": false,
+    "whatsapp": false,
     "below": [
      "description",
      "spec_table",
@@ -126,11 +117,7 @@
      "reviews",
      "related",
      "recently_viewed"
-    ],
-    "sticky": {
-     "phone": "buy-bar",
-     "desktop": "none"
-    }
+    ]
    },
    "footer": {
     "variant": "columns",
@@ -394,20 +381,11 @@
     "maxColumns": null
    },
    "product": {
-    "gallery": {
-     "variant": "classic",
-     "settings": {}
-    },
-    "buyBox": {
-     "variant": "classic",
-     "settings": {
-      "cta": "row",
-      "features": true,
-      "details": "below",
-      "emi": false,
-      "whatsapp": false
-     }
-    },
+    "layout": "facts",
+    "quantity": true,
+    "secondButton": true,
+    "emi": false,
+    "whatsapp": false,
     "below": [
      "description",
      "spec_table",
@@ -415,11 +393,7 @@
      "reviews",
      "related",
      "recently_viewed"
-    ],
-    "sticky": {
-     "phone": "buy-bar",
-     "desktop": "none"
-    }
+    ]
    },
    "footer": {
     "variant": "columns",
@@ -660,33 +634,19 @@
     "maxColumns": null
    },
    "product": {
-    "gallery": {
-     "variant": "thumbs-below",
-     "settings": {}
-    },
-    "buyBox": {
-     "variant": "classic",
-     "settings": {
-      "cta": "row",
-      "features": true,
-      "details": "below",
-      "emi": true,
-      "whatsapp": false
-     }
-    },
+    "layout": "quick",
+    "quantity": true,
+    "secondButton": true,
+    "emi": true,
+    "whatsapp": false,
     "below": [
-     "key_attributes",
      "spec_table",
      "description",
      "content_blocks",
      "reviews",
      "compare_similar",
      "related"
-    ],
-    "sticky": {
-     "phone": "buy-bar",
-     "desktop": "none"
-    }
+    ]
    },
    "footer": {
     "variant": "columns",
@@ -930,20 +890,11 @@
     "maxColumns": null
    },
    "product": {
-    "gallery": {
-     "variant": "portrait",
-     "settings": {}
-    },
-    "buyBox": {
-     "variant": "classic",
-     "settings": {
-      "cta": "stack",
-      "features": false,
-      "details": "below",
-      "emi": false,
-      "whatsapp": false
-     }
-    },
+    "layout": "looks",
+    "quantity": true,
+    "secondButton": true,
+    "emi": false,
+    "whatsapp": false,
     "below": [
      "description",
      "spec_table",
@@ -951,11 +902,7 @@
      "policies",
      "reviews",
      "related"
-    ],
-    "sticky": {
-     "phone": "buy-bar",
-     "desktop": "none"
-    }
+    ]
    },
    "footer": {
     "variant": "columns",
@@ -1207,20 +1154,11 @@
     "maxColumns": null
    },
    "product": {
-    "gallery": {
-     "variant": "portrait",
-     "settings": {}
-    },
-    "buyBox": {
-     "variant": "classic",
-     "settings": {
-      "cta": "stack",
-      "features": false,
-      "details": "below",
-      "emi": false,
-      "whatsapp": false
-     }
-    },
+    "layout": "looks",
+    "quantity": true,
+    "secondButton": true,
+    "emi": false,
+    "whatsapp": false,
     "below": [
      "description",
      "spec_table",
@@ -1228,11 +1166,7 @@
      "policies",
      "reviews",
      "related"
-    ],
-    "sticky": {
-     "phone": "buy-bar",
-     "desktop": "none"
-    }
+    ]
    },
    "footer": {
     "variant": "columns",
@@ -1484,20 +1418,11 @@
     "maxColumns": null
    },
    "product": {
-    "gallery": {
-     "variant": "portrait",
-     "settings": {}
-    },
-    "buyBox": {
-     "variant": "classic",
-     "settings": {
-      "cta": "stack",
-      "features": false,
-      "details": "below",
-      "emi": false,
-      "whatsapp": false
-     }
-    },
+    "layout": "looks",
+    "quantity": true,
+    "secondButton": true,
+    "emi": false,
+    "whatsapp": false,
     "below": [
      "description",
      "spec_table",
@@ -1505,11 +1430,7 @@
      "policies",
      "reviews",
      "related"
-    ],
-    "sticky": {
-     "phone": "buy-bar",
-     "desktop": "none"
-    }
+    ]
    },
    "footer": {
     "variant": "columns",
@@ -1761,20 +1682,11 @@
     "maxColumns": null
    },
    "product": {
-    "gallery": {
-     "variant": "portrait",
-     "settings": {}
-    },
-    "buyBox": {
-     "variant": "classic",
-     "settings": {
-      "cta": "stack",
-      "features": false,
-      "details": "below",
-      "emi": false,
-      "whatsapp": false
-     }
-    },
+    "layout": "looks",
+    "quantity": true,
+    "secondButton": true,
+    "emi": false,
+    "whatsapp": false,
     "below": [
      "description",
      "spec_table",
@@ -1782,11 +1694,7 @@
      "policies",
      "reviews",
      "related"
-    ],
-    "sticky": {
-     "phone": "buy-bar",
-     "desktop": "none"
-    }
+    ]
    },
    "footer": {
     "variant": "columns",
@@ -2037,20 +1945,11 @@
     "maxColumns": null
    },
    "product": {
-    "gallery": {
-     "variant": "thumbs-below",
-     "settings": {}
-    },
-    "buyBox": {
-     "variant": "classic",
-     "settings": {
-      "cta": "stack",
-      "features": true,
-      "details": "below",
-      "emi": false,
-      "whatsapp": true
-     }
-    },
+    "layout": "quick",
+    "quantity": true,
+    "secondButton": true,
+    "emi": false,
+    "whatsapp": true,
     "below": [
      "content_blocks",
      "description",
@@ -2058,11 +1957,7 @@
      "reviews",
      "policies",
      "related"
-    ],
-    "sticky": {
-     "phone": "buy-bar",
-     "desktop": "none"
-    }
+    ]
    },
    "footer": {
     "variant": "columns",
@@ -2305,20 +2200,11 @@
     "maxColumns": null
    },
    "product": {
-    "gallery": {
-     "variant": "thumbs-below",
-     "settings": {}
-    },
-    "buyBox": {
-     "variant": "classic",
-     "settings": {
-      "cta": "stack",
-      "features": true,
-      "details": "below",
-      "emi": false,
-      "whatsapp": true
-     }
-    },
+    "layout": "quick",
+    "quantity": true,
+    "secondButton": true,
+    "emi": false,
+    "whatsapp": true,
     "below": [
      "content_blocks",
      "description",
@@ -2326,11 +2212,7 @@
      "reviews",
      "policies",
      "related"
-    ],
-    "sticky": {
-     "phone": "buy-bar",
-     "desktop": "none"
-    }
+    ]
    },
    "footer": {
     "variant": "columns",

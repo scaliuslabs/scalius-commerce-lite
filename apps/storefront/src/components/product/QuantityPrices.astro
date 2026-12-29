@@ -1,0 +1,39 @@
+---
+// What one unit costs from more units on, as the cart charges it (a price
+// list's quantity breaks in the page's market): one plain list per SKU that has
+// them, the chosen SKU's shown (`data-sx-sku`, product-controller.ts). A
+// signed-in buyer's own prices never stand in this shared page: his browser
+// reads them (scripts/buyer-quantity-prices.ts) and draws them here.
+import type { ProductVariant } from "@/lib/api";
+import type { CatalogCopy } from "@/lib/catalog-copy";
+import { formatCount } from "@/lib/store-time-zone";
+
+interface Props {
+  productId: string;
+  variants: readonly ProductVariant[];
+  /** The SKU the page opens with; null when the opening choice names none. */
+  initialVariantId: string | null;
+  words: Pick<CatalogCopy["product"], "quantityPrice" | "yourPrice" | "quantityPrices">;
+  formatPrice: (amount: number) => string;
+}
+
+const { productId, variants, initialVariantId, words, formatPrice } = Astro.props;
+const priced = variants.filter((variant) => (variant.quantityPrices?.length ?? 0) > 0);
+---
+
+<div
+  data-sx-quantity-prices={productId}
+  data-row={words.quantityPrice("{quantity}", "{price}")}
+  data-own={words.yourPrice("{price}")}
+  data-label={words.quantityPrices}
+>
+  {priced.map((variant) => (
+    <ul class="mt-2 space-y-0.5 text-sm text-foreground" data-sx-sku={variant.id} data-quantity-prices aria-label={words.quantityPrices} hidden={variant.id !== initialVariantId}>
+      {variant.quantityPrices!.map((step) => <li>{words.quantityPrice(formatCount(step.minQuantity), formatPrice(step.price))}</li>)}
+    </ul>
+  ))}
+</div>
+<script>
+  import { installBuyerQuantityPrices } from "./scripts/buyer-quantity-prices";
+  installBuyerQuantityPrices();
+</script>
