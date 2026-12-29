@@ -101,6 +101,7 @@ export const CART_PLACE_SCRIPT = `(function () {
   var form = document.getElementById("checkoutPanel");
   var aside = document.getElementById("cartAside");
   var dock = root && root.querySelector('[data-part="dock"]');
+  var terms = root && root.querySelector("[data-cart-terms]");
   if (!grid || !lines || !form || !aside || !dock) return;
   var wide = window.matchMedia("(min-width: 64rem)");
   var place = function () {
@@ -109,11 +110,13 @@ export const CART_PLACE_SCRIPT = `(function () {
     if (wide.matches) {
       aside.insertBefore(lines, aside.firstChild);
       aside.appendChild(dock);
+      if (terms) aside.appendChild(terms);
     } else {
       grid.insertBefore(lines, form);
+      if (terms) root.appendChild(terms);
       root.appendChild(dock);
     }
-    if (focused && focused !== document.activeElement && (lines.contains(focused) || dock.contains(focused))) focused.focus({ preventScroll: true });
+    if (focused && focused !== document.activeElement && root.contains(focused)) focused.focus({ preventScroll: true });
   };
   place();
   if (wide.addEventListener) wide.addEventListener("change", place);

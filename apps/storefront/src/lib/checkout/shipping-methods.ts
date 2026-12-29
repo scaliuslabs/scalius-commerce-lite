@@ -456,7 +456,7 @@ export function enhanceShippingMethods(
     redraw(list, current.map((rate) => {
       const option = document.createElement("label");
       option.dataset.rateId = rate.id;
-      option.className = `${CHOICE_ROW} min-h-16`;
+      option.className = single ? "flex items-start gap-field" : `${CHOICE_ROW} min-h-16`;
       const input = document.createElement("input");
       input.type = "radio";
       input.name = "shippingLocation";

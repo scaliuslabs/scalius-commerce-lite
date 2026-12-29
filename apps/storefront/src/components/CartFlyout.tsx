@@ -636,6 +636,9 @@ export default function CartFlyout({ onReady }: Props) {
     const describedBy = inputsId(index, item);
     const stepper = stepperView(item.quantity, view.increaseBlocked !== null);
     const remove = () => removeLine(key, view.lineName);
+    const unitPrice = view.unitPrice && (
+      <div className="text-sm font-normal tabular-nums text-muted-foreground" data-cart-line-unit-price>{view.unitPrice} {lineCopy.each}</div>
+    );
     const parts: Record<string, React.ReactNode> = {
       image: (
         <div className="relative size-16 shrink-0" data-part="line-image">
@@ -774,11 +777,7 @@ export default function CartFlyout({ onReady }: Props) {
               </>
             ) : <span data-cart-line-amount>{view.linePrice}</span>}
           </div>
-          {view.unitPrice && (
-            <div className="text-sm font-normal text-muted-foreground" data-cart-line-unit-price>
-              {view.unitPrice} {lineCopy.each}
-            </div>
-          )}
+          {plan.line && unitPrice}
         </div>
       ),
       quantity: (
@@ -845,8 +844,8 @@ export default function CartFlyout({ onReady }: Props) {
           {parts.image}
           <div className="min-w-0 flex-1">
             <div className="flex items-start justify-between gap-field">{parts.title}{parts.price}</div>
-            <div className="mt-tie flex flex-wrap items-end justify-between gap-x-field gap-y-pair">
-              <div className="min-w-0 flex-1 basis-24">{parts.details}</div>
+            <div className="mt-tie flex flex-wrap items-start justify-between gap-x-field gap-y-pair">
+              <div className="min-w-0 flex-1 basis-24">{parts.details}{unitPrice}</div>
               {parts.quantity}
             </div>
             {parts.limit}

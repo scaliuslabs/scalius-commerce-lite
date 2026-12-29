@@ -717,7 +717,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
                   type="button"
                   id="giftCardCheckoutStep"
                   hidden
-                  class="link flex min-h-control items-center text-start text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&[hidden]]:hidden"
+                  class="link press-area flex min-h-control-small items-center text-start text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&[hidden]]:hidden"
                 >
                   {giftCopy.giftCardCheckoutStepText}
                 </button>
@@ -911,7 +911,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
                 )
               }
             </section>
-            <div data-buyer-ui-target="checkout.contact.after"></div>
+            <div data-buyer-ui-target="checkout.contact.after" class="[&:empty:not([style])]:hidden"></div>
 
             {/* Nothing physical in the cart (services): no delivery section. */}
             <p
@@ -1042,7 +1042,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
                 itemsUnavailableNoneText={copy.deliveryItemsUnavailableNoneText}
               />
             </section>
-            <div data-buyer-ui-target="checkout.delivery.after"></div>
+            <div data-buyer-ui-target="checkout.delivery.after" class="[&:empty:not([style])]:hidden"></div>
 
             {/* The billing address (Shopify's rule): asked when nothing ships, or when the merchant requires one. */}
             <BillingAddressFields
@@ -1084,7 +1084,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
 
             <MarketingConsentField consent={marketingConsent} />
 
-            <div class="empty:hidden">
+            <div class="[&:not(:has(>:not(.hidden)))]:hidden">
               {/* A store app's rule that blocks the order (lib/cart/client.ts fills it, as text). */}
               <div
                 id="cartRuleErrors"
@@ -1178,6 +1178,8 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
       #cartPageRoot[data-app-blocks~="checkout.delivery.after"][data-cart-state="loading"] [data-buyer-ui-target="checkout.delivery.after"] ~ * { visibility: hidden; }
       #cartPageRoot:has(#checkoutFormCard.hidden) :is([data-dock-order], [data-cart-terms]) { display: none; }
       #cartPageRoot[data-nothing-sells] #submitButtonTotal { display: none; }
+      /* On the column's ground a photo stands on the page's. */
+      @media (min-width: 64rem) { #cartAside [data-part="line-image"] { background-color: var(--background); } }
       /* An empty cart's own words are its heading. */
       #cartPageRoot[data-cart-state="empty"] [data-cart-lines-heading] { display: none; }
       /* The delivery price waits for a place of the store's list: its row says which (the thanas open once a city is chosen), not a dash. */

@@ -22,9 +22,9 @@ export function stepperView(quantity: number, moreOff = false): StepperView {
 
 /** What each part of the stepper wears. Its edge is a border, so a theme's tokens for `line-quantity` are what a buyer sees. */
 export const STEPPER_LOOK = {
-  box: "inline-flex h-control-small w-26 shrink-0 items-stretch rounded-control border border-input text-foreground",
+  box: "inline-flex h-control-small w-26 shrink-0 items-center rounded-control border border-input text-foreground",
   button:
-    "press press-area flex min-w-0 flex-1 items-center justify-center rounded-control focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring aria-disabled:cursor-not-allowed aria-disabled:text-muted-foreground",
+    "press press-area flex h-full min-w-0 flex-1 items-center justify-center rounded-control focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring aria-disabled:cursor-not-allowed aria-disabled:text-muted-foreground",
   count: "pointer-events-none flex w-8 shrink-0 items-center justify-center text-sm font-semibold tabular-nums",
 } as const;
 

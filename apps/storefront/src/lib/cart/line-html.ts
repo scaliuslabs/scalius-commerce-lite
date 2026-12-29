@@ -103,13 +103,15 @@ export function lineRemove(view: CartLineView, { words, describedBy, cartKey }: 
   return `<button type="button" aria-label="${escapeHtml(words.remove)}"${describedBy} ${cartCallAttributes("removeFromCart", cartKey)} data-part="line-remove" data-control="action" class="press press-area shrink-0 items-center justify-center rounded-control text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring ${look}">${content}</button>`;
 }
 
-function priceHtml(view: CartLineView, words: CartLineHtmlWords): string {
+const unitPriceHtml = (view: CartLineView, words: CartLineHtmlWords): string => `${escapeHtml(view.unitPrice ?? "")} ${escapeHtml(words.each)}`;
+
+function priceHtml(view: CartLineView, words: CartLineHtmlWords, unitUnder = true): string {
   // A free line reads as the receipt draws it: struck, then zero, heard as one phrase.
   const amount = view.compareAt
     ? `<span class="sr-only">${escapeHtml(words.freeLine(view.compareAt))}</span><span aria-hidden="true"><s class="me-tie font-normal text-muted-foreground" data-cart-line-compare-at>${escapeHtml(view.compareAt)}</s><span data-cart-line-amount>${escapeHtml(view.linePrice)}</span></span>`
     : `<span data-cart-line-amount>${escapeHtml(view.linePrice)}</span>`;
-  const unit = view.unitPrice
-    ? `<div class="text-sm font-normal tabular-nums text-muted-foreground" data-cart-line-unit-price>${escapeHtml(view.unitPrice)} ${escapeHtml(words.each)}</div>`
+  const unit = view.unitPrice && unitUnder
+    ? `<div class="text-sm font-normal tabular-nums text-muted-foreground" data-cart-line-unit-price>${unitPriceHtml(view, words)}</div>`
     : "";
   return `<div class="text-end" data-part="line-price"><div class="text-sm font-semibold tabular-nums text-foreground" data-cart-line-price${view.free ? " data-cart-line-free" : ""}>${amount}</div>${unit}</div>`;
 }
@@ -177,14 +179,14 @@ export function cartLinePending(): Promise<void> | undefined {
 export function cartLineHtml(view: CartLineView, slots: CartLineHtmlSlots): string {
   if (themeLine) return themeLine(view, slots);
   const parts = hostLineParts(view, slots);
-  // The name with the line's sum; under it what was chosen, with how many. Only then, across the line, what is asked of
+  // The name with the line's sum; under it what was chosen and what one costs, with how many. Only then, across the line, what is asked of
   // the buyer: an answer, a repair, a rule. So the two rows every line has stand alike in all of them.
   return `
       <li class="@container py-field first:pt-0" data-line-key="${escapeHtml(view.key)}" data-part="line"><div class="flex gap-field">
           ${parts.image}
           <div class="min-w-0 flex-1">
-            <div class="flex items-start justify-between gap-field">${parts.title}<div class="shrink-0">${parts.price}</div></div>
-            <div class="mt-tie flex flex-wrap items-end justify-between gap-x-field gap-y-pair"><div class="min-w-0 flex-1 basis-24">${parts.details}</div>${parts.quantity}</div>
+            <div class="flex items-start justify-between gap-field">${parts.title}<div class="shrink-0">${priceHtml(view, slots.words, false)}</div></div>
+            <div class="mt-tie flex flex-wrap items-start justify-between gap-x-field gap-y-pair"><div class="min-w-0 flex-1 basis-24">${parts.details}${view.unitPrice ? `<div class="text-sm tabular-nums text-muted-foreground" data-cart-line-unit-price>${unitPriceHtml(view, slots.words)}</div>` : ""}</div>${parts.quantity}</div>
             ${parts.limit}${parts.inputs}${parts.target}${parts.issue}
             ${parts.rule}
           </div>

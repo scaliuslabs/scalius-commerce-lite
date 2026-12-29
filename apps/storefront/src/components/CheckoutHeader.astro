@@ -69,7 +69,7 @@ const merchantName = resolveStoreName(layoutData?.business) || copy.pageTitle;
     </a>
 
     {/* A lock speaks to who types a card number here; who pays the courier is helped by the shop's own number. */}
-    {secure || !phone ? (
+    {secure ? (
       <p class="inline-flex items-center gap-tie text-sm text-muted-foreground">
         <svg class="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
           <rect x="5" y="10" width="14" height="10" rx="2" stroke-width="1.75" />
@@ -77,7 +77,7 @@ const merchantName = resolveStoreName(layoutData?.business) || copy.pageTitle;
         </svg>
         <span>{copy.secureCheckoutText}</span>
       </p>
-    ) : (
+    ) : phone && (
       <a href={phone.href} class="press inline-flex min-h-control-main items-center gap-pair rounded-control text-sm font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-ring" data-header-phone>
         <Icon name="phone" class="size-4 shrink-0" aria-hidden="true" /><bdi>{phone.label}</bdi>
       </a>

@@ -128,7 +128,7 @@ const narrow = arranged ? arranged.frame === "narrow" : top;
           {/* Few buyers have one: the field stands folded behind its name until it is pressed or a link asks for it
               (`#giftCardSection`, opened by the script below before the first paint). */}
           <details id="giftCardFold" class="group/fold-field">
-            <summary class="link inline-flex min-h-control cursor-pointer list-none items-center text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring group-open/fold-field:no-underline [&::-webkit-details-marker]:hidden">
+            <summary class="link press-area inline-flex min-h-control-small cursor-pointer list-none items-center text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring group-open/fold-field:no-underline [&::-webkit-details-marker]:hidden">
               <h2 id="giftCardHeading" class="text-sm">{giftCopy.giftCardTitleText}</h2>
             </summary>
             <form id="giftCardForm" method="post" action="/api/gift-cards/apply" class="flex items-stretch gap-pair pb-field" novalidate>

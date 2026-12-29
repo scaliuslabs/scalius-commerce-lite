@@ -90,7 +90,7 @@ const lineTemplate = plan.items.line
     <slot name="notices" />
     {/* Markup order is the phone's: what is bought, the form, the sums. On a wide screen the script after Place order
         stands the lines and the button in the column with the sums, beside the form. */}
-    <div class="grid content-start gap-section lg:grid-cols-[minmax(0,35rem)_25rem] lg:justify-between" data-cart-grid>
+    <div class="grid content-start gap-group lg:grid-cols-[minmax(0,35rem)_25rem] lg:justify-between" data-cart-grid>
       <section id="cartLines" aria-labelledby="cartHeading" class="@container min-w-0 space-y-title" data-part="lines">
         <slot name="linesHeader" />
         <slot name="foldBar" />
@@ -115,7 +115,7 @@ const lineTemplate = plan.items.line
           <slot name="summaryEnd" />
         </div>
         {/* Store apps' blocks with the sums and below them; the second hidden until one lands. */}
-        <div data-buyer-ui-target="cart.page.summary"></div>
+        <div data-buyer-ui-target="cart.page.summary" class="[&:empty:not([style])]:hidden"></div>
         <div data-buyer-ui-target="cart.page.below" class="space-y-field" hidden></div>
       </aside>
       {/* An empty cart still leads somewhere: the store's categories and popular products. */}
