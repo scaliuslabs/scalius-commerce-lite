@@ -20,7 +20,7 @@ function firstScreen({ kind, phone }) {
     for (const [name, selector] of [["the name", "h1"], ["the price", '[data-sx-buy="price"]'], ["a buy button", '[data-sx-buy="add"],[data-sx-buy="buy"],[data-sticky-buy-action]']]) if (!whole(selector)) lacks.push(name);
     if (document.querySelector('[data-sx-buy="option"],[data-sx-buy="option-select"]') && !whole('[data-sx-buy="option"],[data-sx-buy="option-select"]')) lacks.push("the first choice");
     // On a phone the photo begins the page; the path stands between it and the name.
-    const path = seen("nav[aria-label] ol, [data-breadcrumbs], .noor-crumbs")[0], photo = seen("[data-mobile-main-image],[data-product-gallery] img,.noor-photo")[0];
+    const path = seen("nav[aria-label] ol, [data-breadcrumbs], .noor-crumbs")[0], photo = seen("[data-gallery-photo][data-current] img,[data-mobile-main-image],[data-product-gallery] img,.noor-photo")[0];
     if (phone && path && photo && path.top < photo.top) lacks.push("the photo before the path");
   }
   if (kind === "home" && phone) {
@@ -62,7 +62,7 @@ function measurePage({ rhythm }) {
   const cards = new Set([...main.querySelectorAll("a[href*='/products/']")].filter((link) => shown(link) && !link.closest("[data-sx-product-summary],[data-product-gallery]")).map(cardOf).filter(Boolean));
   /** Its photo at least half in view: such a card counts. */
   const half = [...cards].filter((card) => { const box = boxOf(card.querySelector("img,[class*=media]") ?? card); return (box.t + box.b) / 2 <= H * 2 && box.t >= 0 && box.r <= innerWidth + 2 && box.l >= -2; });
-  const photo = find("[data-mobile-main-image],[data-desktop-main-image],[data-product-gallery] img,.noor-photo img,.noor-photo");
+  const photo = find("[data-gallery-photo][data-current] img,[data-mobile-main-image],[data-desktop-main-image],[data-product-gallery] img,.noor-photo img,.noor-photo");
   const place = find("#submitButton, [data-pay-button], [class*=pay] button:not([aria-expanded]), main form button[type=submit]:not([data-sx-buy])");
   const compact = {
     price: bottom('[data-sx-buy="price"]'),

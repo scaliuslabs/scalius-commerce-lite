@@ -106,7 +106,7 @@ export function coveringArray<Place extends object>({ factors, places, first = [
 
   for (const row of first) {
     const place = places.find((each) => Object.entries(each).every(([name, value]) => row[name] === String(value)));
-    if (!place) throw new Error(`No place for the first row ${JSON.stringify(row)}.`);
+    if (!place) throw new Error(`No place for the first row ${Object.entries(row).map(([name, level]) => `${name}=${level}`).join(", ")}.`);
     take(fill(place, Object.entries(row).map(([name, level]) => levelOf(name, level))).row);
   }
   let cursor = 0;

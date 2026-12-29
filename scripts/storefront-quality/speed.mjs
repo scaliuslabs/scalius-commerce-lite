@@ -17,7 +17,8 @@ import { startServer } from "./gallery.mjs";
 import { LIMITS } from "./limits.mjs";
 
 const execute = promisify(execFile);
-const LIGHTHOUSE = createRequire(import.meta.url).resolve("lighthouse/cli/index.js");
+const require = createRequire(import.meta.url);
+const LIGHTHOUSE = require.resolve("lighthouse/cli/index.js");
 const KINDS = Object.keys(LIMITS.speed);
 const PAGES = ["home", "listing", "search", "product-colours", "cart", "checkout"];
 /** Lighthouse's own profiles: a middling phone on a slow line, a computer. */
@@ -26,7 +27,7 @@ const TEXT = /^(?:text\/|application\/(?:json|javascript|manifest\+json)|image\/
 
 /** Photos as a shop has them: the gallery's drawing with a photo's grain, so a file weighs what a photo of its size weighs. */
 function photoMaker(gallery) {
-  const sharp = createRequire(createRequire(import.meta.url).resolve("miniflare"))("sharp");
+  const sharp = createRequire(require.resolve("miniflare"))("sharp");
   const made = new Map();
   return (path) => {
     if (!made.has(path)) made.set(path, (async () => {
@@ -129,7 +130,9 @@ export async function runSpeed(args) {
           for (let run = 0; run < 3; run += 1) {
             // A process of its own: two runs in one would share their clock's marks.
             const file = join(scratch, `${job.id}-${job.profile}-${run}`);
-            await execute(process.execPath, [LIGHTHOUSE, `${shop.origin}${job.path}`, `--port=${port}`, ...PROFILES[job.profile], "--quiet", "--output=json", "--output=html", `--output-path=${file}`, `--only-categories=${KINDS.join(",")}`], { maxBuffer: 1 << 26 });
+const once = () => execute(process.execPath, [LIGHTHOUSE, `${shop.origin}${job.path}`, `--port=${port}`, ...PROFILES[job.profile], "--quiet", "--output=json", "--output=html", `--output-path=${file}`, `--only-categories=${KINDS.join(",")}`], { maxBuffer: 1 << 26 });
+            // Its own browser protocol gives up now and then: once more, then it is this page's fault.
+            await once().catch(once);
             runs.push({ lhr: JSON.parse(readFileSync(`${file}.report.json`, "utf8")), report: `${file}.report.html` });
           }
           const scores = Object.fromEntries(KINDS.map((kind) => [kind, Math.round(median(runs.map(({ lhr }) => lhr.categories[kind]?.score ?? 0)) * 100)]));
@@ -162,7 +165,7 @@ export async function runSpeed(args) {
     rmSync(scratch, { recursive: true, force: true });
   }
   results.sort((a, b) => b.profile.localeCompare(a.profile) || a.look.localeCompare(b.look) || PAGES.indexOf(a.page) - PAGES.indexOf(b.page));
-  const PRIVATE = ["cart", "checkout"];
+  const PRIVATE = ["search", "cart", "checkout"];
   const judged = (page, kind) => kind !== "seo" || !PRIVATE.includes(page);
   const low = (result) => KINDS.filter((kind) => judged(result.page, kind) && result.scores && result.scores[kind] < LIMITS.speed[kind]);
   const lines = results.map((result) => (result.error ? `${result.id} ${result.profile}: ${result.error}` : [

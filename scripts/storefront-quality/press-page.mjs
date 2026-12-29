@@ -296,7 +296,7 @@ export function installPress(limits) {
         if (/rgba?\(0, 0, 0, 0\)|transparent/.test(style.backgroundColor) || Number.parseFloat(style.borderTopWidth) > 0 && style.borderTopColor !== style.backgroundColor) { say("quiet-outlined", each, "It is drawn with an edge."); break; }
       }
       // Below the buying part: rows of one height with one sign, the goods like it after the last.
-      const parts_ = visible("[data-product-part] > summary,[data-product-part] > h2 button,[data-product-module] > h2,[data-product-module] h2:first-child,[data-details-tabs] [role=tab]");
+      const parts_ = visible("[data-product-part] > summary,[data-product-part] > h2 button,[data-product-module] > h2,[data-product-module] h2:first-child,[data-details-tabs] [role=tab]").filter((each) => !each.closest(".product-shelf"));
       if (page === "product" && parts_.length > 1) {
         const tabs = parts_.filter((each) => each.matches("[role=tab]")), heads = parts_.filter((each) => /^H[1-6]$/.test(each.tagName));
         if (tabs.length > 0 || heads.length > 0) say("parts-differ", tabs[0] ?? heads[0], `${parts_.length - tabs.length - heads.length} parts are rows that open, ${tabs.length} are tabs, ${heads.length} stand open under a title.`);
@@ -763,6 +763,8 @@ export function installPress(limits) {
   const DIGITS = { "০": 0, "১": 1, "২": 2, "৩": 3, "৪": 4, "৫": 5, "৬": 6, "৭": 7, "৮": 8, "৯": 9, "٠": 0, "١": 1, "٢": 2, "٣": 3, "٤": 4, "٥": 5, "٦": 6, "٧": 7, "٨": 8, "٩": 9 };
   const latin = (text) => clean(text).replace(/[০-৯٠-٩]/g, (digit) => DIGITS[digit]);
   const amount = (text) => { const found = /[\d][\d,٬]*(?:[.٫]\d+)?/.exec(latin(text)); return found ? Number(found[0].replace(/[,٬]/g, "").replace("٫", ".")) : null; };
+  /** The photo in view, whichever way the page marks it, and the photo it is. */
+  const photoInView = () => visible("[data-gallery-photo][data-current] img,[data-mobile-main-image],[data-desktop-main-image]")[0] ?? null;
   const visible = (selector) => [...document.querySelectorAll(selector)].filter((el) => shown(el) && boxOf(el).h > 1);
   const whole = (el) => { const box = boxOf(el); return box.y >= 0 && box.y + box.h <= H() && !over(el, box); };
   /** The facts a buyer reads on the page: what is chosen, the price, the photo, how many, what is typed. */
@@ -773,7 +775,7 @@ export function installPress(limits) {
       const value = select ? select.selectedOptions[0]?.dataset.optionValue : [...group.querySelectorAll('[data-sx-buy="option"]')].find(isChosen)?.dataset.optionValue;
       chosen[group.getAttribute("data-option-definition-id") ?? Object.keys(chosen).length] = value ?? "";
     }
-    const photo = visible("[data-mobile-main-image],[data-desktop-main-image]")[0] ?? visible('[data-product-gallery] img, [class*="product"] figure img').find((img) => boxOf(img).w > 200);
+    const photo = photoInView() ?? visible('[data-product-gallery] img, [class*="product"] figure img').find((img) => boxOf(img).w > 200);
     const fields = Object.fromEntries(visible("input:not([type=hidden],[type=password],[type=file],[type=search]),select,textarea").filter((el) => (el.name || el.id) && !el.closest('[data-sx-buy="option-group"]')).map((el) => [`${el.id || el.name}${el.type === "radio" ? `:${el.value}` : ""}`, el.matches("[type=radio],[type=checkbox]") ? el.checked : el.value]));
     let [lines, keys] = [null, 0];
     try {
@@ -810,7 +812,9 @@ export function installPress(limits) {
     const badge = visible("#cart-count, [data-cart-count]")[0];
     if (badge && truth.lines !== null && amount(badge.textContent) !== null && amount(badge.textContent) !== truth.lines) say("contradiction", badge, `The cart's badge says ${clean(badge.textContent)}, the cart holds ${truth.lines}.`);
     // The thumbnail marked as current shows the photo on the stage.
-    const stage = visible("[data-mobile-main-image],[data-desktop-main-image]")[0], thumb = visible('[data-gallery-thumbnail][aria-current="true"][data-media-kind="image"]')[0];
+    const stage = photoInView(), thumb = visible('[data-gallery-thumbnail][aria-current="true"]').find((each) => (each.dataset.mediaKind ?? "image") === "image");
+    const [shownId, markedId] = [stage?.closest("[data-gallery-photo]")?.dataset.galleryPhoto, thumb?.value];
+    if (shownId && markedId && shownId !== markedId) say("contradiction", thumb, `Photo "${markedId}" is marked, "${shownId}" is shown.`);
     const file = (url) => /media\/([^/.]+)/.exec(url ?? "")?.[1] ?? null;
     if (stage && thumb && file(stage.currentSrc) && file(thumb.dataset.mediaUrl) && stage.complete && file(stage.currentSrc) !== file(thumb.dataset.mediaUrl)) say("contradiction", thumb, `Photo "${file(thumb.dataset.mediaUrl)}" is marked, "${file(stage.currentSrc)}" is shown.`);
     // A swatch's chosen name stands beside the question.
@@ -845,7 +849,7 @@ export function installPress(limits) {
       const box = boxOf(el);
       if (box.w < 120 || box.h < 24 || !/auto|scroll/.test(getComputedStyle(el).overflowX) || seen.has(origin(el))) continue;
       seen.add(origin(el));
-      list.push({ i: P.controls.push(el) - 1, at: origin(el), what: words(el), way: "strip" });
+      list.push({ i: P.controls.push(el) - 1, at: origin(el), what: words(el), way: el.matches("[data-gallery-track]") ? "photo" : "strip" });
     }
     const stage = visible("[data-mobile-swipe] [data-image-stage=mobile]")[0];
     if (stage) list.push({ i: P.controls.push(stage) - 1, at: origin(stage), what: words(stage), way: "photo" });
@@ -920,7 +924,7 @@ export function installPress(limits) {
   });
   P.zoomed = (ms) => new Promise((done) => {
     const began = now();
-    const look = () => { if (visible("[data-desktop-zoom-layer]").some((layer) => Number(getComputedStyle(layer).opacity) > 0.15)) done(true); else if (now() - began < ms) requestAnimationFrame(look); else done(false); };
+    const look = () => { if (visible("[data-gallery-photo][data-zoomed]").length > 0 || visible("[data-desktop-zoom-layer]").some((layer) => Number(getComputedStyle(layer).opacity) > 0.15)) done(true); else if (now() - began < ms) requestAnimationFrame(look); else done(false); };
     look();
   });
 
@@ -940,7 +944,7 @@ export function installPress(limits) {
     }
     const card = visible("main a[href*='/products/']").map((link) => { let node = link; for (let depth = 0; node && depth < 6; depth += 1, node = node.parentElement) if (node.querySelector("img") && boxOf(node).h > 160) return node; return null; }).find(Boolean);
     if (card) { const box = boxOf(card); put(card, "card", [[box.w / 2, Math.min(box.h / 3, 120)]]); }
-    const photo = visible("[data-desktop-image-zoom], [data-product-gallery] img, .noor-photo")[0];
+    const photo = visible("[data-gallery-photo][data-current], [data-desktop-image-zoom], [data-product-gallery] img, .noor-photo")[0];
     if (photo) { const box = boxOf(photo); put(photo, "photo", [[box.w / 3, box.h / 3], [box.w * 0.7, box.h * 0.6]]); }
     const menu = visible("header nav li").find((item) => item.querySelector("[aria-haspopup],[aria-expanded],ul,[role=menu],[data-panel]"));
     if (menu) { const box = boxOf(menu); put(menu, "menu", [[box.w / 2, Math.min(box.h / 2, 20)]]); }
