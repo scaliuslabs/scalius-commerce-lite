@@ -320,7 +320,7 @@ function elevenColorNames(value: unknown): unknown {
 /** Version 17 → 18: one foundation for every theme. The tokens that said how large, how dense and how framed become `grid`. */
 function oneFoundation(document: Json): Json {
   const next: Json = { ...document };
-  if (typeof next.template === "string") {
+  if ("style" in next) {
     const [template, start] = V17_STARTS[String(next.style)] ?? ["market", "general"];
     delete next.style;
     Object.assign(next, { template, start });
@@ -335,8 +335,8 @@ function oneFoundation(document: Json): Json {
       ...("darkColors" in tokens ? { darkColors: eleven(tokens.darkColors) } : {}),
       ...("typography" in tokens ? { typography: named(tokens.typography, V17_TYPOGRAPHY) } : {}),
       ...("radius" in tokens ? { radius: buttonShape === "pill" ? "round" : named(tokens.radius, V17_RADIUS) } : {}),
-      grid: surface !== "flat" ? "shelf" : density === "dense" || density === "compact" ? "basket" : "gallery",
-      cardSize: "normal",
+      grid: tokens.grid ?? (surface !== "flat" ? "shelf" : density === "dense" || density === "compact" ? "basket" : "gallery"),
+      cardSize: tokens.cardSize ?? "normal",
     };
   }
   const { privatePages } = next;

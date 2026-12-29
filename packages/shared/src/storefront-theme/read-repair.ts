@@ -275,8 +275,8 @@ export function repairStoredStorefrontTheme(
       // A destination this build does not know: the tab is left out; a store icon it does not know: the link icon.
       unknown = true;
       done = path.at(-1) === "name" && path.at(-2) === "icon" ? set(path, "link") : drop(tab);
-    } else if ((issue.code === "invalid_union" || issue.code === "invalid_value") && (path[0] === "template" || path[0] === "style" || (path[0] === "pages" && path[1] === "homeMode"))) {
-      // A template id, a style or a homepage kind this build does not know: the default theme's.
+    } else if ((issue.code === "invalid_union" || issue.code === "invalid_value") && (path[0] === "template" || path[0] === "start" || (path[0] === "pages" && path[1] === "homeMode"))) {
+      // A template id, a start or a homepage kind this build does not know: the default theme's.
       unknown = true;
       const place = path[0] === "pages" ? path.slice(0, 2) : path.slice(0, 1);
       done = set(place, structuredClone(defaultAt(place)));

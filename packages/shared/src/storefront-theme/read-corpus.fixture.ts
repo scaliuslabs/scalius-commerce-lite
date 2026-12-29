@@ -44,7 +44,6 @@ export async function storedThemeDocuments(): Promise<Array<[string, unknown]>> 
  */
 export function privateLookDocument(): unknown {
   const doc = structuredClone(DEFAULT_STOREFRONT_THEME) as Json & { tokens: Json; privatePages: Json };
-  doc.tokens = { ...doc.tokens, pagePaint: { kind: "color", color: "muted" } };
   const styled = PRIVATE_PAGE_KEYS.filter((page) => Object.keys(PRIVATE_PAGES[page].styles).length > 0);
   doc.privatePages = {
     ...doc.privatePages,
