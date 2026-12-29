@@ -266,6 +266,8 @@ export function init() {
   bindActions();
   loadExtras();
   window.addEventListener("pageshow", restoreFromHistory, { signal: extrasBinding!.signal });
+  // A link to a part of the page (#reviews) is a new entry of the history: it remembers the choice too.
+  window.addEventListener("hashchange", () => { if (state.hasVariantSelectionInteraction) replaceVariantUrl(); }, { signal: extrasBinding!.signal });
   for (const input of purchaseOptionInputs()) input.addEventListener("change", changed);
   document.addEventListener(QUANTITY_PRICES_EVENT, () => { updateSkuParts(); changed(); }, { signal: extrasBinding!.signal });
   refresh(true);

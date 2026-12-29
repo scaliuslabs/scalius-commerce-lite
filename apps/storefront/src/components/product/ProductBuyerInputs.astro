@@ -176,6 +176,11 @@ const describedBy = (field: ProductCustomizationField) =>
     visibility: hidden;
   }
 
+  /* Without a help its first line stands in the gap to the next question. */
+  .buyer-notes:not(:has([data-buy-field-part="help"])) > [data-buy-field-part="error"] {
+    margin-block: 0 -1lh;
+  }
+
   /* The label 8 over its field, the help and what is wrong 4 under it. */
   .buyer-inputs [data-buy-field-part="label"]:not(.press) {
     display: block;

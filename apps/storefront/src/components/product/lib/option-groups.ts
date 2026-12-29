@@ -21,8 +21,6 @@ export interface BuyFormOptionGroup {
   least?: number;
   /** Colours, more than two rows hold: they stand in one row that slides, and the label says how many. */
   slides: boolean;
-  /** Colours that are words, sliding: how many stand whole in a row, the next one cut in half. */
-  whole?: number;
   values: Array<{
     id: string;
     value: string;
@@ -47,7 +45,7 @@ const ROWS = 4;
 const COLUMNS: ReadonlyArray<readonly [letters: number, least: number, inRow: number]> = [[3, 46, 6], [6, 74, 4], [10, 100, 3], [17, 150, 2], [Infinity, 240, 1]];
 
 /** A letter's width, what a button has around its word, and a phone's row (px): enough to say how many rows of words there will be. */
-const [LETTER, AROUND, PHONE_ROW] = [7.5, 34, 328];
+const [LETTER, AROUND, PHONE_ROW] = [7, 34, 328];
 
 const segmenter = new Intl.Segmenter();
 /** Letters as they are drawn: "ড়া" is one. */
@@ -80,7 +78,7 @@ export function optionGroups({ options, variants, selection, layout, price, labe
     const isSize = option.standardMapping === "size";
     const kind: BuyFormOptionGroup["kind"] = option.values.length === 1 ? "one"
       : layout === "select" || (!looks && !isSize && !manyColours && option.values.length > (longest > 17 ? 12 : 24)) ? "list"
-        : looks ? "looks" : option.values.length < GRID_FROM || (manyColours && rows <= 2.7) ? "words" : "grid";
+        : looks ? "looks" : option.values.length < GRID_FROM || (manyColours && rows <= 3.2) ? "words" : "grid";
     const [, least, inRow] = COLUMNS.find(([most]) => longest <= most)!;
     const slides = kind === "looks" ? option.values.length > TWO_ROWS : kind === "grid" && manyColours;
     const fold = kind === "grid" && !slides && option.values.length > ROWS * inRow;
@@ -88,7 +86,7 @@ export function optionGroups({ options, variants, selection, layout, price, labe
       id: option.id,
       name: option.name,
       kind,
-      ...(kind === "grid" ? (slides ? { whole: Math.max(1, inRow - 1) } : { least }) : {}),
+      ...(kind === "grid" && !slides ? { least } : {}),
       slides,
       values: drawn.map(({ value, swatch }, index) => {
         const status = availability.get(value.id) ?? "sold_out";

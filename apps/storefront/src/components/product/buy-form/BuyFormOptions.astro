@@ -76,7 +76,7 @@ const missing = (id: string) => `product-option-${id}-missing`;
               data-values={option.kind}
               data-slides={option.slides ? "" : undefined}
               data-folded={option.values.some((value) => value.more) ? "" : undefined}
-              style={option.least ? `--least:${option.least}px` : option.whole ? `--whole:${option.whole}` : undefined}
+              style={option.least ? `--least:${option.least}px` : undefined}
             >
               {option.values.map((value) => (
                 <button
@@ -151,6 +151,10 @@ const missing = (id: string) => `product-option-${id}-missing`;
   }
 
   .option-missing-message:not([hidden]) + .buy-stock {
+    display: none;
+  }
+
+  .option-chosen:empty {
     display: none;
   }
 
@@ -285,6 +289,7 @@ const missing = (id: string) => `product-option-${id}-missing`;
   }
 
   .variant-option-values[data-slides] {
+    --whole: 5;
     display: flex;
     flex-wrap: nowrap;
     overflow-x: auto;
@@ -295,7 +300,14 @@ const missing = (id: string) => `product-option-${id}-missing`;
   .variant-option-values[data-slides] > * {
     flex: none;
     min-inline-size: 0;
-    inline-size: calc((100cqi - var(--whole, 5) * var(--theme-space-pair)) / (var(--whole, 5) + 0.5));
+    inline-size: calc((100cqi - var(--whole) * var(--theme-space-pair)) / (var(--whole) + 0.5));
+  }
+
+  /* Words are as wide as they are, a very long one lets the next show beside it. */
+  .variant-option-values[data-values="grid"][data-slides] > * {
+    inline-size: auto;
+    max-inline-size: 62cqi;
+    padding-inline: var(--theme-space-field);
   }
 
   @media (hover: hover) and (pointer: fine) {

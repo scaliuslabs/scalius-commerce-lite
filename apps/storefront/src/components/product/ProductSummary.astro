@@ -470,6 +470,11 @@ function optionLabel(option: string, value: string, availability: VariantOptionA
     container: product / inline-size;
   }
 
+  /* What a press here starts is said at once: a slow phone's buyer never wonders whether it took. */
+  .product-container :is([data-sx-buy], [data-buy-offer], [data-review-cta-link]) {
+    --busy-after: 60ms;
+  }
+
   /* The buying part: groups 20 apart (24 on a computer), what belongs together at most half of that. */
   .buy-main,
   .buy-side,
