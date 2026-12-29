@@ -86,7 +86,8 @@ export function getPaymentMethodOutcome(options: {
   return result("visible");
 }
 
-export function getEligibleDefaultPaymentMethods(options: {
+/** The methods checkout offers, in the merchant's order: the first is chosen beforehand. */
+export function getOfferedPaymentMethods(options: {
   methods: readonly MethodKey[];
   statuses: Partial<Record<string, GatewayStatus>>;
   selectedMethods: ReadonlySet<MethodKey>;

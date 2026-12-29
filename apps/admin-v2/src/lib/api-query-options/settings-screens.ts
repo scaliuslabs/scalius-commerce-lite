@@ -83,10 +83,8 @@ export const countriesQuery = {
  */
 export type PaymentMethods = {
   enabledMethods: string[];
-  defaultMethod: string;
   revision: number;
   activeMethods?: string[];
-  activeDefaultMethod?: string;
   gateways: ApiResult<typeof getApiV1AdminSettingsPaymentMethods>["gateways"];
   gatewayStatus: Partial<Record<string, GatewayStatus>>;
   /** The invoice's net days and who may pay by it (used while `net_terms` is on). */

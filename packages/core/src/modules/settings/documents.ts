@@ -690,9 +690,11 @@ export const stripeDocument = defineSettingsDocument<StripeSettingsDocument>({
 });
 
 export interface PaymentMethodsSettings {
-  /** `null` until the merchant saves an allowlist (COD is then implied). */
+  /**
+   * In the merchant's order: checkout shows the first one first and chooses it
+   * beforehand. `null` until they save an allowlist (COD is then implied).
+   */
   enabledMethods: string[] | null;
-  defaultMethod: string;
   /**
    * The built-in invoice (`net_terms`): its days and who may use it
    * (`@scalius/shared/payment-terms`). Unreadable: nobody is eligible.
@@ -705,10 +707,9 @@ export const paymentMethodsDocument = defineSettingsDocument<PaymentMethodsSetti
   schema: z.object({
     enabledMethods: z.array(z.unknown()).nullable().catch([])
       .transform((methods) => methods?.filter((method): method is string => typeof method === "string") ?? null),
-    defaultMethod: z.string().catch("cod"),
     netTerms: z.unknown().optional().transform(readNetTermsSettings),
   }),
-  defaults: { enabledMethods: null, defaultMethod: "cod", netTerms: { ...DEFAULT_NET_TERMS_SETTINGS } },
+  defaults: { enabledMethods: null, netTerms: { ...DEFAULT_NET_TERMS_SETTINGS } },
 });
 
 // ─────────────────────────────────────────

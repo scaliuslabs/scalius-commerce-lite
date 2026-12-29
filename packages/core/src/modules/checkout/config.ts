@@ -50,11 +50,10 @@ import { NotFoundError } from "../../errors";
 import { applyTranslation, readTranslationChains, translationScope } from "../translations";
 
 export interface CheckoutConfig {
-    /** The methods that pay in this page's currency (its cart may still go to another market). */
+    /** The methods that pay in this page's currency (its cart may still go to another market), in the merchant's order: the first is chosen beforehand. */
     gateways: Array<Record<string, unknown>>;
     /** Every method the store takes, in any currency: a quote's `allowedPaymentMethods` names the ones that pay its order. */
     storeGateways: Array<Record<string, unknown>>;
-    activeDefaultMethod?: string;
     guestCheckoutEnabled: boolean;
     /** Customer accounts settings; `channels` lists only chosen channels that can send now. */
     customerIdentity: CustomerIdentitySettings;
@@ -381,14 +380,10 @@ export async function getCheckoutConfig(
 
     // A page nothing pays for is still open while the shop's own orders can be paid: its cart may go there.
     const unavailable = gateways.length === 0 && !storeGateways.some((gateway) => paysIn(String(gateway.id), currency.currencyCode));
-    const activeDefaultMethod = gateways.some((gateway) => gateway.id === activePaymentMethods.defaultMethod)
-        ? activePaymentMethods.defaultMethod
-        : undefined;
 
     return {
         gateways,
         storeGateways,
-        activeDefaultMethod,
         guestCheckoutEnabled: checkout.guestCheckoutEnabled,
         customerIdentity,
         checkoutMode,
