@@ -350,9 +350,10 @@ function fewerBlockChoices(blocks: Json): Json {
   }
   if (isRecord(listing)) {
     const style = isRecord(listing.filters) ? listing.filters.style : null;
-    const layouts: Readonly<Record<string, string>> = { list: "rows", shelves: "overview" };
+    const layouts: Readonly<Record<string, string>> = { grid: "pictures", "quick-grid": "pictures", list: "rows", shelves: "overview" };
+    const variant = variantOf(listing.layout);
     next.listing = {
-      layout: { ...(isRecord(listing.layout) ? listing.layout : {}), variant: layouts[String(variantOf(listing.layout))] ?? "pictures", settings: {} },
+      layout: { ...(isRecord(listing.layout) ? listing.layout : {}), variant: layouts[String(variant)] ?? variant, settings: {} },
       filters: typeof style === "string" && style.startsWith("sidebar") ? "left" : "above",
     };
   }
@@ -366,10 +367,10 @@ function fewerBlockChoices(blocks: Json): Json {
 const V17_HERO: Readonly<Record<string, string>> = { "contained-banners": "strip", "wide-editorial": "beside", split: "beside", "full-bleed": "cover", "full-screen": "cover" };
 const V17_TILES: Readonly<Record<string, string>> = { photo: "tall", "photo-grid": "tall", round: "round", "round-small": "round", "round-row": "round", icons: "tiles", square: "tiles" };
 
-/** The banner, the category pictures and the delivery facts of version 17 in the looks that stay. */
+/** The banner, the category pictures and the delivery facts of version 17 in the looks that stay; a look version 17 never had stays, for the check to name. */
 function fewerSectionChoices(type: unknown, settings: Json): Json {
-  if (type === "hero") return { layout: V17_HERO[String(settings.layout)] ?? "strip", slides: settings.slides ?? [] };
-  if (type === "category_tiles") return { ...settings, style: V17_TILES[String(settings.style)] ?? "round" };
+  if (type === "hero") return { layout: V17_HERO[String(settings.layout)] ?? settings.layout, slides: settings.slides ?? [] };
+  if (type === "category_tiles") return { ...settings, style: V17_TILES[String(settings.style)] ?? settings.style };
   if (type === "usp_strip") return { ...settings, style: settings.style === "ticker" ? "line" : settings.style };
   if (type === "deal_block") return Object.fromEntries(Object.entries(settings).filter(([key]) => key !== "mediaId"));
   if (type !== "banner") return settings;
@@ -428,7 +429,11 @@ function oneFoundation(document: Json): Json {
     next.privatePages = { ...privatePages, tokens: elevenColorNames(privatePages.tokens, isRecord(colors) ? colors : {}, isRecord(darkColors) ? darkColors : null) };
   }
   if (isRecord(blocks) && "product" in blocks) next.blocks = { ...blocks, product: oneProductLayout(blocks.product) };
-  if (isRecord(layouts)) next.layouts = Object.fromEntries(Object.entries(layouts).map(([id, layout]) => [id, isRecord(layout) && "product" in layout ? { ...layout, product: oneProductLayout(layout.product) } : layout]));
+  if (isRecord(layouts)) next.layouts = Object.fromEntries(Object.entries(layouts).map(([id, layout]) => [id, isRecord(layout) ? {
+    ...layout,
+    ...("product" in layout ? { product: oneProductLayout(layout.product) } : {}),
+    ...("listing" in layout ? { listing: fewerBlockChoices({ listing: layout.listing }).listing } : {}),
+  } : layout]));
   return mapSectionLists(next, (list) => Array.isArray(list)
     ? list.map((section) => isRecord(section) ? { ...section, ...(isRecord(section.settings) ? { settings: fewerSectionChoices(section.type, section.settings) } : {}), ...(typeof section.keptFrom === "string" ? { keptFrom: V17_TEMPLATES[section.keptFrom] ?? section.keptFrom } : {}) } : section)
     : list);
