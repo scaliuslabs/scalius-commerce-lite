@@ -341,11 +341,12 @@
 
 @theme {
   /*
-   * The navigation panel shows from here (Shopify's); narrower windows open it
-   * as the menu drawer, so a 1024px laptop gives lists the full width. JS:
-   * NAV_PANEL_QUERY in components/admin/layout/nav-button.ts.
+   * The navigation panel shows from `nav`, its icon rail from `rail`; narrower
+   * windows open it as the menu drawer. Why these widths, and the same in JS:
+   * NAV_PANEL_QUERY and NAV_RAIL_QUERY in components/admin/layout/nav-button.ts.
    */
-  --breakpoint-nav: 68.75rem;
+  --breakpoint-rail: 51rem;
+  --breakpoint-nav: 61rem;
   --font-sans: "Inter Variable", "Inter Fallback", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --font-weight-normal: 450;

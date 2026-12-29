@@ -1,9 +1,14 @@
 /**
- * Windows at least this wide show the navigation panel; narrower ones (phones,
- * tablets, a 1024px laptop) get the menu drawer, as Shopify does below about
- * 1100px. The Tailwind `nav:` breakpoint is the same width.
+ * What the window has room for. The 216px panel from 976px, the 56px icon rail
+ * from 816px, else the menu drawer: at both widths the page beside the
+ * navigation is as wide as it is on an upright 768px tablet (752px), which every
+ * page is laid out for. A laptop with a chat beside the dashboard (Chrome's side
+ * panel takes 374px) keeps the panel at 1366px and the rail at 1280px. 216px is
+ * the least that cuts no label in English or Bangla. The Tailwind `nav:` and
+ * `rail:` breakpoints (global.css) are the same widths.
  */
-export const NAV_PANEL_QUERY = "(min-width: 1100px)";
+export const NAV_PANEL_QUERY = "(min-width: 976px)";
+export const NAV_RAIL_QUERY = "(min-width: 816px)";
 
 /*
  * Every control here is 44px on phones and on any touch screen, and compact
