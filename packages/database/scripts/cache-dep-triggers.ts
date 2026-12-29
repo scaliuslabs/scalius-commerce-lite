@@ -191,6 +191,11 @@ export const CACHE_DEP_LATER_TRIGGERS: Readonly<Record<string, string>> = {
   cdep_pages_srch: "0219_search_plain_text_and_unicode_fold",
   // What a custom script is for (0246) is a visible column of its row.
   cdep_analytics_upd: "0279_script_consent_type",
+  // The layout a page or post names (0310) is a visible column of its row; the one a category gives
+  // its products reaches their pages alone (`cl:`).
+  cdep_pages_upd: "0310_layouts",
+  cdep_categories_product_layout: "0310_layouts",
+  cdep_categories_product_layout_old: "0310_layouts",
 };
 
 /**
@@ -205,6 +210,8 @@ export const CACHE_DEP_ADDED_BASELINE_TRIGGERS: ReadonlySet<string> = new Set([
   "cdep_products_price_order_old",
   "cdep_warranty_policies_sku_upd",
   "cdep_warranty_policies_sku_upd_old",
+  "cdep_categories_product_layout",
+  "cdep_categories_product_layout_old",
 ]);
 
 /**

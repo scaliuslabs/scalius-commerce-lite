@@ -506,8 +506,8 @@ export type MarketPresence = {
 
 export type StorefrontThemeDocument = {
     version: 18;
-    template: 'department' | 'boutique' | 'one-product';
-    style: 'ink' | 'grocer' | 'signal' | 'linen' | 'blush' | 'loom' | 'midnight' | 'paper' | 'bold';
+    template: 'market' | 'daily' | 'simple' | 'boutique' | 'one-product';
+    start: 'general' | 'electronics' | 'parts' | 'books' | 'wholesale' | 'grocery' | 'pharmacy' | 'household' | 'small' | 'food' | 'services' | 'codes' | 'tickets' | 'clothes' | 'shoes' | 'beauty' | 'baby' | 'single';
     tokens: {
         colors: StorefrontThemeColors;
         colorScheme: 'light' | 'dark' | 'system';
@@ -7439,9 +7439,13 @@ export type CategoryResource = {
     noIndex: boolean;
     excludeFromSitemap: boolean;
     /**
-     * A listing template id from the theme; null is the theme's default category listing.
+     * The layout its listing uses (dashboard.theme.layouts_list); null is the theme's default.
      */
-    listingTemplate: string | null;
+    layout: string | null;
+    /**
+     * The layout the products in it use, sub-categories included, unless a product or a nearer category names one; null names none.
+     */
+    productLayout: string | null;
     createdAt: string;
     updatedAt: string;
     /**
@@ -7474,7 +7478,7 @@ export type BrandResource = {
     metaTitle: string | null;
     metaDescription: string | null;
     canonicalPath: string | null;
-    listingTemplate: string | null;
+    layout: string | null;
     logoMediaId: string | null;
 };
 
@@ -7645,9 +7649,9 @@ export type CollectionResource = {
     noIndex: boolean;
     excludeFromSitemap: boolean;
     /**
-     * A listing template id from the theme; null is the theme's default collection listing.
+     * The layout its listing uses (dashboard.theme.layouts_list); null is the theme's default.
      */
-    listingTemplate: string | null;
+    layout: string | null;
     createdAt: string;
     updatedAt: string;
     /**
@@ -7900,6 +7904,7 @@ export type PageResource = {
     hideHeader: boolean;
     hideFooter: boolean;
     hideTitle: boolean;
+    layout: string | null;
     featuredImage?: {
         id: string;
         url: string;
@@ -9120,6 +9125,95 @@ export type ThemeRestorePoint = {
     createdBy: string | null;
     createdByName: string | null;
     createdAt: string;
+};
+
+export type ThemeLayout = {
+    /**
+     * What a thing's `layout` names; `default` is the theme's own.
+     */
+    id: string;
+    /**
+     * `product`: product pages; `collection`: every listing (category, collection, brand, search); `page`: content pages; `post`: blog posts.
+     */
+    kind: 'product' | 'collection' | 'page' | 'post';
+    /**
+     * In the staff member's language.
+     */
+    name: string;
+    /**
+     * Whom it is for, in a few words.
+     */
+    for: string | null;
+    /**
+     * `own`: in the theme; `ready`: ready-made, the same in every theme.
+     */
+    source: 'default' | 'own' | 'ready';
+    /**
+     * A ready-made one the merchant changed; removing it brings the original back.
+     */
+    changed: boolean;
+    /**
+     * The app theme that brought it, while the merchant has not changed it.
+     */
+    theme: string | null;
+    /**
+     * `draft`: buyers see it from the next publish on. `gone`: things name it and draw `use` instead.
+     */
+    state: 'live' | 'draft' | 'gone';
+    /**
+     * What the things of a gone one draw: a layout, `default`, or null, as if they had named none.
+     */
+    use: string | null;
+    /**
+     * Its parts in a few words, for a small picture.
+     */
+    sketch: {
+        kind: 'product';
+        before: Array<string>;
+        after: Array<string>;
+        layout: 'facts' | 'quick' | 'looks' | 'stage' | 'order';
+        below: Array<string>;
+    } | {
+        kind: 'collection';
+        before: Array<string>;
+        after: Array<string>;
+        view: 'pictures' | 'rows' | 'shelves';
+        filters: 'side' | 'above' | 'button';
+    } | {
+        kind: 'page';
+        before: Array<string>;
+        after: Array<string>;
+        width: 'text' | 'wide';
+        image: 'inside' | 'wide' | 'edge' | 'none';
+        headings: 'open' | 'folded';
+        contents: boolean;
+    } | {
+        kind: 'post';
+        before: Array<string>;
+        after: Array<string>;
+        width: 'text' | 'wide';
+        image: 'inside' | 'wide' | 'edge' | 'none';
+        headings: 'open' | 'folded';
+        contents: boolean;
+        byline: boolean;
+    } | null;
+    /**
+     * Kinds of thing that draw it by themselves until somebody chooses another.
+     */
+    suits: Array<'gift_card' | 'digital' | 'parent_category'>;
+    /**
+     * How many things name it, by kind; a kind with none is absent. `productCategories`: categories that give it to their products.
+     */
+    uses: {
+        products?: number;
+        productCategories?: number;
+        categories?: number;
+        collections?: number;
+        brands?: number;
+        pages?: number;
+        posts?: number;
+        search?: number;
+    };
 };
 
 export type Market = {
@@ -12087,7 +12181,7 @@ export type GetApiV1CollectionsByIdResponses = {
                 noIndex: boolean;
                 excludeFromSitemap: boolean;
                 createdAt: string | null;
-                listingTemplate: string | null;
+                layout: string | null;
                 description: string | null;
                 content: string | null;
                 metaTitle: string | null;
@@ -12409,7 +12503,7 @@ export type GetApiV1BrandsBySlugResponses = {
                 metaDescription: string | null;
                 noIndex: boolean;
                 excludeFromSitemap: boolean;
-                listingTemplate: string | null;
+                layout: string | null;
                 /**
                  * Storefront-visible custom fields with a value, in the merchant's order.
                  */
@@ -12532,7 +12626,7 @@ export type GetApiV1BrandsBySlugProductsResponses = {
                 metaDescription: string | null;
                 noIndex: boolean;
                 excludeFromSitemap: boolean;
-                listingTemplate: string | null;
+                layout: string | null;
                 /**
                  * Storefront-visible custom fields with a value, in the merchant's order.
                  */
@@ -13181,6 +13275,7 @@ export type GetApiV1PagesResponses = {
                 hideHeader: boolean;
                 hideFooter: boolean;
                 hideTitle: boolean;
+                layout: string | null;
                 featuredImage?: {
                     id: string;
                     url: string;
@@ -13330,6 +13425,7 @@ export type GetApiV1PagesSlugBySlugResponses = {
                 hideHeader: boolean;
                 hideFooter: boolean;
                 hideTitle: boolean;
+                layout: string | null;
                 featuredImage?: {
                     id: string;
                     url: string;
@@ -13415,6 +13511,7 @@ export type GetApiV1PagesByIdResponses = {
                 hideHeader: boolean;
                 hideFooter: boolean;
                 hideTitle: boolean;
+                layout: string | null;
                 featuredImage?: {
                     id: string;
                     url: string;
@@ -13498,6 +13595,7 @@ export type GetApiV1ArticlesResponses = {
                 hideHeader: boolean;
                 hideFooter: boolean;
                 hideTitle: boolean;
+                layout: string | null;
                 featuredImage?: {
                     id: string;
                     url: string;
@@ -13647,6 +13745,7 @@ export type GetApiV1ArticlesSlugBySlugResponses = {
                 hideHeader: boolean;
                 hideFooter: boolean;
                 hideTitle: boolean;
+                layout: string | null;
                 featuredImage?: {
                     id: string;
                     url: string;
@@ -13874,6 +13973,10 @@ export type GetApiV1StorefrontTemplateByKindData = {
          */
         presence?: string;
         resource?: string;
+        /**
+         * A named layout of that kind; absent: the kind's default. One the live theme does not hold answers the default's.
+         */
+        layout?: string;
     };
     url: '/api/v1/storefront/template/{kind}';
 };
@@ -13988,6 +14091,7 @@ export type GetApiV1StorefrontPagesSlugBySlugResponses = {
                 hideHeader: boolean;
                 hideFooter: boolean;
                 hideTitle: boolean;
+                layout: string | null;
                 featuredImage?: {
                     id: string;
                     url: string;
@@ -14578,6 +14682,7 @@ export type PostApiV1StorefrontThemePreviewHomepageData = {
         token: string;
         pageSlug?: string;
         template?: 'product' | 'collection' | 'page' | 'post';
+        layout?: string;
         sections?: StorefrontSectionList;
         presence?: string;
         resource?: string;
@@ -26578,7 +26683,14 @@ export type GetApiV1ProductsBySlugResponses = {
                     slug: string;
                     canonicalPath: string | null;
                 } | null;
-                pageTemplate: string | null;
+                /**
+                 * The layout the product names; null follows its category.
+                 */
+                layout: string | null;
+                /**
+                 * The layouts its categories name for their products, the nearest first.
+                 */
+                categoryLayouts: Array<string>;
                 /**
                  * Blocks other than the tabs (`additionalInfo`), in placement then page order.
                  */
@@ -27116,7 +27228,7 @@ export type GetApiV1CategoriesBySlugResponses = {
                  */
                 sourceSlug?: string;
                 content: string | null;
-                listingTemplate: string | null;
+                layout: string | null;
                 /**
                  * Storefront-visible custom fields with a value, in the merchant's order.
                  */
@@ -27412,7 +27524,7 @@ export type GetApiV1CategoriesBySlugProductsResponses = {
                  */
                 sourceSlug?: string;
                 content: string | null;
-                listingTemplate: string | null;
+                layout: string | null;
                 /**
                  * Storefront-visible custom fields with a value, in the merchant's order.
                  */
@@ -43879,6 +43991,10 @@ export type GetApiV1AdminCategoriesFormOptionsResponses = {
                 status: 'draft' | 'published' | 'internal';
                 parentId: string | null;
                 depth: number;
+                /**
+                 * The layout it gives the products below it.
+                 */
+                productLayout: string | null;
             }>;
         };
     };
@@ -44079,9 +44195,13 @@ export type PostApiV1AdminCategoriesData = {
          */
         parentId?: string | null;
         /**
-         * A listing template id from the theme, or null for the theme's default category listing.
+         * The layout its listing uses: an id from dashboard.theme.layouts_list, or null for the theme's default.
          */
-        listingTemplate?: string | null;
+        layout?: string | null;
+        /**
+         * The layout the products in it use, sub-categories included, unless a product or a nearer category names one: an id from dashboard.theme.layouts_list, "default" for the theme's own, or null for none.
+         */
+        productLayout?: string | null;
         status?: 'draft' | 'published' | 'internal';
     };
     headers?: {
@@ -44628,7 +44748,8 @@ export type GetApiV1AdminCategoriesByIdResponses = {
             revision: number;
             parentId: string | null;
             depth: number;
-            listingTemplate: string | null;
+            layout: string | null;
+            productLayout: string | null;
             publishReadiness: {
                 ready: boolean;
                 eligibleProductCount: number;
@@ -44670,9 +44791,13 @@ export type PutApiV1AdminCategoriesByIdData = {
          */
         parentId?: string | null;
         /**
-         * A listing template id from the theme, or null for the theme's default category listing.
+         * The layout its listing uses: an id from dashboard.theme.layouts_list, or null for the theme's default.
          */
-        listingTemplate?: string | null;
+        layout?: string | null;
+        /**
+         * The layout the products in it use, sub-categories included, unless a product or a nearer category names one: an id from dashboard.theme.layouts_list, "default" for the theme's own, or null for none.
+         */
+        productLayout?: string | null;
         expectedRevision: number;
         status: 'draft' | 'published' | 'internal';
     };
@@ -44777,9 +44902,13 @@ export type PostApiV1AdminCategoriesBatchData = {
              */
             parentId?: string | null;
             /**
-             * A listing template id from the theme, or null for the theme's default category listing.
+             * The layout its listing uses: an id from dashboard.theme.layouts_list, or null for the theme's default.
              */
-            listingTemplate?: string | null;
+            layout?: string | null;
+            /**
+             * The layout the products in it use, sub-categories included, unless a product or a nearer category names one: an id from dashboard.theme.layouts_list, "default" for the theme's own, or null for none.
+             */
+            productLayout?: string | null;
             status?: 'draft' | 'published' | 'internal';
             /**
              * Your name for this item (1 to 64 printable characters, unique in the request). Repeating a key returns the item created under it (`replayed`) instead of creating again.
@@ -45321,9 +45450,9 @@ export type PostApiV1AdminBrandsData = {
         noIndex?: boolean;
         excludeFromSitemap?: boolean;
         /**
-         * A listing template id from the theme, or null for the theme's default brand listing.
+         * The layout its listing uses: an id from dashboard.theme.layouts_list, or null for the theme's default.
          */
-        listingTemplate?: string | null;
+        layout?: string | null;
         /**
          * Omit to derive the web address from the name; a taken one gets a -2, -3… suffix.
          */
@@ -45528,9 +45657,9 @@ export type PutApiV1AdminBrandsByIdData = {
         noIndex?: boolean;
         excludeFromSitemap?: boolean;
         /**
-         * A listing template id from the theme, or null for the theme's default brand listing.
+         * The layout its listing uses: an id from dashboard.theme.layouts_list, or null for the theme's default.
          */
-        listingTemplate?: string | null;
+        layout?: string | null;
         slug: string;
         status: 'draft' | 'published';
         expectedRevision: number;
@@ -45631,9 +45760,9 @@ export type PostApiV1AdminBrandsBatchData = {
             noIndex?: boolean;
             excludeFromSitemap?: boolean;
             /**
-             * A listing template id from the theme, or null for the theme's default brand listing.
+             * The layout its listing uses: an id from dashboard.theme.layouts_list, or null for the theme's default.
              */
-            listingTemplate?: string | null;
+            layout?: string | null;
             /**
              * Omit to derive the web address from the name; a taken one gets a -2, -3… suffix.
              */
@@ -47467,7 +47596,7 @@ export type GetApiV1AdminCollectionsResponses = {
                 sortOrder: number;
                 isActive: boolean;
                 revision: number;
-                listingTemplate: string | null;
+                layout: string | null;
                 canonicalPath: string | null;
                 noIndex: boolean;
                 excludeFromSitemap: boolean;
@@ -47513,9 +47642,9 @@ export type PostApiV1AdminCollectionsData = {
             subtitle?: string;
         };
         /**
-         * A listing template id from the theme, or null for the theme's default collection listing.
+         * The layout its listing uses: an id from dashboard.theme.layouts_list, or null for the theme's default.
          */
-        listingTemplate?: string | null;
+        layout?: string | null;
     };
     headers?: {
         /**
@@ -48072,7 +48201,7 @@ export type GetApiV1AdminCollectionsByIdSectionsBySectionResponses = {
                 sortOrder: number;
                 isActive: boolean;
                 revision: number;
-                listingTemplate: string | null;
+                layout: string | null;
                 canonicalPath: string | null;
                 noIndex: boolean;
                 excludeFromSitemap: boolean;
@@ -48197,7 +48326,7 @@ export type GetApiV1AdminCollectionsByIdResponses = {
             sortOrder: number;
             isActive: boolean;
             revision: number;
-            listingTemplate: string | null;
+            layout: string | null;
             canonicalPath: string | null;
             noIndex: boolean;
             excludeFromSitemap: boolean;
@@ -48241,9 +48370,9 @@ export type PutApiV1AdminCollectionsByIdData = {
             subtitle?: string;
         };
         /**
-         * A listing template id from the theme, or null for the theme's default collection listing.
+         * The layout its listing uses: an id from dashboard.theme.layouts_list, or null for the theme's default.
          */
-        listingTemplate?: string | null;
+        layout?: string | null;
         /**
          * The collection's `revision` you read; a collection changed since is refused with 409 and nothing changes.
          */
@@ -51237,6 +51366,7 @@ export type GetApiV1AdminPagesResponses = {
                 hideHeader: boolean;
                 hideFooter: boolean;
                 hideTitle: boolean;
+                layout: string | null;
                 featuredImage?: {
                     id: string;
                     url: string;
@@ -51302,6 +51432,10 @@ export type PostApiV1AdminPagesData = {
         hideHeader?: boolean;
         hideFooter?: boolean;
         hideTitle?: boolean;
+        /**
+         * The layout it uses: an id from dashboard.theme.layouts_list, or null for the theme's default.
+         */
+        layout?: string | null;
     };
     headers?: {
         /**
@@ -51965,6 +52099,10 @@ export type PutApiV1AdminPagesByIdData = {
         hideHeader?: boolean;
         hideFooter?: boolean;
         hideTitle?: boolean;
+        /**
+         * The layout it uses: an id from dashboard.theme.layouts_list, or null for the theme's default.
+         */
+        layout?: string | null;
         featuredImage?: {
             id: string;
             url: string;
@@ -69287,9 +69425,9 @@ export type PostApiV1AdminSettingsThemeTemplateData = {
         basePublishedRevision: number;
         template: string;
         /**
-         * A built-in look's style; its first when left out.
+         * What the shop sells (a built-in template's start): the few values those goods need beyond the template's own. Left out: the template as it is.
          */
-        style?: 'ink' | 'grocer' | 'signal' | 'linen' | 'blush' | 'loom' | 'midnight' | 'paper' | 'bold';
+        start?: 'general' | 'electronics' | 'parts' | 'books' | 'wholesale' | 'grocery' | 'pharmacy' | 'household' | 'small' | 'food' | 'services' | 'codes' | 'tickets' | 'clothes' | 'shoes' | 'beauty' | 'baby' | 'single';
     };
     path?: never;
     query?: never;
@@ -69761,6 +69899,7 @@ export type PostApiV1AdminSettingsThemeDraftSectionsData = {
             kind: 'template';
             template: 'product' | 'collection' | 'page' | 'post';
             region: 'before' | 'after';
+            layout?: string;
         };
         afterId?: string | null;
         sections: Array<{
@@ -69833,6 +69972,315 @@ export type PostApiV1AdminSettingsThemeDraftSectionsResponses = {
 };
 
 export type PostApiV1AdminSettingsThemeDraftSectionsResponse = PostApiV1AdminSettingsThemeDraftSectionsResponses[keyof PostApiV1AdminSettingsThemeDraftSectionsResponses];
+
+export type GetApiV1AdminSettingsThemeLayoutsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/settings/theme/layouts';
+};
+
+export type GetApiV1AdminSettingsThemeLayoutsErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminSettingsThemeLayoutsError = GetApiV1AdminSettingsThemeLayoutsErrors[keyof GetApiV1AdminSettingsThemeLayoutsErrors];
+
+export type GetApiV1AdminSettingsThemeLayoutsResponses = {
+    /**
+     * Layouts
+     */
+    200: {
+        success: true;
+        data: {
+            layouts: Array<ThemeLayout>;
+            publishedRevision: number;
+            draftRevision: number;
+        };
+    };
+};
+
+export type GetApiV1AdminSettingsThemeLayoutsResponse = GetApiV1AdminSettingsThemeLayoutsResponses[keyof GetApiV1AdminSettingsThemeLayoutsResponses];
+
+export type PostApiV1AdminSettingsThemeLayoutsData = {
+    body: {
+        expectedDraftRevision: number;
+        basePublishedRevision: number;
+        /**
+         * `product`: product pages; `collection`: every listing (category, collection, brand, search); `page`: content pages; `post`: blog posts.
+         */
+        kind: 'product' | 'collection' | 'page' | 'post';
+        id?: string;
+        from?: string;
+        name?: string;
+        product?: StorefrontProductBlock;
+        listing?: StorefrontListingBlock;
+        page?: {
+            width: 'text' | 'wide';
+            image: 'inside' | 'wide' | 'edge' | 'none';
+            headings: 'open' | 'folded';
+            contents: boolean;
+        };
+        post?: {
+            width: 'text' | 'wide';
+            image: 'inside' | 'wide' | 'edge' | 'none';
+            headings: 'open' | 'folded';
+            contents: boolean;
+            byline: boolean;
+        };
+        /**
+         * An app's design of the product page or listing with its settings; null: the store draws it.
+         */
+        skin?: StorefrontSkinRef | null;
+        sections?: StorefrontSectionList;
+        /**
+         * How many of the sections come before the product, listing or words.
+         */
+        main?: number;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/settings/theme/layouts';
+};
+
+export type PostApiV1AdminSettingsThemeLayoutsErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1AdminSettingsThemeLayoutsError = PostApiV1AdminSettingsThemeLayoutsErrors[keyof PostApiV1AdminSettingsThemeLayoutsErrors];
+
+export type PostApiV1AdminSettingsThemeLayoutsResponses = {
+    /**
+     * Layout saved in the draft
+     */
+    200: {
+        success: true;
+        data: {
+            revision: number;
+            basePublishedRevision: number;
+            updatedAt: string | null;
+            id: string;
+        };
+    };
+};
+
+export type PostApiV1AdminSettingsThemeLayoutsResponse = PostApiV1AdminSettingsThemeLayoutsResponses[keyof PostApiV1AdminSettingsThemeLayoutsResponses];
+
+export type PostApiV1AdminSettingsThemeLayoutsAssignData = {
+    body: {
+        /**
+         * `product`: product pages; `collection`: every listing (category, collection, brand, search); `page`: content pages; `post`: blog posts.
+         */
+        kind: 'product' | 'collection' | 'page' | 'post';
+        /**
+         * A layout's id, `default` for the theme's own, or null to follow (a product its category, everything else the theme).
+         */
+        layout: string | null;
+        products?: Array<string>;
+        productCategories?: Array<string>;
+        categories?: Array<string>;
+        collections?: Array<string>;
+        brands?: Array<string>;
+        pages?: Array<string>;
+        posts?: Array<string>;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/settings/theme/layouts/assign';
+};
+
+export type PostApiV1AdminSettingsThemeLayoutsAssignErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1AdminSettingsThemeLayoutsAssignError = PostApiV1AdminSettingsThemeLayoutsAssignErrors[keyof PostApiV1AdminSettingsThemeLayoutsAssignErrors];
+
+export type PostApiV1AdminSettingsThemeLayoutsAssignResponses = {
+    /**
+     * Layout given
+     */
+    200: {
+        success: true;
+        data: {
+            /**
+             * Things that had another layout before.
+             */
+            changed: number;
+        };
+    };
+};
+
+export type PostApiV1AdminSettingsThemeLayoutsAssignResponse = PostApiV1AdminSettingsThemeLayoutsAssignResponses[keyof PostApiV1AdminSettingsThemeLayoutsAssignResponses];
+
+export type PostApiV1AdminSettingsThemeLayoutsRemoveData = {
+    body: {
+        expectedDraftRevision: number;
+        basePublishedRevision: number;
+        id: string;
+        /**
+         * Another layout of the same kind, `default` for the theme's own, or null, as if its things had named none.
+         */
+        use: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/settings/theme/layouts/remove';
+};
+
+export type PostApiV1AdminSettingsThemeLayoutsRemoveErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1AdminSettingsThemeLayoutsRemoveError = PostApiV1AdminSettingsThemeLayoutsRemoveErrors[keyof PostApiV1AdminSettingsThemeLayoutsRemoveErrors];
+
+export type PostApiV1AdminSettingsThemeLayoutsRemoveResponses = {
+    /**
+     * Layout removed from the draft
+     */
+    200: {
+        success: true;
+        data: {
+            revision: number;
+            basePublishedRevision: number;
+            updatedAt: string | null;
+        };
+    };
+};
+
+export type PostApiV1AdminSettingsThemeLayoutsRemoveResponse = PostApiV1AdminSettingsThemeLayoutsRemoveResponses[keyof PostApiV1AdminSettingsThemeLayoutsRemoveResponses];
 
 export type GetApiV1AdminSettingsSeoFeedRowPreviewByProductIdData = {
     body?: never;
@@ -88380,6 +88828,10 @@ export type PostApiV1AdminProductsBulkUpdateData = {
         };
         isActive?: boolean;
         categoryId?: string;
+        /**
+         * The layout their pages use: an id from dashboard.theme.layouts_list, "default" for the theme's own, or null to follow each one's category.
+         */
+        layout?: string | null;
     };
     path?: never;
     query?: never;
@@ -88721,7 +89173,7 @@ export type GetApiV1AdminProductsByIdSectionsBySectionData = {
     body?: never;
     path: {
         id: string;
-        section: 'base' | 'text' | 'media' | 'attributes' | 'additional_info' | 'additional_info_text' | 'options' | 'variants' | 'content_blocks' | 'content_block' | 'template' | 'bundles' | 'kits' | 'page_offers';
+        section: 'base' | 'text' | 'media' | 'attributes' | 'additional_info' | 'additional_info_text' | 'options' | 'variants' | 'content_blocks' | 'content_block' | 'layout' | 'bundles' | 'kits' | 'page_offers';
     };
     query?: {
         offset?: number | null;
@@ -88799,7 +89251,7 @@ export type GetApiV1AdminProductsByIdSectionsBySectionResponses = {
                  */
                 shippingProfileId: string | null;
                 emiEligible: boolean;
-                pageTemplate: string | null;
+                layout: string | null;
                 createdAt: string | number;
                 updatedAt: string | number;
                 deletedAt: string | number | null;
@@ -88872,9 +89324,9 @@ export type GetApiV1AdminProductsByIdSectionsBySectionResponses = {
             offset: number;
             nextOffset: number | null;
         } | {
-            section: 'template';
+            section: 'layout';
             aggregateRevision: number;
-            pageTemplate: string | null;
+            layout: string | null;
         } | {
             section: 'bundles';
             aggregateRevision: number;
@@ -89167,9 +89619,9 @@ export type PatchApiV1AdminProductsByIdSectionsBySectionData = {
             };
         }>;
     } | {
-        section: 'template';
+        section: 'layout';
         expectedAggregateRevision: number;
-        pageTemplate: string | null;
+        layout: string | null;
     } | {
         section: 'bundles';
         expectedAggregateRevision: number;
@@ -89204,7 +89656,7 @@ export type PatchApiV1AdminProductsByIdSectionsBySectionData = {
     };
     path: {
         id: string;
-        section: 'base' | 'text' | 'media' | 'attributes' | 'additional_info' | 'additional_info_text' | 'content_blocks' | 'template' | 'bundles' | 'kits' | 'page_offers';
+        section: 'base' | 'text' | 'media' | 'attributes' | 'additional_info' | 'additional_info_text' | 'content_blocks' | 'layout' | 'bundles' | 'kits' | 'page_offers';
     };
     query?: never;
     url: '/api/v1/admin/products/{id}/sections/{section}';
@@ -89752,9 +90204,9 @@ export type PutApiV1AdminProductsByIdData = {
             } | null;
         };
         /**
-         * A product page template id from the theme, or null for the theme's default. Omit to keep.
+         * The layout its page uses: an id from dashboard.theme.layouts_list, "default" for the theme's own, or null to follow its category. Omit to keep.
          */
-        pageTemplate?: string | null;
+        layout?: string | null;
         /**
          * Shows the store's EMI line on the product page. Omit to keep.
          */

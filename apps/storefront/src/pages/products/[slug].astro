@@ -53,9 +53,9 @@ import {
 import { reviewStructuredData } from "@/lib/review-structured-data";
 import { pickReviewCopy, readProductReviews } from "@/components/product/reviews/review-format";
 import { pickReviewFormCopy } from "@/lib/account-reviews";
-import { readStoreShape, resolveRequestTheme, settlePhotoFrame } from "@/lib/storefront-theme-context";
+import { resolveRequestTheme, settlePhotoFrame } from "@/lib/storefront-theme-context";
 import { resourceBindingContext } from "@/lib/setting-bindings";
-import { resolveProductPageTheme } from "@/components/product/lib/product-page-theme";
+import { productLayoutFacts } from "@/components/product/lib/product-layout-facts";
 import { storeContactLinks } from "@/lib/store-contact";
 import { shopCopy } from "@/lib/storefront-shop-copy";
 import { catalogCopy } from "@/lib/catalog-copy";
@@ -139,7 +139,11 @@ if (productResult.state === "unavailable" || !layoutData) {
 const productData = productResult.data;
 const { product, category, media, variants, recommendations } = productData;
 
-const requestTheme = await resolveRequestTheme(Astro, layoutData, resourceBindingContext(product, `/products/${product.slug}`, media));
+const requestTheme = await resolveRequestTheme(Astro, layoutData, resourceBindingContext(product, `/products/${product.slug}`, media), {
+  kind: "product",
+  named: [product.layout, ...product.categoryLayouts ?? []],
+  facts: productLayoutFacts(product, variants),
+});
 settlePhotoFrame(requestTheme, recommendations);
 // The theme editor's preview marks the page's parts so a click selects them.
 const editorMarks = requestTheme.preview !== null;
@@ -148,12 +152,8 @@ const productWords = catalogCopy(requestTheme.language).product;
 const templateData = await templateSectionData("product", requestTheme);
 const productTemplate = requestTheme.resolved.pages.templates.product;
 
-// Theme -> Product page: its layout and the merchant's choices.
-const resolvedTheme = resolveProductPageTheme(
-  requestTheme,
-  product,
-  readStoreShape(layoutData.storeShape),
-);
+// The product's layout, chosen with the request's theme, and the merchant's choices in it.
+const resolvedTheme = requestTheme.resolved;
 const choices = resolvedTheme.blocks.product;
 const layout = STOREFRONT_PRODUCT_LAYOUTS[choices.layout];
 const contactLinks = choices.whatsapp

@@ -36,7 +36,7 @@ interface Props {
 }
 
 const { kind, listing } = Astro.props;
-const { products, pagination, facets, ratingFacet = [], priceRange, queryState, pathname, resetPath, searchLabel, newestLabel = catalogCopy(pageLanguage()).sort.latest, countEndpoint, currencySymbol, currencyCode, listingTemplate = null } = listing;
+const { products, pagination, facets, ratingFacet = [], priceRange, queryState, pathname, resetPath, searchLabel, newestLabel = catalogCopy(pageLanguage()).sort.latest, countEndpoint, currencySymbol, currencyCode } = listing;
 const { currentFilters, sortBy, defaultSort, query, limit } = queryState;
 const { resolved } = await currentRequestTheme(Astro.locals);
 const hasReviews = resolved.facts.hasReviews;
@@ -46,7 +46,7 @@ const { controls, refinementCount, shownFacets, ratingRows } = catalogEmbedContr
 });
 const pageUrl = (page: number) =>
   buildProductListHref({ pathname, currentFilters, overrides: { page, [PRODUCT_LIST_SHOW_ALL_PARAM]: null } });
-const presentation = catalogEmbeddedFilters(catalogListingPresentation(resolved, listingTemplate).filters);
+const presentation = catalogEmbeddedFilters(catalogListingPresentation(resolved).filters);
 const groups = kind === "filters"
   ? catalogFacetGroups(shownFacets, {
     valuesInHtml: STOREFRONT_FILTER_VALUES_IN_HTML,

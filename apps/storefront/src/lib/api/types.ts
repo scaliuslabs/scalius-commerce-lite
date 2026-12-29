@@ -279,8 +279,10 @@ export interface Product {
   requiresCustomization?: boolean;
   /** The store's buyer-input setup is unreadable: the product can't be bought. */
   customizationUnavailable?: boolean;
-  /** Product page only: the template id from the theme; null is the theme's default page. */
-  pageTemplate?: string | null;
+  /** Product page only: the layout it names; null follows its category. */
+  layout?: string | null;
+  /** Product page only: the layouts its categories name for their products, the nearest first. */
+  categoryLayouts?: string[];
   /** Product page only: active quantity tiers, priced by checkout exactly as listed. */
   bundles?: ProductBundleTier[];
   /** Product page only: "EMI on card payment, from X/month"; null when it must not show. */
@@ -499,7 +501,7 @@ export interface Category {
   parentId?: string | null;
   depth?: number;
   /** Category detail only: a theme listing template id, or null for the theme default. */
-  listingTemplate?: string | null;
+  layout?: string | null;
   /** Category detail only: published sub-categories (sub-category pills and shelves). */
   children?: CategoryTreeLink[];
   /** Category detail only: published ancestors, root first, ending with this category. */
@@ -542,7 +544,7 @@ export interface Brand extends ProductBrand {
   metaDescription: string | null;
   noIndex: boolean;
   excludeFromSitemap: boolean;
-  listingTemplate: string | null;
+  layout: string | null;
   createdAt: string | null;
   updatedAt: string | null;
 }
@@ -587,7 +589,7 @@ export interface Collection {
   noIndex?: boolean;
   excludeFromSitemap?: boolean;
   /** Collection detail: a theme listing template id, or null for the theme default. */
-  listingTemplate?: string | null;
+  layout?: string | null;
   createdAt: string;
   updatedAt: string;
   deletedAt: string | null;
@@ -649,6 +651,8 @@ export interface Page {
   hideHeader: boolean;
   hideFooter: boolean;
   hideTitle: boolean;
+  /** The layout it names; null is the theme's default. */
+  layout?: string | null;
   featuredImage?: PageFeaturedImage | null;
   publishedAt: number | null;
   sortOrder: number;

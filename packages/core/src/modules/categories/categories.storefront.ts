@@ -206,7 +206,7 @@ export async function getPublicCategoryBySlug(
                 excludeFromSitemap: categories.excludeFromSitemap,
                 parentId: categories.parentId,
                 depth: categories.depth,
-                listingTemplate: categories.listingTemplate,
+                layout: categories.layout,
                 createdAt: sql<number>`CAST(${categories.createdAt} AS INTEGER)`,
                 updatedAt: sql<number>`CAST(${categories.updatedAt} AS INTEGER)`,
             })

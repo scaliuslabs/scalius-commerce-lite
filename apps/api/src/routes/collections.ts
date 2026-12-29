@@ -73,7 +73,7 @@ const storefrontCollectionSchema = z.object({
 // No updatedAt or version: internal row facts, never shown to buyers.
 const storefrontCollectionDetailSchema = storefrontCollectionSchema.omit({ updatedAt: true }).extend({
   /** The listing template id from the theme; null renders the theme's default collection listing. */
-  listingTemplate: z.string().nullable(),
+  layout: z.string().nullable(),
   description: z.string().nullable(),
   content: z.string().nullable(),
   metaTitle: z.string().nullable(),

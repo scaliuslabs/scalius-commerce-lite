@@ -13,9 +13,11 @@ import Container from "@/components/ui/Container.astro";
 import { resolveRequestTheme } from "@/lib/storefront-theme-context";
 import { resourceBindingContext } from "@/lib/setting-bindings";
 import { templateSectionData } from "@/lib/template-sections";
-import { firstRichContentImageUrl, isStandaloneShortcodeContent, renderRichHtml } from "@/lib/rich-html";
+import { firstRichContentImageUrl, isStandaloneShortcodeContent, renderRichDocument } from "@/lib/rich-html";
 import { withoutShortcodes } from "@/lib/shortcodes";
-import RichContentPieces from "@/components/RichContentPieces.astro";
+import ReadingPhoto from "@/components/content/ReadingPhoto.astro";
+import ReadingWords from "@/components/content/ReadingWords.astro";
+import { STOREFRONT_CONTENTS_MIN_HEADINGS } from "@scalius/shared/storefront-theme";
 import {
   getRuntimeDashboardUrl,
   getRuntimeStorefrontUrl,
@@ -24,7 +26,7 @@ import {
 import { dashboardReservedSegment } from "@scalius/shared/platform-config";
 import { STOREFRONT_ROUTE_SEGMENTS } from "@scalius/shared/storefront-route-segments";
 import { buildResourceCanonicalSeoUrl } from "@/lib/seo-base-url";
-import { mediaImageSrcSet, mediaImageUrl } from "@/lib/media-url";
+import { mediaImageUrl } from "@/lib/media-url";
 import RichTextStyles from "@/components/RichTextStyles.astro";
 import { storefrontDataUnavailableResponse } from "@/lib/storefront-unavailable-response";
 import { htmlToPlainText } from "@scalius/shared/html-sanitize";
@@ -77,7 +79,7 @@ if (STOREFRONT_ROUTE_SEGMENTS.has(slug)) {
 }
 
 // === NOW SAFE TO MAKE API CALL ===
-// Parallel fetch: layout + page render data, and the page template's own
+// Parallel fetch: layout + page render data
 const [layoutData, pageRenderData] = await Promise.all([
   getLayoutData(),
   getPageRenderData(slug),
@@ -113,16 +115,7 @@ const description =
   page.metaDescription || withoutShortcodes(htmlToPlainText(page.content)).slice(0, 160).trim();
 const isStandaloneShortcodePage = isStandaloneShortcodeContent(page.content);
 
-// Each product shortcode is drawn on the server as the listing's card.
-const pieces = await renderRichHtml(page.content, { shortcodes: true });
-
 const featuredImage = page.featuredImage ?? null;
-const featuredImageUrl = featuredImage?.url
-  ? mediaImageUrl(featuredImage.url, 1280)
-  : "";
-const featuredImageSrcSet = featuredImage?.url
-  ? mediaImageSrcSet(featuredImage.url)
-  : undefined;
 const featuredImageAlt =
   featuredImage?.altText || featuredImage?.filename || page.title;
 
@@ -134,9 +127,15 @@ const canonicalUrl = buildResourceCanonicalSeoUrl(
   page.canonicalPath,
 );
 const pagePaths = localizedPaths(page, (handle) => `/${handle}`);
-// The page template's own sections, around the page's content.
-const pageRequestTheme = await resolveRequestTheme(Astro, layoutData, resourceBindingContext(page, `/${page.slug}`));
+// The page's layout: its own sections around the page's content.
+const pageRequestTheme = await resolveRequestTheme(Astro, layoutData, resourceBindingContext(page, `/${page.slug}`), { kind: "page", named: [page.layout] });
 const templateData = await templateSectionData("page", pageRequestTheme);
+// How the page's layout sets its words and photo.
+const look = pageRequestTheme.resolved.blocks.page;
+// Each product shortcode is drawn on the server as the listing's card.
+const words = await renderRichDocument(page.content, { fold: look.headings === "folded" });
+// The list of contents stands beside the words, so their column is the page's.
+const contentsBeside = look.contents && words.headings.length >= STOREFRONT_CONTENTS_MIN_HEADINGS;
 const pageTemplate = pageRequestTheme.resolved.pages.templates.page;
 const templateProps = {
   template: pageTemplate,
@@ -170,51 +169,28 @@ const templateProps = {
   {
     isStandaloneShortcodePage ? (
       <>
-        {featuredImageUrl && (
-          <div class="mx-auto w-full max-w-7xl px-4 pt-6">
-            <img
-              src={featuredImageUrl}
-              srcset={featuredImageSrcSet}
-              sizes="(max-width: 767px) calc(100vw - 2rem), 1280px"
-              alt={featuredImageAlt}
-              width={1280}
-              height={640}
-              class="aspect-[2/1] h-auto w-full rounded-card object-cover"
-              loading="eager"
-              fetchpriority="high"
-              decoding="sync"
-            />
-          </div>
+        {featuredImage?.url && (
+          <div class="mx-auto w-full max-w-7xl px-4 pt-6"><ReadingPhoto url={featuredImage.url} alt={featuredImageAlt} placement="wide" /></div>
         )}
-        <div class="mx-auto w-full max-w-7xl overflow-hidden px-4"><RichContentPieces pieces={pieces} /></div>
+        <div class="mx-auto w-full max-w-7xl overflow-hidden px-4"><ReadingWords words={words} look={look} bare /></div>
       </>
     ) : (
-      <Container width="text" class="py-8 sm:py-12">
-        {!page.hideTitle && (
-          <h1 class="mb-8 type-page text-foreground">
-            {page.title}
-          </h1>
-        )}
+      <>
+        {featuredImage?.url && look.image === "edge" && <ReadingPhoto url={featuredImage.url} alt={featuredImageAlt} placement="edge" />}
+        <Container width={look.width === "wide" || contentsBeside ? "page" : "text"} class="py-8 sm:py-12">
+          {!page.hideTitle && (
+            <h1 class="mb-8 type-page text-foreground">
+              {page.title}
+            </h1>
+          )}
 
-        {featuredImageUrl && (
-          <figure class="mb-10 overflow-hidden rounded-card bg-muted">
-            <img
-              src={featuredImageUrl}
-              srcset={featuredImageSrcSet}
-              sizes="(max-width: 767px) calc(100vw - 2rem), 1024px"
-              alt={featuredImageAlt}
-              width={1280}
-              height={640}
-              class="aspect-[2/1] h-auto w-full object-cover"
-              loading="eager"
-              fetchpriority="high"
-              decoding="sync"
-            />
-          </figure>
-        )}
+          {featuredImage?.url && (look.image === "inside" || look.image === "wide") && (
+            <div class:list={["mb-10", look.image === "wide" ? "max-w-5xl" : "max-w-text"]}><ReadingPhoto url={featuredImage.url} alt={featuredImageAlt} placement={look.image} /></div>
+          )}
 
-        <div data-article class="prose"><RichContentPieces pieces={pieces} /></div>
-      </Container>
+          <ReadingWords words={words} look={look} />
+        </Container>
+      </>
     )
   }
   </ThemeEditorMark>

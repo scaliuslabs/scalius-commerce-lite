@@ -1,8 +1,8 @@
 [
  {
   "version": 18,
-  "template": "department",
-  "style": "ink",
+  "template": "market",
+  "start": "general",
   "tokens": {
    "colors": {
     "background": "#ffffff",
@@ -188,8 +188,8 @@
  },
  {
   "version": 18,
-  "template": "department",
-  "style": "ink",
+  "template": "market",
+  "start": "general",
   "tokens": {
    "colors": {
     "background": "#ffffff",
@@ -378,8 +378,8 @@
  },
  {
   "version": 18,
-  "template": "department",
-  "style": "ink",
+  "template": "market",
+  "start": "general",
   "tokens": {
    "colors": {
     "background": "#ffffff",
@@ -589,8 +589,8 @@
  },
  {
   "version": 18,
-  "template": "department",
-  "style": "ink",
+  "template": "market",
+  "start": "general",
   "tokens": {
    "colors": {
     "background": "#ffffff",
@@ -779,8 +779,8 @@
  },
  {
   "version": 18,
-  "template": "department",
-  "style": "ink",
+  "template": "market",
+  "start": "general",
   "tokens": {
    "colors": {
     "background": "#ffffff",
@@ -971,8 +971,8 @@
  },
  {
   "version": 18,
-  "template": "department",
-  "style": "ink",
+  "template": "market",
+  "start": "general",
   "tokens": {
    "colors": {
     "background": "#ffffff",

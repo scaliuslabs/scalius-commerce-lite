@@ -107,13 +107,25 @@ export function storefrontDiscoveryQueryParams(
   return DISCOVERY_QUERY_PARAMS.find((entry) => entry.path.test(pathname))?.params ?? null;
 }
 
+/** The layout a theme preview asks for (storefront-theme/layouts.ts); on a buyer's page it says nothing. */
+export const STOREFRONT_LAYOUT_PREVIEW_QUERY = "_layout";
+
+/** A page's address under a theme preview that draws the layout `id`, whatever the thing itself uses. */
+export function storefrontLayoutPreviewPath(path: string, id: string | null): string {
+  if (id === null) return path;
+  const [address, query = ""] = path.split("?");
+  const search = new URLSearchParams(query);
+  search.set(STOREFRONT_LAYOUT_PREVIEW_QUERY, id);
+  return `${address}?${search}`;
+}
+
 /**
  * Whether a parameter never reaches the cache key or the render of the page
- * at `pathname`: an ad-click or campaign parameter anywhere, and any
- * parameter a discovery file does not read.
+ * at `pathname`: an ad-click or campaign parameter and a preview's layout
+ * anywhere, and any parameter a discovery file does not read.
  */
 export function isStorefrontCacheIgnoredParam(pathname: string, key: string): boolean {
-  if (isStorefrontTrackingQueryParam(key)) return true;
+  if (isStorefrontTrackingQueryParam(key) || key === STOREFRONT_LAYOUT_PREVIEW_QUERY) return true;
   const discovery = storefrontDiscoveryQueryParams(pathname);
   return discovery !== null && !Object.hasOwn(discovery, key);
 }

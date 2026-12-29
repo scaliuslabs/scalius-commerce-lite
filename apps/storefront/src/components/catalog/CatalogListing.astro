@@ -1,7 +1,6 @@
 ---
 // The shared product listing body for /search, categories, collections and
-// brands, laid out by the theme's listing template (lib/catalog-listing.ts)
-// or the listing's own `listing_template`.
+// brands, laid out by the layout the page uses (lib/catalog-listing.ts).
 //
 // Top to bottom: the compact title band (breadcrumb, h1, result count and
 // the view controls on one line), the phone bar (Filters, Sort), the
@@ -93,8 +92,6 @@ interface Props {
   subListings?: CatalogListingLink[];
   /** Links always shown as pills (a collection's categories). */
   pills?: CatalogListingLink[];
-  /** The listing's own `listing_template` (category, collection or brand). */
-  listingTemplate?: string | null;
   band: CatalogBand;
 }
 
@@ -117,14 +114,13 @@ const {
   listingName,
   subListings = [],
   pills = [],
-  listingTemplate = null,
   band,
 } = Astro.props;
 const { currentFilters, sortBy, defaultSort, query, limit } = queryState;
 const { resolved, preview, language } = await currentRequestTheme(Astro.locals);
 // The listing's own words, in the store's language.
 const copy = catalogCopy(language);
-const listingPresentation = catalogListingPresentation(resolved, listingTemplate);
+const listingPresentation = catalogListingPresentation(resolved);
 // The listing's page chrome (blocks.listing): the title band and the link style.
 const { band: bandStyle, links } = resolved.blocks.listing;
 // A search can spend the results width on products (Star Tech): a sidebar's

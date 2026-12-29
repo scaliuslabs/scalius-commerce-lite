@@ -647,7 +647,7 @@ function ProductEditor({
               </fieldset>
               {isEdit && productId ? (
                 <React.Suspense fallback={<LoadingFallback height="h-40" />}>
-                  <ProductPageCard productId={productId} readOnly={readOnly} />
+                  <ProductPageCard productId={productId} form={form} categories={categories} readOnly={readOnly} />
                 </React.Suspense>
               ) : (
                 <AfterSaveCard title={t("productPage")} />

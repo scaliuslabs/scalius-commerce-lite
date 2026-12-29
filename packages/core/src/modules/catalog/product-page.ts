@@ -105,6 +105,7 @@ import {
   selectStorefrontVariantCustomFieldRows,
   type StorefrontCustomFieldRow,
 } from "../custom-fields";
+import { categoryProductLayoutsSql, readCategoryProductLayouts } from "./category-layouts";
 
 // ─────────────────────────────────────────
 // Private helpers
@@ -165,7 +166,8 @@ export async function getStorefrontProductBySlug(db: Database, slug: string, pri
             isActive: products.isActive,
             isGiftCard: products.isGiftCard,
             customizationSchema: products.customizationSchema,
-            pageTemplate: products.pageTemplate,
+            layout: products.layout,
+            categoryLayouts: categoryProductLayoutsSql(products.categoryId),
             emiEligible: products.emiEligible,
             // The lowest buyer price (the "from" price) for the EMI line.
             buyerFromMinor: productBuyerState.fromMinor,
@@ -246,7 +248,8 @@ export async function getStorefrontProductBySlug(db: Database, slug: string, pri
         storePriceIncrementMinor,
         hasKits,
         customizationSchema: storedCustomization,
-        pageTemplate,
+        layout,
+        categoryLayouts: categoryLayoutsText,
         emiEligible,
         buyerFromMinor,
         storeEmiSettings,
@@ -293,6 +296,7 @@ export async function getStorefrontProductBySlug(db: Database, slug: string, pri
     // page (the product row would); only its "any row" key covers the read.
     if (product.categoryId) deps.category(product.categoryId);
     else deps.anyCategory();
+    const categoryLayouts = readCategoryProductLayouts(categoryLayoutsText);
     if (productBrandId) deps.brand(productBrandId);
     else deps.anyBrand();
     if (translation) {
@@ -638,8 +642,10 @@ export async function getStorefrontProductBySlug(db: Database, slug: string, pri
              * handle, its hreflang alternates; absent without a localized handle.
              */
             ...(Object.keys(alternateSlugs).length > 0 ? { localizedSlugs: alternateSlugs, sourceSlug: sourceProduct.slug } : {}),
-            /** The product page template id; null is the theme's default. */
-            pageTemplate,
+            /** The layout the product names; null follows its category. */
+            layout,
+            /** The layouts its categories name for the products below them, the nearest first (layouts.ts decides which one draws). */
+            categoryLayouts: categoryLayouts.flatMap((category) => category.layout ?? []),
             /** Blocks other than the tabs, in placement then page order. */
             contentBlocks: content.blocks.blocks,
             /** The ready files those blocks name. */

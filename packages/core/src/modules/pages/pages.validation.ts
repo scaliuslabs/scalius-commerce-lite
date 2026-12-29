@@ -3,6 +3,7 @@
 // Imported by admin API routes and PageService.
 
 import { nameSchema } from "@scalius/shared/name";
+import { layoutChoiceSchema } from "@scalius/shared/catalog-tree";
 import { z } from "zod";
 import {
   isValidCanonicalPath,
@@ -96,6 +97,10 @@ const pageFieldSchemas = {
   featuredImage: pageFeaturedImageSchema.nullable().optional(),
 };
 
+/** The layout it is drawn in. */
+const layoutFieldSchema = layoutChoiceSchema
+  .describe("The layout it uses: an id from dashboard.theme.layouts_list, or null for the theme's default.");
+
 /** An ISO 8601 date-time (`2026-10-21T09:30:00.000Z`), or null. */
 const publishedAtInputSchema = z.iso.datetime({ offset: true }).nullable();
 const createPublishedAtSchema = publishedAtInputSchema
@@ -120,6 +125,7 @@ export const createPageSchema = z
     hideHeader: z.boolean().default(false),
     hideFooter: z.boolean().default(false),
     hideTitle: z.boolean().default(false),
+    layout: layoutFieldSchema.default(null),
   })
   .superRefine((value, ctx) => {
     if (
@@ -179,6 +185,7 @@ export const updatePageSchema = z.object({
   hideHeader: z.boolean().optional(),
   hideFooter: z.boolean().optional(),
   hideTitle: z.boolean().optional(),
+  layout: layoutFieldSchema.optional(),
   featuredImage: pageFieldSchemas.featuredImage,
 });
 

@@ -1,8 +1,8 @@
 [
  {
   "version": 18,
-  "template": "department",
-  "style": "ink",
+  "template": "market",
+  "start": "general",
   "tokens": {
    "colors": {
     "background": "#ffffff",
@@ -258,8 +258,8 @@
  },
  {
   "version": 18,
-  "template": "department",
-  "style": "grocer",
+  "template": "daily",
+  "start": "grocery",
   "tokens": {
    "colors": {
     "background": "#ffffff",
@@ -530,8 +530,8 @@
  },
  {
   "version": 18,
-  "template": "department",
-  "style": "signal",
+  "template": "market",
+  "start": "electronics",
   "tokens": {
    "colors": {
     "background": "#ffffff",
@@ -792,7 +792,7 @@
  {
   "version": 18,
   "template": "boutique",
-  "style": "linen",
+  "start": "clothes",
   "tokens": {
    "colors": {
     "background": "#f6f4ef",
@@ -1056,7 +1056,7 @@
  {
   "version": 18,
   "template": "boutique",
-  "style": "blush",
+  "start": "beauty",
   "tokens": {
    "colors": {
     "background": "#ffffff",
@@ -1320,7 +1320,7 @@
  {
   "version": 18,
   "template": "boutique",
-  "style": "loom",
+  "start": "clothes",
   "tokens": {
    "colors": {
     "background": "#faf6ef",
@@ -1584,7 +1584,7 @@
  {
   "version": 18,
   "template": "boutique",
-  "style": "midnight",
+  "start": "clothes",
   "tokens": {
    "colors": {
     "background": "#0f0e0d",
@@ -1848,7 +1848,7 @@
  {
   "version": 18,
   "template": "one-product",
-  "style": "paper",
+  "start": "single",
   "tokens": {
    "colors": {
     "background": "#fdfcf9",
@@ -2103,7 +2103,7 @@
  {
   "version": 18,
   "template": "one-product",
-  "style": "bold",
+  "start": "single",
   "tokens": {
    "colors": {
     "background": "#ffffff",

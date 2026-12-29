@@ -201,7 +201,11 @@ const collectionJsonLd =
         ...(pagination.totalIsCapped ? {} : { numberOfItems: pagination.total }),
       })
     : null;
-settlePhotoFrame(await resolveRequestTheme(Astro, layoutData, resourceBindingContext(category, `/categories/${category.slug}`)), productsResponse);
+settlePhotoFrame(await resolveRequestTheme(Astro, layoutData, resourceBindingContext(category, `/categories/${category.slug}`), {
+  kind: "collection",
+  named: [category.layout],
+  facts: (category.children?.length ?? 0) >= 3 ? { suits: ["parent_category"] } : {},
+}), productsResponse);
 
 ---
 
@@ -270,7 +274,6 @@ settlePhotoFrame(await resolveRequestTheme(Astro, layoutData, resourceBindingCon
       currencyCode,
       listingName: category.name,
       subListings: catalogChildLinks(category),
-      listingTemplate: category.listingTemplate ?? null,
     }}
     content={!hasListingQuery && categoryContent ? { html: categoryContent, label: copy.listing.guide(category.name) } : null}
     childCategories={category.children ?? []}

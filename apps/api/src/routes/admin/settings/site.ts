@@ -13,6 +13,8 @@ import {
   resolveStorefrontAppTemplateTheme,
   resolveStorefrontPagePresetSections,
   storefrontAppTemplateCardFields,
+  storefrontThemeSections,
+  storefrontThemeSkinValues,
   withStorefrontCardFields,
   storefrontThemeTranslationsSchema,
   type StorefrontHandleLookup,
@@ -411,13 +413,9 @@ function themeAppMediaIds(theme: StorefrontThemeDocument, installations: PluginI
     for (const section of storefront.sections) put(pluginSurfaceKey(installation.pluginId, section.type), section.settings);
     for (const skin of storefront.skins) put(`skin:${pluginSurfaceKey(installation.pluginId, skin.id)}`, skin.settings);
   }
-  const placed = [
-    ...theme.pages.home,
-    ...Object.values(theme.pages.landing).flatMap((page) => page.sections),
-    ...Object.values(theme.pages.templates).flatMap((template) => template.sections),
-  ].flatMap((section) => (section.type === "app" ? [{ schema: sections.get(section.settings.app), values: section.settings.values }] : []));
-  // Unit skins name top-level images (section skins and lists never do).
-  for (const skin of Object.values(theme.apps?.skins ?? {})) {
+  const placed = storefrontThemeSections(theme).flatMap((section) => (section.type === "app" ? [{ schema: sections.get(section.settings.app), values: section.settings.values }] : []));
+  // The designs of units and layouts name top-level images (section skins and lists never do).
+  for (const skin of storefrontThemeSkinValues(theme)) {
     if (skin) placed.push({ schema: sections.get(`skin:${skin.app}`), values: skin.values });
   }
   return [...new Set(placed.flatMap(({ schema, values }) => (schema ? storefrontSettingNeeds(schema, values).mediaIds : [])))];

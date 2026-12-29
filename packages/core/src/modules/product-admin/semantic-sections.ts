@@ -30,7 +30,7 @@ import { searchTextWithNames } from "../../search";
 import { sanitizeRichText } from "../../utils/rich-text";
 import { namesLive } from "../../utils/live-refs";
 import { replaceTextRange, textChunk, textChunkColumns } from "../../utils/text-chunk";
-import { templateAssignmentSchema } from "@scalius/shared/catalog-tree";
+import { layoutChoiceSchema } from "@scalius/shared/catalog-tree";
 import {
   buildProductBundleReplaceStatements,
   buildProductContentBlockReplaceStatements,
@@ -93,7 +93,7 @@ export const productSemanticSectionSchema = z.enum([
     "variants",
     "content_blocks",
     "content_block",
-    "template",
+    "layout",
     "bundles",
     "kits",
     "page_offers",
@@ -246,10 +246,10 @@ export const productSemanticSectionPatchSchema = z.discriminatedUnion("section",
         blocks: productContentBlockInputListSchema,
     }),
     z.object({
-        section: z.literal("template"),
+        section: z.literal("layout"),
         expectedAggregateRevision: z.number().int().min(1),
         /** A product page template id from the theme, or null for the theme's default product page. */
-        pageTemplate: templateAssignmentSchema,
+        layout: layoutChoiceSchema,
     }),
     z.object({
         section: z.literal("bundles"),
@@ -347,7 +347,7 @@ export async function getProductSemanticSection(
             freeDelivery: products.freeDelivery,
             shippingProfileId: products.shippingProfileId,
             emiEligible: products.emiEligible,
-            pageTemplate: products.pageTemplate,
+            layout: products.layout,
             createdAt: products.createdAt,
             updatedAt: products.updatedAt,
             deletedAt: products.deletedAt,
@@ -395,7 +395,7 @@ export async function getProductSemanticSection(
                 freeDelivery: row.freeDelivery,
                 shippingProfileId: row.shippingProfileId ?? null,
                 emiEligible: row.emiEligible,
-                pageTemplate: row.pageTemplate,
+                layout: row.layout,
                 createdAt: row.createdAt,
                 updatedAt: row.updatedAt,
                 deletedAt: row.deletedAt,
@@ -428,12 +428,12 @@ export async function getProductSemanticSection(
         return result ? assertBoundedResult(result) : null;
     }
 
-    if (section === "template") {
+    if (section === "layout") {
         const row = await db.select({
             aggregateRevision: products.aggregateRevision,
-            pageTemplate: products.pageTemplate,
+            layout: products.layout,
         }).from(products).where(eq(products.id, productId)).get();
-        return row ? { section, aggregateRevision: row.aggregateRevision, pageTemplate: row.pageTemplate } : null;
+        return row ? { section, aggregateRevision: row.aggregateRevision, layout: row.layout } : null;
     }
 
     if (section === "bundles") {
@@ -1044,11 +1044,11 @@ export async function updateProductSemanticSection(
             throw error;
         }
     }
-    if (patch.section === "template") {
+    if (patch.section === "layout") {
         const product = await db.select({ id: products.id }).from(products).where(eq(products.id, productId)).get();
         if (!product) return null;
         return commitSectionStatements(db, productId, patch.expectedAggregateRevision, [
-            db.update(products).set({ pageTemplate: patch.pageTemplate }).where(eq(products.id, productId)),
+            db.update(products).set({ layout: patch.layout }).where(eq(products.id, productId)),
         ]);
     }
     if (patch.section === "bundles") {

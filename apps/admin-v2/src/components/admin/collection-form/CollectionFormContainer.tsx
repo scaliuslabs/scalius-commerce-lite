@@ -24,6 +24,8 @@ import { collectionQueryOptions, type CollectionDetail } from "~/lib/api-query-o
 import { queryKeys } from "~/lib/query-keys";
 import { StatusBadge } from "../resource/StatusBadge";
 import { CollectionContentSection } from "./CollectionContentSection";
+import { FormField } from "~/components/ui/form";
+import { LayoutCard } from "../layouts/LayoutCard";
 import { LayoutSettingsSection } from "./LayoutSettingsSection";
 import { ProductSelectionSection } from "./ProductSelectionSection";
 import {
@@ -65,6 +67,7 @@ export function collectionFormValues(collection: CollectionDetail) {
     canonicalPath: collection.canonicalPath,
     noIndex: collection.noIndex,
     excludeFromSitemap: collection.excludeFromSitemap,
+    layout: collection.layout,
     metaTitle: collection.metaTitle,
     metaDescription: collection.metaDescription,
     config: { ...config, categoryIds: sortedUniqueStrings(config.categoryIds) },
@@ -106,6 +109,7 @@ export function CollectionForm({
       canonicalPath: null,
       noIndex: false,
       excludeFromSitemap: false,
+      layout: null,
       metaTitle: null,
       metaDescription: null,
       ...defaultValues,
@@ -289,6 +293,14 @@ export function CollectionForm({
           knownProducts={knownProducts}
           selectedCategoryIds={selectedSource === "dynamic" ? selectedCategoryIds : []}
           onProductDiscovered={rememberProduct}
+          layout={(
+            <FormField control={form.control} name="layout" render={({ field }) => (
+              <LayoutCard
+                kind="collection" value={(canSave ? field.value : defaultValues?.layout) ?? null} onChange={field.onChange} readOnly={!canSave}
+                path={defaultValues?.id && defaultValues.isActive ? `/collections/${defaultValues.id}` : null}
+              />
+            )} />
+          )}
         />
       </div>
     </FormContainer>

@@ -12,3 +12,5 @@ export const storefrontLayoutIdSchema = LAYOUT_ID.refine((id) => id !== STOREFRO
 export const storefrontLayoutChoiceSchema = LAYOUT_ID;
 /** The most facts a product layout may ask for (`fewFacts`). */
 export const STOREFRONT_FEW_FACTS_MAX = 20;
+/** The most named layouts a document holds: the merchant's, the changed ready-made ones and those a theme brought. */
+export const STOREFRONT_LAYOUTS_MAX = 60;
