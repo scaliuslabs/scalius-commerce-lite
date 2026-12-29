@@ -2,10 +2,13 @@
 """The storefront's font files (*.woff2 beside this script), cut from the fontsource packages.
 
 Every family is under the SIL Open Font Licence, none with a reserved name: OFL-*.txt here.
-A file holds one script, without hinting (half of Hind Siliguri), so a page fetches only the letters it shows.
+A file holds one script, without hinting (half of Hind Siliguri), so a page fetches only the letters it shows. What
+stands in its place is one line of program (`smooth`): Chrome on Linux fits the letters of a font without any to whole
+pixels by itself, and sets them unevenly ("Pres s Glas s").
 Two things the sources lack are added:
-  - `tnum` for Hind Siliguri: digits of one width, Latin and Bangla, so a price under a price and a running
-    countdown stand still (`font-variant-numeric: tabular-nums`);
+  - `tnum` for Hind Siliguri's Latin digits, one width each, so sums under each other and a running count stand still
+    (`font-variant-numeric: tabular-nums`). Not for its Bangla ones: they differ by a third (0.49 to 0.69 em), so even
+    ones look letter-spaced;
   - a wider space in Anek Bangla 800, whose own (0.16 em) lets two words of a title run together.
 
   npm pack @fontsource/hind-siliguri@5.3.0 @fontsource/tiro-bangla@5.3.1 @fontsource/anek-bangla@5.3.0 @fontsource-variable/figtree@5.3.0
@@ -19,9 +22,10 @@ import sys
 
 from fontTools import subset
 from fontTools.otlLib import builder as otl
-from fontTools.ttLib import TTFont
+from fontTools.ttLib import TTFont, newTable
 from fontTools.ttLib.tables import otTables
 from fontTools.ttLib.tables._g_l_y_f import Glyph, GlyphComponent
+from fontTools.ttLib.tables.ttProgram import Program
 from fontTools.varLib import instancer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -41,7 +45,7 @@ def source(folder, family, script, weight):
 
 
 def even_digits(font, first):
-    """Digits of one width, as wide as the widest, behind `tnum`."""
+    """Ten digits from `first` on, of one width, as wide as the widest, behind `tnum`."""
     cmap, glyf, hmtx = font.getBestCmap(), font["glyf"], font["hmtx"]
     digits = [cmap[code] for code in range(first, first + 10)]
     width = max(hmtx[name][0] for name in digits)
@@ -91,6 +95,15 @@ def even_digits(font, first):
     table.FeatureList.FeatureCount = len(new)
 
 
+def smooth(font):
+    """Smooth at every size: no pixel fitting, only a stroke too thin for a pixel is kept."""
+    font["gasp"] = newTable("gasp")
+    font["gasp"].gaspRange = {0xFFFF: 0x000F}
+    font["prep"] = newTable("prep")
+    font["prep"].program = Program()
+    font["prep"].program.fromBytecode([0xB8, 0x01, 0xFF, 0x85, 0xB0, 0x04, 0x8D])
+
+
 def cut(folder, family, weight, script):
     path = source(folder, family, script, weight)
     if not path:
@@ -108,13 +121,14 @@ def cut(folder, family, weight, script):
             name = font.getBestCmap().get(code)
             if name:
                 font["hmtx"][name] = (round(font["head"].unitsPerEm * 0.22), 0)
-    if family == "hind-siliguri" and script != "latin-ext":
-        even_digits(font, 0x30 if script == "latin" else 0x9E6)
+    if family == "hind-siliguri" and script == "latin":
+        even_digits(font, 0x30)
     cutter = subset.Subsetter(options)
     cutter.populate(unicodes=subset.parse_unicodes(LATIN) if script == "latin" else list(font.getBestCmap()))
     cutter.subset(font)
     if family == "figtree":
         font = instancer.instantiateVariableFont(font, {"wght": (400, 400, 600)})
+    smooth(font)
     target = os.path.join(HERE, f"{family}-{script}-{weight}.woff2")
     subset.save_font(font, target, options)
     print(f"{os.path.basename(target)}: {os.path.getsize(path)} -> {os.path.getsize(target)}")

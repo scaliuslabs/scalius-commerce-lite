@@ -476,4 +476,3 @@ export function ProductPageSketch({ layout }: { layout: StorefrontGalleryRendere
     </Sketch>
   );
 }
-
