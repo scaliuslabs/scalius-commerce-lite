@@ -378,7 +378,7 @@ export function GlobalSearchDialog({ nav, canOpen, goKeys, open, onOpenChange }:
             placeholder={t("searchPlaceholder")}
             end={(
               <DialogClose asChild>
-                <Button variant="link" size="sm" className="-me-2.5 hidden shrink-0 max-sm:inline-flex pointer-coarse:inline-flex">
+                <Button variant="link" size="sm" className="hidden shrink-0 max-sm:inline-flex pointer-coarse:inline-flex">
                   {resourceT("cancel")}
                 </Button>
               </DialogClose>

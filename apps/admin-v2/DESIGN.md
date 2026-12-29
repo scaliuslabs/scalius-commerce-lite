@@ -94,7 +94,7 @@ One word per thing, in everything a merchant or a buyer reads (a test refuses th
 
 | Need | Use |
 | --- | --- |
-| Action | `Button`. Variants: `default` primary, `outline` secondary, `secondary` neutral, `ghost` tertiary and icon, `link` plain, `destructive` critical. Sizes (touch / from `sm` with a mouse): `default` 44/36px, `sm` 44/32, `lg` 44, `icon` 44/36, `icon-sm` 44/28. |
+| Action | `Button`. Variants: `default` primary, `outline` secondary, `secondary` neutral, `ghost` tertiary and icon, `link` plain, without a box, so its words line up with the card's edge at either side (never a negative margin), `destructive` critical. Sizes (touch / from `sm` with a mouse): `default` 44/36px, `sm` 44/32, `lg` 44, `icon` 44/36, `icon-sm` 44/28. |
 | Section | `Card` with `CardHeader`, `CardTitle`, `CardDescription`, `CardContent`, `CardFooter`. A section with one line to say is a `CardRow` (title, muted note, action; a body only when it has one), never a card with room to spare. A page's short optional sections share one card in `CardRows`. |
 | Status | `Badge`: `default` (strong) only for counts, the tone variants per the status table below |
 | Page message | `Alert`, with a tone variant |
