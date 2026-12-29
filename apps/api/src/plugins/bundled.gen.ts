@@ -12,7 +12,7 @@ export const BUNDLED_PLUGINS: Readonly<Record<string, BundledPluginEntry>> = {
   },
   "scalius.noor": {
     version: "2.1.0",
-    sha256: "acc68566cf76e4b0dd82a1960379c3ddeb966dcbe9775b0a34f9b14eeaabec39",
+    sha256: "0c4f985ccccd1180d589d38bddf66253d146bd2df4b2cf403c033ae36d39e73b",
     draws: {"noor_hero":["eyebrow"],"noor_products_tabs":["eyebrow","text","cta"],"noor_products_grid":["eyebrow","text","cta"],"noor_products_rail":["eyebrow","text","cta"],"noor_tiles_categories":["eyebrow","text","cta"],"noor_tiles_cards":["eyebrow","text","cta"],"noor_promo_tiles":["heading","eyebrow","text","cta"],"noor_look":["eyebrow","text","cta"],"noor_sale":["eyebrow","text","cta"],"noor_promises":["heading","eyebrow","text"],"noor_story":["eyebrow","cta"],"noor_text":["eyebrow","cta"],"noor_specifications":["eyebrow","text"],"noor_faq":["eyebrow","text","cta"],"noor_signup":["eyebrow"]},
     load: () => import("../../../../plugins/noor/src/index"),
   },
