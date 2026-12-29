@@ -505,36 +505,20 @@ export type MarketPresence = {
 };
 
 export type StorefrontThemeDocument = {
-    version: 17;
-    template: 'department' | 'boutique' | 'one-product';
-    style: 'ink' | 'grocer' | 'signal' | 'linen' | 'blush' | 'loom' | 'midnight' | 'paper' | 'bold';
+    version: 18;
+    template: 'market' | 'daily' | 'simple' | 'boutique' | 'one-product';
+    start: 'general' | 'electronics' | 'parts' | 'books' | 'wholesale' | 'grocery' | 'pharmacy' | 'household' | 'small' | 'food' | 'services' | 'codes' | 'tickets' | 'clothes' | 'shoes' | 'beauty' | 'baby' | 'single';
     tokens: {
         colors: StorefrontThemeColors;
         colorScheme: 'light' | 'dark' | 'system';
         darkColors: StorefrontThemeColors | null;
         colorSchemeToggle: boolean;
-        typography: 'retail' | 'market' | 'editorial' | 'fresh' | 'beauty' | 'heritage' | 'tech' | 'bilingual';
-        typeScale: 'standard' | 'display';
-        headingCase: 'sentence' | 'uppercase';
-        density: 'dense' | 'compact' | 'comfortable' | 'airy';
-        radius: 'square' | 'subtle' | 'rounded';
-        buttonShape: 'radius' | 'pill';
-        surface: 'flat' | 'hairline';
+        typography: 'plain' | 'modern' | 'book' | 'poster';
+        radius: 'sharp' | 'soft' | 'round';
+        grid: 'shelf' | 'basket' | 'rows' | 'menu' | 'wall' | 'gallery';
+        cardSize: 'small' | 'normal' | 'large';
         imageRatio: 'auto' | 'square' | 'portrait' | 'phone' | 'landscape';
-        imageFit: 'contain' | 'cover';
         headerTone: 'light' | 'dark' | 'brand';
-        pagePaint?: {
-            kind: 'color';
-            color: 'background' | 'foreground' | 'card' | 'card-foreground' | 'popover' | 'popover-foreground' | 'primary' | 'primary-foreground' | 'secondary' | 'secondary-foreground' | 'muted' | 'muted-foreground' | 'accent' | 'accent-foreground' | 'destructive' | 'destructive-foreground' | 'border' | 'input';
-        } | {
-            kind: 'linear';
-            angle: number;
-            stops: Array<'background' | 'foreground' | 'card' | 'card-foreground' | 'popover' | 'popover-foreground' | 'primary' | 'primary-foreground' | 'secondary' | 'secondary-foreground' | 'muted' | 'muted-foreground' | 'accent' | 'accent-foreground' | 'destructive' | 'destructive-foreground' | 'border' | 'input'>;
-        } | {
-            kind: 'radial';
-            at: 'top' | 'center' | 'bottom';
-            stops: Array<'background' | 'foreground' | 'card' | 'card-foreground' | 'popover' | 'popover-foreground' | 'primary' | 'primary-foreground' | 'secondary' | 'secondary-foreground' | 'muted' | 'muted-foreground' | 'accent' | 'accent-foreground' | 'destructive' | 'destructive-foreground' | 'border' | 'input'>;
-        };
     };
     brand: {
         logo: string | null;
@@ -875,20 +859,13 @@ export type StorefrontThemeDocument = {
 export type StorefrontThemeColors = {
     background: string;
     foreground: string;
-    card: string;
-    'card-foreground': string;
-    popover: string;
-    'popover-foreground': string;
     primary: string;
     'primary-foreground': string;
-    secondary: string;
-    'secondary-foreground': string;
     muted: string;
     'muted-foreground': string;
     accent: string;
     'accent-foreground': string;
     destructive: string;
-    'destructive-foreground': string;
     border: string;
     input: string;
 };
@@ -69136,9 +69113,9 @@ export type PostApiV1AdminSettingsThemeTemplateData = {
         basePublishedRevision: number;
         template: string;
         /**
-         * A built-in look's style; its first when left out.
+         * What the shop sells (a built-in template's start): the few values those goods need beyond the template's own. Left out: the template as it is.
          */
-        style?: 'ink' | 'grocer' | 'signal' | 'linen' | 'blush' | 'loom' | 'midnight' | 'paper' | 'bold';
+        start?: 'general' | 'electronics' | 'parts' | 'books' | 'wholesale' | 'grocery' | 'pharmacy' | 'household' | 'small' | 'food' | 'services' | 'codes' | 'tickets' | 'clothes' | 'shoes' | 'beauty' | 'baby' | 'single';
     };
     path?: never;
     query?: never;
