@@ -20,7 +20,7 @@ import {
   type StorefrontProductCard,
 } from "@scalius/plugin-sdk/storefront";
 import { ICON_NAMES, Icon, type IconName } from "../icons";
-import { Empty, Section, SectionHead, Stars, choice, cx, digits, hand, percent, ratingLabel, ratingValue, reviewCount, saleBadge, text, type Context } from "../ui";
+import { Empty, Section, SectionHead, Stars, choice, cx, digits, hand, ratingLabel, ratingValue, reviewCount, saleBadge, text, type Context } from "../ui";
 import { Countdown, countdownEnd } from "./commerce";
 
 function iconOf(value: unknown): IconName {
@@ -35,12 +35,6 @@ function phoneHref(value: string | null): string | null {
 function whatsappHref(value: string | null): string | null {
   const digits = (value ?? "").replace(/\D/g, "");
   return digits.length >= 8 ? `https://wa.me/${digits}` : null;
-}
-
-function Savings({ product, context }: { product: StorefrontProductCard; context: Context }) {
-  if (!product.compareAt || product.compareAt.amountMinor <= product.price.amountMinor) return null;
-  const off = percent(context, product.percentOff ?? 0);
-  return <span class="noor-save">{t(context, { en: `Save ${off}`, bn: `${off} ছাড়` })}</span>;
 }
 
 // ── Product hero ─────────────────────────────────────────────────────────
@@ -79,9 +73,9 @@ export function LandingHero({ settings, context, instanceId }: SectionProps<Land
         <Island name="slideshow" hydrate="visible" props={{ autoplay: false }} class="noor-lhero-gallery">
           <ul class="noor-lhero-photos" data-track tabindex="0" aria-label={t(context, { en: "Photos", bn: "ছবি" })}>
             {photos.map((photo, index) => (
-              <li data-slide id={`noor-${instanceId}-photo-${index}`}>
+              <li class="noor-table" data-slide id={`noor-${instanceId}-photo-${index}`}>
                 <Image image={photo} sizes="(min-width: 900px) 46vw, 100vw" loading={index === 0 ? "eager" : "lazy"}
-                  alt={index === 0 ? product.title : photo.alt} class="noor-cover" />
+                  alt={index === 0 ? product.title : photo.alt} class="noor-photo" />
               </li>
             ))}
           </ul>
@@ -98,7 +92,7 @@ export function LandingHero({ settings, context, instanceId }: SectionProps<Land
           ) : null}
         </Island>
         <div class="noor-lhero-info">
-          {text(settings.badge) ? <p class="noor-pill" {...editable(context, "badge")}>{settings.badge}</p> : null}
+          {text(settings.badge) ? <p class="noor-eyebrow" {...editable(context, "badge")}>{settings.badge}</p> : null}
           <h1 class={cx("noor-h1", hand(text(settings.heading) ?? product.title))} {...editable(context, "heading")}>{text(settings.heading) ?? product.title}</h1>
           {product.rating ? (
             <p class="noor-rating-line">
@@ -106,18 +100,16 @@ export function LandingHero({ settings, context, instanceId }: SectionProps<Land
               <span>{ratingValue(context, product.rating.average)} · {reviewCount(context, product.rating.count)}</span>
             </p>
           ) : null}
-          <div class="noor-lhero-price">
-            <Price price={product.price} compareAt={product.compareAt} from={product.priceVaries} context={context} class="noor-price is-large" />
-            <Savings product={product} context={context} />
-          </div>
+          <Price price={product.price} compareAt={product.compareAt} from={product.priceVaries} context={context} class="noor-price is-large" />
           {text(settings.text) ? <p class="noor-lede" {...editable(context, "text")}>{settings.text}</p> : null}
-          {points.length > 0 ? <ul class="noor-checks">{points.map((point) => <li><Icon name="check" size={18} />{point}</li>)}</ul> : null}
+          {points.length > 0 ? <ul class="noor-points">{points.map((point) => <li>{point}</li>)}</ul> : null}
+          {/* Words about time stand only beside an end the merchant set. */}
           {end ? (
             <div class="noor-lhero-timer">
-              <p class="noor-urgency" {...editable(context, "urgency")}>{text(settings.urgency) ?? t(context, { en: "Offer ends in", bn: "অফার শেষ হবে" })}</p>
+              <p class="noor-eyebrow" {...editable(context, "urgency")}>{text(settings.urgency) ?? t(context, { en: "Offer ends in", bn: "অফার শেষ হবে" })}</p>
               <Countdown end={end} context={context} size="s" />
             </div>
-          ) : text(settings.urgency) ? <p class="noor-urgency" {...editable(context, "urgency")}>{settings.urgency}</p> : null}
+          ) : null}
           {product.soldOut ? (
             <p class="noor-soldout">{t(context, { en: "Sold out for now", bn: "আপাতত স্টক শেষ" })}</p>
           ) : (
@@ -133,7 +125,7 @@ export function LandingHero({ settings, context, instanceId }: SectionProps<Land
               ) : null}
             </div>
           )}
-          <p class="noor-cod-line"><Icon name="check" size={18} />{t(context, { en: "See the full total before you order", bn: "অর্ডার দেওয়ার আগে মোট কত লাগবে দেখে নিন" })}</p>
+          <p class="noor-eyebrow">{t(context, { en: "See the full total before you order", bn: "অর্ডার দেওয়ার আগে মোট কত লাগবে দেখে নিন" })}</p>
         </div>
       </div>
     </Section>
@@ -159,7 +151,7 @@ export function LandingFeatures({ settings, context }: SectionProps<LandingFeatu
   const style = choice(settings.style, ["cards", "rows", "steps"] as const, "cards");
   return (
     <Section name="features" tone={settings.tone} space={settings.spacing}>
-      <SectionHead eyebrow={text(settings.eyebrow)} heading={text(settings.heading)} body={text(settings.text)} align="center" context={context} />
+      <SectionHead eyebrow={text(settings.eyebrow)} heading={text(settings.heading)} body={text(settings.text)} context={context} />
       {style === "rows" ? (
         <ul class="noor-rows">
           {items.map((item, index) => (
@@ -180,15 +172,15 @@ export function LandingFeatures({ settings, context }: SectionProps<LandingFeatu
                 ? <span class="noor-step" aria-hidden="true">{digits(context, index + 1)}</span>
                 : item.image
                   ? <span class="noor-feature-photo"><Image image={item.image} sizes="(min-width: 768px) 25vw, 50vw" class="noor-cover" alt="" /></span>
-                  : <span class="noor-feature-icon"><Icon name={iconOf(item.icon)} size={22} /></span>}
-              <h3 class="noor-h4">{item.title}</h3>
+                  : <Icon name={iconOf(item.icon)} size={24} />}
+              <h3>{item.title}</h3>
               {text(item.text) ? <p>{item.text}</p> : null}
             </li>
           ))}
         </ol>
       )}
       {text(settings.cta_label) ? (
-        <Island name="landing-link" hydrate="idle" class="noor-actions-row is-center">
+        <Island name="landing-link" hydrate="idle" class="noor-actions-row">
           <a class="noor-btn is-solid" data-noor-order-link hidden><span {...editable(context, "cta_label")}>{settings.cta_label}</span><Icon name="arrow" size={16} /></a>
         </Island>
       ) : null}
@@ -221,44 +213,35 @@ export function LandingOrder({ settings, context, instanceId }: SectionProps<Lan
   const orderAnchor = `noor-order-${instanceId}`;
   return (
     <Section name="order" tone={settings.tone} space="m" id={orderAnchor}>
-      <SectionHead eyebrow={text(settings.eyebrow)} heading={text(settings.heading) ?? t(context, { en: "Place your order", bn: "অর্ডার করতে নিচের ফর্মটি পূরণ করুন" })}
-        body={text(settings.text)} align="center" context={context} />
-      {product.soldOut ? (
-        <p class="noor-soldout is-center">{t(context, { en: "Sold out for now. Please check back soon.", bn: "আপাতত স্টক শেষ। শিগগিরই আবার দেখুন।" })}</p>
-      ) : (
-        <div class="noor-order" data-noor-order-product={product.id}>
-          <aside class="noor-order-summary" aria-label={t(context, { en: "Your order", bn: "আপনার অর্ডার" })}>
-            <div class="noor-order-product">
-              {product.image ? <Image image={product.image} sizes="96px" alt="" class="noor-order-thumb" /> : null}
-              <div>
-                <p class="noor-order-name">{product.title}</p>
-                <div class="noor-order-price">
-                  <Price price={product.price} compareAt={product.compareAt} from={product.priceVaries} context={context} class="noor-price" />
-                  <Savings product={product} context={context} />
-                </div>
-              </div>
+      <div class="noor-order" data-noor-order-product={product.soldOut ? undefined : product.id}>
+        <div class="noor-order-side">
+          <SectionHead eyebrow={text(settings.eyebrow)} heading={text(settings.heading) ?? t(context, { en: "Place your order", bn: "অর্ডার করতে নিচের ফর্মটি পূরণ করুন" })}
+            body={text(settings.text)} context={context} />
+          <div class="noor-order-product">
+            {product.image ? <span class="noor-table"><Image image={product.image} sizes="96px" alt="" class="noor-photo" /></span> : null}
+            <div>
+              <p class="noor-order-name">{product.title}</p>
+              <Price price={product.price} compareAt={product.compareAt} from={product.priceVaries} context={context} class="noor-price" />
             </div>
-            {assurances.length > 0 ? <ul class="noor-assure">
-              {assurances.map((item) => <li><Icon name={iconOf(item.icon)} size={18} /><span>{item.text}</span></li>)}
-            </ul> : null}
-            {call ? (
-              <a class="noor-order-call" href={call}>
-                <Icon name="phone" size={18} />
-                <span><small>{t(context, { en: "Prefer to call?", bn: "কল করে অর্ডার করতে চান?" })}</small>{settings.phone}</span>
-              </a>
-            ) : null}
-          </aside>
-          <div class="noor-order-form">
-            <OrderForm product={product} maxQuantity={settings.max_quantity} submitLabel={text(settings.submit_label) ?? undefined} />
           </div>
+          {assurances.length > 0 ? <ul class="noor-assure">
+            {assurances.map((item) => <li><Icon name={iconOf(item.icon)} size={20} /><span>{item.text}</span></li>)}
+          </ul> : null}
+          {call ? (
+            <a class="noor-order-call" href={call}>
+              <Icon name="phone" size={20} />
+              <span>{t(context, { en: "Prefer to call?", bn: "কল করে অর্ডার করতে চান?" })} <strong>{digits(context, settings.phone!)}</strong></span>
+            </a>
+          ) : null}
         </div>
-      )}
+        {product.soldOut
+          ? <p class="noor-soldout">{t(context, { en: "Sold out for now. Please check back soon.", bn: "আপাতত স্টক শেষ। শিগগিরই আবার দেখুন।" })}</p>
+          : <div class="noor-order-form"><OrderForm product={product} maxQuantity={settings.max_quantity} submitLabel={text(settings.submit_label) ?? undefined} /></div>}
+      </div>
       {settings.sticky_bar && !product.soldOut ? (
         <Island name="landing-bar" hydrate="idle" props={{ target: orderAnchor }} class="noor-bar">
           <div class="noor-bar-inner">
-            <div class="noor-bar-price">
-              <Price price={product.price} compareAt={product.compareAt} from={product.priceVaries} context={context} class="noor-price" />
-            </div>
+            <Price price={product.price} compareAt={product.compareAt} from={product.priceVaries} context={context} class="noor-price" />
             <a class="noor-btn is-solid" href={`#${orderAnchor}`}>{barLabel}<Icon name="arrow" size={16} /></a>
           </div>
         </Island>

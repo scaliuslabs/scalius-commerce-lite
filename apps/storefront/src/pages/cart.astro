@@ -187,6 +187,7 @@ const noDelivery = physicalDelivery ? "" : noDeliveryText(
 const giftCopy = giftCardCheckoutCopy(copy);
 // The store's terms where this page places the order (cash): the sentence, or the required box.
 const agreement = termsAgreement({ required: checkoutConfig.requireTermsAcceptance, policies: layoutData?.policies, copy });
+const guestsRefused = checkoutConfig.guestCheckoutEnabled === false;
 const [existingCheckoutMessageBefore, existingCheckoutMessageAfter = ""] =
   copy.existingCheckoutMessage.split("{orderId}", 2);
 
@@ -486,9 +487,12 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
     <h1 class="sr-only">{copy.pageTitle}</h1>
     <CartPageLayout plan={cartPlan}>
       <Fragment slot="progress">
-    <div class="group-data-[cart-state=empty]:hidden" data-part="progress">
-      <CheckoutProgress current="information" paymentRequired={!codOnly} paymentStepMayHide={codPlaceable && !codOnly} copy={copy} />
-    </div>
+    {/* A store that takes cash alone has one step, this page: no row of steps to read. */}
+    {!codOnly && (
+      <div class="group-data-[cart-state=empty]:hidden" data-part="progress">
+        <CheckoutProgress current="information" paymentStepMayHide={codPlaceable} copy={copy} />
+      </div>
+    )}
       </Fragment>
       <Fragment slot="notices">
     {
@@ -568,10 +572,12 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
           aria-controls="orderSummaryBody"
           aria-expanded="false"
           data-part="fold-toggle"
-          class="mb-3 flex min-h-12 w-full items-center justify-between gap-3 rounded-control border border-border bg-card px-4 py-3 text-start text-sm font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring lg:hidden group-data-[cart-state=empty]:hidden"
+          class="flex min-h-12 w-full items-center justify-between gap-3 rounded-control border border-border bg-card px-4 py-2 text-start text-sm font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring group-data-[summary=open]:mb-3 lg:hidden group-data-[cart-state=empty]:hidden"
         >
           <span class="flex items-center gap-1.5">
-            <span class="group-data-[summary=open]:hidden">{foldWords.show}</span>
+            <span class="group-data-[summary=open]:hidden group-data-cart-needs:hidden">{foldWords.show}</span>
+            {/* Lines that need fixing: the cart script's words for them stand here until they are fixed (lib/cart/client.ts). */}
+            <span class="hidden text-xs text-destructive group-data-cart-needs:line-clamp-2 group-data-[summary=open]:hidden!" data-fold-needs></span>
             <span class="hidden group-data-[summary=open]:inline">{foldWords.hide}</span>
             <svg class="size-4 shrink-0 transition-transform group-data-[summary=open]:rotate-180" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
               <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.17l3.71-3.94a.75.75 0 1 1 1.08 1.04l-4.25 4.5a.75.75 0 0 1-1.08 0l-4.25-4.5a.75.75 0 0 1 .02-1.06Z" clip-rule="evenodd" />
@@ -581,12 +587,12 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
         </button>
         {/* Phones: the lines that need the buyer's choice (an app input that needs a decision, a refused
             answer), drawn by the line-input controls above the folded summary, editable without unfolding it. */}
-        <div class="mb-3 lg:hidden group-data-[summary=open]:hidden group-data-[cart-state=empty]:hidden" data-cart-line-decisions hidden></div>
+        <div class="mt-3 lg:hidden group-data-[summary=open]:hidden group-data-[cart-state=empty]:hidden" data-cart-line-decisions hidden></div>
       </Fragment>
       <Fragment slot="linesHeader">
           {/* Inside the card by default; above it (`heading-above`), on what the lines stand on. The intro, when the theme writes one, sits under the heading. */}
           <div
-            class={headingAbove ? "flex flex-wrap items-end justify-between gap-x-4 gap-y-2" : "flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3"}
+            class={headingAbove ? "flex flex-wrap items-end justify-between gap-x-4 gap-y-2" : "flex flex-wrap items-center justify-between gap-x-2 border-b border-border px-(--part-room,1rem) py-2 sm:py-3"}
             data-part={headingAbove ? "lines-header" : undefined}
           >
             {linesIntro ? (
@@ -601,7 +607,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
             )}
             <a
               href="/"
-              class="inline-flex min-h-11 items-center gap-1.5 rounded-button px-2 text-sm font-medium text-foreground underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring group-data-[cart-state=empty]:hidden sm:min-h-9"
+              class="-mx-1 inline-flex min-h-11 items-center gap-1 rounded-button px-1 text-sm font-medium text-foreground underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring group-data-[cart-state=empty]:hidden sm:min-h-9"
               data-part="lines-continue"
             >
               <Icon name="chevron-left" class="size-4" aria-hidden="true" />
@@ -612,7 +618,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
       <Fragment slot="lines">
           {/* Loading skeleton at a cart line's size; the real lines render
               hidden underneath and appear together with the summary. */}
-          <div class="hidden p-4 group-data-[cart-state=loading]:block" data-part="lines-loading" data-cart-loading>
+          <div class="hidden p-(--part-room,1rem) group-data-[cart-state=loading]:block" data-part="lines-loading" data-cart-loading>
             <p class="sr-only" role="status">{copy.cartLoadingText}</p>
             <div class="flex gap-3 py-2" aria-hidden="true" data-cart-loading-line>
               <div class="theme-skeleton size-20 shrink-0"></div>
@@ -628,7 +634,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
               The cart script replaces them with the checked lines. */}
           <script is:inline set:html={CART_LOADING_LINES_SCRIPT} />
           <div
-            class="min-h-24 p-4 group-data-[cart-state=loading]:hidden group-data-[cart-state=empty]:hidden"
+            class="min-h-24 p-(--part-room,1rem) group-data-[cart-state=loading]:hidden group-data-[cart-state=empty]:hidden"
             id="cartItems"
             aria-busy="true"
             data-part="lines-list"
@@ -650,7 +656,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
             <div class="mt-6 flex flex-col items-center justify-center gap-2 sm:flex-row" data-cart-empty-actions>
               <a
                 href="/"
-                class="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-button text-primary-foreground bg-primary hover:bg-primary-hover"
+                class="inline-flex min-h-11 items-center border border-transparent px-5 py-2 text-sm font-medium rounded-button text-primary-foreground bg-primary hover:bg-primary-hover"
                 data-cart-empty-continue
               >
                 <svg class="-ms-1 me-2 h-5 w-5" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
@@ -661,7 +667,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
             </div>
           </div>
           {/* Clear cart is here, not in the drawer (one action there); lib/cart/client.ts offers Undo. */}
-          <div class="hidden px-4 pb-3 text-end group-data-[cart-state=items]:block" data-part="lines-clear">
+          <div class="hidden px-(--part-room,1rem) pb-3 text-end group-data-[cart-state=items]:block" data-part="lines-clear">
             <button
               type="button"
               id="clearCartButton"
@@ -692,6 +698,8 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
               <span class="group-data-[delivery-mode=pickup]:hidden">{copy.shippingText}</span>
               <span class="hidden group-data-[delivery-mode=pickup]:inline">{copy.deliveryModePickupText}</span>
               <span id="shippingCost" class="text-end font-medium tabular-nums text-foreground">—</span>
+              {/* What an unknown price waits for, in place of the dash (the styles below pick it): the city, then the thana. */}
+              {shipsToBangladesh && ["city", "zone"].map((level) => <span class="hidden" data-delivery-waits={level}>{level === "city" ? copy.selectCityPlaceholder : copy.selectZonePlaceholder}</span>)}
             </div>
             <p id="shippingProgress" class="hidden text-sm text-primary" role="status"></p>
             <div id="discountLines" class="space-y-1" data-summary-row="discount"></div>
@@ -783,28 +791,23 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
           />
       </Fragment>
       <Fragment slot="details">
-        <div id="checkoutSignInPrompt" class="mb-3" data-part="details-sign-in" data-account-required={checkoutConfig.guestCheckoutEnabled === false ? "true" : "false"}>
-          <button
-            type="button"
-            data-open-auth="sign_in"
-            data-control="action"
-            class="flex min-h-11 w-full items-center justify-between gap-3 rounded-button border border-border bg-card px-4 py-3 text-start text-sm text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-          >
-            <span class="font-medium">
-              {checkoutConfig.guestCheckoutEnabled === false
-                ? copy.signInToCheckoutText
-                : copy.signInPromptText}
-            </span>
-            <Icon name="chevron-right" class="size-4 shrink-0" aria-hidden="true" />
-          </button>
-        </div>
+        {/* No guests: signing in is the one thing to do here. With guests it is a quiet link beside "Contact" (below). */}
+        {guestsRefused && (
+          <div id="checkoutSignInPrompt" class="mb-3" data-part="details-sign-in" data-account-required="true">
+            <button
+              type="button"
+              data-open-auth="sign_in"
+              class="flex min-h-12 w-full items-center justify-center rounded-button bg-primary px-4 py-2 text-base font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            >{copy.signInToCheckoutText}</button>
+          </div>
+        )}
 
         <div
           id="checkoutFormCard"
           data-part="details-form"
           class:list={[
             "rounded-card border border-border bg-card p-4 sm:p-5",
-            { hidden: checkoutConfig.guestCheckoutEnabled === false },
+            { hidden: guestsRefused },
           ]}
         >
           <form
@@ -834,27 +837,20 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
             />
 
             <section aria-labelledby="contactHeading" class="space-y-3" data-part="contact">
-              <h2 id="contactHeading" class="text-base font-semibold text-foreground">{copy.contactHeadingText}</h2>
+              <div class="flex flex-wrap items-center justify-between gap-x-4">
+                <h2 id="contactHeading" class="text-base font-semibold text-foreground">{copy.contactHeadingText}</h2>
+                {!guestsRefused && (
+                  <div id="checkoutSignInPrompt" data-part="details-sign-in" data-account-required="false">
+                    <button
+                      type="button"
+                      data-open-auth="sign_in"
+                      class="-my-2 inline-flex min-h-11 items-center rounded-button text-start text-sm font-medium text-foreground underline underline-offset-4 hover:no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                    >{copy.signInPromptText}</button>
+                  </div>
+                )}
+              </div>
               <div class="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label for="customerName" class={labelClass} data-part="field-label">
-                    {copy.customerNameLabel}
-                    <span aria-hidden="true" class="ms-0.5 text-destructive">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    id="customerName"
-                    name="customerName"
-                    autocomplete="name"
-                    aria-required="true"
-                    aria-describedby="customerName-error"
-                    maxlength="100"
-                    placeholder={copy.customerNamePlaceholder}
-                    class={fieldClass}
-                  />
-                  <p id="customerName-error" class={errorClass} role="alert"></p>
-                </div>
-
+                {/* The phone first: it opens the number pad, and the courier's call decides the delivery. */}
                 <div>
                   <CheckoutPhoneField
                     label={copy.customerPhoneLabel}
@@ -880,6 +876,25 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
                     }}
                     optional={phoneOptionalForDigital ? { label: copy.customerPhoneOptionalLabel, help: copy.customerPhoneOptionalHelp } : undefined}
                   />
+                </div>
+
+                <div>
+                  <label for="customerName" class={labelClass} data-part="field-label">
+                    {copy.customerNameLabel}
+                    <span aria-hidden="true" class="ms-0.5 text-destructive">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    id="customerName"
+                    name="customerName"
+                    autocomplete="name"
+                    aria-required="true"
+                    aria-describedby="customerName-error"
+                    maxlength="100"
+                    placeholder={copy.customerNamePlaceholder}
+                    class={fieldClass}
+                  />
+                  <p id="customerName-error" class={errorClass} role="alert"></p>
                 </div>
 
                 {
@@ -997,6 +1012,19 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
                 labelClass={labelClass}
                 fieldClass={fieldClass}
               />
+              {/* City and thana first: two picks from a list, and the delivery price is known before the street is typed. */}
+              {shipsToBangladesh && (
+                <div data-country-block={shipsAbroad ? "BD" : undefined}>
+                  <LocationFields
+                    cities={cities}
+                    copy={copy}
+                    showAreaField={lang.fieldVisibility.showAreaField}
+                    errorId="shippingLocationError"
+                  />
+                  <p id="shippingLocationError" class={errorClass} role="alert"></p>
+                </div>
+              )}
+
               <div>
                 <label for="shippingAddress" class={labelClass} data-part="field-label">
                   {copy.shippingAddressLabel}
@@ -1012,22 +1040,11 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
                   aria-describedby="shippingAddressError"
                   placeholder={copy.shippingAddressPlaceholder}
                   rows={2}
-                  class={`${fieldClass} h-auto min-h-16 resize-none py-2`}
+                  class={`${fieldClass} field-sizing-content h-auto max-h-48 min-h-17 resize-none py-2`}
                 ></textarea>
                 <p id="shippingAddressError" class={errorClass} role="alert"></p>
               </div>
 
-              {shipsToBangladesh && (
-                <div data-country-block={shipsAbroad ? "BD" : undefined}>
-                  <LocationFields
-                    cities={cities}
-                    copy={copy}
-                    showAreaField={lang.fieldVisibility.showAreaField}
-                    errorId="shippingLocationError"
-                  />
-                  <p id="shippingLocationError" class={errorClass} role="alert"></p>
-                </div>
-              )}
               {shipsAbroad && (
                 <ForeignAddressFields
                   idPrefix="checkout"
@@ -1101,8 +1118,8 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
               lang.fieldVisibility.showOrderNotesField && (
                 <BuyerField
                   attribute={{ key: "notes", label: copy.orderNotesLabel, type: "multiline", maxLength: 500 }}
-                  id="notes" name="notes" placeholder={copy.orderNotesPlaceholder} rows={2}
-                  labelClass={labelClass} controlClass={`${fieldClass} h-auto min-h-16 resize-none py-2`}
+                  id="notes" name="notes" placeholder={copy.orderNotesPlaceholder} rows={1}
+                  labelClass={labelClass} controlClass={`${fieldClass} field-sizing-content h-auto max-h-48 min-h-11 resize-none py-2`}
                 />
               )
             }
@@ -1137,7 +1154,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
                     type="button"
                     id="giftCardCheckoutStep"
                     hidden
-                    class="inline-flex min-h-11 w-full items-center justify-center text-sm font-medium text-foreground underline underline-offset-2 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                    class="-my-2 inline-flex min-h-11 items-center text-start text-sm font-medium text-foreground underline underline-offset-4 hover:no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                   >
                     {giftCopy.giftCardCheckoutStepText}
                   </button>
@@ -1149,23 +1166,21 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
         </div>
       </Fragment>
     </CartPageLayout>
-    {/* Place order with its total, the agreement and why it may be off: the page's last box, docked at the bottom
+    {/* Place order with its total, why it may be off and the agreement: the page's last box, docked at the bottom
         edge (`position: sticky`) whenever its place is not in view, at every width and under every arrangement
         (but on a low screen, below), with no script. Its box is the cart's own, so it is there from the first screen; it stays on the layout
-        viewport (a phone's keyboard covers it, never the field) and clear of the safe area. */}
+        viewport (a phone's keyboard covers it, never the field) and clear of the safe area. A phone's screen is for the
+        form: what the press means stands inside the button, and the agreement is one small sentence under it, never
+        out of sight when the button is not. */}
     <div
       data-part="dock"
-      class="sticky bottom-0 z-20 mt-4 hidden border-t border-border bg-background pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] group-data-[cart-state=items]:block"
+      class="sticky bottom-0 z-20 mt-4 hidden border-t border-border bg-background pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] group-data-[cart-state=items]:block"
     >
-      <div class="space-y-3 lg:ms-auto lg:max-w-md">
-        {/* Place order, placed here, is paid in cash: said beside the button, for the way the order is handed over. */}
-        {codPlaceable && (
-          <p id="cashPaymentNote" class="text-center text-sm font-medium text-foreground" hidden={!codOnly}>{copy.cashOnDeliveryText}</p>
-        )}
+      <div class="grid gap-1.5 lg:ms-auto lg:max-w-md">
         <button
           type="submit"
           form="checkoutForm"
-          class="flex min-h-12 w-full flex-wrap items-center justify-center rounded-button bg-primary px-4 py-2 text-center text-base font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50"
+          class="flex min-h-14 w-full flex-wrap items-center justify-center rounded-button bg-primary px-4 py-1.5 text-center text-base font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50"
           id="submitButton"
           data-part="details-submit"
           aria-describedby={checkoutUnavailable ? "submitButtonReason" : undefined}
@@ -1174,8 +1189,11 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
           <span id="submitButtonText">
             {isProcessing ? copy.processingText : submitLabel}
           </span>
-          {/* "Place order · ৳1,500": the total the summary shows, beside the label (the cart page script fills it). */}
-          <span id="submitButtonTotal" class="tabular-nums" hidden><span aria-hidden="true" class="mx-1.5">·</span><span data-amount></span></span>
+          {/* "Place order · ৳1,500": the total the summary shows, beside the label (the cart page script fills it), and
+              "+ Delivery" while its price waits for the address: never a total that grows without a word. */}
+          <span id="submitButtonTotal" class="tabular-nums" hidden><span aria-hidden="true" class="mx-1.5">·</span><span data-amount></span><span class="ms-1.5 hidden group-data-delivery-to-come:inline group-data-[delivery-mode=pickup]:hidden group-data-[delivery-need=none]:hidden">+ {copy.shippingText}</span></span>
+          {/* How it is paid here, for the way the order is handed over, and the delivery price in that total. */}
+          <span class="flex basis-full flex-wrap items-baseline justify-center gap-x-1.5 text-xs font-medium" data-dock-facts>{codPlaceable && <span id="cashPaymentNote" hidden={!codOnly}>{copy.cashOnDeliveryText}</span>}<span class="hidden group-data-delivery-to-come:hidden! group-data-[cart-ready=true]:inline group-data-[delivery-need=none]:hidden"><span class="group-data-[delivery-mode=pickup]:hidden">{copy.shippingText}</span><span class="hidden group-data-[delivery-mode=pickup]:inline">{copy.deliveryModePickupText}</span> <span id="submitButtonDelivery" class="tabular-nums"></span></span></span>
         </button>
         {/* Why Place order is disabled, in the checkout language (lib/cart/checkout-button-state.ts). */}
         <p id="submitButtonReason" class="text-center text-sm font-medium text-muted-foreground" hidden={!checkoutUnavailable}>{checkoutUnavailable ? checkoutUnavailableMessage : ""}</p>
@@ -1183,7 +1201,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
           // The store's terms beside Place order when cash is placed here (the payment step draws them beside Pay for
           // every other way): the sentence, or the required box, a field of the form it sits outside of.
           codPlaceable && (
-            <CheckoutTermsAgreement agreement={agreement} errorText={copy.termsRequiredText} id="cartTermsAccepted" wrapperId={codOnly ? undefined : "cashAgreement"} inactive={!codOnly} form="checkoutForm" part="legal" />
+            <CheckoutTermsAgreement agreement={agreement} errorText={copy.termsRequiredText} id="cartTermsAccepted" wrapperId={codOnly ? undefined : "cashAgreement"} inactive={!codOnly} form="checkoutForm" part="legal" note />
           )
         }
       </div>
@@ -1222,8 +1240,15 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
       /* Clear cart's row keeps its room under the loading lines. */
       #cartPageRoot[data-cart-prepaint="items"][data-cart-state="loading"] [data-part="lines-clear"] { display: block; visibility: hidden; }
       #cartPageRoot:has(#checkoutFormCard.hidden) [data-part="dock"] { display: none; }
+      #cashPaymentNote:not([hidden]) + span::before { content: "·"; margin-inline-end: 0.375rem; }
+      /* The delivery price waits for a place of the store's list: its row says which (the thanas open once a city is chosen), not a dash. */
+      #cartPageRoot[data-delivery-to-come][data-delivery-mode="delivery"]:not(:has([data-country-block][hidden] [data-location-fields])) #shippingCost { display: none; }
+      #cartPageRoot[data-delivery-to-come][data-delivery-mode="delivery"]:not(:has([data-country-block][hidden] [data-location-fields], select[name="zone"]:enabled)) [data-delivery-waits="city"],
+      #cartPageRoot[data-delivery-to-come][data-delivery-mode="delivery"]:not(:has([data-country-block][hidden] [data-location-fields])):has(select[name="zone"]:enabled) [data-delivery-waits="zone"] { display: inline; }
+      /* One line under the phone: what is wrong with it, or why it is asked. */
+      #customerPhone-field:has(#customerPhone-error:not(.hidden, :empty)) > #customerPhone-help { display: none; }
       /* Focus moved by keyboard is never left under the docked Place order. */
-      html:has([data-part="dock"]) { scroll-padding-block-end: 9rem; }
+      html:has([data-part="dock"]) { scroll-padding-block-end: 11rem; }
       /* A low screen (a phone on its side, a page or its text at 200%): the dock is in the page like the rest, since
          docked it covers a quarter of what there is to read. */
       @media (max-height: 30rem) {

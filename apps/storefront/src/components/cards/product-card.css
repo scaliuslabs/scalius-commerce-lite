@@ -230,6 +230,8 @@
 }
 
 .site-root .product-card-rating {
+  flex-wrap: wrap;
+  max-inline-size: 100%;
   margin-block: 0.125rem;
 }
 
@@ -322,7 +324,7 @@
 
   .site-root .product-grid[data-phone-layout="list-row"] > .product-card .product-card-body {
     min-block-size: 100%;
-    padding-block: 0;
+    padding-block: 0.25rem;
     padding-inline: 0.75rem 0;
   }
 

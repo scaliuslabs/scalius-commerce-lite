@@ -600,7 +600,7 @@ const buyBox = {
     fulfilmentBadge,
     look: buyBoxLook,
     stockWords: shop.product.stock,
-    soldOutCopy: { note: shop.product.soldOutNote, similar: shop.product.seeSimilar },
+    soldOutLink: shop.product.seeSimilar,
     details: detailsInBuyBox,
     detailsFeatures: featuresAt === "description",
   },
@@ -923,7 +923,7 @@ const productCategoryAnalytics = productCategory
 
         <Container
           as="section"
-          class="py-2 sm:py-4 lg:py-6"
+          class="pt-2 pb-6 sm:pt-4 lg:pt-6 lg:pb-8"
           data-theme-section-id={editorMarks ? THEME_EDITOR_MARKS.productMain : undefined}
         >
           <ProductPageLayout gallery={productPageLayout.gallery}>

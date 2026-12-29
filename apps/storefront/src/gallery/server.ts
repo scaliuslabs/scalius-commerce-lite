@@ -140,6 +140,13 @@ export interface GalleryIndexEntry {
   unanswered: string[];
 }
 
+/** The browser storage an entry starts with: what the buyer viewed, and the cart. */
+export function galleryStorage(id: string, origin: string): Record<string, string> {
+  setFixtureOrigin(origin);
+  const scenario = galleryEntry(id)?.scenario;
+  return { ...scenario?.storage, ...(scenario?.cart ? { "cart:v3": JSON.stringify(galleryCartSeed(scenario.cart)) } : {}) };
+}
+
 /** `origin` is the server's own: the cart seed's image URLs must point at it, not at the default port. */
 export function galleryIndex(origin?: string): GalleryIndexEntry[] {
   if (origin) setFixtureOrigin(origin);

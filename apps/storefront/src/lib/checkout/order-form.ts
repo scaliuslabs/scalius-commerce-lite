@@ -20,6 +20,8 @@ export interface OrderFormOption {
   label: string;
   /** The unit price in the store's minor-unit amount the cart uses. */
   price: number;
+  /** Its value of each option, in the product's option order. */
+  values: string[];
   /** The posted cart lines (`{ [cartKey]: CartItem }`, quantity 1), JSON. */
   cartItems: string;
 }
@@ -76,8 +78,34 @@ export function orderFormOptions(data: ProductPageData, currencyCode: string): O
       freeDelivery: product.freeDelivery,
       ...(variant.fulfillmentKind ? { fulfillmentKind: variant.fulfillmentKind } : {}),
     };
-    return [{ id: variant.id, label, price, cartItems: JSON.stringify({ [createCartItemKey({ id: product.id, variantId: variant.id })]: line }) }];
+    return [{ id: variant.id, label, price, values: options.map((option) => option.value), cartItems: JSON.stringify({ [createCartItemKey({ id: product.id, variantId: variant.id })]: line }) }];
   });
+}
+
+export interface OrderFormAxis {
+  name: string;
+  /** Every value the product has, in its own order; one nobody can buy now is shown struck through. */
+  values: Array<{ label: string; sells: boolean }>;
+}
+
+/**
+ * The product's options apart (Colour, Size), for a form with two or more: one group of chips each, instead of a row
+ * per combination. The chips pick among the posted options; with fewer than two options there are none.
+ */
+export function orderFormAxes(data: ProductPageData, options: readonly OrderFormOption[]): OrderFormAxis[] {
+  const axes = new Map<number, { name: string; values: Map<string, number> }>();
+  for (const variant of data.variants) {
+    for (const option of variant.selectedOptions) {
+      const axis = axes.get(option.position) ?? { name: option.name, values: new Map<string, number>() };
+      axis.values.set(option.value, option.valuePosition ?? 0);
+      axes.set(option.position, axis);
+    }
+  }
+  if (axes.size < 2 || options.length < 2) return [];
+  return [...axes].sort(([left], [right]) => left - right).map(([, axis], index) => ({
+    name: axis.name,
+    values: [...axis.values].sort(([, left], [, right]) => left - right).map(([label]) => ({ label, sells: options.some((option) => option.values[index] === label) })),
+  }));
 }
 
 /** The options' name as the picker's label ("Size", "Size / Colour"); null for a product without options. */

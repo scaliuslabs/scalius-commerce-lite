@@ -108,7 +108,7 @@ export function barFit(menu: StorefrontMenuItem[], logo: number, end: number): "
 }
 
 /** The menu on computers: a row of `ROW` items, each opening its links in a panel, and the rest under "More". */
-function MenuRow({ items, wide, context, current }: { items: StorefrontMenuItem[]; wide: boolean; context: Context; current: Current }) {
+function MenuRow({ items, context, current }: { items: StorefrontMenuItem[]; context: Context; current: Current }) {
   const rest = items.slice(ROW);
   const opens = (panel: string) => ({ "data-disclosure": "popup", "aria-expanded": "false", "aria-controls": panel });
   return (
@@ -116,7 +116,8 @@ function MenuRow({ items, wide, context, current }: { items: StorefrontMenuItem[
       {items.slice(0, ROW).map((item, index) => {
         const panel = `noor-nav-panel-${index}`;
         const parent = item.children.length > 0;
-        const columns = wide && item.children.some((child) => child.children.length > 0);
+        // Links with links of their own stand in columns across the page; a plain list opens under its name.
+        const columns = item.children.some((child) => child.children.length > 0);
         return (
           <li data-nav-index={String(index)} data-disclosure-item={parent ? "" : undefined}>
             {linked(item) ? (
@@ -316,7 +317,7 @@ export function Header({ data, settings, context }: HeaderProps<SkinSettings<"no
     {logo}
     {menu.length > 0 ? (
       <nav class="noor-nav noor-desk-only" aria-label={words.menu}>
-        {inert ? <PlainRow items={menu} /> : <MenuRow items={menu} wide={settings.menu_style === "mega"} context={context} current={current} />}
+        {inert ? <PlainRow items={menu} /> : <MenuRow items={menu} context={context} current={current} />}
       </nav>
     ) : null}
     <div class="noor-header-end">

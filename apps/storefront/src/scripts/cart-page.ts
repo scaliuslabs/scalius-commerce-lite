@@ -830,10 +830,8 @@ export function startCartPage(abroad: Abroad | null = null): void {
         }));
       }
       const phoneInput = document.getElementById("customerPhone-input");
-      const nameInput = document.getElementById("customerName");
-      // Visual order: name, phone, then the rest.
-      let first: HTMLElement | null = firstField;
-      if (phoneMessage && phoneInput && (!first || first !== nameInput)) first = phoneInput;
+      // The phone is the first field on screen.
+      let first: HTMLElement | null = (phoneMessage && phoneInput) || firstField;
       // Delivery options that couldn't be read leave nothing to choose: their
       // note says so; the order waits on its Try again.
       if (!first && readCheckoutDeliveryMode() !== "none") {
@@ -1125,7 +1123,7 @@ export function startCartPage(abroad: Abroad | null = null): void {
         });
         // What was handed over stands: nothing is changed any more while the page leaves.
         form.inert = true;
-        window.location.href = pagePath("/checkout");
+        window.location.href = pagePath(giftCardChosen ? "/checkout#giftCardSection" : "/checkout");
         return false;
       }
 

@@ -72,6 +72,13 @@ const {
     margin-bottom: var(--hdr-condense-phone, 0rem);
   }
 
+  /* A page that opens with a margin of its own would swallow that much of the
+     reserve (margins collapse) and jump by it: its margin stays inside it. */
+  #main-content::before {
+    content: "";
+    display: table;
+  }
+
   /* On computers only a layout with a condensed main row loses height. */
   @media (min-width: 64rem) {
     #main-header.is-scrolled {

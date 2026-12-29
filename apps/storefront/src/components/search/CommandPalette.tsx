@@ -399,7 +399,7 @@ export default function CommandPalette() {
           <button
             type="button"
             onClick={() => setIsOpen(false)}
-            className="min-h-11 min-w-11 shrink-0 rounded-button bg-muted px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground active:scale-95"
+            className="min-h-11 min-w-11 shrink-0 rounded-button px-2 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted sm:text-muted-foreground"
           >
             <span className="sm:hidden">{copy.cancel}</span>
             <span className="hidden sm:inline">

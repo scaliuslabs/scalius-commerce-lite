@@ -34,7 +34,6 @@ export const COMMON = {
   spacing: say("Space above and below", "ওপরে ও নিচে ফাঁকা জায়গা"),
   align: say("Alignment", "কোন দিকে"),
   wordsPosition: say("Words position", "লেখার জায়গা"),
-  secondsPerSlide: say("Seconds per slide", "প্রতি স্লাইডে সেকেন্ড"),
   phoneForOrders: say("Phone for orders", "অর্ডারের ফোন নম্বর"),
   orderButtonText: say("Order button text", "অর্ডার বাটনের লেখা"),
 
@@ -52,7 +51,6 @@ export const COMMON = {
   brand: say("Brand colour", "ব্র্যান্ডের রং"),
   grid: say("Grid", "গ্রিড"),
   row: say("Scrolling row", "পাশে সরানো সারি"),
-  cards: say("Cards", "কার্ড"),
 };
 
 export const ICONS = {
@@ -85,12 +83,12 @@ export const HELP = {
   reviewPhoto: say("The product, a message or an unboxing.", "পণ্য, মেসেজ বা আনবক্সিংয়ের ছবি।"),
   photosFirst: say("Shown before the product's own photos.", "পণ্যের নিজের ছবির আগে দেখা যাবে।"),
   endsAt: say("Your store's time: 2026-12-31 or 2026-12-31 18:00. Empty: no countdown.", "আপনার স্টোরের সময়ে: 2026-12-31 বা 2026-12-31 18:00। খালি রাখলে সময় গোনা হবে না।"),
-  urgency: say("Above the countdown, or alone without one.", "সময় গোনার ওপরে; তা না থাকলে একা।"),
+  urgency: say("Shown with the countdown. Empty: “Offer ends in”.", "সময় গোনার সঙ্গে দেখা যায়। খালি রাখলে: “অফার শেষ হবে”।"),
   callButton: say("Shows a “Call to order” button.", "“কল করে অর্ডার” বাটন দেখায়।"),
   whatsapp: say("With the country code, such as 8801XXXXXXXXX.", "দেশের কোডসহ, যেমন 8801XXXXXXXXX।"),
-  iconOrPhoto: say("Replaces the icon on cards; beside the words on rows.", "কার্ডে আইকনের জায়গায়, সারিতে লেখার পাশে বসে।"),
+  iconOrPhoto: say("Stands in the icon's place; large beside the words on photo rows.", "আইকনের জায়গায় বসে; ছবির সারিতে লেখার পাশে বড় করে।"),
   noButton: say("Empty: no button.", "খালি রাখলে বাটন থাকবে না।"),
-  overHero: say("The header sits on the first photo until the page scrolls.", "পেজ স্ক্রল না করা পর্যন্ত হেডার প্রথম ছবির ওপরে থাকে।"),
+  overHero: say("Where the homepage starts with a photo that has its words over it, until the page scrolls.", "হোমপেজ যখন এমন ছবি দিয়ে শুরু হয় যার ওপরে লেখা আছে, পেজ স্ক্রল না করা পর্যন্ত।"),
   announcements: say("One at a time above the header. Empty: the theme's announcement.", "হেডারের ওপরে একটি একটি করে। খালি রাখলে থিমের ঘোষণা।"),
 };
 
@@ -139,12 +137,12 @@ export const PARTS = {
   landingHero: {
     name: say("Landing: product hero", "ল্যান্ডিং: পণ্যের পরিচয়"),
     description: say("The top of a one-product campaign page: photos, the offer price, points, a countdown and “Order now”.", "একটি পণ্যের ক্যাম্পেইন পেজের শুরু: ছবি, অফারের দাম, পয়েন্ট, সময় গোনা আর “এখনই অর্ডার করুন”।"),
-    badge: say("Badge", "ব্যাজ"), endsAt: say("Offer ends at", "অফার শেষের সময়"), urgency: say("Urgency line", "তাড়ার লেখা"), whatsapp: say("WhatsApp number", "হোয়াটসঅ্যাপ নম্বর"),
+    badge: say("Badge", "ব্যাজ"), endsAt: say("Offer ends at", "অফার শেষের সময়"), urgency: say("Words over the countdown", "সময় গোনার ওপরের লেখা"), whatsapp: say("WhatsApp number", "হোয়াটসঅ্যাপ নম্বর"),
   },
   landingFeatures: {
     name: say("Landing: features", "ল্যান্ডিং: সুবিধা"),
-    description: say("Why to buy: icon cards, photo rows or numbered steps, with an “Order now” button.", "কেন কিনবেন: আইকনের কার্ড, ছবির সারি বা ধাপে ধাপে, সঙ্গে “এখনই অর্ডার করুন” বাটন।"),
-    rows: say("Photo rows", "ছবির সারি"), steps: say("Numbered steps", "নম্বর দেওয়া ধাপ"),
+    description: say("Why to buy: short points with icons, photo rows or numbered steps, with an “Order now” button.", "কেন কিনবেন: আইকনসহ ছোট পয়েন্ট, ছবির সারি বা ধাপে ধাপে, সঙ্গে “এখনই অর্ডার করুন” বাটন।"),
+    points: say("Points with icons", "আইকনসহ পয়েন্ট"), rows: say("Photo rows", "ছবির সারি"), steps: say("Numbered steps", "নম্বর দেওয়া ধাপ"),
   },
   landingOrder: {
     name: say("Landing: order form", "ল্যান্ডিং: অর্ডার ফর্ম"),
@@ -156,7 +154,6 @@ export const PARTS = {
     name: say("Noor header", "নূর হেডার"),
     description: say("Announcements, your logo, the menu, search, account and bag; a drawer on phones and a campaign header on landing pages.", "ঘোষণা, আপনার লোগো, মেনু, সার্চ, অ্যাকাউন্ট আর ব্যাগ; ফোনে পাশ থেকে খোলা মেনু, ল্যান্ডিং পেজে ক্যাম্পেইনের হেডার।"),
     logo: say("Logo", "লোগো"), logoCentre: say("In the middle", "মাঝখানে"), logoFirst: say("At the start", "শুরুতে"),
-    menus: say("Menus", "মেনু"), mega: say("Full-width panels", "পুরো চওড়া প্যানেল"), simple: say("Dropdowns", "ড্রপডাউন"),
     sticky: say("Stay on screen while scrolling", "স্ক্রল করলেও দেখা যাবে"), overHero: say("Over the first section on the homepage", "হোমপেজে প্রথম সেকশনের ওপরে"),
     search: say("Search", "সার্চ"), account: say("Account", "অ্যাকাউন্ট"), announcements: say("Announcements", "ঘোষণাগুলো"), announcement: say("Announcement", "ঘোষণা"),
     onLanding: say("On landing pages", "ল্যান্ডিং পেজে"), campaign: say("Logo and an order button", "লোগো আর অর্ডারের বাটন"), full: say("The full header", "পুরো হেডার"), landingLabel: say("Landing order button text", "ল্যান্ডিংয়ের অর্ডার বাটনের লেখা"),

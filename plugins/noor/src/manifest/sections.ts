@@ -1,6 +1,6 @@
 // Noor's own sections: the ones the store has no equivalent of. Each `type`
 // is a key of `sections` in storefront.tsx, where its component is named.
-import { buttonFields, heading, heroHeight, icon, phoneForOrders, photoSide, points, POSITIONS, secondsPerSlide, smallHeading, spacing, text, tone } from "./fields";
+import { buttonFields, heading, heroHeight, icon, phoneForOrders, photoSide, points, POSITIONS, smallHeading, spacing, text, tone } from "./fields";
 import { COMMON, DEFAULTS, HELP, PARTS } from "./words";
 
 const { slideshow, marquee, featured, testimonials, video, gallery, landingHero, landingFeatures, landingOrder } = PARTS;
@@ -23,7 +23,7 @@ export const sections = [
         ],
       },
       { key: "autoplay", label: slideshow.autoplay, type: "boolean", default: false },
-      secondsPerSlide, heroHeight,
+      heroHeight,
     ],
   },
   {
@@ -127,7 +127,7 @@ export const sections = [
           { key: "text", label: COMMON.text, type: "textarea", maxLength: 400 },
         ],
       },
-      { key: "style", label: COMMON.style, type: "select", default: "cards", options: [{ value: "cards", label: COMMON.cards }, { value: "rows", label: landingFeatures.rows }, { value: "steps", label: landingFeatures.steps }] },
+      { key: "style", label: COMMON.style, type: "select", default: "cards", options: [{ value: "cards", label: landingFeatures.points }, { value: "rows", label: landingFeatures.rows }, { value: "steps", label: landingFeatures.steps }] },
       { key: "cta_label", label: COMMON.orderButtonText, type: "text", maxLength: 40, help: HELP.noButton },
       tone("plain"), spacing("m"),
     ],

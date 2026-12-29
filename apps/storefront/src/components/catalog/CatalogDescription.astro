@@ -27,7 +27,7 @@ const bodyId = "catalog-description-body";
 ---
 
 <div data-catalog-description={clamp ? "" : undefined}>
-  <div id={clamp ? bodyId : undefined} class:list={["text-base leading-relaxed text-muted-foreground", clamp && "catalog-description-clamp"]}>
+  <div id={clamp ? bodyId : undefined} data-catalog-description-body class:list={["text-sm leading-relaxed text-muted-foreground sm:text-base", clamp && "catalog-description-clamp"]}>
     <RichContent content={content} processShortcodes={false} />
   </div>
   {clamp && (
@@ -35,7 +35,7 @@ const bodyId = "catalog-description-body";
       type="button"
       aria-expanded="false"
       aria-controls={bodyId}
-      class="catalog-description-toggle min-h-11 text-sm font-semibold text-foreground underline underline-offset-4"
+      class="catalog-description-toggle -mb-2 -mt-1 min-h-11 text-sm font-semibold text-foreground underline underline-offset-4"
     >
       <span data-description-more>{copy.readMore}<span class="sr-only"> {copy.about(name)}</span></span>
       <span data-description-less hidden>{copy.readLess}<span class="sr-only"> {copy.about(name)}</span></span>
@@ -52,6 +52,10 @@ const bodyId = "catalog-description-body";
 )}
 
 <style is:global>
+  [data-catalog-description-body] .prose {
+    font-size: inherit;
+  }
+
   /* Phones only: from 640px there is room for the whole text. */
   @media (max-width: 39.999rem) {
     .catalog-description-clamp:not([data-expanded]) {

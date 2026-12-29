@@ -76,7 +76,7 @@ const linkAttributes = link
 }
 
 <style>
-  /* Sentence case, 14px, and room for two lines on a phone. */
+  /* Sentence case, 14px (12 on a phone, where most offers then fit one line), with room for two lines. */
   .top-announcement {
     position: relative;
     z-index: 50;
@@ -151,6 +151,18 @@ const linkAttributes = link
     flex-shrink: 0;
     align-items: center;
     gap: 0.25rem;
+  }
+
+  @media (max-width: 39.99rem) {
+    .top-announcement,
+    .top-utility-inner {
+      min-height: 2rem;
+    }
+
+    .top-announcement p,
+    .top-utility-text {
+      font-size: var(--theme-text-note);
+    }
   }
 
   @media (max-width: 63.99rem) {

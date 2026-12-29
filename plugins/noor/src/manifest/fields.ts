@@ -23,7 +23,7 @@ export const tone = <const Value extends "plain" | "soft">(value: Value) =>
   ({ key: "tone", label: COMMON.background, type: "select", default: value, options: TONES }) as const;
 export const spacing = <const Value extends "s" | "m">(value: Value) => ({
   key: "spacing", label: COMMON.spacing, type: "select", default: value,
-  options: [choice("none", COMMON.none), choice("s", COMMON.small), choice("m", COMMON.medium), choice("l", COMMON.large)],
+  options: [choice("s", COMMON.small), choice("m", COMMON.medium), choice("l", COMMON.large)],
 }) as const;
 
 export const photoSide = { key: "image_side", label: COMMON.photoSide, type: "select", default: "start", options: [choice("start", COMMON.left), choice("end", COMMON.right)] } as const;
@@ -32,7 +32,6 @@ export const heroHeight = {
   key: "height", label: COMMON.height, type: "select", default: "l",
   options: [choice("s", COMMON.small), choice("m", COMMON.medium), choice("l", COMMON.large), choice("screen", COMMON.fullScreen)],
 } as const;
-export const secondsPerSlide = { key: "interval", label: COMMON.secondsPerSlide, type: "number", default: 6, min: 3, max: 12, integer: true } as const;
 export const phoneForOrders = { key: "phone", label: COMMON.phoneForOrders, type: "text", maxLength: 20 } as const;
 
 /** An icon of components/icons.tsx, by name. */

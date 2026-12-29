@@ -16,7 +16,7 @@ import { ENGLISH_CHECKOUT_LANGUAGE_DATA } from "@scalius/shared/checkout-languag
 import { DEFAULT_CUSTOMER_IDENTITY, checkoutContactFields } from "@scalius/shared/customer-auth-policy";
 import { layoutCurrency } from "@/lib/currency";
 import { formatMoney } from "@/lib/currency";
-import { ORDER_FORM_MAX_QUANTITY, orderFormOptionName, orderFormOptions } from "@/lib/checkout/order-form";
+import { ORDER_FORM_MAX_QUANTITY, orderFormAxes, orderFormOptionName, orderFormOptions } from "@/lib/checkout/order-form";
 import { QUICK_CHECKOUT_PATH } from "@/lib/checkout/quick-checkout";
 import { serverPagePath } from "@/lib/server-presence";
 import { shopCopy } from "@/lib/storefront-shop-copy";
@@ -69,8 +69,10 @@ const placeLabel = submitLabel?.trim() || copy.placeOrderText;
 // One price for every option: say it once (in the product's own price), not on each.
 const samePrice = options.every((option) => option.price === options[0]?.price);
 const optionName = data ? orderFormOptionName(data) ?? data.product.name : "";
-// Short labels (sizes) sit side by side; longer ones (Red / XL, names) stack.
-const compact = options.every((option) => option.label.length <= 6);
+// Labels sit side by side as chips as wide as their words; long names, and prices to compare, stack.
+const compact = options.every((option) => option.label.length <= (samePrice ? 24 : 6));
+// Two options or more (Colour, Size): a group of chips each. Without a script the one list of combinations stays.
+const axes = data ? orderFormAxes(data, options) : [];
 // Why the form is not here, for the merchant in the theme editor's preview;
 // buyers are told it cannot take the order here and get the product's page
 // (its options, and whether and how it sells), never a promise of a form.
@@ -97,16 +99,35 @@ const missing = !data
     {options.length === 1 ? (
       <input type="hidden" name="cartItems" value={options[0]!.cartItems} />
     ) : (
-      <fieldset class="scalius-order-form-options" data-compact={compact ? "" : undefined}>
+      <Fragment>
+      {axes.length > 0 && (
+        <div class="scalius-order-form-axes" data-order-axes>
+          {axes.map((axis, index) => (
+            <fieldset class="scalius-order-form-options" data-compact>
+              <legend>{axis.name}</legend>
+              {axis.values.map((value) => (
+                <label class="scalius-order-form-option" data-sold-out={value.sells ? undefined : ""}>
+                  {/* No form of its own (`form=""`): the combination below is what the form posts. */}
+                  <input type="radio" form="" name={`${id}-axis-${index}`} value={value.label} data-axis={index} checked={options[0]!.values[index] === value.label} disabled={!value.sells} />
+                  <span class="scalius-order-form-option-label">{value.label}</span>
+                </label>
+              ))}
+            </fieldset>
+          ))}
+          {!samePrice && <p class="scalius-order-form-option-price" data-order-option-price aria-live="polite">{money(options[0]!.price)}</p>}
+        </div>
+      )}
+      <fieldset class="scalius-order-form-options" data-order-options data-compact={compact ? "" : undefined}>
         <legend>{optionName}</legend>
         {options.map((option, index) => (
           <label class="scalius-order-form-option">
-            <input type="radio" name="cartItems" value={option.cartItems} checked={index === 0} required />
+            <input type="radio" name="cartItems" value={option.cartItems} checked={index === 0} required data-values={axes.length > 0 ? JSON.stringify(option.values) : undefined} data-price={axes.length > 0 && !samePrice ? money(option.price) : undefined} />
             <span class="scalius-order-form-option-label">{option.label}</span>
             {!samePrice && <span class="scalius-order-form-option-price">{money(option.price)}</span>}
           </label>
         ))}
       </fieldset>
+      </Fragment>
     )}
     {quantities.length > 1 && (
       <label class="scalius-order-form-field scalius-order-form-quantity">
@@ -117,12 +138,12 @@ const missing = !data
       </label>
     )}
     <label class="scalius-order-form-field">
-      <span>{copy.customerNameLabel}</span>
-      <input name="customerName" type="text" autocomplete="name" required maxlength="100" placeholder={copy.customerNamePlaceholder} />
-    </label>
-    <label class="scalius-order-form-field">
       <span>{copy.customerPhoneLabel}</span>
       <input name="customerPhone" type="tel" data-phone-country-choice inputmode="tel" autocomplete="tel" required maxlength="20" placeholder={copy.customerPhonePlaceholder} />
+    </label>
+    <label class="scalius-order-form-field">
+      <span>{copy.customerNameLabel}</span>
+      <input name="customerName" type="text" autocomplete="name" required maxlength="100" placeholder={copy.customerNamePlaceholder} />
     </label>
     {contact.email !== "hidden" && (
       <label class="scalius-order-form-field">
@@ -130,15 +151,15 @@ const missing = !data
         <input name="customerEmail" type="email" autocomplete="email" maxlength="254" required={contact.email === "required"} placeholder={copy.customerEmailPlaceholder} />
       </label>
     )}
-    <label class="scalius-order-form-field">
-      <span>{copy.shippingAddressLabel}</span>
-      <textarea name="shippingAddress" rows="2" autocomplete="street-address" required maxlength="500" placeholder={copy.shippingAddressPlaceholder}></textarea>
-    </label>
     {cities.length > 0 && (
       <div class="scalius-order-form-location">
         <LocationFields idPrefix={id} cities={cities} copy={copy} showAreaField={false} nativeRequired />
       </div>
     )}
+    <label class="scalius-order-form-field">
+      <span>{copy.shippingAddressLabel}</span>
+      <textarea name="shippingAddress" rows="2" autocomplete="street-address" required maxlength="500" placeholder={copy.shippingAddressPlaceholder}></textarea>
+    </label>
     {showNotes && (
       <BuyerField attribute={{ key: "notes", label: copy.orderNotesLabel, type: "multiline", maxLength: 500 }} name="notes" id={`${id}-notes`} placeholder={copy.orderNotesPlaceholder} class="scalius-order-form-field" />
     )}
@@ -168,9 +189,11 @@ const missing = !data
   import { browserApiUrl } from "@/lib/api/browser-url";
   import { enhanceLocationSelects, fetchLocationOptions } from "@/lib/checkout/location-select";
   import { enhanceOrderForm } from "@/lib/checkout/order-form-total";
+  import { enhanceOrderOptions } from "@/lib/checkout/order-form-options";
 
   for (const form of document.querySelectorAll<HTMLFormElement>("form[data-order-form]")) {
     if (form.hasAttribute("data-preview")) form.addEventListener("submit", (event) => event.preventDefault());
+    enhanceOrderOptions(form);
     const root = form.querySelector<HTMLElement>("[data-location-fields]");
     if (root) enhanceLocationSelects(root, { load: (level, parentId) => fetchLocationOptions(browserApiUrl(""), level, parentId) });
     if (!form.hasAttribute("data-preview")) enhanceOrderForm(form);
@@ -201,7 +224,7 @@ const missing = !data
     display: grid;
     gap: 0.25rem;
   }
-  :where(.scalius-order-form-field) > :where(span),
+  :where(.scalius-order-form-field) > :where(span, label),
   :where(.scalius-order-form-options) > :where(legend) {
     font-size: var(--theme-text-small);
     font-weight: 500;
@@ -234,8 +257,20 @@ const missing = !data
     border: 0;
   }
   :where(.scalius-order-form-options) > :where(legend) { margin-block-end: 0.5rem; padding: 0; }
-  :where(.scalius-order-form-options[data-compact]) { grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr)); }
-  :where(.scalius-order-form-options[data-compact]) :where(.scalius-order-form-option) { justify-content: center; gap: 0; padding-inline: 0.5rem; font-weight: 600; }
+  /* Chips: each as wide as its words, on as many rows as they need. */
+  :where(.scalius-order-form-options[data-compact]) { display: flex; flex-wrap: wrap; }
+  :where(.scalius-order-form-options[data-compact]) :where(.scalius-order-form-option) { justify-content: center; gap: 0.5rem; min-inline-size: 3.25rem; min-block-size: 2.75rem; padding: 0.375rem 0.875rem; font-weight: 500; }
+  /* The groups stand for the list of combinations where a script runs. */
+  :where(.scalius-order-form-axes) { display: none; gap: 0.75rem; }
+  :where([data-options-ready] .scalius-order-form-axes) { display: grid; }
+  :where([data-options-ready]:has(.scalius-order-form-axes)) :where([data-order-options]) { display: none; }
+  @media (scripting: enabled) {
+    :where(.scalius-order-form-axes) { display: grid; }
+    :where(.scalius-order-form:has(.scalius-order-form-axes)) :where([data-order-options]) { display: none; }
+  }
+  /* A value that does not sell, or not with the others chosen. */
+  :where(.scalius-order-form-option):is([data-sold-out], [data-apart]) :where(.scalius-order-form-option-label) { text-decoration: line-through; opacity: 0.6; }
+  :where(.scalius-order-form-option[data-sold-out]) { cursor: not-allowed; border-style: dashed; }
   :where(.scalius-order-form-options[data-compact]) :where(.scalius-order-form-option) :where(input) {
     position: absolute;
     inline-size: 1px;
@@ -264,7 +299,8 @@ const missing = !data
   }
   :where(.scalius-order-form-option) :where(input) { accent-color: var(--of-focus); inline-size: 1.125rem; block-size: 1.125rem; margin: 0; }
   :where(.scalius-order-form-option-label) { flex: 1; }
-  :where(.scalius-order-form-option-price) { font-weight: 600; font-variant-numeric: tabular-nums; }
+  :where(.scalius-order-form-options[data-compact]) :where(.scalius-order-form-option-label) { text-align: center; }
+  :where(.scalius-order-form-option-price) { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
   :where(.scalius-order-form-delivery[hidden]) { display: none; }
   :where(.scalius-order-form-delivery) :where(small) { display: block; font-size: var(--theme-text-small); opacity: 0.75; }
   /* A fee being priced again is not shown as today's. */

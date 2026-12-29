@@ -15,7 +15,7 @@ interface CardLook extends Partial<CardSettings> {
   sizes?: string | undefined;
 }
 
-/** The card's one line: its first key spec ("RAM: ১৬ GB"), else its pack size or condition. */
+/** What the card says where it has no colours: its first key spec ("RAM: ১৬ GB"), else its pack size or condition. */
 function cardFact({ keySpecs, cardFacts }: StorefrontProductCard, context: Context): string | null {
   const spec = keySpecs?.[0];
   if (!spec) return cardFacts?.find((fact) => fact.kind !== "delivery")?.text ?? null;
@@ -55,7 +55,8 @@ function Card({ product, context, look, slots = false }: { product: StorefrontPr
   const rating = look.show_rating !== false ? product.rating : null;
   const swatches = look.show_colours !== false ? product.swatches : null;
   const action = product.soldOut ? "none" : look.action ?? "icon";
-  const fact = cardFact(product, context);
+  // One quiet line under the price: the colours, or without them the one fact, then the rating.
+  const fact = swatches ? null : cardFact(product, context);
   const act = { ...quickAdd(product), "aria-label": actionLabel(product, context) };
   return (
     <article class={cx("noor-card", product.soldOut && "is-sold-out")}>
@@ -68,7 +69,8 @@ function Card({ product, context, look, slots = false }: { product: StorefrontPr
         </a>
         {product.percentOff && !product.soldOut ? saleBadge(context, product.percentOff) : null}
         {slots ? <div class="noor-card-apps"><Slot name="product_card.badges" /></div> : null}
-        {action === "icon" ? <a class="noor-card-add" {...act} title={act["aria-label"]}><Icon name={product.quickAdd ? "plus" : "arrow"} /></a> : null}
+        {/* Only where one press adds it: the photo and the name already lead to the page with the options. */}
+        {action === "icon" && product.quickAdd ? <a class="noor-card-add" {...act} title={act["aria-label"]}><Icon name="plus" /></a> : null}
       </div>
       <div class="noor-card-body">
         <h3 class="noor-card-title"><a href={product.url}>{product.title}</a></h3>
@@ -76,15 +78,14 @@ function Card({ product, context, look, slots = false }: { product: StorefrontPr
           <Price price={product.price} compareAt={product.soldOut ? null : product.compareAt} from={product.priceVaries} context={context} class="noor-price" />
           {product.soldOut ? <span class="noor-card-note">{t(context, { en: "Sold out", bn: "স্টক শেষ" })}</span> : null}
         </p>
-        {swatches || rating ? (
+        {swatches || fact || rating ? (
           <p class="noor-card-more">
-            {swatches ? <Colours swatches={swatches} context={context} /> : null}
+            {swatches ? <Colours swatches={swatches} context={context} /> : fact ? <span class="noor-card-note">{fact}</span> : null}
             {rating ? (
               <span class="noor-card-rating" role="img" aria-label={ratingLabel(context, rating.average, rating.count)}><span aria-hidden="true"><b>★</b> {ratingValue(context, rating.average)}</span></span>
             ) : null}
           </p>
         ) : null}
-        {fact ? <p class="noor-card-note">{fact}</p> : null}
         {slots ? <Slot name="product_card.meta" /> : null}
         {action === "button" ? <a class="noor-btn is-outline is-small noor-card-button" {...act}>{actionWords(product, context)}</a> : null}
       </div>

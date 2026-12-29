@@ -57,7 +57,7 @@ function Photos({ product, context }: { product: Product; context: Context }) {
   return (
     <Island name="photos" hydrate="load" class="noor-photos-island" props={{ skus: new Set(Object.values(skus)).size > 1 ? skus : {} }}>
       <ul class="noor-photos" data-track aria-label={t(context, { en: "Photos", bn: "ছবি" })}>{order.map((index, place) => frame(media[index]!, index, place))}</ul>
-      {media.length > 1 ? <p class="noor-photos-count" data-count aria-hidden="true">{`${formatNumber(context, 1)} / ${total}`}</p> : null}
+      {media.length > 1 ? <p class="noor-photos-count" data-count dir="ltr" aria-hidden="true">{`${formatNumber(context, 1)} / ${total}`}</p> : null}
       <div hidden data-words
         data-view={t(context, { en: `Photos of ${title}`, bn: `${title}: ছবি` })}
         data-close={t(context, { en: "Close", bn: "বন্ধ করুন" })}
@@ -106,14 +106,16 @@ const LONG_DESCRIPTION = 2400;
 
 export function ProductPage({ settings, data, context }: ProductMainProps<SkinSettings<"noor_product">>) {
   const { product } = data;
-  const crumbs = product.breadcrumbs;
+  const crumbs = settings.show_breadcrumbs && product.breadcrumbs.length > 1 ? product.breadcrumbs : [];
+  // On phones the way back is the step above alone, on the line over the name: the photo comes first.
+  const up = crumbs[crumbs.length - 2];
   const specifications = product.specifications ?? [];
   const sized = product.options.some((option) => /\bsize\b|সাইজ|মাপ/i.test(option.name));
   const questions = (settings.questions ?? []).flatMap(({ question, answer }) => (text(question) && text(answer) ? [{ question: text(question)!, answer: text(answer)! }] : []));
   return (
     <section class="noor-s noor-s-pdp" data-tone="plain" data-space="none">
       <div class="noor-wrap">
-        {settings.show_breadcrumbs && crumbs.length > 1 ? (
+        {crumbs.length > 0 ? (
           <nav class="noor-crumbs" aria-label={t(context, { en: "Breadcrumb", bn: "ব্রেডক্রাম্ব" })}>
             <ol>
               {crumbs.map((crumb, index) => index < crumbs.length - 1
@@ -125,7 +127,12 @@ export function ProductPage({ settings, data, context }: ProductMainProps<SkinSe
         <div class={cx("noor-pdp", settings.media_side === "end" && "is-flipped")}>
           <div class="noor-pdp-media" data-sticky-column><Photos product={product} context={context} /></div>
           <div class="noor-pdp-buy" data-sticky-column>
-            {product.brand ? <p class="noor-eyebrow"><a href={product.brand.url}>{product.brand.title}</a></p> : null}
+            {up || product.brand ? (
+              <p class={cx("noor-eyebrow", !product.brand && "is-phone")}>
+                {up ? <a class="noor-up" href={up.url}><Icon name="back" size={14} />{up.title}</a> : null}
+                {product.brand ? <a href={product.brand.url}>{product.brand.title}</a> : null}
+              </p>
+            ) : null}
             <h1 class={cx("noor-h1", hand(product.title), product.title.length > LONG_NAME && "is-long")}>{product.title}</h1>
             {/* The buy form opens with the store's rating line, and closes with what the store promises: delivery, payment, return. */}
             <BuyForm title={false} optionsLayout="swatches" />

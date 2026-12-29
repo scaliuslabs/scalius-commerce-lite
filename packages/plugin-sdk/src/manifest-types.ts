@@ -148,7 +148,8 @@ export interface EventIsGone<ListenTo> { readonly listenTo: ListenTo }
 type LiveEvents<T> = T extends readonly unknown[] ? { [Index in keyof T]: T[Index] extends GoneEvent ? EventIsGone<(typeof GONE_EVENTS)[T[Index]]> : T[Index] } : T;
 /** `T`, with every key its shape does not have marked as unknown (a generic parameter takes extra keys silently). */
 type OnlyKnownKeys<T, Shape> =
-  unknown extends Shape ? T
+  // A shape that names no key (a private page's arrangement, checked when the manifest is read) takes any.
+  unknown extends Shape ? T : [KeysOf<Shape>] extends [never] ? T
     : T extends readonly unknown[] ? { [Index in keyof T]: OnlyKnownKeys<T[Index], Values<Shape>> }
       : T extends object ? { [Key in keyof T]: Key extends "events" ? LiveEvents<T[Key]> : Key extends KeysOf<Shape> ? OnlyKnownKeys<T[Key], ValueAt<Shape, Key>> : UnknownManifestKey<KeysOf<Shape>> }
         : T;

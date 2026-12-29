@@ -237,7 +237,7 @@ A target is a **box** (a surface that holds other things), a **field** (its own 
 | `summary-add-on-detail` | Each of those lines | box | `summary-rows` |
 | `details-form` | The details form; it holds the targets `checkout.contact.after` and `checkout.delivery.after` | box (`card`) | where `details` sits |
 | `section-heading` | The form's Contact and Delivery headings | text | `details-form` |
-| `dock` | The page's last box: Place order, the total, the terms and why Place order may be off. Always on screen: it sits at the bottom edge while its place is not in view, and always paints its own surface | box (`background`) | `page` |
+| `dock` | The page's last box: Place order, the total, the terms and why Place order may be off. Always on screen: it sits at the bottom edge while its place is not in view, and always paints its own surface. | box (`background`) | `page` |
 | `submit` | Place order (16px, 600; `action`'s `size` and `weight` reach it unless you set its own) | filled control (`primary`) | `dock` |
 | `legal` | The terms sentence or the required tick box (its tick in the row's link colour) | text (muted) | `dock` |
 | `dialog` | The store's dialogs: an app's confirmation, sign-in | box (`card`), holds fields | `page` |

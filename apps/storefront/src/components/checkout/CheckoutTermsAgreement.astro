@@ -24,13 +24,15 @@ interface Props {
   form?: string;
   /** The private page part it is (`legal` on the cart page). */
   part?: string;
+  /** The sentence in the smallest size, spaced by what holds it (the cart page's docked Place order). */
+  note?: boolean;
 }
 
-const { agreement, errorText, id = "termsAccepted", error = false, focus = error, checked = false, inactive = false, wrapperId, form, part } = Astro.props;
+const { agreement, errorText, id = "termsAccepted", error = false, focus = error, checked = false, inactive = false, wrapperId, form, part, note = false } = Astro.props;
 const linkClass = "underline underline-offset-2 hover:text-foreground";
 ---
 {agreement && (agreement.required ? (
-  <div id={wrapperId} class="mt-3" hidden={inactive} data-part={part}>
+  <div id={wrapperId} class={note ? undefined : "mt-3"} hidden={inactive} data-part={part}>
     <label for={id} class="flex min-h-11 cursor-pointer items-start gap-3 py-1 text-sm text-foreground">
       <input
         id={id}
@@ -55,7 +57,7 @@ const linkClass = "underline underline-offset-2 hover:text-foreground";
     <p id={`${id}-error`} data-text={errorText} class="text-sm font-medium text-destructive empty:hidden" role="alert">{error ? errorText : ""}</p>
   </div>
 ) : (
-  <p id={wrapperId} class="mt-3 text-center text-sm text-muted-foreground" hidden={inactive} data-part={part}>
+  <p id={wrapperId} class={note ? "text-center text-xs text-muted-foreground" : "mt-3 text-center text-sm text-muted-foreground"} hidden={inactive} data-part={part}>
     {agreement.segments.map((segment) =>
       segment.href ? <a href={segment.href} target="_blank" rel="noopener" class={linkClass}>{segment.text}</a> : segment.text,
     )}

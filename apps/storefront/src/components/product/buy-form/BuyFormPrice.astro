@@ -16,7 +16,7 @@ interface Props {
 const { price, regularPrice, hasDiscount, discountBadge, fromTemplate } = Astro.props;
 ---
 
-<div class="buy-box-main-price flex flex-wrap items-center gap-x-2 gap-y-1" data-buy-part="price">
+<div class="buy-box-main-price flex flex-wrap items-baseline gap-x-2 gap-y-1" data-buy-part="price">
   <p data-sx-buy="price" data-price-current class="product-price whitespace-nowrap type-price text-foreground" aria-live="polite" data-from-template={fromTemplate}>
     {price}
   </p>

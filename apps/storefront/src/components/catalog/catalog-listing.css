@@ -213,7 +213,7 @@
 /* Boutique bar listings give the title and controls separate breathing room. */
 .catalog-band[data-boutique-bar] {
   display: block;
-  padding-block: 2rem 1.5rem;
+  padding-block: 1rem 0.5rem;
 }
 
 .catalog-band[data-boutique-bar] .catalog-band-heading {
@@ -226,7 +226,7 @@
 
 .catalog-boutique-phone-bar {
   min-height: 3rem;
-  margin-bottom: 1.5rem;
+  margin-bottom: 1rem;
   background: var(--background);
   backdrop-filter: none;
 }
@@ -304,7 +304,7 @@
    computers. On phones and tablets it is a bottom sheet with 44px rows. */
 .catalog-filter-form {
   --catalog-row: 2.75rem;
-  --catalog-label: 0.9375rem;
+  --catalog-label: var(--theme-text-body);
 }
 
 .catalog-filter-groups {
@@ -492,7 +492,7 @@
   min-width: 0;
   height: 2.75rem;
   padding-inline: 0.625rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--input);
   border-radius: var(--radius);
   background: var(--background);
   color: var(--foreground);

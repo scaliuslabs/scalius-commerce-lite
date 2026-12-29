@@ -101,7 +101,7 @@ const model = footerModel({
     {variant === "directory" && <DirectoryFooter model={model} marketplace={marketplaceDirectory} />}
     <AppSlot name="footer.columns" />
     <FooterLocalization localization={localization} />
-    {!marketplaceDirectory && <FooterBottom model={model} showPolicies={variant !== "centered-compact"} />}
+    {!marketplaceDirectory && <FooterBottom model={model} showPolicies={variant !== "centered-compact"} centered={variant === "centered-compact"} />}
   </Container>
   {marketplaceDirectory && (
     <div class="directory-lower" data-footer-lower>

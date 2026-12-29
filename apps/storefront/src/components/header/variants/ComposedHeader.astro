@@ -367,6 +367,10 @@ const style = `--hdr-main: ${spec.mainHeight}rem; --hdr-menu: ${spec.menuHeight 
     z-index: 1;
     display: flex;
     align-items: center;
+    justify-content: center;
+    /* A thumb's height, whatever the picture's. */
+    min-width: 2.75rem;
+    min-height: 2.75rem;
     /* Room for the end icons (cart and account: 6rem a side, with the gutter). */
     max-width: calc(100% - 2 * var(--hdr-phone-end, 6rem));
     transform: translate(-50%, -50%);

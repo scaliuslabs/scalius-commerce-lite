@@ -170,7 +170,7 @@ const singleCountry = policy.mode === "include" && policy.countries.length === 1
           <button
             type="button"
             data-phone-country
-            class="flex h-full items-center gap-1 px-3 text-sm font-medium text-foreground"
+            class="flex h-full items-center gap-1 px-3 text-sm font-medium text-foreground focus-visible:-outline-offset-2"
           >
             {/* A calling code reads left to right on every page ("+971", never "971+"); the script changes only its text. */}
             <bdi dir="ltr" data-phone-code>{callingCode}</bdi>

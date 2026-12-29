@@ -246,6 +246,14 @@ body {
   --theme-label-tracking: 0em;
 }
 
+/* Running text needs the same room at every size: a Latin line of 14px in
+   20px reads well, a Bangla one is a wall. A `leading-*` class still wins. */
+@layer base {
+  .site-root:lang(bn) :where(.text-base) { --tw-leading: 1.6; }
+  .site-root:lang(bn) :where(.text-sm) { --tw-leading: 1.55; }
+  .site-root:lang(bn) :where(.text-xs) { --tw-leading: 1.5; }
+}
+
 /* Space between homepage sections follows the density. */
 .site-root {
   --theme-section-gap: var(--theme-section-gap-phone, 2.5rem);
@@ -379,13 +387,57 @@ body {
     input[type="checkbox"],
     input[type="radio"]
   ):focus-visible {
-  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  /* A link or a bare icon is ringed in its own words' colour: they read on
+     whatever it lies on (a dark header, a coloured band, an app's part).
+     A buyer's page whose colours a theme set names the ring it checked. */
+  outline: var(--focus-ring-width) solid var(--focus-ring-ink, currentColor);
 }
 
-/* Primary and ink surfaces (the header account/cart pill) carry light text,
-   so the ring takes the text color and stays visible on them. */
-.site-root :where(.bg-primary, .bg-card-foreground) :focus-visible {
-  outline-color: currentColor;
+/* A control with a fill of its own (a button, a chip, a field) says nothing
+   about what lies around it: its ring takes the surface's ink. */
+.site-root
+  :where(
+    [class*="bg-"],
+    [data-theme-component],
+    select,
+    input[type="checkbox"],
+    input[type="radio"]
+  ):focus-visible {
+  outline-color: var(--focus-ring-color);
+}
+
+/* Each surface names the ink that reads on it, for the rings of what it holds. */
+.site-root :where([data-storefront-header]) {
+  --focus-ring-color: var(--theme-header-foreground, var(--foreground));
+}
+
+.site-root :where([data-storefront-footer] footer) {
+  --focus-ring-color: var(--secondary-foreground);
+}
+
+/* (What a surface holds, not the surface: its own ring lies outside it.) */
+.site-root :where(.bg-primary, .bg-card-foreground, .bg-foreground) > :where(*) {
+  --focus-ring-color: currentColor;
+}
+
+.site-root :where(.bg-background, .bg-card, .bg-popover, .bg-muted, dialog, [popover], [role="dialog"]) > :where(*) {
+  --focus-ring-color: var(--foreground);
+}
+
+/* A row that scrolls, or a box that hides what leaves it, would cut the ring:
+   there it lies on the control's own edge. The buyer's own pages leave room
+   for theirs (a theme colours them, and its rings are checked outside). */
+.site-root
+  :where([data-h-rail], [class*="overflow-"], .truncate)
+  :where(a, button, summary, [role="tab"]):where(:not(.bg-primary, .bg-foreground, [class*="-outline-offset"], [data-private] *)):focus-visible {
+  outline-offset: calc(var(--focus-ring-width) * -1);
+}
+
+/* Under a finger every control is a thumb wide and high, whatever the theme's density. */
+@media (pointer: coarse) {
+  .site-root {
+    --target-min: 2.75rem;
+  }
 }
 
 /* No control is under 24 x 24 CSS px (WCAG 2.5.8). Links in running text are
@@ -404,6 +456,12 @@ body {
     ) {
     min-block-size: var(--target-min);
     min-inline-size: var(--target-min);
+  }
+
+  /* A control that fills its frame (a stepper's buttons, a field in its box)
+     is as high as the frame, never higher. */
+  .site-root :where(button, input, select).h-full {
+    min-block-size: 0;
   }
 }
 

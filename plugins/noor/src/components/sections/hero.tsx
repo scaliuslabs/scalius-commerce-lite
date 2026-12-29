@@ -58,8 +58,8 @@ function Copy({ slide, context }: { slide: Opening; context: Context }) {
       ) : null}
       {(label && link) || (second && secondLink) ? (
         <div class="noor-actions-row">
-          {label && link ? <Button href={link} context={context}>{label}</Button> : null}
-          {second && secondLink ? <Button href={secondLink} variant="outline" context={context}>{second}</Button> : null}
+          {label && link ? <Button href={link}>{label}</Button> : null}
+          {second && secondLink ? <Button href={secondLink} variant="outline">{second}</Button> : null}
         </div>
       ) : null}
     </div>
@@ -69,15 +69,18 @@ function Copy({ slide, context }: { slide: Opening; context: Context }) {
 /** A headline shouts in a few words; a sentence is set a size down. */
 const headline = (words: string) => cx([...words].length > 44 ? "noor-h1" : "noor-display", hand(words));
 
+/** So many words that a phone's first screen holds them and the button only under a lower photo. */
+const wordy = (slide: Opening) => [...(text(slide.heading) ?? "")].length + [...(text(slide.text) ?? "")].length / 2 > 45;
+
 /** Words the slide carries; without any the photo stands alone, and is itself the link. */
 const speaks = (slide: Opening) => Boolean(text(slide.eyebrow) || text(slide.heading) || text(slide.text) || text(slide.label) || text(slide.second_label) || slide.product);
 
-function Slide({ slide, context, layout, eager }: { slide: Opening; context: Context; layout: string; eager: boolean }) {
+function Slide({ slide, context, layout, eager, low }: { slide: Opening; context: Context; layout: string; eager: boolean; low: boolean }) {
   const words = speaks(slide);
   const place = choice(slide.position, PLACES, "start");
   const photo = <Photo slide={slide} eager={eager} sizes={words && layout === "split" ? "(min-width: 64rem) 58vw, (min-width: 48rem) 50vw, 100vw" : "100vw"} />;
   return (
-    <div class={cx("noor-open", words ? `is-${layout}` : "is-photo", `at-${place}`)}>
+    <div class={cx("noor-open", words ? `is-${layout}` : "is-photo", `at-${place}`, words && low && "is-low")}>
       {!words && text(slide.link) ? <a class="noor-open-media" href={slide.link!}>{photo}</a> : <div class="noor-open-media">{photo}</div>}
       {words ? <Copy slide={slide} context={context} /> : null}
     </div>
@@ -90,7 +93,6 @@ export interface OpeningsSettings {
   height: string;
   tone?: string;
   autoplay: boolean;
-  interval: number;
 }
 
 /** One photo, or several as slides. */
@@ -99,11 +101,13 @@ export function Openings({ settings, context, instanceId, eager = true }: Pick<S
   if (slides.length === 0) return null;
   const layout = choice(settings.layout, LAYOUTS, "split");
   const height = `h-${choice(settings.height, HEIGHTS, "l")}`;
-  const draw = (slide: Opening, index: number) => <Slide slide={slide} context={context} layout={layout} eager={eager && index === 0} />;
+  // Slides share one photo height, so nothing under them moves.
+  const low = slides.some(wordy);
+  const draw = (slide: Opening, index: number) => <Slide slide={slide} context={context} layout={layout} eager={eager && index === 0} low={low} />;
   if (slides.length === 1) return <Section name="hero" tone={settings.tone} space="none" bleed><div class={height}>{draw(slides[0]!, 0)}</div></Section>;
   return (
     <Section name="hero" tone={settings.tone} space="none" bleed label={t(context, { en: "Featured", bn: "বিশেষ" })}>
-      <Island name="slideshow" hydrate="visible" props={{ autoplay: settings.autoplay, interval: settings.interval }} class={cx("noor-slideshow-island", height)}>
+      <Island name="slideshow" hydrate="visible" props={{ autoplay: settings.autoplay }} class={cx("noor-slideshow-island", height)}>
         <ul class="noor-slides" data-track tabindex="0" aria-roledescription="carousel">
           {slides.map((slide, index) => (
             <li class="noor-slide" data-slide aria-roledescription="slide" aria-label={`${digits(context, index + 1)} / ${digits(context, slides.length)}`} id={`noor-${instanceId}-slide-${index}`}>
@@ -144,7 +148,7 @@ export interface NamedOpeningSettings {
   products: StorefrontProductCard[];
 }
 
-/** The opening of a shop without a photo of its own: its name and a sentence beside the photos of its newest products. */
+/** The opening of a shop without a photo of its own: the photos of its newest products, large, with its name and a sentence under them, beside them on computers. */
 export function NamedOpening({ settings, context, eager = true }: { settings: NamedOpeningSettings; context: Context; eager?: boolean }) {
   const heading = text(settings.heading) ?? context.store.name;
   const products = settings.products.filter((product) => product.image).slice(0, 3);
@@ -153,23 +157,23 @@ export function NamedOpening({ settings, context, eager = true }: { settings: Na
     <Section name="hero" space="none" bleed>
       <div class={`h-${choice(settings.height, HEIGHTS, "l")}`}>
         <div class={cx("noor-open is-named", `count-${products.length}`)}>
-          <div class="noor-open-copy">
-            <h2 class={headline(heading)}>{heading}</h2>
-            <p class="noor-open-text">{open
-              ? text(settings.text) ?? t(context, { en: "Everything we sell, in one place.", bn: "আমাদের সব পণ্য, এক জায়গায়।" })
-              : t(context, { en: "We are setting up the shop. Please come back soon.", bn: "দোকান সাজানো চলছে। শিগগিরই আবার আসুন।" })}</p>
-            {open ? <div class="noor-actions-row"><Button href={text(settings.link) ?? "/search"} context={context}>{text(settings.label) ?? t(context, { en: "See all products", bn: "সব পণ্য দেখুন" })}</Button></div> : null}
-          </div>
           {products.length > 0 ? (
             <ul class="noor-open-products">
               {products.map((product, index) => (
                 <li><a class="noor-table" href={product.url} aria-label={product.title}>
                   <ProductPhoto image={product.image} title={product.title} eager={!eager ? undefined : index === 0 ? "high" : "normal"}
-                    sizes={index === 0 ? "(min-width: 48rem) 36vw, 34vw" : "(min-width: 48rem) 22vw, 34vw"} />
+                    sizes={index === 0 ? `(min-width: 48rem) 36vw, ${products.length === 2 ? 50 : products.length === 1 ? 100 : 66}vw` : `(min-width: 48rem) 22vw, ${products.length === 2 ? 50 : 34}vw`} />
                 </a></li>
               ))}
             </ul>
           ) : null}
+          <div class="noor-open-copy">
+            <h2 class={headline(heading)}>{heading}</h2>
+            <p class="noor-open-text">{open
+              ? text(settings.text) ?? t(context, { en: "Everything we sell, in one place.", bn: "আমাদের সব পণ্য, এক জায়গায়।" })
+              : t(context, { en: "We are setting up the shop. Please come back soon.", bn: "দোকান সাজানো চলছে। শিগগিরই আবার আসুন।" })}</p>
+            {open ? <div class="noor-actions-row"><Button href={text(settings.link) ?? "/search"}>{text(settings.label) ?? t(context, { en: "See all products", bn: "সব পণ্য দেখুন" })}</Button></div> : null}
+          </div>
         </div>
       </div>
     </Section>
@@ -179,7 +183,6 @@ export function NamedOpening({ settings, context, eager = true }: { settings: Na
 export interface SlideshowSettings {
   slides: Opening[];
   autoplay: boolean;
-  interval: number;
   height: string;
 }
 

@@ -194,8 +194,6 @@ let cartQuantityLimits: Record<string, number | null> = {};
 let preserveCartValidationSummaryOnce = false;
 /** The check in flight; a newer cart change cancels it. */
 let cartValidationAbort: AbortController | null = null;
-/** True while the last check failed in transit, so the message offers "Try again". */
-let cartValidationRetryable = false;
 let cartValidationTimer: ReturnType<typeof setTimeout> | null = null;
 let cartValidationSequence = 0;
 let isApplyingCartSnapshot = false;
@@ -359,7 +357,6 @@ function resetCartRuntimeListeners(): AbortSignal {
   latestAllowedPaymentMethods = null;
   latestNoPaymentMethod = null;
   // A page opened anew has revealed nothing yet and holds no quote.
-  revealedRepairs = "";
   quotedLineDiscounts = new Map();
   latestCashUnpayableNames = [];
   latestCheckoutLocation = null;
@@ -372,7 +369,6 @@ function resetCartRuntimeListeners(): AbortSignal {
   cartRuntimeAbortController = new AbortController();
   cartValidationAbort?.abort();
   cartValidationAbort = null;
-  cartValidationRetryable = false;
 
   for (const timer of [abandonedCheckoutTimer, cartValidationTimer, undoTimer]) {
     if (timer !== null) clearTimeout(timer);
@@ -786,6 +782,8 @@ function renderShippingLine(
 ): void {
   const copy = activeCheckoutCopy();
   const decimalPlaces = getDecimalPlaces(currency);
+  // Not known yet: cart.astro's styles name what decides it, and "+ Delivery" beside the total.
+  document.getElementById("cartPageRoot")?.toggleAttribute("data-delivery-to-come", !shipping);
   if (!shipping) {
     element.textContent = "—";
     return;
@@ -800,7 +798,10 @@ function renderShippingLine(
     struck.textContent = formatMoney(shipping.baseFee, { code: currency });
     parts.push(struck);
   }
-  parts.push(net === 0 ? copy.freeText : formatMoney(net, { code: currency }));
+  const price = net === 0 ? copy.freeText : formatMoney(net, { code: currency });
+  parts.push(price);
+  const beside = document.getElementById("submitButtonDelivery");
+  if (beside) beside.textContent = price;
   if (delivery.length > 0) {
     const codes = document.createElement("span");
     codes.className = "ms-1 font-normal text-muted-foreground";
@@ -1185,7 +1186,7 @@ function noMethodForCart(methods = latestAllowedPaymentMethods): boolean {
 /**
  * The cart stops, beside its button, and says what can pay (sign in, another
  * address): the payment step would only refuse it. A buyer with a gift card
- * takes the action under the form ("Have a gift card?"), and the cart then
+ * takes the action under the form ("Pay with a gift card"), and the cart then
  * only says it: the payment step takes the card (cart.astro, `codPaymentStep`).
  */
 function paymentRefusedForCart(): boolean {
@@ -1246,12 +1247,12 @@ function hasCartRuleErrors(): boolean {
 }
 
 /**
- * What is wrong with the cart is known and stands there to be fixed (a line, a rule, a payment, or a check that
- * did not answer, with its Try again). A refusal of the whole cart that names nothing to fix leaves the button
- * on: the next press asks again, instead of a grey button only a reload gets past.
+ * What is wrong with the cart is known and stands there to be fixed (a line, a rule, a payment). A check that did
+ * not answer (no connection), or a refusal of the whole cart that names nothing to fix, leaves the button on: the
+ * next press asks again, instead of a grey button only a reload gets past.
  */
 const cartHoldsButton = (): boolean =>
-  cartIssueCount() > 0 || hasCartRuleErrors() || paymentRefusedForCart() || (Boolean(cartValidationGlobalError) && cartValidationRetryable);
+  cartIssueCount() > 0 || hasCartRuleErrors() || paymentRefusedForCart();
 
 function hasBlockingCartIssues(): boolean {
   return Boolean(cartValidationGlobalError) || cartIssueCount() > 0 || hasCartRuleErrors() || paymentRefusedForCart();
@@ -1282,27 +1283,25 @@ function cartBlockedMessage(): string {
     : checkoutText(activeCheckoutCopy().cartItemsNeedAttentionText, { count });
 }
 
-/** What the cart last needed fixed when it opened the folded summary: each new need opens it once. */
-let revealedRepairs = "";
+let repairWords: ReturnType<typeof setTimeout> | undefined;
 
 /**
- * On phones the order summary folds the lines, their repairs and the cart's
- * message away: a cart that needs something fixed ("only 1 left", a store
- * rule, a payment it cannot take) opens it, once for each new need, so the
- * buyer sees what to fix; folding it again is theirs. A check in flight
- * clears the needs for a moment, so the same needs coming back are not new
- * (the summary once reopened on every check, or stayed folded when the first
- * answer came before the page was ready).
+ * On phones the order summary folds the lines and their repairs away: a cart
+ * that needs something fixed ("only 1 left", a store rule, a payment it cannot
+ * take) says so on the folded bar, in place of "Show order summary", and one
+ * press opens it. It never opens by itself: a page's worth of lines once
+ * pushed the form away from under a buyer already typing in it. A check in
+ * flight clears the needs for a moment: the bar keeps its words that long.
  */
-function revealCartRepairs(): void {
-  if (Object.keys(cartStore.get().items).length === 0 || !hasBlockingCartIssues()) return;
-  const needs = JSON.stringify([Object.keys(cartValidationIssues).sort(), cartValidationGlobalError, cartRuleErrors().length, paymentRefusedForCart()]);
-  const root = document.getElementById("cartPageRoot");
-  if (!root || needs === revealedRepairs) return;
-  revealedRepairs = needs;
-  if (root.dataset.summary !== "closed") return;
-  root.dataset.summary = "open";
-  document.getElementById("orderSummaryToggle")?.setAttribute("aria-expanded", "true");
+function markCartRepairs(): void {
+  const bar = document.querySelector("[data-fold-needs]");
+  if (!bar) return;
+  const needs = Object.keys(cartStore.get().items).length > 0 && hasBlockingCartIssues() ? cartBlockedMessage() : "";
+  clearTimeout(repairWords);
+  repairWords = setTimeout(() => {
+    bar.closest("#cartPageRoot")?.toggleAttribute("data-cart-needs", needs !== "");
+    bar.textContent = needs;
+  }, needs ? 0 : 1_200);
 }
 
 /**
@@ -1319,7 +1318,7 @@ function updateCartValidationMessage() {
 
 function paintCartValidationMessage() {
   const ruleBannerShown = renderCartRuleBanner();
-  revealCartRepairs();
+  markCartRepairs();
   paintGiftCardStep();
   const message = document.getElementById("cartValidationMessage");
   if (!message) return;
@@ -1328,19 +1327,6 @@ function paintCartValidationMessage() {
   const rulesOnly = ruleBannerShown && !cartValidationGlobalError && cartIssueCount() === 0 && !paymentRefusedForCart();
   if (hasBlockingCartIssues() && !rulesOnly) {
     message.textContent = cartBlockedMessage();
-    if (cartValidationGlobalError && cartValidationRetryable) {
-      const retry = document.createElement("button");
-      retry.type = "button";
-      retry.dataset.cartValidationRetry = "true";
-      retry.className = "ms-1 font-medium underline underline-offset-2";
-      retry.textContent = activeCheckoutCopy().retryText;
-      retry.addEventListener("click", () => {
-        retry.disabled = true;
-        retry.textContent = activeCheckoutCopy().calculatingText;
-        void validateCartSnapshot({ renderUnchanged: false });
-      });
-      message.append(retry);
-    }
     if (!cartValidationGlobalError) {
       message.insertAdjacentHTML(
         "beforeend",
@@ -1455,7 +1441,6 @@ async function runCartCheck(renderUnchanged: boolean, quoteAgain: boolean, { att
     latestCartBuyerUi = [];
     latestAddOnRows = [];
     void renderBuyerUiWhenNeeded([]);
-    cartValidationRetryable = false;
     cartValidationIssues = {};
     validationRuleErrors = [];
     quoteRuleErrors = [];
@@ -1488,7 +1473,6 @@ async function runCartCheck(renderUnchanged: boolean, quoteAgain: boolean, { att
     if (sequence !== cartValidationSequence) {
       return !hasBlockingCartIssues();
     }
-    cartValidationRetryable = false;
     // The cart's discounts, for the estimate (and a code being applied), before the lines redraw it.
     if (discountKey) {
       const preview = await readCartCheckDiscount(response, json, payloadItems.length);
@@ -1580,7 +1564,6 @@ async function runCartCheck(renderUnchanged: boolean, quoteAgain: boolean, { att
           updateCartValidationMessage();
         });
       }
-      cartValidationRetryable = Boolean(cartValidationGlobalError) && (response.status >= 500 || response.status === 429);
       if (issues.length === 0) clearCartValidationSummary();
       updateCartValidationMessage();
     }
@@ -1613,7 +1596,6 @@ async function runCartCheck(renderUnchanged: boolean, quoteAgain: boolean, { att
       redrawEstimateFor(pricedCodes);
     }
     console.warn("Could not refresh cart availability before checkout.", error);
-    cartValidationRetryable = true;
     cartValidationIssues = {};
     validationRuleErrors = [];
     clearCartValidationSummary();
@@ -2468,6 +2450,8 @@ export async function initCartFunctionality() {
     }
   });
 
+  // A lost connection is back: what could not be checked is checked, without a press or a reload.
+  window.addEventListener("online", scheduleCartValidation, { signal: runtimeSignal });
   window.addEventListener(
     "shippingLocationChange",
     (e) => {

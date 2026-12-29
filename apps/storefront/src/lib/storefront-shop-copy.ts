@@ -12,7 +12,6 @@ export interface ShopCopy {
     about: (name: string) => string;
   };
   product: {
-    soldOutNote: string;
     seeSimilar: string;
     /** The stock line beside the price; "sold out" is the checkout language's. */
     stock: { inStock: string; lowStock: string };
@@ -85,7 +84,6 @@ const EN: ShopCopy = {
     about: (name) => `about ${name}`,
   },
   product: {
-    soldOutNote: "This item is sold out right now.",
     seeSimilar: "See similar items",
     stock: { inStock: "In stock", lowStock: "Low stock" },
     showAllPhotos: (count) => `Show all photos (${count})`,
@@ -140,7 +138,6 @@ const BN: ShopCopy = {
     about: (name) => `${name} সম্পর্কে`,
   },
   product: {
-    soldOutNote: "এই পণ্যটি এখন স্টকে নেই।",
     seeSimilar: "একই ধরনের পণ্য দেখুন",
     stock: { inStock: "স্টকে আছে", lowStock: "স্টক কম" },
     showAllPhotos: (count) => `সব ছবি দেখুন (${count})`,
