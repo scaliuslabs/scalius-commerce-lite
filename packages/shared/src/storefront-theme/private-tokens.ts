@@ -1287,6 +1287,11 @@ function tracksFit(value: Tracks, gap: number, floors: readonly number[]): numbe
  * here is a theme's text.
  */
 /** Parts whose own rows keep 16px at their sides (`--part-room`: cart.astro, CheckoutPaymentStep.astro) while the theme sets no padding on them. */
+/**
+ * The parts the store draws straight on the page, with no box round them: one a theme paints or edges takes the
+ * foundation's own inside space (unless it says its own padding), so no word stands on its panel's edge.
+ */
+const OPEN_PARTS: Readonly<Partial<Record<PrivatePageKey, readonly string[]>>> = { cart: ["lines", "summary", "details-form"], receipt: ["tracking", "order", "delivery", "lines"] };
 const PARTS_WITH_ROOM: ReadonlySet<string> = /* @__PURE__ */ new Set(["lines", "summary", "gift-card"]);
 
 function shapeCss(page: PrivatePageKey, tokens: Record<string, Values>, context: PrivateTokenContext): string {
@@ -1351,6 +1356,9 @@ function shapeCss(page: PrivatePageKey, tokens: Record<string, Values>, context:
       } else {
         declare(token.wide === true, selectors, token.write!(value as never));
       }
+    }
+    if (OPEN_PARTS[page]?.includes(target) && values.padding === undefined && !unseen && (values.background !== undefined || values.gradient !== undefined || Number(values["border-width"] ?? 0) > 0)) {
+      declare(false, `${PRIVATE_TOKEN_MODE} :where(${selector})`, "padding:var(--theme-space-inside)");
     }
     // What a layout node draws at its sides comes out of its own room, never out of what it holds: its side padding gives
     // way before its parts go under their floor (`100%` is the room it sits in), and what is left of it, with its

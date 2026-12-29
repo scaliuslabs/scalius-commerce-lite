@@ -2007,7 +2007,7 @@ async function focusRings(page, controls) {
   const groups = new Set();
   const viewport = page.viewportSize();
   for (const control of controls) {
-    if (control.viaLabel || groups.has(control.group)) continue;
+    if (control.viaLabel || control.twin || groups.has(control.group)) continue;
     groups.add(control.group);
     const box = await page.evaluate((id) => {
       document.querySelector("[data-pt-sentinel]").focus({ preventScroll: true });

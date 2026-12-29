@@ -35,7 +35,7 @@ const TONES: Record<AccountTone, string> = {
 
 /** A status pill in the given tone. */
 export function accountPill(tone: AccountTone): string {
-  return `inline-flex items-center rounded-full px-pair text-sm ${TONES[tone]}`;
+  return `inline-flex items-center min-h-6 rounded-full px-pair text-sm ${TONES[tone]}`;
 }
 
 /** An order status in buyer tones: delivered green, cancelled red, the rest neutral. */
