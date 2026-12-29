@@ -29,7 +29,7 @@ export async function createOrderLanguageStore(storefrontUrl: string) {
     CUSTOMER_SESSION_HASH_KEY: "order-language-session-0123456789abcdef",
     PUBLIC_API_BASE_URL: "https://api.shop.test", STOREFRONT_URL: storefrontUrl,
   } as unknown as Env;
-  await paymentMethodsDocument.write(getDb(env), { enabledMethods: ["cod"], defaultMethod: "cod" });
+  await paymentMethodsDocument.write(getDb(env), { enabledMethods: ["cod"] });
   const app = storefrontCheckoutApp(env);
   const ctx = { waitUntil: trackBackground, passThroughOnException: () => undefined, props: {} } as unknown as ExecutionContext;
   return {

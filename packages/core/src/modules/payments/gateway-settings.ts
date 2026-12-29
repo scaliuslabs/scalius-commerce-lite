@@ -171,19 +171,15 @@ async function resolveStripeSettingsFromRows(
   };
 }
 export interface PaymentMethodsConfig {
-  /** Which payment methods are enabled for the storefront: `cod`, `net_terms`, built-in gateways, app providers. */
+  /** The methods the storefront offers, in the merchant's order: `cod`, `net_terms`, built-in gateways, app providers. */
   enabledMethods: string[];
-  /** Default payment method shown first on checkout */
-  defaultMethod: string;
   /** The built-in invoice's days and eligibility (`net_terms`; used only when it is enabled). */
   netTerms: NetTermsSettings;
 }
 
 export interface PaymentMethodPreferences {
-  /** Raw merchant-selected checkout allowlist before gateway readiness filtering. */
+  /** Raw merchant-selected checkout allowlist, in their order, before gateway readiness filtering. */
   enabledMethods: string[];
-  /** Raw merchant-selected default before gateway readiness filtering. */
-  defaultMethod: string;
   /** Whether the allowlist was explicitly saved by the merchant. */
   hasExplicitEnabledMethods: boolean;
   /** The built-in invoice's saved days and eligibility. */
@@ -208,14 +204,13 @@ async function resolvePaymentMethodPreferences(
 ): Promise<PaymentMethodPreferences> {
   const read = await paymentMethodsDocument.fromRows(rows);
   if (read.invalid) {
-    return { enabledMethods: [], defaultMethod: "cod", hasExplicitEnabledMethods: true, netTerms: { ...DEFAULT_NET_TERMS_SETTINGS } };
+    return { enabledMethods: [], hasExplicitEnabledMethods: true, netTerms: { ...DEFAULT_NET_TERMS_SETTINGS } };
   }
-  const { enabledMethods, defaultMethod, netTerms } = read.value;
+  const { enabledMethods, netTerms } = read.value;
   return {
     enabledMethods: enabledMethods === null
       ? ["cod"]
       : Array.from(new Set(enabledMethods.filter(isPaymentMethodId))),
-    defaultMethod: isPaymentMethodId(defaultMethod) ? defaultMethod : "cod",
     hasExplicitEnabledMethods: enabledMethods !== null,
     netTerms,
   };
@@ -251,13 +246,7 @@ function buildActivePaymentMethods(
   if (validMethods.length === 0 && !preferences.hasExplicitEnabledMethods) {
     validMethods.push("cod");
   }
-  return {
-    enabledMethods: validMethods,
-    defaultMethod: validMethods.includes(preferences.defaultMethod)
-      ? preferences.defaultMethod
-      : (validMethods[0] ?? "cod"),
-    netTerms: preferences.netTerms,
-  };
+  return { enabledMethods: validMethods, netTerms: preferences.netTerms };
 }
 
 async function resolvePaymentGatewaySettingsSnapshotFromRows(

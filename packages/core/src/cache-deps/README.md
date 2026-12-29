@@ -37,7 +37,7 @@ What the triggers keep:
 - A buyer-visible change of a registered row advances every key its rule derives, from the old and the new row image, in the same transaction, whatever code wrote the row. A move out of a menu, category, brand, product or promotion advances the one it left.
 - Every change also advances `t:<table>`, except a change of a search text alone (filled in the background), which advances only `srch` (or `pg:*` for a page).
 - A stock change inside the SKU availability band advances nothing. A band change advances the product keys.
-- A discount code's use advances nothing: no public read shows whether a limited code is used up.
+- A discount code's use advances nothing, except the one that uses the code up (or gives such a use back): checkout configuration says whether any code still works.
 - `rebuildCatalogProjections` sets `cache_clock.coarse = 1` for its batches. Every trigger then advances only `store`.
 - Every entry depends on `store`. `POST /api/v1/cache/clear` (Settings, Advanced, "Refresh store"; permission `settings.cache.manage`) advances it.
 

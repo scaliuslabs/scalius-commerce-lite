@@ -60,6 +60,8 @@ export interface CheckoutConfig {
   requireTermsAcceptance?: boolean;
   /** The store holds a live gift card (`cashUnpayableHere`). */
   giftCardsLive?: boolean;
+  /** A buyer could use some discount code now (absent: not known to): only then does a page ask for one. */
+  discountCodesLive?: boolean;
   allowedCountries?: string[];
   allowedCountriesMode?: "include" | "exclude";
   currency?: {
