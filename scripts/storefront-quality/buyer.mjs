@@ -238,6 +238,7 @@ export async function buyer(page, { touch, row = {}, deep = false, take = () => 
       if (each.way === "photo" ? before.photo === after.photo : before.left === after.left) add([{ rule: "swipe-ignored", at: each.at, what: each.what, message: each.way === "photo" ? "The photo stays the same." : "The row stays where it is.", t: null, box: outcome.spot?.box }], [step], outcome);
       if (each.way === "photo") await act({ ...step, dx: -onwards });
     }
+    if (!touch) await letRest();
     for (const group of groups) {
       const [{ core, group: name, kind }] = group;
       if (Date.now() > until) { done.left += 1; continue; }
@@ -270,6 +271,51 @@ export async function buyer(page, { touch, row = {}, deep = false, take = () => 
     }
     if (journey) await checkJourney();
     if (take("keyboard", false) && Date.now() < until) await walk();
+  }
+
+  /** The pointer rests, as on the way to somewhere else: on the ends of a strip, a card, the photo, a menu's name. */
+  async function letRest() {
+    const { width } = page.viewportSize();
+    for (const each of await page.evaluate(() => window.__press.rests())) {
+      if (Date.now() > until || !take(`rest|${each.way}|${each.at}`, false)) continue;
+      const step = { key: { at: each.at, kind: "swipe", nth: 0, name: each.what }, i: each.i, how: "rest", share: 0.5 };
+      const say = (rule, message, box) => add([{ rule, at: each.at, what: each.what, message, t: null, box, stills: [] }], []);
+      const spot = await page.evaluate((i) => window.__press.place(i, 0.5), each.i);
+      if (!spot || spot.runs) continue;
+      const away = async () => { await page.mouse.move(width - 4, 4); await calm(page, 2); };
+      for (const [dx, dy] of each.points) {
+        const [x, y] = [spot.box.x + dx, spot.box.y + dy];
+        if (each.way === "strip") {
+          const going = page.evaluate((i) => window.__press.runs(i, 900), each.i);
+          await page.mouse.move(x, y);
+          const ran = await going;
+          await away();
+          if (ran.page !== 0) say("page-scrolled", `The page moves ${Math.abs(ran.page)} px while the pointer rests at the end of the strip.`, spot.box);
+          if (ran.went === 0) continue;
+          const on = await page.evaluate((i) => window.__press.runs(i, 700), each.i);
+          if (ran.step > LIMITS.press.restStep) say("rest-moves-badly", `The strip jumps ${ran.step} px from one picture to the next (at most ${LIMITS.press.restStep}).`, spot.box);
+          if (on.last > LIMITS.press.restStop) say("rest-moves-badly", `The strip still moves ${on.last} ms after the pointer has left (at most ${LIMITS.press.restStop}).`, spot.box);
+          await page.emulateMedia({ reducedMotion: "reduce" });
+          const quiet = page.evaluate((i) => window.__press.runs(i, 600), each.i);
+          await page.mouse.move(x, y);
+          if ((await quiet).went !== 0) say("rest-moves-badly", "The strip moves by itself although the buyer asked for less motion.", spot.box);
+          await away();
+          await page.emulateMedia({ reducedMotion: "no-preference" });
+        } else {
+          await away();
+          await page.evaluate((i) => window.__press.start(i, "rest"), each.i);
+          await page.mouse.move(x, y, { steps: 3 });
+          const outcome = await page.evaluate((asked) => window.__press.done(asked), { how: "rest" }).catch(() => null);
+          if (outcome) add(outcome.findings.filter(({ rule }) => ["page-scrolled", "photo-blinks", "page-shifts", "late-shift"].includes(rule)), [step], outcome);
+          if (each.way === "menu") {
+            const out = await page.evaluate((i) => window.__press.broughtOut(i), each.i);
+            if (out.links > 1 && !out.says) say("rest-only", `${out.links} links come out only while a pointer rests on "${each.what}".`, spot.box);
+          }
+          await away();
+          await calm(page, 20);
+        }
+      }
+    }
   }
 
   /** A field with a list of its own (a city): the first letters, then a place from the list. */

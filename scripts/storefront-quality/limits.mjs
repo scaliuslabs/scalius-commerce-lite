@@ -19,6 +19,9 @@ export const LIMITS = {
     around: 2,
     /** The words on screen never fall below this share of what stood there before and stands there after. */
     words: 0.35,
+    /** Under a resting pointer: the most a strip moves from one picture to the next (px), and how soon it stands once the pointer has left (ms). */
+    restStep: 40,
+    restStop: 300,
     /** Parts that may come after `done`: nobody asked for them. */
     later: "[data-part='drawer-recommendations'],[data-recommendations]",
     /** A field's letters on a phone: under this, iPhones zoom the page into the field. */

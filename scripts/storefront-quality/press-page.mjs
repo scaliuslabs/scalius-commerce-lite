@@ -22,6 +22,8 @@ export const PRESS_RULES = {
   "slow-answer": "Nothing visible answers a press in time.",
   "slow-done": "What was asked takes too long, though the answer is at hand.",
   "swipe-ignored": "A swipe does not move what lies under the finger.",
+  "rest-moves-badly": "What moves under a resting pointer jumps, runs on after it has left, or ignores reduced motion.",
+  "rest-only": "What a resting pointer shows cannot be reached by a finger or the keyboard.",
   "focus-astray": "The keyboard's place is lost: behind a dialog, under a bar, or not returned.",
   "escape-ignored": "Escape does not close what is open.",
   "said-twice": "The bar repeats the price and button that stand in view.",
@@ -321,6 +323,7 @@ export function installPress(limits) {
     if (type === "click") rec.click ??= now();
   }, { capture: true, passive: true });
   // A native list is answered without a trusted press.
+  window.addEventListener("mousemove", (event) => { if (rec?.rests && event.isTrusted) { rec.t0 ??= now(); rec.click ??= now(); } }, { capture: true, passive: true });
   window.addEventListener("change", (event) => { if (rec && event.target === rec.el) { rec.t0 ??= now(); rec.click ??= now(); } }, true);
   window.addEventListener("error", (event) => { if (event.message) P.errors.push(event.message); });
   try { new PerformanceObserver((list) => { for (const entry of list.getEntries()) if (rec) rec.shifts.push({ t: entry.startTime, value: entry.value }); }).observe({ type: "layout-shift" }); } catch { /* no layout shifts here */ }
@@ -334,7 +337,7 @@ export function installPress(limits) {
     rec = null;
   };
   /** Before a press: from now on every frame is kept. */
-  P.start = (i) => { P.truthBefore = P.truth(); begin(P.controls[i]); };
+  P.start = (i, how) => { begin(P.controls[i]); rec.rests = how === "rest"; };
   /** After it: once the page is quiet, what the buyer saw. `asked` says how it was pressed. */
   P.done = async (asked) => {
     const began = now();
@@ -398,7 +401,7 @@ export function installPress(limits) {
     const shorter = document.documentElement.scrollHeight < record.high - 1 && scrollY + H() >= document.documentElement.scrollHeight - 2;
     if (scrolled && !asksToScroll && !shorter) say("page-scrolled", `The page moves ${Math.round(Math.abs(far))} px ${far > 0 ? "down" : "up"} (at ${ms(firstMove ?? t0)} ms).`, firstMove);
 
-    if (!["field", "select"].includes(kind) && !(record.chosen && kind === "choice") && asked.how !== "key-tab") {
+    if (!["field", "select"].includes(kind) && !(record.chosen && kind === "choice") && asked.how !== "rest") {
       if (answer === null) { if (!(kind === "tab" && record.chosen) && !el.matches("[aria-current]:not([aria-current=false])")) say("dead-press", "Nothing on the screen changes.", pressed); }
       else if (answer - pressed > limits.answer) say("slow-answer", `The first visible answer comes after ${ms(answer)} ms (at most ${limits.answer}).`, answer);
       if (done - pressed > limits.done) {
@@ -429,7 +432,7 @@ export function installPress(limits) {
     const steady = seen.filter(([part, state]) => !state.image && !part.querySelector("img") && !mine(part) && !record.front?.contains(part) && !inFront?.contains(part) && !(scrollerOf(part) && scrollerOf(part) !== scrollerOf(target)));
     const pushed = steady.map(([part, state]) => ({ part, state, dy: last.get(part).y - state.y + (scrolled ? gone : 0) })).filter(({ dy }) => Math.abs(dy) > limits.around);
     const reveals = events.some((event) => ["new", "gone"].includes(event.kind) && event.el.matches("input,select,textarea,iframe,[data-buyer-input]"));
-    if (pushed.length > 0 && !opened && !closed && !scrolled && !reveals && (["choice", "toggle"].includes(kind) || /^(?:add|buy)$/.test(el.getAttribute("data-sx-buy") ?? "") || /decrease|increase/.test(el.getAttribute("data-buy-field-part") ?? ""))) {
+    if (pushed.length > 0 && !opened && !closed && !scrolled && !reveals && (asked.how === "rest" || ["choice", "toggle"].includes(kind) || /^(?:add|buy)$/.test(el.getAttribute("data-sx-buy") ?? "") || /decrease|increase/.test(el.getAttribute("data-buy-field-part") ?? ""))) {
       const top = pushed.reduce((a, b) => (b.state.y < a.state.y ? b : a));
       const cause = events.filter((event) => ["new", "gone", "what"].includes(event.kind) && !event.el.contains(top.part)).map((event) => event.el).filter((each) => boxOf(each).y <= top.state.y + 4).at(-1);
       const by = pushed.reduce((most, each) => (Math.abs(each.dy) > Math.abs(most) ? each.dy : most), 0);
@@ -468,7 +471,7 @@ export function installPress(limits) {
     }
 
     // The answer stands where the buyer looks.
-    if (told.length > 0 && asked.how !== "key-tab") {
+    if (told.length > 0) {
       const there = told.map((each) => ({ each, box: boxOf(each) }));
       const loud = there.filter(({ each }) => each.matches("[role=alert],[aria-invalid=true]"));
       if (loud.length > 0 && !loud.some(({ box }) => box.y < H() - 4 && box.y + box.h > 4)) say("answer-hidden", `The message "${words(loud[0].each)}" stands ${loud[0].box.y < 0 ? "above" : "below"} the screen.`, undefined, loud[0].each);
@@ -573,6 +576,49 @@ export function installPress(limits) {
     const stage = visible("[data-mobile-swipe] [data-image-stage=mobile]")[0];
     if (stage) list.push({ i: P.controls.push(stage) - 1, at: origin(stage), what: words(stage), way: "photo" });
     return list;
+  };
+  // ── A resting pointer ──
+  /** Where a buyer lets the pointer rest: the ends of a strip, a card, the photo, a menu's name. */
+  P.rests = () => {
+    const list = [];
+    const seen = new Set();
+    const put = (el, way, points) => { const key = `${way}|${origin(el)}`; if (points.length && !seen.has(key)) { seen.add(key); list.push({ i: P.controls.push(el) - 1, at: origin(el), what: words(el), way, points }); } };
+    for (const el of document.querySelectorAll("*")) {
+      const style = getComputedStyle(el);
+      const wide = el.scrollWidth > el.clientWidth + 24 && /auto|scroll/.test(style.overflowX), tall = el.scrollHeight > el.clientHeight + 24 && /auto|scroll/.test(style.overflowY);
+      if (!wide && !tall || el === document.body || el === document.documentElement || !shown(el)) continue;
+      const box = boxOf(el);
+      if (box.w < 60 || box.h < 40 || box.h > H()) continue;
+      put(el, "strip", wide ? [[box.w - 14, box.h / 2], [14, box.h / 2]] : [[box.w / 2, box.h - 14], [box.w / 2, 14]]);
+    }
+    const card = visible("main a[href*='/products/']").map((link) => { let node = link; for (let depth = 0; node && depth < 6; depth += 1, node = node.parentElement) if (node.querySelector("img") && boxOf(node).h > 160) return node; return null; }).find(Boolean);
+    if (card) { const box = boxOf(card); put(card, "card", [[box.w / 2, Math.min(box.h / 3, 120)]]); }
+    const photo = visible("[data-desktop-image-zoom], [data-product-gallery] img, .noor-photo")[0];
+    if (photo) { const box = boxOf(photo); put(photo, "photo", [[box.w / 3, box.h / 3], [box.w * 0.7, box.h * 0.6]]); }
+    const menu = visible("header nav li").find((item) => item.querySelector("[aria-haspopup],[aria-expanded],ul,[role=menu],[data-panel]"));
+    if (menu) { const box = boxOf(menu); put(menu, "menu", [[box.w / 2, Math.min(box.h / 2, 20)]]); }
+    return list;
+  };
+  /** What a strip does from picture to picture for `ms`: how far it went, its largest step, when it last moved. */
+  P.runs = (i, ms) => new Promise((done) => {
+    const el = P.controls[i];
+    const at = () => el.scrollLeft + el.scrollTop;
+    const began = now(), first = at(), page = scrollY;
+    let [before, step, last] = [first, 0, 0];
+    const tick_ = () => {
+      const is = at();
+      if (Math.abs(is - before) > 0.5) { step = Math.max(step, Math.abs(is - before)); last = now() - began; }
+      before = is;
+      if (now() - began < ms) requestAnimationFrame(tick_);
+      else done({ went: Math.round(before - first), step: Math.round(step), last: Math.round(last), page: Math.round(scrollY - page) });
+    };
+    requestAnimationFrame(tick_);
+  });
+  /** The controls a resting pointer brought out, and whether something beside the name says it opens them. */
+  P.broughtOut = (i) => {
+    const el = P.controls[i];
+    const links = [...el.querySelectorAll("a[href],button"), ...[...document.querySelectorAll("[data-panel],[role=menu]")].flatMap((panel) => [...panel.querySelectorAll("a[href]")])].filter((each) => shown(each) && boxOf(each).h > 1 && boxOf(each).y > boxOf(el).y + boxOf(el).h - 4);
+    return { links: links.length, says: Boolean(el.matches("[aria-haspopup],[aria-expanded]") || el.querySelector("[aria-haspopup],[aria-expanded],summary")) };
   };
   P.swipeState = (i) => { const el = P.controls[i]; return { left: Math.round(el.scrollLeft), photo: P.truth().photo, y: scrollY }; };
 }

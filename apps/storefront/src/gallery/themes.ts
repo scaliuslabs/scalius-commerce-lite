@@ -20,8 +20,8 @@ const PAGES: Record<string, { page: GalleryPage; scenario?: GalleryEntry["scenar
   home: { page: "home" },
   listing: { page: "category" },
   ...Object.fromEntries(Object.entries(MEASURED).map(([name, row]) => [`product-${name}`, { page: "product" as const, scenario: { good: goodIndex(row) } }])),
-  cart: { page: "cart", scenario: { cart: "three", delivering: true } },
-  checkout: { page: "paying-checkout", scenario: { paying: "advance", delivering: true } },
+  cart: { page: "cart", scenario: { cart: "three" } },
+  checkout: { page: "paying-checkout", scenario: { paying: "advance" } },
 };
 
 const THEMES = [...STOREFRONT_TEMPLATE_IDS, "noor"] as const;
@@ -38,7 +38,7 @@ export function themeEntry(id: string): GalleryEntry | null {
     made.set(id, {
       id, family: "themes", title: `${known.theme}, ${known.page}`, page, focus: WHOLE_PAGE,
       theme: noor ? noorTheme(baseTheme()) : templateWithContent(known.theme as (typeof STOREFRONT_TEMPLATE_IDS)[number]),
-      scenario: { menu: "compact", ...(noor ? { noor: "active" as const } : {}), ...scenario },
+      scenario: { menu: "compact", delivering: true, ...(noor ? { noor: "active" as const } : {}), ...scenario },
     });
   }
   return made.get(id)!;

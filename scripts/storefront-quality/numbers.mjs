@@ -29,14 +29,20 @@ export function measurePage({ rhythm }) {
   const find = (selector) => [...document.querySelectorAll(selector)].find((el) => shown(el) && boxOf(el).h > 1) ?? null;
   const bottom = (selector) => { const el = find(selector); return el ? Math.round(boxOf(el).b) : null; };
 
-  const cards = [...main.querySelectorAll("a[href*='/products/']")].filter((link) => shown(link)).map((link) => link.closest("article,li,[class*=card]") ?? link);
-  const whole = new Set(cards.filter((card) => { const box = boxOf(card); return box.h > 80 && box.b <= H * 2 && box.t >= 0 && box.r <= innerWidth + 2 && box.l >= -2; }));
-  const place = find("#submitButton, [data-checkout-submit], form button[type=submit]:not([data-sx-buy])");
+  /** A product's card: from its link up to the box that holds its photo and its words. */
+  const cardOf = (link) => {
+    for (let node = link, depth = 0; node && node !== main && depth < 7; node = node.parentElement, depth += 1) {
+      if (node.querySelector("img,[class*=media],svg") && clean(node.textContent).length > 3 && boxOf(node).h > 120) return node;
+    }
+    return null;
+  };
+  const cards = new Set([...main.querySelectorAll("a[href*='/products/']")].filter((link) => shown(link) && !link.closest("[data-sx-product-summary],[data-product-gallery]")).map(cardOf).filter(Boolean));
+  const whole = [...cards].filter((card) => { const box = boxOf(card); return box.b <= H * 2 && box.t >= 0 && box.r <= innerWidth + 2 && box.l >= -2; });
   const compact = {
     price: bottom('[data-sx-buy="price"]'),
     firstChoice: bottom('[data-sx-buy="option"], [data-sx-buy="option-select"]'),
     buyEnd: bottom('[data-buy-part="actions"], [data-sx-buy="ctas"]'),
-    cards: whole.size, mainButton: place ? Math.round(boxOf(place).b) : null, screens: Math.round((document.documentElement.scrollHeight / H) * 10) / 10,
+    cards: whole.length, mainButton: place ? Math.round(boxOf(place).b) : null, screens: Math.round((document.documentElement.scrollHeight / H) * 10) / 10,
   };
 
   // ── The parts, as the eye takes them: a control, a text, a photo, a line ──
@@ -49,7 +55,7 @@ export function measurePage({ rhythm }) {
     const box = boxOf(el);
     if (box.w <= 1.5 || box.h <= 1.5) return;
     // A product's card is one part here: its inside is the same on every shelf.
-    if (whole.size > 0 && [...whole].includes(el)) return void parts.push({ el, box, kind: "card" });
+    if (cards.has(el)) return void parts.push({ el, box, kind: "card" });
     if (el.matches(CONTROL)) { const label = [...(el.labels ?? [])].find((each) => each.contains(el)); return void parts.push({ el: label ?? el, box: label ? boxOf(label) : box, kind: "control" }); }
     if (/^(?:IMG|VIDEO|IFRAME|HR|PICTURE)$/.test(el.tagName)) return void parts.push({ el, box, kind: "photo" });
     // Words of its own; loose words between whole blocks are not what the box is.
@@ -69,32 +75,48 @@ export function measurePage({ rhythm }) {
   };
   walk(main);
   const seen = new Set();
-  const list = parts.filter(({ el }) => !seen.has(el) && seen.add(el)).toSorted((a, b) => a.box.t - b.box.t);
-  /** What stands right under (or over) a part in its own column. */
-  const beside = (a, b) => Math.min(a.r, b.r) - Math.max(a.l, b.l) > Math.min(a.w, b.w) * 0.3;
-  const gaps = [];
-  const name = ({ el, kind }) => `${kind === "photo" ? "photo" : `"${clean(el.textContent || el.getAttribute("aria-label") || el.getAttribute("placeholder")).slice(0, 28)}"`}`;
+  const list = parts.filter(({ el }) => !seen.has(el) && seen.add(el));
+  const name = ({ el, kind }) => `${kind === "photo" ? "photo" : kind === "card" ? "a card" : `"${clean(el.textContent || el.getAttribute("aria-label") || el.getAttribute("placeholder")).slice(0, 28)}"`}`;
   const step = (gap) => rhythm.steps.reduce((best, each) => (Math.abs(each - gap) < Math.abs(best - gap) ? each : best));
-  for (const [index, part] of list.entries()) {
-    const next = list.slice(index + 1).filter((each) => each.box.t >= part.box.b - 1 && beside(part.box, each.box)).toSorted((a, b) => a.box.t - b.box.t)[0];
-    if (!next) continue;
-    // Only what is really next: nothing else of the column stands between them.
-    const gap = Math.round((next.box.t - part.box.b) * 10) / 10;
-    if (gap > 200) continue;
-    const off = Math.abs(step(gap) - gap) > rhythm.off;
-    gaps.push({ from: name(part), to: name(next), gap, off, at: origin(next.el), over: origin(part.el), y: Math.round(part.box.b) });
-  }
-  // A label belongs to what is under it: nearer to it than to what stands above.
+  const gaps = [];
   const order = [];
-  for (const [index, label] of list.entries()) {
-    if (label.kind !== "label") continue;
-    const under = list.slice(index + 1).find((each) => each.box.t >= label.box.b - 1 && beside(label.box, each.box));
-    const above = list.slice(0, index).filter((each) => each.box.b <= label.box.t + 1 && beside(label.box, each.box)).toSorted((a, b) => b.box.b - a.box.b)[0];
-    if (!under || !above) continue;
-    const [near, far] = [Math.round(under.box.t - label.box.b), Math.round(label.box.t - above.box.b)];
-    if (near > far * rhythm.labelShare) order.push({ rule: "label-order", at: origin(label.el), message: `${name(label)} stands ${near} px over its control and ${far} px under ${name(above)}.`, y: Math.round(label.box.t) });
-    else if (far < rhythm.groups) order.push({ rule: "groups-stick", at: origin(label.el), message: `${name(label)} starts ${far} px under ${name(above)}: two questions stick together (at least ${rhythm.groups}).`, y: Math.round(label.box.t) });
-  }
+  /**
+   * Cuts the page as the eye does: into rows where nothing stands between
+   * them, each row into columns, each column into its rows again. A space is
+   * what lies between two rows; `above` is the space (and what is over it)
+   * before the first of them.
+   */
+  const cut = (group, above, sideways) => {
+    const [from, to, gutter] = sideways ? ["l", "r", 12] : ["t", "b", 0.5];
+    const rows = [];
+    let end = -Infinity;
+    for (const part of group.toSorted((a, b) => a.box[from] - b.box[from])) {
+      if (part.box[from] >= end + (rows.length ? gutter - 0.51 : 0)) rows.push([]);
+      rows.at(-1).push(part);
+      end = Math.max(end, part.box[to]);
+    }
+    if (rows.length === 1) {
+      if (!sideways && group.length > 1) cut(group, above, true);
+      return;
+    }
+    if (sideways) { for (const row of rows) cut(row, above, false); return; }
+    const last = (row) => row.reduce((a, b) => (b.box.b > a.box.b ? b : a));
+    const head = (row) => row.reduce((a, b) => (b.box.t < a.box.t ? b : a));
+    const spaces = rows.slice(1).map((row, index) => ({ upper: last(rows[index]), lower: head(row), gap: Math.round((head(row).box.t - last(rows[index]).box.b) * 10) / 10 }));
+    for (const [index, row] of rows.entries()) {
+      const before = index === 0 ? above : spaces[index - 1];
+      const after = spaces[index];
+      if (index > 0) gaps.push({ from: name(before.upper), to: name(before.lower), gap: before.gap, off: before.gap <= 200 && Math.abs(step(before.gap) - before.gap) > rhythm.off, at: origin(before.lower.el), over: origin(before.upper.el), y: Math.round(before.upper.box.b) });
+      // A label belongs to what is under it: nearer to it than to what stands above.
+      const label = row.find((part) => part.kind === "label");
+      if (label && after && before && !row.some((part) => part.kind === "control")) {
+        if (after.gap > before.gap * rhythm.labelShare) order.push({ rule: "label-order", at: origin(label.el), message: `${name(label)} stands ${after.gap} px over its control and ${before.gap} px under ${name(before.upper)}.`, y: Math.round(label.box.t) });
+        else if (before.gap < rhythm.groups) order.push({ rule: "groups-stick", at: origin(label.el), message: `${name(label)} starts ${before.gap} px under ${name(before.upper)}: two questions stick together (at least ${rhythm.groups}).`, y: Math.round(label.box.t) });
+      } else if (label && before && before.gap < rhythm.groups && row.some((part) => part.kind === "control")) order.push({ rule: "groups-stick", at: origin(label.el), message: `${name(label)} starts ${before.gap} px under ${name(before.upper)} (at least ${rhythm.groups}).`, y: Math.round(label.box.t) });
+      if (row.length > 1) cut(row, before, true);
+    }
+  };
+  if (list.length > 1) cut(list, null, false);
   return { compact, gaps, order };
 }
 

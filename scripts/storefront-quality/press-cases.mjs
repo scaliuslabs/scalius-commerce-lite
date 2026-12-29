@@ -28,6 +28,10 @@ const bar = (words, price = "৳2,450", at = "bottom:0") => `<div data-sticky-bu
 const button = (script, words = "Show the size chart") => page(`<h1>Sizes</h1><button type="button" id="b">${words}</button><p id="out">Chest 38 in</p>${filler(8)}<script>let n=0;b.addEventListener("click",()=>{n+=1;${script}})</script>`);
 const dialog = ({ open = "d.showModal()", close = "", body = `<h2>Size chart</h2><button type="button" onclick="d.close()">Close</button>`, tag = "" } = {}) => page(`<h1>Sizes</h1><button type="button" id="b" aria-haspopup="dialog">Size chart</button>${filler(3)}<dialog id="d" ${tag}>${body}</dialog><script>b.addEventListener("click",()=>{${open}});${close}</script>`);
 
+/** A strip that goes on while the pointer rests at its end. */
+const resting = (move, every, leave = "clearInterval(run)", asked = "if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;") => ({ touch: false, html: page(`<h1>Photos</h1><div id="strip" style="overflow-x:auto;white-space:nowrap;width:420px">${"<span style='display:inline-block;width:200px;height:120px'>Loom</span>".repeat(14)}</div>${filler(3)}<script>let run;strip.addEventListener("mousemove",(event)=>{clearInterval(run);${asked}if(event.offsetX<0)return;const box=strip.getBoundingClientRect();if(event.clientX>box.right-40)run=setInterval(()=>{${move}},${every})});strip.addEventListener("mouseleave",()=>{${leave}})</script>`) });
+const menu = (name) => page(`<style>nav ul{list-style:none;margin:0;padding:0}nav li{position:relative;display:inline-block;padding:10px}nav li ul{display:none;position:absolute;top:100%;left:0;background:#fff;width:200px}nav li:hover ul{display:block}</style></main><header><nav><ul><li>${name}<ul><li><a href="/a">Sarees</a></li><li><a href="/b">Kurti</a></li></ul></li></ul></nav></header><main><h1>Shop</h1>${filler(3)}`);
+
 /** rule: { bad, good }: each a page, or `{ html, touch, row }`. */
 export const PRESS_CASES = {
   "dead-press": { bad: [button(""), button("console.debug('later')")], good: [button("out.textContent='Chest '+(38+n)+' in'"), button("b.setAttribute('aria-pressed',String(n%2===1))"),
@@ -108,6 +112,14 @@ export const PRESS_CASES = {
   "swipe-ignored": {
     bad: [page(`<h1>Photos</h1><div style="overflow-x:auto;white-space:nowrap;touch-action:pan-y" class="strip">${"<span style='display:inline-block;width:200px;height:120px'>Loom</span>".repeat(6)}</div>`)],
     good: [page(`<h1>Photos</h1><div style="overflow-x:auto;white-space:nowrap" class="strip">${"<span style='display:inline-block;width:200px;height:120px'>Loom</span>".repeat(6)}</div>`)],
+  },
+  "rest-moves-badly": {
+    bad: [resting("strip.scrollLeft+=70", 60), resting("strip.scrollLeft+=4", 16, "/* never stops */"), resting("strip.scrollLeft+=4", 16, "clearInterval(run)", "")],
+    good: [resting("strip.scrollLeft+=4", 16)],
+  },
+  "rest-only": {
+    bad: [{ touch: false, html: menu(`<a href="/w">Women</a>`) }],
+    good: [{ touch: false, html: menu(`<a href="/w">Women</a><button type="button" aria-expanded="false" aria-label="Women menu" onclick="const open=this.getAttribute('aria-expanded')==='true';this.setAttribute('aria-expanded',String(!open));this.nextElementSibling.style.display=open?'':'block'">+</button>`) }],
   },
   "focus-astray": {
     bad: [dialog({ open: "d.hidden=false", tag: "hidden role=dialog aria-modal=true open style='position:fixed;inset:40px 20px auto'", body: `<h2>Size chart</h2><button type="button" onclick="d.hidden=true">Close</button>`, close: "addEventListener('keydown',(event)=>{if(event.key==='Escape')d.hidden=true});" }),
