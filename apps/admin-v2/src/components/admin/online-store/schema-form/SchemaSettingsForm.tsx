@@ -12,7 +12,7 @@ import { bindingSettingType } from "@scalius/shared/storefront-theme/bindings";
 import { DynamicSourcePicker } from "./DynamicSourcePicker";
 import { createContext, useContext, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Minus, Plus, Trash2 } from "lucide-react";
-import { STOREFRONT_CATEGORY_TILES_LIMIT, STOREFRONT_PICKED_PRODUCTS_LIMIT, storefrontButtonSample, storefrontCategoryTilesMinimum, type StorefrontCategoryTileStyle } from "@scalius/shared/storefront-theme";
+import { STOREFRONT_CATEGORY_TILES_LIMIT, STOREFRONT_PICKED_PRODUCTS_LIMIT, storefrontButtonSample, STOREFRONT_CATEGORY_TILES_MINIMUM } from "@scalius/shared/storefront-theme";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
@@ -37,7 +37,6 @@ import { type LabelScope } from "./label-keys";
 import { settingHelpKey, settingLabelKey } from "./labels";
 import { useStarterLanguage } from "../theme-editor/starter-language";
 import { ObjectTypeWidget } from "./ObjectTypeWidget";
-import { PlacementField } from "./PlacementField";
 import {
   CategoryPicks,
   CategorySelect,
@@ -175,7 +174,7 @@ const KEY_WIDGETS: Readonly<Record<string, SettingWidget>> = {
       label={label}
       ids={(value as string[] | undefined) ?? []}
       max={spec.kind === "list" && spec.max !== null ? spec.max : STOREFRONT_CATEGORY_TILES_LIMIT}
-      minimum={typeof parent.style === "string" ? storefrontCategoryTilesMinimum(parent.style as StorefrontCategoryTileStyle) : 0}
+      minimum={typeof parent.style === "string" ? STOREFRONT_CATEGORY_TILES_MINIMUM : 0}
       error={error()}
       onChange={onChange}
     />
@@ -201,7 +200,6 @@ const KEY_WIDGETS: Readonly<Record<string, SettingWidget>> = {
     />
   ),
   typeId: ObjectTypeWidget,
-  placement: PlacementField,
   // A slide's product: the theme editor's product picker.
   product: ({ id, label, help, value, onChange, error }) => (
     <Field id={id} label={label} help={help} error={error()} noteId={`${id}-note`}>

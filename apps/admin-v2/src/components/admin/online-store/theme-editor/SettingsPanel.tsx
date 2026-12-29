@@ -116,7 +116,6 @@ export function usePartTitle() {
       case EDITOR_PARTS.productMain: return t("productMain");
       case EDITOR_PARTS.productApps: return t("appBlocks");
       case EDITOR_PARTS.listing: return t("listingMain");
-      case EDITOR_PARTS.listingToolbar: return t("listingToolbar");
       case EDITOR_PARTS.listingFilters: return t("listingFilters");
       case EDITOR_PARTS.cart: return t("cartMain");
       case EDITOR_PARTS.checkout: return t("checkoutMain");

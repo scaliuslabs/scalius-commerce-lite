@@ -95,8 +95,8 @@ export function everySectionTheme() {
   // A product homepage: the homepage read follows the product's buyer state.
   theme.pages.homeMode = { kind: "product", productId: "p_linen" };
   theme.brand = { logo: "media_logo", logoWidth: 180, darkLogo: "media_dark_logo", lightLogo: false, footerLogo: "media_story", favicon: "media_side" };
-  theme.blocks.topBar = { variant: "utility", settings: { text: "Free delivery in Dhaka", link: "/shipping-policy" } };
-  theme.blocks.footer = { ...theme.blocks.footer, settings: { ...theme.blocks.footer.settings, tagline: "Handmade", about: "Since 1978", copyright: "Test Store Ltd" } } as typeof theme.blocks.footer;
+  theme.blocks.topBar = { variant: "announcement", settings: { text: "Free delivery in Dhaka", link: "/shipping-policy" } };
+  theme.blocks.footer = { ...theme.blocks.footer, settings: { ...theme.blocks.footer.settings, about: "Handmade since 1978" } } as typeof theme.blocks.footer;
   // An app component on the product page reads its records for the product shown (the product template's part).
   theme.blocks.product = { ...theme.blocks.product, apps: [{ id: "qa", app: "acme.dvc-active/qa", values: {} }] };
   // Layouts of the merchant's own: a product page with sections that read products and records, and a listing with one that reads a collection.

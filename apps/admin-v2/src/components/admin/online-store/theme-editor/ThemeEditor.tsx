@@ -671,7 +671,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
           : null;
     return [
       ...STOREFRONT_SECTION_RENDERERS.map((type) => {
-        const failed = failedFitConditions(STOREFRONT_SECTION_REGISTRY[type].requires, { facts: resolved.facts, blocks: {} });
+        const failed = failedFitConditions(STOREFRONT_SECTION_REGISTRY[type].requires, resolved.facts);
         const deliveryOnly = type === "usp_strip" && template !== null && template !== "product";
         return {
           choice: { type } as LibraryChoice,
@@ -842,7 +842,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
   }, [named, queryClient]);
   const heldSections = useHeldSections(draft.held);
   const groups = useEditorTree({ theme, page, pageName, layoutName: shownLayout, resolved, appSections, apps: workspace.apps, heldSections, templateName, readOnly: !editable, handlers });
-  const expandTo = block ? [block.sectionId] : selectedModule(selected) ? [EDITOR_PARTS.productMain] : selected === EDITOR_PARTS.listingToolbar || selected === EDITOR_PARTS.listingFilters ? [EDITOR_PARTS.listing] : [];
+  const expandTo = block ? [block.sectionId] : selectedModule(selected) ? [EDITOR_PARTS.productMain] : selected === EDITOR_PARTS.listingFilters ? [EDITOR_PARTS.listing] : [];
 
   const names = useMemo(() => {
     const entries: Record<string, { name: string; shared?: boolean }> = {

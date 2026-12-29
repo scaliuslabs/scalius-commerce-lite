@@ -310,24 +310,16 @@ export function useSectionErrors(section: Section): ReadonlyMap<string, string> 
   return new Map([...errors].map(([path, error]) => [path, t(error.key, error.values)]));
 }
 
-/** A hero's phone height is the full-screen layout's; the wide layout keeps its words in its own panel. */
-function settingApplies(section: StorefrontPlatformSection, path: string): boolean {
-  if (section.type !== "hero") return true;
-  const { layout } = section.settings;
-  if (path === "phoneHeight") return layout === "full-screen";
-  return layout !== "wide-editorial" || !path.startsWith("look.") || path === "look.height";
-}
-
 /**
  * The words around a section's heading that its design does not draw (the
- * store's own design draws them all, but a ticker is one line). Such a field
+ * store's own design draws them all, but facts in one line have no room). Such a field
  * is not offered; one the merchant already filled stays, and says so.
  */
 export function undrawnWords(section: StorefrontPlatformSection, skins: ReadonlyMap<string, AppSkinEntry>): ReadonlySet<string> {
   const words: readonly StorefrontSectionWordKey[] = section.type in STOREFRONT_SECTION_WORDS ? STOREFRONT_SECTION_WORDS[section.type as keyof typeof STOREFRONT_SECTION_WORDS] : [];
   const design = section.skin && skins.get(section.skin.app)?.skin;
   if (design) return new Set(words.filter((word) => !design.draws.includes(word)));
-  return new Set(section.type === "usp_strip" && section.settings.style === "ticker" ? words : []);
+  return new Set(section.type === "usp_strip" && section.settings.style === "line" ? words : []);
 }
 const DRAWS_ALL: ReadonlySet<string> = new Set();
 
@@ -352,7 +344,7 @@ export function SectionSettingsForm({ section, undrawn = DRAWS_ALL, media, onCha
       value={section.settings as Record<string, unknown>}
       onChange={(settings) => onChange(settings as StorefrontPlatformSection["settings"])}
       errors={errors}
-      visible={(path, settings) => !blocks.has(path) && settingApplies(section, path) && (!undrawn.has(path) || Boolean(settings[path]))}
+      visible={(path, settings) => !blocks.has(path) && (!undrawn.has(path) || Boolean(settings[path]))}
       note={(path) => undrawn.has(path) ? t("form.undrawn") : undefined}
       media={media}
     />
