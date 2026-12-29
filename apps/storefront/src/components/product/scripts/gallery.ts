@@ -12,13 +12,13 @@ import { formatCount } from "@/lib/store-time-zone";
 import { stopVideoFacade } from "./video-facade";
 
 /** The photos of the SKUs a choice still allows, "" for one without a photo of its own. */
-export type ProductPhotosEvent = CustomEvent<{ allowed: readonly string[] }>;
+type ProductPhotosEvent = CustomEvent<{ allowed: readonly string[] }>;
 export const PRODUCT_PHOTOS_EVENT = "product-photos";
 
 /** The longest a change waits for the next photo; until then the last one stays. */
 const WAIT_FOR_PHOTO = 500;
 /** A pointer that only passes changes nothing: it must rest this long on a small photo, and on the photo to see it large (ms). */
-const REST = { thumb: 120, zoom: 300 };
+const REST = { thumb: 160, zoom: 300 };
 /** After the strip has moved under a resting pointer, this much of a move means the hand again (px). */
 const HAND_MOVES = 4;
 

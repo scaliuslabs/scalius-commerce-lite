@@ -62,8 +62,19 @@ const shown = (button: "add" | "buy") => both || main === button;
     color: var(--foreground);
   }
 
+  /* The amount grows with the number: where it finds no room beside the word it goes, and the button stays as it is. */
+  .buy-box-ctas > button:has(> .buy-sum) {
+    flex-wrap: wrap;
+    align-content: flex-start;
+    block-size: var(--theme-control-main);
+    padding-block: 0;
+    overflow: hidden;
+    line-height: var(--theme-control-main);
+  }
+
   .buy-sum {
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
 
   .buy-box-ctas > :disabled > .buy-sum,
