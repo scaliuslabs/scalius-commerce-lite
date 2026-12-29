@@ -52,7 +52,9 @@ export function measurePage({ rhythm }) {
     if (whole.size > 0 && [...whole].includes(el)) return void parts.push({ el, box, kind: "card" });
     if (el.matches(CONTROL)) { const label = [...(el.labels ?? [])].find((each) => each.contains(el)); return void parts.push({ el: label ?? el, box: label ? boxOf(label) : box, kind: "control" }); }
     if (/^(?:IMG|VIDEO|IFRAME|HR|PICTURE)$/.test(el.tagName)) return void parts.push({ el, box, kind: "photo" });
-    if ([...el.childNodes].some((node) => node.nodeType === 3 && /\S/.test(node.textContent))) {
+    // Words of its own; loose words between whole blocks are not what the box is.
+    const blocks = [...el.children].some((child) => !/^inline|^none|^contents/.test(getComputedStyle(child).display));
+    if (!blocks && [...el.childNodes].some((node) => node.nodeType === 3 && /\S/.test(node.textContent))) {
       const range = document.createRange();
       range.selectNodeContents(el);
       const lines = [...range.getClientRects()].filter((rect) => rect.width > 1);

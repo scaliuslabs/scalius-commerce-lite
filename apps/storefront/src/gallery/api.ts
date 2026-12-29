@@ -593,6 +593,16 @@ function answer(entry: GalleryEntry, path: string, search: URLSearchParams): unk
     };
   }
   if (path === "/api/v1/products") return listing(entry, search);
+  // What the search box shows while a buyer types: products, a category and a page; nothing for a word the shop has not.
+  if (path === "/api/v1/search") {
+    if (/zzz|xyz/.test(search.get("q") ?? "")) return { products: [], categories: [], pages: [] };
+    const bangla = entry.scenario.locale === "bn";
+    return {
+      products: catalogProducts(entry, Math.min(5, positiveInteger(search.get("limit"), 5))).map(({ id, name, slug, price, discountedPrice, priceVaries, availableForSale, imageUrl, imageAlt }) => ({ id, name, slug, price, discountedPrice, priceVaries, availableForSale, imageUrl, imageAlt })),
+      categories: [{ id: "cat-0", name: bangla ? "শাড়ি" : "Sarees", slug: "women" }],
+      pages: [{ id: "page_returns", title: fixturePage("returns", bangla).title, slug: "returns", contentType: "page" }],
+    };
+  }
   if (path === "/api/v1/products/search/suggestions" || path === "/api/v1/search/suggestions") return { suggestions: [], categories: [] };
   const page = /^\/api\/v1\/(?:storefront\/)?pages\/(?:slug\/)?([^/]+)$/.exec(path);
   if (page) return { page: fixturePage(decodeURIComponent(page[1]!), entry.scenario.locale === "bn") };

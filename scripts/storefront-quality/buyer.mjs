@@ -59,6 +59,8 @@ export async function buyer(page, { touch, row = {}, deep = false, take = () => 
   const done = { uses: 0, left: 0 };
   const home = page.url();
   const session = touch ? await page.context().newCDPSession(page) : null;
+  /** Which way "onwards" is under a finger: to the left, in Arabic to the right. */
+  const onwards = row.locale === "ar" ? 1 : -1;
   const add = (findings, trail, outcome) => {
     for (const finding of findings) {
       if (found.some((each) => each.rule === finding.rule && each.at === finding.at && each.why === finding.why)) continue;
@@ -83,6 +85,12 @@ export async function buyer(page, { touch, row = {}, deep = false, take = () => 
     await watch.start();
     const stood = await page.evaluate(() => window.__press.truth()).catch(() => null);
     const outcome = await act({ ...last, i: undefined });
+    // Slow the first time only: its code comes with the press.
+    if (rule === "slow-answer" && outcome?.answer && !outcome.leaving) {
+      await watch.stop(outcome);
+      if (outcome.dialog) { await page.keyboard.press("Escape"); await page.waitForTimeout(500); }
+      outcome.second = (await act({ ...last, i: undefined }))?.answer ?? null;
+    }
     if (outcome && /^(?:focus-astray|escape-ignored)$/.test(rule) && !outcome.leaving) await checkDialog({ ...last, inner: true }, outcome);
     if (rule === "forgotten" && outcome && stood) await checkBack(last, outcome, stood);
     await watch.stop(outcome);
@@ -96,6 +104,10 @@ export async function buyer(page, { touch, row = {}, deep = false, take = () => 
     if (i < 0) return null;
     const spot = await page.evaluate(([index, share]) => window.__press.place(index, share), [i, step.share]);
     if (!spot) return null;
+    if (spot.runs) {
+      add([{ rule: "control-moved", at: step.key.at, what: step.key.name, message: "It cannot be reached: the page grows under the buyer each time it comes near.", why: "runs", t: null, box: spot.box }], trail);
+      return null;
+    }
     if (spot.cover) {
       // Under a bar at the edge of the screen: a buyer scrolls on. In the middle of it: nobody reaches it.
       if (step.share !== 0.5) return act({ ...step, share: 0.5 }, before);
@@ -133,7 +145,8 @@ export async function buyer(page, { touch, row = {}, deep = false, take = () => 
     if (step.how === "swipe") outcome.findings = outcome.findings.filter(({ rule }) => ["page-scrolled", "photo-blinks", "contradiction", "page-shifts", "late-shift"].includes(rule));
     add(outcome.findings, trail, outcome);
     if (step.how === "type") {
-      const value = await page.evaluate((index) => window.__press.controls[index]?.value ?? null, i);
+      // A field that opens a larger one hands the words on.
+      const value = await page.evaluate((index) => { const el = window.__press.controls[index]; const now = document.activeElement; return now !== el && now?.matches("input,textarea") ? now.value : el?.value ?? null; }, i);
       const plain = (text) => (text ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
       if (value !== null && plain(value).length < Math.min(3, plain(step.text).length)) add([{ rule: "not-chosen", at: step.key.at, what: step.key.name, message: `Typed "${step.text}", the field holds "${value}".`, t: null, box: spot.box }], trail, outcome);
     }
@@ -156,11 +169,6 @@ export async function buyer(page, { touch, row = {}, deep = false, take = () => 
     if (!dialog) return;
     const say = (rule, message, box = dialog.box) => add([{ rule, at: dialog.at, what: dialog.what || step.key.name, message, t: null, box }], opened.trail, opened);
     if (dialog.modal && !dialog.inside) say("focus-astray", "It opens, but the keyboard stays behind it.");
-    if (dialog.modal) for (let press = 0; press < 5; press += 1) {
-      await page.keyboard.press(press === 0 ? "Shift+Tab" : "Tab");
-      const focus = await page.evaluate(() => window.__press.focus());
-      if (focus && !focus.inFront) { say("focus-astray", `Tab leaves it for "${focus.what}" behind it.`); break; }
-    }
     // Its own controls, a few of each kind.
     if (!step.inner) {
       const { rows } = await page.evaluate(() => window.__press.collect());
@@ -176,6 +184,15 @@ export async function buyer(page, { touch, row = {}, deep = false, take = () => 
       }
       if (!(await page.evaluate(() => window.__press.dialog()))) { const again = await act({ ...step, inner: true }); if (!again || again.leaving || !again.dialog) return; }
     }
+    let outside = false;
+    if (dialog.modal) for (let press = 0; press < 5 && !outside; press += 1) {
+      await page.keyboard.press(press === 0 ? "Shift+Tab" : "Tab");
+      const focus = await page.evaluate(() => window.__press.focus());
+      outside = Boolean(focus && !focus.inFront);
+      if (outside) say("focus-astray", `Tab leaves it for "${focus.what}" behind it.`);
+    }
+    // Out of it by the keyboard, it may have closed itself: Escape is asked of a fresh one.
+    if (outside) { await comeHome(true); const again = await act({ ...step, inner: true }); if (!again || again.leaving || !again.dialog) return; }
     await page.keyboard.press("Escape");
     const closed = await page.waitForFunction(() => !window.__press.dialog(), null, { timeout: 900, polling: 50 }).then(() => true, () => false);
     if (!closed) { say("escape-ignored", "Escape leaves it open."); await comeHome(true); return; }
@@ -184,7 +201,7 @@ export async function buyer(page, { touch, row = {}, deep = false, take = () => 
   }
 
   function stepOf({ row: control, how, back }, share, inner = false) {
-    const text = how === "type" ? TYPED.find(([pattern]) => pattern.test(`${control.name} ${control.set} ${control.type}`))[1] : undefined;
+    const text = how === "type" ? control.combo ? "Dh" : TYPED.find(([pattern]) => pattern.test(`${control.name} ${control.set} ${control.type}`))[1] : undefined;
     return { key: keyOf(control), i: control.i, how, share, ...(text ? { text } : {}), ...(back ? { back } : {}), ...(inner ? { inner } : {}) };
   }
 
@@ -213,13 +230,13 @@ export async function buyer(page, { touch, row = {}, deep = false, take = () => 
     const swipes = touch ? await page.evaluate(() => window.__press.swipes()) : [];
     for (const each of swipes) {
       if (!take(`swipe|${each.at}`, each.way === "photo")) continue;
-      const step = { key: { at: each.at, kind: "swipe", nth: 0, name: each.what }, i: each.i, how: "swipe", share: 0.5, dx: -1 };
+      const step = { key: { at: each.at, kind: "swipe", nth: 0, name: each.what }, i: each.i, how: "swipe", share: 0.5, dx: onwards };
       const before = await page.evaluate((i) => window.__press.swipeState(i), each.i);
       const outcome = await act(step);
       if (!outcome || outcome.leaving || outcome.away) { await comeHome(); break; }
       const after = await page.evaluate((i) => window.__press.swipeState(i), each.i);
       if (each.way === "photo" ? before.photo === after.photo : before.left === after.left) add([{ rule: "swipe-ignored", at: each.at, what: each.what, message: each.way === "photo" ? "The photo stays the same." : "The row stays where it is.", t: null, box: outcome.spot?.box }], [step], outcome);
-      if (each.way === "photo") await act({ ...step, dx: 1 });
+      if (each.way === "photo") await act({ ...step, dx: -onwards });
     }
     for (const group of groups) {
       const [{ core, group: name, kind }] = group;
@@ -246,12 +263,23 @@ export async function buyer(page, { touch, row = {}, deep = false, take = () => 
         }
         if (use.back) await checkUndone(step, outcome, start);
         if (outcome.chosen && kind === "choice" && row.photos === "each" && /^v\d+$/.test(use.row.value ?? "") && /color/.test(use.row.set)) await checkPhoto(step, outcome, use.row);
+        if (use.row.combo) await pickFirst(step, outcome);
         if (outcome.dialog) await checkDialog(step, outcome);
         if (await page.evaluate(() => Boolean(window.__press.dialog())).catch(() => true)) await comeHome(true);
       }
     }
     if (journey) await checkJourney();
     if (take("keyboard", false) && Date.now() < until) await walk();
+  }
+
+  /** A field with a list of its own (a city): the first letters, then a place from the list. */
+  async function pickFirst(step, outcome) {
+    const { rows } = await page.evaluate(() => window.__press.collect());
+    const option = rows.find((each) => each.type === "option");
+    if (!option) return;
+    await act(stepOf({ row: option, how: "press" }, 0.5, true), [step]);
+    const open = await page.evaluate(() => window.__press.collect().rows.some((each) => each.type === "option"));
+    if (open) add([{ rule: "not-chosen", at: step.key.at, what: step.key.name, message: `"${option.name}" is pressed, the list stays open.`, t: null, box: outcome.spot?.box }], outcome.trail, outcome);
   }
 
   /** The first choice again: the price and the choice are the first ones again. */
@@ -272,7 +300,7 @@ export async function buyer(page, { touch, row = {}, deep = false, take = () => 
   function differs(before, after) {
     const lost = Object.entries(before.chosen).filter(([name, value]) => value && after.chosen[name] !== value).map(([, value]) => value);
     if (lost.length) return `the choice "${lost.join(" / ")}"`;
-    if (before.price && after.price !== before.price) return `the price "${before.price}" (now "${after.price}")`;
+    if (before.price && after.price !== before.price && JSON.stringify(before.fields) === JSON.stringify(after.fields)) return `the price "${before.price}" (now "${after.price}")`;
     if ((before.lines ?? 0) !== (after.lines ?? 0)) return `${before.lines} in the cart (now ${after.lines})`;
     return null;
   }

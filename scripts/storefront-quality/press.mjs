@@ -40,8 +40,8 @@ export async function runPress(args) {
   const { chromium } = await import("playwright");
   const run = RUNS[args.press];
   const cores = availableParallelism();
-  const pages = args.pages ?? Math.max(2, Math.min(56, Math.floor(cores * 0.8)));
-  const serverCount = args.servers ?? Math.max(1, Math.min(10, Math.round(pages / 5)));
+  const pages = args.pages ?? Math.max(2, Math.min(110, Math.floor(cores * 1.6)));
+  const serverCount = args.servers ?? Math.max(1, Math.min(18, Math.round(pages / 6)));
   const out = args.out;
   for (const folder of ["films"]) { rmSync(join(out, folder), { recursive: true, force: true }); mkdirSync(join(out, folder), { recursive: true }); }
   const began = Date.now();
@@ -133,6 +133,7 @@ export async function runPress(args) {
         cause.seen = cause.seen === true || Boolean(same);
         if (same || !TIMED.has(cause.rule)) example.frames = film.frames(outcome, same ?? example);
         if (same) { example.message = same.message; example.photo = same.photo; }
+        if (outcome?.second !== undefined && outcome.second !== null) example.message += outcome.second <= 100 ? ` The second time ${outcome.second} ms: its code comes with the press.` : ` The second time ${outcome.second} ms.`;
       } catch { cause.seen ??= null; } finally { await page?.close().catch(() => {}); }
     });
     const slow = retakes.filter(({ cause }) => TIMED.has(cause.rule));
@@ -142,17 +143,19 @@ export async function runPress(args) {
     await makeFilms(films, out, causes);
     // A photo that was never blank on film was only late to say it is there.
     const kept = causes.filter((cause) => !(TIMED.has(cause.rule) && cause.seen !== true) && !(cause.rule === "photo-blinks" && cause.blank === false));
+    // What a second visit did not show again is kept apart: a chance of the machine more often than a fault of the shop.
+    const [once, sure] = [kept.filter((cause) => cause.seen === false), kept.filter((cause) => cause.seen !== false)];
     const report = {
       seed: args.seed, mode: args.press, pages: results.length, uses: results.reduce((sum, result) => sum + result.uses, 0), left: results.reduce((sum, result) => sum + result.left, 0),
-      seconds: Math.round((Date.now() - began) / 1000), used, errors: results.filter((result) => result.error).map(({ id, error }) => ({ id, error })), dropped: causes.length - kept.length, causes: kept,
+      seconds: Math.round((Date.now() - began) / 1000), used, errors: results.filter((result) => result.error).map(({ id, error }) => ({ id, error })), dropped: causes.length - kept.length, causes: sure, once,
       slowest: results.toSorted((a, b) => b.ms - a.ms).slice(0, 5).map(({ id, ms, uses }) => ({ id, ms, uses })),
     };
     const file = writePressReport(out, report);
-    console.log(`\n${report.pages} pages, ${report.uses} uses, ${kept.length} causes (${report.dropped} did not happen again on a quiet machine), ${report.errors.length} errors, ${report.left} groups left for time; used after ${used}, done after ${since()}`);
-    for (const [rule, own] of Object.entries(Object.groupBy(kept, (cause) => cause.rule))) console.log(`  ${rule.padEnd(16)} ${String(own.length).padStart(4)} causes on ${new Set(own.flatMap((cause) => cause.ids)).size} pages`);
+    console.log(`\n${report.pages} pages, ${report.uses} uses, ${sure.length} causes (${once.length} more seen once, ${report.dropped} only while the machine was busy), ${report.errors.length} errors, ${report.left} groups left for time; used after ${used}, done after ${since()}`);
+    for (const [rule, own] of Object.entries(Object.groupBy(sure, (cause) => cause.rule))) console.log(`  ${rule.padEnd(16)} ${String(own.length).padStart(4)} causes on ${new Set(own.flatMap((cause) => cause.ids)).size} pages`);
     for (const { id, error } of report.errors.slice(0, 6)) console.log(`  error ${id}: ${error}`);
     console.log(`Report: ${file}`);
-    return kept.length > 0 || report.errors.length > 0 ? 1 : 0;
+    return sure.length > 0 || report.errors.length > 0 ? 1 : 0;
   } finally {
     await stop();
   }

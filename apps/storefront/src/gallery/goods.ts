@@ -84,14 +84,15 @@ function valueName(words: Good["words"], axis: number, index: number): string {
   return axis === 0 ? `${name}${round ? ` ${["dark", "light", "bright"][round - 1]}` : ""}` : axis === 1 ? ["S", "M", "L"][index % 3]! : ["Cotton", "Silk"][index % 2]!;
 }
 
-const TITLES: Record<Good["title"], [string, string]> = {
+// Made when it is asked for: fixtures.ts, which holds the words, imports this file too.
+const titles = (): Record<Good["title"], [string, string]> => ({
   short: ["Tee", "টি"],
   plain: ["Cotton Panjabi", "সুতি পাঞ্জাবি"],
   long: [
     "Handwoven Dhakai Jamdani Saree in a Cotton and Silk Blend with a Nakshi Kantha Border, a Zari Work Pallu and an Unstitched Blouse Piece, Festive Edition".slice(0, 150),
     `${BANGLA_LONG}, আনস্টিচড ব্লাউজ পিসসহ ঈদ ও বৈশাখের সীমিত সংস্করণ`.slice(0, 150),
   ],
-};
+});
 
 /** The media ids of a photo set: the first part of an id is its shape and ground (server.ts draws them). */
 function photosOf(good: Good, code: number): string[] {
@@ -116,7 +117,7 @@ export function goodSeed(index: number): ProductSeed {
   const good = goodOf(index)!;
   const price = good.price === "huge" ? 123_456_789 : good.price === "free" ? 0 : 2450;
   return {
-    name: TITLES[good.title][0], bangla: TITLES[good.title][1], category: "sarees", brand: "aarong-weave",
+    name: titles()[good.title][0], bangla: titles()[good.title][1], category: "sarees", brand: "aarong-weave",
     price, ...(good.price === "sale" ? { sale: 1960 } : {}), soldOut: good.stock === "out",
     ...(good.photos === "none" ? { noImage: true } : { photos: photosOf(good, index) }),
     ...(good.reviews === "none" ? {} : { rating: good.reviews === "one" ? [5, 1] : [4.6, 400] }),

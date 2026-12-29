@@ -145,7 +145,7 @@ export function installPress(limits) {
       rows.push({
         i: P.controls.push(el) - 1, at, kind, group, nth, name: words(el), core: Boolean(el.closest(CORE)), chosen: isChosen(el),
         disabled: el.matches(":disabled,[aria-disabled=true]"), set: el.getAttribute("name") ?? el.closest("fieldset,[role=radiogroup],[role=tablist]")?.getAttribute("data-option-definition-id") ?? "",
-        part: el.closest("header") ? "header" : el.closest("footer") ? "footer" : "main", href: el.getAttribute("href"), type: el.getAttribute("type"), y: box.y + scrollY,
+        part: el.closest("header") ? "header" : el.closest("footer") ? "footer" : "main", href: el.getAttribute("href"), type: el.getAttribute("role") === "option" ? "option" : el.getAttribute("type"), combo: el.getAttribute("role") === "combobox" && el.matches("input"), y: box.y + scrollY,
         value: el.getAttribute("data-option-value-id") ?? null, availability: el.getAttribute("data-option-availability"),
       });
     }
@@ -186,7 +186,7 @@ export function installPress(limits) {
   const frames = (count) => new Promise((done) => { const step = () => (count-- > 0 ? requestAnimationFrame(step) : done()); step(); });
 
   /** Brings a control where a buyer would have scrolled it (a share of the screen's height) and says where to press. */
-  P.place = async (i, share) => {
+  P.place = async (i, share, again = 3) => {
     const el = P.controls[i];
     if (!el?.isConnected) return null;
     const target = targetOf(el);
@@ -200,10 +200,17 @@ export function installPress(limits) {
     }
     const fixed = (() => { for (let node = target; node && node !== document.body; node = node.parentElement) if (getComputedStyle(node).position === "fixed") return true; return false; })();
     if (!fixed && !front()?.contains(target)) window.scrollTo({ top: scrollY + box.y + box.h / 2 - H() * share, behavior: "instant" });
-    // Sticky bars come and go with the scrolling, and photos under the fold arrive.
-    await frames(3);
-    await new Promise((done) => setTimeout(done, 60));
-    box = boxOf(target);
+    // Sticky bars come and go with the scrolling, more of a list may arrive: until it stands.
+    for (let turn = 0; turn < 12; turn += 1) {
+      await frames(2);
+      const moving = document.getAnimations().some((each) => each.playState === "running" && Number.isFinite(each.effect?.getComputedTiming().endTime));
+      const next = boxOf(target);
+      const still_ = Math.abs(next.y - box.y) < 0.5 && Math.abs(next.x - box.x) < 0.5;
+      box = next;
+      if (turn >= 1 && still_ && !moving) break;
+    }
+    const middle = box.y + box.h / 2;
+    if (!fixed && (middle < 0 || middle > H())) return again > 0 ? P.place(i, share, again - 1) : { box, runs: true };
     const cover = over(target, box);
     return { box, x: Math.round(Math.min(W() - 2, Math.max(1, box.x + box.w / 2))), y: Math.round(Math.min(H() - 2, Math.max(1, box.y + box.h / 2))), cover: cover ? { at: origin(cover), what: words(cover) } : null, fixed };
   };
@@ -232,8 +239,9 @@ export function installPress(limits) {
       if (list.size >= 420 || /^(?:SCRIPT|STYLE|TEMPLATE|NOSCRIPT)$/.test(el.tagName)) return;
       const r = el.getBoundingClientRect();
       if (r.width > 0 && r.height > 0 && (r.bottom < -160 || r.top > H() + 160)) return;
+      // Not drawn: hidden, seen through, or folded away in a closed <details>.
+      if (!el.checkVisibility({ opacityProperty: true })) return;
       const style = getComputedStyle(el);
-      if (style.display === "none" || Number(style.opacity) === 0) return;
       if (style.visibility === "visible" && r.width > 1 && r.height > 1 && (el.matches(CONTROL) || /^(?:IMG|VIDEO|HR)$/.test(el.tagName) || [...el.childNodes].some((node) => node.nodeType === 3 && /\S/.test(node.textContent)))) list.add(el);
       if (el.tagName !== "svg") for (const child of el.children) walk(child);
     };
@@ -257,8 +265,10 @@ export function installPress(limits) {
     dirty = false;
     const first = new Map([...parts()].map((part) => [part, read(part)]));
     rec = {
+      // The bar's "Choose options" takes the buyer to them; its words change on the way.
+      leads: Boolean(el?.matches("[data-sticky-buy-action]")) && clean(el.textContent) === clean(el.dataset.chooseLabel),
       el, target: el ? targetOf(el) : null, grounds: grounds(first.keys()), stirred: 0, first, last: new Map(first), events: [], frames: [], t0: null, click: null, y0: scrollY, high: document.documentElement.scrollHeight,
-      chosen: el ? isChosen(el) : null, expanded: el?.getAttribute("aria-expanded") ?? null, active: document.activeElement, front: front(), collected: now(), shifts: [], strips: new Map([...document.querySelectorAll("*")].filter((each) => each.scrollLeft > 0 || each.scrollTop > 0).map((each) => [each, each.scrollLeft + each.scrollTop])),
+      chosen: el ? isChosen(el) : null, active: document.activeElement, front: front(), collected: now(), shifts: [], strips: new Map([...document.querySelectorAll("*")].filter((each) => each.scrollLeft > 0 || each.scrollTop > 0).map((each) => [each, each.scrollLeft + each.scrollTop])),
       photos: [...first].filter(([, state]) => state.image && state.loaded && state.w >= 96 && state.h >= 96).map(([img, state]) => ({ img, x: state.x + state.w / 2, y: state.y + state.h / 2, w: state.w, h: state.h, gaps: [] })),
       box: el ? boxOf(targetOf(el)) : null,
     };
@@ -375,14 +385,14 @@ export function installPress(limits) {
     const scrolled = Math.abs(far) > limits.page && Math.abs(record.frames.reduce((most, frame) => Math.max(most, Math.abs(frame.y - record.y0)), 0)) > limits.page;
     const answers = [...events.map((event) => event.t), ...(firstMove ? [firstMove] : []), ...(document.activeElement !== record.active && document.activeElement !== el && document.activeElement !== document.body ? [record.frames.at(-1).t] : [])];
     const answer = answers.length ? Math.min(...answers) : null;
-    const done = events.filter((event) => !["move", "paint", "ground"].includes(event.kind)).reduce((latest, event) => Math.max(latest, event.t), pressed);
+    // A photo takes its time on the line, and what the shop suggests besides may come later.
+    const done = events.filter((event) => !["move", "paint", "ground", "photo"].includes(event.kind) && !last.get(event.el)?.image && !event.el.querySelector?.("img") && !event.el.closest(limits.later)).reduce((latest, event) => Math.max(latest, event.t), pressed);
 
     // Messages and refused fields: what a press that cannot go through answers with.
-    const told = [...document.querySelectorAll("[role=alert],[role=status],[aria-live],[aria-invalid=true]")].filter((each) => shown(each) && boxOf(each).h > 4 && (each.matches("[aria-invalid=true]") || clean(each.textContent)) && record.events.some((event) => event.el === each || each.contains(event.el)));
+    const told = [...document.querySelectorAll("[role=alert],[role=status],[aria-live],[aria-invalid=true]")].filter((each) => shown(each) && boxOf(each).h > 4 && (each.matches("[aria-invalid=true]") || clean(each.textContent)) && record.events.some((event) => event.t >= t0 && ["new", "what"].includes(event.kind) && (event.el === each || each.contains(event.el)) && first.get(event.el)?.what !== last.get(event.el)?.what));
     const refused = [...document.querySelectorAll("[aria-invalid=true],[role=alert]")].filter((each) => shown(each) && (each.matches("[aria-invalid=true]") || clean(each.textContent)));
 
-    const bar = el.matches("[data-sticky-buy-action]");
-    const asksToScroll = kind === "anchor" || (kind === "field" || kind === "select") || (bar && clean(el.textContent) === clean(el.dataset.chooseLabel)) || (refused.length > 0 && /submit|button/.test(kind))
+    const asksToScroll = kind === "anchor" || (kind === "field" || kind === "select") || record.leads || (refused.length > 0 && /submit|button/.test(kind))
       || /top/i.test(`${el.getAttribute("href") ?? ""} ${[...el.getAttributeNames()].join(" ")}`);
     // A page that has become shorter than where the buyer stood can only move up.
     const shorter = document.documentElement.scrollHeight < record.high - 1 && scrollY + H() >= document.documentElement.scrollHeight - 2;
@@ -400,7 +410,11 @@ export function installPress(limits) {
 
     // The control under the finger.
     const strips = [...record.strips].some(([strip, was]) => strip.contains(target) && Math.abs(strip.scrollLeft + strip.scrollTop - was) > 1) || Boolean(scrollerOf(target) && scrollerOf(target) !== front() && record.events.some((event) => event.kind === "move" && event.el !== target && scrollerOf(target)?.contains(event.el)));
-    if (!scrolled && !opened && !closed && !strips && shown(target) && record.box) {
+    // "Read more" and "Load more" go down with what they brought: more of what already stood there, or of their own text.
+    const fresh = events.filter((event) => event.kind === "new").map((event) => event.el);
+    const kin = new Set(seen.map(([part]) => origin(part)));
+    const more = (el.hasAttribute("aria-expanded") && ["opens", "toggle"].includes(kind)) || (fresh.length > 2 && fresh.filter((part) => kin.has(origin(part))).length > fresh.length / 2);
+    if (!scrolled && !opened && !closed && !strips && !more && shown(target) && record.box) {
       const away = record.frames.filter((frame) => frame.box).map((frame) => ({ t: frame.t, dx: frame.box.x + frame.box.w / 2 - record.box.x - record.box.w / 2, dy: frame.box.y + frame.box.h / 2 - record.box.y - record.box.h / 2 }))
         .filter(({ dx, dy, t }) => t > t0 && Math.max(Math.abs(dx), Math.abs(dy)) > limits.control);
       const own = last.get(el) && first.get(el) && first.get(el).what.split("|")[0] !== last.get(el).what.split("|")[0];
@@ -411,7 +425,8 @@ export function installPress(limits) {
     }
 
     // What stands around it.
-    const steady = seen.filter(([part]) => !mine(part) && !record.front?.contains(part) && !inFront?.contains(part) && !(scrollerOf(part) && scrollerOf(part) !== scrollerOf(target)));
+    // Photos in another order are the answer to a choice, not a push.
+    const steady = seen.filter(([part, state]) => !state.image && !part.querySelector("img") && !mine(part) && !record.front?.contains(part) && !inFront?.contains(part) && !(scrollerOf(part) && scrollerOf(part) !== scrollerOf(target)));
     const pushed = steady.map(([part, state]) => ({ part, state, dy: last.get(part).y - state.y + (scrolled ? gone : 0) })).filter(({ dy }) => Math.abs(dy) > limits.around);
     const reveals = events.some((event) => ["new", "gone"].includes(event.kind) && event.el.matches("input,select,textarea,iframe,[data-buyer-input]"));
     if (pushed.length > 0 && !opened && !closed && !scrolled && !reveals && (["choice", "toggle"].includes(kind) || /^(?:add|buy)$/.test(el.getAttribute("data-sx-buy") ?? "") || /decrease|increase/.test(el.getAttribute("data-buy-field-part") ?? ""))) {
@@ -447,17 +462,18 @@ export function installPress(limits) {
     if (kind === "opens" && el.isConnected && el.hasAttribute("aria-controls") && shown(el)) {
       const panel = document.getElementById(el.getAttribute("aria-controls"));
       const open = el.getAttribute("aria-expanded") === "true";
-      if (panel && el.hasAttribute("aria-expanded") && open !== (shown(panel) && boxOf(panel).h > 1)) say("not-chosen", `It says it is ${open ? "open" : "closed"} while what it opens is ${open ? "not" : "still"} there.`);
+      // A text cut to its first lines is closed though its beginning shows.
+      const cut = panel && panel.scrollHeight > panel.clientHeight + 4;
+      if (panel && el.hasAttribute("aria-expanded") && !cut && open !== (shown(panel) && boxOf(panel).h > 1)) say("not-chosen", `It says it is ${open ? "open" : "closed"} while what it opens is ${open ? "not" : "still"} there.`);
     }
 
     // The answer stands where the buyer looks.
     if (told.length > 0 && asked.how !== "key-tab") {
       const there = told.map((each) => ({ each, box: boxOf(each) }));
-      const inView = there.filter(({ box }) => box.y < H() - 4 && box.y + box.h > 4);
       const loud = there.filter(({ each }) => each.matches("[role=alert],[aria-invalid=true]"));
       if (loud.length > 0 && !loud.some(({ box }) => box.y < H() - 4 && box.y + box.h > 4)) say("answer-hidden", `The message "${words(loud[0].each)}" stands ${loud[0].box.y < 0 ? "above" : "below"} the screen.`, undefined, loud[0].each);
-      else for (const { each, box } of inView) {
-        const cover = over(each, box);
+      else for (const { each, box } of loud) {
+        const cover = box.y < H() - 4 && box.y + box.h > 4 ? over(each, box) : null;
         if (cover && !each.contains(cover) && !inFront?.contains(each)) { say("answer-hidden", `The answer "${words(each)}" lies under "${words(cover)}".`, undefined, each); break; }
       }
     }
