@@ -58,12 +58,6 @@ export const STOREFRONT_READY_LAYOUTS: readonly StorefrontReadyLayout[] = [
     for: { en: "A main category with several categories in it", bn: "ভেতরে কয়েকটি ক্যাটাগরি আছে এমন মূল ক্যাটাগরি" },
     listing: { layout: { variant: "overview", settings: {} } },
   },
-  {
-    id: "one-page", kind: "collection",
-    name: { en: "One page", bn: "এক পেজ" },
-    for: { en: "The whole shop in its groups, up to about 60 things", bn: "পুরো দোকান ভাগ করে সাজানো, প্রায় ৬০টি পর্যন্ত জিনিস" },
-    listing: { layout: { variant: "one-page", settings: {} } },
-  },
   // ── Pages ──
   {
     id: "text", kind: "page",

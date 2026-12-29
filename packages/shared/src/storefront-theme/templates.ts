@@ -169,7 +169,7 @@ const SIMPLE: Look = {
     header: ["inline-nav", { talk: "ask" }],
     navigation: { source: "none" },
     card: { line: "words", action: "add" },
-    listing: { layout: "one-page", filters: "above" },
+    listing: { filters: "above" },
     product: { layout: "quick", whatsapp: true },
     footer: ["compact"],
   },

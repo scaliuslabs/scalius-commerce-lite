@@ -1,5 +1,6 @@
 ---
 import Layout from "@/layouts/Layout.astro";
+import Container from "@/components/ui/Container.astro";
 import { getArticles } from "@/lib/api/articles";
 import { getLayoutData } from "@/lib/api";
 import { setRuntimeImageCdnPolicy } from "@/lib/api/runtime";
@@ -120,159 +121,171 @@ function pageHref(nextPage: number): string {
     }
   </Fragment>
 
-  <div class="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
-    <header class="max-w-2xl">
-      <h1
-        class="type-page text-foreground"
-      >
-        {title}
-      </h1>
-      {
-        tag && (
-          <p class="mt-3 text-base text-muted-foreground">
-            {description}
-          </p>
-        )
-      }
+  <Container class="posts">
+    <header>
+      <h1 class="type-page">{title}</h1>
+      {tag && <p>{description}</p>}
     </header>
 
-    {
-      tags.length > 0 && (
-        <nav
-          class="-mx-4 mt-4 flex gap-2 overflow-x-auto scroll-px-4 px-4 py-1 sm:-mx-1 sm:scroll-px-1 sm:px-1"
-          aria-label={copy.tags}
-        >
-          <a
-            href="/blog"
-            class:list={[
-              "inline-flex min-h-11 shrink-0 items-center rounded-full border px-4 text-sm md:min-h-9",
-              !tag
-                ? "border-foreground bg-foreground text-background"
-                : "border-border hover:border-foreground/40",
-            ]}
-          >
-            {copy.all}
-          </a>
-          {tags.map((item) => (
-            <a
-              href={`/blog?tag=${encodeURIComponent(item)}`}
-              class:list={[
-                "inline-flex min-h-11 shrink-0 items-center rounded-full border px-4 text-sm md:min-h-9",
-                tag?.toLowerCase() === item.toLowerCase()
-                  ? "border-foreground bg-foreground text-background"
-                  : "border-border hover:border-foreground/40",
-              ]}
-            >
-              {item}
-            </a>
-          ))}
-        </nav>
-      )
-    }
+    {tags.length > 0 && (
+      <nav class="posts-tags" data-h-rail aria-label={copy.tags}>
+        <a href="/blog" class="chip" aria-current={!tag ? "page" : undefined}>{copy.all}</a>
+        {tags.map((item) => <a href={`/blog?tag=${encodeURIComponent(item)}`} class="chip" aria-current={tag?.toLowerCase() === item.toLowerCase() ? "page" : undefined}>{item}</a>)}
+      </nav>
+    )}
 
-    {
-      articles.length > 0 ? (
-        <section
-          class="mt-8 grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3"
-          aria-label={copy.articles}
-        >
-          {articles.map((article) => {
-            const image = article.featuredImage?.url
-              ? mediaImageUrl(article.featuredImage.url, 640)
-              : null;
-            const published = dateFor(article.publishedAt);
-            const publishedDate = parsedDate(article.publishedAt);
-            return (
-              <article class="group min-w-0">
-                {image && (
-                  <a
-                    href={`/blog/${article.slug}`}
-                    class="block overflow-hidden rounded-card bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                  >
-                    <img
-                      src={image}
-                      srcset={mediaImageSrcSet(article.featuredImage?.url)}
-                      sizes="(max-width: 639px) calc(100vw - 2rem), (max-width: 1023px) 50vw, 400px"
-                      alt={article.featuredImage?.altText || article.title}
-                      width="800"
-                      height="450"
-                      loading="lazy"
-                      decoding="async"
-                      class="aspect-video w-full object-cover transition-transform duration-slow group-hover:scale-[1.02]"
-                    />
-                  </a>
-                )}
-                <div
-                  class:list={[
-                    "flex items-center gap-2 text-sm text-muted-foreground",
-                    image && "mt-4",
-                  ]}
-                >
-                  {published && publishedDate && (
-                    <time datetime={publishedDate.toISOString()}>
-                      {published}
-                    </time>
-                  )}
-                  {published && article.author && (
-                    <span aria-hidden="true">·</span>
-                  )}
-                  {article.author && <span>{article.author}</span>}
-                </div>
-                <h2 class="mt-2 type-section text-foreground">
-                  <a href={`/blog/${article.slug}`} class="hover:underline">
-                    {article.title}
-                  </a>
-                </h2>
-                {excerptFor(article) && (
-                  <p class="mt-2 line-clamp-3 text-sm text-muted-foreground">
-                    {excerptFor(article)}
-                  </p>
-                )}
-              </article>
-            );
-          })}
-        </section>
-      ) : (
-        <div class="mt-10 rounded-card border border-dashed border-border px-5 py-14 text-center">
-          <h2 class="text-base font-normal text-foreground">{copy.emptyTitle}</h2>
-          <p class="mt-1 text-sm text-muted-foreground">
-            {copy.emptyText}
-          </p>
-        </div>
-      )
-    }
+    {articles.length > 0 ? (
+      <section class="posts-list" aria-label={copy.articles}>
+        {articles.map((article, index) => {
+          const photo = article.featuredImage?.url;
+          const published = dateFor(article.publishedAt);
+          const publishedDate = parsedDate(article.publishedAt);
+          const excerpt = excerptFor(article);
+          return (
+            <article data-photo={photo ? "" : undefined}>
+              {photo && <img src={mediaImageUrl(photo, 640)} srcset={mediaImageSrcSet(photo)} sizes={index === 0 ? "(max-width: 639px) calc(100vw - 2rem), (max-width: 1023px) 50vw, 440px" : "(max-width: 639px) 112px, (max-width: 1023px) 50vw, 440px"} alt="" width="640" height="427" loading={index === 0 ? "eager" : "lazy"} fetchpriority={index === 0 ? "high" : undefined} decoding="async" />}
+              <div>
+                <h2 class="type-group"><a href={`/blog/${article.slug}`}>{article.title}</a></h2>
+                {excerpt && <p class="posts-text">{excerpt}</p>}
+                <p>{published && publishedDate && <time datetime={publishedDate.toISOString()}>{published}</time>}{published && article.author && " · "}{article.author}</p>
+              </div>
+            </article>
+          );
+        })}
+      </section>
+    ) : <p>{copy.emptyText}</p>}
 
-    {
-      pagination.totalPages > 1 && (
-        <nav
-          class="mt-12 flex items-center justify-between border-t border-border pt-6"
-          aria-label={copy.pagination}
-        >
-          {page > 1 ? (
-            <a
-              href={pageHref(page - 1)}
-              class="inline-flex min-h-11 items-center rounded-button border border-border px-4 text-sm font-semibold hover:bg-muted"
-            >
-              {copy.previous}
-            </a>
-          ) : (
-            <span />
-          )}
-          <span class="text-sm text-muted-foreground">
-            {copy.pageOf(formatCount(page), formatCount(pagination.totalPages))}
-          </span>
-          {page < pagination.totalPages ? (
-            <a
-              href={pageHref(page + 1)}
-              class="inline-flex min-h-11 items-center rounded-button border border-border px-4 text-sm font-semibold hover:bg-muted"
-            >
-              {copy.next}
-            </a>
-          ) : (
-            <span />
-          )}
-        </nav>
-      )
-    }
-  </div>
+    {pagination.totalPages > 1 && (
+      <nav class="posts-pages" aria-label={copy.pagination}>
+        {page > 1 ? <a href={pageHref(page - 1)} class="button-line">{copy.previous}</a> : <span />}
+        <span>{copy.pageOf(formatCount(page), formatCount(pagination.totalPages))}</span>
+        {page < pagination.totalPages ? <a href={pageHref(page + 1)} class="button-line">{copy.next}</a> : <span />}
+      </nav>
+    )}
+  </Container>
 </Layout>
+
+<style is:global>
+  .posts {
+    padding-block: 0.75rem var(--theme-space-end);
+    color: var(--muted-foreground);
+    font-size: var(--theme-text-small);
+    line-height: var(--theme-line-small);
+  }
+
+  .posts :is(h1, h2, p) {
+    margin: 0;
+  }
+
+  .posts :is(h1, h2) {
+    color: var(--foreground);
+  }
+
+  .posts-tags {
+    display: flex;
+    gap: var(--theme-space-pair);
+    margin-block: 0.25rem 0;
+    padding-block: 0.5rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .posts-tags > a {
+    flex: none;
+    color: var(--foreground);
+  }
+
+  .posts-list {
+    display: grid;
+    margin-block-start: 0.75rem;
+  }
+
+  /* The newest is large; on a phone the others are read down a list, the photo beside the words. */
+  .posts-list > article {
+    position: relative;
+    display: grid;
+    gap: 0.75rem;
+    padding-block-end: 1.25rem;
+  }
+
+  .posts-list > article > div {
+    display: grid;
+    align-content: start;
+    gap: 0.25rem;
+    min-inline-size: 0;
+  }
+
+  .posts-list img {
+    aspect-ratio: 3 / 2;
+    inline-size: 100%;
+    block-size: auto;
+    border-radius: var(--theme-card-radius);
+    background: var(--muted);
+    object-fit: cover;
+  }
+
+  .posts-list h2 > a {
+    color: inherit;
+    text-decoration: none;
+    text-wrap: pretty;
+    overflow-wrap: anywhere;
+  }
+
+  .posts-list h2 > a::after {
+    position: absolute;
+    inset: 0;
+    content: "";
+  }
+
+  .posts-list > article:hover h2 > a {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  .posts-text {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .posts-pages {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-block-start: 1rem;
+  }
+
+  @media (max-width: 39.99rem) {
+    .posts-list > article + article {
+      padding-block: 1rem;
+      border-block-start: 1px solid var(--border);
+    }
+
+    .posts-list > article + article[data-photo] {
+      grid-template-columns: minmax(0, 1fr) 7rem;
+    }
+
+    .posts-list > article + article > img {
+      order: 1;
+      aspect-ratio: 1;
+    }
+  }
+
+  @media (min-width: 40rem) {
+    .posts-list {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1rem 1.5rem;
+    }
+  }
+
+  @media (min-width: 64rem) {
+    .posts {
+      padding-block-start: 1.5rem;
+    }
+
+    .posts-list {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+</style>

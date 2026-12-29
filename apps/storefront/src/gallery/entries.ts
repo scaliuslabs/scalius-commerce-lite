@@ -316,6 +316,7 @@ function shopEntries(): GalleryEntry[] {
   const pages: Array<[name: string, page: GalleryPage, scenario?: GalleryScenario]> = [
     ["home", "home"], ["category", "category"], ["search", "search"], ["categories", "categories"], ["not-found", "not-found"],
     ["search-none", "search", { listing: "empty" }], ["category-empty", "category", { listing: "empty" }],
+    ["journal", "journal"], ["article", "article"], ["page", "page"],
   ];
   return GALLERY_SHOPS.flatMap((shop) => pages.flatMap(([name, page, scenario]) => (["en", "bn"] as const).map((language) => {
     const look = SHOP_LOOKS[shop];
