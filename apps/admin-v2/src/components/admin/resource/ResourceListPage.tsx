@@ -79,8 +79,10 @@ export interface ResourceLifecycle<T> {
 
 export interface ResourceListPageProps<T extends { id: string }> {
   title: string;
-  /** Header buttons; the create action goes last. */
+  /** Secondary header buttons. */
   actions?: ReactNode;
+  /** The header's one primary action: what creates a record. */
+  primaryAction?: ReactNode;
   /** The route's validated search (page, limit, sort, order, trashed…). */
   search: ListSearchParams & Record<string, unknown>;
   /**
@@ -426,10 +428,19 @@ export function ResourceListPage<T extends { id: string }>(props: ResourceListPa
 
   return (
     <div className="pb-8">
-      <PageHeader title={props.title} actions={trashed || nothingYet ? undefined : props.actions} />
+      <PageHeader
+        title={props.title}
+        actions={trashed || nothingYet ? undefined : props.actions}
+        primaryAction={trashed || nothingYet ? undefined : props.primaryAction}
+      />
       {nothingYet ? (
         <Suspense fallback={null}>
-          <EmptyState icon={Icon} title={props.empty.title} description={props.empty.description} action={props.empty.action ?? props.actions} />
+          <EmptyState
+            icon={Icon}
+            title={props.empty.title}
+            description={props.empty.description}
+            action={props.empty.action ?? (props.actions || props.primaryAction ? <>{props.actions}{props.primaryAction}</> : undefined)}
+          />
         </Suspense>
       ) : (
       <DataTable

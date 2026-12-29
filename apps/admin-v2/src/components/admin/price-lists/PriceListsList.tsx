@@ -89,7 +89,7 @@ export function PriceListsList() {
 
   return (
     <div className="pb-8">
-      <PageHeader title={t("pageTitle")} actions={nothingYet ? null : create} />
+      <PageHeader title={t("pageTitle")} primaryAction={nothingYet ? null : create} />
       <p className="mb-4 max-w-3xl text-body text-muted-foreground">{t("pageDescription")}</p>
       {nothingYet ? (
         <EmptyState icon={Tag} title={t("emptyTitle")} description={t("emptyBody")} action={create} />

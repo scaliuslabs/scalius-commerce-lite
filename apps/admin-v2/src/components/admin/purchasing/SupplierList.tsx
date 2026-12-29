@@ -122,13 +122,11 @@ export function SupplierList({ tab, onTabChange }: { tab: SupplierTab; onTabChan
       <DocumentList<Supplier, SupplierTab>
         title={t("suppliers")}
         actions={(
-          <>
-            <Button asChild variant="outline">
-              <Link to="/admin/inventory/purchase-orders">{t("purchaseOrders")}</Link>
-            </Button>
-            {addButton}
-          </>
+          <Button asChild variant="outline">
+            <Link to="/admin/inventory/purchase-orders">{t("purchaseOrders")}</Link>
+          </Button>
         )}
+        primaryAction={addButton}
         notice={problem ? (
           <PurchasingProblemBanner
             problem={problem.problem}

@@ -204,7 +204,8 @@ export function DataTable<TData extends TableRowData>({
       ? { count: selectable.length, select: () => table.toggleAllPageRowsSelected(true) }
       : null,
     sortMenu: sortMenu ?? <TableSortMenu table={table} defaultLabel={defaultSortLabel} />,
-    columnMenu: <DataTableColumnMenu table={table} layout={layout} />,
+    // Cards show the same fields whatever the columns, so they offer no column choice.
+    columnMenu: cardLayout ? null : <DataTableColumnMenu table={table} layout={layout} />,
   };
   const headerLayout = { toggle: layout.toggle, isHiddenByChoice: layout.isHiddenByChoice };
 

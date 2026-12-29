@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Trash2, Waypoints } from "lucide-react";
+import { Trash2, Waypoints } from "lucide-react";
 import {
   deleteApiV1AdminUrlRedirectsById,
   getApiV1AdminUrlRedirects,
@@ -84,7 +84,7 @@ export function UrlRedirectsPage() {
   ], [r, t]);
   const { table } = useStaticTable(rows, columns);
   const nothingYet = !list.isPending && !list.isError && rows.length === 0;
-  const add = <Button onClick={() => setCreating(true)}><Plus aria-hidden="true" /> {t("redirectCreate")}</Button>;
+  const add = <Button onClick={() => setCreating(true)}>{t("redirectCreate")}</Button>;
 
   return (
     <OnlineStorePage title={t("redirectsTitle")} back={{ to: "/admin/online-store/navigation", label: t("navigationTitle") }} actions={nothingYet ? null : add}>

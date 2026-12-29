@@ -2,8 +2,9 @@ import { type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useRef,
 import { ListFilter, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useMessages } from "~/i18n";
+import { formatNumber, useMessages } from "~/i18n";
 import { resourceMessages } from "~/i18n/resource";
+import { useMediaQuery } from "~/hooks/use-media-query";
 import { useToastsAboveBar } from "~/lib/toast-lift";
 import { useColumnMenu } from "./DataTableColumnMenu";
 import { matchesShortcut, typingIn } from "../layout/shortcuts";
@@ -107,20 +108,24 @@ export function DataTableToolbar({
 
   const filterTrigger = useRef<HTMLButtonElement>(null);
   const bulk = Boolean(bulkBar);
+  const phone = useMediaQuery("(max-width: 639px)");
+  const searchName = searchPlaceholder ?? t("search");
+  const filtersName = filterCount > 0 ? t("filtersCount", { count: filterCount }) : t("filters");
 
   return (
     <>
       {bulkBar}
       <div data-bulk-hidden={bulk ? "" : undefined} className="px-2 py-2 sm:data-[bulk-hidden]:hidden">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          {/* Phones: the search has its own row, the buttons share the next (N5). */}
-          <div className="relative min-w-[220px] flex-1 max-sm:basis-full">
+          {/* One row (N5): on a phone the buttons are icons and the search takes what is left. */}
+          <div className="relative min-w-[220px] flex-1 max-sm:min-w-32">
             <Search className="absolute inset-s-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               ref={searchInputRef}
               type="search"
-              placeholder={searchPlaceholder ?? t("search")}
-              aria-label={searchPlaceholder ?? t("search")}
+              // A phone's field holds one word; the full hint stays its name.
+              placeholder={phone ? t("search") : searchName}
+              aria-label={searchName}
               value={localSearch}
               onChange={(e) => setLocalSearch(e.target.value)}
               // eslint-disable-next-line shadcn/no-restyle, shadcn/require-static-classes -- room for the inline search icon and, with text, the clear button (one, not the browser's beside it)
@@ -145,10 +150,12 @@ export function DataTableToolbar({
               ref={filterTrigger}
               aria-expanded={filtersOpen}
               aria-controls={panelId}
+              title={phone ? filtersName : undefined}
               onClick={() => setFiltersOpen((open) => !open)}
             >
               <ListFilter aria-hidden />
-              {filterCount > 0 ? t("filtersCount", { count: filterCount }) : t("filters")}
+              <span className="max-sm:sr-only">{filtersName}</span>
+              {phone && filterCount > 0 ? <span aria-hidden className="tabular-nums">{formatNumber(filterCount)}</span> : null}
             </Button>
           ) : null}
           {sortMenu}

@@ -117,7 +117,7 @@ function CollectionsPage() {
     <ResourceListPage<CollectionSummaryDto>
       title={t("collections")}
       defaultSortLabel={tableCopy("manualOrder")}
-      actions={can.canCreate ? <Button asChild><Link to="/admin/collections/new">{t("addCollection")}</Link></Button> : null}
+      primaryAction={can.canCreate ? <Button asChild><Link to="/admin/collections/new">{t("addCollection")}</Link></Button> : null}
       search={search}
       appActions="collection"
       list="collections"

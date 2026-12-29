@@ -194,13 +194,9 @@ function ProductsPage() {
             {can.canCreate || can.canEdit ? (
               <Button variant="outline" onClick={() => setImporting(true)}>{r("import")}</Button>
             ) : null}
-            {can.canCreate ? (
-              <Button asChild>
-                <Link to="/admin/products/new">{t("addProduct")}</Link>
-              </Button>
-            ) : null}
           </>
         }
+        primaryAction={can.canCreate ? <Button asChild><Link to="/admin/products/new">{t("addProduct")}</Link></Button> : null}
         search={search}
         query={listQuery(search, term, app)}
         cursorPaging

@@ -53,22 +53,18 @@ function OrdersFrame() {
     <OrdersFirstRunContext.Provider value={setNothingYet}>
       <PageHeader
         title={tab === "abandoned" ? t("abandonedTitle") : to("orders")}
-        actions={nothingYet ? undefined : (
-          <>
-            {search ? (
-              // Reading orders is not taking them away: without the right, the button says whom to ask.
-              <Button variant="outline" onClick={() => orderActions.canExportOrders ? setExportOpen(true) : toast.error(t("exportNeedsRight"), { duration: 10_000 })}>
-                <Download className="h-4 w-4" />
-                {t("export")}
-              </Button>
-            ) : null}
-            {orderActions.canCreateOrders ? (
-              <Button asChild>
-                <Link to="/admin/orders/new">{t("createOrder")}</Link>
-              </Button>
-            ) : null}
-          </>
-        )}
+        // Reading orders is not taking them away: without the right, the button says whom to ask.
+        actions={!nothingYet && search ? (
+          <Button variant="outline" onClick={() => orderActions.canExportOrders ? setExportOpen(true) : toast.error(t("exportNeedsRight"), { duration: 10_000 })}>
+            <Download className="h-4 w-4" />
+            {t("export")}
+          </Button>
+        ) : undefined}
+        primaryAction={!nothingYet && orderActions.canCreateOrders ? (
+          <Button asChild>
+            <Link to="/admin/orders/new">{t("createOrder")}</Link>
+          </Button>
+        ) : undefined}
       />
       <div className="overflow-clip rounded-xl bg-card shadow-card">
         {nothingYet ? null : <IndexTabs<OrdersTab>

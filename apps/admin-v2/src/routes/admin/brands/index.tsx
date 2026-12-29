@@ -112,7 +112,7 @@ function BrandsPage() {
   return (
     <ResourceListPage<BrandListItem>
       title={t("brands")}
-      actions={can.canCreate ? <Button asChild><Link to="/admin/brands/new">{t("addBrand")}</Link></Button> : null}
+      primaryAction={can.canCreate ? <Button asChild><Link to="/admin/brands/new">{t("addBrand")}</Link></Button> : null}
       search={search}
       list="brands"
       appActions="brand"

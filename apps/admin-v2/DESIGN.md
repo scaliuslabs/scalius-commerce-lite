@@ -114,6 +114,7 @@ Code: `components/admin/data-table/` (the index-table kit). A list screen is `Re
 
 - **Row height:** `density="default"` (52px: a two-line title or a thumbnail) or `"compact"` (40px). Every cell is at most two lines, so rows never change height with their data. An empty cell reads "—".
 - **Columns:** `meta.minWidth` is the widest content in the dashboard's language plus padding (`localeWidth({ en, bn })`). Too narrow a table drops the lowest `meta.priority` first; the title, money (`meta.money`) and `meta.keep` columns never go. `meta.combines` names a stand-in for two columns that no longer fit side by side.
+- **Phone toolbar:** search, "Filters" and sort share one row. The buttons are icons and the search placeholder is one word, its full hint staying the field's name. Cards show the same fields whatever the columns, so they offer no columns menu.
 - **Phone cards** have no headings, so a card writes the column's name before a number ("Used 3"), unless the cell names it itself (`meta.named`).
 - **View switches:** a view whose rows mean something else (Trash, Archived) sets `useServerTable`'s `rowScope`, so it loads like a first load and no row offers the other view's actions.
 - **Bulk actions:** a list whose actions accept it (`matchingBulk`, `lifecycle.runMatching`) offers "Select all N matching" and sends the list's filter, never ids (T11). An action that takes ticked rows only stays in the menu, greyed, with one line that says so (`BulkMenuItem`).
@@ -138,7 +139,7 @@ Code: `components/ui/field.tsx`. The reference is the expanded variant row on th
 
 ### Page patterns
 
-- `PageHeader` holds an optional back link, a title that wraps and never truncates, status badges and the `presence` slot on the title line, one `meta` line, then secondary `actions` (two at most, the rest in "More actions") and the one `primaryAction` last.
+- `PageHeader` holds an optional back link, a title that wraps and never truncates, status badges and the `presence` slot on the title line, one `meta` line, then secondary `actions` (two at most, the rest in "More actions") and the one `primaryAction` last. A list passes what creates a record as `primaryAction`: on a phone, secondary actions that would push it off the title's line fold into "More actions", so the header stays one row.
 - `Page width="index|detail|form|settings|task"` sets the page column (S8).
 - A settings page is one column of cards (`SettingsPage`) with no in-page navigation. A page whose parts serve different jobs (Integrations, Notifications) lists its parts as rows with their state (`SettingsSubPages`), and each part is its own page at `?part=` with a back link and its own save bar; a search parameter, not new routes, so the first download every page pays for stays the same. Every card has an `id` in `SETTINGS_CARDS`, so search and links land on it.
 - Help text is `text-body text-muted-foreground`. Error text is `text-body text-destructive`.

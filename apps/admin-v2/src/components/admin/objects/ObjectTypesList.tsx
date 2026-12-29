@@ -78,7 +78,7 @@ export function ObjectTypesList() {
   return (
     <div className="pb-8">
       {/* The explanation rides in the header's meta line, never loose on the page (K5); the first-run card says it itself (E1). */}
-      <PageHeader title={t("pageTitle")} meta={nothingYet ? undefined : t("pageDescription")} actions={nothingYet ? null : create} />
+      <PageHeader title={t("pageTitle")} meta={nothingYet ? undefined : t("pageDescription")} primaryAction={nothingYet ? null : create} />
       <div className="mb-4 empty:hidden">
         <RemovedAppDataCard show={(group) => group.objectTypes > 0} />
       </div>

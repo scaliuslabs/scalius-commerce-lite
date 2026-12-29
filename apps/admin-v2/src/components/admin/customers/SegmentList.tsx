@@ -136,7 +136,7 @@ export function SegmentList() {
 
   return (
     <div className="pb-8">
-      <PageHeader title={t("segments")} actions={nothingYet ? null : create} />
+      <PageHeader title={t("segments")} primaryAction={nothingYet ? null : create} />
       {nothingYet ? (
         <EmptyState icon={UsersRound} title={t("emptyTitle")} description={t("emptyBody")} action={create} />
       ) : (

@@ -144,7 +144,7 @@ function CategoriesPage() {
     <>
     <ResourceListPage<CategoryListItem>
       title={t("categories")}
-      actions={can.canCreate ? <Button asChild><Link to="/admin/categories/new">{t("addCategory")}</Link></Button> : null}
+      primaryAction={can.canCreate ? <Button asChild><Link to="/admin/categories/new">{t("addCategory")}</Link></Button> : null}
       search={search}
       list="categories"
       appActions="category"

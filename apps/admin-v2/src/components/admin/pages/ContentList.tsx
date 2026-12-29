@@ -109,7 +109,7 @@ export function ContentList({ type, search }: { type: ContentType; search: Retur
   return (
     <ResourceListPage<PageListItem>
       title={isBlog ? t("blogPosts") : t("pages")}
-      actions={hasPermission(PERMISSIONS.PAGES_CREATE) ? (
+      primaryAction={hasPermission(PERMISSIONS.PAGES_CREATE) ? (
         <Button asChild>
           <Link to={isBlog ? "/admin/articles/new" : "/admin/pages/new"}>{isBlog ? t("addBlogPost") : t("addPage")}</Link>
         </Button>
