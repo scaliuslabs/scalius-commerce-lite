@@ -89,6 +89,9 @@ const colours = card.line === "colours" ? facts.swatches : { items: [], more: 0 
 const moreColours = formatCount(colours.more);
 const colourNames = [...colours.items.map((colour) => colour.label), ...(colours.more > 0 ? [copy.moreColours(moreColours, colours.more)] : [])].join(", ");
 const adds = card.action === "add" && !model.soldOut && (model.quickAddEligible || model.needsOptions);
+// Goods read in a moment open over the list (product/scripts/product-sheet.ts); with three facts or more they need their
+// page. The value is the word on the sheet's cross.
+const sheet = facts.keySpecRows.length < 3 ? storefrontCopy(language).chrome.close : undefined;
 const cardWords = adds && cardWordsOnce(Astro.locals);
 ---
 
@@ -112,7 +115,7 @@ const cardWords = adds && cardWordsOnce(Astro.locals);
   </CardMedia>
 
   <div class="product-card-body">
-    <TitleTag class="product-card-name"><a href={model.href} class="product-card-link" data-product-sheet={layout.grid === "menu" ? "" : undefined}>{model.name}</a></TitleTag>
+    <TitleTag class="product-card-name"><a href={model.href} class="product-card-link" data-product-sheet={layout.grid === "menu" ? sheet : undefined}>{model.name}</a></TitleTag>
     {lines.length > 0 && (
       <p class="product-card-line product-card-facts" data-card-facts>
         {lines.map(({ key, label, value }) => <span data-fact={key} data-missing={value === "–" ? "" : undefined}><span>{label} </span>{value}</span>)}
@@ -138,7 +141,7 @@ const cardWords = adds && cardWordsOnce(Astro.locals);
 
   {adds && (
     <div class="product-card-add" data-card-add={model.quickAddEligible ? "" : undefined}>
-      <a href={model.href} rel="nofollow" aria-label={`${model.quickAddEligible ? copy.addToCart : copy.chooseOptions}: ${model.name}`} data-card-quick-add={model.quickAddEligible ? "" : undefined} data-product-sheet={model.quickAddEligible ? undefined : ""}>
+      <a href={model.href} rel="nofollow" aria-label={`${model.quickAddEligible ? copy.addToCart : copy.chooseOptions}: ${model.name}`} data-card-quick-add={model.quickAddEligible ? "" : undefined} data-product-sheet={model.quickAddEligible ? undefined : sheet}>
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg><span aria-hidden="true">{copy.add}</span>
       </a>
     </div>

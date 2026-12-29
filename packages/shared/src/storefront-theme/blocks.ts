@@ -56,6 +56,7 @@ function variant<Shape extends z.ZodRawShape = Record<never, never>, const Rende
     defaults: Object.freeze(spec.defaults ?? ({} as z.infer<z.ZodObject<Shape>>)),
     requires: spec.requires ?? [],
     fallback: spec.fallback ?? null,
+    contrastPairs: spec.contrastPairs ?? [],
     renders: (typeof renders === "function"
       ? renders
       : () => renders) as (settings: z.infer<z.ZodObject<Shape>>) => Render,

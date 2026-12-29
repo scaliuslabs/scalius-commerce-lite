@@ -24,19 +24,24 @@ const { section, title, categories, aboveFold } = Astro.props;
 const { style } = section.settings;
 const headingId = `home-${section.id}-title`;
 const pictured = categories.some((category) => category.imageUrl);
+// Large pictures are of categories that have one; the others follow as words. A small one shows its first letter instead.
+const large = pictured && (style === "tall" || style === "wide");
+const drawn = large ? categories.filter((category) => category.imageUrl) : categories;
+const words = large ? categories.filter((category) => !category.imageUrl) : [];
+const hrefOf = (category: HomepageCategory) => category.canonicalPath || `/categories/${encodeURIComponent(category.slug)}`;
 const SIZES = { round: "(min-width: 1024px) 96px, 64px", tiles: "(min-width: 1024px) 140px, 22vw", tall: "(min-width: 1024px) 25vw, 50vw", wide: "(min-width: 1024px) 33vw, 78vw" } as const;
 // Small pictures say what they are: a title over the first row of a page would push the goods down.
 const quiet = style === "round" || style === "tiles";
 const own = section.settings.title.trim() || section.settings.text || section.settings.cta;
 ---
 
-<section class="home-section cats" data-style={style} data-count={categories.length} aria-labelledby={headingId}>
+<section class="home-section cats" data-style={style} data-count={drawn.length} aria-labelledby={headingId}>
   <Container>
     {quiet && !own ? <h2 id={headingId} class="sr-only">{title}</h2> : <SectionHeader id={headingId} title={title} words={section.settings} href={section.settings.cta === undefined ? "/categories" : undefined} />}
     <ul class="cats-list" data-pictured={pictured ? "" : undefined}>
-      {categories.map((category, at) => (
+      {drawn.map((category, at) => (
         <li>
-          <a href={category.canonicalPath || `/categories/${encodeURIComponent(category.slug)}`}>
+          <a href={hrefOf(category)}>
             {pictured && (
               <span class="cats-photo">
                 {category.imageUrl ? <img src={mediaImageUrl(category.imageUrl, 480)} srcset={mediaImageSrcSet(category.imageUrl)} sizes={SIZES[style]} alt="" width="320" height="320" loading={aboveFold && at < 6 ? "eager" : "lazy"} decoding="async" /> : <b aria-hidden="true">{categoryInitial(category.name)}</b>}
@@ -47,6 +52,7 @@ const own = section.settings.title.trim() || section.settings.text || section.se
         </li>
       ))}
     </ul>
+    {words.length > 0 && <p class="cats-words">{words.map((category) => <a href={hrefOf(category)} class="chip">{category.name}</a>)}</p>}
   </Container>
 </section>
 
@@ -67,6 +73,13 @@ const own = section.settings.title.trim() || section.settings.text || section.se
 
   .cats-list > li {
     flex: none;
+  }
+
+  .cats-words {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--theme-space-pair);
+    margin: 1rem 0 0;
   }
 
   .cats-list a {

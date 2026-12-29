@@ -230,7 +230,17 @@ const year = formatPageYear(new Date().getFullYear());
   }
 
   .ft-reach > .button-line {
-    padding-inline: 0.5rem;
+    padding-inline: 0.25rem;
+    text-align: center;
+  }
+
+  /* On the narrowest phones the sign stands over the word, so no word breaks. */
+  @media (max-width: 23rem) {
+    .ft-reach > .button-line {
+      flex-direction: column;
+      gap: 0.25rem;
+      padding-block: 0.5rem;
+    }
   }
 
   .ft-where {

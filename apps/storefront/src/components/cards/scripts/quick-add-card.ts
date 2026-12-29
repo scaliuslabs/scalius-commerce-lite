@@ -150,6 +150,14 @@ export function initQuickAddCards(): void {
     if (!(target instanceof Element) || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const stepped = target.closest<HTMLElement>(".product-card-add [data-stepper-less], .product-card-add [data-stepper-more]");
     if (stepped) return step(stepped.closest<HTMLElement>(".product-card-add")!, stepped.hasAttribute("data-stepper-more"));
+    const whole = target.closest<HTMLAnchorElement>("a[data-product-sheet]");
+    if (whole) {
+      event.preventDefault();
+      whole.setAttribute("aria-busy", "true");
+      return import("@/components/product/scripts/product-sheet")
+        .then(({ openProductSheet }) => openProductSheet(whole), () => window.location.assign(whole.href))
+        .finally(() => whole.removeAttribute("aria-busy"));
+    }
     const link = target.closest<HTMLAnchorElement>("a[data-card-quick-add]");
     if (!link) return;
     event.preventDefault();
