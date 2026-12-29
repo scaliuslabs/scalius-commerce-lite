@@ -410,7 +410,7 @@ export function installPress(limits) {
     for (const node of el.childNodes) if (node.nodeType === 3) text += node.textContent;
     const image = el.tagName === "IMG";
     return {
-      what: `${clean(text)}|${image ? el.currentSrc : ""}|${el.value ?? ""}|${chosenOf(el) ?? ""}|${el.getAttribute("aria-expanded") ?? ""}|${el.disabled ? "off" : ""}|${el.getAttribute("aria-invalid") ?? ""}|${/^(?:BUTTON|A|SUMMARY)$/.test(el.tagName) ? `${el.getAttribute("aria-label") ?? ""}|${[...el.querySelectorAll("svg")].map((icon) => (icon.checkVisibility() ? icon.innerHTML.length : 0)).join()}` : ""}`,
+      what: `${clean(text)}|${image ? el.currentSrc : ""}|${el.value ?? ""}|${chosenOf(el) ?? ""}|${el.getAttribute("aria-expanded") ?? ""}|${el.disabled ? "off" : ""}|${el.getAttribute("aria-invalid") ?? ""}|${/^(?:BUTTON|A|SUMMARY)$/.test(el.tagName) ? `${el.getAttribute("aria-label") ?? ""}|${[...el.querySelectorAll("svg")].map((icon) => (icon.checkVisibility() ? `${icon.innerHTML.length}${getComputedStyle(icon).transform}${getComputedStyle(icon).rotate}` : 0)).join()}${el.tagName === "SUMMARY" ? el.parentElement?.open : ""}` : ""}`,
       letters: clean(text).length,
       paint: `${style.color}|${style.backgroundColor}|${style.borderTopColor}|${style.boxShadow}|${style.textDecorationLine}|${Math.round(Number(style.opacity) * 10)}|${style.visibility}`,
       x: r.left, y: r.top, w: r.width, h: r.height, image, loaded: image ? el.complete && el.naturalWidth > 0 && Number(style.opacity) > 0.3 : true,
@@ -468,7 +468,8 @@ export function installPress(limits) {
       const is = box.isConnected ? ground(box) : was;
       if (is !== was) { rec.grounds.set(box, is); rec.events.push({ t, el: box, kind: "ground" }); }
     }
-    if (dirty && t - rec.collected > 40) {
+    // Again a little later too: what folds away is gone only when its movement ends, and nothing in the page says so.
+    if (dirty && t - rec.collected > 40 || t - rec.stirred < 900 && t - rec.collected > 110) {
       dirty = false;
       rec.collected = t;
       const current = parts();
@@ -498,7 +499,7 @@ export function installPress(limits) {
     if (document.activeElement !== rec.focus) { rec.focus = document.activeElement; if (rec.focus !== document.body) rec.focused = t; }
     if (rec.point && rec.t0 !== null && t - rec.t0 <= limits.guard && !rec.costly) {
       const there = underFinger(rec.point);
-      if (there && there !== rec.el && !there.contains(rec.el) && !rec.el.contains(there) && !there.disabled && costs(there)) rec.costly = { el: there, t, box: boxOf(there) };
+      if (there && there !== rec.el && !there.contains(rec.el) && !rec.el.contains(there) && costs(there)) rec.costly = { el: there, t, box: boxOf(there) };
     }
     const box = rec.target?.isConnected ? boxOf(rec.target) : null;
     rec.frames.push({ t, y: scrollY, letters, box: box && box.w > 0 ? box : null });
@@ -744,9 +745,10 @@ export function installPress(limits) {
       const there = told.map((each) => ({ each, box: boxOf(each) }));
       const loud = there.filter(({ each }) => each.matches("[role=alert],[aria-invalid=true]"));
       if (loud.length > 0 && !loud.some(({ box }) => box.y < H() - 4 && box.y + box.h > 4)) say("answer-hidden", `The message "${words(loud[0].each)}" stands ${loud[0].box.y < 0 ? "above" : "below"} the screen.`, undefined, loud[0].each);
-      else for (const { each, box } of loud) {
-        const cover = box.y < H() - 4 && box.y + box.h > 4 ? over(each, box) : null;
-        if (cover && !each.contains(cover) && !inFront?.contains(each)) { say("answer-hidden", `The answer "${words(each)}" lies under "${words(cover)}".`, undefined, each); break; }
+      else if (loud.length > 0) {
+        // Several fields may be refused; one of the messages in view must be free.
+        const seen_ = loud.filter(({ box }) => box.y < H() - 4 && box.y + box.h > 4).map(({ each, box }) => ({ each, cover: over(each, box) }));
+        if (seen_.every(({ each, cover }) => cover && !each.contains(cover) && !inFront?.contains(each))) say("answer-hidden", `The answer "${words(seen_[0].each)}" lies under "${words(seen_[0].cover)}".`, undefined, seen_[0].each);
       }
     }
     return {

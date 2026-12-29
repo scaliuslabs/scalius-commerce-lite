@@ -9,7 +9,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSyn
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { availableParallelism, tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { promisify } from "node:util";
 import { brotliCompressSync, constants } from "node:zlib";
 import { builtWorker } from "../check-worker-boot.mjs";
@@ -17,7 +17,7 @@ import { startServer } from "./gallery.mjs";
 import { LIMITS } from "./limits.mjs";
 
 const execute = promisify(execFile);
-const LIGHTHOUSE = resolve(import.meta.dirname, "../../node_modules/lighthouse/cli/index.js");
+const LIGHTHOUSE = createRequire(import.meta.url).resolve("lighthouse/cli/index.js");
 const KINDS = Object.keys(LIMITS.speed);
 const PAGES = ["home", "listing", "search", "product-colours", "cart", "checkout"];
 /** Lighthouse's own profiles: a middling phone on a slow line, a computer. */

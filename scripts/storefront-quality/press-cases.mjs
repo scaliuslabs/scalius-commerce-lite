@@ -69,6 +69,8 @@ export const PRESS_CASES = {
     good: [page(`<h1>Payment</h1><button type="button" aria-pressed="true" onclick="this.setAttribute('aria-pressed','true');this.nextElementSibling.setAttribute('aria-pressed','false')">Cash</button><button type="button" aria-pressed="false" onclick="this.setAttribute('aria-pressed','true');this.previousElementSibling.setAttribute('aria-pressed','false')">Card</button><p style="margin-top:40px"><button type="button" onclick="this.textContent='Paying '+(this.n=(this.n||0)+1)">Pay 3,110</button></p>`)],
   },
   "dead-press": { bad: [button(""), button("console.debug('later')")], good: [button("out.textContent='Chest '+(38+n)+' in'"),
+    // A long text folds away slowly, and nothing under it was on the screen.
+    page(`<style>details::details-content{height:0;overflow:clip;transition:height .2s,content-visibility .2s allow-discrete}details[open]::details-content{height:2400px}</style><h1>Tee</h1><details open><summary style="padding:12px 0">Description</summary>${filler(12)}</details>`),
     // An island draws inside an element without a box.
     page(`<h1>Sizes</h1><div style="display:contents"><button type="button" onclick="o.textContent+=' in'">Show</button><p id="o">38</p></div>`), button("b.setAttribute('aria-pressed',String(n%2===1))"),
     // A new page, a choice that is already made, a link to another shop.
