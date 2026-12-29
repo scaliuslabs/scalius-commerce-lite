@@ -1,9 +1,8 @@
 ---
-// The star line under the product title (Amazon's "4.6 ★★★★½ 1,234 ratings",
-// Daraz's stars and "128 Ratings"): one link to the reviews module below.
-// Nothing when reviews are off or the product has no published review, so a
-// new product never says "0 reviews". It reads the same `product.reviews` as
-// the module and the JSON-LD.
+// The rating at the end of the price's line: the stars and always their
+// number, one link to the reviews below, which it opens. Nothing when reviews
+// are off or nobody has judged the product yet. It reads the same
+// `product.reviews` as the reviews and the JSON-LD.
 import { checkoutText } from "@/lib/checkout-text";
 import type { Product } from "@/lib/api";
 import { formatCount } from "@/lib/store-time-zone";
@@ -32,42 +31,29 @@ const ratings = summary
 ---
 
 {summary && (
-  <a href="#reviews" class="review-summary-line" data-review-summary>
-    <span class="review-summary-average" aria-hidden="true">{average}</span>
-    <span class="sc-stars review-summary-stars" style={`--sc-fill:${reviewStarFill(summary.average)}`} aria-hidden="true"></span>
-    <span class="sr-only">{checkoutText(copy.reviewsRatedText, { average })}, </span>
-    <span class="review-summary-count">{ratings}</span>
+  <a href="#reviews" class="buy-rating" data-review-summary>
+    <span class="sc-stars" style={`--sc-fill:${reviewStarFill(summary.average)}`} aria-hidden="true"></span>
+    <span aria-hidden="true">{average} ({formatCount(summary.count)})</span>
+    <span class="sr-only">{checkoutText(copy.reviewsRatedText, { average })}, {ratings}</span>
   </a>
 )}
 
-<style>
-  .review-summary-line {
+<style is:global>
+  /* At the end of the price's line: 48 to press, the line stays as it is. */
+  .buy-rating {
+    position: relative;
     display: inline-flex;
-    flex-wrap: wrap;
+    flex: none;
     align-items: center;
-    gap: 0.375rem;
-    min-height: 2.75rem;
-    margin-block: -0.375rem;
-    margin-bottom: 0.25rem;
+    gap: var(--theme-space-tie);
     font-size: var(--theme-text-small);
     line-height: var(--theme-line-small);
-    color: var(--foreground);
-    text-decoration: none;
-  }
-  .review-summary-average {
-    font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
-  .review-summary-stars {
-    --sc-star: 1rem;
-  }
-  .review-summary-count {
-    color: var(--muted-foreground);
-    text-decoration: underline;
-    text-underline-offset: 0.2em;
-  }
-  .review-summary-line:hover .review-summary-count,
-  .review-summary-line:focus-visible .review-summary-count {
-    text-decoration: underline;
+
+  .buy-rating::before {
+    position: absolute;
+    inset: -0.875rem 0;
+    content: "";
   }
 </style>

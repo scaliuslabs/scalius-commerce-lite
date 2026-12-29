@@ -54,6 +54,7 @@ import { settingVariants, settingChoices, settingWith, type SettingsSchema } fro
 import { NOOR_ID, noorLandingSections, noorTheme } from "./noor";
 import { combinationEntry } from "./combinations";
 import { themeEntry } from "./themes";
+import { productLayoutEntry } from "./product-layouts";
 import { NOOR_SECTION_FIXTURES, NOOR_REPEATED_FIXTURES, repeatedNoorValues } from "./noor-content";
 
 export type GalleryPage =
@@ -1015,7 +1016,7 @@ export function galleryEntries(): GalleryEntry[] {
 const registered = new Map<string, GalleryEntry>();
 
 export function galleryEntry(id: string): GalleryEntry | null {
-  return registered.get(id) ?? combinationEntry(id) ?? themeEntry(id) ?? galleryEntries().find((entry) => entry.id === id) ?? null;
+  return registered.get(id) ?? combinationEntry(id) ?? themeEntry(id) ?? productLayoutEntry(id) ?? galleryEntries().find((entry) => entry.id === id) ?? null;
 }
 
 /** The states the private pages' rendered tests draw a theme in (each a cart the buyer can hold). */

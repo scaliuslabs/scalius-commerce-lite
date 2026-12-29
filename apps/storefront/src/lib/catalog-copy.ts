@@ -153,8 +153,6 @@ export interface CatalogCopy {
   product: {
     /** One line of the unit prices by quantity: "From 10: ৳380 each". */
     quantityPrice: (quantity: string, price: string) => string;
-    /** A signed-in buyer's own price for one unit, where it is not the page's. */
-    yourPrice: (price: string) => string;
     quantityPrices: string;
     increaseQuantity: string;
     decreaseQuantity: string;
@@ -165,29 +163,25 @@ export interface CatalogCopy {
     purchaseOptionNone: string;
     /** Under an app's option: its price is set at checkout. */
     purchaseOptionPrice: string;
-    zoom: string;
-    zoomedView: (name: string) => string;
-    zoomedImage: string;
+    /** The large view's name and its cross. */
     imageZoom: string;
     closeZoom: string;
-    zoomHint: string;
-    /** The gallery's thumbnail rails and photo list. */
+    /** The list of photos and videos. */
     media: string;
-    scrollMediaUp: string;
-    scrollMediaDown: string;
     /** A thumbnail: its position (in the page's digits) and the merchant's words for the photo. */
     viewImage: (position: string, name: string) => string;
     playVideo: (position: string, name: string) => string;
-    /** A video thumbnail's badge. */
-    video: string;
-    sections: string;
     description: string;
-    details: string;
     reviews: string;
-    keyFeatures: string;
-    similar: string;
-    top: string;
+    /** The key facts' table. */
+    keyFacts: string;
+    allDetails: string;
+    /** The row with every delivery option, the returns and the policies. */
+    deliveryAndReturns: string;
     deliveryFacts: string;
+    /** Beside an option's name, where its values slide: "20 in all". */
+    optionCount: (count: string) => string;
+    showAllValues: (count: string) => string;
     /** An option value's name for screen readers ("Colour: Black"). */
     optionValue: (option: string, value: string) => string;
     /** A sold-out option value (still choosable, like Dawn's). */
@@ -200,16 +194,10 @@ export interface CatalogCopy {
     combinationUnavailable: string;
     /** More apps' ways to buy were chosen than one line holds. */
     purchaseOptionsLimit: (max: string) => string;
-    /** The tab list's scroll buttons and its landmark name. */
-    previousTabs: string;
-    moreTabs: string;
-    information: string;
-    brand: string;
     /** "EMI on card payment, from ৳1,250/month" (`monthly` already formatted). */
     emi: (monthly: string) => string;
     compareSimilar: string;
     compareThese: string;
-    storePolicies: string;
     recentlyViewed: string;
     /** A kit (a SKU made of other SKUs) and the offers placed under a page's own. */
     kit: {
@@ -411,7 +399,6 @@ const EN: CatalogCopy = {
   },
   product: {
     quantityPrice: (quantity, price) => `From ${quantity}: ${price} each`,
-    yourPrice: (price) => `Your price: ${price}`,
     quantityPrices: "Price by quantity",
     increaseQuantity: "Increase quantity",
     decreaseQuantity: "Decrease quantity",
@@ -419,32 +406,20 @@ const EN: CatalogCopy = {
     oneTimePurchase: "One-time purchase",
     purchaseOptionNone: "None",
     purchaseOptionPrice: "Price shown in your cart",
-    zoom: "Zoom",
-    zoomedView: (name) => `${name} — zoomed view`,
-    zoomedImage: "Zoomed product image",
     imageZoom: "Product image zoom",
     closeZoom: "Close image zoom",
-    zoomHint: "Double tap to zoom • Drag to pan",
     media: "Product media",
-    scrollMediaUp: "Scroll product media up",
-    scrollMediaDown: "Scroll product media down",
     viewImage: (position, name) => `View image ${position}: ${name}`,
     playVideo: (position, name) => `Play video ${position}: ${name}`,
-    video: "Video",
     optionValue: (option, value) => `${option}: ${value}`,
     optionSoldOut: (option, value) => `${option}: ${value}. Sold out.`,
     optionUnavailable: (option, value) => `${option}: ${value}. Not available with the current selection.`,
     optionSelected: (value) => `${value} selected.`,
     combinationUnavailable: "That combination of options isn't available.",
     purchaseOptionsLimit: (max) => `Choose at most ${max} of these ways to buy this item together.`,
-    previousTabs: "Previous tabs",
-    moreTabs: "More tabs",
-    information: "Product information",
-    brand: "Brand",
     emi: (monthly) => `EMI on card payment, from ${monthly}/month`,
     compareSimilar: "Compare with similar items",
     compareThese: "Compare these with this item",
-    storePolicies: "Store policies",
     recentlyViewed: "Recently viewed",
     kit: {
       moreOffers: "More offers",
@@ -475,13 +450,13 @@ const EN: CatalogCopy = {
       validationUnavailable: "We could not refresh this item. Please try again.",
       processingFailed: "We could not prepare this item. Please try again.",
     },
-    sections: "Product sections",
     description: "Description",
-    details: "Details",
     reviews: "Reviews",
-    keyFeatures: "Key features",
-    similar: "Similar",
-    top: "Top",
+    keyFacts: "Key facts",
+    allDetails: "All details",
+    deliveryAndReturns: "Delivery and returns",
+    optionCount: (count) => `${count} in all`,
+    showAllValues: (count) => `Show all ${count}`,
     deliveryFacts: "Delivery, payment and returns",
   },
   delivery: {
@@ -646,7 +621,6 @@ const BN: CatalogCopy = {
   },
   product: {
     quantityPrice: (quantity, price) => `${quantity}টি থেকে: প্রতিটি ${price}`,
-    yourPrice: (price) => `আপনার দাম: ${price}`,
     quantityPrices: "পরিমাণ অনুযায়ী দাম",
     increaseQuantity: "পরিমাণ বাড়ান",
     decreaseQuantity: "পরিমাণ কমান",
@@ -654,32 +628,20 @@ const BN: CatalogCopy = {
     oneTimePurchase: "একবার কেনা",
     purchaseOptionNone: "কোনোটি নয়",
     purchaseOptionPrice: "দাম কার্টে দেখানো হবে",
-    zoom: "বড় করুন",
-    zoomedView: (name) => `${name} — বড় করে দেখা`,
-    zoomedImage: "বড় করা পণ্যের ছবি",
     imageZoom: "পণ্যের ছবি বড় করে দেখা",
     closeZoom: "বড় ছবি বন্ধ করুন",
-    zoomHint: "বড় করতে দুবার ট্যাপ করুন • সরাতে টানুন",
     media: "পণ্যের ছবি ও ভিডিও",
-    scrollMediaUp: "পণ্যের ছবিগুলো ওপরে সরান",
-    scrollMediaDown: "পণ্যের ছবিগুলো নিচে সরান",
     viewImage: (position, name) => `${position} নম্বর ছবি দেখুন: ${name}`,
     playVideo: (position, name) => `${position} নম্বর ভিডিও চালান: ${name}`,
-    video: "ভিডিও",
     optionValue: (option, value) => `${option}: ${value}`,
     optionSoldOut: (option, value) => `${option}: ${value}। স্টক শেষ।`,
     optionUnavailable: (option, value) => `${option}: ${value}। এই বাছাইয়ের সাথে পাওয়া যাচ্ছে না।`,
     optionSelected: (value) => `${value} বাছাই করা হয়েছে।`,
     combinationUnavailable: "এই অপশনগুলো একসাথে পাওয়া যায় না।",
     purchaseOptionsLimit: (max) => `এই পণ্যটি কেনার এই উপায়গুলোর মধ্যে একসাথে সর্বোচ্চ ${max}টি বেছে নিন।`,
-    previousTabs: "আগের ট্যাব",
-    moreTabs: "আরও ট্যাব",
-    information: "পণ্যের তথ্য",
-    brand: "ব্র্যান্ড",
     emi: (monthly) => `কার্ডে পেমেন্টে ইএমআই, মাসে ${monthly} থেকে`,
     compareSimilar: "একই ধরনের পণ্যের সাথে তুলনা করুন",
     compareThese: "এগুলোর সাথে এই পণ্যটি তুলনা করুন",
-    storePolicies: "স্টোরের নীতিমালা",
     recentlyViewed: "সম্প্রতি দেখা পণ্য",
     kit: {
       moreOffers: "আরও অফার",
@@ -710,13 +672,13 @@ const BN: CatalogCopy = {
       validationUnavailable: "পণ্যটির তথ্য হালনাগাদ করা যায়নি। আবার চেষ্টা করুন।",
       processingFailed: "পণ্যটি প্রস্তুত করা যায়নি। আবার চেষ্টা করুন।",
     },
-    sections: "পণ্যের অংশ",
     description: "বিবরণ",
-    details: "বিস্তারিত",
     reviews: "রিভিউ",
-    keyFeatures: "মূল ফিচার",
-    similar: "একই রকম",
-    top: "উপরে",
+    keyFacts: "প্রধান তথ্য",
+    allDetails: "সব তথ্য",
+    deliveryAndReturns: "ডেলিভারি ও ফেরত",
+    optionCount: (count) => `মোট ${count}টি`,
+    showAllValues: (count) => `সব ${count}টি দেখুন`,
     deliveryFacts: "ডেলিভারি, পেমেন্ট ও রিটার্ন",
   },
   delivery: {

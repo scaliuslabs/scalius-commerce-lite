@@ -1,38 +1,96 @@
 ---
-// What one unit costs from more units on, as the cart charges it (a price
-// list's quantity breaks in the page's market): one plain list per SKU that has
-// them, the chosen SKU's shown (`data-sx-sku`, product-controller.ts). A
+// What one unit costs from more units on, beside the question "how many": the
+// price list's quantity breaks of the page's market, as the cart charges them,
+// or the product's own offers ("Buy 2, save 10%"). Each step is a button that
+// sets the quantity; the reached one is marked and the price above follows
+// (product-controller.ts). One list per SKU that has its own (`data-sx-sku`),
+// all in one place as high as the highest, so a choice moves nothing. A
 // signed-in buyer's own prices never stand in this shared page: his browser
 // reads them (scripts/buyer-quantity-prices.ts) and draws them here.
 import type { ProductVariant } from "@/lib/api";
 import type { CatalogCopy } from "@/lib/catalog-copy";
 import { formatCount } from "@/lib/store-time-zone";
+import { quantitySteps } from "./lib/quantity-steps";
 
 interface Props {
   productId: string;
   variants: readonly ProductVariant[];
   /** The SKU the page opens with; null when the opening choice names none. */
   initialVariantId: string | null;
-  words: Pick<CatalogCopy["product"], "quantityPrice" | "yourPrice" | "quantityPrices">;
+  /** The product's own offers by quantity, fewest units first. */
+  tiers: ReadonlyArray<{ quantity: number; label: string | null; text: string }>;
+  words: Pick<CatalogCopy["product"], "quantityPrice" | "quantityPrices">;
+  priceOf: (variant: ProductVariant) => number;
   formatPrice: (amount: number) => string;
 }
 
-const { productId, variants, initialVariantId, words, formatPrice } = Astro.props;
-const priced = variants.filter((variant) => (variant.quantityPrices?.length ?? 0) > 0);
+const { productId, variants, initialVariantId, tiers, words, priceOf, formatPrice } = Astro.props;
+const lists = variants.filter((variant) => (variant.quantityPrices?.length ?? 0) > 0)
+  .map((variant) => ({ id: variant.id, steps: quantitySteps(variant.quantityPrices!, priceOf(variant)) }));
 ---
 
 <div
+  class="quantity-prices"
   data-sx-quantity-prices={productId}
   data-row={words.quantityPrice("{quantity}", "{price}")}
-  data-own={words.yourPrice("{price}")}
   data-label={words.quantityPrices}
 >
-  {priced.map((variant) => (
-    <ul class="mt-2 space-y-0.5 text-sm text-foreground" data-sx-sku={variant.id} data-quantity-prices aria-label={words.quantityPrices} hidden={variant.id !== initialVariantId}>
-      {variant.quantityPrices!.map((step) => <li>{words.quantityPrice(formatCount(step.minQuantity), formatPrice(step.price))}</li>)}
-    </ul>
+  {lists.map(({ id, steps }) => (
+    <div class="quantity-steps" data-sx-sku={id} data-quantity-prices role="group" aria-label={words.quantityPrices} hidden={id !== initialVariantId}>
+      {steps.map((step) => (
+        <button type="button" class="quantity-step press" data-quantity-step={step.from} data-step-price={step.price} aria-pressed={step.from === 1 ? "true" : "false"} aria-label={words.quantityPrice(formatCount(step.from), formatPrice(step.price))}>
+          <span class="font-semibold tabular-nums">{formatPrice(step.price)}</span>
+          <span class="text-sm text-muted-foreground tabular-nums">{step.range}</span>
+        </button>
+      ))}
+    </div>
   ))}
+  {lists.length === 0 && tiers.length > 0 && (
+    <div class="quantity-steps" data-product-bundles role="group" aria-label={words.quantityPrices}>
+      {tiers.slice(0, 3).map((tier) => (
+        <button type="button" class="quantity-step press text-sm font-semibold" data-quantity-step={tier.quantity} data-bundle-quantity={tier.quantity} aria-pressed="false">{tier.label ?? tier.text}</button>
+      ))}
+    </div>
+  )}
 </div>
+
+<style is:global>
+  .quantity-prices {
+    display: grid;
+  }
+
+  .quantity-prices:empty {
+    display: none;
+  }
+
+  .quantity-steps {
+    display: grid;
+    grid-area: 1 / 1;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    gap: var(--theme-space-pair);
+  }
+
+  /* Another SKU's prices keep their room. */
+  .quantity-steps[hidden] {
+    visibility: hidden;
+  }
+
+  .quantity-step {
+    display: grid;
+    min-block-size: var(--theme-control-main);
+    align-content: center;
+    padding: var(--theme-space-pair);
+    border-radius: var(--radius);
+    background-color: var(--muted);
+    text-align: center;
+  }
+
+  .quantity-step[aria-pressed="true"] {
+    box-shadow: inset 0 0 0 2px var(--foreground);
+  }
+</style>
+
 <script>
   import { installBuyerQuantityPrices } from "./scripts/buyer-quantity-prices";
   installBuyerQuantityPrices();

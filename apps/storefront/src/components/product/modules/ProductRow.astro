@@ -1,0 +1,66 @@
+---
+// One row under the buying part of the product page: a heading of 48 that
+// opens what it names. Every part is this one pattern, so a buyer learns it
+// once; no script (`<details>`), and a link to its anchor opens it (the anchor
+// stands inside, which is what makes a browser open it).
+import Icon from "@/components/icons/Icon.astro";
+
+interface Props {
+  /** The part's anchor (`#description`). */
+  id: string;
+  /** Its name for a theme and the editor, where the anchor is something inside it. */
+  module?: string;
+  title: string;
+  /** Beside the title: "4.6 · 28". */
+  note?: string | null;
+  open?: boolean;
+}
+
+const { id, module = id, title, note = null, open = false } = Astro.props;
+---
+
+<details class="product-row" data-product-part={module} data-product-module={module} open={open}>
+  <summary>
+    <h2 class="type-group">{title}</h2>
+    {note && <span class="text-muted-foreground tabular-nums">{note}</span>}
+    <Icon name="chevron-down" class="product-row-sign" aria-hidden="true" />
+  </summary>
+  <div id={id} class="product-row-body"><slot /></div>
+</details>
+
+<style is:global>
+  .product-row {
+    border-block-end: 1px solid var(--border);
+  }
+
+  .product-row > summary {
+    display: flex;
+    align-items: center;
+    gap: var(--theme-space-pair);
+    min-block-size: var(--theme-control-main);
+    padding-block: var(--theme-space-pair);
+    cursor: pointer;
+    list-style: none;
+  }
+
+  .product-row > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .product-row-sign {
+    flex: none;
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+    margin-inline-start: auto;
+    transition: rotate var(--theme-duration-fast) var(--theme-ease);
+  }
+
+  .product-row[open] > summary > .product-row-sign {
+    rotate: 180deg;
+  }
+
+  .product-row-body {
+    padding-block-end: var(--theme-space-title);
+    scroll-margin-block-start: calc(var(--header-height, 0px) + var(--theme-control-main));
+  }
+</style>

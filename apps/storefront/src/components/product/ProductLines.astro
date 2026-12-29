@@ -1,0 +1,135 @@
+---
+// What a buyer asks last, answered under the buttons in single lines: how he
+// pays, what delivery costs and when it comes, how he returns it, what the
+// warranty is, which offer runs. No card and no headings: an icon, a line. A
+// line with more to say leads to the row that says it (ProductPageModule.astro
+// "policies") or opens its terms in place.
+import Icon from "@/components/icons/Icon.astro";
+import type { LucideIconName } from "@/components/icons/lucide-icons";
+import type { Product, ProductVariant } from "@/lib/api";
+import type { DeliveryFact, ProductFulfilment } from "@/lib/delivery-facts";
+import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
+import { ENGLISH_CHECKOUT_LANGUAGE_DATA } from "@scalius/shared/checkout-language";
+import { catalogCopy } from "@/lib/catalog-copy";
+import { downloadCopy } from "@/lib/account-downloads";
+import { deliveryDayText } from "@/lib/delivery-promise";
+import { currentRequestTheme } from "@/lib/storefront-theme-context";
+import { describeBuyGetOffer } from "./lib/product-offers";
+import WarrantyRow from "./WarrantyRow.astro";
+
+interface Props {
+  product: Product;
+  variants: readonly ProductVariant[];
+  openingVariantId: string | null;
+  fulfilment: ProductFulfilment;
+  facts: readonly DeliveryFact[];
+  /** A service needs no delivery, in the merchant's words. */
+  serviceText: string;
+  /** "EMI on card payment, from X a month"; null without a plan. */
+  emi: string | null;
+  /** The row "Delivery and returns" stands on the page: the lines lead to it. */
+  detailsHref: string | null;
+  copy: Partial<CheckoutLanguageData>;
+  formatPrice: (amount: number) => string;
+  warranty: boolean;
+}
+
+const { product, variants, openingVariantId, fulfilment, facts, serviceText, emi, detailsHref, copy, formatPrice, warranty } = Astro.props;
+const words = catalogCopy((await currentRequestTheme(Astro.locals)).language).product;
+const offerCopy = { ...ENGLISH_CHECKOUT_LANGUAGE_DATA, ...copy };
+const digital = downloadCopy();
+interface Line { icon: LucideIconName; title: string; detail?: string; href?: string | null; kind: "delivery" | "digital" | null; endsAt?: number | null }
+/** Two ways to be delivered to are said whole: "Inside Dhaka ৳60, 1 to 2 January · Outside Dhaka ৳120, …"; more are their range. */
+const deliveryLine = (fact: DeliveryFact): Pick<Line, "title" | "detail"> => {
+  const options = fact.options ?? [];
+  const said = options.map(({ name, price, promise }) => [`${name} ${price}`, deliveryDayText(promise, false)].filter(Boolean).join(", "));
+  if (options.length === 2 && options.every(({ price }) => price !== null)) return { title: said[0]!, detail: said[1]! };
+  return options.length > 2 && fact.promise ? { title: fact.title, detail: deliveryDayText(fact.promise, false) } : fact;
+};
+const ICONS: Record<DeliveryFact["kind"], LucideIconName> = { delivery: "truck", pickup: "store", cod: "banknote", returns: "rotate-ccw" };
+const ORDER: DeliveryFact["kind"][] = ["cod", "delivery", "pickup", "returns"];
+const lines: Line[] = [
+  ...(fulfilment === "digital" && !product.isGiftCard ? [
+    { icon: "send", title: digital.promiseDeliveryTitle, detail: digital.promiseDeliveryDetail, kind: "digital" },
+    { icon: "download", title: digital.promiseAccessTitle, detail: digital.promiseAccessDetail, kind: "digital" },
+  ] satisfies Line[] : []),
+  ...(fulfilment === "service" ? [{ icon: "check", title: serviceText, kind: "delivery" } satisfies Line] : []),
+  ...[...facts].sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind)).map((fact): Line => ({
+    icon: ICONS[fact.kind], kind: "delivery", ...(fact.kind === "delivery" ? deliveryLine(fact) : { title: fact.title, detail: fact.detail }),
+    href: fact.href ?? (fact.kind === "delivery" && (fact.options?.length ?? 0) > 1 ? detailsHref : null),
+  })),
+];
+const offers = (product.offers ?? []).map((offer) => ({ ...offer, text: describeBuyGetOffer(offer, offerCopy, formatPrice) }));
+---
+
+{(lines.length > 0 || offers.length > 0 || emi || warranty) && (
+  <div class="buy-lines">
+    {offers.length > 0 && (
+      <ul data-product-offers>
+        {offers.map((offer) => (
+          <li class="buy-line" data-sx-buy="offer" data-offer-ends={offer.endsAtEpochSeconds ?? ""}>
+            <Icon name="tag" class="buy-line-icon" aria-hidden="true" />
+            <span>{offer.title}: {offer.text.before}{offer.products.length === 1 && offer.products[0]!.slug !== product.slug
+              ? <a href={`/products/${encodeURIComponent(offer.products[0]!.slug)}`} class="link">{offer.text.item}</a>
+              : offer.text.item}{offer.text.after}</span>
+          </li>
+        ))}
+      </ul>
+    )}
+    {lines.length > 0 && (
+      <ul aria-label={lines[0]!.kind === "digital" ? digital.promiseLabel : words.deliveryFacts} data-product-facts={lines[0]!.kind}>
+        {lines.map(({ icon, title, detail, href }) => {
+          const Line = href ? "a" : "div";
+          return (
+            <li>
+              <Line class="buy-line" href={href ?? undefined}>
+                <Icon name={icon} class="buy-line-icon" data-fact-part="icon" />
+                <span><span data-fact-part="title">{title}</span>{detail && <span class="text-muted-foreground" data-fact-part="detail"> · {detail}</span>}</span>
+                {href && <Icon name="chevron-right" class="buy-line-icon ms-auto" aria-hidden="true" />}
+              </Line>
+            </li>
+          );
+        })}
+      </ul>
+    )}
+    {warranty && <WarrantyRow product={product} variants={variants} initialVariantId={openingVariantId} copy={copy} />}
+    {emi && <p class="buy-line" data-product-emi><Icon name="banknote" class="buy-line-icon" aria-hidden="true" /><span>{emi}</span></p>}
+  </div>
+)}
+
+<style is:global>
+  .buy-line {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--theme-space-pair);
+    padding-block: var(--theme-space-tie);
+    font-size: var(--theme-text-small);
+    line-height: var(--theme-line-small);
+  }
+
+  /* On the first line's middle, whatever wraps under it. */
+  .buy-line-icon {
+    flex: none;
+    inline-size: 1rem;
+    block-size: calc(var(--theme-text-small) * var(--theme-line-small));
+  }
+
+  a.buy-line,
+  summary.buy-line {
+    position: relative;
+    cursor: pointer;
+    list-style: none;
+  }
+
+  /* 48 to press, the neighbours stay where they are. */
+  a.buy-line::before,
+  summary.buy-line::before {
+    position: absolute;
+    inset: -0.5rem 0;
+    content: "";
+  }
+
+  summary.buy-line::-webkit-details-marker {
+    display: none;
+  }
+</style>

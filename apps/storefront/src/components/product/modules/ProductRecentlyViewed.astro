@@ -8,7 +8,6 @@
 // public read of product ids drops products that are no longer public
 // (lib/recently-viewed-check.ts).
 import { RECENTLY_VIEWED_RENDER_SCRIPT, recentlyViewedRenderAttributes } from "@/lib/recently-viewed";
-import Container from "@/components/ui/Container.astro";
 
 interface Props {
   title: string;
@@ -21,19 +20,17 @@ const rootId = "recently-viewed";
 const headingId = `${rootId}-heading`;
 ---
 
-<Container>
 <section
   id={rootId}
-  class="product-module border-t border-border py-6 lg:py-10"
+  class="product-shelf"
   data-product-module={rootId}
   data-recently-viewed
   aria-labelledby={headingId}
   hidden
 >
-  <h2 id={headingId} class="type-section mb-4 text-foreground">{title}</h2>
-  <ul data-h-rail class="-mx-1 flex snap-x snap-mandatory gap-3 overflow-x-auto px-1 py-1 [scrollbar-width:none] md:gap-4 [&::-webkit-scrollbar]:hidden" data-recently-viewed-list></ul>
+  <h2 id={headingId} class="type-section">{title}</h2>
+  <ul data-h-rail class="-mx-1 flex snap-x snap-mandatory gap-field overflow-x-auto px-1 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" data-recently-viewed-list></ul>
 </section>
-</Container>
 <script is:inline set:html={RECENTLY_VIEWED_RENDER_SCRIPT} {...recentlyViewedRenderAttributes(rootId, slug)} />
 
 <script>

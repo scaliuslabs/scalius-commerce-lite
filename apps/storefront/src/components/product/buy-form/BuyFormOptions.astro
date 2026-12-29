@@ -3,141 +3,295 @@
 // option axis, which product-controller.ts chooses through the form's one
 // selection. Drawn in the form (ProductSummary.astro) or where a product_main
 // skin placed it (`<BuyFormPart name="options" />`), in one of the layouts
-// `STOREFRONT_BUY_FORM_OPTION_LAYOUTS` names:
-// - `swatches` (the default): each value a button (`data-sx-buy="option"`), a
-//   dot where the merchant set a colour or an image (the chosen one's name
-//   stands beside the option), a word elsewhere;
-// - `buttons`: every value a word;
-// - `select`: one dropdown per axis (`data-sx-buy="option-select"`), its
-//   values' words saying sold out or unavailable.
+// `STOREFRONT_BUY_FORM_OPTION_LAYOUTS` names: `swatches` (the default: a value
+// with a photo or a colour is drawn as it), `buttons` (every value a word) and
+// `select` (one list per axis). lib/option-groups.ts decides how each is drawn.
+//
+// A press changes marks and words, never a size: the label is one line whose
+// end always keeps room for the stock line, a value is as wide chosen as not.
 // Without JavaScript none of them chooses: the form's own picker shows instead.
 import type { StorefrontBuyFormOptionLayout } from "@scalius/shared/plugins/storefront-protocol";
-import type { VariantOptionAvailability } from "../lib/variant-state-machine";
-
-export interface BuyFormOptionGroup {
-  id: string;
-  name: string;
-  /** More than eight values: the list scrolls (the chosen one is revealed). */
-  overflow: boolean;
-  values: Array<{
-    id: string;
-    value: string;
-    selected: boolean;
-    status: VariantOptionAvailability;
-    ariaLabel: string;
-    /** The merchant's swatch for the value (a colour, an image from Files), else null: a word. */
-    swatch: { color: string | null; imageUrl: string | null } | null;
-  }>;
-}
+import type { BuyFormOptionGroup } from "../lib/option-groups";
 
 interface Props {
   groups: BuyFormOptionGroup[];
   layout?: StorefrontBuyFormOptionLayout;
+  words: {
+    /** "20 colours" beside the label of a row that slides: how many, and of what. */
+    count: (count: number) => string;
+    showAll: (count: number) => string;
+  };
 }
 
-const { groups, layout = "swatches" } = Astro.props;
+const { groups, layout = "swatches", words } = Astro.props;
+const last = groups.findLast(({ kind }) => kind !== "one") ?? groups.at(-1);
+const missing = (id: string) => `product-option-${id}-missing`;
 ---
 
 <div class="variant-option-panels" data-buy-part="options" data-option-layout={layout}>
-  {groups.map((option) => (
-    <div class="variant-option-panel">
-      {layout === "select" ? (
-        /* One labelled control per axis: its label names it once, and a missing choice is described on the control itself. */
-        <div class="variant-option-selector" data-sx-buy="option-group" data-buy-field="option" data-option-definition-id={option.id}>
-          <label for={`product-option-${option.id}-select`} data-buy-field-part="label" class="mb-1 block text-sm font-semibold text-foreground">{option.name}</label>
+  {groups.map((option) => {
+    const chosen = option.values.find((value) => value.selected)?.value;
+    const group = { "data-sx-buy": "option-group", "data-buy-field": "option", "data-option-definition-id": option.id };
+    if (option.kind === "one") {
+      return (
+        <p class="option-one" {...group}>
+          <span class="text-muted-foreground" data-buy-field-part="label">{option.name}</span> <span data-buy-field-part="value">{option.values[0]!.value}</span>
+          {option === last && <slot />}
+        </p>
+      );
+    }
+    const Head = option.kind === "list" ? "label" : "legend";
+    const Group = option.kind === "list" ? "div" : "fieldset";
+    return (
+      <Group class="variant-option-selector" {...group} aria-describedby={option.kind === "list" ? undefined : missing(option.id)}>
+        <Head class="option-head type-group" data-buy-field-part="label" for={option.kind === "list" ? `product-option-${option.id}-select` : undefined}>
+          <span class="shrink-0">{option.name}</span>
+          {option.kind !== "list" && <span class="option-chosen" data-option-chosen aria-hidden="true">{chosen}</span>}
+          {option.slides && <span class="shrink-0 font-normal text-muted-foreground">{words.count(option.values.length)}</span>}
+          {option === last && <slot />}
+        </Head>
+        {option.kind === "list" ? (
           <select
             id={`product-option-${option.id}-select`}
-            class="variant-option-select block h-11 w-full rounded-control border border-input bg-background px-3 text-base text-foreground"
+            class="variant-option-select field"
             data-sx-buy="option-select"
             data-buy-field-part="control"
             data-option-definition-id={option.id}
-            aria-describedby={`product-option-${option.id}-missing`}
+            aria-describedby={missing(option.id)}
           >
             {/* "Choose": shown while the axis has no value, so a cleared choice reads as one. */}
-            <option value="" disabled selected={!option.values.some((value) => value.selected)} hidden={option.values.some((value) => value.selected)}>{option.name}</option>
+            <option value="" disabled selected={!chosen} hidden={Boolean(chosen)}>{option.name}</option>
             {option.values.map((value) => (
-              <option
-                value={value.id}
-                selected={value.selected}
-                data-option-value={value.value}
-                data-option-availability={value.status}
-              >{value.status === "available" ? value.value : value.ariaLabel}</option>
+              <option value={value.id} selected={value.selected} data-option-value={value.value} data-option-availability={value.status}>{value.status === "available" ? value.value : value.ariaLabel}</option>
             ))}
           </select>
-          <p id={`product-option-${option.id}-missing`} data-buy-field-part="error" class="option-missing-message mt-1 hidden text-sm font-normal text-destructive" role="alert"></p>
-        </div>
-      ) : (
-        <fieldset class="variant-option-selector" data-sx-buy="option-group" data-buy-field="option" data-option-definition-id={option.id} aria-describedby={`product-option-${option.id}-missing`}>
-          <legend data-buy-field-part="label" class="mb-1 text-sm font-normal text-foreground">{option.name}{layout === "swatches" && option.values.some((value) => value.swatch) && <span data-option-chosen class="ms-1.5 font-normal text-muted-foreground" aria-hidden="true">{option.values.find((value) => value.selected)?.value}</span>}</legend>
-          <div class="variant-option-values flex flex-wrap gap-1.5" data-sx-buy="option-values" data-buy-field-part="control" data-option-overflow={option.overflow ? "" : undefined}>
-            {option.values.map((value) => {
-              const swatch = layout === "swatches" ? value.swatch : null;
-              return (
+        ) : (
+          <Fragment>
+            <div
+              class="variant-option-values"
+              data-sx-buy="option-values"
+              data-buy-field-part="control"
+              data-values={option.kind}
+              data-slides={option.slides ? "" : undefined}
+              data-folded={option.values.some((value) => value.more) ? "" : undefined}
+              style={option.least ? `--least:${option.least}px` : undefined}
+            >
+              {option.values.map((value) => (
                 <button
                   type="button"
-                  class:list={[
-                    "variant-option-btn cursor-pointer",
-                    {
-                      "border-foreground bg-foreground text-background": value.selected,
-                      "border-input bg-background text-foreground": !value.selected && value.status === "available",
-                      "border-dashed border-muted-foreground bg-muted text-foreground": !value.selected && value.status === "incompatible",
-                      "border-input bg-background text-muted-foreground": !value.selected && value.status === "sold_out",
-                      // Dawn: a sold-out value stays choosable, crossed out, so its photo and "Sold out" show.
-                      "line-through": value.status === "sold_out",
-                    },
-                  ]}
+                  class:list={["variant-option-btn", value.swatch ? "option-look" : "chip"]}
                   data-sx-buy="option"
                   data-buy-field-part="value"
                   data-option-definition-id={option.id}
                   data-option-value-id={value.id}
                   data-option-value={value.value}
                   data-option-availability={value.status}
-                  data-option-swatch={swatch ? "" : undefined}
+                  data-option-swatch={value.swatch ? "" : undefined}
+                  data-more={value.more ? "" : undefined}
                   aria-pressed={value.selected ? "true" : "false"}
                   aria-label={value.ariaLabel}
                 >
-                  {swatch?.imageUrl
-                    ? <img class="variant-option-swatch-dot" src={swatch.imageUrl} alt="" width="40" height="40" loading="lazy" decoding="async" />
-                    : swatch?.color
-                      ? <span class="variant-option-swatch-dot" style={`--option-swatch:${swatch.color}`} aria-hidden="true"></span>
-                      : <span>{value.value}</span>}
+                  {value.swatch?.imageUrl
+                    ? <img class="option-photo" src={value.swatch.imageUrl} alt="" width="48" height="48" loading="lazy" decoding="async" />
+                    : value.swatch
+                      ? <span class="option-dot" style={`--option-swatch:${value.swatch.color}`} aria-hidden="true"></span>
+                      : <span class="option-word" data-word={value.value}>{value.value}</span>}
+                  {value.price && <span class="option-price">{value.price}</span>}
                   {/* Hidden by default: a theme that writes a colour's name beside its swatch shows it. */}
-                  {swatch && <span class="sr-only" data-buy-field-part="name">{value.value}</span>}
+                  {value.swatch && <span class="sr-only" data-buy-field-part="name">{value.value}</span>}
                 </button>
-              );
-            })}
-          </div>
-          <p id={`product-option-${option.id}-missing`} data-buy-field-part="error" class="option-missing-message mt-1 hidden text-sm font-normal text-destructive" role="alert"></p>
-        </fieldset>
-      )}
-    </div>
-  ))}
+              ))}
+            </div>
+            {option.values.some((value) => value.more) && <button type="button" class="option-all link press-area" data-option-all>{words.showAll(option.values.length)}</button>}
+          </Fragment>
+        )}
+        <p id={missing(option.id)} data-buy-field-part="error" class="option-missing-message mt-tie text-sm font-semibold text-destructive" role="alert" hidden></p>
+      </Group>
+    );
+  })}
 </div>
 
 <style is:global>
-  /* A swatch value: a round chip of the value's colour, its chosen one ringed in ink (product-controller.ts swaps the state classes) and named beside the option.
-     It weighs one attribute, so that any rule a theme writes for a value (`[data-buy-field-part="value"]` in its own part) wins over it. */
-  :where(.variant-option-btn)[data-option-swatch] {
-    width: calc(var(--spacing) * 11);
-    height: calc(var(--spacing) * 11);
-    border-width: 2px;
-    border-radius: 9999px;
-    padding: 3px;
-    background-color: transparent;
+  .variant-option-panels {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--theme-space-group);
   }
-  :where(.variant-option-btn)[data-option-swatch]:not(:where([aria-pressed="true"], :hover)) {
-    border-color: transparent;
+
+  .variant-option-selector {
+    min-inline-size: 0;
   }
-  .variant-option-swatch-dot {
+
+  .option-one,
+  .option-head {
+    display: flex;
+    inline-size: 100%;
+    align-items: baseline;
+    gap: var(--theme-space-pair);
+  }
+
+  .option-one {
+    font-size: var(--theme-text-small);
+    line-height: var(--theme-line-small);
+  }
+
+  .option-head {
+    padding: 0;
+    margin-block-end: var(--theme-space-pair);
+    white-space: nowrap;
+  }
+
+  /* One line, cut at its end: the values under it never move. */
+  .option-chosen {
+    min-inline-size: 0;
+    overflow: hidden;
+    font-weight: 400;
+    text-overflow: ellipsis;
+  }
+
+  .variant-option-values {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--theme-space-pair);
+  }
+
+  .variant-option-values[data-values="grid"] {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--least)), 1fr));
+  }
+
+  .variant-option-btn.chip {
+    flex-direction: column;
+    gap: 0;
+    min-inline-size: 3rem;
+    min-block-size: var(--theme-control);
+    max-inline-size: 100%;
+    border-radius: var(--radius);
+    overflow-wrap: anywhere;
+  }
+
+  .variant-option-values[data-values="grid"] > .chip {
+    min-inline-size: 0;
+    padding-inline: 0.25rem;
+  }
+
+  /* As wide chosen (600) as not (400): the heavier word keeps its room. */
+  .option-word::after {
     display: block;
-    width: 100%;
-    height: 100%;
-    border-radius: 9999px;
-    background: var(--option-swatch, transparent);
-    object-fit: cover;
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground) 15%, transparent);
+    block-size: 0;
+    overflow: hidden;
+    font-weight: 600;
+    content: attr(data-word) / "";
+    visibility: hidden;
   }
-  .variant-option-btn[data-option-swatch][data-option-availability="sold_out"] .variant-option-swatch-dot {
+
+  .option-price {
+    color: var(--muted-foreground);
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .variant-option-btn[data-option-availability="incompatible"] {
+    border-style: dashed;
+  }
+
+  /* Sold out: still there and still pressable, crossed by one line. */
+  .variant-option-btn[data-option-availability="sold_out"] {
+    color: var(--muted-foreground);
+  }
+
+  .variant-option-btn[data-option-availability="sold_out"]::after {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to top right, transparent calc(50% - 0.5px), var(--muted-foreground) calc(50% - 0.5px) calc(50% + 0.5px), transparent calc(50% + 0.5px));
+    content: "";
+    pointer-events: none;
+  }
+
+  /* Photos and colours: six a row on every phone, at most two rows. */
+  .variant-option-values[data-values="looks"] {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(3rem, (100% - 5 * var(--theme-space-pair)) / 6), 3rem));
+  }
+
+  :where(.option-look) {
+    position: relative;
+    display: grid;
+    aspect-ratio: 1;
+    overflow: hidden;
+    place-items: center;
+    border-radius: var(--radius);
+    cursor: pointer;
+  }
+
+  .option-photo {
+    inline-size: 100%;
+    block-size: 100%;
+    background: var(--muted);
+    object-fit: cover;
+  }
+
+  .option-dot {
+    inline-size: 2rem;
+    block-size: 2rem;
+    border-radius: 9999px;
+    background: var(--option-swatch);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground) 20%, transparent);
+  }
+
+  .option-look[aria-pressed="true"]::before {
+    position: absolute;
+    z-index: 1;
+    inset: 0;
+    border: 2px solid var(--foreground);
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 2px var(--background);
+    content: "";
+  }
+
+  .option-look[data-option-availability="sold_out"] > :is(img, .option-dot) {
     opacity: 0.4;
+  }
+
+  /* More than two rows hold: one row that slides, its last one cut in half. */
+  .variant-option-selector:has([data-slides]) {
+    container-type: inline-size;
+  }
+
+  .variant-option-values[data-slides] {
+    --whole: 5;
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+
+  .variant-option-values[data-slides] > * {
+    flex: none;
+    inline-size: calc((100cqi - var(--whole) * var(--theme-space-pair)) / (var(--whole) + 0.5));
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .variant-option-values[data-slides] {
+      padding-block-end: var(--theme-space-pair);
+      scrollbar-width: thin;
+    }
+  }
+
+  @media (min-width: 64rem) {
+    .variant-option-values[data-slides] {
+      --whole: 7;
+    }
+  }
+
+  [data-folded] > [data-more],
+  .variant-option-values:not([data-folded]) + .option-all {
+    display: none;
+  }
+
+  .option-all {
+    margin-block-start: var(--theme-space-field);
+    font-size: var(--theme-text-small);
   }
 </style>
