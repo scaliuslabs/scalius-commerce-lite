@@ -45,7 +45,7 @@ function CardHeading({ heading, description, action, className }: {
         <div className="min-w-0 flex-auto">{heading}</div>
         {action ? <div className="ms-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2">{action}</div> : null}
       </div>
-      {description ? <div className={cn("text-body text-muted-foreground", !action && "mt-1")}>{description}</div> : null}
+      {description ? <div className="mt-1 text-body text-muted-foreground">{description}</div> : null}
     </div>
   );
 }

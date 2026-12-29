@@ -194,7 +194,7 @@ export function VariantName({ productId, productName, optionLabel }: {
       to={`/admin/products/${productId}/edit`}
       className="group block min-w-0 py-0.5 sm:pointer-fine:py-0"
     >
-      <span title={productName ?? t("unknownProduct")} className="block h-lh truncate font-medium group-hover:underline">
+      <span title={productName ?? t("unknownProduct")} className="block font-medium break-words group-hover:underline max-sm:line-clamp-2 sm:h-lh sm:truncate">
         {productName ?? t("unknownProduct")}
       </span>
       <span title={optionLabel ?? undefined} className="block h-lh truncate text-muted-foreground">{optionLabel}</span>
@@ -406,7 +406,7 @@ export function VariantsTab({ filters, onFiltersChange, onSelectionChange }: Var
             ].filter(Boolean).join(" · ")}
           </p>
         </div>
-        <div className="self-center">{rowActions(variant, { copy: true })}</div>
+        <div className="-my-1 self-start">{rowActions(variant, { copy: true })}</div>
       </div>
     );
   };

@@ -2,6 +2,7 @@ import React from "react";
 import type { UseFormReturn } from "react-hook-form";
 import { Link } from "@tanstack/react-router";
 import { ChevronDown, ChevronUp, X } from "lucide-react";
+import { DataTableRowActions } from "~/components/admin/data-table/DataTableRowActions";
 import { StatusBadge } from "~/components/admin/resource/StatusBadge";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
@@ -202,8 +203,20 @@ export const ProductSelectionSection = React.memo(function ProductSelectionSecti
                       {selectedProducts.map((product, index) => (
                         <li key={product.id} className="flex items-center gap-3 px-3 py-2">
                           <ProductThumbnail image={product.primaryImage} />
-                          <span className="min-w-0 flex-1 truncate">{product.name}</span>
+                          <span title={product.name} className="line-clamp-2 min-w-0 flex-1 break-words">{product.name}</span>
                           {product.isActive === false ? <StatusBadge status="draft">{t("draft")}</StatusBadge> : null}
+                          {/* A phone has room for the name or for three buttons: there they are its row's menu. */}
+                          <span className="shrink-0 sm:hidden">
+                            <DataTableRowActions
+                              menuLabel={t("actionsFor", { name: product.name })}
+                              extraActions={[
+                                ...(index > 0 ? [{ label: t("up"), icon: ChevronUp, onClick: () => moveProduct(product.id, -1) }] : []),
+                                ...(index < selectedProducts.length - 1 ? [{ label: t("down"), icon: ChevronDown, onClick: () => moveProduct(product.id, 1) }] : []),
+                                { label: t("removeOne"), icon: X, onClick: () => removeProduct(product.id) },
+                              ]}
+                            />
+                          </span>
+                          <span className="flex shrink-0 items-center gap-1 max-sm:hidden">
                           <Button type="button" variant="ghost" size="icon-sm" disabled={index === 0} onClick={() => moveProduct(product.id, -1)} aria-label={t("moveUp", { name: product.name })}>
                             <ChevronUp />
                           </Button>
@@ -213,6 +226,7 @@ export const ProductSelectionSection = React.memo(function ProductSelectionSecti
                           <Button type="button" variant="ghost" size="icon-sm" onClick={() => removeProduct(product.id)} aria-label={t("remove", { name: product.name })}>
                             <X />
                           </Button>
+                          </span>
                         </li>
                       ))}
                     </ol>

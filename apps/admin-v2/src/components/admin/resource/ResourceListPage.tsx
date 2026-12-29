@@ -550,7 +550,8 @@ export function ResourceRowLink({ to, lines = 2, title, children }: {
   title?: string;
   children: ReactNode;
 }) {
-  const clamp = lines === 1 ? "line-clamp-1" : "line-clamp-2";
+  // A phone card grows by a line for a long title: only a table row keeps to its height.
+  const clamp = lines === 1 ? "line-clamp-1 in-data-row-card:line-clamp-2" : "line-clamp-2 in-data-row-card:line-clamp-3";
   const whole = title ?? (typeof children === "string" ? children : undefined);
   return to ? (
     <RowLink to={to} title={whole} overNote={lines === 1} className={cn("break-words font-medium text-foreground hover:underline", clamp)}>

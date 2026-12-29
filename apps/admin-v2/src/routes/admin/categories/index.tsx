@@ -110,7 +110,7 @@ function CategoriesPage() {
             <TreeNode lines={tree}>{thumb}</TreeNode>
             <div className="min-w-0 ps-2">
               <ResourceRowLink to={to} title={title}>
-                <span className="block h-lh truncate">
+                <span className="block h-lh truncate in-data-row-card:h-auto in-data-row-card:whitespace-normal">
                   {row.original.name}
                   {parent && !tree.underParent ? <span className="ps-2 font-normal text-muted-foreground in-data-row-card:hidden">{parent}</span> : null}
                 </span>
@@ -123,7 +123,7 @@ function CategoriesPage() {
             {thumb}
             <div className="min-w-0">
               <ResourceRowLink to={to} title={title}>
-                <span className="block h-lh truncate">{row.original.name}</span>
+                <span className="block h-lh truncate in-data-row-card:h-auto in-data-row-card:whitespace-normal">{row.original.name}</span>
                 {parent ? <span className="block h-lh truncate font-normal text-muted-foreground">{parent}</span> : null}
               </ResourceRowLink>
             </div>
