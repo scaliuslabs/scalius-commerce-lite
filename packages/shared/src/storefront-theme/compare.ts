@@ -35,7 +35,7 @@ export const THEME_VERSION_CHANGES_MAX = 20;
 const TOKEN_AREA: Record<string, ThemeChangeArea> = {
   // The colour scheme, its dark colours and the buyers' switch are set with the colours.
   colors: "colors", colorScheme: "colors", darkColors: "colors", colorSchemeToggle: "colors",
-  typography: "typography", typeScale: "typography", headingCase: "typography",
+  typography: "typography",
 };
 const BLOCK_AREA: Record<string, ThemeChangeArea> = {
   topBar: "announcement", header: "header", navigation: "navigation", desktopNav: "navigation", mobileNav: "navigation",
@@ -100,6 +100,7 @@ export function themeSettings(theme: StorefrontThemeDocument): ThemeSetting[] {
     Object.entries(record).map(([key, value]) => ({ area: areaOf(key), path: [...at, key], value }));
   return [
     { area: "template", path: ["template"], value: theme.template },
+    { area: "template", path: ["start"], value: theme.start },
     { area: "template", path: ["apps", "template"], value: theme.apps?.template },
     ...each(theme.tokens, ["tokens"], (key) => TOKEN_AREA[key] ?? "style"),
     { area: "brand", path: ["brand"], value: theme.brand },
