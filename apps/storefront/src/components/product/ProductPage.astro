@@ -33,7 +33,7 @@ const { layout, path, pathLabel, mark, photos } = Astro.props;
   <slot name="buy" />
   {layout === "facts" && <slot name="rows" />}
 </Container>
-{layout !== "facts" && Astro.slots.has("rows") && <Container><slot name="rows" /></Container>}
+{layout !== "facts" && Astro.slots.has("rows") && <Container class="product-under"><slot name="rows" /></Container>}
 
 <style is:global>
   .product-page {
@@ -99,7 +99,7 @@ const { layout, path, pathLabel, mark, photos } = Astro.props;
       margin-block-start: var(--theme-space-group);
     }
 
-    .product-page:has(.buy > .product-rows) + * > .product-rows {
+    .product-page:has(.buy > .product-rows) ~ .product-under > .product-rows {
       margin: 0;
       border-block-start: 0;
     }
@@ -172,16 +172,6 @@ const { layout, path, pathLabel, mark, photos } = Astro.props;
       grid-template-columns: minmax(0, 1fr) 27.5rem;
     }
 
-    .product-page[data-product-layout="quick"] {
-      grid-template-columns: minmax(0, 30rem) 27.5rem;
-      justify-content: center;
-    }
-
-    .product-page[data-product-layout="order"] {
-      grid-template-columns: minmax(0, 37.5rem) 30rem;
-      justify-content: center;
-    }
-
     .product-page[data-product-layout="facts"] {
       --product-gap: 2rem;
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -201,6 +191,23 @@ const { layout, path, pathLabel, mark, photos } = Astro.props;
     .product-page:not([data-product-layout="facts"]) > .buy {
       position: sticky;
       inset-block-start: calc(var(--product-top) + var(--sticky-column-shift, 0px));
+    }
+  }
+
+  /* In the middle where that leaves room at both sides; else the photo takes what is over, and every edge is the page's. */
+  @container product (min-width: 72rem) {
+    .product-page[data-product-layout="quick"] {
+      grid-template-columns: minmax(0, 30rem) 27.5rem;
+      justify-content: center;
+    }
+
+    .product-page[data-product-layout="order"] {
+      grid-template-columns: minmax(0, 37.5rem) 30rem;
+      justify-content: center;
+    }
+
+    .product-page.product-page[data-bare] {
+      grid-template-columns: minmax(0, 30rem);
     }
   }
 

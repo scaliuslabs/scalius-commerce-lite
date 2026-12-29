@@ -46,101 +46,56 @@
    "header": {
     "variant": "search-first",
     "settings": {
-     "search": "scoped",
-     "rowTone": "page",
-     "cartTotal": true
+     "talk": "none"
     }
    },
    "navigation": {
-    "source": "menu+tree",
-    "maxTopItems": 8,
-    "linkBudget": 150
-   },
-   "desktopNav": {
-    "variant": "departments-rail",
-    "settings": {
-     "open": "demand"
-    }
+    "source": "auto"
    },
    "mobileNav": {
-    "variant": "drill-in-drawer",
+    "variant": "menu",
     "settings": {}
    },
    "card": {
     "variant": "standard",
     "settings": {
-     "facts": "key-specs",
-     "action": "quick-add",
-     "hoverImage": true
+     "line": "facts",
+     "action": "add"
     }
    },
    "listing": {
     "layout": {
-     "variant": "grid",
+     "variant": "auto",
      "settings": {}
     },
-    "searchLayout": "same",
-    "descriptionPlacement": "above",
-    "filters": {
-     "style": "sidebar-dense",
-     "openByDefault": true,
-     "column": 256,
-     "searchPlacement": "same",
-     "ruled": false
-    },
-    "toolbar": [
-     "breadcrumb",
-     "result-count",
-     "sort",
-     "applied-chips"
-    ],
-    "phoneLayout": "grid",
-    "paging": "load-more",
-    "surface": "page",
-    "band": "standard",
-    "links": "chips",
-    "phoneBanner": true,
-    "maxColumns": null
+    "filters": "left"
    },
    "product": {
-    "gallery": {
-     "variant": "thumbs-left",
-     "settings": {
-      "phoneSideThumbnails": false
-     }
-    },
-    "buyBox": {
-     "variant": "classic",
-     "settings": {
-      "cta": "row",
-      "features": true,
-      "details": "below",
-      "emi": false,
-      "whatsapp": false
-     }
-    },
+    "layout": "facts",
+    "quantity": true,
+    "secondButton": true,
+    "emi": false,
+    "whatsapp": false,
     "below": [
-     "key_attributes",
-     "spec_table",
      "description",
+     "spec_table",
      "content_blocks",
+     "policies",
      "reviews",
      "compare_similar",
      "related",
      "recently_viewed"
     ],
-    "sticky": {
-     "phone": "buy-bar",
-     "desktop": "none"
+    "fewFacts": {
+     "below": 3,
+     "use": "quick"
     }
    },
    "footer": {
-    "variant": "directory",
+    "variant": "columns",
     "settings": {
-     "style": "columns",
-     "tagline": "",
-     "about": "",
-     "copyright": ""
+     "tone": "light",
+     "about": ""
     }
    },
    "page": {
@@ -179,7 +134,7 @@
      "type": "category_tiles",
      "version": 1,
      "settings": {
-      "style": "round-row",
+      "style": "round",
       "title": "",
       "categoryIds": []
      }
@@ -189,7 +144,7 @@
      "type": "hero",
      "version": 1,
      "settings": {
-      "layout": "contained-banners",
+      "layout": "strip",
       "slides": []
      }
     },
@@ -286,7 +241,7 @@
    "icons": {},
    "compiled": {
     "anatomy": 5,
-    "sanitizer": 15,
+    "sanitizer": 16,
     "css": {},
     "policy": 2
    }
@@ -315,7 +270,7 @@
    "colorSchemeToggle": false,
    "typography": "plain",
    "radius": "soft",
-   "grid": "rows",
+   "grid": "shelf",
    "cardSize": "normal",
    "imageRatio": "auto",
    "headerTone": "dark"
@@ -339,101 +294,56 @@
    "header": {
     "variant": "search-first",
     "settings": {
-     "search": "scoped",
-     "rowTone": "header",
-     "cartTotal": true
+     "talk": "none"
     }
    },
    "navigation": {
-    "source": "menu+tree",
-    "maxTopItems": 8,
-    "linkBudget": 150
-   },
-   "desktopNav": {
-    "variant": "departments-rail",
-    "settings": {
-     "open": "demand"
-    }
+    "source": "auto"
    },
    "mobileNav": {
-    "variant": "drill-in-drawer",
+    "variant": "menu",
     "settings": {}
    },
    "card": {
     "variant": "standard",
     "settings": {
-     "facts": "key-specs",
-     "action": "quick-add",
-     "hoverImage": true
+     "line": "facts",
+     "action": "add"
     }
    },
    "listing": {
     "layout": {
-     "variant": "grid",
+     "variant": "rows",
      "settings": {}
     },
-    "searchLayout": "same",
-    "descriptionPlacement": "above",
-    "filters": {
-     "style": "sidebar-dense",
-     "openByDefault": true,
-     "column": 256,
-     "searchPlacement": "same",
-     "ruled": false
-    },
-    "toolbar": [
-     "breadcrumb",
-     "result-count",
-     "sort",
-     "applied-chips"
-    ],
-    "phoneLayout": "grid",
-    "paging": "load-more",
-    "surface": "page",
-    "band": "standard",
-    "links": "chips",
-    "phoneBanner": true,
-    "maxColumns": null
+    "filters": "left"
    },
    "product": {
-    "gallery": {
-     "variant": "thumbs-left",
-     "settings": {
-      "phoneSideThumbnails": false
-     }
-    },
-    "buyBox": {
-     "variant": "classic",
-     "settings": {
-      "cta": "row",
-      "features": true,
-      "details": "below",
-      "emi": true,
-      "whatsapp": false
-     }
-    },
+    "layout": "facts",
+    "quantity": true,
+    "secondButton": true,
+    "emi": true,
+    "whatsapp": false,
     "below": [
-     "key_attributes",
-     "spec_table",
      "description",
+     "spec_table",
      "content_blocks",
+     "policies",
      "reviews",
      "compare_similar",
      "related",
      "recently_viewed"
     ],
-    "sticky": {
-     "phone": "buy-bar",
-     "desktop": "none"
+    "fewFacts": {
+     "below": 3,
+     "use": "quick"
     }
    },
    "footer": {
-    "variant": "directory",
+    "variant": "columns",
     "settings": {
-     "style": "columns",
-     "tagline": "",
-     "about": "",
-     "copyright": ""
+     "tone": "light",
+     "about": ""
     }
    },
    "page": {
@@ -472,7 +382,7 @@
      "type": "category_tiles",
      "version": 1,
      "settings": {
-      "style": "round-row",
+      "style": "round",
       "title": "",
       "categoryIds": []
      }
@@ -482,7 +392,7 @@
      "type": "hero",
      "version": 1,
      "settings": {
-      "layout": "contained-banners",
+      "layout": "strip",
       "slides": []
      }
     },
@@ -579,7 +489,7 @@
    "icons": {},
    "compiled": {
     "anatomy": 5,
-    "sanitizer": 15,
+    "sanitizer": 16,
     "css": {},
     "policy": 2
    }
@@ -608,7 +518,7 @@
    "colorSchemeToggle": false,
    "typography": "plain",
    "radius": "soft",
-   "grid": "rows",
+   "grid": "shelf",
    "cardSize": "normal",
    "imageRatio": "auto",
    "headerTone": "light"
@@ -632,101 +542,56 @@
    "header": {
     "variant": "search-first",
     "settings": {
-     "search": "scoped",
-     "rowTone": "page",
-     "cartTotal": true
+     "talk": "none"
     }
    },
    "navigation": {
-    "source": "menu+tree",
-    "maxTopItems": 8,
-    "linkBudget": 150
-   },
-   "desktopNav": {
-    "variant": "departments-rail",
-    "settings": {
-     "open": "demand"
-    }
+    "source": "auto"
    },
    "mobileNav": {
-    "variant": "drill-in-drawer",
+    "variant": "menu",
     "settings": {}
    },
    "card": {
     "variant": "standard",
     "settings": {
-     "facts": "key-specs",
-     "action": "quick-add",
-     "hoverImage": true
+     "line": "facts",
+     "action": "add"
     }
    },
    "listing": {
     "layout": {
-     "variant": "grid",
+     "variant": "rows",
      "settings": {}
     },
-    "searchLayout": "same",
-    "descriptionPlacement": "above",
-    "filters": {
-     "style": "sidebar-dense",
-     "openByDefault": true,
-     "column": 256,
-     "searchPlacement": "same",
-     "ruled": false
-    },
-    "toolbar": [
-     "breadcrumb",
-     "result-count",
-     "sort",
-     "applied-chips"
-    ],
-    "phoneLayout": "grid",
-    "paging": "load-more",
-    "surface": "page",
-    "band": "standard",
-    "links": "chips",
-    "phoneBanner": true,
-    "maxColumns": null
+    "filters": "left"
    },
    "product": {
-    "gallery": {
-     "variant": "thumbs-left",
-     "settings": {
-      "phoneSideThumbnails": false
-     }
-    },
-    "buyBox": {
-     "variant": "classic",
-     "settings": {
-      "cta": "row",
-      "features": true,
-      "details": "below",
-      "emi": false,
-      "whatsapp": false
-     }
-    },
+    "layout": "facts",
+    "quantity": true,
+    "secondButton": true,
+    "emi": false,
+    "whatsapp": false,
     "below": [
-     "key_attributes",
-     "spec_table",
      "description",
+     "spec_table",
      "content_blocks",
+     "policies",
      "reviews",
      "compare_similar",
      "related",
      "recently_viewed"
     ],
-    "sticky": {
-     "phone": "buy-bar",
-     "desktop": "none"
+    "fewFacts": {
+     "below": 3,
+     "use": "quick"
     }
    },
    "footer": {
-    "variant": "directory",
+    "variant": "columns",
     "settings": {
-     "style": "columns",
-     "tagline": "",
-     "about": "",
-     "copyright": ""
+     "tone": "light",
+     "about": ""
     }
    },
    "page": {
@@ -765,7 +630,7 @@
      "type": "category_tiles",
      "version": 1,
      "settings": {
-      "style": "round-row",
+      "style": "round",
       "title": "",
       "categoryIds": []
      }
@@ -775,7 +640,7 @@
      "type": "hero",
      "version": 1,
      "settings": {
-      "layout": "contained-banners",
+      "layout": "strip",
       "slides": []
      }
     },
@@ -872,7 +737,7 @@
    "icons": {},
    "compiled": {
     "anatomy": 5,
-    "sanitizer": 15,
+    "sanitizer": 16,
     "css": {},
     "policy": 2
    }
@@ -925,101 +790,56 @@
    "header": {
     "variant": "search-first",
     "settings": {
-     "search": "scoped",
-     "rowTone": "page",
-     "cartTotal": true
+     "talk": "none"
     }
    },
    "navigation": {
-    "source": "menu+tree",
-    "maxTopItems": 8,
-    "linkBudget": 150
-   },
-   "desktopNav": {
-    "variant": "departments-rail",
-    "settings": {
-     "open": "demand"
-    }
+    "source": "auto"
    },
    "mobileNav": {
-    "variant": "drill-in-drawer",
+    "variant": "menu",
     "settings": {}
    },
    "card": {
     "variant": "standard",
     "settings": {
-     "facts": "none",
-     "action": "quick-add",
-     "hoverImage": false
+     "line": "brand",
+     "action": "add"
     }
    },
    "listing": {
     "layout": {
-     "variant": "grid",
+     "variant": "auto",
      "settings": {}
     },
-    "searchLayout": "same",
-    "descriptionPlacement": "above",
-    "filters": {
-     "style": "sidebar-dense",
-     "openByDefault": true,
-     "column": 256,
-     "searchPlacement": "same",
-     "ruled": false
-    },
-    "toolbar": [
-     "breadcrumb",
-     "result-count",
-     "sort",
-     "applied-chips"
-    ],
-    "phoneLayout": "grid",
-    "paging": "load-more",
-    "surface": "page",
-    "band": "standard",
-    "links": "chips",
-    "phoneBanner": true,
-    "maxColumns": null
+    "filters": "left"
    },
    "product": {
-    "gallery": {
-     "variant": "thumbs-left",
-     "settings": {
-      "phoneSideThumbnails": false
-     }
-    },
-    "buyBox": {
-     "variant": "classic",
-     "settings": {
-      "cta": "row",
-      "features": true,
-      "details": "below",
-      "emi": false,
-      "whatsapp": false
-     }
-    },
+    "layout": "facts",
+    "quantity": true,
+    "secondButton": true,
+    "emi": false,
+    "whatsapp": false,
     "below": [
-     "key_attributes",
-     "spec_table",
      "description",
+     "spec_table",
      "content_blocks",
+     "policies",
      "reviews",
      "compare_similar",
      "related",
      "recently_viewed"
     ],
-    "sticky": {
-     "phone": "buy-bar",
-     "desktop": "none"
+    "fewFacts": {
+     "below": 3,
+     "use": "quick"
     }
    },
    "footer": {
-    "variant": "directory",
+    "variant": "columns",
     "settings": {
-     "style": "columns",
-     "tagline": "",
-     "about": "",
-     "copyright": ""
+     "tone": "light",
+     "about": ""
     }
    },
    "page": {
@@ -1058,7 +878,7 @@
      "type": "category_tiles",
      "version": 1,
      "settings": {
-      "style": "round-row",
+      "style": "round",
       "title": "",
       "categoryIds": []
      }
@@ -1068,7 +888,7 @@
      "type": "hero",
      "version": 1,
      "settings": {
-      "layout": "contained-banners",
+      "layout": "strip",
       "slides": []
      }
     },
@@ -1165,7 +985,7 @@
    "icons": {},
    "compiled": {
     "anatomy": 5,
-    "sanitizer": 15,
+    "sanitizer": 16,
     "css": {},
     "policy": 2
    }
@@ -1194,7 +1014,7 @@
    "colorSchemeToggle": false,
    "typography": "plain",
    "radius": "soft",
-   "grid": "rows",
+   "grid": "shelf",
    "cardSize": "normal",
    "imageRatio": "auto",
    "headerTone": "light"
@@ -1218,101 +1038,56 @@
    "header": {
     "variant": "search-first",
     "settings": {
-     "search": "scoped",
-     "rowTone": "page",
-     "cartTotal": true
+     "talk": "none"
     }
    },
    "navigation": {
-    "source": "menu+tree",
-    "maxTopItems": 8,
-    "linkBudget": 150
-   },
-   "desktopNav": {
-    "variant": "departments-rail",
-    "settings": {
-     "open": "demand"
-    }
+    "source": "auto"
    },
    "mobileNav": {
-    "variant": "drill-in-drawer",
+    "variant": "menu",
     "settings": {}
    },
    "card": {
     "variant": "standard",
     "settings": {
-     "facts": "key-specs",
-     "action": "quick-add",
-     "hoverImage": true
+     "line": "facts",
+     "action": "add"
     }
    },
    "listing": {
     "layout": {
-     "variant": "grid",
+     "variant": "rows",
      "settings": {}
     },
-    "searchLayout": "same",
-    "descriptionPlacement": "above",
-    "filters": {
-     "style": "sidebar-dense",
-     "openByDefault": true,
-     "column": 256,
-     "searchPlacement": "same",
-     "ruled": false
-    },
-    "toolbar": [
-     "breadcrumb",
-     "result-count",
-     "sort",
-     "applied-chips"
-    ],
-    "phoneLayout": "grid",
-    "paging": "load-more",
-    "surface": "page",
-    "band": "standard",
-    "links": "chips",
-    "phoneBanner": true,
-    "maxColumns": null
+    "filters": "left"
    },
    "product": {
-    "gallery": {
-     "variant": "thumbs-left",
-     "settings": {
-      "phoneSideThumbnails": false
-     }
-    },
-    "buyBox": {
-     "variant": "classic",
-     "settings": {
-      "cta": "row",
-      "features": true,
-      "details": "below",
-      "emi": false,
-      "whatsapp": true
-     }
-    },
+    "layout": "facts",
+    "quantity": true,
+    "secondButton": true,
+    "emi": false,
+    "whatsapp": true,
     "below": [
-     "key_attributes",
-     "spec_table",
      "description",
+     "spec_table",
      "content_blocks",
+     "policies",
      "reviews",
      "compare_similar",
      "related",
      "recently_viewed"
     ],
-    "sticky": {
-     "phone": "buy-bar",
-     "desktop": "none"
+    "fewFacts": {
+     "below": 3,
+     "use": "quick"
     }
    },
    "footer": {
-    "variant": "directory",
+    "variant": "columns",
     "settings": {
-     "style": "columns",
-     "tagline": "",
-     "about": "",
-     "copyright": ""
+     "tone": "light",
+     "about": ""
     }
    },
    "page": {
@@ -1351,7 +1126,7 @@
      "type": "category_tiles",
      "version": 1,
      "settings": {
-      "style": "round-row",
+      "style": "round",
       "title": "",
       "categoryIds": []
      }
@@ -1361,7 +1136,7 @@
      "type": "hero",
      "version": 1,
      "settings": {
-      "layout": "contained-banners",
+      "layout": "strip",
       "slides": []
      }
     },
@@ -1458,7 +1233,7 @@
    "icons": {},
    "compiled": {
     "anatomy": 5,
-    "sanitizer": 15,
+    "sanitizer": 16,
     "css": {},
     "policy": 2
    }
@@ -1511,21 +1286,11 @@
    "header": {
     "variant": "search-first",
     "settings": {
-     "search": "field",
-     "rowTone": "header",
-     "cartTotal": true
+     "talk": "none"
     }
    },
    "navigation": {
-    "source": "category-tree",
-    "maxTopItems": 8,
-    "linkBudget": 150
-   },
-   "desktopNav": {
-    "variant": "departments-rail",
-    "settings": {
-     "open": "demand"
-    }
+    "source": "auto"
    },
    "mobileNav": {
     "variant": "bottom-tabs",
@@ -1543,79 +1308,44 @@
       {
        "kind": "cart"
       }
-     ],
-     "drawer": "drill-in"
+     ]
     }
    },
    "card": {
     "variant": "standard",
     "settings": {
-     "facts": "none",
-     "action": "quick-add",
-     "hoverImage": true
+     "line": "pack",
+     "action": "add"
     }
    },
    "listing": {
     "layout": {
-     "variant": "grid",
+     "variant": "pictures",
      "settings": {}
     },
-    "searchLayout": "same",
-    "descriptionPlacement": "above",
-    "filters": {
-     "style": "bar-dropdowns",
-     "openByDefault": false,
-     "searchPlacement": "same",
-     "ruled": false
-    },
-    "toolbar": [
-     "breadcrumb",
-     "result-count",
-     "sort",
-     "applied-chips"
-    ],
-    "phoneLayout": "grid",
-    "paging": "load-more",
-    "surface": "page",
-    "band": "standard",
-    "links": "chips",
-    "phoneBanner": true,
-    "maxColumns": null
+    "filters": "above"
    },
    "product": {
-    "gallery": {
-     "variant": "thumbs-below",
-     "settings": {}
-    },
-    "buyBox": {
-     "variant": "classic",
-     "settings": {
-      "cta": "row",
-      "features": false,
-      "details": "below",
-      "emi": false,
-      "whatsapp": false
-     }
-    },
+    "layout": "quick",
+    "quantity": true,
+    "secondButton": false,
+    "emi": false,
+    "whatsapp": false,
     "below": [
      "description",
      "spec_table",
+     "content_blocks",
+     "policies",
      "reviews",
      "related",
      "recently_viewed"
-    ],
-    "sticky": {
-     "phone": "buy-bar",
-     "desktop": "none"
-    }
+    ]
    },
    "footer": {
     "variant": "columns",
     "settings": {
-     "tone": "page",
-     "tagline": "",
-     "about": "",
-     "copyright": ""
+     "tone": "light",
+     "about": ""
     }
    },
    "page": {
@@ -1654,7 +1384,7 @@
      "type": "usp_strip",
      "version": 1,
      "settings": {
-      "style": "icons",
+      "style": "line",
       "source": {
        "kind": "delivery-facts"
       }
@@ -1665,7 +1395,7 @@
      "type": "category_tiles",
      "version": 1,
      "settings": {
-      "style": "square",
+      "style": "tiles",
       "title": "",
       "categoryIds": []
      }
@@ -1696,7 +1426,7 @@
      "type": "hero",
      "version": 1,
      "settings": {
-      "layout": "contained-banners",
+      "layout": "strip",
       "slides": []
      }
     },
@@ -1753,7 +1483,7 @@
    "icons": {},
    "compiled": {
     "anatomy": 5,
-    "sanitizer": 15,
+    "sanitizer": 16,
     "css": {},
     "policy": 2
    }
@@ -1806,21 +1536,11 @@
    "header": {
     "variant": "search-first",
     "settings": {
-     "search": "field",
-     "rowTone": "header",
-     "cartTotal": true
+     "talk": "none"
     }
    },
    "navigation": {
-    "source": "category-tree",
-    "maxTopItems": 8,
-    "linkBudget": 150
-   },
-   "desktopNav": {
-    "variant": "departments-rail",
-    "settings": {
-     "open": "demand"
-    }
+    "source": "auto"
    },
    "mobileNav": {
     "variant": "bottom-tabs",
@@ -1838,79 +1558,44 @@
       {
        "kind": "cart"
       }
-     ],
-     "drawer": "drill-in"
+     ]
     }
    },
    "card": {
     "variant": "standard",
     "settings": {
-     "facts": "none",
-     "action": "quick-add",
-     "hoverImage": true
+     "line": "pack",
+     "action": "add"
     }
    },
    "listing": {
     "layout": {
-     "variant": "grid",
+     "variant": "pictures",
      "settings": {}
     },
-    "searchLayout": "same",
-    "descriptionPlacement": "above",
-    "filters": {
-     "style": "bar-dropdowns",
-     "openByDefault": false,
-     "searchPlacement": "same",
-     "ruled": false
-    },
-    "toolbar": [
-     "breadcrumb",
-     "result-count",
-     "sort",
-     "applied-chips"
-    ],
-    "phoneLayout": "grid",
-    "paging": "load-more",
-    "surface": "page",
-    "band": "standard",
-    "links": "chips",
-    "phoneBanner": true,
-    "maxColumns": null
+    "filters": "above"
    },
    "product": {
-    "gallery": {
-     "variant": "thumbs-below",
-     "settings": {}
-    },
-    "buyBox": {
-     "variant": "classic",
-     "settings": {
-      "cta": "row",
-      "features": false,
-      "details": "below",
-      "emi": false,
-      "whatsapp": true
-     }
-    },
+    "layout": "quick",
+    "quantity": true,
+    "secondButton": false,
+    "emi": false,
+    "whatsapp": true,
     "below": [
      "description",
      "spec_table",
+     "content_blocks",
+     "policies",
      "reviews",
      "related",
      "recently_viewed"
-    ],
-    "sticky": {
-     "phone": "buy-bar",
-     "desktop": "none"
-    }
+    ]
    },
    "footer": {
     "variant": "columns",
     "settings": {
-     "tone": "page",
-     "tagline": "",
-     "about": "",
-     "copyright": ""
+     "tone": "light",
+     "about": ""
     }
    },
    "page": {
@@ -1949,7 +1634,7 @@
      "type": "usp_strip",
      "version": 1,
      "settings": {
-      "style": "icons",
+      "style": "line",
       "source": {
        "kind": "delivery-facts"
       }
@@ -1960,7 +1645,7 @@
      "type": "category_tiles",
      "version": 1,
      "settings": {
-      "style": "square",
+      "style": "tiles",
       "title": "",
       "categoryIds": []
      }
@@ -1991,7 +1676,7 @@
      "type": "hero",
      "version": 1,
      "settings": {
-      "layout": "contained-banners",
+      "layout": "strip",
       "slides": []
      }
     },
@@ -2048,7 +1733,7 @@
    "icons": {},
    "compiled": {
     "anatomy": 5,
-    "sanitizer": 15,
+    "sanitizer": 16,
     "css": {},
     "policy": 2
    }
@@ -2101,21 +1786,11 @@
    "header": {
     "variant": "search-first",
     "settings": {
-     "search": "field",
-     "rowTone": "header",
-     "cartTotal": true
+     "talk": "none"
     }
    },
    "navigation": {
-    "source": "category-tree",
-    "maxTopItems": 8,
-    "linkBudget": 150
-   },
-   "desktopNav": {
-    "variant": "departments-rail",
-    "settings": {
-     "open": "demand"
-    }
+    "source": "auto"
    },
    "mobileNav": {
     "variant": "bottom-tabs",
@@ -2133,79 +1808,44 @@
       {
        "kind": "cart"
       }
-     ],
-     "drawer": "drill-in"
+     ]
     }
    },
    "card": {
     "variant": "standard",
     "settings": {
-     "facts": "none",
-     "action": "quick-add",
-     "hoverImage": true
+     "line": "pack",
+     "action": "add"
     }
    },
    "listing": {
     "layout": {
-     "variant": "grid",
+     "variant": "pictures",
      "settings": {}
     },
-    "searchLayout": "same",
-    "descriptionPlacement": "above",
-    "filters": {
-     "style": "bar-dropdowns",
-     "openByDefault": false,
-     "searchPlacement": "same",
-     "ruled": false
-    },
-    "toolbar": [
-     "breadcrumb",
-     "result-count",
-     "sort",
-     "applied-chips"
-    ],
-    "phoneLayout": "grid",
-    "paging": "load-more",
-    "surface": "page",
-    "band": "standard",
-    "links": "chips",
-    "phoneBanner": true,
-    "maxColumns": null
+    "filters": "above"
    },
    "product": {
-    "gallery": {
-     "variant": "thumbs-below",
-     "settings": {}
-    },
-    "buyBox": {
-     "variant": "classic",
-     "settings": {
-      "cta": "row",
-      "features": false,
-      "details": "below",
-      "emi": false,
-      "whatsapp": false
-     }
-    },
+    "layout": "quick",
+    "quantity": true,
+    "secondButton": false,
+    "emi": false,
+    "whatsapp": false,
     "below": [
      "description",
      "spec_table",
+     "content_blocks",
+     "policies",
      "reviews",
      "related",
      "recently_viewed"
-    ],
-    "sticky": {
-     "phone": "buy-bar",
-     "desktop": "none"
-    }
+    ]
    },
    "footer": {
     "variant": "columns",
     "settings": {
-     "tone": "page",
-     "tagline": "",
-     "about": "",
-     "copyright": ""
+     "tone": "light",
+     "about": ""
     }
    },
    "page": {
@@ -2244,7 +1884,7 @@
      "type": "usp_strip",
      "version": 1,
      "settings": {
-      "style": "icons",
+      "style": "line",
       "source": {
        "kind": "delivery-facts"
       }
@@ -2255,7 +1895,7 @@
      "type": "category_tiles",
      "version": 1,
      "settings": {
-      "style": "square",
+      "style": "tiles",
       "title": "",
       "categoryIds": []
      }
@@ -2286,7 +1926,7 @@
      "type": "hero",
      "version": 1,
      "settings": {
-      "layout": "contained-banners",
+      "layout": "strip",
       "slides": []
      }
     },
@@ -2343,7 +1983,7 @@
    "icons": {},
    "compiled": {
     "anatomy": 5,
-    "sanitizer": 15,
+    "sanitizer": 16,
     "css": {},
     "policy": 2
    }
@@ -2396,90 +2036,51 @@
    "header": {
     "variant": "inline-nav",
     "settings": {
-     "search": "icon",
-     "rowTone": "page",
-     "cartTotal": false
+     "talk": "ask"
     }
    },
    "navigation": {
-    "source": "menu",
-    "maxTopItems": 6,
-    "linkBudget": 150
-   },
-   "desktopNav": {
-    "variant": "dropdown",
-    "settings": {}
+    "source": "none"
    },
    "mobileNav": {
-    "variant": "accordion-drawer",
+    "variant": "menu",
     "settings": {}
    },
    "card": {
     "variant": "standard",
     "settings": {
-     "facts": "none",
-     "action": "quick-add",
-     "hoverImage": false
+     "line": "words",
+     "action": "add"
     }
    },
    "listing": {
     "layout": {
-     "variant": "grid",
+     "variant": "pictures",
      "settings": {}
     },
-    "searchLayout": "same",
-    "descriptionPlacement": "above",
-    "filters": {
-     "style": "drawer",
-     "openByDefault": false,
-     "searchPlacement": "same",
-     "ruled": false
-    },
-    "toolbar": [
-     "result-count",
-     "sort",
-     "applied-chips"
-    ],
-    "phoneLayout": "grid",
-    "paging": "load-more",
-    "surface": "page",
-    "band": "standard",
-    "links": "chips",
-    "phoneBanner": true,
-    "maxColumns": null
+    "filters": "above"
    },
    "product": {
-    "gallery": {
-     "variant": "thumbs-below",
-     "settings": {}
-    },
-    "buyBox": {
-     "variant": "classic",
-     "settings": {
-      "cta": "stack",
-      "features": false,
-      "details": "buy-box",
-      "emi": false,
-      "whatsapp": true
-     }
-    },
+    "layout": "quick",
+    "quantity": true,
+    "secondButton": false,
+    "emi": false,
+    "whatsapp": true,
     "below": [
+     "description",
+     "spec_table",
      "content_blocks",
+     "policies",
      "reviews",
-     "related"
-    ],
-    "sticky": {
-     "phone": "buy-bar",
-     "desktop": "none"
-    }
+     "related",
+     "recently_viewed"
+    ]
    },
    "footer": {
-    "variant": "centered-compact",
+    "variant": "compact",
     "settings": {
-     "tone": "page",
-     "tagline": "",
-     "about": "",
-     "copyright": ""
+     "tone": "light",
+     "about": ""
     }
    },
    "page": {
@@ -2519,7 +2120,7 @@
      "version": 1,
      "settings": {
       "title": "",
-      "pageSize": 24
+      "pageSize": 60
      }
     },
     {
@@ -2585,7 +2186,7 @@
    "icons": {},
    "compiled": {
     "anatomy": 5,
-    "sanitizer": 15,
+    "sanitizer": 16,
     "css": {},
     "policy": 2
    }
@@ -2638,89 +2239,47 @@
    "header": {
     "variant": "inline-nav",
     "settings": {
-     "search": "icon",
-     "rowTone": "page",
-     "cartTotal": false
+     "talk": "ask"
     }
    },
    "navigation": {
-    "source": "menu",
-    "maxTopItems": 6,
-    "linkBudget": 150
-   },
-   "desktopNav": {
-    "variant": "dropdown",
-    "settings": {}
+    "source": "none"
    },
    "mobileNav": {
-    "variant": "accordion-drawer",
+    "variant": "menu",
     "settings": {}
    },
    "card": {
     "variant": "standard",
     "settings": {
-     "facts": "none",
-     "action": "quick-add",
-     "hoverImage": false
+     "line": "words",
+     "action": "add"
     }
    },
    "listing": {
     "layout": {
-     "variant": "grid",
+     "variant": "pictures",
      "settings": {}
     },
-    "searchLayout": "same",
-    "descriptionPlacement": "above",
-    "filters": {
-     "style": "drawer",
-     "openByDefault": false,
-     "searchPlacement": "same",
-     "ruled": false
-    },
-    "toolbar": [
-     "result-count",
-     "sort",
-     "applied-chips"
-    ],
-    "phoneLayout": "grid",
-    "paging": "load-more",
-    "surface": "page",
-    "band": "standard",
-    "links": "chips",
-    "phoneBanner": true,
-    "maxColumns": null
+    "filters": "above"
    },
    "product": {
-    "gallery": {
-     "variant": "thumbs-below",
-     "settings": {}
-    },
-    "buyBox": {
-     "variant": "classic",
-     "settings": {
-      "cta": "stack",
-      "features": false,
-      "details": "buy-box",
-      "emi": false,
-      "whatsapp": true
-     }
-    },
+    "layout": "quick",
+    "quantity": true,
+    "secondButton": false,
+    "emi": false,
+    "whatsapp": true,
     "below": [
+     "description",
      "reviews",
      "related"
-    ],
-    "sticky": {
-     "phone": "buy-bar",
-     "desktop": "none"
-    }
+    ]
    },
    "footer": {
-    "variant": "centered-compact",
+    "variant": "compact",
     "settings": {
-     "tone": "page",
-     "tagline": "",
-     "about": "",
-     "copyright": ""
+     "tone": "light",
+     "about": ""
     }
    },
    "page": {
@@ -2760,7 +2319,7 @@
      "version": 1,
      "settings": {
       "title": "",
-      "pageSize": 24
+      "pageSize": 60
      }
     },
     {
@@ -2826,7 +2385,7 @@
    "icons": {},
    "compiled": {
     "anatomy": 5,
-    "sanitizer": 15,
+    "sanitizer": 16,
     "css": {},
     "policy": 2
    }
@@ -2879,90 +2438,51 @@
    "header": {
     "variant": "inline-nav",
     "settings": {
-     "search": "icon",
-     "rowTone": "page",
-     "cartTotal": false
+     "talk": "ask"
     }
    },
    "navigation": {
-    "source": "menu",
-    "maxTopItems": 6,
-    "linkBudget": 150
-   },
-   "desktopNav": {
-    "variant": "dropdown",
-    "settings": {}
+    "source": "none"
    },
    "mobileNav": {
-    "variant": "accordion-drawer",
+    "variant": "menu",
     "settings": {}
    },
    "card": {
     "variant": "standard",
     "settings": {
-     "facts": "none",
-     "action": "none",
-     "hoverImage": false
+     "line": "words",
+     "action": "none"
     }
    },
    "listing": {
     "layout": {
-     "variant": "grid",
+     "variant": "pictures",
      "settings": {}
     },
-    "searchLayout": "same",
-    "descriptionPlacement": "above",
-    "filters": {
-     "style": "drawer",
-     "openByDefault": false,
-     "searchPlacement": "same",
-     "ruled": false
-    },
-    "toolbar": [
-     "result-count",
-     "sort",
-     "applied-chips"
-    ],
-    "phoneLayout": "grid",
-    "paging": "load-more",
-    "surface": "page",
-    "band": "standard",
-    "links": "chips",
-    "phoneBanner": true,
-    "maxColumns": null
+    "filters": "above"
    },
    "product": {
-    "gallery": {
-     "variant": "thumbs-below",
-     "settings": {}
-    },
-    "buyBox": {
-     "variant": "classic",
-     "settings": {
-      "cta": "stack",
-      "features": false,
-      "details": "buy-box",
-      "emi": false,
-      "whatsapp": true
-     }
-    },
+    "layout": "quick",
+    "quantity": true,
+    "secondButton": false,
+    "emi": false,
+    "whatsapp": true,
     "below": [
+     "description",
+     "spec_table",
      "content_blocks",
+     "policies",
      "reviews",
-     "related"
-    ],
-    "sticky": {
-     "phone": "buy-bar",
-     "desktop": "none"
-    }
+     "related",
+     "recently_viewed"
+    ]
    },
    "footer": {
-    "variant": "centered-compact",
+    "variant": "compact",
     "settings": {
-     "tone": "page",
-     "tagline": "",
-     "about": "",
-     "copyright": ""
+     "tone": "light",
+     "about": ""
     }
    },
    "page": {
@@ -3002,7 +2522,7 @@
      "version": 1,
      "settings": {
       "title": "",
-      "pageSize": 24
+      "pageSize": 60
      }
     },
     {
@@ -3068,7 +2588,7 @@
    "icons": {},
    "compiled": {
     "anatomy": 5,
-    "sanitizer": 15,
+    "sanitizer": 16,
     "css": {},
     "policy": 2
    }
@@ -3121,90 +2641,51 @@
    "header": {
     "variant": "inline-nav",
     "settings": {
-     "search": "icon",
-     "rowTone": "page",
-     "cartTotal": false
+     "talk": "ask"
     }
    },
    "navigation": {
-    "source": "menu",
-    "maxTopItems": 6,
-    "linkBudget": 150
-   },
-   "desktopNav": {
-    "variant": "dropdown",
-    "settings": {}
+    "source": "none"
    },
    "mobileNav": {
-    "variant": "accordion-drawer",
+    "variant": "menu",
     "settings": {}
    },
    "card": {
     "variant": "standard",
     "settings": {
-     "facts": "none",
-     "action": "none",
-     "hoverImage": false
+     "line": "words",
+     "action": "none"
     }
    },
    "listing": {
     "layout": {
-     "variant": "grid",
+     "variant": "pictures",
      "settings": {}
     },
-    "searchLayout": "same",
-    "descriptionPlacement": "above",
-    "filters": {
-     "style": "drawer",
-     "openByDefault": false,
-     "searchPlacement": "same",
-     "ruled": false
-    },
-    "toolbar": [
-     "result-count",
-     "sort",
-     "applied-chips"
-    ],
-    "phoneLayout": "grid",
-    "paging": "load-more",
-    "surface": "page",
-    "band": "standard",
-    "links": "chips",
-    "phoneBanner": true,
-    "maxColumns": null
+    "filters": "above"
    },
    "product": {
-    "gallery": {
-     "variant": "thumbs-below",
-     "settings": {}
-    },
-    "buyBox": {
-     "variant": "classic",
-     "settings": {
-      "cta": "stack",
-      "features": false,
-      "details": "buy-box",
-      "emi": false,
-      "whatsapp": true
-     }
-    },
+    "layout": "quick",
+    "quantity": true,
+    "secondButton": false,
+    "emi": false,
+    "whatsapp": true,
     "below": [
+     "description",
+     "spec_table",
      "content_blocks",
+     "policies",
      "reviews",
-     "related"
-    ],
-    "sticky": {
-     "phone": "buy-bar",
-     "desktop": "none"
-    }
+     "related",
+     "recently_viewed"
+    ]
    },
    "footer": {
-    "variant": "centered-compact",
+    "variant": "compact",
     "settings": {
-     "tone": "page",
-     "tagline": "",
-     "about": "",
-     "copyright": ""
+     "tone": "light",
+     "about": ""
     }
    },
    "page": {
@@ -3244,7 +2725,7 @@
      "version": 1,
      "settings": {
       "title": "",
-      "pageSize": 24
+      "pageSize": 60
      }
     },
     {
@@ -3310,7 +2791,7 @@
    "icons": {},
    "compiled": {
     "anatomy": 5,
-    "sanitizer": 15,
+    "sanitizer": 16,
     "css": {},
     "policy": 2
    }
@@ -3363,90 +2844,51 @@
    "header": {
     "variant": "inline-nav",
     "settings": {
-     "search": "icon",
-     "rowTone": "page",
-     "cartTotal": false
+     "talk": "ask"
     }
    },
    "navigation": {
-    "source": "menu",
-    "maxTopItems": 6,
-    "linkBudget": 150
-   },
-   "desktopNav": {
-    "variant": "dropdown",
-    "settings": {}
+    "source": "none"
    },
    "mobileNav": {
-    "variant": "accordion-drawer",
+    "variant": "menu",
     "settings": {}
    },
    "card": {
     "variant": "standard",
     "settings": {
-     "facts": "key-specs",
-     "action": "none",
-     "hoverImage": false
+     "line": "facts",
+     "action": "none"
     }
    },
    "listing": {
     "layout": {
-     "variant": "grid",
+     "variant": "pictures",
      "settings": {}
     },
-    "searchLayout": "same",
-    "descriptionPlacement": "above",
-    "filters": {
-     "style": "drawer",
-     "openByDefault": false,
-     "searchPlacement": "same",
-     "ruled": false
-    },
-    "toolbar": [
-     "result-count",
-     "sort",
-     "applied-chips"
-    ],
-    "phoneLayout": "grid",
-    "paging": "load-more",
-    "surface": "page",
-    "band": "standard",
-    "links": "chips",
-    "phoneBanner": true,
-    "maxColumns": null
+    "filters": "above"
    },
    "product": {
-    "gallery": {
-     "variant": "thumbs-below",
-     "settings": {}
-    },
-    "buyBox": {
-     "variant": "classic",
-     "settings": {
-      "cta": "stack",
-      "features": false,
-      "details": "buy-box",
-      "emi": false,
-      "whatsapp": true
-     }
-    },
+    "layout": "quick",
+    "quantity": true,
+    "secondButton": false,
+    "emi": false,
+    "whatsapp": true,
     "below": [
+     "description",
+     "spec_table",
      "content_blocks",
+     "policies",
      "reviews",
-     "related"
-    ],
-    "sticky": {
-     "phone": "buy-bar",
-     "desktop": "none"
-    }
+     "related",
+     "recently_viewed"
+    ]
    },
    "footer": {
-    "variant": "centered-compact",
+    "variant": "compact",
     "settings": {
-     "tone": "page",
-     "tagline": "",
-     "about": "",
-     "copyright": ""
+     "tone": "light",
+     "about": ""
     }
    },
    "page": {
@@ -3486,7 +2928,7 @@
      "version": 1,
      "settings": {
       "title": "",
-      "pageSize": 24
+      "pageSize": 60
      }
     },
     {
@@ -3552,7 +2994,7 @@
    "icons": {},
    "compiled": {
     "anatomy": 5,
-    "sanitizer": 15,
+    "sanitizer": 16,
     "css": {},
     "policy": 2
    }
@@ -3605,95 +3047,51 @@
    "header": {
     "variant": "centered-logo",
     "settings": {
-     "search": "icon",
-     "rowTone": "page",
-     "cartTotal": false
+     "talk": "none"
     }
    },
    "navigation": {
-    "source": "menu",
-    "maxTopItems": 7,
-    "linkBudget": 150
-   },
-   "desktopNav": {
-    "variant": "mega-panel",
-    "settings": {
-     "promoImages": false
-    }
+    "source": "auto"
    },
    "mobileNav": {
-    "variant": "accordion-drawer",
+    "variant": "menu",
     "settings": {}
    },
    "card": {
     "variant": "standard",
     "settings": {
-     "facts": "swatches",
-     "action": "none",
-     "hoverImage": true
+     "line": "colours",
+     "action": "none"
     }
    },
    "listing": {
     "layout": {
-     "variant": "grid",
+     "variant": "pictures",
      "settings": {}
     },
-    "searchLayout": "same",
-    "descriptionPlacement": "above",
-    "filters": {
-     "style": "bar-dropdowns",
-     "openByDefault": false,
-     "searchPlacement": "same",
-     "ruled": false
-    },
-    "toolbar": [
-     "breadcrumb",
-     "result-count",
-     "sort",
-     "applied-chips"
-    ],
-    "phoneLayout": "grid",
-    "paging": "load-more",
-    "surface": "page",
-    "band": "inline",
-    "links": "chips",
-    "phoneBanner": true,
-    "maxColumns": null
+    "filters": "above"
    },
    "product": {
-    "gallery": {
-     "variant": "image-grid",
-     "settings": {}
-    },
-    "buyBox": {
-     "variant": "classic",
-     "settings": {
-      "cta": "stack",
-      "features": false,
-      "details": "buy-box",
-      "emi": false,
-      "whatsapp": false
-     }
-    },
+    "layout": "looks",
+    "quantity": false,
+    "secondButton": false,
+    "emi": false,
+    "whatsapp": false,
     "below": [
+     "description",
      "spec_table",
      "content_blocks",
      "policies",
      "reviews",
-     "related"
-    ],
-    "sticky": {
-     "phone": "buy-bar",
-     "desktop": "none"
-    }
+     "related",
+     "recently_viewed"
+    ]
    },
    "footer": {
     "variant": "columns",
     "settings": {
-     "tone": "page",
-     "tagline": "",
-     "about": "",
-     "copyright": ""
+     "tone": "light",
+     "about": ""
     }
    },
    "page": {
@@ -3732,7 +3130,7 @@
      "type": "hero",
      "version": 1,
      "settings": {
-      "layout": "full-bleed",
+      "layout": "cover",
       "slides": []
      }
     },
@@ -3754,7 +3152,7 @@
      "type": "category_tiles",
      "version": 1,
      "settings": {
-      "style": "photo-grid",
+      "style": "tall",
       "title": "",
       "categoryIds": []
      }
@@ -3837,7 +3235,7 @@
    "icons": {},
    "compiled": {
     "anatomy": 5,
-    "sanitizer": 15,
+    "sanitizer": 16,
     "css": {},
     "policy": 2
    }
@@ -3890,95 +3288,51 @@
    "header": {
     "variant": "centered-logo",
     "settings": {
-     "search": "icon",
-     "rowTone": "page",
-     "cartTotal": false
+     "talk": "none"
     }
    },
    "navigation": {
-    "source": "menu",
-    "maxTopItems": 7,
-    "linkBudget": 150
-   },
-   "desktopNav": {
-    "variant": "mega-panel",
-    "settings": {
-     "promoImages": false
-    }
+    "source": "auto"
    },
    "mobileNav": {
-    "variant": "accordion-drawer",
+    "variant": "menu",
     "settings": {}
    },
    "card": {
     "variant": "standard",
     "settings": {
-     "facts": "swatches",
-     "action": "none",
-     "hoverImage": true
+     "line": "colours",
+     "action": "none"
     }
    },
    "listing": {
     "layout": {
-     "variant": "grid",
+     "variant": "pictures",
      "settings": {}
     },
-    "searchLayout": "same",
-    "descriptionPlacement": "above",
-    "filters": {
-     "style": "bar-dropdowns",
-     "openByDefault": false,
-     "searchPlacement": "same",
-     "ruled": false
-    },
-    "toolbar": [
-     "breadcrumb",
-     "result-count",
-     "sort",
-     "applied-chips"
-    ],
-    "phoneLayout": "grid",
-    "paging": "load-more",
-    "surface": "page",
-    "band": "inline",
-    "links": "chips",
-    "phoneBanner": true,
-    "maxColumns": null
+    "filters": "above"
    },
    "product": {
-    "gallery": {
-     "variant": "image-grid",
-     "settings": {}
-    },
-    "buyBox": {
-     "variant": "classic",
-     "settings": {
-      "cta": "stack",
-      "features": false,
-      "details": "buy-box",
-      "emi": false,
-      "whatsapp": false
-     }
-    },
+    "layout": "looks",
+    "quantity": false,
+    "secondButton": false,
+    "emi": false,
+    "whatsapp": false,
     "below": [
+     "description",
      "spec_table",
      "content_blocks",
      "policies",
      "reviews",
-     "related"
-    ],
-    "sticky": {
-     "phone": "buy-bar",
-     "desktop": "none"
-    }
+     "related",
+     "recently_viewed"
+    ]
    },
    "footer": {
     "variant": "columns",
     "settings": {
-     "tone": "page",
-     "tagline": "",
-     "about": "",
-     "copyright": ""
+     "tone": "light",
+     "about": ""
     }
    },
    "page": {
@@ -4017,7 +3371,7 @@
      "type": "hero",
      "version": 1,
      "settings": {
-      "layout": "full-bleed",
+      "layout": "cover",
       "slides": []
      }
     },
@@ -4039,7 +3393,7 @@
      "type": "category_tiles",
      "version": 1,
      "settings": {
-      "style": "photo-grid",
+      "style": "tall",
       "title": "",
       "categoryIds": []
      }
@@ -4122,7 +3476,7 @@
    "icons": {},
    "compiled": {
     "anatomy": 5,
-    "sanitizer": 15,
+    "sanitizer": 16,
     "css": {},
     "policy": 2
    }
@@ -4175,95 +3529,51 @@
    "header": {
     "variant": "centered-logo",
     "settings": {
-     "search": "icon",
-     "rowTone": "page",
-     "cartTotal": false
+     "talk": "none"
     }
    },
    "navigation": {
-    "source": "menu",
-    "maxTopItems": 7,
-    "linkBudget": 150
-   },
-   "desktopNav": {
-    "variant": "mega-panel",
-    "settings": {
-     "promoImages": false
-    }
+    "source": "auto"
    },
    "mobileNav": {
-    "variant": "accordion-drawer",
+    "variant": "menu",
     "settings": {}
    },
    "card": {
     "variant": "standard",
     "settings": {
-     "facts": "swatches",
-     "action": "quick-add",
-     "hoverImage": true
+     "line": "colours",
+     "action": "add"
     }
    },
    "listing": {
     "layout": {
-     "variant": "grid",
+     "variant": "pictures",
      "settings": {}
     },
-    "searchLayout": "same",
-    "descriptionPlacement": "above",
-    "filters": {
-     "style": "bar-dropdowns",
-     "openByDefault": false,
-     "searchPlacement": "same",
-     "ruled": false
-    },
-    "toolbar": [
-     "breadcrumb",
-     "result-count",
-     "sort",
-     "applied-chips"
-    ],
-    "phoneLayout": "grid",
-    "paging": "load-more",
-    "surface": "page",
-    "band": "inline",
-    "links": "chips",
-    "phoneBanner": true,
-    "maxColumns": null
+    "filters": "above"
    },
    "product": {
-    "gallery": {
-     "variant": "image-grid",
-     "settings": {}
-    },
-    "buyBox": {
-     "variant": "classic",
-     "settings": {
-      "cta": "stack",
-      "features": false,
-      "details": "buy-box",
-      "emi": false,
-      "whatsapp": false
-     }
-    },
+    "layout": "looks",
+    "quantity": false,
+    "secondButton": false,
+    "emi": false,
+    "whatsapp": false,
     "below": [
+     "description",
      "spec_table",
      "content_blocks",
      "policies",
      "reviews",
-     "related"
-    ],
-    "sticky": {
-     "phone": "buy-bar",
-     "desktop": "none"
-    }
+     "related",
+     "recently_viewed"
+    ]
    },
    "footer": {
     "variant": "columns",
     "settings": {
-     "tone": "page",
-     "tagline": "",
-     "about": "",
-     "copyright": ""
+     "tone": "light",
+     "about": ""
     }
    },
    "page": {
@@ -4302,7 +3612,7 @@
      "type": "hero",
      "version": 1,
      "settings": {
-      "layout": "full-bleed",
+      "layout": "cover",
       "slides": []
      }
     },
@@ -4324,7 +3634,7 @@
      "type": "category_tiles",
      "version": 1,
      "settings": {
-      "style": "photo-grid",
+      "style": "tall",
       "title": "",
       "categoryIds": []
      }
@@ -4407,7 +3717,7 @@
    "icons": {},
    "compiled": {
     "anatomy": 5,
-    "sanitizer": 15,
+    "sanitizer": 16,
     "css": {},
     "policy": 2
    }
@@ -4460,95 +3770,51 @@
    "header": {
     "variant": "centered-logo",
     "settings": {
-     "search": "icon",
-     "rowTone": "page",
-     "cartTotal": false
+     "talk": "none"
     }
    },
    "navigation": {
-    "source": "menu",
-    "maxTopItems": 7,
-    "linkBudget": 150
-   },
-   "desktopNav": {
-    "variant": "mega-panel",
-    "settings": {
-     "promoImages": false
-    }
+    "source": "auto"
    },
    "mobileNav": {
-    "variant": "accordion-drawer",
+    "variant": "menu",
     "settings": {}
    },
    "card": {
     "variant": "standard",
     "settings": {
-     "facts": "swatches",
-     "action": "none",
-     "hoverImage": true
+     "line": "colours",
+     "action": "none"
     }
    },
    "listing": {
     "layout": {
-     "variant": "grid",
+     "variant": "pictures",
      "settings": {}
     },
-    "searchLayout": "same",
-    "descriptionPlacement": "above",
-    "filters": {
-     "style": "bar-dropdowns",
-     "openByDefault": false,
-     "searchPlacement": "same",
-     "ruled": false
-    },
-    "toolbar": [
-     "breadcrumb",
-     "result-count",
-     "sort",
-     "applied-chips"
-    ],
-    "phoneLayout": "grid",
-    "paging": "load-more",
-    "surface": "page",
-    "band": "inline",
-    "links": "chips",
-    "phoneBanner": true,
-    "maxColumns": null
+    "filters": "above"
    },
    "product": {
-    "gallery": {
-     "variant": "image-grid",
-     "settings": {}
-    },
-    "buyBox": {
-     "variant": "classic",
-     "settings": {
-      "cta": "stack",
-      "features": false,
-      "details": "buy-box",
-      "emi": false,
-      "whatsapp": false
-     }
-    },
+    "layout": "looks",
+    "quantity": false,
+    "secondButton": false,
+    "emi": false,
+    "whatsapp": false,
     "below": [
+     "description",
      "spec_table",
      "content_blocks",
      "policies",
      "reviews",
-     "related"
-    ],
-    "sticky": {
-     "phone": "buy-bar",
-     "desktop": "none"
-    }
+     "related",
+     "recently_viewed"
+    ]
    },
    "footer": {
     "variant": "columns",
     "settings": {
-     "tone": "page",
-     "tagline": "",
-     "about": "",
-     "copyright": ""
+     "tone": "light",
+     "about": ""
     }
    },
    "page": {
@@ -4587,7 +3853,7 @@
      "type": "hero",
      "version": 1,
      "settings": {
-      "layout": "full-bleed",
+      "layout": "cover",
       "slides": []
      }
     },
@@ -4609,7 +3875,7 @@
      "type": "category_tiles",
      "version": 1,
      "settings": {
-      "style": "photo-grid",
+      "style": "tall",
       "title": "",
       "categoryIds": []
      }
@@ -4692,7 +3958,7 @@
    "icons": {},
    "compiled": {
     "anatomy": 5,
-    "sanitizer": 15,
+    "sanitizer": 16,
     "css": {},
     "policy": 2
    }
@@ -4745,93 +4011,50 @@
    "header": {
     "variant": "inline-nav",
     "settings": {
-     "search": "icon",
-     "rowTone": "page",
-     "cartTotal": false
+     "talk": "call"
     }
    },
    "navigation": {
-    "source": "menu",
-    "maxTopItems": 4,
-    "linkBudget": 150
-   },
-   "desktopNav": {
-    "variant": "dropdown",
-    "settings": {}
+    "source": "menu"
    },
    "mobileNav": {
-    "variant": "accordion-drawer",
+    "variant": "menu",
     "settings": {}
    },
    "card": {
     "variant": "standard",
     "settings": {
-     "facts": "none",
-     "action": "none",
-     "hoverImage": true
+     "line": "pack",
+     "action": "none"
     }
    },
    "listing": {
     "layout": {
-     "variant": "grid",
+     "variant": "pictures",
      "settings": {}
     },
-    "searchLayout": "same",
-    "descriptionPlacement": "above",
-    "filters": {
-     "style": "drawer",
-     "openByDefault": false,
-     "searchPlacement": "same",
-     "ruled": false
-    },
-    "toolbar": [
-     "result-count",
-     "sort",
-     "applied-chips"
-    ],
-    "phoneLayout": "grid",
-    "paging": "load-more",
-    "surface": "page",
-    "band": "standard",
-    "links": "chips",
-    "phoneBanner": true,
-    "maxColumns": null
+    "filters": "above"
    },
    "product": {
-    "gallery": {
-     "variant": "thumbs-below",
-     "settings": {}
-    },
-    "buyBox": {
-     "variant": "classic",
-     "settings": {
-      "cta": "stack",
-      "features": true,
-      "details": "below",
-      "emi": false,
-      "whatsapp": true
-     }
-    },
+    "layout": "order",
+    "quantity": true,
+    "secondButton": false,
+    "emi": false,
+    "whatsapp": true,
     "below": [
      "content_blocks",
-     "reviews",
      "description",
      "spec_table",
      "policies",
+     "reviews",
      "related"
-    ],
-    "sticky": {
-     "phone": "buy-bar",
-     "desktop": "none"
-    }
+    ]
    },
    "footer": {
-    "variant": "centered-compact",
+    "variant": "compact",
     "settings": {
-     "tone": "page",
-     "tagline": "",
-     "about": "",
-     "copyright": ""
+     "tone": "light",
+     "about": ""
     }
    },
    "page": {
@@ -4870,7 +4093,7 @@
      "type": "hero",
      "version": 1,
      "settings": {
-      "layout": "wide-editorial",
+      "layout": "beside",
       "slides": []
      }
     },
@@ -4960,7 +4183,7 @@
    "icons": {},
    "compiled": {
     "anatomy": 5,
-    "sanitizer": 15,
+    "sanitizer": 16,
     "css": {},
     "policy": 2
    }

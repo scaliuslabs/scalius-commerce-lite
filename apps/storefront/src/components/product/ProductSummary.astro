@@ -481,7 +481,7 @@ function optionLabel(option: string, value: string, availability: VariantOptionA
 
   /* What a press here starts is said at once: a slow phone's buyer never wonders whether it took. */
   .product-container :is([data-sx-buy], [data-buy-offer], [data-review-cta-link]) {
-    --busy-after: 30ms;
+    --busy-after: 0ms;
   }
 
   /* The buying part: groups 20 apart (24 on a computer), what belongs together at most half of that. */
@@ -511,6 +511,11 @@ function optionLabel(option: string, value: string, availability: VariantOptionA
   .buy [data-buy-part="inputs"][data-empty],
   .buy [data-buy-part="status"][data-state="idle"] {
     display: contents;
+  }
+
+  /* What a set holds is a part of the buying, not the first of the rows under it. */
+  .buy .kit-contents {
+    border-block-end: 0;
   }
 
   .buy-price {

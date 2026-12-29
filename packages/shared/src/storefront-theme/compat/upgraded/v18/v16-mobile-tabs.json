@@ -37,7 +37,7 @@
   },
   "blocks": {
    "topBar": {
-    "variant": "utility",
+    "variant": "announcement",
     "settings": {
      "text": "Free delivery inside Dhaka on orders over ৳3,000",
      "link": "/delivery"
@@ -46,21 +46,11 @@
    "header": {
     "variant": "search-first",
     "settings": {
-     "search": "scoped",
-     "rowTone": "page",
-     "cartTotal": true
+     "talk": "none"
     }
    },
    "navigation": {
-    "source": "tree+menu",
-    "maxTopItems": 8,
-    "linkBudget": 150
-   },
-   "desktopNav": {
-    "variant": "mega-panel",
-    "settings": {
-     "promoImages": false
-    }
+    "source": "auto"
    },
    "mobileNav": {
     "variant": "bottom-tabs",
@@ -94,47 +84,22 @@
       {
        "kind": "account"
       }
-     ],
-     "drawer": "drill-in"
+     ]
     }
    },
    "card": {
     "variant": "standard",
     "settings": {
-     "facts": "none",
-     "action": "full",
-     "hoverImage": false
+     "line": "none",
+     "action": "add"
     }
    },
    "listing": {
     "layout": {
-     "variant": "grid",
+     "variant": "pictures",
      "settings": {}
     },
-    "searchLayout": "same",
-    "descriptionPlacement": "below",
-    "filters": {
-     "style": "sidebar-dense",
-     "openByDefault": true,
-     "column": 262,
-     "rowPitch": 24,
-     "label": 14,
-     "searchPlacement": "same",
-     "ruled": false
-    },
-    "toolbar": [
-     "breadcrumb",
-     "result-count",
-     "sort",
-     "applied-chips"
-    ],
-    "phoneLayout": "grid",
-    "paging": "numbered",
-    "surface": "muted",
-    "band": "standard",
-    "links": "chips",
-    "phoneBanner": true,
-    "maxColumns": null
+    "filters": "left"
    },
    "product": {
     "layout": "facts",
@@ -151,10 +116,8 @@
    "footer": {
     "variant": "columns",
     "settings": {
-     "tone": "page",
-     "tagline": "Handwoven sarees and genuine electronics, delivered across Bangladesh.",
-     "about": "Nakshi Bazar started as one stall in New Market in 2009.\n\nToday we ship to all 64 districts from our warehouse in Tejgaon, with cash on delivery and official warranty.",
-     "copyright": "Nakshi Bazar Limited"
+     "tone": "light",
+     "about": "Nakshi Bazar started as one stall in New Market in 2009.\n\nToday we ship to all 64 districts from our warehouse in Tejgaon, with cash on delivery and official warranty."
     }
    },
    "page": {
@@ -193,7 +156,7 @@
      "type": "hero",
      "version": 1,
      "settings": {
-      "layout": "contained-banners",
+      "layout": "strip",
       "slides": [
        {
         "image": "banner-eid",
@@ -231,18 +194,6 @@
         "buttonLabel": "কিনুন",
         "link": "/collections/col-eid"
        }
-      ],
-      "sideBanners": [
-       {
-        "mediaId": "banner-side-1",
-        "alt": "Free delivery over ৳3,000",
-        "href": "/pages/delivery"
-       },
-       {
-        "mediaId": "banner-side-2",
-        "alt": "Laptops for students",
-        "href": "/categories/laptops"
-       }
       ]
      }
     },
@@ -265,7 +216,7 @@
      "type": "category_tiles",
      "version": 1,
      "settings": {
-      "style": "photo",
+      "style": "tall",
       "title": "Shop by category",
       "categoryIds": [
        "cat-0",
