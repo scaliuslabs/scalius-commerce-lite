@@ -13,8 +13,8 @@ import { groupCauses, makeFilms, writePressReport } from "./press-report.mjs";
 
 const RUNS = {
   // `spread`: on how many pages the same part of a header or footer is used; `core`: the parts that sell.
-  quick: { goods: 64, pair: 72, spread: 2, core: 60, seconds: 34, films: 1 },
-  deep: { goods: Infinity, pair: Infinity, spread: 8, core: Infinity, seconds: 75, films: 2 },
+  quick: { goods: 60, pair: 76, spread: 2, core: 60, seconds: 60, films: 1 },
+  deep: { goods: Infinity, pair: Infinity, spread: 6, core: Infinity, seconds: 90, films: 2 },
 };
 /** A photo's way over a buyer's line, the first time. */
 const PHOTO_MS = 120;
