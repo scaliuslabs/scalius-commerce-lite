@@ -1,12 +1,11 @@
-import { RowLink } from "~/components/admin/data-table/RowLink";
 import { useState } from "react";
 import { toast } from "~/lib/toast";
-
 import { DiscountStatusBadge } from "./DiscountStatusBadge";
 import { describeValue, discountTypeOf, draftFromDiscount, type SummaryFormat } from "./discount-form";
 import { useScopeLabel } from "./scope-label";
 import type { ColumnDef } from "~/components/admin/data-table/table-config";
 import { sortHeader } from "~/components/admin/resource/columns";
+import { ResourceRowLink } from "~/components/admin/resource/ResourceListPage";
 import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
 import { Button } from "~/components/ui/button";
 import { useCurrency } from "~/hooks/use-currency";
@@ -55,13 +54,9 @@ export function useDiscountColumns(): ColumnDef<DiscountListItem, unknown>[] {
         const more = discount.codeCount > 1 ? t("moreCodes", { count: discount.codeCount - 1 }) : null;
         return (
           <span className="block min-w-0">
-            <RowLink
-              to={`/admin/discounts/${discount.id}`}
-              title={title}
-              className="block truncate font-medium text-foreground hover:underline"
-            >
+            <ResourceRowLink to={`/admin/discounts/${discount.id}`} lines={1} title={title}>
               {discount.method === "code" ? <span className="font-mono">{title}</span> : title}
-            </RowLink>
+            </ResourceRowLink>
             <span title={more ? `${value} · ${more}` : value} className="block truncate text-muted-foreground">
               {value}{more ? ` · ${more}` : null}
             </span>

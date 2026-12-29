@@ -45,7 +45,7 @@ Font: Inter at weights 450 (normal), 550 (`font-medium`) and 650 (`font-semibold
 - **Money:** `useCurrency().fmt()` for the store's own amounts. An order or a checkout keeps its own currency: order screens format with `~/hooks/use-order-currency` (lint). Use `tabular-nums` outside tables.
 - **Numbers, dates, lists, weights, phones:** `formatNumber` and `formatDateTime` (`~/i18n`), `formatList` (`@scalius/shared/locale-words`), `formatWeight`, `formatPhoneForDisplay(phone, getStoreRegion())`. Never call `Intl` formatters or `toLocaleString` (lint).
 - **Counts** use the plural syntax in the catalogue: `{count, plural, one {# variant} other {# variants}}`. Pass the number itself, never `formatNumber(count)` (lint). Bangla needs no branches.
-- **When something happened** reads as `ListDate` writes it ("41 min ago", "Today at 3:42 PM", "Oct 3, 2025"). A date field is `DateInput`, its month a word; a date with a time is `DateTimeInput` or `StoreInstantInput`. What is typed is the store's time, never the laptop's (lint). Never a numeric date ("07/10/2026").
+- **When something happened** reads as `ListDate` writes it ("41 min ago", "Today at 3:42 PM", "Wed at 3:42 PM", "Oct 3, 2025"). A date field is `DateInput`, its month a word; a date with a time is `DateTimeInput` or `StoreInstantInput`. What is typed is the store's time, never the laptop's (lint). Never a numeric date ("07/10/2026").
 - Order and payment status words are the storefront's. An unpaid cash-on-delivery order is "Due on delivery".
 - The dashboard language belongs to the staff member: it is saved to their account.
 - Bangla switches the same classes to the Bangla sizes. Controls size to their line, so vowel signs never clip, and buttons grow instead of truncating. Truncate only with CSS, never by slicing strings. Keep Latin digits in inputs, SKUs, phones and IDs.
@@ -113,8 +113,8 @@ One word per thing, in everything a merchant or a buyer reads (a test refuses th
 
 Code: `components/admin/data-table/` (the index-table kit). A list screen is `ResourceListPage` over a list API. A list inside a page composes the same parts: `DataTable`, `DataTableToolbar`, `IndexBulkBar`, `DataTableSortMenu` and `useStaticTable` (a short list the API returns whole). The kit handles the pager, skeletons, refetch line, sticky header and phone cards. What a screen decides:
 
-- **Row height:** leave `density` out and the table picks it: 40px, or 52px when a cell has two lines or a picture (`row-density.ts`); a list may name it. Every cell is at most two lines, so rows never change height with their data. An empty cell reads "—".
-- **Columns:** `meta.minWidth` is the widest content in the dashboard's language plus padding (`localeWidth({ en, bn })`). Too narrow a table drops the lowest `meta.priority` first; the title, money (`meta.money`) and `meta.keep` columns never go. `meta.combines` names a stand-in for two columns that no longer fit side by side.
+- **Row height:** leave `density` out and the table picks it: 40px, or 52px when a cell has two lines or a picture (`row-density.ts`); a list may name it. Every cell is at most two lines, so rows never change height with their data. An empty cell reads "—". A title link over a second line is `ResourceRowLink lines={1}`: its press area reaches over the line around it, so the row stays 52px on touch too.
+- **Columns:** `meta.minWidth` is the widest content in the dashboard's language plus padding (`localeWidth({ en, bn })`). Too narrow a table drops the lowest `meta.priority` first; the title, money (`meta.money`) and `meta.keep` columns never go. Before one a merchant works by has to go, two columns that say one thing become the two lines of one cell (`meta.combines`, folded in the order given): an order's date goes under its number, its fulfilment under its status, its payment under its total. So an order's row says who, when, how much, how it is paid and how far along it is at every width; where even that does not fit, `cardLayoutBelow` makes it a card.
 - **Phone toolbar:** search, "Filters" and sort share one row. The buttons are icons and the search placeholder is one word, its full hint staying the field's name. Cards show the same fields whatever the columns, so they offer no columns menu.
 - **Row actions:** the row (its name) is the link to the record; its other actions are in the row's menu (`DataTableRowActions`), reordering and deleting included. A control stays on the row only for what staff press all day: an order's status and courier check, a SKU's available count, the selection box.
 - **Trees** (categories, menu items) are drawn with the navigation's line: `treeLines` works out from the rows on show which lines pass each one, `TreeNode` draws them. Rows stay one line; a row's path is written out only where its parent is not on show, and on phone cards.
@@ -149,7 +149,7 @@ Code: `components/ui/field.tsx`. The reference is the expanded variant row on th
 
 ### Navigation shell
 
-Code: `components/admin/layout/`. A near-black frame holds the navigation and a 56px top bar, and the page sits on a rounded canvas inside it. From 976px (`nav:`) the navigation is a 216px panel that collapses to an icon rail; from 816px (`rail:`) only the rail has room and its Menu button opens the panel over the page; narrower windows get the drawer alone. 216px cuts no label in either language, so a longer one is reworded, not the panel widened. On the rail and the panel a section with sub-pages opens a flyout; touch and the drawer never do.
+Code: `components/admin/layout/`. A near-black frame holds the navigation and a 56px top bar, and the page sits on a rounded canvas inside it. From 984px (`nav:`) the navigation is a 216px panel that collapses to an icon rail; from 824px (`rail:`) only the rail has room and its Menu button opens the panel over the page; narrower windows get the drawer alone. 216px cuts no label in either language, so a longer one is reworded, not the panel widened. On the rail and the panel a section with sub-pages opens a flyout; touch and the drawer never do.
 
 - Navigation rows use `NAV_ROW` (`nav-button.ts`). Every control in the frame is 44px on phones and touch screens, compact only with a mouse (`md:pointer-fine:`).
 - While a form is dirty, the contextual save bar takes over the whole top bar: message, Discard, Save.
@@ -210,7 +210,7 @@ The harness selects by the `data-slot` names the shared components carry (`page-
 | S3 | Control to help or error: 4px. Error replaces help; it never stacks under it. | harness |
 | S4 | Field to field in a card: 16px (`gap-4`). In an inset card: 12px (`gap-3`). | harness → vertical gap between sibling `field` slots |
 | S5 | Fields side by side share one grid: equal columns, 16px gap (12px inset), tops aligned. Never mix a ½ and a ⅓ column in one card section. | harness → equal width and `top` ±1 |
-| S6 | Card padding 16px; card to card 16px; page side padding 12/16/24px (`px-3 sm:px-4 md:px-6`). | harness |
+| S6 | Card padding 16px; card to card 16px; page side padding 12/16/24px (`px-3 sm:px-4 lg:px-6`). | harness |
 | S7 | Inside one card, every section and row starts at the same inline edge as the card title. | harness → `left` of the first text in each row ±1 |
 | S8 | Page widths: index `max-w-7xl`; detail and form `max-w-5xl` (⅔ + ⅓ from 1024px); settings `max-w-3xl`; one-card task `max-w-2xl`. | harness |
 | S9 | Help text aligns to the field's start edge. | harness |

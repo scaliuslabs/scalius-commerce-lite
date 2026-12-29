@@ -14,7 +14,7 @@ interface PageHeaderProps {
   backTo?: string;
   /** The back arrow's name; "Back" by default. */
   backLabel?: string;
-  /** Hides the back arrow where the navigation panel shows (from 976px): settings pages, whose list is in the panel. */
+  /** Hides the back arrow where the navigation panel shows (from 984px): settings pages, whose list is in the panel. */
   backOnlyWithoutPanel?: boolean;
   /** Status badges after the title. */
   status?: ReactNode;

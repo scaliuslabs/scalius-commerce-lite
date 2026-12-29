@@ -165,7 +165,7 @@ function AdminLayout() {
                 className={`relative min-h-0 min-w-0 flex-1 outline-none print:overflow-visible ${paneWorkspace ? "flex flex-col overflow-clip" : "overflow-y-auto overscroll-contain lg:[scrollbar-gutter:stable]"}`}
               >
                 {/* Padding sits inside the scroller so sticky table headers meet the canvas' top edge. */}
-                <div className={`px-3 py-4 sm:px-4 md:px-6 ${paneWorkspace ? "flex min-h-0 flex-1 flex-col" : ""}`}>
+                <div className={`px-3 py-4 sm:px-4 lg:px-6 ${paneWorkspace ? "flex min-h-0 flex-1 flex-col" : ""}`}>
                   <div className={`mx-auto max-w-7xl ${paneWorkspace ? "flex w-full min-h-0 flex-1 flex-col" : ""}`}>
                     <Outlet />
                   </div>

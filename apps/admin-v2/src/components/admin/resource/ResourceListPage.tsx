@@ -540,7 +540,8 @@ export function useResourceMutation<V>(fn: (variables: V) => Promise<unknown>, i
 
 /**
  * Link for the primary cell of a resource row (name/title): at most two
- * lines (one above a note), with the whole name on hover where it may be cut (T7).
+ * lines, one (`lines={1}`) above a note, with the whole name on hover where it
+ * may be cut (T7).
  */
 export function ResourceRowLink({ to, lines = 2, title, children }: {
   to?: string;
@@ -552,7 +553,7 @@ export function ResourceRowLink({ to, lines = 2, title, children }: {
   const clamp = lines === 1 ? "line-clamp-1" : "line-clamp-2";
   const whole = title ?? (typeof children === "string" ? children : undefined);
   return to ? (
-    <RowLink to={to} title={whole} className={cn("break-words font-medium text-foreground hover:underline", clamp)}>
+    <RowLink to={to} title={whole} overNote={lines === 1} className={cn("break-words font-medium text-foreground hover:underline", clamp)}>
       {children}
     </RowLink>
   ) : (

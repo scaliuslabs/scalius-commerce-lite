@@ -37,11 +37,11 @@ function historyIndex(state: unknown): number {
 }
 
 /**
- * Shopify's navigation on the near-black frame. From 976px: a 216px panel
+ * Shopify's navigation on the near-black frame. From 984px: a 216px panel
  * (wordmark and collapse button, the sections, Settings) or, collapsed with ⌘B,
  * a 56px icon rail with tooltips; on both, a section with sub-pages opens a
  * flyout of them (NavFlyouts.tsx);
- * Settings swaps the panel for the settings list beside the rail. From 816px
+ * Settings swaps the panel for the settings list beside the rail. From 824px
  * only the rail has room: its Menu button opens the panel as a drawer over the
  * page. Narrower (phones, upright tablets) there is the drawer alone, which lists
  * every section with its sub-pages open (no accordions). Between states the
@@ -78,7 +78,7 @@ export function AppSidebar({ nav, user, showSettings }: SidebarProps) {
   const navState = panelKey === "settings" ? "settings" : panelKey ? "panel" : "rail";
   const frame = useRef<HTMLDivElement>(null);
   const closeDrawer = () => setDrawerOpen(false);
-  // The panel takes over from 976px: the drawer closes, so narrowing again (or turning a tablet) never reopens it.
+  // The panel takes over from 984px: the drawer closes, so narrowing again (or turning a tablet) never reopens it.
   useEffect(() => {
     if (desktop) setDrawerOpen(false);
   }, [desktop, setDrawerOpen]);
