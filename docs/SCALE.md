@@ -39,10 +39,10 @@ Small capacity; the standard budgets are in the same file. The table is generate
 | `checkout-3-commit-signed-in` | 12 | 61 | 46 | 56 | 19 | - |
 | `order-refund-signed-in` | 23 | 44 | 22 | 22 | 2 | - |
 | `order-refund-signed-in-300` | 23 | 44 | 22 | 22 | 2 | - |
-| `page-home-miss` | 11 | 31 | 0 | 52 | 17 | - |
+| `page-home-miss` | 11 | 32 | 0 | 52 | 17 | - |
 | `page-home-hit` | 1 | 1 | 0 | 1 | 0 | - |
-| `page-home-miss-hero-products` | 11 | 35 | 0 | 60 | 19 | - |
-| `page-product-miss` | 19 | 36 | 0 | 51 | 10 | - |
+| `page-home-miss-hero-products` | 11 | 36 | 0 | 60 | 19 | - |
+| `page-product-miss` | 19 | 38 | 0 | 51 | 10 | - |
 | `page-product-hit` | 1 | 1 | 0 | 1 | 0 | - |
 | `page-category-miss` | 6 | 20 | 0 | 54 | 5 | - |
 | `page-category-hit` | 1 | 1 | 0 | 1 | 0 | - |

@@ -462,4 +462,3 @@ export function ProductPageSketch({ layout }: { layout: StorefrontProductLayoutI
     </Sketch>
   );
 }
-
