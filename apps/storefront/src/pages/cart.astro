@@ -575,7 +575,9 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
           class="flex min-h-12 w-full items-center justify-between gap-3 rounded-control border border-border bg-card px-4 py-3 text-start text-sm font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring group-data-[summary=open]:mb-3 lg:hidden group-data-[cart-state=empty]:hidden"
         >
           <span class="flex items-center gap-1.5">
-            <span class="group-data-[summary=open]:hidden">{foldWords.show}</span>
+            <span class="group-data-[summary=open]:hidden group-data-cart-needs:hidden">{foldWords.show}</span>
+            {/* Lines that need fixing: the cart script's words for them stand here until they are fixed (lib/cart/client.ts). */}
+            <span class="hidden text-destructive group-data-cart-needs:inline group-data-[summary=open]:hidden!" data-fold-needs></span>
             <span class="hidden group-data-[summary=open]:inline">{foldWords.hide}</span>
             <svg class="size-4 shrink-0 transition-transform group-data-[summary=open]:rotate-180" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
               <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.17l3.71-3.94a.75.75 0 1 1 1.08 1.04l-4.25 4.5a.75.75 0 0 1-1.08 0l-4.25-4.5a.75.75 0 0 1 .02-1.06Z" clip-rule="evenodd" />
@@ -654,7 +656,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
             <div class="mt-6 flex flex-col items-center justify-center gap-2 sm:flex-row" data-cart-empty-actions>
               <a
                 href="/"
-                class="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-button text-primary-foreground bg-primary hover:bg-primary-hover"
+                class="inline-flex min-h-11 items-center border border-transparent px-5 py-2 text-sm font-medium rounded-button text-primary-foreground bg-primary hover:bg-primary-hover"
                 data-cart-empty-continue
               >
                 <svg class="-ms-1 me-2 h-5 w-5" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">

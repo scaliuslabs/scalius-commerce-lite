@@ -150,6 +150,16 @@ const styles = tone === "band" ? bannerCopyStyles(look, (await currentRequestThe
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 3;
     overflow: hidden;
+    /* Room for what a script draws above and below its line (Bangla signs, Arabic tails). */
+    padding-block: 0.15em;
+    margin-block: -0.15em;
+  }
+
+  /* A tablet's hero is wide and low: two lines are what it holds. */
+  @media (min-width: 48rem) and (max-width: 63.99rem) {
+    .site-root .hero-copy[data-tone="band"] .hero-copy-heading {
+      -webkit-line-clamp: 2;
+    }
   }
 
   .site-root .hero-copy[data-size="md"] .hero-copy-heading {
