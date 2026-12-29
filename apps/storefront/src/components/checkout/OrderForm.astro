@@ -299,6 +299,7 @@ const missing = !data
   }
   :where(.scalius-order-form-option) :where(input) { accent-color: var(--of-focus); inline-size: 1.125rem; block-size: 1.125rem; margin: 0; }
   :where(.scalius-order-form-option-label) { flex: 1; }
+  :where(.scalius-order-form-options[data-compact]) :where(.scalius-order-form-option-label) { text-align: center; }
   :where(.scalius-order-form-option-price) { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
   :where(.scalius-order-form-delivery[hidden]) { display: none; }
   :where(.scalius-order-form-delivery) :where(small) { display: block; font-size: var(--theme-text-small); opacity: 0.75; }

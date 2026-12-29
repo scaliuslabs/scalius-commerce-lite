@@ -1167,21 +1167,18 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
     {/* Place order with its total, why it may be off and the agreement: the page's last box, docked at the bottom
         edge (`position: sticky`) whenever its place is not in view, at every width and under every arrangement
         (but on a low screen, below), with no script. Its box is the cart's own, so it is there from the first screen; it stays on the layout
-        viewport (a phone's keyboard covers it, never the field) and clear of the safe area. While it is docked, the
-        agreement's sentence waits under the edge (`data-dock-tail`, the style below) and shows at the end of the page:
-        a phone's screen is for the form. A box to tick stays in view. */}
+        viewport (a phone's keyboard covers it, never the field) and clear of the safe area. A phone's screen is for the
+        form: what the press means stands inside the button, and the agreement is one small sentence under it, never
+        out of sight when the button is not. */}
     <div
       data-part="dock"
-      class="sticky bottom-0 z-20 mt-4 hidden border-t border-border bg-background pt-2.5 text-sm group-data-[cart-state=items]:block"
-      data-dock-tail={codPlaceable && agreement && !agreement.required ? "" : undefined}
+      class="sticky bottom-0 z-20 mt-4 hidden border-t border-border bg-background pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] group-data-[cart-state=items]:block"
     >
-      <div class="grid gap-x-6 gap-y-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,28rem)] lg:items-center">
-        {/* What the button's amount holds: how it is paid here, and the delivery price once the address says it. */}
-        <p class="flex flex-wrap items-baseline justify-center gap-x-1.5 text-center text-sm font-medium text-foreground empty:hidden lg:justify-end lg:text-end" data-dock-facts>{codPlaceable && <span id="cashPaymentNote" hidden={!codOnly}>{copy.cashOnDeliveryText}</span>}<span class="tabular-nums before:me-1.5 before:content-['·'] first:before:hidden [[hidden]+&]:before:hidden" data-dock-delivery hidden><span data-dock-delivery-name>{copy.shippingText}</span> <span data-amount></span></span></p>
+      <div class="grid gap-1.5 lg:ms-auto lg:max-w-md">
         <button
           type="submit"
           form="checkoutForm"
-          class="flex min-h-12 w-full flex-wrap items-center justify-center rounded-button bg-primary px-4 py-2 text-center text-base font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50"
+          class="flex min-h-14 w-full flex-wrap items-center justify-center rounded-button bg-primary px-4 py-1.5 text-center text-base font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50"
           id="submitButton"
           data-part="details-submit"
           aria-describedby={checkoutUnavailable ? "submitButtonReason" : undefined}
@@ -1193,16 +1190,16 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
           {/* "Place order · ৳1,500": the total the summary shows, beside the label (the cart page script fills it), and
               "+ Delivery" while its price waits for the address: never a total that grows without a word. */}
           <span id="submitButtonTotal" class="tabular-nums" hidden><span aria-hidden="true" class="mx-1.5">·</span><span data-amount></span><span class="ms-1.5" data-delivery-to-come hidden>+ {copy.shippingText}</span></span>
+          {/* How it is paid here, for the way the order is handed over, and the delivery price in that total. */}
+          <span class="flex basis-full flex-wrap items-baseline justify-center gap-x-1.5 text-xs font-medium" data-dock-facts>{codPlaceable && <span id="cashPaymentNote" hidden={!codOnly}>{copy.cashOnDeliveryText}</span>}<span class="tabular-nums before:me-1.5 before:content-['·'] first:before:hidden [[hidden]+&]:before:hidden" data-dock-delivery hidden><span data-dock-delivery-name>{copy.shippingText}</span> <span data-amount></span></span></span>
         </button>
         {/* Why Place order is disabled, in the checkout language (lib/cart/checkout-button-state.ts). */}
-        <p id="submitButtonReason" class="text-center text-sm font-medium text-muted-foreground lg:col-start-2" hidden={!checkoutUnavailable}>{checkoutUnavailable ? checkoutUnavailableMessage : ""}</p>
+        <p id="submitButtonReason" class="text-center text-sm font-medium text-muted-foreground" hidden={!checkoutUnavailable}>{checkoutUnavailable ? checkoutUnavailableMessage : ""}</p>
         {
           // The store's terms beside Place order when cash is placed here (the payment step draws them beside Pay for
           // every other way): the sentence, or the required box, a field of the form it sits outside of.
           codPlaceable && (
-            <div class="lg:col-start-2 [&>*]:mt-0" data-dock-legal>
-              <CheckoutTermsAgreement agreement={agreement} errorText={copy.termsRequiredText} id="cartTermsAccepted" wrapperId={codOnly ? undefined : "cashAgreement"} inactive={!codOnly} form="checkoutForm" part="legal" />
-            </div>
+            <CheckoutTermsAgreement agreement={agreement} errorText={copy.termsRequiredText} id="cartTermsAccepted" wrapperId={codOnly ? undefined : "cashAgreement"} inactive={!codOnly} form="checkoutForm" part="legal" note />
           )
         }
       </div>
@@ -1241,18 +1238,12 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
       /* Clear cart's row keeps its room under the loading lines. */
       #cartPageRoot[data-cart-prepaint="items"][data-cart-state="loading"] [data-part="lines-clear"] { display: block; visibility: hidden; }
       #cartPageRoot:has(#checkoutFormCard.hidden) [data-part="dock"] { display: none; }
-      [data-part="dock"] { --dock-edge: max(0.75rem, env(safe-area-inset-bottom)); padding-block-end: var(--dock-edge); }
-      /* The agreement's sentence is the dock's tail: two of its lines wait under the screen's edge while the dock is
-         docked, and show where the page ends. A link in it that takes the keyboard's focus brings it up. */
-      [data-dock-tail]:has([data-part="legal"]:not([hidden])) { --dock-tail: 2.75rem; bottom: calc(-1 * var(--dock-tail)); padding-block-end: 0; }
-      [data-dock-tail] [data-dock-legal]:has([data-part="legal"]:not([hidden])) { min-block-size: var(--dock-tail); padding-block: calc(var(--dock-edge) - 0.5rem) 0; box-sizing: content-box; }
-      [data-dock-tail]:has([data-part="legal"] a:focus-visible) { bottom: 0; }
       /* What the delivery price waits for is a hint, not an amount. */
       #shippingCost[data-to-come] { font-weight: 400; color: inherit; }
       /* One line under the phone: what is wrong with it, or why it is asked. */
       #customerPhone-field:has(#customerPhone-error:not(.hidden, :empty)) > #customerPhone-help { display: none; }
       /* Focus moved by keyboard is never left under the docked Place order. */
-      html:has([data-part="dock"]) { scroll-padding-block-end: 8rem; }
+      html:has([data-part="dock"]) { scroll-padding-block-end: 9rem; }
       /* A low screen (a phone on its side, a page or its text at 200%): the dock is in the page like the rest, since
          docked it covers a quarter of what there is to read. */
       @media (max-height: 30rem) {
