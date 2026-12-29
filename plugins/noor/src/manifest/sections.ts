@@ -1,31 +1,11 @@
 // Noor's own sections: the ones the store has no equivalent of. Each `type`
 // is a key of `sections` in storefront.tsx, where its component is named.
-import { buttonFields, heading, heroHeight, icon, phoneForOrders, photoSide, points, POSITIONS, smallHeading, spacing, text, tone } from "./fields";
+import { buttonFields, heading, icon, phoneForOrders, photoSide, points, smallHeading, spacing, text, tone } from "./fields";
 import { COMMON, DEFAULTS, HELP, PARTS } from "./words";
 
-const { slideshow, marquee, featured, testimonials, video, gallery, landingHero, landingFeatures, landingOrder } = PARTS;
+const { marquee, featured, testimonials, video, gallery, landingHero, landingFeatures, landingOrder } = PARTS;
 
 export const sections = [
-  {
-    type: "slideshow", name: slideshow.name, description: slideshow.description,
-    settings: [
-      {
-        key: "slides", label: slideshow.slides, type: "list", itemLabel: slideshow.slide, min: 1, max: 6,
-        fields: [
-          { key: "image", label: COMMON.image, type: "image", required: true },
-          { key: "phone_image", label: slideshow.phoneImage, type: "image" },
-          smallHeading,
-          heading,
-          { key: "text", label: COMMON.text, type: "textarea", maxLength: 240 },
-          { key: "label", label: COMMON.buttonText, type: "text", maxLength: 40 },
-          { key: "link", label: COMMON.buttonLink, type: "link" },
-          { key: "position", label: COMMON.wordsPosition, type: "select", default: "start", options: POSITIONS },
-        ],
-      },
-      { key: "autoplay", label: slideshow.autoplay, type: "boolean", default: false },
-      heroHeight,
-    ],
-  },
   {
     type: "marquee", name: marquee.name, description: marquee.description,
     settings: [

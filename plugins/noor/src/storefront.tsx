@@ -1,5 +1,5 @@
 // Noor's storefront module: the header, footer, product card and product page
-// it gives the theme, its skins of the store's own sections, and the nine
+// it gives the theme, its skins of the store's own sections, and the eight
 // sections of its own, by the ids its manifest declares.
 
 import { defineStorefront } from "@scalius/plugin-sdk/storefront";
@@ -26,12 +26,10 @@ import {
 import { CardSkin } from "./components/card";
 import { FeaturedProduct } from "./components/sections/commerce";
 import { Gallery, Marquee, Testimonials, VideoFeature } from "./components/sections/content";
-import { Slideshow } from "./components/sections/hero";
 import { LandingFeatures, LandingHero, LandingOrder } from "./components/sections/landing";
 
 export default defineStorefront({
   sections: {
-    slideshow: Slideshow,
     marquee: Marquee,
     featured_product: FeaturedProduct,
     testimonials: Testimonials,

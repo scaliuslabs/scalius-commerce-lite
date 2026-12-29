@@ -879,23 +879,14 @@ function noorEntries(): GalleryEntry[] {
   for (const locale of [null, "ar"] as const) {
     entries.push({ id: locale ? "noor-look-edges-rtl" : "noor-look-edges", family: "integration:noor", title: `Noor lookbook points at the photo's edges, ${locale ? "RTL" : "LTR"}`, page: "home", theme: edges, focus: { include: [".noor-look-media"] }, scenario: { noor: "active", menu: "compact", ...(locale ? { locale } : {}) } });
   }
-  const slideshow = { ...homeEntry, id: "noor-home-slideshow", title: "Noor transparent header over the first slideshow", theme: clone(home) };
-  slideshow.theme.pages.home[0] = { id: "noor-slideshow", type: "hero", version: 1, skin: { app: `${NOOR_ID}/noor_hero`, values: { autoplay: false } }, settings: {
+  const slideshow = { ...homeEntry, id: "noor-home-slideshow", title: "Noor transparent header over the hero's slides", theme: clone(home) };
+  slideshow.theme.pages.home[0] = { id: "noor-slideshow", type: "hero", version: 1, skin: { app: `${NOOR_ID}/noor_hero`, values: { autoplay: false, layout: "overlay" } }, settings: {
     layout: "full-bleed",
     slides: [
       { image: "banner-eid", focalPoint: { x: 50, y: 50 }, alt: "The Eid edit", heading: "The Eid edit", text: "Handwoven colour for the celebrations ahead.", buttonLabel: "Shop the collection", link: "/collections/col-eid" },
       { image: "banner-boishakh", focalPoint: { x: 50, y: 50 }, alt: "Handwoven sarees", heading: "Made by hand", text: "Meet the weavers behind every piece.", buttonLabel: "Explore sarees", link: "/categories/women" },
     ],
   } };
-  entries.push({ ...slideshow, id: "noor-home-skin-slideshow", title: "Noor hero skin with multiple slides" });
-  slideshow.theme = clone(home);
-  slideshow.theme.pages.home[0] = { id: "noor-slideshow", type: "app", version: 1, settings: { app: `${NOOR_ID}/slideshow`, values: {
-    autoplay: false,
-    slides: [
-      { image: "banner-eid", heading: "The Eid edit", text: "Handwoven colour for the celebrations ahead.", label: "Shop the collection", link: "/collections/col-eid" },
-      { image: "banner-boishakh", heading: "Made by hand", text: "Meet the weavers behind every piece.", label: "Explore sarees", link: "/categories/women" },
-    ],
-  } } };
   entries.push(slideshow);
   entries.push({ id: "noor-listing", family: "integration:noor", title: "Noor product cards + core listing filters", page: "category", theme: clone(base), focus: WHOLE_PAGE, scenario: { noor: "active", menu: "compact" } });
   entries.push({ id: "noor-cart", family: "integration:noor", title: "Noor chrome + populated core cart and checkout", page: "cart", theme: clone(base), focus: WHOLE_PAGE, scenario: { noor: "active", menu: "compact", cart: "three" } });
