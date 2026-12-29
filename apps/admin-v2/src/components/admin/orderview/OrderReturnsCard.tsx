@@ -1,5 +1,5 @@
 import { InlineError } from "~/components/admin/states/InlineError";
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { pollWhileOffline } from "~/lib/admin-query-client";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "~/components/ui/button";
@@ -46,6 +46,15 @@ export function OrderReturnsCard({ order, onRefund }: { order: Order; onRefund: 
   const targetKey = target ? `${target.id}:${target.version}` : "none";
   const query = useQuery({ ...orderReturnsQueryOptions(order.id), staleTime: ORDER_DETAIL_PREFETCH_STALE_MS, refetchInterval: pollWhileOffline(30_000) });
   const returns = query.data?.returns ?? EMPTY_RETURNS;
+  // A new return whose items are here goes straight on to counting them, once the card has read it.
+  const [arrived, setArrived] = useState<string | null>(null);
+  const ready = arrived === null ? undefined : returns.find((orderReturn) => orderReturn.id === arrived);
+  useEffect(() => {
+    if (!ready) return;
+    setArrived(null);
+    setTarget(ready);
+    setDialog("receive");
+  }, [ready]);
   const itemsById = useMemo(() => new Map(order.items.map((item) => [item.id, item])), [order.items]);
   const remaining = useMemo(() => getRemainingReturnableQuantities(order.items, returns), [order.items, returns]);
   const canRequest = canManage
@@ -109,7 +118,7 @@ export function OrderReturnsCard({ order, onRefund }: { order: Order; onRefund: 
 
       {dialogsLoaded ? (
         <Suspense fallback={null}>
-          <CreateReturnDialog order={order} returns={returns} open={dialog === "create"} onOpenChange={close} />
+          <CreateReturnDialog order={order} returns={returns} open={dialog === "create"} onOpenChange={close} onReceive={setArrived} />
           <ApproveReturnDialog key={`approve:${targetKey}`} orderReturn={target} itemsById={itemsById} open={dialog === "approve"} onOpenChange={close} />
           <ReceiveReturnDialog key={`receive:${targetKey}`} orderReturn={target} itemsById={itemsById} open={dialog === "receive"} onOpenChange={close} />
           <CancelReturnDialog key={`cancel:${targetKey}`} orderReturn={target} open={dialog === "cancel"} onOpenChange={close} />

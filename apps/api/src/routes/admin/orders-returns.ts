@@ -157,7 +157,7 @@ const createRouteDefinition = createRoute({
     operationId: "dashboard.orders.return_create",
     permission: PERMISSIONS.ORDERS_CHANGE_STATUS,
     agent: { idempotency: "required", revision: "required" },
-    when: "Use when a customer sends delivered items back, for their money or for another one: records the return request (then approve and receive it).",
+    when: "Use when delivered items come back, for money or another one: records the return (then approve and receive it). `itemsHere`: they are in the shop already, so it is approved at once and the customer isn't asked to send them.",
     method: "post",
     path: "/{id}/returns",
     tags: ["Admin - Orders"],

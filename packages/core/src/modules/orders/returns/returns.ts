@@ -584,6 +584,10 @@ export async function createOrderReturn(
       : "Returns can be requested only after an order is delivered.");
   }
 
+  // What the rider brought back is here: nobody is left to ask for it.
+  const itemsHere = input.itemsHere === true || partFromTheDoor;
+  const status: OrderReturnStatus = itemsHere ? "approved" : "requested";
+
   const requestedIds = input.lines.map((line) => line.orderItemId);
   const itemRows = await db
     .select({
@@ -654,7 +658,7 @@ export async function createOrderReturn(
   const baseResult: Omit<OrderReturnCommandResult, "wholeOrderReturned"> = {
     orderId,
     returnId,
-    status: "requested",
+    status,
     version: 1,
     restockedQuantity: 0,
   };
@@ -667,7 +671,7 @@ export async function createOrderReturn(
     db.select({
       id: sql<string>`${returnId}`.as("id"),
       orderId: orders.id,
-      status: sql<OrderReturnStatus>`'requested'`.as("status"),
+      status: sql<OrderReturnStatus>`${status}`.as("status"),
       reason: sql<string>`${input.reason}`.as("reason"),
       notes: sql<string | null>`${input.notes ?? null}`.as("notes"),
       actorType: sql<OrderReturnActor["type"]>`${actor.type}`.as("actor_type"),
@@ -682,7 +686,7 @@ export async function createOrderReturn(
       activeCommandStartedAt: sql<number | null>`NULL`.as("active_command_started_at"),
       owesRefund: sql<boolean>`0`.as("owes_refund"),
       requestedAt: sql<Date>`unixepoch()`.as("requested_at"),
-      approvedAt: sql<Date | null>`NULL`.as("approved_at"),
+      approvedAt: (itemsHere ? sql<Date | null>`unixepoch()` : sql<Date | null>`NULL`).as("approved_at"),
       receivingStartedAt: sql<Date | null>`NULL`.as("receiving_started_at"),
       completedAt: sql<Date | null>`NULL`.as("completed_at"),
       rejectedAt: sql<Date | null>`NULL`.as("rejected_at"),
@@ -707,6 +711,7 @@ export async function createOrderReturn(
       variantId: item.variantId,
       inventoryTracked: item.inventoryTracked,
       requestedQuantity: line.quantity,
+      ...(itemsHere ? { approvedQuantity: line.quantity } : {}),
       reason: line.reason ?? null,
       notes: line.notes ?? null,
       createdAt: sql`unixepoch()`,
