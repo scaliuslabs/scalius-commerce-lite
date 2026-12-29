@@ -16,6 +16,7 @@
 // document as that layout's pages see it (`storefrontThemeWithLayout`: the
 // layout put in the default's place), so nothing below it knows of layouts.
 
+import { trimTrailingCharacter } from "../text-scan";
 import { z } from "zod";
 import { appWordsSchema } from "../plugins/reader-text-schema";
 import { wordsIn, type AppWords } from "../plugins/reader-text";
@@ -358,7 +359,7 @@ export function storefrontLayoutName(layout: { name: AppWords }, language: strin
 /** A free id for a layout of this name. */
 function freeLayoutId(theme: Theme, name: string): string {
   const taken = new Set([STOREFRONT_DEFAULT_LAYOUT, ...STOREFRONT_READY_LAYOUTS.map((each) => each.id), ...Object.keys(theme.layouts ?? {}), ...Object.keys(theme.removedLayouts ?? {})]);
-  const slug = name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^[^a-z]+|-+$/g, "").slice(0, 32).replace(/-+$/, "");
+  const slug = trimTrailingCharacter(name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^[^a-z]+/, "").slice(0, 32), "-");
   const base = slug || "layout";
   for (let next = slug ? 1 : 2; ; next += 1) {
     const id = next === 1 ? base : `${base}-${next}`;

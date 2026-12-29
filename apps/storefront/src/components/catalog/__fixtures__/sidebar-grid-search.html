@@ -13,7 +13,7 @@
       "50 products"
   <div class="catalog-band-tools">
     <div class="flex gap-3 items-center">
-      <label class="font-medium text-foreground text-sm whitespace-nowrap" for="sortByDesktop">
+      <label class="font-semibold text-foreground text-sm whitespace-nowrap" for="sortByDesktop">
         "Sort by:"
       <select autocomplete="off" class="bg-background border border-border min-h-10 min-w-[160px] ps-3 rounded-control text-foreground text-sm" data-catalog-sort="true" data-current-filters="{"q":"linen"}" data-list-pathname="/search" id="sortByDesktop" name="sortBy">
         <option selected="" value="newest">
@@ -63,10 +63,10 @@
       <option value="discount">
         "Biggest discount"
 <div class="flex flex-col gap-6 lg:flex-row" data-catalog-kind="search" data-catalog-layout="sidebar">
-  <aside aria-labelledby="mobile-filter-title" class="bg-black/50 fixed hidden inset-0 lg:bg-transparent lg:block lg:shrink-0 lg:static lg:z-auto z-[var(--scalius-z-overlay,70)]" data-placement="sidebar" id="filter-section" style="--catalog-filter-column:262px;--catalog-filter-row:24px;--catalog-filter-label:14px">
+  <aside aria-labelledby="mobile-filter-title" class="bg-black/50 fixed hidden inset-0 lg:bg-transparent lg:block lg:shrink-0 lg:static lg:z-auto z-[var(--scalius-z-overlay,70)]" data-placement="sidebar" id="filter-section" style="--catalog-filter-column:256px;--catalog-filter-row:24px;--catalog-filter-label:14px">
     <div class="bg-background filter-sheet flex flex-col lg:bg-transparent lg:max-h-none lg:rounded-none max-h-[88dvh] rounded-t-sheet text-foreground w-full">
       <div class="bg-background border-b border-border flex items-center justify-between lg:hidden p-4">
-        <p class="type-block" id="mobile-filter-title">
+        <p class="type-group" id="mobile-filter-title">
           "Filters"
         <button aria-label="Close filters" class="h-11 hover:bg-muted inline-flex items-center justify-center rounded-button w-11" id="mobile-filter-close" type="button">
           <svg aria-hidden="true" class="h-5 w-5" fill="none" height="24" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" stroke="currentColor" viewBox="0 0 24 24" width="24">
@@ -233,7 +233,7 @@
               "Show 50 products"
   <div class="flex-1 min-w-0">
     <nav aria-label="Applied filters" class="flex gap-2 items-center lg:flex-wrap mb-4 overflow-x-auto pb-1">
-      <a aria-label="Remove Search: “linen” filter" class="bg-background border border-border font-medium gap-1.5 hover:bg-muted hover:border-primary/40 inline-flex items-center lg:min-h-9 min-h-11 px-3 py-1.5 rounded-full shrink-0 text-foreground text-sm transition-colors" href="/search">
+      <a aria-label="Remove Search: “linen” filter" class="bg-background border border-border font-normal gap-1.5 hover:bg-muted hover:border-primary/40 inline-flex items-center lg:min-h-9 min-h-11 px-3 py-1.5 rounded-full shrink-0 text-foreground text-sm transition-colors" href="/search">
         <span>
           "Search: “linen”"
         <svg aria-hidden="true" class="h-3.5 w-3.5" fill="none" height="24" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" stroke="currentColor" viewBox="0 0 24 24" width="24">
@@ -241,11 +241,11 @@
           <path d="m6 6 12 12">
     <h2 class="sr-only">
       "Products"
-    <div class="mb-8 product-grid-frame" data-catalog-kind="search">
-      <div class="product-grid">
-        <div class="product-card" data-action="full" data-fit="contain" data-surface="hairline" data-theme-component="product-card">
-          <div class="product-card-media">
-            <img alt="Product p1" class="product-card-photo" decoding="sync" fetchpriority="high" height="500" loading="eager" sizes="(min-resolution: 2.5dppx) and (max-width: 335px) calc(66.6vw - 21.312px), (min-resolution: 2.5dppx) and (max-width: 491px) calc(33.3vw - 13.32px), (min-resolution: 2.5dppx) and (max-width: 639px) calc(22.19778vw - 10.656px), (max-width: 335px) calc(100vw - 32px), (max-width: 491px) calc(50vw - 20px), (max-width: 639px) calc(33.33vw - 16px), (max-width: 1023px) calc(33.33vw - 21px), (max-width: 1280px) calc(33.33vw - 123px), (max-width: 1422px) 300px, (max-width: 1508px) calc(30vw - 126px), (max-width: 1599px) calc(22.5vw - 99px), 261px" src="https://cdn.shop.test/products/p1.jpg" width="400">
+    <div class="mb-8 product-grid-frame" data-catalog-kind="search" data-catalog-results="grid">
+      <div class="product-grid" data-grid="shelf">
+        <div class="product-card" data-action="quick-add" data-grid="shelf" data-theme-component="product-card">
+          <div class="product-card-media product-photo-frame">
+            <img alt="Product p1" class="photo product-card-photo" decoding="sync" fetchpriority="high" height="400" loading="eager" sizes="(min-resolution: 2.5dppx) and (max-width: 615px) calc(33.3vw - 10.656px), (min-resolution: 2.5dppx) and (max-width: 639px) calc(22.19778vw - 8.658px), (max-width: 615px) calc(50vw - 16px), (max-width: 639px) calc(33.33vw - 13px), (max-width: 959px) calc(33.33vw - 24px), (max-width: 1023px) calc(25vw - 21px), (max-width: 1255px) calc(33.33vw - 125px), (max-width: 1439px) calc(25vw - 98px), 262px" src="https://cdn.shop.test/products/p1.jpg" width="400">
             <div class="product-card-badges">
               <span class="sf-badge" data-kind="sale">
                 "-20%"
@@ -263,11 +263,9 @@
                   "Regular price "
                 <s>
                   "৳1,200"
-            <span aria-hidden="true" class="product-card-action sf-button" data-card-action-hint="true" data-full="" data-size="sm" data-theme-component="button" data-variant="secondary">
-              "View product"
-        <div class="product-card" data-action="full" data-fit="contain" data-surface="hairline" data-theme-component="product-card">
-          <div class="product-card-media">
-            <img alt="Product p2" class="product-card-photo" decoding="sync" fetchpriority="high" height="500" loading="eager" sizes="(min-resolution: 2.5dppx) and (max-width: 335px) calc(66.6vw - 21.312px), (min-resolution: 2.5dppx) and (max-width: 491px) calc(33.3vw - 13.32px), (min-resolution: 2.5dppx) and (max-width: 639px) calc(22.19778vw - 10.656px), (max-width: 335px) calc(100vw - 32px), (max-width: 491px) calc(50vw - 20px), (max-width: 639px) calc(33.33vw - 16px), (max-width: 1023px) calc(33.33vw - 21px), (max-width: 1280px) calc(33.33vw - 123px), (max-width: 1422px) 300px, (max-width: 1508px) calc(30vw - 126px), (max-width: 1599px) calc(22.5vw - 99px), 261px" src="https://cdn.shop.test/products/p2.jpg" width="400">
+        <div class="product-card" data-action="quick-add" data-grid="shelf" data-theme-component="product-card">
+          <div class="product-card-media product-photo-frame">
+            <img alt="Product p2" class="photo product-card-photo" decoding="sync" fetchpriority="high" height="400" loading="eager" sizes="(min-resolution: 2.5dppx) and (max-width: 615px) calc(33.3vw - 10.656px), (min-resolution: 2.5dppx) and (max-width: 639px) calc(22.19778vw - 8.658px), (max-width: 615px) calc(50vw - 16px), (max-width: 639px) calc(33.33vw - 13px), (max-width: 959px) calc(33.33vw - 24px), (max-width: 1023px) calc(25vw - 21px), (max-width: 1255px) calc(33.33vw - 125px), (max-width: 1439px) calc(25vw - 98px), 262px" src="https://cdn.shop.test/products/p2.jpg" width="400">
           <div class="product-card-body">
             <h3 class="product-card-name">
               <a class="product-card-link" href="/products/product-p2">
@@ -277,11 +275,9 @@
                 <span class="sr-only">
                   "Price "
                 "৳1,200"
-            <span aria-hidden="true" class="product-card-action sf-button" data-card-action-hint="true" data-full="" data-size="sm" data-theme-component="button" data-variant="secondary">
-              "View product"
-        <div class="product-card" data-action="full" data-fit="contain" data-surface="hairline" data-theme-component="product-card">
-          <div class="product-card-media">
-            <img alt="Product p3" class="product-card-photo" decoding="async" height="500" loading="eager" sizes="(min-resolution: 2.5dppx) and (max-width: 335px) calc(66.6vw - 21.312px), (min-resolution: 2.5dppx) and (max-width: 491px) calc(33.3vw - 13.32px), (min-resolution: 2.5dppx) and (max-width: 639px) calc(22.19778vw - 10.656px), (max-width: 335px) calc(100vw - 32px), (max-width: 491px) calc(50vw - 20px), (max-width: 639px) calc(33.33vw - 16px), (max-width: 1023px) calc(33.33vw - 21px), (max-width: 1280px) calc(33.33vw - 123px), (max-width: 1422px) 300px, (max-width: 1508px) calc(30vw - 126px), (max-width: 1599px) calc(22.5vw - 99px), 261px" src="https://cdn.shop.test/products/p3.jpg" width="400">
+        <div class="product-card" data-action="quick-add" data-grid="shelf" data-theme-component="product-card">
+          <div class="product-card-media product-photo-frame">
+            <img alt="Product p3" class="photo product-card-photo" decoding="async" height="400" loading="eager" sizes="(min-resolution: 2.5dppx) and (max-width: 615px) calc(33.3vw - 10.656px), (min-resolution: 2.5dppx) and (max-width: 639px) calc(22.19778vw - 8.658px), (max-width: 615px) calc(50vw - 16px), (max-width: 639px) calc(33.33vw - 13px), (max-width: 959px) calc(33.33vw - 24px), (max-width: 1023px) calc(25vw - 21px), (max-width: 1255px) calc(33.33vw - 125px), (max-width: 1439px) calc(25vw - 98px), 262px" src="https://cdn.shop.test/products/p3.jpg" width="400">
           <div class="product-card-body">
             <h3 class="product-card-name">
               <a class="product-card-link" href="/products/product-p3">
@@ -291,11 +287,9 @@
                 <span class="sr-only">
                   "Price "
                 "৳1,200"
-            <span aria-hidden="true" class="product-card-action sf-button" data-card-action-hint="true" data-full="" data-size="sm" data-theme-component="button" data-variant="secondary">
-              "View product"
-        <div class="product-card" data-action="full" data-fit="contain" data-surface="hairline" data-theme-component="product-card">
-          <div class="product-card-media">
-            <img alt="Product p4" class="product-card-photo" decoding="async" height="500" loading="lazy" sizes="(min-resolution: 2.5dppx) and (max-width: 335px) calc(66.6vw - 21.312px), (min-resolution: 2.5dppx) and (max-width: 491px) calc(33.3vw - 13.32px), (min-resolution: 2.5dppx) and (max-width: 639px) calc(22.19778vw - 10.656px), (max-width: 335px) calc(100vw - 32px), (max-width: 491px) calc(50vw - 20px), (max-width: 639px) calc(33.33vw - 16px), (max-width: 1023px) calc(33.33vw - 21px), (max-width: 1280px) calc(33.33vw - 123px), (max-width: 1422px) 300px, (max-width: 1508px) calc(30vw - 126px), (max-width: 1599px) calc(22.5vw - 99px), 261px" src="https://cdn.shop.test/products/p4.jpg" width="400">
+        <div class="product-card" data-action="quick-add" data-grid="shelf" data-theme-component="product-card">
+          <div class="product-card-media product-photo-frame">
+            <img alt="Product p4" class="photo product-card-photo" decoding="async" height="400" loading="eager" sizes="(min-resolution: 2.5dppx) and (max-width: 615px) calc(33.3vw - 10.656px), (min-resolution: 2.5dppx) and (max-width: 639px) calc(22.19778vw - 8.658px), (max-width: 615px) calc(50vw - 16px), (max-width: 639px) calc(33.33vw - 13px), (max-width: 959px) calc(33.33vw - 24px), (max-width: 1023px) calc(25vw - 21px), (max-width: 1255px) calc(33.33vw - 125px), (max-width: 1439px) calc(25vw - 98px), 262px" src="https://cdn.shop.test/products/p4.jpg" width="400">
           <div class="product-card-body">
             <h3 class="product-card-name">
               <a class="product-card-link" href="/products/product-p4">
@@ -305,11 +299,9 @@
                 <span class="sr-only">
                   "Price "
                 "৳1,200"
-            <span aria-hidden="true" class="product-card-action sf-button" data-card-action-hint="true" data-full="" data-size="sm" data-theme-component="button" data-variant="secondary">
-              "View product"
-        <div class="product-card" data-action="full" data-fit="contain" data-surface="hairline" data-theme-component="product-card">
-          <div class="product-card-media">
-            <img alt="Product p5" class="product-card-photo" decoding="async" height="500" loading="lazy" sizes="(min-resolution: 2.5dppx) and (max-width: 335px) calc(66.6vw - 21.312px), (min-resolution: 2.5dppx) and (max-width: 491px) calc(33.3vw - 13.32px), (min-resolution: 2.5dppx) and (max-width: 639px) calc(22.19778vw - 10.656px), (max-width: 335px) calc(100vw - 32px), (max-width: 491px) calc(50vw - 20px), (max-width: 639px) calc(33.33vw - 16px), (max-width: 1023px) calc(33.33vw - 21px), (max-width: 1280px) calc(33.33vw - 123px), (max-width: 1422px) 300px, (max-width: 1508px) calc(30vw - 126px), (max-width: 1599px) calc(22.5vw - 99px), 261px" src="https://cdn.shop.test/products/p5.jpg" width="400">
+        <div class="product-card" data-action="quick-add" data-grid="shelf" data-theme-component="product-card">
+          <div class="product-card-media product-photo-frame">
+            <img alt="Product p5" class="photo product-card-photo" decoding="async" height="400" loading="lazy" sizes="(min-resolution: 2.5dppx) and (max-width: 615px) calc(33.3vw - 10.656px), (min-resolution: 2.5dppx) and (max-width: 639px) calc(22.19778vw - 8.658px), (max-width: 615px) calc(50vw - 16px), (max-width: 639px) calc(33.33vw - 13px), (max-width: 959px) calc(33.33vw - 24px), (max-width: 1023px) calc(25vw - 21px), (max-width: 1255px) calc(33.33vw - 125px), (max-width: 1439px) calc(25vw - 98px), 262px" src="https://cdn.shop.test/products/p5.jpg" width="400">
           <div class="product-card-body">
             <h3 class="product-card-name">
               <a class="product-card-link" href="/products/product-p5">
@@ -319,11 +311,9 @@
                 <span class="sr-only">
                   "Price "
                 "৳1,200"
-            <span aria-hidden="true" class="product-card-action sf-button" data-card-action-hint="true" data-full="" data-size="sm" data-theme-component="button" data-variant="secondary">
-              "View product"
-        <div class="product-card" data-action="full" data-fit="contain" data-surface="hairline" data-theme-component="product-card">
-          <div class="product-card-media">
-            <img alt="Product p6" class="product-card-photo" decoding="async" height="500" loading="lazy" sizes="(min-resolution: 2.5dppx) and (max-width: 335px) calc(66.6vw - 21.312px), (min-resolution: 2.5dppx) and (max-width: 491px) calc(33.3vw - 13.32px), (min-resolution: 2.5dppx) and (max-width: 639px) calc(22.19778vw - 10.656px), (max-width: 335px) calc(100vw - 32px), (max-width: 491px) calc(50vw - 20px), (max-width: 639px) calc(33.33vw - 16px), (max-width: 1023px) calc(33.33vw - 21px), (max-width: 1280px) calc(33.33vw - 123px), (max-width: 1422px) 300px, (max-width: 1508px) calc(30vw - 126px), (max-width: 1599px) calc(22.5vw - 99px), 261px" src="https://cdn.shop.test/products/p6.jpg" width="400">
+        <div class="product-card" data-action="quick-add" data-grid="shelf" data-theme-component="product-card">
+          <div class="product-card-media product-photo-frame">
+            <img alt="Product p6" class="photo product-card-photo" decoding="async" height="400" loading="lazy" sizes="(min-resolution: 2.5dppx) and (max-width: 615px) calc(33.3vw - 10.656px), (min-resolution: 2.5dppx) and (max-width: 639px) calc(22.19778vw - 8.658px), (max-width: 615px) calc(50vw - 16px), (max-width: 639px) calc(33.33vw - 13px), (max-width: 959px) calc(33.33vw - 24px), (max-width: 1023px) calc(25vw - 21px), (max-width: 1255px) calc(33.33vw - 125px), (max-width: 1439px) calc(25vw - 98px), 262px" src="https://cdn.shop.test/products/p6.jpg" width="400">
             <div class="product-card-badges">
               <span class="sf-badge" data-kind="sale">
                 "-20%"
@@ -341,11 +331,9 @@
                   "Regular price "
                 <s>
                   "৳1,200"
-            <span aria-hidden="true" class="product-card-action sf-button" data-card-action-hint="true" data-full="" data-size="sm" data-theme-component="button" data-variant="secondary">
-              "View product"
-        <div class="product-card" data-action="full" data-fit="contain" data-surface="hairline" data-theme-component="product-card">
-          <div class="product-card-media">
-            <img alt="Product p7" class="product-card-photo" decoding="async" height="500" loading="lazy" sizes="(min-resolution: 2.5dppx) and (max-width: 335px) calc(66.6vw - 21.312px), (min-resolution: 2.5dppx) and (max-width: 491px) calc(33.3vw - 13.32px), (min-resolution: 2.5dppx) and (max-width: 639px) calc(22.19778vw - 10.656px), (max-width: 335px) calc(100vw - 32px), (max-width: 491px) calc(50vw - 20px), (max-width: 639px) calc(33.33vw - 16px), (max-width: 1023px) calc(33.33vw - 21px), (max-width: 1280px) calc(33.33vw - 123px), (max-width: 1422px) 300px, (max-width: 1508px) calc(30vw - 126px), (max-width: 1599px) calc(22.5vw - 99px), 261px" src="https://cdn.shop.test/products/p7.jpg" width="400">
+        <div class="product-card" data-action="quick-add" data-grid="shelf" data-theme-component="product-card">
+          <div class="product-card-media product-photo-frame">
+            <img alt="Product p7" class="photo product-card-photo" decoding="async" height="400" loading="lazy" sizes="(min-resolution: 2.5dppx) and (max-width: 615px) calc(33.3vw - 10.656px), (min-resolution: 2.5dppx) and (max-width: 639px) calc(22.19778vw - 8.658px), (max-width: 615px) calc(50vw - 16px), (max-width: 639px) calc(33.33vw - 13px), (max-width: 959px) calc(33.33vw - 24px), (max-width: 1023px) calc(25vw - 21px), (max-width: 1255px) calc(33.33vw - 125px), (max-width: 1439px) calc(25vw - 98px), 262px" src="https://cdn.shop.test/products/p7.jpg" width="400">
           <div class="product-card-body">
             <h3 class="product-card-name">
               <a class="product-card-link" href="/products/product-p7">
@@ -355,11 +343,9 @@
                 <span class="sr-only">
                   "Price "
                 "৳1,200"
-            <span aria-hidden="true" class="product-card-action sf-button" data-card-action-hint="true" data-full="" data-size="sm" data-theme-component="button" data-variant="secondary">
-              "View product"
-        <div class="product-card" data-action="full" data-fit="contain" data-surface="hairline" data-theme-component="product-card">
-          <div class="product-card-media">
-            <img alt="Product p8" class="product-card-photo" decoding="async" height="500" loading="lazy" sizes="(min-resolution: 2.5dppx) and (max-width: 335px) calc(66.6vw - 21.312px), (min-resolution: 2.5dppx) and (max-width: 491px) calc(33.3vw - 13.32px), (min-resolution: 2.5dppx) and (max-width: 639px) calc(22.19778vw - 10.656px), (max-width: 335px) calc(100vw - 32px), (max-width: 491px) calc(50vw - 20px), (max-width: 639px) calc(33.33vw - 16px), (max-width: 1023px) calc(33.33vw - 21px), (max-width: 1280px) calc(33.33vw - 123px), (max-width: 1422px) 300px, (max-width: 1508px) calc(30vw - 126px), (max-width: 1599px) calc(22.5vw - 99px), 261px" src="https://cdn.shop.test/products/p8.jpg" width="400">
+        <div class="product-card" data-action="quick-add" data-grid="shelf" data-theme-component="product-card">
+          <div class="product-card-media product-photo-frame">
+            <img alt="Product p8" class="photo product-card-photo" decoding="async" height="400" loading="lazy" sizes="(min-resolution: 2.5dppx) and (max-width: 615px) calc(33.3vw - 10.656px), (min-resolution: 2.5dppx) and (max-width: 639px) calc(22.19778vw - 8.658px), (max-width: 615px) calc(50vw - 16px), (max-width: 639px) calc(33.33vw - 13px), (max-width: 959px) calc(33.33vw - 24px), (max-width: 1023px) calc(25vw - 21px), (max-width: 1255px) calc(33.33vw - 125px), (max-width: 1439px) calc(25vw - 98px), 262px" src="https://cdn.shop.test/products/p8.jpg" width="400">
           <div class="product-card-body">
             <h3 class="product-card-name">
               <a class="product-card-link" href="/products/product-p8">
@@ -369,11 +355,9 @@
                 <span class="sr-only">
                   "Price "
                 "৳1,200"
-            <span aria-hidden="true" class="product-card-action sf-button" data-card-action-hint="true" data-full="" data-size="sm" data-theme-component="button" data-variant="secondary">
-              "View product"
-        <div class="product-card" data-action="full" data-fit="contain" data-surface="hairline" data-theme-component="product-card">
-          <div class="product-card-media">
-            <img alt="Product p9" class="product-card-photo" decoding="async" height="500" loading="lazy" sizes="(min-resolution: 2.5dppx) and (max-width: 335px) calc(66.6vw - 21.312px), (min-resolution: 2.5dppx) and (max-width: 491px) calc(33.3vw - 13.32px), (min-resolution: 2.5dppx) and (max-width: 639px) calc(22.19778vw - 10.656px), (max-width: 335px) calc(100vw - 32px), (max-width: 491px) calc(50vw - 20px), (max-width: 639px) calc(33.33vw - 16px), (max-width: 1023px) calc(33.33vw - 21px), (max-width: 1280px) calc(33.33vw - 123px), (max-width: 1422px) 300px, (max-width: 1508px) calc(30vw - 126px), (max-width: 1599px) calc(22.5vw - 99px), 261px" src="https://cdn.shop.test/products/p9.jpg" width="400">
+        <div class="product-card" data-action="quick-add" data-grid="shelf" data-theme-component="product-card">
+          <div class="product-card-media product-photo-frame">
+            <img alt="Product p9" class="photo product-card-photo" decoding="async" height="400" loading="lazy" sizes="(min-resolution: 2.5dppx) and (max-width: 615px) calc(33.3vw - 10.656px), (min-resolution: 2.5dppx) and (max-width: 639px) calc(22.19778vw - 8.658px), (max-width: 615px) calc(50vw - 16px), (max-width: 639px) calc(33.33vw - 13px), (max-width: 959px) calc(33.33vw - 24px), (max-width: 1023px) calc(25vw - 21px), (max-width: 1255px) calc(33.33vw - 125px), (max-width: 1439px) calc(25vw - 98px), 262px" src="https://cdn.shop.test/products/p9.jpg" width="400">
           <div class="product-card-body">
             <h3 class="product-card-name">
               <a class="product-card-link" href="/products/product-p9">
@@ -383,11 +367,9 @@
                 <span class="sr-only">
                   "Price "
                 "৳1,200"
-            <span aria-hidden="true" class="product-card-action sf-button" data-card-action-hint="true" data-full="" data-size="sm" data-theme-component="button" data-variant="secondary">
-              "View product"
-        <div class="product-card" data-action="full" data-fit="contain" data-surface="hairline" data-theme-component="product-card">
-          <div class="product-card-media">
-            <img alt="Product p10" class="product-card-photo" decoding="async" height="500" loading="lazy" sizes="(min-resolution: 2.5dppx) and (max-width: 335px) calc(66.6vw - 21.312px), (min-resolution: 2.5dppx) and (max-width: 491px) calc(33.3vw - 13.32px), (min-resolution: 2.5dppx) and (max-width: 639px) calc(22.19778vw - 10.656px), (max-width: 335px) calc(100vw - 32px), (max-width: 491px) calc(50vw - 20px), (max-width: 639px) calc(33.33vw - 16px), (max-width: 1023px) calc(33.33vw - 21px), (max-width: 1280px) calc(33.33vw - 123px), (max-width: 1422px) 300px, (max-width: 1508px) calc(30vw - 126px), (max-width: 1599px) calc(22.5vw - 99px), 261px" src="https://cdn.shop.test/products/p10.jpg" width="400">
+        <div class="product-card" data-action="quick-add" data-grid="shelf" data-theme-component="product-card">
+          <div class="product-card-media product-photo-frame">
+            <img alt="Product p10" class="photo product-card-photo" decoding="async" height="400" loading="lazy" sizes="(min-resolution: 2.5dppx) and (max-width: 615px) calc(33.3vw - 10.656px), (min-resolution: 2.5dppx) and (max-width: 639px) calc(22.19778vw - 8.658px), (max-width: 615px) calc(50vw - 16px), (max-width: 639px) calc(33.33vw - 13px), (max-width: 959px) calc(33.33vw - 24px), (max-width: 1023px) calc(25vw - 21px), (max-width: 1255px) calc(33.33vw - 125px), (max-width: 1439px) calc(25vw - 98px), 262px" src="https://cdn.shop.test/products/p10.jpg" width="400">
           <div class="product-card-body">
             <h3 class="product-card-name">
               <a class="product-card-link" href="/products/product-p10">
@@ -397,11 +379,9 @@
                 <span class="sr-only">
                   "Price "
                 "৳1,200"
-            <span aria-hidden="true" class="product-card-action sf-button" data-card-action-hint="true" data-full="" data-size="sm" data-theme-component="button" data-variant="secondary">
-              "View product"
-        <div class="product-card" data-action="full" data-fit="contain" data-surface="hairline" data-theme-component="product-card">
-          <div class="product-card-media">
-            <img alt="Product p11" class="product-card-photo" decoding="async" height="500" loading="lazy" sizes="(min-resolution: 2.5dppx) and (max-width: 335px) calc(66.6vw - 21.312px), (min-resolution: 2.5dppx) and (max-width: 491px) calc(33.3vw - 13.32px), (min-resolution: 2.5dppx) and (max-width: 639px) calc(22.19778vw - 10.656px), (max-width: 335px) calc(100vw - 32px), (max-width: 491px) calc(50vw - 20px), (max-width: 639px) calc(33.33vw - 16px), (max-width: 1023px) calc(33.33vw - 21px), (max-width: 1280px) calc(33.33vw - 123px), (max-width: 1422px) 300px, (max-width: 1508px) calc(30vw - 126px), (max-width: 1599px) calc(22.5vw - 99px), 261px" src="https://cdn.shop.test/products/p11.jpg" width="400">
+        <div class="product-card" data-action="quick-add" data-grid="shelf" data-theme-component="product-card">
+          <div class="product-card-media product-photo-frame">
+            <img alt="Product p11" class="photo product-card-photo" decoding="async" height="400" loading="lazy" sizes="(min-resolution: 2.5dppx) and (max-width: 615px) calc(33.3vw - 10.656px), (min-resolution: 2.5dppx) and (max-width: 639px) calc(22.19778vw - 8.658px), (max-width: 615px) calc(50vw - 16px), (max-width: 639px) calc(33.33vw - 13px), (max-width: 959px) calc(33.33vw - 24px), (max-width: 1023px) calc(25vw - 21px), (max-width: 1255px) calc(33.33vw - 125px), (max-width: 1439px) calc(25vw - 98px), 262px" src="https://cdn.shop.test/products/p11.jpg" width="400">
             <div class="product-card-badges">
               <span class="sf-badge" data-kind="sale">
                 "-20%"
@@ -419,11 +399,9 @@
                   "Regular price "
                 <s>
                   "৳1,200"
-            <span aria-hidden="true" class="product-card-action sf-button" data-card-action-hint="true" data-full="" data-size="sm" data-theme-component="button" data-variant="secondary">
-              "View product"
-        <div class="product-card" data-action="full" data-fit="contain" data-surface="hairline" data-theme-component="product-card">
-          <div class="product-card-media">
-            <img alt="Product p12" class="product-card-photo" decoding="async" height="500" loading="lazy" sizes="(min-resolution: 2.5dppx) and (max-width: 335px) calc(66.6vw - 21.312px), (min-resolution: 2.5dppx) and (max-width: 491px) calc(33.3vw - 13.32px), (min-resolution: 2.5dppx) and (max-width: 639px) calc(22.19778vw - 10.656px), (max-width: 335px) calc(100vw - 32px), (max-width: 491px) calc(50vw - 20px), (max-width: 639px) calc(33.33vw - 16px), (max-width: 1023px) calc(33.33vw - 21px), (max-width: 1280px) calc(33.33vw - 123px), (max-width: 1422px) 300px, (max-width: 1508px) calc(30vw - 126px), (max-width: 1599px) calc(22.5vw - 99px), 261px" src="https://cdn.shop.test/products/p12.jpg" width="400">
+        <div class="product-card" data-action="quick-add" data-grid="shelf" data-theme-component="product-card">
+          <div class="product-card-media product-photo-frame">
+            <img alt="Product p12" class="photo product-card-photo" decoding="async" height="400" loading="lazy" sizes="(min-resolution: 2.5dppx) and (max-width: 615px) calc(33.3vw - 10.656px), (min-resolution: 2.5dppx) and (max-width: 639px) calc(22.19778vw - 8.658px), (max-width: 615px) calc(50vw - 16px), (max-width: 639px) calc(33.33vw - 13px), (max-width: 959px) calc(33.33vw - 24px), (max-width: 1023px) calc(25vw - 21px), (max-width: 1255px) calc(33.33vw - 125px), (max-width: 1439px) calc(25vw - 98px), 262px" src="https://cdn.shop.test/products/p12.jpg" width="400">
           <div class="product-card-body">
             <h3 class="product-card-name">
               <a class="product-card-link" href="/products/product-p12">
@@ -433,11 +411,9 @@
                 <span class="sr-only">
                   "Price "
                 "৳1,200"
-            <span aria-hidden="true" class="product-card-action sf-button" data-card-action-hint="true" data-full="" data-size="sm" data-theme-component="button" data-variant="secondary">
-              "View product"
-        <div class="product-card" data-action="full" data-fit="contain" data-surface="hairline" data-theme-component="product-card">
-          <div class="product-card-media">
-            <img alt="Product p13" class="product-card-photo" decoding="async" height="500" loading="lazy" sizes="(min-resolution: 2.5dppx) and (max-width: 335px) calc(66.6vw - 21.312px), (min-resolution: 2.5dppx) and (max-width: 491px) calc(33.3vw - 13.32px), (min-resolution: 2.5dppx) and (max-width: 639px) calc(22.19778vw - 10.656px), (max-width: 335px) calc(100vw - 32px), (max-width: 491px) calc(50vw - 20px), (max-width: 639px) calc(33.33vw - 16px), (max-width: 1023px) calc(33.33vw - 21px), (max-width: 1280px) calc(33.33vw - 123px), (max-width: 1422px) 300px, (max-width: 1508px) calc(30vw - 126px), (max-width: 1599px) calc(22.5vw - 99px), 261px" src="https://cdn.shop.test/products/p13.jpg" width="400">
+        <div class="product-card" data-action="quick-add" data-grid="shelf" data-theme-component="product-card">
+          <div class="product-card-media product-photo-frame">
+            <img alt="Product p13" class="photo product-card-photo" decoding="async" height="400" loading="lazy" sizes="(min-resolution: 2.5dppx) and (max-width: 615px) calc(33.3vw - 10.656px), (min-resolution: 2.5dppx) and (max-width: 639px) calc(22.19778vw - 8.658px), (max-width: 615px) calc(50vw - 16px), (max-width: 639px) calc(33.33vw - 13px), (max-width: 959px) calc(33.33vw - 24px), (max-width: 1023px) calc(25vw - 21px), (max-width: 1255px) calc(33.33vw - 125px), (max-width: 1439px) calc(25vw - 98px), 262px" src="https://cdn.shop.test/products/p13.jpg" width="400">
           <div class="product-card-body">
             <h3 class="product-card-name">
               <a class="product-card-link" href="/products/product-p13">
@@ -447,11 +423,9 @@
                 <span class="sr-only">
                   "Price "
                 "৳1,200"
-            <span aria-hidden="true" class="product-card-action sf-button" data-card-action-hint="true" data-full="" data-size="sm" data-theme-component="button" data-variant="secondary">
-              "View product"
-        <div class="product-card" data-action="full" data-fit="contain" data-surface="hairline" data-theme-component="product-card">
-          <div class="product-card-media">
-            <img alt="Product p14" class="product-card-photo" decoding="async" height="500" loading="lazy" sizes="(min-resolution: 2.5dppx) and (max-width: 335px) calc(66.6vw - 21.312px), (min-resolution: 2.5dppx) and (max-width: 491px) calc(33.3vw - 13.32px), (min-resolution: 2.5dppx) and (max-width: 639px) calc(22.19778vw - 10.656px), (max-width: 335px) calc(100vw - 32px), (max-width: 491px) calc(50vw - 20px), (max-width: 639px) calc(33.33vw - 16px), (max-width: 1023px) calc(33.33vw - 21px), (max-width: 1280px) calc(33.33vw - 123px), (max-width: 1422px) 300px, (max-width: 1508px) calc(30vw - 126px), (max-width: 1599px) calc(22.5vw - 99px), 261px" src="https://cdn.shop.test/products/p14.jpg" width="400">
+        <div class="product-card" data-action="quick-add" data-grid="shelf" data-theme-component="product-card">
+          <div class="product-card-media product-photo-frame">
+            <img alt="Product p14" class="photo product-card-photo" decoding="async" height="400" loading="lazy" sizes="(min-resolution: 2.5dppx) and (max-width: 615px) calc(33.3vw - 10.656px), (min-resolution: 2.5dppx) and (max-width: 639px) calc(22.19778vw - 8.658px), (max-width: 615px) calc(50vw - 16px), (max-width: 639px) calc(33.33vw - 13px), (max-width: 959px) calc(33.33vw - 24px), (max-width: 1023px) calc(25vw - 21px), (max-width: 1255px) calc(33.33vw - 125px), (max-width: 1439px) calc(25vw - 98px), 262px" src="https://cdn.shop.test/products/p14.jpg" width="400">
           <div class="product-card-body">
             <h3 class="product-card-name">
               <a class="product-card-link" href="/products/product-p14">
@@ -461,11 +435,9 @@
                 <span class="sr-only">
                   "Price "
                 "৳1,200"
-            <span aria-hidden="true" class="product-card-action sf-button" data-card-action-hint="true" data-full="" data-size="sm" data-theme-component="button" data-variant="secondary">
-              "View product"
-        <div class="product-card" data-action="full" data-fit="contain" data-surface="hairline" data-theme-component="product-card">
-          <div class="product-card-media">
-            <img alt="Product p15" class="product-card-photo" decoding="async" height="500" loading="lazy" sizes="(min-resolution: 2.5dppx) and (max-width: 335px) calc(66.6vw - 21.312px), (min-resolution: 2.5dppx) and (max-width: 491px) calc(33.3vw - 13.32px), (min-resolution: 2.5dppx) and (max-width: 639px) calc(22.19778vw - 10.656px), (max-width: 335px) calc(100vw - 32px), (max-width: 491px) calc(50vw - 20px), (max-width: 639px) calc(33.33vw - 16px), (max-width: 1023px) calc(33.33vw - 21px), (max-width: 1280px) calc(33.33vw - 123px), (max-width: 1422px) 300px, (max-width: 1508px) calc(30vw - 126px), (max-width: 1599px) calc(22.5vw - 99px), 261px" src="https://cdn.shop.test/products/p15.jpg" width="400">
+        <div class="product-card" data-action="quick-add" data-grid="shelf" data-theme-component="product-card">
+          <div class="product-card-media product-photo-frame">
+            <img alt="Product p15" class="photo product-card-photo" decoding="async" height="400" loading="lazy" sizes="(min-resolution: 2.5dppx) and (max-width: 615px) calc(33.3vw - 10.656px), (min-resolution: 2.5dppx) and (max-width: 639px) calc(22.19778vw - 8.658px), (max-width: 615px) calc(50vw - 16px), (max-width: 639px) calc(33.33vw - 13px), (max-width: 959px) calc(33.33vw - 24px), (max-width: 1023px) calc(25vw - 21px), (max-width: 1255px) calc(33.33vw - 125px), (max-width: 1439px) calc(25vw - 98px), 262px" src="https://cdn.shop.test/products/p15.jpg" width="400">
           <div class="product-card-body">
             <h3 class="product-card-name">
               <a class="product-card-link" href="/products/product-p15">
@@ -475,11 +447,9 @@
                 <span class="sr-only">
                   "Price "
                 "৳1,200"
-            <span aria-hidden="true" class="product-card-action sf-button" data-card-action-hint="true" data-full="" data-size="sm" data-theme-component="button" data-variant="secondary">
-              "View product"
-        <div class="product-card" data-action="full" data-fit="contain" data-surface="hairline" data-theme-component="product-card">
-          <div class="product-card-media">
-            <img alt="Product p16" class="product-card-photo" decoding="async" height="500" loading="lazy" sizes="(min-resolution: 2.5dppx) and (max-width: 335px) calc(66.6vw - 21.312px), (min-resolution: 2.5dppx) and (max-width: 491px) calc(33.3vw - 13.32px), (min-resolution: 2.5dppx) and (max-width: 639px) calc(22.19778vw - 10.656px), (max-width: 335px) calc(100vw - 32px), (max-width: 491px) calc(50vw - 20px), (max-width: 639px) calc(33.33vw - 16px), (max-width: 1023px) calc(33.33vw - 21px), (max-width: 1280px) calc(33.33vw - 123px), (max-width: 1422px) 300px, (max-width: 1508px) calc(30vw - 126px), (max-width: 1599px) calc(22.5vw - 99px), 261px" src="https://cdn.shop.test/products/p16.jpg" width="400">
+        <div class="product-card" data-action="quick-add" data-grid="shelf" data-theme-component="product-card">
+          <div class="product-card-media product-photo-frame">
+            <img alt="Product p16" class="photo product-card-photo" decoding="async" height="400" loading="lazy" sizes="(min-resolution: 2.5dppx) and (max-width: 615px) calc(33.3vw - 10.656px), (min-resolution: 2.5dppx) and (max-width: 639px) calc(22.19778vw - 8.658px), (max-width: 615px) calc(50vw - 16px), (max-width: 639px) calc(33.33vw - 13px), (max-width: 959px) calc(33.33vw - 24px), (max-width: 1023px) calc(25vw - 21px), (max-width: 1255px) calc(33.33vw - 125px), (max-width: 1439px) calc(25vw - 98px), 262px" src="https://cdn.shop.test/products/p16.jpg" width="400">
             <div class="product-card-badges">
               <span class="sf-badge" data-kind="sale">
                 "-20%"
@@ -497,11 +467,9 @@
                   "Regular price "
                 <s>
                   "৳1,200"
-            <span aria-hidden="true" class="product-card-action sf-button" data-card-action-hint="true" data-full="" data-size="sm" data-theme-component="button" data-variant="secondary">
-              "View product"
-        <div class="product-card" data-action="full" data-fit="contain" data-surface="hairline" data-theme-component="product-card">
-          <div class="product-card-media">
-            <img alt="Product p17" class="product-card-photo" decoding="async" height="500" loading="lazy" sizes="(min-resolution: 2.5dppx) and (max-width: 335px) calc(66.6vw - 21.312px), (min-resolution: 2.5dppx) and (max-width: 491px) calc(33.3vw - 13.32px), (min-resolution: 2.5dppx) and (max-width: 639px) calc(22.19778vw - 10.656px), (max-width: 335px) calc(100vw - 32px), (max-width: 491px) calc(50vw - 20px), (max-width: 639px) calc(33.33vw - 16px), (max-width: 1023px) calc(33.33vw - 21px), (max-width: 1280px) calc(33.33vw - 123px), (max-width: 1422px) 300px, (max-width: 1508px) calc(30vw - 126px), (max-width: 1599px) calc(22.5vw - 99px), 261px" src="https://cdn.shop.test/products/p17.jpg" width="400">
+        <div class="product-card" data-action="quick-add" data-grid="shelf" data-theme-component="product-card">
+          <div class="product-card-media product-photo-frame">
+            <img alt="Product p17" class="photo product-card-photo" decoding="async" height="400" loading="lazy" sizes="(min-resolution: 2.5dppx) and (max-width: 615px) calc(33.3vw - 10.656px), (min-resolution: 2.5dppx) and (max-width: 639px) calc(22.19778vw - 8.658px), (max-width: 615px) calc(50vw - 16px), (max-width: 639px) calc(33.33vw - 13px), (max-width: 959px) calc(33.33vw - 24px), (max-width: 1023px) calc(25vw - 21px), (max-width: 1255px) calc(33.33vw - 125px), (max-width: 1439px) calc(25vw - 98px), 262px" src="https://cdn.shop.test/products/p17.jpg" width="400">
           <div class="product-card-body">
             <h3 class="product-card-name">
               <a class="product-card-link" href="/products/product-p17">
@@ -511,11 +479,9 @@
                 <span class="sr-only">
                   "Price "
                 "৳1,200"
-            <span aria-hidden="true" class="product-card-action sf-button" data-card-action-hint="true" data-full="" data-size="sm" data-theme-component="button" data-variant="secondary">
-              "View product"
-        <div class="product-card" data-action="full" data-fit="contain" data-surface="hairline" data-theme-component="product-card">
-          <div class="product-card-media">
-            <img alt="Product p18" class="product-card-photo" decoding="async" height="500" loading="lazy" sizes="(min-resolution: 2.5dppx) and (max-width: 335px) calc(66.6vw - 21.312px), (min-resolution: 2.5dppx) and (max-width: 491px) calc(33.3vw - 13.32px), (min-resolution: 2.5dppx) and (max-width: 639px) calc(22.19778vw - 10.656px), (max-width: 335px) calc(100vw - 32px), (max-width: 491px) calc(50vw - 20px), (max-width: 639px) calc(33.33vw - 16px), (max-width: 1023px) calc(33.33vw - 21px), (max-width: 1280px) calc(33.33vw - 123px), (max-width: 1422px) 300px, (max-width: 1508px) calc(30vw - 126px), (max-width: 1599px) calc(22.5vw - 99px), 261px" src="https://cdn.shop.test/products/p18.jpg" width="400">
+        <div class="product-card" data-action="quick-add" data-grid="shelf" data-theme-component="product-card">
+          <div class="product-card-media product-photo-frame">
+            <img alt="Product p18" class="photo product-card-photo" decoding="async" height="400" loading="lazy" sizes="(min-resolution: 2.5dppx) and (max-width: 615px) calc(33.3vw - 10.656px), (min-resolution: 2.5dppx) and (max-width: 639px) calc(22.19778vw - 8.658px), (max-width: 615px) calc(50vw - 16px), (max-width: 639px) calc(33.33vw - 13px), (max-width: 959px) calc(33.33vw - 24px), (max-width: 1023px) calc(25vw - 21px), (max-width: 1255px) calc(33.33vw - 125px), (max-width: 1439px) calc(25vw - 98px), 262px" src="https://cdn.shop.test/products/p18.jpg" width="400">
           <div class="product-card-body">
             <h3 class="product-card-name">
               <a class="product-card-link" href="/products/product-p18">
@@ -525,11 +491,9 @@
                 <span class="sr-only">
                   "Price "
                 "৳1,200"
-            <span aria-hidden="true" class="product-card-action sf-button" data-card-action-hint="true" data-full="" data-size="sm" data-theme-component="button" data-variant="secondary">
-              "View product"
-        <div class="product-card" data-action="full" data-fit="contain" data-surface="hairline" data-theme-component="product-card">
-          <div class="product-card-media">
-            <img alt="Product p19" class="product-card-photo" decoding="async" height="500" loading="lazy" sizes="(min-resolution: 2.5dppx) and (max-width: 335px) calc(66.6vw - 21.312px), (min-resolution: 2.5dppx) and (max-width: 491px) calc(33.3vw - 13.32px), (min-resolution: 2.5dppx) and (max-width: 639px) calc(22.19778vw - 10.656px), (max-width: 335px) calc(100vw - 32px), (max-width: 491px) calc(50vw - 20px), (max-width: 639px) calc(33.33vw - 16px), (max-width: 1023px) calc(33.33vw - 21px), (max-width: 1280px) calc(33.33vw - 123px), (max-width: 1422px) 300px, (max-width: 1508px) calc(30vw - 126px), (max-width: 1599px) calc(22.5vw - 99px), 261px" src="https://cdn.shop.test/products/p19.jpg" width="400">
+        <div class="product-card" data-action="quick-add" data-grid="shelf" data-theme-component="product-card">
+          <div class="product-card-media product-photo-frame">
+            <img alt="Product p19" class="photo product-card-photo" decoding="async" height="400" loading="lazy" sizes="(min-resolution: 2.5dppx) and (max-width: 615px) calc(33.3vw - 10.656px), (min-resolution: 2.5dppx) and (max-width: 639px) calc(22.19778vw - 8.658px), (max-width: 615px) calc(50vw - 16px), (max-width: 639px) calc(33.33vw - 13px), (max-width: 959px) calc(33.33vw - 24px), (max-width: 1023px) calc(25vw - 21px), (max-width: 1255px) calc(33.33vw - 125px), (max-width: 1439px) calc(25vw - 98px), 262px" src="https://cdn.shop.test/products/p19.jpg" width="400">
           <div class="product-card-body">
             <h3 class="product-card-name">
               <a class="product-card-link" href="/products/product-p19">
@@ -539,11 +503,9 @@
                 <span class="sr-only">
                   "Price "
                 "৳1,200"
-            <span aria-hidden="true" class="product-card-action sf-button" data-card-action-hint="true" data-full="" data-size="sm" data-theme-component="button" data-variant="secondary">
-              "View product"
-        <div class="product-card" data-action="full" data-fit="contain" data-surface="hairline" data-theme-component="product-card">
-          <div class="product-card-media">
-            <img alt="Product p20" class="product-card-photo" decoding="async" height="500" loading="lazy" sizes="(min-resolution: 2.5dppx) and (max-width: 335px) calc(66.6vw - 21.312px), (min-resolution: 2.5dppx) and (max-width: 491px) calc(33.3vw - 13.32px), (min-resolution: 2.5dppx) and (max-width: 639px) calc(22.19778vw - 10.656px), (max-width: 335px) calc(100vw - 32px), (max-width: 491px) calc(50vw - 20px), (max-width: 639px) calc(33.33vw - 16px), (max-width: 1023px) calc(33.33vw - 21px), (max-width: 1280px) calc(33.33vw - 123px), (max-width: 1422px) 300px, (max-width: 1508px) calc(30vw - 126px), (max-width: 1599px) calc(22.5vw - 99px), 261px" src="https://cdn.shop.test/products/p20.jpg" width="400">
+        <div class="product-card" data-action="quick-add" data-grid="shelf" data-theme-component="product-card">
+          <div class="product-card-media product-photo-frame">
+            <img alt="Product p20" class="photo product-card-photo" decoding="async" height="400" loading="lazy" sizes="(min-resolution: 2.5dppx) and (max-width: 615px) calc(33.3vw - 10.656px), (min-resolution: 2.5dppx) and (max-width: 639px) calc(22.19778vw - 8.658px), (max-width: 615px) calc(50vw - 16px), (max-width: 639px) calc(33.33vw - 13px), (max-width: 959px) calc(33.33vw - 24px), (max-width: 1023px) calc(25vw - 21px), (max-width: 1255px) calc(33.33vw - 125px), (max-width: 1439px) calc(25vw - 98px), 262px" src="https://cdn.shop.test/products/p20.jpg" width="400">
           <div class="product-card-body">
             <h3 class="product-card-name">
               <a class="product-card-link" href="/products/product-p20">
@@ -553,23 +515,11 @@
                 <span class="sr-only">
                   "Price "
                 "৳1,200"
-            <span aria-hidden="true" class="product-card-action sf-button" data-card-action-hint="true" data-full="" data-size="sm" data-theme-component="button" data-variant="secondary">
-              "View product"
-    <nav aria-label="Pagination" class="flex items-center justify-center my-8" data-catalog-pagination="">
-      <div class="flex gap-1 items-center">
-        <button aria-label="Previous page" class="border border-border/60 h-11 inline-flex items-center justify-center rounded-button text-muted-foreground/40 w-11" disabled="" type="button">
-          <svg aria-hidden="true" class="h-4 w-4" data-dir-icon="" fill="none" height="24" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" stroke="currentColor" viewBox="0 0 24 24" width="24">
-            <path d="m15 18-6-6 6-6">
-        <a aria-current="page" aria-label="Page 1" class="bg-primary border border-primary font-medium h-11 inline-flex items-center justify-center min-w-11 rounded-button text-primary-foreground text-sm transition-colors" href="/search?q=linen">
-          "1"
-        <a aria-label="Page 2" class="border border-border font-medium h-11 hover:bg-muted inline-flex items-center justify-center max-[389px]:hidden min-w-11 rounded-button text-foreground text-sm transition-colors" href="/search?page=2&q=linen">
-          "2"
-        <a aria-label="Page 3" class="border border-border font-medium h-11 hover:bg-muted inline-flex items-center justify-center max-[389px]:hidden min-w-11 rounded-button text-foreground text-sm transition-colors" href="/search?page=3&q=linen">
-          "3"
-        <span class="hidden items-center max-[389px]:inline-flex px-1 text-muted-foreground text-sm">
-          "of 3"
-        <a aria-label="Next page" class="border border-border h-11 hover:bg-muted inline-flex items-center justify-center rounded-button text-foreground transition-colors w-11" data-catalog-next="" href="/search?page=2&q=linen">
-          <svg aria-hidden="true" class="h-4 w-4" data-dir-icon="" fill="none" height="24" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" stroke="currentColor" viewBox="0 0 24 24" width="24">
-            <path d="m9 18 6-6-6-6">
+    <div data-catalog-paging="load-more">
+      <div class="flex flex-col gap-3 items-center my-8" data-catalog-load-more-block="">
+        <p aria-live="polite" class="text-muted-foreground text-sm" data-catalog-progress="" data-count-many="{total} products" data-count-one="{total} product" data-from="1" data-progress-many="Showing {from}–{to} of {total} products" data-progress-one="Showing {from}–{to} of {total} product" data-to="20" data-total="50">
+          "Showing 1–20 of 50 products"
+        <a class="bg-background border border-border font-semibold hover:bg-muted inline-flex items-center justify-center min-h-11 px-6 rounded-button text-foreground text-sm transition-colors" data-catalog-load-more="" data-loading-label="Loading…" href="/search?page=2&q=linen">
+          "Load more"
 <div class="listing-wait" data-listing-wait="Loading…">
   <span class="sr-only" role="status">

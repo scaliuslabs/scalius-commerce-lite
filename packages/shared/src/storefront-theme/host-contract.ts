@@ -21,9 +21,13 @@ export const STOREFRONT_HOST_CSS_VARIABLES = [
   "--theme-font-body", "--theme-font-heading", "--theme-heading-weight", "--theme-heading-tracking",
   "--theme-text-banner", "--theme-text-page", "--theme-text-product", "--theme-text-section",
   "--theme-text-price", "--theme-text-group", "--theme-text-body", "--theme-text-small", "--theme-text-badge",
+  // The line height of each role: taller where the page or the element is in Bangla (`lang="bn"`).
+  "--theme-line-banner", "--theme-line-page", "--theme-line-product", "--theme-line-section",
+  "--theme-line-price", "--theme-line-group", "--theme-line-body", "--theme-line-small", "--theme-line-badge",
   // Shape and size: `--radius` is a control's corner.
   "--radius", "--theme-card-radius", "--theme-sheet-radius", "--theme-button-radius", "--theme-container-width",
   "--theme-gutter-phone", "--theme-gutter-tablet", "--theme-gutter-desktop", "--theme-grid-gap-phone", "--theme-grid-gap-tablet", "--theme-grid-gap-desktop",
+  "--theme-section-gap-phone", "--theme-section-gap-desktop",
   "--theme-image-ratio",
   // Surfaces and the colour roles beyond the palette.
   "--theme-header-background", "--theme-header-foreground", "--theme-sale", "--theme-success", "--theme-warning", "--theme-rating",

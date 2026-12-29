@@ -8,7 +8,7 @@
 /* Lines, not cards: the photo whole on the shop's light table, a rule between two products. */
 [data-private="cart-drawer"] [data-part="line"] { padding: 1rem 0; border-width: 0 0 1px; border-color: var(--n-line); border-radius: 0; background: none; box-shadow: none; }
 [data-private="cart-drawer"] [data-part="line-image"] { inline-size: 4.5rem; block-size: auto; aspect-ratio: var(--theme-image-ratio, 4 / 5); border: 0; border-radius: 0; background: var(--n-table); isolation: isolate; }
-[data-private="cart-drawer"] :is([data-part="line-image"], [data-part="drawer-recommendations"] li) img { background: none; object-fit: var(--theme-image-fit, contain); mix-blend-mode: multiply; filter: brightness(1.05); }
+[data-private="cart-drawer"] :is([data-part="line-image"], [data-part="drawer-recommendations"] li) img { background: none; object-fit: contain; mix-blend-mode: multiply; filter: brightness(1.05); }
 [data-private="cart-drawer"] [data-part="line-title"] { font-size: var(--n-16); font-weight: 400; line-height: 1.4; }
 [data-private="cart-drawer"] [data-part="line-details"] { font-size: var(--n-14); }
 [data-private="cart-drawer"] [data-part="line-price"] { font-size: var(--n-16); font-weight: 600; }
