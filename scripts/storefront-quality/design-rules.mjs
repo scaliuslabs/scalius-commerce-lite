@@ -14,6 +14,8 @@ export const DESIGN_RULES = {
   "lines-touch": { fails: true, says: "The lines of a text touch: the script needs a taller line." },
   "long-lines": { fails: true, says: "Lines are too long to read comfortably (over 95 letters)." },
   "stray-mark": { fails: true, says: "A badge or a dot is not on its own control." },
+  "tight-line": { fails: true, says: "Words touch a line drawn above or below them." },
+  "sliver": { fails: true, says: "A thin strip of another ground shows between two bands." },
   "small-target": { fails: true, says: "A control is smaller than a thumb (44 px) on a phone." },
   "uneven-row": { fails: true, says: "Controls in one row have different heights or sit at different heights." },
   "uneven-baseline": { fails: true, says: "Words side by side do not stand on one line." },
@@ -23,11 +25,12 @@ export const DESIGN_RULES = {
   "contrast": { fails: true, says: "Words, an icon or a field's edge do not stand out from what lies behind them." },
   "focus-ring": { fails: true, says: "The keyboard focus is missing, cut off or hard to see." },
   "two-next-steps": { fails: true, says: "More than one filled main button competes on one screen." },
-  "next-step-hidden": { fails: true, says: "A product's price or buy button is not on the first phone screen." },
+  "next-step-hidden": { fails: true, says: "The price and buy button of a product, or the button of a page's opening, is not on the first phone screen." },
   "layout-shift": { fails: true, says: "The page jumps while it loads or changes." },
   "covered": { fails: true, says: "A sticky bar covers what the buyer went to." },
   "corners": { fails: true, says: "A corner does not fit the corner around it." },
   "hole": { fails: true, says: "A large empty hole stands in the page." },
+  "cut-photo": { fails: true, says: "A product's own photo is cut although the theme shows photos whole." },
   "stretched-photo": { fails: true, says: "A photo is stretched out of its shape." },
 };
 
@@ -389,6 +392,66 @@ export function measureDesign({ touch, page, state, focusOnly = false }) {
     if (gap > 1 || (near > 4 && /^\s*\p{N}+\+?\s*$/u.test(el.textContent ?? ""))) add("stray-mark", el, `The mark stands ${round(Math.max(gap, near))} px away from what it marks ("${words(holder)}").`, box);
   }
 
+  // A label on a photo lies on the photo that is drawn, not on the air beside it (unless its frame is a ground of its own).
+  for (const image of document.querySelectorAll("img")) {
+    const style = styleOf(image);
+    if (style.objectFit !== "contain" || !image.naturalWidth || !seen(image)) continue;
+    const box = boxOf(image);
+    if (box.w < 80) continue;
+    let frame = image.parentElement;
+    while (frame && styleOf(frame).position === "static") frame = frame.parentElement;
+    let grounded = paints(image);
+    for (let node = image.parentElement; node && frame?.contains(node); node = node.parentElement) grounded ||= paints(node);
+    if (!frame || grounded) continue;
+    const scale = Math.min(box.w / image.naturalWidth, box.h / image.naturalHeight);
+    const [w, h] = [image.naturalWidth * scale, image.naturalHeight * scale];
+    const drawn = { l: (box.l + box.r - w) / 2, r: (box.l + box.r + w) / 2, t: (box.t + box.b - h) / 2, b: (box.t + box.b + h) / 2 };
+    for (const mark of frame.children) {
+      if (mark.contains(image) || styleOf(mark).position !== "absolute" || !seen(mark) || !paints(mark) || boxOf(mark).w > box.w * 0.6) continue;
+      const own = boxOf(mark);
+      const out = Math.max(drawn.l - own.l, own.r - drawn.r, drawn.t - own.t, own.b - drawn.b);
+      if (out > 4 && own.b > box.t && own.t < box.b) add("stray-mark", mark, `The label hangs ${round(out)} px beside the photo that is drawn.`, own);
+    }
+  }
+
+  // ── tight-line ──
+  const rules = [...document.querySelectorAll("body *")].filter((el) => !el.matches("svg *") && seen(el) && !/^inline$/.test(styleOf(el).display)).flatMap((el) => {
+    const style = styleOf(el);
+    const box = boxOf(el);
+    if (box.w < 40) return [];
+    const sides = [];
+    if (edgeWidth(style, "Top") > 0) sides.push({ el, y0: box.t, y1: box.t + edgeWidth(style, "Top"), l: box.l, r: box.r, layer: layerOf(el) });
+    if (edgeWidth(style, "Bottom") > 0) sides.push({ el, y0: box.b - edgeWidth(style, "Bottom"), y1: box.b, l: box.l, r: box.r, layer: layerOf(el) });
+    return sides;
+  });
+  const tight = new Set();
+  for (const text of texts) for (const { part } of text.visible) {
+    if (part.h < 6 || part.w < 12) continue;
+    // A list that scrolls passes under the bar around it.
+    const scroller = clipsOf(text.el).find((el) => /auto|scroll/.test(styleOf(el).overflowY));
+    for (const rule of rules) {
+      if (rule.layer !== text.layer || (scroller && (rule.el === scroller || !scroller.contains(rule.el))) || rule.r < part.l + 4 || rule.l > part.r - 4) continue;
+      const gap = rule.y0 >= part.b - 1 ? rule.y0 - part.b : part.t >= rule.y1 - 1 ? part.t - rule.y1 : null;
+      if (gap === null || gap >= 4) continue;
+      const key = `${origin(text.el)}|${origin(rule.el)}`;
+      if (tight.has(key)) continue;
+      tight.add(key);
+      add("tight-line", text.el, `"${text.text.slice(0, 40)}" stands ${round(Math.max(0, gap))} px from the line of ${origin(rule.el)}.`, { l: part.l, r: part.r, t: Math.min(part.t, rule.y0), b: Math.max(part.b, rule.y1) });
+    }
+  }
+
+  // ── sliver ──
+  if (!front) {
+    const bands = [...document.querySelectorAll("main, main *, footer, header")].filter((el) => seen(el) && boxOf(el).w >= W - 2 && boxOf(el).h > 48 && rgba(styleOf(el).backgroundColor)[3] > 0.95 && !/fixed|sticky/.test(styleOf(el).position)).map((el) => ({ el, box: boxOf(el), fill: rgba(styleOf(el).backgroundColor) })).sort((a, b) => a.box.t - b.box.t);
+    for (let i = 1; i < bands.length; i += 1) {
+      const [a, b] = [bands[i - 1], bands[i]];
+      const gap = b.box.t - a.box.b;
+      if (gap < 1 || gap >= 24 || contrast(a.fill, b.fill) > 1.02) continue;
+      const between = groundOf(b.el.parentElement);
+      if (between && contrast(between, a.fill) > 1.02) add("sliver", b.el, `${round(gap)} px of another ground between two bands of one.`, { l: 0, r: W, t: a.box.b, b: b.box.t });
+    }
+  }
+
   // ── small-target ──
   const targetBox = (el) => {
     let box = boxOf(el);
@@ -532,13 +595,16 @@ export function measureDesign({ touch, page, state, focusOnly = false }) {
     const fill = rgba(styleOf(el).backgroundColor);
     return fill[3] > 0.9 && near(fill, primary) && box.h >= 36 && box.w >= 72 && /\p{L}/u.test(el.textContent ?? "")
       && box.t >= scrollY && box.b <= scrollY + H && onTop(el, (box.l + box.r) / 2, (box.t + box.b) / 2) === true
-      && !el.closest("header,nav,[role=tablist],[role=radiogroup],[aria-label*=agination],[data-buy-part=options]") && !el.matches("[role=radio],[aria-pressed],[aria-current]");
+      && !el.closest("nav,[role=tablist],[role=radiogroup],[aria-label*=agination],[data-buy-part=options]") && !el.matches("[role=radio],[aria-pressed],[aria-current]");
   });
   // The same button on every card of a list is one step.
   const steps = filled.filter((el) => {
     const card = el.closest("li,article,[data-product-card],.product-card,.noor-card");
     return !card || [...(card.parentElement?.children ?? [])].filter((other) => other.tagName === card.tagName).length < 2;
   });
+  // The header's button beside the page's own is one too many only when it says the same.
+  const said = (el) => words(el).toLocaleLowerCase();
+  steps.splice(0, steps.length, ...steps.filter((el) => !el.closest("header") || steps.some((other) => other !== el && said(other) === said(el))));
   if (steps.length > 1) add("two-next-steps", steps[1], `"${steps.map(words).join('", "')}" are all filled on one screen.`, visiblePart(boxOf(steps[1]), steps[1]));
 
   // ── next-step-hidden ──
@@ -546,6 +612,14 @@ export function measureDesign({ touch, page, state, focusOnly = false }) {
     const price = texts.find((text) => text.size >= 16 && /[৳$€£]\s?[\d,০-৯٠-٩]/.test(text.text) && text.visible.some(({ part }) => part.b <= H && onTop(text.el, (part.l + part.r) / 2, (part.t + part.b) / 2) === true));
     const buy = controls.find((el) => el.closest("[data-buy-part=actions],[data-sx-buy=ctas],[data-sticky-buy],[data-product-buy-form]") && el.matches("button,a") && boxOf(el).w > 90 && /\p{L}/u.test(el.textContent ?? "") && boxOf(el).b <= H + 1 && onTop(el, middleOf(el), (boxOf(el).t + boxOf(el).b) / 2) === true && !el.closest("[data-buy-part=options],fieldset"));
     if (!price || !buy) add("next-step-hidden", document.querySelector("main") ?? document.body, `The first ${W} x ${H} px screen shows ${price ? "the price but no button to buy" : buy ? "the button to buy but no price" : "neither the price nor a button to buy"}.`, { l: 0, t: 0, r: W, b: H });
+  }
+
+  if ((page === "home" || page === "landing") && touch && state === "top" && scrollY < 2) {
+    // An opening with a photo and a button: the button is why it is there.
+    const opening = [...document.querySelectorAll("main section, main [data-section-id]")].find((el) => seen(el) && boxOf(el).h > 80);
+    const photo = opening && [...opening.querySelectorAll("img,video")].some((el) => seen(el) && boxOf(el).w > W * 0.7 && boxOf(el).h > 150);
+    const button = photo && controls.find((el) => opening.contains(el) && el.matches("a,button") && paints(el) && boxOf(el).h >= 36 && boxOf(el).h < 80 && /\p{L}/u.test(el.textContent ?? ""));
+    if (button && boxOf(button).b > H + 1) add("next-step-hidden", button, `The opening's button "${words(button)}" ends ${Math.round(boxOf(button).b - H)} px below the first ${W} x ${H} px screen.`);
   }
 
   // ── corners ──
@@ -588,6 +662,17 @@ export function measureDesign({ touch, page, state, focusOnly = false }) {
       if (t - end > limit) add("hole", main, `${Math.round(t - end)} px of nothing.`, { l: 0, t: end, r: W, b: t });
       end = Math.max(end, b);
     }
+  }
+
+  // ── cut-photo ──
+  const whole = getComputedStyle(root).getPropertyValue("--theme-image-fit").trim() === "contain";
+  for (const image of whole ? document.querySelectorAll("main img") : []) {
+    if (!seen(image) || styleOf(image).objectFit !== "cover" || !image.naturalWidth || !/\/(?:product|tall|flat)-/.test(image.currentSrc)) continue;
+    const box = boxOf(image);
+    // A thumbnail or a tile may be cut to its square; the photo a buyer judges the product by may not.
+    if (box.w < Math.min(W * 0.55, 320) || image.closest("li,article,[data-product-card]")) continue;
+    const shown = Math.min(box.w / box.h, image.naturalWidth / image.naturalHeight) / Math.max(box.w / box.h, image.naturalWidth / image.naturalHeight);
+    if (shown < 0.92) add("cut-photo", image, `Shows ${Math.round(shown * 100)}% of the photo.`);
   }
 
   // ── stretched-photo ──
