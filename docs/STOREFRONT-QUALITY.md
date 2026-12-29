@@ -73,7 +73,7 @@ A state is reached as a buyer reaches it (`states.mjs`): scrolled past the first
 | `off-scale`, `too-many-styles` | A text size outside the theme's scale; more than 7 sizes or 4 weights on one screen |
 | `contrast`, `focus-ring` | Words under 4.5:1 (large ones, icons and the edge of an empty field under 3:1); a focus ring missing, under 3:1 or cut off |
 | `two-next-steps`, `next-step-hidden` | Two filled main buttons on one screen; a product's price and buy button, or the button of a page's opening, not on the first phone screen |
-| `layout-shift`, `covered` | The page moves by more than 0.05 while it loads; a bar covers what has the focus or what a link on the page leads to |
+| `layout-shift`, `covered` | The page moves by more than 0.05 while it loads, or by over 1 px in itself while the buyer scrolls; a bar covers what has the focus or what a link on the page leads to |
 | `corners`, `hole`, `cut-photo`, `stretched-photo` | A corner that does not fit the one around it; 140 px (a computer: 200) of nothing; a product's own photo cut or stretched |
 | `silent-setting` | A choice in the settings leaves every page as it was, at 360 and 1280 px. `SEEN_IN_TIME` in `pairs.mjs` names what a still page cannot show |
 

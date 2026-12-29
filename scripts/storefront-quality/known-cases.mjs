@@ -4,7 +4,7 @@
 // misses its bad page or reports a good one. A new rule starts here, and a
 // false alarm on a real page becomes a good page here.
 import { CLS_INIT } from "../quality-shared/page-checks.mjs";
-import { DESIGN_RULES, measureDesign, measureFocus, pageFingerprint } from "./design-rules.mjs";
+import { DESIGN_RULES, measureDesign, measureFocus, measureScrollJump, pageFingerprint } from "./design-rules.mjs";
 import { contrastFindings } from "./pixel-rules.mjs";
 
 const BASE = `<style>
@@ -19,6 +19,9 @@ const colours = (width) => `<fieldset style="border:0;padding:0;margin:0;display
 const words = "Woven on a pit loom over three weeks by families in Narayanganj, each piece is a little different from the next one.";
 
 const TALL_PHOTO = `<img alt="" style="width:100%;height:100%;object-fit:contain" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='600'%3E%3Crect width='300' height='600' fill='%23cbd'/%3E%3C/svg%3E">`;
+
+/** A sticky header that shrinks on scroll, with this style once it has: it keeps the page still only when it gives back what it lost. */
+const SHRINKING = (style) => page(`<header id="bar" style="position:sticky;top:0;height:68px;margin:0;background:#fff"></header><h1 style="font-size:28px">Orders</h1>${`<p>${words}</p>`.repeat(12)}<script>addEventListener("scroll",()=>{bar.style.cssText+=scrollY>40?";${style}":";height:68px;margin-bottom:0"})</script>`);
 
 /** `silent-setting` compares two pages: what a changed setting draws, beside the page without the change. */
 export const SILENT_CASES = {
@@ -99,8 +102,8 @@ export const KNOWN_CASES = {
   },
   "layout-shift": {
     shift: true,
-    bad: [page(`<p id="late">Price</p><div style="height:300px;background:#dde">Photo</div><script>setTimeout(()=>{late.style.height="160px"},120)</script>`)],
-    good: [page(`<p id="late">Price</p><div style="height:300px;background:#dde">Photo</div><script>setTimeout(()=>{late.style.opacity=".9"},120)</script>`)],
+    bad: [page(`<p id="late">Price</p><div style="height:300px;background:#dde">Photo</div><script>setTimeout(()=>{late.style.height="160px"},120)</script>`), SHRINKING("height:56px")],
+    good: [page(`<p id="late">Price</p><div style="height:300px;background:#dde">Photo</div><script>setTimeout(()=>{late.style.opacity=".9"},120)</script>`), SHRINKING("height:56px;margin-bottom:28px"), page(`<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start"><div>${`<p>${words}</p>`.repeat(6)}</div><section style="position:sticky;top:16px"><h2>Total</h2></section></div>`)],
   },
   "covered": {
     focus: true,
@@ -154,7 +157,7 @@ export async function runKnownCases() {
         measured.scrollY = 0;
         const rules = new Set([...measured.findings, ...await contrastFindings(page, measured)].map((finding) => finding.rule));
         if (focus) { await page.keyboard.press("Tab"); for (const finding of await page.evaluate(measureFocus, {})) rules.add(finding.rule); }
-        if (shift && (await page.evaluate(() => window.__galleryCls)) > 0.05) rules.add("layout-shift");
+        if (shift && ((await page.evaluate(() => window.__galleryCls)) > 0.05 || (await page.evaluate(measureScrollJump)) !== null)) rules.add("layout-shift");
         drawn += 1;
         if (rules.has(rule) !== expected) wrong.push(`${rule}: ${expected ? "missed its bad page" : "reports its good page"} ${index + 1}`);
         // A good page is good by every rule.
