@@ -457,7 +457,8 @@ const CART_STYLES: Record<string, PrivateStyleSpec> = {
   "line-price": { selector: '[data-part="line-price"]', tokens: ["text", "muted", "font", "weight", "size", "align"], kind: "text", surface: "under", ink: "foreground", item: "line", part: "price" },
   "line-quantity": { selector: '[data-part="line-quantity"]', tokens: ["background", "text", "border", "border-width", "border-style", "radius", "ring"], kind: "control", surface: "under", ink: "foreground", item: "line", part: "quantity", boundary: "edge" },
   "line-remove": { selector: '[data-part="line-remove"]', tokens: ["text", "size", "weight", "radius", "ring"], kind: "control", surface: "under", ink: "muted-foreground", item: "line", part: "remove" },
-  "fold-toggle": { selector: '[data-part="fold-toggle"]', tokens: ["background", "text", "border", "border-width", "radius", "shadow", "ring"], kind: "control", surface: "background", ink: "foreground", layout: "fold", boundary: "edge" },
+  // A theme's own fold, and the store's: a long cart's lines, one row over the form on a phone.
+  "fold-toggle": { selector: '[data-part="fold-toggle"]', tokens: ["background", "text", "border", "border-width", "radius", "shadow", "ring"], kind: "control", surface: "background", ink: "foreground", layout: "fold", on: "lines", boundary: "edge" },
   ...privateSummaryStyles({ rows: { size: 14, weight: 500 }, total: { size: 20, weight: 600 }, label: { size: 14, weight: 600 }, over: { "line-price": ["size"] }, apps: ["cart.page.summary"] }),
   "details-form": { selector: '[data-part="details-form"]', tokens: [...BOX_TOKENS], kind: "box", surface: "background", ink: "foreground", part: "details", targets: ["checkout.contact.after", "checkout.delivery.after"] },
   "section-heading": { selector: ':is([data-part="contact"],[data-part="delivery"]) h2', tokens: [...TEXT_TOKENS], kind: "text", surface: "under", ink: "foreground", on: "details-form" },
@@ -484,7 +485,7 @@ const CART_PAGE: PrivatePageSpec = {
     notices: part(true, ["notice"]),
     // Its heading (with the theme's intro under it and the way back to the store) inside the card (`heading-inside`),
     // or above it on what the card stands on, in `lines-header` (`heading-above`).
-    lines: part(true, ["lines", "lines-header", "lines-heading", "lines-intro", "lines-loading", "lines-list", "lines-undo", "cart-empty", "cart-empty-icon"], null, ["heading-inside", "heading-above"]),
+    lines: part(true, ["lines", "lines-header", "lines-heading", "lines-intro", "lines-loading", "lines-list", "lines-undo", "fold-toggle", "fold-body", "cart-empty", "cart-empty-icon"], null, ["heading-inside", "heading-above"]),
     // Its money rows carry `data-summary-row` (items, subtotal, add-on, delivery, discount, tax, total), as on every surface;
     // the theme's heading over them (`summary-heading`, only when set), an Items row first (`with-items`), the total's
     // label apart from its amount (`summary-total-label`); an add-on row with the app's lines under it opens to them

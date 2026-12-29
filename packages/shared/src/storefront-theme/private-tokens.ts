@@ -703,6 +703,9 @@ function placesOf(spec: PrivatePageSpec, tokens: Record<string, Values>, context
     if (targets.length > 0) ui(targets, key);
     for (const [name, style] of styles) {
       if (style.on !== key || style.absolute) continue;
+      // What only the store's own page draws there (a long cart's lines folded over the form): under a theme's
+      // arrangement it is in that layout's place, or nowhere.
+      if (style.layout && context.layout !== spec.layout) continue;
       // Under this variant of its part, its element sits outside the part's box, on what the part stands on.
       const out = beside !== undefined && variant !== undefined && style.outside?.includes(variant) === true;
       place(name, style, out ? beside! : key);

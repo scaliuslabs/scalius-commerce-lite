@@ -11,7 +11,7 @@ The contract a test pins: a renamed or removed part, hook or label fails the sto
 ```text
 cart root data-private=cart frames=standard|narrow
 cart part notices mandatory hooks=notice
-cart part lines mandatory variants=heading-inside|heading-above hooks=lines,lines-header,lines-heading,lines-intro,lines-loading,lines-list,lines-undo,cart-empty,cart-empty-icon
+cart part lines mandatory variants=heading-inside|heading-above hooks=lines,lines-header,lines-heading,lines-intro,lines-loading,lines-list,lines-undo,fold-toggle,fold-body,cart-empty,cart-empty-icon
 cart part summary mandatory variants=totals|with-items hooks=summary,summary-heading,summary-validation,summary-total-label,add-on-details,add-on-detail
 cart part discount hooks=discount
 cart part details mandatory hooks=details,details-sign-in,details-form,contact,delivery,field-label,details-errors,dock,details-submit,legal

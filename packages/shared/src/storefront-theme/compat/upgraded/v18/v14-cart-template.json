@@ -306,10 +306,6 @@
      "layout": [
       {
        "type": "part",
-       "part": "progress"
-      },
-      {
-       "type": "part",
        "part": "notices"
       },
       {
@@ -317,44 +313,38 @@
        "layout": "stack",
        "children": [
         {
+         "type": "part",
+         "part": "lines"
+        },
+        {
+         "type": "part",
+         "part": "details"
+        },
+        {
          "type": "layout",
          "layout": "stack",
          "children": [
           {
-           "type": "layout",
-           "layout": "fold",
-           "children": [
-            {
-             "type": "part",
-             "part": "lines"
-            },
-            {
-             "type": "part",
-             "part": "summary"
-            },
-            {
-             "type": "part",
-             "part": "discount"
-            },
-            {
-             "type": "target",
-             "target": "cart.page.summary"
-            }
-           ]
+           "type": "part",
+           "part": "discount"
+          },
+          {
+           "type": "part",
+           "part": "summary"
+          },
+          {
+           "type": "target",
+           "target": "cart.page.summary"
           },
           {
            "type": "target",
            "target": "cart.page.below"
-          },
-          {
-           "type": "part",
-           "part": "empty"
           }
          ]
         },
         {
          "type": "part",
-         "part": "details"
+         "part": "empty"
         }
        ]
       }
