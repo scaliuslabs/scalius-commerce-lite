@@ -526,7 +526,7 @@ export async function validateContextCart(
       credentialEncryptionKey: getCredentialEncryptionKey(c.env as Record<string, unknown>),
     },
   );
-  const presented = presentStorefrontDeliveryPreflight(delivery, decimalPlaces);
+  const presented = presentStorefrontDeliveryPreflight(delivery, decimalPlaces, data.inventoryPool);
   const { ruleErrors, discount, appCart } = await priceCheck(delivery);
   return {
     contextRevision: call.state.row.revision,
@@ -538,12 +538,12 @@ export async function validateContextCart(
     ...await payment(delivery.fulfilment, delivery.address?.countryCode ?? null),
     giftCardIssues,
     ...(discount ? { discount } : {}),
-    ...(delivery.kind && delivery.shippingMethod
+    ...(delivery.kind && presented.shippingMethod
       ? {
         delivery: {
           kind: delivery.kind,
           shippingCharge: presented.shippingCharge,
-          shippingMethod: delivery.shippingMethod,
+          shippingMethod: presented.shippingMethod,
           cityName: delivery.cityName,
           zoneName: delivery.zoneName,
           areaName: delivery.areaName,

@@ -79,7 +79,7 @@ export function payingSession(entry: PayingEntry): Record<string, string> {
     scalius_checkout_quote: JSON.stringify({
       quoteFingerprint: PAYING_FINGERPRINT, discounts: [], displayLabel: "VAT", pricesIncludeTax: false, currencyCode: "BDT", decimalPlaces: 2,
       subtotalMinor, subtotalAmount: subtotalMinor / 100, shippingMinor: SHIPPING * 100, shippingAmount: SHIPPING, taxMinor: 0, taxAmount: 0, totalMinor, totalAmount: totalMinor / 100,
-      shippingMethod: { id: "ship_dhaka", name: "Inside Dhaka", description: "1-2 days", baseAmountMinor: SHIPPING * 100, feeWaived: false }, deliveryMethodKind: "delivery", requiresShipping: true,
+      shippingMethod: { id: "ship_dhaka", name: "Inside Dhaka", description: "1-2 days", expectedDelivery: { from: "2027-01-01", by: "2027-01-02" }, baseAmountMinor: SHIPPING * 100, feeWaived: false }, deliveryMethodKind: "delivery", requiresShipping: true,
       items: [quoted(first, 1), quoted(second, 2)], ...payingQuoteFacts(entry, totalMinor),
     }),
     scalius_checkout_data: JSON.stringify({
@@ -140,7 +140,7 @@ function placed(entry: PayingEntry) {
     id: GALLERY_PAYING_ORDER_ID, orderNumber: 1057, invoiceNumber: null, status: facts.status, statusLabel: "Pending", totalAmount: total, paidAmount: paid, balanceDue: balance, shippingCharge: SHIPPING, discountAmount: 0,
     currencyCode: "BDT", currencyDecimalPlaces: 2, subtotalAmountMinor: goods * 100, shippingAmountMinor: SHIPPING * 100, discountAmountMinor: 0, taxAmountMinor: 0, totalAmountMinor: total * 100, taxLabel: "VAT", pricesIncludeTax: false,
     shippingMethodId: "ship_dhaka", shippingMethodName: "Inside Dhaka", shippingMethodDescription: "1-2 days", shippingMethodBaseAmountMinor: SHIPPING * 100, shippingFeeWaived: false, shippingMethodKind: "delivery", requiresShipping: true,
-    paymentStatus: facts.paymentStatus, paymentMethod: "stripe", fulfillmentStatus: "unfulfilled", expectedDelivery: "1-2 days", customerName: bangla(entry) ? "রহিম উদ্দিন" : "Rahim Uddin", customerPhone: "+8801712345678", customerEmail: "rahim@example.test",
+    paymentStatus: facts.paymentStatus, paymentMethod: "stripe", fulfillmentStatus: "unfulfilled", expectedDelivery: { from: "2027-01-01", by: "2027-01-02" }, customerName: bangla(entry) ? "রহিম উদ্দিন" : "Rahim Uddin", customerPhone: "+8801712345678", customerEmail: "rahim@example.test",
     shippingAddress: bangla(entry) ? "বাড়ি ১২, সড়ক ৫" : "House 12, Road 5", city: "dhaka", zone: "dhanmondi", area: null, cityName: bangla(entry) ? "ঢাকা" : "Dhaka", zoneName: bangla(entry) ? "ধানমন্ডি" : "Dhanmondi", areaName: null,
     notes: null, accountLinked: true, createdAt: "2026-09-12T08:00:00.000Z", updatedAt: null,
   };

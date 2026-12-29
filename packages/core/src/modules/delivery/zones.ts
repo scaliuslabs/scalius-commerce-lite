@@ -15,6 +15,7 @@
  * and what it costs.
  */
 import { z } from "zod";
+import { deliveryDaysOf, MAX_DELIVERY_DAYS, type DeliveryDays } from "@scalius/shared/delivery-promise";
 import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
 import { and, asc, eq, inArray, isNull, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { alias, unionAll } from "drizzle-orm/sqlite-core";
@@ -205,6 +206,8 @@ export interface DeliveryRateRow {
     /** Where and when a pickup rate's orders are collected (snapshotted on the order). */
     pickupAddress?: string | null;
     pickupHours?: string | null;
+    deliveryDaysFrom?: number | null;
+    deliveryDaysTo?: number | null;
     /**
      * The regions of the destination countries asked for (a JSON text), read
      * in the statement checkout already runs for the rate: with the location
@@ -243,6 +246,8 @@ export function selectDeliveryRateRowsByIds(
             kind: shippingMethods.kind,
             pickupAddress: shippingMethods.pickupAddress,
             pickupHours: shippingMethods.pickupHours,
+            deliveryDaysFrom: shippingMethods.deliveryDaysFrom,
+            deliveryDaysTo: shippingMethods.deliveryDaysTo,
             destinationRegions: regionKeys.length > 0 ? regionRowsJsonSql(regionKeys) : sql<string | null>`NULL`,
             profileRates: profileRatesJsonSql(),
         })
@@ -265,6 +270,8 @@ export interface ResolvedDeliveryRate {
     kind: DeliveryRateKind;
     name: string;
     description: string | null;
+    /** How many days it takes; null promises nothing. */
+    deliveryDays: DeliveryDays | null;
     /** The fee the order shows: the charge, or the fees a free-over amount waived. */
     baseFeeMinor: number;
     /** What the buyer pays for delivery: each profile's share summed. */
@@ -374,6 +381,7 @@ export function resolveDeliveryRate(input: {
         kind,
         name,
         description,
+        deliveryDays: deliveryDaysOf(rate.deliveryDaysFrom, rate.deliveryDaysTo),
         baseFeeMinor: charge.baseMinor,
         feeMinor: charge.chargeMinor,
         freeOverApplied: charge.waived,
@@ -476,6 +484,8 @@ export interface OfferedDeliveryRate {
     kind: DeliveryRateKind;
     pickupAddress: string | null;
     pickupHours: string | null;
+    /** How many days it takes; null promises nothing. */
+    deliveryDays: DeliveryDays | null;
     isActive: boolean;
     sortOrder: number;
     createdAt: Date | null;
@@ -534,6 +544,8 @@ export async function listDeliveryRatesForDestination(
             kind: shippingMethods.kind,
             pickupAddress: shippingMethods.pickupAddress,
             pickupHours: shippingMethods.pickupHours,
+            deliveryDaysFrom: shippingMethods.deliveryDaysFrom,
+            deliveryDaysTo: shippingMethods.deliveryDaysTo,
             isActive: shippingMethods.isActive,
             sortOrder: shippingMethods.sortOrder,
             createdAt: shippingMethods.createdAt,
@@ -551,8 +563,9 @@ export async function listDeliveryRatesForDestination(
         .where(and(...conditions))
         .orderBy(asc(shippingMethods.sortOrder), asc(shippingMethods.name));
     const facts = deliveryCoverageFactsFromText(rows[0]?.coverage);
-    return rows.map(({ coverage: _coverage, ...row }) => ({
+    return rows.map(({ coverage: _coverage, deliveryDaysFrom, deliveryDaysTo, ...row }) => ({
         ...row,
+        deliveryDays: deliveryDaysOf(deliveryDaysFrom, deliveryDaysTo),
         countries: row.zoneId ? zoneCountryCoverage(row.zoneId, facts) : [],
         // NULL (no profile rates) skips the column decoder.
         profileRates: row.profileRates ?? [],
@@ -616,6 +629,8 @@ export interface ShippingZoneView {
         description: string | null;
         pickupAddress: string | null;
         pickupHours: string | null;
+        /** How many days it takes; null promises nothing. */
+        deliveryDays: DeliveryDays | null;
         isActive: boolean;
         /** The shipping profiles' own rates behind this option. */
         profileRates: ProfileRateRow[];
@@ -673,6 +688,7 @@ function presentZones([zones, regions, locations, rates, profileRates, pickup]: 
             description: rate.description,
             pickupAddress: rate.pickupAddress,
             pickupHours: rate.pickupHours,
+            deliveryDays: deliveryDaysOf(rate.deliveryDaysFrom, rate.deliveryDaysTo),
             isActive: rate.isActive,
             profileRates: profileRates.filter((band) => band.methodId === rate.id).map((band) => ({
                 profileId: band.profileId,
@@ -740,6 +756,8 @@ export interface DeliveryRateInput {
     fallbackFeeMinor?: number | null;
     freeOverMinor?: number | null;
     description?: string | null;
+    /** How many days it takes (deliveries only); null promises nothing. */
+    deliveryDays?: DeliveryDays | null;
     isActive?: boolean;
 }
 
@@ -778,6 +796,7 @@ interface ParsedRate {
     fallbackFeeMinor: number | null;
     freeOverMinor: number | null;
     description: string | null;
+    deliveryDays: DeliveryDays | null;
     isActive: boolean;
 }
 
@@ -795,6 +814,15 @@ export function checkDeliveryAmount(minor: number, currency: StoreCurrency, path
         issues.push({ path, message: priceIncrementMessage(currency.code, currency.priceIncrementMinor) });
     }
     return minor;
+}
+
+/** Whole days, the first not after the last. */
+function checkDeliveryDays(days: DeliveryDays, path: Issue["path"], issues: Issue[]): DeliveryDays {
+    const whole = (value: number) => Number.isInteger(value) && value >= 0 && value <= MAX_DELIVERY_DAYS;
+    if (!whole(days.to)) issues.push({ path: [...path, "to"], message: `Enter whole days, ${MAX_DELIVERY_DAYS} or fewer.` });
+    if (!whole(days.from)) issues.push({ path: [...path, "from"], message: `Enter whole days, ${MAX_DELIVERY_DAYS} or fewer.` });
+    else if (days.from > days.to) issues.push({ path: [...path, "from"], message: "The first day can't be after the last." });
+    return { from: days.from, to: days.to };
 }
 
 function parseRates(rates: readonly DeliveryRateInput[], currency: StoreCurrency, issues: Issue[], kind: DeliveryRateKind): ParsedRate[] {
@@ -822,6 +850,7 @@ function parseRates(rates: readonly DeliveryRateInput[], currency: StoreCurrency
         if ((rateService?.length ?? 0) > 128 || (!quoted && rateService)) refuse("rateService", "A fixed charge has no courier service.");
         if (!quoted && rate.fallbackFeeMinor != null) refuse("fallbackFeeMinor", "A fixed charge has no fallback charge.");
         if (rate.feeMinor === undefined) refuse("feeMinor", "Enter a charge.");
+        if (rate.deliveryDays && kind === "pickup") refuse("deliveryDays", "Delivery days are for deliveries. Say when a pickup is ready in its note.");
         return {
             id: rate.id?.trim() || null,
             kind,
@@ -834,6 +863,7 @@ function parseRates(rates: readonly DeliveryRateInput[], currency: StoreCurrency
             fallbackFeeMinor: rate.fallbackFeeMinor == null ? null : amount("fallbackFeeMinor"),
             freeOverMinor: rate.freeOverMinor == null ? null : amount("freeOverMinor"),
             description: rate.description?.trim() || null,
+            deliveryDays: rate.deliveryDays && kind === "delivery" ? checkDeliveryDays(rate.deliveryDays, ["rates", index, "deliveryDays"], issues) : null,
             isActive: rate.isActive ?? true,
         };
     });
@@ -939,6 +969,8 @@ function rateWriteStatements(
             fallbackFeeMinor: rate.fallbackFeeMinor,
             freeOverMinor: rate.freeOverMinor,
             description: rate.description,
+            deliveryDaysFrom: rate.deliveryDays?.from ?? null,
+            deliveryDaysTo: rate.deliveryDays?.to ?? null,
             isActive: rate.isActive,
             sortOrder,
         };
@@ -1151,14 +1183,15 @@ function sentRegions(sent: readonly DeliveryZoneRegionInput[] | undefined, store
 
 /** The sent rates (none sent: every stored one), each kept one (`id`) with the fields it leaves out as they are stored; a flat rate has no service or fallback. */
 function withStoredRates(stored: readonly StoredRate[], sent: readonly DeliveryRateInput[] | undefined): DeliveryRateInput[] {
-    if (!sent) return [...stored].sort((left, right) => left.sortOrder - right.sortOrder);
+    const asSent = (rate: StoredRate): DeliveryRateInput => ({ ...rate, deliveryDays: deliveryDaysOf(rate.deliveryDaysFrom, rate.deliveryDaysTo) });
+    if (!sent) return [...stored].sort((left, right) => left.sortOrder - right.sortOrder).map(asSent);
     assertKnownRateIds(sent, stored);
     return sent.map((rate) => {
         const kept = rate.id ? stored.find((row) => row.id === rate.id) : undefined;
         if (!kept) return rate;
         const changes = Object.fromEntries(Object.entries(rate).filter(([, value]) => value !== undefined)) as DeliveryRateInput;
         const flat = (changes.rateSource ?? kept.rateSource) === "flat";
-        return { ...kept, ...(flat ? { rateService: null, fallbackFeeMinor: null } : {}), ...changes };
+        return { ...asSent(kept), ...(flat ? { rateService: null, fallbackFeeMinor: null } : {}), ...changes };
     });
 }
 

@@ -47,12 +47,15 @@ import { queryKeys } from "~/lib/query-keys";
 import { addressCountriesQueryOptions, addressRulesQueryOptions } from "~/lib/api-query-options/address-rules";
 import { countryName } from "~/lib/country-name";
 import { CHECK_ROW, CountryChecklist } from "~/components/admin/shared/CountryChecklist";
-import { formatNumber, useMessages } from "~/i18n";
-import { getStoreRegion, useStoreDefaultsVersion } from "~/lib/store-time-zone";
+import { formatNumber, getLocale, useMessages } from "~/i18n";
+import { getStoreRegion, getStoreTimeZone, useStoreDefaultsVersion } from "~/lib/store-time-zone";
 import { locationMessages } from "~/i18n/location";
 import { settingsMessages } from "~/i18n/settings";
 import { shippingMessages } from "~/i18n/settings-shipping";
 import { cn } from "@scalius/shared/utils";
+import { deliveryPromise, deliveryPromiseText, MAX_DELIVERY_DAYS, suggestDeliveryDays } from "@scalius/shared/delivery-promise";
+import { numberLocale } from "@scalius/shared/locale-format";
+import { formatUnitRange } from "@scalius/shared/locale-words";
 import { PLACE_ADDRESS_COUNTRY, deliveryHierarchyField } from "@scalius/shared/places";
 import { DELIVERY_ZONE_TEMPLATE_FEES } from "@scalius/shared/delivery-zone-templates";
 import type { TreeRowLines } from "~/lib/tree-lines";
@@ -96,6 +99,9 @@ interface RateDraft {
   description: string;
   pickupAddress: string;
   pickupHours: string;
+  /** Days after the order it arrives, at the earliest and at the latest. */
+  daysFrom: string;
+  daysTo: string;
   isActive: boolean;
 }
 
@@ -115,6 +121,8 @@ function toDraft(rate: Rate, currency: string): RateDraft {
     description: rate.description ?? "",
     pickupAddress: rate.pickupAddress ?? "",
     pickupHours: rate.pickupHours ?? "",
+    daysFrom: rate.deliveryDays?.from.toString() ?? "",
+    daysTo: rate.deliveryDays?.to.toString() ?? "",
     isActive: rate.isActive,
   };
 }
@@ -134,16 +142,30 @@ function emptyDraft(kind: Kind = "delivery"): RateDraft {
     description: "",
     pickupAddress: "",
     pickupHours: "",
+    daysFrom: "",
+    daysTo: "",
     isActive: true,
   };
 }
 
-type RateErrorKey = "rateNameRequired" | "feeInvalid" | "feeTooHigh" | "freeOverTooHigh" | "pickupAddressRequired" | "wholeTaka";
+type RateErrorKey = "rateNameRequired" | "feeInvalid" | "feeTooHigh" | "freeOverTooHigh" | "pickupAddressRequired" | "wholeTaka" | "daysInvalid" | "daysBoth" | "daysOrder";
 
 /** A charge as typed; an empty pickup charge means free pickup. */
 function feeOf(rate: RateDraft): number | null {
   if (rate.kind === "delivery" && rate.rateSource !== "flat") return 0;
   return rate.kind === "pickup" && !rate.fee.trim() ? 0 : draftAmount(rate.fee);
+}
+
+/** Whole days as typed; null for anything else. */
+const wholeDays = (text: string): number | null => /^\d{1,3}$/.test(text) && Number(text) <= MAX_DELIVERY_DAYS ? Number(text) : null;
+
+function daysErrors({ kind, daysFrom, daysTo }: RateDraft): Partial<Record<"daysFrom" | "daysTo", RateErrorKey>> {
+  if (kind === "pickup" || (!daysFrom && !daysTo)) return {};
+  const [from, to] = [wholeDays(daysFrom), wholeDays(daysTo)];
+  return {
+    ...(!daysFrom ? { daysFrom: "daysBoth" as const } : from === null ? { daysFrom: "daysInvalid" as const } : to !== null && from > to ? { daysFrom: "daysOrder" as const } : {}),
+    ...(!daysTo ? { daysTo: "daysBoth" as const } : to === null ? { daysTo: "daysInvalid" as const } : {}),
+  };
 }
 
 /**
@@ -154,7 +176,7 @@ function feeOf(rate: RateDraft): number | null {
 export function rateErrors(
   rate: RateDraft,
   wholeTaka = false,
-): Partial<Record<"name" | "fee" | "freeOver" | "fallbackFee" | "pickupAddress", RateErrorKey>> {
+): Partial<Record<"name" | "fee" | "freeOver" | "fallbackFee" | "pickupAddress" | "daysFrom" | "daysTo", RateErrorKey>> {
   const fee = feeOf(rate);
   const freeOver = rate.freeOver.trim() ? draftAmount(rate.freeOver) : null;
   const hasFallback = rate.kind === "delivery" && rate.rateSource !== "flat" && Boolean(rate.fallbackFee.trim());
@@ -176,13 +198,14 @@ export function rateErrors(
         ? { fallbackFee: "feeTooHigh" as const }
         : fallbackFee !== null && fractional(fallbackFee) ? { fallbackFee: "wholeTaka" as const } : {}),
     ...(rate.kind === "pickup" && !rate.pickupAddress.trim() ? { pickupAddress: "pickupAddressRequired" as const } : {}),
+    ...daysErrors(rate),
   };
 }
 
 /** What to fix in a list of charges, each at its own control. */
 function rateProblems(rates: readonly RateDraft[], wholeTaka: boolean, t: ReturnType<typeof useMessages<keyof typeof shippingMessages.en>>): Record<string, string> {
   return Object.fromEntries(rates.flatMap((rate, index) => Object.entries(rateErrors(rate, wholeTaka))
-    .map(([field, error]) => [`rate-${index}-${field}`, t(error, { max: formatNumber(MAX_AMOUNT) })])));
+    .map(([field, error]) => [`rate-${index}-${field}`, t(error, { max: formatNumber(error === "daysInvalid" ? MAX_DELIVERY_DAYS : MAX_AMOUNT) })])));
 }
 
 /** A charge as the API takes it; its zone says whether it is a delivery or a pickup point. */
@@ -199,7 +222,7 @@ export function toRateInput(rate: RateDraft, currency: string): RateInput {
     rateService: calculated ? rate.rateService.trim() || null : null,
     fallbackFeeMinor: calculated ? textMinor(rate.fallbackFee, currency) : null,
     description: rate.description.trim() || null,
-    ...(pickup ? { pickupAddress: rate.pickupAddress.trim(), pickupHours: rate.pickupHours.trim() || null } : {}),
+    ...(pickup ? { pickupAddress: rate.pickupAddress.trim(), pickupHours: rate.pickupHours.trim() || null } : { deliveryDays: rate.daysTo ? { from: Number(rate.daysFrom), to: Number(rate.daysTo) } : null }),
     isActive: rate.isActive,
   };
 }
@@ -225,9 +248,10 @@ const fieldId = (path: string, { rates }: { rates: Record<string, RateDraft> }):
   if (path === "name") return "zone-name";
   if (path === "placeIds" || path === "places") return "zone-places";
   if (path === "countries" || path === "regions" || path.startsWith("regions.")) return "zone-regions";
-  const [list, row, field] = path.split(".");
+  const [list, row, field, part] = path.split(".");
   if (list !== "rates" || !row || !field) return undefined;
-  return `rate-${rates[row] ? rowsOf(rates).indexOf(rates[row]) : row}-${field.replace(/Minor$/, "")}`;
+  const control = field === "deliveryDays" ? part === "from" ? "daysFrom" : "daysTo" : field.replace(/Minor$/, "");
+  return `rate-${rates[row] ? rowsOf(rates).indexOf(rates[row]) : row}-${control}`;
 };
 
 /** Which charge a draft path belongs to. */
@@ -235,6 +259,38 @@ const chargeName = (path: string, { rates }: { rates: Record<string, RateDraft> 
   const [list, row] = path.split(".");
   return list === "rates" && row ? rates[row]?.name : undefined;
 };
+
+/** When it arrives, in days after the order; a note that names days offers them for these fields. */
+function DeliveryDaysFields({ id, rate, onChange }: { id: (field: string) => string; rate: RateDraft; onChange: (patch: Partial<RateDraft>) => void }) {
+  const t = useMessages(shippingMessages);
+  const language = getLocale();
+  const said = rate.daysFrom || rate.daysTo ? null : suggestDeliveryDays(rate.description);
+  const example = rate.daysTo && Object.keys(daysErrors(rate)).length === 0
+    ? deliveryPromise({ from: Number(rate.daysFrom), to: Number(rate.daysTo) }, { at: new Date(), timeZone: getStoreTimeZone() })
+    : null;
+  return (
+    <div className="space-y-2">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <SettingsField id={id("daysFrom")} label={t("daysFrom")}>
+          <NumberTextInput id={id("daysFrom")} integer suffix={t("daysUnit")} value={rate.daysFrom} aria-describedby={id("days-note")} onValueChange={(daysFrom) => onChange({ daysFrom })} />
+        </SettingsField>
+        <SettingsField id={id("daysTo")} label={t("daysTo")}>
+          <NumberTextInput id={id("daysTo")} integer suffix={t("daysUnit")} value={rate.daysTo} aria-describedby={id("days-note")} onValueChange={(daysTo) => onChange({ daysTo })} />
+        </SettingsField>
+      </div>
+      <p id={id("days-note")} className="text-muted-foreground">
+        {example
+          ? t("daysExample", { day: deliveryPromiseText(example, { language, region: getStoreRegion() }) })
+          : t("daysHelp")}
+      </p>
+      {said ? (
+        <Button type="button" variant="outline" size="sm" onClick={() => onChange({ daysFrom: said.from.toString(), daysTo: said.to.toString() })}>
+          {t("daysFromNote", { days: formatUnitRange(said.from, said.to, "day", numberLocale(language, getStoreRegion()), { unitDisplay: "long" }) })}
+        </Button>
+      ) : null}
+    </div>
+  );
+}
 
 function RatesEditor({
   rates,
@@ -345,6 +401,9 @@ function RatesEditor({
                   <Input id={id("pickupHours")} maxLength={120} value={rate.pickupHours} placeholder={t("pickupHoursPlaceholder")} onChange={(event) => update(index, { pickupHours: event.target.value })} />
                 </SettingsField>
               </>
+            ) : null}
+            {rate.kind === "delivery" ? (
+              <DeliveryDaysFields id={id} rate={rate} onChange={(patch) => update(index, patch)} />
             ) : null}
             <SettingsField id={id("description")} label={t("rateDescription")}>
               <Input id={id("description")} maxLength={255} value={rate.description} placeholder={t(words.note)} onChange={(event) => update(index, { description: event.target.value })} />
@@ -976,6 +1035,7 @@ function useRateSummary() {
           rate.name,
           rate.rateSource !== "flat" ? t("calculatedCharge") : rate.feeMinor === 0 ? t("free") : fmtMinor(rate.feeMinor),
           rate.freeOverMinor === null ? null : t("freeOverSummary", { amount: fmtMinor(rate.freeOverMinor) }),
+          rate.deliveryDays ? formatUnitRange(rate.deliveryDays.from, rate.deliveryDays.to, "day", numberLocale(getLocale(), getStoreRegion()), { unitDisplay: "long" }) : null,
           // What buyers are promised, so a merchant sees a promise they did not write.
           rate.description ? `(${rate.description})` : null,
           rate.isActive ? null : t("off"),

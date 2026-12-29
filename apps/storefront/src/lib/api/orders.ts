@@ -1,5 +1,6 @@
 // src/lib/api/orders.ts
 
+import type { DeliveryPromise } from "@scalius/shared/delivery-promise";
 import { apiFetch } from "./transport";
 import { runStorefrontContextStep } from "../checkout/context-session";
 import { checkoutVisit } from "../tracking/checkout-signals";
@@ -195,6 +196,7 @@ export type CartValidationResult = {
       id: string;
       name: string;
       description: string | null;
+      expectedDelivery?: DeliveryPromise | null;
       baseAmountMinor: number;
       feeWaived: boolean;
     };

@@ -7,6 +7,7 @@ import { checkoutText, pageOrderNumber, pagePhone } from "@/lib/checkout-text";
 import { formatOrderPlaces } from "@/lib/account-format";
 import type { CheckoutLanguageData, getOrderReceipt } from "@/lib/api";
 import { formatMoney } from "@/lib/currency";
+import { deliveryMethodNote } from "@/lib/delivery-promise";
 import { placedOrderRows } from "@/lib/placed-order-rows";
 import { orderShowsLineDiscounts } from "@/lib/order-line-discounts";
 import {
@@ -96,7 +97,7 @@ export function orderReceiptView({ order, copy, languageCode, configuredCurrency
     ? ""
     : order.shippingMethodName
     ? [
-        order.shippingMethodDescription,
+        deliveryMethodNote({ description: order.shippingMethodDescription, expectedDelivery: order.expectedDelivery }),
         order.shippingFeeWaived && savedMoneySummary && order.shippingMethodBaseAmountMinor != null
           ? checkoutText(copy.orderReceiptFeeWaivedText, {
               fee: formatReceiptMinor(order.shippingMethodBaseAmountMinor),

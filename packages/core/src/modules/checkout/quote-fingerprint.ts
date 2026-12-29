@@ -46,6 +46,8 @@ export async function buildStorefrontCheckoutQuoteFingerprint(
         shippingMethod.description,
         shippingMethod.baseAmountMinor,
         shippingMethod.feeWaived,
+        // The days, not their dates: a promise the merchant changed is reviewed again, a passed midnight is not.
+        ...(shippingMethod.deliveryDays ? [shippingMethod.deliveryDays.from, shippingMethod.deliveryDays.to] : []),
       ]
       : null,
     lines: quote.lines.map((line, index) => {

@@ -104,6 +104,8 @@ import {
   selectActiveDeliveryLocationRowsByIds,
   selectDeliveryRateRowsByIds,
   deliveryOptionBaseLines,
+  orderDeliveryPromise,
+  withExpectedDelivery,
   priceDeliveryOption,
 } from "../delivery";
 
@@ -293,6 +295,7 @@ export function resolveStorefrontDeliveryPreflightFromRows(
                 id: rate.id,
                 name: rate.name,
                 description: rate.description,
+                deliveryDays: null,
                 baseAmountMinor: rate.baseFeeMinor,
                 feeWaived: rate.freeOverApplied,
             },
@@ -368,6 +371,7 @@ export function resolveStorefrontDeliveryPreflightFromRows(
             id: rate.id,
             name: rate.name,
             description: rate.description,
+            deliveryDays: rate.deliveryDays,
             baseAmountMinor: rate.baseFeeMinor,
             feeWaived: rate.freeOverApplied,
         },
@@ -1164,6 +1168,7 @@ export async function createStorefrontOrder(
             shippingMethodId: shippingMethod?.id ?? null,
             shippingMethodName: shippingMethod?.name ?? null,
             shippingMethodDescription: shippingMethod?.description ?? null,
+            ...orderDeliveryPromise(shippingMethod, { inventoryPool: data.inventoryPool }),
             shippingMethodBaseAmountMinor: shippingMethod?.baseAmountMinor ?? null,
             shippingFeeWaived: shippingMethod?.feeWaived ?? null,
             ...(deliveryPreflight.shippingRate ? { shippingRate: deliveryPreflight.shippingRate } : {}),
@@ -1285,7 +1290,12 @@ export async function storefrontLinePropertiesHashes(
 export function presentStorefrontDeliveryPreflight(
     delivery: StorefrontDeliveryPreflightResult,
     decimalPlaces: number,
+    inventoryPool?: string | null,
 ) {
-    const { shippingMinor, address: _address, fulfilment: _fulfilment, ...rest } = delivery;
-    return { ...rest, shippingCharge: fromMinor(shippingMinor, decimalPlaces) };
+    const { shippingMinor, address: _address, fulfilment: _fulfilment, shippingMethod, ...rest } = delivery;
+    return {
+        ...rest,
+        shippingMethod: shippingMethod && withExpectedDelivery(shippingMethod, { inventoryPool }),
+        shippingCharge: fromMinor(shippingMinor, decimalPlaces),
+    };
 }
