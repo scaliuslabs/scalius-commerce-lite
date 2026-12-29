@@ -169,7 +169,7 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
     overflow: hidden;
     block-size: min(100cqi / var(--shape), var(--phone-photo) - var(--strip-room, 0px));
     aspect-ratio: var(--shape);
-    background: var(--muted);
+    background: var(--photo-ground, var(--muted));
     scroll-snap-align: start;
     scroll-snap-stop: always;
   }
@@ -183,7 +183,7 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
 
   .gallery[data-total="1"] .gallery-track {
     justify-content: center;
-    background: var(--muted);
+    background: var(--photo-ground, var(--muted));
   }
 
   .gallery-open {
@@ -240,7 +240,7 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
     aspect-ratio: 1;
     overflow: hidden;
     border-radius: var(--radius);
-    background: var(--muted);
+    background: var(--photo-ground, var(--muted));
     cursor: pointer;
     outline-offset: -2px;
   }
