@@ -19,7 +19,9 @@ import { LIMITS } from "./limits.mjs";
 const execute = promisify(execFile);
 const LIGHTHOUSE = resolve(import.meta.dirname, "../../node_modules/lighthouse/cli/index.js");
 const KINDS = Object.keys(LIMITS.speed);
-const PAGES = ["home", "listing", "product-colours", "cart", "checkout"];
+const PAGES = ["home", "listing", "search", "product-colours", "cart", "checkout"];
+/** Lighthouse's own profiles: a middling phone on a slow line, a computer. */
+const PROFILES = { phone: [], computer: ["--preset=desktop"] };
 const TEXT = /^(?:text\/|application\/(?:json|javascript|manifest\+json)|image\/svg)/;
 
 /** Photos as a shop has them: the gallery's drawing with a photo's grain, so a file weighs what a photo of its size weighs. */
@@ -105,15 +107,16 @@ export async function runSpeed(args) {
     const built = await builtWorker("storefront", {}, scratch);
     const photo = photoMaker(gallery.url);
     const { entries } = await (await fetch(`${gallery.url}/__gallery/themes.json`)).json();
-    const jobs = entries.filter(({ page }) => PAGES.includes(page)).filter(({ id }) => args.only.length === 0 || args.only.some((part) => id.includes(part)));
+    const jobs = entries.filter(({ page }) => PAGES.includes(page)).flatMap((entry) => Object.keys(PROFILES).map((profile) => ({ ...entry, profile })))
+      .filter(({ id, profile }) => args.only.length === 0 || args.only.every((part) => part.split("|").some((each) => `${id}-${profile}`.includes(each))));
     // Few at once: a score is a time, and a busy processor is not a phone.
     const width = Math.max(1, Math.min(8, args.pages ?? Math.floor(availableParallelism() / 8)));
     await Promise.all(Array.from({ length: Math.min(width, jobs.length) }, async () => {
       for (let job = jobs.shift(); job; job = jobs.shift()) {
         const shop = await openShop(built, gallery.url, photo, job);
         const port = 20_000 + Math.floor(Math.random() * 20_000);
-        const profile = mkdtempSync(join(scratch, "profile-"));
-        const browser = await chromium.launchPersistentContext(profile, { args: [`--remote-debugging-port=${port}`] });
+        const folder = mkdtempSync(join(scratch, "profile-"));
+        const browser = await chromium.launchPersistentContext(folder, { args: [`--remote-debugging-port=${port}`] });
         try {
           const page = await browser.newPage();
           await page.goto(`${shop.origin}/health`);
@@ -125,13 +128,13 @@ export async function runSpeed(args) {
           const runs = [];
           for (let run = 0; run < 3; run += 1) {
             // A process of its own: two runs in one would share their clock's marks.
-            const file = join(scratch, `${job.id}-${run}`);
-            await execute(process.execPath, [LIGHTHOUSE, `${shop.origin}${job.path}`, `--port=${port}`, "--quiet", "--output=json", "--output=html", `--output-path=${file}`, `--only-categories=${KINDS.join(",")}`], { maxBuffer: 1 << 26 });
+            const file = join(scratch, `${job.id}-${job.profile}-${run}`);
+            await execute(process.execPath, [LIGHTHOUSE, `${shop.origin}${job.path}`, `--port=${port}`, ...PROFILES[job.profile], "--quiet", "--output=json", "--output=html", `--output-path=${file}`, `--only-categories=${KINDS.join(",")}`], { maxBuffer: 1 << 26 });
             runs.push({ lhr: JSON.parse(readFileSync(`${file}.report.json`, "utf8")), report: `${file}.report.html` });
           }
           const scores = Object.fromEntries(KINDS.map((kind) => [kind, Math.round(median(runs.map(({ lhr }) => lhr.categories[kind]?.score ?? 0)) * 100)]));
           const middle = runs.toSorted((a, b) => a.lhr.categories.performance.score - b.lhr.categories.performance.score)[1];
-          copyFileSync(middle.report, join(out, "speed", `${job.id}.html`));
+          copyFileSync(middle.report, join(out, "speed", `${job.id}-${job.profile}.html`));
           // What costs points: every weighed audit that is not full, by what it takes away.
           const costs = KINDS.flatMap((kind) => {
             const refs = middle.lhr.categories[kind].auditRefs;
@@ -142,11 +145,12 @@ export async function runSpeed(args) {
             });
           }).toSorted((a, b) => b.points - a.points);
           const helps = Object.values(middle.lhr.audits).filter((audit) => audit.score !== null && audit.score < 0.9 && (audit.metricSavings?.LCP > 50 || audit.metricSavings?.TBT > 50 || audit.metricSavings?.FCP > 50)).map((audit) => `${audit.title} (${Object.entries(audit.metricSavings).filter(([, value]) => value > 0).map(([name, value]) => `${name} ${Math.round(value)}`).join(", ")})`);
-          results.push({ id: job.id, theme: job.theme, page: job.page, scores, url: middle.lhr.finalDisplayedUrl.replace(shop.origin, ""), costs, helps, bytes: middle.lhr.audits["total-byte-weight"]?.numericValue ?? null });
-          console.log(`  ${job.id}: ${KINDS.map((kind) => scores[kind]).join(" / ")}`);
+          const metric = (id) => Math.round((middle.lhr.audits[id]?.numericValue ?? 0) * 100) / 100;
+          results.push({ id: job.id, look: job.look, page: job.page, profile: job.profile, scores, lcp: metric("largest-contentful-paint"), tbt: metric("total-blocking-time"), cls: metric("cumulative-layout-shift"), url: middle.lhr.finalDisplayedUrl.replace(shop.origin, ""), costs, helps, bytes: middle.lhr.audits["total-byte-weight"]?.numericValue ?? null });
+          console.log(`  ${job.id} ${job.profile}: ${KINDS.map((kind) => scores[kind]).join(" / ")}`);
         } catch (error) {
-          results.push({ id: job.id, theme: job.theme, page: job.page, error: String(error?.message ?? error).split("\n")[0] });
-          console.log(`  ${job.id}: ${String(error?.message ?? error).split("\n")[0]}`);
+          results.push({ id: job.id, look: job.look, page: job.page, profile: job.profile, error: String(error?.message ?? error).split("\n")[0] });
+          console.log(`  ${job.id} ${job.profile}: ${String(error?.message ?? error).split("\n")[0]}`);
         } finally {
           await browser.close().catch(() => {});
           await shop.close();
@@ -157,12 +161,12 @@ export async function runSpeed(args) {
     gallery.stop();
     rmSync(scratch, { recursive: true, force: true });
   }
-  results.sort((a, b) => a.theme.localeCompare(b.theme) || PAGES.indexOf(a.page) - PAGES.indexOf(b.page));
+  results.sort((a, b) => b.profile.localeCompare(a.profile) || a.look.localeCompare(b.look) || PAGES.indexOf(a.page) - PAGES.indexOf(b.page));
   const PRIVATE = ["cart", "checkout"];
   const judged = (page, kind) => kind !== "seo" || !PRIVATE.includes(page);
   const low = (result) => KINDS.filter((kind) => judged(result.page, kind) && result.scores && result.scores[kind] < LIMITS.speed[kind]);
-  const lines = results.map((result) => (result.error ? `${result.id}: ${result.error}` : [
-    `${result.theme.padEnd(12)} ${result.page.padEnd(16)} ${KINDS.map((kind) => `${kind} ${String(result.scores[kind]).padStart(3)}${low(result).includes(kind) ? "!" : " "}`).join("  ")}  ${result.bytes ? `${Math.round(result.bytes / 1024)} KB` : ""}`,
+  const lines = results.map((result) => (result.error ? `${result.id} ${result.profile}: ${result.error}` : [
+    `${result.profile.padEnd(9)} ${result.look.padEnd(19)} ${result.page.padEnd(16)} ${KINDS.map((kind) => `${kind} ${String(result.scores[kind]).padStart(3)}${low(result).includes(kind) ? "!" : " "}`).join("  ")}  ${result.bytes ? `${Math.round(result.bytes / 1024)} KB` : ""}`,
     ...result.costs.filter((cost) => judged(result.page, cost.kind)).slice(0, 6).map((cost) => `    -${cost.points} ${cost.kind}: ${cost.title}${cost.value ? ` (${cost.value})` : ""}${cost.nodes.length ? `: ${cost.nodes.join(" | ")}` : ""}`),
     ...(result.helps.length ? [`    would help: ${result.helps.slice(0, 5).join("; ")}`] : []),
   ].join("\n")));
