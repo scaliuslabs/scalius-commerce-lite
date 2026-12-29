@@ -29,19 +29,21 @@ function startServer() {
 }
 
 /** One context per worker: its cache keeps the storefront's modules; the row's own storage is written before its first page only. */
-async function workerContext(browser, url) {
-  const context = await browser.newContext({ reducedMotion: "reduce", deviceScaleFactor: 1, viewport: { width: 390, height: 740 } });
+async function workerContext(browser, url, phone = false) {
+  // A phone is a finger, not a mouse: the page's touch sizes and hover rules follow it.
+  const context = await browser.newContext({ reducedMotion: "reduce", deviceScaleFactor: 1, viewport: { width: 390, height: 740 }, ...(phone ? { isMobile: true, hasTouch: true } : {}) });
   await context.addInitScript(CLS_INIT);
   await context.route((target) => !target.href.startsWith(url), (route) => route.abort());
   return context;
 }
 
-async function judge({ context, server, row, id, known, out, cropLeft }) {
+async function judge({ contexts, server, row, id, known, out, cropLeft }) {
   const width = Number(row.width);
   const height = HEIGHTS[width];
   const touch = width < 768;
   const result = { id, row, state: "reached", findings: [], error: null, shot: null, ms: 0 };
   const began = Date.now();
+  const context = touch ? contexts.phone : contexts.computer;
   await context.clearCookies();
   const page = await context.newPage();
   const seen = [];
@@ -151,18 +153,18 @@ export async function runPairs(args) {
     let next = 0;
     await Promise.all(Array.from({ length: Math.min(pages, indexes.length) }, async (_, worker) => {
       const server = servers[worker % servers.length];
-      const context = await workerContext(browser, server.url);
+      const contexts = { phone: await workerContext(browser, server.url, true), computer: await workerContext(browser, server.url) };
       while (next < indexes.length) {
         const index = indexes[next++];
         const id = `pair-${args.seed}-${index}`;
-        const job = { context, server, row: set.rows[index], id, known: known.get(id), out, cropLeft };
+        const job = { contexts, server, row: set.rows[index], id, known: known.get(id), out, cropLeft };
         let result = await judge(job);
         // A server busy with its first render may time one page out: once more, alone.
         if (result.error) result = await judge(job);
         results.push(result);
         if (results.length % 50 === 0) console.log(`  ${results.length}/${indexes.length} (${Math.round((Date.now() - began) / 1000)}s)`);
       }
-      await context.close();
+      await Promise.all([contexts.phone.close(), contexts.computer.close()]);
     }));
     results.sort((a, b) => Number(a.id.split("-")[2]) - Number(b.id.split("-")[2]));
     const groups = groupFindings(results);

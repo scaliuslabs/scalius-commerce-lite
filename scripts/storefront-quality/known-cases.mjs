@@ -18,6 +18,8 @@ const page = (body) => `<!doctype html><html lang="en"><meta name="viewport" con
 const colours = (width) => `<fieldset style="border:0;padding:0;margin:0;display:flex;gap:8px;flex-wrap:wrap">${["Bottle green", "Deep maroon", "Mustard"].map((name) => `<label style="display:inline-flex;gap:8px;align-items:center;height:44px;${width}"><input type="radio" name="c" style="position:absolute;opacity:0"><span class="dot" style="background:#1f5f4a"></span><span style="white-space:nowrap">${name}</span></label>`).join("")}</fieldset>`;
 const words = "Woven on a pit loom over three weeks by families in Narayanganj, each piece is a little different from the next one.";
 
+const TALL_PHOTO = `<img alt="" style="width:100%;height:100%;object-fit:contain" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='600'%3E%3Crect width='300' height='600' fill='%23cbd'/%3E%3C/svg%3E">`;
+
 /** rule: { bad, good }: each a page, or `{ html, ...options }`. */
 export const KNOWN_CASES = {
   "overlap": {
@@ -39,8 +41,16 @@ export const KNOWN_CASES = {
   },
   "long-lines": { width: 1280, bad: [page(`<p>${`${words} `.repeat(4)}</p>`)], good: [page(`<p style="max-width:680px">${`${words} `.repeat(4)}</p>`)] },
   "stray-mark": {
-    bad: [page(`<a href="#" style="position:relative;display:inline-block;width:48px;height:48px"><svg width="24" height="24"><rect width="24" height="24"/></svg><span style="position:absolute;left:46px;top:-22px;width:20px;height:20px;border-radius:50%;background:#b3261e;color:#fff;font-size:12px;text-align:center">3</span></a>`)],
-    good: [page(`<a href="#" style="position:relative;display:inline-block;width:48px;height:48px"><svg width="24" height="24"><rect width="24" height="24"/></svg><span style="position:absolute;left:16px;top:-6px;width:20px;height:20px;border-radius:50%;background:#b3261e;color:#fff;font-size:12px;text-align:center">3</span></a>`)],
+    bad: [page(`<a href="#" style="position:relative;display:inline-block;width:48px;height:48px"><svg width="24" height="24"><rect width="24" height="24"/></svg><span style="position:absolute;left:46px;top:-22px;width:20px;height:20px;border-radius:50%;background:#b3261e;color:#fff;font-size:12px;text-align:center">3</span></a>`), page(`<div style="position:relative;width:300px;height:300px">${TALL_PHOTO}<span style="position:absolute;left:8px;top:8px;background:#b3261e;color:#fff;font-size:12px;padding:2px 6px">New</span></div>`)],
+    good: [page(`<a href="#" style="position:relative;display:inline-block;width:48px;height:48px"><svg width="24" height="24"><rect width="24" height="24"/></svg><span style="position:absolute;left:16px;top:-6px;width:20px;height:20px;border-radius:50%;background:#b3261e;color:#fff;font-size:12px;text-align:center">3</span></a>`), page(`<div style="position:relative;width:300px;height:300px;background:#eef">${TALL_PHOTO}<span style="position:absolute;left:8px;top:8px;background:#b3261e;color:#fff;font-size:12px;padding:2px 6px">New</span></div>`)],
+  },
+  "tight-line": {
+    bad: [page(`<ul style="margin:0;padding:0;list-style:none"><li style="line-height:20px">Cotton and silk, woven by hand</li></ul><div style="margin-top:0;border-top:1px solid #7f8a83;padding-top:12px">Size and fit</div>`)],
+    good: [page(`<ul style="margin:0;padding:0;list-style:none"><li>Cotton and silk, woven by hand</li></ul><div style="margin-top:12px;border-top:1px solid #7f8a83;padding-top:12px">Size and fit</div>`), page(`<p>Read the <a href="#1" style="border-bottom:1px solid">return policy</a> before you order.</p>`)],
+  },
+  "sliver": {
+    bad: [page(`<div style="margin:0 -16px;background:#e3ede6;padding:24px 16px">Stories</div><div style="margin:12px -16px 0;background:#e3ede6;padding:24px 16px">Stay in touch</div>`)],
+    good: [page(`<div style="margin:0 -16px;background:#e3ede6;padding:24px 16px">Stories</div><div style="margin:64px -16px 0;background:#e3ede6;padding:24px 16px">Stay in touch</div>`)],
   },
   "small-target": {
     bad: [page(`<button class="btn" style="height:32px">Sort</button>`), page(`<nav style="display:grid"><a href="#1">Track your order</a><a href="#2">Returns</a><a href="#3">Delivery</a></nav>`)],
@@ -74,7 +84,7 @@ export const KNOWN_CASES = {
   },
   "two-next-steps": {
     bad: [page(`<div class="row"><button class="btn main">Add to cart</button><button class="btn main">Buy now</button></div>`)],
-    good: [page(`<div class="row"><button class="btn">Add to cart</button><button class="btn main">Buy now</button></div>`), page(`<ul style="list-style:none;padding:0;display:flex;gap:8px"><li><button class="btn main">Add</button></li><li><button class="btn main">Add</button></li></ul>`)],
+    good: [page(`<div class="row"><button class="btn">Add to cart</button><button class="btn main">Buy now</button></div>`), page(`<header><a href="#" class="btn main">Log in</a></header><button class="btn main">Buy now</button>`), page(`<ul style="list-style:none;padding:0;display:flex;gap:8px"><li><button class="btn main">Add</button></li><li><button class="btn main">Add</button></li></ul>`)],
   },
   "next-step-hidden": {
     kind: "product",
@@ -96,6 +106,11 @@ export const KNOWN_CASES = {
     good: [page(`<div style="width:200px;height:200px;border:1px solid #7f8a83;border-radius:14px;overflow:hidden"><div style="width:100%;height:100px;background:#17493a"></div></div>`), page(`<div style="width:200px;padding:4px;border-radius:12px;background:#e3ede6"><div style="height:60px;border-radius:8px;background:#17493a"></div></div>`)],
   },
   "hole": { bad: [page(`<h2>Reviews</h2><div style="height:260px"></div><h2>You may also like</h2>`)], good: [page(`<h2>Reviews</h2><div style="height:80px"></div><h2>You may also like</h2>`)] },
+  "cut-photo": {
+    // A photo's name says what it is: the gallery's product photos are `product-<n>`.
+    bad: [page(`<style>:root{--theme-image-fit:contain}</style><img alt="" src="/media/product-1.svg" style="width:300px;height:300px;object-fit:cover">`)],
+    good: [page(`<style>:root{--theme-image-fit:contain}</style><img alt="" src="/media/product-1.svg" style="width:300px;height:300px;object-fit:contain">`), page(`<style>:root{--theme-image-fit:cover}</style><img alt="" src="/media/product-1.svg" style="width:300px;height:300px;object-fit:cover">`)],
+  },
   "stretched-photo": {
     bad: [page(`<img alt="" width="200" height="100" style="width:200px;height:200px" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='100'%3E%3Crect width='200' height='100'/%3E%3C/svg%3E">`)],
     good: [page(`<img alt="" width="200" height="100" style="width:200px;height:200px;object-fit:contain" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='100'%3E%3Crect width='200' height='100'/%3E%3C/svg%3E">`)],
@@ -115,6 +130,7 @@ export async function runKnownCases() {
         await page.addInitScript(CLS_INIT);
         // A document of its own, so the init script and layout shifts work as on a real page.
         await page.route("http://known.test/", (route) => route.fulfill({ contentType: "text/html; charset=utf-8", body: html }));
+        await page.route("http://known.test/media/*", (route) => route.fulfill({ contentType: "image/svg+xml", body: `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="600"><rect width="300" height="600" fill="#cbd"/></svg>` }));
         await page.goto("http://known.test/");
         if (shift) await page.waitForTimeout(400);
         const measured = await page.evaluate(measureDesign, { touch: width < 768, page: kind, state: "top" });
