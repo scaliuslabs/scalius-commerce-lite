@@ -322,7 +322,7 @@ export const LIMITS = /* @__PURE__ */ (() => ({
     channelPhotosPerDrain: limit({
       means: "Photos from chat channels one run fetches, right after their message or on a tick.",
       costs: { dbCallsPerRun: [TICK, 9], outsideCallsPerRun: [20, 4] },
-      from: "apps/api/src/plugins/inbox.e2e.test.ts: 9 database calls for a photo whose app says where it is; the app's question, the file and two redirects outside",
+      from: "apps/api/src/plugins/inbox.e2e.test.ts: at most 9 database calls for a photo whose app says where it is; the app's question, the file and two redirects outside",
       floor: 1, ceiling: 10, ceilingWhy: "a channel's files are fetched one after another in the half minute a request has after its answer",
     }),
     pluginCronPerRun: limit({

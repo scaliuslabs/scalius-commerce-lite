@@ -1,15 +1,17 @@
 import { formatOrderNumber } from "~/lib/order-number";
 import { useCurrency } from "~/hooks/use-currency";
+import { Suspense } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getApiV1AdminConversationsByIdContext } from "@scalius/api-client/sdk";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import { formatPhone } from "~/lib/phone-display";
 import { useHasPermission } from "~/contexts/PermissionContext";
 import { apiData } from "~/lib/api";
+import { lazy } from "~/lib/lazy";
 import { pollWhileOffline } from "~/lib/admin-query-client";
 import { Button } from "~/components/ui/button";
-import { AppActionsMenu } from "../apps/ui/AppActionsMenu";
 import { AppResourceCards } from "../apps/ui/AppResourceCards";
+import { useAppActions } from "../apps/ui/surfaces";
 import { ListDate } from "../data-table/ListDate";
 import { ConversationAmount, ConversationProductCards } from "./ConversationProductCards";
 import { Link } from "@tanstack/react-router";
@@ -26,6 +28,9 @@ import { statusBadgeVariant } from "../orderview/status-badges";
 import type { StaffThread } from "~/lib/api-query-options/inbox";
 import { SubjectContext } from "./subject-context";
 
+/** Loaded only in a shop where an app has an action for a chat. */
+const AppActionsMenu = lazy(() => import("../apps/ui/AppActionsMenu").then((module) => ({ default: module.AppActionsMenu })));
+
 /** The thread's context (Shopify Inbox's right rail): customer, order and its requests, then what apps add to it. */
 export function ContextRail({ thread, className }: { thread: StaffThread; className?: string }) {
   const t = useMessages(inboxMessages);
@@ -41,6 +46,7 @@ export function ContextRail({ thread, className }: { thread: StaffThread; classN
   const cart = context.data?.cartShare;
   const order = canViewOrders ? thread.order : null;
   const shop = useCurrency();
+  const appActions = useAppActions("conversation", false);
 
   return (
     <aside aria-label={t("rail")} className={cn("flex flex-col divide-y overflow-y-auto", className)}>
@@ -104,7 +110,7 @@ export function ContextRail({ thread, className }: { thread: StaffThread; classN
           )}
         </section>
       ) : null}
-      <section className="p-4 empty:hidden"><AppActionsMenu target="conversation" id={thread.id} size="sm" /></section>
+      {appActions.length > 0 ? <section className="p-4"><Suspense fallback={null}><AppActionsMenu target="conversation" id={thread.id} size="sm" /></Suspense></section> : null}
       <AppResourceCards target="conversation" id={thread.id} inline className="space-y-3 px-4 pb-4 *:first:border-t-0" />
     </aside>
   );
