@@ -265,10 +265,15 @@
 .noor-round:hover:not(:disabled) { border-color: var(--n-ink); }
 .noor-round:disabled { opacity: 0.35; cursor: default; }
 
+/* Slides' controls keep their room until their script answers (what is `hidden` gets none from the store). */
+[data-controls][inert] { visibility: hidden; }
+
 .noor-icon { flex: none; }
 
-/* Every control Noor draws shows where the keyboard is, in the ink of its ground. */
-:is(.noor-s, .noor-header-shell, .noor-footer, .noor-card) :is(a, button, summary, input):focus-visible { outline: 2px solid var(--n-focus); outline-offset: 2px; }
+/* Every control Noor draws shows where the keyboard is, in the ink of its ground. A part of the store's own that
+   draws its ring inside (a row in a box that hides what leaves it) keeps it there. */
+:is(.noor-s, .noor-header-shell, .noor-footer, .noor-card) :is(a, button, summary, input):focus-visible { outline: 2px solid var(--n-focus); }
+:is(.noor-s, .noor-header-shell, .noor-footer, .noor-card) :is(a, button, summary, input):where(:not([class*="-outline-offset"])):focus-visible { outline-offset: 2px; }
 
 /* ── Small marks ────────────────────────────────────────────────────────── */
 

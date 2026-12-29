@@ -81,7 +81,7 @@ export function LandingHero({ settings, context, instanceId }: SectionProps<Land
           </ul>
           {product.percentOff ? saleBadge(context, product.percentOff) : null}
           {photos.length > 1 ? (
-            <ol class="noor-thumbs" data-controls hidden>
+            <ol class="noor-thumbs" data-controls inert>
               {photos.map((photo, index) => (
                 <li><button type="button" data-dot={String(index)} aria-current={index === 0 ? "true" : "false"}
                   aria-label={t(context, { en: `Photo ${index + 1}`, bn: `ছবি ${digits(context, index + 1)}` })}>

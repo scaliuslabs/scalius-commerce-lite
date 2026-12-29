@@ -254,7 +254,7 @@ export function PromoTiles({ settings, context }: SectionProps<PromosSettings>) 
   return (
     <Section name="promos" tone={settings.tone} space={settings.spacing}>
       <SectionHead eyebrow={text(settings.eyebrow)} heading={text(settings.heading)} body={text(settings.text)} link={text(settings.link)} linkLabel={text(settings.label)} context={context} />
-      <ul class={cx("noor-promos", `count-${Math.min(items.length, 5)}`, `h-${choice(settings.height, ["s", "m", "l"] as const, "m")}`)}>
+      <ul class={cx("noor-promos", `count-${Math.min(items.length, 5)}`, `high-${choice(settings.height, ["s", "m", "l"] as const, "m")}`)}>
         {items.map((item) => {
           const title = text(item.title);
           const body = (

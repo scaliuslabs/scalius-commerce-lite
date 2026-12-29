@@ -462,9 +462,11 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
     data-physical-delivery={physicalDelivery ? undefined : "none"}
     data-summary="closed"
     data-app-blocks={cartAppBlocks || undefined}
-    class={cartPlan.frame === "narrow" ? "group container mx-auto max-w-3xl px-4 pb-6 pt-5 sm:px-6 sm:pt-7 lg:px-8" : "group container mx-auto max-w-6xl px-4 pb-6 pt-5 sm:px-6 sm:pt-7 lg:px-8"}
+    class={cartPlan.frame === "narrow" ? "group container mx-auto min-h-[100svh] max-w-3xl px-4 pb-6 pt-5 sm:px-6 sm:pt-7 lg:px-8" : "group container mx-auto min-h-[100svh] max-w-6xl px-4 pb-6 pt-5 sm:px-6 sm:pt-7 lg:px-8"}
     data-private="cart"
   >
+    {/* The page holds a screen from first paint, so the footer stays below the fold and does not move when the lines
+        render (CLS); Place order follows the form, however short, and what is left of the screen is under it. */}
     {/* Before first paint: with nothing saved, the server-rendered empty state
         shows at once instead of after the page scripts load (PERF-01). */}
     {/* Also before first paint: a cart with nothing physical hides the
@@ -565,14 +567,16 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
       </Fragment>
       <Fragment slot="foldBar">
         {/* Phones (Shopify): the summary folds into one bar with the total, so
-            the form starts near the top. Works before the page scripts load. */}
+            the form starts near the top. Works before the page scripts load.
+            Two lines of its words fit its height, so the total or a line that
+            needs fixing arrives without moving the form. */}
         <button
           type="button"
           id="orderSummaryToggle"
           aria-controls="orderSummaryBody"
           aria-expanded="false"
           data-part="fold-toggle"
-          class="flex min-h-12 w-full items-center justify-between gap-3 rounded-control border border-border bg-card px-4 py-2 text-start text-sm font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring group-data-[summary=open]:mb-3 lg:hidden group-data-[cart-state=empty]:hidden"
+          class="flex min-h-12 w-full items-center justify-between gap-3 rounded-control border border-border bg-card px-4 text-start text-sm font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring group-data-[summary=open]:mb-3 lg:hidden group-data-[cart-state=empty]:hidden"
         >
           <span class="flex items-center gap-1.5">
             <span class="group-data-[summary=open]:hidden group-data-cart-needs:hidden">{foldWords.show}</span>
@@ -590,9 +594,10 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
         <div class="mt-3 lg:hidden group-data-[summary=open]:hidden group-data-[cart-state=empty]:hidden" data-cart-line-decisions hidden></div>
       </Fragment>
       <Fragment slot="linesHeader">
-          {/* Inside the card by default; above it (`heading-above`), on what the lines stand on. The intro, when the theme writes one, sits under the heading. */}
+          {/* Inside the card by default; above it (`heading-above`), on what the lines stand on. The intro, when the theme writes one, sits under the heading.
+              In a narrow card the link stands under the heading: whether both fit one row there would hang on the font, and move the lines when it arrives. */}
           <div
-            class={headingAbove ? "flex flex-wrap items-end justify-between gap-x-4 gap-y-2" : "flex flex-wrap items-center justify-between gap-x-2 border-b border-border px-(--part-room,1rem) py-2 sm:py-3"}
+            class={headingAbove ? "flex flex-wrap items-end justify-between gap-x-4 gap-y-2" : "flex flex-wrap items-center justify-between gap-x-2 @max-md:flex-col @max-md:items-start border-b border-border px-(--part-room,1rem) py-2 sm:py-3"}
             data-part={headingAbove ? "lines-header" : undefined}
           >
             {linesIntro ? (
@@ -771,12 +776,13 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
           {emptyCartCategories.length > 0 && (
             <nav aria-labelledby="cartEmptyCategoriesTitle">
               <h2 id="cartEmptyCategoriesTitle" class="mb-3 text-base font-semibold text-foreground">{cartWords.shopByCategory}</h2>
-              <ul class="flex flex-wrap gap-2">
+              {/* Equal cells: the names' own widths would set the rows again when the store's font arrives. */}
+              <ul class="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {emptyCartCategories.map((node) => (
                   <li>
                     <a
                       href={node.canonicalPath ?? `/categories/${encodeURIComponent(node.slug)}`}
-                      class="inline-flex min-h-11 items-center rounded-button border border-border bg-card px-4 text-sm font-medium text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                      class="flex h-full min-h-11 items-center justify-center rounded-button border border-border bg-card px-3 py-2 text-center text-sm font-medium text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                     >{node.name}</a>
                   </li>
                 ))}
@@ -1180,7 +1186,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
         <button
           type="submit"
           form="checkoutForm"
-          class="flex min-h-14 w-full flex-wrap items-center justify-center rounded-button bg-primary px-4 py-1.5 text-center text-base font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50"
+          class="flex min-h-14 w-full flex-wrap items-center justify-center rounded-button bg-primary px-2 py-1.5 text-center text-base font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50"
           id="submitButton"
           data-part="details-submit"
           aria-describedby={checkoutUnavailable ? "submitButtonReason" : undefined}
@@ -1229,11 +1235,11 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
     <style is:global>
       #cartPageRoot[data-cart-prepaint="items"][data-cart-state="loading"] :is(#checkoutPanel, [data-part="dock"]) { display: block; }
       /* While the lines load, nothing that follows them or the summary in the page's order is drawn (the form, a
-         theme's fold bar, the apps' blocks; Place order's dock stays): they arrive and the rest appears with them, so
+         theme's fold bar, the apps' blocks; Place order's dock stays), though its room is kept: they arrive and the rest appears with them, so
          nothing painted moves (a layout shift). The store's own form stands before them on a wide screen
          (CART_COLUMN_PLACE_SCRIPT) and is drawn at once; a theme may stand it under them at any width. */
       #cartPageRoot[data-cart-prepaint="items"][data-cart-state="loading"] :is([data-part="lines"], [data-part="summary"], :has([data-part="lines"], [data-part="summary"])) ~ :is(#checkoutPanel, :not([data-part="dock"], [data-part="lines"], :has([data-part="lines"]))),
-      #cartPageRoot[data-cart-prepaint="items"][data-cart-state="loading"] :is([data-part="lines"], [data-part="summary"], :has([data-part="lines"], [data-part="summary"])) ~ * #checkoutPanel { display: none; }
+      #cartPageRoot[data-cart-prepaint="items"][data-cart-state="loading"] :is([data-part="lines"], [data-part="summary"], :has([data-part="lines"], [data-part="summary"])) ~ * #checkoutPanel { visibility: hidden; }
       /* In a form drawn at once, what follows an app's block still to come keeps its room unseen (lib/cart/reveal.ts). */
       #cartPageRoot[data-app-blocks~="checkout.contact.after"][data-cart-state="loading"] [data-buyer-ui-target="checkout.contact.after"] ~ *,
       #cartPageRoot[data-app-blocks~="checkout.delivery.after"][data-cart-state="loading"] [data-buyer-ui-target="checkout.delivery.after"] ~ * { visibility: hidden; }
