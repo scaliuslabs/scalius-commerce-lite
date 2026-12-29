@@ -18,7 +18,7 @@ import {
   giftCardTitle,
   readGiftCardFormFields,
 } from "@/lib/account-gift-cards";
-import { pagesCopy } from "@/lib/pages-copy";
+import { storefrontCopy, storefrontLanguage } from "@/lib/storefront-copy";
 import { pageLanguage } from "@/lib/store-time-zone";
 import { PRIVATE_NO_STORE_CACHE_CONTROL } from "@/lib/cache-policy";
 import { shouldRejectCrossOriginCookieRequest } from "@scalius/shared/request-origin-guard";
@@ -69,7 +69,7 @@ const fieldClass =
           {view.card.status === "active" && view.card.balanceMinor > 0 && (
             <>
               <p class="mt-4 text-sm text-muted-foreground">{copy.useAtCheckout}</p>
-              <a href="/" class="mt-1 inline-flex min-h-11 items-center text-sm font-normal text-foreground underline underline-offset-4">{pagesCopy(pageLanguage()).notFound.continueShopping}</a>
+              <a href="/" class="link">{storefrontCopy(storefrontLanguage(pageLanguage())).home.shopAll}</a>
             </>
           )}
         </section>

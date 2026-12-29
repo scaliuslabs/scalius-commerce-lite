@@ -1,0 +1,29 @@
+---
+// The order of the list: a chip that is the device's own list, so it opens at
+// once and under the thumb. A choice opens the listing on its first page with
+// the buyer's filters (lib/catalog-sort.ts); without script the button beside
+// it does.
+import { catalogCopy } from "@/lib/catalog-copy";
+import { currentRequestTheme } from "@/lib/storefront-theme-context";
+import type { ProductListFilterState } from "@/lib/product-list-query";
+
+interface Props {
+  options: Array<{ value: string; label: string }>;
+  selected: string;
+  pathname: string;
+  currentFilters: ProductListFilterState;
+}
+
+const { options, selected, pathname, currentFilters } = Astro.props;
+const { language } = await currentRequestTheme(Astro.locals);
+const copy = catalogCopy(language).sort;
+---
+
+<label class="chip lst-sort">
+  <span class="sr-only">{copy.sortProducts}</span>
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16m0 0-3-3m3 3 3-3M17 20V4m0 0-3 3m3-3 3 3" /></svg>
+  {/* A browser that put an old choice back would look like a buyer who chose before the script loaded (lib/catalog-sort.ts). */}
+  <select name="sortBy" autocomplete="off" data-catalog-sort data-list-pathname={pathname} data-current-filters={JSON.stringify(currentFilters)}>
+    {options.map(({ value, label }) => <option value={value} selected={selected === value}>{label}</option>)}
+  </select>
+</label>

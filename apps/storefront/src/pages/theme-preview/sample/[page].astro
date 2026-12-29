@@ -121,7 +121,6 @@ const noticeClass = "mx-auto mt-3 w-fit max-w-[calc(100%-2rem)] rounded-full bor
   documentLanguage={checkoutLanguageBaseCode(checkoutLanguage.code)}
   hideHeader={page === "checkout"}
   hideFooter={page === "checkout"}
-  hideNavigationSidebar={page !== "account"}
   {...(page === "checkout" ? { privateStyle: checkoutStyle, privateTokens: checkoutPlan?.tokens ?? false } : page === "receipt" || page === "account" ? privatePageLook(requestTheme.theme, page) : {})}
 >
   <meta slot="head" name="robots" content="noindex,nofollow" />

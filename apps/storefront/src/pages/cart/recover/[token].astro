@@ -28,7 +28,7 @@ const restore = lines?.map((line) => ({
 }));
 ---
 
-<Layout title={lines ? copy.title : copy.expiredTitle} layoutData={layoutData} documentLanguage={language} noindex hideNavigationSidebar analytics={false}>
+<Layout title={lines ? copy.title : copy.expiredTitle} layoutData={layoutData} documentLanguage={language} noindex analytics={false}>
   <meta slot="head" name="referrer" content="no-referrer" />
   <section class="container mx-auto px-4 py-10 sm:py-14" data-cart-recovery={lines ? "restoring" : "expired"}>
     <div class="mx-auto w-full max-w-xl text-center">

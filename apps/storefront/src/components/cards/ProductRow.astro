@@ -1,0 +1,65 @@
+---
+// Goods side by side in one row that slides: under a finger, on a trackpad, by
+// the keyboard, and with a mouse by an arrow at each end, at half the photo's
+// height, that is gone where nothing more follows. On a phone the last card is
+// always cut, so one sees that there is more. One or two stand beside each other
+// at a phone's full width, and at a card's own width on a computer.
+import type { Product } from "@/lib/api";
+import { currentRequestTheme } from "@/lib/storefront-theme-context";
+import { storefrontCopy } from "@/lib/storefront-copy";
+import ProductCard from "./ProductCard.astro";
+import { cardFactNames } from "./card-model";
+
+interface Props {
+  /** What the row holds, for the names of its arrows. */
+  title: string;
+  products: Product[];
+  currencySymbol: string;
+  currencyCode: string;
+  /** The row starts in the first viewport (its first photos load eagerly). */
+  aboveFold?: boolean;
+}
+
+const { title, products, currencySymbol, currencyCode, aboveFold = false } = Astro.props;
+const { layout, language } = await currentRequestTheme(Astro.locals);
+const copy = storefrontCopy(language).home;
+const facts = cardFactNames(products);
+// A menu's lines and a list's rows are read down a page; beside each other goods stand as pictures.
+const grid = layout.grid === "menu" || layout.grid === "rows" ? "shelf" : layout.grid;
+---
+
+<div class="product-row" data-product-row>
+  <div class="product-row-track" data-h-rail data-grid={grid} data-pair={products.length < 3 ? "" : undefined}>
+    {products.map((product, index) => <ProductCard product={product} currencySymbol={currencySymbol} currencyCode={currencyCode} index={index} aboveFold={aboveFold} context="shelf" grid={grid} facts={facts} />)}
+  </div>
+  <button type="button" class="product-row-arrow" data-way="previous" aria-label={copy.previousProducts(title)} hidden><svg viewBox="0 0 24 24" aria-hidden="true" data-dir-icon><path d="m15 5-7 7 7 7" /></svg></button>
+  <button type="button" class="product-row-arrow" data-way="next" aria-label={copy.nextProducts(title)} hidden><svg viewBox="0 0 24 24" aria-hidden="true" data-dir-icon><path d="m9 5 7 7-7 7" /></svg></button>
+</div>
+
+<script>
+  /** Which arrow of a row still leads somewhere. */
+  const mark = (row: HTMLElement) => {
+    const track = row.querySelector<HTMLElement>(".product-row-track")!;
+    const [previous, next] = row.querySelectorAll<HTMLElement>(".product-row-arrow");
+    const at = Math.abs(track.scrollLeft);
+    previous!.hidden = at < 8;
+    next!.hidden = at > track.scrollWidth - track.clientWidth - 8;
+  };
+  const start = () => {
+    if (!matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+    document.querySelectorAll<HTMLElement>("[data-product-row]:not([data-bound])").forEach((row) => {
+      row.dataset.bound = "";
+      const track = row.querySelector<HTMLElement>(".product-row-track")!;
+      const forward = getComputedStyle(track).direction === "rtl" ? -1 : 1;
+      track.addEventListener("scroll", () => mark(row), { passive: true });
+      new ResizeObserver(() => mark(row)).observe(track);
+      row.addEventListener("click", (event) => {
+        const way = (event.target as Element).closest<HTMLElement>("[data-way]")?.dataset.way;
+        // Whole cards at a time, one of the old ones kept in sight.
+        if (way) track.scrollBy({ left: (way === "next" ? 1 : -1) * forward * Math.max(240, track.clientWidth * 0.8), behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      });
+    });
+  };
+  document.addEventListener("DOMContentLoaded", start);
+  document.addEventListener("astro:page-load", start);
+</script>

@@ -13,9 +13,12 @@ import { buildAbsoluteStorefrontSeoUrl, getAbsoluteStorefrontSeoBaseUrl } from "
 import { serializeJsonForInlineScript } from "@/lib/safe-json";
 import { storefrontDataUnavailableResponse } from "@/lib/storefront-unavailable-response";
 import { navigationFromCategoryTree } from "@/components/header/nav-tree";
+import CatalogBreadcrumb from "@/components/catalog/CatalogBreadcrumb.astro";
+import NothingHere from "@/components/catalog/NothingHere.astro";
+import Container from "@/components/ui/Container.astro";
 import CategoryDirectory from "@/components/catalog/CategoryDirectory.astro";
 import { catalogCopy } from "@/lib/catalog-copy";
-import { formatCount, pageLanguage } from "@/lib/store-time-zone";
+import { pageLanguage } from "@/lib/store-time-zone";
 
 
 const { layoutData, pageData: tree } = await loadPageWithLayout(() => getCategoryNavigation());
@@ -26,7 +29,6 @@ if (!layoutData || !tree) {
 }
 
 const departments = navigationFromCategoryTree(tree.nodes);
-const total = tree.nodes.length;
 // The store's words, in its language (the layout read set it).
 const copy = catalogCopy(pageLanguage());
 const title = copy.directory.title;
@@ -45,8 +47,6 @@ const breadcrumbJsonLd = canonicalUrl && storefrontUrl
       ],
     })
   : null;
-// A short jump list once the directory is long enough to scroll through.
-const jumpList = departments.length > 8;
 const anchor = (index: number) => `department-${index + 1}`;
 ---
 
@@ -55,151 +55,29 @@ const anchor = (index: number) => `department-${index + 1}`;
     {breadcrumbJsonLd && <script is:inline type="application/ld+json" set:html={breadcrumbJsonLd} />}
   </Fragment>
 
-  <div class="cat-index">
-    <nav class="cat-index-crumbs" aria-label={copy.breadcrumb.label}>
-      <ol>
-        <li><a href="/">{copy.breadcrumb.home}</a></li>
-        <li aria-current="page">{title}</li>
-      </ol>
-    </nav>
-    <header class="cat-index-head">
-      <h1>{title}</h1>
-      {total > 0 && <p>{copy.directory.counts(formatCount(total))}</p>}
-    </header>
-
-    {
-      departments.length === 0 ? (
-        <p class="cat-index-empty">
-          {copy.directory.empty} <a href="/search">{copy.directory.browseAll}</a>
-        </p>
-      ) : (
-        <>
-          {jumpList && (
-            <nav class="cat-index-jump" aria-label={copy.directory.departments}>
-              <ul>
-                {departments.map((department, index) => (
-                  <li>
-                    <a href={`#${anchor(index)}`}>{department.title}</a>
-                  </li>
-                ))}
-              </ul>
-            </nav>
-          )}
-          <CategoryDirectory departments={departments} anchor={anchor} />
-          {tree.truncated && (
-            <p class="cat-index-note">{copy.directory.truncated}</p>
-          )}
-        </>
-      )
-    }
-  </div>
+  <Container class="pb-end">
+    <CatalogBreadcrumb crumbs={[{ label: copy.breadcrumb.home, href: "/" }]} current={title} showCurrent={false} class="max-lg:hidden" />
+    <header class="dir-head"><h1 class="type-page">{title}</h1></header>
+    {departments.length === 0
+      ? <NothingHere title={copy.directory.empty} text={copy.nothing.listingText} goods={null} undo={{ href: "/search", label: copy.directory.browseAll }} />
+      : <CategoryDirectory departments={departments} anchor={anchor} />}
+    {tree.truncated && <p class="dir-note">{copy.directory.truncated}</p>}
+  </Container>
 </Layout>
 
 <style>
-  .cat-index {
-    width: 100%;
-    max-width: var(--theme-container-width, 80rem);
-    margin-inline: auto;
-    padding: 1rem 1rem 3rem;
+  .dir-head {
+    padding-block: 0.75rem;
   }
 
-  @media (min-width: 40rem) {
-    .cat-index {
-      padding-inline: 1.5rem;
-    }
+  .dir-head > h1,
+  .dir-note {
+    margin: 0;
   }
 
-  @media (min-width: 64rem) {
-    .cat-index {
-      padding-inline: 2rem;
-    }
-  }
-
-  .cat-index-crumbs ol {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.375rem;
+  .dir-note {
+    padding-block-start: 1.5rem;
     color: var(--muted-foreground);
     font-size: var(--theme-text-small);
-  }
-
-  /* The same mark as a listing's trail (catalog-listing.css). */
-  .cat-index-crumbs li + li::before {
-    content: "";
-    display: inline-block;
-    inline-size: 0.375rem;
-    block-size: 0.375rem;
-    margin-inline-end: 0.5rem;
-    border: solid currentColor;
-    border-width: 1px 1px 0 0;
-    transform: translateY(-1px) rotate(45deg);
-  }
-
-  [dir="rtl"] .cat-index-crumbs li + li::before {
-    border-width: 1px 0 0 1px;
-    transform: translateY(-1px) rotate(-45deg);
-  }
-
-  .cat-index-crumbs [aria-current="page"] {
-    color: var(--foreground);
-  }
-
-  .cat-index-crumbs a:hover {
-    color: var(--foreground);
-    text-decoration: underline;
-  }
-
-  .cat-index-head {
-    margin: 0.75rem 0 1.25rem;
-  }
-
-  .cat-index-head h1 {
-    font-size: var(--theme-text-page);
-    font-weight: 600;
-    line-height: var(--theme-line-page);
-  }
-
-  .cat-index-head p {
-    margin-top: 0.25rem;
-    color: var(--muted-foreground);
-    font-size: var(--theme-text-small);
-  }
-
-  .cat-index-jump ul {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    margin-bottom: 1.5rem;
-  }
-
-  .cat-index-jump a {
-    display: inline-flex;
-    align-items: center;
-    min-height: 2.25rem;
-    padding: 0.25rem 0.875rem;
-    border: 1px solid var(--border);
-    border-radius: 9999px;
-    font-size: var(--theme-text-small);
-    overflow-wrap: anywhere;
-  }
-
-  .cat-index-jump a:hover {
-    border-color: var(--foreground);
-  }
-
-  .cat-index-jump a:focus-visible {
-    outline: 2px solid var(--foreground);
-    outline-offset: 2px;
-  }
-
-  .cat-index-note,
-  .cat-index-empty {
-    color: var(--muted-foreground);
-    font-size: var(--theme-text-small);
-  }
-
-  .cat-index-empty a {
-    color: var(--foreground);
-    text-decoration: underline;
   }
 </style>

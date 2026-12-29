@@ -4,13 +4,13 @@ import {
   type HeroSlidePrice,
   type HeroSlideViewport,
 } from "@scalius/shared/hero-slider";
-import { storefrontBannerHeightFactor, type StorefrontBannerLook, type StorefrontHeroSlide, type StorefrontSectionOf } from "@scalius/shared/storefront-theme";
+import type { StorefrontHeroSlide, StorefrontSectionOf } from "@scalius/shared/storefront-theme";
 import type { HomepageMediaAsset } from "./api/storefront";
 import { mediaImageSrcSet, mediaImageUrl } from "./media-url";
 import { capSizesDensity, coverSizes } from "@scalius/shared/responsive-sizes";
 
 /**
- * Rendered banner width per viewport: hero.astro's contained banner, the
+ * Rendered banner width per viewport: a strip inside the page's margins, the
  * page container (up to 90rem) minus its gutters (16, 24 and 32px). Phones get the
  * phone banner below md (48rem), everything wider the desktop banner.
  */
@@ -41,45 +41,30 @@ export interface HeroImageCandidate {
 export function heroImageCandidate(
   image: Pick<HeroSlide, "url" | "width" | "height">,
   viewport: HeroSlideViewport,
-  layout: StorefrontHeroLayout = "contained-banners",
-  look?: StorefrontBannerLook,
+  layout: StorefrontHeroLayout = "strip",
 ): HeroImageCandidate {
   return {
     src: mediaImageUrl(image.url, HERO_SLIDE_PRESENTATION[viewport].width),
     srcset: mediaImageSrcSet(image.url),
     // The banner is the home LCP: DPR 3 phones fetch about 2x pixels, and a photo cropped to a tall frame at most half as much again.
-    sizes: capSizesDensity(coverSizes(heroImageSizes(layout, viewport), HERO_FRAME_RATIO[layout][viewport] / storefrontBannerHeightFactor(look), image, viewport === "mobile" ? 1.5 : 2)),
+    sizes: capSizesDensity(coverSizes(heroImageSizes(layout, viewport), HERO_FRAME_RATIO[layout][viewport], image, viewport === "mobile" ? 1.5 : 2)),
     media: HERO_VIEWPORT_MEDIA[viewport],
   };
 }
 
 export type StorefrontHeroLayout = StorefrontSectionOf<"hero">["settings"]["layout"];
 
-/** Each layout's frame, width / height, at its tallest (hero.astro's frames). */
+/** Each layout's frame, width / height, at its tallest (Banner.astro). */
 const HERO_FRAME_RATIO: Record<StorefrontHeroLayout, Record<HeroSlideViewport, number>> = {
-  "full-bleed": { desktop: 2.6, mobile: 5 / 3 },
-  "contained-banners": { desktop: 2.6, mobile: 2.1 },
-  "wide-editorial": { desktop: 4, mobile: 1 },
-  "full-screen": { desktop: 16 / 9, mobile: 0.65 },
-  split: { desktop: 0.8, mobile: 0.8 },
+  strip: { desktop: 3.4, mobile: 2.5 },
+  cover: { desktop: 2.5, mobile: 0.8 },
+  beside: { desktop: 1.5, mobile: 4 / 3 },
 };
 
-/**
- * The banner's rendered width per hero layout. Contained heroes (with side
- * banners or the facts panel beside them) keep the container sizes, which
- * are never smaller than the banner; full-bleed and full-screen heroes span
- * the viewport; split heroes show two halves on computers.
- */
-export function heroImageSizes(layout: StorefrontHeroLayout, viewport: HeroSlideViewport): string {
-  switch (layout) {
-    case "full-bleed":
-    case "full-screen":
-      return "100vw";
-    case "split":
-      return viewport === "desktop" ? "50vw" : "100vw";
-    default:
-      return HERO_IMAGE_SIZES[viewport];
-  }
+/** The banner's rendered width: inside the page's margins, from edge to edge, or three fifths of the page beside its words. */
+function heroImageSizes(layout: StorefrontHeroLayout, viewport: HeroSlideViewport): string {
+  if (layout === "cover" || (layout === "beside" && viewport === "mobile")) return "100vw";
+  return layout === "beside" ? "min(60vw, 52rem)" : HERO_IMAGE_SIZES[viewport];
 }
 
 /**
@@ -87,10 +72,10 @@ export function heroImageSizes(layout: StorefrontHeroLayout, viewport: HeroSlide
  * preload offers exactly these candidates, so the browser never fetches a
  * second file for the same slot.
  */
-export function heroLeadCandidates(hero: ResolvedHomepageHero, layout: StorefrontHeroLayout, look?: StorefrontBannerLook): HeroImageCandidate[] {
+export function heroLeadCandidates(hero: ResolvedHomepageHero, layout: StorefrontHeroLayout): HeroImageCandidate[] {
   return [
-    hero.mobile[0] ? heroImageCandidate(hero.mobile[0], "mobile", layout, look) : null,
-    hero.desktop[0] ? heroImageCandidate(hero.desktop[0], "desktop", layout, look) : null,
+    hero.mobile[0] ? heroImageCandidate(hero.mobile[0], "mobile", layout) : null,
+    hero.desktop[0] ? heroImageCandidate(hero.desktop[0], "desktop", layout) : null,
   ].filter((candidate): candidate is HeroImageCandidate => Boolean(candidate?.src));
 }
 

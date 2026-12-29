@@ -1,0 +1,158 @@
+---
+// What the buyer has chosen, over the goods: a chip each, its cross takes it
+// off. A value stands by its own word ("Samsung", "8 GB"), its filter's name is
+// read aloud; a price or a range says both. "Clear all" from two on.
+import type { ProductFacet } from "@/lib/api";
+import {
+  PRODUCT_LIST_MIN_RATING_PARAM,
+  buildProductListHref,
+  parseProductListRangeKey,
+  productListRangeKey,
+  type ProductListFilterState,
+} from "@/lib/product-list-query";
+import { formatMoney } from "@/lib/currency";
+import { catalogCopy } from "@/lib/catalog-copy";
+import { formatCount } from "@/lib/store-time-zone";
+import { currentRequestTheme } from "@/lib/storefront-theme-context";
+
+interface Props {
+  facets: ProductFacet[];
+  currentFilters: ProductListFilterState;
+  pathname: string;
+  resetPath: string;
+  currencySymbol: string;
+  currencyCode: string;
+}
+
+const { facets, currentFilters, pathname, resetPath, currencySymbol, currencyCode } =
+  Astro.props;
+const money = (amount: string) =>
+  formatMoney(Number(amount), { symbol: currencySymbol, code: currencyCode });
+const { language } = await currentRequestTheme(Astro.locals);
+const copy = catalogCopy(language);
+
+const navigationKeys = new Set(["page", "sortBy", "limit", "showAll"]);
+const priceKeys = new Set(["minPrice", "maxPrice"]);
+const booleanLabels: Record<string, string> = {
+  hasDiscount: copy.filters.onSale,
+  freeDelivery: copy.filters.freeDelivery,
+  inStock: copy.filters.inStock,
+};
+const facetsBySlug = new Map(facets.map((facet) => [facet.slug, facet]));
+const valueLabel = (key: string, value: string) =>
+  facetsBySlug.get(key)?.values.find((candidate) => candidate.value === value)?.label ?? value;
+const single = (key: string) => {
+  const value = currentFilters[key];
+  return Array.isArray(value) ? value.at(-1) : value;
+};
+
+type AppliedFilter = {
+  key: string;
+  /** With its filter's name, for a screen reader. */
+  label: string;
+  /** What the chip shows, when that is less. */
+  shown?: string;
+  href: string;
+};
+
+function withoutFilterValue(key: string, value?: string): string {
+  const nextFilters: ProductListFilterState = { ...currentFilters };
+  delete nextFilters.page;
+
+  if (value === undefined) {
+    delete nextFilters[key];
+  } else {
+    const current = nextFilters[key];
+    const remaining = (Array.isArray(current) ? current : [current]).filter(
+      (candidate): candidate is string =>
+        Boolean(candidate) && candidate !== value,
+    );
+    if (remaining.length > 0) nextFilters[key] = remaining;
+    else delete nextFilters[key];
+  }
+
+  return buildProductListHref({ pathname, currentFilters: nextFilters });
+}
+
+/** One chip for a range facet's bounds; removing it removes both. */
+function rangeFilter(facet: ProductFacet): AppliedFilter {
+  const minKey = productListRangeKey(facet.slug, "min");
+  const maxKey = productListRangeKey(facet.slug, "max");
+  const min = single(minKey);
+  const max = single(maxKey);
+  const unit = facet.unit ? ` ${facet.unit}` : "";
+  const bounds = min && max ? `${min}–${max}${unit}` : min ? copy.filters.fromAmount(`${min}${unit}`) : copy.filters.upTo(`${max}${unit}`);
+  const nextFilters = { ...currentFilters };
+  delete nextFilters.page;
+  delete nextFilters[minKey];
+  delete nextFilters[maxKey];
+  return {
+    key: `range:${facet.slug}`,
+    label: `${facet.name}: ${bounds}`,
+    href: buildProductListHref({ pathname, currentFilters: nextFilters }),
+  };
+}
+
+const appliedFilters: AppliedFilter[] = [];
+const rangesShown = new Set<string>();
+
+for (const [key, rawValue] of Object.entries(currentFilters)) {
+  if (navigationKeys.has(key) || priceKeys.has(key) || key === "q") continue;
+  const range = parseProductListRangeKey(key);
+  const rangeFacet = range ? facetsBySlug.get(range.slug) : undefined;
+  if (range && rangeFacet?.display === "range") {
+    if (!rangesShown.has(range.slug)) appliedFilters.push(rangeFilter(rangeFacet));
+    rangesShown.add(range.slug);
+    continue;
+  }
+  if (key === PRODUCT_LIST_MIN_RATING_PARAM) {
+    const stars = single(key);
+    if (stars) appliedFilters.push({ key: `${key}:${stars}`, label: `${formatCount(Number(stars))}★ ${copy.filters.andUp}`, href: withoutFilterValue(key) });
+    continue;
+  }
+  const values = Array.isArray(rawValue) ? rawValue : [rawValue];
+  const groupLabel = booleanLabels[key] ?? facetsBySlug.get(key)?.name ?? key;
+
+  for (const value of values) {
+    if (!value) continue;
+    appliedFilters.push({
+      key: `${key}:${value}`,
+      label: booleanLabels[key] ?? `${groupLabel}: ${valueLabel(key, value)}`,
+      shown: booleanLabels[key] ?? valueLabel(key, value),
+      href: withoutFilterValue(key, booleanLabels[key] ? undefined : value),
+    });
+  }
+}
+
+const minPrice = single("minPrice");
+const maxPrice = single("maxPrice");
+
+if (minPrice || maxPrice) {
+  const priceLabel =
+    minPrice && maxPrice
+      ? `${money(minPrice)}–${money(maxPrice)}`
+      : minPrice
+        ? copy.filters.fromAmount(money(minPrice))
+        : copy.filters.upTo(money(maxPrice!));
+  const nextFilters = { ...currentFilters };
+  delete nextFilters.page;
+  delete nextFilters.minPrice;
+  delete nextFilters.maxPrice;
+  appliedFilters.unshift({
+    key: "price",
+    label: `${copy.filters.price}: ${priceLabel}`,
+    href: buildProductListHref({ pathname, currentFilters: nextFilters }),
+  });
+}
+---
+
+{appliedFilters.length > 0 && (
+  <nav aria-label={copy.filters.appliedFilters} class="lst-chosen">
+    {appliedFilters.map((filter) => (
+      <a href={filter.href} class="chip" aria-current="true" aria-label={copy.filters.remove(filter.label)}>
+        {filter.shown ?? filter.label}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17" /></svg>
+      </a>
+    ))}
+    {appliedFilters.length > 1 && <a href={resetPath} class="link lst-clear">{copy.filters.clearAll}</a>}
+  </nav>
+)}

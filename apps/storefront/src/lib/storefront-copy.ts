@@ -7,7 +7,7 @@
 // both languages; the test fails when one language lacks a key.
 import type { ProductCondition } from "@scalius/shared/product-condition";
 import { CHROME_BN, CHROME_EN, type ChromeCopy } from "./chrome-copy";
-import { SEARCH_PALETTE_BN, SEARCH_PALETTE_EN, type SearchPaletteCopy } from "./search-palette-copy";
+import { SEARCH_SHEET_BN, SEARCH_SHEET_EN, type SearchSheetCopy } from "./search-sheet-copy";
 import { SIGN_IN_BN, SIGN_IN_EN, type SignInCopy } from "./sign-in-copy";
 
 import { priceCopy, type PriceCopy } from "./price-copy";
@@ -30,13 +30,20 @@ export interface StorefrontCopy {
   };
   card: {
     addToCart: string;
+    /** On a wide row's button. */
+    add: string;
     chooseOptions: string;
-    viewProduct: string;
+    /** The stepper on a card, and what the button says of the number it holds ("2 in the cart"). */
+    less: string;
+    more: string;
+    remove: string;
+    inside: (count: string) => string;
     colours: (names: string) => string;
     /** "+2" after the swatches, and its words (`count` in the page's digits). */
     moreColours: (count: string, colours: number) => string;
     /** The saved product condition, as the card's detail line names it. */
     condition: Record<ProductCondition, string>;
+    /** The delivery line an app's card may show (its projection). */
     freeDelivery: string;
     deliveryFrom: (fee: string) => string;
     /** The visually hidden heading over a grid of cards. */
@@ -55,8 +62,8 @@ export interface StorefrontCopy {
   quickBuy: { title: string; preparing: string; failed: string; continue: string };
   /** Header, menus, drawers and footer (chrome-copy.ts). */
   chrome: ChromeCopy;
-  /** The search palette (search-palette-copy.ts). */
-  searchPalette: SearchPaletteCopy;
+  /** The search that opens over a page (search-sheet-copy.ts). */
+  searchSheet: SearchSheetCopy;
   /** The sign-in dialog (sign-in-copy.ts). */
   signIn: SignInCopy;
   /** The home page's sections, hero and carousels. */
@@ -66,6 +73,8 @@ export interface StorefrontCopy {
     emptySection: { title: string; text: string };
     /** Theme editor only: a section that reads store data the store has none of yet, and what it needs. */
     emptyData: { title: string; text: Record<"products" | "categories" | "brands" | "delivery" | "data", string> };
+    /** The whole shop on one page, and a shop that has nothing yet. */
+    shop: { groups: string; more: string; find: string; none: string; soon: string; soonAsk: string };
     featured: string;
     slideOf: (position: number, total: number) => string;
     goToSlide: (position: number) => string;
@@ -118,8 +127,12 @@ const EN: StorefrontCopy = {
   },
   card: {
     addToCart: "Add to cart",
+    add: "Add",
     chooseOptions: "Choose options",
-    viewProduct: "View product",
+    less: "One less",
+    more: "One more",
+    remove: "Take it out",
+    inside: (count) => `${count} in the cart`,
     colours: (names) => `Colours: ${names}`,
     moreColours: (count, colours) => `${count} more ${colours === 1 ? "colour" : "colours"}`,
     condition: { new: "New", refurbished: "Refurbished", used: "Used" },
@@ -128,7 +141,7 @@ const EN: StorefrontCopy = {
     products: "Products",
   },
   section: {
-    viewAll: "View all",
+    viewAll: "All",
   },
   productEmbed: {
     buyNow: "Buy now",
@@ -141,7 +154,7 @@ const EN: StorefrontCopy = {
     continue: "Continue to checkout",
   },
   chrome: CHROME_EN,
-  searchPalette: SEARCH_PALETTE_EN,
+  searchSheet: SEARCH_SHEET_EN,
   signIn: SIGN_IN_EN,
   home: {
     emptyHero: {
@@ -162,6 +175,7 @@ const EN: StorefrontCopy = {
         data: "This section shows your store's own data. Buyers see it once there is some for it to show.",
       },
     },
+    shop: { groups: "What we sell", more: "More", find: "Search this shop", none: "Nothing here for “{words}”. Try another word.", soon: "Opening soon.", soonAsk: "Opening soon. Ask us anything meanwhile." },
     featured: "Featured",
     slideOf: (position, total) => `${position} of ${total}`,
     goToSlide: (position) => `Go to slide ${position}`,
@@ -214,8 +228,12 @@ const BN: StorefrontCopy = {
   },
   card: {
     addToCart: "কার্টে যোগ করুন",
+    add: "যোগ করুন",
     chooseOptions: "অপশন বেছে নিন",
-    viewProduct: "পণ্যটি দেখুন",
+    less: "একটি কমান",
+    more: "আরও একটি",
+    remove: "সরিয়ে দিন",
+    inside: (count) => `কার্টে ${count}টি`,
     colours: (names) => `রং: ${names}`,
     moreColours: (count) => `আরও ${count}টি রং`,
     condition: { new: "নতুন", refurbished: "রিফার্বিশড", used: "ব্যবহৃত" },
@@ -237,7 +255,7 @@ const BN: StorefrontCopy = {
     continue: "চেকআউটে যান",
   },
   chrome: CHROME_BN,
-  searchPalette: SEARCH_PALETTE_BN,
+  searchSheet: SEARCH_SHEET_BN,
   signIn: SIGN_IN_BN,
   home: {
     emptyHero: {
@@ -258,6 +276,7 @@ const BN: StorefrontCopy = {
         data: "এই সেকশনে আপনার স্টোরের নিজস্ব তথ্য দেখায়। দেখানোর মতো তথ্য থাকলে তবেই কাস্টমাররা এটি দেখবেন।",
       },
     },
+    shop: { groups: "আমরা যা বিক্রি করি", more: "আরও", find: "এই দোকানে খুঁজুন", none: "“{words}” এর কিছু এখানে নেই। অন্য শব্দে খুঁজুন।", soon: "শিগগিরই আসছি।", soonAsk: "শিগগিরই আসছি। এর মধ্যে যা জানার, জিজ্ঞেস করুন।" },
     featured: "বিশেষ আয়োজন",
     slideOf: (position, total) => `${total}-এর ${position} নম্বর`,
     goToSlide: (position) => `${position} নম্বর স্লাইডে যান`,

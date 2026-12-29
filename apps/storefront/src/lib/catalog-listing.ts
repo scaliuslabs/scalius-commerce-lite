@@ -1,147 +1,60 @@
-// What the resolved listing block (the layout a category, search, collection
-// or brand page uses) means for one listing, as data the catalog components
-// render.
-//
-// The adapters below read the catalogue data: the category tree (`children`
-// on a category, and the category-tree facet) fills sub-category pills and
-// shelves, and typed attributes name each facet's display (checkboxes, a
-// range, swatches or a searchable list), which catalogFacetDisplay turns
-// into what the filter form renders.
+// What a listing shows and how (category, search, collection and brand pages
+// share it), from the theme's listing block, the listing's own layout and the
+// goods in it: rows or pictures, which filters stand first, which values one
+// press picks, the prices to choose from, the order to sort by. Data only: the
+// components of components/catalog draw it.
 import {
-  type STOREFRONT_LISTING_VARIANTS,
+  STOREFRONT_FILTER_MIN_RESULTS,
+  STOREFRONT_LISTING_VARIANTS,
   storefrontListingFiltersShown,
   type ResolvedStorefrontTheme,
-  type StorefrontListingFilterSpec,
-  type StorefrontListingFilterStyle,
-  type StorefrontListingToolbarPiece,
+  type StorefrontListingFilters,
 } from "@scalius/shared/storefront-theme";
-import type { ProductFacet } from "@/lib/api";
-import type { ProductGridContext } from "@/lib/product-card-layout";
+import { CARD_KEY_SPECS_MAX } from "@scalius/shared/card-facts";
+import type { BuyerPriceRange, Product, ProductFacet } from "@/lib/api";
+import { FILTER_COLUMN_PX, type ProductGridContext } from "@/lib/product-card-layout";
 import {
   buildProductListHref,
   type ProductListFilterState,
   type ProductListSort,
 } from "./product-list-query";
+import type { CatalogFacetGroup } from "./catalog-filters";
 import { catalogSwatchPaint, type FacetDisplayValue } from "./catalog-swatch";
 import { catalogCopy, type CatalogCopy } from "./catalog-copy";
 import { pageLanguage } from "./store-time-zone";
 
-type ResolvedListing = ResolvedStorefrontTheme["blocks"]["listing"];
-
-type CatalogListingLayout = keyof typeof STOREFRONT_LISTING_VARIANTS;
-
-/** Where the facets live on computers, with the style's measured numbers. */
-export interface CatalogFilterPresentation {
-  style: StorefrontListingFilterStyle;
-  /**
-   * `sidebar`: an open column beside the results (Amazon, Daraz, Star Tech);
-   * `bar`: a one-line bar of facet dropdowns over a full-width grid (Dawn,
-   * Aarong); `drawer`: a Filter button opening a drawer (Target, Chaldal).
-   * On phones every placement is a Filter button and a bottom sheet.
-   */
-  placement: StorefrontListingFilterSpec["placement"];
-  /** Facet groups start open (never for bar dropdowns). */
-  openByDefault: boolean;
-  /** Facet dropdowns in the bar before "More filters" (bar only). */
-  barFacets: number;
-  /** The measured numbers as CSS custom properties (column, row pitch, label size). */
-  styleVars: string;
-  /** The desktop column width in px beside the results (0 without a column): card image sizes subtract it. */
-  columnPx: number;
-  /** A search's facets with a sidebar style: the column, or a drawer so the results take the width (Star Tech). */
-  searchPlacement: "same" | "drawer";
-  /** A sidebar's groups as one flat list ruled by hairlines (Fabrilife). */
-  ruled: boolean;
-}
+export type CatalogListingLayout = keyof typeof STOREFRONT_LISTING_VARIANTS;
 
 export interface CatalogListingPresentation {
   layout: CatalogListingLayout;
-  filters: CatalogFilterPresentation;
-  /** One card per grid cell, one product per row (Amazon), or the dense quick-add grid (Chaldal). */
-  results: "grid" | "list" | "quick";
-  /** Sub-category shelves on the plain first page, when the listing has shelves. */
-  shelves: boolean;
-  /** Shelves on one landing (the layout's own setting, 8 by default). */
-  maxShelves: number;
-  /** The shelf track: the density's gap, or Aarong's airy track (two across on phones, 40px gaps). */
-  shelfSpacing: "standard" | "airy";
-  toolbar: ReadonlySet<StorefrontListingToolbarPiece>;
-  phoneLayout: ResolvedListing["phoneLayout"];
-  paging: ResolvedListing["paging"];
+  /** One a row with its facts, or the theme's grid. */
+  show: "rows" | "pictures";
+  /** The buyer may change it: the shop left it to the goods. */
+  switch: boolean;
+  filters: StorefrontListingFilters;
 }
 
-const LAYOUTS: Record<CatalogListingLayout, Pick<CatalogListingPresentation, "results" | "shelves">> = {
-  grid: { results: "grid", shelves: false },
-  list: { results: "list", shelves: false },
-  shelves: { results: "grid", shelves: true },
-  "quick-grid": { results: "quick", shelves: false },
-};
+/** Goods are read by facts once this many of them have their three. */
+const ROWS_SHARE = 0.6;
 
-const isLayout = (value: string): value is CatalogListingLayout => Object.hasOwn(LAYOUTS, value);
-
-/** The column width catalog-listing.css gives a sidebar whose spec names none. */
-const SIDEBAR_FALLBACK_COLUMN_PX = 270;
-
-/** The measured numbers of a filter style as CSS custom properties; a null keeps the density token. */
-function filterStyleVars(spec: StorefrontListingFilterSpec): string {
-  return [
-    spec.column !== null && `--catalog-filter-column:${spec.column}px`,
-    spec.rowPitch !== null && `--catalog-filter-row:${spec.rowPitch}px`,
-    spec.label !== null && `--catalog-filter-label:${spec.label}px`,
-  ].filter(Boolean).join(";");
-}
-
-function filterPresentation({ style, openByDefault, searchPlacement, ruled, spec }: ResolvedListing["filters"]): CatalogFilterPresentation {
-  return {
-    style,
-    placement: spec.placement,
-    // Bar dropdowns open on demand (the document schema refuses otherwise).
-    openByDefault: spec.placement === "bar" ? false : openByDefault,
-    barFacets: spec.barFacets ?? 0,
-    styleVars: filterStyleVars(spec),
-    columnPx: spec.placement === "sidebar" ? spec.column ?? SIDEBAR_FALLBACK_COLUMN_PX : 0,
-    searchPlacement,
-    ruled,
-  };
-}
-
-/**
- * The filters as a listing skin's `<Filters />` embed draws them: the
- * merchant's placement and measured numbers, except a drawer, which sits as a
- * sidebar until an embed can host the native listing's dialog.
- */
-export function catalogEmbeddedFilters(filters: CatalogFilterPresentation): CatalogFilterPresentation {
-  return filters.placement === "drawer" ? { ...filters, placement: "sidebar" } : filters;
-}
-
-/** The resolved listing block (the layout the page uses) as the catalog components render it. */
-export function catalogListingPresentation(
-  resolved: { blocks: Pick<ResolvedStorefrontTheme["blocks"], "listing"> },
-): CatalogListingPresentation {
-  const { listing } = resolved.blocks;
-  const layout: CatalogListingLayout = isLayout(listing.layout.variant) ? listing.layout.variant : "grid";
-  const settings = listing.layout.settings as { maxShelves?: unknown; spacing?: unknown };
-  const maxShelves = Number(settings.maxShelves ?? 8);
+/** The resolved listing block for the goods of one listing. */
+export function catalogListingPresentation(resolved: Pick<ResolvedStorefrontTheme["blocks"], "listing">, products: readonly Pick<Product, "cardFacts">[], total: number): CatalogListingPresentation {
+  const layout = resolved.listing.layout.variant as CatalogListingLayout;
+  const byFacts = products.length > 0 && products.filter(({ cardFacts }) => (cardFacts?.keySpecRows.length ?? 0) >= CARD_KEY_SPECS_MAX).length >= products.length * ROWS_SHARE;
   return {
     layout,
-    ...LAYOUTS[layout],
-    maxShelves: Number.isInteger(maxShelves) && maxShelves > 0 ? maxShelves : 8,
-    shelfSpacing: settings.spacing === "airy" ? "airy" : "standard",
-    // The style with the layout's own numbers (a 190px column, 18px rows).
-    filters: filterPresentation(listing.filters),
-    toolbar: new Set(listing.toolbar),
-    phoneLayout: listing.phoneLayout,
-    paging: listing.paging,
+    show: layout === "rows" || (layout === "auto" && byFacts) ? "rows" : "pictures",
+    switch: layout === "auto" && products.length > 1 && total >= STOREFRONT_FILTER_MIN_RESULTS,
+    filters: resolved.listing.filters.placement,
   };
 }
 
 /**
- * Which listing controls help. Sort needs two results (or a refinement to
- * undo). Filters follow the small-catalogue rule
- * (`storefrontListingFiltersShown`): four results and a facet or the price
- * range with two values, unless the buyer already refined; and the store
- * itself must reach the small-catalogue threshold (`storeShown`, the resolved
- * listing's `filters.shown`).
+ * Which listing controls help: none for goods that are read at a glance
+ * (`STOREFRONT_FILTER_MIN_RESULTS`), unless the buyer already refined and may
+ * want to undo it. Filters also need something to tell the goods apart by
+ * (`storefrontListingFiltersShown`) and a shop that is large enough
+ * (`storeShown`, the resolved listing's `filters.shown`).
  */
 export function catalogListingControls({
   total,
@@ -157,16 +70,15 @@ export function catalogListingControls({
 }): { sort: boolean; filters: boolean } {
   const refined = refinementCount > 0;
   return {
-    sort: total > 1 || refined,
+    sort: total >= STOREFRONT_FILTER_MIN_RESULTS || refined,
     filters: refined || (storeShown && storefrontListingFiltersShown({ total, refinementCount, facetValueCounts })),
   };
 }
 
 /**
- * The listing's sort choices: "Best match" for a search, the default order's
- * own label ("Latest", or "Featured" for curated collections), "Best
- * selling", and "Top rated" once the store has reviews (or while it is the
- * chosen order).
+ * The order of the list, five at most: what fits the search best (or the
+ * shop's own order, or what sells most), new, both ways by price, and by
+ * stars once there are reviews.
  */
 export function catalogSortOptions(input: {
   defaultSort: ProductListSort;
@@ -177,19 +89,17 @@ export function catalogSortOptions(input: {
   copy?: CatalogCopy["sort"];
 }): Array<{ value: string; label: string }> {
   const copy = input.copy ?? catalogCopy(pageLanguage()).sort;
-  return [
-    ...(input.defaultSort === "relevance" ? [{ value: "relevance", label: copy.bestMatch }] : []),
+  const options = [
+    input.defaultSort === "relevance" ? { value: "relevance", label: copy.bestMatch } : { value: "popular", label: copy.bestSelling },
     { value: "newest", label: input.newestLabel },
-    // Units sold in 30 days, then newest: a store without sales lists newest.
-    { value: "popular", label: copy.bestSelling },
     { value: "price-asc", label: copy.priceLowHigh },
     { value: "price-desc", label: copy.priceHighLow },
-    { value: "name-asc", label: copy.nameAZ },
-    { value: "name-desc", label: copy.nameZA },
-    { value: "discount", label: copy.biggestDiscount },
-    // Amazon's "Avg. Customer Review": offered once the store has reviews.
     ...(input.hasReviews || input.sortBy === "rating" ? [{ value: "rating", label: copy.topRated }] : []),
   ];
+  // An order a link or the shop's own setting names, which the list does not offer, is said while it holds.
+  const others: Partial<Record<ProductListSort, string>> = { popular: copy.bestSelling, discount: copy.biggestDiscount, "name-asc": copy.nameAZ, "name-desc": copy.nameZA };
+  const other = others[input.sortBy];
+  return options.some(({ value }) => value === input.sortBy) || !other ? options : [{ value: input.sortBy, label: other }, ...options];
 }
 
 // ─── Facet display types ────────────────────────────────────────────────
@@ -232,157 +142,100 @@ export function catalogFacetDisplay(
   };
 }
 
-// ─── Toolbar chips ──────────────────────────────────────────────────────
+// ─── What stands first ──────────────────────────────────────────────────
 
-export interface CatalogAspectChip {
-  slug: string;
-  label: string;
-  /** Values of this facet the buyer ticked. */
-  selectedCount: number;
-  /** The facet group in the filter form (CatalogFilters `facetAnchors`). */
-  anchor: string;
-}
-
-/** The id of a facet's group in the filter form, for aspect chips to open. */
+/** The id of a facet's group in the filter form. */
 export function catalogFacetAnchor(slug: string): string {
   // Letters of any script stay (Bangla option axes); anything else becomes
   // `_` plus its code point, so two slugs never share an id.
   return `catalog-facet-${slug.replace(/[^\p{L}\p{M}\p{N}-]/gu, (character) => `_${character.codePointAt(0)!.toString(16)}`)}`;
 }
 
+/** A filter that says something about fewer of the goods than this is no help in choosing among them. */
+const FILTER_SHARE = 0.3;
+const SIZE_NAMES = ["size", "সাইজ", "মাপ"];
+const COLOUR_NAMES = ["colour", "color", "রং", "রঙ"];
+
+/** What a group of filters is, for its place in the order: size and colour by the shop's own mapping or their names. */
+function groupKind(group: Pick<CatalogFacetGroup, "kind" | "name" | "facets">): "category" | "size" | "colour" | "brand" | "other" {
+  if (group.kind === "category") return "category";
+  if (group.facets.some((facet) => facet.kind === "brand")) return "brand";
+  const name = group.name.trim().toLowerCase();
+  const named = (names: readonly string[], slug: string) => names.some((each) => name === each) || group.facets.some((facet) => facet.slug === `option.${slug}`);
+  if (named(SIZE_NAMES, "size")) return "size";
+  if (named(COLOUR_NAMES, "color")) return "colour";
+  return "other";
+}
+
 /**
- * eBay's phone chips: one per facet the filter form shows (then Price), so a
- * tap opens the sheet at that facet. Nothing without a facet worth showing.
+ * The value groups in the order a buyer meets them: the categories, size,
+ * colour and brand, then the others by how many of the goods they tell apart.
+ * A group that says something about under a third of them is left out while
+ * nothing in it is chosen.
  */
-export function catalogAspectChips(
-  facets: ReadonlyArray<Pick<ProductFacet, "slug" | "name"> & { selectedCount: number }>,
-  price: { shown: boolean; applied: boolean },
-  priceLabel: string = catalogCopy(pageLanguage()).filters.price,
-): CatalogAspectChip[] {
-  const chips = facets.map((facet) => ({
-    slug: facet.slug,
-    label: facet.name,
-    selectedCount: facet.selectedCount,
-    anchor: catalogFacetAnchor(facet.slug),
-  }));
-  if (price.shown) {
-    chips.push({ slug: "price", label: priceLabel, selectedCount: price.applied ? 1 : 0, anchor: "catalog-facet-price" });
-  }
-  return chips;
+export function catalogFilterOrder<Group extends CatalogFacetGroup>(groups: readonly Group[], total: number): Group[] {
+  const first = ["category", "size", "colour", "brand", "other"];
+  const share = (group: Group) => group.kind === "range" ? 1 : group.facets.reduce((sum, facet) => sum + facet.values.reduce((all, value) => all + value.count, 0), 0) / Math.max(1, total);
+  return groups
+    .map((group) => ({ group, rank: first.indexOf(groupKind(group)), share: Math.min(1, share(group)) }))
+    .filter(({ group, share: told }) => group.selectedCount > 0 || told >= FILTER_SHARE)
+    .sort((left, right) => left.rank - right.rank || (left.rank === first.length - 1 ? right.share - left.share : 0))
+    .map(({ group }) => group);
 }
 
 export interface CatalogFilterLink {
   label: string;
   href: string;
-  /** The filter is applied; the link removes it. */
-  active: boolean;
 }
 
-/** A compact choice row from one real option or attribute facet. */
-export function catalogFacetValueChips({
-  facets,
-  currentFilters,
-  pathname,
-}: {
-  facets: readonly ProductFacet[];
-  currentFilters: ProductListFilterState;
-  pathname: string;
-}): { label: string; links: CatalogFilterLink[] } | null {
-  for (const facet of facets) {
-    if ((facet.kind !== "option" && facet.kind !== "attribute") || facet.display === "range") continue;
-    const chosen = currentFilters[facet.slug];
-    const selected = chosen === undefined ? [] : Array.isArray(chosen) ? chosen : [chosen];
-    const values = facet.values.filter(({ value, count }) => count > 0 || selected.includes(value));
-    if (values.length < 2 || values.length > 8) continue;
-    return {
-      label: facet.name,
-      links: values.map(({ value, label }) => {
-        const active = selected.includes(value);
-        const next = active ? selected.filter((item) => item !== value) : [...selected, value];
-        return {
-          label,
-          active,
-          href: buildProductListHref({
-            pathname,
-            currentFilters,
-            overrides: { [facet.slug]: next.length ? next : null, page: null },
-          }),
-        };
-      }),
-    };
-  }
-  return null;
-}
+const selectedOf = (filters: ProductListFilterState, slug: string): string[] => {
+  const value = filters[slug];
+  return value === undefined ? [] : Array.isArray(value) ? value : [value];
+};
 
 /**
- * Target's "popular filters": one-tap links to the facet values that match
- * the most results without matching all of them (a value every product has
- * narrows nothing). Plain links, so they work without JavaScript.
+ * The most used cuts as links, one press each: the best value of each filter
+ * in turn, never a filter's name (a name costs three presses). A value every
+ * product has cuts nothing; one already chosen stands above the goods.
  */
-export function catalogPopularFilters({
-  facets,
-  currentFilters,
-  pathname,
-  total,
-  max = 6,
-}: {
-  facets: readonly ProductFacet[];
+export function catalogValueChips({ groups, currentFilters, pathname, total, max = 5 }: {
+  groups: readonly CatalogFacetGroup[];
   currentFilters: ProductListFilterState;
   pathname: string;
   total: number;
   max?: number;
 }): CatalogFilterLink[] {
-  const selected = (slug: string) => {
-    const value = currentFilters[slug];
-    return value === undefined ? [] : Array.isArray(value) ? value : [value];
-  };
-  // A range facet has no values to link (its bounds are typed in the form),
-  // and category values are sub-listings, not filters.
-  return facets
-    .filter((facet) => facet.kind !== "category")
-    .flatMap((facet) =>
-      facet.values
-        .filter(({ value, count }) => count > 0 && count < total && !selected(facet.slug).includes(value))
-        .map(({ value, label, count }) => ({ facet, value, label, count })))
-    .sort((left, right) => right.count - left.count || left.label.localeCompare(right.label))
-    .slice(0, max)
-    .map(({ facet, value, label }) => ({
-      label,
-      active: false,
-      href: buildProductListHref({
-        pathname,
-        currentFilters,
-        overrides: { [facet.slug]: [...selected(facet.slug), value], page: null },
-      }),
-    }));
+  const byGroup = groups.filter((group) => group.kind === "values").map((group) =>
+    group.rows.filter((row) => !row.selected && row.count > 0 && row.count < total).sort((left, right) => right.count - left.count).slice(0, 2));
+  const chips: CatalogFilterLink[] = [];
+  for (let rank = 0; rank < 2; rank += 1) {
+    for (const rows of byGroup) {
+      const row = rows[rank];
+      if (!row || chips.length >= max) continue;
+      chips.push({ label: row.label, href: buildProductListHref({ pathname, currentFilters, overrides: { [row.slug]: [...selectedOf(currentFilters, row.slug), row.value], page: null } }) });
+    }
+  }
+  return chips;
 }
 
-/** The shopping switches as quick chips in the filter bar (Target's fulfilment chips). */
-export function catalogQuickFilters({
-  currentFilters,
-  pathname,
-  copy = catalogCopy(pageLanguage()).filters,
-}: {
-  currentFilters: ProductListFilterState;
-  pathname: string;
-  /** The words, in the store's language (the page's by default). */
-  copy?: CatalogCopy["filters"];
-}): CatalogFilterLink[] {
-  return [
-    { name: "hasDiscount", label: copy.onSale },
-    { name: "freeDelivery", label: copy.freeDelivery },
-  ].map(({ name, label }) => {
-    const active = currentFilters[name] === "true";
-    return {
-      label,
-      active,
-      href: buildProductListHref({
-        pathname,
-        currentFilters,
-        overrides: { [name]: active ? null : "true", page: null },
-      }),
-    };
-  });
+export interface CatalogPriceChoice {
+  min: number | null;
+  max: number | null;
+}
+
+/**
+ * Four prices to choose from, made of these goods' own: "under" three round
+ * amounts between the cheapest and the dearest, and "over" the last. Each
+ * holds the cheapest or the dearest of them, so none leads to an empty list.
+ */
+export function catalogPriceChoices(range: BuyerPriceRange | undefined): CatalogPriceChoice[] {
+  if (!range || !(range.min > 0) || range.max < range.min * 1.5) return [];
+  const round = (amount: number) => {
+    const step = 10 ** Math.floor(Math.log10(amount));
+    return [1, 1.5, 2, 3, 5, 7.5, 10].map((each) => each * step).reduce((best, each) => (Math.abs(Math.log(each / amount)) < Math.abs(Math.log(best / amount)) ? each : best));
+  };
+  const cuts = [...new Set([1, 2, 3].map((at) => round(range.min * (range.max / range.min) ** (at / 4))))].filter((cut) => cut > range.min && cut < range.max);
+  return cuts.length === 0 ? [] : [...cuts.map((max) => ({ min: null, max })), { min: cuts.at(-1)!, max: null }];
 }
 
 // ─── Shelves and sub-category links ─────────────────────────────────────
@@ -391,12 +244,13 @@ export interface CatalogListingLink {
   id: string;
   label: string;
   href: string;
+  image?: string | null;
 }
 
 export interface CatalogShelf<Item> {
   id: string;
   title: string;
-  /** "View all": the shelf's own indexable listing; null for the catch-all shelf. */
+  /** The shelf's own indexable listing; null for the catch-all shelf. */
   href: string | null;
   items: Item[];
 }
@@ -447,12 +301,13 @@ export function catalogShelves<Item extends { categoryId?: string | null; subcat
 
 /** Category summaries (a collection's categories) as sub-listing links. */
 export function catalogCategoryLinks(
-  categories: ReadonlyArray<{ id: string; name: string; slug: string }> | undefined,
+  categories: ReadonlyArray<{ id: string; name: string; slug: string; imageUrl?: string | null }> | undefined,
 ): CatalogListingLink[] {
   return (categories ?? []).map((category) => ({
     id: category.id,
     label: category.name,
     href: `/categories/${encodeURIComponent(category.slug)}`,
+    image: category.imageUrl ?? null,
   }));
 }
 
@@ -460,7 +315,7 @@ export function catalogCategoryLinks(
 export function catalogChildLinks(category: unknown): CatalogListingLink[] {
   const children = category && typeof category === "object" ? (category as { children?: unknown }).children : undefined;
   if (!Array.isArray(children)) return [];
-  return catalogCategoryLinks(children.filter((child): child is { id: string; name: string; slug: string } =>
+  return catalogCategoryLinks(children.filter((child): child is { id: string; name: string; slug: string; imageUrl?: string | null } =>
     Boolean(child) &&
     typeof child === "object" &&
     typeof (child as { id?: unknown }).id === "string" &&
@@ -468,18 +323,9 @@ export function catalogChildLinks(category: unknown): CatalogListingLink[] {
     typeof (child as { slug?: unknown }).slug === "string"));
 }
 
-// ─── Result grids ───────────────────────────────────────────────────────
-
-
-/**
- * `sizes` for a list row's photo (theme-listing.css `--listing-row-media`:
- * 120px in a narrow list, 224px from the tablet step). Rows never need more.
- */
-export const LIST_ROW_IMAGE_SIZES = "(max-width: 639px) 160px, (max-width: 1023px) 176px, 256px";
-
-/** The image context of a card beside a sidebar or across the page. */
-export function catalogCardContext(presentation: Pick<CatalogListingPresentation, "filters">, filtersShown: boolean): ProductGridContext {
-  return presentation.filters.placement === "sidebar" && filtersShown ? "beside-filters" : "grid";
+/** Where a listing's card stands, for the size of its photo. */
+export function catalogCardSlot(presentation: Pick<CatalogListingPresentation, "filters">, filtersShown: boolean): { context: ProductGridContext; filterColumnPx: number } {
+  return presentation.filters === "left" && filtersShown ? { context: "beside-filters", filterColumnPx: FILTER_COLUMN_PX } : { context: "grid", filterColumnPx: 0 };
 }
 
 // ─── Category-tree facet ────────────────────────────────────────────────

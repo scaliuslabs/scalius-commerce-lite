@@ -18,10 +18,9 @@ import {
   STOREFRONT_PRIVATE_SUMMARY_PLACEMENTS,
   STOREFRONT_RECEIPT_LAYOUTS,
   STOREFRONT_CARD_ACTIONS,
-  STOREFRONT_CARD_FACTS,
+  STOREFRONT_CARD_LINES,
   STOREFRONT_PRODUCT_MODULES,
   STOREFRONT_PRODUCT_LAYOUT_IDS,
-  STOREFRONT_LISTING_TOOLBAR,
   STOREFRONT_SECTION_REGISTRY,
   STOREFRONT_SECTION_TYPES,
   STOREFRONT_TEMPLATE_IDS,
@@ -40,6 +39,7 @@ import {
   type StorefrontBlockSlot,
   type StorefrontSection,
   type StorefrontSectionType,
+  type StorefrontStartId,
   type StorefrontTemplateId,
   type StorefrontSkinRef,
   type StorefrontThemeDocument,
@@ -55,11 +55,13 @@ import { NOOR_ID, noorLandingSections, noorTheme } from "./noor";
 import { combinationEntry } from "./combinations";
 import { themeEntry } from "./themes";
 import { productLayoutEntry } from "./product-layouts";
-import { GALLERY_SHOPS, shopTagline, type GalleryShop } from "./shops";
+import { GALLERY_SHOPS, shopSlides, shopTagline, type GalleryShop } from "./shops";
 import { NOOR_SECTION_FIXTURES, NOOR_REPEATED_FIXTURES, repeatedNoorValues } from "./noor-content";
 
 export type GalleryPage =
-  | "home" | "landing" | "product" | "category" | "collection" | "brand" | "search" | "cart" | "page"
+  | "home" | "landing" | "product" | "category" | "categories" | "collection" | "brand" | "search" | "cart" | "page"
+  /** An address that is gone. */
+  | "not-found"
   /** Beside the shelves (gallery/pages.ts): the comparison, the journal, a gift card's balance, the page an order is paid on. */
   | "compare" | "journal" | "article" | "gift-card" | "pay"
   /** The theme editor's sample pages (the entry's theme as a live preview's draft). */
@@ -208,7 +210,7 @@ const MAIN: GalleryFocus = { include: ["#main-content"] };
 const CHROME: GalleryFocus = { include: ["body"], exclude: ["#main-content", "footer"] };
 const FOOTER: GalleryFocus = { include: ["footer"] };
 const sectionFocus = (id: string): GalleryFocus => ({ include: [`[data-section-id="${id}"]`] });
-const OPEN_MENU: GalleryInteraction = { click: "#mobile-menu-toggle", maxWidth: 1024, expectVisible: '#mobile-menu-panel[aria-hidden="false"]' };
+const OPEN_MENU: GalleryInteraction = { click: "#mobile-menu-toggle", maxWidth: 1024, expectVisible: "#mobile-menu-panel[open]" };
 
 export function entryId(...parts: string[]): string {
   return parts
@@ -224,9 +226,7 @@ function clone(theme: StorefrontThemeDocument): StorefrontThemeDocument {
 
 const ANNOUNCEMENT = { text: "Free delivery inside Dhaka on orders over ৳3,000", link: "/delivery" };
 const FOOTER_WORDS = {
-  tagline: "Handwoven sarees and genuine electronics, delivered across Bangladesh.",
   about: "Nakshi Bazar started as one stall in New Market in 2009.\n\nToday we ship to all 64 districts from our warehouse in Tejgaon, with cash on delivery and official warranty.",
-  copyright: "Nakshi Bazar Limited",
 };
 
 /** A section of the type with the fixture content and these settings on top. */
@@ -264,7 +264,7 @@ function filledSection(section: StorefrontSection): StorefrontSection {
 export function templateWithContent(id: StorefrontTemplateId): StorefrontThemeDocument {
   const theme = storefrontTemplateTheme(id);
   theme.pages.home = theme.pages.home.map(filledSection);
-  if (theme.blocks.topBar.variant !== "none") theme.blocks.topBar = { ...theme.blocks.topBar, settings: { ...theme.blocks.topBar.settings, ...ANNOUNCEMENT } } as typeof theme.blocks.topBar;
+  theme.blocks.topBar = { ...theme.blocks.topBar, settings: { ...theme.blocks.topBar.settings, ...ANNOUNCEMENT } } as typeof theme.blocks.topBar;
   theme.blocks.footer = { ...theme.blocks.footer, settings: { ...theme.blocks.footer.settings, ...FOOTER_WORDS } } as typeof theme.blocks.footer;
   return theme;
 }
@@ -309,18 +309,22 @@ function templateEntries(): GalleryEntry[] {
 }
 
 /** The look each shop starts with. */
-const SHOP_LOOKS: Record<GalleryShop, StorefrontTemplateId | typeof NOOR_ID> = { electronics: "market", grocery: "daily", kitchen: "simple", clothes: "boutique", home: NOOR_ID, honey: "one-product", new: "simple" };
+const SHOP_LOOKS: Record<GalleryShop, [StorefrontTemplateId, StorefrontStartId] | typeof NOOR_ID> = { electronics: ["market", "electronics"], grocery: ["daily", "grocery"], kitchen: ["simple", "small"], clothes: ["boutique", "shoes"], home: NOOR_ID, honey: ["one-product", "single"], new: ["simple", "small"] };
 
 /** Every kind of shop in the look made for it, on the pages a buyer finds things by, in both languages. */
 function shopEntries(): GalleryEntry[] {
-  const pages: GalleryPage[] = ["home", "category", "search"];
-  return GALLERY_SHOPS.flatMap((shop) => pages.flatMap((page) => (["en", "bn"] as const).map((language) => {
+  const pages: Array<[name: string, page: GalleryPage, scenario?: GalleryScenario]> = [
+    ["home", "home"], ["category", "category"], ["search", "search"], ["categories", "categories"], ["not-found", "not-found"],
+    ["search-none", "search", { listing: "empty" }], ["category-empty", "category", { listing: "empty" }],
+  ];
+  return GALLERY_SHOPS.flatMap((shop) => pages.flatMap(([name, page, scenario]) => (["en", "bn"] as const).map((language) => {
     const look = SHOP_LOOKS[shop];
-    const theme = look === NOOR_ID ? noorTheme(storefrontTemplateTheme("boutique")) : storefrontTemplateTheme(look);
+    const theme = look === NOOR_ID ? noorTheme(storefrontTemplateTheme("boutique")) : storefrontTemplateTheme(...look);
     theme.blocks.footer = { ...theme.blocks.footer, settings: { ...theme.blocks.footer.settings, about: shopTagline(shop) } } as typeof theme.blocks.footer;
+    for (const section of theme.pages.home) if (section.type === "hero") section.settings.slides = shopSlides(shop, language === "bn");
     return {
-      id: entryId("shop", shop, page, ...(language === "bn" ? ["bn"] : [])), family: `shop:${shop}`, title: `The ${shop} shop, ${page}, ${language}`, page, theme, focus: WHOLE_PAGE,
-      scenario: { shop, ...(language === "bn" ? { locale: "bn" as const } : {}), ...(look === NOOR_ID ? { noor: "active" as const } : {}) },
+      id: entryId("shop", shop, name, ...(language === "bn" ? ["bn"] : [])), family: `shop:${shop}`, title: `The ${shop} shop, ${name}, ${language}`, page, theme, focus: WHOLE_PAGE,
+      scenario: { shop, ...scenario, ...(language === "bn" ? { locale: "bn" as const } : {}), ...(look === NOOR_ID ? { noor: "active" as const } : {}) },
     };
   })));
 }
@@ -398,7 +402,6 @@ function blockContent(slot: StorefrontBlockSlot, settings: Record<string, unknow
 const SLOT_PAGE: Record<StorefrontBlockSlot, { page: GalleryPage; focus: GalleryFocus; interact?: GalleryInteraction[] }> = {
   topBar: { page: "home", focus: CHROME },
   header: { page: "home", focus: CHROME },
-  desktopNav: { page: "home", focus: CHROME },
   mobileNav: { page: "home", focus: CHROME, interact: [OPEN_MENU] },
   card: { page: "category", focus: MAIN },
   listing: { page: "category", focus: MAIN },
@@ -410,12 +413,6 @@ export function withBlock(theme: StorefrontThemeDocument, slot: StorefrontBlockS
   const blocks = next.blocks as unknown as Record<string, unknown> & { listing: { layout: unknown } };
   if (slot === "listing") blocks.listing.layout = value;
   else blocks[slot] = value;
-  // A variant that needs another block's variant (`quick-grid` needs the quick-add card) gets it.
-  for (const condition of storefrontVariantSpec(slot, value.variant).requires) {
-    if ("block" in condition && condition.variants.length > 0) {
-      blocks[condition.block] = storefrontBlockDefault(condition.block as StorefrontBlockSlot, condition.variants[0]!);
-    }
-  }
   return next;
 }
 
@@ -450,18 +447,18 @@ function blockEntries(): GalleryEntry[] {
  */
 function cardEntries(): GalleryEntry[] {
   const entries: GalleryEntry[] = [];
-  for (const facts of STOREFRONT_CARD_FACTS) {
+  for (const facts of STOREFRONT_CARD_LINES) {
     for (const action of STOREFRONT_CARD_ACTIONS) {
       if (facts === "none" || action === "none") continue;
-      const settings = { ...storefrontBlockDefault("card", "standard").settings, facts, action };
+      const settings = { ...storefrontBlockDefault("card", "standard").settings, line: facts, action };
       entries.push({
         id: cardEntryId(facts, action),
         family: "block:card",
-        title: `card standard, facts=${facts}, action=${action}`,
+        title: `card standard, line=${facts}, action=${action}`,
         page: "category",
         theme: withBlock(baseTheme(), "card", { variant: "standard", settings }),
         focus: MAIN,
-        scenario: { product: facts === "key-specs" ? "electronics" : "fashion" },
+        scenario: { product: facts === "facts" ? "electronics" : "fashion" },
       });
     }
   }
@@ -472,8 +469,8 @@ function cardEntries(): GalleryEntry[] {
 export function cardEntryId(facts: string, action: string): string {
   if (facts === "none" && action === "none") return entryId("block", "card", "standard", "default");
   if (facts === "none") return entryId("block", "card", "standard", `action=${action}`);
-  if (action === "none") return entryId("block", "card", "standard", `facts=${facts}`);
-  return entryId("block", "card", "standard", `facts=${facts}`, `action=${action}`);
+  if (action === "none") return entryId("block", "card", "standard", `line=${facts}`);
+  return entryId("block", "card", "standard", `line=${facts}`, `action=${action}`);
 }
 
 function listingEntries(): GalleryEntry[] {
@@ -491,48 +488,20 @@ function listingEntries(): GalleryEntry[] {
         id: entryId("listing", `${path}=${String(value)}`),
         family: "listing",
         title: `Listing ${path} = ${String(value)}`,
-        page: path === "searchLayout" ? "search" : "category",
+        page: "category",
         theme,
         focus: MAIN,
         scenario: {},
       });
     }
   }
-  const toolbars: Array<[string, string[]]> = [["all", Object.keys(STOREFRONT_LISTING_TOOLBAR)], ["none", []]];
-  for (const [label, toolbar] of toolbars) {
-    const theme = clone(base);
-    theme.blocks.listing = { ...theme.blocks.listing, toolbar: toolbar as typeof theme.blocks.listing.toolbar };
-    entries.push({ id: entryId("listing", `toolbar=${label}`), family: "listing", title: `Listing toolbar: ${label}`, page: "category", theme, focus: MAIN, scenario: {} });
-  }
-  // A bar of filter dropdowns on phones, in the store's own listing and in a
-  // third-party listing skin's `<Filters />`: products start on the first
-  // screen (a skin's inline form once took about 450px at 320px).
-  const barTheme = clone(base);
-  barTheme.blocks.listing = { ...barTheme.blocks.listing, filters: { ...barTheme.blocks.listing.filters, style: "bar-dropdowns", openByDefault: false } };
-  entries.push({
-    id: "listing-filters-bar-phone", family: "listing", title: "Listing filters: a bar of dropdowns on phones", page: "category",
-    theme: barTheme, focus: MAIN, scenario: {}, widths: [320, 390],
-    interact: [{ expectAboveFold: ".product-grid-frame .product-card", fold: 568 }],
-  });
-  const skinTheme = clone(barTheme);
+  // A listing skin's `<Filters />` on a phone: one button and the store's sheet, so its goods start on the first screen.
+  const skinTheme = clone(base);
   skinTheme.apps = { ...skinTheme.apps, skins: { ...skinTheme.apps?.skins, listing_main: { app: "gallery.listing/gallery_listing", values: {} } } };
   entries.push({
-    id: "listing-skin-filters-bar-phone", family: "listing", title: "A listing skin's filters: a bar of dropdowns on phones", page: "category",
+    id: "listing-skin-filters-phone", family: "listing", title: "A listing skin's filters on a phone", page: "category",
     theme: skinTheme, focus: MAIN, scenario: { listingApp: true }, widths: [320, 390],
-    interact: [
-      { expectSameRow: ['[data-sx-embed="filters"] .catalog-facet:first-of-type > summary', '[data-sx-embed="filters"] .catalog-facet:nth-of-type(2) > summary'] },
-      // A short phone's first screen (iPhone SE, 568px).
-      { expectAboveFold: ".gallery-listing-results > li", fold: 568 },
-    ],
-  });
-  // Its open dropdown on a phone: a modal sheet whose rows reach the apply bar, with no gap showing the listing through.
-  entries.push({
-    id: "listing-skin-filters-sheet-phone", family: "listing", title: "A listing skin's filter dropdown as a phone sheet", page: "category",
-    theme: skinTheme, focus: MAIN, scenario: { listingApp: true }, widths: [320, 360, 390],
-    interact: [
-      { click: '[data-sx-embed="filters"] .catalog-facet:first-of-type > summary', expectVisible: '[data-sx-embed="filters"] .catalog-facet[open] > .catalog-facet-body', maxWidth: 1024 },
-      { expectTouching: ['[data-sx-embed="filters"] .catalog-facet[open] > .catalog-facet-body', '[data-sx-embed="filters"] [data-catalog-apply-bar]'], maxWidth: 1024 },
-    ],
+    interact: [{ expectAboveFold: ".gallery-listing-results > li", fold: 568 }, { click: "[data-catalog-filter-open]", expectVisible: "#filter-section[open]", maxWidth: 1024 }],
   });
   for (const listing of ["empty", "small"] as const) {
     entries.push({ id: entryId("listing", `results=${listing}`), family: "listing", title: `Listing with ${listing} results`, page: listing === "empty" ? "search" : "category", theme: clone(base), focus: MAIN, scenario: { listing } });
@@ -551,9 +520,6 @@ function navigationEntries(): GalleryEntry[] {
     theme.blocks.navigation = variant.settings;
     entries.push({ id: entryId("navigation", variant.label), family: "block:navigation", title: `Navigation ${variant.label}`, page: "home", theme, focus: CHROME, scenario: {} });
   }
-  const theme = clone(base);
-  theme.blocks.navigation = { ...theme.blocks.navigation, maxTopItems: 18, linkBudget: 150 };
-  entries.push({ id: entryId("navigation", "largest-budget"), family: "block:navigation", title: "Navigation, 18 top items and 150 links", page: "home", theme, focus: CHROME, scenario: {} });
   return entries;
 }
 
@@ -567,7 +533,6 @@ function catalogEntries(): GalleryEntry[] {
     contentSection("endless_grid", "catalog-endless", { pageSize: 24 }),
   ]);
   const banglaLoadMore = clone(theme);
-  banglaLoadMore.blocks.listing.paging = "load-more";
   return [
     ...([0, 1, 200] as const).flatMap((catalogSize) => (["home", "search"] as const).map((page) => ({
       id: entryId("catalog", String(catalogSize), page),
@@ -700,7 +665,7 @@ function appEntries(): GalleryEntry[] {
     // What apps let float, over a product page with the phone's buy bar and, but for the last, its tab bar.
     ...([["one", { buttons: 1 }], ["two", { buttons: 2 }], ["three", { buttons: 3 }], ["bar", { buttons: 3, more: true }], ["bangla", { buttons: 3, more: true }], ["no tabs", { buttons: 1, more: true }]] as const).map(([name, floats]) => {
       const theme = clone(base);
-      if (name !== "no tabs") theme.blocks.mobileNav = { variant: "bottom-tabs", settings: { tabs: [{ kind: "home" }, { kind: "categories" }, { kind: "account" }], drawer: "accordion" } };
+      if (name !== "no tabs") theme.blocks.mobileNav = { variant: "bottom-tabs", settings: { tabs: [{ kind: "home" }, { kind: "categories" }, { kind: "account" }] } };
       return { id: entryId("app", "floats", name), family: "app:floats", title: `Apps float over the page: ${name}`, page: "product" as const, theme, focus: WHOLE_PAGE, scenario: { product: "fashion" as const, floats, ...(name === "bangla" ? { locale: "bn" as const } : {}) } };
     }),
   ];
@@ -887,53 +852,23 @@ function noorEntries(): GalleryEntry[] {
     ...base.blocks.product,
     below: ["description", "spec_table", "reviews", "related"],
   };
-  const product = (id: string, title: string, values: StorefrontSkinRef["values"] = {}, scenario: GalleryScenario = {}): GalleryEntry => {
-    const theme = clone(base);
-    theme.apps ??= {};
-    theme.apps.skins ??= {};
-    theme.apps.skins.header = { app: `${NOOR_ID}/noor_header`, values: { ...theme.apps.skins.header?.values, ...values } };
-    return { id, family: "integration:noor", title, page: "product", theme, focus: WHOLE_PAGE, scenario: { noor: "active", product: "fashion", productInfo: "tabs", menu: "compact", ...scenario } };
-  };
-  const quiet = product("noor-product-quiet", "Noor header without an announcement", { announcements: [] });
-  quiet.theme.blocks.topBar = storefrontBlockDefault("topBar", "none") as typeof quiet.theme.blocks.topBar;
+  const product = (id: string, title: string, scenario: GalleryScenario = {}): GalleryEntry => (
+    { id, family: "integration:noor", title, page: "product", theme: clone(base), focus: WHOLE_PAGE, scenario: { noor: "active", product: "fashion", productInfo: "tabs", menu: "compact", ...scenario } });
   const entries = [
     // Its breadcrumbs once reached 345 px at 320: a long title shortens inside the column.
-    { ...product("noor-product", "Noor centered sticky header + core product tabs and section navigation"), widths: [320] },
-    product("noor-product-static", "Noor non-sticky header + core product navigation", { sticky: false }),
-    quiet,
-    product("noor-product-start", "Noor start-aligned header", { layout: "start" }),
-    product("noor-product-dense", "Noor with the full 1,000+ link menu and many detail tabs", {}, { menu: undefined, productInfo: "dense-tabs" }),
-    product("noor-product-missing", "Inactive Noor slots fall back to the core theme", {}, { noor: "missing" }),
-    product("noor-product-bn", "Noor + dense Bangla product and core navigation", {}, { locale: "bn", product: "bangla" }),
-    product("noor-product-rtl", "Noor + RTL presence and core product navigation", {}, { locale: "ar" }),
+    { ...product("noor-product", "Showroom's tokens over the store's product page"), widths: [320] },
+    product("noor-product-dense", "Showroom with the full 1,000+ link menu and many detail tabs", { menu: undefined, productInfo: "dense-tabs" }),
+    product("noor-product-missing", "Inactive Noor slots fall back to the core theme", { noor: "missing" }),
+    product("noor-product-bn", "Showroom + dense Bangla product", { locale: "bn", product: "bangla" }),
+    product("noor-product-rtl", "Showroom + RTL presence", { locale: "ar" }),
   ];
-  const menu = product("noor-menu", "Noor mobile drawer over a core product page");
-  menu.interact = [{ click: 'button[popovertarget="noor-drawer"]:not([popovertargetaction])', maxWidth: 1024, expectVisible: "#noor-drawer:popover-open" }];
-  entries.push(menu);
-  const search = product("noor-search", "Noor's search control opens the store's live search over a core product page");
-  search.interact = [{ click: ".noor-header [data-search-open]:visible", expectVisible: '[role="dialog"][aria-label="Search catalogue"]' }];
-  entries.push(search);
-  // Keep the same tokens and product composition, changing only the skins.
-  const core = product("noor-product-core", "Core header + the same product tabs and navigation");
-  core.theme.apps = {};
-  core.scenario.noor = undefined;
-  entries.push(core);
-  const menuRow = { ...core, id: "core-product-menu-row", title: "Core desktop sticky menu row + product section navigation", theme: clone(core.theme) };
-  menuRow.theme.blocks.desktopNav = storefrontBlockDefault("desktopNav", "sticky-category-bar") as typeof menuRow.theme.blocks.desktopNav;
-  entries.push(menuRow);
-  const tabs = product("noor-product-tabs", "Noor sticky header + standalone core detail tabs", {}, { productInfo: "dense-tabs" });
-  entries.push(tabs);
   const home = clone(base);
-  home.apps!.skins!.header!.values.transparent_home = true;
   // The template's hero (Noor's hero skin of the store's hero) with the fixture's photos.
   const templateHero = home.pages.home[0]!;
   home.pages.home[0] = { ...contentSection("hero", templateHero.id), ...("skin" in templateHero ? { skin: templateHero.skin } : {}) } as StorefrontSection;
-  const homeEntry: GalleryEntry = { id: "noor-home", family: "integration:noor", title: "Noor transparent header over the first image hero", page: "home", theme: home, focus: WHOLE_PAGE, scenario: { noor: "active", menu: "compact" } };
+  const homeEntry: GalleryEntry = { id: "noor-home", family: "integration:noor", title: "Showroom's home with photos", page: "home", theme: home, focus: WHOLE_PAGE, scenario: { noor: "active", menu: "compact" } };
   entries.push(homeEntry);
-  const textFirst = { ...homeEntry, id: "noor-home-text", title: "Noor transparent setting with a text section first", theme: clone(home) };
-  textFirst.theme.pages.home.unshift(contentSection("editorial", "intro"));
-  entries.push(textFirst);
-  const noImage = { ...homeEntry, id: "noor-home-no-image", title: "Noor transparent setting with an image-less hero", theme: clone(home) };
+  const noImage = { ...homeEntry, id: "noor-home-no-image", title: "Showroom's home without a photo", theme: clone(home) };
   const hero = noImage.theme.pages.home[0]!;
   if (hero.type === "hero") hero.settings = { ...hero.settings, slides: [] };
   entries.push(noImage);
@@ -954,9 +889,9 @@ function noorEntries(): GalleryEntry[] {
   for (const locale of [null, "ar"] as const) {
     entries.push({ id: locale ? "noor-look-edges-rtl" : "noor-look-edges", family: "integration:noor", title: `Noor lookbook points at the photo's edges, ${locale ? "RTL" : "LTR"}`, page: "home", theme: edges, focus: { include: [".noor-look-media"] }, scenario: { noor: "active", menu: "compact", ...(locale ? { locale } : {}) } });
   }
-  const slideshow = { ...homeEntry, id: "noor-home-slideshow", title: "Noor transparent header over the hero's slides", theme: clone(home) };
+  const slideshow = { ...homeEntry, id: "noor-home-slideshow", title: "Showroom's hero with slides", theme: clone(home) };
   slideshow.theme.pages.home[0] = { id: "noor-slideshow", type: "hero", version: 1, skin: { app: `${NOOR_ID}/noor_hero`, values: { autoplay: false, layout: "overlay" } }, settings: {
-    layout: "full-bleed",
+    layout: "cover",
     slides: [
       { image: "banner-eid", focalPoint: { x: 50, y: 50 }, alt: "The Eid edit", heading: "The Eid edit", text: "Handwoven colour for the celebrations ahead.", buttonLabel: "Shop the collection", link: "/collections/col-eid" },
       { image: "banner-boishakh", focalPoint: { x: 50, y: 50 }, alt: "Handwoven sarees", heading: "Made by hand", text: "Meet the weavers behind every piece.", buttonLabel: "Explore sarees", link: "/categories/women" },

@@ -1,0 +1,367 @@
+---
+// The search that opens over a page: a whole page on a phone, a panel over the
+// header's field on a computer. It stands in every page's HTML, so that a press
+// opens it at once and the first letter lands in its field, whatever the line
+// is worth; what it answers comes with lib/search-answers.ts. Before a letter
+// is typed it shows the last searches of this browser, the categories and what
+// sells or is new.
+// Without a script nobody comes here: the field and the lens lead to /search.
+import type { NavigationItem } from "@/lib/api";
+import type { CategoryTreeNode } from "@/components/header/nav-tree";
+import { headerMenu } from "@/components/header/header-model";
+import { navigationLinkAttributes } from "@/components/header/navigation-state";
+import { currentRequestTheme } from "@/lib/storefront-theme-context";
+import { storefrontCopy } from "@/lib/storefront-copy";
+import { mediaImageUrl } from "@/lib/media-url";
+
+interface Props {
+  navigation: readonly NavigationItem[];
+  categoryTree: { nodes: readonly CategoryTreeNode[] } | null;
+}
+
+const { resolved, language } = await currentRequestTheme(Astro.locals);
+const copy = storefrontCopy(language).searchSheet;
+const menu = headerMenu(resolved.blocks.navigation.source, Astro.props.navigation, Astro.props.categoryTree?.nodes ?? []);
+const categories = menu.categories.filter((item) => item.href).slice(0, 6);
+const pictured = categories.length > 2 && categories.every((item) => item.imageUrl);
+---
+
+<dialog id="site-search" class="sheet srch" data-side="page" aria-label={copy.field}>
+  <form role="search" action="/search" method="get" class="srch-head" data-search-form>
+    <button type="button" data-sheet-close aria-label={copy.close}><svg viewBox="0 0 24 24" aria-hidden="true" data-dir-icon><path d="M19 12H5m6-6-6 6 6 6" /></svg></button>
+    <input type="search" name="q" placeholder={copy.field} aria-label={copy.field} autocomplete="off" autocapitalize="none" enterkeyhint="search" maxlength="200" autofocus />
+    <button type="button" class="srch-clear" data-search-clear aria-label={copy.clear}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17" /></svg></button>
+    <button type="submit" class="srch-go" aria-label={storefrontCopy(language).chrome.header.search}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg></button>
+  </form>
+  <div class="sheet-middle srch-body">
+    <div data-search-answers></div>
+    <div data-search-start>
+      <section data-search-recent hidden><h2>{copy.recent}</h2><ul></ul></section>
+      {categories.length > 1 && (
+        <section class="srch-cats" data-pictured={pictured ? "" : undefined}>
+          <h2>{copy.categories}</h2>
+          <ul>
+            {categories.map((item) => (
+              <li><a href={item.href} class={pictured ? undefined : "chip"} {...navigationLinkAttributes(item)}>{pictured && <img src={mediaImageUrl(item.imageUrl!, 160)} alt="" width="64" height="64" loading="lazy" decoding="async" />}<span>{item.title}</span></a></li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <section data-search-goods hidden><h2></h2><ul></ul></section>
+    </div>
+    <p class="sr-only" role="status" data-search-status></p>
+  </div>
+</dialog>
+
+<style is:global>
+  .srch svg {
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .srch-head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    block-size: 3.5rem;
+    padding-inline: 0.375rem;
+    border-block-end: 1px solid var(--border);
+  }
+
+  .site-root .srch-head > input {
+    flex: 1;
+    min-inline-size: 0;
+    block-size: 3rem;
+    padding: 0 0.25rem;
+    border: 0;
+    outline: none;
+    background: none;
+    color: inherit;
+    font: 400 var(--theme-text-body) / 1.5 var(--theme-font-body);
+  }
+
+  .srch-head > input::-webkit-search-cancel-button {
+    display: none;
+  }
+
+  .srch-head > button,
+  .srch li > button:not(.chip) {
+    display: grid;
+    flex: none;
+    place-items: center;
+    inline-size: 3rem;
+    block-size: 3rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+  }
+
+  .srch-head > .srch-clear {
+    inline-size: 2.5rem;
+    color: var(--muted-foreground);
+  }
+
+  .srch-head > input:placeholder-shown + .srch-clear {
+    display: none;
+  }
+
+  /* It looks for something: after a third of a second the lens turns into a ring. */
+  .srch-go > svg,
+  .srch-go::after {
+    grid-area: 1 / 1;
+  }
+
+  .srch-head[data-busy] > .srch-go > svg {
+    animation: srch-gone 1ms 300ms both;
+  }
+
+  .srch-head[data-busy] > .srch-go::after {
+    inline-size: 1.125rem;
+    block-size: 1.125rem;
+    border: 1.5px solid currentColor;
+    border-inline-end-color: transparent;
+    border-radius: 9999px;
+    content: "";
+    animation: srch-come 1ms 300ms both, srch-turn 800ms linear infinite;
+  }
+
+  @keyframes srch-gone {
+    to { opacity: 0; }
+  }
+
+  @keyframes srch-come {
+    from { opacity: 0; }
+  }
+
+  @keyframes srch-turn {
+    to { rotate: 360deg; }
+  }
+
+  .srch-body {
+    padding: 0.5rem 1rem 1.5rem;
+  }
+
+  .srch :is(ul, h2, p) {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .srch section:not([hidden]) + section {
+    margin-block-start: 1rem;
+  }
+
+  .srch h2 {
+    padding-block: 0.5rem;
+    color: var(--muted-foreground);
+    font: 400 var(--theme-text-small) / var(--theme-line-small) var(--theme-font-body);
+  }
+
+  .srch li {
+    display: flex;
+    align-items: center;
+  }
+
+  .srch li > a {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 0.75rem;
+    min-inline-size: 0;
+    min-block-size: 3rem;
+    color: inherit;
+    font-size: var(--theme-text-body);
+    line-height: 1.375rem;
+    text-decoration: none;
+  }
+
+  .srch li > a > svg {
+    flex: none;
+    color: var(--muted-foreground);
+  }
+
+  .srch li > a > span {
+    flex: 1;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .srch small {
+    flex: none;
+    color: var(--muted-foreground);
+    font-size: var(--theme-text-small);
+    font-weight: 400;
+  }
+
+  .srch li > button:not(.chip) {
+    margin-inline-end: -0.875rem;
+    color: var(--muted-foreground);
+  }
+
+  .srch-cats > ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .srch-cats > ul > li > .chip {
+    min-block-size: 0;
+    font-size: var(--theme-text-small);
+  }
+
+  .srch-cats[data-pictured] > ul {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.75rem 0.5rem;
+  }
+
+  .srch-cats[data-pictured] a {
+    display: grid;
+    justify-items: center;
+    gap: 0.375rem;
+    font-size: var(--theme-text-small);
+    line-height: 1.125rem;
+    text-align: center;
+  }
+
+  .srch-cats[data-pictured] a > span {
+    inline-size: 100%;
+  }
+
+  .srch-cats img {
+    inline-size: 4rem;
+    block-size: 4rem;
+    border-radius: 9999px;
+    background: var(--muted);
+    object-fit: cover;
+  }
+
+  /* Old answers stay, dimmed, until the new ones stand. */
+  [data-search-answers][data-old] {
+    opacity: 0.5;
+  }
+
+  .srch-all {
+    font-weight: 600;
+  }
+
+  .srch-words {
+    display: flex;
+    flex: 1;
+    gap: 0.5rem;
+    min-inline-size: 0;
+    padding-block: 0.25rem 0.5rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .srch-words > button {
+    flex: none;
+  }
+
+  .srch-good > a:is(a) {
+    min-block-size: 4rem;
+    font-size: var(--theme-text-small);
+    line-height: 1.25rem;
+  }
+
+  .srch-good :is(img, i) {
+    flex: none;
+    inline-size: 3rem;
+    block-size: 3rem;
+    border-radius: min(var(--theme-card-radius), 0.375rem);
+    background: var(--muted);
+    object-fit: contain;
+  }
+
+  .srch-good b {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    font-weight: 400;
+  }
+
+  .srch-good strong {
+    display: grid;
+    flex: none;
+    justify-items: end;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .srch-good strong[data-low] {
+    color: var(--theme-sale, var(--destructive));
+  }
+
+  .srch-good s {
+    color: var(--muted-foreground);
+    font-weight: 400;
+  }
+
+  .srch-note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    padding-block: 0.75rem;
+    font-size: var(--theme-text-body);
+    line-height: var(--theme-line-body);
+    overflow-wrap: anywhere;
+  }
+
+  .srch li > a:is(:hover, :focus-visible) > span {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  /* A computer: a panel whose field lies on the header's own, at least 560 wide. */
+  @media (min-width: 64rem) {
+    .srch.sheet {
+      --sheet-from: 0 -0.25rem;
+      inset: var(--srch-top, 0.75rem) auto auto var(--srch-left, calc(50% - 20rem));
+      inline-size: var(--srch-wide, 40rem);
+      block-size: fit-content;
+      max-block-size: calc(100dvh - var(--srch-top, 0.75rem) - 2rem);
+      border-radius: var(--radius-sheet);
+      box-shadow: var(--theme-float-shadow);
+      animation-duration: var(--theme-duration-fast);
+    }
+
+    .srch::backdrop {
+      background: rgb(0 0 0 / 0.2);
+      animation: none;
+    }
+
+    .srch-head {
+      block-size: 3rem;
+      padding-inline: 0.75rem 0;
+    }
+
+    .srch-head > [data-sheet-close] {
+      display: none;
+    }
+
+    .srch-cats[data-pictured] > ul {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+
+    .srch li > a {
+      min-block-size: 2.5rem;
+      font-size: var(--theme-text-small);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .srch-head[data-busy] > .srch-go::after {
+      animation: srch-come 1ms 300ms both;
+    }
+  }
+</style>

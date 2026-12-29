@@ -49,9 +49,11 @@ const PAGES: Record<GalleryPage, { module: string; path: (entry: GalleryEntry) =
   brand: { module: "/src/pages/brands/[slug].astro", path: () => "/brands/samsung", params: () => ({ slug: "samsung" }) },
   search: {
     module: "/src/pages/search/index.astro",
-    path: (entry) => `/search?q=${entry.scenario.listing === "empty" ? "zzz-nothing" : "saree"}`,
+    path: (entry) => `/search?q=${entry.scenario.listing === "empty" ? "zzz-nothing" : entry.scenario.shop ? "tea" : "saree"}`,
     params: () => ({}),
   },
+  categories: { module: "/src/pages/categories/index.astro", path: () => "/categories", params: () => ({}) },
+  "not-found": { module: "/src/pages/404.astro", path: () => "/products/an-old-lamp", params: () => ({}) },
   cart: { module: "/src/pages/cart.astro", path: () => "/cart", params: () => ({}) },
   page: { module: "/src/pages/[slug].astro", path: () => "/returns", params: () => ({ slug: "returns" }) },
   compare: { module: "/src/pages/compare.astro", path: (entry) => galleryComparePath(entry.scenario), params: () => ({}) },

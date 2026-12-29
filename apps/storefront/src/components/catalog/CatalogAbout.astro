@@ -1,0 +1,30 @@
+---
+// What the merchant wrote about a listing, after its goods: four lines and
+// "Read more", then his guide. Above them it cost every visit 120 px; here a
+// search engine and a late reader find all of it.
+import RichContent from "@/components/RichContent.astro";
+import { htmlToPlainText } from "@scalius/shared/html-sanitize";
+import { currentRequestTheme } from "@/lib/storefront-theme-context";
+import { shopCopy } from "@/lib/storefront-shop-copy";
+
+interface Props {
+  description: string | null;
+  guide: string | null;
+  name: string;
+  label: string;
+}
+
+const { description, guide, name, label } = Astro.props;
+const { language } = await currentRequestTheme(Astro.locals);
+const copy = shopCopy(language).description;
+// Four lines of a phone hold about 200 letters.
+const long = htmlToPlainText(`${description ?? ""} ${guide ?? ""}`).length > 200;
+---
+
+<section class="lst-about" aria-label={label} data-catalog-content="below" data-long={long ? "" : undefined}>
+  <div class="lst-words">
+    {description && <RichContent content={description} processShortcodes={false} />}
+    {guide && <RichContent content={guide} processShortcodes={false} />}
+  </div>
+  {long && <details><summary class="link"><span>{copy.readMore}</span><span>{copy.readLess}</span><span class="sr-only"> {copy.about(name)}</span></summary></details>}
+</section>

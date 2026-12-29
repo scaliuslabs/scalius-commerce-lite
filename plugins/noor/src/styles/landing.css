@@ -105,5 +105,3 @@
 body:has(.noor-bar) { padding-block-end: 4rem; }
 @media (min-width: 48rem) { .noor-bar[data-ready] { display: none; } body:has(.noor-bar) { padding-block-end: 0; } }
 /* One order button at a time: where the bar carries it, the header above keeps only the name; on computers the header's shows (`data-shown`, the landing-link island) once the page's own has left the screen. */
-@media (max-width: 47.99rem) { body:has(.noor-bar) .noor-header-shell.is-campaign [data-noor-order-link] { display: none; } }
-@media (min-width: 48rem) { body:has(.noor-lhero [data-noor-order-link]) .noor-header-shell.is-campaign [data-noor-order-link]:not([data-shown]) { visibility: hidden; } }

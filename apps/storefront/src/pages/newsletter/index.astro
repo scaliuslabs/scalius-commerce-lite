@@ -33,7 +33,7 @@ const finished = status !== null && FINISHED.includes(status);
 const words = status ? newsletterStatusWords(copy, status, readRetryAt(Astro.url.searchParams)) : null;
 ---
 
-<Layout title={words?.title ?? copy.pageTitle} layoutData={layoutData} documentLanguage={language} noindex hideNavigationSidebar>
+<Layout title={words?.title ?? copy.pageTitle} layoutData={layoutData} documentLanguage={language} noindex>
   <section class="container mx-auto px-4 py-10 sm:py-14" data-newsletter-page data-newsletter-status={status ?? undefined}>
     <div class="mx-auto w-full max-w-xl">
       {finished && words ? (

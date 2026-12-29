@@ -1,57 +1,26 @@
 ---
-// Shelves (Aarong): one horizontal row per sub-listing with "View all" to
-// its own indexable page. CSS scroll-snap only (catalog-listing.css); the
-// first shelf's opening cards load eagerly.
-import { namedActionLabel } from "@/lib/action-label";
+// A category of categories: a row of goods of each category in it, under its
+// name, with its own page behind "All". The rows slide; the next card is
+// always cut, so one sees that there is more.
 import type { Product } from "@/lib/api";
 import type { CatalogShelf } from "@/lib/catalog-listing";
-import ProductCard from "@/components/cards/ProductCard.astro";
-import { currentRequestTheme } from "@/lib/storefront-theme-context";
-import { storefrontCopy } from "@/lib/storefront-copy";
+import ProductRow from "@/components/cards/ProductRow.astro";
+import SectionHeader from "@/components/ui/SectionHeader.astro";
 
 interface Props {
   shelves: CatalogShelf<Product>[];
-  heritage?: boolean;
   currencySymbol: string;
   currencyCode: string;
 }
 
-const { shelves, heritage = false, currencySymbol, currencyCode } = Astro.props;
-const copy = storefrontCopy((await currentRequestTheme(Astro.locals)).language).section;
-// The shared rail shows 46% on phones, a third on tablets, and a quarter
-// on computers; Heritage widens phone cards and uses its own gutters.
-const SHELF_IMAGE_SIZES = "(max-width: 639px) 46vw, (max-width: 1023px) 32vw, (max-width: 1279px) 24vw, 300px";
+const { shelves, currencySymbol, currencyCode } = Astro.props;
 ---
 
-<div class="mb-8 space-y-8 sm:space-y-10" data-catalog-shelves data-catalog-heritage={heritage ? "" : undefined}>
-  {shelves.map((shelf, shelfIndex) => (
-    <section aria-labelledby={`catalog-shelf-${shelfIndex}`}>
-      <div class="mb-3 flex items-baseline justify-between gap-4">
-        <h2
-          id={`catalog-shelf-${shelfIndex}`}
-          class="min-w-0 type-section text-foreground"
-        >
-          {shelf.title}
-        </h2>
-        {shelf.href && (
-          <a href={shelf.href} class="inline-flex min-h-11 shrink-0 items-center text-sm font-semibold text-foreground underline underline-offset-4" aria-label={namedActionLabel(copy.viewAll, shelf.title)}>
-            {copy.viewAll}
-          </a>
-        )}
-      </div>
-      <div class="catalog-shelf-track">
-        {shelf.items.map((product, index) => (
-          <ProductCard
-            product={product}
-            currencySymbol={currencySymbol}
-            currencyCode={currencyCode}
-            index={index}
-            aboveFold={shelfIndex === 0}
-            sizes={SHELF_IMAGE_SIZES}
-            headingLevel="h3"
-          />
-        ))}
-      </div>
+<div class="lst-shelves" data-catalog-shelves>
+  {shelves.map((shelf, at) => (
+    <section aria-labelledby={`catalog-shelf-${at}`}>
+      <SectionHeader id={`catalog-shelf-${at}`} title={shelf.title} href={shelf.href} />
+      <ProductRow title={shelf.title} products={shelf.items} currencySymbol={currencySymbol} currencyCode={currencyCode} aboveFold={at === 0} />
     </section>
   ))}
 </div>

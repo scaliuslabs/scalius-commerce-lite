@@ -1,8 +1,6 @@
 ---
-// The newsletter section (Dawn's email signup, Fabrilife's band): the
-// merchant's heading and text (else the storefront's own, in the store's
-// language) over the signup form, on the muted surface so it reads as a band
-// in every template. The form posts without JavaScript (NewsletterForm).
+// The sign-up: one line that says what for, one field, one button, and what
+// one agrees to under them. It works without script (NewsletterForm).
 import type { HomepageMediaAsset } from "@/lib/api/storefront";
 import { coverSizes } from "@scalius/shared/responsive-sizes";
 import { mediaImageSrcSet, mediaImageUrl } from "@/lib/media-url";
@@ -27,15 +25,50 @@ const model = newsletterFormModel(section.settings, language, sendsSms);
 const headingId = `home-${section.id}-title`;
 ---
 
-<section class="home-section w-full" aria-labelledby={headingId} data-newsletter-section>
+<section class="home-section signup" aria-labelledby={headingId} data-newsletter-section>
   <Container>
-    <div class:list={["overflow-hidden rounded-card bg-muted text-foreground", photo && "grid md:grid-cols-2"]}>
-      {photo && <img src={mediaImageUrl(photo.url, 960)} srcset={mediaImageSrcSet(photo.url)} sizes={coverSizes("(min-width: 768px) 50vw, 100vw", 4 / 3, photo)} width={photo.width ?? 960} height={photo.height ?? 720} alt="" loading={aboveFold ? "eager" : "lazy"} decoding="async" class="aspect-[4/3] h-full w-full object-cover" />}
-      <div class="mx-auto w-full max-w-2xl px-4 py-8 sm:px-8 md:py-10">
-        <SectionWords settings={{ eyebrow: section.settings.eyebrow }} center><h2 id={headingId} class="type-section text-center text-foreground [overflow-wrap:anywhere]">{model.heading}</h2></SectionWords>
-        <p class="mt-2 whitespace-pre-line text-center text-sm text-muted-foreground [overflow-wrap:anywhere] md:text-base">{model.text}</p>
-        <NewsletterForm model={model} idPrefix={`home-${section.id}-newsletter`} class="mt-5" />
+    <div class:list={["signup-box", photo && "signup-photo"]}>
+      {photo && <img src={mediaImageUrl(photo.url, 960)} srcset={mediaImageSrcSet(photo.url)} sizes={coverSizes("(min-width: 768px) 50vw, 100vw", 3 / 2, photo)} width={photo.width ?? 960} height={photo.height ?? 720} alt="" loading={aboveFold ? "eager" : "lazy"} decoding="async" />}
+      <div>
+        <SectionWords settings={{ eyebrow: section.settings.eyebrow }}><h2 id={headingId} class="type-section">{model.heading}</h2></SectionWords>
+        {section.settings.text.trim() && <p>{model.text}</p>}
+        <NewsletterForm model={model} idPrefix={`home-${section.id}-newsletter`} short />
       </div>
     </div>
   </Container>
 </section>
+
+<style>
+  .signup-box > div {
+    display: grid;
+    gap: var(--theme-space-field);
+    max-inline-size: 35rem;
+  }
+
+  .signup-box :is(h2, p) {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .signup-photo {
+    display: grid;
+    gap: var(--theme-space-field);
+  }
+
+  .signup-photo > img {
+    aspect-ratio: 3 / 2;
+    inline-size: 100%;
+    block-size: auto;
+    border-radius: var(--theme-card-radius);
+    background: var(--muted);
+    object-fit: cover;
+  }
+
+  @media (min-width: 48rem) {
+    .signup-photo {
+      grid-template-columns: 1fr 1fr;
+      gap: 3rem;
+      align-items: center;
+    }
+  }
+</style>

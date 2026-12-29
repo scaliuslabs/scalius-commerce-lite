@@ -9,6 +9,7 @@
 import type { StorefrontSectionOf } from "@scalius/shared/storefront-theme";
 import { RECENTLY_VIEWED_RENDER_SCRIPT, recentlyViewedRenderAttributes } from "@/lib/recently-viewed";
 import Container from "@/components/ui/Container.astro";
+import SectionHeader from "@/components/ui/SectionHeader.astro";
 import { catalogCopy } from "@/lib/catalog-copy";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 
@@ -22,10 +23,10 @@ const headingId = `${rootId}-title`;
 const title = section.settings.title.trim() || catalogCopy((await currentRequestTheme(Astro.locals)).language).product.recentlyViewed;
 ---
 
-<section id={rootId} class="home-section w-full" aria-labelledby={headingId} hidden data-recently-viewed>
+<section id={rootId} class="home-section" aria-labelledby={headingId} hidden data-recently-viewed>
   <Container>
-    <h2 id={headingId} class="type-section mb-3 text-foreground [overflow-wrap:anywhere] md:mb-5">{title}</h2>
-    <ul data-h-rail class="-mx-1 flex snap-x snap-mandatory gap-3 overflow-x-auto px-1 py-1 [scrollbar-width:none] md:gap-4 [&::-webkit-scrollbar]:hidden" data-recently-viewed-list></ul>
+    <SectionHeader id={headingId} title={title} />
+    <ul data-h-rail class="flex gap-pair overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" data-recently-viewed-list></ul>
   </Container>
 </section>
 <script is:inline set:html={RECENTLY_VIEWED_RENDER_SCRIPT} {...recentlyViewedRenderAttributes(rootId)} />

@@ -46,7 +46,7 @@ import { galleryArticle, galleryArticles, galleryComparison, galleryGiftCardBala
 import { NOOR_EXTENSION, noorSectionSurfaces } from "./noor";
 import { GALLERY_LISTING_EXTENSION } from "./listing-app-extension";
 import { galleryFloatExtensions } from "./float-app-extension";
-import { shopCategories, shopCategory, shopFacets, shopMenu, shopName, shopProducts, shopTotal } from "./shops";
+import { shopCategories, shopCategory, shopFacets, shopMedia, shopMenu, shopName, shopProductOf, shopProducts, shopRow, shopTotal } from "./shops";
 import { GALLERY_CHROME_EXTENSION, GALLERY_FORGED_CHROME_EXTENSION, galleryProbeChromeApp } from "./chrome-app-extension";
 
 /**
@@ -75,6 +75,8 @@ export function entryTheme(entry: GalleryEntry): StorefrontThemeDocument {
 }
 
 const inBangla = (entry: GalleryEntry) => entry.scenario.locale === "bn";
+/** The store's categories: a whole shop's own, else the 1,000+ link tree. */
+const categoryTree = (entry: GalleryEntry) => entry.scenario.young ? { nodes: [], truncated: false } : entry.scenario.shop ? { nodes: shopCategories(entry.scenario.shop, inBangla(entry)), truncated: false } : fixtureCategoryTree();
 
 export function galleryNavigation(entry: GalleryEntry) {
   if (entry.scenario.shop) return shopMenu(entry.scenario.shop, inBangla(entry));
@@ -115,13 +117,6 @@ export function galleryStoreShape(entry: GalleryEntry) {
   });
 }
 
-/** The store's categories: a whole shop's own, else the 1,000+ link tree; none in a young one. */
-function categoryTree(entry: GalleryEntry): ReturnType<typeof fixtureCategoryTree> {
-  if (entry.scenario.shop) return { nodes: shopCategories(entry.scenario.shop, inBangla(entry)), truncated: false };
-  const tree = fixtureCategoryTree();
-  return entry.scenario.young ? { ...tree, nodes: [] } : tree;
-}
-
 function markets(entry: GalleryEntry) {
   // Two markets, the first in two languages: the footer offers a country and a language.
   if (entry.scenario.localization) {
@@ -157,7 +152,7 @@ function layout(entry: GalleryEntry) {
     analytics: [],
     navigation: galleryNavigation(entry),
     categoryTree: categoryTree(entry),
-    footerMenus: entry.scenario.young ? [] : fixtureFooterMenus(),
+    footerMenus: entry.scenario.young || entry.scenario.shop === "new" || entry.scenario.shop === "honey" ? [] : fixtureFooterMenus(),
     currency: { code: "BDT", symbol: "৳", decimalPlaces: 2, priceIncrementMinor: 100 },
     ...(markets(entry) ? { markets: markets(entry) } : {}),
     theme,
@@ -262,13 +257,13 @@ function sectionData(entry: GalleryEntry, sections: readonly StorefrontSection[]
   return {
     lists: requests.lists.map((list, index) => ({
       key: list.key,
-      products: entry.scenario.shop && list.source.kind === "on-sale"
-        ? catalogProducts(entry, 200).filter((product) => product.discountedPrice < product.price).slice(0, Math.min(list.limit, HOME_PRODUCT_LIST_LIMIT))
-        : catalogProducts(entry, Math.min(list.limit, HOME_PRODUCT_LIST_LIMIT), entry.scenario.catalogSize === undefined && !entry.scenario.shop ? index * 5 : 0),
+      products: entry.scenario.shop
+        ? shopRow(entry.scenario.shop, Math.min(list.limit, HOME_PRODUCT_LIST_LIMIT), list.source.kind === "on-sale", list.source.kind === "popular" ? 5 : 0, inBangla(entry))
+        : catalogProducts(entry, Math.min(list.limit, HOME_PRODUCT_LIST_LIMIT), entry.scenario.catalogSize === undefined ? index * 5 : 0),
       category: list.source.kind === "category" ? { id: list.source.categoryId, name: "Sarees", slug: "sarees", canonicalPath: null } : null,
       collection: list.source.kind === "collection" ? { id: list.source.collectionId, title: "Eid edit" } : null,
     })),
-    media: entry.scenario.missingSectionMedia ? [] : [...new Set([...requests.mediaIds, ...objectMediaIds(objects)])].map((id) => mediaAsset(id, `Photo: ${id.replace(/-/g, " ")}`)),
+    media: entry.scenario.missingSectionMedia ? [] : [...new Set([...requests.mediaIds, ...objectMediaIds(objects)])].map((id) => shopMedia(id) ?? mediaAsset(id, `Photo: ${id.replace(/-/g, " ")}`)),
     brands: requests.brandLimit > 0 && !entry.scenario.young ? fixtureBrands(requests.brandLimit) : [],
     promotions: requests.promotionIds.map((id) => ({ id, endsAt: "2026-12-31T18:00:00.000Z" })),
     categories: entry.scenario.young ? [] : entry.scenario.shop ? shopCategories(entry.scenario.shop, inBangla(entry)).filter((node) => !node.parentId).slice(0, requests.topCategories ?? 12).map((node) => ({ ...node, description: null, top: true as const })) : [...requests.categoryIds.map(homeCategory), ...FIXTURE_CATEGORY_IDS.slice(0, requests.topCategories ?? 0).map((id) => ({ ...homeCategory(id), top: true as const }))],
@@ -554,6 +549,7 @@ function answer(entry: GalleryEntry, path: string, search: URLSearchParams): unk
   if (path === "/api/v1/products/recommendations") {
     const limit = Math.min(positiveInteger(search.get("limit"), 8), 20);
     const sources = new Set((search.get("productIds") ?? "").split(",").filter(Boolean));
+    if (entry.scenario.shop) return { reason: "popular", products: shopRow(entry.scenario.shop, limit, false, 2, inBangla(entry)) };
     const products = entry.scenario.catalogSize === undefined
       ? cardProducts(limit, 3, { bangla: entry.scenario.locale === "bn" })
       : catalogProducts(entry, entry.scenario.catalogSize).filter((product) => !sources.has(product.id)).slice(0, limit);
@@ -568,6 +564,13 @@ function answer(entry: GalleryEntry, path: string, search: URLSearchParams): unk
     return first ? { ...first, items: first.items.map((item) => ({ ...item, id: `${item.id}_${page}`, reply: null })), nextCursor: page < 3 ? `page${page + 1}` : null } : undefined;
   }
   const product = /^\/api\/v1\/products\/([^/]+)$/.exec(path);
+  if (product && entry.scenario.shop) {
+    const card = shopProductOf(entry.scenario.shop, decodeURIComponent(product[1]!), inBangla(entry));
+    if (!card) return undefined;
+    const detail = productDetail("simple");
+    const price = { price: card.price, discountType: card.discountType, discountAmount: card.discountAmount, discountPercentage: card.discountPercentage };
+    return { ...detail, product: { ...detail.product, ...card, bundles: [] }, variants: detail.variants.map((variant) => ({ ...variant, ...price, productId: card.id, imageUrl: card.imageUrl })) };
+  }
   if (product) {
     const index = fixtureProductIndexOf(decodeURIComponent(product[1]!));
       const good = index === null ? null : goodOf(index);
@@ -631,17 +634,15 @@ function answer(entry: GalleryEntry, path: string, search: URLSearchParams): unk
     };
   }
   if (path === "/api/v1/products") return listing(entry, search);
-  // What the search box shows while a buyer types: products, a category and a page; nothing for a word the shop has not.
+  // Search as you type; "honye" is corrected, as the shop's search does.
   if (path === "/api/v1/search") {
-    if (/zzz|xyz/.test(search.get("q") ?? "")) return { products: [], categories: [], pages: [] };
-    const bangla = entry.scenario.locale === "bn";
-    return {
-      products: catalogProducts(entry, Math.min(5, positiveInteger(search.get("limit"), 5))).map(({ id, name, slug, price, discountedPrice, priceVaries, availableForSale, imageUrl, imageAlt }) => ({ id, name, slug, price, discountedPrice, priceVaries, availableForSale, imageUrl, imageAlt })),
-      categories: [{ id: "cat-0", name: bangla ? "শাড়ি" : "Sarees", slug: "women" }],
-      pages: [{ id: "page_returns", title: fixturePage("returns", bangla).title, slug: "returns", contentType: "page" }],
-    };
+    const typed = (search.get("q") ?? "").toLocaleLowerCase();
+    const word = typed === "honye" ? "honey" : typed;
+    const fits = (name: string) => name.toLocaleLowerCase().includes(word);
+    const products = catalogProducts(entry, 24).filter((each) => fits(each.name)).map((each) => ({ ...each, imageAlt: null })).slice(0, 8);
+    const categories = (categoryTree(entry).nodes as Array<{ id: string; name: string; slug: string }>).filter((each) => fits(each.name)).slice(0, 4);
+    return { products, categories, pages: fits("Returns and refunds") ? [{ id: "page-returns", title: "Returns and refunds", slug: "returns" }] : [], correctedQuery: word === typed ? null : word };
   }
-  if (path === "/api/v1/products/search/suggestions" || path === "/api/v1/search/suggestions") return { suggestions: [], categories: [] };
   const page = /^\/api\/v1\/(?:storefront\/)?pages\/(?:slug\/)?([^/]+)$/.exec(path);
   if (page) return { page: fixturePage(decodeURIComponent(page[1]!), entry.scenario.locale === "bn") };
   if (path === "/api/v1/locations/zones") return [{ id: "dhanmondi", name: "Dhanmondi" }, { id: "gulshan", name: "Gulshan" }];

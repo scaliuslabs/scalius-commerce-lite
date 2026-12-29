@@ -11,20 +11,17 @@ function hasCustomerAuthMirrorCookie(): boolean {
 }
 
 /**
- * The three parts every page loads on first use (sign-in, search and the
- * cart flyout), and the cart itself, which adds a queued line when the
+ * The two parts every page loads on first use (sign-in and the cart flyout), and the cart itself, which adds a queued line when the
  * flyout cannot load.
  */
 export interface LazyGlobalUiLoaders {
   auth: () => Promise<{ mountAuthModal: () => unknown }>;
-  search: () => Promise<{ mountCommandPalette: () => unknown }>;
   cart: () => Promise<{ mountCartFlyout: () => unknown }>;
   cartStore: () => Promise<{ addToCart: (line: AddToCartEventDetail) => Promise<boolean> }>;
 }
 
 const LOADERS: LazyGlobalUiLoaders = {
   auth: () => import("@/components/client/mount-auth-modal"),
-  search: () => import("@/components/client/mount-command-palette"),
   cart: () => import("@/components/client/mount-cart-flyout"),
   cartStore: async () => {
     const { addToCart } = await import("@/store/cart");
@@ -33,7 +30,7 @@ const LOADERS: LazyGlobalUiLoaders = {
 };
 
 /**
- * Sign-in, search and the cart flyout load the first time a buyer reaches
+ * Sign-in and the cart flyout load the first time a buyer reaches
  * for them. Each loads through `loadLazyScript`: a failed download is tried
  * once more, or the page reloads when the store serves a newer build and
  * nothing typed would be lost. When it still fails, the attempt is
@@ -76,31 +73,6 @@ export function installLazyGlobalUi(loaders: LazyGlobalUiLoaders = LOADERS, opti
       window.setTimeout(resumeAuth, 1);
     }
   }
-
-  let searchLoading: Promise<unknown> | null = null;
-  let searchReady = false;
-  const loadSearch = () => {
-    window.__scaliusSearchPaletteOpenPending = true;
-    searchLoading ??= loadLazyScript(loaders.search, options).then(
-      ({ mountCommandPalette }) => {
-        mountCommandPalette();
-        searchReady = true;
-      },
-      () => {
-        searchLoading = null;
-        delete window.__scaliusSearchPaletteOpenPending;
-      },
-    );
-  };
-  document.addEventListener("open-search-palette", () => {
-    if (!searchReady) loadSearch();
-  });
-  document.addEventListener("keydown", (event) => {
-    if (!searchReady && (event.metaKey || event.ctrlKey) && event.key === "k") {
-      event.preventDefault();
-      loadSearch();
-    }
-  });
 
   let cartLoading: Promise<void> | null = null;
   let cartReady = false;

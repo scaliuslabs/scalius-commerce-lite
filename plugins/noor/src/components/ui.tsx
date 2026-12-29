@@ -17,9 +17,6 @@ import { Icon } from "./icons";
 
 export type Context = StorefrontRenderContext;
 
-/** The settings of one of Noor's skins, typed from the manifest: `HeaderProps<SkinSettings<"noor_header">>`. */
-export type SkinSettings<Id extends string> = StorefrontSettingsOf<typeof manifest, "skin", Id>;
-
 /** Classes from parts, falsy parts dropped. */
 export function cx(...parts: Array<string | false | null | undefined>): string {
   return parts.filter(Boolean).join(" ");

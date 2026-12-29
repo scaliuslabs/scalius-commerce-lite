@@ -92,17 +92,19 @@ const PRODUCT: Readonly<Record<ProductSketch["layout"], Band>> = {
 };
 
 function listing({ view, filters }: Extract<StorefrontLayoutSketch, { kind: "collection" }>): Band[] {
-  const side = filters === "side" ? 21 : 0;
+  // A whole small shop on one page: its groups at the side, no filters.
+  const onePage = view === "one-page";
+  const side = filters === "left" || onePage ? 21 : 0;
   const [x, w] = [EDGE + side, INNER - side];
   const goods = (y: number) => {
-    if (view === "rows") return [0, 1, 2, 3, 4].map((row) => <g key={row}><Box x={x} y={y + row * 11} w={12} h={9} /><Lines x={x + 15} y={y + 1 + row * 11} w={w - 34} count={3} step={2.8} /><Box x={x + w - 14} y={y + 1 + row * 11} w={14} h={2.4} className={INK} /></g>);
-    if (view === "shelves") return [0, 1, 2].map((row) => <g key={row}><Box x={x} y={y + row * 19} w={18} h={1.8} className={INK} /><Tiles x={x} y={y + 4 + row * 19} w={w} columns={5} h={11} /></g>);
+    if (view === "rows" || onePage) return [0, 1, 2, 3, 4].map((row) => <g key={row}><Box x={x} y={y + row * 11} w={12} h={9} /><Lines x={x + 15} y={y + 1 + row * 11} w={w - 34} count={3} step={2.8} /><Box x={x + w - 14} y={y + 1 + row * 11} w={14} h={2.4} className={INK} /></g>);
+    if (view === "overview") return [0, 1, 2].map((row) => <g key={row}><Box x={x} y={y + row * 19} w={18} h={1.8} className={INK} /><Tiles x={x} y={y + 4 + row * 19} w={w} columns={5} h={11} /></g>);
     return [0, 1, 2, 3].map((row) => <Tiles key={row} x={x} y={y + row * 16} w={w} columns={side ? 3 : 4} h={14} />);
   };
   return [
     { height: 2.4, draw: (y) => <Box x={EDGE} y={y} w={30} h={2.4} className={INK} /> },
-    ...(filters === "side" ? [] : [{ height: 3.4, draw: (y: number) => <>{Array.from({ length: filters === "above" ? 4 : 1 }, (_, pill) => <Box key={pill} x={EDGE + pill * 15} y={y} w={13} h={3.4} r={1.7} />)}</> }]),
-    { height: 60, draw: (y) => <>{side ? <Lines x={EDGE} y={y} w={16} count={12} step={4} /> : null}{goods(y)}</> },
+    ...(side ? [] : [{ height: 3.4, draw: (y: number) => <>{Array.from({ length: 4 }, (_, pill) => <Box key={pill} x={EDGE + pill * 15} y={y} w={13} h={3.4} r={1.7} />)}</> }]),
+    { height: 60, draw: (y) => <>{side ? <Lines x={EDGE} y={y} w={16} count={onePage ? 4 : 12} step={4} /> : null}{goods(y)}</> },
   ];
 }
 

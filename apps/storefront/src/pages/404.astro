@@ -1,14 +1,11 @@
 ---
 import { canonicalRedirect } from "@/lib/canonical-redirect";
-import ErrorPageState from "@/components/ErrorPageState.astro";
-import ProductCard from "@/components/cards/ProductCard.astro";
-import ProductGrid from "@/components/cards/ProductGrid.astro";
+import NothingHere from "@/components/catalog/NothingHere.astro";
+import Container from "@/components/ui/Container.astro";
 import Layout from "@/layouts/Layout.astro";
 import { getLayoutData, getProductRecommendations } from "@/lib/api";
 import { resolveRequestTheme, settlePhotoFrame } from "@/lib/storefront-theme-context";
-import { layoutCurrency } from "@/lib/currency";
 import { getUrlRedirect } from "@/lib/api/navigation";
-import { recommendationTitle } from "@/lib/recommendations";
 import { serverPagePath } from "@/lib/server-presence";
 import { pageLanguage } from "@/lib/store-time-zone";
 import { pagesCopy } from "@/lib/pages-copy";
@@ -19,42 +16,19 @@ import { pagesCopy } from "@/lib/pages-copy";
 // products, or its newest when there is not enough order history.
 const [layoutData, suggestions, redirectTo] = await Promise.all([
   getLayoutData().catch(() => null),
-  getProductRecommendations([], 4).catch(() => null),
+  getProductRecommendations([], 8).catch(() => null),
   Astro.request.method === "GET" || Astro.request.method === "HEAD" ? getUrlRedirect(Astro.url.pathname) : Promise.resolve(null),
 ]);
 if (redirectTo) {
   const redirect = canonicalRedirect(Astro.url, `${serverPagePath(redirectTo)}${Astro.url.search}`, 301);
   if (redirect) return redirect;
 }
-const products = suggestions?.products ?? [];
-settlePhotoFrame(await resolveRequestTheme(Astro, layoutData), products);
+settlePhotoFrame(await resolveRequestTheme(Astro, layoutData), suggestions);
 const copy = pagesCopy(pageLanguage()).notFound;
 ---
 
 <Layout title={copy.title} noindex layoutData={layoutData}>
-  <ErrorPageState
-    code="404"
-    title={copy.title}
-    message={copy.message}
-    primaryHref="/"
-    primaryLabel={copy.continueShopping}
-    secondaryHref="/search"
-    secondaryLabel={copy.searchProducts}
-  />
-  {suggestions && products.length > 0 && (
-    <section aria-labelledby="not-found-suggestions" class="mx-auto w-full max-w-7xl px-4 pb-12 sm:px-6 lg:px-8">
-      <h2 id="not-found-suggestions" class="mb-4 type-section text-foreground">
-        {recommendationTitle(suggestions.reason)}
-      </h2>
-      <ProductGrid wholeRows>
-        {products.map((product) => (
-          <ProductCard
-            product={product}
-            currencySymbol={layoutCurrency(layoutData).symbol}
-            currencyCode={layoutCurrency(layoutData).code}
-          />
-        ))}
-      </ProductGrid>
-    </section>
-  )}
+  <Container class="py-end">
+    <NothingHere whole title={copy.title} text={copy.message} goods={suggestions} />
+  </Container>
 </Layout>

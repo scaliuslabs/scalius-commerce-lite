@@ -18,15 +18,16 @@ interface Props {
   model: NewsletterFormModel;
   /** Unique per form on the page (ids and labels). */
   idPrefix: string;
-  /** `inline`: fields and button in one row from 640px (section, page); `stacked`: one column (footer). */
-  layout?: "inline" | "stacked";
+  /** One field and the button in one row (a page's section): the phone where the shop sends messages, else the e-mail. */
+  short?: boolean;
   class?: string;
 }
 
-const { model, idPrefix, layout = "inline", class: className } = Astro.props;
+const { model, idPrefix, short = false, class: className } = Astro.props;
 const { copy } = model;
-const emailShown = model.email !== "hidden";
-const phoneShown = model.channels.some((channel) => channel !== "email");
+const takesPhone = model.channels.some((channel) => channel !== "email");
+const emailShown = model.email !== "hidden" && (!short || !takesPhone || model.email === "required");
+const phoneShown = takesPhone && (!short || !emailShown);
 const ids = {
   phone: `${idPrefix}-phone`,
   email: `${idPrefix}-email`,
@@ -37,10 +38,6 @@ const ids = {
 };
 // What the script shows for each outcome (the same words as /newsletter).
 const scriptCopy = JSON.stringify({ sending: copy.sending, status: copy.status, rateLimitedWait: copy.rateLimitedWait });
-const field =
-  "block min-h-11 w-full rounded-control border border-input bg-background px-3 text-base text-foreground outline-none transition placeholder:text-muted-foreground focus:border-ring focus:ring-2 focus:ring-ring/20 aria-[invalid=true]:border-destructive";
-const label = "mb-1 block text-sm font-normal";
-const inline = layout === "inline";
 ---
 
 <form
@@ -48,6 +45,7 @@ const inline = layout === "inline";
   action={NEWSLETTER_SUBSCRIBE_ENDPOINT}
   class:list={["newsletter-form relative text-start", className]}
   data-newsletter-form
+  data-short={short ? "" : undefined}
   data-newsletter-copy={scriptCopy}
 >
   <input type="hidden" name="language" value={model.language} />
@@ -56,15 +54,10 @@ const inline = layout === "inline";
   <input type="hidden" name={NEWSLETTER_PHONE_COUNTRY_FIELD} value={pagePhoneCountry() ?? ""} />
   <div
     data-newsletter-fields
-    class:list={[
-      "grid gap-3",
-      // The consent line comes before the button, so a buyer
-      // reads what they agree to first (no visual reordering).
-      inline && emailShown && phoneShown && "sm:grid-cols-2 sm:items-end",
-    ]}
+    class="newsletter-fields"
   >
     {phoneShown && <div>
-      <label for={ids.phone} class={label}>{copy.phoneLabel}</label>
+      <label for={ids.phone} class={short ? "sr-only" : undefined}>{copy.phoneLabel}</label>
       <input
         id={ids.phone}
         name="phone"
@@ -72,31 +65,30 @@ const inline = layout === "inline";
         data-phone-country-choice
         inputmode="tel"
         autocomplete="tel"
-        required={model.email !== "optional"}
+        required={short || model.email !== "optional"}
         maxlength="32"
-        placeholder={copy.phonePlaceholder}
-        class={field}
+        class="field"
       />
     </div>}
     {emailShown && (
       <div>
-        <label for={ids.email} class={label}>{model.email === "required" ? copy.emailLabel : copy.emailOptionalLabel}</label>
+        <label for={ids.email} class={short ? "sr-only" : undefined}>{model.email === "required" ? copy.emailLabel : copy.emailOptionalLabel}</label>
         <input
           id={ids.email}
           name="email"
           type="email"
           inputmode="email"
           autocomplete="email"
-          required={model.email === "required"}
+          required={short || model.email === "required"}
           maxlength="254"
-          class={field}
+          class="field"
         />
       </div>
     )}
-    <p id={ids.consent} class:list={["text-sm", inline && "sm:col-span-full"]}>{model.consentLine}</p>
+    <p id={ids.consent} class="newsletter-consent">{model.consentLine}</p>
     <button
       type="submit"
-      class:list={["inline-flex min-h-11 w-full items-center justify-center rounded-button bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-wait disabled:opacity-60 sm:w-auto sm:justify-self-start", inline && "sm:col-span-full"]}
+      class={short ? "button-line" : "button-main"}
       aria-describedby={ids.consent}
       data-newsletter-submit
     >
@@ -108,7 +100,7 @@ const inline = layout === "inline";
     <label for={ids.honeypot}>{copy.honeypotLabel}</label>
     <input id={ids.honeypot} name={NEWSLETTER_HONEYPOT_FIELD} type="text" tabindex="-1" autocomplete="off" />
   </div>
-  <p id={ids.message} class="mt-3 text-sm" role="status" aria-live="polite" tabindex="-1" data-newsletter-message hidden></p>
+  <p id={ids.message} class="newsletter-said" role="status" aria-live="polite" tabindex="-1" data-newsletter-message hidden></p>
 </form>
 
 <style>
@@ -121,20 +113,38 @@ const inline = layout === "inline";
     overflow: hidden;
   }
 
-  /* In a footer the form speaks in the footer's own ink, on whichever ground it lies: an outlined button and field
-     edges that read there, and never a second filled button beside the page's own next step. */
-  :global(footer) .newsletter-form [data-newsletter-submit] {
-    border: 1px solid currentColor;
-    background: transparent;
-    color: inherit;
+  .newsletter-fields {
+    display: grid;
+    gap: var(--theme-space-field);
   }
 
-  :global(footer) .newsletter-form [data-newsletter-submit]:hover {
-    background: color-mix(in srgb, currentColor 12%, transparent);
+  .newsletter-fields[hidden] {
+    display: none;
   }
 
-  :global(footer) .newsletter-form input {
-    border-color: color-mix(in srgb, currentColor 60%, transparent);
+  .newsletter-fields > div > label:not(.sr-only) {
+    display: block;
+    margin-block-end: var(--theme-space-pair);
+    font-size: var(--theme-text-small);
+  }
+
+  .newsletter-consent,
+  .newsletter-said {
+    margin: 0;
+    color: var(--muted-foreground);
+    font-size: var(--theme-text-small);
+    line-height: var(--theme-line-small);
+  }
+
+  /* One row: the field, the button, and what one agrees to under both. */
+  [data-short] > .newsletter-fields {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--theme-space-pair);
+  }
+
+  [data-short] .newsletter-consent {
+    grid-row: 2;
+    grid-column: 1 / -1;
   }
 
   .newsletter-form [data-newsletter-message][data-tone="error"] {
