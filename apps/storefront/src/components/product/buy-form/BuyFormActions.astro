@@ -14,21 +14,22 @@ interface Props {
   actions: { addToCart: ProductActionPresentation; buyNow: ProductActionPresentation };
   main: "add" | "buy";
   both: boolean;
-  /** The filled button says what the buyer pays: the price, kept current by the script. */
+  /** The filled button says what the buyer pays, kept current by the script: over a list (product-sheet.css), and on the page where the layout asks for it. */
   sum?: string | null;
+  sumOnPage?: boolean;
   off?: boolean;
 }
 
-const { formId, actions, main, both, sum = null, off = false } = Astro.props;
+const { formId, actions, main, both, sum = null, sumOnPage = false, off = false } = Astro.props;
 const shown = (button: "add" | "buy") => both || main === button;
 ---
 
 <div class="buy-box-ctas" data-buy-part="actions" data-sx-buy="ctas" data-main={main} data-both={both ? "" : undefined} data-state={actions.addToCart.disabled ? "unavailable" : "ready"} hidden={off} data-sx-buy-off={off ? "" : undefined}>
   <button type="submit" form={formId} data-action="add-to-cart" data-sx-buy="add" disabled={actions.addToCart.disabled} hidden={!shown("add")} class:list={["button-main", main !== "add" && "buy-quiet"]} aria-label={actions.addToCart.ariaLabel}>
-    <span data-action-label="add-to-cart" data-sx-buy="add-label">{actions.addToCart.label}</span>{sum && main === "add" && <span class="buy-sum" data-sx-buy="sum">{sum}</span>}
+    <span data-action-label="add-to-cart" data-sx-buy="add-label">{actions.addToCart.label}</span>{sum && main === "add" && <span class="buy-sum" data-sx-buy="sum" data-on-page={String(sumOnPage)}>{sum}</span>}
   </button>
   <button type="submit" form={formId} data-action="buy-now" data-sx-buy="buy" disabled={actions.buyNow.disabled} hidden={!shown("buy")} class:list={["button-main", main !== "buy" && "buy-quiet"]} aria-label={actions.buyNow.ariaLabel}>
-    <span data-action-label="buy-now" data-sx-buy="buy-label">{actions.buyNow.label}</span>{sum && main === "buy" && <span class="buy-sum" data-sx-buy="sum">{sum}</span>}
+    <span data-action-label="buy-now" data-sx-buy="buy-label">{actions.buyNow.label}</span>{sum && main === "buy" && <span class="buy-sum" data-sx-buy="sum" data-on-page={String(sumOnPage)}>{sum}</span>}
   </button>
 </div>
 
@@ -65,7 +66,8 @@ const shown = (button: "add" | "buy") => both || main === button;
     font-variant-numeric: tabular-nums;
   }
 
-  .buy-box-ctas > :disabled > .buy-sum {
+  .buy-box-ctas > :disabled > .buy-sum,
+  .buy-sum[data-on-page="false"]:not(.product-sheet *) {
     display: none;
   }
 </style>

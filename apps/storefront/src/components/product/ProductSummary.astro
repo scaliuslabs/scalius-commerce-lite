@@ -328,7 +328,8 @@ const main = boughtAtOnce && !secondButton ? "buy" : button;
 const actionProps = {
   formId: buyFormId, actions: actionPresentation, main, both: secondButton,
   // A sum nobody can be charged is never shown: an offer by quantity is priced in the cart.
-  sum: sum && bundleTiers.length === 0 ? (showsStartingPrice ? checkoutText(actionCopy.fromPriceText, { price: openingPrice }) : openingPrice) : null,
+  sum: bundleTiers.length === 0 ? (showsStartingPrice ? checkoutText(actionCopy.fromPriceText, { price: openingPrice }) : openingPrice) : null,
+  sumOnPage: sum,
 } as const;
 const quantityProps = { formId: buyFormId, hidden: allSoldOut, label: actionCopy.quantityLabelText, decrease: catalogWords.decreaseQuantity, increase: catalogWords.increaseQuantity };
 const priceProps = {
@@ -479,7 +480,7 @@ function optionLabel(option: string, value: string, availability: VariantOptionA
 
   /* What a press here starts is said at once: a slow phone's buyer never wonders whether it took. */
   .product-container :is([data-sx-buy], [data-buy-offer], [data-review-cta-link]) {
-    --busy-after: 60ms;
+    --busy-after: 30ms;
   }
 
   /* The buying part: groups 20 apart (24 on a computer), what belongs together at most half of that. */

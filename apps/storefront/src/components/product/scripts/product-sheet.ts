@@ -45,6 +45,9 @@ async function read(href: string): Promise<HTMLElement | null> {
   return container;
 }
 
+/** The row's own name of it: the link may be its plus. */
+const nameOf = (link: HTMLAnchorElement) => (link.closest("[data-product]")?.querySelector(".product-card-name") ?? link).textContent?.trim() ?? "";
+
 /** What the row already says of it: its photo, name and price, where the product will have them. */
 function preview(link: HTMLAnchorElement): HTMLElement {
   const row = link.closest<HTMLElement>("[data-product]");
@@ -60,7 +63,7 @@ function preview(link: HTMLAnchorElement): HTMLElement {
   }
   const name = document.createElement("p");
   name.className = "type-product";
-  name.textContent = link.textContent;
+  name.textContent = nameOf(link);
   box.append(name);
   return box;
 }
@@ -73,7 +76,7 @@ export async function openProductSheet(link: HTMLAnchorElement): Promise<void> {
   dialog.id = "product-sheet";
   dialog.className = "sheet product-sheet";
   dialog.dataset.side = "foot";
-  dialog.setAttribute("aria-label", link.textContent?.trim() ?? "");
+  dialog.setAttribute("aria-label", nameOf(link));
   const cross = document.createElement("button");
   cross.type = "button";
   cross.className = "button-icon product-sheet-close";
@@ -106,7 +109,9 @@ export async function openProductSheet(link: HTMLAnchorElement): Promise<void> {
       document.removeEventListener("open-cart", confirm, { capture: true });
       dialog.remove();
       document.title = title;
-      if (added) document.dispatchEvent(new CustomEvent("open-cart", { detail: (added as CustomEvent).detail }));
+      // Where the cart's bar stands under the list (CartBar.astro), it is the answer: the buyer goes on choosing.
+      const bar = document.querySelector<HTMLElement>("[data-cart-bar]:not([hidden])");
+      if (added && !(bar && getComputedStyle(bar).display !== "none")) document.dispatchEvent(new CustomEvent("open-cart", { detail: (added as CustomEvent).detail }));
     },
   });
 

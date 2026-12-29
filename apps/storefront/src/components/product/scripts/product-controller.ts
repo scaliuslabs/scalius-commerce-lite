@@ -428,7 +428,7 @@ function fieldlessQuantity(): number {
 function currentQuantity(): number {
   if (!cache.quantity) return fieldlessQuantity();
   const typed = typedQuantity(cache.quantity.value);
-  return clampQuantity(Number.isFinite(typed) ? typed : 1);
+  return Math.min(clampQuantity(Number.isFinite(typed) ? typed : 1), mostOfIt());
 }
 
 /** "Only 3 left", where the live check has said so and it is less than one order takes. */
@@ -443,7 +443,7 @@ function readQuantity(): number {
   const message = part("quantity-message");
   if (!input) return fieldlessQuantity();
   const typed = typedQuantity(input.value);
-  const quantity = Math.min(currentQuantity(), mostOfIt());
+  const quantity = currentQuantity();
   input.value = pageDigits(String(quantity));
   const capped = Number.isFinite(typed) && typed > mostOfIt();
   if (message) {
@@ -477,6 +477,8 @@ function initQuantity() {
     readQuantity();
     changed();
   });
+  // A press marks the number, and what is typed takes its place.
+  input.addEventListener("click", () => input.select());
   // Typing: the field is read as the buyer types, corrected when they leave it.
   onTextEdit(input, changed);
 }
@@ -513,7 +515,6 @@ async function askStock() {
   const available = answer.issues.find((issue) => issue.availableQuantity !== undefined)?.availableQuantity ?? answer.items[0]?.availableQuantity;
   if (typeof available !== "number" || available < 1) return;
   canBeHad.set(variant.id, available);
-  readQuantity();
   changed();
 }
 
@@ -536,7 +537,8 @@ function quantitySteps(): HTMLElement[] {
 
 /** Minus is off at one; the step the quantity has reached is marked. */
 function updateQuantity() {
-  if (cache.quantity && currentQuantity() > mostOfIt()) readQuantity();
+  // Never under a buyer who is still typing: the field is corrected when they leave it.
+  if (cache.quantity && cache.quantity !== document.activeElement && typedQuantity(cache.quantity.value) > mostOfIt()) readQuantity();
   const quantity = currentQuantity();
   const minus = part<HTMLButtonElement>("quantity-minus");
   if (minus) minus.disabled = quantity <= 1;
