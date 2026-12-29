@@ -148,7 +148,7 @@ export function storefrontDefaultLayout(theme: Theme, kind: StorefrontLayoutKind
   return { kind, name: DEFAULT_NAME, ...theme.pages.templates[kind], [block]: theme.blocks[block] } as unknown as StorefrontLayout;
 }
 
-/** A theme's declaration made whole: what it leaves out is the theme's default. */
+/** A declaration made whole: a choice it leaves out is the theme's default, sections it leaves out are none. */
 export function completeStorefrontLayout(theme: Theme, declared: StorefrontLayoutDeclaration): StorefrontLayout {
   const block = STOREFRONT_LAYOUT_BLOCK[declared.kind];
   const own = (declared as unknown as Record<string, object | undefined>)[block];
@@ -166,6 +166,16 @@ export function completeStorefrontLayout(theme: Theme, declared: StorefrontLayou
 }
 
 /**
+ * A ready-made layout in this theme: with the merchant's own sections around
+ * the fixed part, as his default page has them, unless it states others. It may
+ * draw a thing by itself (`suits`, `fewFacts`), and what he placed on every
+ * product page must not be missing from just those.
+ */
+function readyLayoutIn(theme: Theme, made: StorefrontReadyLayout): StorefrontLayout {
+  return completeStorefrontLayout(theme, made.sections ? made : { ...made, ...theme.pages.templates[made.kind] });
+}
+
+/**
  * What an id draws for a kind: the layout with the id it was found under (a
  * removed one's successor), `"default"`, `"follow"` (removed: as if nothing had
  * been named), or null for an id the theme does not hold.
@@ -179,7 +189,7 @@ function lookUp(theme: Theme, kind: StorefrontLayoutKind, id: string): { id: str
     const own: StorefrontLayout | undefined = theme.layouts?.[at];
     if (own?.kind === kind) return { id: at, layout: own };
     const made = ready(kind, at);
-    if (made) return { id: at, layout: completeStorefrontLayout(theme, made) };
+    if (made) return { id: at, layout: readyLayoutIn(theme, made) };
     const removed: { kind: StorefrontLayoutKind; use: string | null } | undefined = theme.removedLayouts?.[at];
     if (removed?.kind !== kind) return null;
     if (removed.use === null) return "follow";
@@ -323,7 +333,7 @@ export function storefrontLayoutList(theme: Theme, kind: StorefrontLayoutKind): 
       id, kind, name: layout.name, for: layout.for ?? null, source: "own", changed: ready(kind, id) !== null, theme: layout.from ?? null, layout,
     })),
     ...STOREFRONT_READY_LAYOUTS.filter((each) => each.kind === kind && !own.some(([id]) => id === each.id)).map((each): StorefrontLayoutOption => ({
-      id: each.id, kind, name: each.name, for: each.for, source: "ready", changed: false, theme: null, layout: completeStorefrontLayout(theme, each),
+      id: each.id, kind, name: each.name, for: each.for, source: "ready", changed: false, theme: null, layout: readyLayoutIn(theme, each),
     })),
   ];
 }
@@ -372,7 +382,7 @@ export function addStorefrontLayout(
 /** The document with a layout renamed; a ready-made one is the merchant's from then on, under its id. */
 export function renameStorefrontLayout(theme: Theme, id: string, name: string): Theme {
   const made = STOREFRONT_READY_LAYOUTS.find((each) => each.id === id);
-  const layout = theme.layouts?.[id] ?? (made && completeStorefrontLayout(theme, made));
+  const layout = theme.layouts?.[id] ?? (made && readyLayoutIn(theme, made));
   if (!layout) return theme;
   const { from: _from, ...own } = layout;
   return { ...theme, layouts: { ...theme.layouts, [id]: { ...own, name: name.trim().slice(0, STOREFRONT_LAYOUT_NAME_MAX) } as StorefrontLayout } };
