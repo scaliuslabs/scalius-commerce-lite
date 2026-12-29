@@ -792,8 +792,8 @@ function renderShippingLine(
 ): void {
   const copy = activeCheckoutCopy();
   const decimalPlaces = getDecimalPlaces(currency);
-  // Not known yet: the row names what decides it, and is no amount.
-  element.toggleAttribute("data-to-come", !shipping);
+  // Not known yet: the row names what decides it, and the total beside Place order says "+ Delivery" (cart.astro's styles).
+  document.getElementById("cartPageRoot")?.toggleAttribute("data-delivery-to-come", !shipping);
   if (!shipping) {
     element.textContent = deliveryWaitsFor();
     return;
@@ -808,7 +808,10 @@ function renderShippingLine(
     struck.textContent = formatMoney(shipping.baseFee, { code: currency });
     parts.push(struck);
   }
-  parts.push(net === 0 ? copy.freeText : formatMoney(net, { code: currency }));
+  const price = net === 0 ? copy.freeText : formatMoney(net, { code: currency });
+  parts.push(price);
+  const beside = document.getElementById("submitButtonDelivery");
+  if (beside) beside.textContent = price;
   if (delivery.length > 0) {
     const codes = document.createElement("span");
     codes.className = "ms-1 font-normal text-muted-foreground";

@@ -1189,9 +1189,9 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
           </span>
           {/* "Place order · ৳1,500": the total the summary shows, beside the label (the cart page script fills it), and
               "+ Delivery" while its price waits for the address: never a total that grows without a word. */}
-          <span id="submitButtonTotal" class="tabular-nums" hidden><span aria-hidden="true" class="mx-1.5">·</span><span data-amount></span><span class="ms-1.5" data-delivery-to-come hidden>+ {copy.shippingText}</span></span>
+          <span id="submitButtonTotal" class="tabular-nums" hidden><span aria-hidden="true" class="mx-1.5">·</span><span data-amount></span><span class="ms-1.5 hidden group-data-delivery-to-come:inline group-data-[delivery-mode=pickup]:hidden group-data-[delivery-need=none]:hidden">+ {copy.shippingText}</span></span>
           {/* How it is paid here, for the way the order is handed over, and the delivery price in that total. */}
-          <span class="flex basis-full flex-wrap items-baseline justify-center gap-x-1.5 text-xs font-medium" data-dock-facts>{codPlaceable && <span id="cashPaymentNote" hidden={!codOnly}>{copy.cashOnDeliveryText}</span>}<span class="tabular-nums before:me-1.5 before:content-['·'] first:before:hidden [[hidden]+&]:before:hidden" data-dock-delivery hidden><span data-dock-delivery-name>{copy.shippingText}</span> <span data-amount></span></span></span>
+          <span class="flex basis-full flex-wrap items-baseline justify-center gap-x-1.5 text-xs font-medium" data-dock-facts>{codPlaceable && <span id="cashPaymentNote" hidden={!codOnly}>{copy.cashOnDeliveryText}</span>}<span class="hidden group-data-delivery-to-come:hidden! group-data-[cart-ready=true]:inline group-data-[delivery-need=none]:hidden"><span class="group-data-[delivery-mode=pickup]:hidden">{copy.shippingText}</span><span class="hidden group-data-[delivery-mode=pickup]:inline">{copy.deliveryModePickupText}</span> <span id="submitButtonDelivery" class="tabular-nums"></span></span></span>
         </button>
         {/* Why Place order is disabled, in the checkout language (lib/cart/checkout-button-state.ts). */}
         <p id="submitButtonReason" class="text-center text-sm font-medium text-muted-foreground" hidden={!checkoutUnavailable}>{checkoutUnavailable ? checkoutUnavailableMessage : ""}</p>
@@ -1238,8 +1238,9 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
       /* Clear cart's row keeps its room under the loading lines. */
       #cartPageRoot[data-cart-prepaint="items"][data-cart-state="loading"] [data-part="lines-clear"] { display: block; visibility: hidden; }
       #cartPageRoot:has(#checkoutFormCard.hidden) [data-part="dock"] { display: none; }
+      #cashPaymentNote:not([hidden]) + span::before { content: "·"; margin-inline-end: 0.375rem; }
       /* What the delivery price waits for is a hint, not an amount. */
-      #shippingCost[data-to-come] { font-weight: 400; color: inherit; }
+      #cartPageRoot[data-delivery-to-come] #shippingCost { font-weight: 400; color: inherit; }
       /* One line under the phone: what is wrong with it, or why it is asked. */
       #customerPhone-field:has(#customerPhone-error:not(.hidden, :empty)) > #customerPhone-help { display: none; }
       /* Focus moved by keyboard is never left under the docked Place order. */
