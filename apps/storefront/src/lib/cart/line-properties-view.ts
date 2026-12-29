@@ -9,6 +9,7 @@ import { formatMoney, getDecimalPlaces } from "@/lib/currency";
 import { fromMinor } from "@scalius/shared/money";
 import { presentLineEntry, type LineEntryWords } from "@scalius/shared/line-entry-words";
 import type { CartLineProperty } from "@/store/cart";
+import { pageLanguage, storeRegion } from "@/lib/store-time-zone";
 import { pagePath } from "@/lib/presence-url";
 
 /** "+৳200" for a surcharge in minor units. */
@@ -32,7 +33,7 @@ export function cartLinePropertyText(
   words: LineEntryWords,
   currencyCode: string,
 ): string {
-  const shown = presentLineEntry({ ...property, key: property.key ?? "" }, words);
+  const shown = presentLineEntry({ ...property, key: property.key ?? "" }, words, { language: pageLanguage(), region: storeRegion() });
   const base = `${shown.label}: ${shown.displayValue}`;
   return property.priceMinor > 0
     ? `${base} (${formatPropertySurcharge(property.priceMinor, surchargeText, currencyCode)})`

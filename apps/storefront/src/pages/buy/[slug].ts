@@ -1,3 +1,4 @@
+import { storeClock } from "@/lib/store-time-zone";
 import { MAX_LINE_QUANTITY } from "@scalius/shared/order-limits";
 import { layoutCurrency } from "@/lib/currency";
 import type { APIRoute } from "astro";
@@ -83,6 +84,8 @@ function issueToQuickBuyError(issue: CartValidationIssue | undefined): string {
         : "out_of_stock";
     case "properties_required":
       return "customization_required";
+    case "date_unavailable":
+      return "date_unavailable";
     case "properties_invalid":
     case "confirmation_required":
     case "decision_required":
@@ -251,11 +254,12 @@ async function checkQuickBuy({
     if (readProperties.some((property) => property.value === null)) return productRedirect(slug, "customization_invalid");
     // Posted from the words the page drew: each answer names their revision (merchant-written words).
     const answeredProperties = withAnswerRevisions(schema, readProperties as typeof canonicalProperties);
-    const resolvedProperties = resolveLineProperties(schema, answeredProperties);
+    const resolvedProperties = resolveLineProperties(schema, answeredProperties, storeClock());
     if (!resolvedProperties.ok) {
       return productRedirect(
         slug,
-        resolvedProperties.code === "properties_required" ? "customization_required" : "customization_invalid",
+        resolvedProperties.code === "properties_required" ? "customization_required"
+          : resolvedProperties.code === "date_unavailable" ? "date_unavailable" : "customization_invalid",
       );
     }
     const buyerVariantResolution = resolveBuyerVariants(variants);

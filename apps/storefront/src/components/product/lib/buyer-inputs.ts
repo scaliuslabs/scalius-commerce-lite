@@ -28,6 +28,9 @@ import {
   type CustomizationSchema,
   type LinePropertyInput,
 } from "@scalius/shared/line-properties";
+import { dateAnswerValue, isDateInputTime, readDateInputRules } from "@scalius/shared/line-date-input";
+import { dateProblemText } from "@/lib/date-input-copy";
+import { storeClock } from "@/lib/store-time-zone";
 import { getCheckoutLanguagePreset, type CheckoutLanguageData } from "@scalius/shared/checkout-language";
 import { localizedGiftCardRecipientFields } from "@scalius/shared/gift-card-recipient";
 import { BUYER_UPLOAD_DECLARATION_LIMITS, BUYER_UPLOAD_TYPES } from "@scalius/shared/buyer-upload-value";
@@ -36,7 +39,7 @@ import { fromMinor } from "@scalius/shared/money";
 import { appScopedKey, isPurchaseOptionId, purchaseOptionAppId } from "@scalius/shared/plugins/ids";
 import type { OrderLineProperty, Product, ProductCustomization, ProductCustomizationField, ProductVariant } from "@/lib/api/types";
 import type { CartLineProperty } from "@/store/cart";
-import { BUY_FORM_VARIANT_FIELDS, BUYER_INPUT_FIELD_PREFIX, PURCHASE_OPTION_FIELD } from "./buy-form";
+import { BUY_FORM_VARIANT_FIELDS, BUYER_INPUT_FIELD_PREFIX, BUYER_INPUT_TIME_SUFFIX, PURCHASE_OPTION_FIELD } from "./buy-form";
 import { appLineInputVariantIds } from "./app-line-inputs";
 
 const BUYER_INPUT_COPY_KEYS = [
@@ -108,6 +111,8 @@ export function customizationSchemaFromView(
           };
         case "checkbox":
           return { ...base, type: "checkbox", priceMinor: safeMinor(field.priceMinor) };
+        case "date":
+          return { ...base, type: "date", date: field.date ?? readDateInputRules(null, "date", []), priceMinor: safeMinor(field.priceMinor) };
         case "file":
           return {
             ...base,
@@ -275,20 +280,21 @@ export function validateBuyerInputs(
 ): BuyerInputsValidation {
   if (!schema) return { ok: true, canonical: [], properties: [], propertiesPriceMinor: 0 };
   // The shared per-field rule (`lineInputIssues`): the dashboard's preview shows the same.
-  const errors: BuyerInputError[] = lineInputIssues(schema, values).map(({ key, problem }) => {
+  const errors: BuyerInputError[] = lineInputIssues(schema, values, storeClock()).map(({ key, problem }) => {
     const field = schema.fields.find((candidate) => candidate.key === key)!;
     return {
       key,
       message: problem.kind === "too_long"
         ? checkoutText(copy.customizationTooLongText, { max: problem.maxLength })
         : problem.kind === "not_digits" ? copy.customizationDigitsText
+        : field.type === "date" && problem.kind !== "required" ? dateProblemText(problem)
         : requiredMessage(field, copy),
     };
   });
   if (errors.length > 0) return { ok: false, errors };
 
   const canonical = canonicalizeLineProperties(schema, values);
-  const resolved = resolveLineProperties(schema, canonical);
+  const resolved = resolveLineProperties(schema, canonical, storeClock());
   if (!resolved.ok) {
     const field = schema.fields.find((candidate) => candidate.key === resolved.key) ?? schema.fields[0]!;
     return { ok: false, errors: [{ key: field.key, message: requiredMessage(field, copy) }] };
@@ -343,13 +349,14 @@ export type PostedBuyerInputs =
  * one, one of another app than its field names, or two of one app refuse
  * the body) and bounded `property.<key>` fields (the product's and the
  * apps', at most `LINE_PROPERTY_INPUT_LIMITS.entries`, each at most 1,000
- * characters). Anything else in the body is ignored.
+ * characters; a date's time is `property.<key>@time`). Anything else in the body is ignored.
  */
 export function readPostedBuyerInputs(entries: Iterable<[string, FormDataEntryValue]>): PostedBuyerInputs {
   const variants = new Map<string, string | null>();
   let quantity: string | null = null;
   const purchaseOptions: string[] = [];
   const properties: LinePropertyInput[] = [];
+  const times = new Map<string, string>();
   const seen = new Set<string>();
   for (const [name, entry] of entries) {
     if (typeof entry !== "string") return { ok: false };
@@ -377,6 +384,12 @@ export function readPostedBuyerInputs(entries: Iterable<[string, FormDataEntryVa
     const key = name.slice(BUYER_INPUT_FIELD_PREFIX.length);
     if (seen.has(key)) return { ok: false };
     seen.add(key);
+    if (key.endsWith(BUYER_INPUT_TIME_SUFFIX)) {
+      const time = entry.trim();
+      if (time && !isDateInputTime(time)) return { ok: false };
+      times.set(key.slice(0, -BUYER_INPUT_TIME_SUFFIX.length), time);
+      continue;
+    }
     if (
       properties.length >= LINE_PROPERTY_INPUT_LIMITS.entries ||
       characterCount(entry) > LINE_PROPERTY_INPUT_LIMITS.valueLength
@@ -384,6 +397,11 @@ export function readPostedBuyerInputs(entries: Iterable<[string, FormDataEntryVa
       return { ok: false };
     }
     properties.push({ key, value: entry });
+  }
+  // A day and its time are one answer.
+  for (const [key, time] of times) {
+    const day = properties.find((property) => property.key === key);
+    if (day) day.value = dateAnswerValue(day.value.trim(), time);
   }
   const variantId = variants.get(BUY_FORM_VARIANT_FIELDS.button)
     ?? variants.get(BUY_FORM_VARIANT_FIELDS.picker)

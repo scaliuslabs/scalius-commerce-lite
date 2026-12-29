@@ -618,6 +618,8 @@ A merchant can place other products' SKUs under a product's own offers (a kit, a
 
 A kit (`StorefrontKit`, also `variants[].kit` of the page's own SKUs) has `components` (each `title`, `url` or null when its page is not public, `image`, `options`, `quantity`, `delivery` and one unit's `price`), `componentCount`, `unavailableItems`, `price`, `compareAt`, `saving`, `savingPercent` and `availability`.
 
+`variants[].quantityPrices` is what one unit costs from more units of that SKU on, each `{ minQuantity, price }` where the price changes, as the cart charges it ("From 10: ৳380 each"); `[]` when the quantity changes nothing. It holds what everybody in the market pays: a signed-in buyer's own prices are never in a shared page. `product.delivery` lists the market's delivery options, each `id`, `name`, `price` (worded, or null until checkout knows it) and `arrives`: `{ from, by, text }` for an order placed today, or null when the merchant promises no day. Say `text`, which always names the late day too.
+
 - `components` never names an item whose product is a draft, archived or deleted: `unavailableItems` counts them ("1 item is unavailable").
 - On a placed offer it lists the first `STOREFRONT_PLACED_KIT_ITEMS_MAX` (6) items: when `componentCount` is more, link `offer.url` for the full list.
 - `delivery` is a kind (`STOREFRONT_KIT_DELIVERY_KINDS`: `physical`, `service`, `digital_key`, `digital_file`): write the words yourself.

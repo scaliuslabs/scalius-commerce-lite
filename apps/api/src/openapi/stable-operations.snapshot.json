@@ -19136,6 +19136,26 @@
             "type": "string",
             "nullable": true
            },
+           "deliveryDays": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+             "from": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Calendar days after the day of the order it arrives at the earliest."
+             },
+             "to": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Calendar days after the day of the order it arrives at the latest (0 is the same day)."
+             }
+            },
+            "required": [
+             "from",
+             "to"
+            ]
+           },
            "baseMinor": {
             "type": "integer",
             "minimum": 0,
@@ -19159,6 +19179,7 @@
            "methodId",
            "methodName",
            "methodDescription",
+           "deliveryDays",
            "baseMinor",
            "amountMinor"
           ],
@@ -27021,7 +27042,7 @@
              "type": "string",
              "nullable": true,
              "maxLength": 255,
-             "description": "A line under the name, such as the delivery promise."
+             "description": "A line under the name. For how long it takes use `deliveryDays`: buyers then read dates."
             },
             "pickupAddress": {
              "type": "string",
@@ -27034,6 +27055,30 @@
              "nullable": true,
              "maxLength": 120,
              "description": "Local pickup only (zone `pickup`): when buyers can collect."
+            },
+            "deliveryDays": {
+             "type": "object",
+             "nullable": true,
+             "properties": {
+              "from": {
+               "type": "integer",
+               "minimum": 0,
+               "maximum": 365,
+               "description": "The earliest day it arrives; the same number as `to` names one day."
+              },
+              "to": {
+               "type": "integer",
+               "minimum": 0,
+               "maximum": 365,
+               "description": "The latest day it arrives."
+              }
+             },
+             "required": [
+              "from",
+              "to"
+             ],
+             "additionalProperties": false,
+             "description": "Deliveries only: calendar days after the day of the order in the store's time zone, packing, weekends and holidays counted in (0 is the same day). Buyers read dates (\"2 to 4 January\") on the product page, at checkout and in their messages, and the order keeps them. Null: nothing is promised."
             },
             "isActive": {
              "type": "boolean",
@@ -27466,7 +27511,7 @@
              "type": "string",
              "nullable": true,
              "maxLength": 255,
-             "description": "A line under the name, such as the delivery promise."
+             "description": "A line under the name. For how long it takes use `deliveryDays`: buyers then read dates."
             },
             "pickupAddress": {
              "type": "string",
@@ -27479,6 +27524,30 @@
              "nullable": true,
              "maxLength": 120,
              "description": "Local pickup only (zone `pickup`): when buyers can collect."
+            },
+            "deliveryDays": {
+             "type": "object",
+             "nullable": true,
+             "properties": {
+              "from": {
+               "type": "integer",
+               "minimum": 0,
+               "maximum": 365,
+               "description": "The earliest day it arrives; the same number as `to` names one day."
+              },
+              "to": {
+               "type": "integer",
+               "minimum": 0,
+               "maximum": 365,
+               "description": "The latest day it arrives."
+              }
+             },
+             "required": [
+              "from",
+              "to"
+             ],
+             "additionalProperties": false,
+             "description": "Deliveries only: calendar days after the day of the order in the store's time zone, packing, weekends and holidays counted in (0 is the same day). Buyers read dates (\"2 to 4 January\") on the product page, at checkout and in their messages, and the order keeps them. Null: nothing is promised."
             },
             "isActive": {
              "type": "boolean",
@@ -44219,6 +44288,27 @@
      "type": "string",
      "nullable": true
     },
+    "deliveryDays": {
+     "type": "object",
+     "nullable": true,
+     "properties": {
+      "from": {
+       "type": "integer",
+       "minimum": 0,
+       "description": "Calendar days after the day of the order it arrives at the earliest."
+      },
+      "to": {
+       "type": "integer",
+       "minimum": 0,
+       "description": "Calendar days after the day of the order it arrives at the latest (0 is the same day)."
+      }
+     },
+     "required": [
+      "from",
+      "to"
+     ],
+     "description": "How many days the delivery takes; buyers read the dates it makes. Null: nothing is promised."
+    },
     "isActive": {
      "type": "boolean",
      "description": "Only an active rate is offered at checkout."
@@ -44281,6 +44371,7 @@
     "description",
     "pickupAddress",
     "pickupHours",
+    "deliveryDays",
     "isActive",
     "profileRates"
    ]

@@ -308,7 +308,7 @@ const orderListActiveRefundOperationSchema = z.object({
   lastProbeAt: nullableTimestampSchema,
   providerStatus: z.string().nullable(),
   providerProcessing: z.boolean().optional().openapi({
-    description: "The provider took the refund and is completing it; only another refund or a dispute's settling waits for it.",
+    description: "The provider is completing the refund; only another refund or a dispute's settling waits for it.",
   }),
   locksOrder: z.boolean().optional().openapi({
     description: "Holds the order's status, fulfilment, booking and archive: its outcome is open or being recorded.",
@@ -388,7 +388,7 @@ const orderListFactsShape = {
   refundDue: z.number().openapi({ description: "Owed for returned goods." }),
   moneyToReturn: z.number().optional().openapi({ description: "All to give back; in lists, on view=money_to_return only." }),
   refundedAmount: z.number(),
-  disputedAmount: z.number().openapi({ description: "Money banks withdrew in disputes and kept: the store's loss, never a balance the buyer owes." }),
+  disputedAmount: z.number().openapi({ description: "Money banks withdrew in disputes and kept: never a balance the buyer owes." }),
   disputeOpen: z.boolean().openapi({ description: "A dispute on the order is still open: the bank has not decided, so nothing is lost yet." }),
   ...orderFulfilmentListShape,
   actions: orderAdminActionsSchema,
@@ -470,7 +470,7 @@ export const customerAddressSchema = z.object({
  * buyer saw it: on delivery, at pickup, or on service (`cashCollectionPoint`).
  */
 const orderPaymentMethodSchema = z.string().nullable().openapi({
-  description: "How the buyer pays: `cod`, cash where the order is handed over (at the door, at pickup, on service); `net_terms`, an invoice paid later; `manual`, paid to the store; `gift_card`; `stripe`; or an app's `<plugin id>:<provider id>`.",
+  description: "How the buyer pays: `cod`, cash at the door, at pickup or on service; `net_terms`, an invoice paid later; `manual`, paid to the store; `gift_card`; `stripe`; or an app's `<plugin id>:<provider id>`.",
 });
 
 /** Order summary — returned by listOrders (admin). */
@@ -558,7 +558,7 @@ export const orderRefundAttemptSchema = z.object({
   refundedAt: nullableTimestampSchema,
   failedAt: nullableTimestampSchema,
   providerProcessing: z.boolean().optional().openapi({
-    description: "The provider took the refund and is completing it; only another refund or a dispute's settling waits for it.",
+    description: "The provider is completing the refund; only another refund or a dispute's settling waits for it.",
   }),
   locksOrder: z.boolean().optional().openapi({
     description: "Holds the order's status, fulfilment, booking and archive: its outcome is open or being recorded.",
@@ -592,7 +592,7 @@ export const activeRefundOperationSchema = z.object({
   lastProbeAt: nullableTimestampSchema,
   providerStatus: z.string().nullable(),
   providerProcessing: z.boolean().optional().openapi({
-    description: "The provider took the refund and is completing it; only another refund or a dispute's settling waits for it.",
+    description: "The provider is completing the refund; only another refund or a dispute's settling waits for it.",
   }),
   locksOrder: z.boolean().optional().openapi({
     description: "Holds the order's status, fulfilment, booking and archive: its outcome is open or being recorded.",

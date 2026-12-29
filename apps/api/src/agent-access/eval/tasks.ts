@@ -189,7 +189,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 6,
-    budget: { calls: 7, describes: 1, resultBytes: 20800 },
+    budget: { calls: 7, describes: 1, resultBytes: 23800 },
     prompt: () => "Create a t-shirt in S/M/L × red/blue, ৳800 each, 10 of each",
     ops: ["dashboard.products.create"],
     writes: ["products", "product_variants", "inventory_*", "product_*", "search_*", "sku_*"],

@@ -1,5 +1,6 @@
 // Manual order quotes: SKU resolution, inventory facts and money for staff-created orders.
 import { deliveryDaysOf, type DeliveryDays } from "@scalius/shared/delivery-promise";
+import { currentStoreTimeZone } from "../../../utils/store-time-zone";
 import { type BuyerLineWords, buyerLineTitle } from "../../order-kernel";
 import { cartProductTranslationsSql, cartVariantOptionsSql, orderBuyerRead, translateCartRows, type CartBuyerRead } from "../../products";
 import type { AppProviders } from "../../../integrations/provider-port";
@@ -126,6 +127,8 @@ type AdminOrderSkuIssueCode =
     | "properties_invalid"
     /** A choice that needs the buyer's agreement was sent without the agreement's current revision. */
     | "confirmation_required"
+    /** A chosen date can't be had now: too soon, a closed weekday, a time not offered. */
+    | "date_unavailable"
     | "fulfilment_unavailable"
     /** More units than the store has free. */
     | "quantity_unavailable"
@@ -312,6 +315,8 @@ export interface PreparedManualOrderQuote {
 }
 
 export interface ManualOrderQuoteOptions {
+    /** A past order's own moment; now for any other. */
+    placedAt?: Date;
     /** An amendment: the charges the order was placed with (`order_charges`), at their amounts; their tax follows today's rates as every line's does. */
     retainedCharges?: readonly AppliedOrderCharge[];
     /**
@@ -423,6 +428,8 @@ function resolveManualOrderLineProperties(
     purchaseOptions: ReadonlyMap<string, string> = new Map(),
     /** The active apps' line inputs, resolved after the product's own (none without apps: a line naming one is refused). */
     lineInputs: readonly AppLineInputs[] = [],
+    /** When the order was placed: a past order's dates are judged by its own day. */
+    placedAt: Date = new Date(),
 ) {
     const issues: AdminOrderSkuIssue[] = [];
     const lines = items.map((item, index) => {
@@ -455,12 +462,13 @@ function resolveManualOrderLineProperties(
         const resolved = resolveLineProperties(item.isGiftCard ? schema.schema : withAppLineInputs(schema.schema, lineInputs, (appId, input) => appLineInputApplies(appId, input, {
             product: parseAppLineInputFlags(item.appFlags.product),
             variant: parseAppLineInputFlags(item.appFlags.variant),
-        })), item.properties);
+        })), item.properties, { now: placedAt, timeZone: currentStoreTimeZone() });
         if (!resolved.ok) {
             addAdminOrderSkuIssue(issues, item, index, resolved.code, resolved.code === "properties_required"
                 ? "Fill in the buyer inputs this product requires."
                 : resolved.code === "confirmation_required"
                     ? "Read the agreement for this choice to the buyer and tick that they agree."
+                    : resolved.code === "date_unavailable" ? `This date can't be had: ${resolved.reason}.`
                     : "Check the buyer inputs for this item.");
             return null;
         }
@@ -658,6 +666,7 @@ export async function prepareManualOrderQuote(
         currency.code !== store.code ? currency.code : null,
         options.apps?.purchaseOptions,
         options.apps?.lineInputs,
+        options.placedAt,
     );
     const trackedItems: PreparedManualOrderLine[] = resolvedItems.map((item, index) => ({
         ...item,
