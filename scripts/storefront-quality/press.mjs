@@ -22,7 +22,7 @@ const PHOTO_MS = 120;
 const TIMED = new Set(["slow-answer", "slow-done", "late-shift", "photo-blinks", "content-blinks", "comes-uninvited"]);
 
 /** A page of the gallery, open, watched and ready to be used. */
-export async function openEntry(contexts, server, { id, row, storage }) {
+async function openEntry(contexts, server, { id, row, storage }) {
   const width = Number(row.width);
   const touch = width < 1024;
   const context = touch ? contexts.phone : contexts.computer;
@@ -164,7 +164,7 @@ export async function runPress(args) {
 }
 
 /** Every picture the browser draws between `start` and `stop`, with its time. */
-export async function filmOf(page) {
+async function filmOf(page) {
   const session = await page.context().newCDPSession(page);
   const shots = [];
   session.on("Page.screencastFrame", ({ data, metadata, sessionId }) => {

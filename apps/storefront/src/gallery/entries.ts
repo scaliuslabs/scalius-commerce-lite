@@ -40,6 +40,7 @@ import {
   type StorefrontBlockSlot,
   type StorefrontSection,
   type StorefrontSectionType,
+  type StorefrontStyleId,
   type StorefrontTemplateId,
   type StorefrontSkinRef,
   type StorefrontThemeDocument,
@@ -258,8 +259,8 @@ function filledSection(section: StorefrontSection): StorefrontSection {
 }
 
 /** A template's document with the store's content in its sections and words in its bars. */
-export function templateWithContent(id: StorefrontTemplateId): StorefrontThemeDocument {
-  const theme = storefrontTemplateTheme(id);
+export function templateWithContent(id: StorefrontTemplateId, style?: StorefrontStyleId): StorefrontThemeDocument {
+  const theme = storefrontTemplateTheme(id, style);
   theme.pages.home = theme.pages.home.map(filledSection);
   if (theme.blocks.topBar.variant !== "none") theme.blocks.topBar = { ...theme.blocks.topBar, settings: { ...theme.blocks.topBar.settings, ...ANNOUNCEMENT } } as typeof theme.blocks.topBar;
   theme.blocks.footer = { ...theme.blocks.footer, settings: { ...theme.blocks.footer.settings, ...FOOTER_WORDS } } as typeof theme.blocks.footer;
