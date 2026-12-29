@@ -778,10 +778,6 @@ type TotalsElements = {
  * when a free-delivery item, the rate's free-over threshold or a delivery
  * discount lowers it, and the code(s) that did. Never a separate discount line.
  */
-/** What the delivery price waits for: the city or the thana still to choose, else "—". */
-const deliveryWaitsFor = (): string => (readCheckoutDeliveryMode() === "delivery"
-  && document.querySelector<HTMLOptionElement>('#checkoutForm :is([name="city"], [name="zone"]):not([data-country-block][hidden] *) > option[value=""]:checked')?.text) || "—";
-
 function renderShippingLine(
   element: HTMLElement,
   shipping: { baseFee: number; charged: number; discounts: CheckoutDiscountFacts["discounts"] } | null,
@@ -789,10 +785,10 @@ function renderShippingLine(
 ): void {
   const copy = activeCheckoutCopy();
   const decimalPlaces = getDecimalPlaces(currency);
-  // Not known yet: the row names what decides it, and the total beside Place order says "+ Delivery" (cart.astro's styles).
+  // Not known yet: cart.astro's styles name what decides it, and "+ Delivery" beside the total.
   document.getElementById("cartPageRoot")?.toggleAttribute("data-delivery-to-come", !shipping);
   if (!shipping) {
-    element.textContent = deliveryWaitsFor();
+    element.textContent = "—";
     return;
   }
   const delivery = shipping.discounts.filter(({ shippingAmount }) => shippingAmount > 0);
