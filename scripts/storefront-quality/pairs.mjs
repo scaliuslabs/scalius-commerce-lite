@@ -8,7 +8,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { join, resolve } from "node:path";
 import { CLS_INIT } from "../quality-shared/page-checks.mjs";
-import { DESIGN_RULES, measureDesign, measureFocus, pageFingerprint } from "./design-rules.mjs";
+import { DESIGN_RULES, measureDesign, measureFocus, measureScrollJump, pageFingerprint } from "./design-rules.mjs";
 import { contrastFindings } from "./pixel-rules.mjs";
 import { STATES } from "./states.mjs";
 import { groupFindings, writeContactSheets, writePairsReport } from "./pairs-report.mjs";
@@ -67,6 +67,8 @@ async function judge({ contexts, server, row, id, known, out, cropLeft }) {
     await page.waitForTimeout(row.state === "loading" ? 700 : 250);
     const shift = () => page.evaluate(() => ({ value: window.__galleryCls ?? 0, from: window.__galleryShifts ?? [] }));
     const loaded = await shift();
+    const jump = row.state === "scrolled" ? await page.evaluate(measureScrollJump) : null;
+    if (jump !== null) result.findings.push({ rule: "layout-shift", at: `scrolling (${row.page})`, what: "scrolling", message: `The page moves ${jump} px in itself while the buyer scrolls 200 px.`, box: { x: 0, y: 0, w: width, h: height } });
     result.state = await STATES[row.state](page);
     // What the page defers below the fold is drawn before it is measured (the browser does so as a buyer scrolls).
     await page.addStyleTag({ content: "*{content-visibility:visible!important}" }).catch(() => {});

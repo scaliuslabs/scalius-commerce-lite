@@ -36,7 +36,7 @@ export function sectionSettingSpec(type: StorefrontSectionType): SettingSpec {
 /** A block variant's settings spec (always an object; empty when the variant has none). */
 export function blockSettingSpec(slot: StorefrontBlockSlot, variant: string): ObjectSpec {
   const settings = storefrontVariantSpec(slot, variant).settings;
-  // Whether the header wears its colour is one choice with the colour itself (theme-settings.ts `setHeaderTone`).
+  // Whether the header wears its colour is one choice with the colour itself (theme-color-edits.ts `setHeaderTone`).
   return described(`block:${slot}:${variant}`, slot === "header" ? (settings as unknown as { omit(keys: object): unknown }).omit({ rowTone: true }) : settings) as ObjectSpec;
 }
 

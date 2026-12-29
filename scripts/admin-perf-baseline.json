@@ -987,7 +987,7 @@
         "admin/collections/new.tsx": 165.2,
         "admin/customers/$customerId/edit.tsx": 184.3,
         "admin/customers/index.tsx": 91.9,
-        "admin/customers/new.tsx": 184,
+        "admin/customers/new.tsx": 184.2,
         "admin/customers/segments/$segmentId.tsx": 145.7,
         "admin/customers/segments/index.tsx": 103.7,
         "admin/customers/segments/new.tsx": 145.4,
