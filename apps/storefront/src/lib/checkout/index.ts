@@ -1180,7 +1180,7 @@ async function selectMethod(
   const keepsNote = document.getElementById("keepsMethodNote");
   if (keepsNote) {
     const note = keepsMethodNote(authoritativeTaxQuote?.keepsPaymentMethod, { id: methodId, label: choicePresentation(gw).buyerLabel }, checkoutCopy);
-    keepsNote.replaceChildren();
+    redraw(keepsNote, []);
     if (note) {
       appendTextElement(keepsNote, "p", "font-semibold", note.title);
       for (const terms of note.terms) appendTextElement(keepsNote, "p", "", terms);

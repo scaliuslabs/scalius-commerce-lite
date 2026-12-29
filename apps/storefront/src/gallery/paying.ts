@@ -95,7 +95,7 @@ export function payingSession(entry: PayingEntry): Record<string, string> {
 }
 
 /** Stripe's card form as an empty frame: the gallery opens no other host. */
-export const PAYING_STRIPE_STUB = `window.Stripe=()=>({elements:()=>({create:()=>{let ready;return{mount(at){document.querySelector(at).innerHTML='<div style="height:20px;font:16px/20px system-ui;opacity:.7">1234 1234 1234 1234</div>';setTimeout(()=>ready&&ready(),0)},on(name,then){if(name==="ready")ready=then},update(){},destroy(){},unmount(){}}}})});`;
+export const PAYING_STRIPE_STUB = `window.Stripe=()=>({elements:()=>({create:()=>{let ready;return{mount(at){const frame=document.createElement("div");frame.style.cssText="height:20px;font:16px/20px system-ui;opacity:.7";frame.textContent="1234 1234 1234 1234";document.querySelector(at).replaceChildren(frame);setTimeout(()=>ready&&ready(),0)},on(name,then){if(name==="ready")ready=then},update(){},destroy(){},unmount(){}}}})});`;
 
 function order(entry: PayingEntry) {
   const [first, second] = [line(entry, 0), line(entry, 1)];

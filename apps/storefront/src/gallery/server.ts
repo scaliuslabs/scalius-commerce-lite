@@ -13,6 +13,7 @@ import { GALLERY_ACCOUNT_SESSION, GALLERY_CLAIM, GALLERY_PAID_ORDER_ID, GALLERY_
 import { GALLERY_PAYING_ORDER_ID, payingSession, PAYING_STRIPE_STUB } from "./paying";
 import { GALLERY_ARTICLE_SLUG, galleryComparePath, galleryGiftCardForm, GALLERY_PAY_ORDER_ID } from "./pages";
 import { getOrderReceiptCookieName } from "../lib/order-receipt-cookie";
+import { serializeJsonForInlineScript } from "../lib/safe-json";
 import { galleryCartSeed } from "./cart-seed";
 import { installGalleryListingApp } from "./listing-app-extension";
 import { installGalleryChromeApps } from "./chrome-app-extension";
@@ -123,7 +124,7 @@ export function galleryRenderPlan(id: string, origin: string): GalleryRenderPlan
     body: page.form?.(entry) ?? null,
     params: page.params(entry),
     before: entry.scenario.paying
-      ? `<script>${PAYING_STRIPE_STUB}for(const [key,value] of Object.entries(${JSON.stringify(payingSession(entry)).replaceAll("<", "\\u003C")}))sessionStorage.setItem(key,value)</script>`
+      ? `<script>${PAYING_STRIPE_STUB}for(const [key,value] of Object.entries(${serializeJsonForInlineScript(payingSession(entry))}))sessionStorage.setItem(key,value)</script>`
       : "",
     runtime: {
       PUBLIC_API_URL: `${galleryApiBase(origin, entry.id)}/api/v1`,
