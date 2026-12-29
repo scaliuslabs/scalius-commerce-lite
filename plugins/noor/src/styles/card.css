@@ -105,7 +105,7 @@
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scroll-snap-type: x mandatory;
- 
+
 }
 .noor-rail [data-track] > * { scroll-snap-align: start; min-inline-size: 0; }
 /* The row cuts what leaves it, so a ring in it is drawn inside. */
