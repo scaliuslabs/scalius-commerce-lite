@@ -14,6 +14,7 @@ const PROBLEMS = {
   upload_too_large: { en: "This file is too large. Choose a smaller one.", bn: "ফাইলটি অনেক বড়। ছোট একটি ফাইল বেছে নিন।" },
   upload_type_not_accepted: { en: "This kind of file is not accepted here. Choose another one.", bn: "এই ধরনের ফাইল এখানে নেওয়া হয় না। অন্য একটি ফাইল বেছে নিন।" },
   upload_too_many: { en: "You chose too many files. Send fewer.", bn: "আপনি বেশি ফাইল বেছে নিয়েছেন। কম ফাইল পাঠান।" },
+  request_timeout: { en: "Your files took too long to arrive. Try again with a better connection, or a smaller file.", bn: "ফাইল পৌঁছাতে বেশি সময় লেগেছে। ভালো সংযোগে আবার চেষ্টা করুন, অথবা ছোট ফাইল পাঠান।" },
   uploads_pending: { en: "You have sent as many files as fit for now. Try again later.", bn: "এখন যত ফাইল পাঠানো যায়, আপনি পাঠিয়ে ফেলেছেন। পরে আবার চেষ্টা করুন।" },
   uploads_full: { en: "The shop cannot take more files right now. Please contact the shop.", bn: "দোকানটি এখন আর ফাইল নিতে পারছে না। দোকানের সঙ্গে যোগাযোগ করুন।" },
   rate_limited: { en: "You are sending too quickly. Wait a minute and try again.", bn: "আপনি খুব দ্রুত পাঠাচ্ছেন। এক মিনিট পরে আবার চেষ্টা করুন।" },

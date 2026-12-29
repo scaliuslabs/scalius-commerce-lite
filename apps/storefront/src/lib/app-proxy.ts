@@ -45,6 +45,7 @@ import { BUYER_UPLOAD_DECLARATION_LIMITS } from "@scalius/shared/buyer-upload-va
 import { appProxyPluginOfPath, isMultipartForm } from "@scalius/shared/plugins/app-form";
 import { PAGE_FILE_PROBLEM_PARAM, pageFileProblem } from "@scalius/shared/plugins/page-file-problems";
 import { presenceOfPath, stripPresencePath } from "@scalius/shared/markets";
+import { pathOfUrl } from "@scalius/shared/same-origin-path";
 
 /** `vendor.name` (the platform's plugin id pattern). */
 const PLUGIN_ID = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?\.[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?$/;
@@ -57,7 +58,12 @@ export const APP_PROXY_MAX_BODY_BYTES = 256 * 1024;
 export const APP_PROXY_MAX_FORM_BYTES = BUYER_UPLOAD_DECLARATION_LIMITS.maxBytes + 64 * 1024;
 /** Largest app answer read to find a page or redirect; a larger one passes through unread. */
 const APP_PROXY_MAX_PAGE_ANSWER_BYTES = 512 * 1024;
+/** What the app has to answer, once it has the whole request. */
 const APP_PROXY_TIMEOUT_MS = 35_000;
+/** What a form with files may take to arrive: 5 MiB from a phone on a weak 3G line (150 kbit/s). */
+const UPLOAD_TIMEOUT_MS = 5 * 60_000;
+/** A sender silent this long is gone. */
+const UPLOAD_STALL_MS = 30_000;
 const MAX_PATH_LENGTH = 600;
 /** The store's customer session cookie: the only cookie the proxy forwards. */
 const SESSION_COOKIE = "cs_tok";
@@ -65,7 +71,7 @@ const SESSION_COOKIE = "cs_tok";
 const COOKIE_VALUE = /^[\x21\x23-\x2B\x2D-\x3A\x3C-\x5B\x5D-\x7E]{1,4096}$/;
 const SAME_STORE_PATH = /^\/(?![/\\])[^\s\\]*$/;
 
-const PLAIN_CODES: Readonly<Record<number, string>> = { 404: "not_found", 413: "payload_too_large" };
+const PLAIN_CODES: Readonly<Record<number, string>> = { 404: "not_found", 408: "request_timeout", 413: "payload_too_large" };
 function plain(status: number, message: string, extra: Record<string, string> = {}): Response {
   return new Response(JSON.stringify({ success: false, error: { code: PLAIN_CODES[status] ?? "app_proxy", message } }), {
     status,
@@ -184,6 +190,44 @@ async function boundedBody(request: Request, withFiles: boolean): Promise<{ body
   return read.ok ? whole(read.value) : null;
 }
 
+/**
+ * How long a request may take: a form with files its own time to arrive, as
+ * long as something of it does, and the app its own to answer once it has it.
+ */
+function requestClock() {
+  const over = new AbortController();
+  let late = false;
+  const abort = () => over.abort(new DOMException("The request took too long", "TimeoutError"));
+  const gone = () => { late = true; abort(); };
+  let sending: Array<ReturnType<typeof setTimeout>> = [];
+  let answering: ReturnType<typeof setTimeout> | null = null;
+  const sent = () => {
+    sending.forEach(clearTimeout);
+    sending = [];
+    answering ??= setTimeout(abort, APP_PROXY_TIMEOUT_MS);
+  };
+  return {
+    signal: over.signal,
+    /** The sender was too slow, or stopped: not the app. */
+    late: () => late,
+    sent,
+    /** The body as it passes, the clock with it. */
+    timed(body: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> {
+      const [whole, silent] = [setTimeout(gone, UPLOAD_TIMEOUT_MS), setTimeout(gone, UPLOAD_STALL_MS)];
+      sending = [whole, silent];
+      return body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+        transform(chunk, controller) {
+          controller.enqueue(chunk);
+          if (answering !== null) return;
+          clearTimeout(sending[1]);
+          sending[1] = setTimeout(gone, UPLOAD_STALL_MS);
+        },
+        flush: sent,
+      }));
+    },
+  };
+}
+
 export async function proxyAppRequest(
   request: Request,
   pluginId: string,
@@ -216,18 +260,24 @@ export async function proxyAppRequest(
   if (receipt) headers.set("x-receipt-token", receipt);
   headers.set("x-scalius-app-proxy", "1");
 
+  const clock = requestClock();
+  const body = sent.body instanceof ReadableStream ? clock.timed(sent.body) : sent.body;
+  if (body === sent.body) clock.sent();
   let upstream: Response;
   try {
     upstream = await target.fetch(target.url, {
       method,
       headers,
-      ...(sent.body ? { body: sent.body } : {}),
+      ...(body ? { body } : {}),
       // A stream over local HTTP says so; the service binding needs nothing.
-      ...(sent.body instanceof ReadableStream && !target.viaServiceBinding ? { duplex: "half" } : {}),
+      ...(body instanceof ReadableStream && !target.viaServiceBinding ? { duplex: "half" } : {}),
       redirect: "manual",
-      signal: AbortSignal.timeout(APP_PROXY_TIMEOUT_MS),
+      signal: clock.signal,
     } as RequestInit);
+    // It may answer before it has read the form (a refusal): the sender's time is over.
+    clock.sent();
   } catch {
+    if (clock.late()) return plain(408, "The form took too long to arrive.");
     return sent.exceeded() ? tooLarge() : plain(502, "The app could not be reached.");
   }
   const responseHeaders = new Headers();
@@ -264,7 +314,7 @@ export function sameStoreRedirectPath(value: string, storeOrigin: string): strin
   if (!SAME_STORE_PATH.test(value) || hasControlCharacter(value)) return null;
   try {
     const url = new URL(value, storeOrigin);
-    return url.origin === storeOrigin ? `${url.pathname}${url.search}${url.hash}` : null;
+    return url.origin === storeOrigin ? pathOfUrl(url) : null;
   } catch {
     return null;
   }

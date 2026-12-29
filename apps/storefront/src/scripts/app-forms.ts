@@ -20,6 +20,7 @@
  */
 import { logicalPathname, pagePath } from "@/lib/presence-url";
 import { pageFileProblem } from "@scalius/shared/plugins/page-file-problems";
+import { pathOfUrl } from "@scalius/shared/same-origin-path";
 import { textByLanguage } from "@scalius/shared/plugins/reader-text";
 
 /** What an app answers a form or state read with (anything else is ignored). */
@@ -51,7 +52,7 @@ export function sameOriginPath(value: unknown, origin: string): string | null {
   if (value.includes("\\") || hasControlCharacter(value)) return null;
   try {
     const url = new URL(value, origin);
-    return url.origin === origin ? `${url.pathname}${url.search}${url.hash}` : null;
+    return url.origin === origin ? pathOfUrl(url) : null;
   } catch {
     return null;
   }
