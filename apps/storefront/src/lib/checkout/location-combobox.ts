@@ -89,7 +89,8 @@ export function enhanceLocationCombobox(
   sheetHead.className = "flex items-center gap-2 border-b border-border p-3 sm:hidden";
   const search = doc.createElement("input");
   search.type = "search";
-  search.className = `${select.className} min-w-0 flex-1`;
+  // The list has its own way out beside it: no second cross inside the field.
+  search.className = `${select.className} min-w-0 flex-1 [&::-webkit-search-cancel-button]:hidden`;
   search.autocomplete = "off";
   search.spellcheck = false;
   search.enterKeyHint = "search";

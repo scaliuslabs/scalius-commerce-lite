@@ -465,13 +465,13 @@ export function enhanceShippingMethods(
     redraw(list, shown().map((rate) => {
       const option = document.createElement("label");
       option.dataset.rateId = rate.id;
-      option.className = `${OPTION_HEIGHT} flex cursor-pointer gap-3 rounded-card border border-border bg-background p-3 transition-colors hover:bg-muted/50 has-[:checked]:border-primary has-[:checked]:ring-1 has-[:checked]:ring-primary has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring`;
+      option.className = `${OPTION_HEIGHT} flex cursor-pointer items-center gap-3 rounded-card border border-border bg-background p-3 transition-colors hover:bg-muted/50 has-[:checked]:border-primary has-[:checked]:ring-1 has-[:checked]:ring-primary has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring`;
       const input = document.createElement("input");
       input.type = "radio";
       input.name = "shippingLocation";
       input.value = rate.id;
       input.checked = rate.id === selectedId;
-      input.className = "mt-0.5 h-4 w-4 shrink-0 accent-primary";
+      input.className = "h-4 w-4 shrink-0 accent-primary";
       // Named by the method, never by its id (the value), in every accessibility tree.
       input.setAttribute("aria-label", rate.name);
       const body = document.createElement("span");
