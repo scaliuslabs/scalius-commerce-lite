@@ -32,7 +32,12 @@ interface StripeInstance {
 interface StripeElements {
   create(
     type: "card",
-    options?: { style?: Record<string, Record<string, string | Record<string, string>>> },
+    options?: {
+      style?: Record<string, Record<string, string | Record<string, string>>>;
+      /** Only the postal code can be handed over: Stripe takes no card data from the page. */
+      value?: { postalCode: string };
+      disableLink?: boolean;
+    },
   ): StripeCardElement;
 }
 
@@ -107,7 +112,14 @@ async function mountStripeCard(container: HTMLElement, key: string, copy: Checko
   const elements = stripeInstance.elements();
   // The page's colours where the card mounts, again whenever the colour scheme changes.
   const styled = document.getElementById("stripeCardElement") ?? container;
-  const card = elements.create("card", { style: stripeCardStyle(styled, "16px") });
+  const postalCode = container.dataset.postalCode;
+  const card = elements.create("card", {
+    style: stripeCardStyle(styled, "16px"),
+    // One promise about a kept card, the store's own above Pay: Stripe's "Save with Link" says another, over the number.
+    disableLink: true,
+    // Typed on the page before: never asked again.
+    ...(postalCode ? { value: { postalCode } } : {}),
+  });
   stripeCard = card;
   stopFollowingScheme?.();
   stopFollowingScheme = followColorScheme(styled, "16px", card);

@@ -12,14 +12,11 @@ interface Props {
   labels: Record<ForeignAddressField, string>;
   values?: Partial<Record<ForeignAddressField, string | null>>;
   errors?: Partial<Record<ForeignAddressField, string>>;
-  labelClass: string;
-  fieldClass: string;
-  errorClass: string;
   /** The field to fix first after a failed post (focused without JavaScript too). */
   autofocus?: ForeignAddressField | null;
 }
 
-const { idPrefix, labels, values = {}, errors = {}, labelClass, fieldClass, errorClass, autofocus = null } = Astro.props;
+const { idPrefix, labels, values = {}, errors = {}, autofocus = null } = Astro.props;
 const AUTOCOMPLETE: Record<ForeignAddressField, string> = {
   shippingAddressLine2: "address-line2",
   shippingDependentLocality: "address-level3",
@@ -29,14 +26,15 @@ const AUTOCOMPLETE: Record<ForeignAddressField, string> = {
 };
 ---
 
-<div class="grid gap-3 sm:grid-cols-2" data-country-block="foreign" data-foreign-address>
+<div class="grid gap-field sm:grid-cols-2" data-country-block="foreign" data-foreign-address>
   {
     FOREIGN_ADDRESS_FIELDS.map((field) => {
       const id = `${idPrefix}-${field}`;
       const error = errors[field];
       return (
         <div class={field === "shippingAddressLine2" ? "sm:col-span-2" : undefined} data-address-rule={FOREIGN_FIELD_RULE[field]}>
-          <label for={id} class={labelClass} data-part="field-label">
+          <div class="field-form" data-field>
+          <label for={id} data-part="field-label">
             {labels[field]}<span aria-hidden="true" class="ms-0.5 hidden text-destructive" data-required-mark>*</span>
           </label>
           <input
@@ -50,10 +48,10 @@ const AUTOCOMPLETE: Record<ForeignAddressField, string> = {
             aria-invalid={error ? "true" : undefined}
             aria-describedby={error ? `${id}-error` : undefined}
             autofocus={autofocus === field}
-            class={fieldClass}
           />
+          </div>
           {field === "shippingAdminArea" && <datalist id={`${id}-options`} />}
-          <p id={`${id}-error`} class={error ? errorClass.replace("hidden", "").trim() : errorClass} role="alert">{error ?? ""}</p>
+          <p id={`${id}-error`} class:list={["mt-tie text-sm text-destructive", !error && "hidden"]} role="alert">{error ?? ""}</p>
         </div>
       );
     })

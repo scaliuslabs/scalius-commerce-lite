@@ -3,14 +3,13 @@
 // (lib/inline-script-policy.ts); what they read comes from the DOM and this
 // browser's storage.
 
+import { CART_FORM_HASH } from "./form-address";
+
 /**
  * From this many lines on, a phone shows the cart on a page of its own and the form after it, with the lines folded to
  * one row. Up to there cart and form are one page and every line is open.
  */
 const MANY_LINES = 4;
-
-/** The address of the form where the cart stands on a page of its own (a phone, many lines): "back" is the cart again. */
-export const CART_FORM_HASH = "#details";
 
 /**
  * Before first paint: with nothing saved the empty state shows at once (PERF-01); a cart with nothing physical hides the

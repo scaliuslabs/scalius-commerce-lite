@@ -1,7 +1,8 @@
 ---
 // src/pages/cart.astro
 import WindowGlobals from "@/components/WindowGlobals.astro";
-import { CART_EARLY_CONTROLS_SCRIPT, CART_FIRST_PAINT_SCRIPT, CART_FORM_HASH, CART_LOADING_LINES_SCRIPT, CART_PICKUP_CHOICE_SCRIPT, CART_PLACE_SCRIPT, CART_QUICK_BUY_NOTICE_SCRIPT } from "@/lib/cart/cart-page-scripts";
+import { CART_EARLY_CONTROLS_SCRIPT, CART_FIRST_PAINT_SCRIPT, CART_LOADING_LINES_SCRIPT, CART_PICKUP_CHOICE_SCRIPT, CART_PLACE_SCRIPT, CART_QUICK_BUY_NOTICE_SCRIPT } from "@/lib/cart/cart-page-scripts";
+import { CART_FORM_HASH } from "@/lib/cart/form-address";
 import { CART_RESERVED_SLOTS } from "@/lib/cart/reveal";
 import { DEFAULT_CUSTOMER_IDENTITY, checkoutContactFields } from "@scalius/shared/customer-auth-policy";
 import Layout from "@/layouts/Layout.astro";
@@ -19,6 +20,7 @@ import EmptyCartPopular from "@/components/checkout/EmptyCartPopular.astro";
 import CartPageLayout from "@/components/cart/CartPageLayout.astro";
 import CartPaymentMethods from "@/components/cart/CartPaymentMethods.astro";
 import FoldField from "@/components/checkout/FoldField.astro";
+import FormField from "@/components/checkout/FormField.astro";
 import { CHOICE_RADIO, CHOICE_ROW } from "@/lib/checkout/choice-row";
 import CartScriptAbroad from "@/components/cart/CartScriptAbroad.astro";
 import CartScriptHome from "@/components/cart/CartScriptHome.astro";
@@ -382,10 +384,13 @@ const submitLabel = codOnly
     : checkoutUnavailable
       ? copy.checkoutUnavailableText
       : copy.continueToPaymentText;
+// A store paid at the door asks for no card anywhere: its header shows its phone number, not a lock.
+const takesCards = storeMethods(checkoutConfig).some((gateway) => gateway.flow !== "cod" && gateway.flow !== "deferred");
 // One field for the whole checkout: its label on top inside the box from the start (`field-form`).
 const fieldClass = "field-form";
-const labelClass = "";
 const errorClass = "mt-tie hidden text-sm text-destructive";
+// Asked for behind a link, unless the store needs it; one a phone may be left out for is named as needed, always.
+const emailLabel = contactFields.email === "required" || phoneOptionalForDigital ? copy.customerEmailRequiredLabel : copy.customerEmailLabel;
 // Settings → Customers: the marketing consent box (unchecked, never required).
 const marketingConsent = marketingConsentCheckbox(checkoutConfig, lang.code);
 // The cart page's own words: Clear cart, the phone summary bar, and the empty cart's categories and popular products.
@@ -414,7 +419,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
   hideHeader
   hideFooter
   hideNavigationSidebar
-  privateHeader={{ copy, controls: privateControlsPlace(cartRequestTheme.theme.privatePages, "cart") }}
+  privateHeader={{ copy, controls: privateControlsPlace(cartRequestTheme.theme.privatePages, "cart"), secure: takesCards }}
   privateStyle={cartStyle}
   privateTokens={cartPlan.tokens}
 >
@@ -851,10 +856,38 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
                   <p id="customerName-error" class={errorClass} role="alert"></p>
                 </div>
 
-                {contactFields.email === "required" && <div class="sm:col-span-2" set:html={emailField} />}
+                {contactFields.email === "required" && (
+                  <FormField for="customerEmail" label={emailLabel} required={contactFields.email === "required"} errorId="customerEmail-error" class="sm:col-span-2">
+                    <input
+                      type="email"
+                      id="customerEmail"
+                      name="customerEmail"
+                      autocomplete="email"
+                      inputmode="email"
+                      aria-describedby="customerEmail-error"
+                      maxlength="254"
+                      required={contactFields.email === "required"}
+                      placeholder={copy.customerEmailPlaceholder}
+                    />
+                  </FormField>
+                )}
               </div>
               {contactFields.email === "optional" && (
-                <FoldField label={cartWords.addEmail} id="emailFold"><Fragment set:html={emailField} /></FoldField>
+                <FoldField label={cartWords.addEmail} id="emailFold">
+                  <FormField for="customerEmail" label={emailLabel} required={contactFields.email === "required"} errorId="customerEmail-error">
+                    <input
+                      type="email"
+                      id="customerEmail"
+                      name="customerEmail"
+                      autocomplete="email"
+                      inputmode="email"
+                      aria-describedby="customerEmail-error"
+                      maxlength="254"
+                      required={contactFields.email === "required"}
+                      placeholder={copy.customerEmailPlaceholder}
+                    />
+                  </FormField>
+                </FoldField>
               )}
               {
                 contactFields.whatsapp === "optional" && (
@@ -994,7 +1027,6 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
                 waivedShippingFeeText={copy.waivedShippingFeeText}
                 pickupFromText={copy.pickupFromText}
                 pickupHoursText={copy.pickupHoursText}
-                chooseAddressText={copy.chooseAddressForDeliveryText}
                 noDeliveryText={copy.noDeliveryToAddressText}
                 failedText={copy.deliveryOptionsFailedText}
                 unavailableText={copy.deliveryOptionsUnavailableText}

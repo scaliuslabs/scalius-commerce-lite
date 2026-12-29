@@ -1199,6 +1199,7 @@ async function selectMethod(
       if (stripeContainer && gw.publishableKey) {
         stripeContainer.dataset.publishableKey = gw.publishableKey as string;
       }
+      if (stripeContainer) stripeContainer.dataset.postalCode = displayString(checkoutData?.billingPostalCode) ?? displayString(checkoutData?.shippingPostalCode) ?? "";
       await handler.onSelect(stripeContainer || document.body, checkoutCopy);
       if (selectionId !== selectionVersion) return;
     } catch (err: unknown) {

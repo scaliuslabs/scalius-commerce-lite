@@ -481,11 +481,10 @@ const CART_PAGE: PrivatePageSpec = {
   // The fold starts closed on phones: it may hold the cart, never what a buyer must fill in or read first.
   layoutContents: { fold: ["lines", "summary", "discount", "cart.page.summary"] },
   parts: {
-    progress: part(false, ["progress"]),
     notices: part(true, ["notice"]),
     // Its heading (with the theme's intro under it and the way back to the store) inside the card (`heading-inside`),
     // or above it on what the card stands on, in `lines-header` (`heading-above`).
-    lines: part(true, ["lines", "lines-header", "lines-heading", "lines-intro", "lines-continue", "lines-loading", "lines-list", "lines-clear", "lines-undo", "cart-empty", "cart-empty-icon"], null, ["heading-inside", "heading-above"]),
+    lines: part(true, ["lines", "lines-header", "lines-heading", "lines-intro", "lines-loading", "lines-list", "lines-undo", "cart-empty", "cart-empty-icon"], null, ["heading-inside", "heading-above"]),
     // Its money rows carry `data-summary-row` (items, subtotal, add-on, delivery, discount, tax, total), as on every surface;
     // the theme's heading over them (`summary-heading`, only when set), an Items row first (`with-items`), the total's
     // label apart from its amount (`summary-total-label`); an add-on row with the app's lines under it opens to them
@@ -500,17 +499,14 @@ const CART_PAGE: PrivatePageSpec = {
   order: [["notices", "details"]],
   layouts: ["stack", "columns", "grid", "group", "fold"],
   styles: actionApart("cart", CART_STYLES),
+  // What is bought, open; the form with how to pay; then what it comes to. On a wide screen the store stands the lines
+  // over the sums beside the form (cart-page-scripts.ts), which an arrangement does with `columns`.
   layout: [
-    p("progress"),
     p("notices"),
-    l("columns", [
-      l("stack", [
-        l("fold", [p("lines"), p("summary"), p("discount"), t("cart.page.summary")]),
-        t("cart.page.below"),
-        p("empty"),
-      ]),
-      p("details"),
-    ]),
+    p("lines"),
+    p("details"),
+    l("stack", [p("discount"), p("summary"), t("cart.page.summary"), t("cart.page.below")]),
+    p("empty"),
   ],
   items: {
     line: {
@@ -627,7 +623,6 @@ const CHECKOUT_PAGE: PrivatePageSpec = {
   root: "checkout",
   frames: ["standard", "narrow"],
   parts: {
-    progress: part(false, ["progress"]),
     empty: part(true, ["checkout-empty"]),
     // `open-wide`: folded behind its bar on phones, open from 64rem; `folded`: behind its bar at every width.
     summary: part(true, ["summary", "fold-toggle", "summary-panel", "summary-heading", "summary-total-label", "add-on-details", "add-on-detail"], null, ["open-wide", "folded"]),
@@ -643,7 +638,6 @@ const CHECKOUT_PAGE: PrivatePageSpec = {
   layouts: ["stack", "columns", "grid", "group"],
   styles: actionApart("checkout", { ...CHECKOUT_STYLES, summary: { ...CHECKOUT_STYLES.summary!, targets: ["checkout.summary.after"] } }),
   layout: [
-    p("progress"),
     p("empty"),
     l("columns", [
       l("stack", [p("summary")]),
@@ -767,7 +761,6 @@ const RECEIPT_PAGE: PrivatePageSpec = {
   // `standard`: one column (48rem); `wide`: room for two (64rem).
   frames: ["standard", "wide"],
   parts: {
-    progress: part(false, ["progress"]),
     status: part(true, ["status", "status-mark", "status-title", "status-message", "status-steps", "status-retry", "pay"]),
     // The order's way to the buyer (its status view, when the order has tracking).
     tracking: part(true, ["tracking"]),
@@ -786,7 +779,6 @@ const RECEIPT_PAGE: PrivatePageSpec = {
   layouts: ["stack", "columns", "grid", "group"],
   styles: actionApart("receipt", RECEIPT_STYLES),
   layout: [
-    p("progress"),
     p("status"),
     p("tracking"),
     l("stack", [p("summary"), p("delivery"), p("lines")]),

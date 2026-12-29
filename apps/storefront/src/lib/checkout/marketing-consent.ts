@@ -11,14 +11,16 @@ export function marketingConsentCheckbox(config: Pick<CheckoutConfig, "marketing
   const label = consent.label[language]?.trim() || consent.label.en?.trim() || "";
   return label ? { label, language: label === consent.label[language]?.trim() ? language : "en", channels: MARKETING_CONTACT_CHANNELS.filter((channel) => consent.channels.includes(channel)) } : null;
 }
+/** The box's value: the language of its words, then the ways it names ("bn sms email"). What it says is what is kept. */
+export const marketingConsentValue = ({ language, channels }: Pick<MarketingConsentCheckbox, "language" | "channels">): string => [language, ...channels].join(" ");
 export function marketingConsentOrderField(input: unknown): { marketingConsent?: { language: "en" | "bn"; channels: ContactChannel[] } } {
   if (!input || typeof input !== "object") return {};
-  const read = (name: string) => input instanceof FormData ? input.get(name) : (input as Record<string, unknown>)[name];
-  const channels = MARKETING_CONTACT_CHANNELS.filter((channel) => read(`${MARKETING_CONSENT_FIELD}_${channel}`) === "en" || read(`${MARKETING_CONSENT_FIELD}_${channel}`) === "bn");
-  if (!channels.length) return {};
-  return { marketingConsent: { language: read(`${MARKETING_CONSENT_FIELD}_${channels[0]}`) === "bn" ? "bn" : "en", channels } };
+  const value = input instanceof FormData ? input.get(MARKETING_CONSENT_FIELD) : (input as Record<string, unknown>)[MARKETING_CONSENT_FIELD];
+  const [language, ...named] = typeof value === "string" ? value.split(" ") : [];
+  const channels = MARKETING_CONTACT_CHANNELS.filter((channel) => named.includes(channel));
+  return (language === "en" || language === "bn") && channels.length > 0 ? { marketingConsent: { language, channels } } : {};
 }
 export function marketingConsentFormValues(input: unknown): Record<string, string> {
   const consent = marketingConsentOrderField(input).marketingConsent;
-  return consent ? Object.fromEntries(consent.channels.map((channel) => [`${MARKETING_CONSENT_FIELD}_${channel}`, consent.language])) : {};
+  return consent ? { [MARKETING_CONSENT_FIELD]: marketingConsentValue(consent) } : {};
 }

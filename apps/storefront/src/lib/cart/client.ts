@@ -22,7 +22,6 @@ import {
   addDiscountCode,
   removeCartItemByKey,
   removeDiscountCode,
-  clearCart,
   updateCartItemByKey,
   getEffectiveCartShippingFee,
   cartShippedSubtotal,
@@ -511,15 +510,7 @@ function syncCartPagePresentation(shown: boolean): void {
   const hideOperationalPanels = !ready || !hasItems;
   cartSummary?.classList.toggle("hidden", hideOperationalPanels);
   checkoutPanel?.classList.toggle("hidden", hideOperationalPanels);
-  // The cart drawer's "Checkout" lands on the form (`#checkoutFormCard`). It is
-  // shown only now, after the browser tried the fragment, so scroll here once.
-  if (!hideOperationalPanels && !checkoutFragmentShown && window.location.hash === "#checkoutFormCard") {
-    checkoutFragmentShown = true;
-    document.getElementById("checkoutFormCard")?.scrollIntoView({ block: "start" });
-  }
 }
-
-let checkoutFragmentShown = false;
 
 async function processQuickBuy() {
   try {
@@ -682,6 +673,18 @@ function formCanonicalPhoneValue(): string | null {
  * the address and a delivery rate, pickup only the pickup rate, and a cart
  * with nothing physical nothing at all (no method, no fee, store-wide tax).
  */
+/** How the buyer means to pay, as chosen on the page (payment-choice.ts). */
+let cartPaymentMethod: string | null = null;
+/** The last quote's price depends on how it is paid: another choice asks for another. */
+let pricedByPayment = false;
+
+/** The buyer chose a way to pay: the total is asked again where that moves it. */
+export function setCartPaymentMethod(method: string | null): void {
+  if (method === cartPaymentMethod) return;
+  cartPaymentMethod = method;
+  if (pricedByPayment) void updateTotals();
+}
+
 function cartTaxQuoteInput(): Record<string, unknown> | null {
   const mode = readCheckoutDeliveryMode();
   const method = window.lastShippingEventDetail;
@@ -695,6 +698,8 @@ function cartTaxQuoteInput(): Record<string, unknown> | null {
     attributes: readBuyerAttributes(),
     deliveryMode: mode,
     discountCodes: cartStore.get().discountCodes,
+    // A courier may charge for collecting cash, and a store app may price by how the buyer pays: the total is for the way chosen.
+    ...(cartPaymentMethod ? { quotedPaymentMethod: cartPaymentMethod, cod: cartPaymentMethod === "cod" } : {}),
   };
   // Nothing physical: taxed at the billing country, region and postal code (MARKETS-DESIGN, 0119).
   if (mode === "none") {
@@ -796,17 +801,15 @@ function renderShippingLine(
   const parts: Array<Node | string> = [];
   if (net < shipping.baseFee) {
     const struck = document.createElement("s");
-    struck.className = "me-1.5 font-normal text-muted-foreground";
+    struck.className = "me-tie text-muted-foreground";
     struck.textContent = formatMoney(shipping.baseFee, { code: currency });
     parts.push(struck);
   }
   const price = net === 0 ? copy.freeText : formatMoney(net, { code: currency });
   parts.push(price);
-  const beside = document.getElementById("submitButtonDelivery");
-  if (beside) beside.textContent = price;
   if (delivery.length > 0) {
     const codes = document.createElement("span");
-    codes.className = "ms-1 font-normal text-muted-foreground";
+    codes.className = "ms-tie text-muted-foreground";
     codes.textContent = `(${delivery.map(({ code, title }) => code ?? title).join(", ")})`;
     parts.push(codes);
   }
@@ -873,7 +876,8 @@ function renderAuthoritativeCartQuote(
   latestAllowedPaymentMethods = quote.allowedPaymentMethods;
   latestNoPaymentMethod = quote.noPaymentMethod && { ...quote.noPaymentMethod, currency: quote.currencyCode, amount: quote.due.now };
   latestQuotedTotal = { amountMinor: quote.totalMinor, currency: quote.currencyCode };
-  // The cart page drops the payment step when these leave cash alone (lib/checkout/payment-step.ts).
+  pricedByPayment = quote.paymentMethodPrices === true || Boolean(quote.shippingRateToken);
+  // The page's choice of how to pay keeps to these (lib/cart/payment-choice.ts).
   window.dispatchEvent(new CustomEvent("cart-quote-payment-methods", { detail: quote.allowedPaymentMethods }));
   if (quote.shippingMethod) {
     const quotedFee = quote.shippingMethod.baseAmountMinor / 10 ** quote.decimalPlaces;
@@ -1499,6 +1503,8 @@ async function runCartCheck(renderUnchanged: boolean, quoteAgain: boolean, { att
       // A quote on its way or here decides who can pay: it knows the delivery chosen since this check was sent.
       if (Array.isArray(json.data.allowedPaymentMethods) && !quoteStands) {
         latestAllowedPaymentMethods = json.data.allowedPaymentMethods;
+        // Which ways can pay for these items, before an address: the page's choice follows it before the cart is judged.
+        window.dispatchEvent(new CustomEvent("cart-check-payment-methods", { detail: latestAllowedPaymentMethods }));
         const none = readNoPaymentMethod(json.data.noPaymentMethod);
         latestNoPaymentMethod = none && { ...none, currency: json.data.currencyCode ?? cartCurrencyCode() };
       }
@@ -2267,7 +2273,7 @@ function offerUndo(message: string, before: ReturnType<typeof cartStore.get>): v
   redraw(status, [`${message} · `]);
   const undo = document.createElement("button");
   undo.type = "button";
-  undo.className = "font-normal text-foreground underline underline-offset-2";
+  undo.className = "link press-area font-semibold text-foreground";
   undo.textContent = activeCheckoutCopy().undoText;
   undo.addEventListener("click", () => {
     undoCartChange(before, after);
@@ -2528,19 +2534,6 @@ export async function initCartFunctionality() {
   );
   const discountCodeInput = document.getElementById("discountCodeInput");
   if (discountCodeInput) onTextEdit(discountCodeInput, clearDiscountMessage, { signal: runtimeSignal });
-  // Clear cart lives on the cart page (the drawer keeps one action), with Undo.
-  document.getElementById("clearCartButton")?.addEventListener(
-    "click",
-    () => {
-      const snapshot = cartStore.get();
-      if (Object.keys(snapshot.items).length === 0) return;
-      clearCartValidationSummary();
-      clearCart();
-      offerUndo(activeCheckoutCopy().cartClearedText, snapshot);
-    },
-    { signal: runtimeSignal },
-  );
-
   document.getElementById("customerPhone-input")?.addEventListener(
     "blur",
     () => attemptToTrackInitiateCheckout(),

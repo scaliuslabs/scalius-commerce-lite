@@ -58,7 +58,7 @@ export function enhanceLocationCombobox(
   input.type = "text";
   input.id = id;
   select.id = `${id}-native`;
-  input.className = `${select.className} cursor-pointer pe-9 text-ellipsis`;
+  input.className = "cursor-pointer pe-10 text-ellipsis";
   input.setAttribute("role", "combobox");
   input.setAttribute("aria-autocomplete", "list");
   input.setAttribute("aria-expanded", "false");
@@ -77,20 +77,20 @@ export function enhanceLocationCombobox(
 
   const chevron = doc.createElement("span");
   chevron.setAttribute("aria-hidden", "true");
-  chevron.className = "pointer-events-none absolute inset-y-0 inset-e-3 flex items-center text-muted-foreground";
+  chevron.className = "pointer-events-none me-field self-center justify-self-end text-muted-foreground";
   chevron.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
 
   // Below the field on a wide screen; a full-height sheet on a phone.
   const popup = doc.createElement("div");
   popup.hidden = true;
-  popup.className = "fixed inset-0 z-[var(--scalius-z-overlay,70)] flex flex-col bg-background sm:absolute sm:inset-x-0 sm:bottom-auto sm:top-full sm:z-[var(--scalius-z-overlay,70)] sm:mt-1 sm:block sm:rounded-card sm:border sm:border-border sm:shadow-float";
+  popup.className = "fixed inset-0 z-[var(--scalius-z-overlay,70)] flex flex-col bg-background sm:absolute sm:inset-x-0 sm:bottom-auto sm:top-full sm:z-[var(--scalius-z-overlay,70)] sm:mt-tie sm:block sm:rounded-card sm:border sm:border-border sm:shadow-float";
 
   const sheetHead = doc.createElement("div");
-  sheetHead.className = "flex items-center gap-2 border-b border-border p-3 sm:hidden";
+  sheetHead.className = "flex items-center gap-pair border-b border-border p-field sm:hidden";
   const search = doc.createElement("input");
   search.type = "search";
   // The list has its own way out beside it: no second cross inside the field.
-  search.className = `${select.className} min-w-0 flex-1 [&::-webkit-search-cancel-button]:hidden`;
+  search.className = "field min-w-0 flex-1 [&::-webkit-search-cancel-button]:hidden";
   search.autocomplete = "off";
   search.spellcheck = false;
   search.enterKeyHint = "search";
@@ -101,7 +101,7 @@ export function enhanceLocationCombobox(
   if (label) search.setAttribute("aria-labelledby", label.id);
   const close = doc.createElement("button");
   close.type = "button";
-  close.className = "inline-flex size-11 shrink-0 items-center justify-center rounded-card text-foreground hover:bg-muted";
+  close.className = "button-icon shrink-0";
   close.setAttribute("aria-label", copy.closeText);
   close.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
   sheetHead.append(search, close);
@@ -110,21 +110,28 @@ export function enhanceLocationCombobox(
   list.id = listId;
   list.setAttribute("role", "listbox");
   if (label) list.setAttribute("aria-labelledby", label.id);
-  list.className = "min-h-0 flex-1 overflow-y-auto overscroll-contain py-1 sm:max-h-72";
+  list.className = "min-h-0 flex-1 overflow-y-auto overscroll-contain py-tie sm:max-h-72";
   const empty = doc.createElement("p");
-  empty.className = "px-4 py-3 text-sm text-muted-foreground";
+  empty.className = "p-inside text-sm text-muted-foreground";
   empty.setAttribute("role", "status");
   empty.hidden = true;
   popup.append(sheetHead, list, empty);
 
+  // The field's box (its label inside it) takes the visible field in the select's place; the list hangs under the box.
+  const box = select.closest<HTMLElement>("[data-field]") ?? select;
   const wrapper = doc.createElement("div");
   wrapper.className = "relative";
   wrapper.dataset.invalidAnchor = "";
   // The field a failed post asked the buyer to fix keeps the focus.
   const hadFocus = doc.activeElement === select || select.autofocus;
   select.autofocus = false;
-  select.before(wrapper);
-  wrapper.append(input, chevron, popup, select);
+  box.before(wrapper);
+  if (box === select) wrapper.append(input, chevron, select);
+  else {
+    select.before(input, chevron);
+    wrapper.append(box);
+  }
+  wrapper.append(popup);
   select.hidden = true;
   select.tabIndex = -1;
   select.setAttribute("aria-hidden", "true");
@@ -177,12 +184,12 @@ export function enhanceLocationCombobox(
       const selected = choice.id === select.value;
       item.setAttribute("aria-selected", String(selected));
       item.dataset.value = choice.id;
-      item.className = `flex min-h-11 cursor-pointer items-center justify-between gap-3 px-4 text-base text-foreground sm:min-h-10 sm:px-3 sm:text-sm sm:hover:bg-muted/60 ${selected ? "font-semibold" : ""}`;
+      item.className = `flex min-h-control cursor-pointer items-center justify-between gap-field px-inside text-base text-foreground sm:hover:bg-muted ${selected ? "font-semibold" : ""}`;
       item.textContent = placeDisplayName(choice.name);
       if (selected) {
         const check = doc.createElement("span");
         check.setAttribute("aria-hidden", "true");
-        check.className = "text-primary";
+        check.className = "text-foreground";
         check.textContent = "✓";
         item.append(check);
       }

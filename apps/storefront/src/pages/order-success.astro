@@ -9,7 +9,6 @@ import { orderReceiptView } from "@/lib/order-receipt-view";
 import { resolveRequestTheme, settlePhotoFrame } from "@/lib/storefront-theme-context";
 import { privateRouteLook } from "@/lib/private-pages/look";
 import Layout from "@/layouts/Layout.astro";
-import CheckoutProgress from "@/components/CheckoutProgress.astro";
 import OrderSuccessButtons from "../components/OrderSuccessButtons";
 import ProductCard from "@/components/cards/ProductCard.astro";
 import ProductGrid from "@/components/cards/ProductGrid.astro";
@@ -29,7 +28,7 @@ import {
   type OrderItem,
   type LayoutData,
 } from "@/lib/api";
-import { getCheckoutConfig, orderPassedPaymentStep, pageCheckoutConfig, type CheckoutConfig } from "@/lib/api/checkout";
+import { getCheckoutConfig, pageCheckoutConfig, type CheckoutConfig } from "@/lib/api/checkout";
 import {
   createPurchaseTrackingPayload,
   getOrderSuccessNextSteps,
@@ -318,10 +317,6 @@ settlePhotoFrame(receiptTheme, orderRecommendations);
   >
     {order && orderSuccessView ? (
     <>
-    {/* The steps only where there were some: a cash order was placed on one page. */}
-    {!statusView && orderPassedPaymentStep({ paymentMethod: order.paymentMethod, paidByGiftCard: readReceiptGiftCardTenders(order).length > 0 }, checkoutConfig) && (
-      <CheckoutProgress current={order.paymentMethod !== "cod" && paymentAwaited ? "payment" : "confirmation"} copy={copy} />
-    )}
     <ReceiptStatusHeader
       merchantReceiptName={merchantReceiptName}
       statusView={statusView}

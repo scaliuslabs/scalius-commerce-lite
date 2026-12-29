@@ -6,6 +6,8 @@
 // store's controls where the theme places them there (`privatePages.controls:
 // header`): the light or dark switch and the market and language forms.
 import type { LayoutData } from "@/lib/api";
+import Icon from "@/components/icons/Icon.astro";
+import { storeContactLinks } from "@/lib/store-contact";
 import { lightLogoClass } from "./header/header-variants";
 import PrivateSchemeSwitch from "./header/PrivateSchemeSwitch.astro";
 import PrivateLocalization from "./footer/PrivateLocalization.astro";
@@ -19,9 +21,12 @@ interface Props {
   copy: import("@scalius/shared/checkout-language").CheckoutLanguageData;
   /** The store's controls in this header (a private page whose theme places them here). */
   controls?: { localization: FooterLocalizationModel | null };
+  /** A card number may be typed from here on. False (a store paid at the door): the shop's phone number stands in the lock's place. */
+  secure?: boolean;
 }
 
-const { layoutData, copy, controls } = Astro.props;
+const { layoutData, copy, controls, secure = true } = Astro.props;
+const phone = storeContactLinks(layoutData?.business).find((link) => link.kind === "phone");
 const { theme, brand } = await resolveRequestTheme(Astro, layoutData);
 const logoSrc = brand.logo?.url ?? "";
 // Dark pages show the dark logo (CSS picks it: a hidden lazy image never loads); without one the logo keeps a light ground.
@@ -31,11 +36,8 @@ const merchantName = resolveStoreName(layoutData?.business) || copy.pageTitle;
 ---
 
 <header class="border-b border-border bg-background" data-private="core-header">
-  <div class="mx-auto flex min-h-14 w-full max-w-7xl flex-wrap items-center justify-between gap-x-4 px-4 py-1 sm:min-h-18 sm:px-6 lg:px-8">
-    <a
-      href="/"
-      class="inline-flex min-h-11 items-center rounded-button focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-    >
+  <div class="mx-auto flex min-h-14 w-full max-w-5xl flex-wrap items-center justify-between gap-x-field px-page">
+    <a href="/" class="inline-flex min-h-control-main min-w-0 items-center rounded-control text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
       {
         logoSrc ? (
           <img
@@ -43,12 +45,12 @@ const merchantName = resolveStoreName(layoutData?.business) || copy.pageTitle;
             alt={merchantName}
             width="120"
             height="48"
-            class:list={["h-8 w-auto max-w-40 object-contain sm:h-9 sm:max-w-48", darkLogoSrc && "dark:hidden", lightLogoClass(theme, "background")]}
+            class:list={["h-8 w-auto max-w-40 object-contain", darkLogoSrc && "dark:hidden", lightLogoClass(theme, "background")]}
             loading={darkLogoSrc && darkFirst ? "lazy" : undefined}
             decoding="async"
           />
         ) : (
-          <span class:list={["type-section shop-name", darkLogoSrc && "dark:hidden"]}>{merchantName}</span>
+          <span class:list={["type-section shop-name min-w-0 break-words", darkLogoSrc && "dark:hidden"]}>{merchantName}</span>
         )
       }
       {
@@ -58,7 +60,7 @@ const merchantName = resolveStoreName(layoutData?.business) || copy.pageTitle;
             alt={merchantName}
             width="120"
             height="48"
-            class="hidden h-8 w-auto max-w-40 object-contain dark:block sm:h-9 sm:max-w-48"
+            class="hidden h-8 w-auto max-w-40 object-contain dark:block"
             loading={darkFirst ? undefined : "lazy"}
             decoding="async"
           />
@@ -66,13 +68,20 @@ const merchantName = resolveStoreName(layoutData?.business) || copy.pageTitle;
       }
     </a>
 
-    <div class="inline-flex items-center gap-1.5 text-sm font-normal text-muted-foreground" aria-label={copy.secureCheckoutText}>
-      <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-        <rect x="5" y="10" width="14" height="10" rx="2" stroke-width="1.75" />
-        <path d="M8 10V7a4 4 0 0 1 8 0v3" stroke-width="1.75" stroke-linecap="round" />
-      </svg>
-      <span>{copy.secureCheckoutText}</span>
-    </div>
+    {/* A lock speaks to who types a card number here; who pays the courier is helped by the shop's own number. */}
+    {secure || !phone ? (
+      <p class="inline-flex items-center gap-tie text-sm text-muted-foreground">
+        <svg class="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+          <rect x="5" y="10" width="14" height="10" rx="2" stroke-width="1.75" />
+          <path d="M8 10V7a4 4 0 0 1 8 0v3" stroke-width="1.75" stroke-linecap="round" />
+        </svg>
+        <span>{copy.secureCheckoutText}</span>
+      </p>
+    ) : (
+      <a href={phone.href} class="press inline-flex min-h-control-main items-center gap-pair rounded-control text-sm font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-ring" data-header-phone>
+        <Icon name="phone" class="size-4 shrink-0" aria-hidden="true" /><bdi>{phone.label}</bdi>
+      </a>
+    )}
     {controls && <PrivateSchemeSwitch />}
     {controls?.localization && <div class="basis-full"><PrivateLocalization localization={controls.localization} /></div>}
   </div>

@@ -101,16 +101,16 @@ Every arrangement holds each **mandatory** part and every target exactly once. Y
 
 | Unit | Mandatory | Optional |
 | --- | --- | --- |
-| Cart page | `notices`, `lines`, `summary`, `details`; targets `cart.page.summary`, `cart.page.below` | `progress`, `discount`, `empty` |
+| Cart page | `notices`, `lines`, `summary`, `details`; targets `cart.page.summary`, `cart.page.below` | `discount`, `empty` |
 | Cart line | `title`, `details`, `inputs`, `quantity`, `price`, `remove`, `limit`, `issue`, `rule`; target `cart.line.after` | `image` |
 | Drawer | `header`, `lines`, `undo`, `summary`, `actions`; target `cart_drawer.footer` | `added`, `recommendations`, `offers` |
 | Drawer line | as the cart line | `image` |
-| Payment step | `empty` (no checkout to pay for), `heading`, `notices`, `summary` (its target `checkout.summary.after` sits inside it), `gift-card`, `payment`; targets `checkout.payment.after`, `checkout.actions.before` | `progress` |
+| Payment step | `empty` (no checkout to pay for), `heading`, `notices`, `summary` (its target `checkout.summary.after` sits inside it), `gift-card`, `payment`; targets `checkout.payment.after`, `checkout.actions.before` | |
 
 **Order.** Reading order is your order at every width.
 
 - `notices` come before `details` on the cart, and before `payment` on the payment step (`part_order`).
-- Only `progress` and `notices` may come before the first of the cart's lead parts, `lines`, `summary` and `details`, so a buyer's first screen reaches one (`lead_order`).
+- Only `notices` may come before the first of the cart's lead parts, `lines`, `summary` and `details`, so a buyer's first screen reaches one (`lead_order`).
 - What follows `lines` or `summary` shows only once the cart has loaded, because the lines come from the buyer's browser. Put `details` before them to have the form drawn at once.
 - A line reads its title first in the markup, then details, price, stepper and actions, whatever you draw before it (CSS `order` keeps your place on screen).
 

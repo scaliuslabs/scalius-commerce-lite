@@ -156,7 +156,7 @@ interface Props {
    * (`privatePages.controls`: in that header, in a strip at the page's end,
    * or none).
    */
-  privateHeader?: { copy: CheckoutLanguageData; controls: PrivateControlPlace };
+  privateHeader?: { copy: CheckoutLanguageData; controls: PrivateControlPlace; secure?: boolean };
 }
 
 const {
@@ -679,7 +679,7 @@ const pageStoreTimeZone = storeTimeZone();
           />
         )
       }
-      {privateHeader && <CheckoutHeader layoutData={layoutData} copy={privateHeader.copy} controls={privateHeader.controls === "header" ? { localization: footerLocalization } : undefined} />}
+      {privateHeader && <CheckoutHeader layoutData={layoutData} copy={privateHeader.copy} secure={privateHeader.secure} controls={privateHeader.controls === "header" ? { localization: footerLocalization } : undefined} />}
       {/* With the sidebar, <main> is the content column: full-bleed sections
           span the column, never the sidebar. */}
       <div class="site-shell" data-site-shell={showNavigationSidebar ? "sidebar" : undefined}>

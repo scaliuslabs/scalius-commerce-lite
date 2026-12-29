@@ -37,6 +37,8 @@ import {
   storeShippingCountries,
 } from "@/lib/checkout/shipping-country";
 import { getRuntimePresence } from "@/lib/api/runtime";
+import FormField from "@/components/checkout/FormField.astro";
+import { CHOICE_RADIO, CHOICE_ROW } from "@/lib/checkout/choice-row";
 import MarketingConsentField from "@/components/checkout/MarketingConsentField.astro";
 import { marketingConsentCheckbox } from "@/lib/checkout/marketing-consent";
 import { termsAgreement } from "@/lib/checkout/terms-text";
@@ -485,12 +487,8 @@ if (posted.get("intent") === "total") {
   return new Response(JSON.stringify({ success: true, data: totals }), { headers });
 }
 
-const labelClass = "mb-1 block text-sm font-normal text-foreground";
-const fieldClass =
-  "block h-11 w-full rounded-control border border-input bg-background px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/30 aria-[invalid=true]:border-destructive";
-const errorClass = "mt-1 text-sm font-normal text-destructive";
-const secondaryButtonClass =
-  "inline-flex min-h-11 items-center justify-center rounded-card border border-border bg-background px-4 text-sm font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+const errorClass = "mt-tie text-sm text-destructive";
+const secondaryButtonClass = "button-line";
 // A payment page: only the payment provider's scripts run here, none of the store's (lib/analytics-csp.ts).
 markPaymentPage(Astro.locals);
 // The storefront context this page's checks ran on, when the request started it.
@@ -507,28 +505,28 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
   hideFooter
 >
   <CheckoutHeader layoutData={layoutData} copy={copy} />
-  <div class="container mx-auto max-w-6xl px-4 pb-8 pt-5 sm:px-6 sm:pt-7 lg:px-8">
+  <div class="mx-auto w-full max-w-5xl px-page pb-end pt-group">
     <h1 class="sr-only">{copy.pageTitle}</h1>
 
     {notPlacedText && (
-      <p class="mb-4 rounded-card border border-border bg-muted/50 px-4 py-3 text-sm font-semibold text-foreground" data-order-not-placed>{notPlacedText}</p>
+      <p class="mb-group rounded-card border border-border bg-muted/50 p-inside text-sm font-semibold text-foreground" data-order-not-placed>{notPlacedText}</p>
     )}
 
     {!errorMessage && totalUpdatedNotice && (
-      <p class="mb-4 rounded-card border border-border bg-muted/50 px-4 py-3 text-sm font-normal text-foreground" role="status">{totalUpdatedNotice}</p>
+      <p class="mb-group rounded-card border border-border bg-muted/50 p-inside text-sm font-normal text-foreground" role="status">{totalUpdatedNotice}</p>
     )}
     {errorMessage && (
-      <div class="mb-4 rounded-card border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm font-normal text-destructive" role="alert">
+      <div class="mb-group rounded-card border border-destructive/30 bg-destructive/10 p-inside text-sm font-normal text-destructive" role="alert">
         {errorMessage}
         {ruleMessages.length > 0 && (
-          <ul class="mt-1 list-disc space-y-0.5 ps-5 font-normal">
+          <ul class="mt-tie list-disc ps-group">
             {ruleMessages.map((message) => <li>{message}</li>)}
           </ul>
         )}
       </div>
     )}
 
-    <form method="post" action={serverPagePath(QUICK_CHECKOUT_PATH)} class="grid content-start gap-4 lg:grid-cols-12 lg:gap-8" novalidate>
+    <form method="post" action={serverPagePath(QUICK_CHECKOUT_PATH)} class="grid content-start gap-section lg:grid-cols-[minmax(0,35rem)_25rem] lg:justify-between" novalidate>
       {/* Enter in a text field only refreshes the page; placing is always a deliberate tap. */}
       <button type="submit" name="intent" value="review" class="sr-only" tabindex="-1" aria-hidden="true">{copy.continueText}</button>
       <input type="hidden" name="cartItems" value={form.cartItems} />
@@ -537,54 +535,43 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
       {quote && <input type="hidden" name="expectedQuoteFingerprint" value={quote.quoteFingerprint} />}
       {quote && quoteChoices && <input type="hidden" name="reviewedChoices" value={quoteChoices} />}
 
-      <div class="order-2 min-w-0 space-y-6 rounded-card border border-border bg-background p-4 sm:p-5 lg:order-1 lg:col-span-7">
-        <section aria-labelledby="quickContactHeading" class="space-y-3">
-          <h2 id="quickContactHeading" class="text-base font-semibold text-foreground">{copy.contactHeadingText}</h2>
-          <div class="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label for="customerPhone" class={labelClass}>{copy.customerPhoneLabel}<span aria-hidden="true" class="ms-0.5 text-destructive">*</span></label>
-              <input id="customerPhone" name="customerPhone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" required value={form.customerPhone} placeholder={phoneWords.placeholder} aria-invalid={errorFor("customerPhone") ? "true" : undefined} aria-describedby="customerPhone-help customerPhone-error" class={fieldClass} />
-              <p id="customerPhone-help" class="mt-1 text-sm text-muted-foreground">{phoneWords.hints[mode]}</p>
-              {errorFor("customerPhone") && <p id="customerPhone-error" class={errorClass}>{errorFor("customerPhone")}</p>}
-            </div>
-            <div>
-              <label for="customerName" class={labelClass}>{copy.customerNameLabel}<span aria-hidden="true" class="ms-0.5 text-destructive">*</span></label>
-              <input id="customerName" name="customerName" type="text" autocomplete="name" maxlength="100" required value={form.customerName} placeholder={copy.customerNamePlaceholder} aria-invalid={errorFor("customerName") ? "true" : undefined} aria-describedby="customerName-error" class={fieldClass} />
-              {errorFor("customerName") && <p id="customerName-error" class={errorClass}>{errorFor("customerName")}</p>}
-            </div>
+      <div class="order-2 min-w-0 space-y-group lg:order-1">
+        <section aria-labelledby="quickContactHeading" class="space-y-field">
+          <h2 id="quickContactHeading" class="type-group text-foreground">{copy.contactHeadingText}</h2>
+          <div class="grid gap-field sm:grid-cols-2">
+            <FormField for="customerPhone" label={copy.customerPhoneLabel} required error={errorFor("customerPhone")} errorId="customerPhone-error">
+              <input id="customerPhone" name="customerPhone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" required value={form.customerPhone} placeholder={phoneWords.placeholder} aria-invalid={errorFor("customerPhone") ? "true" : undefined} aria-describedby="customerPhone-help customerPhone-error" />
+              <p slot="below" id="customerPhone-help" class="mt-tie text-sm text-muted-foreground">{phoneWords.hints[mode]}</p>
+            </FormField>
+            <FormField for="customerName" label={copy.customerNameLabel} required error={errorFor("customerName")} errorId="customerName-error">
+              <input id="customerName" name="customerName" type="text" autocomplete="name" maxlength="100" required value={form.customerName} placeholder={copy.customerNamePlaceholder} aria-invalid={errorFor("customerName") ? "true" : undefined} aria-describedby="customerName-error" />
+            </FormField>
             {contactFields.email !== "hidden" && (
-              <div class="sm:col-span-2">
-                <label for="customerEmail" class={labelClass}>
-                  {contactFields.email === "required" ? copy.customerEmailRequiredLabel : copy.customerEmailLabel}
-                  {contactFields.email === "required" && <span aria-hidden="true" class="ms-0.5 text-destructive">*</span>}
-                </label>
-                <input id="customerEmail" name="customerEmail" type="email" autocomplete="email" maxlength="254" required={contactFields.email === "required"} value={form.customerEmail} placeholder={copy.customerEmailPlaceholder} aria-invalid={errorFor("customerEmail") || errorFor("customerEmailRequired") ? "true" : undefined} class={fieldClass} />
-                {(errorFor("customerEmail") || errorFor("customerEmailRequired")) && <p class={errorClass}>{errorFor("customerEmail") || errorFor("customerEmailRequired")}</p>}
-              </div>
+              <FormField for="customerEmail" class="sm:col-span-2" label={contactFields.email === "required" ? copy.customerEmailRequiredLabel : copy.customerEmailLabel} required={contactFields.email === "required"} error={errorFor("customerEmail") || errorFor("customerEmailRequired")} errorId="customerEmail-error">
+                <input id="customerEmail" name="customerEmail" type="email" autocomplete="email" maxlength="254" required={contactFields.email === "required"} value={form.customerEmail} placeholder={copy.customerEmailPlaceholder} aria-invalid={errorFor("customerEmail") || errorFor("customerEmailRequired") ? "true" : undefined} aria-describedby="customerEmail-error" />
+              </FormField>
             )}
             {contactFields.whatsapp === "optional" && (
-              <div class="sm:col-span-2">
-                <label for="customerWhatsapp" class={labelClass}>{copy.customerWhatsappLabel}</label>
-                <input id="customerWhatsapp" name="customerWhatsapp" type="tel" inputmode="tel" autocomplete="off" maxlength="20" value={form.customerWhatsapp} aria-describedby="customerWhatsapp-help" aria-invalid={errorFor("customerWhatsapp") ? "true" : undefined} class={fieldClass} />
-                <p id="customerWhatsapp-help" class="mt-1 text-sm text-muted-foreground">{copy.customerWhatsappHelpText}</p>
-                {errorFor("customerWhatsapp") && <p class={errorClass}>{errorFor("customerWhatsapp")}</p>}
-              </div>
+              <FormField for="customerWhatsapp" class="sm:col-span-2" label={copy.customerWhatsappLabel} error={errorFor("customerWhatsapp")} errorId="customerWhatsapp-error">
+                <input id="customerWhatsapp" name="customerWhatsapp" type="tel" inputmode="tel" autocomplete="off" maxlength="20" value={form.customerWhatsapp} aria-describedby="customerWhatsapp-help customerWhatsapp-error" aria-invalid={errorFor("customerWhatsapp") ? "true" : undefined} />
+                <p slot="below" id="customerWhatsapp-help" class="mt-tie text-sm text-muted-foreground">{copy.customerWhatsappHelpText}</p>
+              </FormField>
             )}
           </div>
         </section>
 
         {mode === "none" ? (
-          <p class="rounded-card border border-border bg-muted/50 px-3 py-2 text-sm text-foreground" role="status">{copy.noDeliveryNeededText}</p>
+          <p class="box-fill text-sm text-foreground" role="status">{copy.noDeliveryNeededText}</p>
         ) : (
-          <section aria-labelledby="quickDeliveryHeading" class="space-y-3">
-            <h2 id="quickDeliveryHeading" class="text-base font-semibold text-foreground">{copy.deliveryHeadingText}</h2>
+          <section aria-labelledby="quickDeliveryHeading" class="space-y-field">
+            <h2 id="quickDeliveryHeading" class="type-group text-foreground">{copy.deliveryHeadingText}</h2>
             {offersPickup && offersDelivery && (
-              <fieldset class="space-y-2">
+              <fieldset class="space-y-pair">
                 <legend class="sr-only">{copy.deliveryMethodLegendText}</legend>
-                <div class="grid grid-cols-2 gap-2">
+                <div class="grid grid-cols-2 gap-pair">
                   {([["delivery", copy.deliveryModeShipText], ["pickup", copy.deliveryModePickupText]] as const).map(([value, label]) => (
-                    <label class="flex min-h-11 cursor-pointer items-center gap-2 rounded-card border border-border bg-background px-3 py-2 text-sm font-semibold text-foreground has-[:checked]:border-primary has-[:checked]:ring-1 has-[:checked]:ring-primary">
-                      <input type="radio" name="deliveryMode" value={value} checked={mode === value} class="h-4 w-4 shrink-0 accent-primary" />
+                    <label class={CHOICE_ROW}>
+                      <input type="radio" name="deliveryMode" value={value} checked={mode === value} class={CHOICE_RADIO} />
                       <span>{label}</span>
                     </label>
                   ))}
@@ -594,15 +581,13 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
             )}
 
             {mode === "delivery" && (
-              <div class="space-y-3">
+              <div class="space-y-field">
                 <ShippingCountryField
                   id="quick-country"
                   countries={shippingCountries}
                   selected={form.shippingCountryCode}
                   label={copy.shippingCountryLabel}
                   language={checkoutLanguageBaseCode(lang.code)}
-                  labelClass={labelClass}
-                  fieldClass={fieldClass}
                 />
                 {!abroad && (
                   <>
@@ -620,18 +605,16 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
                     />
                     {(errorFor("city") || errorFor("zone")) && <p id="quickLocationError" class={errorClass}>{errorFor("city") || errorFor("zone")}</p>}
                     {!(form.city && form.zone) && (
-                      <div class="flex flex-wrap items-center gap-3">
+                      <div class="flex flex-wrap items-center gap-field">
                         <button type="submit" name="intent" value="review" class={secondaryButtonClass}>{copy.continueText}</button>
                         <p class="text-sm text-muted-foreground">{form.city ? copy.zoneRequiredText : copy.chooseAddressForDeliveryText}</p>
                       </div>
                     )}
                   </>
                 )}
-                <div>
-                  <label for="shippingAddress" class={labelClass}>{copy.shippingAddressLabel}<span aria-hidden="true" class="ms-0.5 text-destructive">*</span></label>
-                  <textarea id="shippingAddress" name="shippingAddress" rows={2} maxlength="500" autocomplete="street-address" required placeholder={copy.shippingAddressPlaceholder} aria-invalid={errorFor("shippingAddress") ? "true" : undefined} class={`${fieldClass} field-sizing-content h-auto max-h-48 min-h-17 resize-none py-2`}>{form.shippingAddress}</textarea>
-                  {errorFor("shippingAddress") && <p class={errorClass}>{errorFor("shippingAddress")}</p>}
-                </div>
+                <FormField for="shippingAddress" label={copy.shippingAddressLabel} required error={errorFor("shippingAddress")} errorId="shippingAddress-error">
+                  <textarea id="shippingAddress" name="shippingAddress" rows={2} maxlength="500" autocomplete="street-address" required placeholder={copy.shippingAddressPlaceholder} aria-describedby="shippingAddress-error" aria-invalid={errorFor("shippingAddress") ? "true" : undefined} class="field-sizing-content max-h-48 resize-none">{form.shippingAddress}</textarea>
+                </FormField>
                 {abroad && (
                   <>
                     <ForeignAddressFields
@@ -640,9 +623,6 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
                       values={form.foreign}
                       errors={foreignErrors}
                       autofocus={fieldErrors.length === 0 ? FOREIGN_ADDRESS_FIELDS.find((field) => foreignErrors[field]) : null}
-                      labelClass={labelClass}
-                      fieldClass={fieldClass}
-                      errorClass={`hidden ${errorClass}`}
                     />
                     {/* The region and postal code pick the shipping zone: its options come with the next step. */}
                     <button type="submit" name="intent" value="review" class={secondaryButtonClass}>{copy.continueText}</button>
@@ -652,8 +632,8 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
             )}
 
             {(mode === "pickup" || (mode === "delivery" && hasQuickCheckoutDestination(form))) && (
-              <fieldset class="space-y-2">
-                <legend class="mb-2 block text-sm font-normal text-foreground">
+              <fieldset class="space-y-pair">
+                <legend class="mb-pair block text-sm text-foreground">
                   {mode === "pickup" ? copy.pickupLocationLabel : copy.shippingMethodLabel}
                 </legend>
                 {ratesFailed ? (
@@ -663,12 +643,12 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
                     ? checkoutText(copy.deliveryCountryUnavailableText, { country: destination })
                     : copy.noDeliveryToAddressText}</p>
                 ) : (
-                  <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <div class="grid gap-pair">
                     {rates.map((rate) => (
-                      <label class="flex cursor-pointer gap-3 rounded-card border border-border bg-background p-3 text-sm has-[:checked]:border-primary has-[:checked]:ring-1 has-[:checked]:ring-primary">
-                        <input type="radio" name="shippingLocation" value={rate.id} aria-label={rate.name} checked={rate.id === rateId} class="mt-0.5 h-4 w-4 shrink-0 accent-primary" />
+                      <label class={CHOICE_ROW}>
+                        <input type="radio" name="shippingLocation" value={rate.id} aria-label={rate.name} checked={rate.id === rateId} class={CHOICE_RADIO} />
                         <span class="min-w-0 flex-1">
-                          <span class="flex justify-between gap-2 font-normal text-foreground">
+                          <span class="flex justify-between gap-field text-foreground">
                             <span>{rate.name}</span>
                             <span class="shrink-0 tabular-nums">{rateLabel(rate)}</span>
                           </span>
@@ -705,8 +685,6 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
             country: copy.shippingCountryLabel,
             ...billingLabels,
           }}
-          labelClass={labelClass}
-          fieldClass={fieldClass}
           requiredFields={billingRequired}
           errors={billingErrors}
           focusFirstError={fieldErrors.length === 0 && Object.keys(foreignErrors).length === 0}
@@ -718,41 +696,41 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
         {lang.fieldVisibility.showOrderNotesField && (
           <BuyerField attribute={{ key: "notes", label: copy.orderNotesLabel, type: "multiline", maxLength: 500 }}
             id="notes" name="notes" value={form.notes} rows={2} placeholder={copy.orderNotesPlaceholder}
-            labelClass={labelClass} controlClass={`${fieldClass} h-auto min-h-16 resize-none py-2`} />
+            form controlClass="field-sizing-content max-h-48 resize-none" />
         )}
 
         {buyerFields.map(({ key, attribute, value, choices }) => (
           <div>
-            <BuyerField attribute={attribute} name={`attributes.${key}`} fieldKey={key} id={`buyer-${key}`} value={value} choices={choices} language={checkoutLanguageBaseCode(lang.code)} labelClass={labelClass} controlClass={fieldClass} />
+            <BuyerField attribute={attribute} name={`attributes.${key}`} fieldKey={key} id={`buyer-${key}`} value={value} choices={choices} language={checkoutLanguageBaseCode(lang.code)} form />
           </div>
         ))}
 
-        <MarketingConsentField consent={marketingConsent} selected={Object.keys(form.marketingConsent).map((key) => key.replace("marketingConsent_", ""))} idPrefix="quick" />
+        <MarketingConsentField consent={marketingConsent} selected={Object.keys(form.marketingConsent)} idPrefix="quick" />
         <CheckoutTermsAgreement agreement={agreement} errorText={copy.termsRequiredText} id="quickTermsAccepted" checked={form.termsAccepted} error={termsMissing} focus={termsMissing && fieldErrors.length === 0 && Object.keys(foreignErrors).length === 0 && Object.keys(billingErrors).length === 0} />
 
         {placeable ? (
-          <div class="space-y-2">
-            <button type="submit" name="intent" value="place" class="flex h-12 w-full items-center justify-center rounded-button bg-primary px-4 text-base font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+          <div class="space-y-pair">
+            <button type="submit" name="intent" value="place" class="button-main w-full">
               {copy.placeOrderText} · {quoteMoney(quote.totalAmount)}
             </button>
             <p class="text-center text-sm text-muted-foreground">{dueText}</p>
           </div>
         ) : (
-          <button type="submit" name="intent" value="review" class="flex h-12 w-full items-center justify-center rounded-button bg-primary px-4 text-base font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+          <button type="submit" name="intent" value="review" class="button-main w-full">
             {copy.continueText}
           </button>
         )}
       </div>
 
-      <aside class="order-1 min-w-0 lg:order-2 lg:col-span-5" aria-labelledby="quickSummaryHeading">
+      <aside class="order-1 min-w-0 lg:order-2" aria-labelledby="quickSummaryHeading">
         <div class="overflow-hidden rounded-card border border-border bg-background">
-          <div class="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
+          <div class="flex items-center justify-between gap-field border-b border-border p-inside">
             <h2 id="quickSummaryHeading" class="type-group text-foreground">{copy.orderSummaryText}</h2>
             <a href="/" class="text-sm font-normal text-foreground underline-offset-2 hover:underline">{copy.continueShoppingText}</a>
           </div>
-          <ul class="divide-y divide-border px-4" role="list">
+          <ul class="divide-y divide-border px-inside" role="list">
             {(quote?.items ?? []).map((item) => (
-              <li class="flex justify-between gap-3 py-3 text-sm">
+              <li class="flex justify-between gap-field py-field text-sm">
                 <div class="min-w-0">
                   <p class="font-normal text-foreground">{item.productName}</p>
                   {item.variantLabel && <p class="text-muted-foreground">{item.variantLabel}</p>}
@@ -767,7 +745,7 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
             ))}
             {/* Before a total is quoted, the lines as the product page priced them (the quote prices the order). */}
             {!quote && lines.map((line) => (
-              <li class="flex justify-between gap-3 py-3 text-sm">
+              <li class="flex justify-between gap-field py-field text-sm">
                 <div class="min-w-0">
                   <p class="font-normal text-foreground">{line.name}</p>
                   {line.variantLabel && <p class="text-muted-foreground">{line.variantLabel}</p>}
@@ -779,40 +757,40 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
           </ul>
           {/* The apps' line inputs on each line, answered with the next step (Update). */}
           {lineInputs.fields.size > 0 && (
-            <div class="space-y-3 border-t border-border px-4 py-3" data-quick-line-inputs>
+            <div class="space-y-field border-t border-border p-inside" data-quick-line-inputs>
               {lines.map((line, position) => (lineInputs.fields.get(position) ?? []).length > 0 && (
-                <fieldset class="space-y-3">
+                <fieldset class="space-y-field">
                   <legend class="text-sm font-semibold text-foreground">{line.name}</legend>
                   {(lineInputs.fields.get(position) ?? []).map((field) => (
-                    <div class="space-y-1" data-cart-line-input={field.view.key}>
+                    <div class="space-y-tie" data-cart-line-input={field.view.key}>
                       {field.view.input.type === "checkbox" ? (
                         <>
                           <input type="hidden" name={field.name} value="" />
-                          <label class="flex min-h-11 items-center gap-2 text-sm font-semibold text-foreground">
+                          <label class="flex min-h-control items-center gap-field text-sm font-semibold text-foreground">
                             <input type="checkbox" name={field.name} value="true" checked={field.value === "true"} class="size-5 accent-primary" />
                             {field.view.input.label}
                           </label>
                         </>
                       ) : field.view.input.type === "select" ? (
                         <>
-                          <label class={labelClass} for={field.name}>{field.view.input.label}</label>
-                          <select id={field.name} name={field.name} class={fieldClass}>
+                          <label class="block text-sm text-foreground" for={field.name}>{field.view.input.label}</label>
+                          <select id={field.name} name={field.name} class="field">
                             <option value="" selected={field.value === ""}>{lineInputWords.notChosen}</option>
                             {(field.view.input.options ?? []).map((option) => <option value={option.value} selected={field.value === option.value}>{option.label}</option>)}
                           </select>
                         </>
                       ) : (
                         <>
-                          <label class={labelClass} for={field.name}>{field.view.input.label}</label>
-                          <input id={field.name} name={field.name} value={field.value} maxlength={field.view.input.maxLength} inputmode={field.view.input.digits ? "numeric" : undefined} pattern={field.view.input.digits ? DIGITS_PATTERN : undefined} title={field.view.input.digits ? copy.customizationDigitsText : undefined} class={fieldClass} />
+                          <label class="block text-sm text-foreground" for={field.name}>{field.view.input.label}</label>
+                          <input id={field.name} name={field.name} value={field.value} maxlength={field.view.input.maxLength} inputmode={field.view.input.digits ? "numeric" : undefined} pattern={field.view.input.digits ? DIGITS_PATTERN : undefined} title={field.view.input.digits ? copy.customizationDigitsText : undefined} class="field" />
                         </>
                       )}
                       {field.view.input.help && <p class="text-sm text-muted-foreground">{field.view.input.help}</p>}
                       {field.undecided && decisionMessage && <p class={errorClass}>{lineInputWords.undecided}</p>}
                       {field.pending && (
-                        <div class="space-y-2 rounded-card border border-border bg-muted/50 p-3" role="group" aria-labelledby={`${field.agreeName}-text`}>
+                        <div class="box-fill space-y-pair" role="group" aria-labelledby={`${field.agreeName}-text`}>
                           <p id={`${field.agreeName}-text`} class="whitespace-pre-line text-sm text-foreground">{field.pending.text}</p>
-                          <label class="flex min-h-11 items-start gap-3 text-sm font-semibold text-foreground">
+                          <label class="flex min-h-control items-start gap-field text-sm font-semibold text-foreground">
                             <input type="checkbox" name={field.agreeName} value="true" required aria-describedby={`${field.agreeName}-note`} class="mt-0.5 size-5 shrink-0 accent-primary" />
                             {field.pending.agree ?? lineInputWords.agree}
                           </label>
@@ -825,12 +803,12 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
               ))}
               {/* Lines still without a decision: agree once to the input's choice for all of them. */}
               {lineInputs.proceed.map((proceed) => (
-                <div class="space-y-2 rounded-card border border-border bg-muted/50 p-3" role="group" aria-labelledby={`${proceed.name}-title`} data-quick-line-proceed={proceed.view.key}>
+                <div class="box-fill space-y-pair" role="group" aria-labelledby={`${proceed.name}-title`} data-quick-line-proceed={proceed.view.key}>
                   <p id={`${proceed.name}-title`} class="text-sm font-semibold text-foreground">{proceed.confirm.title ?? lineInputWords.agreeForAll}</p>
                   {proceed.confirm.title && <p class="text-sm text-muted-foreground">{lineInputWords.agreeForAll}</p>}
                   <p id={`${proceed.name}-text`} class="whitespace-pre-line text-sm text-foreground">{proceed.confirm.text}</p>
                   <p class="text-sm text-muted-foreground">{lineInputWords.appliesTo} {proceed.positions.map((position) => lines[position]?.name).filter(Boolean).join(", ")}</p>
-                  <label class="flex min-h-11 items-start gap-3 text-sm font-semibold text-foreground">
+                  <label class="flex min-h-control items-start gap-field text-sm font-semibold text-foreground">
                     <input type="checkbox" name={proceed.name} value="true" aria-describedby={`${proceed.name}-text`} class="mt-0.5 size-5 shrink-0 accent-primary" />
                     {proceed.confirm.agree ?? lineInputWords.agree}
                   </label>
@@ -840,18 +818,18 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
               <button type="submit" name="intent" value="review" class={secondaryButtonClass} data-quick-line-inputs-save>{lineInputWords.save}</button>
             </div>
           )}
-          <div class="space-y-2 border-t border-border bg-muted/40 p-4 text-sm">
+          <div class="space-y-pair border-t border-border bg-muted p-inside text-sm">
             {quote ? (
               <>
                 {summaryRows.map((row) => row.kind === "add-on" ? (
                   <AddOnRow row={row.addOn} amount={row.value} look="quick" />
                 ) : row.kind === "total" ? (
-                  <div class="flex items-baseline justify-between border-t border-border pt-2" data-summary-row="total">
+                  <div class="flex items-baseline justify-between border-t border-border pt-pair" data-summary-row="total">
                     <span class="font-semibold text-foreground">{row.label}</span>
                     <span class="type-price text-foreground">{row.value}</span>
                   </div>
                 ) : (
-                  <div class:list={["flex justify-between gap-3", row.kind === "discount" ? "text-primary" : "text-muted-foreground"]} data-summary-row={row.kind}>
+                  <div class:list={["flex justify-between gap-field", row.kind === "discount" ? "text-foreground" : "text-muted-foreground"]} data-summary-row={row.kind}>
                     <span>{row.label}</span>
                     <span class:list={["text-end font-normal tabular-nums", row.kind !== "discount" && "text-foreground"]}>{row.value}</span>
                   </div>
@@ -865,13 +843,13 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
                 <p class="text-muted-foreground">{mode === "none" ? copy.calculatingText : copy.chooseAddressForDeliveryText}</p>
               </>
             )}
-            <div class="pt-2">
+            <div class="pt-pair">
               <label for="discountCode" class="sr-only">{copy.discountCodePlaceholder}</label>
-              <div class="flex gap-2">
-                <input id="discountCode" name="discountCode" type="text" maxlength="50" autocomplete="off" autocapitalize="characters" value={form.discountCode} placeholder={copy.discountCodePlaceholder} class={`${fieldClass} min-w-0 flex-1`} />
+              <div class="flex gap-pair">
+                <input id="discountCode" name="discountCode" type="text" maxlength="50" autocomplete="off" autocapitalize="characters" value={form.discountCode} placeholder={copy.discountCodePlaceholder} class="field min-w-0 flex-1" />
                 <button type="submit" name="intent" value="review" class={secondaryButtonClass}>{copy.applyDiscountText}</button>
               </div>
-              {codeMessage && <p class="mt-1.5 text-sm text-muted-foreground" role="status">{codeMessage}</p>}
+              {codeMessage && <p class="mt-tie text-sm text-muted-foreground" role="status">{codeMessage}</p>}
             </div>
           </div>
         </div>
