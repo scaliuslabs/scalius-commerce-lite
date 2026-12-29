@@ -160,10 +160,10 @@ function Row({ entry, selected, focused, expanded, picked, onFocusRow, onSelect,
               event.stopPropagation();
               event.currentTarget.closest<HTMLElement>("[data-tree-row]")?.focus();
             }}
-            className="cursor-grab touch-none text-muted-foreground"
+            className="cursor-grab touch-none"
           >
-            {Icon ? <Icon className="layer-picture size-4" aria-hidden="true" /> : null}
-            <GripVertical className={cn("size-4", Icon && "layer-grip")} aria-hidden="true" />
+            {Icon ? <Icon className="layer-picture size-4 text-muted-foreground" aria-hidden="true" /> : null}
+            <GripVertical className={cn("size-4 text-muted-foreground", Icon && "layer-grip")} aria-hidden="true" />
           </Button>
         </span>
       ) : (

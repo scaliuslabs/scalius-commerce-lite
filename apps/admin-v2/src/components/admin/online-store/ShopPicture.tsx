@@ -4,7 +4,7 @@
  * still (`/theme-preview/look`). Until it is there, and whenever the store
  * cannot draw it, the theme's sketch stands in its place, in the same box.
  */
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { THEME_EDITOR_SOURCE, THEME_PREVIEW_EMBED_PATH, isTrustedThemeEditorEvent, readThemePreviewMessage } from "@scalius/shared/theme-editor-bridge";
 import type { StorefrontThemeDocument } from "@scalius/shared/storefront-theme";
@@ -105,8 +105,8 @@ export function ShopPicture({ theme, draftRevision, sketch, name, className }: {
           src={`${origin}${THEME_PREVIEW_EMBED_PATH}`}
           width={PHONE.width}
           height={PHONE.height}
-          style={{ transform: `scale(${scale})` }}
-          className={cn("pointer-events-none absolute start-0 top-0 origin-top-left border-0 rtl:origin-top-right", !drawn && "invisible")}
+          style={{ "--shop-scale": scale } as CSSProperties}
+          className={cn("pointer-events-none absolute start-0 top-0 origin-top-left scale-(--shop-scale) border-0 rtl:origin-top-right", !drawn && "invisible")}
         />
       ) : null}
     </div>
