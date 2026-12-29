@@ -41,7 +41,7 @@ export const STOREFRONT_TEMPLATE_WORDS: Readonly<Record<StorefrontTemplateId, St
   },
   "one-product": {
     name: { en: "One product", bn: "একটি পণ্য" },
-    help: { en: "One thing you advertise, with the order form on its page", bn: "যে একটি পণ্যের বিজ্ঞাপন দেন, অর্ডার ফর্ম সেই পেজেই" },
+    help: { en: "One thing you advertise: Buy now goes straight to a one-page order form", bn: "যে একটি পণ্যের বিজ্ঞাপন দেন: এখনই কিনুন চাপলেই এক পেজের অর্ডার ফর্ম" },
   },
 };
 
@@ -74,7 +74,7 @@ export const STOREFRONT_STARTS = {
   shoes: start("boutique", "Shoes, bags, watches", "জুতা, ব্যাগ, ঘড়ি", "Square photos, colours on the card", "চৌকো ছবি, কার্ডে রং"),
   beauty: start("boutique", "Beauty", "বিউটি", "Stars under the name, one press adds", "নামের নিচে তারা, এক চাপে কার্টে"),
   baby: start("boutique", "Baby, toys", "শিশু, খেলনা", "Round corners, square photos", "গোল কোণ, চৌকো ছবি"),
-  single: start("one-product", "One product", "একটি পণ্য", "The product is the home page, the order form is on it", "পণ্যটিই হোমপেজ, অর্ডার ফর্মও সেখানেই"),
+  single: start("one-product", "One product", "একটি পণ্য", "The product is the home page, Buy now goes straight to a one-page order form", "পণ্যটিই হোমপেজ, এখনই কিনুন চাপলেই এক পেজের অর্ডার ফর্ম"),
 } as const satisfies Record<string, Start>;
 export type StorefrontStartId = keyof typeof STOREFRONT_STARTS;
 export const STOREFRONT_START_IDS = Object.keys(STOREFRONT_STARTS) as [StorefrontStartId, ...StorefrontStartId[]];

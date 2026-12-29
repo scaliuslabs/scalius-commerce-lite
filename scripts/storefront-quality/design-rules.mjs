@@ -583,7 +583,7 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
   // ── off-scale, too-many-styles ──
   const probe = document.createElement("span");
   (document.querySelector(".site-root") ?? document.body).append(probe);
-  const scale = ["banner", "page", "product", "section", "price", "block", "body", "small", "note"].map((role) => { probe.style.fontSize = `var(--theme-text-${role})`; return Number.parseFloat(getComputedStyle(probe).fontSize); });
+  const scale = ["banner", "page", "product", "product-long", "section", "price", "group", "reading", "body", "small", "badge"].map((role) => { probe.style.fontSize = `var(--theme-text-${role})`; return Number.parseFloat(getComputedStyle(probe).fontSize); });
   // A theme's app may bring one scale of its own (Noor's `--n-*`): its parts keep to that one or the store's.
   const own = document.querySelector(".noor-s,.noor-header-shell,.noor-footer");
   if (own) { own.append(probe); for (const size of ["12", "14", "16", "20", "28", "28-40", "40-64"]) { probe.style.fontSize = `var(--n-${size})`; scale.push(Number.parseFloat(getComputedStyle(probe).fontSize)); } (document.querySelector(".site-root") ?? document.body).append(probe); }

@@ -8,7 +8,7 @@ import { DESIGN_RULES, measureDesign, measureFocus, measureScrollJump, pageFinge
 import { contrastFindings } from "./pixel-rules.mjs";
 
 const BASE = `<style>
-:root{--primary:#17493a;--theme-text-banner:48px;--theme-text-page:28px;--theme-text-product:26px;--theme-text-section:24px;--theme-text-price:22px;--theme-text-block:16px;--theme-text-body:16px;--theme-text-small:14px;--theme-text-note:12px}
+:root{--primary:#17493a;--theme-text-banner:48px;--theme-text-page:28px;--theme-text-product:26px;--theme-text-section:24px;--theme-text-price:22px;--theme-text-group:16px;--theme-text-body:16px;--theme-text-small:14px;--theme-text-badge:12px}
 *{box-sizing:border-box}body{margin:0;font:16px/1.5 "Liberation Sans",Arial,sans-serif;color:#18201c;background:#fff}main{padding:16px}h1,h2,p{margin:0}h2{font-size:24px;line-height:1.2}
 .btn{display:inline-flex;align-items:center;justify-content:center;height:44px;min-width:96px;padding:0 16px;border:1px solid #7f8a83;border-radius:6px;background:#fff;color:inherit;font:600 16px Arial}
 .main{background:var(--primary);border-color:var(--primary);color:#fff}.row{display:flex;gap:8px;align-items:center}.stack>*+*{margin-top:16px}
