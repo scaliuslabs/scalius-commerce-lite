@@ -1,11 +1,14 @@
-import { lineInputConfirmOption, lineInputIssues, lineInputLength, type CustomizationSchema } from "@scalius/shared/line-properties";
+import { lineInputConfirmOption, lineInputIssues, lineInputLength, type CustomizationDateField, type CustomizationSchema } from "@scalius/shared/line-properties";
 import { cn } from "@scalius/shared/utils";
 import { Checkbox } from "~/components/ui/checkbox";
+import { DateInput } from "~/components/ui/date-input";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { Textarea } from "~/components/ui/textarea";
-import { useMessages } from "~/i18n";
+import { getLocale, useMessages } from "~/i18n";
+import { getStoreRegion, getStoreTimeZone } from "~/lib/store-time-zone";
+import { dateAnswerValue, dateInputBounds, dateInputDayText, dateInputTimeText } from "@scalius/shared/line-date-input";
 import { orderFormMessages } from "~/i18n/order-form";
 import { Field } from "~/components/ui/field";
 
@@ -25,14 +28,18 @@ export interface LinePropertyError {
 export function linePropertyErrors(
   schema: CustomizationSchema,
   values: Readonly<Record<string, string>>,
-  t: (key: "inputRequired" | "inputInvalid" | "inputDigitsOnly" | "inputTooLong" | "agreementRequired", vars: Record<string, string | number>) => string,
+  t: (key: "inputRequired" | "inputInvalid" | "inputDigitsOnly" | "inputTooLong" | "agreementRequired" | "dateTooEarly" | "dateTooLate" | "dateClosed" | "dateTimeRequired", vars: Record<string, string | number>) => string,
   agreed: ReadonlySet<string> = new Set(),
 ): LinePropertyError[] {
   const entries = schema.fields.map((field) => ({ key: field.key, value: values[field.key] ?? "" }));
-  const issues = lineInputIssues(schema, entries).map(({ key, problem }) => {
+  const issues = lineInputIssues(schema, entries, { now: Date.now(), timeZone: getStoreTimeZone() }).map(({ key, problem }) => {
     const label = schema.fields.find((field) => field.key === key)?.label ?? "";
     const message = problem.kind === "too_long"
       ? t("inputTooLong", { label, max: problem.maxLength })
+      : problem.kind === "too_early" || problem.kind === "too_late"
+      ? t(problem.kind === "too_early" ? "dateTooEarly" : "dateTooLate", { label, day: dateInputDayText(problem.day, { language: getLocale(), region: getStoreRegion() }) })
+      : problem.kind === "closed_day" || problem.kind === "time_required" || problem.kind === "time_unavailable"
+      ? t(problem.kind === "closed_day" ? "dateClosed" : "dateTimeRequired", { label })
       : t(problem.kind === "required" ? "inputRequired" : problem.kind === "not_digits" ? "inputDigitsOnly" : "inputInvalid", { label });
     return { key, message };
   });
@@ -44,6 +51,29 @@ export function linePropertyErrors(
     }
   }
   return schema.fields.flatMap((field) => issues.filter((issue) => issue.key === field.key));
+}
+
+/** A day, and one of the store's times where it offers any: one answer (`2027-01-05T14:30`). */
+function DateAnswerField({ id, field, value, onChange }: { id: string; field: CustomizationDateField; value: string; onChange: (value: string) => void }) {
+  const t = useMessages(orderFormMessages);
+  const [day = "", time = ""] = value.split("T");
+  const { min, max } = dateInputBounds(field.date, { now: Date.now(), timeZone: getStoreTimeZone() });
+  const reader = { language: getLocale(), region: getStoreRegion() };
+  return (
+    <div className="flex gap-2">
+      <DateInput id={id} min={min} max={max} value={day} onValueChange={(next) => onChange(dateAnswerValue(next, time))} />
+      {field.date.times.length > 0 ? (
+        <SearchableSelect
+          value={time}
+          ariaLabel={`${field.label}: ${t("dateTime")}`}
+          triggerClassName="w-full"
+          placeholder={t("dateTime")}
+          options={field.date.times.map((each) => ({ value: each, label: dateInputTimeText(each, reader) }))}
+          onValueChange={(next) => onChange(day ? dateAnswerValue(day, next) : `T${next}`)}
+        />
+      ) : null}
+    </div>
+  );
 }
 
 /**
@@ -115,6 +145,8 @@ export function LinePropertyFields({ schema, values, onChange, errors, surcharge
                   ...field.options.map((option) => ({ value: option.value, label: `${option.label}${extra(option.priceMinor)}` })),
                 ]}
               />
+            ) : field.type === "date" ? (
+              <DateAnswerField id={id} field={field} value={value} onChange={(next) => onChange(field.key, next)} />
             ) : field.type === "textarea" ? (
               <Textarea
                 id={id}
@@ -157,7 +189,7 @@ export function LinePropertyFields({ schema, values, onChange, errors, surcharge
                   </div>
                 </div>
               );
-            })() : (
+            })() : field.type === "date" ? null : (
               // Over the limit the count turns red, as on the product page.
               <p
                 className={cn("text-end text-body tabular-nums", lineInputLength(value) > field.maxLength ? "text-destructive" : "text-muted-foreground")}

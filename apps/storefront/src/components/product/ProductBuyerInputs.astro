@@ -6,7 +6,10 @@
 import type { ProductCustomizationField } from "@/lib/api";
 import { serializeJsonForInlineScript } from "@/lib/safe-json";
 import { counterText, DIGITS_PATTERN, surchargeText, type BuyerInputCopy } from "./lib/buyer-inputs";
-import { BUYER_INPUT_FIELD_PREFIX } from "./lib/buy-form";
+import { dateInputBounds, dateInputTimeText, readDateInputRules } from "@scalius/shared/line-date-input";
+import { dateInputWords } from "@/lib/date-input-copy";
+import { pageLanguage, storeClock, storeRegion } from "@/lib/store-time-zone";
+import { BUYER_INPUT_FIELD_PREFIX, BUYER_INPUT_TIME_SUFFIX } from "./lib/buy-form";
 import BuyerUploadField from "../apps/BuyerUploadField.astro";
 import { buyerUploadField } from "@/lib/buyer-uploads/model";
 import { isGiftCardRecipientPhone } from "@scalius/shared/gift-card-recipient";
@@ -32,6 +35,8 @@ const controlClass =
   "block w-full rounded-control border border-input bg-background px-3 text-base text-foreground focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/30 aria-[invalid=true]:border-destructive";
 const pillClass = "whitespace-nowrap rounded-full bg-primary/10 px-2 py-0.5 text-sm font-semibold text-primary-ink";
 const id = (key: string, part: string) => `product-input-${key}${part ? `-${part}` : ""}`;
+// As of now; the script sets them again in a page drawn earlier, and the server judges the answer.
+const dateBounds = (field: ProductCustomizationField) => dateInputBounds(field.date ?? readDateInputRules(null, "date", []), storeClock());
 const describedBy = (field: ProductCustomizationField) =>
   [
     field.help ? id(field.key, "help") : null,
@@ -130,6 +135,34 @@ const describedBy = (field: ProductCustomizationField) =>
               );
             })}
           </select>
+        ) : field.type === "date" ? (
+          <div class="flex gap-2">
+            <input
+              id={id(field.key, "")}
+              type="date"
+              name={name}
+              min={dateBounds(field).min}
+              max={dateBounds(field).max}
+              required={field.required}
+              aria-describedby={describedBy(field)}
+              data-buy-field-part="control"
+              class={`${controlClass} h-11 min-w-0 flex-1`}
+            />
+            {(field.date?.times.length ?? 0) > 0 && (
+              <select
+                id={id(field.key, "time")}
+                name={`${name}${BUYER_INPUT_TIME_SUFFIX}`}
+                required={field.required}
+                aria-label={`${field.label}: ${dateInputWords().time}`}
+                aria-describedby={id(field.key, "error")}
+                data-buy-field-part="control"
+                class={`${controlClass} h-11 min-w-0 flex-1`}
+              >
+                <option value="">{dateInputWords().time}</option>
+                {field.date!.times.map((time) => <option value={time}>{dateInputTimeText(time, { language: pageLanguage(), region: storeRegion() })}</option>)}
+              </select>
+            )}
+          </div>
         ) : field.type === "textarea" ? (
           <textarea
             id={id(field.key, "")}

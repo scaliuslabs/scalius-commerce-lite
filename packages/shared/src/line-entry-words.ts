@@ -7,11 +7,15 @@
 // language: the buyer's surfaces in the order's language (the checkout
 // language catalogue carries these keys), the dashboard in the staff
 // member's. Browser-safe and free of the checkout presets.
+import { formatNumber, numberLocale } from "./locale-format";
+import { dateAnswerText, readDateAnswer } from "./line-date-input";
 import { parseBuyerUploadValue } from "./buyer-upload-value";
 import { LINE_ADJUSTMENT_KEY, LINE_BUNDLE_KEY, LINE_PURCHASE_OPTION_PROPERTY_KEY } from "./line-identity";
 
 export { LINE_ADJUSTMENT_KEY, LINE_BUNDLE_KEY } from "./line-identity";
 const CHECKED_VALUE = "true";
+/** How a line freezes a date's words. */
+const FROZEN_IN = { language: "en", region: null };
 /** An upload's file count as the line froze it (`buyerUploadDisplayValue`). */
 const FROZEN_FILE_COUNT = /^\d+ files?$/;
 
@@ -79,11 +83,11 @@ export interface LineEntryText {
  * The entry with the platform's words in the reader's language: its label
  * when the platform names the entry (an add-on, a purchase option, a bundle,
  * a gift card's recipient), its value when the platform words it (a ticked
- * box, an upload's file count). The merchant's labels, the buyer's text and
- * an app's words are left exactly as frozen. `count` writes a number in the
- * reader's digits (default as is).
+ * box, an upload's file count) or writes it (a chosen date). The merchant's
+ * labels, the buyer's text and an app's words are left exactly as frozen.
+ * `reader`: whose digits and dates.
  */
-export function presentLineEntry<T extends LineEntryText>(entry: T, words: LineEntryWords, count: (value: number) => string = String): T {
+export function presentLineEntry<T extends LineEntryText>(entry: T, words: LineEntryWords, reader: { language: string; region: string | null | undefined }): T {
   const label = labelKey(entry.key);
   let displayValue = entry.displayValue;
   // A surface that kept no type (a stored cart) knows the entry by the English word the platform froze.
@@ -92,7 +96,11 @@ export function presentLineEntry<T extends LineEntryText>(entry: T, words: LineE
     ? parseBuyerUploadValue(entry.value)?.length
     : undefined;
   if (checked && entry.value === CHECKED_VALUE) displayValue = words.lineCheckedText;
-  else if (files !== undefined) displayValue = files === 1 ? words.lineOneFileText : words.lineFilesText.replace("{count}", count(files));
+  else if (files !== undefined) displayValue = files === 1 ? words.lineOneFileText : words.lineFilesText.replace("{count}", formatNumber(files, numberLocale(reader.language, reader.region)));
+  // Kept without its type (a stored cart), a date is known by the English words frozen with it.
+  else if (entry.value !== undefined && (entry.type === "date" || (entry.type === undefined && readDateAnswer(entry.value) && entry.displayValue === dateAnswerText(entry.value, FROZEN_IN)))) {
+    displayValue = dateAnswerText(entry.value, reader);
+  }
   if (!label && displayValue === entry.displayValue) return entry;
   return { ...entry, ...(label ? { label: words[label] } : {}), displayValue };
 }

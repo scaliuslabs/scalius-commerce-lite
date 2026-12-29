@@ -16,6 +16,7 @@ const ISSUE_CODES = new Set(Object.keys({
   properties_required: true,
   properties_invalid: true,
   confirmation_required: true,
+  date_unavailable: true,
   decision_required: true,
   fulfilment_unavailable: true,
   purchase_option_unavailable: true,
