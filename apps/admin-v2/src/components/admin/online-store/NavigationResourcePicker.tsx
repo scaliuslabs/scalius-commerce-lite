@@ -10,6 +10,7 @@ import type {
   NavigationResourceType,
 } from "~/lib/api-query-options/navigation";
 import { Button } from "~/components/ui/button";
+import { selectTriggerClassName } from "~/components/ui/input";
 import {
   Command,
   CommandGroup,
@@ -116,22 +117,21 @@ export function NavigationResourcePicker({
     >
       <PopoverTrigger asChild>
         {trigger ?? (
-          <Button
+          <button
             id={id}
             type="button"
-            variant="outline"
             role="combobox"
             aria-expanded={open}
             aria-label={t(`choose_${type}`)}
             aria-invalid={invalid || undefined}
             aria-describedby={invalid ? `${id}-error` : undefined}
-            className="w-full justify-between"
+            className={cn(selectTriggerClassName, "justify-between")}
           >
             <span className="min-w-0 truncate">
               {selected?.name || fallbackLabel || t(`choose_${type}`)}
             </span>
-            <ChevronsUpDown className="ms-2 h-4 w-4 shrink-0 opacity-50" />
-          </Button>
+            <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          </button>
         )}
       </PopoverTrigger>
       <PopoverContent align="start" className="w-80 p-0">

@@ -65,6 +65,7 @@ import { canvasTextControlId, canvasTextField, commitCanvasText, type CanvasText
 import { themeEditorMessages } from "~/i18n/theme-editor";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import type { NavigationResourceOption } from "~/lib/api-query-options/navigation";
+import { themeLayoutsQueryOptions } from "~/lib/api-query-options/layouts";
 import { marketsQueryOptions } from "~/lib/api-query-options/markets";
 import { goneFromApp } from "~/components/admin/apps/theme-app-parts";
 import { themePartsNotShown } from "~/components/admin/apps/theme-parts-not-shown";
@@ -833,6 +834,11 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
   // ── The tree, the selection's settings and the canvas' chrome ───────────
   const pageName = pageNameOf(page, whole);
   const shownLayout = layoutName(whole, page);
+  const named = shownLayout !== null;
+  // Who uses it is there by the time its settings open.
+  useEffect(() => {
+    if (named) void queryClient.prefetchQuery(themeLayoutsQueryOptions());
+  }, [named, queryClient]);
   const heldSections = useHeldSections(draft.held);
   const groups = useEditorTree({ theme, page, pageName, layoutName: shownLayout, resolved, appSections, apps: workspace.apps, heldSections, templateName, readOnly: !editable, handlers });
   const expandTo = block ? [block.sectionId] : selectedModule(selected) ? [EDITOR_PARTS.productMain] : selected === EDITOR_PARTS.listingToolbar || selected === EDITOR_PARTS.listingFilters ? [EDITOR_PARTS.listing] : [];

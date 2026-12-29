@@ -16,7 +16,6 @@ import {
   STOREFRONT_DEFAULT_LAYOUT,
   STOREFRONT_MAX_LANDING_PAGES,
   STOREFRONT_OWN_LAYOUTS_MAX,
-  storefrontLayoutList,
   storefrontLayoutName,
   storefrontLayoutOf,
   storefrontOwnLayoutCount,
@@ -107,7 +106,7 @@ export function PagePicker({ theme, page, onPage, onReach, onCreate, className }
   const withLayouts = (kind: (typeof STORE_PAGE_GROUPS)[number]["kinds"][number]): EditorPage[] => [
     { kind },
     ...(isResourcePage({ kind }) && kind !== "category"
-      ? storefrontLayoutList(theme, pageTemplate({ kind })!).filter((layout) => layout.source === "own").map((layout) => ({ kind: kind as ResourcePageKind, layout: layout.id }))
+      ? Object.entries(theme.layouts ?? {}).filter(([, layout]) => layout.kind === pageTemplate({ kind })).map(([id]) => ({ kind: kind as ResourcePageKind, layout: id }))
       : []),
   ];
   const pages: EditorPage[] = [...STORE_PAGE_GROUPS.flatMap(({ kinds }) => kinds.flatMap(withLayouts)), ...landing.map(([slug]) => ({ kind: "landing" as const, slug }))];

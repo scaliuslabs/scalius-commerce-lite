@@ -296,6 +296,13 @@ export function useThemeDraft({ workspace, refetch, canEdit, apps, staffId = nul
     return () => window.clearTimeout(timer);
   }, [pending, canEdit, dirty, saving, conflict, failedHere, busy, urgent, save]);
 
+  // The line is back: what could not be saved saves itself.
+  useEffect(() => {
+    const retry = () => setFailure(null);
+    window.addEventListener("online", retry);
+    return () => window.removeEventListener("online", retry);
+  }, []);
+
   // Edits a setting to fix held back before a reload come back, as one undoable edit.
   const restoredHeld = useRef(false);
   useEffect(() => {
