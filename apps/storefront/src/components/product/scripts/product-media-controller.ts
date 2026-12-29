@@ -8,6 +8,7 @@ import { loadVariantsFromDOM } from "../lib/variant-state-machine";
 import { playVideoFacade, stopVideoFacade } from "./video-facade";
 import { formatCount } from "@/lib/store-time-zone";
 import { loadLazyScript } from "@/scripts/lazy-script";
+import { revealInStrip } from "@/scripts/reveal-in-strip";
 
 type ProductMediaSelectionSource = "initial" | "gallery" | "variant";
 
@@ -595,7 +596,7 @@ function bindStageSteps(
       const target = buttons[(Math.max(0, current) + direction + buttons.length) % buttons.length];
       if (!target) return;
       select(target, "gallery");
-      target.scrollIntoView({ behavior: scrollBehavior(), block: "nearest", inline: "nearest" });
+      revealInStrip(target, scrollBehavior());
     }, { signal });
   });
 }
@@ -637,7 +638,7 @@ function bindMobileSwipe(
     const target = images[next];
     if (target) {
       select(target, "gallery");
-      target.scrollIntoView({ behavior: scrollBehavior(), block: "nearest", inline: "nearest" });
+      revealInStrip(target, scrollBehavior());
     }
   }, { passive: true, signal });
   stage.addEventListener("click", (event) => {
@@ -942,7 +943,7 @@ export function initProductMediaGallery(
         : null;
       if (target) {
         selectButton(target, event.detail.source);
-        target.scrollIntoView({ behavior: "auto", block: "nearest" });
+        revealInStrip(target);
         return;
       }
 
@@ -957,10 +958,7 @@ export function initProductMediaGallery(
         : null;
       if (attachedFallback) {
         selectButton(attachedFallback, event.detail.source);
-        attachedFallback.scrollIntoView({
-          behavior: "auto",
-          block: "nearest",
-        });
+        revealInStrip(attachedFallback);
         return;
       }
 
