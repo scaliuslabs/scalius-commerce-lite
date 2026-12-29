@@ -9,7 +9,6 @@ import type {
   StorefrontNavigationRenderer,
   StorefrontThemeTokens,
 } from "@scalius/shared/storefront-theme";
-import { STOREFRONT_PRODUCT_LAYOUTS } from "@scalius/shared/storefront-theme";
 import { cn } from "@scalius/shared/utils";
 
 /**
