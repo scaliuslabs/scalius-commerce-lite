@@ -9,9 +9,6 @@ import { defineMessages } from "./index";
 export const onlineStoreCommonMessages = defineMessages({
   en: {
     // Built-in templates' names (the template library, the editor's notes and history).
-    template_boutique: "Boutique",
-    template_department: "Department",
-    "template_one-product": "One product",
     retry: "Retry",
     loading: "Loading…",
     loadMore: "Load more",
@@ -89,9 +86,6 @@ export const onlineStoreCommonMessages = defineMessages({
   },
   bn: {
     // Built-in templates' names (the template library, the editor's notes and history).
-    template_boutique: "বুটিক",
-    template_department: "ডিপার্টমেন্ট",
-    "template_one-product": "এক পণ্য",
     retry: "আবার চেষ্টা করুন",
     loading: "লোড হচ্ছে…",
     loadMore: "আরও দেখুন",

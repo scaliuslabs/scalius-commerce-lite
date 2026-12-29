@@ -111,7 +111,9 @@ export interface GalleryScenario {
   /** Every list leads with the catalogue's worst: the longest name, the highest price, photos of odd shapes. */
   extremes?: boolean;
   /** A finite product universe shared by section, listing and browser continuation reads. */
-  catalogSize?: 0 | 1 | 200;
+  catalogSize?: 0 | 1 | 3 | 200;
+  /** A shop that has just begun: no menu, no categories, no brands or reviews, and no photo on anything it sells. */
+  young?: true;
   /** Configured section media IDs do not resolve (for example, deleted uploads). */
   missingSectionMedia?: boolean;
   /** Real packed Noor through the production host; missing exercises core slot fallback. */
@@ -260,9 +262,9 @@ export function templateWithContent(id: StorefrontTemplateId): StorefrontThemeDo
   return theme;
 }
 
-/** The default theme (Department) with content: the base every non-template entry varies. */
+/** The default theme (Market) with content: the base every non-template entry varies. */
 export function baseTheme(): StorefrontThemeDocument {
-  const theme = templateWithContent("department");
+  const theme = templateWithContent("market");
   theme.pages.home = HOME_SHOWCASE();
   return theme;
 }
@@ -274,7 +276,7 @@ function withHome(theme: StorefrontThemeDocument, home: StorefrontSection[]): St
 }
 
 /** The looks drawn with an electronics product; the others with clothes. */
-const TECH_LOOKS = new Set<string>(["department"]);
+const TECH_LOOKS = new Set<string>(["market"]);
 
 // ─── Families ─────────────────────────────────────────────────────────────
 
@@ -300,7 +302,7 @@ function templateEntries(): GalleryEntry[] {
 }
 
 /** The look each shop starts with. */
-const SHOP_LOOKS: Record<GalleryShop, StorefrontTemplateId | typeof NOOR_ID> = { electronics: "department", grocery: "department", kitchen: "department", clothes: "boutique", home: NOOR_ID, honey: "one-product", new: "boutique" };
+const SHOP_LOOKS: Record<GalleryShop, StorefrontTemplateId | typeof NOOR_ID> = { electronics: "market", grocery: "daily", kitchen: "simple", clothes: "boutique", home: NOOR_ID, honey: "one-product", new: "simple" };
 
 /** Every kind of shop in the look made for it, on the pages a buyer finds things by, in both languages. */
 function shopEntries(): GalleryEntry[] {
@@ -313,6 +315,27 @@ function shopEntries(): GalleryEntry[] {
       id: entryId("shop", shop, page, ...(language === "bn" ? ["bn"] : [])), family: `shop:${shop}`, title: `The ${shop} shop, ${page}, ${language}`, page, theme, focus: WHOLE_PAGE,
       scenario: { shop, ...(language === "bn" ? { locale: "bn" as const } : {}), ...(look === NOOR_ID ? { noor: "active" as const } : {}) },
     };
+  })));
+}
+
+/** Every theme in a shop with nothing in it yet, and in one with three things and no photos: no theme may look like an unfinished form there. */
+function youngShopEntries(): GalleryEntry[] {
+  const themes = [
+    ...STOREFRONT_TEMPLATE_IDS.map((id) => ({ id: id as string, theme: storefrontTemplateTheme(id), noor: undefined })),
+    { id: "showroom", theme: noorTheme(storefrontTemplateTheme("boutique")), noor: "active" as const },
+  ];
+  const pages: Array<{ page: GalleryPage; catalogSize: 0 | 3 }> = [
+    { page: "home", catalogSize: 0 }, { page: "search", catalogSize: 0 },
+    { page: "home", catalogSize: 3 }, { page: "search", catalogSize: 3 }, { page: "product", catalogSize: 3 },
+  ];
+  return themes.flatMap(({ id, theme, noor }) => pages.map(({ page, catalogSize }) => ({
+    id: entryId("young", id, catalogSize ? "three" : "empty", page),
+    family: `young:${id}`,
+    title: `${id}: ${catalogSize ? "three things without photos" : "nothing in the shop yet"}, ${page}`,
+    page,
+    theme: clone(theme),
+    focus: WHOLE_PAGE,
+    scenario: { young: true as const, catalogSize, ...(page === "product" ? { product: "no-image" as const } : {}), ...(noor ? { noor } : {}) },
   })));
 }
 
@@ -980,6 +1003,7 @@ export function galleryEntries(): GalleryEntry[] {
   const entries = [
     ...templateEntries(),
     ...shopEntries(),
+    ...youngShopEntries(),
     ...sectionEntries(),
     ...blockEntries(),
     ...cardEntries(),

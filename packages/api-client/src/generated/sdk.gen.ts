@@ -6476,7 +6476,7 @@ export const putApiV1AdminSettingsAllowedCountries = <ThrowOnError extends boole
 });
 
 /**
- * Switch the theme draft to another template or style (it goes live only when the draft is published)
+ * Switch the theme draft to another template or start (it goes live only when the draft is published)
  *
  * The design the store last had on that template comes back if there is one; otherwise the template's look and homepage take the merchant's content by section type, and a section it has no place for stays on the homepage, hidden. The draft it replaces is kept as a restore point (reason `template`) and as the design of the template it leaves. `plan` says which sections moved, stayed hidden or left the homepage. An app template's catalogue handles resolve against the store; a homepage section naming one the store lacks is left out and listed in `unresolved`.
  */

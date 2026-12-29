@@ -13,7 +13,7 @@ import {
   STOREFRONT_PAGE_TEMPLATES,
   STOREFRONT_SECTION_REGISTRY,
   STOREFRONT_SECTION_RENDERERS,
-  STOREFRONT_STYLE_IDS,
+  STOREFRONT_START_IDS,
   STOREFRONT_TEMPLATE_IDS,
   storefrontLandingSlugSchema,
   type StorefrontTemplateChoice,
@@ -75,14 +75,14 @@ app.openapi(createRoute({
   method: "post",
   path: "/theme/template",
   tags: ["Admin - Settings"],
-  summary: "Switch the theme draft to another template or style (it goes live only when the draft is published)",
+  summary: "Switch the theme draft to another template or start (it goes live only when the draft is published)",
   description: "The design the store last had on that template comes back if there is one; otherwise the template's look and homepage take the merchant's content by section type, and a section it has no place for stays on the homepage, hidden. The draft it replaces is kept as a restore point (reason `template`) and as the design of the template it leaves. `plan` says which sections moved, stayed hidden or left the homepage. An app template's catalogue handles resolve against the store; a homepage section naming one the store lacks is left out and listed in `unresolved`.",
   operationId: "dashboard.theme.template_switch",
   permission: PERMISSIONS.SETTINGS_THEME_EDIT,
   // Builder: switching templates, restore points (the draft before a restore, discard or switch) and drafted sections.
   agent: { revision: "required", limits: { response: 4096 } },
   when: "Use when changing the store's theme to another template (built-in or an app's); the draft it replaces stays recoverable.",
-  request: { body: jsonBody(z.object({ ...draftRevisionFields, template: templateKeySchema, style: z.enum(STOREFRONT_STYLE_IDS).optional().openapi({ description: "A built-in look's style; its first when left out." }) }).strict()) },
+  request: { body: jsonBody(z.object({ ...draftRevisionFields, template: templateKeySchema, start: z.enum(STOREFRONT_START_IDS).optional().openapi({ description: "What the shop sells (a built-in template's start): the few values those goods need beyond the template's own. Left out: the template as it is." }) }).strict()) },
   responses: {
     200: jsonResponse("The draft's new revision, what the switch did and the template's handles the store lacks", successEnvelope(themeDraftReceiptSchema.extend({ plan: templateSwitchPlanSchema, unresolved: z.array(themeUnresolvedHandleApiSchema).max(200) }))),
   },
@@ -95,7 +95,7 @@ app.openapi(createRoute({
   let declaration: ThemeTemplateDeclaration | undefined;
   let unresolved: Array<z.infer<typeof themeUnresolvedHandleApiSchema>> = [];
   if ((STOREFRONT_TEMPLATE_IDS as readonly string[]).includes(body.template)) {
-    choice = { kind: "core", key: body.template as StorefrontTemplateId, style: body.style };
+    choice = { kind: "core", key: body.template as StorefrontTemplateId, start: body.start };
   } else {
     const read = await readOfferedAppTemplate(db, body.template, installations);
     if (!read.ok && read.reason === "missing") throw new NotFoundError("No active app offers that template.");

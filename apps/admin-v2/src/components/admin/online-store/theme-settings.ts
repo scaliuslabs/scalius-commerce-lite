@@ -42,7 +42,7 @@ import {
   type StorefrontProductModule,
   type StorefrontSection,
   type StorefrontSkinRef,
-  type StorefrontStyleId,
+  type StorefrontStartId,
   type StorefrontTemplateId,
   type StorefrontThemeColorKey,
   type StorefrontThemeDocument,
@@ -397,24 +397,24 @@ export function applyAppTemplate(template: AppTemplateEntry, current: Storefront
   return applyStorefrontAppTemplate(current, template.key, template.theme);
 }
 
-/** Every look in every style, as a new store starts on it; a look's first style is its default. */
-export const STYLE_THEMES: ReadonlyArray<{ id: StorefrontTemplateId; style: StorefrontStyleId; theme: StorefrontThemeDocument }> =
-  STOREFRONT_TEMPLATES.map(({ id, style }) => ({ id, style, theme: storefrontTemplateTheme(id, style) }));
-/** The looks, each in its default style. */
-export const TEMPLATE_THEMES = STYLE_THEMES.filter(({ id }, index) => STYLE_THEMES.findIndex((each) => each.id === id) === index);
+/** Every theme in every start, as a new store begins with it; a theme's first start is the theme itself. */
+export const START_THEMES: ReadonlyArray<{ id: StorefrontTemplateId; start: StorefrontStartId; theme: StorefrontThemeDocument }> =
+  STOREFRONT_TEMPLATES.map(({ id, start }) => ({ id, start, theme: storefrontTemplateTheme(id, start) }));
+/** The themes, each as it is. */
+export const TEMPLATE_THEMES = START_THEMES.filter(({ id }, index) => START_THEMES.findIndex((each) => each.id === id) === index);
 
-const STYLE_LOOKS = STYLE_THEMES.map(({ id, style, theme }) => ({ id, style, look: storefrontThemeLook(theme) }));
+const START_LOOKS = START_THEMES.map(({ id, start, theme }) => ({ id, start, look: storefrontThemeLook(theme) }));
 
-/** The look and style whose every choice the theme still matches, if any (its content aside). */
-export function selectedStyle(theme: StorefrontThemeDocument): { id: StorefrontTemplateId; style: StorefrontStyleId } | null {
+/** The theme and start whose every choice the document still matches, if any (its content aside): the start it names first. */
+export function selectedStart(theme: StorefrontThemeDocument): { id: StorefrontTemplateId; start: StorefrontStartId } | null {
   const look = storefrontThemeLook(theme);
-  const found = STYLE_LOOKS.find((each) => sameLook(each.look, look));
-  return found ? { id: found.id, style: found.style } : null;
+  const found = [...START_LOOKS].sort((a, b) => Number(b.start === theme.start) - Number(a.start === theme.start)).find((each) => sameLook(each.look, look));
+  return found ? { id: found.id, start: found.start } : null;
 }
 
-/** The look whose every choice the theme still matches, in any of its styles. */
+/** The look whose every choice the theme still matches, in any of its starts. */
 export function selectedTemplate(theme: StorefrontThemeDocument): StorefrontTemplateId | null {
-  return selectedStyle(theme)?.id ?? null;
+  return selectedStart(theme)?.id ?? null;
 }
 
 /**
@@ -435,7 +435,7 @@ export type TypeTokens = Pick<StorefrontThemeTokens, TypeTokenKey>;
 
 /** The type tokens of the template the theme is based on. */
 export function templateTypeTokens(theme: StorefrontThemeDocument): TypeTokens {
-  const { tokens } = storefrontTemplateTheme(theme.template, theme.style);
+  const { tokens } = storefrontTemplateTheme(theme.template, theme.start);
   return { typography: tokens.typography };
 }
 

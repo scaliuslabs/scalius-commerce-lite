@@ -306,6 +306,11 @@
   order: 1;
 }
 
+/* A box this small beside the name does not say it again. */
+.site-root .product-card[data-grid="menu"] .product-card-plate > span {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .site-root .product-card,
   .site-root .product-card-hover-image {

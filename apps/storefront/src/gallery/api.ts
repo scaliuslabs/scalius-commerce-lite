@@ -79,6 +79,7 @@ const categoryTree = (entry: GalleryEntry) => entry.scenario.shop ? { nodes: sho
 
 export function galleryNavigation(entry: GalleryEntry) {
   if (entry.scenario.shop) return shopMenu(entry.scenario.shop, inBangla(entry));
+  if (entry.scenario.young) return [];
   const menu = fixtureMenu();
   return entry.scenario.menu === "compact"
     ? menu.slice(0, 5).map((item) => ({ ...item, subMenu: item.subMenu?.slice(0, 3).map((group) => ({ ...group, subMenu: group.subMenu?.slice(0, 3) })) }))
@@ -96,22 +97,28 @@ export function galleryStoreShape(entry: GalleryEntry) {
       hasReviews: entry.scenario.shop !== "new", hasContentBlocks: false,
     });
   }
+  const young = entry.scenario.young === true;
   return storeShapeFromFacts({
     productCount: entry.scenario.catalogSize ?? 1240,
     skuCount: entry.scenario.catalogSize ?? 4800,
-    topCategoryCount: 18,
-    categoryDepth: 3,
-    categoryGroups: 7,
+    topCategoryCount: young ? 0 : 18,
+    categoryDepth: young ? 0 : 3,
+    categoryGroups: young ? 0 : 7,
     menu: galleryNavigation(entry),
-    brandCount: 24,
-    hasCollections: true,
+    brandCount: young ? 0 : 24,
+    hasCollections: !young,
     hasDeliveryMethods: true,
-    hasKeySpecs: true,
-    hasEmiPlans: true,
-    hasDigitalLines: true,
-    hasReviews: true,
-    hasContentBlocks: true,
+    hasKeySpecs: !young,
+    hasEmiPlans: !young,
+    hasDigitalLines: !young,
+    hasReviews: !young,
+    hasContentBlocks: !young,
   });
+}
+
+function categoryTree(entry: GalleryEntry): ReturnType<typeof fixtureCategoryTree> {
+  const tree = fixtureCategoryTree();
+  return entry.scenario.young ? { ...tree, nodes: [] } : tree;
 }
 
 function markets(entry: GalleryEntry) {
@@ -149,7 +156,7 @@ function layout(entry: GalleryEntry) {
     analytics: [],
     navigation: galleryNavigation(entry),
     categoryTree: categoryTree(entry),
-    footerMenus: fixtureFooterMenus(),
+    footerMenus: entry.scenario.young ? [] : fixtureFooterMenus(),
     currency: { code: "BDT", symbol: "৳", decimalPlaces: 2, priceIncrementMinor: 100 },
     ...(markets(entry) ? { markets: markets(entry) } : {}),
     theme,
@@ -214,8 +221,12 @@ async function browserPostAnswer(entry: GalleryEntry, path: string, request: Req
 }
 
 /** Finite entries never wrap or invent products after the last identity. */
-function catalogProducts(entry: GalleryEntry, count: number, offset = 0) {
+function catalogProducts(entry: GalleryEntry, count: number, offset = 0): ReturnType<typeof cardProducts> {
   if (entry.scenario.shop) return shopProducts(entry.scenario.shop, count, offset, inBangla(entry));
+  if (entry.scenario.young) {
+    return cardProducts(Math.min(count, Math.max(0, (entry.scenario.catalogSize ?? 0) - offset)), offset, { bangla: entry.scenario.locale === "bn" })
+      .map((product) => ({ ...product, imageUrl: null, secondaryImageUrl: null, imageAspect: null, rating: null }));
+  }
   const total = entry.scenario.catalogSize;
   // The catalogue's worst first: its longest name, highest price and odd photos lead every list.
   if (entry.scenario.extremes && total === undefined) {
@@ -251,9 +262,9 @@ function sectionData(entry: GalleryEntry, sections: readonly StorefrontSection[]
       collection: list.source.kind === "collection" ? { id: list.source.collectionId, title: "Eid edit" } : null,
     })),
     media: entry.scenario.missingSectionMedia ? [] : [...new Set([...requests.mediaIds, ...objectMediaIds(objects)])].map((id) => mediaAsset(id, `Photo: ${id.replace(/-/g, " ")}`)),
-    brands: requests.brandLimit > 0 ? fixtureBrands(requests.brandLimit) : [],
+    brands: requests.brandLimit > 0 && !entry.scenario.young ? fixtureBrands(requests.brandLimit) : [],
     promotions: requests.promotionIds.map((id) => ({ id, endsAt: "2026-12-31T18:00:00.000Z" })),
-    categories: entry.scenario.shop ? shopCategories(entry.scenario.shop, inBangla(entry)).filter((node) => !node.parentId).slice(0, requests.topCategories ?? 12).map((node) => ({ ...node, description: null, top: true as const })) : [...requests.categoryIds.map(homeCategory), ...FIXTURE_CATEGORY_IDS.slice(0, requests.topCategories ?? 0).map((id) => ({ ...homeCategory(id), top: true as const }))],
+    categories: entry.scenario.young ? [] : entry.scenario.shop ? shopCategories(entry.scenario.shop, inBangla(entry)).filter((node) => !node.parentId).slice(0, requests.topCategories ?? 12).map((node) => ({ ...node, description: null, top: true as const })) : [...requests.categoryIds.map(homeCategory), ...FIXTURE_CATEGORY_IDS.slice(0, requests.topCategories ?? 0).map((id) => ({ ...homeCategory(id), top: true as const }))],
     collections: requests.collectionIds.map((id, index) => catalogCollection(entry, id, index % 2 === 0 ? "carousel" : "grid")),
     homeProduct: null,
     objects,
@@ -544,7 +555,7 @@ function answer(entry: GalleryEntry, path: string, search: URLSearchParams): unk
   const product = /^\/api\/v1\/products\/([^/]+)$/.exec(path);
   if (product) {
     const index = fixtureProductIndexOf(decodeURIComponent(product[1]!));
-    if (index === null || index >= (entry.scenario.catalogSize ?? 1240)) return undefined;
+    if (index === null || (!entry.scenario.young && index >= (entry.scenario.catalogSize ?? 1240))) return undefined;
     const detail = withGalleryOffers(productDetail(index, { bangla: entry.scenario.locale === "bn" }), entry.scenario);
     if (entry.scenario.productContent) {
       return { ...detail, product: { ...detail.product, contentBlocks: [
@@ -613,7 +624,7 @@ function answer(entry: GalleryEntry, path: string, search: URLSearchParams): unk
   // A Bangla store's checkout speaks Bangla, as the API serves a store's one checkout language; any other has none saved.
   if (path === "/api/v1/checkout-languages/active") return { language: entry.scenario.locale === "bn" ? { id: "bn", name: "বাংলা", code: "bn", languageData: BANGLA_CHECKOUT_LANGUAGE_DATA, fieldVisibility: { showOrderNotesField: true, showAreaField: true }, isActive: true, isDefault: true } : null };
   if (path === "/api/v1/navigation/categories") return categoryTree(entry);
-  if (path === "/api/v1/navigation") return fixtureMenu();
+  if (path === "/api/v1/navigation") return entry.scenario.young ? [] : fixtureMenu();
   const rules = /^\/api\/v1\/address-rules\/([A-Z]{2})$/.exec(path);
   if (rules) {
     return {
@@ -623,7 +634,7 @@ function answer(entry: GalleryEntry, path: string, search: URLSearchParams): unk
       labels: { adminArea: "district", locality: "city", dependentLocality: "suburb", postalCode: "postal" }, adminAreas: [],
     };
   }
-  if (path === "/api/v1/categories") return { categories: categoryTree(entry).nodes.filter((node) => !node.parentId).slice(0, 18).map((node) => ({ ...node, description: null, metaTitle: null, metaDescription: null, createdAt: null })) };
+  if (path === "/api/v1/categories") return { categories: categoryTree(entry).nodes.slice(0, 18).map((node) => ({ ...node, description: null, metaTitle: null, metaDescription: null, createdAt: null })) };
   return undefined;
 }
 

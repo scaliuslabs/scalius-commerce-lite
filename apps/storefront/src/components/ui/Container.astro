@@ -2,12 +2,12 @@
 // The one page container: the theme's page width and margins (12 or 16 on a
 // phone, 24 from 640, 32 from 1024). Header, sections, listing, product page
 // and footer use it, so every edge on a page lines up. `text` caps a reading
-// column at 680px and `form` one at 560, from the page's own left edge.
+// column (18px on a computer) and a form at 560px, from the page's own left edge.
 import type { HTMLAttributes } from "astro/types";
 
 type Props = Omit<HTMLAttributes<"div">, "class"> & {
   as?: "div" | "section" | "header" | "footer" | "nav" | "main" | "article";
-  width?: "page" | "text" | "form";
+  width?: "page" | "text";
   class?: string;
 };
 
@@ -25,10 +25,6 @@ const { as: Tag = "div", width = "page", class: className, ...rest } = Astro.pro
   }
 
   .site-root .sf-container[data-width="text"] > * {
-    max-inline-size: 42.5rem;
-  }
-
-  .site-root .sf-container[data-width="form"] > * {
     max-inline-size: 35rem;
   }
 </style>
