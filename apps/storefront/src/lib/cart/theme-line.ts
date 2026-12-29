@@ -15,7 +15,7 @@ import { withOrder } from "./line-reading-order";
 /** A line's sub-parts' variants (private-anatomy.ts), by part; a part not named draws its default. */
 export type CartLineVariants = Readonly<Record<string, string>>;
 
-const chip: LineFact = (text, attribute) => `<li class="max-w-full rounded-control bg-muted px-2 py-0.5 text-xs text-foreground" data-part="line-chip" ${attribute}>${text}</li>`;
+const chip: LineFact = (text, attribute) => `<li class="max-w-full rounded-control bg-muted px-2 py-0.5 text-sm text-foreground" data-part="line-chip" ${attribute}>${text}</li>`;
 
 /**
  * What the buyer chose, as the `details` variant draws it: `lines` (the
@@ -44,7 +44,7 @@ export function cartLineParts(view: CartLineView, slots: CartLineHtmlSlots, vari
   if (details !== undefined) parts.details = detailsPart(details);
   // `words`: the word on a 44px target at every width, named as the icon is (the word is in its name).
   if (variants.remove === "words") {
-    parts.remove = lineRemove(slots, "inline-flex min-h-11 min-w-11 px-2 text-sm font-medium", escapeHtml(privateVariantWord("remove", pageLanguage())));
+    parts.remove = lineRemove(slots, "inline-flex min-h-11 min-w-11 px-2 text-sm font-normal", escapeHtml(privateVariantWord("remove", pageLanguage())));
   }
   return parts;
 }

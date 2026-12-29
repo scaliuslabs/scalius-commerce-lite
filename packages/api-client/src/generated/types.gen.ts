@@ -505,7 +505,7 @@ export type MarketPresence = {
 };
 
 export type StorefrontThemeDocument = {
-    version: 17;
+    version: 18;
     template: 'department' | 'boutique' | 'one-product';
     style: 'ink' | 'grocer' | 'signal' | 'linen' | 'blush' | 'loom' | 'midnight' | 'paper' | 'bold';
     tokens: {
@@ -513,28 +513,12 @@ export type StorefrontThemeDocument = {
         colorScheme: 'light' | 'dark' | 'system';
         darkColors: StorefrontThemeColors | null;
         colorSchemeToggle: boolean;
-        typography: 'retail' | 'market' | 'editorial' | 'fresh' | 'beauty' | 'heritage' | 'tech' | 'bilingual';
-        typeScale: 'standard' | 'display';
-        headingCase: 'sentence' | 'uppercase';
-        density: 'dense' | 'compact' | 'comfortable' | 'airy';
-        radius: 'square' | 'subtle' | 'rounded';
-        buttonShape: 'radius' | 'pill';
-        surface: 'flat' | 'hairline';
+        typography: 'plain' | 'modern' | 'book' | 'poster';
+        radius: 'sharp' | 'soft' | 'round';
+        grid: 'shelf' | 'basket' | 'rows' | 'menu' | 'wall' | 'gallery';
+        cardSize: 'small' | 'normal' | 'large';
         imageRatio: 'auto' | 'square' | 'portrait' | 'phone' | 'landscape';
-        imageFit: 'contain' | 'cover';
         headerTone: 'light' | 'dark' | 'brand';
-        pagePaint?: {
-            kind: 'color';
-            color: 'background' | 'foreground' | 'card' | 'card-foreground' | 'popover' | 'popover-foreground' | 'primary' | 'primary-foreground' | 'secondary' | 'secondary-foreground' | 'muted' | 'muted-foreground' | 'accent' | 'accent-foreground' | 'destructive' | 'destructive-foreground' | 'border' | 'input';
-        } | {
-            kind: 'linear';
-            angle: number;
-            stops: Array<'background' | 'foreground' | 'card' | 'card-foreground' | 'popover' | 'popover-foreground' | 'primary' | 'primary-foreground' | 'secondary' | 'secondary-foreground' | 'muted' | 'muted-foreground' | 'accent' | 'accent-foreground' | 'destructive' | 'destructive-foreground' | 'border' | 'input'>;
-        } | {
-            kind: 'radial';
-            at: 'top' | 'center' | 'bottom';
-            stops: Array<'background' | 'foreground' | 'card' | 'card-foreground' | 'popover' | 'popover-foreground' | 'primary' | 'primary-foreground' | 'secondary' | 'secondary-foreground' | 'muted' | 'muted-foreground' | 'accent' | 'accent-foreground' | 'destructive' | 'destructive-foreground' | 'border' | 'input'>;
-        };
     };
     brand: {
         logo: string | null;
@@ -885,20 +869,13 @@ export type StorefrontThemeDocument = {
 export type StorefrontThemeColors = {
     background: string;
     foreground: string;
-    card: string;
-    'card-foreground': string;
-    popover: string;
-    'popover-foreground': string;
     primary: string;
     'primary-foreground': string;
-    secondary: string;
-    'secondary-foreground': string;
     muted: string;
     'muted-foreground': string;
     accent: string;
     'accent-foreground': string;
     destructive: string;
-    'destructive-foreground': string;
     border: string;
     input: string;
 };

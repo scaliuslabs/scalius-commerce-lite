@@ -35,7 +35,7 @@ function drawChargeRows({ charges = [], decimalPlaces, currencyCode }: CheckoutT
     const title = document.createElement("span");
     title.textContent = charge.title;
     const amount = document.createElement("span");
-    amount.className = "text-end font-medium tabular-nums text-foreground";
+    amount.className = "text-end font-normal tabular-nums text-foreground";
     amount.textContent = formatMoney(fromMinor(charge.amountMinor, decimalPlaces), { code: currencyCode });
     row.append(title, amount);
     return row;

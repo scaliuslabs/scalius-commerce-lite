@@ -60,16 +60,10 @@ const hasActions = Astro.slots.has("actions");
 <style is:global>
   .site-root .sf-section-header {
     display: flex;
-    align-items: flex-end;
+    align-items: center;
     justify-content: space-between;
     gap: 1rem;
-    margin-block-end: 1rem;
-  }
-
-  @media (min-width: 64rem) {
-    .site-root .sf-section-header {
-      margin-block-end: 1.5rem;
-    }
+    margin-block-end: var(--theme-space-title);
   }
 
   .site-root .sf-section-header-text {
@@ -81,10 +75,10 @@ const hasActions = Astro.slots.has("actions");
   }
 
   .site-root .sf-section-subtitle {
-    margin: 0.25rem 0 0;
+    margin: var(--theme-space-tie) 0 0;
     color: var(--muted-foreground);
     font-size: var(--theme-text-small);
-    line-height: 1.5;
+    line-height: var(--theme-line-small);
   }
 
   .site-root .sf-section-header-actions {

@@ -249,12 +249,12 @@ export function enhanceAddressAutocomplete(options: AddressAutocompleteOptions):
       item.dataset.index = String(index);
       item.className = "flex min-h-11 cursor-pointer flex-col justify-center px-4 py-1.5 text-start text-foreground sm:px-3 sm:hover:bg-muted/60";
       const main = doc.createElement("span");
-      main.className = "text-sm font-medium";
+      main.className = "text-sm font-normal";
       main.textContent = suggestion.text;
       item.append(main);
       if (suggestion.secondaryText) {
         const secondary = doc.createElement("span");
-        secondary.className = "text-xs text-muted-foreground";
+        secondary.className = "text-sm text-muted-foreground";
         secondary.textContent = suggestion.secondaryText;
         item.append(secondary);
       }

@@ -45,65 +45,153 @@
   --safe-area-max-inset-bottom: env(safe-area-max-inset-bottom, 36px);
   --background: oklch(1 0 0);
   --foreground: oklch(0.21 0.006 285.885);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.21 0.006 285.885);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.21 0.006 285.885);
   --primary: oklch(0.53 0.14 150);
   --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.967 0.001 286.375);
-  --secondary-foreground: oklch(0.274 0.006 286.033);
   --muted: oklch(0.967 0.001 286.375);
   --muted-foreground: oklch(0.52 0.016 285.938);
   --accent: oklch(0.967 0.001 286.375);
   --accent-foreground: oklch(0.21 0.006 285.885);
   --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(0.985 0 0);
   --border: oklch(0.92 0.004 286.32);
   --input: oklch(0.92 0.004 286.32);
   --ring: oklch(0.53 0.14 150 / 0.5);
 }
 
 /* ── The design system ──────────────────────────────────────────────────
-   Tailwind's own sizes, corners, shadows and colours are off: a class that is
-   not one of the store's roles draws nothing. The roles, their values and why
-   there are no others: packages/shared/src/storefront-theme.md, "The design
-   system". design-system.test.ts refuses a component that writes its own. */
+   Every size, line height, gap, height and duration of the store, once, as
+   roles a component names: packages/shared/src/storefront-theme/tokens.ts says
+   what each is for (tokens.test.ts holds the two together). Tailwind's own
+   sizes, corners, shadows and colours are off: a class outside the roles draws
+   nothing, and design-system.test.ts refuses a component that writes a number.
+   The theme writes what it chooses (faces, colours, corners, the grid) on
+   `:root` (theme-paint.ts). */
+:where(:root) {
+  /* Lettering: a size grows evenly from 400 to 1024 wide. */
+  --theme-text-banner: clamp(2rem, 1.359rem + 2.564vw, 3rem);
+  --theme-text-page: clamp(1.5rem, 1.179rem + 1.282vw, 2rem);
+  --theme-text-product: clamp(1.25rem, 0.929rem + 1.282vw, 1.75rem);
+  --theme-text-product-long: clamp(1.125rem, 0.885rem + 0.962vw, 1.5rem);
+  --theme-text-section: clamp(1.25rem, 1.09rem + 0.641vw, 1.5rem);
+  --theme-text-group: 1rem;
+  --theme-text-price: 1.375rem;
+  --theme-text-body: 1rem;
+  --theme-text-small: 0.875rem;
+  --theme-text-name: 0.875rem;
+  --theme-text-badge: 0.75rem;
+  --theme-line-banner: 1.1;
+  --theme-line-page: 1.2;
+  --theme-line-product: 1.25;
+  --theme-line-product-long: 1.25;
+  --theme-line-section: 1.2;
+  --theme-line-group: 1.35;
+  --theme-line-price: 1.25;
+  --theme-line-body: 1.5;
+  --theme-line-small: 1.45;
+  --theme-line-name: 1.35;
+  --theme-line-badge: 1.35;
+  /* Space by what stands on its two sides. */
+  --theme-space-tie: 0.25rem;
+  --theme-space-pair: 0.5rem;
+  --theme-space-field: 0.75rem;
+  --theme-space-group: 1.25rem;
+  --theme-space-title: 0.75rem;
+  --theme-space-inside: 0.75rem;
+  --theme-space-end: 2rem;
+  --theme-section-gap: var(--theme-section-gap-phone, 2rem);
+  --theme-gutter: var(--theme-gutter-phone, 1rem);
+  --theme-grid-gap: var(--theme-grid-gap-phone, 0.5rem 0.5rem);
+  /* What is pressed. */
+  --theme-control: 2.75rem;
+  --theme-control-main: 3rem;
+  --theme-control-small: 2.25rem;
+  --theme-control-form: 3.5rem;
+  --theme-press-area: 3rem;
+  /* Motion: a press; colours, photos, a sheet leaving; a sheet coming. One curve. */
+  --theme-duration-fast: 120ms;
+  --theme-duration-base: 200ms;
+  --theme-duration-slow: 280ms;
+  --theme-ease: cubic-bezier(0.2, 0, 0, 1);
+  --theme-float-shadow: 0 2px 6px rgb(0 0 0 / 0.06), 0 12px 32px -8px rgb(0 0 0 / 0.22);
+}
+
+/* Bangla letters carry marks above and below the line and hang from one line
+   drawn through the word: they need more room between lines, no space between
+   letters, and nothing under 14px. */
+:where(:root:lang(bn)) {
+  --theme-text-badge: 0.875rem;
+  --theme-line-banner: 1.35;
+  --theme-line-page: 1.4;
+  --theme-line-product: 1.45;
+  --theme-line-product-long: 1.45;
+  --theme-line-section: 1.4;
+  --theme-line-group: 1.5;
+  --theme-line-price: 1.3;
+  --theme-line-body: 1.65;
+  --theme-line-small: 1.55;
+  --theme-line-name: 1.45;
+}
+
+/* The heading face's Bangla weight and spacing: the theme writes both on `.site-root` too, so the names differ. */
+.site-root {
+  --theme-title-weight: var(--theme-heading-weight, 600);
+  --theme-title-tracking: var(--theme-heading-tracking, 0em);
+}
+
+.site-root:lang(bn) {
+  --theme-title-weight: var(--theme-heading-weight-bangla, 600);
+  --theme-title-tracking: 0em;
+}
+
+@media (min-width: 40rem) {
+  :where(:root) {
+    --theme-gutter: var(--theme-gutter-tablet, 1.5rem);
+    --theme-grid-gap: var(--theme-grid-gap-tablet, 0.75rem 0.75rem);
+  }
+}
+
+@media (min-width: 64rem) {
+  :where(:root) {
+    --theme-space-group: 1.5rem;
+    --theme-space-title: 1rem;
+    --theme-space-inside: 1rem;
+    --theme-space-end: 3rem;
+    --theme-section-gap: var(--theme-section-gap-desktop, 3rem);
+    --theme-gutter: var(--theme-gutter-desktop, 2rem);
+    --theme-grid-gap: var(--theme-grid-gap-desktop, 1rem 1rem);
+  }
+}
+
 @theme inline {
   --color-*: initial;
   --radius-*: initial;
   --shadow-*: initial;
   --text-*: initial;
+  --leading-*: initial;
+  --tracking-*: initial;
+  --font-weight-*: initial;
   --color-black: #000;
   --color-white: #fff;
+  /* The eleven colours: page and ink, soft ink, panel, line, field line, action and its words, tint and its words, sale (errors too). */
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-input: var(--input);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
-  /* The hovers the theme's colours make (tokens.ts buildStorefrontColorCss): their words keep 4.5:1. */
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  /* Made from them (tokens.ts buildStorefrontColorCss): the hovers' words keep 4.5:1. */
   --color-primary-hover: var(--primary-hover);
   --color-primary-soft-hover: var(--primary-soft-hover);
   --color-primary-link-hover: var(--primary-link-hover);
   /* Text on a primary tint (a badge, a pill): the brand colour drawn toward the
      text colour, so it keeps AA contrast on the tinted surface whatever the brand. */
   --color-primary-ink: color-mix(in oklab, var(--primary) 75%, var(--foreground));
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-destructive-foreground: var(--destructive-foreground);
-  --color-border: var(--border);
-  --color-input: var(--input);
   --color-ring: var(--ring);
-  /* Beyond the palette: good (in stock, paid, verified), take care, and a
-     discounted price. Each reads as text on every surface and its own tint. */
+  /* Good (in stock, paid, verified), take care, and a discounted price. Each reads as text on every surface and its own tint. */
   --color-success: var(--theme-success);
   --color-warning: var(--theme-warning);
   --color-sale: var(--theme-sale);
@@ -116,16 +204,37 @@
   --radius-card: var(--theme-card-radius);
   --radius-sheet: var(--theme-sheet-radius);
   --radius-button: var(--theme-button-radius);
+  /* A box in a box: the outer corner less the space between them, never under 0. */
+  --radius-inside: max(0px, var(--theme-card-radius) - var(--theme-space-inside));
+  --radius-inside-sheet: max(0px, var(--theme-sheet-radius) - var(--theme-space-inside));
   /* Only what floats over the page has a shadow. */
   --shadow-float: var(--theme-float-shadow);
-  /* Running text: `text-base`, `text-sm`, `text-xs`. Titles and prices are the `type-*` roles below. */
+  /* Running text: 16 and 14, nothing smaller. Titles, names and prices are the `type-*` roles below. */
   --text-base: var(--theme-text-body);
-  --text-base--line-height: 1.5;
+  --text-base--line-height: var(--theme-line-body);
   --text-sm: var(--theme-text-small);
-  --text-sm--line-height: calc(1.25 / 0.875);
-  --text-xs: var(--theme-text-note);
-  --text-xs--line-height: calc(1 / 0.75);
-  /* A reading column and a form, both from the page's left edge. */
+  --text-sm--line-height: var(--theme-line-small);
+  /* Two weights, one file each. */
+  --font-weight-normal: 400;
+  --font-weight-semibold: 600;
+  --leading-none: 1;
+  /* The gaps, by what stands on their two sides: `gap-pair`, `mt-group`, `px-page`, `space-y-field`. */
+  --spacing-tie: var(--theme-space-tie);
+  --spacing-pair: var(--theme-space-pair);
+  --spacing-field: var(--theme-space-field);
+  --spacing-group: var(--theme-space-group);
+  --spacing-title: var(--theme-space-title);
+  --spacing-inside: var(--theme-space-inside);
+  --spacing-section: var(--theme-section-gap);
+  --spacing-page: var(--theme-gutter);
+  --spacing-end: var(--theme-space-end);
+  /* What is pressed: `min-h-control`, `size-control`, `h-control-main`. */
+  --spacing-control: var(--theme-control);
+  --spacing-control-main: var(--theme-control-main);
+  --spacing-control-small: var(--theme-control-small);
+  --spacing-control-form: var(--theme-control-form);
+  /* The page, a reading column and a form, the last two from the page's left edge. */
+  --container-page: var(--theme-container-width, 90rem);
   --container-text: 42.5rem;
   --container-form: 35rem;
   /* A press; a colour or a photo (the default); a sheet. One curve. */
@@ -135,53 +244,69 @@
   --default-transition-timing-function: var(--theme-ease);
 }
 
-/* The titles: the theme's heading face, weight, tracking, leading and case, at
-   the role's size. A page has one `type-page`, `type-product` or
-   `type-banner`, and it is the largest text on it. */
+/* The titles: the theme's heading face at its one weight. A page has one
+   `type-page`, `type-product` or `type-banner`, and it is the largest text on it. */
 @utility type-banner {
-  font: var(--theme-heading-weight) var(--theme-text-banner) / var(--theme-heading-leading) var(--theme-font-heading);
-  letter-spacing: var(--theme-heading-tracking);
-  text-transform: var(--theme-heading-transform);
+  font: var(--theme-title-weight) var(--theme-text-banner) / var(--theme-line-banner) var(--theme-font-heading);
+  letter-spacing: var(--theme-title-tracking);
   text-wrap: balance;
 }
 
 @utility type-page {
-  font: var(--theme-heading-weight) var(--theme-text-page) / var(--theme-heading-leading) var(--theme-font-heading);
-  letter-spacing: var(--theme-heading-tracking);
-  text-transform: var(--theme-heading-transform);
+  font: var(--theme-title-weight) var(--theme-text-page) / var(--theme-line-page) var(--theme-font-heading);
+  letter-spacing: var(--theme-title-tracking);
   text-wrap: balance;
 }
 
-/* A product's name keeps the case it was written in. */
 @utility type-product {
-  font: var(--theme-heading-weight) var(--theme-text-product) / var(--theme-heading-leading) var(--theme-font-heading);
-  letter-spacing: var(--theme-heading-tracking);
+  font: var(--theme-title-weight) var(--theme-text-product) / var(--theme-line-product) var(--theme-font-heading);
+  letter-spacing: var(--theme-title-tracking);
   text-wrap: balance;
+}
+
+/* A product's name of more than 60 letters (tokens.ts STOREFRONT_LONG_NAME). */
+@utility type-product-long {
+  font: var(--theme-title-weight) var(--theme-text-product-long) / var(--theme-line-product-long) var(--theme-font-heading);
+  letter-spacing: var(--theme-title-tracking);
+  text-wrap: pretty;
 }
 
 @utility type-section {
-  font: var(--theme-heading-weight) var(--theme-text-section) / var(--theme-heading-leading) var(--theme-font-heading);
-  letter-spacing: var(--theme-heading-tracking);
-  text-transform: var(--theme-heading-transform);
+  font: var(--theme-title-weight) var(--theme-text-section) / var(--theme-line-section) var(--theme-font-heading);
+  letter-spacing: var(--theme-title-tracking);
   text-wrap: balance;
 }
 
 /* The shop's name where it stands for the logo: one hand in the header, the footer and the checkout. */
 .shop-name {
   font-family: var(--theme-font-heading);
-  font-weight: var(--theme-heading-weight, 650);
-  letter-spacing: var(--theme-heading-tracking, -0.02em);
+  font-weight: var(--theme-title-weight);
+  letter-spacing: var(--theme-title-tracking);
 }
 
-/* A block's title (Contact, Description, Gift card): always the body face. */
-@utility type-block {
-  font: 600 var(--theme-text-block) / 1.4 var(--theme-font-body);
+/* The title of an option, a filter, a footer column, a small block: the text face. */
+@utility type-group {
+  font: 600 var(--theme-text-group) / var(--theme-line-group) var(--theme-font-body);
   letter-spacing: 0;
 }
 
-/* The price a buyer decides on; elsewhere a price is running text with `tabular-nums`. */
+/* The name on a card: 14, plain, set tighter than running text. The price is the heaviest word of a card. */
+@utility type-name {
+  font: 400 var(--theme-text-name) / var(--theme-line-name) var(--theme-font-body);
+  letter-spacing: 0;
+  text-wrap: pretty;
+}
+
+/* The badge on a photo and the cart's count: the only words under 14. */
+@utility type-badge {
+  font: 600 var(--theme-text-badge) / var(--theme-line-badge) var(--theme-font-body);
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The price a buyer decides on; elsewhere a price is running text, 600, with `tabular-nums`. */
 @utility type-price {
-  font: 600 var(--theme-text-price) / 1.25 var(--theme-font-body);
+  font: 600 var(--theme-text-price) / var(--theme-line-price) var(--theme-font-body);
   font-variant-numeric: tabular-nums;
 }
 
@@ -196,13 +321,8 @@ body {
   overflow-x: clip;
 }
 
-/* The page's paint (the theme's `pagePaint` token: a palette colour or a
-   gradient of them, repainted by the dark colours), on every page the store
-   draws, the buyer's own too. A theme sets the token; no theme rule touches
-   the body. */
 body {
-  @apply text-foreground;
-  background: var(--theme-page-paint, var(--background));
+  @apply text-foreground bg-background;
   font-size: var(--theme-text-body);
   font-feature-settings:
     "rlig" 1,
@@ -212,56 +332,20 @@ body {
   padding-left: var(--safe-area-inset-left);
 }
 
-/* Type pairing (Theme -> Style): families, weight, tracking and leading
-   chosen together. Base-layer defaults, so explicit utilities still win. */
+/* Base-layer defaults, so a role still wins. */
 @layer base {
   .site-root {
     font-family: var(--theme-font-body);
-    line-height: var(--theme-body-leading, 1.6);
+    line-height: var(--theme-line-body);
   }
 
-  /* A heading element is a block title until a `type-*` role makes it more:
-     the heading face never draws small text. A display face with one weight
-     (Instrument Serif, DM Serif Display) is never smeared into a bold. */
+  /* A heading element is a group title until a `type-*` role makes it more:
+     the heading face never draws small text, and a face with one weight is
+     never smeared into a bold. */
   .site-root :where(h1, h2, h3, h4, h5, h6) {
     font-weight: 600;
     font-synthesis-weight: none;
-    line-height: 1.4;
-  }
-
-  /* Uppercase labels (badges, eyebrows) open up a little. */
-  .site-root :where(.uppercase) {
-    letter-spacing: var(--theme-label-tracking, 0.06em);
-  }
-}
-
-/* Bangla letters carry marks above and below the line, and hang from one line
-   drawn through the word: a heading set as tight as a Latin one runs into its
-   next line, and space between the letters tears the word apart. Its smallest
-   text is 14px. */
-.site-root:lang(bn) {
-  --theme-text-note: 0.875rem;
-  --theme-heading-leading: 1.4;
-  --theme-heading-tracking: 0em;
-  --theme-label-tracking: 0em;
-}
-
-/* Running text needs the same room at every size: a Latin line of 14px in
-   20px reads well, a Bangla one is a wall. A `leading-*` class still wins. */
-@layer base {
-  .site-root:lang(bn) :where(.text-base) { --tw-leading: 1.6; }
-  .site-root:lang(bn) :where(.text-sm) { --tw-leading: 1.55; }
-  .site-root:lang(bn) :where(.text-xs) { --tw-leading: 1.5; }
-}
-
-/* Space between homepage sections follows the density. */
-.site-root {
-  --theme-section-gap: var(--theme-section-gap-phone, 2.5rem);
-}
-
-@media (min-width: 64rem) {
-  .site-root {
-    --theme-section-gap: var(--theme-section-gap-desktop, 4rem);
+    line-height: var(--theme-line-group);
   }
 }
 
@@ -279,7 +363,7 @@ body {
    inside the page's gutters, clear of the footer above. */
 .site-root [data-storefront-footer] > .footer-locale-row {
   margin: 0;
-  padding: 1rem var(--theme-gutter-phone, 1rem);
+  padding: 1rem var(--theme-gutter);
 }
 
 /* In a skin's slot the skin's next row follows directly: keep the same gap below. */
@@ -289,18 +373,7 @@ body {
 
 .site-root :where(header, footer) .max-w-7xl,
 .site-root:not([data-storefront-route="product"]) main .max-w-7xl {
-  max-width: var(--theme-container-width, 80rem);
-}
-
-/* Dense and compact densities tighten controls only for a mouse; touch
-   keeps 44px targets (WCAG 2.5.5). */
-@media (hover: hover) and (pointer: fine) {
-  .site-root:is([data-theme-density="compact"], [data-theme-density="dense"])
-    [data-theme-component="button"]:not([data-theme-size="icon"]),
-  .site-root:is([data-theme-density="compact"], [data-theme-density="dense"])
-    [data-theme-component="input"] {
-    height: 2.25rem;
-  }
+  max-width: var(--theme-container-width, 90rem);
 }
 
 /* A buyer's colour switch (the core header's or a skin's) shows only where
@@ -412,15 +485,15 @@ body {
 }
 
 .site-root :where([data-storefront-footer] footer) {
-  --focus-ring-color: var(--secondary-foreground);
+  --focus-ring-color: var(--foreground);
 }
 
 /* (What a surface holds, not the surface: its own ring lies outside it.) */
-.site-root :where(.bg-primary, .bg-card-foreground, .bg-foreground, .bg-black) > :where(*) {
+.site-root :where(.bg-primary, .bg-foreground, .bg-black) > :where(*) {
   --focus-ring-color: currentColor;
 }
 
-.site-root :where(.bg-background, .bg-card, .bg-popover, .bg-muted, dialog, [popover], [role="dialog"]) > :where(*) {
+.site-root :where(.bg-background, .bg-muted, dialog, [popover], [role="dialog"]) > :where(*) {
   --focus-ring-color: var(--foreground);
 }
 
@@ -433,7 +506,7 @@ body {
   outline-offset: calc(var(--focus-ring-width) * -1);
 }
 
-/* Under a finger every control is a thumb wide and high, whatever the theme's density. */
+/* Under a finger every control is a thumb wide and high. */
 @media (pointer: coarse) {
   .site-root {
     --target-min: 2.75rem;
@@ -486,37 +559,28 @@ html {
   }
 }
 
-/* Fluid product grids (Theme -> Layout -> Density). The frame is an
-   inline-size container, so a grid beside the filter sidebar simply has less
-   room. Columns auto-fill at the density's minimum card width, which steps
-   phone (below 36rem) -> tablet -> desktop (from 60rem). Between the steps
-   the minimum and the gap grow with the container (`cqi`, the
-   --grid-*-fluid values Layout.astro emits from productGridFluidCss()), so
-   the column count only ever grows with width. lib/product-card-layout.ts
-   models the same grid for image `sizes`; a test keeps the steps equal. */
+/* The product grid. How many stand across follows the width of its own frame
+   (`--across`, from the theme's grid: lib/product-card-layout.ts
+   productGridCss()), so a grid beside the filters simply has fewer. */
 .product-grid-frame {
   container: product-grid / inline-size;
 }
 
 .product-grid {
-  --card-min: var(--theme-card-min-phone, 9.75rem);
   display: grid;
-  gap: var(--theme-grid-gap-phone, 0.75rem);
-  grid-template-columns: repeat(auto-fill, minmax(min(var(--card-min), 100%), 1fr));
+  gap: var(--theme-grid-gap);
+  grid-template-columns: repeat(var(--across, 2), minmax(0, 1fr));
 }
 
-@container product-grid (min-width: 36rem) {
-  .product-grid {
-    --card-min: var(--grid-card-min-fluid, var(--theme-card-min-tablet, 13rem));
-    gap: var(--grid-gap-fluid, var(--theme-grid-gap-desktop, 1.5rem));
-  }
+/* One or two products: never one card stretched across the row. */
+.product-grid-frame:is([data-few="1"], [data-few="2"]) {
+  max-inline-size: 40rem;
 }
 
-@container product-grid (min-width: 60rem) {
-  .product-grid {
-    --card-min: var(--theme-card-min-desktop, 15rem);
-    gap: var(--theme-grid-gap-desktop, 1.5rem);
-  }
+/* Goods to the edges of the screen: the words keep a margin of their own (`--theme-card-inside`). */
+@utility bleed {
+  inline-size: 100vw;
+  margin-inline: calc(50% - 50vw);
 }
 
 /* Horizontal rails keep focused items clear of the edges (scripts/rail-focus.ts): the rail pads its ends by 4px (`-mx-1 px-1`), room for the focus ring. */
@@ -527,21 +591,10 @@ html {
 /* On a phone a rail starts at the page's margin and runs out over the edge of the screen. */
 @media (max-width: 39.99rem) {
   .sf-container [data-h-rail] {
-    margin-inline: calc(var(--theme-gutter-phone, 1rem) * -1);
-    padding-inline: var(--theme-gutter-phone, 1rem);
-    scroll-padding-inline: var(--theme-gutter-phone, 1rem);
+    margin-inline: calc(var(--theme-gutter) * -1);
+    padding-inline: var(--theme-gutter);
+    scroll-padding-inline: var(--theme-gutter);
   }
-}
-
-/* A home section with one or two products (ProductGrid `sparse`): two
-   columns, capped so a card stays a readable size and starts under the
-   section header. Never one card stretched across the row. */
-.product-grid-frame[data-sparse] {
-  max-inline-size: 40rem;
-}
-
-.product-grid-frame[data-sparse] .product-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 /* Every pull-down has one arrow, 12px inside its edge like the words at the other end. */
@@ -559,95 +612,274 @@ html {
   background-position-x: left 0.75rem;
 }
 
-/* A short pick of products (ProductGrid `wholeRows`): two, three or four
-   across, or on a computer the number the merchant chose. A last row with a
-   hole (its first card has too few after it) is not drawn, unless it is the
-   only row, or the third of three on a phone. */
-.product-grid-frame[data-whole-rows] .product-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+/* ── What is pressed ────────────────────────────────────────────────────
+   Every state, the same everywhere (tokens.ts STOREFRONT_CONTROLS):
+   rest · hover, a breath of its own ink over it, only with a mouse · pressed,
+   98% · focus, the one ring above · chosen, a 2px ink line inside, never
+   colour alone · busy, its width kept, a turning ring after 300ms. Nothing is
+   greyed out where it can say what is missing. */
+@property --press-tint {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
 }
 
-@container product-grid (width < 36rem) {
-  .product-grid-frame[data-whole-rows] .product-grid > :nth-child(2n + 5):last-child {
-    display: none;
-  }
-}
+@utility press {
+  position: relative;
+  cursor: pointer;
+  background-image: linear-gradient(color-mix(in srgb, currentColor var(--press-tint), transparent) 0 0);
+  transition:
+    --press-tint var(--theme-duration-base) var(--theme-ease),
+    background-color var(--theme-duration-base) var(--theme-ease),
+    border-color var(--theme-duration-base) var(--theme-ease),
+    box-shadow var(--theme-duration-base) var(--theme-ease),
+    transform var(--theme-duration-fast) var(--theme-ease);
+  -webkit-tap-highlight-color: transparent;
 
-@container product-grid (width >= 36rem) {
-  .product-grid-frame[data-whole-rows="2"] .product-grid > :nth-child(2n + 3):last-child {
-    display: none;
-  }
-}
-
-@container product-grid (36rem <= width < 48rem) {
-  .product-grid-frame[data-whole-rows]:not([data-whole-rows="2"]) .product-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .product-grid-frame[data-whole-rows]:not([data-whole-rows="2"]) .product-grid > :nth-child(3n + 4):nth-last-child(-n + 2),
-  .product-grid-frame[data-whole-rows]:not([data-whole-rows="2"]) .product-grid > :nth-child(3n + 4):nth-last-child(-n + 2) ~ * {
-    display: none;
-  }
-}
-
-@container product-grid (width >= 48rem) {
-  .product-grid-frame[data-whole-rows="3"] .product-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      --press-tint: 4%;
+    }
   }
 
-  .product-grid-frame[data-whole-rows="3"] .product-grid > :nth-child(3n + 4):nth-last-child(-n + 2),
-  .product-grid-frame[data-whole-rows="3"] .product-grid > :nth-child(3n + 4):nth-last-child(-n + 2) ~ * {
-    display: none;
+  &:active {
+    transform: scale(0.98);
   }
 
-  .product-grid-frame[data-whole-rows=""] .product-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+  &[aria-busy="true"] {
+    cursor: progress;
+    animation: press-words 0s var(--busy-after, 300ms) forwards;
   }
 
-  .product-grid-frame[data-whole-rows=""] .product-grid:has(> :nth-child(3):last-child) {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .product-grid-frame[data-whole-rows=""] .product-grid > :nth-child(4n + 5):nth-last-child(-n + 3),
-  .product-grid-frame[data-whole-rows=""] .product-grid > :nth-child(4n + 5):nth-last-child(-n + 3) ~ * {
-    display: none;
-  }
-}
-
-@container product-grid (48rem <= width < 60rem) {
-  .product-grid-frame:is([data-whole-rows="5"], [data-whole-rows="6"]) .product-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-
-  .product-grid-frame:is([data-whole-rows="5"], [data-whole-rows="6"]) .product-grid > :nth-child(4n + 5):nth-last-child(-n + 3),
-  .product-grid-frame:is([data-whole-rows="5"], [data-whole-rows="6"]) .product-grid > :nth-child(4n + 5):nth-last-child(-n + 3) ~ * {
-    display: none;
+  &[aria-busy="true"]::after {
+    position: absolute;
+    inset: 0;
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+    margin: auto;
+    border: 2px solid var(--press-ink, var(--foreground));
+    border-inline-end-color: transparent;
+    border-radius: 9999px;
+    content: "";
+    opacity: 0;
+    animation:
+      press-ring 0s var(--busy-after, 300ms) forwards,
+      press-turn 800ms linear infinite;
   }
 }
 
-@container product-grid (width >= 60rem) {
-  .product-grid-frame[data-whole-rows="5"] .product-grid {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
+@keyframes press-words { to { color: transparent; } }
+@keyframes press-ring { to { opacity: 1; } }
+@keyframes press-turn { to { rotate: 1turn; } }
 
-  .product-grid-frame[data-whole-rows="5"] .product-grid > :nth-child(5n + 6):nth-last-child(-n + 4),
-  .product-grid-frame[data-whole-rows="5"] .product-grid > :nth-child(5n + 6):nth-last-child(-n + 4) ~ * {
-    display: none;
-  }
+/* The one main button of a page or a sheet: the action colour fills it and nothing else. */
+@utility button-main {
+  @apply press inline-flex items-center justify-center gap-pair;
+  --press-ink: var(--primary-foreground);
+  min-block-size: var(--theme-control-main);
+  padding: 0.5rem 1.25rem;
+  border: 0;
+  border-radius: var(--theme-button-radius);
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+  font: 600 var(--theme-text-body) / 1.25 var(--theme-font-body);
+  text-align: center;
+  text-decoration: none;
 
-  .product-grid-frame[data-whole-rows="6"] .product-grid {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
-
-  .product-grid-frame[data-whole-rows="6"] .product-grid > :nth-child(6n + 7):nth-last-child(-n + 5),
-  .product-grid-frame[data-whole-rows="6"] .product-grid > :nth-child(6n + 7):nth-last-child(-n + 5) ~ * {
-    display: none;
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      --press-tint: 0%;
+      background-color: var(--primary-hover);
+    }
   }
 }
 
-/* ── Motion ─────────────────────────────────────────────────────────────
-   tokens.ts STOREFRONT_MOTION_MS: 120ms for a press, 200ms for colours and
-   photos, 280ms for sheets, on one curve, and none under reduced motion. */
+/* Every other button: an ink line on the page. */
+@utility button-line {
+  @apply press inline-flex items-center justify-center gap-pair;
+  min-block-size: var(--theme-control);
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--input);
+  border-radius: var(--theme-button-radius);
+  background-color: var(--background);
+  color: var(--foreground);
+  font: 600 var(--theme-text-small) / 1.25 var(--theme-font-body);
+  text-align: center;
+  text-decoration: none;
+}
+
+/* A small button beside something else: 36 with a mouse, 44 under a finger, a press on 48. */
+@utility button-small {
+  @apply button-line press-area;
+  min-block-size: var(--theme-control-small);
+  padding-inline: 0.75rem;
+
+  @media (pointer: coarse) {
+    min-block-size: var(--theme-control);
+  }
+}
+
+/* A press on an icon alone: it looks 44 and takes a press on 48, whatever the icon's size. */
+@utility button-icon {
+  @apply press press-area inline-grid place-items-center;
+  flex-shrink: 0;
+  inline-size: var(--theme-control);
+  block-size: var(--theme-control);
+  border-radius: var(--theme-button-radius);
+  color: inherit;
+}
+
+/* A link: ink with a line under it. */
+@utility link {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  text-underline-offset: 0.25em;
+  transition: text-decoration-color var(--theme-duration-base) var(--theme-ease);
+
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      text-decoration-color: currentColor;
+    }
+  }
+}
+
+/* A chosen thing: ink, never colour alone. A label whose input is checked, a button that says it is pressed. */
+@utility chosen {
+  box-shadow: inset 0 0 0 2px var(--foreground);
+}
+
+/* A press area of 48 each way round something that looks smaller: it grows into the gaps, the look stays. */
+@utility press-area {
+  position: relative;
+
+  &::before {
+    position: absolute;
+    inset-block-start: 50%;
+    left: 50%;
+    inline-size: max(100%, var(--theme-press-area));
+    block-size: max(100%, var(--theme-press-area));
+    content: "";
+    translate: -50% -50%;
+  }
+}
+
+/* A chip: it looks 36 high and takes a press on 48. Chosen: `aria-pressed`, `aria-checked`, `aria-current` or a checked input inside. */
+@utility chip {
+  @apply press press-area inline-flex items-center justify-center gap-pair;
+  min-block-size: var(--theme-control-small);
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--input);
+  border-radius: var(--theme-button-radius);
+  background-color: var(--background);
+  color: var(--foreground);
+  font: 400 var(--theme-text-small) / 1.25 var(--theme-font-body);
+  text-decoration: none;
+
+  &:lang(bn) {
+    min-block-size: calc(var(--theme-control-small) + 0.25rem);
+  }
+
+  &:is([aria-pressed="true"], [aria-checked="true"], [aria-current]:not([aria-current="false"]), :has(> input:checked)) {
+    border-color: var(--foreground);
+    box-shadow: inset 0 0 0 1px var(--foreground);
+    font-weight: 600;
+  }
+}
+
+/* A field to write or pick in. */
+@utility field {
+  inline-size: 100%;
+  min-block-size: var(--theme-control);
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--input);
+  border-radius: var(--radius);
+  background-color: var(--background);
+  color: var(--foreground);
+  font: 400 var(--theme-text-body) / 1.5 var(--theme-font-body);
+  transition: border-color var(--theme-duration-base) var(--theme-ease);
+
+  &:focus-visible {
+    border-color: var(--foreground);
+    outline: 1px solid var(--foreground);
+    outline-offset: 0;
+  }
+
+  &[aria-invalid="true"] {
+    border-color: var(--destructive);
+  }
+}
+
+/* A checkout field, 56 high: `<label class="field-form"><span>Phone</span><input /></label>`. Its label stands at the top from the start and never moves. */
+@utility field-form {
+  display: grid;
+  align-content: center;
+  inline-size: 100%;
+  min-block-size: var(--theme-control-form);
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--input);
+  border-radius: var(--radius);
+  background-color: var(--background);
+  color: var(--muted-foreground);
+  font: 400 var(--theme-text-small) / 1.125rem var(--theme-font-body);
+  cursor: text;
+
+  & :is(input, select, textarea) {
+    inline-size: 100%;
+    min-block-size: 1.375rem;
+    padding: 0;
+    border: 0;
+    outline: none;
+    background-color: transparent;
+    color: var(--foreground);
+    font: 400 var(--theme-text-body) / 1.375rem var(--theme-font-body);
+  }
+
+  &:focus-within {
+    border-color: var(--foreground);
+    outline: 1px solid var(--foreground);
+    outline-offset: 0;
+  }
+
+  &:has([aria-invalid="true"]) {
+    border-color: var(--destructive);
+  }
+}
+
+/* A box: a line or a fill, never both, and never a box in a box. Inside it: `rounded-inside`. */
+@utility box-line {
+  padding: var(--theme-space-inside);
+  border: 1px solid var(--border);
+  border-radius: var(--theme-card-radius);
+}
+
+@utility box-fill {
+  padding: var(--theme-space-inside);
+  border-radius: var(--theme-card-radius);
+  background-color: var(--muted);
+}
+
+/* A photo of a product: whole in its frame, on the theme's ground, its white background gone into it (not on dark pages). */
+@utility photo {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+
+  &[data-fills] {
+    object-fit: cover;
+  }
+}
+
+.product-photo-frame {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: var(--theme-image-ratio, 1 / 1);
+  background: var(--theme-card-ground, var(--muted));
+}
+
+:root:not([data-color-scheme="dark"]) .product-photo-frame > img {
+  mix-blend-mode: multiply;
+}
 
 /* Reduced motion: every duration token is zero (more specific than the
    theme's token block, so it wins wherever that block is written). */
@@ -659,33 +891,19 @@ html {
   }
 }
 
-.site-root :where(button, a, input[type="submit"]):where(.bg-primary),
-.site-root [data-theme-component="button"] {
-  transition:
-    background-color var(--theme-duration-base) var(--theme-ease),
-    color var(--theme-duration-base) var(--theme-ease),
-    border-color var(--theme-duration-base) var(--theme-ease),
-    transform var(--theme-duration-fast) var(--theme-ease);
-}
-
-.site-root :where(button, a, input[type="submit"]):where(.bg-primary):active,
-.site-root [data-theme-component="button"]:active {
-  transform: scale(0.98);
-}
-
-/* The product card styles itself (components/cards/product-card.css) and the
-   UI primitives carry their own styles (components/ui): only pages that
-   render them load them. */
-
 @media (prefers-reduced-motion: reduce) {
-  .site-root :where(button, a, input[type="submit"]):where(.bg-primary),
-  .site-root [data-theme-component="button"] {
-    transition: none;
+  .site-root :active {
+    transform: none;
   }
 
-  .site-root :where(button, a, input[type="submit"]):where(.bg-primary):active,
-  .site-root [data-theme-component="button"]:active {
-    transform: none;
+  /* No turning ring: the words fade instead. */
+  .site-root [aria-busy="true"] {
+    animation: none;
+    opacity: 0.6;
+  }
+
+  .site-root [aria-busy="true"]::after {
+    display: none;
   }
 }
 

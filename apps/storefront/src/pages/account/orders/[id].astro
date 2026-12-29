@@ -171,14 +171,14 @@ const look = privateRouteLook(Astro, (await resolveRequestTheme(Astro, layoutDat
               <div id="orderSupportForm" class="mt-4 hidden rounded-card border border-border p-4">
                 <h3 id="orderSupportFormTitle" class="text-sm font-semibold text-foreground"></h3>
                 <fieldset id="orderSupportItemsField" class="mt-3" hidden>
-                  <legend class="text-sm font-medium text-foreground">{orderWords.returnItems}</legend>
+                  <legend class="text-sm font-normal text-foreground">{orderWords.returnItems}</legend>
                   <div id="orderSupportItems" class="mt-1 space-y-2"></div>
                 </fieldset>
                 <fieldset class="mt-3">
-                  <legend class="text-sm font-medium text-foreground">{orderWords.reason}</legend>
+                  <legend class="text-sm font-normal text-foreground">{orderWords.reason}</legend>
                   <div id="orderSupportReasons" class="mt-1"></div>
                 </fieldset>
-                <label class="mt-3 block text-sm font-medium text-foreground" for="orderSupportMessage">{orderWords.note}</label>
+                <label class="mt-3 block text-sm font-semibold text-foreground" for="orderSupportMessage">{orderWords.note}</label>
                 <textarea id="orderSupportMessage" class={`${ui.field} mt-1.5 min-h-20`} maxlength="1000"></textarea>
                 <p id="orderSupportFormError" role="alert" class="mt-2 hidden text-sm text-destructive"></p>
                 <div class="mt-4 flex flex-col gap-2 sm:flex-row sm:justify-end">

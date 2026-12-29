@@ -426,7 +426,7 @@ function optionAriaLabel(
         {title && <h1 class="mb-2 type-product text-foreground">{projection?.product.title ?? product.name}</h1>}
         <slot name="after-title" />
       </div>
-      {quickBuyNotice ? <div class="mb-2 rounded-control border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive" role="alert">{quickBuyNotice}</div> : null}
+      {quickBuyNotice ? <div class="mb-2 rounded-control border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm font-normal text-destructive" role="alert">{quickBuyNotice}</div> : null}
       {showPart("price") && (
         <BuyFormPrice
           price={showsStartingPrice ? checkoutText(actionCopy.fromPriceText, { price: openingPrice }) : openingPrice}
@@ -454,8 +454,8 @@ function optionAriaLabel(
             <li class="flex items-start gap-1.5 text-sm text-foreground" data-sx-buy="offer" data-offer-ends={offer.endsAtEpochSeconds ?? ""}>
               <Icon name="tag" class="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <span>
-                <span class="font-medium">{offer.title}:</span> {offer.text.before}{offer.products.length === 1 && offer.products[0]!.slug !== product.slug
-                  ? <a href={`/products/${encodeURIComponent(offer.products[0]!.slug)}`} class="font-medium underline underline-offset-2">{offer.text.item}</a>
+                <span class="font-normal">{offer.title}:</span> {offer.text.before}{offer.products.length === 1 && offer.products[0]!.slug !== product.slug
+                  ? <a href={`/products/${encodeURIComponent(offer.products[0]!.slug)}`} class="font-normal underline underline-offset-2">{offer.text.item}</a>
                   : offer.text.item}{offer.text.after}
               </span>
             </li>
@@ -469,21 +469,21 @@ function optionAriaLabel(
 
     {/* Its rows keep the form's own distance, whatever margins a skin gives a part. */}
     <div class="grid grid-cols-[minmax(0,1fr)] gap-3 pt-1 lg:pt-2">
-      <div id="variant-unavailable-query-notice" data-sx-buy="unavailable-notice" class="hidden rounded-control border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive" role="alert"></div>
+      <div id="variant-unavailable-query-notice" data-sx-buy="unavailable-notice" class="hidden rounded-control border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm font-normal text-destructive" role="alert"></div>
 
       {showPart("options") && <BuyFormOptions groups={optionGroups} layout={optionsLayout} />}
 
       {customizationUnavailable ? (
-        <p id="product-customization-unavailable" data-purchase-blocked data-sx-buy="blocked" class="rounded-control border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive" role="alert">{pageCopy.customizationUnavailableText}</p>
+        <p id="product-customization-unavailable" data-purchase-blocked data-sx-buy="blocked" class="rounded-control border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm font-normal text-destructive" role="alert">{pageCopy.customizationUnavailableText}</p>
       ) : onlinePaymentUnavailable ? (
-        <p id="product-online-payment-unavailable" data-purchase-blocked data-sx-buy="blocked" class="rounded-control border border-border bg-muted px-3 py-2 text-sm font-medium text-foreground" role="status">{pageCopy.onlinePaymentRequiredText}</p>
+        <p id="product-online-payment-unavailable" data-purchase-blocked data-sx-buy="blocked" class="rounded-control border border-border bg-muted px-3 py-2 text-sm font-normal text-foreground" role="status">{pageCopy.onlinePaymentRequiredText}</p>
       ) : deliveryUnavailable ? (
-        <p id="product-delivery-unavailable" data-purchase-blocked data-sx-buy="blocked" class="rounded-control border border-border bg-muted px-3 py-2 text-sm font-medium text-foreground" role="status">
+        <p id="product-delivery-unavailable" data-purchase-blocked data-sx-buy="blocked" class="rounded-control border border-border bg-muted px-3 py-2 text-sm font-normal text-foreground" role="status">
           {deliveryUnavailableText ?? pageCopy.deliveryUnavailableText}
           {deliveryPreviewHint && <span class="mt-1 block font-normal text-muted-foreground" data-merchant-hint>{catalogCopy(language).delivery.setupHint}</span>}
         </p>
       ) : giftCardOnly ? (
-        <p id="product-gift-card-only" class="rounded-control border border-border bg-muted px-3 py-2 text-sm font-medium text-foreground" role="status">{pageCopy.giftCardPaysText}</p>
+        <p id="product-gift-card-only" class="rounded-control border border-border bg-muted px-3 py-2 text-sm font-normal text-foreground" role="status">{pageCopy.giftCardPaysText}</p>
       ) : null}
 
       {showPart("inputs") && <BuyFormInputs {...formInputs} />}
@@ -493,7 +493,7 @@ function optionAriaLabel(
       {noScriptVariants.length > 0 ? (
         <noscript>
           <style is:inline>.variant-option-panels{display:none}</style>
-          <label for="product-variant-noscript" class="mb-1 block text-sm font-medium text-foreground">{options.map((option) => option.name).join(" / ")}</label>
+          <label for="product-variant-noscript" class="mb-1 block text-sm font-semibold text-foreground">{options.map((option) => option.name).join(" / ")}</label>
           <select id="product-variant-noscript" name={BUY_FORM_VARIANT_FIELDS.picker} form={buyFormId} class="block h-11 w-full rounded-control border border-input bg-background px-3 text-base text-foreground">
             {noScriptVariants.map((variant) => (
               <option value={variant.id} selected={variant.id === initialSelectedVariant?.id}>{variant.label}</option>
@@ -515,7 +515,7 @@ function optionAriaLabel(
       {/* Nothing sells: the stock line says so, and the one button leads on. */}
       {allSoldOut && (
         <div data-product-sold-out>
-          <a href={similarHref} class="flex min-h-12 items-center justify-center rounded-button border border-primary bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{soldOutLink}</a>
+          <a href={similarHref} class="flex min-h-12 items-center justify-center rounded-button border border-primary bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{soldOutLink}</a>
         </div>
       )}
       </div>
@@ -548,9 +548,9 @@ function optionAriaLabel(
     border-width: 1px;
     padding-inline: calc(var(--spacing) * 3);
     font-size: var(--theme-text-small);
-    line-height: 1.4;
-    --tw-font-weight: 500;
-    font-weight: 500;
+    line-height: var(--theme-line-small);
+    --tw-font-weight: 400;
+    font-weight: 400;
     transition-property: color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, --tw-gradient-from, --tw-gradient-via, --tw-gradient-to;
     transition-timing-function: var(--theme-ease);
     transition-duration: var(--theme-duration-base);

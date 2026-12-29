@@ -147,7 +147,7 @@ export interface StorefrontThemeSaveOptions {
  * Every check a save runs on a theme document, in order: the strict schema
  * (structure), the write policy (`storefrontThemeDocumentPolicyIssues`:
  * palette contrast for each colour set buyers can see, the muted and error
- * colours, the page paint, dark colours where a scheme shows them), the
+ * colours, dark colours where a scheme shows them), the
  * translations against their places' limits, the app files it names (its own
  * app's only), the private pages compiled
  * against the document's palettes and its own app (arrangements, tokens,

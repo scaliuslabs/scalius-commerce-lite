@@ -20,7 +20,7 @@ export function StoreContactLine({ links, label, className = "text-sm text-muted
           <a
             href={link.href}
             data-store-contact-link={link.kind}
-            className={`font-medium text-primary hover:underline${link.kind === "email" ? " break-all" : ""}`}
+            className={`font-normal text-primary hover:underline${link.kind === "email" ? " break-all" : ""}`}
             {...(link.kind === "whatsapp" ? { target: "_blank", rel: "noopener noreferrer" } : {})}
           >
             {link.label}

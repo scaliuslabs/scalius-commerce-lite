@@ -375,7 +375,7 @@ export function enhanceShippingMethods(
     if (retry) {
       const button = document.createElement("button");
       button.type = "button";
-      button.className = "ms-1 font-medium underline underline-offset-2";
+      button.className = "ms-1 font-normal underline underline-offset-2";
       button.textContent = copy.retryText;
       button.addEventListener("click", () => void load(true), { signal: options.signal });
       note.append(" ", button);
@@ -480,7 +480,7 @@ export function enhanceShippingMethods(
       head.className = "flex items-start justify-between gap-2";
       const name = document.createElement("span");
       // A pickup point's or a method's whole name, wrapped: cut at the fee it once read "Gulshan sh…".
-      name.className = "min-w-0 text-sm font-medium leading-snug text-foreground [overflow-wrap:anywhere]";
+      name.className = "min-w-0 text-sm font-normal text-foreground [overflow-wrap:anywhere]";
       name.dataset.rateName = "";
       name.textContent = rate.name;
       const fee = document.createElement("span");

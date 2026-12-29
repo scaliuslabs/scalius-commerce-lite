@@ -53,7 +53,7 @@ function paginationItems(currentPage: number, pageCount: number): (number | "…
             aria-label={copy.page(formatCount(item))}
             aria-current={page === item ? "page" : undefined}
             class:list={[
-              "inline-flex h-11 min-w-11 items-center justify-center rounded-button border text-sm font-medium transition-colors",
+              "inline-flex h-11 min-w-11 items-center justify-center rounded-button border text-sm font-semibold transition-colors",
               page === item
                 ? "border-primary bg-primary text-primary-foreground"
                 : "border-border text-foreground hover:bg-muted max-[389px]:hidden",

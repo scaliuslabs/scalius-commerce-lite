@@ -148,8 +148,7 @@ type StyleChange = { tokens?: Partial<StyleTokens>; blocks?: Partial<BlocksSpec>
  */
 const DEPARTMENT: Look = {
   tokens: {
-    typography: "retail", typeScale: "standard", headingCase: "sentence", density: "compact",
-    radius: "subtle", buttonShape: "radius", surface: "hairline", imageRatio: "auto", imageFit: "contain", headerTone: "light",
+    typography: "plain", radius: "soft", grid: "shelf", cardSize: "normal", imageRatio: "auto", headerTone: "light",
   },
   blocks: {
     topBar: "utility",
@@ -183,8 +182,7 @@ const DEPARTMENT: Look = {
  */
 const BOUTIQUE: Look = {
   tokens: {
-    typography: "editorial", typeScale: "display", headingCase: "sentence", density: "airy",
-    radius: "square", buttonShape: "radius", surface: "flat", imageRatio: "auto", imageFit: "contain", headerTone: "light",
+    typography: "modern", radius: "sharp", grid: "wall", cardSize: "normal", imageRatio: "auto", headerTone: "light",
   },
   blocks: {
     topBar: "announcement",
@@ -220,8 +218,7 @@ const BOUTIQUE: Look = {
  */
 const ONE_PRODUCT: Look = {
   tokens: {
-    typography: "bilingual", typeScale: "display", headingCase: "sentence", density: "comfortable",
-    radius: "rounded", buttonShape: "radius", surface: "flat", imageRatio: "auto", imageFit: "contain", headerTone: "light",
+    typography: "poster", radius: "soft", grid: "shelf", cardSize: "normal", imageRatio: "auto", headerTone: "light",
   },
   blocks: {
     topBar: "announcement",
@@ -257,7 +254,7 @@ const STYLES: Readonly<Record<StorefrontStyleId, StyleChange>> = {
   ink: {},
   // Groceries: photos shown whole, one tap adds, and a bar under the thumb with the cart in it.
   grocer: {
-    tokens: { typography: "fresh", radius: "rounded", surface: "flat" },
+    tokens: { radius: "round", grid: "basket" },
     blocks: {
       navigation: { source: "menu+tree", maxTopItems: 12 },
       desktopNav: ["sticky-category-bar", { flyouts: "cascading" }],
@@ -274,7 +271,7 @@ const STYLES: Readonly<Record<StorefrontStyleId, StyleChange>> = {
   },
   // Electronics: a dark header, the key facts on the card and in a table, instalments and models side by side.
   signal: {
-    tokens: { typography: "market", headerTone: "dark" },
+    tokens: { headerTone: "dark" },
     blocks: {
       header: ["search-first", { search: "scoped", rowTone: "header", cartTotal: false }],
       card: { facts: "key-specs", action: "full" },
@@ -292,15 +289,15 @@ const STYLES: Readonly<Record<StorefrontStyleId, StyleChange>> = {
   // A quiet brand: a thin serif over linen.
   linen: {},
   // Beauty: a soft display serif, round buttons.
-  blush: { tokens: { typography: "beauty", radius: "rounded", buttonShape: "pill" } },
+  blush: { tokens: { radius: "round" } },
   // Craft: a Garamond over hand-made paper.
-  loom: { tokens: { typography: "heritage", radius: "subtle" } },
+  loom: { tokens: { radius: "soft" } },
   // After dark: one precise grotesque, large.
-  midnight: { tokens: { typography: "tech" } },
+  midnight: {},
   // A sheet of paper: one book face for Bangla and English.
   paper: {},
   // Loud and plain.
-  bold: { tokens: { typography: "market", radius: "subtle" } },
+  bold: {},
 };
 
 function template(style: StorefrontStyleId): StorefrontTemplate {

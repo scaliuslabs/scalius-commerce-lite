@@ -21,7 +21,7 @@ const { label, links, class: className, inline = false } = Astro.props;
         href={link.href}
         aria-current={link.active ? "true" : undefined}
         class:list={[
-          "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-4 text-sm font-medium transition-colors lg:min-h-9",
+          "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-4 text-sm font-normal transition-colors lg:min-h-9",
           link.active
             ? "border-foreground bg-foreground text-background hover:opacity-90"
             : "border-border bg-background text-foreground hover:border-foreground/40 hover:bg-muted",

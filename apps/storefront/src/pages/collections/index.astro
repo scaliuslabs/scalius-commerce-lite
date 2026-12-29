@@ -56,7 +56,7 @@ const letter = (name: string) => {
   </Fragment>
 
   <div class="mx-auto w-full max-w-7xl px-4 pb-12 pt-4 sm:px-6 lg:px-8">
-    <nav aria-label={catalog.breadcrumb.label} class="text-xs text-muted-foreground">
+    <nav aria-label={catalog.breadcrumb.label} class="text-sm text-muted-foreground">
       <ol class="flex flex-wrap gap-1.5">
         <li><a href="/" class="hover:text-foreground hover:underline">{catalog.breadcrumb.home}</a></li>
         <li aria-hidden="true">/</li>
@@ -78,7 +78,7 @@ const letter = (name: string) => {
       <ul class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 md:gap-4">
         {collections.map((collection, index) => (
           <li>
-            <a href={hrefOf(collection)} class="group flex h-full flex-col overflow-hidden rounded-card border border-border bg-card text-card-foreground transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+            <a href={hrefOf(collection)} class="group flex h-full flex-col overflow-hidden rounded-card border border-border bg-background text-foreground transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
               <span class="grid aspect-square w-full place-items-center overflow-hidden bg-muted" aria-hidden="true">
                 {collection.imageUrl ? (
                   <img
@@ -97,8 +97,8 @@ const letter = (name: string) => {
                 )}
               </span>
               <span class="flex flex-1 flex-col gap-0.5 p-3">
-                <span class="line-clamp-2 text-sm font-semibold leading-snug text-foreground [overflow-wrap:anywhere] md:text-base">{collection.name}</span>
-                <span class="text-xs text-muted-foreground md:text-sm">{countText(collection.productCount)}</span>
+                <span class="line-clamp-2 text-sm font-semibold text-foreground [overflow-wrap:anywhere] md:text-base">{collection.name}</span>
+                <span class="text-sm text-muted-foreground">{countText(collection.productCount)}</span>
               </span>
             </a>
           </li>

@@ -44,14 +44,12 @@ import {
 import { STOREFRONT_SECTION_REGISTRY, storefrontVisibleSection, type StorefrontSection } from "./sections";
 import { STOREFRONT_PAGE_TEMPLATES, type StorefrontPageTemplateValue } from "./pages";
 import {
-  STOREFRONT_DENSITY_SPECS,
-  type StorefrontDensity,
-  type StorefrontDensitySpec,
-  type StorefrontImageFit,
-  type StorefrontThemeSurface,
+  storefrontThemePhotoFrame,
+  type StorefrontCardSize,
+  type StorefrontGridId,
   type StorefrontThemeTokens,
 } from "./tokens";
-import { storefrontPhotoFrame, type StorefrontPhotoFrame } from "./photo-frame";
+import type { StorefrontPhotoFrame } from "./photo-frame";
 
 export interface ResolvedStorefrontBlock {
   /** The variant that renders for this store. */
@@ -110,14 +108,13 @@ export interface ResolvedStorefrontThemeLayout {
   navigation: StorefrontNavigationRenderer;
   mobileNavigation: StorefrontMobileNavigationRenderer;
   footer: StorefrontFooterRenderer;
-  /** The card's settings with the tokens it draws its photo and surface with. */
+  /** The card's settings with the frame it draws its photo in. */
   productCard: StorefrontCardRenderer & {
     imageRatio: StorefrontPhotoFrame;
-    imageFit: StorefrontImageFit;
-    surface: StorefrontThemeSurface;
   };
-  density: StorefrontDensity;
-  grid: StorefrontDensitySpec;
+  /** How products stand (tokens.ts `STOREFRONT_GRIDS`) and the merchant's size for them. */
+  grid: StorefrontGridId;
+  cardSize: StorefrontCardSize;
   productPage: StorefrontGalleryRenderer;
   /** The buy box's look (null: today's classic) and its EMI and WhatsApp strips. */
   buyBox: StorefrontBuyBoxRenderer;
@@ -361,9 +358,9 @@ export function resolveStorefrontTheme(document: StorefrontThemeDocument, shape:
       navigation: renders<StorefrontNavigationRenderer>("desktopNav", resolved.desktopNav),
       mobileNavigation: renders<StorefrontMobileNavigationRenderer>("mobileNav", resolved.mobileNav),
       footer: renders<StorefrontFooterRenderer>("footer", resolved.footer),
-      productCard: { ...card, imageRatio: storefrontPhotoFrame(tokens.imageRatio), imageFit: tokens.imageFit, surface: tokens.surface },
-      density: tokens.density,
-      grid: STOREFRONT_DENSITY_SPECS[tokens.density],
+      productCard: { ...card, imageRatio: storefrontThemePhotoFrame(tokens) },
+      grid: tokens.grid,
+      cardSize: tokens.cardSize,
       productPage: renders<StorefrontGalleryRenderer>("gallery", resolved.gallery),
       // The EMI line needs the store's EMI plans (Settings -> EMI).
       buyBox: { ...buyBox, emi: buyBox.emi && facts.hasEmiPlans },

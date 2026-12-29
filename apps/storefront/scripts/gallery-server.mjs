@@ -337,11 +337,11 @@ export async function startStorefrontGallery({ port = DEFAULT_GALLERY_PORT, host
         const base = body.noor ? noorTheme(structuredClone(found)) : found;
         const colors = reference ? { ...reference.REFERENCE_LIGHT_PALETTE } : body.palette && shared.STOREFRONT_THEME_PALETTES[body.palette] ? { ...shared.STOREFRONT_THEME_PALETTES[body.palette] } : base.tokens.colors;
         const darkColors = reference ? { ...reference.REFERENCE_PALETTE } : shared.storefrontDarkPalette(colors);
-        // `style`: the theme's Style corners (Theme -> Style: `radius` for surfaces and fields, `buttonShape` for buttons).
+        // `style`: the theme's Style corners (Theme -> Style: `radius`).
         // The reference's other theme tokens (its page paint, Style corners and type) as its release ships them; the case's scheme rules.
         // Its release wrote them at version 16: read as the store reads that document.
         const { colorScheme: _scheme, colorSchemeToggle: _toggle, ...referenceTokens } = reference ? shared.upgradeStorefrontThemeDocument({ version: 16, tokens: { ...reference.REFERENCE_THEME_TOKENS } }).tokens : {};
-        let tokens = { ...base.tokens, ...structuredClone(referenceTokens), colors, colorScheme: body.scheme ?? "system", colorSchemeToggle: body.toggle === true, darkColors, ...(body.paint ? { pagePaint: body.paint } : {}), ...(body.style?.radius ? { radius: body.style.radius } : {}), ...(body.style?.buttonShape ? { buttonShape: body.style.buttonShape } : {}) };
+        let tokens = { ...base.tokens, ...structuredClone(referenceTokens), colors, colorScheme: body.scheme ?? "system", colorSchemeToggle: body.toggle === true, darkColors, ...(body.style?.radius ? { radius: body.style.radius } : {}) };
         // A colour set a store saved at version 14 (`saved`): its colours and made dark colours kept the action
         // colour as their focus ring. Read as the store reads a stored document.
         if (body.saved === true) {
@@ -353,8 +353,6 @@ export async function startStorefrontGallery({ port = DEFAULT_GALLERY_PORT, host
           if (!read.ok) return sendJson(response, 400, { error: "The saved colour set did not read." });
           tokens = read.document.tokens;
         }
-        // A page paint the palette cannot read on is dropped by a save: a case that asks for one names a readable paint.
-        if (body.paint && !shared.storefrontTokensWithReadablePaint(tokens).pagePaint) return sendJson(response, 400, { error: "The page paint does not read on this palette." });
         // The phone tab bar (`tabs`: the theme's bottom-tabs phone navigation; the reference's own under `reference`).
         // The reference's own bar where it has one: the real theme's tabs and words.
         const mobileNav = reference?.REFERENCE_MOBILE_NAV ? structuredClone(reference.REFERENCE_MOBILE_NAV) : body.tabs === true ? { variant: "bottom-tabs", settings: { tabs: [{ kind: "home" }, { kind: "categories" }, { kind: "offers" }, { kind: "account" }], drawer: "accordion" } } : null;

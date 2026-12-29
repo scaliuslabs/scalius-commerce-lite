@@ -160,7 +160,7 @@ if (minPrice || maxPrice) {
       {appliedFilters.map((filter) => (
         <a
           href={filter.href}
-          class="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full lg:min-h-9 border border-border bg-background px-3 py-1.5 text-sm font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-muted"
+          class="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full lg:min-h-9 border border-border bg-background px-3 py-1.5 text-sm font-normal text-foreground transition-colors hover:border-primary/40 hover:bg-muted"
           aria-label={copy.filters.remove(filter.label)}
         >
           <span>{filter.label}</span>
@@ -170,7 +170,7 @@ if (minPrice || maxPrice) {
       {appliedFilters.length > 1 && (
         <a
           href={resetPath}
-          class="inline-flex min-h-9 shrink-0 items-center px-1 text-sm font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+          class="inline-flex min-h-9 shrink-0 items-center px-1 text-sm font-normal text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
         >
           {copy.filters.clearAll}
         </a>

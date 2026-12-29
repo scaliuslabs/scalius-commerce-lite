@@ -180,7 +180,7 @@ const fieldClass =
 const primaryButton =
   "inline-flex min-h-11 w-full items-center justify-center rounded-card bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover";
 const secondaryButton =
-  "inline-flex min-h-11 w-full items-center justify-center rounded-card border border-border bg-background px-4 text-start text-sm font-medium text-foreground transition-colors hover:bg-muted";
+  "inline-flex min-h-11 w-full items-center justify-center rounded-card border border-border bg-background px-4 text-start text-sm font-normal text-foreground transition-colors hover:bg-muted";
 const invalid = (field: "reference" | "contact" | "code", errorId: string) => fieldErrors[field]
   ? { "aria-invalid": "true" as const, "aria-describedby": errorId }
   : {};
@@ -206,20 +206,20 @@ const invalid = (field: "reference" | "contact" | "code", errorId: string) => fi
             {placedAt && (
               <div>
                 <dt class="text-muted-foreground">{copy.orderReceiptPlacedText}</dt>
-                <dd class="font-medium text-foreground">{placedAt}</dd>
+                <dd class="font-normal text-foreground">{placedAt}</dd>
               </div>
             )}
             <div>
               <dt class="text-muted-foreground">{copy.orderReceiptStatusText}</dt>
-              <dd class="font-medium text-foreground">{statusLabel}</dd>
+              <dd class="font-normal text-foreground">{statusLabel}</dd>
             </div>
             <div>
               <dt class="text-muted-foreground">{copy.orderReceiptPaymentStatusText}</dt>
-              <dd class="font-medium text-foreground">{paymentStatusLabel}</dd>
+              <dd class="font-normal text-foreground">{paymentStatusLabel}</dd>
             </div>
             <div>
               <dt class="text-muted-foreground">{copy.orderReceiptDeliveryText}</dt>
-              <dd class="font-medium text-foreground">{status.shippingMethodName ?? "—"}</dd>
+              <dd class="font-normal text-foreground">{status.shippingMethodName ?? "—"}</dd>
             </div>
           </dl>
 
@@ -243,7 +243,7 @@ const invalid = (field: "reference" | "contact" | "code", errorId: string) => fi
                 <li class="flex items-center gap-3 py-3">
                   <img src={item.productImage || PRODUCT_IMAGE_FALLBACK} alt="" width="56" height="56" loading="lazy" class="h-14 w-14 shrink-0 rounded-card border border-border object-cover" />
                   <span class="min-w-0 flex-1 text-sm">
-                    <span class="block font-medium text-foreground">{item.productName}</span>
+                    <span class="block font-normal text-foreground">{item.productName}</span>
                     {item.variantLabel && <span class="block text-muted-foreground">{item.variantLabel}</span>}
                     <span class="block text-muted-foreground">{checkoutText(copy.orderReceiptQuantityText, { quantity: formatCount(item.quantity) })}</span>
                   </span>
@@ -304,7 +304,7 @@ const invalid = (field: "reference" | "contact" | "code", errorId: string) => fi
             )}
           </section>
           <p class="mt-6 text-center text-sm">
-            <a href="/track-order" class="font-medium text-primary underline-offset-4 hover:underline">{copy.trackOrderAnotherOrderText}</a>
+            <a href="/track-order" class="font-normal text-primary underline-offset-4 hover:underline">{copy.trackOrderAnotherOrderText}</a>
           </p>
         </>
       ) : codeStep ? (
@@ -318,13 +318,13 @@ const invalid = (field: "reference" | "contact" | "code", errorId: string) => fi
             {channel && <input type="hidden" name="channel" value={channel} />}
             <p aria-live="polite" class={`text-sm ${failed ? "text-destructive" : "text-muted-foreground"}`}>{message}</p>
             <div class="grid gap-2">
-              <label for="trackOrderCode" class="text-sm font-medium text-foreground">{copy.paymentRecoveryVerificationCodeText}</label>
-              <input id="trackOrderCode" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9০-৯]*" maxlength="6" autofocus class={`${fieldClass} font-mono tracking-[0.3em]`} {...invalid("code", "trackOrderCodeError")} />
+              <label for="trackOrderCode" class="text-sm font-semibold text-foreground">{copy.paymentRecoveryVerificationCodeText}</label>
+              <input id="trackOrderCode" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9০-৯]*" maxlength="6" autofocus class={`${fieldClass} font-mono`} {...invalid("code", "trackOrderCodeError")} />
               <p id="trackOrderCodeError" class="text-sm text-destructive" hidden={!fieldErrors.code}>{fieldErrors.code}</p>
             </div>
             <StoreContact layoutData={layoutData} hidden={!needsStoreContact} label={copy.storeContactLabelText} />
             <button type="submit" name="intent" value="verify" class={primaryButton}>{copy.orderReceiptViewOrderText}</button>
-            <button type="submit" name="intent" value="send" class="inline-flex min-h-11 w-full items-center justify-center rounded-button px-4 text-sm font-medium text-foreground underline-offset-4 hover:underline">
+            <button type="submit" name="intent" value="send" class="inline-flex min-h-11 w-full items-center justify-center rounded-button px-4 text-sm font-semibold text-foreground underline-offset-4 hover:underline">
               {copy.orderCodeSendNewText}
             </button>
           </form>
@@ -336,12 +336,12 @@ const invalid = (field: "reference" | "contact" | "code", errorId: string) => fi
           <form method="post" action="/track-order" class="mt-6 space-y-4" novalidate>
             <input type="hidden" name="intent" value="find" />
             <div class="grid gap-2">
-              <label for="trackOrderReference" class="text-sm font-medium text-foreground">{copy.orderReceiptOrderNumberText}</label>
+              <label for="trackOrderReference" class="text-sm font-semibold text-foreground">{copy.orderReceiptOrderNumberText}</label>
               <input id="trackOrderReference" name="reference" value={reference} placeholder="#1001" autocomplete="off" required maxlength="40" autofocus class={fieldClass} {...invalid("reference", "trackOrderReferenceError")} />
               <p id="trackOrderReferenceError" class="text-sm text-destructive" hidden={!fieldErrors.reference}>{fieldErrors.reference}</p>
             </div>
             <div class="grid gap-2">
-              <label for="trackOrderContact" class="text-sm font-medium text-foreground">{copy.trackOrderContactLabelText}</label>
+              <label for="trackOrderContact" class="text-sm font-semibold text-foreground">{copy.trackOrderContactLabelText}</label>
               <input id="trackOrderContact" name="contact" value={contact} autocomplete="off" autocapitalize="none" required maxlength="254" class={fieldClass} {...invalid("contact", "trackOrderContactError")} />
               <p id="trackOrderContactError" class="text-sm text-destructive" hidden={!fieldErrors.contact}>{fieldErrors.contact}</p>
             </div>

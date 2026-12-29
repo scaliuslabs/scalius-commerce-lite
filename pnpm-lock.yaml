@@ -9,31 +9,19 @@ catalogs:
     '@cloudflare/workers-types':
       specifier: 5.20261208.1
       version: 5.20261208.1
-    '@fontsource-variable/cormorant-garamond':
-      specifier: ^5.3.0
-      version: 5.3.0
-    '@fontsource-variable/dm-sans':
-      specifier: ^5.3.0
-      version: 5.3.0
     '@fontsource-variable/inter':
       specifier: 5.3.0
       version: 5.3.0
     '@fontsource-variable/noto-sans-bengali':
       specifier: 5.3.0
       version: 5.3.0
-    '@fontsource-variable/noto-serif-bengali':
+    '@fontsource/anek-bangla':
       specifier: ^5.3.0
-      version: 5.3.0
-    '@fontsource-variable/nunito-sans':
+      version: 5.3.1
+    '@fontsource/figtree':
       specifier: ^5.3.0
-      version: 5.3.0
-    '@fontsource/dm-serif-display':
-      specifier: ^5.3.0
-      version: 5.3.0
+      version: 5.3.1
     '@fontsource/hind-siliguri':
-      specifier: ^5.3.0
-      version: 5.3.0
-    '@fontsource/instrument-serif':
       specifier: ^5.3.0
       version: 5.3.0
     '@fontsource/tiro-bangla':
@@ -240,31 +228,19 @@ importers:
       '@dnd-kit/utilities':
         specifier: ^3.2.2
         version: 3.2.2(react@19.2.8)
-      '@fontsource-variable/cormorant-garamond':
-        specifier: 'catalog:'
-        version: 5.3.0
-      '@fontsource-variable/dm-sans':
-        specifier: 'catalog:'
-        version: 5.3.0
       '@fontsource-variable/inter':
         specifier: 'catalog:'
         version: 5.3.0
       '@fontsource-variable/noto-sans-bengali':
         specifier: 'catalog:'
         version: 5.3.0
-      '@fontsource-variable/noto-serif-bengali':
+      '@fontsource/anek-bangla':
         specifier: 'catalog:'
-        version: 5.3.0
-      '@fontsource-variable/nunito-sans':
+        version: 5.3.1
+      '@fontsource/figtree':
         specifier: 'catalog:'
-        version: 5.3.0
-      '@fontsource/dm-serif-display':
-        specifier: 'catalog:'
-        version: 5.3.0
+        version: 5.3.1
       '@fontsource/hind-siliguri':
-        specifier: 'catalog:'
-        version: 5.3.0
-      '@fontsource/instrument-serif':
         specifier: 'catalog:'
         version: 5.3.0
       '@fontsource/tiro-bangla':
@@ -515,31 +491,13 @@ importers:
       '@astrojs/runtime':
         specifier: ^0.1.4
         version: 0.1.4
-      '@fontsource-variable/cormorant-garamond':
+      '@fontsource/anek-bangla':
         specifier: 'catalog:'
-        version: 5.3.0
-      '@fontsource-variable/dm-sans':
+        version: 5.3.1
+      '@fontsource/figtree':
         specifier: 'catalog:'
-        version: 5.3.0
-      '@fontsource-variable/inter':
-        specifier: 'catalog:'
-        version: 5.3.0
-      '@fontsource-variable/noto-sans-bengali':
-        specifier: 'catalog:'
-        version: 5.3.0
-      '@fontsource-variable/noto-serif-bengali':
-        specifier: 'catalog:'
-        version: 5.3.0
-      '@fontsource-variable/nunito-sans':
-        specifier: 'catalog:'
-        version: 5.3.0
-      '@fontsource/dm-serif-display':
-        specifier: 'catalog:'
-        version: 5.3.0
+        version: 5.3.1
       '@fontsource/hind-siliguri':
-        specifier: 'catalog:'
-        version: 5.3.0
-      '@fontsource/instrument-serif':
         specifier: 'catalog:'
         version: 5.3.0
       '@fontsource/tiro-bangla':
@@ -1620,32 +1578,20 @@ packages:
   '@floating-ui/utils@0.2.12':
     resolution: {integrity: sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww==}
 
-  '@fontsource-variable/cormorant-garamond@5.3.0':
-    resolution: {integrity: sha512-rgZJ/5w3hi60swAPnrOXpZf5wEH6NTrvm4H8D9Y4b1QIFUqlX14eM3QTMU/eAznjfh0eXpO1QUqsFhiy58aoMg==}
-
-  '@fontsource-variable/dm-sans@5.3.0':
-    resolution: {integrity: sha512-BpUG5bqePiDFMBM4ZtLSlPdAIOM990uB1dlXzIf4aw21yQR7BmykedLXXXMqGWsR18aMLOsbWccwJNh3ztTQaA==}
-
   '@fontsource-variable/inter@5.3.0':
     resolution: {integrity: sha512-OupL48va4JNofb97w6NYeF9S7W/kHNKM0Er8Dem5nqi4jeOLrVJDoE8tZEpnMJmtkvNbB1EIPPwHcdkF6b1oUA==}
 
   '@fontsource-variable/noto-sans-bengali@5.3.0':
     resolution: {integrity: sha512-035m0mzOcsVC1GHFH1ioeXjIFqVhuflGvnn8Xvr6esaZlGErNe1d+Jx2sEN/2WGPhjrT+5wwKPPSO8rbBeQo3w==}
 
-  '@fontsource-variable/noto-serif-bengali@5.3.0':
-    resolution: {integrity: sha512-YD4G49G5tXgNLbiKB/kQ6d3UJG9J64X5xFI2GozQUNBTqTo5r7NyIxoN7lU/GeKIU2j55lQefnvLvT3Pw7Yqfg==}
+  '@fontsource/anek-bangla@5.3.1':
+    resolution: {integrity: sha512-yTe2BKBTF6Ke3G4EnknQsQwNGA+OITDdl5bfkbQ6GExTC6tdUqCuQRfIy4hwhJea7V8lYyogc2BAj4TVL8O8kg==}
 
-  '@fontsource-variable/nunito-sans@5.3.0':
-    resolution: {integrity: sha512-Vk1PSfckNDwgw2yGcsvJP3o/0zEW8Rp6KzbD8Ql/6iRHQshnhhAjt+cSIfAUyp5vQuSlleGHFW2LfYaaex0diw==}
-
-  '@fontsource/dm-serif-display@5.3.0':
-    resolution: {integrity: sha512-ecRclUcYeto9fB7ghkB36H4MtUoaUYFjjornWYYeLCMHzaWEDPk2kIWgZOq0mKBNRxclRSieKcFeLonlMYDTKg==}
+  '@fontsource/figtree@5.3.1':
+    resolution: {integrity: sha512-gFL+iWf8pq4tHWaeRzPyQlZZF/0hqDOUhkg1y+6pRmVFmOUGn7GqasNFTmlWoiolxzAvEVjUdHD39Qio8zcK8Q==}
 
   '@fontsource/hind-siliguri@5.3.0':
     resolution: {integrity: sha512-jTxXVXLTUYpiCqQ8zGzX9gK4pHkJ6nOn05nKqFjPEpqf3VY6gGREKAIvHfHprE/6N4ittSudnHsMPT10QQfgtw==}
-
-  '@fontsource/instrument-serif@5.3.0':
-    resolution: {integrity: sha512-mDiaIg0u67sYV59fie92Wz4sM8UiVlbL7fLxnFPCKkX15DMASEnQTREbaP5S5/3DCcsoAOcQ0sV9E4AeY4QqYQ==}
 
   '@fontsource/tiro-bangla@5.3.1':
     resolution: {integrity: sha512-YglSSNeciu9ok6Ovy8fKdb6INVr4JCKPeRMHpCOXPGTW1NvLANnmR3T29r00ZdxZLkCnqPy1eYkuqSSnoSSXUQ==}
@@ -7338,23 +7284,15 @@ snapshots:
 
   '@floating-ui/utils@0.2.12': {}
 
-  '@fontsource-variable/cormorant-garamond@5.3.0': {}
-
-  '@fontsource-variable/dm-sans@5.3.0': {}
-
   '@fontsource-variable/inter@5.3.0': {}
 
   '@fontsource-variable/noto-sans-bengali@5.3.0': {}
 
-  '@fontsource-variable/noto-serif-bengali@5.3.0': {}
+  '@fontsource/anek-bangla@5.3.1': {}
 
-  '@fontsource-variable/nunito-sans@5.3.0': {}
-
-  '@fontsource/dm-serif-display@5.3.0': {}
+  '@fontsource/figtree@5.3.1': {}
 
   '@fontsource/hind-siliguri@5.3.0': {}
-
-  '@fontsource/instrument-serif@5.3.0': {}
 
   '@fontsource/tiro-bangla@5.3.1': {}
 

@@ -75,7 +75,7 @@ const surfaceTone = marketplaceDirectory ? "header" : typeof tone === "string" ?
 const model = footerModel({
   words: footerWords(resolved.blocks.footer.settings),
   logo: brand.footerLogo,
-  darkPagesLogo: footerDarkPagesLogo(theme.tokens, surfaceTone ?? "secondary", brand),
+  darkPagesLogo: footerDarkPagesLogo(theme.tokens, surfaceTone ?? "muted", brand),
   menus,
   storeName,
   storePhone,
@@ -89,7 +89,7 @@ const model = footerModel({
 {/* The footer's styles, unless the head linked them (lib/surface-sheets.ts). */}
 <SurfaceSheet surface="footer" />
 <footer
-  class="relative border-t border-border bg-secondary text-secondary-foreground overflow-hidden"
+  class="relative border-t border-border bg-muted text-foreground overflow-hidden"
   data-footer-variant={variant}
   data-footer-tone={surfaceTone === "background" ? "page" : surfaceTone}
   data-footer-marketplace={marketplaceDirectory ? "" : undefined}
@@ -128,7 +128,7 @@ const model = footerModel({
     inset-inline-start: 0;
     inset-inline-end: 0;
     height: 100vh;
-    background-color: var(--secondary);
+    background-color: var(--muted);
     z-index: -20;
   }
 

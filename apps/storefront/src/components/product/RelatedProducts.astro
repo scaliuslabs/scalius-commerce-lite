@@ -43,13 +43,13 @@ const Frame = placed ? "div" : Container;
           {recommendationTitle(recommendations.reason)}
         </h2>
         <div data-recs-part="list">
-          <ProductGrid wholeRows>
+          <ProductGrid count={recommendations.products.length} wholeRows>
             {recommendations.products.map((relatedProduct) => (
               <ProductCard
                 product={relatedProduct}
                 currencySymbol={currencySymbol}
                 currencyCode={currencyCode}
-                maxColumns={4}
+                count={recommendations.products.length}
               />
             ))}
           </ProductGrid>

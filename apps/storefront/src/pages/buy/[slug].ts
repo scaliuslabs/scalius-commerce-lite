@@ -437,7 +437,7 @@ async function checkQuickBuy({
         ${theme ? `<style>${theme.paint.css}</style>` : ""}
         <style>
           body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background-color: var(--muted, #f3f4f6); color: var(--foreground, #1f2937); display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0; padding: 1rem; box-sizing: border-box; }
-          .card { background-color: var(--card, #ffffff); color: var(--card-foreground, #1f2937); border: 1px solid var(--border, #e5e7eb); border-radius: 0.75rem; padding: 2rem; text-align: center; max-width: 320px; width: 100%; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1), 0 4px 6px -2px rgba(0,0,0,0.05); transform: translateY(-20px); opacity: 0; animation: fadeIn 0.5s 0.1s ease-out forwards; }
+          .card { background-color: var(--background, #ffffff); color: var(--foreground, #1f2937); border: 1px solid var(--border, #e5e7eb); border-radius: 0.75rem; padding: 2rem; text-align: center; max-width: 320px; width: 100%; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1), 0 4px 6px -2px rgba(0,0,0,0.05); transform: translateY(-20px); opacity: 0; animation: fadeIn 0.5s 0.1s ease-out forwards; }
           .product-image { width: 80px; height: 80px; border-radius: 0.5rem; object-fit: cover; margin: 0 auto 1rem; border: 1px solid var(--border, #e5e7eb); }
           .product-name { font-weight: 600; margin: 0 0 0.5rem; font-size: 1rem; }
           .status-text { color: var(--muted-foreground, #4b5563); margin: 0 0 1.5rem; font-size: 0.9rem; }

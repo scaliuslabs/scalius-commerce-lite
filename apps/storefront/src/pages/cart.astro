@@ -382,10 +382,10 @@ const submitLabel = codOnly
       ? copy.checkoutUnavailableText
       : copy.continueToPaymentText;
 // One input style for every checkout field.
-const labelClass = "mb-1 block text-sm font-medium text-foreground";
+const labelClass = "mb-1 block text-sm font-normal text-foreground";
 const fieldClass =
   "block h-11 w-full rounded-control border border-input bg-background px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/30 aria-[invalid=true]:border-destructive";
-const errorClass = "mt-1 hidden text-sm font-medium text-destructive";
+const errorClass = "mt-1 hidden text-sm font-normal text-destructive";
 // Settings → Customers: the marketing consent box (unchecked, never required).
 const marketingConsent = marketingConsentCheckbox(checkoutConfig, lang.code);
 // The cart page's own words: Clear cart, the phone summary bar, and the empty cart's categories and popular products.
@@ -518,7 +518,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
         >
           {errorMessage}
           {giftCardPaysInstead && (
-            <a href="/checkout#giftCardSection" class="ms-1 font-medium underline underline-offset-2" data-gift-card-pays-instead>
+            <a href="/checkout#giftCardSection" class="ms-1 font-normal underline underline-offset-2" data-gift-card-pays-instead>
               {giftCopy.giftCardCheckoutStepText}
             </a>
           )}
@@ -575,12 +575,12 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
           aria-controls="orderSummaryBody"
           aria-expanded="false"
           data-part="fold-toggle"
-          class="flex min-h-13 w-full items-center justify-between gap-3 rounded-control border border-border bg-card px-4 py-1 text-start text-sm font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring group-data-[summary=open]:mb-3 lg:hidden group-data-[cart-state=empty]:hidden"
+          class="flex min-h-13 w-full items-center justify-between gap-3 rounded-control border border-border bg-background px-4 py-1 text-start text-sm font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring group-data-[summary=open]:mb-3 lg:hidden group-data-[cart-state=empty]:hidden"
         >
           <span class="flex items-center gap-1.5">
             <span class="group-data-[summary=open]:hidden group-data-cart-needs:hidden">{foldWords.show}</span>
             {/* Lines that need fixing: the cart script's words for them stand here until they are fixed (lib/cart/client.ts). */}
-            <span class="hidden text-xs text-destructive group-data-cart-needs:line-clamp-2 group-data-[summary=open]:hidden!" data-fold-needs></span>
+            <span class="hidden text-sm text-destructive group-data-cart-needs:line-clamp-2 group-data-[summary=open]:hidden!" data-fold-needs></span>
             <span class="hidden group-data-[summary=open]:inline">{foldWords.hide}</span>
             <svg class="size-4 shrink-0 transition-transform group-data-[summary=open]:rotate-180" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
               <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.17l3.71-3.94a.75.75 0 1 1 1.08 1.04l-4.25 4.5a.75.75 0 0 1-1.08 0l-4.25-4.5a.75.75 0 0 1 .02-1.06Z" clip-rule="evenodd" />
@@ -611,7 +611,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
             )}
             <a
               href="/"
-              class="-mx-1 inline-flex min-h-11 items-center gap-1 rounded-button px-1 text-sm font-medium text-foreground underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring group-data-[cart-state=empty]:hidden sm:min-h-9"
+              class="-mx-1 inline-flex min-h-11 items-center gap-1 rounded-button px-1 text-sm font-semibold text-foreground underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring group-data-[cart-state=empty]:hidden sm:min-h-9"
               data-part="lines-continue"
             >
               <Icon name="chevron-left" class="size-4" aria-hidden="true" />
@@ -655,12 +655,12 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
             </svg>
             )}
-            <h2 class="mt-2 type-block text-foreground">{copy.emptyCartText}</h2>
+            <h2 class="mt-2 type-group text-foreground">{copy.emptyCartText}</h2>
             <p class="mt-1 text-sm text-muted-foreground" data-cart-empty-message>{copy.emptyCartDescriptionText}</p>
             <div class="mt-6 flex flex-col items-center justify-center gap-2 sm:flex-row" data-cart-empty-actions>
               <a
                 href="/"
-                class="inline-flex min-h-11 items-center border border-transparent px-5 py-2 text-sm font-medium rounded-button text-primary-foreground bg-primary hover:bg-primary-hover"
+                class="inline-flex min-h-11 items-center border border-transparent px-5 py-2 text-sm font-semibold rounded-button text-primary-foreground bg-primary hover:bg-primary-hover"
                 data-cart-empty-continue
               >
                 <svg class="-ms-1 me-2 h-5 w-5" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
@@ -688,12 +688,12 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
             {itemsRow && (
               <div class="flex justify-between text-sm text-muted-foreground" data-summary-row="items">
                 <span>{itemsRow}</span>
-                <span id="summaryItems" class="font-medium tabular-nums text-foreground">—</span>
+                <span id="summaryItems" class="font-normal tabular-nums text-foreground">—</span>
               </div>
             )}
             <div class="flex justify-between text-sm text-muted-foreground" data-summary-row="subtotal">
               <span>{copy.subtotalText}</span>
-              <span id="subtotal" class="font-medium tabular-nums text-foreground">—</span>
+              <span id="subtotal" class="font-normal tabular-nums text-foreground">—</span>
             </div>
             {/* The apps' add-ons as their own rows ("Protection ৳350"), drawn with the totals: Subtotal and these add up to the cart's subtotal. */}
             <div id="addOnRows" class="space-y-2" hidden></div>
@@ -701,7 +701,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
               {/* A pickup order has no shipping: the row names the pickup. */}
               <span class="group-data-[delivery-mode=pickup]:hidden">{copy.shippingText}</span>
               <span class="hidden group-data-[delivery-mode=pickup]:inline">{copy.deliveryModePickupText}</span>
-              <span id="shippingCost" class="text-end font-medium tabular-nums text-foreground">—</span>
+              <span id="shippingCost" class="text-end font-normal tabular-nums text-foreground">—</span>
               {/* What an unknown price waits for, in place of the dash (the styles below pick it): the city, then the thana. */}
               {shipsToBangladesh && ["city", "zone"].map((level) => <span class="hidden" data-delivery-waits={level}>{level === "city" ? copy.selectCityPlaceholder : copy.selectZonePlaceholder}</span>)}
             </div>
@@ -711,7 +711,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
             <div id="chargeRows" class="space-y-1" data-summary-row="charge" hidden></div>
             <div id="taxRow" data-summary-row="tax" class="hidden flex justify-between gap-3 text-sm text-muted-foreground">
               <span id="taxLabel">{copy.taxText}</span>
-              <span id="taxAmount" class="text-end font-medium tabular-nums text-foreground">—</span>
+              <span id="taxAmount" class="text-end font-normal tabular-nums text-foreground">—</span>
             </div>
 
             <div class="mt-2 border-t border-border pt-2">
@@ -765,7 +765,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
                 painted lines, so it lands without moving them. */}
             <div
               id="cartValidationMessage"
-              class="hidden mt-3 rounded-card border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive"
+              class="hidden mt-3 rounded-card border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm font-normal text-destructive"
               role="alert"
               data-part="summary-validation"
             >
@@ -781,7 +781,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
                   <li>
                     <a
                       href={node.canonicalPath ?? `/categories/${encodeURIComponent(node.slug)}`}
-                      class="flex h-full min-h-11 items-center justify-center rounded-button border border-border bg-card px-3 py-2 text-center text-sm font-medium text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                      class="flex h-full min-h-11 items-center justify-center rounded-button border border-border bg-background px-3 py-2 text-center text-sm font-semibold text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                     >{node.name}</a>
                   </li>
                 ))}
@@ -811,7 +811,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
           id="checkoutFormCard"
           data-part="details-form"
           class:list={[
-            "rounded-card border border-border bg-card p-4 sm:p-5",
+            "rounded-card border border-border bg-background p-4 sm:p-5",
             { hidden: guestsRefused },
           ]}
         >
@@ -849,7 +849,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
                     <button
                       type="button"
                       data-open-auth="sign_in"
-                      class="-my-2 inline-flex min-h-11 items-center rounded-button text-start text-sm font-medium text-foreground underline underline-offset-4 hover:no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                      class="-my-2 inline-flex min-h-11 items-center rounded-button text-start text-sm font-semibold text-foreground underline underline-offset-4 hover:no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                     >{copy.signInPromptText}</button>
                   </div>
                 )}
@@ -970,7 +970,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
 
             {/* A cart that needs delivery in a store that delivers nowhere it sells (shown by the style below). */}
             {!physicalDelivery && (
-              <p class="hidden rounded-card border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive" data-store-not-delivering data-message={noDelivery} role="alert">
+              <p class="hidden rounded-card border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm font-normal text-destructive" data-store-not-delivering data-message={noDelivery} role="alert">
                 {noDelivery}
                 {cartRequestTheme.preview !== null && (
                   <span class="mt-1 block font-normal text-muted-foreground" data-merchant-hint>{catalogCopy(cartRequestTheme.language).delivery.setupHint}</span>
@@ -987,7 +987,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
                       ["delivery", copy.deliveryModeShipText],
                       ["pickup", copy.deliveryModePickupText],
                     ] as const).map(([mode, label]) => (
-                      <label class="flex min-h-11 cursor-pointer items-center gap-2 rounded-card border border-border bg-background px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted/50 has-[:checked]:border-primary has-[:checked]:ring-1 has-[:checked]:ring-primary has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring">
+                      <label class="flex min-h-11 cursor-pointer items-center gap-2 rounded-card border border-border bg-background px-3 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-muted/50 has-[:checked]:border-primary has-[:checked]:ring-1 has-[:checked]:ring-primary has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring">
                         <input
                           type="radio"
                           name="deliveryMode"
@@ -1144,7 +1144,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
               <p
                 id="checkoutFormMessage"
                 data-part="details-errors"
-                class="mb-3 hidden rounded-card border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive"
+                class="mb-3 hidden rounded-card border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm font-normal text-destructive"
                 role="alert"
                 tabindex="-1"
               >
@@ -1159,7 +1159,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
                     type="button"
                     id="giftCardCheckoutStep"
                     hidden
-                    class="-my-2 inline-flex min-h-11 items-center text-start text-sm font-medium text-foreground underline underline-offset-4 hover:no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                    class="-my-2 inline-flex min-h-11 items-center text-start text-sm font-normal text-foreground underline underline-offset-4 hover:no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                   >
                     {giftCopy.giftCardCheckoutStepText}
                   </button>
@@ -1199,10 +1199,10 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
               next step asks a part of it, the button says that part and the rest instead, never the total alone. */}
           <span id="submitButtonTotal" class="tabular-nums group-data-deposit:hidden" hidden><span aria-hidden="true" class="mx-1.5">·</span><span data-amount></span><span class="ms-1.5 hidden group-data-delivery-to-come:inline group-data-[delivery-mode=pickup]:hidden group-data-[delivery-need=none]:hidden">+ {copy.shippingText}</span></span>
           {/* How it is paid here, for the way the order is handed over, and the delivery price in that total. */}
-          <span class="flex basis-full flex-wrap items-baseline justify-center gap-x-1.5 text-xs font-medium" data-dock-facts><span id="submitButtonDue" class="hidden flex-wrap justify-center gap-x-3 text-sm tabular-nums group-data-deposit:flex"></span>{codPlaceable && <span id="cashPaymentNote" hidden={!codOnly}>{copy.cashOnDeliveryText}</span>}<span class="hidden group-data-delivery-to-come:hidden! group-data-deposit:hidden! group-data-[cart-ready=true]:inline group-data-[delivery-need=none]:hidden"><span class="group-data-[delivery-mode=pickup]:hidden">{copy.shippingText}</span><span class="hidden group-data-[delivery-mode=pickup]:inline">{copy.deliveryModePickupText}</span> <span id="submitButtonDelivery" class="tabular-nums"></span></span></span>
+          <span class="flex basis-full flex-wrap items-baseline justify-center gap-x-1.5 text-sm font-normal" data-dock-facts><span id="submitButtonDue" class="hidden flex-wrap justify-center gap-x-3 text-sm tabular-nums group-data-deposit:flex"></span>{codPlaceable && <span id="cashPaymentNote" hidden={!codOnly}>{copy.cashOnDeliveryText}</span>}<span class="hidden group-data-delivery-to-come:hidden! group-data-deposit:hidden! group-data-[cart-ready=true]:inline group-data-[delivery-need=none]:hidden"><span class="group-data-[delivery-mode=pickup]:hidden">{copy.shippingText}</span><span class="hidden group-data-[delivery-mode=pickup]:inline">{copy.deliveryModePickupText}</span> <span id="submitButtonDelivery" class="tabular-nums"></span></span></span>
         </button>
         {/* Why Place order is disabled, in the checkout language (lib/cart/checkout-button-state.ts). */}
-        <p id="submitButtonReason" class="text-center text-sm font-medium text-muted-foreground" hidden={!checkoutUnavailable}>{checkoutUnavailable ? checkoutUnavailableMessage : ""}</p>
+        <p id="submitButtonReason" class="text-center text-sm font-normal text-muted-foreground" hidden={!checkoutUnavailable}>{checkoutUnavailable ? checkoutUnavailableMessage : ""}</p>
         {
           // The store's terms beside Place order when cash is placed here (the payment step draws them beside Pay for
           // every other way): the sentence, or the required box, a field of the form it sits outside of.

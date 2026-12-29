@@ -21,7 +21,6 @@ import {
   storefrontThemeColorsAreDark,
   storefrontDarkPalette,
   storefrontTemplateTheme,
-  storefrontTokensWithReadablePaint,
   type StorefrontThemeColorSet,
   type StorefrontThemeColorKey,
   type StorefrontThemeDocument,
@@ -44,7 +43,7 @@ function channelsHex(channels: readonly number[]): string {
 }
 
 /** The colours no field shows: made from the six fields (fitThemeColors). */
-const SURFACE_TOKENS = ["card", "popover", "secondary", "muted", "border", "input"] as const satisfies readonly StorefrontThemeColorKey[];
+const SURFACE_TOKENS = ["muted", "border", "input"] as const satisfies readonly StorefrontThemeColorKey[];
 
 /**
  * Where `color` sits on the line from `from` to `to` (0 at `from`, 1 at `to`,
@@ -173,8 +172,8 @@ function errorApartFromMuted(muted: string, preferred: string, mutedSurfaces: re
  * Lighter text is placed anew when the page or the text changed from
  * `previous`, surfaces when the page did or the text crossed to the page's
  * other side; otherwise every colour keeps its value while it reads (a
- * darker text leaves the cards as they are), and the field border is redrawn
- * only when the page, the text or the card it shows against changed.
+ * darker text leaves the panels as they are), and the field border is redrawn
+ * only when the page or the text it shows against changed.
  */
 function fitThemeColors(
   colors: Record<StorefrontThemeColorKey, string>,
@@ -182,7 +181,7 @@ function fitThemeColors(
   reference: Record<StorefrontThemeColorKey, string> = previous,
 ): Record<StorefrontThemeColorKey, string> {
   const next = { ...colors };
-  const { background: page, foreground: text, primary } = next;
+  const { background: page, foreground: text } = next;
   const ink = storefrontThemeContrast("#000000", page) >= storefrontThemeContrast("#ffffff", page) ? "#000000" : "#ffffff";
   const lighter = (color: string, than: string) => storefrontThemeLuminance(color) > storefrontThemeLuminance(than);
   // A new text moves the surfaces only when it crosses to the page's other side (or the old pair was too alike to place them by).
@@ -194,19 +193,15 @@ function fitThemeColors(
   if (page !== previous.background || text !== previous.foreground) {
     next["muted-foreground"] = onLine(placeOnLine(reference["muted-foreground"], reference.foreground, reference.background), text, page);
     next.destructive = reference.destructive;
-    next["destructive-foreground"] = reference["destructive-foreground"];
   }
   // Only text that reads on the page is held on the surfaces: an unreadable text colour is its field's problem.
   const onPage = (texts: readonly string[]) => texts.filter((each) => reads(each, page));
-  next.card = untilRead(next.card, onPage([text, primary, ink]), page);
-  next.popover = untilRead(next.popover, onPage([text, primary, ink]), page);
   next.muted = untilRead(next.muted, onPage([text, ink]), page);
-  next.secondary = untilRead(next.secondary, onPage([text, ink]), page);
-  if (page !== previous.background || text !== previous.foreground || next.card !== previous.card) next.input = storefrontThemeFieldBorder(next);
-  const surfaces = [page, next.muted, next.card];
+  if (page !== previous.background || text !== previous.foreground) next.input = storefrontThemeFieldBorder(next);
+  const surfaces = [page, next.muted];
   let muted = readableOn(next["muted-foreground"], surfaces, text);
   if (storefrontThemeChroma(muted) > STOREFRONT_THEME_MAX_MUTED_CHROMA) muted = readableOn(greyLike(muted), surfaces, ink);
-  const errorSurfaces = [page, next.card];
+  const errorSurfaces = [page];
   const apart = (error: string) => storefrontThemeColorDistance(muted, error) >= STOREFRONT_THEME_MIN_MUTED_ERROR_DISTANCE;
   let error = readableOn(next.destructive, errorSurfaces, ink);
   for (let step = 1; step <= 10 && !apart(error); step += 1) error = readableOn(storefrontThemeMix(next.destructive, "#ff0000", step / 10), errorSurfaces, ink);
@@ -216,9 +211,6 @@ function fitThemeColors(
   }
   next["muted-foreground"] = muted;
   next.destructive = error;
-  if (!reads(next["destructive-foreground"], error)) {
-    next["destructive-foreground"] = storefrontThemeContrast("#000000", error) >= storefrontThemeContrast("#ffffff", error) ? "#000000" : "#ffffff";
-  }
   return next;
 }
 
@@ -279,7 +271,7 @@ function withPalette(theme: StorefrontThemeDocument, colors: StorefrontThemeToke
     { ...theme.tokens, colors, colorScheme: "light", darkColors: null, colorSchemeToggle: false },
     theme.tokens,
   );
-  return { ...theme, tokens: storefrontTokensWithReadablePaint(tokens) };
+  return { ...theme, tokens: tokens };
 }
 
 /** The header's colour as buyers see it: the store's own header wears it only when its row is told to, an app's always. */
@@ -319,7 +311,7 @@ export function themeColorFix(theme: StorefrontThemeDocument, role: ColorRole, s
   if (!colors || !troubled(theme)) return null;
   const color = colors[COLOR_ROLE_TOKEN[role]];
   const light = !storefrontThemeColorsAreDark(colors);
-  if (role === "buttons" && light && !storefrontColorIsAction(color, [colors.background, colors.card], colors.foreground)) {
+  if (role === "buttons" && light && !storefrontColorIsAction(color, [colors.background], colors.foreground)) {
     const fixed = setThemeColor(setThemeColor(theme, "highlight", color, set), "buttons", colors.foreground, set);
     if (themeContrastProblems(fixed, set).length === 0) return { kind: "highlight", color, theme: fixed };
   }
@@ -362,6 +354,5 @@ export function setThemeColor(theme: StorefrontThemeDocument, role: ColorRole, v
   const darkColors = set === "colors" && darkColorsFollowColors(theme) && allThemeColorsValid(colors)
     ? storefrontDarkPalette(colors)
     : theme.tokens.darkColors;
-  // A page paint the new colours cannot read on goes (the editor has no paint field to fix it with).
-  return { ...theme, tokens: storefrontTokensWithReadablePaint({ ...theme.tokens, darkColors, [set]: colors }) };
+  return { ...theme, tokens: { ...theme.tokens, darkColors, [set]: colors } };
 }

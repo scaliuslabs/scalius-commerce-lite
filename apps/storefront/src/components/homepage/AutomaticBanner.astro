@@ -61,7 +61,7 @@ const Frame = edge ? "div" : Container;
     justify-content: center;
     gap: 1.5rem;
     order: 2;
-    padding: 1.5rem var(--theme-gutter-phone) 2rem;
+    padding: 1.5rem var(--theme-gutter) 2rem;
   }
 
   .site-root .auto-banner-photo {
@@ -91,7 +91,7 @@ const Frame = edge ? "div" : Container;
 
     /* The words keep the page's own edge, where the logo and the cards start. */
     .site-root .auto-banner[data-edge] .auto-banner-words {
-      padding-inline-start: max(var(--theme-gutter-tablet), calc((100vw - var(--theme-container-width)) / 2 + var(--theme-gutter-desktop)));
+      padding-inline-start: max(var(--theme-gutter), calc((100vw - var(--theme-container-width)) / 2 + var(--theme-gutter)));
     }
 
     .site-root .auto-banner-photo {

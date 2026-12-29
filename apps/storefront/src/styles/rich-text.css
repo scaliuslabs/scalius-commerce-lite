@@ -50,19 +50,19 @@
 .prose {
   max-inline-size: 42.5rem;
   font-size: var(--theme-text-body);
-  line-height: 1.7;
+  line-height: var(--theme-line-body);
 }
 
 .prose :is(h1, h2, h3, h4, h5, h6) {
   margin-block: 1.5rem 0.5rem;
-  font: 600 var(--theme-text-block) / 1.4 var(--theme-font-body);
+  font: 600 var(--theme-text-group) / 1.4 var(--theme-font-body);
   scroll-margin-block-start: 6rem;
 }
 
 .prose[data-article] :is(h1, h2) {
   margin-block: 2.5rem 0.75rem;
-  font: var(--theme-heading-weight) var(--theme-text-section) / var(--theme-heading-leading) var(--theme-font-heading);
-  letter-spacing: var(--theme-heading-tracking);
+  font: var(--theme-title-weight) var(--theme-text-section) / var(--theme-line-section) var(--theme-font-heading);
+  letter-spacing: var(--theme-title-tracking);
 }
 
 .prose > :first-child {

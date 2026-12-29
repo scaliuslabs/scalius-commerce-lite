@@ -101,10 +101,9 @@ const SCHEME_TOKENS = ["colorScheme", "darkColors", "colorSchemeToggle"] as cons
 /** The private pages' parts a template sets (`compiled` is the store's). */
 const PRIVATE_PARTS = ["controls", "pages", "tokens", "labels", "icons"] as const;
 
-/** A path compared whole: a private page's arrangement, a label, an icon, one private token, the page paint. */
+/** A path compared whole: a private page's arrangement, a label, an icon, one private token. */
 function wholeAt(path: readonly string[]): boolean {
   const [area, part] = path;
-  if (area === "tokens") return part === "pagePaint" && path.length === 2;
   if (area === "privatePages") {
     if (part === "pages" || part === "labels" || part === "icons") return path.length === 3;
     if (part === "tokens") return path.length === 5;
@@ -540,7 +539,7 @@ export function storefrontTemplateUpdateIssueItems(
   const within = (outer: string, inner: string) => inner === outer || inner.startsWith(`${outer}.`);
   return issues.map((issue) => {
     const at = [issue.path];
-    const contrast = issue.reason === "contrast" ? /^(\S+) on (?:the page paint \((?:dark colours, )?)?(\S+?)\)? has contrast/.exec(issue.message) : null;
+    const contrast = issue.reason === "contrast" ? /^(\S+) on (\S+) has contrast/.exec(issue.message) : null;
     const set = issue.path.split(".")[1];
     if (contrast && issue.path.startsWith("tokens.")) at.push(`tokens.${set}.${contrast[1]}`, `tokens.${set}.${contrast[2]}`);
     const itemIds = places.filter(({ place }) => place !== null && at.some((path) => path !== "" && (within(place, path) || within(path, place)))).map(({ id }) => id);

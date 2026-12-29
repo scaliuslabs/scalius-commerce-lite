@@ -23,12 +23,12 @@ const paddingLeft = depth > 0 ? `${depth * 12}px` : "0";
       links.map((link) => (
         <li>
           {link.href ? (
-          <a href={link.href} target={link.openInNewTab ? "_blank" : undefined} rel={link.openInNewTab ? "noopener noreferrer" : undefined} class="footer-link font-medium" style={depth > 0 ? `padding-inline-start: ${paddingLeft}` : undefined}>
+          <a href={link.href} target={link.openInNewTab ? "_blank" : undefined} rel={link.openInNewTab ? "noopener noreferrer" : undefined} class="footer-link font-normal" style={depth > 0 ? `padding-inline-start: ${paddingLeft}` : undefined}>
             {depth > 0 && <span class="footer-link-dot" />}
             <span class="footer-link-label">{link.title}</span>
           </a>
           ) : (
-          <span class="inline-flex items-center gap-2 text-base font-medium" style={`padding-inline-start: ${paddingLeft}`}>
+          <span class="inline-flex items-center gap-2 text-base font-normal" style={`padding-inline-start: ${paddingLeft}`}>
             {depth > 0 && (
               <span class="w-1.5 h-1.5 bg-current rounded-full shrink-0" />
             )}
@@ -48,7 +48,7 @@ const paddingLeft = depth > 0 ? `${depth * 12}px` : "0";
 </ul>
 
 <style is:global>
-  /* The former `inline-flex items-center gap-2 text-base font-medium group`. */
+  /* The former `inline-flex items-center gap-2 text-base font-normal group`. */
   :where(.footer-link) {
     display: inline-flex;
     align-items: center;
@@ -83,7 +83,7 @@ const paddingLeft = depth > 0 ? `${depth * 12}px` : "0";
     transition-property: all;
     transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
     --tw-duration: 0.3s;
-    transition-duration: 0.3s;
+    transition-duration: var(--theme-duration-slow);
   }
 
   :where(.footer-link:focus-visible .footer-link-label)::after {

@@ -287,7 +287,7 @@ export const storefrontPrivatePagesSchema = z.object({
     sanitizer: z.number().int().min(0),
     /**
      * Each page's look, by page: the host's token rules. A page with an entry is drawn in token mode (the theme
-     * set its tokens, or has a page paint); a page serves only its own entry.
+     * set its tokens); a page serves only its own entry.
      */
     css: z.partialRecord(z.enum(PRIVATE_PAGE_KEYS as [PrivatePageKey, ...PrivatePageKey[]]), z.string().max(PRIVATE_COMPILED_CSS_MAX_BYTES)),
     /**

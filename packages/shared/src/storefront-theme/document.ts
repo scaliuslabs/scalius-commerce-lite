@@ -35,8 +35,6 @@ import { storefrontSettingBindingsSchema } from "./bindings";
 import { storefrontLandingPageSchemaOf, storefrontLandingPagesSchemaOf, storefrontPageTemplateSchemaOf, storefrontPageTemplatesSchemaOf } from "./pages";
 import {
   buildStorefrontTokenCss,
-  listStorefrontPagePaintContrastProblems,
-  storefrontTokensWithReadablePaint,
   storefrontDarkColorsMissing,
   storefrontDarkPalette,
   storefrontThemeColorsSchema,
@@ -116,16 +114,13 @@ export function listStorefrontThemeDocumentContrastProblems(document: {
  * colours, so applying a template never opens a draft with a setting to fix.
  */
 export function storefrontThemeWithReadableDarkColors<Document extends {
-  tokens: Pick<StorefrontThemeTokens, "colors" | "headerTone" | "colorScheme" | "darkColors" | "colorSchemeToggle"> & Partial<Pick<StorefrontThemeTokens, "pagePaint">>;
+  tokens: Pick<StorefrontThemeTokens, "colors" | "headerTone" | "colorScheme" | "darkColors" | "colorSchemeToggle">;
   blocks: StorefrontThemeBlocks;
 }>(document: Document): Document {
   const { darkColors } = document.tokens;
   const readable = !darkColors || !storefrontThemeShowsDarkColors(document.tokens) || (listStorefrontThemeDocumentContrastProblems(document, "darkColors").length === 0
     && listStorefrontThemeSemanticColorProblems(darkColors).length === 0);
-  const tokens = readable ? document.tokens : { ...document.tokens, darkColors: storefrontDarkPalette(document.tokens.colors) };
-  // A page paint the look's colours cannot read on goes: the page colour paints.
-  const painted = storefrontTokensWithReadablePaint(tokens);
-  return painted === document.tokens ? document : { ...document, tokens: painted };
+  return readable ? document : { ...document, tokens: { ...document.tokens, darkColors: storefrontDarkPalette(document.tokens.colors) } };
 }
 
 /** The colour token behind a contrast role in one colour set (header roles follow the header tone). */
@@ -248,9 +243,8 @@ export interface StorefrontThemePolicyIssue {
 /**
  * What a write refuses in a well-formed document: dark colours wherever a
  * scheme or the switch shows them, readable text (AA) in each colour set
- * buyers see for the blocks chosen and every variant they fall back to, a
- * neutral helper text apart from the error colour, and the store's page
- * text on every colour the page paint shows. Never run on a read: a stored
+ * buyers see for the blocks chosen and every variant they fall back to, and a
+ * neutral helper text apart from the error colour. Never run on a read: a stored
  * document a later, stricter policy refuses still reads and draws as it
  * was saved, and is refused only when it is saved again.
  */
@@ -274,14 +268,6 @@ export function storefrontThemeDocumentPolicyIssues(document: Pick<StorefrontThe
     }
     for (const problem of listStorefrontThemeSemanticColorProblems(colors)) {
       issues.push({ path: ["tokens", set, "muted-foreground"], reason: "semantic_color", message: problem });
-    }
-    // The page's paint is the surface of the store's page text: it reads on every colour the paint shows.
-    for (const { text, surface, ratio } of listStorefrontPagePaintContrastProblems(tokens.pagePaint, colors)) {
-      issues.push({
-        path: ["tokens", "pagePaint"],
-        reason: "contrast",
-        message: `${text} on the page paint (${set === "darkColors" ? "dark colours, " : ""}${surface}) has contrast ${ratio.toFixed(2)}:1; it needs at least 4.5:1.`,
-      });
     }
   }
   return issues;

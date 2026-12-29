@@ -33,7 +33,7 @@ const { language } = await currentRequestTheme(Astro.locals);
 
   [data-listing-waits] main .product-grid-frame {
     opacity: 0.45;
-    transition: opacity var(--theme-duration-base, 200ms) 150ms;
+    transition: opacity var(--theme-duration-base) var(--theme-ease) var(--theme-duration-fast);
   }
 
   @keyframes listing-wait {

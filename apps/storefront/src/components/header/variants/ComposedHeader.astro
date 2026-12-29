@@ -260,7 +260,7 @@ const style = `--hdr-main: ${spec.mainHeight}rem; --hdr-menu: ${spec.menuHeight 
     width: 100%;
     background: var(--background);
     color: var(--foreground);
-    transition: box-shadow 300ms cubic-bezier(0.25, 0.1, 0.25, 1);
+    transition: box-shadow var(--theme-duration-base) var(--theme-ease);
   }
 
   .hdr.is-scrolled {
@@ -271,18 +271,18 @@ const style = `--hdr-main: ${spec.mainHeight}rem; --hdr-menu: ${spec.menuHeight 
     width: 100%;
     max-width: var(--theme-container-width, 80rem);
     margin-inline: auto;
-    padding-inline: var(--theme-gutter-phone, 1rem);
+    padding-inline: var(--theme-gutter);
   }
 
   @media (min-width: 40rem) {
     .hdr-inner {
-      padding-inline: var(--theme-gutter-tablet, 1.5rem);
+      padding-inline: var(--theme-gutter);
     }
   }
 
   @media (min-width: 64rem) {
     .hdr-inner {
-      padding-inline: var(--theme-gutter-desktop, 2rem);
+      padding-inline: var(--theme-gutter);
     }
   }
 
@@ -411,8 +411,8 @@ const style = `--hdr-main: ${spec.mainHeight}rem; --hdr-menu: ${spec.menuHeight 
       display: -webkit-box;
       -webkit-box-orient: vertical;
       -webkit-line-clamp: 2;
-      font-size: var(--theme-text-block);
-      line-height: 1.15;
+      font-size: var(--theme-text-group);
+      line-height: var(--theme-line-group);
       /* Bangla's signs stand above and below such a line: room for them inside the cut. */
       padding-block: 0.125em;
       text-align: center;
@@ -443,7 +443,7 @@ const style = `--hdr-main: ${spec.mainHeight}rem; --hdr-menu: ${spec.menuHeight 
       -webkit-box-orient: vertical;
       -webkit-line-clamp: 2;
       font-size: var(--theme-text-body);
-      line-height: 1.15;
+      line-height: var(--theme-line-body);
       padding-block: 0.125em;
       text-align: center;
       white-space: normal;
@@ -536,12 +536,12 @@ const style = `--hdr-main: ${spec.mainHeight}rem; --hdr-menu: ${spec.menuHeight 
     padding-inline: 0.25rem;
     border-radius: 9999px;
     background: var(--destructive);
-    color: var(--destructive-foreground);
-    font-size: var(--theme-text-note);
+    color: var(--background);
+    font-size: var(--theme-text-small);
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     transition:
-      scale 200ms ease,
+      scale var(--theme-duration-base) var(--theme-ease),
       opacity var(--theme-duration-base) var(--theme-ease),
       transform var(--theme-duration-base) var(--theme-ease);
   }
@@ -549,7 +549,7 @@ const style = `--hdr-main: ${spec.mainHeight}rem; --hdr-menu: ${spec.menuHeight 
   /* Phones: a search row under the bar that folds away on scroll, so the
      sticky stack stays under 120px. */
   .hdr-phone-search {
-    padding: 0.5rem var(--theme-gutter-phone, 1rem);
+    padding: 0.5rem var(--theme-gutter);
   }
 
   /* The sticky row is exactly the height the scroll reserve holds; it
@@ -728,11 +728,11 @@ const style = `--hdr-main: ${spec.mainHeight}rem; --hdr-menu: ${spec.menuHeight 
       flex-direction: column;
       min-inline-size: 2.5rem;
       align-items: flex-end;
-      line-height: 1.15;
+      line-height: var(--theme-line-small);
     }
 
     .hdr-cart:has(#cart-total-display) .hdr-util-text small {
-      font-size: var(--theme-text-note);
+      font-size: var(--theme-text-small);
     }
 
     .hdr-cart:has(#cart-total-display) .hdr-util-text strong {

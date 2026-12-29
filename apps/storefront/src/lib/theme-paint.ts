@@ -1,11 +1,11 @@
 /**
  * What a theme paints without changing the page's markup: the custom
- * properties of `:root` (tokens and the fluid grid), the data attributes
+ * properties of `:root` (tokens and the grid's columns), the data attributes
  * on `.site-root` that CSS selects on, the font faces of its type pairing,
  * and its colour scheme (`<html data-color-scheme>`, lib/color-scheme.ts).
  * The Layout writes them into every page; the theme editor's preview-only
  * paint route returns them for an unsaved document, so a colour, font or
- * density edit shows without a reload. CSS comes only from shared
+ * grid edit shows without a reload. CSS comes only from shared
  * constants and schema-validated hex colours.
  */
 import type { ResolvedStorefrontTheme, StorefrontColorScheme, StorefrontThemeDocument } from "@scalius/shared/storefront-theme";
@@ -17,7 +17,7 @@ import {
   storefrontThemeShowsDarkColors,
 } from "@scalius/shared/storefront-theme";
 import { sectionFrameCss } from "@/lib/section-frame";
-import { productGridFluidCss, productGridSpec } from "@/lib/product-card-layout";
+import { productGridCss } from "@/lib/product-card-layout";
 import { themeFontAssets, type ThemeFontAssets } from "@/lib/theme-fonts";
 
 /** A theme that shows its dark colours: its scheme and whether buyers may switch. */
@@ -33,7 +33,7 @@ export interface ThemePaint {
    * JavaScript, under `prefers-color-scheme: dark`).
    */
   css: string;
-  /** The body's theme attributes (density, type, radius...). */
+  /** The body's theme attributes (grid, type, radius...). */
   attributes: Record<string, string>;
   fonts: ThemeFontAssets;
   /** Null for a light-only theme: no attribute, no script, no dark CSS. */
@@ -51,19 +51,9 @@ function darkBlock(root: string, colors: Record<string, string>, dark: boolean):
 export function themePaint(theme: StorefrontThemeDocument, resolved: ResolvedStorefrontTheme, canvas = false): ThemePaint {
   const layout = resolved.layout;
   const tokens = theme.tokens;
-  const productGrid = productGridSpec(layout.grid, layout.productCard.imageRatio);
-  const fluidGrid = productGridFluidCss(productGrid);
-  // The colours' tokens exactly as before colour schemes (the ink surface is the
-  // text colour, the CSS default); colours that are dark themselves only ask
-  // for the browser's dark controls.
-  const light = declarations({
-    ...buildStorefrontThemeTokens(theme),
-    "theme-card-min-tablet": productGrid.cardMin.tablet,
-    "theme-card-min-desktop": productGrid.cardMin.desktop,
-    "grid-card-min-fluid": fluidGrid.cardMin,
-    "grid-gap-fluid": fluidGrid.gap,
-  });
-  let css = `:root, .site-root { ${storefrontThemeColorsAreDark(tokens.colors) ? "color-scheme: dark; " : ""}${light}; }`;
+  // Colours that are dark themselves only ask for the browser's dark controls.
+  const light = declarations(buildStorefrontThemeTokens(theme));
+  let css = `:root, .site-root { ${storefrontThemeColorsAreDark(tokens.colors) ? "color-scheme: dark; " : ""}${light}; }${productGridCss(layout)}`;
   const darkColors = storefrontThemeShowsDarkColors(tokens) ? tokens.darkColors : null;
   if (darkColors) {
     const colors = buildStorefrontColorCss(darkColors, tokens.headerTone);
@@ -81,11 +71,8 @@ export function themePaint(theme: StorefrontThemeDocument, resolved: ResolvedSto
   return {
     css,
     attributes: {
-      "data-theme-density": layout.density,
+      "data-theme-grid": layout.grid,
       "data-theme-typography": tokens.typography,
-      "data-theme-type-scale": tokens.typeScale,
-      "data-theme-heading-case": tokens.headingCase,
-      "data-theme-image-fit": tokens.imageFit,
       "data-theme-radius": tokens.radius,
     },
     fonts: themeFontAssets(tokens.typography),
