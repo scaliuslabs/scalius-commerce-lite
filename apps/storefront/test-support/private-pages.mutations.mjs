@@ -154,9 +154,12 @@ export const MUTATIONS = {
     expect: /fields fit: .* runs out of \[data-part=/,
   },
   // The reviews' fixes, each reverted: its named case must fail again.
-  "B1 token mode draws the host's own page": {
-    why: "the default arrangement's tokens drawn on the host's page, whose summary sits in the lines panel",
-    rewrites: [rewrite(PLAN, "const layout = tokens ? [...arrangement?.layout ?? spec.layout] : privateLayoutIsDefault(page, arrangement) ? null : arrangement!.layout!;", "const layout = privateLayoutIsDefault(page, arrangement) ? null : arrangement!.layout!;")],
+  "B1 the store's page keeps the sums in the lines panel": {
+    why: "the store's own page draws the summary inside the lines panel, where the colour table does not have it: a dark panel's look never reaches its words",
+    rewrites: [
+      rewrite("apps/storefront/src/components/cart/CartPageLayout.astro", '          <slot name="lines" />\n        </div>\n', '          <slot name="lines" />\n        </div>\n        <div id="cartSummary" class="hidden space-y-pair" data-part="summary"><slot name="summary" /><slot name="summaryEnd" /></div>\n'),
+      rewrite("apps/storefront/src/components/cart/CartPageLayout.astro", '        <div id="cartSummary" class="hidden space-y-pair" data-part="summary">\n          <slot name="summary" />\n          <slot name="summaryEnd" />\n        </div>\n', ""),
+    ],
     cases: [B1],
     expect: /reads [\d.]+:1 on what is behind it/,
   },

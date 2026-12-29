@@ -637,7 +637,7 @@ export default function CartFlyout({ onReady }: Props) {
     const stepper = stepperView(item.quantity, view.increaseBlocked !== null);
     const remove = () => removeLine(key, view.lineName);
     const unitPrice = view.unitPrice && (
-      <div className="text-sm font-normal tabular-nums text-muted-foreground" data-cart-line-unit-price>{view.unitPrice} {lineCopy.each}</div>
+      <span className="block text-sm font-normal tabular-nums text-muted-foreground" data-cart-line-unit-price>{view.unitPrice} {lineCopy.each}</span>
     );
     const parts: Record<string, React.ReactNode> = {
       image: (
@@ -834,6 +834,16 @@ export default function CartFlyout({ onReady }: Props) {
         </div>
       );
     }
+    // What one costs and the whole line out in one press; at one piece, where the bin does that, the same row unseen
+    // (lib/cart/line-html.ts `lineFoot`): the line keeps its height.
+    const foot = stepper.less === "bin" ? (
+      <div className="invisible flex flex-wrap items-baseline gap-x-field text-sm tabular-nums" aria-hidden="true"><span>{view.linePrice} {lineCopy.each}</span><span>{lineCopy.remove}</span></div>
+    ) : (
+      <div className="flex flex-wrap items-baseline gap-x-field text-sm text-muted-foreground">
+        {unitPrice}
+        <button type="button" aria-label={lineCopy.removeFor(view.lineName)} aria-describedby={describedBy} onClick={remove} data-part="line-remove" className="press link press-area min-h-0 focus-visible:outline-2 focus-visible:outline-ring">{lineCopy.remove}</button>
+      </div>
+    );
     // The apps' block sits where the cart page's line puts it (`plan.lineTarget`): in the text column, or under the
     // whole line at its full width, from the image's edge.
     const below = plan.lineTarget === "below";
@@ -845,7 +855,7 @@ export default function CartFlyout({ onReady }: Props) {
           <div className="min-w-0 flex-1">
             <div className="flex items-start justify-between gap-field">{parts.title}{parts.price}</div>
             <div className="mt-tie flex flex-wrap items-start justify-between gap-x-field gap-y-pair">
-              <div className="min-w-0 flex-1 basis-24">{parts.details}{unitPrice}</div>
+              <div className="min-w-0 flex-1 basis-24">{parts.details}{foot}</div>
               {parts.quantity}
             </div>
             {parts.limit}
@@ -877,11 +887,9 @@ export default function CartFlyout({ onReady }: Props) {
   );
   /** A removed line's place, at the line's own height: nothing comes up under the finger that pressed "remove". */
   const removedLine = (place: RemovedLine) => (
-    <div key={`removed:${place.key}`} data-removed-key={place.key} style={{ minBlockSize: place.height }} className="flex items-center py-field text-sm text-muted-foreground" data-part="drawer-undo">
-      <p role="status" className="min-w-0 break-words">
-        {copy.removed(place.name)} ·{" "}
-        <button type="button" onClick={() => undoRemoval(place)} className="link press-area font-semibold text-foreground">{copy.undo}</button>
-      </p>
+    <div key={`removed:${place.key}`} data-removed-key={place.key} style={{ minBlockSize: place.height }} className="flex items-center justify-between gap-field py-field text-sm text-muted-foreground" data-part="drawer-undo">
+      <p role="status" className="min-w-0 break-words">{copy.removed(place.name)}</p>
+      <button type="button" onClick={() => undoRemoval(place)} className="link press-area shrink-0 font-semibold text-foreground">{copy.undo}</button>
     </div>
   );
   // Savings and offers the cart already qualifies for.

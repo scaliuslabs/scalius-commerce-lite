@@ -310,8 +310,8 @@
  {
   "snapshot": "storefront-theme/save-reasons.snapshot.json",
   "from": "00390bc6f8a50947",
-  "change": "checker: the version changed from 13 to 15: every stored private page is checked again.",
-  "reason": "Pre-release (one foundation for every theme, Dec 30, 2026): the compiler reads eleven colours and gives the foundation's buttons, fields and boxes their row's colours, so every stored private page is compiled again.",
+  "change": "checker: the version changed from 13 to 16: every stored private page is checked again.",
+  "reason": "Pre-release (one foundation for every theme, Dec 30, 2026): the compiler reads eleven colours and gives the foundation's buttons, fields and boxes their row's colours, so every stored private page is compiled again; and a long cart's folded bar has its row on the store's own page.",
   "type": "break"
  },
  {

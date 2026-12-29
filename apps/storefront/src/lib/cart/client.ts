@@ -1907,6 +1907,7 @@ function renderCartLine(
   return cartLineHtml(view, {
     words: {
       remove: checkoutText(copy.removeFromCartText, named),
+      removeWord: cartLineCopy().remove,
       decrease: checkoutText(copy.decreaseQuantityText, named),
       increase: checkoutText(
         view.increaseBlocked === "checking"
@@ -2326,10 +2327,10 @@ function removeLineWithUndo(cartKey: string): void {
   }, REMOVED_STANDS_MS);
 }
 
-/** A removed line's place: what went, and the way back. The way back stands apart from where "remove" was pressed. */
+/** A removed line's place: what went, and the way back. The way back stands at the row's end, apart from the bin and the link that removed it: a second quick press does not take it back. */
 function removedLineHtml({ key, name }: RemovedLine): string {
   const copy = activeCheckoutCopy();
-  return `<li class="flex items-center py-field text-sm text-muted-foreground first:pt-0" data-removed-key="${escapeHtml(key)}" data-part="lines-undo"><p role="status" class="min-w-0 break-words">${escapeHtml(checkoutText(copy.itemRemovedText, { item: name }))} · <button type="button" class="link press-area font-semibold text-foreground"${cartCallAttributes("undoCartRemoval", key)}>${escapeHtml(copy.undoText)}</button></p></li>`;
+  return `<li class="flex items-center justify-between gap-field py-field text-sm text-muted-foreground first:pt-0" data-removed-key="${escapeHtml(key)}" data-part="lines-undo"><p role="status" class="min-w-0 break-words">${escapeHtml(checkoutText(copy.itemRemovedText, { item: name }))}</p><button type="button" class="link press-area shrink-0 font-semibold text-foreground"${cartCallAttributes("undoCartRemoval", key)}>${escapeHtml(copy.undoText)}</button></li>`;
 }
 
 // --- Initialization ---

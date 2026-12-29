@@ -15,7 +15,10 @@ import { stepperHtml, stepperView } from "./stepper";
 
 /** The cart page's words on a line, already filled in with the line's name where they name it. */
 interface CartLineHtmlWords {
+  /** "Remove Rice from cart": what the control is called. */
   remove: string;
+  /** "Remove": what its link says. */
+  removeWord: string;
   decrease: string;
   increase: string;
   edit: string;
@@ -176,6 +179,19 @@ export function cartLinePending(): Promise<void> | undefined {
   );
 }
 
+/**
+ * Under what was chosen, from two pieces on: what one costs, and the whole line out in one press. At one piece the
+ * stepper's bin is that way out, and the same row stands there unseen: so a line is as high with one piece as with ten,
+ * in every language and width, and nothing below it moves under a finger on the stepper.
+ */
+function lineFoot(view: CartLineView, slots: CartLineHtmlSlots): string {
+  const { words } = slots;
+  const row = "flex flex-wrap items-baseline gap-x-field text-sm tabular-nums text-muted-foreground";
+  if (view.decreaseTo === 0) return `<div class="invisible ${row}" aria-hidden="true"><span>${escapeHtml(view.linePrice)} ${escapeHtml(words.each)}</span><span>${escapeHtml(words.removeWord)}</span></div>`;
+  const unit = view.unitPrice ? `<span data-cart-line-unit-price>${unitPriceHtml(view, words)}</span>` : "";
+  return `<div class="${row}">${unit}${lineRemove(view, slots, "link min-h-0", escapeHtml(words.removeWord))}</div>`;
+}
+
 export function cartLineHtml(view: CartLineView, slots: CartLineHtmlSlots): string {
   if (themeLine) return themeLine(view, slots);
   const parts = hostLineParts(view, slots);
@@ -186,7 +202,7 @@ export function cartLineHtml(view: CartLineView, slots: CartLineHtmlSlots): stri
           ${parts.image}
           <div class="min-w-0 flex-1">
             <div class="flex items-start justify-between gap-field">${parts.title}<div class="shrink-0">${priceHtml(view, slots.words, false)}</div></div>
-            <div class="mt-tie flex flex-wrap items-start justify-between gap-x-field gap-y-pair"><div class="min-w-0 flex-1 basis-24">${parts.details}${view.unitPrice ? `<div class="text-sm tabular-nums text-muted-foreground" data-cart-line-unit-price>${unitPriceHtml(view, slots.words)}</div>` : ""}</div>${parts.quantity}</div>
+            <div class="mt-tie flex flex-wrap items-start justify-between gap-x-field gap-y-pair"><div class="min-w-0 flex-1 basis-24">${parts.details}${lineFoot(view, slots)}</div>${parts.quantity}</div>
             ${parts.limit}${parts.inputs}${parts.target}${parts.issue}
             ${parts.rule}
           </div>

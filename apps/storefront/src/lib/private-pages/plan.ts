@@ -44,8 +44,8 @@ export interface PrivatePagePlan {
   icons: Record<string, string>;
   /**
    * The page is in token mode (the theme set tokens): every colour comes from
-   * the compiled table, and the page is drawn from its arrangement (the
-   * default one when the theme set none), so the table's places are the page's.
+   * the compiled table, and the page is drawn as the arrangement its look was
+   * checked on (the default one when the theme set none), so the table's places are the page's.
    */
   tokens: boolean;
 }
@@ -56,7 +56,10 @@ export function privatePagePlan(theme: StorefrontThemeDocument, page: PrivatePag
   const tokens = privatePageTokenMode(theme.privatePages, page);
   // In token mode a page with no arrangement draws the one its look was checked on (the payment step's from its block).
   const arrangement = privatePageArrangement(privatePages, page) ?? (tokens && page === "checkout" ? privateCheckoutBlockArrangement(theme.blocks.checkout) : undefined);
-  const layout = tokens ? [...arrangement?.layout ?? spec.layout] : privateLayoutIsDefault(page, arrangement) ? null : arrangement!.layout!;
+  // The store's own cart page stands as its default arrangement does (CartPageLayout.astro), so a look checked on that
+  // one is drawn on it: with its column on a wide screen, and a long cart's lines folded over the form on a phone.
+  const own = privateLayoutIsDefault(page, arrangement) && (!tokens || page === "cart");
+  const layout = own ? null : [...arrangement?.layout ?? spec.layout];
   const icons = Object.fromEntries(spec.icons.flatMap((key) => {
     const ref = privatePages.icons[key];
     const url = ref ? asset(ref) : null;
