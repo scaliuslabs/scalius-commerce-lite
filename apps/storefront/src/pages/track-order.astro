@@ -8,6 +8,7 @@
 // the receipt proof as an httpOnly cookie and opens the receipt. Plain form
 // posts: it works the same without JavaScript, and the order number, contact
 // and code only ever travel in POST bodies.
+import { expectedDeliveryLine } from "@/lib/delivery-promise";
 import { checkoutText, pageDigits, pageOrderNumber } from "@/lib/checkout-text";
 import { accountCopy } from "@/lib/account-copy";
 import { notChargedLabel } from "@/lib/placed-order-rows";
@@ -152,6 +153,7 @@ const tracked = status && deliveryView
   ? presentOrderTracking(status.tracking, deliveryView, copy)
   : null;
 const progress = tracked?.progress ?? null;
+const expected = status ? expectedDeliveryLine(status, progress) : "";
 const timeline = tracked?.timeline ?? [];
 const shipments = (tracked?.shipments ?? []).map((shipment) => orderShipmentMarkup({
   statusLabel: shipment.statusLabel,
@@ -226,6 +228,7 @@ const invalid = (field: "reference" | "contact" | "code", errorId: string) => fi
           {progress && (
             <section class="mt-6 rounded-card border border-border bg-background p-4 sm:p-6" aria-label={copy.orderReceiptStatusText}>
               <div set:html={orderProgressMarkup(progress, trackingText)} />
+              {expected && <p class="mt-3 text-sm text-muted-foreground">{expected}</p>}
               {shipments && <div class="mt-4 space-y-3" set:html={shipments} />}
               {timeline.length > 0 && (
                 <>

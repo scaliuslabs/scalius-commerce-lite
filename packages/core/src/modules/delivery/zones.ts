@@ -757,7 +757,7 @@ export interface DeliveryRateInput {
     freeOverMinor?: number | null;
     description?: string | null;
     /** How many days it takes (deliveries only); null promises nothing. */
-    deliveryDays?: { from?: number | null; to: number } | null;
+    deliveryDays?: DeliveryDays | null;
     isActive?: boolean;
 }
 
@@ -817,13 +817,12 @@ export function checkDeliveryAmount(minor: number, currency: StoreCurrency, path
 }
 
 /** Whole days, the first not after the last. */
-function checkDeliveryDays(days: { from?: number | null; to: number }, path: Issue["path"], issues: Issue[]): DeliveryDays {
-    const from = days.from ?? null;
+function checkDeliveryDays(days: DeliveryDays, path: Issue["path"], issues: Issue[]): DeliveryDays {
     const whole = (value: number) => Number.isInteger(value) && value >= 0 && value <= MAX_DELIVERY_DAYS;
     if (!whole(days.to)) issues.push({ path: [...path, "to"], message: `Enter whole days, ${MAX_DELIVERY_DAYS} or fewer.` });
-    if (from !== null && !whole(from)) issues.push({ path: [...path, "from"], message: `Enter whole days, ${MAX_DELIVERY_DAYS} or fewer.` });
-    else if (from !== null && from > days.to) issues.push({ path: [...path, "from"], message: "The first day can't be after the last." });
-    return { from, to: days.to };
+    if (!whole(days.from)) issues.push({ path: [...path, "from"], message: `Enter whole days, ${MAX_DELIVERY_DAYS} or fewer.` });
+    else if (days.from > days.to) issues.push({ path: [...path, "from"], message: "The first day can't be after the last." });
+    return { from: days.from, to: days.to };
 }
 
 function parseRates(rates: readonly DeliveryRateInput[], currency: StoreCurrency, issues: Issue[], kind: DeliveryRateKind): ParsedRate[] {

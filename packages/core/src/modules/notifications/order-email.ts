@@ -17,6 +17,7 @@ import { printedLineAnswers } from "@scalius/shared/line-input-surfaces";
 import { buyerLineAddOnRows, rowItemsOnly } from "@scalius/shared/buyer-line-add-on-text";
 import { addOnDocumentRows } from "@scalius/shared/add-on-document";
 import { buyerOrderAddOnTotals } from "@scalius/shared/add-on-folding";
+import { deliveryNoteText, deliveryPromiseText, readDeliveryPromise } from "@scalius/shared/delivery-promise";
 import { currentStoreTimeZone } from "../../utils/store-time-zone";
 import { formatOrderNumberIn } from "@scalius/shared/order-utils";
 import { storeAddressLine } from "@scalius/shared/store-address";
@@ -154,6 +155,7 @@ function orderFactStatements(db: Database, input: OrderMessageInput) {
     cityName: orders.cityName,
     shippingMethodName: orders.shippingMethodName,
     shippingMethodDescription: orders.shippingMethodDescription,
+    expectedDelivery: orders.expectedDelivery,
     shippingMethodBaseAmountMinor: orders.shippingMethodBaseAmountMinor,
     accountOwnerCustomerId: orders.accountOwnerCustomerId,
     presence: orders.presence,
@@ -280,6 +282,8 @@ function refundAmount(amount: unknown, currency: string | null, language: Messag
   return formatted;
 }
 
+/** Placed and not yet handed over: a promised day is still ahead. */
+const AWAITED_STATUSES = new Set(["pending", "confirmed", "processing", "shipped"]);
 const CLOSED_STATUSES = new Set(["cancelled", "returned", "refunded", "partially_refunded"]);
 
 /** The order's parcels, newest first (`resolveShipment` picks the message's). */
@@ -469,6 +473,8 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
     }) : null;
     const addOnsInSummary = (addOns?.rows.length ?? 0) > 0;
     const mode = orderDeliveryMode(order);
+    // The day it was promised for, while it is still on its way.
+    const promise = AWAITED_STATUSES.has(order.status) ? readDeliveryPromise(order.expectedDelivery) : null;
     const rows = money ? orderSummaryRows({
       mode,
       methodName: order.shippingMethodName,
@@ -500,6 +506,7 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
         support_status: status,
         pickup_address: order.pickupAddress?.trim() ?? "",
         pickup_hours: order.pickupHours?.trim() ?? "",
+        expected_delivery: promise ? deliveryPromiseText(promise, reader) : "",
         pending_downloads: pendingDownloadNames(bought),
         items: partItemsText(partItems, lang, format),
         return_address: storeAddressLine(store.business),
@@ -534,7 +541,7 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
           addOns: (addOns?.rows ?? []).map(({ title, amount, details }) => ({ title, amount, details })),
           discounts: rows.discounts,
           charges: rows.charges,
-          delivery: rows.delivery && { ...rows.delivery, details: [order.shippingMethodDescription?.trim() ?? ""].filter(Boolean) },
+          delivery: rows.delivery && { ...rows.delivery, details: [deliveryNoteText(order.shippingMethodDescription, promise, reader)].filter(Boolean) },
           tax: order.taxAmountMinor > 0
             ? { label: order.taxLabel, amount: money(order.taxAmountMinor), included: Boolean(order.pricesIncludeTax) }
             : null,

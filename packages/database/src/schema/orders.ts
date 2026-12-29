@@ -199,7 +199,7 @@ export const orders = sqliteTable("orders", {
     shipmentClaimExpiresAt: integer("shipment_claim_expires_at", { mode: "timestamp" }),
     /**
      * The delivery days promised to the buyer (`storeDeliveryPromise`: an ISO
-     * date or interval), written only by `orderDeliveryPromise()` when the
+     * interval of two days), written only by `orderDeliveryPromise()` when the
      * order gets its delivery method; null promises nothing.
      */
     expectedDelivery: text("expected_delivery"),

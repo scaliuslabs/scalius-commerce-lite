@@ -682,7 +682,7 @@ async function taxQuote(entry: GalleryEntry, request: Request) {
     displayLabel: "VAT", pricesIncludeTax: false, shippingTaxed: false, currencyCode: "BDT", decimalPlaces: 2, settingsVersion: 1,
     subtotalMinor, subtotalAmount: subtotalMinor / 100, shippingMinor, shippingAmount: shippingMinor / 100,
     discountMinor: 0, discountAmount: 0, taxMinor: 0, taxAmount: 0, totalMinor, totalAmount: totalMinor / 100,
-    shippingMethod: method ? { id: method.id, name: method.name, description: method.description, baseAmountMinor: shippingMinor, feeWaived: false } : null,
+    shippingMethod: method ? { id: method.id, name: method.name, description: method.description, expectedDelivery: method.expectedDelivery, baseAmountMinor: shippingMinor, feeWaived: false } : null,
     deliveryMethodKind: method ? "delivery" : null, requiresShipping: method !== null, pickup: null,
     allowedPaymentMethods: entry.scenario.checkout === "no-cod" ? [] : ["cod"],
     due: { type: "full", nowMinor: totalMinor, now: totalMinor / 100, onDeliveryMinor: 0, onDelivery: 0, laterMinor: 0, later: 0 }, noPaymentMethod: entry.scenario.checkout === "no-cod" ? { reason: "store", atLeast: null, atMost: null } : null,

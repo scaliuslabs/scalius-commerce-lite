@@ -10,6 +10,7 @@
 // SDK Re-exports (response types, aliased for brevity)
 // ---------------------------------------------------------------------------
 
+import type { DeliveryDays, DeliveryPromise } from "@scalius/shared/delivery-promise";
 import type { PostApiV1StorefrontAgentContextsByContextIdCheckoutSubmitData, PutApiV1StorefrontAgentContextsByContextIdStateData } from "@scalius/api-client/types";
 import type { SeoDiscoverySettings } from "@scalius/shared/seo-discovery";
 import type { StorefrontSearchSort } from "@scalius/shared/listing-sorts";
@@ -413,6 +414,12 @@ export interface ProductBuyGetOffer {
   products: Array<{ id: string; slug: string; name: string; variantId: string | null; price: number | null }>;
 }
 
+/** What one unit costs from `minQuantity` units of the SKU in the cart on, in the page's currency. */
+export interface QuantityPrice {
+  minQuantity: number;
+  price: number;
+}
+
 export interface ProductVariant {
   id: string;
   /** Product page only: this SKU's storefront-visible custom fields. */
@@ -426,6 +433,12 @@ export interface ProductVariant {
   weight: number | null;
   sku: string;
   price: number;
+  /**
+   * Product page only: the unit price from more units on, as the cart charges
+   * it, each quantity where it changes, fewest first; empty when the quantity
+   * changes nothing. Below the first, the SKU's own price holds.
+   */
+  quantityPrices?: QuantityPrice[];
   stock: number;
   reservedStock?: number;
   availabilityBand?: import("@scalius/shared/buyer-availability").BuyerAvailabilityBand;
@@ -868,6 +881,8 @@ export interface OrderReceipt extends OrderFulfilmentFacts {
   shippingMethodId?: string | null;
   shippingMethodName?: string | null;
   shippingMethodDescription?: string | null;
+  /** The delivery days promised when the order got its delivery method. */
+  expectedDelivery?: DeliveryPromise | null;
   shippingMethodBaseAmountMinor?: number | null;
   shippingFeeWaived?: boolean | null;
   discountAmountMinor?: number | null;
@@ -965,6 +980,10 @@ export interface ShippingMethod {
   countries?: Array<{ code: string; entire: boolean }>;
   pickupAddress?: string | null;
   pickupHours?: string | null;
+  /** How many days the delivery takes; null or absent: nothing is promised. */
+  deliveryDays?: DeliveryDays | null;
+  /** The same as dates, for an order placed today (`deliveryDayText` words them). */
+  expectedDelivery?: DeliveryPromise | null;
   isActive: boolean;
   sortOrder: number;
   createdAt: string | null;

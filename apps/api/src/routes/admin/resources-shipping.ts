@@ -113,7 +113,7 @@ const ShippingRateInput = z.object({
   pickupAddress: z.string().trim().max(500).nullable().optional().openapi({ description: "Local pickup only (zone `pickup`): where buyers collect the order. Required for a new pickup point." }),
   pickupHours: z.string().trim().max(120).nullable().optional().openapi({ description: "Local pickup only (zone `pickup`): when buyers can collect." }),
   deliveryDays: z.object({
-    from: z.number().int().min(0).max(MAX_DELIVERY_DAYS).nullable().optional().openapi({ description: "The earliest day it arrives; leave it out to name only the latest." }),
+    from: z.number().int().min(0).max(MAX_DELIVERY_DAYS).openapi({ description: "The earliest day it arrives; the same number as `to` names one day." }),
     to: z.number().int().min(0).max(MAX_DELIVERY_DAYS).openapi({ description: "The latest day it arrives." }),
   }).strict().nullable().optional().openapi({ description: "Deliveries only: calendar days after the day of the order in the store's time zone, packing, weekends and holidays counted in (0 is the same day). Buyers read dates (\"2 to 4 January\") on the product page, at checkout and in their messages, and the order keeps them. Null: nothing is promised." }),
   isActive: z.boolean().optional().openapi({ description: "Offered at checkout; a new rate is active unless false." }),

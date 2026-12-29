@@ -1,5 +1,5 @@
--- How many calendar days after the order a delivery method takes: `to` at the latest, `from` at the earliest.
--- Null `to`: nothing is promised. The cache trigger sees both columns.
+-- How many calendar days after the order a delivery method takes: `from` at the earliest, `to` at the latest.
+-- Null: nothing is promised. The cache trigger sees both columns.
 ALTER TABLE `shipping_methods` ADD `delivery_days_from` integer;
 --> statement-breakpoint
 ALTER TABLE `shipping_methods` ADD `delivery_days_to` integer;
@@ -16,4 +16,4 @@ BEGIN
   ON CONFLICT (`dep`) DO UPDATE SET `seq` = excluded.`seq`;
 END;
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (309, '0309_delivery_days', '9365af7d14bb380f8ed91ae1381ad8df03772c0fca1601d24dab967db41902b6');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (309, '0309_delivery_days', '75f851712db6b624c7887febcb8fdd09b684b3bb80be633c4413a4892d99cba4');

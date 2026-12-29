@@ -352,12 +352,12 @@ function seedSql(): string {
   -- Zones by region (MARKETS-DESIGN step 3b): the rest of Bangladesh, the United States, and a part of it.
   INSERT INTO delivery_zone_regions (country_code, admin_area, postal_prefix, zone_id) VALUES
     ('BD', '', '', 'zone_bd'), ('US', '', '', 'zone_us'), ('US', 'CA', '', 'zone_west'), ('US', '', '97', 'zone_west');
-  INSERT INTO shipping_methods (id, name, description, is_active, sort_order, fee_minor, zone_id, free_over_minor, kind) VALUES
-    ('ship_dhaka', 'Inside Dhaka', '1-2 days', 1, 0, 6000, 'zone_dhaka', 150000, 'delivery'),
-    ('ship_ctg', 'Chattogram', NULL, 1, 1, 12000, 'zone_ctg', NULL, 'delivery'),
-    ('ship_bd', 'Outside Dhaka', NULL, 1, 2, 15000, 'zone_bd', NULL, 'delivery'),
-    ('ship_us', 'US standard', NULL, 1, 3, 250000, 'zone_us', NULL, 'delivery'),
-    ('ship_west', 'West coast', NULL, 1, 4, 150000, 'zone_west', 500000, 'delivery');
+  INSERT INTO shipping_methods (id, name, description, is_active, sort_order, fee_minor, zone_id, free_over_minor, kind, delivery_days_from, delivery_days_to) VALUES
+    ('ship_dhaka', 'Inside Dhaka', '1-2 days', 1, 0, 6000, 'zone_dhaka', 150000, 'delivery', 1, 2),
+    ('ship_ctg', 'Chattogram', NULL, 1, 1, 12000, 'zone_ctg', NULL, 'delivery', 3, 3),
+    ('ship_bd', 'Outside Dhaka', NULL, 1, 2, 15000, 'zone_bd', NULL, 'delivery', NULL, NULL),
+    ('ship_us', 'US standard', NULL, 1, 3, 250000, 'zone_us', NULL, 'delivery', NULL, NULL),
+    ('ship_west', 'West coast', NULL, 1, 4, 150000, 'zone_west', 500000, 'delivery', NULL, NULL);
   -- Shipping profiles (0185): a priced profile with its own weight bands, a
   -- free one, and a General band behind Outside Dhaka; the rate read lists them.
   INSERT INTO shipping_profiles (id, name, free_delivery, default_weight_grams) VALUES

@@ -8,6 +8,8 @@
 //   has no calendar of closed days, so working days could not be counted honestly;
 //   the merchant counts them in, as they do in "1–2 days".
 // - There is no cut-off hour either: the day is the store's own day of the order.
+// - A promise is a span with its late end, never the best case alone: a merchant
+//   gives both numbers or none, and one day is named only when both are the same.
 // - No days: no promise, and nothing is said.
 import { commerceCalendarDateKey, shiftCommerceCalendarDateKey } from "./commerce-time";
 import { baseLanguage, dateTimeFormatter, numberLocale } from "./locale-format";
@@ -15,28 +17,29 @@ import { baseLanguage, dateTimeFormatter, numberLocale } from "./locale-format";
 /** The most days a method may take (made to order included). */
 export const MAX_DELIVERY_DAYS = 365;
 
-/** Calendar days after the day of the order: `to` at the latest, `from` at the earliest (null: not said). */
+/** Calendar days after the day of the order: `from` at the earliest, `to` at the latest. */
 export interface DeliveryDays {
-  from: number | null;
+  from: number;
   to: number;
 }
 
 /** The same as dates (`YYYY-MM-DD`, days of the store's calendar). */
 export interface DeliveryPromise {
-  from: string | null;
+  from: string;
   by: string;
 }
 
 /** The days of a method's two stored numbers; null when it promises nothing. */
 export function deliveryDaysOf(from: number | null | undefined, to: number | null | undefined): DeliveryDays | null {
-  return typeof to === "number" ? { from: from ?? null, to } : null;
+  const real = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0 && (value as number) <= MAX_DELIVERY_DAYS;
+  return real(from) && real(to) && from <= to ? { from, to } : null;
 }
 
 export function deliveryPromise(days: DeliveryDays | null | undefined, order: { at: Date | number; timeZone: string }): DeliveryPromise | null {
   if (!days) return null;
   const today = commerceCalendarDateKey(order.timeZone, order.at);
   return {
-    from: days.from === null || days.from >= days.to ? null : shiftCommerceCalendarDateKey(today, days.from),
+    from: shiftCommerceCalendarDateKey(today, days.from),
     by: shiftCommerceCalendarDateKey(today, days.to),
   };
 }
@@ -45,24 +48,21 @@ export function deliveryPromise(days: DeliveryDays | null | undefined, order: { 
 export function widestDeliveryPromise(promises: ReadonlyArray<DeliveryPromise | null | undefined>): DeliveryPromise | null {
   const given = promises.filter((promise): promise is DeliveryPromise => Boolean(promise));
   if (given.length === 0 || given.length < promises.length) return null;
-  const by = given.map((promise) => promise.by).sort().at(-1)!;
-  // One of them says no earliest day: the first day anything can arrive is not known.
-  const from = given.some((promise) => promise.from === null) ? null : given.map((promise) => promise.from!).sort()[0]!;
-  return { from, by };
+  return { from: given.map((promise) => promise.from).sort()[0]!, by: given.map((promise) => promise.by).sort().at(-1)! };
 }
 
 // ── The promise an order keeps ────────────────────────────────────────
 
-/** As `orders.expected_delivery` stores it: an ISO 8601 date, or an interval of two (`2027-01-02/2027-01-04`). */
+/** As `orders.expected_delivery` stores it: an ISO 8601 interval of two days (`2027-01-02/2027-01-04`). */
 export function storeDeliveryPromise(promise: DeliveryPromise | null | undefined): string | null {
-  return promise ? [promise.from, promise.by].filter(Boolean).join("/") : null;
+  return promise ? `${promise.from}/${promise.by}` : null;
 }
 
-const STORED_PROMISE = /^(?:(\d{4}-\d{2}-\d{2})\/)?(\d{4}-\d{2}-\d{2})$/;
+const STORED_PROMISE = /^(\d{4}-\d{2}-\d{2})\/(\d{4}-\d{2}-\d{2})$/;
 
 export function readDeliveryPromise(stored: string | null | undefined): DeliveryPromise | null {
   const match = STORED_PROMISE.exec(stored ?? "");
-  return match ? { from: match[1] ?? null, by: match[2]! } : null;
+  return match ? { from: match[1]!, by: match[2]! } : null;
 }
 
 // ── Its words ─────────────────────────────────────────────────────────
@@ -74,8 +74,8 @@ const instant = (day: string) => new Date(`${day}T00:00:00Z`);
 const banglaOf = (date: string) => `${date}${/[িীে]$/.test(date) ? "র" : /ই$/.test(date) ? "য়ের" : "ের"}`;
 
 /**
- * "by 2 January", "2 to 4 January", "30 December to 2 January"; in Bangla
- * "২ জানুয়ারির মধ্যে", "২ থেকে ৪ জানুয়ারি". The day and month stand as the
+ * "2 to 4 January", "30 December to 2 January", and for one day "by 2 January";
+ * in Bangla "২ থেকে ৪ জানুয়ারি", "২ জানুয়ারির মধ্যে". The day and month stand as the
  * reader's country writes them ("January 2" in the United States). Another
  * language's range is its own (CLDR); its "by" is English, as every word of
  * the store is that has no translation.
@@ -89,7 +89,7 @@ export function deliveryPromiseText(
   const language = baseLanguage(reader.language);
   const format = dateTimeFormatter(numberLocale(reader.language, reader.region), DAY);
   const by = format.format(instant(promise.by));
-  if (promise.from === null) return language === "bn" ? `${banglaOf(by)} মধ্যে` : `${startsLine ? "By" : "by"} ${by}`;
+  if (promise.from === promise.by) return language === "bn" ? `${banglaOf(by)} মধ্যে` : `${startsLine ? "By" : "by"} ${by}`;
   if (language !== "en" && language !== "bn") return format.formatRange(instant(promise.from), instant(promise.by));
   const to = language === "bn" ? "থেকে" : "to";
   if (promise.from.slice(0, 7) !== promise.by.slice(0, 7)) return `${format.format(instant(promise.from))} ${to} ${by}`;
@@ -139,11 +139,11 @@ export function readDeliveryDuration(text: string): {
   };
 }
 
-/** The days a note seems to promise, for the merchant to confirm. Working days are no number of calendar days: none. */
+/** The days a note seems to promise, for the merchant to confirm: none in one that names a single number (its late end is not said) or working days (no number of calendar days). */
 export function suggestDeliveryDays(note: string): DeliveryDays | null {
   const said = readDeliveryDuration(note);
   if (!said || said.workingDays) return null;
   const days = (value: number) => said.unit === "hour" ? Math.ceil(value / 24) : value;
   const [from, to] = [days(said.from), days(said.to)];
-  return from <= to && to <= MAX_DELIVERY_DAYS ? { from: from === to ? null : from, to } : null;
+  return from < to && to <= MAX_DELIVERY_DAYS ? { from, to } : null;
 }

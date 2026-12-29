@@ -571,8 +571,8 @@ export const FIXTURE_POLICIES = [
 
 export function fixtureShippingMethods() {
   return [
-    { id: "ship_dhaka", name: "Inside Dhaka", fee: 60, description: "1-2 days", isActive: true, sortOrder: 0 },
-    { id: "ship_outside", name: "Outside Dhaka", fee: 120, description: "2-4 days", isActive: true, sortOrder: 1 },
+    { id: "ship_dhaka", name: "Inside Dhaka", fee: 60, description: "1-2 days", deliveryDays: { from: 1, to: 2 }, expectedDelivery: { from: "2027-01-01", by: "2027-01-02" }, isActive: true, sortOrder: 0 },
+    { id: "ship_outside", name: "Outside Dhaka", fee: 120, description: "2-4 days", deliveryDays: { from: 2, to: 4 }, expectedDelivery: { from: "2027-01-02", by: "2027-01-04" }, isActive: true, sortOrder: 1 },
   ];
 }
 

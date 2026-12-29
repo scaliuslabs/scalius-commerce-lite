@@ -172,8 +172,8 @@ export const shippingMethods = sqliteTable("shipping_methods", {
     pickupAddress: text("pickup_address"),
     pickupHours: text("pickup_hours"),
     /**
-     * Calendar days after the day of the order until it arrives: `to` at the
-     * latest, `from` at the earliest (`DeliveryDays`). Null `to`: nothing is
+     * Calendar days after the day of the order until it arrives: `from` at the
+     * earliest, `to` at the latest (`DeliveryDays`). Null: nothing is
      * promised. A delivery's only; an order keeps the dates (`orders.expected_delivery`).
      */
     deliveryDaysFrom: integer("delivery_days_from"),

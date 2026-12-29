@@ -1,3 +1,4 @@
+import { deliveryMethodNote } from "@/lib/delivery-promise";
 import { checkoutText, pagePhone } from "@/lib/checkout-text";
 import { readBuyerAttributes } from "@/lib/buyer-ui/state";
 import { buyerUiDrawn, buyerUiPending, renderBuyerUiWhenNeeded } from "@/lib/buyer-ui/lazy";
@@ -611,7 +612,7 @@ function appendCheckoutReview(
   if (method) {
     appendReviewRow(review, mode === "pickup" ? checkoutCopy.deliveryModePickupText : checkoutCopy.deliveryReviewText, [
       method.name,
-      method.description ?? "",
+      deliveryMethodNote(method),
       method.feeWaived
         ? checkoutText(checkoutCopy.waivedShippingFeeText, {
             fee: currencyFmt(method.baseAmountMinor / (10 ** quote.decimalPlaces), quote),
