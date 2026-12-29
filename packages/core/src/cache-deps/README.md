@@ -89,6 +89,7 @@ Inside core, import `deps` from the `cache-deps` folder (`../../cache-deps` in a
    | Custom field values | `deps.customFieldDefinitions(ownerType)` plus the owner's own keys |
    | The store-shape counts | `deps.key(cacheDep.storeShape())` (`lm:shape`) plus the "any row" keys the read uses |
    | App output (sections, product blocks) and active apps' scripts | `deps.plugin(id)` (one installation), `deps.anyPlugin()` (which apps are active), `deps.objects(typeIds)` (public object types a section reads), declared in `packages/core/src/modules/plugins/storefront.ts` |
+   | The layout of a product's page | `deps.categoryLayouts(ids)` for the categories above it (`cl:<id>`, advanced when a category's `product_layout` changes or the category goes to or leaves the trash); its own layout is part of `deps.product(id)` |
    | Recommendations | `deps.recommendations(sourceId)`, even when rows are missing. The fallback without a stored list declares its list memberships, `deps.popular()` and the products it read, never order signals |
    | A card's units sold | `deps.sold(productId)`; the popular home list and every `sort=popular` listing also `deps.popular()` |
 

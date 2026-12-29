@@ -1,0 +1,88 @@
+---
+// The description: what the product is in the merchant's words, its features
+// first. A long one shows its first six lines and opens on a press, with no
+// script: the box to tick lies under the very words that are pressed, so
+// nothing scrolls. What has the keyboard inside is never cut.
+import RichContent from "@/components/RichContent.astro";
+import Icon from "@/components/icons/Icon.astro";
+import { htmlToPlainText } from "@scalius/shared/html-sanitize";
+import { currentRequestTheme } from "@/lib/storefront-theme-context";
+import { shopCopy } from "@/lib/storefront-shop-copy";
+
+interface Props {
+  features: readonly string[];
+  html: string | null;
+}
+
+/** About eight lines of a phone: less than two hidden lines are not worth a press. */
+const LONG = 340;
+
+const { features, html } = Astro.props;
+const words = shopCopy((await currentRequestTheme(Astro.locals)).language).description;
+const long = html !== null && (htmlToPlainText(html).length > LONG || /<(?:table|img|iframe|video)/i.test(html));
+---
+
+{features.length > 0 && (
+  <ul class="product-features" data-product-features="list">
+    {features.map((feature) => <li><Icon name="check" class="size-4" aria-hidden="true" /><span>{feature}</span></li>)}
+  </ul>
+)}
+{html && (
+  <div class:list={["product-words type-reading max-w-text", long && "is-long"]}><RichContent content={html} /></div>
+)}
+{long && (
+  <label class="product-more link">
+    <input type="checkbox" />
+    <span class="is-shut">{words.readMore}</span><span class="is-open">{words.readLess}</span>
+  </label>
+)}
+
+<style is:global>
+  .product-features {
+    display: grid;
+    gap: var(--theme-space-tie);
+    margin-block-end: var(--theme-space-field);
+  }
+
+  .product-features > li {
+    display: flex;
+    gap: var(--theme-space-pair);
+  }
+
+  .product-features svg {
+    flex: none;
+    block-size: calc(var(--theme-text-body) * var(--theme-line-body));
+  }
+
+  .product-words.is-long:not(:focus-within):has(+ .product-more > :not(:checked)) {
+    max-block-size: 9rem;
+    overflow: hidden;
+    mask-image: linear-gradient(#000 calc(100% - 3rem), transparent);
+  }
+
+  .product-more {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    min-block-size: var(--theme-control);
+    font: 600 var(--theme-text-small) / var(--theme-line-small) var(--theme-font-body);
+    cursor: pointer;
+  }
+
+  .product-more > input {
+    position: absolute;
+    inset: 0;
+    cursor: inherit;
+    opacity: 0;
+  }
+
+  .product-more:has(> :checked) > .is-shut,
+  .product-more:has(> :not(:checked)) > .is-open {
+    display: none;
+  }
+
+  .product-more:has(> :focus-visible) {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+</style>

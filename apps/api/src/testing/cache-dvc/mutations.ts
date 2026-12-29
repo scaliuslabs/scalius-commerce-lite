@@ -11,6 +11,7 @@
  */
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import type { Rng } from "./rng";
+import { DVC_LAYOUT_IDS } from "./seed-store";
 import type { ColumnModel, SchemaModel, TableModel } from "./schema-model";
 
 export interface Mutation {
@@ -621,6 +622,8 @@ export class RowMutator {
       while (next === current) next = colour();
       return next;
     }
+    // A thing's layout: one the theme holds, its default, or one it lost.
+    if (column.layoutId) return this.rng.pick(DVC_LAYOUT_IDS.filter((id) => id !== current));
     // What a record adds to its type's totals: the triggers read it, so any other text is refused and the column would go untested.
     if (table.name === "object_records" && column.name === "totals_json") {
       return JSON.stringify([{ t: "kind:amount", k: `05${this.rng.pick(["61", "62"])}0001`, by: ["a"], s1: this.rng.int(1, 99_999), s2: 0, s3: 0, s4: 0 }]);

@@ -1,13 +1,14 @@
 ---
-// The product's content blocks at the template's `content-blocks` place:
-// rich text, a feature list, questions and answers, a statement and a video
-// (poster first, the player loads on press, in a reserved 16:9 box). Tabs
-// stay in the description; other block types wait for their renderer.
+// The product's content blocks as rows, each under its own heading: rich text,
+// a feature list, questions and answers, a statement and a video (poster first,
+// the player loads on press, in a reserved 16:9 box). One without a heading
+// stands in the row before it. Other block types wait for their renderer.
 import RichContent from "@/components/RichContent.astro";
 import type { ProductPageBlockMedia, ProductPageContentBlock } from "@/lib/api";
 import { resolveProductImageUrl } from "@/lib/product-media";
 import { responsiveImageSources } from "@/lib/responsive-image";
 import VideoFacade from "../VideoFacade.astro";
+import ProductRow from "./ProductRow.astro";
 
 interface Props {
   blocks: readonly ProductPageContentBlock[];
@@ -15,12 +16,16 @@ interface Props {
   /** "Play video: {title}" in the store's language. */
   playVideoLabel: string;
   productName: string;
+  /** The row's title while no block has a heading. */
+  title: string;
+  /** The first one is open (no description stands before it). */
+  open?: boolean;
 }
 
-const { blocks, media, playVideoLabel, productName } = Astro.props;
+const { blocks, media, playVideoLabel, productName, title, open = false } = Astro.props;
 const mediaById = new Map(media.map((item) => [item.id, item]));
-// A block video spans the page container at most (1216px), 16:9.
-const POSTER_SLOT = { width: 960, sizes: "(max-width: 1279px) calc(100vw - 32px), 1216px" };
+// A block video spans the rows it stands in, 16:9.
+const POSTER_SLOT = { width: 960, sizes: "(max-width: 1023px) 100vw, 60vw" };
 const posterSources = (url: string | null | undefined) =>
   url ? responsiveImageSources(resolveProductImageUrl(url), POSTER_SLOT) : null;
 
@@ -36,78 +41,57 @@ function videoOf(block: Extract<ProductPageContentBlock, { type: "video" }>) {
   return { kind: "file" as const, src: file.url, title, poster: posterSources(file.posterUrl) };
 }
 
-function statementParts(text: string, accent: string): [string, string, string] {
-  const at = accent ? text.indexOf(accent) : -1;
-  return at < 0 ? [text, "", ""] : [text.slice(0, at), accent, text.slice(at + accent.length)];
+const headingOf = (block: ProductPageContentBlock): string => {
+  const settings = block.settings as { title?: string; heading?: string };
+  return (settings.heading ?? settings.title ?? "").trim();
+};
+const rows: Array<{ title: string; blocks: ProductPageContentBlock[] }> = [];
+for (const block of blocks) {
+  const heading = headingOf(block);
+  if (heading || rows.length === 0) rows.push({ title: heading || title, blocks: [block] });
+  else rows.at(-1)!.blocks.push(block);
 }
 ---
 
-<div class="space-y-8" data-product-content-blocks>
-  {blocks.map((block) => {
-    if (block.type === "rich-text") {
-      return (
-        <div data-content-block={block.type}>
-          {block.settings.title && <h3 class="mb-2 type-group text-foreground">{block.settings.title}</h3>}
-          <div class="text-foreground"><RichContent content={block.settings.html} /></div>
-        </div>
-      );
-    }
-    if (block.type === "feature-list") {
-      return (
-        <div data-content-block={block.type}>
-          {block.settings.heading && <h3 class="mb-3 type-group text-foreground">{block.settings.heading}</h3>}
-          <ul class:list={["grid gap-3", block.settings.style === "cards" ? "sm:grid-cols-2 lg:grid-cols-3" : ""]}>
-            {block.settings.items.map((item) => (
-              <li class:list={[block.settings.style === "cards" && "rounded-card border border-border bg-background p-4"]}>
-                <p class="font-normal text-foreground">{item.title}</p>
-                {item.text && <p class="mt-1 text-sm text-muted-foreground">{item.text}</p>}
-              </li>
-            ))}
-          </ul>
-        </div>
-      );
-    }
-    if (block.type === "faq") {
-      return (
-        <div data-content-block={block.type}>
-          {block.settings.heading && <h3 class="mb-3 type-group text-foreground">{block.settings.heading}</h3>}
-          <div class="divide-y divide-border rounded-card border border-border">
-            {block.settings.items.map((item) => (
-              <details class="group px-4 py-3">
-                <summary class="flex min-h-11 cursor-pointer list-none items-center font-normal text-foreground">{item.question}</summary>
-                <p class="pb-1 text-sm text-muted-foreground">{item.answer}</p>
-              </details>
-            ))}
-          </div>
-        </div>
-      );
-    }
-    if (block.type === "statement") {
-      const [before, accent, after] = statementParts(block.settings.text, block.settings.accent);
-      return (
-        <p data-content-block={block.type} class="max-w-text type-section text-foreground">
-          {before}{accent && <span class="text-primary">{accent}</span>}{after}
-        </p>
-      );
-    }
-    if (block.type === "video") {
-      const video = videoOf(block);
-      if (!video) return null;
-      return (
-        <div data-content-block={block.type}>
-          {block.settings.heading && <h3 class="mb-3 type-group text-foreground">{block.settings.heading}</h3>}
-          <div class="relative aspect-video w-full overflow-hidden rounded-card bg-muted">
-            <VideoFacade
-              kind={video.kind}
-              src={video.src}
-              title={video.title}
-              label={playVideoLabel.replace("{title}", video.title)}
-              poster={video.poster}
-            />
-          </div>
-        </div>
-      );
-    }
-    return null;
-  })}
-</div>
+{rows.map((row, index) => (
+  <ProductRow id={index === 0 ? "content" : `content-${index + 1}`} title={row.title} open={open && index === 0}>
+    <div class="space-y-title" data-product-content-blocks>
+      {row.blocks.map((block) => {
+        if (block.type === "rich-text") {
+          return <div class="type-reading max-w-text" data-content-block={block.type}><RichContent content={block.settings.html} /></div>;
+        }
+        if (block.type === "feature-list") {
+          return (
+            <ul class:list={["grid gap-field", block.settings.style === "cards" && "sm:grid-cols-2"]} data-content-block={block.type}>
+              {block.settings.items.map((item) => (
+                <li>
+                  <p class="font-semibold">{item.title}</p>
+                  {item.text && <p class="text-sm text-muted-foreground">{item.text}</p>}
+                </li>
+              ))}
+            </ul>
+          );
+        }
+        if (block.type === "faq") {
+          return (
+            <dl class="max-w-text space-y-field" data-content-block={block.type}>
+              {block.settings.items.map((item) => <div><dt class="font-semibold">{item.question}</dt><dd class="text-muted-foreground">{item.answer}</dd></div>)}
+            </dl>
+          );
+        }
+        if (block.type === "statement") {
+          return <p data-content-block={block.type} class="max-w-text type-section">{block.settings.text}</p>;
+        }
+        if (block.type === "video") {
+          const video = videoOf(block);
+          return video && (
+            <div class="relative aspect-video overflow-hidden rounded-card bg-muted" data-content-block={block.type}>
+              <VideoFacade kind={video.kind} src={video.src} title={video.title} label={playVideoLabel.replace("{title}", video.title)} poster={video.poster} />
+            </div>
+          );
+        }
+        return null;
+      })}
+    </div>
+  </ProductRow>
+))}

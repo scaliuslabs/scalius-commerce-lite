@@ -1,0 +1,51 @@
+---
+// The facts one compares by: a table beside the choices where the layout is
+// made for them, else one plain line. Both lead to the whole list.
+import type { Product } from "@/lib/api";
+import type { CatalogCopy } from "@/lib/catalog-copy";
+import { specificationText } from "@/lib/specification-text";
+import { KEY_FACTS, keyFactsLine } from "./lib/product-page-modules";
+
+interface Props {
+  rows: NonNullable<Product["attributes"]>;
+  table: boolean;
+  /** The row with every detail; null when the page has none. */
+  detailsHref: string | null;
+  words: Pick<CatalogCopy["product"], "keyFacts" | "allDetails">;
+}
+
+const { rows, table, detailsHref, words } = Astro.props;
+---
+
+{rows.length > 0 && (table && rows.length >= KEY_FACTS.least ? (
+  <section aria-labelledby="key-facts-title">
+    <h2 id="key-facts-title" class="type-group">{words.keyFacts}</h2>
+    <dl class="key-facts">
+      {rows.slice(0, KEY_FACTS.most).map((row) => <div><dt>{row.name}</dt><dd>{specificationText(row)}</dd></div>)}
+    </dl>
+    {detailsHref && <a href={detailsHref} class="link inline-flex min-h-control items-center text-sm">{words.allDetails}</a>}
+  </section>
+) : (
+  <p class="text-sm text-muted-foreground" data-key-facts>
+    {detailsHref ? <a href={detailsHref} class="link press-area">{keyFactsLine(rows)}</a> : keyFactsLine(rows)}
+  </p>
+))}
+
+<style is:global>
+  .key-facts {
+    margin-block-start: var(--theme-space-tie);
+    font-size: var(--theme-text-small);
+    line-height: var(--theme-line-small);
+  }
+
+  .key-facts > div {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: var(--theme-space-field);
+    padding-block: 0.375rem;
+  }
+
+  .key-facts dt {
+    color: var(--muted-foreground);
+  }
+</style>

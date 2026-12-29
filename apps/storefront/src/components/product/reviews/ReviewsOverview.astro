@@ -33,8 +33,8 @@ const descriptionId = `reviews-bar-${slug.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
     <span class="sc-stars product-reviews-score-stars" style={`--sc-fill:${reviewStarFill(summary.average)}`} aria-hidden="true"></span>
     <span class="product-reviews-score-value">{checkoutText(copy.reviewsAverageText, { average })}</span>
   </p>
-  <p class="product-reviews-total">{reviewCountText(copy, summary.count)}</p>
-  <ul class="product-reviews-histogram">
+  <p class="text-sm text-muted-foreground">{reviewCountText(copy, summary.count)}</p>
+  <ul class="mt-pair">
     {reviewHistogram(summary).map((row) => {
       const label = checkoutText(copy.reviewsStarRowText, { stars: row.rating });
       const share = checkoutText(copy.reviewsStarShareText, { percent: pageDigits(`${row.percent}%`), stars: row.rating });

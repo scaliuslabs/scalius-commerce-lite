@@ -193,8 +193,8 @@ export function goodApps(index: number, bangla: boolean) {
   const good = goodOf(index)!;
   return {
     ...(good.kind === "subscription" ? { purchaseOptions: [
-      { id: "acme.subscribe/monthly", title: bangla ? "প্রতি মাসে নিন" : "Deliver every month", description: bangla ? "যেকোনো সময় বন্ধ করা যায়।" : "Save 10%. Pause or stop at any time.", appName: "Acme Subscribe" },
-      { id: "acme.subscribe/quarterly", title: bangla ? "প্রতি তিন মাসে নিন" : "Deliver every three months", description: null, appName: "Acme Subscribe" },
+      { id: "acme.subscribe.monthly", title: bangla ? "প্রতি মাসে নিন" : "Deliver every month", description: bangla ? "যেকোনো সময় বন্ধ করা যায়।" : "Save 10%. Pause or stop at any time.", appName: "Acme Subscribe" },
+      { id: "acme.subscribe.quarterly", title: bangla ? "প্রতি তিন মাসে নিন" : "Deliver every three months", description: null, appName: "Acme Subscribe" },
     ] } : {}),
     ...(good.fields === "file" || good.fields === "all" ? { lineInputs: [{ appId: "acme.print", inputs: [{ key: "photo", label: bangla ? "প্রিন্টের ছবি" : "Photo to print", type: "file" as const, help: bangla ? "JPG বা PNG, সর্বোচ্চ ৫ মেগাবাইট।" : "A JPG or PNG of at most 5 MB, sharp enough to read from an arm's length.", accept: ["image/jpeg", "image/png"], maxBytes: 5_000_000, maxFiles: 2 }] }] } : {}),
   };

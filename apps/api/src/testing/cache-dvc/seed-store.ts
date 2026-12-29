@@ -33,6 +33,9 @@ import { declaredSlots, recordIndexColumns, slotsText } from "@scalius/core/modu
 export const DVC_SEED_EPOCH = 1_790_000_000;
 const DAY = 86_400;
 
+/** What a thing may name as its layout: the seeded theme's own, ready-made ones of each kind, the default, and one no theme has. */
+export const DVC_LAYOUT_IDS = ["wide", "shelf", "quick", "stage", "rows", "story", "guide", "default", "gone"] as const;
+
 /**
  * Words the seed puts only in a product's, a category's and a page's rich
  * text: in plain text (zarivelo, quorbinth, plimsoth), and inside markup only
@@ -56,7 +59,7 @@ export const DVC_IDS = {
 } as const;
 
 /** The seeded published theme: every section type and every kind of theme content. */
-function everySectionTheme() {
+export function everySectionTheme() {
   const theme = storefrontTemplateTheme("market");
   const sections: StorefrontSection[] = STOREFRONT_SECTION_TYPES.map((type, index) => storefrontSectionDefault(type, `s${index}`));
   const set = (type: string, settings: Record<string, unknown>, id = type) => {
@@ -96,6 +99,20 @@ function everySectionTheme() {
   theme.blocks.footer = { ...theme.blocks.footer, settings: { ...theme.blocks.footer.settings, tagline: "Handmade", about: "Since 1978", copyright: "Test Store Ltd" } } as typeof theme.blocks.footer;
   // An app component on the product page reads its records for the product shown (the product template's part).
   theme.blocks.product = { ...theme.blocks.product, apps: [{ id: "qa", app: "acme.dvc-active/qa", values: {} }] };
+  // Layouts of the merchant's own: a product page with sections that read products and records, and a listing with one that reads a collection.
+  theme.layouts = {
+    wide: {
+      kind: "product", name: "Wide", product: { ...theme.blocks.product, below: ["reviews"] }, main: 1,
+      sections: [
+        { id: "more", type: "product_rail", version: 1, settings: { title: "", source: { kind: "category", categoryId: "cat_saree" }, limit: 8 } },
+        { id: "faq", type: "objects", version: 1, settings: { heading: "FAQ", typeId: "oty_custom.faq", layout: "accordion", limit: 6 } },
+      ] as StorefrontSection[],
+    },
+    shelf: {
+      kind: "collection", name: "Shelf", listing: theme.blocks.listing, main: 0,
+      sections: [{ id: "picks", type: "product_rail", version: 1, settings: { title: "", source: { kind: "collection", collectionId: "col_manual" }, limit: 8 } }] as StorefrontSection[],
+    },
+  };
   return theme;
 }
 const q = (value: unknown) => `'${(typeof value === "string" ? value : JSON.stringify(value)).replace(/'/g, "''")}'`;

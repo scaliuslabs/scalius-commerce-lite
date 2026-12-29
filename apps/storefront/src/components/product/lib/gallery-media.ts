@@ -1,16 +1,17 @@
 /**
- * The product page's media, in one order shared by the gallery, the stacked
- * and grid layouts and the page's LCP preload, so the preload always names
- * the file the first paint shows.
+ * The product page's media, in one order shared by the gallery and the page's
+ * LCP preload, so the preload always names the file the first paint shows.
  *
- * - Photos and uploaded videos in the merchant's order; the primary one is
- *   featured (a `?variant=` link features that SKU's photo instead).
- * - A video's poster stands in for it until the buyer presses play: the
- *   poster is what paints first, never the video.
+ * - Photos and uploaded videos in the merchant's order, but never a video
+ *   first while there is a photo: the first must be there at once.
+ * - A video's poster stands in for it until the buyer presses play.
+ * - A photo that belongs to a SKU is shown while the choice still allows that
+ *   SKU (`photosForChoice`), so the photo and the choice always agree.
  */
 import type { Product, ProductMedia, ProductVariant } from "@/lib/api";
 import { hasProductImage, resolveProductImageUrl } from "@/lib/product-media";
 import { pageDigits } from "@/lib/checkout-text";
+import { photosForChoice } from "./choice-photos";
 
 export interface PageGalleryItem {
   /** The product media id. */
@@ -65,12 +66,12 @@ function variantPhotoAlt(
 }
 
 export function productGalleryItems(
-  product: Pick<Product, "name" | "imageAlt">,
+  product: Pick<Product, "name" | "imageAlt" | "imageUrl" | "imageMediaId">,
   media: readonly ProductMedia[],
   variants: ReadonlyArray<Pick<ProductVariant, "imageId" | "selectedOptions">> = [],
 ): PageGalleryItem[] {
   const fallbackAlt = product.imageAlt?.trim() || product.name;
-  return media
+  const items = media
     .filter((item) => (item.kind === "video" ? Boolean(item.url) : hasProductImage(item.url)))
     .sort((left, right) => left.sortOrder - right.sortOrder || left.id.localeCompare(right.id))
     .map((item): PageGalleryItem => ({
@@ -84,19 +85,26 @@ export function productGalleryItems(
       isPrimary: item.isPrimary,
       aspectRatio: mediaAspectRatio(item),
     }));
+  // The product's own photo stands alone where nothing is attached to it.
+  if (items.length === 0 && hasProductImage(product.imageUrl)) {
+    return [{ id: "", mediaId: product.imageMediaId ?? null, kind: "image", url: resolveProductImageUrl(product.imageUrl), posterUrl: null, altText: fallbackAlt, duration: null, isPrimary: true, aspectRatio: null }];
+  }
+  const first = items.findIndex((item) => item.isPrimary && item.kind === "image");
+  const lead = first >= 0 ? first : items.findIndex((item) => item.kind === "image");
+  return lead > 0 ? [items[lead]!, ...items.slice(0, lead), ...items.slice(lead + 1)] : items;
 }
 
-/** The item the page paints first: the `?variant=` SKU photo, else the primary, else the first. */
-export function featuredGalleryItem(
-  items: readonly PageGalleryItem[],
-  initialProductMediaId: string | null,
-): PageGalleryItem | null {
-  return (
-    (initialProductMediaId
-      ? items.find((item) => item.id === initialProductMediaId && item.kind === "image")
-      : undefined) ??
-    items.find((item) => item.isPrimary) ??
-    items[0] ??
-    null
-  );
+/**
+ * The gallery as the page opens it: what the opening choice shows, in order,
+ * then the photos of other choices, hidden. `allowed`: the photos of the SKUs
+ * the choice still allows, "" for one without a photo of its own.
+ */
+export function openingGallery(product: Parameters<typeof productGalleryItems>[0], media: readonly ProductMedia[], variants: ReadonlyArray<Pick<ProductVariant, "imageId" | "selectedOptions">>, allowed?: readonly string[]) {
+  const items = productGalleryItems(product, media, variants);
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const order = items.map(({ id }) => id);
+  const owned = new Set(variants.map(({ imageId }) => imageId ?? "").filter((id) => byId.has(id)));
+  const shown = photosForChoice(order, owned, new Set(allowed ?? [...owned, ""]));
+  const listed = [...shown, ...order.filter((id) => !shown.includes(id))].map((id, at) => ({ ...byId.get(id)!, at, hidden: at >= shown.length }));
+  return { order, owned: [...owned], listed, total: shown.length };
 }
