@@ -73,6 +73,8 @@ export type EventCondition =
   | { kind: "eq" | "ne"; left: EventExpr; right: EventExpr }
   /** Null-safe: the two values differ (SQLite `IS NOT`, PostgreSQL `IS DISTINCT FROM`). */
   | { kind: "distinct"; left: EventExpr; right: EventExpr }
+  /** Two JSON objects hold other keys or values; their order in the text says nothing. */
+  | { kind: "json_distinct"; left: EventExpr; right: EventExpr }
   | { kind: "null" | "not_null"; expr: EventExpr }
   | { kind: "in" | "not_in"; expr: EventExpr; values: readonly string[] }
   | { kind: "and" | "or"; conditions: readonly EventCondition[] };
@@ -909,7 +911,7 @@ const translationEvent = (name: string, event: EventTriggerSpec["event"], row: t
 });
 const TRANSLATION_EVENT_TRIGGER_SPECS: EventTriggerSpec[] = [
   translationEvent("translations_added", "insert", NEW),
-  translationEvent("translations_changed", "update", NEW, changed("fields")),
+  translationEvent("translations_changed", "update", NEW, and(changed("fields"), { kind: "json_distinct", left: OLD("fields"), right: NEW("fields") })),
   translationEvent("translations_removed", "delete", OLD),
 ];
 
@@ -1286,6 +1288,12 @@ function renderCondition(dialect: Dialect, condition: EventCondition): string {
       return `${renderExpr(dialect, condition.left)} <> ${renderExpr(dialect, condition.right)}`;
     case "distinct":
       return `${renderExpr(dialect, condition.left)} ${dialect === "sqlite" ? "IS NOT" : "IS DISTINCT FROM"} ${renderExpr(dialect, condition.right)}`;
+    case "json_distinct": {
+      const [left, right] = [renderExpr(dialect, condition.left), renderExpr(dialect, condition.right)];
+      if (dialect === "postgres") return `${left}::jsonb IS DISTINCT FROM ${right}::jsonb`;
+      const only = (from: string, other: string) => `EXISTS (SELECT key, value FROM json_each(${from}) EXCEPT SELECT key, value FROM json_each(${other}))`;
+      return `(${only(left, right)} OR ${only(right, left)})`;
+    }
     case "null":
       return `${renderExpr(dialect, condition.expr)} IS NULL`;
     case "not_null":
@@ -1405,6 +1413,7 @@ function conditionHasLookup(condition: EventCondition): boolean {
     case "eq":
     case "ne":
     case "distinct":
+    case "json_distinct":
       return exprHasLookup(condition.left) || exprHasLookup(condition.right);
     default:
       return exprHasLookup(condition.expr);

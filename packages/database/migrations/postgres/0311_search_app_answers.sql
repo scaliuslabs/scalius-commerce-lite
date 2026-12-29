@@ -64,7 +64,7 @@ $trigger_function$;
 CREATE TRIGGER "evt_translations_changed"
 AFTER UPDATE ON "translations"
 FOR EACH ROW
-WHEN ((NEW."resource_type" = 'product' AND (OLD."fields" IS DISTINCT FROM NEW."fields")))
+WHEN ((NEW."resource_type" = 'product' AND ((OLD."fields" IS DISTINCT FROM NEW."fields") AND OLD."fields"::jsonb IS DISTINCT FROM NEW."fields"::jsonb)))
 EXECUTE FUNCTION scalius_compat."evt_translations_changed_fn"();
 --> statement-breakpoint
 CREATE OR REPLACE FUNCTION scalius_compat."evt_translations_removed_fn"()
@@ -85,4 +85,4 @@ FOR EACH ROW
 WHEN (OLD."resource_type" = 'product')
 EXECUTE FUNCTION scalius_compat."evt_translations_removed_fn"();
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (311, '0311_search_app_answers', '8ab27d5f6e719e91e3e61e345e868e95ad758f84af91bb84113170ac37025b5f');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (311, '0311_search_app_answers', 'e84a2188ce2f99b728f2276e438578ac935dc65897633833aaab551797c9ac96');

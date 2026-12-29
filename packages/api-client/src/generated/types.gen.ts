@@ -75874,11 +75874,11 @@ export type GetApiV1AdminSettingsSearchResponses = {
              */
             issue: string | null;
             /**
-             * The most questions a day (UTC) the store puts to a search app. One answer serves every page, sort and filter of a search for five minutes, so this counts new searches, not visitors; past it built-in search answers.
+             * The most questions a day (UTC) the store puts to a search app. One answer serves every page, sort and filter of a search for five minutes, so this counts new searches, not visitors. A tenth is there at midnight and the rest is released through the day; when it is used up built-in search answers.
              */
             dailyAsks: number;
             /**
-             * Questions put to the answering app today.
+             * Questions put to the answering app today (UTC), more than `dailyAsks` after the limit was lowered.
              */
             asksToday: number;
             revision: number;
@@ -75896,7 +75896,7 @@ export type PostApiV1AdminSettingsSearchData = {
          */
         provider?: 'builtin' | string | null;
         /**
-         * The most questions a day (UTC) the store puts to a search app. One answer serves every page, sort and filter of a search for five minutes, so this counts new searches, not visitors; past it built-in search answers.
+         * The most questions a day (UTC) the store puts to a search app. One answer serves every page, sort and filter of a search for five minutes, so this counts new searches, not visitors. A tenth is there at midnight and the rest is released through the day; when it is used up built-in search answers.
          */
         dailyAsks?: number;
     };
@@ -75969,11 +75969,11 @@ export type PostApiV1AdminSettingsSearchResponses = {
              */
             issue: string | null;
             /**
-             * The most questions a day (UTC) the store puts to a search app. One answer serves every page, sort and filter of a search for five minutes, so this counts new searches, not visitors; past it built-in search answers.
+             * The most questions a day (UTC) the store puts to a search app. One answer serves every page, sort and filter of a search for five minutes, so this counts new searches, not visitors. A tenth is there at midnight and the rest is released through the day; when it is used up built-in search answers.
              */
             dailyAsks: number;
             /**
-             * Questions put to the answering app today.
+             * Questions put to the answering app today (UTC), more than `dailyAsks` after the limit was lowered.
              */
             asksToday: number;
             revision: number;

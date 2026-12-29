@@ -5,7 +5,7 @@ import type { Database } from "@scalius/database/client";
 import { safeBatch } from "@scalius/database/client";
 import {
   adminIdentityHandoffEvents, adminSetupRateLimits, agentStorefrontContexts, appSignIns, authOtpDeliveryReceipts, customerAuthOtpChallenges,
-  customerAuthOtpRateLimits, customerSessions, orderPaymentRecoveryChallenges, scannerTokenClaims, staffAuthAttempts,
+  customerAuthOtpRateLimits, customerSessions, orderPaymentRecoveryChallenges, scannerTokenClaims, searchRankings, staffAuthAttempts,
 } from "@scalius/database/schema";
 import { and, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
@@ -16,6 +16,7 @@ const DAY = 24 * HOUR;
 
 interface ExpiredRows {
   table: AnySQLiteTable;
+  /** What names the rows to write: the primary key, or its first column where that names a few rows (`over` is asked again of each). */
   key: AnySQLiteColumn<{ data: string; notNull: true }>;
   /** The rows that are over at `now` (unix seconds). An OR across indexes scans the table: give each side as its own part. */
   over(now: number): Array<SQL | undefined>;
@@ -83,6 +84,8 @@ export const EXPIRED_ROWS = {
   },
   // Codes nobody allowed, and devices whose sign-in to an app is past its end.
   appSignIns: { table: appSignIns, key: appSignIns.id, perRun: 200, over: (now) => [lte(appSignIns.expiresAt, now)] },
+  // What search apps answered. A flood of made-up searches adds at most the day's limit of them, so a run takes many.
+  searchRankings: { table: searchRankings, key: searchRankings.words, perRun: 2_000, over: (now) => [lte(searchRankings.expiresAt, now)] },
   // A browser's cart context goes; a buyer agent's lives as long as its grant, so it only ends, without the buyer's phone.
   browserContexts: {
     table: contexts, key: contexts.id, perRun: 200,

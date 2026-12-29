@@ -7,9 +7,9 @@
 // not ready, slow, failing or over the merchant's daily limit, or an answer
 // that names nothing buyers can see.
 //
-// Only the first page of a search ever asks. The later pages read the ranking
-// that page names (`rankingId`), or the newest kept one: a search never shows
-// page 1 in one order and page 2 in another.
+// A first page asks. The later pages read the ranking they name (`rankingId`),
+// else the newest kept one, and ask only when nothing is kept: a search never
+// shows page 1 in one order and page 2 in another.
 //
 // What the caller renders lives as long as the ranking does
 // (`deps.softOrdering`): the page cache keeps proving prices, stock and
@@ -23,6 +23,7 @@ import {
   keepSearchRanking,
   noteSearchAppAnswer,
   noteSearchAppFailure,
+  readNamedSearchRanking,
   readSearchRanking,
   readStoreSearchApps,
   SEARCH_APP_FAILED_SECONDS,
@@ -87,8 +88,7 @@ export async function storeSearchRanking(c: SearchContext, query: string | null 
     const preloaded = preloadedSearchApps();
     const db = c.get("db") as Database;
     const store = preloaded ? await storeSearchAppsOf(preloaded) : await readStoreSearchApps(db);
-    const app = answeringSearchApp(store);
-    if (!app) return {};
+    if (store.apps.length === 0) return {};
 
     const { searchParams } = new URL(c.req.url);
     const named = continues ?? searchParams.get("rankingId");
@@ -100,12 +100,15 @@ export async function storeSearchRanking(c: SearchContext, query: string | null 
       deps.softOrdering(Math.max(0, until - nowSeconds));
       return ranking ? { ranking, rankedBy: ranking.id } : builtIn;
     };
+    const held = named ? await readNamedSearchRanking(db, { presence, words }, named, nowSeconds) : null;
+    if (held) return serve(held.ranking, held.expiresAt);
+    const app = answeringSearchApp(store);
+    if (!app) return {};
     const key: SearchRankingKey = { app, presence, words };
-    const { kept, market } = await readSearchRanking(db, key, nowSeconds, named);
-    if (kept?.ranking && kept.ranking.id === named) return serve(kept.ranking, kept.expiresAt);
+    const { kept, market } = await readSearchRanking(db, key, nowSeconds);
     if (kept?.current && kept.freshUntil > nowSeconds) return serve(kept.ranking, kept.freshUntil);
     if (kept && (named || Number(searchParams.get("page")) > 1 || searchParams.has("cursor"))) {
-      // A later page takes the newest list there is and asks nothing; the next first page may replace it at any moment.
+      // A later page takes the newest list there is; the next first page may replace it at any moment.
       deps.uncacheable("search-ranking-ending");
       return kept.ranking ? { ranking: kept.ranking, rankedBy: kept.ranking.id } : builtIn;
     }

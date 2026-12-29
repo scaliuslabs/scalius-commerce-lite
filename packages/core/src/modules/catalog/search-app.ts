@@ -12,7 +12,8 @@
 //   ranking's id (`pageInfo.rankingId`), and the later pages that send it back
 //   read that very list for half an hour, whatever the app's index did since.
 //   "No answer" is kept the same way, and its id is `builtin`: a search that
-//   began in built-in search ends there. Only a first page ever asks.
+//   began in built-in search ends there. A later page asks the app only when
+//   nothing at all is kept for its words.
 // - What it may cost: every question is counted on the app's registration row
 //   before it is asked. The day's limit is released over the day, so a flood
 //   in the morning leaves questions for the evening.
@@ -52,8 +53,6 @@ export const SEARCH_APP_PAUSE = {
 } as const;
 /** The part of a day's questions there is from midnight on; the rest comes with the hours. */
 const DAY_HEAD_START = 0.1;
-/** Ended answers one new answer clears away. */
-const ENDED_ROWS_CLEARED = 10;
 const MAX_WORDS_LENGTH = 120;
 const DAY_SECONDS = 86_400;
 
@@ -263,25 +262,18 @@ function keptAtOf(rankingId: string): number | null {
 const searchIdentity = ({ app, presence, words }: SearchRankingKey) => sql`${searchRankings.pluginId} = ${app.pluginId}
   AND ${searchRankings.provider} = ${app.provider} AND ${searchRankings.presence} = ${presence} AND ${searchRankings.words} = ${words}`;
 
-/**
- * The newest kept answer, or the one `rankingId` names while it is held (else
- * the newest), and the page's market and language for a question to the app:
- * one statement, one ranking read.
- */
-export async function readSearchRanking(db: Database, key: SearchRankingKey, nowSeconds: number, rankingId: string | null = null): Promise<{
+/** The newest kept answer, and the page's market and language for a question to the app: one statement, one ranking read. */
+export async function readSearchRanking(db: Database, key: SearchRankingKey, nowSeconds: number): Promise<{
   kept: KeptSearchRanking | null;
   market: { marketId: string; locale: string } | null;
 }> {
-  const named = rankingId === null ? null : keptAtOf(rankingId);
   // The language and market of the page's presence.
   deps.translationLocales();
   const [row] = await db.select({ marketId: marketPresences.marketId, locale: marketPresences.locale, kept: RANKING_COLUMNS })
     .from(marketPresences)
-    .leftJoin(searchRankings, sql`${searchIdentity(key)} AND ${searchRankings.keptAt} = COALESCE(
-      ${named === null ? sql`NULL` : sql`(SELECT named.kept_at FROM search_rankings AS named WHERE named.plugin_id = ${key.app.pluginId} AND named.provider = ${key.app.provider}
-        AND named.presence = ${key.presence} AND named.words = ${key.words} AND named.kept_at = ${named} AND named.expires_at > ${nowSeconds})`},
-      (SELECT MAX(newest.kept_at) FROM search_rankings AS newest WHERE newest.plugin_id = ${key.app.pluginId} AND newest.provider = ${key.app.provider}
-        AND newest.presence = ${key.presence} AND newest.words = ${key.words} AND newest.expires_at > ${nowSeconds}))`)
+    .leftJoin(searchRankings, sql`${searchIdentity(key)} AND ${searchRankings.keptAt} = (
+      SELECT MAX(newest.kept_at) FROM search_rankings AS newest WHERE newest.plugin_id = ${key.app.pluginId} AND newest.provider = ${key.app.provider}
+        AND newest.presence = ${key.presence} AND newest.words = ${key.words} AND newest.expires_at > ${nowSeconds})`)
     .where(sql`${marketPresences.kind} = 'subfolder' AND ${marketPresences.value} = ${key.presence}`)
     .limit(1).all();
   if (!row) return { kept: null, market: null };
@@ -289,6 +281,23 @@ export async function readSearchRanking(db: Database, key: SearchRankingKey, now
     kept: row.kept ? keptRankingOf(row.kept, key.app.revision) : null,
     market: { marketId: row.marketId, locale: row.locale },
   };
+}
+
+/** The ranking a search's later page names, while it is held, whichever app gave it: the merchant may have chosen another since. */
+export async function readNamedSearchRanking(
+  db: Database,
+  { presence, words }: Pick<SearchRankingKey, "presence" | "words">,
+  rankingId: string,
+  nowSeconds: number,
+): Promise<{ ranking: SearchRanking; expiresAt: number } | null> {
+  const keptAt = keptAtOf(rankingId);
+  if (keptAt === null) return null;
+  const row = await db.select(RANKING_COLUMNS).from(searchRankings)
+    .where(sql`${searchRankings.words} = ${words} AND ${searchRankings.presence} = ${presence} AND ${searchRankings.keptAt} = ${keptAt}
+      AND ${searchRankings.productIds} IS NOT NULL AND ${searchRankings.expiresAt} > ${nowSeconds}`)
+    .orderBy(searchRankings.pluginId, searchRankings.provider).limit(1).get();
+  const kept = row && keptRankingOf(row, 0);
+  return kept?.ranking ? { ranking: kept.ranking, expiresAt: kept.expiresAt } : null;
 }
 
 /** An app's answer as the store keeps it: each product once, at most `limit`. */
@@ -336,16 +345,15 @@ export async function keepSearchRanking(
   const livesOn = last?.ranking && sameAnswer(last.ranking, answer) ? keptAtOf(last.ranking.id) : null;
   const results = await safeBatch(db, [
     livesOn !== null
-      ? db.update(searchRankings).set({ freshUntil, expiresAt, installationRevision: app.revision }).where(sql`${searchIdentity(key)} AND ${searchRankings.keptAt} = ${livesOn}`)
-      // Only while none is fresh: of two first pages at one moment, both read the ranking that came first.
+      ? db.update(searchRankings).set({ freshUntil, expiresAt, installationRevision: app.revision }).where(sql`${searchIdentity(key)} AND ${searchRankings.keptAt} = ${livesOn}
+          AND ${searchRankings.installationRevision} <= ${app.revision}`)
+      // Only while none is fresh (of two first pages at one moment, both read the ranking that came first), and never
+      // over an answer to newer settings: this one was asked under the old ones.
       : db.insert(searchRankings).select(sql`SELECT ${words}, ${presence}, ${app.pluginId}, ${app.provider}, CAST(${nowSeconds} AS INTEGER), CAST(${app.revision} AS INTEGER),
             CAST(${freshUntil} AS INTEGER), CAST(${expiresAt} AS INTEGER), ${input.failedBy ?? null}, CAST(${answer?.hasMore ? 1 : 0} AS INTEGER), ${answer?.correctedQuery ?? null}, ${answer ? JSON.stringify(answer.productIds) : null}
           WHERE NOT EXISTS (SELECT 1 FROM search_rankings AS fresh WHERE fresh.plugin_id = ${app.pluginId} AND fresh.provider = ${app.provider}
-            AND fresh.presence = ${presence} AND fresh.words = ${words} AND fresh.fresh_until > ${nowSeconds} AND fresh.installation_revision = ${app.revision})`).onConflictDoNothing(),
-    // What ended goes with what comes, so the table holds little more than the live answers.
-    db.delete(searchRankings).where(sql`(${searchRankings.pluginId}, ${searchRankings.provider}, ${searchRankings.presence}, ${searchRankings.words}, ${searchRankings.keptAt}) IN (
-      SELECT ended.plugin_id, ended.provider, ended.presence, ended.words, ended.kept_at FROM search_rankings AS ended
-      WHERE ended.expires_at <= ${nowSeconds} ORDER BY ended.expires_at LIMIT ${sql.raw(String(ENDED_ROWS_CLEARED))})`),
+            AND fresh.presence = ${presence} AND fresh.words = ${words} AND fresh.expires_at > ${nowSeconds}
+            AND (fresh.installation_revision > ${app.revision} OR (fresh.installation_revision = ${app.revision} AND fresh.fresh_until > ${nowSeconds})))`).onConflictDoNothing(),
     db.select(RANKING_COLUMNS).from(searchRankings).where(searchIdentity(key)).orderBy(desc(searchRankings.keptAt)).limit(1),
   ] as never) as unknown as unknown[];
   const [row] = results.at(-1) as RankingRow[];

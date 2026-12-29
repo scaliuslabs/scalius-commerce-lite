@@ -13,7 +13,7 @@ import { getPublicSearchFacets, resolvePublicAttributeFilters } from "./facets";
 import { feedCursorRankingId, getStorefrontFeedProducts } from "./feed";
 import { getStorefrontBrandProducts, getStorefrontCategoryProducts, getStorefrontCollectionProducts, getStorefrontProducts } from "./listing";
 import {
-  answeringSearchApp, keepSearchRanking, noteSearchAppAnswer, noteSearchAppFailure, readSearchRanking, readStoreSearchApps, searchAppAnswerOf, searchAppAsksReleased,
+  answeringSearchApp, keepSearchRanking, noteSearchAppAnswer, noteSearchAppFailure, readNamedSearchRanking, readSearchRanking, readStoreSearchApps, searchAppAnswerOf, searchAppAsksReleased,
   searchAppAsksToday, searchAppPaused, takeSearchAppAsk, type SearchAppAnswer, type SearchRankingKey,
 } from "./search-app";
 import { search } from "./site-search";
@@ -142,7 +142,8 @@ async function walkKeptRankings(db: Database, exec: (statement: string) => Promi
 
   const app = (await answering())!;
   const key: SearchRankingKey = { app, presence: "", words: "quiet evening" };
-  const read = async (from: SearchRankingKey, nowSeconds = NOW, rankingId: string | null = null) => (await readSearchRanking(db, from, nowSeconds, rankingId)).kept;
+  const read = async (from: SearchRankingKey, nowSeconds = NOW) => (await readSearchRanking(db, from, nowSeconds)).kept;
+  const named = async (id: string, nowSeconds: number, from: Pick<SearchRankingKey, "presence" | "words"> = key) => (await readNamedSearchRanking(db, from, id, nowSeconds))?.ranking;
   const keep = (answer: SearchAppAnswer | null, nowSeconds: number, more: Partial<Parameters<typeof keepSearchRanking>[3]> = {}) =>
     keepSearchRanking(db, key, answer, { nowSeconds, freshSeconds: 300, ...more });
   expect(await readSearchRanking(db, key, NOW)).toEqual({ kept: null, market: { marketId: "mkt_backup", locale: "en" } });
@@ -172,18 +173,22 @@ async function walkKeptRankings(db: Database, exec: (statement: string) => Promi
   const second = await keep(changed, NOW + 600, { last: await read(key, NOW + 600) });
   expect(second.ranking).toEqual({ ...changed, id: (NOW + 600).toString(36) });
   expect((await read(key, NOW + 700))?.ranking).toEqual(second.ranking);
-  expect((await read(key, NOW + 700, first.id))?.ranking).toEqual(first);
-  // Past its half hour, and for an id nobody gave out, the newest one answers.
-  expect((await read(key, NOW + 2_100, first.id))?.ranking).toEqual(second.ranking);
-  for (const odd of ["zzzzzz", "x'--", "", "9".repeat(16)]) expect((await read(key, NOW + 700, odd))?.ranking).toEqual(second.ranking);
+  expect(await named(first.id, NOW + 700)).toEqual(first);
+  // Not past its half hour, for other words or another language, or for an id nobody gave out.
+  expect(await named(first.id, NOW + 2_100)).toBeUndefined();
+  for (const other of [{ ...key, words: "quiet" }, { ...key, presence: "bn-bd" }]) expect(await named(first.id, NOW + 700, other)).toBeUndefined();
+  for (const odd of ["zzzzzz", "x'--", "", "9".repeat(16)]) expect(await named(odd, NOW + 700)).toBeUndefined();
   // "No answer" is kept as an answer is.
   expect(await keep(null, NOW + 900, { freshSeconds: 60, last: second })).toEqual({ ranking: null, freshUntil: NOW + 960, expiresAt: NOW + 2_700, current: true });
-  expect((await read(key, NOW + 901, second.ranking!.id))?.ranking).toEqual(second.ranking);
+  expect(await named(second.ranking!.id, NOW + 901)).toEqual(second.ranking);
 
-  // What ended is cleared away.
-  await keepSearchRanking(db, { ...key, words: "evening" }, answers[1]!, { nowSeconds: NOW + 86_400, freshSeconds: 300 });
-  const [count] = await db.all<unknown>(sql`SELECT count(*) AS n FROM search_rankings`);
-  expect(Number(Array.isArray(count) ? count[0] : (count as { n: number }).n)).toBe(1);
+  // Asked under old settings and late: it takes the place of no answer to the new ones, fresh or not.
+  const late = { ...key, words: "late" };
+  const newer = await keepSearchRanking(db, { ...late, app: { ...app, revision: app.revision + 1 } }, answers[0]!, { nowSeconds: NOW, freshSeconds: 300 });
+  for (const nowSeconds of [NOW + 1, NOW + 400]) {
+    expect((await keepSearchRanking(db, late, answers[1]!, { nowSeconds, freshSeconds: 300 })).ranking).toEqual(newer.ranking);
+  }
+  expect((await keepSearchRanking(db, late, answers[0]!, { nowSeconds: NOW + 401, freshSeconds: 300, last: newer }))).toMatchObject({ freshUntil: NOW + 300, current: false });
 }
 
 /** The day's questions are released over the day and counted before they are asked; several callers' failures pause the app. */
@@ -246,8 +251,11 @@ async function walkTranslationEvents(db: Database, exec: (statement: string) => 
   expect(await heard()).toEqual(changed);
   await save("product", "p_001", "নীল শার্ট");
   expect(await heard()).toEqual(changed);
-  // The store's own bookkeeping, and another kind's text, are no news of a product.
+  // The store's own bookkeeping, another kind's text, and the same words written in another order are no news of a product.
   await exec("UPDATE translations SET search_name = 'x'");
+  await exec(`UPDATE translations SET fields = '{"name":"a","description":"b"}'`);
+  expect(await heard()).toEqual(changed);
+  await exec(`UPDATE translations SET fields = '{ "description": "b", "name": "a" }'`);
   await save("category", "cat_a", "শার্ট");
   expect(await heard()).toEqual([]);
   await deleteResourceTranslation(db, "product", "p_001", { locale: "bn" });

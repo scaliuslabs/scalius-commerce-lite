@@ -42,7 +42,7 @@ BEGIN
 END;
 --> statement-breakpoint
 CREATE TRIGGER `evt_translations_changed` AFTER UPDATE ON `translations`
-WHEN (NEW.`resource_type` = 'product' AND (OLD.`fields` IS NOT NEW.`fields`)) AND EXISTS (SELECT 1 FROM event_demand WHERE filter IN ('*', 'product.*', 'product.translation_changed'))
+WHEN (NEW.`resource_type` = 'product' AND ((OLD.`fields` IS NOT NEW.`fields`) AND (EXISTS (SELECT key, value FROM json_each(OLD.`fields`) EXCEPT SELECT key, value FROM json_each(NEW.`fields`)) OR EXISTS (SELECT key, value FROM json_each(NEW.`fields`) EXCEPT SELECT key, value FROM json_each(OLD.`fields`))))) AND EXISTS (SELECT 1 FROM event_demand WHERE filter IN ('*', 'product.*', 'product.translation_changed'))
 BEGIN
   INSERT INTO `event_outbox` (`id`, `topic`, `resource_type`, `resource_id`, `data`) VALUES ('evt_' || CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER) || lower(hex(randomblob(6))), 'product.translation_changed', 'product', NEW.`resource_id`, json_object('productId', NEW.`resource_id`, 'locale', NEW.`locale`, 'marketId', NEW.`market_id`));
 END;
@@ -53,4 +53,4 @@ BEGIN
   INSERT INTO `event_outbox` (`id`, `topic`, `resource_type`, `resource_id`, `data`) VALUES ('evt_' || CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER) || lower(hex(randomblob(6))), 'product.translation_changed', 'product', OLD.`resource_id`, json_object('productId', OLD.`resource_id`, 'locale', OLD.`locale`, 'marketId', OLD.`market_id`));
 END;
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (311, '0311_search_app_answers', '8ab27d5f6e719e91e3e61e345e868e95ad758f84af91bb84113170ac37025b5f');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (311, '0311_search_app_answers', 'e84a2188ce2f99b728f2276e438578ac935dc65897633833aaab551797c9ac96');
