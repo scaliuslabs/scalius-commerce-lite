@@ -19,6 +19,7 @@ import {
   claimNotificationOutboxForProcessing,
   findOrderMessageContext,
   heldTooLong,
+  NOTIFICATION_QUEUE,
   holdNotificationOutbox,
   listDueNotificationOutbox,
   listEarlierNotifications,
@@ -521,6 +522,14 @@ async function dispatchClaimedNotification(
       ...(typeof claim.data.payLink === "string" ? { payLink: claim.data.payLink } : {}),
     }, {
       ...messagingRuntime(db, env, ctx),
+      lastAttempt: claim.attempts >= NOTIFICATION_QUEUE.maxAttempts,
+      photoAddress: async (attachmentId) => {
+        const origin = env.PUBLIC_API_BASE_URL?.trim().replace(/\/$/, "");
+        if (!origin?.startsWith("https://")) return null;
+        const [{ CHANNEL_PHOTO_LINK }, { signFileLink }] = await Promise.all([import("@scalius/core/modules/conversations"), import("@scalius/core/utils/signed-file-link")]);
+        const { path, expiresAt } = await signFileLink(env, CHANNEL_PHOTO_LINK, attachmentId);
+        return { url: `${origin}/api/v1/webhooks/messaging/photos/${path}`, expiresAt: new Date(expiresAt * 1000).toISOString() };
+      },
       withPayLink: async ({ orderId, words, channel, address, conversationId }) => {
         const { makeMessagePayLink, withPayLinkShown } = await import("../notification-content/message-pay-link");
         const link = await makeMessagePayLink(db, env.STOREFRONT_URL, orderId, { ...(channel === "whatsapp" ? { phone: address } : {}), conversationId });

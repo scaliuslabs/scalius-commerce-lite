@@ -6,14 +6,14 @@
 // never public: every read goes through a thread access check.
 
 import type { Database } from "@scalius/database/client";
-import { conversationAttachments, conversationMessages } from "@scalius/database/schema";
+import { conversationAttachments, conversationChannelPhotos, conversationMessages } from "@scalius/database/schema";
 import {
   CONVERSATION_LIMITS,
   conversationAttachmentR2Key,
 } from "@scalius/shared/conversation";
 import { and, asc, eq, gt, isNull, lt } from "drizzle-orm";
 import { AppError, NotFoundError, ValidationError } from "../../errors";
-import { newConversationAttachmentId } from "./threads";
+import { nanoid } from "nanoid";
 import type { ConversationActor } from "./types";
 import { sha256Hex } from "@scalius/shared/hash";
 import type { StillPhoto } from "@scalius/shared/still-photo";
@@ -21,6 +21,10 @@ import type { StillPhoto } from "@scalius/shared/still-photo";
 /** Staged but unattached uploads one uploader may hold per thread at once. */
 const MAX_STAGED_PER_UPLOADER = 6;
 const SWEEP_BATCH = 50;
+
+export function newConversationAttachmentId(): string {
+  return `att_${nanoid(20)}`;
+}
 
 function uploaderFor(actor: ConversationActor): { type: "customer" | "guest_receipt" | "staff"; ref: string } {
   if (actor.kind === "customer") return { type: "customer", ref: actor.customerId };
@@ -131,13 +135,30 @@ export async function resolveConversationAttachment(
       eq(conversationAttachments.conversationId, input.conversationId),
     ))
     .get();
-  if (!row) throw new NotFoundError("Attachment not found");
+  if (!row) return resolveChannelPhoto(db, input);
   if (input.reader.kind !== "staff") {
     const uploader = uploaderFor(input.reader);
     const ownStaged = !row.messageId && row.uploaderType === uploader.type && row.uploaderRef === uploader.ref;
     if (!ownStaged && row.visibility !== "public") throw new NotFoundError("Attachment not found");
   }
   return { r2Key: row.r2Key, mediaType: row.mediaType, sizeBytes: row.sizeBytes };
+}
+
+/** A photo a buyer sent on a chat channel (channel-photos.ts), once it is kept: staff alone read those threads. */
+async function resolveChannelPhoto(
+  db: Database,
+  input: { conversationId: string; attachmentId: string; reader: ConversationActor },
+): Promise<{ r2Key: string; mediaType: string; sizeBytes: number }> {
+  const photo = input.reader.kind === "staff"
+    ? await db.select({ mediaType: conversationChannelPhotos.mediaType, sizeBytes: conversationChannelPhotos.sizeBytes }).from(conversationChannelPhotos)
+      .where(and(
+        eq(conversationChannelPhotos.id, input.attachmentId),
+        eq(conversationChannelPhotos.conversationId, input.conversationId),
+        eq(conversationChannelPhotos.status, "kept"),
+      )).get()
+    : undefined;
+  if (!photo) throw new NotFoundError("Attachment not found");
+  return { r2Key: conversationAttachmentR2Key(input.conversationId, input.attachmentId), mediaType: photo.mediaType!, sizeBytes: photo.sizeBytes! };
 }
 
 /**

@@ -40,6 +40,13 @@ export const CONVERSATION_LIMITS = {
   /** Open store threads per account. */
   openStoreThreadsPerAccount: 5,
   attachmentsPerMessage: 3,
+  /**
+   * Photos the store fetches from one chat in any 24 hours: as many as a
+   * storefront buyer can send in a day (30 messages of 3), and three times the
+   * 30 of a full album. Past it the message is still filed; the photo stays on
+   * its channel. It bounds what one stranger can store at 450 MB a day.
+   */
+  chatPhotosPerDay: 90,
   attachmentBytes: 5 * 1024 * 1024,
   /** A photo as chosen, before the browser shrinks it: a phone's own file is often over `attachmentBytes`. */
   chosenPhotoBytes: 40 * 1024 * 1024,
@@ -49,6 +56,10 @@ export const CONVERSATION_LIMITS = {
   pageSize: 50,
   productsPerMessage: 3,
 } as const;
+
+/** Why a chat reply did not reach the buyer. */
+export const REPLY_FAILURE_CODES = ["no_app", "no_words", "pay_link", "no_photos", "no_address", "refused", "unconfirmed", "undelivered", "gave_up"] as const;
+export type ReplyFailureCode = (typeof REPLY_FAILURE_CODES)[number];
 
 export interface ConversationProductReference { productId: string; skuId: string }
 /** Names are fallback display snapshots only; prices and availability are always live. */

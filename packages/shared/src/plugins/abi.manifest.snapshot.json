@@ -1821,7 +1821,7 @@
           },
           "operations": {
            "default": [],
-           "maxItems": 3,
+           "maxItems": 4,
            "type": "array",
            "items": {
             "type": "string"
@@ -1883,6 +1883,9 @@
            }
           },
           "dedupesOnIdempotencyKey": {
+           "type": "boolean"
+          },
+          "sendsPhotos": {
            "type": "boolean"
           }
          },
@@ -4517,7 +4520,8 @@
           "collection",
           "brand",
           "page",
-          "return"
+          "return",
+          "conversation"
          ]
         },
         "title": {
@@ -4561,7 +4565,8 @@
           "collection",
           "brand",
           "page",
-          "return"
+          "return",
+          "conversation"
          ]
         },
         "label": {

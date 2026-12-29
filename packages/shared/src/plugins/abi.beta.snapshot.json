@@ -1399,6 +1399,49 @@
        ],
        "additionalProperties": false
       },
+      "photo": {
+       "type": "object",
+       "properties": {
+        "url": {
+         "type": "string",
+         "maxLength": 2000,
+         "pattern": "^https:\\/\\/[^\\s]+$"
+        },
+        "expiresAt": {
+         "type": "string",
+         "format": "date-time",
+         "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+        },
+        "mediaType": {
+         "type": "string",
+         "const": "image/jpeg"
+        },
+        "sizeBytes": {
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 5242880
+        },
+        "width": {
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991
+        },
+        "height": {
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991
+        }
+       },
+       "required": [
+        "url",
+        "expiresAt",
+        "mediaType",
+        "sizeBytes",
+        "width",
+        "height"
+       ],
+       "additionalProperties": false
+      },
       "idempotencyKey": {
        "type": "string",
        "minLength": 1,
@@ -1810,6 +1853,118 @@
        ]
       }
      }
+    }
+   },
+   "locateMedia": {
+    "input": {
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "type": "object",
+     "properties": {
+      "channel": {
+       "anyOf": [
+        {
+         "type": "string",
+         "enum": [
+          "whatsapp",
+          "messenger",
+          "instagram",
+          "telegram",
+          "viber"
+         ]
+        },
+        {
+         "type": "string",
+         "maxLength": 64
+        }
+       ]
+      },
+      "messageId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 256
+      },
+      "attachment": {
+       "type": "object",
+       "properties": {
+        "kind": {
+         "type": "string",
+         "enum": [
+          "image",
+          "video",
+          "audio",
+          "file",
+          "sticker",
+          "location"
+         ]
+        },
+        "ref": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 256
+        },
+        "url": {
+         "type": "string",
+         "maxLength": 2000,
+         "pattern": "^https:\\/\\/[^\\s]+$"
+        },
+        "mediaType": {
+         "type": "string",
+         "pattern": "^[a-z]+\\/[a-z0-9.+-]{1,100}$"
+        },
+        "name": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 200
+        },
+        "sizeBytes": {
+         "type": "integer",
+         "minimum": 0,
+         "maximum": 1073741824
+        },
+        "caption": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 1024
+        }
+       },
+       "required": [
+        "kind"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "required": [
+      "channel",
+      "messageId",
+      "attachment"
+     ],
+     "additionalProperties": false
+    },
+    "output": {
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "type": "object",
+     "properties": {
+      "url": {
+       "type": "string",
+       "maxLength": 2000,
+       "pattern": "^https:\\/\\/[^\\s]+$"
+      },
+      "headers": {
+       "type": "object",
+       "propertyNames": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9-]{1,64}$"
+       },
+       "additionalProperties": {
+        "type": "string",
+        "maxLength": 4096
+       }
+      }
+     },
+     "required": [
+      "url"
+     ],
+     "additionalProperties": false
     }
    },
    "testConnection": {

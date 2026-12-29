@@ -436,7 +436,7 @@ An app may call only `stable` operations, whose changes are additive. The apps S
 
 | Code | Means |
 | --- | --- |
-| `order_revision_conflict`, `stock_version_conflict`, `return_revision_conflict`, `segment_revision_conflict`, `supplier_revision_conflict`, `purchase_order_revision_conflict`, `inventory_transfer_revision_conflict` | Stale: read again, then retry with the new revision |
+| `order_revision_conflict`, `stock_version_conflict`, `return_revision_conflict`, `segment_revision_conflict`, `conversation_revision_conflict`, `supplier_revision_conflict`, `purchase_order_revision_conflict`, `inventory_transfer_revision_conflict` | Stale: read again, then retry with the new revision |
 | `purchase_order_state_conflict`, `inventory_transfer_state_conflict` | The document is past that step |
 | `quantity_exceeds_open`, `stock_committed`, `variant_retired` | More than is still open; stock already promised; a retired SKU |
 | `supplier_has_open_purchase_orders`, `segment_name_taken` | As they say |
@@ -592,6 +592,10 @@ The [`pos` example](../examples/pos) is a complete till with its tests.
 **Gift cards.** The code never reaches the app: the store delivers it to the owning customer. What one app issues and tops up a day stays within the merchant's limit (403 `app_gift_card_limit`). An answer's `transactions` are the newest 200 ledger entries.
 
 **The inbox** (Sensitive `read_conversations`, `write_conversations`). A public reply makes the thread wait on the buyer; in a chat thread it is refused (422 `conversation_channel_unavailable`) while its messaging app is not ready. Handle `conversation.message_received` to react to buyers.
+
+- `conversations.update` assigns a thread (`assigneeUserId`, null for nobody), sets its `status` (`open` waits on the store, `pending` on the buyer, `closed`) and its `topic`, together or not at all, under the `revision` you read as `expectedRevision`. A buyer's message moves the revision too: on 409 `conversation_revision_conflict` read the thread again and decide again.
+- The assignee is active staff who may reply to conversations (`staff.list` names staff). A topic is one of the merchant's own keys: another is refused with `details.reason: "unknown_topic"` and the keys in `details.allowed`. Ask the merchant for the key in a setting.
+- To put your app beside a thread, give a card or an action the target `conversation` ([Admin UI](apps.md#admin-ui)); from the action, the calls you make run with the rights of the person who pressed it. To carry a channel, with photos both ways, implement the [messaging port](providers.md#messaging). The [`chat` example](../examples/chat) does all three.
 
 **Payouts** (Sensitive `write_payouts`). One Idempotency-Key sends one payout, for good: after its 24 hours the payout record answers it, and another request under it is refused with `details.payoutId`.
 

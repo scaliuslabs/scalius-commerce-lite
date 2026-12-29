@@ -43,7 +43,9 @@ import { staffPermissionSql } from "../../auth/rbac/helpers";
 import { planConversationSearchIndex, conversationBodySearchCondition } from "./search";
 import { containsText } from "../../utils/text-match";
 import { staffUnreadMessageCondition } from "../../utils/conversation-unread";
+import { MESSAGING_PHOTO_TYPE } from "@scalius/shared/plugins/providers";
 import { nanoid } from "nanoid";
+import { readChannelLines } from "./channel-photos";
 import {
   AppError,
   ConflictError,
@@ -89,10 +91,6 @@ export function newConversationId(): string {
 
 function newConversationMessageId(): string {
   return `msg_${nanoid(20)}`;
-}
-
-export function newConversationAttachmentId(): string {
-  return `att_${nanoid(20)}`;
 }
 
 function nowSeconds(): number {
@@ -469,6 +467,8 @@ async function assertAttachable(
   conversationId: string,
   actor: ConversationActor,
   attachmentIds: readonly string[],
+  /** The one type they may be of (a chat channel's), or null for any stored one. */
+  mediaType: string | null,
 ): Promise<void> {
   if (attachmentIds.length === 0) return;
   if (attachmentIds.length > CONVERSATION_LIMITS.attachmentsPerMessage) {
@@ -479,7 +479,7 @@ async function assertAttachable(
   }
   const uploader = uploaderFor(actor);
   const rows = await db
-    .select({ id: conversationAttachments.id })
+    .select({ id: conversationAttachments.id, mediaType: conversationAttachments.mediaType })
     .from(conversationAttachments)
     .where(and(
       inArray(conversationAttachments.id, [...attachmentIds]),
@@ -491,6 +491,9 @@ async function assertAttachable(
     .all();
   if (rows.length !== attachmentIds.length) {
     throw new ValidationError("An image is missing or already attached. Upload it again.");
+  }
+  if (mediaType && rows.some((row) => row.mediaType !== mediaType)) {
+    throw new ValidationError("Chat channels take JPEG photos. Upload the photo again as a JPEG.", { reason: "photo_not_jpeg" });
   }
 }
 
@@ -507,6 +510,8 @@ export interface PostMessageInput {
   payLink?: string | null;
   /** A buyer's topic for a thread that has none yet (one of the merchant's keys). */
   topic?: unknown;
+  /** The thread's messaging provider takes a photo beside the words (`sendsPhotos`). */
+  channelTakesPhotos?: boolean;
 }
 
 export interface PostMessageResult {
@@ -540,19 +545,22 @@ export async function postConversationMessage(
   const attachmentIds = input.attachmentIds ?? [];
   const replay = await replayConversationPost(db, thread.id, input);
   if (replay) return replay;
-  // A chat channel carries the reply as text through the thread's provider.
+  // A chat channel carries the reply through the thread's provider: words, and a photo where it takes one.
   const channelReply = thread.channel && !buyer && visibility === "public" ? await readChannelContact(db, thread.id) : null;
   if (thread.channel && !buyer && visibility === "public") {
     if (!channelReply) throw new ConflictError("This chat thread has no contact to reply to.");
-    if (products.length || attachmentIds.length) {
-      throw new ValidationError("A chat channel reply carries text only. Remove the products and images, or add them as an internal note.");
+    if (products.length) throw new ValidationError("A chat reply can't carry product cards. Remove the products, or add a link to them in your message.");
+    if (attachmentIds.length && !input.channelTakesPhotos) {
+      throw new ValidationError("This chat can't carry photos: its app sends words only. Remove the photo, or add it as an internal note.", { reason: "channel_takes_no_photos" });
     }
+    // One line is one message there, with one delivery status.
+    if (attachmentIds.length > 1) throw new ValidationError("Send one photo with each chat message.", { reason: "one_photo_per_message" });
   }
   if (buyer) await assertBuyerDailyCap(db, thread.id);
   const topic = buyer && !thread.topic && input.topic != null && input.topic !== ""
     ? chosenConversationTopic(await readConversationTopics(db), input.topic)
     : null;
-  await assertAttachable(db, thread.id, input.actor, attachmentIds);
+  await assertAttachable(db, thread.id, input.actor, attachmentIds, channelReply ? MESSAGING_PHOTO_TYPE : null);
   const eventData = products.length ? { v: 1, cards: products } : null;
   if (eventData && JSON.stringify(eventData).length > CONVERSATION_LIMITS.eventDataLength) {
     throw new ValidationError("These product details are too long to share together.");
@@ -763,7 +771,7 @@ function parseEventData(value: string | null): Record<string, unknown> | null {
 async function readMessagePage(
   db: Database,
   conversationId: string,
-  options: { beforeSeq?: number; afterSeq?: number; aroundSeq?: number; publicOnly: boolean; withAuthorNames: boolean },
+  options: { beforeSeq?: number; afterSeq?: number; aroundSeq?: number; publicOnly: boolean; withAuthorNames: boolean; /** Staff read what came with a chat channel's lines. */ channelFiles?: boolean },
 ): Promise<{ messages: ConversationMessageRecord[]; hasMore: boolean; hasNewer: boolean }> {
   const forward = options.afterSeq !== undefined || options.aroundSeq !== undefined;
   const conditions: SQL[] = [eq(conversationMessages.conversationId, conversationId)];
@@ -811,6 +819,8 @@ async function readMessagePage(
     byMessage.set(messageId, list);
   }
 
+  const channel = options.channelFiles ? await readChannelLines(db, page.map((row) => row.id)) : null;
+
   const names = new Map<string, string>();
   if (options.withAuthorNames) {
     const userIds = [...new Set(page.map((row) => row.authorUserId).filter((value): value is string => Boolean(value)))];
@@ -831,11 +841,15 @@ async function readMessagePage(
       authorType: row.authorType,
       authorUserId: options.withAuthorNames ? row.authorUserId : null,
       authorName: row.authorUserId ? names.get(row.authorUserId) ?? null : null,
-      body: row.body,
+      // A line that is only its files says so by showing them.
+      body: row.body !== null && channel?.get(row.id)?.filesBody === row.body ? null : row.body,
       eventKind: row.eventKind,
       eventData: parseEventData(row.eventData),
       createdAt: row.createdAt,
-      attachments: byMessage.get(row.id) ?? [],
+      attachments: [...(byMessage.get(row.id) ?? []), ...(channel?.get(row.id)?.photos ?? [])],
+      ...(channel?.get(row.id)?.files.length ? { channelFiles: channel.get(row.id)!.files } : {}),
+      ...(channel?.get(row.id)?.delivery ? { delivery: channel.get(row.id)!.delivery! } : {}),
+      ...(options.withAuthorNames && row.authorAppId ? { authorAppId: row.authorAppId } : {}),
     })),
   };
 }
@@ -1091,6 +1105,7 @@ async function staffSummaries(db: Database, rows: Array<{
       kind: conversationMessages.kind,
       visibility: conversationMessages.visibility,
       body: conversationMessages.body,
+      delivery: conversationChannelMessages.status,
       unread: sql<number>`(SELECT count(*) FROM ${conversationMessages} AS unread_message WHERE ${staffUnreadMessageCondition(unreadMessages)})`,
     })
     .from(conversationMessages)
@@ -1098,6 +1113,7 @@ async function staffSummaries(db: Database, rows: Array<{
       eq(conversations.id, conversationMessages.conversationId),
       eq(conversations.lastSeq, conversationMessages.seq),
     ))
+    .leftJoin(conversationChannelMessages, eq(conversationChannelMessages.messageId, conversationMessages.id))
     .where(inArray(conversationMessages.conversationId, rows.map((row) => row.thread.id)))
     .all();
   const previewById = new Map(previews.map((row) => [
@@ -1105,6 +1121,7 @@ async function staffSummaries(db: Database, rows: Array<{
     {
       preview: row.kind === "message" && row.body ? row.body.replace(/\s+/g, " ").trim().slice(0, PREVIEW_LENGTH) : null,
       visibility: row.visibility,
+      failed: row.delivery === "failed",
       unread: Number(row.unread),
     },
   ]));
@@ -1126,6 +1143,7 @@ async function staffSummaries(db: Database, rows: Array<{
     lastAuthorType: thread.lastAuthorType,
     preview: previewById.get(thread.id)?.preview ?? null,
     lastMessageVisibility: previewById.get(thread.id)?.visibility ?? null,
+    lastMessageFailed: previewById.get(thread.id)?.failed ?? false,
     unread: previewById.get(thread.id)?.unread ?? 0,
     version: thread.version,
     channel: thread.channel,
@@ -1321,9 +1339,9 @@ async function buildStaffThread(
   options: { beforeSeq?: number; aroundSeq?: number },
 ): Promise<StaffConversationThread> {
   const { thread } = row;
-  const [[summary], page, order, cases] = await Promise.all([
+  const [[summary], page, order, cases, contact] = await Promise.all([
     staffSummaries(db, [row]),
-    readMessagePage(db, thread.id, { beforeSeq: options.beforeSeq, aroundSeq: options.aroundSeq, publicOnly: false, withAuthorNames: true }),
+    readMessagePage(db, thread.id, { beforeSeq: options.beforeSeq, aroundSeq: options.aroundSeq, publicOnly: false, withAuthorNames: true, channelFiles: thread.channel !== null }),
     thread.orderId
       ? db.select({
         id: orders.id,
@@ -1336,9 +1354,11 @@ async function buildStaffThread(
       }).from(orders).where(eq(orders.id, thread.orderId)).get()
       : Promise.resolve(undefined),
     thread.orderId ? listOrderSupportRequests(db, thread.orderId) : Promise.resolve([]),
+    thread.channel ? readChannelContact(db, thread.id) : Promise.resolve(null),
   ]);
   return {
     ...summary!,
+    channelProviderId: contact?.providerId ?? null,
     lastSeq: thread.lastSeq,
     staffReadSeq: thread.staffReadSeq,
     customerReadSeq: thread.customerReadSeq,
@@ -1374,16 +1394,31 @@ export async function markStaffRead(db: Database, conversationId: string, seq: n
     .where(eq(conversations.id, conversationId));
 }
 
-/** Status and assignment, guarded by the thread version the editor loaded. */
-export async function updateStaffThread(
-  db: Database,
-  conversationId: string,
-  input: { version: number; status?: ConversationStatus; assigneeUserId?: string | null },
-): Promise<StaffConversationThread> {
+/** The code of a write based on a thread version that is no longer the thread's. */
+const CONVERSATION_REVISION_CONFLICT = "conversation_revision_conflict";
+
+export interface ThreadUpdate {
+  /** The thread's `version` the change was based on. */
+  version: number;
+  status?: ConversationStatus;
+  assigneeUserId?: string | null;
+  /** One of the merchant's topic keys, or null for none. */
+  topic?: string | null;
+}
+
+/** The dashboard's change of a thread, and the thread after it. */
+export async function updateStaffThread(db: Database, conversationId: string, input: ThreadUpdate): Promise<StaffConversationThread> {
+  await writeStaffThread(db, conversationId, input);
+  return getStaffThread(db, conversationId);
+}
+
+/** Status, assignment and topic, guarded by the thread version they were based on: staff's and apps' one writer. */
+export async function writeStaffThread(db: Database, conversationId: string, input: ThreadUpdate): Promise<void> {
   const now = nowSeconds();
   // A status is written only as the staff move to it, from the move's sources.
   const move = input.status ? conversationStatusMove(staffStatusMove(input.status)) : null;
   const assigning = input.assigneeUserId !== undefined;
+  const topic = input.topic ? chosenConversationTopic(await readConversationTopics(db), input.topic) : input.topic;
   const rows = await db.update(conversations).set({
     ...(move ? {
       status: sql`CASE WHEN ${inArray(conversations.status, [...move.from])} THEN ${move.to} ELSE ${conversations.status} END`,
@@ -1392,25 +1427,28 @@ export async function updateStaffThread(
         : null,
     } : {}),
     ...(assigning ? { assigneeUserId: input.assigneeUserId } : {}),
+    ...(topic !== undefined ? { topic } : {}),
     version: sql`${conversations.version} + 1`,
     updatedAt: sql`unixepoch()`,
   }).where(and(
     eq(conversations.id, conversationId),
     eq(conversations.version, input.version),
-    // Without an assignment the write is the move alone: a thread already in its target is not touched.
-    move && !assigning ? inArray(conversations.status, [...move.from]) : undefined,
+    // With nothing else to write the move is alone: a thread already in its target is not touched.
+    move && !assigning && topic === undefined ? inArray(conversations.status, [...move.from]) : undefined,
     input.assigneeUserId ? staffPermissionSql(sql`${input.assigneeUserId}`, "conversations.reply") : undefined,
   )).returning({ id: conversations.id });
   if (rows.length === 0) {
     const exists = await readThread(db, conversationId);
     if (!exists) throw new NotFoundError("Conversation not found");
-    if (exists.version !== input.version) throw new ConflictError("Someone else changed this conversation. Refresh and try again.");
-    if (move && exists.status === move.to) return getStaffThread(db, conversationId);
+    if (exists.version !== input.version) throw staleThread();
+    // Beside the version, an assignment waits only for the teammate's right to reply.
+    if (input.assigneeUserId) throw new ValidationError("Choose an active teammate who can reply to conversations.");
+    if (move && exists.status === move.to) return;
     if (move && !move.from.includes(exists.status)) {
       throw new StateConflictError(CONVERSATION_MACHINE, exists.status, staffStatusMove(input.status!));
     }
-    if (input.assigneeUserId) throw new ValidationError("Choose an active teammate who can reply to conversations.");
-    throw new ConflictError("Someone else changed this conversation. Refresh and try again.");
+    throw staleThread();
   }
-  return getStaffThread(db, conversationId);
 }
+
+const staleThread = () => new ConflictError("Someone else changed this conversation. Refresh and try again.", undefined, CONVERSATION_REVISION_CONFLICT);

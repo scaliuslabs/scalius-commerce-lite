@@ -117,7 +117,8 @@ export {
   renderConversationEmail,
   sendConversationNotification,
   setChannelDelivery,
-  REPLY_UNCONFIRMED,
+  REPLY_FAILURES,
+  replyFailureCode,
 } from "./conversation-notifications";
 export type {
   ConversationNotificationClaim,

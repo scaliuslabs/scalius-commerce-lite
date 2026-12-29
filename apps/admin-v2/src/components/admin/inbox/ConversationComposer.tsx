@@ -32,7 +32,8 @@ import { useOpenedOnce } from "~/hooks/use-opened-once";
 const SavedRepliesDialog = lazy(() => import("./SavedRepliesDialog").then((module) => ({ default: module.SavedRepliesDialog })));
 
 /**
- * The reply box (Shopify Inbox): Reply or Internal note, up to three images,
+ * The reply box (Shopify Inbox): Reply or Internal note, up to three images
+ * (one in a chat whose app takes photos),
  * Ctrl/⌘+Enter to send. A draft keeps one request key until it is sent, so a
  * double send posts once. Posting on an order without a thread starts it.
  */
@@ -43,6 +44,8 @@ type ComposerProps = {
   primary?: boolean;
   allowInternalNotes?: boolean;
   focusRequest?: { mode: DraftMode; serial: number };
+  /** A chat-channel thread: a reply carries no product cards, one photo at most, and none where the app takes words only. */
+  chat?: { sendsPhotos: boolean; /** What staff call the channel. */ channel: string };
 };
 
 export function ConversationComposer(props: ComposerProps) {
@@ -57,7 +60,7 @@ export function ConversationComposer(props: ComposerProps) {
   return <AccountComposer key={`${userId}:${owner}`} {...props} userId={userId} owner={owner} />;
 }
 
-function AccountComposer({ conversationId, orderId, onPosted, primary = true, allowInternalNotes = true, focusRequest, userId, owner }: ComposerProps & { userId: string; owner: string }) {
+function AccountComposer({ conversationId, orderId, onPosted, primary = true, allowInternalNotes = true, focusRequest, chat, userId, owner }: ComposerProps & { userId: string; owner: string }) {
   const t = useMessages(inboxMessages);
   const fieldId = useId();
   const canViewProducts = useHasPermission(PERMISSIONS.PRODUCTS_VIEW);
@@ -71,6 +74,8 @@ function AccountComposer({ conversationId, orderId, onPosted, primary = true, al
   const drafts = useSyncExternalStore(subscribeInboxDrafts, () => getInboxDrafts(userId, owner));
   const draft = drafts[mode];
   const { body, images, uploading, products } = draft;
+  const maxImages = !chat || mode === "internal" ? MAX_IMAGES : chat.sendsPhotos ? 1 : 0;
+  const attachHelp = t(maxImages === 1 ? "attachHelpChat" : "attachHelp");
   const fileInput = useRef<HTMLInputElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const post = usePostMessage({ conversationId, orderId });
@@ -141,12 +146,12 @@ function AccountComposer({ conversationId, orderId, onPosted, primary = true, al
     if (!files || files.length === 0) return;
     const targetMode = mode;
     const currentLifetime = lifetime.current;
-    const { accepted, rejection } = acceptImages([...files], images.length + uploading);
-    update(targetMode, (current) => ({ ...current, error: rejection ? t(rejection) : null, uploading: current.uploading + accepted.length }));
+    const { accepted, rejection } = acceptImages([...files], images.length + uploading, maxImages);
+    update(targetMode, (current) => ({ ...current, error: rejection ? t(rejection === "attachTooMany" && maxImages === 1 ? "attachTooManyChat" : rejection) : null, uploading: current.uploading + accepted.length }));
     for (const file of accepted) {
       if (lifetime.current !== currentLifetime || epoch !== inboxDraftGeneration()) break;
       try {
-        const uploaded = await uploadConversationImage(file, { conversationId, orderId });
+        const uploaded = await uploadConversationImage(file, { conversationId, orderId }, chat && targetMode === "public" ? "image/jpeg" : undefined);
         if (lifetime.current !== currentLifetime || epoch !== inboxDraftGeneration()) break;
         const image: DraftImage = { ...uploaded, name: file.name, preview: URL.createObjectURL(file) };
         update(targetMode, (current) => ({ ...current, images: [...current.images, image], omittedImages: 0, retryImages: false }));
@@ -203,7 +208,7 @@ function AccountComposer({ conversationId, orderId, onPosted, primary = true, al
           className="min-h-11 max-h-36 resize-none py-1 sm:pointer-fine:min-h-9 sm:max-h-[min(16rem,35dvh)]"
         />
         <p id={helpId} className="sr-only">
-          {t(mode === "public" ? "replyHelp" : "noteHelp")} · {t("sendShortcut")}
+          {mode === "internal" ? t("noteHelp") : chat ? t("replyHelpChat", { channel: chat.channel }) : t("replyHelp")} · {t("sendShortcut")}
         </p>
       </div>
       {images.length > 0 || uploading > 0 ? (
@@ -258,7 +263,7 @@ function AccountComposer({ conversationId, orderId, onPosted, primary = true, al
             ref={fileInput}
             type="file"
             accept="image/jpeg,image/png,image/webp"
-            multiple
+            multiple={maxImages > 1}
             className="sr-only"
             tabIndex={-1}
             aria-hidden
@@ -266,21 +271,21 @@ function AccountComposer({ conversationId, orderId, onPosted, primary = true, al
           />
           <DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label={t("composerTools")}><Plus aria-hidden /></Button></DropdownMenuTrigger>
             <DropdownMenuContent align="start">
-              <DropdownMenuItem disabled={images.length + uploading >= MAX_IMAGES} onSelect={() => fileInput.current?.click()}>{t("attach")}</DropdownMenuItem>
+              <DropdownMenuItem disabled={images.length + uploading >= maxImages} onSelect={() => fileInput.current?.click()}>{t(maxImages === 0 ? "attachNone" : "attach")}</DropdownMenuItem>
               <DropdownMenuItem onSelect={openReplies}>{t("savedReplies")}</DropdownMenuItem>
-              {mode === "public" && canViewProducts ? <DropdownMenuItem disabled={products.length >= 3} onSelect={() => setProductsOpen(true)}>{t("addProduct")}</DropdownMenuItem> : null}
+              {mode === "public" && canViewProducts && !chat ? <DropdownMenuItem disabled={products.length >= 3} onSelect={() => setProductsOpen(true)}>{t("addProduct")}</DropdownMenuItem> : null}
             </DropdownMenuContent>
           </DropdownMenu>
-          <div className="hidden @lg/composer:block"><Tooltip><TooltipTrigger asChild><Button
+          {maxImages > 0 ? <div className="hidden @lg/composer:block"><Tooltip><TooltipTrigger asChild><Button
             type="button"
             variant="ghost"
             size="icon"
             aria-label={t("attach")}
-            disabled={images.length + uploading >= MAX_IMAGES}
+            disabled={images.length + uploading >= maxImages}
             onClick={() => fileInput.current?.click()}
           >
             <ImagePlus aria-hidden />
-          </Button></TooltipTrigger><TooltipContent>{t("attach")} · {t("attachHelp")}</TooltipContent></Tooltip></div>
+          </Button></TooltipTrigger><TooltipContent>{t("attach")} · {attachHelp}</TooltipContent></Tooltip></div> : null}
         </div>
         <Button type="button" aria-label={t(mode === "public" ? "send" : "addNote")} variant={primary ? "default" : "outline"} onClick={send} disabled={!canSend && !post.isPending} loading={post.isPending}>
           {t(mode === "public" ? "send" : "addNote")}

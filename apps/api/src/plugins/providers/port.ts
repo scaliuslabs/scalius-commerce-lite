@@ -32,6 +32,7 @@ export function appPortProvider<K extends ProviderKind>(kind: K) {
         ...("customChannels" in declaration ? declaration.customChannels ?? [] : []).map((channel) => customChannelId(installation.pluginId, channel.key)),
       ];
     }
+    if ("sendsPhotos" in declaration && declaration.sendsPhotos === true) provider.sendsPhotos = true;
     for (const operation of declaredProviderOperations(declaration)) {
       provider[operation] = async (input: unknown, { signal }: { signal?: AbortSignal } = {}) => {
         const host = await runtime.host();

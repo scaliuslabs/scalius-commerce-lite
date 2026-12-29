@@ -55,7 +55,7 @@ export const APP_ERROR_CODES = {
   validation_error: {
     status: 400,
     meaning: "A path, query or body value the operation refuses; the message names the first. When the operation's schema refused it, details.issues names the fields (the first 20: each its path, as keys and list indexes, and a message). A refusal with a machine-readable reason (a theme's, one of STOREFRONT_THEME_SAVE_REASONS) carries it as details.reason and on each issue it applies to. A path is into the operation's input; for an address it names the field within that address, and where the operation checks a normalised form of its input (products.create, orders.create), it is into that form.",
-    details: fields({ reason: { type: "string" }, issues: { type: "array", maxItems: 20, items: fields({ path: { type: "array", items: { anyOf: [{ type: "string" }, { type: "integer" }] } }, message: { type: "string" }, reason: { type: "string" } }, ["reason"]) } }, ["issues", "reason"]),
+    details: fields({ reason: { type: "string" }, allowed: { type: "array", items: { type: "string" } }, issues: { type: "array", maxItems: 20, items: fields({ path: { type: "array", items: { anyOf: [{ type: "string" }, { type: "integer" }] } }, message: { type: "string" }, reason: { type: "string" } }, ["reason"]) } }, ["issues", "reason", "allowed"]),
   },
   invalid_cursor: { status: 400, meaning: "The cursor is not one this list issued for this order; start again from the first page." },
   unauthorized: { status: 401, meaning: "No valid credential." },
@@ -115,6 +115,7 @@ export const APP_ERROR_CODES = {
   },
   return_revision_conflict: { status: 409, meaning: "The return changed since its revision was read." },
   return_command_in_progress: { status: 409, meaning: "Another return command (a receipt, a racing request) is running on the order; retry shortly with the same key." },
+  conversation_revision_conflict: { status: 409, meaning: "The conversation changed since its revision was read: a new message changes it too." },
   segment_revision_conflict: { status: 409, meaning: "The customer segment changed since its revision was read." },
   tax_region_revision_conflict: { status: 409, meaning: "The tax region changed since its revision was read." },
   tax_rate_revision_conflict: { status: 409, meaning: "The tax rate changed since its revision was read." },

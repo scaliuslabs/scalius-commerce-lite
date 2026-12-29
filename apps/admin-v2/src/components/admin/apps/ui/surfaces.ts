@@ -57,6 +57,8 @@ export function resourcePath(resource: PluginUiResource, id: string): string {
       return `/admin/variants/${key}`;
     case "return":
       return `/admin/returns/${key}`;
+    case "conversation":
+      return `/admin/inbox/${key}`;
   }
 }
 

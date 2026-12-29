@@ -279,6 +279,7 @@ export const STABLE_APP_OPERATIONS = {
   "conversations.get": "dashboard.resources.conversations.get",
   "conversations.list_messages": "dashboard.resources.conversations.messages_list",
   "conversations.create_message": "dashboard.resources.conversations.messages_create",
+  "conversations.update": "dashboard.resources.conversations.update",
   "payouts.list": "dashboard.resources.payouts.list",
   "payouts.get": "dashboard.resources.payouts.get",
   "payouts.create": "dashboard.resources.payouts.create",

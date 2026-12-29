@@ -19,6 +19,12 @@
 // store sent. Core files each message in the contact's thread (one per
 // channel and contact) and staff replies go out through `send`.
 //
+// Photos: the store fetches a buyer's photo itself, from the attachment's
+// `url` or where `locateMedia` says, always on the app's approved hosts,
+// checks its bytes and keeps it privately; no bytes cross the app's boundary.
+// A staff photo reaches `send` as a short-lived address, and only a provider
+// that declares `sendsPhotos` is ever handed one.
+//
 // Push: notifications to a person's devices. Web Push (VAPID) is built in
 // and needs no provider; an app push provider (a push service with its own
 // subscriber list) receives the recipients by Scalius id and maps them to
@@ -98,6 +104,21 @@ export const appChatTemplateSchema = messagingTemplateSchema.omit({ buttonParame
   parameters: z.array(z.string().max(1024).refine((value) => value.trim() !== "" && !/[\n\r\t]/.test(value), "Each of parameters is words on one line, never empty.")).max(10).default([]),
 }).strict();
 
+/** The one type a photo is sent as: every chat channel takes a JPEG. */
+export const MESSAGING_PHOTO_TYPE = "image/jpeg";
+
+/** A photo of a reply (`sendsPhotos` providers only): the channel fetches it from `url`, which stops working after `expiresAt`. */
+export const messagingPhotoSchema = z.object({
+  /** An https address of the store, readable without a key until it ends: hand it on, never store or log it. */
+  url: z.string().max(2000).regex(/^https:\/\/[^\s]+$/, "Use an https URL."),
+  expiresAt: z.iso.datetime({ offset: true }),
+  mediaType: z.literal(MESSAGING_PHOTO_TYPE),
+  sizeBytes: z.number().int().min(1).max(5 * 1024 * 1024),
+  width: z.number().int().min(1),
+  height: z.number().int().min(1),
+}).strict();
+export type MessagingPhoto = z.infer<typeof messagingPhotoSchema>;
+
 export const messagingSendInputSchema = z.object({
   channel: messagingChannelSchema,
   /** E.164 (`+8801XXXXXXXXX`) for WhatsApp and Viber; the channel's own recipient id otherwise. */
@@ -105,14 +126,17 @@ export const messagingSendInputSchema = z.object({
   /** Free text (inside the channel's reply window). Send `text` or `template`. */
   text: z.string().min(1).max(4096).optional(),
   template: messagingTemplateSchema.optional(),
+  /** A photo that goes with `text`, only to a provider that declares `sendsPhotos`. */
+  photo: messagingPhotoSchema.optional(),
   /** Deterministic per message: never send twice for one key. */
   idempotencyKey: providerIdempotencyKeySchema.optional(),
-}).strict().refine((input) => (input.text === undefined) !== (input.template === undefined), "Send text or a template, not both.");
+}).strict().refine((input) => (input.text === undefined) !== (input.template === undefined), "Send text or a template, not both.")
+  .refine((input) => input.photo === undefined || input.text !== undefined, "A photo goes with text, never with a template.");
 export type MessagingSendInput = z.infer<typeof messagingSendInputSchema>;
 
 // ── Inbound ─────────────────────────────────────────────────────────────────
 
-/** The kinds of media a buyer may send on a channel; the platform keeps a reference, never the bytes. */
+/** The kinds of media a buyer may send on a channel: the store keeps an `image`, and a reference to every other. */
 export const MESSAGING_ATTACHMENT_KINDS = ["image", "video", "audio", "file", "sticker", "location"] as const;
 export type MessagingAttachmentKind = (typeof MESSAGING_ATTACHMENT_KINDS)[number];
 
@@ -130,6 +154,24 @@ export const messagingAttachmentSchema = z.object({
   caption: z.string().min(1).max(1024).optional(),
 }).strict().refine((attachment) => attachment.ref !== undefined || attachment.url !== undefined, "Give the media's ref or url.");
 export type MessagingAttachment = z.infer<typeof messagingAttachmentSchema>;
+
+/** Which attachment the store is about to fetch (`locateMedia`), as `verifyWebhook` answered it. */
+export const messagingMediaQuerySchema = z.object({
+  channel: messagingChannelSchema,
+  /** The channel's own id of the message it came with. */
+  messageId: providerRefSchema,
+  attachment: messagingAttachmentSchema,
+}).strict();
+export type MessagingMediaQuery = z.infer<typeof messagingMediaQuerySchema>;
+
+/** Where the store fetches it: a GET to `url`, on one of the app's `allowedHosts`, with `headers` (the merchant's token). */
+export const messagingMediaAddressSchema = z.object({
+  url: z.string().max(2000).regex(/^https:\/\/[^\s]+$/, "Use an https URL."),
+  headers: z.record(z.string().regex(/^[A-Za-z0-9-]{1,64}$/), z.string().max(4096))
+    .refine((headers) => Object.keys(headers).length <= 10, "At most 10 headers.")
+    .optional(),
+}).strict();
+export type MessagingMediaAddress = z.infer<typeof messagingMediaAddressSchema>;
 
 /** At most this many attachments on one inbound message. */
 export const MESSAGING_ATTACHMENTS_MAX = 10;
@@ -204,6 +246,7 @@ export type MessagingWebhook = z.infer<typeof messagingWebhookSchema>;
 export const MESSAGING_PORT = {
   send: { input: messagingSendInputSchema, output: messageSentSchema },
   verifyWebhook: { input: providerHttpRequestSchema, output: messagingWebhookSchema },
+  locateMedia: { input: messagingMediaQuerySchema, output: messagingMediaAddressSchema },
 } as const;
 
 /** Who a push notification goes to: staff users or buyers (customer ids). */

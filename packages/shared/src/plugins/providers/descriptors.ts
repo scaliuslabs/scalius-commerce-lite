@@ -296,8 +296,8 @@ const dedupesOnIdempotencyKey = z.boolean().optional();
 
 /**
  * A messaging provider names the chat channels it carries (built-ins in
- * `channels`, its app's own in `customChannels`, at least one in all), and
- * whether it dedupes a send on its key.
+ * `channels`, its app's own in `customChannels`, at least one in all),
+ * whether it dedupes a send on its key, and whether its channels take a photo.
  */
 export const messagingProviderDescriptorSchema = z.object({
   ...base("messaging"),
@@ -309,6 +309,12 @@ export const messagingProviderDescriptorSchema = z.object({
     .refine((channels) => new Set(channels.map((channel) => channel.key)).size === channels.length, "List each channel key once.")
     .optional(),
   dedupesOnIdempotencyKey,
+  /**
+   * `send` may get a `photo` beside its `text`, on every channel it carries.
+   * Left out: it never does, and staff are not offered photos in its chats.
+   * An app with a channel that takes none declares that one in a provider of its own.
+   */
+  sendsPhotos: z.boolean().optional(),
 }).strict().refine(
   (descriptor) => descriptor.channels.length + (descriptor.customChannels?.length ?? 0) > 0,
   { path: ["channels"], message: "A messaging provider carries at least one channel." },

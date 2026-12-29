@@ -319,6 +319,12 @@ export const LIMITS = /* @__PURE__ */ (() => ({
       from: "apps/api/src/plugins/providers/courier.test.ts: 20 database calls for one parcel that moved, 15 each further one; a key renewal and the question outside",
       floor: 1, ceiling: 10, ceilingWhy: "a courier's API is asked one parcel after another",
     }),
+    channelPhotosPerDrain: limit({
+      means: "Photos from chat channels one run fetches, right after their message or on a tick.",
+      costs: { dbCallsPerRun: [TICK, 9], outsideCallsPerRun: [20, 4] },
+      from: "apps/api/src/plugins/inbox.e2e.test.ts: at most 9 database calls for a photo whose app says where it is; the app's question, the file and two redirects outside",
+      floor: 1, ceiling: 10, ceilingWhy: "a channel's files are fetched one after another in the half minute a request has after its answer",
+    }),
     pluginCronPerRun: limit({
       means: "Apps whose due scheduled job one tick runs.",
       costs: { dbCallsPerRun: [REQUEST, 30] },

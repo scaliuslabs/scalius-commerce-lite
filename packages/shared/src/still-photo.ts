@@ -13,8 +13,8 @@
 export const STILL_PHOTO_TYPES = ["image/webp", "image/jpeg"] as const;
 export type StillPhotoType = (typeof STILL_PHOTO_TYPES)[number];
 
-export interface StillPhoto {
-  mediaType: StillPhotoType;
+export interface StillPhoto<T extends string = StillPhotoType> {
+  mediaType: T;
   bytes: Uint8Array<ArrayBuffer>;
   width: number;
   height: number;
@@ -23,6 +23,17 @@ export interface StillPhoto {
 /** The photo written again from its own parts, or null when it is not a whole still WebP or JPEG. */
 export function cleanStillPhoto(bytes: Uint8Array): StillPhoto | null {
   return cleanWebp(bytes) ?? cleanJpeg(bytes);
+}
+
+/** What a chat channel may bring: no browser of ours has re-encoded it, and a screenshot is a PNG. */
+export type ChannelPhotoType = StillPhotoType | "image/png";
+/** More picture than any phone takes: a small file that opens into gigabytes would stop the browser of who reads it. */
+const CHANNEL_PHOTO_MAX_PIXELS = 100_000_000;
+
+/** `cleanStillPhoto` for a photo a chat channel brought, or null when it is not a whole still JPEG, PNG or WebP of a sane size. */
+export function cleanChannelPhoto(bytes: Uint8Array): StillPhoto<ChannelPhotoType> | null {
+  const photo = cleanStillPhoto(bytes) ?? cleanPng(bytes);
+  return photo && photo.width * photo.height <= CHANNEL_PHOTO_MAX_PIXELS ? photo : null;
 }
 
 const ascii = (bytes: Uint8Array, offset: number, length: number) =>
@@ -195,4 +206,37 @@ function turnBlock(turn: number): Uint8Array {
     0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, turn, 0, 0,
     0, 0, 0, 0,
   );
+}
+
+// ── PNG ────────────────────────────────────────────────────────────────────
+
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+/** What the picture is drawn from. An animation's frames, text, time and EXIF are left out: it becomes its still picture. */
+const PNG_PARTS: ReadonlySet<string> = new Set(["IHDR", "PLTE", "tRNS", "IDAT", "IEND"]);
+
+function cleanPng(bytes: Uint8Array): StillPhoto<"image/png"> | null {
+  if (PNG_SIGNATURE.some((byte, index) => bytes[index] !== byte)) return null;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const parts: Uint8Array[] = [bytes.subarray(0, 8)];
+  let size: { width: number; height: number } | null = null;
+  let picture = false;
+  for (let offset = 8; offset + 12 <= bytes.byteLength;) {
+    const length = view.getUint32(offset);
+    const kind = ascii(bytes, offset + 4, 4);
+    const end = offset + 12 + length;
+    if (end > bytes.byteLength) return null;
+    if ((size === null) !== (kind === "IHDR")) return null;
+    if (kind === "IHDR") {
+      if (length !== 13) return null;
+      size = { width: view.getUint32(offset + 8), height: view.getUint32(offset + 12) };
+      if (size.width < 1 || size.height < 1) return null;
+    }
+    if (kind === "IDAT") picture = true;
+    if (PNG_PARTS.has(kind)) parts.push(bytes.subarray(offset, end));
+    // An unknown chunk with a capital first letter is one the picture cannot be drawn without.
+    else if (/^[A-Z]/.test(kind)) return null;
+    if (kind === "IEND") return size && picture && length === 0 ? { mediaType: "image/png", bytes: join(parts), ...size } : null;
+    offset = end;
+  }
+  return null;
 }

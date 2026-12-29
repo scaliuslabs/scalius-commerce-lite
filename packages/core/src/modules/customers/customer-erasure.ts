@@ -33,7 +33,8 @@
 // - reviews on those orders: the display name becomes the fallback name;
 // - conversations of the customer and of those orders: the buyer's message
 //   bodies become ERASED_TEXT (their search terms are deleted) and a store
-//   thread's subject is cleared;
+//   thread's subject is cleared; the photos a chat channel brought: their rows
+//   are deleted and their objects become delete tasks;
 // - delivery messages staff wrote on those orders' lines (migration 0226):
 //   deleted, ciphertext and all;
 // - files the buyer uploaded for those orders (buyer uploads, migration
@@ -79,6 +80,7 @@ import {
   accountOrderTotals,
   conversationChannelContacts,
   conversationChannelMessages,
+  conversationChannelPhotos,
   conversationMessages,
   conversationSearchTerms,
   conversations,
@@ -108,6 +110,7 @@ import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@s
 import { and, eq, isNotNull, isNull, lte, ne, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { nanoid } from "nanoid";
+import { CONVERSATION_ATTACHMENT_R2_PREFIX } from "@scalius/shared/conversation";
 import { NO_PHONE } from "@scalius/shared/customer-auth-policy";
 import { ERASED_TEXT, ERASURE_BLOCKING_ORDER_STATUSES } from "@scalius/shared/customer-erasure";
 import type { MasterSecretEnvironment } from "@scalius/shared/runtime-secrets";
@@ -268,6 +271,21 @@ function enqueueFileTasks(
 }
 
 /**
+ * One delete task a photo a chat channel brought, before the batch deletes
+ * its row: a fetch under way then finds no row to finish. One not kept yet may
+ * still land, so its task waits.
+ */
+function enqueueChannelPhotoTasks(db: Database, customerId: SQL, theirs: SQL): SQLiteBatchItem {
+  return db.insert(customerErasureTasks).select(sql`
+    SELECT 'file:' || ${conversationChannelPhotos.id}, ${customerId}, 'delete_file', NULL,
+      ${CONVERSATION_ATTACHMENT_R2_PREFIX} || ${conversationChannelPhotos.conversationId} || '/' || ${conversationChannelPhotos.id},
+      0, unixepoch() + CASE WHEN ${conversationChannelPhotos.status} = 'kept' THEN 0 ELSE ${LATE_FILE_SECONDS} END, NULL, unixepoch()
+    FROM ${conversationChannelPhotos} INNER JOIN ${conversations} ON ${conversations.id} = ${conversationChannelPhotos.conversationId}
+    WHERE ${theirs}
+  `).onConflictDoNothing() as unknown as SQLiteBatchItem;
+}
+
+/**
  * The threads of customers about to be deleted for good, and everything in
  * them, staff's answers too: a thread that no order holds has no other owner.
  * Its files become delete tasks. The customers are in trash already: the
@@ -285,7 +303,8 @@ export function deleteThreadsOf(db: Database, theirs: (column: SQLWrapper) => SQ
       FROM ${conversationAttachments} INNER JOIN ${conversations} ON ${conversations.id} = ${conversationAttachments.conversationId}
       WHERE ${threads}
     `).onConflictDoNothing(),
-    ...[conversationSearchTerms, conversationChannelMessages, conversationChannelContacts, conversationCartShares, conversationAttachments, conversationMessages]
+    enqueueChannelPhotoTasks(db, sql`${conversations.customerId}`, threads),
+    ...[conversationChannelPhotos, conversationSearchTerms, conversationChannelMessages, conversationChannelContacts, conversationCartShares, conversationAttachments, conversationMessages]
       .map((table) => db.delete(table).where(inThreads(table.conversationId))),
     db.delete(conversations).where(threads),
   ] as unknown as SQLiteBatchItem[];
@@ -403,6 +422,8 @@ function scrubStatements(db: Database, subjectId: string, scope: ErasureScope): 
     // The work outside the database, before the rows it reads go.
     enqueueDetachTasks(db, subjectId, scope),
     enqueueFileTasks(db, subjectId, scope),
+    enqueueChannelPhotoTasks(db, sql`${subjectId}`, inTheirConversations(conversations.id)),
+    db.delete(conversationChannelPhotos).where(inTheirConversations(conversationChannelPhotos.conversationId)),
     // The files they uploaded for their orders: tasks first, then the rows.
     enqueueUploadTasks(db, subjectId, (column) => orderIdSet(column)),
     db.delete(buyerUploads).where(sql`${buyerUploads.orderId} IS NOT NULL AND ${orderIdSet(buyerUploads.orderId)}`),

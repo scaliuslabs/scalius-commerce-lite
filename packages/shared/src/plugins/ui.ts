@@ -78,7 +78,8 @@ export type PluginUiTone = (typeof PLUGIN_UI_TONES)[number];
 /**
  * Scalius pages an admin link can open: every resource a card or action can
  * attach to (`PLUGIN_ADMIN_TARGETS`, the one list), each its detail page; a
- * variant opens its product's page and a return its order's.
+ * variant opens its product's page, a return its order's and a conversation
+ * its thread in the inbox.
  */
 export const PLUGIN_UI_RESOURCES = PLUGIN_ADMIN_TARGETS;
 export type PluginUiResource = (typeof PLUGIN_UI_RESOURCES)[number];

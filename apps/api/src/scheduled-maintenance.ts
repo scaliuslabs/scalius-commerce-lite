@@ -19,7 +19,7 @@ import {
 import { notificationOutboxDueProbes, pruneStaffAlerts, sendAdPurchasesHeldNotice, sendUnreadableSettingsNotice } from "@scalius/core/modules/notifications";
 import { sealAnalyticsDays } from "@scalius/core/modules/analytics";
 import { sweepAutoFulfilment, sweepExpiredShipmentClaims } from "@scalius/core/modules/fulfilment";
-import { sweepOrphanConversationAttachments } from "@scalius/core/modules/conversations";
+import { channelPhotoDueProbes, sweepOrphanConversationAttachments } from "@scalius/core/modules/conversations";
 import { appFileDueProbe, sweepAppFiles } from "@scalius/core/modules/app-files";
 import { buyerUploadDueProbes, sweepBuyerUploads } from "@scalius/core/modules/buyer-uploads";
 import { flushPendingMetaPurchaseOutbox } from "@scalius/core/integrations/meta/purchase-outbox";
@@ -987,6 +987,19 @@ export const BACKGROUND_DRAINS: ReadonlyArray<BackgroundDrain> = [
       const couriers = () => loadCourierProviders(runtime);
       const result = await askSilentParcels({ env, db, couriers, limit: share.of("background.courierChecksPerDrain") });
       if (result.asked > 0) console.log(`[scheduled] Silent parcels: asked=${result.asked}, moved=${result.moved}`);
+      return result;
+    },
+  },
+  {
+    // Buyers' photos a chat channel did not give at the first try. After everything else: it waits for somebody else's server.
+    name: "channel_photo_drain",
+    cost: { own: 2, limits: ["background.channelPhotosPerDrain"] },
+    last: { everyMinutes: () => 1 },
+    due: () => channelPhotoDueProbes(),
+    async run({ db, env, executionCtx, share }) {
+      const { drainChannelPhotos } = await import("./background/channel-photos");
+      const result = await drainChannelPhotos(env, db, executionCtx, share.of("background.channelPhotosPerDrain"));
+      if (result.scanned > 0) console.log(`[scheduled] Chat photos: tried=${result.scanned}, kept=${result.kept}`);
       return result;
     },
   },

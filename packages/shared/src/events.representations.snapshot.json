@@ -3371,6 +3371,10 @@
      "minLength": 1,
      "maxLength": 128
     },
+    "topic": {
+     "nullable": true,
+     "type": "string"
+    },
     "lastSeq": {
      "type": "integer",
      "minimum": -9007199254740991,

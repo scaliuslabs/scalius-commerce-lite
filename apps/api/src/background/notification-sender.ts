@@ -12,11 +12,13 @@ export function notificationSender(caller: BackgroundCaller & { env: Env }): Not
   return (outboxIds) => afterResponse(caller, "notification send", async () => {
     const ctx = executionContextOf(caller);
     const send = (underWay.get(ctx) ?? Promise.resolve()).then(async () => {
-      const [{ sendNotifications }, { getDb }] = await Promise.all([
+      const [{ sendNotifications }, { getDb }, { tellingTheDashboard }] = await Promise.all([
         import("./notifications"),
         import("@scalius/database/client"),
+        import("./realtime-notices"),
       ]);
-      await sendNotifications(getDb(caller.env), caller.env, ctx, outboxIds);
+      // A chat reply that went, or did not, is news to who still has the thread open.
+      await tellingTheDashboard(caller.env, () => sendNotifications(getDb(caller.env), caller.env, ctx, outboxIds));
     });
     underWay.set(ctx, send.catch(() => undefined));
     await send;

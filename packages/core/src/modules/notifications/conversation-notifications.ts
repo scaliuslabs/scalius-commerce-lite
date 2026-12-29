@@ -16,14 +16,15 @@ import { recordStaffAlert } from "./staff-alerts";
 //   conversation_message (buyer → staff): push ("New message about #1234", no
 //     text) and, when enabled, the staff email recipients.
 //   A chat-channel thread (0202) replies on its channel only: the line's
-//     outbound row (`pending`, committed with the post) is sent as text
-//     through the thread's messaging app provider, keyed by the message id,
+//     outbound row (`pending`, committed with the post) is sent as text, with
+//     its photo when it has one (a signed address made as it leaves), through the thread's messaging app provider, keyed by the message id,
 //     and moves to `sent` or `failed`; never email or SMS.
 // Reads the conversation tables directly (no conversations-domain import):
 // notifications sits below conversations in the domain graph.
 
 import type { Database } from "@scalius/database/client";
 import {
+  conversationAttachments,
   conversationChannelContacts,
   conversationChannelMessages,
   conversationMessages,
@@ -34,14 +35,15 @@ import {
   orders,
 } from "@scalius/database/schema";
 import { escapeHtml } from "@scalius/shared/html-escape";
-import { conversationProductSnapshots } from "@scalius/shared/conversation";
+import { conversationProductSnapshots, conversationStatusMove, REPLY_FAILURE_CODES, type ReplyFailureCode } from "@scalius/shared/conversation";
 import { formatOrderNumber, orderNumberTextIn } from "@scalius/shared/order-utils";
 import { readerFormat } from "@scalius/shared/reader-format";
 import { isReady } from "@scalius/shared/readiness";
-import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { and, eq, gt, inArray, notExists, sql, type SQL } from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
 import { sendEmail, type EmailRuntimeContext } from "../../integrations/email";
 import { mayHaveGone, resolveAppProvider, sendFailureOf, type AppProviders } from "../../integrations/provider-port";
-import type { MessageSent, MessagingChannel } from "@scalius/shared/plugins/providers";
+import { MESSAGING_PHOTO_TYPE, type MessageSent, type MessagingChannel, type MessagingPhoto } from "@scalius/shared/plugins/providers";
 import { notificationsDocument } from "./documents";
 import { getAdminNotificationChannels, getNotificationChannels } from "./channel-settings";
 import { MESSAGE_COPY, type MessageLanguage } from "./message-copy";
@@ -88,6 +90,10 @@ export interface ConversationNotificationOptions {
   appProviders?: AppProviders;
   /** The reply's words with a fresh pay link of `orderId`, made now, and what to note once they left; null when there is none to send any more. */
   withPayLink?: (input: { orderId: string; words: string; channel: string; address: string; conversationId: string }) => Promise<{ words: string; left: () => Promise<void> } | null>;
+  /** The outbox row's last try: a chat reply that can't go now never will. */
+  lastAttempt?: boolean;
+  /** A short-lived address of a photo in a chat reply; null when the store has no https address of its own. */
+  photoAddress?: (attachmentId: string) => Promise<Pick<MessagingPhoto, "url" | "expiresAt"> | null>;
 }
 
 export type ConversationNotificationResult =
@@ -426,6 +432,24 @@ async function sendReplyToBuyer(
   return buildDispatchResult(outcomes);
 }
 
+/** Why a chat reply did not go, as its line keeps it; the dashboard has its own words for each. */
+export const REPLY_FAILURES = {
+  no_app: "The messaging app that carries this chat is not available. Set it up, then send the reply again.",
+  no_words: "The reply has no text to send.",
+  pay_link: "The reply was not sent: its order can't be paid by a link any more.",
+  no_photos: "The messaging app that carries this chat takes no photos.",
+  no_address: "The photo was not sent: the store's API has no https address the channel could fetch it from.",
+  refused: "The channel refused the reply.",
+  /** It may have gone: never sent again by itself. */
+  unconfirmed: "The channel may not have delivered this reply. Check with the buyer before sending it again.",
+  undelivered: "The channel reported the message undelivered.",
+  gave_up: "The channel could not be reached, however often the store tried.",
+} as const satisfies Record<ReplyFailureCode, string>;
+
+export function replyFailureCode(failure: string | null): ReplyFailureCode {
+  return REPLY_FAILURE_CODES.find((code) => REPLY_FAILURES[code] === failure) ?? "undelivered";
+}
+
 /** How long one channel send may take before its outcome counts as unknown. */
 const CHANNEL_SEND_TIMEOUT_MS = 15_000;
 
@@ -433,12 +457,28 @@ const CHANNEL_SEND_TIMEOUT_MS = 15_000;
  * Writes what became of a chat line, and moves its thread with it: the thread
  * shows its newest line with its delivery, and who follows `conversations.list`
  * hears of a change only by the thread's own time. The inbox sorts by the last
- * message, never by that time. Answers how many lines changed.
+ * message, never by that time. A reply that failed waits on the buyer no
+ * longer: its thread opens again for the store, unless somebody wrote after
+ * it. Answers how many lines changed.
  */
 export async function setChannelDelivery(db: Database, which: SQL, delivery: Partial<Pick<typeof conversationChannelMessages.$inferInsert, "status" | "failure" | "providerMessageId">>): Promise<number> {
+  const { from, to } = conversationStatusMove("reopen");
+  const own = alias(conversationMessages, "failed_line");
+  const later = alias(conversationMessages, "later_line");
+  const reopens = and(inArray(conversations.status, [...from]), notExists(db.select({ found: sql`1` }).from(conversationChannelMessages)
+    .innerJoin(own, eq(own.id, conversationChannelMessages.messageId))
+    .innerJoin(later, and(eq(later.conversationId, own.conversationId), gt(later.seq, own.seq), eq(later.visibility, "public")))
+    .where(which)));
   const [, moved] = await db.batch([
     // First, while the line is still as `which` says; both in one write.
-    db.update(conversations).set({ updatedAt: sql`unixepoch()` })
+    db.update(conversations).set({
+      updatedAt: sql`unixepoch()`,
+      ...(delivery.status === "failed" ? {
+        status: sql`CASE WHEN ${reopens} THEN ${to} ELSE ${conversations.status} END`,
+        closedAt: sql`CASE WHEN ${reopens} THEN NULL ELSE ${conversations.closedAt} END`,
+        version: sql`CASE WHEN ${reopens} THEN ${conversations.version} + 1 ELSE ${conversations.version} END`,
+      } : {}),
+    })
       .where(inArray(conversations.id, db.select({ id: conversationChannelMessages.conversationId }).from(conversationChannelMessages).where(which))),
     db.update(conversationChannelMessages).set({ ...delivery, updatedAt: sql`unixepoch()` }).where(which)
       .returning({ messageId: conversationChannelMessages.messageId }),
@@ -447,8 +487,8 @@ export async function setChannelDelivery(db: Database, which: SQL, delivery: Par
 }
 
 /**
- * A staff reply in a chat-channel thread, as text through the thread's
- * messaging provider. Sent once: only a `pending` outbound row is sent, under
+ * A staff reply in a chat-channel thread, words and at most one photo, through
+ * the thread's messaging provider. Sent once: only a `pending` outbound row is sent, under
  * the message id as the provider's idempotency key; a send that was refused or
  * may have gone ends the line `failed` for staff to resend.
  */
@@ -469,36 +509,46 @@ async function sendReplyOnChannel(db: Database, thread: ThreadFacts, options: Co
     retryable,
     ...(error ? { error } : {}),
   });
-  const fail = async (failure: string) => {
-    await setChannelDelivery(db, pending, { status: "failed", failure });
-    return buildDispatchResult([outcome("skipped", false, failure)]);
+  const fail = async (code: ReplyFailureCode) => {
+    await setChannelDelivery(db, pending, { status: "failed", failure: REPLY_FAILURES[code] });
+    return buildDispatchResult([outcome("skipped", false, REPLY_FAILURES[code])]);
   };
 
   const choice = await resolveAppProvider(options.appProviders, "messaging", row.providerId);
-  if (!choice.provider) return fail("The messaging app that carries this chat is not available. Set it up, then send the reply again.");
+  if (!choice.provider) return fail("no_app");
   const provider = choice.provider;
   const language = (await readStoreIdentity(db)).language;
   const words = displayBody(thread, language) ?? "";
-  if (!words) return fail("The reply has no text to send.");
+  if (!words) return fail("no_words");
   // The link is in the words that leave and nowhere else: not in the thread, the outbox or a log.
   const linked = payLink ? await options.withPayLink?.({ orderId: payLink, words, channel: thread.channel!, address: row.to, conversationId: thread.id }) : { words, left: async () => {} };
-  if (!linked) return fail("The reply was not sent: its order can't be paid by a link any more.");
+  if (!linked) return fail("pay_link");
   const text = linked.words.slice(0, 4096);
+  const attached = await db
+    .select({ id: conversationAttachments.id, sizeBytes: conversationAttachments.sizeBytes, width: conversationAttachments.width, height: conversationAttachments.height })
+    .from(conversationAttachments).where(eq(conversationAttachments.messageId, thread.messageId)).limit(1).get();
+  // The app may have changed since the reply was written: never hand it an input it does not know.
+  if (attached && !provider.sendsPhotos) return fail("no_photos");
+  const address = attached ? await options.photoAddress?.(attached.id) : null;
+  if (attached && !address) return fail("no_address");
   let sent: MessageSent;
   try {
     sent = await provider.send({
       channel: thread.channel as MessagingChannel,
       to: row.to,
       text,
+      ...(attached && address ? { photo: { ...address, mediaType: MESSAGING_PHOTO_TYPE, sizeBytes: attached.sizeBytes, width: attached.width!, height: attached.height! } } : {}),
       idempotencyKey: thread.messageId,
     }, { signal: AbortSignal.timeout(CHANNEL_SEND_TIMEOUT_MS) });
   } catch (error: unknown) {
     const failure = sendFailureOf(error);
     if (failure.category === "retryable" && !failure.uncertain) {
+      // Nobody tries it after this: the thread says so.
+      if (options.lastAttempt) return fail("gave_up");
       return buildDispatchResult([outcome("failed", true, failure.code)]);
     }
     console.warn(JSON.stringify({ event: "conversation_channel_reply_failed", conversationId: thread.id, messageId: thread.messageId, code: failure.code }));
-    return fail(mayHaveGone(failure) ? REPLY_UNCONFIRMED : "The channel refused the reply.");
+    return fail(mayHaveGone(failure) ? "unconfirmed" : "refused");
   }
   const markSent = (providerMessageId?: string) => setChannelDelivery(db, pending, { status: "sent", ...(providerMessageId ? { providerMessageId } : {}) });
   try {
@@ -506,14 +556,11 @@ async function sendReplyOnChannel(db: Database, thread: ThreadFacts, options: Co
     await markSent(sent.providerRef).catch(() => markSent());
   } catch {
     // The reply is out: a line left pending would send it again.
-    return fail(REPLY_UNCONFIRMED);
+    return fail("unconfirmed");
   }
   await linked.left();
   return buildDispatchResult([outcome("accepted", false)]);
 }
-
-/** What a thread says of a chat message whose send may not have arrived. */
-export const REPLY_UNCONFIRMED = "The channel may not have delivered this reply. Check with the buyer before sending it again.";
 
 async function sendReplySms(
   db: Database,

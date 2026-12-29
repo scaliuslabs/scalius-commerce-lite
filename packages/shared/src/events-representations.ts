@@ -898,6 +898,8 @@ export const conversationRepresentationSchema = z.object({
     providerId: longId,
   }).nullable(),
   assigneeUserId: id.nullable(),
+  /** The key of one of the merchant's topics, or null. Always sent; optional only so an older fixture still reads. */
+  topic: z.string().nullable().optional(),
   lastSeq: z.number().int(),
   lastMessageAt: iso.nullable(),
   lastMessage: conversationMessageRepresentationSchema.nullable(),

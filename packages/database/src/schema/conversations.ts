@@ -282,7 +282,8 @@ export const conversationChannelContacts = sqliteTable("conversation_channel_con
  * A channel thread's message as the channel knows it (0202). Inbound: the
  * provider's message id (unique per provider: a redelivery is applied once)
  * and its attachments as references (kind, media type, name, size, the
- * provider's media id or an https URL; never the bytes). Outbound: written
+ * provider's media id or an https URL; the photos among them are kept by
+ * `conversation_channel_photos`). Outbound: written
  * when the reply is handed to the provider, then moved by its receipts
  * (`sent` → `delivered` → `read`, or `failed`), never backwards.
  */
@@ -310,6 +311,58 @@ export const conversationChannelMessages = sqliteTable("conversation_channel_mes
     check("conversation_channel_messages_provider_message_length", sql`${table.providerMessageId} IS NULL OR length(${table.providerMessageId}) BETWEEN 1 AND 256`),
     check("conversation_channel_messages_attachments_check", sql`${table.attachments} IS NULL OR (json_valid(${table.attachments}) AND length(${table.attachments}) <= 8000)`),
     check("conversation_channel_messages_failure_length", sql`${table.failure} IS NULL OR length(${table.failure}) BETWEEN 1 AND 300`),
+]);
+
+/** What became of a buyer's photo from a chat channel: on its way, kept, or given up (`last_error` says why). */
+export const CHANNEL_PHOTO_STATUSES = ["pending", "fetching", "retrying", "kept", "given_up"] as const;
+
+/**
+ * The photos of a channel thread's inbound messages (0306), one row a photo,
+ * written with its message: the store fetches each from the channel, checks
+ * its bytes and keeps it at `private/conversations/<cnv>/<id>`
+ * (`conversationAttachmentR2Key`), never public. The row is the photo's queue
+ * entry and, once `kept`, its record; it exists before its object does, so
+ * nothing is stored that no row leads to, and the keys refuse (restrict) to
+ * lose the only name of a photo.
+ */
+export const conversationChannelPhotos = sqliteTable("conversation_channel_photos", {
+    /** `att_` + random: staff open it as any photo of the thread. */
+    id: text("id").primaryKey(),
+    messageId: text("message_id").notNull()
+        .references(() => conversationMessages.id, { onDelete: "restrict" }),
+    conversationId: text("conversation_id").notNull()
+        .references(() => conversations.id, { onDelete: "restrict" }),
+    /** Which of the message's `attachments` it is. */
+    position: integer("position").notNull(),
+    status: text("status", { enum: CHANNEL_PHOTO_STATUSES }).notNull().default("pending"),
+    attempts: integer("attempts").notNull().default(0),
+    nextAttemptAt: integer("next_attempt_at").notNull().default(UNIX_NOW),
+    claimId: text("claim_id"),
+    claimExpiresAt: integer("claim_expires_at"),
+    /** A short code (`too_large`, `not_a_photo`, …); never an address or the provider's words. */
+    lastError: text("last_error"),
+    keptAt: integer("kept_at"),
+    /** Read from the photo's bytes, as its size is. */
+    mediaType: text("media_type", { enum: ["image/webp", "image/jpeg", "image/png"] }),
+    sizeBytes: integer("size_bytes"),
+    width: integer("width"),
+    height: integer("height"),
+    createdAt: integer("created_at").notNull().default(UNIX_NOW),
+    updatedAt: integer("updated_at").notNull().default(UNIX_NOW),
+}, (table) => [
+    uniqueIndex("conversation_channel_photos_message_unique").on(table.messageId, table.position),
+    // A chat's photos of the last day (its daily limit), and all of them when their buyer goes.
+    index("conversation_channel_photos_conversation_idx").on(table.conversationId, table.createdAt),
+    index("conversation_channel_photos_due_idx").on(table.status, table.nextAttemptAt),
+    index("conversation_channel_photos_claim_idx").on(table.status, table.claimExpiresAt),
+    check("conversation_channel_photos_id_shape", sql`substr(${table.id}, 1, 4) = 'att_' AND length(${table.id}) BETWEEN 12 AND 68`),
+    check("conversation_channel_photos_position_check", sql`${table.position} BETWEEN 0 AND 9`),
+    check("conversation_channel_photos_status_check", sql`${table.status} IN ('pending', 'fetching', 'retrying', 'kept', 'given_up')`),
+    check("conversation_channel_photos_kept_shape", sql`${table.status} <> 'kept' OR (${table.mediaType} IS NOT NULL AND ${table.sizeBytes} IS NOT NULL AND ${table.width} IS NOT NULL AND ${table.height} IS NOT NULL AND ${table.keptAt} IS NOT NULL)`),
+    check("conversation_channel_photos_type_check", sql`${table.mediaType} IS NULL OR ${table.mediaType} IN ('image/webp', 'image/jpeg', 'image/png')`),
+    check("conversation_channel_photos_size_bounds", sql`${table.sizeBytes} IS NULL OR ${table.sizeBytes} BETWEEN 1 AND 5242880`),
+    check("conversation_channel_photos_dimensions_positive", sql`(${table.width} IS NULL OR ${table.width} > 0) AND (${table.height} IS NULL OR ${table.height} > 0)`),
+    check("conversation_channel_photos_error_length", sql`${table.lastError} IS NULL OR length(${table.lastError}) <= 200`),
 ]);
 
 export type ConversationChannelContact = InferSelectModel<typeof conversationChannelContacts>;

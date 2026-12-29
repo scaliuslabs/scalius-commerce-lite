@@ -97,8 +97,8 @@ export async function sendPluginChat(context: PluginMessagingContext, input: Cha
     try {
       sent = await carrier.send({ fill: link.fill, key: providerKey });
     } catch (error) {
-      const { REPLY_UNCONFIRMED } = await import("@scalius/core/modules/notifications");
-      if (mayHaveGone(sendFailureOf(error))) await file({ failure: REPLY_UNCONFIRMED });
+      const { REPLY_FAILURES } = await import("@scalius/core/modules/notifications");
+      if (mayHaveGone(sendFailureOf(error))) await file({ failure: REPLY_FAILURES.unconfirmed });
       throw error;
     }
     await file({ providerRef: sent.providerRef });
