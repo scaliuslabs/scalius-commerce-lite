@@ -16,7 +16,9 @@ import { ENGLISH_CHECKOUT_LANGUAGE_DATA } from "@scalius/shared/checkout-languag
 import { DEFAULT_CUSTOMER_IDENTITY, checkoutContactFields } from "@scalius/shared/customer-auth-policy";
 import { layoutCurrency } from "@/lib/currency";
 import { formatMoney } from "@/lib/currency";
-import { ORDER_FORM_MAX_QUANTITY, orderFormAxes, orderFormOptionName, orderFormOptions } from "@/lib/checkout/order-form";
+import { ORDER_FORM_MAX_QUANTITY, orderFormAxes, orderFormOpening, orderFormOptionName, orderFormOptions } from "@/lib/checkout/order-form";
+import { checkoutText } from "@/lib/checkout-text";
+import { formatCount } from "@/lib/store-time-zone";
 import { QUICK_CHECKOUT_PATH } from "@/lib/checkout/quick-checkout";
 import { serverPagePath } from "@/lib/server-presence";
 import { shopCopy } from "@/lib/storefront-shop-copy";
@@ -74,6 +76,11 @@ const optionName = data ? orderFormOptionName(data) ?? data.product.name : "";
 const compact = options.every((option) => option.label.length <= (samePrice ? 24 : 6));
 // Two options or more (Colour, Size): a group of chips each. Without a script the one list of combinations stays.
 const axes = data ? orderFormAxes(data, options) : [];
+// A size nobody chose is asked for, as on the product's own page.
+const opening = data ? orderFormOpening(data, options) : { values: [], option: null };
+const chooseText = (field: string) => checkoutText(copy.customizationRequiredChoiceText, { field });
+// What is missing, in the store's words (order-form-fields.ts); without a script the browser asks.
+const missingAt = (field: string, text: string) => ({ "data-missing": text, "data-missing-at": `${id}-${field}-error` });
 // Why the form is not here, for the merchant in the theme editor's preview;
 // buyers are told it cannot take the order here and get the product's page
 // (its options, and whether and how it sells), never a promise of a form.
@@ -104,29 +111,31 @@ const missing = !data
       {axes.length > 0 && (
         <div class="scalius-order-form-axes" data-order-axes>
           {axes.map((axis, index) => (
-            <fieldset class="scalius-order-form-options" data-compact>
+            <fieldset class="scalius-order-form-options" data-compact {...missingAt(`axis-${index}`, chooseText(axis.name))}>
               <legend>{axis.name}</legend>
               {axis.values.map((value) => (
                 <label class="scalius-order-form-option" data-sold-out={value.sells ? undefined : ""}>
                   {/* No form of its own (`form=""`): the combination below is what the form posts. */}
-                  <input type="radio" form="" name={`${id}-axis-${index}`} value={value.label} data-axis={index} checked={options[0]!.values[index] === value.label} disabled={!value.sells} />
+                  <input type="radio" form="" name={`${id}-axis-${index}`} value={value.label} data-axis={index} checked={opening.values[index] === value.label} disabled={!value.sells} />
                   <span class="scalius-order-form-option-label">{value.label}</span>
                 </label>
               ))}
+              <p id={`${id}-axis-${index}-error`} class="scalius-order-form-error hidden" role="alert"></p>
             </fieldset>
           ))}
-          {!samePrice && <p class="scalius-order-form-option-price" data-order-option-price aria-live="polite">{money(options[0]!.price)}</p>}
+          {!samePrice && <p class="scalius-order-form-option-price" data-order-option-price aria-live="polite">{money((opening.option ?? options[0]!).price)}</p>}
         </div>
       )}
-      <fieldset class="scalius-order-form-options" data-order-options data-compact={compact ? "" : undefined}>
+      <fieldset class="scalius-order-form-options" data-order-options data-compact={compact ? "" : undefined} {...missingAt("option", chooseText(optionName))}>
         <legend>{optionName}</legend>
-        {options.map((option, index) => (
+        {options.map((option) => (
           <label class="scalius-order-form-option">
-            <input type="radio" name="cartItems" value={option.cartItems} checked={index === 0} required data-values={axes.length > 0 ? JSON.stringify(option.values) : undefined} data-price={axes.length > 0 && !samePrice ? money(option.price) : undefined} />
+            <input type="radio" name="cartItems" value={option.cartItems} checked={option === opening.option} required data-amount={option.price} data-values={axes.length > 0 ? JSON.stringify(option.values) : undefined} data-price={axes.length > 0 && !samePrice ? money(option.price) : undefined} />
             <span class="scalius-order-form-option-label">{option.label}</span>
             {!samePrice && <span class="scalius-order-form-option-price">{money(option.price)}</span>}
           </label>
         ))}
+        <p id={`${id}-option-error`} class="scalius-order-form-error hidden" role="alert"></p>
       </fieldset>
       </Fragment>
     )}
@@ -134,28 +143,29 @@ const missing = !data
       <label class="scalius-order-form-field scalius-order-form-quantity">
         <span>{copy.quantityLabelText}</span>
         <select name="lineQuantity">
-          {quantities.map((quantity) => <option value={String(quantity)}>{quantity}</option>)}
+          {quantities.map((quantity) => <option value={String(quantity)}>{formatCount(quantity)}</option>)}
         </select>
       </label>
     )}
-    <FormField for={`${id}-phone`} label={copy.customerPhoneLabel} required boxClass="scalius-order-form-field">
-      <input id={`${id}-phone`} name="customerPhone" type="tel" data-phone-country-choice inputmode="tel" autocomplete="tel" required maxlength="20" placeholder={copy.customerPhonePlaceholder} />
+    <FormField for={`${id}-phone`} label={copy.customerPhoneLabel} required errorId={`${id}-phone-error`} boxClass="scalius-order-form-field">
+      <input id={`${id}-phone`} {...missingAt("phone", copy.phoneRequiredText)} name="customerPhone" type="tel" data-phone-country-choice inputmode="tel" autocomplete="tel" required maxlength="20" placeholder={copy.customerPhonePlaceholder} />
     </FormField>
-    <FormField for={`${id}-name`} label={copy.customerNameLabel} required boxClass="scalius-order-form-field">
-      <input id={`${id}-name`} name="customerName" type="text" autocomplete="name" required maxlength="100" placeholder={copy.customerNamePlaceholder} />
+    <FormField for={`${id}-name`} label={copy.customerNameLabel} required errorId={`${id}-name-error`} boxClass="scalius-order-form-field">
+      <input id={`${id}-name`} {...missingAt("name", copy.nameRequiredText)} name="customerName" type="text" autocomplete="name" required maxlength="100" placeholder={copy.customerNamePlaceholder} />
     </FormField>
     {contact.email !== "hidden" && (
-      <FormField for={`${id}-email`} label={contact.email === "required" ? copy.customerEmailRequiredLabel : copy.customerEmailLabel} required={contact.email === "required"} boxClass="scalius-order-form-field">
-        <input id={`${id}-email`} name="customerEmail" type="email" autocomplete="email" maxlength="254" required={contact.email === "required"} placeholder={copy.customerEmailPlaceholder} />
+      <FormField for={`${id}-email`} label={contact.email === "required" ? copy.customerEmailRequiredLabel : copy.customerEmailLabel} required={contact.email === "required"} errorId={`${id}-email-error`} boxClass="scalius-order-form-field">
+        <input id={`${id}-email`} {...missingAt("email", copy.emailRequiredText)} data-wrong={copy.emailInvalidText} name="customerEmail" type="email" autocomplete="email" maxlength="254" required={contact.email === "required"} placeholder={copy.customerEmailPlaceholder} />
       </FormField>
     )}
     {cities.length > 0 && (
-      <div class="scalius-order-form-location">
-        <LocationFields idPrefix={id} cities={cities} copy={copy} showAreaField={false} nativeRequired />
+      <div class="scalius-order-form-location" data-order-place {...missingAt("place", copy.cityZoneRequiredText)} data-zone-missing={copy.zoneRequiredText}>
+        <LocationFields idPrefix={id} cities={cities} copy={copy} showAreaField={false} nativeRequired errorId={`${id}-place-error`} />
+        <p id={`${id}-place-error`} class="scalius-order-form-error hidden" role="alert"></p>
       </div>
     )}
-    <FormField for={`${id}-address`} label={copy.shippingAddressLabel} required boxClass="scalius-order-form-field">
-      <textarea id={`${id}-address`} name="shippingAddress" rows="2" autocomplete="street-address" required maxlength="500" placeholder={copy.shippingAddressPlaceholder}></textarea>
+    <FormField for={`${id}-address`} label={copy.shippingAddressLabel} required errorId={`${id}-address-error`} boxClass="scalius-order-form-field">
+      <textarea id={`${id}-address`} {...missingAt("address", copy.addressRequiredText)} name="shippingAddress" rows="2" autocomplete="street-address" required maxlength="500" placeholder={copy.shippingAddressPlaceholder}></textarea>
     </FormField>
     {showNotes && (
       <BuyerField attribute={{ key: "notes", label: copy.orderNotesLabel, type: "multiline", maxLength: 500 }} name="notes" id={`${id}-notes`} placeholder={copy.orderNotesPlaceholder} class="scalius-order-form-field" form />
@@ -164,7 +174,7 @@ const missing = !data
     <fieldset class="scalius-order-form-options scalius-order-form-delivery" data-order-rates hidden>
       <legend>{copy.shippingMethodLabel}</legend>
     </fieldset>
-    <div class="scalius-order-form-summary" data-order-summary aria-live="polite" aria-atomic="true" data-calculating-text={copy.calculatingText} data-choose-text={copy.chooseAddressForDeliveryText}></div>
+    <div class="scalius-order-form-summary" data-order-summary aria-live="polite" aria-atomic="true" data-calculating-text={copy.calculatingText} data-choose-text={copy.chooseAddressForDeliveryText} data-choose-option-text={chooseText(optionName)}></div>
     {/* With one press offered: the way to the review page, where the discount code goes in. */}
     <button type="submit" name="intent" value="review" class="scalius-order-form-code" formnovalidate hidden data-order-code>{copy.discountCodePlaceholder}</button>
     <button type="submit" name="intent" value="review" class="scalius-order-form-submit" data-order-submit data-place-label={placeLabel} data-total-label={fallbackWords.seeTotal} data-continue-label={copy.continueText}>{preview ? placeLabel : copy.continueText}</button>
@@ -185,6 +195,7 @@ const missing = !data
   // place and the total stands on the form; a preview never posts.
   import { browserApiUrl } from "@/lib/api/browser-url";
   import { enhanceLocationSelects, fetchLocationOptions } from "@/lib/checkout/location-select";
+  import { enhanceOrderFields } from "@/lib/checkout/order-form-fields";
   import { enhanceOrderForm } from "@/lib/checkout/order-form-total";
   import { enhanceOrderOptions } from "@/lib/checkout/order-form-options";
 
@@ -193,6 +204,8 @@ const missing = !data
     enhanceOrderOptions(form);
     const root = form.querySelector<HTMLElement>("[data-location-fields]");
     if (root) enhanceLocationSelects(root, { load: (level, parentId) => fetchLocationOptions(browserApiUrl(""), level, parentId) });
+    // What is missing is said before anything is sent.
+    enhanceOrderFields(form);
     if (!form.hasAttribute("data-preview")) enhanceOrderForm(form);
   }
 </script>
@@ -257,6 +270,7 @@ const missing = !data
   /* Chips: each as wide as its words, on as many rows as they need. */
   :where(.scalius-order-form-options[data-compact]) { display: flex; flex-wrap: wrap; }
   :where(.scalius-order-form-options[data-compact]) :where(.scalius-order-form-option) { justify-content: center; gap: 0.5rem; min-inline-size: 3.25rem; min-block-size: 2.75rem; padding: 0.375rem 0.875rem; font-weight: 400; }
+  :where(.scalius-order-form-error) { flex-basis: 100%; margin: 0; color: var(--destructive); font-size: var(--theme-text-small); line-height: var(--theme-line-small); }
   /* The groups stand for the list of combinations where a script runs. */
   :where(.scalius-order-form-axes) { display: none; gap: 0.75rem; }
   :where([data-options-ready] .scalius-order-form-axes) { display: grid; }

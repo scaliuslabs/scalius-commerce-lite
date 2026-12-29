@@ -11,6 +11,7 @@ import type { ProductPageData } from "@/lib/api/products";
 import { createCartItemKey, type CartItem } from "@/store/cart";
 import { resolveVariantCartMedia } from "@/components/product/lib/cart-media";
 import { calculateVariantPrice } from "@/components/product/lib/pricing-engine";
+import { createInitialSelection } from "@/components/product/lib/variant-state-machine";
 import { isVariantAvailable, resolveBuyerVariants } from "@/lib/product-sellable-variants";
 
 export interface OrderFormOption {
@@ -106,6 +107,18 @@ export function orderFormAxes(data: ProductPageData, options: readonly OrderForm
     name: axis.name,
     values: [...axis.values].sort(([, left], [, right]) => left - right).map(([label]) => ({ label, sells: options.some((option) => option.values[index] === label) })),
   }));
+}
+
+/**
+ * The option the form opens on, or null while a question is open: as on the
+ * product's own page only what is chosen by looking is chosen for the buyer,
+ * never a size. `values` in the product's option order, "" where it is asked.
+ */
+export function orderFormOpening(data: ProductPageData, options: readonly OrderFormOption[]): { values: string[]; option: OrderFormOption | null } {
+  const definitions = data.product.options ?? [];
+  const chosen = createInitialSelection(definitions, resolveBuyerVariants(data.variants).variants);
+  const values = definitions.map(({ id, values: all }) => all.find((value) => value.id === chosen[id])?.value ?? "");
+  return { values, option: options.length === 1 ? options[0]! : options.find((option) => values.length > 0 && option.values.every((value, index) => value === values[index])) ?? null };
 }
 
 /** The options' name as the picker's label ("Size", "Size / Colour"); null for a product without options. */
