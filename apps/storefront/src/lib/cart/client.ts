@@ -62,7 +62,6 @@ import type { AddOnRowsShown } from "@/lib/add-on-row";
 
 import { numberLocale } from "@scalius/shared/locale-format";
 import { formatList } from "@scalius/shared/locale-words";
-import { dueParts } from "@/lib/checkout/due-parts";
 import { cartLineCopy } from "@/lib/cart-line-copy";
 import { longAnswerWords } from "@/lib/long-answer";
 import { readNoPaymentMethod, type NoMethodFacts } from "@/lib/checkout/no-payment-method";
@@ -116,9 +115,9 @@ import { onTextEdit } from "@/lib/text-edits";
  * The quote's request and answer reading (checkout/tax-quote-client.ts) load beside the page, not before it: the
  * first quote is the first thing that needs them, and `initCartFunctionality` starts the download at once.
  */
-let taxQuoteClient: Promise<typeof import("../checkout/tax-quote-client")> | null = null;
-function loadTaxQuoteClient(): Promise<typeof import("../checkout/tax-quote-client")> {
-  taxQuoteClient ??= import("../checkout/tax-quote-client");
+let taxQuoteClient: Promise<typeof import("./quoted-cart")> | null = null;
+function loadTaxQuoteClient(): Promise<typeof import("./quoted-cart")> {
+  taxQuoteClient ??= import("./quoted-cart");
   taxQuoteClient.catch(() => {
     // A failed download is tried again with the next quote.
     taxQuoteClient = null;
@@ -857,20 +856,6 @@ function renderAddOnRows(subtotal: HTMLElement, addOns: AddOnTotals, currency: s
   else void import("@/lib/add-on-row").then((rows) => show(addOnRowsModule = rows));
 }
 
-/** What the next step asks now and what comes after it, on the checkout button in place of the total; null: all of it, or no quote yet. */
-function renderButtonDue(quote: CheckoutTaxQuote | null): void {
-  const slot = document.getElementById("submitButtonDue");
-  if (!slot) return;
-  const parts = quote ? dueParts(quote, activeCheckoutCopy()) : [];
-  document.getElementById("cartPageRoot")?.toggleAttribute("data-deposit", parts.length > 0);
-  redraw(slot, parts.map(([label, amount], index) => {
-    const part = document.createElement("span");
-    if (index === 0) part.className = "font-semibold";
-    part.textContent = `${label} ${formatMoney(amount, { code: quote!.currencyCode })}`;
-    return part;
-  }));
-}
-
 /** The store apps' charges on the quoted total, each its own row; none hides them. */
 function renderChargeRows(charges: NonNullable<CheckoutTaxQuote["charges"]>, currency: string): void {
   const container = document.getElementById("chargeRows");
@@ -895,7 +880,6 @@ function renderAuthoritativeCartQuote(
 ): void {
   elements.taxRow?.classList.toggle("hidden", quote.taxMinor === 0);
   renderChargeRows(quote.charges ?? [], quote.currencyCode);
-  renderButtonDue(quote);
   renderAddOnRows(elements.subtotal, addOnRowsOver(quote.subtotalMinor, quote.addOns), quote.currencyCode, true);
   latestAllowedPaymentMethods = quote.allowedPaymentMethods;
   latestNoPaymentMethod = quote.noPaymentMethod && { ...quote.noPaymentMethod, currency: quote.currencyCode, amount: quote.due.now };
@@ -1835,7 +1819,8 @@ async function refreshTotals() {
     }
     elements.taxRow?.classList.add("hidden");
     renderChargeRows([], currency);
-    renderButtonDue(null);
+    // What is due now is the quote's to say.
+    document.getElementById("cartPageRoot")?.removeAttribute("data-deposit");
     showTotal(elements, Math.max(0, totalAmount + shippingFee - discount));
     changesSinceTotal = 0;
     // No quote, so no buyer's methods: the cart page keeps its payment step.
@@ -1858,7 +1843,7 @@ async function refreshTotals() {
   try {
     if (changesSinceTotal > 0) await new Promise((resolve) => setTimeout(resolve, QUOTE_REST_MS));
     if (signal.aborted) return;
-    const { fetchAuthoritativeTaxQuote } = await loadTaxQuoteClient();
+    const { fetchAuthoritativeTaxQuote, drawButtonDue, quoteMovesPrices } = await loadTaxQuoteClient();
     const quote = await fetchAuthoritativeTaxQuote(quoteInput, fetch, QUOTE_RETRY_DELAYS_MS, signal);
     if (!refusalWords && noMethodForCart(quote.allowedPaymentMethods)) await loadRefusalWords();
     if (quoteSequence !== cartTaxQuoteSequence) return;
@@ -1867,14 +1852,12 @@ async function refreshTotals() {
       expectedQuoteFingerprintInput.value = quote.quoteFingerprint;
     }
     writeReviewedCheckoutQuote(quote);
-    quoteMovedPrices = quote.currencyCode === cartCurrencyCode() && quote.items.some(({ cartKey, unitPrice }) => {
-      const item = cartKey ? cartStore.get().items[cartKey] : undefined;
-      return item !== undefined && !item.repricing && item.price !== unitPrice;
-    });
+    quoteMovedPrices = quoteMovesPrices(quote, cartStore.get().items, cartCurrencyCode());
     setQuoteRuleErrors([]);
     // The address moved the cart to another market: the check brings its lines and discounts into the quote's prices.
     if (quote.currencyCode !== cartCurrencyCode()) scheduleCartValidation();
     renderAuthoritativeCartQuote(quote, elements);
+    drawButtonDue(quote, activeCheckoutCopy());
     // Who can pay is the quote's answer: the message and the button say it now.
     updateCartValidationMessage();
     setQuotedLineDiscounts(quote);
