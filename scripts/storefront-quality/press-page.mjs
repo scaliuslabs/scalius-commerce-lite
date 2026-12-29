@@ -6,30 +6,56 @@
 
 /** Every rule, the costliest for a buyer first. */
 export const PRESS_RULES = {
+  "pays-under-finger": "Under the finger, where the pressed control was, comes one that pays, orders or deletes.",
   "dead-press": "A press does nothing.",
   "page-scrolled": "A press takes the page away from under the buyer.",
+  "buy-out-of-reach": "No buy button is on the screen while the buyer looks at a product.",
+  "counted-twice": "Two quick presses on Add make two lines.",
   "contradiction": "Two places on one page say different things.",
   "not-chosen": "What the buyer chose does not show as chosen.",
   "forgotten": "A choice, or the buyer's place, is lost after back, forward or reload.",
   "script-error": "A press ends in a script error.",
   "control-covered": "Something lies over a control.",
   "answer-hidden": "The answer to a press is out of sight or covered.",
+  "refusal-unclear": "A refused press does not lead to what is missing.",
+  "sold-out-silent": "A sold-out choice is not told in words.",
+  "button-changes": "The buy button changes its size with the choice, or goes.",
   "control-moved": "The pressed control moves away from under the finger.",
   "photo-blinks": "A photo disappears before the next one is there.",
   "content-blinks": "The words disappear before the new ones are there.",
   "page-shifts": "A choice pushes the parts around it.",
   "late-shift": "The page still moves half a second after the press.",
+  "comes-uninvited": "Something comes or moves that nobody asked for, after the page has loaded.",
   "slow-answer": "Nothing visible answers a press in time.",
   "slow-done": "What was asked takes too long, though the answer is at hand.",
   "swipe-ignored": "A swipe does not move what lies under the finger.",
+  "row-ends-flush": "A sideways row does not show that it goes on.",
+  "strip-misleads": "The strip of thumbnails changes the photo under a resting or a passing pointer, or runs more than a step.",
+  "zoom-uninvited": "The zoom opens while the pointer only passes.",
+  "motion-despite": "Something moves although the buyer asked for less motion.",
+  "outside-ignored": "A press beside a sheet does not close it.",
   "rest-moves-badly": "What moves under a resting pointer jumps, runs on after it has left, or ignores reduced motion.",
   "rest-only": "What a resting pointer shows cannot be reached by a finger or the keyboard.",
   "focus-astray": "The keyboard's place is lost: behind a dialog, under a bar, or not returned.",
   "escape-ignored": "Escape does not close what is open.",
   "said-twice": "The bar repeats the price and button that stand in view.",
+  "menu-hasty": "The menu opens before the pointer rests on it, or closes as soon as it leaves.",
+  "search-no-button": "A phone's search field has no button that searches at its end.",
+  "sizes-in-list": "Sizes hide in a closed list.",
+  "best-case-day": "The delivery is promised for one day, not for a span.",
+  "label-moves": "A field's label starts inside it and moves.",
+  "field-size": "A field of the checkout does not have the one height.",
+  "small-text": "Words to be read are under 14 px.",
   "no-name": "A control has no name for a screen reader.",
   "field-zooms": "A field's letters are so small that iPhones zoom the page.",
 };
+
+/**
+ * What today's product page breaks by its design, and its redesign puts right:
+ * the rule stays, and the report says so beside the cause.
+ */
+const WAITS = [/^said-twice\|/, /^contradiction\|.*StickyBuyBar/, /^buy-out-of-reach\|/, /^button-changes\|/, /^row-ends-flush\|.*(?:ProductGallery|BuyForm)/, /^strip-misleads\|/, /^zoom-uninvited\|/, /^(?:field-size|sizes-in-list|search-no-button|menu-hasty|small-text)\|/];
+export const waitsForRedesign = ({ rule, at }) => WAITS.some((pattern) => pattern.test(`${rule}|${at}`));
 
 export function installPress(limits) {
   if (window.__press) return;
@@ -78,7 +104,15 @@ export function installPress(limits) {
 
   // ── What is visible ──
   const boxOf = (el) => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; };
-  const shown = (el) => el.isConnected && el.checkVisibility({ opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: false }) && !el.closest("[inert],[aria-hidden=true]");
+  /** Drawn for the eye: words kept for a screen reader stand in a box of one pixel. */
+  const forEyes = (el) => {
+    for (let node = el, depth = 0; node && depth < 5; node = node.parentElement, depth += 1) {
+      const style = getComputedStyle(node);
+      if (/absolute|fixed/.test(style.position) && (node.offsetWidth <= 1 || node.offsetHeight <= 1) && style.overflow !== "visible" || /inset\(50%/.test(style.clipPath)) return false;
+    }
+    return true;
+  };
+  const shown = (el) => el.isConnected && el.checkVisibility({ opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: false }) && !el.closest("[inert],[aria-hidden=true]") && forEyes(el);
   /** What a finger presses: the control, or the label of one that is drawn by its label. */
   const targetOf = (el) => {
     const r = el.getBoundingClientRect();
@@ -162,7 +196,9 @@ export function installPress(limits) {
   /** The control of a use: the one at its index while that is still it, else the one like it. */
   P.resolve = ({ key, i }) => {
     const el = P.controls[i];
-    return el?.isConnected && origin(el) === key.at && words(el) === key.name && (key.kind === "swipe" || kindOf(el) === key.kind) ? i : P.find(key);
+    const found = el?.isConnected && origin(el) === key.at && words(el) === key.name && (key.kind === "swipe" || kindOf(el) === key.kind) ? i : P.find(key);
+    // Switched off since: nothing to press.
+    return P.controls[found]?.matches(":disabled,[aria-disabled=true]") ? -1 : found;
   };
   P.nameless = () => {
     const findings = new Map();
@@ -177,6 +213,46 @@ export function installPress(limits) {
     }
     return [...findings.values()];
   };
+
+  const once = (list, rule, say) => {
+    const findings = new Map();
+    for (const el of list) {
+      const message = findings.has(origin(el)) ? null : say(el);
+      if (message) findings.set(origin(el), { rule, at: origin(el), what: words(el), message, t: null, box: boxOf(el) });
+    }
+    return [...findings.values()];
+  };
+  /** What one sees without pressing: letters, fields and lists as they stand. */
+  P.asItStands = ({ phone, page }) => [
+    ...once([...document.querySelectorAll("body *")].filter((el) => [...el.childNodes].some((node) => node.nodeType === 3 && /[\p{L}\p{N}]/u.test(node.textContent)) && !el.closest("script,style,noscript,template,svg,option") && shown(el)), "small-text", (el) => {
+      const size = Number.parseFloat(getComputedStyle(el).fontSize);
+      if (size >= limits.text) return null;
+      // A badge lies on a photo; the cart's count on its sign.
+      let onPhoto = Boolean(el.closest("#cart-count,[data-cart-count]"));
+      for (let node = el, depth = 0; node && depth < 4 && !onPhoto; node = node.parentElement, depth += 1) onPhoto = getComputedStyle(node).position === "absolute" && Boolean(node.parentElement?.querySelector("img,video"));
+      return size >= limits.badgeText && onPhoto ? null : `The letters of "${clean(el.textContent).slice(0, 40)}" are ${Math.round(size * 10) / 10} px (at least ${onPhoto ? limits.badgeText : limits.text}).`;
+    }),
+    ...once(/^(?:cart|sample-checkout|paying-checkout|landing)$/.test(page) ? visible("form input:not([type=hidden],[type=radio],[type=checkbox],[type=file],[type=submit]),form select,form button[role=combobox]").filter((el) => el.closest("form")?.querySelector("[name*=ddress],[name*=hone]")) : [], "field-size", (el) => {
+      let box = el;
+      while (box.parentElement && Number.parseFloat(getComputedStyle(box).borderTopWidth) === 0 && box.parentElement !== document.body) box = box.parentElement;
+      const high = Math.round(boxOf(box).h);
+      return Math.abs(high - limits.field) <= 1 || high > 120 ? null : `The field is ${high} px high (${limits.field}).`;
+    }),
+    ...once(visible('select[data-sx-buy="option-select"][data-option-definition-id="size"]'), "sizes-in-list", (el) => `${el.options.length - 1} sizes stand in a closed list.`),
+    ...once(phone ? visible('input[type=search],[role=search] input[type=text],[role=dialog] input[role=combobox]') : [], "search-no-button", (el) => {
+      const field = boxOf(el);
+      const own = visible("button,input[type=submit]").filter((each) => { const box = boxOf(each); return Math.abs(box.y + box.h / 2 - field.y - field.h / 2) < 12 && (each.form && each.form === el.form ? each.type === "submit" : /search|খুঁজ|بحث/i.test(nameOf(each))); });
+      const rtl = getComputedStyle(el).direction === "rtl";
+      const at_ = own.find((each) => { const box = boxOf(each); return box.w >= 43.5 && box.h >= 43.5 && (rtl ? box.x < field.x + field.w / 2 : box.x + box.w > field.x + field.w / 2); });
+      return at_ ? null : "No button at its end searches.";
+    }),
+    ...once([...document.querySelectorAll("main *")].filter((el) => el.children.length === 0 && shown(el) && el.closest("[data-buy-part],[data-sx-product-summary],[data-part*=delivery],[data-delivery],main")), "best-case-day", (el) => {
+      const text = clean(el.textContent);
+      const day = /\b\d{1,2}\s+(?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|oct|nov|dec)\b|\b(?:today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i;
+      if (text.length > 90 || !/\b(?:arrive|arrives|get it|delivered (?:by|on)|delivery (?:by|on)|receive it)\b/i.test(text) || !day.test(text)) return null;
+      return /\d\s*(?:to|–|-)\s*\d|\bto\b|\bbetween\b/i.test(text) ? null : `"${text}" names one day.`;
+    }),
+  ];
 
   const scrollerOf = (el) => {
     for (let node = el.parentElement; node && node !== document.body; node = node.parentElement) {
@@ -197,7 +273,8 @@ export function installPress(limits) {
     if (strip) {
       const s = strip.getBoundingClientRect();
       if (box.x < s.left || box.x + box.w > s.right) strip.scrollBy({ left: box.x - s.left - (s.width - box.w) / 2, behavior: "instant" });
-      if (box.y < s.top || box.y + box.h > s.bottom) strip.scrollBy({ top: box.y - s.top - (s.height - box.h) / 2, behavior: "instant" });
+      // In a sheet the buyer brings it to the middle, clear of the sheet's own bars.
+      if (box.y < s.top || box.y + box.h > s.bottom || front()?.contains(strip) && strip.scrollHeight > strip.clientHeight + 8) strip.scrollBy({ top: box.y - s.top - (s.height - box.h) / 2, behavior: "instant" });
       box = boxOf(target);
     }
     const fixed = (() => { for (let node = target; node && node !== document.body; node = node.parentElement) if (getComputedStyle(node).position === "fixed") return true; return false; })();
@@ -219,7 +296,7 @@ export function installPress(limits) {
 
   // ── The screen, frame by frame ──
   const restless = new WeakSet();
-  const isRestless = (el) => { for (let node = el; node && node !== document.body; node = node.parentElement) if (restless.has(node)) return true; return false; };
+  const isRestless = (el) => { for (let node = el, depth = 0; node && depth < 3; node = node.parentElement, depth += 1) if (restless.has(node)) return true; return false; };
   /** What an element says and how it looks: words and states apart from colours, which a finger's touch changes for a moment. */
   const read = (el) => {
     const style = getComputedStyle(el);
@@ -228,7 +305,7 @@ export function installPress(limits) {
     for (const node of el.childNodes) if (node.nodeType === 3) text += node.textContent;
     const image = el.tagName === "IMG";
     return {
-      what: `${clean(text)}|${image ? el.currentSrc : ""}|${el.value ?? ""}|${chosenOf(el) ?? ""}|${el.getAttribute("aria-expanded") ?? ""}|${el.disabled ? "off" : ""}|${el.getAttribute("aria-invalid") ?? ""}`,
+      what: `${clean(text)}|${image ? el.currentSrc : ""}|${el.value ?? ""}|${chosenOf(el) ?? ""}|${el.getAttribute("aria-expanded") ?? ""}|${el.disabled ? "off" : ""}|${el.getAttribute("aria-invalid") ?? ""}|${/^(?:BUTTON|A|SUMMARY)$/.test(el.tagName) ? `${el.getAttribute("aria-label") ?? ""}|${[...el.querySelectorAll("svg")].map((icon) => (icon.checkVisibility() ? icon.innerHTML.length : 0)).join()}` : ""}`,
       letters: clean(text).length,
       paint: `${style.color}|${style.backgroundColor}|${style.borderTopColor}|${style.boxShadow}|${style.textDecorationLine}|${Math.round(Number(style.opacity) * 10)}|${style.visibility}`,
       x: r.left, y: r.top, w: r.width, h: r.height, image, loaded: image ? el.complete && el.naturalWidth > 0 && Number(style.opacity) > 0.3 : true,
@@ -242,8 +319,9 @@ export function installPress(limits) {
       const r = el.getBoundingClientRect();
       if (r.width > 0 && r.height > 0 && (r.bottom < -160 || r.top > H() + 160)) return;
       // Not drawn: hidden, seen through, or folded away in a closed <details>.
-      if (!el.checkVisibility({ opacityProperty: true })) return;
       const style = getComputedStyle(el);
+      // (An island's own element has no box, its children have.)
+      if (style.display !== "contents" && !el.checkVisibility({ opacityProperty: true })) return;
       if (style.visibility === "visible" && r.width > 1 && r.height > 1 && (el.matches(CONTROL) || /^(?:IMG|VIDEO|HR)$/.test(el.tagName) || [...el.childNodes].some((node) => node.nodeType === 3 && /\S/.test(node.textContent)))) list.add(el);
       if (el.tagName !== "svg") for (const child of el.children) walk(child);
     };
@@ -268,9 +346,12 @@ export function installPress(limits) {
     const first = new Map([...parts()].map((part) => [part, read(part)]));
     rec = {
       // The bar's "Choose options" takes the buyer to them; its words change on the way.
+      told: new Set([...document.querySelectorAll("[role=alert],[role=status],[aria-live],[aria-invalid=true]")].filter(shown).map((each) => clean(each.textContent))),
+      buy: visible('[data-sx-buy="add"],[data-sx-buy="buy"]').map((button) => ({ button, box: boxOf(button), off: button.disabled, says: clean(button.textContent) })),
+      sold: el?.getAttribute("data-option-availability") === "sold_out", lines: P.truth().keys,
       leads: Boolean(el?.matches("[data-sticky-buy-action]")) && clean(el.textContent) === clean(el.dataset.chooseLabel),
       el, target: el ? targetOf(el) : null, grounds: grounds(first.keys()), stirred: 0, first, last: new Map(first), events: [], frames: [], t0: null, click: null, y0: scrollY, high: document.documentElement.scrollHeight,
-      chosen: el ? isChosen(el) : null, active: document.activeElement, front: front(), collected: now(), shifts: [], strips: new Map([...document.querySelectorAll("*")].filter((each) => each.scrollLeft > 0 || each.scrollTop > 0).map((each) => [each, each.scrollLeft + each.scrollTop])),
+      chosen: el ? isChosen(el) : null, active: document.activeElement, focus: document.activeElement, focused: null, front: front(), collected: now(), shifts: [], strips: new Map([...document.querySelectorAll("*")].filter((each) => each.scrollLeft > 0 || each.scrollTop > 0).map((each) => [each, each.scrollLeft + each.scrollTop])),
       photos: [...first].filter(([, state]) => state.image && state.loaded && state.w >= 96 && state.h >= 96).map(([img, state]) => ({ img, x: state.x + state.w / 2, y: state.y + state.h / 2, w: state.w, h: state.h, gaps: [] })),
       box: el ? boxOf(targetOf(el)) : null,
     };
@@ -309,6 +390,11 @@ export function installPress(limits) {
       if (!images.some((image) => image.w >= photo.w * 0.4 && x >= image.x && x <= image.x + image.w && y >= image.y && y <= image.y + image.h)) photo.gaps.push(t);
       photo.end = t;
     }
+    if (document.activeElement !== rec.focus) { rec.focus = document.activeElement; if (rec.focus !== document.body) rec.focused = t; }
+    if (rec.point && rec.t0 !== null && t - rec.t0 <= limits.guard && !rec.costly) {
+      const there = underFinger(rec.point);
+      if (there && there !== rec.el && !there.contains(rec.el) && !rec.el.contains(there) && !there.disabled && costs(there)) rec.costly = { el: there, t, box: boxOf(there) };
+    }
     const box = rec.target?.isConnected ? boxOf(rec.target) : null;
     rec.frames.push({ t, y: scrollY, letters, box: box && box.w > 0 ? box : null });
   };
@@ -336,14 +422,33 @@ export function installPress(limits) {
     const moves = new Map();
     for (const { el, kind, t } of rec.events) {
       if (kind === "move") moves.set(el, (moves.get(el) ?? 0) + 1);
-      else if (["what", "paint"].includes(kind) && t > now() - ms * 0.6) restless.add(el);
+      else if (["what", "paint"].includes(kind) && el.children.length < 3 && t > now() - ms * 0.6) restless.add(el);
     }
     for (const [el, count] of moves) if (count > 8) restless.add(el);
+    // One jump, or something in front of the page: nobody asked for it.
+    const jumps = rec.events.filter((event) => event.kind === "move" && Math.abs(event.dy) > limits.around && (moves.get(event.el) ?? 0) <= 8 && !restless.has(event.el) && !scrollerOf(event.el));
+    const findings = [];
+    if (jumps.length > 2) findings.push({ rule: "comes-uninvited", at: origin(jumps[0].el), what: words(jumps[0].el), message: `${new Set(jumps.map((event) => event.el)).size} parts move ${Math.round(Math.abs(jumps[0].dy))} px although nobody has touched the page.`, t: null, box: boxOf(jumps[0].el) });
+    const guest = front();
+    if (guest && guest !== rec.front) findings.push({ rule: "comes-uninvited", at: origin(guest), what: words(guest), message: "It opens in front of the page although nobody has touched it.", t: null, box: boxOf(guest) });
+    P.restless = [...new Set([...rec.events.map((event) => event.el)].filter(isRestless).map((el) => `${origin(el)} ${words(el)}`))].slice(0, 12);
     cancelAnimationFrame(rec.raf);
     rec = null;
+    return findings;
   };
-  /** Before a press: from now on every frame is kept. */
-  P.start = (i, how) => { begin(P.controls[i]); rec.rests = how === "rest"; };
+  /** Before a press: from now on every frame is kept. `point`: where the finger comes down. */
+  P.start = (i, how, point = null) => {
+    begin(P.controls[i]);
+    rec.rests = how === "rest";
+    rec.point = point;
+    const label = rec.el.labels?.[0];
+    if (label && shown(label)) rec.label = { label, y: boxOf(label).y, size: getComputedStyle(label).fontSize, inside: boxOf(label).y >= boxOf(rec.el).y - 2 && !label.contains(rec.el) };
+  };
+  /** Pays, orders or deletes: by its place in the page or by its words. */
+  const COSTS = /\b(?:pay|place (?:the |your )?order|order now|remove|delete)\b|পেমেন্ট|অর্ডার করুন|মুছ|সরান|সরিয়ে|ادفع|اطلب|احذف|إزالة/i;
+  const costs = (el) => el.matches('#submitButton,[data-pay-button],[data-part="line-remove"]') || (el.matches("button,input[type=submit],a[href]") && COSTS.test(nameOf(el)));
+  /** What a second touch at the same spot would press. */
+  const underFinger = ([x, y]) => document.elementFromPoint(x, y)?.closest(CONTROL) ?? null;
   /** After it: once the page is quiet, what the buyer saw. `asked` says how it was pressed. */
   P.done = async (asked) => {
     const began = now();
@@ -391,32 +496,47 @@ export function installPress(limits) {
     const inPage = seen.filter(([part]) => { for (let node = part; node && node !== document.body; node = node.parentElement) if (/fixed|sticky/.test(getComputedStyle(node).position)) return false; return true; });
     const slid = record.frames.map((frame) => frame.y - record.y0);
     const gone = inPage.length > 0 ? -median(inPage.map(([part, state]) => last.get(part).y - state.y)) : scrollY - record.y0;
-    const far = Math.abs(gone) > limits.page ? gone : slid.reduce((most, each) => (Math.abs(each) > Math.abs(most) && !opened && !closed ? each : most), 0);
+    const far = slid.reduce((most, each) => (Math.abs(each) > Math.abs(most) && !opened && !closed ? each : most), 0);
     const firstMove = record.frames.find((frame) => Math.abs(frame.y - record.y0) > 1)?.t;
-    const scrolled = Math.abs(far) > limits.page && Math.abs(record.frames.reduce((most, frame) => Math.max(most, Math.abs(frame.y - record.y0)), 0)) > limits.page;
-    const answers = [...events.map((event) => event.t), ...(firstMove ? [firstMove] : []), ...(document.activeElement !== record.active && document.activeElement !== el && document.activeElement !== document.body ? [record.frames.at(-1).t] : [])];
+    // Scrolled and seen to move: a list that grew above the screen, or a page held still behind a sheet, only counts differently.
+    const scrolled = Math.abs(far) > limits.page && (Math.abs(gone) > limits.page || Math.abs(slid.at(-1)) <= limits.page);
+    /** The buyer is led on to the next question: the keyboard stands in another field now. */
+    const ledOn = document.activeElement !== record.active && document.activeElement !== el && Boolean(document.activeElement?.matches("input,select,textarea,[role=combobox]"));
+    const answers = [...events.map((event) => event.t), ...(firstMove ? [firstMove] : []), ...(document.activeElement !== el && record.focused !== null && record.focused >= t0 ? [record.focused] : [])];
     const answer = answers.length ? Math.min(...answers) : null;
     // A photo takes its time on the line, and what the shop suggests besides may come later.
     const done = events.filter((event) => !["move", "paint", "ground", "photo"].includes(event.kind) && !last.get(event.el)?.image && !event.el.querySelector?.("img") && !event.el.closest(limits.later)).reduce((latest, event) => Math.max(latest, event.t), pressed);
 
     // Messages and refused fields: what a press that cannot go through answers with.
-    const told = [...document.querySelectorAll("[role=alert],[role=status],[aria-live],[aria-invalid=true]")].filter((each) => shown(each) && boxOf(each).h > 4 && (each.matches("[aria-invalid=true]") || clean(each.textContent)) && record.events.some((event) => event.t >= t0 && ["new", "what"].includes(event.kind) && (event.el === each || each.contains(event.el)) && first.get(event.el)?.what !== last.get(event.el)?.what));
+    const told = [...document.querySelectorAll("[role=alert],[role=status],[aria-live],[aria-invalid=true]")].filter((each) => shown(each) && boxOf(each).h > 4 && (each.matches("[aria-invalid=true]") || clean(each.textContent) && !record.told.has(clean(each.textContent))) && record.events.some((event) => event.t >= t0 && ["new", "what"].includes(event.kind) && (event.el === each || each.contains(event.el)) && first.get(event.el)?.what !== last.get(event.el)?.what));
     const refused = [...document.querySelectorAll("[aria-invalid=true],[role=alert]")].filter((each) => shown(each) && (each.matches("[aria-invalid=true]") || clean(each.textContent)));
 
-    const asksToScroll = kind === "anchor" || (kind === "field" || kind === "select") || record.leads || (refused.length > 0 && /submit|button/.test(kind))
+    const asksToScroll = kind === "anchor" || ledOn || (kind === "field" || kind === "select") || record.leads || (refused.length > 0 && /submit|button/.test(kind))
       || /top/i.test(`${el.getAttribute("href") ?? ""} ${[...el.getAttributeNames()].join(" ")}`);
     // A page that has become shorter than where the buyer stood can only move up.
     const shorter = document.documentElement.scrollHeight < record.high - 1 && scrollY + H() >= document.documentElement.scrollHeight - 2;
     if (scrolled && !asksToScroll && !shorter) say("page-scrolled", `The page moves ${Math.round(Math.abs(far))} px ${far > 0 ? "down" : "up"} (at ${ms(firstMove ?? t0)} ms).`, firstMove);
 
     if (!["field", "select"].includes(kind) && !(record.chosen && kind === "choice") && asked.how !== "rest") {
-      if (answer === null) { if (!(kind === "tab" && record.chosen) && !el.matches("[aria-current]:not([aria-current=false])")) say("dead-press", "Nothing on the screen changes.", pressed); }
+      // A menu the pointer opened on its way is open already.
+      const hovered = kind === "opens" && el.closest("nav li")?.matches(":hover") && [...el.closest("nav li").querySelectorAll("a[href]")].some((each) => !mine(each) && shown(each));
+      if (answer === null && hovered) { /* nothing more to show */ }
+      else if (answer === null) { if (!(kind === "tab" && record.chosen) && !el.matches("[aria-current]:not([aria-current=false])")) say("dead-press", "Nothing on the screen changes.", pressed); }
       else if (answer - pressed > limits.answer) say("slow-answer", `The first visible answer comes after ${ms(answer)} ms (at most ${limits.answer}).`, answer);
       if (done - pressed > limits.done) {
         const late = events.findLast((event) => event.t === done);
         say("slow-done", `The screen is complete after ${ms(done)} ms (at most ${limits.done}); last comes "${words(late.el)}".`, done, el);
         findings.at(-1).why = origin(late.el);
       }
+    }
+
+    if (record.costly) {
+      say("pays-under-finger", `${ms(record.costly.t)} ms after the press "${words(record.costly.el)}" stands under the finger.`, record.costly.t);
+      findings.at(-1).why = origin(record.costly.el);
+    }
+    if (record.label && shown(record.label.label)) {
+      const { label, y, size, inside } = record.label;
+      if (inside && (Math.abs(boxOf(label).y - y + (scrollY - record.y0)) > 2 || getComputedStyle(label).fontSize !== size)) say("label-moves", `"${words(label)}" goes from the middle of the field to its top.`);
     }
 
     // The control under the finger.
@@ -426,8 +546,10 @@ export function installPress(limits) {
     const kin = new Set(seen.map(([part]) => origin(part)));
     const more = (el.hasAttribute("aria-expanded") && ["opens", "toggle"].includes(kind)) || (fresh.length > 2 && fresh.filter((part) => kin.has(origin(part))).length > fresh.length / 2);
     if (!scrolled && !opened && !closed && !strips && !more && shown(target) && record.box) {
+      // A refusal may take one line under its field.
+      const room = refused.length > 0 && told.length > 0 && /submit|button/.test(kind) ? Math.max(...told.map((each) => (each.matches("[role=alert],[role=status],[aria-live]") ? boxOf(each).h : 0))) + 16 : 0;
       const away = record.frames.filter((frame) => frame.box).map((frame) => ({ t: frame.t, dx: frame.box.x + frame.box.w / 2 - record.box.x - record.box.w / 2, dy: frame.box.y + frame.box.h / 2 - record.box.y - record.box.h / 2 }))
-        .filter(({ dx, dy, t }) => t > t0 && Math.max(Math.abs(dx), Math.abs(dy)) > limits.control);
+        .filter(({ dx, dy, t }) => t > t0 && Math.max(Math.abs(dx), Math.abs(dy)) > limits.control + room);
       const own = last.get(el) && first.get(el) && first.get(el).what.split("|")[0] !== last.get(el).what.split("|")[0];
       if (away.length > 1 && !(own && away.every(({ dy }) => Math.abs(dy) <= limits.control))) {
         const worst = away.reduce((a, b) => (Math.hypot(b.dx, b.dy) > Math.hypot(a.dx, a.dy) ? b : a));
@@ -440,7 +562,7 @@ export function installPress(limits) {
     const steady = seen.filter(([part, state]) => !state.image && !part.querySelector("img") && !mine(part) && !record.front?.contains(part) && !inFront?.contains(part) && !(scrollerOf(part) && scrollerOf(part) !== scrollerOf(target)));
     const pushed = steady.map(([part, state]) => ({ part, state, dy: last.get(part).y - state.y + (scrolled ? gone : 0) })).filter(({ dy }) => Math.abs(dy) > limits.around);
     const reveals = events.some((event) => ["new", "gone"].includes(event.kind) && event.el.matches("input,select,textarea,iframe,[data-buyer-input]"));
-    if (pushed.length > 0 && !opened && !closed && !scrolled && !reveals && (asked.how === "rest" || ["choice", "toggle"].includes(kind) || /^(?:add|buy)$/.test(el.getAttribute("data-sx-buy") ?? "") || /decrease|increase/.test(el.getAttribute("data-buy-field-part") ?? ""))) {
+    if (pushed.length > 0 && !opened && !closed && !scrolled && !reveals && !el.closest("[data-catalog-view-toggle]") && (asked.how === "rest" || ["choice", "toggle"].includes(kind) || /^(?:add|buy)$/.test(el.getAttribute("data-sx-buy") ?? "") || /decrease|increase/.test(el.getAttribute("data-buy-field-part") ?? ""))) {
       const top = pushed.reduce((a, b) => (b.state.y < a.state.y ? b : a));
       const cause = events.filter((event) => ["new", "gone", "what"].includes(event.kind) && !event.el.contains(top.part)).map((event) => event.el).filter((each) => boxOf(each).y <= top.state.y + 4).at(-1);
       const by = pushed.reduce((most, each) => (Math.abs(each.dy) > Math.abs(most) ? each.dy : most), 0);
@@ -465,7 +587,7 @@ export function installPress(limits) {
     }
 
     // The choice shows as chosen.
-    if (kind === "choice" && el.isConnected && asked.how === "press" && !record.chosen) {
+    if (kind === "choice" && el.isConnected && shown(target) && asked.how === "press" && !record.chosen) {
       const set = el.matches("input[type=radio]") ? [...document.querySelectorAll("input[type=radio]")].filter((each) => each.name === el.name && each.form === el.form) : [...(el.closest("fieldset,[role=radiogroup],[role=listbox],[data-sx-buy='option-values']") ?? el.parentElement).querySelectorAll("[aria-pressed],[role=radio],[role=option]")];
       if (!isChosen(el)) say("not-chosen", "After the press it is not marked as chosen.");
       else if (set.filter(isChosen).length > 1 && !el.closest("[aria-multiselectable=true]")) say("not-chosen", `${set.filter(isChosen).length} choices of one question are marked at once.`);
@@ -476,6 +598,25 @@ export function installPress(limits) {
       // A text cut to its first lines is closed though its beginning shows.
       const cut = panel && panel.scrollHeight > panel.clientHeight + 4;
       if (panel && el.hasAttribute("aria-expanded") && !cut && open !== (shown(panel) && boxOf(panel).h > 1)) say("not-chosen", `It says it is ${open ? "open" : "closed"} while what it opens is ${open ? "not" : "still"} there.`);
+    }
+
+    // The buy button: the same box whatever it says; a sold-out choice says so; two quick presses are one line.
+    if (kind === "choice" && !scrolled) for (const { button, box: was } of record.buy) {
+      const is = shown(button) ? boxOf(button) : null;
+      if (is === null || is.h < 2) { say("button-changes", `"${words(button)}" goes with this choice.`, undefined, button, was); findings.at(-1).box = was; break; }
+      if (Math.abs(is.w - was.w) > 1 || Math.abs(is.h - was.h) > 1) { say("button-changes", `It becomes ${Math.round(is.w)} x ${Math.round(is.h)}, it was ${Math.round(was.w)} x ${Math.round(was.h)}.`, undefined, button); break; }
+    }
+    if (record.sold && kind === "choice" && isChosen(el) && record.buy.length > 0 && record.buy.every(({ off }) => !off)) {
+      const told_ = record.buy.some(({ button, says }) => shown(button) && (button.disabled || clean(button.textContent) !== says)) || events.some((event) => event.kind === "what" && event.el.closest('[data-buy-part="stock"],[data-sx-buy="stock-badge"]'));
+      if (!told_) say("sold-out-silent", "It is sold out; neither the button nor the stock line says so.");
+    }
+    if (asked.how === "twice" && el.matches('[data-sx-buy="add"]') && P.truth().keys - record.lines > 1) say("counted-twice", `${P.truth().keys - record.lines} lines came into the cart.`);
+    // Refused: the keyboard stands at what is missing.
+    const missing = refused.filter((each) => !record.told.has(clean(each.textContent)) || each.matches("[aria-invalid=true]"));
+    if (/submit|button/.test(kind) && told.length > 0 && missing.some((each) => each.matches("[aria-invalid=true]")) && !opened) {
+      const now_ = document.activeElement;
+      const near = now_ && now_ !== document.body && now_ !== el && missing.some((each) => each === now_ || Math.abs(boxOf(each).y - boxOf(now_).y) < 160);
+      if (!near) say("refusal-unclear", `"${words(missing.find((each) => each.matches("[aria-invalid=true]")))}" is missing, the keyboard stands ${now_ && now_ !== document.body ? `on "${words(now_)}"` : "nowhere"}.`);
     }
 
     // The answer stands where the buyer looks.
@@ -489,7 +630,7 @@ export function installPress(limits) {
       }
     }
     return {
-      findings: findings.concat(P.contradictions()), answer: answer === null ? null : ms(answer), done: ms(done), opened: Boolean(opened), dialog: Boolean(inFront), chosen: isChosen(el), kind,
+      findings: findings.concat(P.contradictions()), answer: answer === null ? null : ms(answer), done: ms(done), opened: Boolean(opened), y: record.y0, dialog: Boolean(inFront), chosen: isChosen(el), kind,
       refused: refused.length, t0: performance.timeOrigin + pressed, frames: record.frames.filter((_, index, all) => index % Math.ceil(all.length / 40) === 0).map((frame) => ({ t: Math.round(frame.t - pressed), box: frame.box })),
       connected: el.isConnected && shown(target),
     };
@@ -512,9 +653,12 @@ export function installPress(limits) {
     }
     const photo = visible("[data-mobile-main-image],[data-desktop-main-image]")[0] ?? visible('[data-product-gallery] img, [class*="product"] figure img').find((img) => boxOf(img).w > 200);
     const fields = Object.fromEntries(visible("input:not([type=hidden],[type=password],[type=file],[type=search]),select,textarea").filter((el) => (el.name || el.id) && !el.closest('[data-sx-buy="option-group"]')).map((el) => [`${el.id || el.name}${el.type === "radio" ? `:${el.value}` : ""}`, el.matches("[type=radio],[type=checkbox]") ? el.checked : el.value]));
-    let lines = null;
-    try { lines = Object.values(JSON.parse(localStorage.getItem("cart:v3") ?? "{}").items ?? {}).reduce((sum, line) => sum + (line.quantity ?? 0), 0); } catch { /* storage is off */ }
-    return { chosen, price: latin(visible('[data-sx-buy="price"]')[0]?.textContent), photo: photo?.currentSrc ?? null, fields, lines, y: scrollY, query: location.search.replace(/[?&]__gallery_entry=[^&]*/, "") };
+    let [lines, keys] = [null, 0];
+    try {
+      const items = Object.values(JSON.parse(localStorage.getItem("cart:v3") ?? "{}").items ?? {});
+      [lines, keys] = [items.reduce((sum, line) => sum + (line.quantity ?? 0), 0), items.length];
+    } catch { /* storage is off */ }
+    return { chosen, price: latin(visible('[data-sx-buy="price"]')[0]?.textContent), photo: photo?.currentSrc ?? null, fields, lines, keys, y: scrollY, query: location.search.replace(/[?&]__gallery_entry=[^&]*/, "") };
   };
   P.contradictions = () => {
     const findings = [];
@@ -585,6 +729,72 @@ export function installPress(limits) {
     if (stage) list.push({ i: P.controls.push(stage) - 1, at: origin(stage), what: words(stage), way: "photo" });
     return list;
   };
+  /** Rows that go on beyond their edge: the edge cuts an item, so that one sees it. */
+  P.flushRows = () => {
+    const findings = new Map();
+    for (const el of document.querySelectorAll("main *")) {
+      const style = getComputedStyle(el);
+      const wide = el.scrollWidth > el.clientWidth + 24 && /auto|scroll/.test(style.overflowX);
+      if (!wide || !shown(el) || findings.has(origin(el))) continue;
+      const box = boxOf(el);
+      let items = [...el.children];
+      while (items.length === 1 && items[0].children.length > 0) items = [...items[0].children];
+      items = items.filter((item) => boxOf(item).w > 8);
+      if (box.w < 120 || items.length < 3 || items.every((item) => boxOf(item).w > box.w * 0.85)) continue;
+      const rtl = style.direction === "rtl", edge = Math.max(0, Math.min(W(), rtl ? box.x : box.x + box.w));
+      const seenPart = items.map(boxOf).map((item) => (rtl ? item.x + item.w - edge : edge - item.x)).map((part, at) => ({ part, whole: boxOf(items[at]).w })).filter(({ part, whole: all }) => part > 0 && part < all);
+      if (!seenPart.some(({ part, whole: all }) => part >= limits.peek && all - part >= limits.peek)) findings.set(origin(el), { rule: "row-ends-flush", at: origin(el), what: words(el), message: seenPart.length ? `Of the next item ${Math.round(seenPart[0].part)} px show, of ${Math.round(seenPart[0].whole)}.` : "It ends with a whole item at its edge.", t: null, box });
+    }
+    return [...findings.values()];
+  };
+  /** From the top of the page to the end of the buy buttons: where no buy button is on the screen. */
+  P.buyInReach = async () => {
+    const row = visible('[data-buy-part="actions"],[data-sx-buy="ctas"]')[0], add = visible('[data-sx-buy="add"]')[0];
+    if (!row || !add || add.disabled) return [];
+    const until = boxOf(row).y + scrollY, was = scrollY, without = [];
+    for (let y = 0; y <= Math.max(0, until - 40); y += Math.round(H() / 3)) {
+      window.scrollTo({ top: y, behavior: "instant" });
+      await frames(3);
+      await new Promise((done) => setTimeout(done, 260));
+      const there = visible('[data-sx-buy="add"],[data-sx-buy="buy"],[data-sticky-buy-action]').some((each) => { const box = boxOf(each); return box.y >= -2 && box.y + box.h <= H() + 2; });
+      if (!there) without.push(Math.round(scrollY));
+    }
+    window.scrollTo({ top: was, behavior: "instant" });
+    return without.length ? [{ rule: "buy-out-of-reach", at: origin(row), what: words(add), message: `Scrolled to ${[...new Set(without)].slice(0, 4).join(", ")} px, no buy button is on the screen.`, t: null, box: boxOf(row) }] : [];
+  };
+  /** What still moves with less motion asked for. */
+  P.motion = () => {
+    const found = new Map();
+    for (const each of document.getAnimations()) {
+      const time = each.effect?.getComputedTiming(), target = each.effect?.target;
+      if (each.playState !== "running" || !target || !shown(target) || (time.duration ?? 0) <= limits.calm) continue;
+      const names = [...new Set((each.effect.getKeyframes?.() ?? []).flatMap((frame) => Object.keys(frame)).filter((name) => !["offset", "easing", "composite", "computedOffset"].includes(name)))];
+      if (names.length > 0) found.set(origin(target), { rule: "motion-despite", at: origin(target), what: words(target), message: `${names.join(", ")} still take${names.length > 1 ? "" : "s"} ${Math.round(time.duration)} ms.`, t: null, box: boxOf(target) });
+    }
+    return [...found.values()];
+  };
+  /** The strip of thumbnails on a computer: its thumbnails, and what photo and strip do for `ms`. */
+  P.thumbs = () => {
+    const all = visible("[data-gallery-thumbnail]");
+    const strip = all[0] ? scrollerOf(all[0]) ?? all[0].parentElement : null;
+    if (!strip || all.length < 3) return null;
+    const s = boxOf(strip);
+    const boxes = all.filter((each) => strip.contains(each)).map(boxOf).filter((box) => box.y >= s.y - 1 && box.y + box.h <= s.y + s.h + 1 && box.x >= s.x - 1 && box.x + box.w <= s.x + s.w + 1);
+    const [a, b] = boxes;
+    return { i: P.controls.push(strip) - 1, at: origin(strip), what: words(strip), box: s, boxes, step: b ? Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y)) : 0 };
+  };
+  P.watchStrip = (i, ms) => new Promise((done) => {
+    const el = P.controls[i], file = () => /media\/([^/.]+)/.exec(P.truth().photo ?? "")?.[1] ?? null, at = () => el.scrollLeft + el.scrollTop;
+    const began = now(), first = at(), photos = [file()];
+    const look = () => { const is = file(); if (is !== null && is !== photos.at(-1)) photos.push(is); if (now() - began < ms) requestAnimationFrame(look); else done({ photos: photos.slice(1), went: Math.round(Math.abs(at() - first)) }); };
+    requestAnimationFrame(look);
+  });
+  P.zoomed = (ms) => new Promise((done) => {
+    const began = now();
+    const look = () => { if (visible("[data-desktop-zoom-layer]").some((layer) => Number(getComputedStyle(layer).opacity) > 0.15)) done(true); else if (now() - began < ms) requestAnimationFrame(look); else done(false); };
+    look();
+  });
+
   // ── A resting pointer ──
   /** Where a buyer lets the pointer rest: the ends of a strip, a card, the photo, a menu's name. */
   P.rests = () => {
@@ -607,6 +817,12 @@ export function installPress(limits) {
     if (menu) { const box = boxOf(menu); put(menu, "menu", [[box.w / 2, Math.min(box.h / 2, 20)]]); }
     return list;
   };
+  /** When a menu's links are there while the pointer is on its name, or gone once it has left (ms; null: not within the time). */
+  P.menuTime = (i, ms, wanted) => new Promise((done) => {
+    const began = now();
+    const look = () => { if (P.broughtOut(i).links > 1 === wanted) done(Math.round(now() - began)); else if (now() - began < ms) requestAnimationFrame(look); else done(null); };
+    look();
+  });
   /** What a strip does from picture to picture for `ms`: how far it went, its largest step, when it last moved. */
   P.runs = (i, ms) => new Promise((done) => {
     const el = P.controls[i];

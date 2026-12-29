@@ -4,6 +4,7 @@
 // first) in the platform's own runtime, over the gallery's fixture API; photos
 // are real WebP files of a photo's weight. The least scores are in limits.mjs.
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
@@ -76,7 +77,13 @@ async function openShop({ miniflare: { Miniflare, convertV4MiniflareOptions, Log
     let content = Buffer.from(await answer.arrayBuffer());
     const headers = Object.fromEntries(answer.headers);
     // What the browser holds when it gets here: the payment step's hand-off from the cart.
-    if (/text\/html/.test(headers["content-type"] ?? "") && entry.before) content = Buffer.from(content.toString().replace("<head>", `<head>${entry.before}`));
+    if (/text\/html/.test(headers["content-type"] ?? "") && entry.before) {
+      const [, script] = /^<script>([\s\S]*)<\/script>$/.exec(own(entry.before)) ?? [];
+      content = Buffer.from(content.toString().replace(/<meta charset=[^>]*>/i, (charset) => `${charset}<script>${script}</script>`));
+      // The page's own rule for scripts, with this one named in it.
+      const allowed = `'sha256-${createHash("sha256").update(script).digest("base64")}'`;
+      for (const name of ["content-security-policy", "content-security-policy-report-only"]) if (headers[name]) headers[name] = headers[name].replace(/script-src(-elem)? /g, (rule) => `${rule}${allowed} `);
+    }
     return send(answer.status, headers, content);
   })().catch((error) => { response.writeHead(500); response.end(String(error)); }));
   await new Promise((done) => server.listen(0, "127.0.0.1", done));

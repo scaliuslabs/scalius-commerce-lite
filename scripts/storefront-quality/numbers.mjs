@@ -32,7 +32,9 @@ export function measurePage({ rhythm }) {
   /** A product's card: from its link up to the box that holds its photo and its words. */
   const cardOf = (link) => {
     for (let node = link, depth = 0; node && node !== main && depth < 7; node = node.parentElement, depth += 1) {
-      if (node.querySelector("img,[class*=media],svg") && clean(node.textContent).length > 3 && boxOf(node).h > 120) return node;
+      const box = boxOf(node);
+      if (box.w > innerWidth * 0.7 && box.h > 260 || box.h > 900) return null;
+      if (node.querySelector("img,[class*=media],svg") && clean(node.textContent).length > 3 && box.h > 120) return node;
     }
     return null;
   };
@@ -49,9 +51,23 @@ export function measurePage({ rhythm }) {
   // ── The parts, as the eye takes them: a control, a text, a photo, a line ──
   const parts = [];
   const CONTROL = "button,input:not([type=hidden]),select,textarea,summary,[role=button]";
-  const walk = (el) => {
-    if (!shown(el) || /^(?:SCRIPT|STYLE|TEMPLATE|NOSCRIPT|SVG)$/i.test(el.tagName)) return;
+  const walk = (el, window_ = { l: -Infinity, r: Infinity, t: -Infinity, b: Infinity }) => {
+    const before = parts.length;
+    enter(el, window_);
+    // Only what its boxes let through is on the page: a strip's other photos wait outside.
+    for (let at = parts.length - 1; at >= before; at -= 1) {
+      const { box } = parts[at];
+      const cut_ = { l: Math.max(box.l, window_.l), r: Math.min(box.r, window_.r), t: Math.max(box.t, window_.t), b: Math.min(box.b, window_.b) };
+      if (cut_.r - cut_.l < 2 || cut_.b - cut_.t < 2) parts.splice(at, 1);
+      else parts[at].box = { ...cut_, w: cut_.r - cut_.l, h: cut_.b - cut_.t };
+    }
+  };
+  const enter = (el, window_) => {
+    if (/^(?:SCRIPT|STYLE|TEMPLATE|NOSCRIPT|SVG)$/i.test(el.tagName)) return;
     const style = getComputedStyle(el);
+    // An island's own element has no box, its children have.
+    if (style.display === "contents") { for (const child of el.children) walk(child, window_); return; }
+    if (!shown(el)) return;
     if (/fixed|sticky/.test(style.position) && el !== main && boxOf(el).h < 160) return;
     const box = boxOf(el);
     if (box.w <= 1.5 || box.h <= 1.5) return;
@@ -72,7 +88,9 @@ export function measurePage({ rhythm }) {
       const inline = style.display === "inline";
       return void parts.push({ el, box: painted || inline ? box : { ...box, t: box.t + pad("Top"), b: box.b - pad("Bottom") }, kind: el.matches("label,legend") || el.closest("legend") ? "label" : /^H[1-6]$/.test(el.tagName) ? "title" : "text" });
     }
-    for (const child of el.children) walk(child);
+    const clips = /hidden|auto|scroll|clip/.test(`${style.overflowX} ${style.overflowY}`);
+    const inside = clips ? { l: Math.max(window_.l, box.l), r: Math.min(window_.r, box.r), t: Math.max(window_.t, box.t), b: Math.min(window_.b, box.b) } : window_;
+    for (const child of el.children) walk(child, inside);
   };
   walk(main);
   const seen = new Set();
@@ -118,7 +136,7 @@ export function measurePage({ rhythm }) {
     }
   };
   if (list.length > 1) cut(list, null, false);
-  return { compact, gaps, order };
+  return { compact, gaps, order, parts: list.map((part) => ({ name: name(part), kind: part.kind, ...part.box })) };
 }
 
 export async function runNumbers(args) {
@@ -148,7 +166,7 @@ export async function runNumbers(args) {
         const measured = await page.evaluate(measurePage, { rhythm: LIMITS.rhythm });
         const shot = `numbers/${job.id}-${job.screen}.jpg`;
         await page.screenshot({ path: join(out, shot), type: "jpeg", quality: 60, fullPage: false });
-        results.push({ ...job, storage: undefined, before: undefined, ...measured, shot });
+        results.push({ ...job, storage: undefined, before: undefined, ...measured, parts: undefined, shot });
         await context.close();
       }
     }));

@@ -116,7 +116,7 @@ export async function buyer(page, { touch, row = {}, deep = false, take = () => 
       return null;
     }
     if (!touch && step.how !== "type") { await page.mouse.move(spot.x, spot.y); await calm(page, 8); }
-    await page.evaluate((index) => window.__press.start(index), i);
+    await page.evaluate(([index, point]) => window.__press.start(index, "press", point), [i, step.how === "press" ? [spot.x, spot.y] : null]);
     const press = async () => {
       if (touch) return page.touchscreen.tap(spot.x, spot.y);
       await page.mouse.down();
@@ -157,8 +157,11 @@ export async function buyer(page, { touch, row = {}, deep = false, take = () => 
 
   async function swipe({ box, x, y }, way) {
     const reach = Math.min(box.w * 0.7, 240);
-    const from = Math.min(Math.max(x - (way * reach) / 2, 12), 9_999);
-    const point = (step) => [{ x: from + (way * reach * step) / 8, y: y + step }];
+    await drag({ x: Math.max(x - (way * reach) / 2, 12), y }, way * reach, 8);
+  }
+  /** One finger from a point, `dx` and `dy` further. */
+  async function drag({ x, y }, dx, dy) {
+    const point = (step) => [{ x: x + (dx * step) / 8, y: y + (dy * step) / 8 }];
     await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: point(0) });
     for (let step = 1; step <= 8; step += 1) { await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: point(step) }); await page.waitForTimeout(12); }
     await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
@@ -169,7 +172,8 @@ export async function buyer(page, { touch, row = {}, deep = false, take = () => 
     const dialog = await page.evaluate(() => window.__press.dialog());
     if (!dialog) return;
     const say = (rule, message, box = dialog.box) => add([{ rule, at: dialog.at, what: dialog.what || step.key.name, message, t: null, box }], opened.trail, opened);
-    if (dialog.modal && !dialog.inside) say("focus-astray", "It opens, but the keyboard stays behind it.");
+    // The second press of a pair may land inside it: then the buyer has moved the keyboard himself.
+    if (dialog.modal && !dialog.inside && step.how !== "twice") say("focus-astray", "It opens, but the keyboard stays behind it.");
     // Its own controls, a few of each kind.
     if (!step.inner) {
       const { rows } = await page.evaluate(() => window.__press.collect());
@@ -197,8 +201,22 @@ export async function buyer(page, { touch, row = {}, deep = false, take = () => 
     await page.keyboard.press("Escape");
     const closed = await page.waitForFunction(() => !window.__press.dialog(), null, { timeout: 900, polling: 50 }).then(() => true, () => false);
     if (!closed) { say("escape-ignored", "Escape leaves it open."); await comeHome(true); return; }
-    const focus = await page.evaluate((key) => window.__press.focus(window.__press.find(key)), step.key);
-    if (dialog.modal && !focus?.same) say("focus-astray", `Closed, the keyboard stands ${focus ? `on "${focus.what}"` : "nowhere"}, not on what opened it.`);
+    // It comes back with the closing, which takes its time.
+    const opener = await page.evaluate((key) => window.__press.find(key), step.key);
+    await page.waitForFunction((i) => window.__press.focus(i)?.same, opener, { timeout: 700, polling: 50 }).catch(() => {});
+    const focus = await page.evaluate((i) => window.__press.focus(i), opener);
+    const stands = await page.evaluate(() => scrollY);
+    if (step.how === "press" && opened.y !== undefined && Math.abs(stands - opened.y) > LIMITS.press.page) add([{ rule: "page-scrolled", at: dialog.at, what: dialog.what || step.key.name, message: `Closed with Escape, the page stands ${Math.round(Math.abs(stands - opened.y))} px elsewhere.`, why: "closing", t: null, box: dialog.box }], opened.trail, opened);
+    if (dialog.modal && !focus?.same && step.how !== "twice") say("focus-astray", `Closed, the keyboard stands ${focus ? `on "${focus.what}"` : "nowhere"}, not on what opened it.`);
+    // A press beside it closes it too, where there is a beside.
+    const { width, height } = page.viewportSize();
+    const { x, y, w, h } = dialog.box;
+    const beside = [[x / 2, height / 2, x], [(x + w + width) / 2, height / 2, width - x - w], [width / 2, y / 2, y], [width / 2, (y + h + height) / 2, height - y - h]].filter(([, , room]) => room >= 32)[0];
+    if (!dialog.modal || step.how !== "press" || step.inner || !beside || !take(`outside|${dialog.at}`, false)) return;
+    const again = await act({ ...step, inner: true });
+    if (!again?.dialog || again.leaving) return;
+    await (touch ? page.touchscreen.tap(beside[0], beside[1]) : page.mouse.click(beside[0], beside[1]));
+    if (!await page.waitForFunction(() => !window.__press.dialog(), null, { timeout: 900, polling: 50 }).then(() => true, () => false)) { say("outside-ignored", "A press beside it leaves it open."); await comeHome(true); }
   }
 
   function stepOf({ row: control, how, back }, share, inner = false) {
@@ -219,13 +237,14 @@ export async function buyer(page, { touch, row = {}, deep = false, take = () => 
 
   async function usePage() {
     await ready(page);
-    await page.evaluate(() => window.__press.rest(1100));
-    add([...await page.evaluate((phone) => [...window.__press.nameless(), ...(phone ? window.__press.smallFields() : []), ...window.__press.contradictions()], touch)], []);
+    add(await page.evaluate(() => window.__press.rest(1100)), []);
+    add([...await page.evaluate(([phone, kind]) => [...window.__press.nameless(), ...window.__press.flushRows(), ...window.__press.asItStands({ phone, page: kind }), ...(phone ? window.__press.smallFields() : []), ...window.__press.contradictions()], [touch, row.page ?? "page"])], []);
     const start = await page.evaluate(() => window.__press.truth());
     const { rows } = await page.evaluate(() => window.__press.collect());
     const groups = [...Map.groupBy(rows, (each) => `${each.group}|${each.set}|${each.core ? each.part : ""}`).values()]
       .filter(([first]) => !["away", "other"].includes(first.kind))
       .toSorted(([a], [b]) => Number(b.core) - Number(a.core) || ["main", "header", "footer"].indexOf(a.part) - ["main", "header", "footer"].indexOf(b.part) || (a.core ? RANK[a.kind] - RANK[b.kind] : 0) || a.y - b.y);
+    if (row.page === "product" || row.page === "page") add(await page.evaluate(() => window.__press.buyInReach()), []);
     let turn = 0;
     let journey = row.page === "product" || row.page === "cart";
     const swipes = touch ? await page.evaluate(() => window.__press.swipes()) : [];
@@ -237,9 +256,18 @@ export async function buyer(page, { touch, row = {}, deep = false, take = () => 
       if (!outcome || outcome.leaving || outcome.away) { await comeHome(); break; }
       const after = await page.evaluate((i) => window.__press.swipeState(i), each.i);
       if (each.way === "photo" ? before.photo === after.photo : before.left === after.left) add([{ rule: "swipe-ignored", at: each.at, what: each.what, message: each.way === "photo" ? "The photo stays the same." : "The row stays where it is.", t: null, box: outcome.spot?.box }], [step], outcome);
-      if (each.way === "photo") await act({ ...step, dx: -onwards });
+      if (each.way === "photo") {
+        await act({ ...step, dx: -onwards });
+        // Upright, a finger on the photo scrolls the page as anywhere else.
+        const spot = await page.evaluate((i) => window.__press.place(i, 0.6), each.i);
+        const from = await page.evaluate(() => scrollY);
+        if (spot && !spot.runs) await drag({ x: spot.x, y: Math.min(spot.y + 100, 600) }, 0, -220);
+        await calm(page, 12);
+        if (spot && Math.abs(await page.evaluate(() => scrollY) - from) < 40) add([{ rule: "swipe-ignored", at: each.at, what: each.what, message: "An upright swipe on the photo does not scroll the page.", why: "upright", t: null, box: spot.box }], []);
+      }
     }
-    if (!touch) await spend("rest", letRest);
+    if (!touch) await spend("rest", async () => { await followPointer(); await letRest(); });
+    if (take(`calm|${row.page}`, false)) await spend("calm", askForCalm);
     for (const group of groups) {
       const [{ core, group: name, kind }] = group;
       if (Date.now() > until) { done.left += 1; continue; }
@@ -274,6 +302,58 @@ export async function buyer(page, { touch, row = {}, deep = false, take = () => 
     }
     if (journey) await spend("journey", checkJourney);
     if (take("keyboard", false) && Date.now() < until) await spend("walk", walk);
+  }
+
+  /** On a computer the strip of thumbnails and the photo follow the pointer: only when it means them. */
+  async function followPointer() {
+    const { width } = page.viewportSize();
+    const strip = await page.evaluate(async () => { window.scrollTo({ top: 0, behavior: "instant" }); await new Promise((done) => setTimeout(done, 60)); return window.__press.thumbs(); });
+    const say = (rule, thing, message) => add([{ rule, at: thing.at, what: thing.what, message, t: null, box: thing.box, stills: [] }], []);
+    if (strip?.boxes.length > 1 && take(`strip|${strip.at}`, false)) {
+      const middle = (box) => [box.x + box.w / 2, box.y + box.h / 2];
+      const resting = page.evaluate(([i, ms]) => window.__press.watchStrip(i, ms), [strip.i, 1800]);
+      await page.mouse.move(...middle(strip.boxes.at(-1)));
+      const rested = await resting;
+      if (rested.photos.length > 1) say("strip-misleads", strip, `The pointer rests on one thumbnail, the photo changes ${rested.photos.length} times.`);
+      if (rested.went > strip.step + 1) say("strip-misleads", strip, `The strip runs ${rested.went} px under a resting pointer, a step is ${Math.round(strip.step)}.`);
+      await page.mouse.move(width - 4, 4);
+      await calm(page, 10);
+      const passing = page.evaluate(([i, ms]) => window.__press.watchStrip(i, ms), [strip.i, 500]);
+      for (const box of strip.boxes) { await page.mouse.move(...middle(box)); await page.waitForTimeout(12); }
+      await page.mouse.move(width - 4, 4);
+      const passed = await passing;
+      if (passed.photos.length > 1) say("strip-misleads", strip, `The pointer passes over the strip, the photo changes ${passed.photos.length} times.`);
+    }
+    const photo = await page.evaluate(() => window.__press.rests().find((each) => each.way === "photo") ?? null);
+    const box = photo && await page.evaluate((i) => window.__press.place(i, 0.5).then((spot) => spot?.box ?? null), photo.i);
+    if (box && take(`zoom|${photo.at}`, false)) {
+      const looking = page.evaluate(() => window.__press.zoomed(260));
+      for (const share of [0.1, 0.5, 0.9]) await page.mouse.move(box.x + box.w * share, box.y + box.h / 2);
+      await page.mouse.move(width - 4, 4);
+      if (await looking) say("zoom-uninvited", { ...photo, box }, "The pointer only passes over the photo, the zoom opens.");
+    }
+  }
+
+  /** The same presses with less motion asked for: nothing slides, grows or fades for long. */
+  async function askForCalm() {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await comeHome(true);
+    const { rows } = await page.evaluate(() => window.__press.collect());
+    const some = [rows.find((each) => each.core && each.kind === "choice" && !each.chosen && !each.disabled), rows.find((each) => each.kind === "opens" && each.part === "header"), rows.find((each) => each.core && each.kind === "submit" && !each.disabled) ?? rows.find((each) => each.kind === "opens" && each.part === "main")].filter(Boolean);
+    for (const control of some) {
+      const i = await page.evaluate((wanted) => window.__press.resolve(wanted), { key: keyOf(control), i: control.i }).catch(() => -1);
+      const spot = i < 0 ? null : await page.evaluate((index) => window.__press.place(index, 0.5), i).catch(() => null);
+      if (!spot || spot.runs || spot.cover) continue;
+      await (touch ? page.touchscreen.tap(spot.x, spot.y) : page.mouse.click(spot.x, spot.y));
+      for (let look = 0; look < 5; look += 1) {
+        const moving = await page.evaluate(() => window.__press.motion()).catch(() => []);
+        add(moving.map((finding) => ({ ...finding, stills: [] })), []);
+        await calm(page, 2);
+      }
+      if (await page.evaluate(() => Boolean(window.__press.dialog())).catch(() => true)) await comeHome(true);
+    }
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await comeHome(true);
   }
 
   /** The pointer rests, as on the way to somewhere else: on the ends of a strip, a card, the photo, a menu's name. */
@@ -311,6 +391,18 @@ export async function buyer(page, { touch, row = {}, deep = false, take = () => 
           const outcome = await page.evaluate((asked) => window.__press.done(asked), { how: "rest" }).catch(() => null);
           if (outcome) add(outcome.findings.filter(({ rule }) => ["page-scrolled", "photo-blinks", "page-shifts", "late-shift"].includes(rule)), [step], outcome);
           if (each.way === "menu") {
+            await page.mouse.move(x, y + 400);
+            await page.waitForTimeout(900);
+            const opening = page.evaluate((i) => window.__press.menuTime(i, 1200, true), each.i);
+            await page.mouse.move(x, y);
+            const opened = await opening;
+            if (opened !== null && opened < LIMITS.press.menuOpens - 60) say("menu-hasty", `The menu opens ${opened} ms after the pointer has come (${LIMITS.press.menuOpens}).`, spot.box);
+            const closing = page.evaluate((i) => window.__press.menuTime(i, 1500, false), each.i);
+            if (opened !== null) await page.mouse.move(width - 4, 700);
+            const closed = await closing;
+            if (opened !== null && (closed === null || Math.abs(closed - LIMITS.press.menuCloses) > 160)) say("menu-hasty", closed === null ? "The menu stays open after the pointer has left." : `The menu closes ${closed} ms after the pointer has left (${LIMITS.press.menuCloses}).`, spot.box);
+            await page.mouse.move(x, y);
+            await page.waitForTimeout(700);
             const out = await page.evaluate((i) => window.__press.broughtOut(i), each.i);
             if (out.links > 1 && !out.says) say("rest-only", `${out.links} links come out only while a pointer rests on "${each.what}".`, spot.box);
           }

@@ -512,14 +512,14 @@ export function productDetail(scenario: ProductScenario | number, flags: { bangl
     customFields: [],
     reviews: seed.rating
       ? {
-          summary: { average: seed.rating[0], count: seed.rating[1], histogram: [5, 4, 3, 2, 1].map((rating) => ({ rating, count: rating === 5 ? Math.round(seed.rating![1] * 0.7) : rating === 4 ? Math.round(seed.rating![1] * 0.2) : 2 })) },
+          summary: { average: seed.rating[0], count: seed.rating[1], histogram: [5, 4, 3, 2, 1].map((rating) => ({ rating, count: seed.rating![1] < 10 ? (rating === 5 ? seed.rating![1] : 0) : rating === 5 ? Math.round(seed.rating![1] * 0.7) : rating === 4 ? Math.round(seed.rating![1] * 0.2) : 2 })) },
           items: REVIEW_BODIES.slice(0, seed.rating[1]).map((body, review) => ({
             id: `review_${review}`, rating: 5 - review, title: review === 0 ? "Exactly as pictured" : null, body,
             authorName: ["Farhana R.", "তানভীর আহমেদ", "S. Karim"][review]!, variantLabel: options[0]?.values[0]?.value ?? null,
             verifiedPurchase: true as const, publishedAt: `2026-09-${10 + review}T08:00:00.000Z`, editedAt: null,
             reply: review === 2 ? { body: "Thank you, we have added the blouse length to the description.", repliedAt: "2026-09-14T08:00:00.000Z" } : null,
           })),
-          nextCursor: seed.rating[1] > REVIEW_BODIES.length ? "next" : null,
+          nextCursor: seed.rating[1] > REVIEW_BODIES.length ? "page2" : null,
         }
       : null,
   };

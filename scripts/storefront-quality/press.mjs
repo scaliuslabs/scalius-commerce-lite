@@ -19,7 +19,7 @@ const RUNS = {
 /** A photo's way over a buyer's line, the first time. */
 const PHOTO_MS = 120;
 /** Findings a busy machine makes: they count only when they happen again on a quiet one. */
-const TIMED = new Set(["slow-answer", "slow-done", "late-shift", "photo-blinks", "content-blinks"]);
+const TIMED = new Set(["slow-answer", "slow-done", "late-shift", "photo-blinks", "content-blinks", "comes-uninvited"]);
 
 /** A page of the gallery, open, watched and ready to be used. */
 export async function openEntry(contexts, server, { id, row, storage }) {
@@ -40,8 +40,8 @@ export async function runPress(args) {
   const { chromium } = await import("playwright");
   const run = RUNS[args.press];
   const cores = availableParallelism();
-  const pages = args.pages ?? Math.max(2, Math.min(110, Math.floor(cores * 1.6)));
-  const serverCount = args.servers ?? Math.max(1, Math.min(18, Math.round(pages / 6)));
+  const pages = args.pages ?? Math.max(2, Math.min(170, Math.floor(cores * 2.5)));
+  const serverCount = args.servers ?? Math.max(1, Math.min(28, Math.round(pages / 6)));
   const out = args.out;
   for (const folder of ["films"]) { rmSync(join(out, folder), { recursive: true, force: true }); mkdirSync(join(out, folder), { recursive: true }); }
   const began = Date.now();
@@ -137,8 +137,8 @@ export async function runPress(args) {
       } catch { cause.seen ??= null; } finally { await page?.close().catch(() => {}); }
     });
     const slow = retakes.filter(({ cause }) => TIMED.has(cause.rule));
-    await again(retakes.filter((each) => !slow.includes(each)), Math.min(pages, 24));
-    await again(slow, Math.max(2, Math.floor(cores / 8)));
+    await again(retakes.filter((each) => !slow.includes(each)), Math.min(pages, Math.ceil(cores * 0.75)));
+    await again(slow, Math.max(2, Math.floor(cores / 4)));
     const films = await browsers[0].newPage();
     await makeFilms(films, out, causes);
     // A photo that was never blank on film was only late to say it is there.

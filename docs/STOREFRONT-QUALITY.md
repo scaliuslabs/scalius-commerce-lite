@@ -1,10 +1,12 @@
 # Storefront quality harness
 
-It renders the storefront's registered variants, and combinations of their settings, and measures them in a browser. It has three parts:
+It renders the storefront's registered variants, and combinations of their settings, and measures and uses them in a browser. Its parts:
 
 - **The section gallery** (`apps/storefront/src/gallery/`, served by `apps/storefront/scripts/gallery-server.mjs`) renders the real storefront pages through Vite over a fixture store and a fixture API. It needs no API, database or secret.
 - **The audit** (`scripts/storefront-quality.mjs`) opens each gallery entry in headless Chromium at 390, 768, 1280 and 1440 px, runs the checks, takes screenshots and writes a report.
 - **The combinations** (`--pairs`, `scripts/storefront-quality/pairs.mjs`) open pages that together hold every pair of settings that can share a screen, and judge them as a designer would ([below](#combinations-and-the-design-rules)).
+- **The buyer** (`--press`, `press.mjs`) uses the shop: every control pressed and the screen watched frame by frame ([below](#the-shop-used-like-a-buyer)).
+- **Numbers and speed** (`--numbers`, `--speed`): how compact each built-in theme is, the rhythm of its spaces, and Lighthouse ([below](#numbers-and-speed)).
 
 It does not cover every installed app or a whole buyer journey. For composed pages, transitions and what you may claim from a run, see [UI verification](UI-VERIFICATION.md). For production timing, use `pnpm perf:storefront`: the gallery renders in Vite dev mode.
 
@@ -26,7 +28,12 @@ pnpm quality:storefront --pairs quick                     # 260 pages, 90% of al
 pnpm quality:storefront --pairs deep                      # every pair (about 1,000 pages), then every setting alone
 pnpm quality:storefront --pairs quick --only singles      # only the last: which settings say nothing
 pnpm quality:storefront --pairs quick --only look=noor,page=product   # pages with these settings; or numbers: --only 12,40
-pnpm quality:storefront --known-cases                     # the design rules on pages they must and must not report
+pnpm quality:storefront --press quick                     # the shop used like a buyer: 136 pages
+pnpm quality:storefront --press deep                      # every page of the goods and the pairs
+pnpm quality:storefront --press quick --only page=cart    # or --only goods-1-7
+pnpm quality:storefront --numbers                         # compactness and rhythm of each built-in theme
+pnpm build && pnpm quality:storefront --speed             # Lighthouse on each built-in theme (--only noor)
+pnpm quality:storefront --known-cases                     # every rule on pages it must and must not report
 ```
 
 `--seed` gives another set of pages with the same pairs, `--pages` and `--servers` how many work at once (by default as the machine has processors).
@@ -82,9 +89,44 @@ The report (`pairs.html`, `findings.txt`, `pairs.json`) groups findings by rule 
 
 To add a rule, write a bad and a good page for it in `known-cases.mjs` first. When a rule reports a page a good designer would let go, add that page as a good one and correct the rule.
 
+## Difficult goods
+
+`gallery/goods.ts` makes products that differ in every way a merchant's do: photos (square, 9:16, 21:9, cut out, white on white, dark, tiny, 1, 2, 12, none, with a video, one for each value), 0 to 3 options of 2, 11 or 40 values, their names (a letter, 60 letters, Bangla, one unbroken word) and swatches, stock, price, questions, kind (tiers, a set, digital, a gift card, a subscription), description, reviews and title. Each is a factor; the covering array (`covering.ts`) holds every pair of them in 83 goods, and every pair of a good and a setting that shows or sells it in 142 pages (`goods-<seed>-<row>`). A good is a number, so a page can sell any of them (`good-<n>`). The store has no date question (a text field asks for one) and no preorder, so neither has a page.
+
+## The shop, used like a buyer
+
+`--press` opens the goods and the pairs on a phone (touch) or a computer and uses each page as a buyer would: choose, look at the photos, how many, answer the questions, put it in the cart, then the rest (`buyer.mjs`). Every kind of control is pressed, typed into, swiped or reached by Tab, once, twice fast and back again, from different places of the scroll; dialogs are used, left by Tab and closed by Escape; the page is reloaded, left and come back to. On a computer the pointer also rests on the ends of strips, cards, photos and menus. The parts that sell are used on every page; a header or footer on a few of each theme and kind of device.
+
+`press-page.mjs` watches: every frame from just before a press until the page is quiet, it reads the words, states, colours and boxes of what is on the screen. What moves by itself (a slideshow, a countdown) is known beforehand and left out. The rules, the costliest for a buyer first:
+
+| Rule | Fails when |
+|---|---|
+| `dead-press`, `slow-answer`, `slow-done` | Nothing visible changes; the first change comes after 100 ms; what was asked is there after 400 ms |
+| `page-scrolled`, `control-moved`, `page-shifts`, `late-shift` | The page or the pressed control moves over 4 px, what stands around a choice over 2 px, anything 500 ms later. Asked to: a link inside the page, a refused form's first field, "Choose options" |
+| `contradiction`, `said-twice` | The bar, the badge, the photo, the price or the stock line says what another place denies; the bar repeats what stands in view |
+| `not-chosen`, `forgotten` | A choice does not show as chosen; it, the price, the cart or the place on the page is lost after reload, back or forward |
+| `control-covered`, `answer-hidden` | Something lies over a control; a message stands off the screen or under a bar |
+| `photo-blinks`, `content-blinks` | A photo or the words go before the next ones are there |
+| `focus-astray`, `escape-ignored`, `no-name`, `field-zooms` | The keyboard is behind a dialog, under a bar or not returned; Escape closes nothing; a control has no name; a phone field is under 16 px |
+| `swipe-ignored`, `rest-moves-badly`, `rest-only` | A swipe moves nothing; what a resting pointer moves jumps, runs on or ignores reduced motion; what it shows has no other way |
+| `script-error` | A press ends in an error |
+
+Each cause is then done again on a quieter machine and filmed (`films/`: before, the first answer, the worst moment, the end, with the control outlined). A time that was only the busy machine's is dropped; what does not happen again is listed apart. The report is `pressed.html`, `pressed.txt` and `pressed.json`.
+
+The gallery serves Vite's modules one by one, so a first press that loads its code is slower here than in a build; the report says when the second press is quick.
+
+## Numbers and speed
+
+All limits stand in `limits.mjs`.
+
+- `--numbers` draws each built-in theme on its home, listing, three products, cart and payment step at 390 x 844 and 1440 x 900: px down to the price, the first choice and the end of the buy buttons, whole products on the first two screens, and every space between neighbours. The page is cut as the eye cuts it: into rows, each row into columns, each column into rows. It lists the spaces off the steps, labels nearer to what is above them than to their control, and questions that stick together.
+- `--speed` runs Lighthouse (phone profile, median of three) on the built Worker in the platform's runtime, with the gallery's fixtures as its API and photos of a photo's weight. It reports the four scores and what costs points. Lighthouse is a dev dependency of the repository only.
+
 ## What it cannot show
 
-- Motion is reduced and only Chromium runs. The entries clear storage at every navigation and are drawn at the top of the page; scrolling and session recovery belong to the combinations' states.
+- `--press` does not judge taste, a real phone's keyboard and browser bars, Safari or a slow line. An order is never placed.
+
+- Elsewhere than in `--press` motion is reduced; only Chromium runs. The entries clear storage at every navigation and are drawn at the top of the page; scrolling and session recovery belong to the combinations' states.
 - Pairs, not triples: a fault that needs three settings at once shows only by luck or as a named risky row.
 - `paying:*` draws the real payment step, payment page, receipt and account order of an order paid in parts or by a kept card (`gallery/paying.ts`), with an empty frame where the card provider's own form stands.
 - `integration:noor` loads a real packed app (its module, stylesheet and islands) through the production host. It covers product tabs, listing, cart, landing checkout and headers, not scroll, anchor, focus or recovery journeys.

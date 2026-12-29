@@ -6,7 +6,7 @@ import { CLS_INIT } from "../quality-shared/page-checks.mjs";
 
 const ROOT = resolve(import.meta.dirname, "../..");
 /** What a phone's browser leaves of its screen under its address bar; a tablet's and a computer's window. */
-export const HEIGHTS = { 320: 568, 360: 660, 390: 740, 768: 960, 1024: 760, 1280: 800, 1440: 900 };
+export const HEIGHTS = { 320: 568, 360: 640, 390: 664, 768: 960, 1024: 760, 1280: 800, 1440: 900 };
 
 /** A gallery server on a free port; `photoMs`: a photo takes this long the first time. */
 export function startServer({ photoMs = 0 } = {}) {

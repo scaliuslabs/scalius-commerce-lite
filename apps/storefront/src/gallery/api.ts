@@ -529,6 +529,14 @@ function answer(entry: GalleryEntry, path: string, search: URLSearchParams): unk
       : catalogProducts(entry, entry.scenario.catalogSize).filter((product) => !sources.has(product.id)).slice(0, limit);
     return { reason: sources.size ? "also_bought" : "popular", products };
   }
+  // "Show more" under the reviews: the next page of them, under other names.
+  const reviews = /^\/api\/v1\/products\/([^/]+)\/reviews$/.exec(path);
+  if (reviews) {
+    const index = Number(/^prod_(\d+)$/.exec(decodeURIComponent(reviews[1]!))?.[1] ?? Number.NaN);
+    const first = Number.isSafeInteger(index) ? productDetail(index, { bangla: entry.scenario.locale === "bn" }).product.reviews : null;
+    const page = positiveInteger(search.get("cursor")?.replace("page", "") ?? null, 1);
+    return first ? { ...first, items: first.items.map((item) => ({ ...item, id: `${item.id}_${page}`, reply: null })), nextCursor: page < 3 ? `page${page + 1}` : null } : undefined;
+  }
   const product = /^\/api\/v1\/products\/([^/]+)$/.exec(path);
   if (product) {
     const index = fixtureProductIndexOf(decodeURIComponent(product[1]!));
