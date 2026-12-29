@@ -66,6 +66,7 @@ import {
   assertPaymentSessionOrderPayable,
   loadCurrentCurrencyCode,
   resolvePaymentSessionPolicy,
+  type DepositRest,
   type PaymentSessionPolicy,
   type PaymentSessionType,
 } from "./payment-session-policy";
@@ -156,6 +157,8 @@ export interface CustomerPaymentSessionRecovery {
   gateways: string[];
   paymentType: PaymentSessionType | null;
   amountDue: number;
+  /** After a deposit: how the rest is paid. Null when this payment leaves nothing to pay. */
+  restDue: DepositRest | null;
   /** Why not; null exactly when eligible. */
   refusal: PaymentRecoveryRefusal | null;
   requiresCardForm: boolean;
@@ -758,6 +761,7 @@ export async function resolvePaymentSessionRecovery(
     gateways: accepted.map((entry) => entry.gateway.id),
     paymentType: first.policy.paymentType,
     amountDue: first.policy.chargeAmount,
+    restDue: first.policy.paymentType === "deposit" ? first.policy.rest : null,
     refusal: null,
     requiresCardForm: first.gateway.flow === "card",
     hostedRedirect: first.gateway.flow === "hosted",
@@ -1105,6 +1109,7 @@ function inactiveRecovery(refusal: PaymentRecoveryRefusal): CustomerPaymentSessi
     gateways: [],
     paymentType: null,
     amountDue: 0,
+    restDue: null,
     refusal,
     requiresCardForm: false,
     hostedRedirect: false,

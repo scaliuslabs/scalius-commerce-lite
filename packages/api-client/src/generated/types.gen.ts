@@ -3674,6 +3674,10 @@ export type BuyerPaymentRecovery = {
     paymentType: 'full' | 'deposit' | 'balance' | null;
     amountDue: number;
     /**
+     * After a deposit (`paymentType`): how the rest is paid, in cash where the order is handed over (`on_delivery`, `at_pickup`, `at_service`) or `later`, never in cash at the door. Null when this payment leaves nothing to pay.
+     */
+    restDue: 'on_delivery' | 'at_pickup' | 'at_service' | 'later' | null;
+    /**
      * Why no session would start, a code the storefront words; null exactly when eligible.
      */
     refusal: 'not_payable' | 'payment_held' | 'no_online_method' | 'checkout_expired' | 'payment_attempts_exhausted' | 'payment_window_ended' | 'method_not_accepted' | 'payment_in_progress' | 'order_busy' | 'method_unavailable' | null;
